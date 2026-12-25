@@ -37,6 +37,7 @@ import type {
 } from '../../repositories/runtime-remote-fetch-controller'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
 import { canCheckoutExistingLocalBranch } from '../../../workspaces/creation/worktree-create-branch'
+import { isRefusedWorktreeAdd } from '../../../workspaces/creation/worktree-create-exact-name'
 import { resolveRuntimeLocalWorktreeCreateCandidate } from './runtime-local-worktree-create-candidate'
 import {
   createRuntimeLocalGitWorktree,
@@ -220,6 +221,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     effectiveWorktreePath,
     worktreeGitOptions
   )
+  let checkoutAdded = false
   let registered = false
   try {
     const git = await createRuntimeLocalGitWorktree({
@@ -238,6 +240,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
       rearm: args.rearm,
       timing: args.timing
     })
+    checkoutAdded = true
     const materialized = await materializeRuntimeLocalWorktree({
       request,
       repo,
@@ -278,9 +281,11 @@ async function performRuntimeLocalWorktreeCreate<T>(
     }
   } catch (error) {
     // Checked after any rollback; a timed-out add skips its rollback and can leave only its branch.
+    // A refused add created nothing, so whatever is at the path belongs to someone else.
     if (
       !registered &&
       request.onUnregisteredCheckoutLeft &&
+      (checkoutAdded || !isRefusedWorktreeAdd(error)) &&
       (error instanceof GitCommandTimeoutError ||
         (await runtimePathExists(candidate.worktreePath).catch(() => true)))
     ) {

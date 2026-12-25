@@ -1,6 +1,11 @@
+import { readGitCommandFailureStderr } from '../../../shared/git/commands/git-command-failure-text'
 import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
 import { WorktreeCreateExactNameTakenError } from '../../../shared/new-workspace/worktree-create-collision'
 import type { StrictBranchConflictKind } from '../../git/refs/resolution/repo-branch-conflict'
+import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
+
+const REFUSED_WORKTREE_ADD_PATTERN =
+  /^fatal: (?:'.+' already exists|a branch named '.+' already exists|'.+' is already (?:used by worktree|checked out) at )/im
 
 /** Exact mode has one candidate; anything that would move a create to the next suffix refuses instead. */
 export function exactNameTakenError(name: string): WorktreeCreateExactNameTakenError {
@@ -55,5 +60,13 @@ export async function exactNameLateCollision(
   }
   return new WorktreeCreateExactNameTakenError(
     `Branch "${args.branchName}" appeared before Orca could create it. Nothing was created.`
+  )
+}
+
+/** The path or branch belonged to someone else, so the add created nothing. Exit 255 alone can be a failed hook. */
+export function isRefusedWorktreeAdd(error: unknown): boolean {
+  return (
+    getErrorCode(error) === 'EEXIST' ||
+    REFUSED_WORKTREE_ADD_PATTERN.test(readGitCommandFailureStderr(error) ?? '')
   )
 }
