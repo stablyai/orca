@@ -10,7 +10,7 @@ import {
 } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { terminateWindowsProcessTree } from '../pty/process-retirement/windows-process-tree-kill'
 import { recordSelfInitiatedTreeKill } from '../crash-reporting/process-exits/self-initiated-tree-kill-log'
-import { hasErrorCode } from '../daemon/endpoint/identity/daemon-process-inspection'
+import { hasErrorCode } from '../../shared/errors/errno-code'
 
 /** What the teardown observed of the descendants; null when it signalled but observed nothing. */
 export type ProviderProcessTeardownVerdict =
@@ -22,14 +22,7 @@ const activeTeardowns = new WeakMap<object, Promise<ProviderProcessTeardownVerdi
 
 type TeardownChild = Pick<
   ProviderChild,
-  | 'pid'
-  | 'kill'
-  | 'leaderExited'
-  | 'writerPid'
-  | 'groupVerdict'
-  | 'numericIdentityRetired'
-  | 'refreshProtected'
-  | 'requestNativeClose'
+  'pid' | 'kill' | 'leaderExited' | 'writerPid' | 'groupVerdict' | 'numericIdentityRetired'
 >
 
 export type ProviderProcessTeardownDeps = {
@@ -207,10 +200,6 @@ async function terminateOnce(
   // Group absence retires the numeric writer even if its actual wait status was lost.
   if (child.groupVerdict === 'exited') {
     return null
-  }
-  if (child.refreshProtected) {
-    void (child.requestNativeClose ? child.requestNativeClose('reap') : child.kill('SIGKILL'))
-    return 'unverifiable'
   }
   if (child.numericIdentityRetired || child.leaderExited) {
     const delivered = child.kill('SIGKILL')

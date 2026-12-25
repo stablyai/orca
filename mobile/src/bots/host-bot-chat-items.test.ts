@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { botChatFoldKey, type BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
 import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import { hostBotChatItems } from './host-bot-chat-items'
-import type { HostBotWorkerBranch } from './host-bot-worker-lines'
+import type { HostBotWorkerBranch } from './work/host-bot-worker-lines'
 
 function chat(chatId: string, tab: boolean, workers: string[]): BotChatTreeChat {
   return {
@@ -49,6 +49,7 @@ const item = (worktreeId: string, isActive = false): WorkspaceListItem => ({
 function items(activeId: string | null, closedWithChild = false): string[] {
   const branches: HostBotWorkerBranch[] = ['theirs', 'mine'].map((id) => ({
     id,
+    botOwner: { how: 'created' },
     lines: [item(id, id === activeId)]
   }))
   if (closedWithChild) {
@@ -59,6 +60,7 @@ function items(activeId: string | null, closedWithChild = false): string[] {
     ]
     branches.push({
       id: 'theirs',
+      botOwner: { how: 'created' },
       lines: [{ ...local, row: { ...local.row, hostId: 'runtime:remote' } }]
     })
   }

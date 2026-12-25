@@ -1,6 +1,6 @@
 import { mergeLocaleKeyOverrides } from './locale-key-override-merge.mjs'
 
-// Key-specific overrides from high-visibility UI audit (P0/P1/P2).
+// Key-specific overrides from high-visibility UI audit.
 // Why: some fixes depend on full key context, not English value alone.
 const BASE_LOCALE_KEY_OVERRIDES = {
   // "Open in" is a submenu header for "open in <app>"; bare で開く reads as broken JP.

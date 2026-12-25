@@ -4,7 +4,8 @@ import { getWorkspaceFilePreviewPlan } from '@/lib/browser/documents/file-previe
 import { useAppStore } from '@/store'
 import { htmlFilePathFromUrl } from '../../../../../shared/file-links/html-file-url'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
-import { classifyTabEntryQuery } from './tab-create-entry-classifier'
+import { classifyTabEntryQuery, getTabEntryOptions } from './tab-create-entry-classifier'
+import { ensureListedDomainParserLoaded } from './tab-create-entry-url-classification'
 
 const EMPTY_FILES: RuntimeFileListState = {
   files: [],
@@ -30,6 +31,12 @@ describe('tab create entry file:// classification', () => {
       kind: 'file-url',
       filePath: '/tmp/example.html'
     })
+    expect(classifyTabEntryQuery('file://localhost/tmp/example.pdf#page=2', EMPTY_FILES)).toEqual({
+      kind: 'file-url',
+      filePath: '/tmp/example.pdf',
+      hash: '#page=2'
+    })
+    expect(htmlFilePathFromUrl('file://localhost/tmp/example.html')).toBe('/tmp/example.html')
     expect(classifyTabEntryQuery('file:///tmp/my%20folder/', EMPTY_FILES)).toEqual({
       kind: 'file-url',
       filePath: '/tmp/my folder/'
@@ -165,6 +172,7 @@ describe('tab create entry file:// classification', () => {
 
   it('shares local file:// classification with Cmd+J browser navigation', () => {
     expect(buildCmdJBrowserNavigationAction('file:///tmp/my%20report.pdf#page=2')).not.toBeNull()
+    expect(buildCmdJBrowserNavigationAction('file://localhost/tmp/report.pdf')).not.toBeNull()
     expect(buildCmdJBrowserNavigationAction('file:///C:/Users/example/report.pdf')).not.toBeNull()
     expect(buildCmdJBrowserNavigationAction('file://C:/Users/example/page.html')).not.toBeNull()
 
@@ -174,5 +182,132 @@ describe('tab create entry file:// classification', () => {
     expect(buildCmdJBrowserNavigationAction('file:///tmp/example.pdf?page=2')).toBeNull()
     expect(buildCmdJBrowserNavigationAction('file:///tmp/example.pdf#%0a')).toBeNull()
     expect(buildCmdJBrowserNavigationAction('about:blank')).toBeNull()
+  })
+})
+
+describe('tab create entry .local / .localhost folder file creation', () => {
+  it('keeps local dev URL first while offering create-file for paths under .local and .localhost folders', () => {
+    const localOptions = getTabEntryOptions('site.local/new.ts', EMPTY_FILES)
+    expect(localOptions.map((option) => option.classification)).toEqual([
+      { kind: 'host-url', url: 'http://site.local/new.ts' },
+      { kind: 'new-file', relativePath: 'site.local/new.ts' }
+    ])
+    expect(classifyTabEntryQuery('site.local/new.ts', EMPTY_FILES)).toEqual({
+      kind: 'host-url',
+      url: 'http://site.local/new.ts'
+    })
+
+    const localhostOptions = getTabEntryOptions('app.localhost/new.ts', EMPTY_FILES)
+    expect(localhostOptions.map((option) => option.classification)).toEqual([
+      { kind: 'host-url', url: 'http://app.localhost/new.ts' },
+      { kind: 'new-file', relativePath: 'app.localhost/new.ts' }
+    ])
+
+    const nestedOptions = getTabEntryOptions('sub.site.local/dir/new.ts', EMPTY_FILES)
+    expect(nestedOptions.map((option) => option.classification)).toEqual([
+      { kind: 'host-url', url: 'http://sub.site.local/dir/new.ts' },
+      { kind: 'new-file', relativePath: 'sub.site.local/dir/new.ts' }
+    ])
+
+    // Fuzzy matches inside site.local/ must not evict the create-file option under the default 4-row cap.
+    const crowdedFiles: RuntimeFileListState = {
+      files: [
+        'site.local/new-a.ts',
+        'site.local/new-b.ts',
+        'site.local/new-c.ts',
+        'site.local/new-d.ts'
+      ],
+      loading: false,
+      loadError: null
+    }
+    const crowdedOptions = getTabEntryOptions('site.local/new.ts', crowdedFiles)
+    expect(crowdedOptions[0]?.classification).toEqual({
+      kind: 'host-url',
+      url: 'http://site.local/new.ts'
+    })
+    expect(crowdedOptions[1]?.classification).toEqual({
+      kind: 'new-file',
+      relativePath: 'site.local/new.ts'
+    })
+
+    // Exact existing files still win over the URL and do not offer create-file.
+    const existingFiles: RuntimeFileListState = {
+      files: ['site.local/existing.ts'],
+      loading: false,
+      loadError: null
+    }
+    expect(
+      getTabEntryOptions('site.local/existing.ts', existingFiles).map((o) => o.classification)
+    ).toEqual([
+      { kind: 'existing-file', matchKind: 'exact-path', relativePath: 'site.local/existing.ts' },
+      { kind: 'host-url', url: 'http://site.local/existing.ts' }
+    ])
+
+    // Windows backslashes normalize to a workspace-relative path and stay on the file path.
+    expect(
+      getTabEntryOptions('site.local\\new.ts', EMPTY_FILES).map((o) => o.classification)
+    ).toEqual([
+      { kind: 'new-file', relativePath: 'site.local/new.ts' },
+      { kind: 'search', engine: 'google', query: 'site.local\\new.ts' }
+    ])
+  })
+
+  it('does not offer create-file for bare local hosts, public/loopback URLs, explicit schemes, ports, queries, fragments, unsafe paths, loading/error states, or without a workspace', async () => {
+    await ensureListedDomainParserLoaded()
+
+    const urlOnlyInputs = [
+      'myapp.local',
+      'app.localhost',
+      'api.localhost:3000',
+      'localhost/new.ts',
+      '127.0.0.1/new.ts',
+      'foo.com/bar.ts',
+      'site.local:3000/new.ts',
+      'site.local:80/new.ts',
+      'site.local:443/new.ts',
+      'site.local./new.ts',
+      'https://site.local/new.ts',
+      'http://site.local/new.ts',
+      'site.local/new.ts?a=1',
+      'site.local/new.ts#hash',
+      'site.local/',
+      'site.local/dir/',
+      'site.local/../secret.ts',
+      'site.local/./new.ts',
+      'site.local//new.ts',
+      'site.local/~/new.ts'
+    ]
+    for (const input of urlOnlyInputs) {
+      const kinds = getTabEntryOptions(input, EMPTY_FILES).map((o) => o.classification.kind)
+      expect(kinds, input).not.toContain('new-file')
+    }
+
+    expect(
+      getTabEntryOptions('site.local/new.ts', {
+        files: [],
+        loading: true,
+        loadError: null
+      }).map((o) => o.classification.kind)
+    ).not.toContain('new-file')
+
+    expect(
+      getTabEntryOptions('site.local/new.ts', {
+        files: [],
+        loading: false,
+        loadError: 'failed'
+      }).map((o) => o.classification.kind)
+    ).not.toContain('new-file')
+
+    expect(
+      getTabEntryOptions('site.local/new.ts', EMPTY_FILES, 4, { hasWorkspace: false }).map(
+        (o) => o.classification
+      )
+    ).toEqual([{ kind: 'host-url', url: 'http://site.local/new.ts' }])
+
+    expect(
+      getTabEntryOptions('src/new.ts', EMPTY_FILES, 4, { hasWorkspace: false }).map(
+        (o) => o.classification.kind
+      )
+    ).not.toContain('new-file')
   })
 })

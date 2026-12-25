@@ -6,6 +6,7 @@ import { wslMoveCutoverFixture as cutover } from '../../__fixtures__/wsl-mover/w
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import {
   listWslMoveCutovers,
+  readWslMoveChainSummary,
   removeWslMoveCutover,
   writeWslMoveCutover,
   wslMoveJournalDirectory
@@ -25,6 +26,18 @@ afterEach(() => {
 const journalPath = (id: string) => join(wslMoveJournalDirectory(userDataPath), `${id}.json`)
 
 describe('WSL move journal', () => {
+  it('keeps the last commit distinct from an interrupted successor and rereads its removal', () => {
+    const first = cutover('move-z', 'retained')
+    const next = cutover('move-a', 'prepared', { supersedesMigrationId: 'move-z' })
+    seedWslMoveCutover(userDataPath, first)
+    const read = () => readWslMoveChainSummary(userDataPath, first.journalKey)
+    expect(read()).toEqual({ headPhase: 'retained', finished: { migrationId: 'move-z' } })
+    seedWslMoveCutover(userDataPath, next)
+    expect(read()).toEqual({ headPhase: 'prepared', finished: { migrationId: 'move-z' } })
+    removeWslMoveCutover(userDataPath, 'move-a')
+    expect(read()).toEqual({ headPhase: 'retained', finished: { migrationId: 'move-z' } })
+  })
+
   it('refuses a later phase whose record is missing or was lifted, or that skips a phase', () => {
     expect(() => writeWslMoveCutover(userDataPath, cutover('move-1', 'source-fenced'))).toThrow(
       'wsl_move_record_missing'

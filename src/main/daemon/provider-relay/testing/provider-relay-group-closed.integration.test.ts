@@ -1,4 +1,3 @@
-// @orca-isolated-worker -- prepareProviderRelayDirectory sets a process-wide ownership journal dir.
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -31,7 +30,6 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       execFileSync(process.platform === 'darwin' ? 'clang' : 'cc', [
         '-std=c11',
         '-O2',
-        '-pthread',
         OWNER_SOURCE,
         '-o',
         owner

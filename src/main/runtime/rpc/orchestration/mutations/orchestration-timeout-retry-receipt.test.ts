@@ -16,11 +16,13 @@ import { MUTATION_RECEIPT_MAX_ROWS } from '../../../orchestration/db/mutation-re
 
 import type { RpcRequest, RpcResponse } from '../../core'
 
+import { readInboxReply } from '../../../orchestration/db/messages/inbox-reply-read'
 import { RpcDispatcher } from '../../dispatcher'
 
 import { ORCHESTRATION_METHODS } from '../../methods/orchestration/orchestration'
 
 import { createOrchestrationRpcHarness } from '../../methods/orchestration/rpc-test-harness'
+import { isRecord } from '#shared/validation/record'
 
 const WORKER_PANE_KEY = 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 
@@ -30,10 +32,6 @@ function receiptCount(db: OrchestrationDb): number {
     throw new Error('mutation receipt ledger row missing')
   }
   return row.receipt_count
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function sentMessageId(response: RpcResponse): string {
@@ -119,7 +117,9 @@ describe('worker_done retry after a possibly delivered timeout', () => {
     }
     const dispatcher = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
     const workerMessages = () =>
-      db.getInbox(100).filter((message) => message.from_handle === 'term_worker')
+      readInboxReply(db, { limit: 100 }).messages.filter(
+        (message) => message.from_handle === 'term_worker'
+      )
     return {
       db,
       runtime,

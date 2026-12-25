@@ -150,6 +150,7 @@ export function enqueueChainedSend(
         if (activeAbort === attemptAbort) {
           activeAbort = null
         }
+        const dispatchQueuedAt = Date.now()
         const predecessor = claimStructuredAgentSessionSendChain(
           input.sessionId,
           reservation.outcome
@@ -162,6 +163,7 @@ export function enqueueChainedSend(
           return
         }
         updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
+          dispatchQueuedAt,
           uploadState: undefined,
           uploadFailureReason: undefined
         })

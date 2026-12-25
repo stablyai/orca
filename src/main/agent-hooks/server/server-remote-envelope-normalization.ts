@@ -30,6 +30,7 @@ import {
   readClaudeSettledRequests,
   type ClaudeSettledRequest
 } from '../../../shared/agent-hook-listener/claude-settled-permission-requests'
+import { firstHookHeardObserver } from '../../telemetry/agent-hook-telemetry'
 
 export type RemoteAgentStatusEnvelope = {
   paneKey: string
@@ -49,6 +50,7 @@ export type RemoteAgentStatusEnvelope = {
   grokPromptBoundary?: unknown
   opensTurn?: unknown
   continuesOwnerSession?: unknown
+  continuesFromSession?: unknown
   compactTrigger?: unknown
   toolUseId?: string
   claudeSettledRequests?: unknown
@@ -79,6 +81,7 @@ export type RemoteEnvelopeFields = {
   grokPromptBoundary?: true
   opensTurn?: true
   continuesOwnerSession?: true
+  continuesFromSession?: string
   /** The execution host's turn-end facts, validated. */
   hostTurnEnd: HostTurnEndFacts
   compactTrigger?: 'manual' | 'auto'
@@ -148,6 +151,7 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   grokPromptBoundary?: unknown
   opensTurn?: unknown
   continuesOwnerSession?: unknown
+  continuesFromSession?: unknown
   turnEndedAt?: unknown
   turnEndDisposition?: unknown
   compactTrigger?: unknown
@@ -169,6 +173,23 @@ export function normalizeRemoteEnvelopeFields(envelope: {
     typeof envelope.hookEventName === 'string' && envelope.hookEventName.trim().length > 0
       ? envelope.hookEventName.trim()
       : undefined
+  const rawContinuesOwnerSession =
+    source === 'claude' &&
+    hookEventName === 'SessionStart' &&
+    envelope.continuesOwnerSession === true &&
+    envelope.isReplay !== true
+  const rawContinuesFromSession =
+    rawContinuesOwnerSession && typeof envelope.continuesFromSession === 'string'
+      ? envelope.continuesFromSession.trim()
+      : undefined
+  // Fail closed when a peer sends continuesFromSession with an invalid value instead of falling back.
+  const hasInvalidContinuesFromSession =
+    rawContinuesOwnerSession &&
+    envelope.continuesFromSession !== undefined &&
+    (!rawContinuesFromSession || rawContinuesFromSession.length > 256)
+  const continuesOwnerSession =
+    rawContinuesOwnerSession && !hasInvalidContinuesFromSession ? (true as const) : undefined
+  const continuesFromSession = continuesOwnerSession ? rawContinuesFromSession : undefined
   return {
     hookEventName,
     source,
@@ -184,13 +205,8 @@ export function normalizeRemoteEnvelopeFields(envelope: {
       source === 'claude' && envelope.opensTurn === true && envelope.isReplay !== true
         ? true
         : undefined,
-    continuesOwnerSession:
-      source === 'claude' &&
-      hookEventName === 'SessionStart' &&
-      envelope.continuesOwnerSession === true &&
-      envelope.isReplay !== true
-        ? true
-        : undefined,
+    continuesOwnerSession,
+    continuesFromSession,
     hostTurnEnd: {
       ...(isTurnEndedAt(envelope.turnEndedAt) ? { turnEndedAt: envelope.turnEndedAt } : {}),
       ...(isTurnEndDisposition(envelope.turnEndDisposition)
@@ -247,5 +263,23 @@ export function normalizeRemoteEnvelopeFields(envelope: {
     envelope.spooledAgeMs <= AGENT_HOOK_SPOOL_MAX_AGE_MS
       ? { spooledAgeMs: envelope.spooledAgeMs }
       : {})
+  }
+}
+
+export function observeLiveWslHook(
+  applied: AgentHookEventPayload | undefined,
+  previousStatus: AgentHookEventPayload | undefined,
+  isReplay: boolean | undefined,
+  connectionId: string | null
+): void {
+  const onHook = firstHookHeardObserver.onHook
+  if (
+    onHook &&
+    applied &&
+    applied !== previousStatus &&
+    isReplay !== true &&
+    isWslHookRelayConnectionId(connectionId)
+  ) {
+    onHook(applied.payload.agentType, 'wsl', applied.paneKey)
   }
 }

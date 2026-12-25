@@ -55,6 +55,18 @@ export function githubAvatarIcon(slug: GitHubAvatarSlug): RepoIcon {
   }
 }
 
+export function isGitHubAvatarOf(
+  icon: RepoIcon | null | undefined,
+  slug: GitHubAvatarSlug | null | undefined
+): boolean {
+  return (
+    !!slug &&
+    icon?.type === 'image' &&
+    icon.source === 'github' &&
+    icon.label?.trim().toLowerCase() === `${slug.owner}/${slug.repo}`.toLowerCase()
+  )
+}
+
 function normalizeGitHubAvatarHost(rawHost?: string): string {
   const candidate = rawHost?.trim().toLowerCase() || 'github.com'
   try {

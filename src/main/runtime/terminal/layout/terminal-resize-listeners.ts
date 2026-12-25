@@ -1,36 +1,17 @@
-import { sessionIdFromStructuredWorkerIncarnation } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import '../../rpc/methods/orchestration/structured-workers/orchestration-structured-worker-lifecycle'
-import { observeStructuredWorker } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { OrcaRuntimeWithApplyMobileDisplayMode } from './terminal-display-mode'
 import { addListenerToMap } from './terminal-listener-map'
 import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 
 import { DEFAULT_TERMINAL_LIST_LIMIT } from '../query/terminal-list-limit'
-import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../lifecycle/pty-controller-inventory-budget'
 import type {
   RuntimeTerminalListResult,
   RuntimeTerminalOrphanAdoptionRequest,
   RuntimeTerminalOrphanAdoptionResult
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import {
-  classifyIndexedWorkerTerminalProcessIncarnation,
-  indexWorkerTerminalProcesses,
-  type WorkerTerminalHostInventory
-} from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
-import { localWorkerTerminalStartedInEarlierBoot } from '../../orchestration/terminal-authority/release/worker-terminal-boot-exit-proof'
-import { readSystemBootId } from '../../../system/system-boot'
-import { InProcessWorkerExitEvidence } from '../../orchestration/terminal-authority/release/in-process-worker-exit-evidence'
-import { parseWorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toSshExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
 
 export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRuntimeWithApplyMobileDisplayMode {
-  private readonly inProcessWorkerExits = new InProcessWorkerExitEvidence()
   subscribeToTerminalResize(
     ptyId: string,
     listener: (event: {
@@ -67,91 +48,6 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
     } = {}
   ): Promise<RuntimeTerminalListResult> {
     return this.terminalList.list(worktreeSelector, limit, opts)
-  }
-
-  /** `inventories`, shared across one sweep's calls, lists each host once instead of once per call. */
-  async inspectTerminalProcessIncarnationLiveness(
-    processIncarnation: string,
-    serializedHostScope: string | null,
-    inventories?: Map<string, Promise<WorkerTerminalHostInventory | null>>
-  ): Promise<'live' | 'exited' | 'unverifiable'> {
-    const structuredSessionId = sessionIdFromStructuredWorkerIncarnation(processIncarnation)
-    if (structuredSessionId) {
-      // Structured sessions have no PTY; consult durable records through /clear successors. The in-memory registry vanishes at settlement, so absence there proves no exit.
-      return observeStructuredWorker({ sessionId: structuredSessionId }).status
-    }
-    const hostScope = parseWorkerTerminalHostScope(serializedHostScope)
-    if (!hostScope) {
-      return 'unverifiable'
-    }
-    const hostId =
-      hostScope.kind === 'ssh' ? toSshExecutionHostId(hostScope.targetId) : LOCAL_EXECUTION_HOST_ID
-    let listing = inventories?.get(hostId) ?? null
-    if (!listing) {
-      listing = this.listHostInventoryForExitProof(hostId)
-      if (listing) {
-        inventories?.set(hostId, listing)
-      }
-    }
-    // A remote host may not have rebooted with this one; locally, a PTY from an earlier boot is gone whoever owned it.
-    const startedInEarlierBoot = async (): Promise<boolean> =>
-      hostScope.kind !== 'ssh' &&
-      localWorkerTerminalStartedInEarlierBoot(
-        this.getOrchestrationDbIfAvailable(),
-        processIncarnation,
-        await readSystemBootId()
-      )
-    const inventory = listing ? await listing : null
-    if (!inventory) {
-      return (await startedInEarlierBoot()) ? 'exited' : 'unverifiable'
-    }
-    // Check live matches and authoritative daemon listings first so live in-process PTYs never touch SQLite.
-    const direct = classifyIndexedWorkerTerminalProcessIncarnation(
-      processIncarnation,
-      inventory.index,
-      !inventory.inProcessOwner
-    )
-    if (direct !== 'unverifiable' || !inventory.inProcessOwner) {
-      return direct
-    }
-    // This process's own provider can vouch only for PTYs it saw exit; others may live in a daemon it never reached.
-    const absenceProvesExit =
-      this.inProcessWorkerExits.has(this.getOrchestrationDbIfAvailable(), processIncarnation) ||
-      (await startedInEarlierBoot())
-    return classifyIndexedWorkerTerminalProcessIncarnation(
-      processIncarnation,
-      inventory.index,
-      absenceProvesExit
-    )
-  }
-
-  /** An SSH relay answers only for its own host; locally, the provider that answered decides what silence means. */
-  private listHostInventoryForExitProof(
-    hostId: ExecutionHostId
-  ): Promise<WorkerTerminalHostInventory | null> | null {
-    const controller = this.ptyController
-    const listed =
-      hostId === LOCAL_EXECUTION_HOST_ID
-        ? controller?.listLocalProcessesForExitProof?.()
-        : controller?.listProcesses?.(hostId).then((processes) => ({
-            processes,
-            inProcessOwner: false
-          }))
-    if (!listed) {
-      return null
-    }
-    return withTimeoutResult(listed, PTY_CONTROLLER_LIST_TIMEOUT_MS).then((result) =>
-      result.ok
-        ? {
-            index: indexWorkerTerminalProcesses(result.value.processes),
-            inProcessOwner: result.value.inProcessOwner
-          }
-        : null
-    )
-  }
-
-  recordInProcessPtyExit(processIncarnation: string): void {
-    this.inProcessWorkerExits.record(this.getOrchestrationDbIfAvailable(), processIncarnation)
   }
 
   protected getTerminalTopologyRevision(worktreeId: string): number {

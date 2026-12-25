@@ -6,7 +6,7 @@ import { createGlobalSettingsFixture } from '../../../../../shared/settings/glob
 import {
   forgetForegroundTerminalTabs,
   setForegroundTerminalTabIds
-} from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
+} from '@/store/terminals/parking/foreground-terminal-tabs'
 import {
   startAgentHibernationCoordinator,
   stopAgentHibernationCoordinator
