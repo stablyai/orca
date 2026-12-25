@@ -16,12 +16,12 @@ export function readBotGroupPermissionSessions(
     if (!db) {
       return { readable: false, byBotId: new Map() }
     }
-    if (db.botGroupStorageState() !== 'populated') {
+    if (db.botGroups.botGroupStorageState() !== 'populated') {
       return { readable: true, byBotId: new Map() }
     }
     const byBotId = new Map<string, string[]>()
     let readable = true
-    for (const group of db.readBotGroupsIncludingLegacy()) {
+    for (const group of db.botGroups.records.readBotGroupsIncludingLegacy()) {
       if (!('folderWorkspaceId' in group)) {
         readable = false
         continue

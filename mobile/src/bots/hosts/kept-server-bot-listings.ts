@@ -3,7 +3,7 @@
 // (kept-computer-bots.ts). Written only when a record changed, a burst at a time.
 import * as z from 'zod'
 import type { BotGroup } from '../../../../src/shared/bots/bot-group'
-import { normalizeBotSidebarView } from '../../../../src/shared/bots/bot-sidebar-view'
+import { normalizeBotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type {
   WorkspaceLineage,

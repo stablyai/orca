@@ -229,7 +229,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
       .object({
         sessionId: z.string().min(1),
         sourceForked: z.literal(true).optional(),
-        sourceMissing: z.literal(true).optional()
+        sourceMissing: z.literal(true).optional(),
+        sourceKeepsSchedules: z.literal(true).optional()
       })
       .optional(),
     harnessSwitch: StatusRowSchemas.AgentJournalHarnessSwitchSchema.optional(),

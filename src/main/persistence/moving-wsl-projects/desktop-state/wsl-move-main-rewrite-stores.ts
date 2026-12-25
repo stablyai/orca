@@ -44,9 +44,11 @@ export type WslMoveMainRewriteProfile = Pick<
 export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProfile): void {
   // Resolves once this pass's writes are on disk, not merely scheduled.
   const flush = (): Promise<void> => profile.flushPendingOrThrowAsync()
+  const windowState = (): WorkspaceSessionState => profile.getWorkspaceSession()
   registerWslMoveDesktopRewriteStore({
     id: 'ui-routing',
     side: 'main',
+    windowState,
     run: (context) => {
       holdWslMoveWindowWrites()
       const ui = profile.getUI()
@@ -67,6 +69,7 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
   registerWslMoveDesktopRewriteStore({
     id: 'session-globals',
     side: 'main',
+    windowState,
     run: (context) => {
       holdWslMoveWindowWrites()
       applyWslMoveSessionFocus(
@@ -81,6 +84,7 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
   registerWslMoveDesktopRewriteStore({
     id: WSL_MOVE_HOST_SESSION_SEED_STORE_ID,
     side: 'main',
+    windowState,
     run: (context) => {
       holdWslMoveWindowWrites()
       const seeded = applyWslMoveHostSessionSeed(
@@ -90,7 +94,8 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
         new Set(context.cutover.seededHostWorkspaceIds)
       )
       if (seeded.length > 0) {
-        // Recorded before the flush: a crash may then lose the seed, but never revives a closed tab.
+        // After a commit this is on disk before the flush: a crash may lose the seed, but never
+        // revives a closed tab. A late pass records it after the flush.
         context.recordSeededHostWorkspaceIds(seeded)
       }
     },

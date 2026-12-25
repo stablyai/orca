@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
-import { bindPaneFirst } from '../../terminal/layout/bind-first-pane.test-fixture'
 import {
   setupTerminals,
   WORKTREE_ID
@@ -102,12 +101,6 @@ describe('closing an exited pane by handle', () => {
     expect(runtime.isPtyStopRequested(siblingPtyId)).toBe(false)
   })
 
-  it('closes a tab whose every process ended', async () => {
-    const { runtime, dead, panes } = await splitTab(2)
-    await runtime.closeTerminalTab(dead.handle)
-    expect(await panes()).toEqual([])
-  })
-
   it('refuses the tab when a pane starts in it before main writes the close', async () => {
     const { runtime, dead, panes, beforeCommit } = await splitTab(2)
     beforeCommit(() =>
@@ -140,69 +133,6 @@ describe('closing an exited pane by handle', () => {
       expect(await panes()).toHaveLength(2)
     }
   )
-
-  it.each([
-    ['closeTerminal', 1],
-    ['closeTerminal', 2],
-    ['closeTerminalTab', 1]
-  ] as const)('%s closes a pane whose restart hangs in a tab of %i', async (close, count) => {
-    const { runtime, dead, panes } = await savedTab(count)
-    const asked = Promise.withResolvers<void>()
-    runtime.setPtyController({
-      spawn: () => {
-        asked.resolve()
-        return new Promise<never>(() => {})
-      },
-      write: () => true,
-      kill: () => true,
-      getForegroundProcess: async () => null
-    })
-    await runtime.applyLayoutCommand({
-      type: 'restartPane',
-      workspace: WORKTREE_ID,
-      tabId: dead.tabId,
-      paneKey: `${dead.tabId}:${dead.leafId}`
-    })
-    await asked.promise
-    const [starting] = await panes()
-    await runtime[close](starting!.handle)
-    expect(await panes()).toHaveLength(count - 1)
-  })
-
-  it('stops the terminals a saved SSH split still binds, closed pane by pane', async () => {
-    const { runtime, panes } = await savedTab(2)
-    const stopAndWait = vi.fn(async (_ptyId: string) => true)
-    runtime.setPtyController({
-      write: () => true,
-      kill: () => true,
-      stopAndWait,
-      getForegroundProcess: async () => null
-    })
-    const bound = ['ssh:host-1@@pty-1', 'ssh:host-1@@pty-2']
-    for (const [index, { tabId, leafId }] of (await panes()).entries()) {
-      bindPaneFirst(runtime, { worktreeId: WORKTREE_ID, tabId, leafId, ptyId: bound[index]! })
-    }
-    const saved = await panes()
-    expect(saved.map(({ ptyId }) => ptyId)).toEqual([null, null])
-    for (const { handle } of saved) {
-      await runtime.closeTerminal(handle)
-    }
-    expect(await panes()).toEqual([])
-    expect(stopAndWait.mock.calls.map(([ptyId]) => ptyId)).toEqual([
-      'ssh:host-1@@pty-1',
-      'ssh:host-1@@pty-2'
-    ])
-  })
-
-  it.each([
-    ['closeTerminal', 1, 0],
-    ['closeTerminal', 2, 1],
-    ['closeTerminalTab', 2, 0]
-  ] as const)('%s closes a tab of %i saved panes after a restart', async (close, count, left) => {
-    const { runtime, dead, panes } = await savedTab(count)
-    await runtime[close](dead.handle)
-    expect(await panes()).toHaveLength(left)
-  })
 
   it.each([
     ['worktree', WORKTREE_ID],

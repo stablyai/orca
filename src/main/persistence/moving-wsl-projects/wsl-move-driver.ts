@@ -31,13 +31,12 @@ import {
 } from './terminal-state/wsl-move-slept-scrollback'
 import { reportWslMoveRunEnd, wslMoveFocusInScope } from './execution/wsl-move-driver-run-end'
 import { wslMoveQuiesceRefusal } from './quiescence/wsl-move-pause-refusal'
+import { prepareWslMove, type WslMovePrepared } from './execution/wsl-move-driver-plan'
 import {
   exportRequestOf,
   isWslMoveScopeChanged,
-  prepareWslMove,
-  refusal,
-  type WslMovePrepared
-} from './execution/wsl-move-driver-plan'
+  refusal
+} from './execution/wsl-move-driver-plan-export'
 import {
   advanceWslMove,
   collectWslMoveBlobs,
@@ -47,6 +46,8 @@ import {
   wslMoveCopyBytes
 } from './execution/wsl-move-driver-transfer'
 import { proveStillExited, WslMoveStop } from './execution/wsl-move-driver-exit-recheck'
+import { refuseForUnkeptText } from './execution/wsl-move-driver-unkept-text'
+import { saveWindowsBeforeCommit } from './execution/wsl-move-driver-window-save'
 import { pauseWslMoveScope } from './execution/wsl-move-driver-pause'
 import { quiesceWslMove } from './quiescence/wsl-move-quiesce'
 import { finishWslMove as finish } from './execution/wsl-move-driver-finish'
@@ -59,7 +60,8 @@ import {
 } from './orchestration/wsl-move-running-moves'
 import {
   holdWslMoveWindowWritesForCommit,
-  settleWslMoveWindowWriteHoldForCommit
+  settleWslMoveWindowWriteHoldForCommit,
+  unlockWslMoveWindowsWithoutCommit
 } from './quiescence/wsl-move-window-write-hold'
 
 import { runAsWslBridgeMove } from '../../wsl/host-lifecycle/wsl-bridge-offline'
@@ -91,7 +93,7 @@ export async function moveProjectsToWslHost(
           .finally(() => {
             releaseWslMoveRun(request.distro, running)
             // Committed runs settled it in `finish`; any other end leaves the window as it was.
-            settleWslMoveWindowWriteHoldForCommit(false)
+            settleWslMoveWindowWriteHoldForCommit(migrationId, false)
           }),
       () => pausedFocus
     )
@@ -123,6 +125,10 @@ async function runMove(
   }
   if (prepared.blockers.length > 0) {
     return refusal('wsl_move_terminals_blocked', { blockers: prepared.blockers })
+  }
+  const unkeptText = await refuseForUnkeptText()
+  if (unkeptText) {
+    return unkeptText
   }
   if (signal.aborted || deps.mayPause?.() === false) {
     return refusal('wsl_move_cancelled')
@@ -240,6 +246,8 @@ async function moveQuiesced(
     bytesTotal
   })
   await sendWslMoveBlobs(host, staged, blobs)
+  stopIfCancelled()
+  await saveWindowsBeforeCommit(deps, prepared, migrationId)
   // Still short of `blobs-transferred`: no commit can exist yet, so a refusal here always resets.
   await proveStillExited(deps, quiesced, prepared)
   stopIfCancelled()
@@ -257,7 +265,7 @@ async function moveQuiesced(
   // From here a cancel can no longer be honoured: the host may commit whatever this run sees.
   running.commitRequested = true
   // The host publishes the moved projects at commit; an open window must not save its view of them.
-  holdWslMoveWindowWritesForCommit()
+  holdWslMoveWindowWritesForCommit(migrationId)
   deps.progress({ distro, step: 'switching', migrationId, phase: transferred.phase })
   const committed = await commitWslMove(deps, host, transferred, blobs.descriptors)
   return finish(deps, distro, committed.migrationId)
@@ -271,6 +279,7 @@ async function putBack(
   detail: string,
   cause?: unknown
 ): Promise<WslMoveResult> {
+  unlockWslMoveWindowsWithoutCommit(migrationId)
   let reset: Awaited<ReturnType<typeof resetWslMoveToZero>>
   try {
     reset = await resetWslMoveToZero(
@@ -286,7 +295,10 @@ async function putBack(
   if (reset.outcome === 'unverifiable') {
     return { outcome: 'waiting-for-host', migrationId, detail: `${detail}; ${reset.reason}` }
   }
-  if (detail === 'wsl_move_cancelled' || detail === 'wsl_move_scope_changed') {
+  if (detail === 'wsl_move_cancelled') {
+    return refusal(detail, { afterPause: true })
+  }
+  if (detail === 'wsl_move_scope_changed') {
     return refusal(detail)
   }
   if (cause instanceof WslMoveStop && cause.refusal) {

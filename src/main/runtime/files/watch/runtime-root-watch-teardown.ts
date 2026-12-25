@@ -1,4 +1,4 @@
-import { isWatcherProcessFailure } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
+import { isWatcherProcessFailure } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 
 type RuntimeRootWatchTeardown = {
   closed: boolean
