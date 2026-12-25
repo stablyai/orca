@@ -57,6 +57,7 @@ it('detects CLAUDE_CODE_OAUTH_TOKEN across effective env layers and overrides', 
     vi.stubEnv('HOME', home)
     vi.stubEnv('USERPROFILE', home)
     vi.stubEnv('CLAUDE_CONFIG_DIR', '')
+    vi.stubEnv('CLAUDE_CODE_MANAGED_SETTINGS_PATH', host.managedFile)
     vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', env.process?.CLAUDE_CODE_OAUTH_TOKEN ?? '')
     return claudeUsesOAuthTokenEnv(configDir, env.launch)
   }

@@ -142,12 +142,15 @@ it('stops polling system-default stored credentials when CLAUDE_CODE_OAUTH_TOKEN
 
 it('classifies HTTP 403 insufficient_scope responses as missing-scope', async () => {
   writeSettings(join(configDir, 'settings.json'), {})
+  let requests = 0
   setMainHttpClient({
     fetch: async () =>
-      Response.json(
-        { error: { message: 'insufficient_scope for usage endpoint' } },
-        { status: 403 }
-      ),
+      requests++ === 0
+        ? Response.json(
+            { error: { message: 'insufficient_scope for usage endpoint' } },
+            { status: 403 }
+          )
+        : Response.json({ five_hour: { utilization: 12 } }),
     proxySession: () => null
   })
   const usage = await fetchActiveClaudeRateLimits({
