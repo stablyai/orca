@@ -1,9 +1,12 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { afterHoverRest } from '@/lib/hover-prefetch-rest'
 
 type WorktreeCardDetailMenu = 'issue' | 'review' | 'link-actions'
 
 export function useWorktreeCardDetailsHoverControl() {
   const [open, setOpen] = useState(false)
+  const [contextMenuOpen, setContextMenuOpenState] = useState(false)
+  const contextMenuOpenRef = useRef(false)
   const [openMenu, setOpenMenuState] = useState<WorktreeCardDetailMenu | null>(null)
   const openMenuRef = useRef<WorktreeCardDetailMenu | null>(null)
   const pendingHoverCloseRef = useRef(false)
@@ -22,6 +25,9 @@ export function useWorktreeCardDetailsHoverControl() {
   }, [setOpenMenu])
 
   const handleHoverOpenChange = useCallback((next: boolean) => {
+    if (next && contextMenuOpenRef.current) {
+      return
+    }
     // Why: portaled detail menus sit outside HoverCardContent — keep the card
     // mounted until the menu closes so the menu items stay clickable.
     if (openMenuRef.current) {
@@ -39,6 +45,17 @@ export function useWorktreeCardDetailsHoverControl() {
     }
     setOpen(next)
   }, [])
+
+  const setContextMenuOpen = useCallback(
+    (next: boolean) => {
+      contextMenuOpenRef.current = next
+      setContextMenuOpenState(next)
+      if (next) {
+        closeHover()
+      }
+    },
+    [closeHover]
+  )
 
   const setDetailMenuOpen = useCallback(
     (menu: WorktreeCardDetailMenu, next: boolean) => {
@@ -77,8 +94,24 @@ export function useWorktreeCardDetailsHoverControl() {
     )
   }, [])
 
+  const [pointerRested, setPointerRested] = useState(false)
+  const cancelRestRef = useRef<(() => void) | undefined>(undefined)
+  const trackPointer = useCallback((inside: boolean) => {
+    cancelRestRef.current?.()
+    cancelRestRef.current = inside ? afterHoverRest(() => setPointerRested(true)) : undefined
+    if (!inside) {
+      setPointerRested(false)
+    }
+  }, [])
+  useEffect(() => () => cancelRestRef.current?.(), [])
+
   return {
+    /** The card is open or likely about to be, so its details should load. */
+    detailsWanted: open || Boolean(openMenu) || pointerRested,
+    trackPointer,
     hoverOpen: open || Boolean(openMenu),
+    contextMenuOpen,
+    setContextMenuOpen,
     reviewMenuOpen: openMenu === 'review',
     handleHoverOpenChange,
     handleIssueMenuOpenChange: (next: boolean) => setDetailMenuOpen('issue', next),

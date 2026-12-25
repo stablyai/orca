@@ -1,46 +1,26 @@
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { matchesSettingsSearch } from '../search/settings-search'
+import { getDefaultCompareBaseSearchEntry } from './git-search'
 
 type SourceControlCompareBasePolicy = 'repository-default' | 'branch-upstream'
 
-export const COMPARE_AGAINST_UPSTREAM_KEYWORDS = [
-  'compare base',
-  'default compare base',
-  'default branch',
-  'repository default',
-  'branch upstream',
-  'current branch',
-  'upstream',
-  'local changes',
-  'origin/master',
-  'committed changes',
-  'diff base',
-  'source control'
-]
-
-function getCompareAgainstUpstreamTitle(): string {
-  return translate(
-    'auto.components.settings.GitPane.compareAgainstUpstreamTitle',
-    'Default Compare Base'
-  )
+function getCompareAgainstUpstreamTitle(t: Translate = translate): string {
+  return t('auto.components.settings.GitPane.074f7aa0d6', 'Default comparison base')
 }
 
-function getCompareAgainstUpstreamDescription(): string {
-  return translate(
+function getCompareAgainstUpstreamDescription(t: Translate = translate): string {
+  return t(
     'auto.components.settings.GitPane.compareAgainstUpstreamDescription',
-    "Choose which base Source Control uses by default for committed-change comparisons. Branch upstream follows the current branch automatically and falls back to the repository default branch when no upstream exists. You can still change the compare base per worktree from that worktree's Git panel. Pull Request and rebase targets don't change."
+    'Compare commits against the repository default or the branch’s upstream. If there’s no upstream, use the repository default. Override per worktree in Git. PR and rebase targets stay unchanged.'
   )
 }
 
 export function compareAgainstUpstreamMatchesSearch(searchQuery: string): boolean {
-  return matchesSettingsSearch(searchQuery, {
-    title: getCompareAgainstUpstreamTitle(),
-    description: getCompareAgainstUpstreamDescription(),
-    keywords: COMPARE_AGAINST_UPSTREAM_KEYWORDS
-  })
+  return matchesSettingsSearch(searchQuery, getDefaultCompareBaseSearchEntry())
 }
 
 export function CompareAgainstUpstreamSetting({
@@ -50,8 +30,9 @@ export function CompareAgainstUpstreamSetting({
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }): React.JSX.Element {
-  const title = getCompareAgainstUpstreamTitle()
-  const description = getCompareAgainstUpstreamDescription()
+  const t = useTranslate()
+  const title = getCompareAgainstUpstreamTitle(t)
+  const description = getCompareAgainstUpstreamDescription(t)
   const value: SourceControlCompareBasePolicy = settings.sourceControlCompareAgainstUpstream
     ? 'branch-upstream'
     : 'repository-default'
@@ -60,7 +41,7 @@ export function CompareAgainstUpstreamSetting({
     <SearchableSetting
       title={title}
       description={description}
-      keywords={COMPARE_AGAINST_UPSTREAM_KEYWORDS}
+      keywords={getDefaultCompareBaseSearchEntry().keywords}
       className="max-w-none"
     >
       <SettingsRow
@@ -82,14 +63,14 @@ export function CompareAgainstUpstreamSetting({
             options={[
               {
                 value: 'repository-default',
-                label: translate(
+                label: t(
                   'auto.components.settings.GitPane.compareBaseRepositoryDefault',
                   'Repository default'
                 )
               },
               {
                 value: 'branch-upstream',
-                label: translate(
+                label: t(
                   'auto.components.settings.GitPane.compareBaseBranchUpstream',
                   'Branch upstream'
                 )

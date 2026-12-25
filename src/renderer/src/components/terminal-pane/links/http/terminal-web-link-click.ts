@@ -1,12 +1,14 @@
+import type {
+  HttpLinkActionDestinations as TerminalHttpLinkActionDestinations,
+  HttpLinkRoutingPreferenceRequester as TerminalLinkRoutingPreferenceRequester
+} from '@/lib/browser/navigation/http-link-destinations'
 import type { Terminal } from '@xterm/xterm'
 import type { LinkHandlerDeps } from '../files/terminal-link-handlers'
 import { isTerminalOwnedLinkGesture } from '../gestures/terminal-link-activation'
 import { handleOscLink } from '../terminal-osc-link-routing'
 import {
   findHttpLinkAtTerminalMouseEvent,
-  handleTerminalHttpLink,
-  type TerminalHttpLinkActionDestinations,
-  type TerminalLinkRoutingPreferenceRequester
+  handleTerminalHttpLink
 } from './terminal-url-link-hit-testing'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { TerminalLinkActionContext } from '../terminal-link-action-request'
@@ -24,7 +26,7 @@ type TerminalWebLinkClickDeps = Pick<
   sourceOwner?: HttpLinkSourceOwner
   requestOpenLinksInAppPreference?: TerminalLinkRoutingPreferenceRequester
   linkActionContext?: TerminalLinkActionContext | null
-  actionDestinations?: TerminalHttpLinkActionDestinations
+  getActionDestinations?: (url: string) => TerminalHttpLinkActionDestinations
 }
 
 export function handleTerminalWebLinkClick(
@@ -49,12 +51,15 @@ export function handleTerminalWebLinkClick(
           : { kind: 'local' }),
       requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
       linkActionContext: deps.linkActionContext,
-      actionDestinations: deps.actionDestinations
+      actionDestinations: deps.getActionDestinations?.(completeUrl)
     })
     // Use logical hit testing because WebLinksAddon knows only a physical row of wrapped URLs.
     event.preventDefault()
   } else {
-    handled = handleOscLink(url, event, deps)
+    handled = handleOscLink(url, event, {
+      ...deps,
+      actionDestinations: deps.getActionDestinations?.(url)
+    })
   }
 
   if (handled) {

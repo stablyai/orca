@@ -34,43 +34,6 @@ export type WorktreeSidebarTrackedStatusDropTarget = {
 
 const STATUS_DROP_TARGET_FALLBACK_TOLERANCE_PX = 6
 
-function getWorktreeSidebarDragUnitRects(args: {
-  rects: readonly WorktreeSidebarDragRect[]
-  groupIds: readonly string[]
-}): WorktreeSidebarDragRect[] {
-  // Expanded lineage renders several child elements but moves as one parent drag unit.
-  const sortedRects = [...args.rects].sort((a, b) => a.top - b.top)
-  const rectByWorktreeId = new Map(sortedRects.map((rect) => [rect.worktreeId, rect]))
-
-  return args.groupIds.flatMap((worktreeId, unitIndex) => {
-    const rootRect = rectByWorktreeId.get(worktreeId)
-    if (!rootRect) {
-      return []
-    }
-    const nextRootTop =
-      args.groupIds
-        .slice(unitIndex + 1)
-        .flatMap((nextId) => {
-          const nextRect = rectByWorktreeId.get(nextId)
-          return nextRect ? [nextRect.top] : []
-        })
-        .at(0) ?? Number.POSITIVE_INFINITY
-    const unitBottom = sortedRects.reduce(
-      (bottom, rect) =>
-        rect.top >= rootRect.top && rect.top < nextRootTop ? Math.max(bottom, rect.bottom) : bottom,
-      rootRect.bottom
-    )
-    return [
-      {
-        worktreeId,
-        groupIndex: unitIndex,
-        top: rootRect.top,
-        bottom: unitBottom
-      }
-    ]
-  })
-}
-
 function hasWorktreeSidebarStatusDropTarget(
   target: WorktreeSidebarStatusDropTarget & { lineageParentIdentity?: string | null }
 ): boolean {
@@ -155,7 +118,7 @@ function getWorktreeSidebarPointerDropIndex(args: {
   return args.rects.at(-1)!.groupIndex + 1
 }
 
-export function computeWorktreeSidebarDropPreview(args: {
+type DropPreviewArgs = {
   pointerY: number
   containerTop: number
   scrollTop: number
@@ -168,11 +131,42 @@ export function computeWorktreeSidebarDropPreview(args: {
   grab?: WorktreeSidebarDragGrab | null
   // Hold the destination while the pointer stays still so card resizing cannot change the target.
   anchor?: WorktreeSidebarDropAnchor | null
+}
+
+/** Finds the slot among the cards still in the list, and returns it as an index into the whole group. */
+export function computeWorktreeSidebarDropPreview({
+  lifts,
+  ...args
+}: DropPreviewArgs & {
+  /** Every dragged card but the grabbed one has left the list. */
+  lifts?: boolean
 }): WorktreeSidebarDropPreview | null {
-  const rects = getWorktreeSidebarDragUnitRects({
-    rects: args.rects,
-    groupIds: args.groupIds
+  if (!lifts) {
+    return computeDropAmongRows(args)
+  }
+  const liftedIds = new Set(args.draggedIds.filter((id) => id !== args.draggingWorktreeId))
+  const groupIds = args.groupIds.filter((id) => !liftedIds.has(id))
+  const indexById = new Map(groupIds.map((id, index) => [id, index]))
+  const preview = computeDropAmongRows({
+    ...args,
+    groupIds,
+    draggedIds: args.draggedIds.filter((id) => !liftedIds.has(id)),
+    rects: args.rects.flatMap((rect) => {
+      const groupIndex = indexById.get(rect.worktreeId)
+      return groupIndex === undefined ? [] : [{ ...rect, groupIndex }]
+    })
   })
+  const before = preview && groupIds[preview.dropIndex]
+  return (
+    preview && {
+      ...preview,
+      dropIndex: before ? args.groupIds.indexOf(before) : args.groupIds.length
+    }
+  )
+}
+
+function computeDropAmongRows(args: DropPreviewArgs): WorktreeSidebarDropPreview | null {
+  const rects = args.rects
   if (rects.length === 0 || args.groupIds.length === 0) {
     return null
   }

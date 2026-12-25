@@ -4,10 +4,14 @@
  * the slot if it stopped. A fence the snapshot saw held, another version active by then, or a busy
  * fence all run the full deploy and wake, as before.
  */
+import { orcadRecoveryRefusalError } from '../../managed-server/activation/orcad-launch-blocked'
 import type { OrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
 import { wakeExpectedOrcadUnderOneFence } from '../../managed-server/lifecycle/orcad-managed-wake'
-import type { OrcadDeployOptions, OrcadDeployResult } from '../../ssh/orcad-remote-deploy'
-import type { OrcadSlotOptions } from '../../ssh/orcad-recovery-slot'
+import type {
+  OrcadDeployOptions,
+  OrcadDeployResult
+} from '../../managed-server/install/orcad-remote-deploy'
+import type { OrcadSlotOptions } from '../../managed-server/activation/orcad-recovery-slot'
 
 type DeployExtra = Pick<OrcadDeployOptions, 'preRead' | 'sameVersionFencedByCaller'>
 
@@ -29,7 +33,7 @@ export async function deployWslOrcadWithOneFence(
     return { deployed: await deploy({}), woken: false }
   }
   if (wake.outcome === 'recovery-refused') {
-    throw new Error(wake.reason)
+    throw orcadRecoveryRefusalError(wake)
   }
   return { deployed: first, woken: true }
 }

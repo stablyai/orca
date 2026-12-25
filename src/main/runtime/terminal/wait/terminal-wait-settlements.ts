@@ -1,44 +1,72 @@
-import { OrcaRuntimeWithBindPtyIncarnationHandle } from '../identity/terminal-handle-bindings'
+import { OrcaRuntimeWithBuildPtyTerminalSummary } from '../query/pty-terminal-summary'
+import { TerminalDeliveryRecheck } from './terminal-delivery-recheck'
+import { WorkerStopInputQueue } from '../stop/worker-stop-input-queue'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
   buildPtyTerminalWaitBlockedResult,
   buildPtyTerminalWaitExitError,
   buildPtyTerminalWaitResult
 } from './terminal-wait-results'
-import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
-import { detectExplicitIdleStatusFromTitle } from './terminal-wait-detection'
-import { buildTerminalWaitText } from './terminal-wait-tail-state'
-import { evaluateTuiIdle, isTuiIdleReadyVerdict, type TuiIdleVerdict } from './tui-idle-evidence'
-import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
-import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
-import { USER_INPUT_HOLD_CAP_MS } from '../../claude-open-dialog-hold'
+import { isCursorInAgentComposer } from '../input/agent-composer-draft-reader'
+import type { TerminalTurnStops } from '../stop/terminal-turn-stops'
+import { refusesAntigravityTurnStopScreen } from '../stop/terminal-turn-stop-antigravity'
+import { readTerminalWaitText } from './terminal-wait-tail-state'
+import { evaluateTuiIdle } from './tui-idle-evidence'
+import { AntigravityMailAnnouncementDismissals } from './antigravity-mail-announcement-dismiss'
 import {
-  readTerminalComposerTypedText,
-  type TerminalCursorContext
-} from '../../../../shared/terminal/input/terminal-composer-draft'
-import { openCodeComposerHoldsDraft } from '../../../../shared/terminal/input/opencode-composer'
+  isPaneTakingMail,
+  prepareStatuslessMailForDelivery
+} from './statusless-agent-mail-readiness'
+import type { DeferredReservedTypesByMailbox } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
+import { rankTerminalDeliveryRefusal, settlesForMidTurnInput } from './terminal-delivery-refusal'
+import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
+import { evaluatePtyDeliveryHold, type PtyDeliveryHold } from './terminal-delivery-hold'
 import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
+import {
+  classifyTerminalMailboxHold,
+  isPermanentlyUnreadableHold,
+  type ImmediateDeliveryHold,
+  type MailboxDeliveryHold
+} from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
+import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/delivery-hold/receipt-mailbox-ownership'
 
-import type { OrcaRuntimeWithResolveWaiter } from '../../orca-runtime-resolve-waiter'
+type Reserved = DeferredReservedTypesByMailbox
+export type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
 
-const DIALOG_HOLD_RECHECK_MS = 2000
+export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBuildPtyTerminalSummary {
+  protected readonly deliveryRecheck = new TerminalDeliveryRecheck({
+    readTextOutputAt: (ptyId) => this.ptysById.get(ptyId)?.lastTextOutputAt,
+    readOutputClockAt: (ptyId) => this.reattachedAgentStatus.readOutputClockAt(ptyId),
+    subscribeToData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),
+    requestRepaint: (ptyId) => this.reattachedAgentStatus.requestRepaint(ptyId),
+    requestProviderScreen: (ptyId, onScreen) =>
+      this.trustedScreens.requestForDelivery(ptyId, onScreen),
+    hasDeliverableMail: (ptyId, reserved) => this.hasDeliverableMailForPty(ptyId, reserved),
+    getHold: (ptyId) => this.ptyDeliveryHold(ptyId),
+    deliver: (ptyId, reserved) => this.deliverPendingMessagesForPty(ptyId, reserved)
+  })
+  readonly workerStopInput = new WorkerStopInputQueue({
+    getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle),
+    inputHolds: () => this.terminalInputHolds,
+    runFacts: () => this.terminalRunFacts,
+    pointerDelivery: () => this.orchestrationMailboxPointerDelivery,
+    hasPendingPointer: (ptyId) =>
+      this._orchestrationDb?.mailboxPointers.hasPendingMailboxPointerForPty(ptyId),
+    deliverMail: (ptyId) => this.deliverPendingMessagesForPty(ptyId)
+  })
 
-export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
-  protected abstract resolveWaiter(
-    ...args: Parameters<OrcaRuntimeWithResolveWaiter['resolveWaiter']>
-  ): ReturnType<OrcaRuntimeWithResolveWaiter['resolveWaiter']>
-
-  protected abstract removeWaiter(
-    ...args: Parameters<OrcaRuntimeWithResolveWaiter['removeWaiter']>
-  ): ReturnType<OrcaRuntimeWithResolveWaiter['removeWaiter']>
+  private readonly antigravityMailDismissals = new AntigravityMailAnnouncementDismissals(this)
 
   protected resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void {
+    this.deliveryRecheck.clear(ptyId)
+    this.antigravityMailDismissals.forget(ptyId)
     for (const waiter of this.terminalWaiters.forPty(ptyId)) {
       if (waiter.condition === 'exit') {
-        this.resolveWaiter(waiter, buildPtyTerminalWaitResult(waiter.handle, 'exit', pty))
+        this.terminalWaiters.resolve(waiter, buildPtyTerminalWaitResult(waiter.handle, 'exit', pty))
       } else {
         // Why: after exit, conditions like tui-idle can never be satisfied — reject now instead of spinning the poll until timeout on a dead process.
-        this.removeWaiter(waiter)
+        this.terminalWaiters.remove(waiter)
         waiter.reject(buildPtyTerminalWaitExitError(pty))
       }
     }
@@ -52,156 +80,246 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       return
     }
     // Re-rank titles: weak readiness cannot see tail-truncated dialogs and must wait for a rendered-screen poll.
-    const verdict = this.evaluateTuiIdleForPty(pty)
+    const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
+      readTerminalWaitText(pty)
+    )
+    let standardVerdict: ReturnType<typeof evaluateTuiIdle> | undefined
+    let launchVerdict: ReturnType<typeof evaluateTuiIdle> | undefined
     for (const waiter of waiters) {
+      const verdict = waiter.launchReadiness
+        ? (launchVerdict ??= evaluateTuiIdle({ ...evidence, launchReadiness: true }))
+        : (standardVerdict ??= evaluateTuiIdle(evidence))
       if (verdict.kind === 'blocked') {
-        this.resolveWaiter(
+        this.terminalWaiters.resolve(
           waiter,
           buildPtyTerminalWaitBlockedResult(waiter.handle, 'tui-idle', pty, verdict.reason)
         )
-      } else if (verdict.kind === 'ready-strong') {
-        this.resolveWaiter(waiter, buildPtyTerminalWaitResult(waiter.handle, 'tui-idle', pty))
+      } else if (
+        verdict.kind === 'ready-strong' ||
+        (waiter.acceptsMidTurnInput &&
+          settlesForMidTurnInput(verdict, ptyId, this.tuiIdleEvidenceSource))
+      ) {
+        this.terminalWaiters.resolve(
+          waiter,
+          buildPtyTerminalWaitResult(waiter.handle, 'tui-idle', pty)
+        )
       }
     }
   }
 
   /** Point a terminal at its mail once it takes input and is settled; refusal re-arms the recheck. */
-  protected deliverPendingMessagesForPty(ptyId: string): void {
-    const terminal = this.getOrchestrationMailboxTerminal(ptyId)
+  deliverPendingMessagesForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
+    try {
+      const terminal = this.orchestrationMailboxDeliveryTarget.resolveTerminal(handle)
+      if (terminal) {
+        const mailboxHandle =
+          this.orchestrationMailboxOwner.resolve(terminal, handle, { routeDirectMail: false }) ??
+          handle
+        const reservedByMailbox = new Map([[mailboxHandle, reservedTypes]])
+        prepareStatuslessMailForDelivery(terminal.ptyId, this.statuslessMailAdmissionDeps(), {
+          freshTrigger: true,
+          reservedByMailbox,
+          onIdentified: (merged) => this.deliverPendingMessagesForPty(terminal.ptyId, merged)
+        })
+      }
+    } catch {
+      // Delivery below retains its existing recovery for an unreadable target.
+    }
+    this.restoredMailRedrive.taken(handle)
+    this.orchestrationMailboxNotifications.deliverForHandle(handle, reservedTypes)
+  }
+
+  protected deliverPendingMessagesForPty(ptyId: string, reservedByMailbox?: Reserved): void {
+    // A PTY edge (title/exit-disproof) retries parked mail without lifting its parked reservations.
+    const effectiveReserved = reservedByMailbox ?? this.deliveryRecheck.getReserved(ptyId)
+    prepareStatuslessMailForDelivery(ptyId, this.statuslessMailAdmissionDeps(), {
+      freshTrigger: false,
+      reservedByMailbox: effectiveReserved,
+      onIdentified: (merged) => this.deliverPendingMessagesForPty(ptyId, merged)
+    })
+    const terminal = this.mailboxTerminals.forPty(ptyId)
+    if (!terminal) {
+      return
+    }
+    const resumed = this.orchestrationMailboxPointerDelivery.resumeDeferredEnter(
+      terminal,
+      () => this.deliveryRecheck.clear(ptyId),
+      () => this.deliveryRecheck.arm(ptyId, effectiveReserved)
+    )
     if (
-      terminal &&
+      resumed === 'none' &&
       isMailboxTerminalTakingInput(terminal) &&
-      this.checkDeliverySettledAndArmRecheck(ptyId)
+      this.checkDeliverySettledAndArmRecheck(ptyId, effectiveReserved, true) === true
     ) {
-      this.orchestrationMailboxNotifications.deliverForTerminal(terminal)
+      this.orchestrationMailboxNotifications.deliverForTerminal(terminal, effectiveReserved)
     }
   }
 
-  /** Edge-driven delivery needs a one-shot recheck when quiet evidence may later settle; otherwise hookless agents can strand queued mail without another title/graph/message edge. */
-  protected checkDeliverySettledAndArmRecheck(ptyId: string): boolean {
-    if (this.isAgentSettledForDelivery(ptyId)) {
-      this.clearDeliveryRecheck(ptyId)
-      return true
-    }
-    this.armDeliveryRecheck(ptyId)
-    return false
+  protected hasDeliverableMailForPty(ptyId: string, reservedByMailbox?: Reserved): boolean {
+    const terminal = this.mailboxTerminals.forPty(ptyId)
+    return (
+      !!terminal &&
+      (this.orchestrationMailboxPointerDelivery.hasDeferredEnter(ptyId) ||
+        this.orchestrationMailboxNotifications.hasDeliverableMail(terminal, reservedByMailbox))
+    )
   }
 
-  protected clearDeliveryRecheck(ptyId: string): void {
-    const timer = this.deliveryRecheckTimersByPtyId.get(ptyId)
-    if (timer) {
-      clearTimeout(timer)
-      this.deliveryRecheckTimersByPtyId.delete(ptyId)
+  private statuslessMailAdmissionDeps() {
+    return {
+      getPty: (ptyId: string) => this.ptysById.get(ptyId),
+      getController: () => this.ptyController,
+      getPaneTerminalAgent: (ptyId: string) => this.getPaneTerminalAgent(ptyId),
+      hostReadsForeground: (ptyId: string) =>
+        this.launchedAgentHostProvesAgent(ptyId) || this.launchedAgentHostProvesShellAlone(ptyId),
+      readCaughtUpRuledScreen: (ptyId: string) => this.terminalScreens.readCaughtUpRuled(ptyId),
+      tuiIdleEvidenceSource: this.tuiIdleEvidenceSource,
+      hasDeliverableMail: (ptyId: string, reserved?: Reserved) =>
+        this.hasDeliverableMailForPty(ptyId, reserved),
+      hasActiveFlight: (ptyId: string) => this.orchestrationMailboxPointerDelivery.hasFlight(ptyId),
+      isPtyStopRequested: (ptyId: string) => this.isPtyStopRequested(ptyId),
+      intentionalPtyStops: this.intentionalPtyStops,
+      ptyDeliveryHold: (ptyId: string) => this.ptyDeliveryHold(ptyId),
+      readLaunchedAgentForeground: this.readLaunchedAgentForeground.bind(this),
+      refreshForegroundAgent: (ptyId: string) => this.ptyForegroundAgent.refresh(ptyId),
+      isAgentSettledForDelivery: (ptyId: string) => this.isAgentSettledForDelivery(ptyId),
+      markLiveIdleWithoutDelivering: (ptyId: string, title: string) =>
+        void this.applyTrackedPtyTitle(ptyId, title, title, undefined, {
+          statusOnly: true,
+          status: 'idle',
+          deliverPendingMail: false
+        }),
+      armDeliveryRecheck: (ptyId: string, reserved?: Reserved) =>
+        this.deliveryRecheck.arm(ptyId, reserved),
+      armDeliveryRecheckOnQuietText: (ptyId: string, settled: boolean, reserved?: Reserved) =>
+        this.deliveryRecheck.armOnQuietText(ptyId, settled, reserved),
+      discoveryRetries: this.deliveryRecheck.discoveryRetries,
+      dismissals: this.antigravityMailDismissals
     }
-  }
-
-  private armDeliveryRecheck(ptyId: string): void {
-    if (this.deliveryRecheckTimersByPtyId.has(ptyId)) {
-      return
-    }
-    // Refusal can lift without another edge (hook deadlines, foreground recognition), but only waiting work needs the retry.
-    const terminal = this.getOrchestrationMailboxTerminal(ptyId)
-    if (!terminal || !this.orchestrationMailboxNotifications.hasDeliverableMail(terminal)) {
-      return
-    }
-    // Schedule just beyond the quiet window and re-arm from fresher output if still streaming.
-    const outputAt = this.readOutputClockAt(ptyId)
-    const quietRemainingMs =
-      outputAt === null ? 0 : TUI_IDLE_QUIESCENCE_MS - (Date.now() - outputAt)
-    // A dialog or draft lifts only when the user acts, so poll it slowly rather than at 20 Hz.
-    const delay =
-      this.isPtyHoldingDelivery(ptyId) || quietRemainingMs <= 0
-        ? DIALOG_HOLD_RECHECK_MS
-        : quietRemainingMs + 50
-    const timer = setTimeout(() => {
-      this.deliveryRecheckTimersByPtyId.delete(ptyId)
-      // Delivery rechecks settlement first; the agent may have become busy again.
-      this.deliverPendingMessagesForPty(ptyId)
-    }, delay)
-    timer.unref?.()
-    this.deliveryRecheckTimersByPtyId.set(ptyId, timer)
   }
 
   /** Pointer plus Enter takes the waits' readiness ranking, plus a working verdict: agents queue or
    *  steer text sent mid-turn, so only dialogs, drafts and unsettled terminals hold mail. Callers
    *  separately require live status evidence. */
   protected isAgentSettledForDelivery(ptyId: string): boolean {
-    const pty = this.ptysById.get(ptyId)
-    if (!pty || this.isPtyHoldingDelivery(ptyId)) {
-      return false
-    }
-    const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
-      buildTerminalWaitText(pty.tailBuffer, pty.tailPartialLine, pty.preview)
-    )
-    // Why no blocked reader: a refusal here re-arms a recheck that a lingering tail prompt
-    // would spin, so delivery keeps its own, blocked-blind, reading of the same ranking.
-    const verdict = evaluateTuiIdle({ ...evidence, readTailBlockedReason: () => null })
-    // The ranking vetoes overlays only on ready verdicts; an overlay refuses input mid-turn too.
-    // Only a recognized agent queues mid-turn text; an unknown program would read it as stdin.
-    return verdict.kind === 'working'
-      ? !!this.getPaneTerminalAgent(ptyId) && evidence.readScreenInputVeto() !== true
-      : isTuiIdleReadyVerdict(verdict)
+    return this.deliveryRefusal(ptyId) === null
   }
 
-  /** An unsent draft would be submitted with the injected text; the cap bounds an abandoned or misread one.
-   *  Typed text only: an agent's dim prompt suggestion is not the user's draft (#38015). */
-  private isPtyHoldingDelivery(ptyId: string): boolean {
-    if (this.isPtyAwaitingUserInput(ptyId)) {
+  readTerminalMailHold(mailbox: string): MailboxDeliveryHold | null
+  readTerminalMailHold(
+    mailbox: string,
+    options: { immediate?: boolean; ownershipOnly?: boolean }
+  ): ImmediateDeliveryHold | null
+  readTerminalMailHold(
+    mailbox: string,
+    opts?: { immediate?: boolean; ownershipOnly?: boolean }
+  ): ImmediateDeliveryHold | null {
+    const t = this.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
+    const raw =
+      t && this._orchestrationDb
+        ? receiptMailboxOwnershipHold(this._orchestrationDb, t, mailbox)
+        : null
+    const notRead = isPermanentlyUnreadableHold(raw) ? raw : null
+    if (opts?.ownershipOnly) {
+      return notRead
+    }
+    const pty = t ? this.ptysById.get(t.ptyId) : undefined
+    const takingInput = t !== null && isPaneTakingMail(t, pty, this.statuslessMailAdmissionDeps())
+    let refusal = t ? this.deliveryRefusal(t.ptyId) : null
+    if (!refusal && pty && this.mailForeground.hasUnprovenHookOwner(pty)) {
+      refusal = this.mailForeground.readHeldHookOwner(pty.ptyId) && { kind: 'busy-program' }
+    }
+    return classifyTerminalMailboxHold(t, notRead, refusal, opts?.immediate === true, takingInput)
+  }
+
+  protected abstract readonly terminalTurnStops: TerminalTurnStops
+  protected abstract isHookOnlyAntigravity(ptyId: string): boolean
+
+  protected deliveryRefusal(ptyId: string, deliveryTakesOver = false): DeliveryRefusal {
+    // Why first: Orca pressed this agent's Stop key, and its own typing waits for that turn to end.
+    return this.ptysById.has(ptyId) &&
+      this.terminalTurnStops.holds(ptyId, deliveryTakesOver && this.ptysById.get(ptyId)?.connected)
+      ? { kind: 'stopping' }
+      : this.refusalWithoutStop(ptyId)
+  }
+
+  // Esc would answer a prompt that ordinary mail can skip.
+  protected refusesTurnStop(ptyId: string, requireCaughtUpScreen = true): boolean {
+    const pty = this.ptysById.get(ptyId)
+    if (!pty) {
       return true
     }
-    const facts = this.terminalRunFacts
-    const state = this.readWholeScreenModel(ptyId)
-    const draft = !!state && this.hasComposerDraft(ptyId, state.emulator.getCursorLineContext())
-    const drivingInputAt = facts.readLastDrivingInputAt(ptyId)
-    const unattributed = drivingInputAt === null && facts.readProcessStartedAt(ptyId) === null
-    // Why: main saw every input to a process it started, so with no typing there the draft is Orca's
-    // launch text; a process it attached to, as after a restart, may hold one typed before, which a
-    // screen still restoring cannot rule out yet.
-    const restoring = !state && this.headlessHydrationState.get(ptyId) === 'pending'
-    const unattributedSince = facts.noteUnattributedDraft(
-      ptyId,
-      unattributed && (draft || restoring)
-    )
-    const holdSince = drivingInputAt ?? unattributedSince
+    const refusal = this.refusalWithoutStop(ptyId)
+    const blocked =
+      this.getPaneTerminalAgent(ptyId) === 'antigravity'
+        ? refusesAntigravityTurnStopScreen({
+            refusalKind: refusal && refusal !== 'no-terminal' ? refusal.kind : refusal,
+            caughtUpLines: this.trustedScreens.read(ptyId)?.lines ?? null,
+            readRuledLines: () => this.terminalScreens.readRuled(ptyId)?.lines ?? null,
+            isSynchronizedOutput:
+              !!this.terminalScreens.wholeModel(ptyId)?.emulator.isSynchronizedOutput,
+            hookOnly: this.isHookOnlyAntigravity(ptyId),
+            requireCaughtUpScreen
+          })
+        : refusal !== null
     return (
-      (draft || (unattributed && restoring)) &&
-      holdSince !== null &&
-      Date.now() - holdSince <= USER_INPUT_HOLD_CAP_MS
-    )
-  }
-
-  // Why: OpenCode's composer has no prompt glyph, so only its own pane is read with its box layout.
-  private hasComposerDraft(ptyId: string, context: TerminalCursorContext | null): boolean {
-    const agent = this.getPaneTerminalAgent(ptyId)
-    return (agent === 'opencode' || agent === 'opencode2') && context
-      ? openCodeComposerHoldsDraft(context)
-      : !!readTerminalComposerTypedText(context)
-  }
-
-  protected evaluateTuiIdleForPty(pty: RuntimePtyWorktreeRecord): TuiIdleVerdict {
-    return evaluateTuiIdle(
+      blocked ||
       ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
-        buildTerminalWaitText(pty.tailBuffer, pty.tailPartialLine, pty.preview)
-      )
+        readTerminalWaitText(pty)
+      ).readTailBlockedReason() !== null
     )
   }
 
-  protected getAdoptedPtyExplicitIdleStatus(pty: RuntimePtyWorktreeRecord): AgentStatus | null {
-    const title = pty.lastOscTitle ?? this.getAdoptedPtyTitle(pty)
-    return title ? detectExplicitIdleStatusFromTitle(title) : null
+  /** What holds mail apart from a pressed Stop. */
+  private refusalWithoutStop(ptyId: string): DeliveryRefusal {
+    const pty = this.ptysById.get(ptyId)
+    if (!pty) {
+      return 'no-terminal'
+    }
+    // Why: Agent Sleep is stopping this agent; its mail waits for the slept-agent wake, not this process.
+    if (this.intentionalPtyStops.isReversibleStopInFlight(ptyId)) {
+      return {
+        kind: 'asleep',
+        agentName: tuiAgentDisplayName(this.getPaneTerminalAgent(ptyId) ?? '') ?? 'The agent',
+        openTab: true,
+        waking: true
+      }
+    }
+    const agent = this.mailForeground.getRecipientAgent(ptyId)
+    const hold = this.ptyDeliveryHold(ptyId, agent)
+    if (hold) {
+      return { kind: hold }
+    }
+    // Why the cursor: a wrapper and a program that merely runs the agent look alike to the process
+    // table, so a hook-named agent takes mid-turn mail only while its own composer is in front.
+    const paneAgent = this.getPaneTerminalAgent(ptyId)
+    const recognized =
+      paneAgent !== null ||
+      (agent !== null &&
+        !this.mailForeground.isHookOwnerStillUnproven(ptyId) &&
+        isCursorInAgentComposer(this.readCaughtUpCursor(ptyId), agent))
+    return rankTerminalDeliveryRefusal(this.tuiIdleEvidenceSource, pty, recognized, paneAgent)
   }
 
-  protected getAdoptedPtyTitle(pty: RuntimePtyWorktreeRecord): string | null {
-    for (const leaf of this.leaves.values()) {
-      if (leaf.ptyId !== pty.ptyId) {
-        continue
+  protected ptyDeliveryHold(
+    ptyId: string,
+    agent = this.mailForeground.getRecipientAgent(ptyId)
+  ): PtyDeliveryHold {
+    return evaluatePtyDeliveryHold({
+      ptyId,
+      screenHold: this.terminalInputHolds.readForDelivery(ptyId, agent),
+      facts: this.terminalRunFacts,
+      state: this.terminalScreens.wholeModel(ptyId),
+      hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
+      agent,
+      providerHasDraft: this.unsentComposerText.providerScreenHasDraft(ptyId, agent),
+      providerHoldsTypedText: () => this.unsentComposerText.isHeld(ptyId),
+      showsOwnMailNotice: () => {
+        const notice = this.terminalRunFacts.readTypedMailNotice(ptyId)
+        return (
+          notice !== null &&
+          this.heldPromptDrafts.verifyDeferredMailPointer(ptyId, notice) === 'matched'
+        )
       }
-      const title = leaf.paneTitle ?? this.tabs.get(leaf.tabId)?.title
-      if (!title) {
-        continue
-      }
-      return title
-    }
-    return null
+    })
   }
 }

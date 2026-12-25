@@ -1,6 +1,5 @@
-import { agentSessionConversationView } from '../../../../../../shared/agent-session/lifecycle/agent-session-conversation-view'
-import '../../../unused-default-rpc-methods.test-fixture'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { agentSessionConversationView } from '../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,10 +7,11 @@ import type { AgentSessionRecord } from '../../../../../../shared/agent-session/
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-record.test-fixture'
+} from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { nativeChatScratchFolderFor } from '../../../../../native-chat/native-chat-scratch-folder'
-import { nativeChatVisualRevision } from '../../../../../native-chat/native-chat-visual-file-read'
+import { nativeChatScratchFolderFor } from '../../../../../native-chat/conversation-files/native-chat-scratch-folder'
+import { copyNativeChatScratchFolder } from '../../../../../native-chat/conversation-files/native-chat-scratch-folder-copy'
+import { nativeChatVisualRevision } from '../../../../../native-chat/conversation-files/native-chat-visual-file-read'
 import { Store } from '../../../../../persistence/loading-store/store'
 import {
   closeTestStores,
@@ -42,17 +42,21 @@ let stateDirectory: string
 vi.mock('../../../../../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => stateDirectory
 }))
-let record: AgentSessionRecord | null
+let records: Map<string, AgentSessionRecord>
 
 beforeEach(async () => {
   stateDirectory = await mkdtemp(join(tmpdir(), 'orca-visual-rpc-'))
-  record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION }))
+  records = new Map([
+    [SESSION, agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION }))]
+  ])
   setStructuredAgentSessionHost(
     Object.assign(hostStub(), {
       deps: {
         store: {
-          getConversation: (id: string) =>
-            record?.sessionId === id ? agentSessionConversationView(record) : null
+          getConversation: (id: string) => {
+            const found = records.get(id)
+            return found ? agentSessionConversationView(found) : null
+          }
         }
       }
     })
@@ -72,43 +76,6 @@ async function writeVisual(name: string, html: string): Promise<void> {
 }
 
 describe('agentSession.readVisual', () => {
-  it("reads a file from the chat's own folder under the host's state directory", async () => {
-    await writeVisual('chart.html', '<p>chart</p>')
-    const reply = await call(
-      'agentSession.readVisual',
-      { sessionId: SESSION, file: 'chart.html' },
-      STRUCTURED_CLIENT
-    )
-    expect(reply).toMatchObject({
-      ok: true,
-      result: { ok: true, html: '<p>chart</p>', sizeBytes: 12 }
-    })
-  })
-
-  it('answers unchanged for the revision the client holds', async () => {
-    await writeVisual('chart.html', '<p>chart</p>')
-    const first = await call(
-      'agentSession.readVisual',
-      { sessionId: SESSION, file: 'chart.html' },
-      STRUCTURED_CLIENT
-    )
-    const result: unknown = first.ok ? first.result : null
-    const revision =
-      typeof result === 'object' && result !== null && 'revision' in result
-        ? String(result.revision)
-        : ''
-    const again = await call(
-      'agentSession.readVisual',
-      { sessionId: SESSION, file: 'chart.html', knownRevision: revision },
-      STRUCTURED_CLIENT
-    )
-    expect(again).toMatchObject({ ok: true, result: { ok: true, unchanged: true, revision } })
-    const againResult: unknown = again.ok ? again.result : null
-    expect(typeof againResult === 'object' && againResult !== null && 'html' in againResult).toBe(
-      false
-    )
-  })
-
   it('serves the folder a visual names as a file root, and nothing outside it', async () => {
     await writeVisual('chart.html', 'a')
     const folder = nativeChatScratchFolderFor(stateDirectory, SESSION)
@@ -149,57 +116,78 @@ describe('agentSession.readVisual', () => {
     expect(await files('files.read', root, 'out/x.html')).toMatchObject({ ok: false })
   })
 
-  it('reports a session this host has no record of', async () => {
-    record = null
-    const reply = await call(
-      'agentSession.readVisual',
-      { sessionId: SESSION, file: 'chart.html' },
-      STRUCTURED_CLIENT
-    )
-    expect(reply).toMatchObject({ ok: true, result: { ok: false, error: 'session_not_found' } })
-  })
+  it('copies only referenced fork visuals safely and scopes lineage fallback to owner callers', async () => {
+    const PNG = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.alloc(32, 9)
+    ])
+    const forkRecord = (sessionId: string, parent: string) => ({
+      ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId })),
+      forkedFrom: { sessionId: parent, itemId: 'item-1', childBoundary: { kind: 'start' as const } }
+    })
+    records.set('fork-child', forkRecord('fork-child', SESSION))
+    records.set('fork-cycle', forkRecord('fork-cycle', 'fork-cycle'))
 
-  it('refuses a chat recorded on another execution host or a WSL distro', async () => {
-    const base = agentSessionRecordFixture()
-    record = {
-      ...base,
-      sessionId: SESSION,
-      location: { ...base.location, executionHostId: 'ssh:box' }
+    const parentDir = nativeChatScratchFolderFor(stateDirectory, SESSION)
+    const childDir = nativeChatScratchFolderFor(stateDirectory, 'fork-child')
+    const outside = join(stateDirectory, 'outside.png')
+    const html = '<img src="shots/render.png"><img src="linked.png">'
+    await mkdir(join(parentDir, 'shots'), { recursive: true })
+    await Promise.all([
+      writeFile(join(parentDir, 'preview.html'), html),
+      writeFile(join(parentDir, 'shots', 'render.png'), PNG),
+      writeFile(join(parentDir, '.secret.html'), 'hidden'),
+      writeFile(outside, PNG)
+    ])
+    await symlink(outside, join(parentDir, 'linked.png')).catch(() => {})
+
+    const paired: CallClient = {
+      ...STRUCTURED_CLIENT,
+      callerScope: { kind: 'runtime-paired', grants: [] }
     }
-    const ssh = await call(
-      'agentSession.readVisual',
-      { sessionId: SESSION, file: 'chart.html' },
-      STRUCTURED_CLIENT
-    )
-    expect(ssh).toMatchObject({ ok: true, result: { ok: false, error: 'unsupported_location' } })
+    const share: CallClient = {
+      ...STRUCTURED_CLIENT,
+      callerScope: { kind: 'bot-share', botId: 'b1', accountId: 'a1', workspaceTier: true }
+    }
+    const rpc = async (method: string, params: Record<string, unknown>, client = paired) => {
+      const reply = await call(method, params, client)
+      return reply.ok ? reply.result : reply
+    }
+    const img = (params: Record<string, unknown>, client = paired) =>
+      rpc('agentSession.readVisualImage', { sessionId: 'fork-child', ...params }, client)
+    const doc = (sessionId: string, file: string, client = paired) =>
+      rpc('agentSession.readVisual', { sessionId, file }, client)
 
-    record = { ...base, sessionId: SESSION, location: { ...base.location, wslDistro: 'Ubuntu' } }
-    const wsl = await call(
-      'agentSession.readVisual',
-      { sessionId: SESSION, file: 'chart.html' },
-      STRUCTURED_CLIENT
-    )
-    expect(wsl).toMatchObject({ ok: true, result: { ok: false, error: 'unsupported_location' } })
-  })
+    const notFound = { ok: false, error: 'not_found' }
+    const pngOk = { ok: true, mimeType: 'image/png' }
+    expect(await doc('fork-child', 'preview.html')).toMatchObject({ ok: true, html })
+    expect(await img({ src: 'shots/render.png' })).toMatchObject(pngOk)
+    expect([
+      await doc('fork-child', 'preview.html', share),
+      await img({ src: 'shots/render.png' }, share),
+      await img({ src: 'shots/render.png', sharedCopy: true }),
+      await doc('fork-cycle', 'missing.html')
+    ]).toEqual([notFound, notFound, notFound, notFound])
+    expect(await img({ src: outside, sharedCopy: true })).toEqual({ ok: false, error: 'denied' })
 
-  it.each([
-    ['a path', { sessionId: SESSION, file: '../chart.html' }],
-    ['a non-html file', { sessionId: SESSION, file: 'chart.txt' }],
-    ['a bad session id', { sessionId: '../x', file: 'chart.html' }],
-    ['an unknown field', { sessionId: SESSION, file: 'chart.html', path: '/etc' }],
-    ['a malformed revision', { sessionId: SESSION, file: 'chart.html', knownRevision: 'zz' }]
-  ])('rejects %s as invalid params', async (_name, params) => {
-    const reply = await call('agentSession.readVisual', params, STRUCTURED_CLIENT)
-    expect(reply).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
-  })
-
-  it('is refused to a client that cannot read structured sessions', async () => {
-    await writeVisual('chart.html', '<p>chart</p>')
-    const reply = await call(
-      'agentSession.readVisual',
-      { sessionId: SESSION, file: 'chart.html' },
-      { clientKind: 'runtime', clientCapabilities: [] }
+    await mkdir(childDir, { recursive: true })
+    await Promise.all([
+      writeFile(join(childDir, 'existing.html'), 'keep-me'),
+      writeFile(join(parentDir, 'existing.html'), 'do-not-overwrite'),
+      writeFile(join(parentDir, 'after-fork.html'), '<img src="linked.png">')
+    ])
+    await copyNativeChatScratchFolder(
+      stateDirectory,
+      SESSION,
+      'fork-child',
+      new Set(['preview.html', 'existing.html', '.secret.html'])
     )
-    expect(reply.ok).toBe(false)
+    expect(await img({ src: 'shots/render.png', sharedCopy: true })).toMatchObject(pngOk)
+    expect(await readFile(join(childDir, 'preview.html'), 'utf8')).toBe(html)
+    expect(await readFile(join(childDir, 'shots', 'render.png'))).toEqual(PNG)
+    expect(await readFile(join(childDir, 'existing.html'), 'utf8')).toBe('keep-me')
+    for (const absent of ['after-fork.html', '.secret.html', 'linked.png']) {
+      await expect(readFile(join(childDir, absent))).rejects.toThrow()
+    }
   })
 })

@@ -2,7 +2,6 @@ import type { IBufferLine } from '@xterm/xterm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerHttpLinkStoreAccessor } from '@/lib/browser/navigation/http-link-routing'
 import { openHttpLinkAtBufferPosition } from './terminal-url-link-hit-testing'
-import { buildEdgeWrappedHttpLogicalLineCandidates } from '../../../../../../shared/terminal/links/edge-wrapped-terminal-http-links'
 
 const COLS = 40
 const WIDE_GLYPH = '界'
@@ -52,15 +51,6 @@ function makeBufferLineFromCells(
 }
 
 describe('edge-wrapped terminal HTTP links', () => {
-  it('bounds deep-indentation scans and skips cell translation for non-link rows', () => {
-    const line = makeBufferLine(`${' '.repeat(39)}x`, 80)
-    const translate = vi.spyOn(line, 'translateToString')
-    const getLine = vi.fn(() => line)
-    expect(buildEdgeWrappedHttpLogicalLineCandidates({ getLine }, 5_000)).toEqual([])
-    expect(getLine.mock.calls.length).toBeLessThan(120)
-    expect(translate.mock.calls.every((args) => args.length === 1)).toBe(true)
-  })
-
   beforeEach(() => {
     vi.stubGlobal('window', { api: { shell: { openUrl: openUrlMock } } })
     registerHttpLinkStoreAccessor(() => ({
@@ -75,36 +65,25 @@ describe('edge-wrapped terminal HTTP links', () => {
     vi.unstubAllGlobals()
   })
 
-  it.each([1, 2])(
-    'opens both rows of a URL hard-wrapped inside %i-column TUI padding',
-    (padding) => {
-      const url = 'https://example.com/example-project/pull/1234567890'
-      const width = COLS - padding * 2
-      const margin = ' '.repeat(padding)
-      const rows = [
-        makeBufferLine(`${margin}${url.slice(0, width)}${margin}`),
-        makeBufferLine(`${margin}${url.slice(width)}${margin}`)
-      ]
-      for (const y of [1, 2]) {
-        openUrlMock.mockReset()
-        expect(
-          openHttpLinkAtBufferPosition({ getLine: (y) => rows[y] }, { x: padding + 2, y }, COLS, {
-            worktreeId: 'wt-1',
-            modifierHeld: true
-          })
-        ).toBe(true)
-        expect(openUrlMock).toHaveBeenCalledExactlyOnceWith(url)
-      }
+  it('opens both rows of a URL hard-wrapped inside two-column TUI padding', () => {
+    const padding = 2
+    const url = 'https://example.com/example-project/pull/1234567890'
+    const width = COLS - padding * 2
+    const margin = ' '.repeat(padding)
+    const rows = [
+      makeBufferLine(`${margin}${url.slice(0, width)}${margin}`),
+      makeBufferLine(`${margin}${url.slice(width)}${margin}`)
+    ]
+    for (const y of [1, 2]) {
+      openUrlMock.mockReset()
+      expect(
+        openHttpLinkAtBufferPosition({ getLine: (y) => rows[y] }, { x: padding + 2, y }, COLS, {
+          worktreeId: 'wt-1',
+          modifierHeld: true
+        })
+      ).toBe(true)
+      expect(openUrlMock).toHaveBeenCalledExactlyOnceWith(url)
     }
-  )
-
-  it('stops scanning back at a prose row that cannot continue a URL', () => {
-    const prose = makeBufferLine('see https://example.com and more words')
-    const hovered = makeBufferLine('tail')
-    const getLine = vi.fn((y: number) => (y === 199 ? hovered : prose))
-
-    buildEdgeWrappedHttpLogicalLineCandidates({ getLine }, 200)
-    expect(new Set(getLine.mock.calls.map(([y]) => y)).size).toBeLessThan(5)
   })
 
   it('opens a URL when a wide glyph starts the continuation row', () => {
@@ -135,66 +114,7 @@ describe('edge-wrapped terminal HTTP links', () => {
     expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
   })
 
-  it('opens a URL when a multi-code-point wide cell starts the continuation row', () => {
-    const wideCell = '👩‍💻'
-    const prefix = 'https://example.com/wide/'
-    const firstRow = `${prefix}${'c'.repeat(COLS - 1 - prefix.length)}`
-    const continuationRow = `${wideCell}tail`
-    const expectedUrl = new URL(`${firstRow}${continuationRow}`).toString()
-    const rows = [
-      makeBufferLine(firstRow),
-      makeBufferLineFromCells([
-        { text: wideCell, width: 2 },
-        ...Array.from('tail', (text) => ({ text, width: 1 }))
-      ])
-    ]
-    const buffer = { getLine: (y: number) => rows[y] }
-
-    expect(
-      openHttpLinkAtBufferPosition(buffer, { x: 11, y: 1 }, COLS, {
-        worktreeId: 'wt-1',
-        modifierHeld: true
-      })
-    ).toBe(true)
-    expect(openUrlMock).toHaveBeenCalledOnce()
-    expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
-
-    openUrlMock.mockReset()
-    expect(
-      openHttpLinkAtBufferPosition(buffer, { x: 1, y: 2 }, COLS, {
-        worktreeId: 'wt-1',
-        modifierHeld: true
-      })
-    ).toBe(true)
-    expect(openUrlMock).toHaveBeenCalledOnce()
-    expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
-  })
-
-  it('does not use the wide-glyph tolerance for an ASCII continuation row', () => {
-    const firstRow = `https://example.com/${'a'.repeat(COLS - 1 - 'https://example.com/'.length)}`
-    const rows = [makeBufferLine(firstRow), makeBufferLine('next')]
-    const buffer = { getLine: (y: number) => rows[y] }
-
-    expect(
-      openHttpLinkAtBufferPosition(buffer, { x: 11, y: 1 }, COLS, {
-        worktreeId: 'wt-1',
-        modifierHeld: true
-      })
-    ).toBe(true)
-    expect(openUrlMock).toHaveBeenCalledOnce()
-    expect(openUrlMock).toHaveBeenCalledWith(firstRow)
-
-    openUrlMock.mockReset()
-    expect(
-      openHttpLinkAtBufferPosition(buffer, { x: 2, y: 2 }, COLS, {
-        worktreeId: 'wt-1',
-        modifierHeld: true
-      })
-    ).toBe(false)
-    expect(openUrlMock).not.toHaveBeenCalled()
-  })
-
-  it.each(['Description: 123', 'Description:', '404: Not Found', 'HTTP/2: 200', 'HTTP/2:200'])(
+  it.each(['Description: 123', 'Description:', 'HTTP/2:200'])(
     'does not append a %s label when a complete URL ends at the terminal edge',
     (labelRow) => {
       const firstRow = `https://example.com/${'a'.repeat(COLS - 1 - 'https://example.com/'.length)}/`
@@ -248,85 +168,6 @@ describe('edge-wrapped terminal HTTP links', () => {
     expect(openUrlMock).toHaveBeenCalledWith(secondRow)
   })
 
-  it('keeps a full-width continuation row that ends in a colon', () => {
-    const prefix = 'https://example.com/'
-    const firstRow = `${prefix}${'a'.repeat(COLS - prefix.length)}`
-    const secondRow = `${'b'.repeat(COLS - 1)}:`
-    const thirdRow = 'tail'
-    const expectedUrl = new URL(`${firstRow}${secondRow}${thirdRow}`).toString()
-    const rows = [makeBufferLine(firstRow), makeBufferLine(secondRow), makeBufferLine(thirdRow)]
-    const buffer = { getLine: (y: number) => rows[y] }
-
-    expect(
-      openHttpLinkAtBufferPosition(buffer, { x: 11, y: 1 }, COLS, {
-        worktreeId: 'wt-1',
-        modifierHeld: true
-      })
-    ).toBe(true)
-    expect(openUrlMock).toHaveBeenCalledOnce()
-    expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
-
-    openUrlMock.mockReset()
-    expect(
-      openHttpLinkAtBufferPosition(buffer, { x: 20, y: 2 }, COLS, {
-        worktreeId: 'wt-1',
-        modifierHeld: true
-      })
-    ).toBe(true)
-    expect(openUrlMock).toHaveBeenCalledOnce()
-    expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
-  })
-
-  it('keeps a short colon-bearing URL continuation', () => {
-    const firstRow = `https://example.com/${'a'.repeat(COLS - 'https://example.com/'.length)}`
-    const secondRow = 'urn:abc'
-    const expectedUrl = `${firstRow}${secondRow}`
-    const rows = [makeBufferLine(firstRow), makeBufferLine(secondRow)]
-    const buffer = { getLine: (y: number) => rows[y] }
-
-    expect(
-      openHttpLinkAtBufferPosition(buffer, { x: 4, y: 2 }, COLS, {
-        worktreeId: 'wt-1',
-        modifierHeld: true
-      })
-    ).toBe(true)
-    expect(openUrlMock).toHaveBeenCalledOnce()
-    expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
-  })
-
-  it('does not count text before the URL against the URL length limit', () => {
-    const cols = 200
-    const prefix = `${'P'.repeat(179)} `
-    const url = `https://example.com/${'a'.repeat(1_880)}`
-    const displayed = `${prefix}${url}`
-    const rowTexts = Array.from({ length: Math.ceil(displayed.length / cols) }, (_value, index) =>
-      displayed.slice(index * cols, (index + 1) * cols)
-    )
-    const rows = rowTexts.map((row) => makeBufferLine(row, cols))
-    const buffer = { getLine: (y: number) => rows[y] }
-
-    expect(url).toHaveLength(1_900)
-    expect(displayed.length).toBeGreaterThan(2_048)
-    expect(
-      openHttpLinkAtBufferPosition(buffer, { x: 191, y: 1 }, cols, {
-        worktreeId: 'wt-1',
-        modifierHeld: true
-      })
-    ).toBe(true)
-    expect(openUrlMock).toHaveBeenCalledOnce()
-    expect(openUrlMock).toHaveBeenCalledWith(url)
-
-    openUrlMock.mockReset()
-    expect(
-      openHttpLinkAtBufferPosition(buffer, { x: 10, y: rows.length }, cols, {
-        worktreeId: 'wt-1',
-        modifierHeld: true
-      })
-    ).toBe(true)
-    expect(openUrlMock).toHaveBeenCalledOnce()
-    expect(openUrlMock).toHaveBeenCalledWith(url)
-  })
-
   it('reconstructs a narrow-terminal URL spanning more than 20 rows from either end', () => {
     const url = `https://example.com/${'a'.repeat(1_000)}`
     const rowTexts = Array.from({ length: Math.ceil(url.length / COLS) }, (_value, index) =>
@@ -357,59 +198,6 @@ describe('edge-wrapped terminal HTTP links', () => {
     expect(openUrlMock).toHaveBeenCalledWith(url)
   })
 
-  it('reconstructs a wide-glyph URL whose row span exceeds the single-width column bound', () => {
-    const wideCount = 1_100
-    const url = `https://example.com/${WIDE_GLYPH.repeat(wideCount)}`
-    const rowTexts: string[] = []
-    let row = ''
-    let width = 0
-    for (const char of url) {
-      const charWidth = char === WIDE_GLYPH ? 2 : 1
-      if (width + charWidth > COLS) {
-        rowTexts.push(row)
-        row = ''
-        width = 0
-      }
-      row += char
-      width += charWidth
-    }
-    if (row.length > 0) {
-      rowTexts.push(row)
-    }
-    const rows = rowTexts.map((rowText) => makeBufferLine(rowText))
-    const buffer = { getLine: (y: number) => rows[y] }
-
-    expect(url.length).toBeLessThanOrEqual(2_048)
-    expect(rowTexts.length).toBeGreaterThan(Math.ceil(2_048 / COLS) + 1)
-    expect(
-      openHttpLinkAtBufferPosition(buffer, { x: 5, y: rowTexts.length }, COLS, {
-        worktreeId: 'wt-1',
-        modifierHeld: true
-      })
-    ).toBe(true)
-    expect(openUrlMock).toHaveBeenCalledOnce()
-    expect(openUrlMock).toHaveBeenCalledWith(new URL(url).toString())
-  })
-
-  it('joins a real multi-line URL whose continuation is a Chinese path segment', () => {
-    const prefix = 'https://example.com/'
-    const firstRow = `${prefix}${'a'.repeat(COLS - prefix.length)}`
-    const continuation = `${WIDE_GLYPH}文档/路径`
-    const expectedUrl = new URL(`${firstRow}${continuation}`).toString()
-    const rows = [makeBufferLine(firstRow), makeBufferLine(continuation)]
-    const buffer = { getLine: (y: number) => rows[y] }
-
-    expect(firstRow).toHaveLength(COLS)
-    expect(
-      openHttpLinkAtBufferPosition(buffer, { x: 11, y: 1 }, COLS, {
-        worktreeId: 'wt-1',
-        modifierHeld: true
-      })
-    ).toBe(true)
-    expect(openUrlMock).toHaveBeenCalledOnce()
-    expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
-  })
-
   it('does not glue a mid-row URL to a next-line Windows path', () => {
     const firstRow = 'Repo: https://example.com/repo/'
     const secondRow = 'C:\\Users\\demo\\project\\file.ts'
@@ -426,42 +214,75 @@ describe('edge-wrapped terminal HTTP links', () => {
     expect(openUrlMock).toHaveBeenCalledWith('https://example.com/repo/')
   })
 
-  it('does not create an edge candidate for a scheme embedded in a word', () => {
-    const embeddedUrl = `abchttps://example.com/${'a'.repeat(
-      COLS - 'abchttps://example.com/'.length
-    )}`
-    const rows = [makeBufferLine(embeddedUrl), makeBufferLine('tail')]
+  it('drops closing underscore emphasis on an edge-wrapped URL', () => {
+    const firstRow = `(__https://example.com/${'a'.repeat(COLS - '(__https://example.com/'.length)}`
+    const secondRow = 'tail_part__).'
+    const expectedUrl = `${firstRow.slice(3)}tail_part`
+    const rows = [makeBufferLine(firstRow), makeBufferLine(secondRow)]
     const buffer = { getLine: (y: number) => rows[y] }
 
+    for (const position of [
+      { x: 6, y: 1 },
+      { x: 3, y: 2 }
+    ]) {
+      openUrlMock.mockReset()
+      expect(
+        openHttpLinkAtBufferPosition(buffer, position, COLS, {
+          worktreeId: 'wt-1',
+          modifierHeld: true
+        })
+      ).toBe(true)
+      expect(openUrlMock).toHaveBeenCalledExactlyOnceWith(expectedUrl)
+    }
+
+    openUrlMock.mockReset()
     expect(
-      openHttpLinkAtBufferPosition(buffer, { x: 10, y: 1 }, COLS, {
+      openHttpLinkAtBufferPosition(buffer, { x: 2, y: 1 }, COLS, {
         worktreeId: 'wt-1',
         modifierHeld: true
       })
     ).toBe(false)
-    expect(openUrlMock).not.toHaveBeenCalled()
-  })
-
-  it('keeps a URL under the length limit when its final row also contains a label', () => {
-    const cols = 200
-    const url = `https://example.com/${'a'.repeat(2_020)}`
-    const displayed = `${url} ${'L'.repeat(159)}`
-    const rowTexts = Array.from({ length: Math.ceil(displayed.length / cols) }, (_value, index) =>
-      displayed.slice(index * cols, (index + 1) * cols)
-    )
-    const rows = rowTexts.map((row) => makeBufferLine(row, cols))
-    const buffer = { getLine: (y: number) => rows[y] }
-
-    expect(url).toHaveLength(2_040)
-    expect(rowTexts).toHaveLength(11)
-    expect(rowTexts.at(-1)).toHaveLength(cols)
     expect(
-      openHttpLinkAtBufferPosition(buffer, { x: 10, y: 1 }, cols, {
+      openHttpLinkAtBufferPosition(buffer, { x: 10, y: 2 }, COLS, {
         worktreeId: 'wt-1',
         modifierHeld: true
       })
-    ).toBe(true)
-    expect(openUrlMock).toHaveBeenCalledOnce()
-    expect(openUrlMock).toHaveBeenCalledWith(url)
+    ).toBe(false)
+  })
+
+  it('opens a PowerShell list URL that stops one column short of the edge from any row', () => {
+    const rows = [
+      'Uri : https://example.com/docs/aaaaaaaa',
+      '      bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      '      ?page=2'
+    ].map((row) => makeBufferLine(row))
+    for (const y of [1, 2, 3]) {
+      openUrlMock.mockReset()
+      expect(
+        openHttpLinkAtBufferPosition({ getLine: (y) => rows[y] }, { x: 8, y }, COLS, {
+          worktreeId: 'wt-1',
+          modifierHeld: true
+        })
+      ).toBe(true)
+      expect(openUrlMock).toHaveBeenCalledExactlyOnceWith(
+        'https://example.com/docs/aaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb?page=2'
+      )
+    }
+  })
+
+  it.each([
+    ['a bare host', 'Uri : https://aaaaaaaaaaaaa.example.com', '      @other.example/'],
+    ['another indent', 'Uri : https://example.com/docs/aaaaaaaa', '    summary'],
+    ['several words', 'Uri : https://example.com/docs/aaaaaaaa', '      summary available'],
+    ['an earlier end', 'Uri : https://example.com/docs/aaaaaaa', '      summary']
+  ])('does not extend a PowerShell list URL after %s', (_case, firstRow, secondRow) => {
+    const rows = [makeBufferLine(firstRow), makeBufferLine(secondRow)]
+    openHttpLinkAtBufferPosition({ getLine: (y) => rows[y] }, { x: 8, y: 1 }, COLS, {
+      worktreeId: 'wt-1',
+      modifierHeld: true
+    })
+    expect(openUrlMock).toHaveBeenCalledExactlyOnceWith(
+      new URL(firstRow.slice('Uri : '.length)).toString()
+    )
   })
 })

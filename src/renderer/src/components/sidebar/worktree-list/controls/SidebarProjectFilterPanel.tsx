@@ -10,23 +10,39 @@ import {
   CommandList
 } from '@/components/ui/command'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
-import { searchRepos } from '@/lib/repo-search'
-import type { Repo } from '../../../../../../shared/repo-types'
-import { translate } from '@/i18n/i18n'
+import {
+  indexOfRepoSearchText,
+  searchRepos,
+  toRepoSearchQuery,
+  type RepoSearchQuery
+} from '@/lib/workspace/catalog/repo-search'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getRepoDisplayLabelKey } from '../../../../../../shared/repository/appearance/repo-display-labels'
+import { useTranslate } from '@/i18n/use-translate'
+
+// cmdk calls the filter once per row with the same search; prepare the query once per search string.
+let lastSearch: { search: string; query: RepoSearchQuery } | null = null
+
+function prepareProjectSearch(search: string): RepoSearchQuery {
+  if (lastSearch?.search !== search) {
+    lastSearch = { search, query: toRepoSearchQuery(search) }
+  }
+  return lastSearch.query
+}
 
 function projectCommandFilter(_value: string, search: string, keywords?: string[]): number {
-  const query = search.trim().toLowerCase()
-  if (!query) {
+  const query = prepareProjectSearch(search)
+  if (!query.lower) {
     return 1
   }
 
   const [displayName = '', path = ''] = keywords ?? []
-  const displayNameIndex = displayName.toLowerCase().indexOf(query)
+  const displayNameIndex = indexOfRepoSearchText(displayName, query)
   if (displayNameIndex !== -1) {
     return 2 + 1 / (displayNameIndex + 1)
   }
 
-  const pathIndex = path.toLowerCase().indexOf(query)
+  const pathIndex = indexOfRepoSearchText(path, query)
   if (pathIndex !== -1) {
     return 1 + 1 / (pathIndex + 1)
   }
@@ -37,6 +53,8 @@ function projectCommandFilter(_value: string, search: string, keywords?: string[
 type SidebarProjectFilterPanelProps = {
   availableRepos: Repo[]
   selectedRepos: Repo[]
+  /** Same-named projects carry their parent folder here (getRepoDisplayLabelsByPath). */
+  repoLabels: ReadonlyMap<string, string>
   hasRepoFilter: boolean
   filterRepoIds: readonly string[]
   setFilterRepoIds: (ids: string[]) => void
@@ -46,13 +64,19 @@ type SidebarProjectFilterPanelProps = {
 export function SidebarProjectFilterPanel({
   availableRepos,
   selectedRepos,
+  repoLabels,
   hasRepoFilter,
   filterRepoIds,
   setFilterRepoIds
 }: SidebarProjectFilterPanelProps): React.JSX.Element {
+  const t = useTranslate()
   const [query, setQuery] = useState('')
   const [highlightedRepoId, setHighlightedRepoId] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const searchLabel =
+    selectedRepos.length > 0
+      ? t('auto.components.sidebar.SidebarRepositoryFilterSection.5a273fbfce', 'Add project...')
+      : t('auto.components.sidebar.SidebarRepositoryFilterSection.83a820fa71', 'Filter projects...')
 
   // Defer focus one frame until Radix’s root trap yields to the submenu; commit-time autofocus gets pulled back.
   useEffect(() => {
@@ -124,20 +148,14 @@ export function SidebarProjectFilterPanel({
       onValueChange={setHighlightedRepoId}
       className="bg-transparent"
     >
-      <SelectedProjectPills selectedRepos={selectedRepos} onRemoveProject={handleRemoveProject} />
+      <SelectedProjectPills
+        selectedRepos={selectedRepos}
+        repoLabels={repoLabels}
+        onRemoveProject={handleRemoveProject}
+      />
       <CommandInput
         ref={inputRef}
-        placeholder={
-          selectedRepos.length > 0
-            ? translate(
-                'auto.components.sidebar.SidebarRepositoryFilterSection.5a273fbfce',
-                'Add project...'
-              )
-            : translate(
-                'auto.components.sidebar.SidebarRepositoryFilterSection.83a820fa71',
-                'Filter projects...'
-              )
-        }
+        placeholder={searchLabel}
         value={query}
         onValueChange={setQuery}
         onKeyDown={handleInputKeyDown}
@@ -148,11 +166,11 @@ export function SidebarProjectFilterPanel({
       <CommandList className="max-h-48 py-1">
         <CommandEmpty className="py-4 text-[11px]">
           {hasRepoFilter
-            ? translate(
+            ? t(
                 'auto.components.sidebar.SidebarRepositoryFilterSection.bbbc6e8e3b',
                 'No unselected projects match'
               )
-            : translate(
+            : t(
                 'auto.components.sidebar.SidebarRepositoryFilterSection.4815c70605',
                 'No projects match'
               )}
@@ -167,17 +185,15 @@ export function SidebarProjectFilterPanel({
           >
             <span className="inline-flex min-w-0 flex-1 items-center gap-1.5">
               <RepoBadgeLabel
-                name={repo.displayName}
+                name={repoLabels.get(getRepoDisplayLabelKey(repo)) ?? repo.displayName}
                 color={repo.badgeColor}
+                repo={repo}
                 className="max-w-full"
               />
               {repo.connectionId && (
                 <span className="shrink-0 inline-flex items-center gap-0.5 rounded bg-muted px-1 py-0.5 text-[9px] font-medium leading-none text-muted-foreground">
                   <Server className="size-2.5" />
-                  {translate(
-                    'auto.components.sidebar.SidebarRepositoryFilterSection.2656053db4',
-                    'SSH'
-                  )}
+                  {t('auto.components.sidebar.SidebarRepositoryFilterSection.2656053db4', 'SSH')}
                 </span>
               )}
             </span>
@@ -190,11 +206,14 @@ export function SidebarProjectFilterPanel({
 
 function SelectedProjectPills({
   selectedRepos,
+  repoLabels,
   onRemoveProject
 }: {
   selectedRepos: Repo[]
+  repoLabels: ReadonlyMap<string, string>
   onRemoveProject: (repoId: string) => void
 }) {
+  const t = useTranslate()
   if (selectedRepos.length === 0) {
     return null
   }
@@ -208,19 +227,19 @@ function SelectedProjectPills({
           className="h-5 max-w-full gap-1 border-border/70 bg-background px-1.5 py-0 text-[11px] font-medium"
         >
           <RepoBadgeLabel
-            name={repo.displayName}
+            name={repoLabels.get(getRepoDisplayLabelKey(repo)) ?? repo.displayName}
             color={repo.badgeColor}
+            repo={repo}
             className="max-w-[8rem]"
-            badgeClassName="size-1.5"
           />
           <Button
             type="button"
             variant="ghost"
             size="icon-xs"
-            aria-label={translate(
+            aria-label={t(
               'auto.components.sidebar.SidebarRepositoryFilterSection.f10ca29601',
               'Remove {{value0}} filter',
-              { value0: repo.displayName }
+              { value0: repoLabels.get(getRepoDisplayLabelKey(repo)) ?? repo.displayName }
             )}
             className="-mr-1 size-4 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
             onMouseDown={(event) => event.preventDefault()}

@@ -1,8 +1,11 @@
 import { useCallback } from 'react'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { AppState } from '@/store/types'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { selectAgentLaunchRouteView } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import { useChatProgramFactsVersion } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
+import { recomputeOn } from '@/lib/recompute-on'
 import {
   resolveAiVaultHistorySessionResumeState,
   resolveAiVaultSessionResumeActions,
@@ -12,7 +15,7 @@ import type { AiVaultResumeInChatEligibility } from './ai-vault-session-resume-i
 import { resolveAiVaultHistoryRowResume } from './ai-vault-session-resume-in-chat-workspace'
 import {
   useAiVaultSessionOwnerWorkspaces,
-  useAiVaultSessionWorktreeMap
+  useAiVaultSessionWorktreeResolver
 } from '../session-list/ai-vault-session-worktree'
 import { withAiVaultCurrentWorktreeStatus } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 
@@ -22,32 +25,51 @@ export function useAiVaultPanelSessionResume(args: {
   allWorktrees: readonly Worktree[]
   workspaceId: string | null
   resumeTargetState: AiVaultSessionResumeTargetState
-  settings: AppState['settings']
+  getSessionPaneOwnerWorkspaceId: (session: AiVaultSession) => string | null
 }) {
-  const { sessions, repos, allWorktrees, workspaceId, resumeTargetState, settings } = args
+  const { repos, allWorktrees, workspaceId, resumeTargetState, getSessionPaneOwnerWorkspaceId } =
+    args
   // Folder workspaces also own sessions by cwd for resume and jump.
   const ownerWorkspaces = useAiVaultSessionOwnerWorkspaces(allWorktrees, resumeTargetState)
-  const sessionWorktreeById = useAiVaultSessionWorktreeMap({
-    sessions,
+  const resolveSessionWorktree = useAiVaultSessionWorktreeResolver({
     repos,
     worktrees: ownerWorkspaces
   })
-  // Stamp current per row to preserve the cached ownership map.
+  // Stamp current per row to preserve the cached ownership resolver across streaming batches.
+  const resolveWorktreeInfo = useCallback(
+    (session: AiVaultSession, paneOwnerWorkspaceId: string | null) =>
+      withAiVaultCurrentWorktreeStatus(
+        resolveSessionWorktree(session, paneOwnerWorkspaceId),
+        workspaceId
+      ),
+    [workspaceId, resolveSessionWorktree]
+  )
   const getSessionWorktreeInfo = useCallback(
     (session: AiVaultSession) =>
-      withAiVaultCurrentWorktreeStatus(sessionWorktreeById.get(session.id) ?? null, workspaceId),
-    [workspaceId, sessionWorktreeById]
+      resolveWorktreeInfo(session, getSessionPaneOwnerWorkspaceId(session)),
+    [resolveWorktreeInfo, getSessionPaneOwnerWorkspaceId]
   )
   const getSessionRowResumeArgs = useCallback(
-    (session: AiVaultSession) => ({
-      session,
-      worktreeInfo: getSessionWorktreeInfo(session),
-      activeWorktreeId: workspaceId,
-      worktrees: ownerWorkspaces,
+    (session: AiVaultSession) => {
+      const paneOwnerWorkspaceId = getSessionPaneOwnerWorkspaceId(session)
+      return {
+        session,
+        worktreeInfo: resolveWorktreeInfo(session, paneOwnerWorkspaceId),
+        activeWorktreeId: workspaceId,
+        worktrees: ownerWorkspaces,
+        repos,
+        targetState: resumeTargetState,
+        paneOwnerWorkspaceId
+      }
+    },
+    [
+      workspaceId,
+      resolveWorktreeInfo,
+      ownerWorkspaces,
       repos,
-      targetState: resumeTargetState
-    }),
-    [workspaceId, getSessionWorktreeInfo, ownerWorkspaces, repos, resumeTargetState]
+      resumeTargetState,
+      getSessionPaneOwnerWorkspaceId
+    ]
   )
   const getSessionResumeState = useCallback(
     (session: AiVaultSession) =>
@@ -64,11 +86,18 @@ export function useAiVaultPanelSessionResume(args: {
     [getSessionRowResumeArgs]
   )
   // Chat resume must preserve the session’s workspace: Claude finds transcripts through launch-cwd-derived paths.
+  const launchRoute = useAppStoreWithHostStatuses(selectAgentLaunchRouteView)
+  const chatProgramFactsVersion = useChatProgramFactsVersion()
   const getSessionResumeInChat = useCallback(
     (session: AiVaultSession): AiVaultResumeInChatEligibility =>
-      resolveAiVaultHistoryRowResume({ ...getSessionRowResumeArgs(session), settings })
-        .resumeInChat,
-    [getSessionRowResumeArgs, settings]
+      // Eligibility reads the store and host agent caches outside its arguments; these track them.
+      recomputeOn([launchRoute, chatProgramFactsVersion], () =>
+        resolveAiVaultHistoryRowResume({
+          ...getSessionRowResumeArgs(session),
+          settings: launchRoute.settings
+        })
+      ).resumeInChat,
+    [getSessionRowResumeArgs, launchRoute, chatProgramFactsVersion]
   )
   return {
     getSessionWorktreeInfo,

@@ -1,20 +1,29 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
-import { cn } from '@/lib/utils'
-import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { cn } from '@/lib/class-names'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
+import { AndroidGraphicsSetting } from './AndroidGraphicsSetting'
 import { EmulatorOpeningSettings } from './EmulatorOpeningSettings'
 import { MobileEmulatorAgentControlRow } from './MobileEmulatorAgentControlRow'
 import { MobileEmulatorAvailabilityDetails } from './MobileEmulatorAvailabilityDetails'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
-import { getMobileEmulatorSearchEntries } from './mobile-emulator-search'
+import {
+  getMobileEmulatorSearchEntries,
+  MOBILE_EMULATOR_SETTING_ANCHORS
+} from './mobile-emulator-search'
 import { translate } from '@/i18n/i18n'
-import { emulatorErrorText, emulatorMessageText } from '@/lib/emulator-error-copy'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { emulatorErrorText, emulatorMessageText } from '@/lib/simulator/launch/emulator-error-copy'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { appStoreActions } from '@/store/actions'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 type SimulatorDeviceRow = {
   name: string
@@ -40,19 +49,20 @@ type MobileEmulatorSettingsPaneProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
 }
 
-function statusText(availability: EmulatorAvailability | null, enabled: boolean): string {
+function statusText(
+  availability: EmulatorAvailability | null,
+  enabled: boolean,
+  t: Translate = translate
+): string {
   if (!enabled) {
-    return translate('auto.components.settings.MobileEmulatorSettingsPane.a4f1c82d90', 'Disabled')
+    return t('auto.components.settings.MobileEmulatorSettingsPane.a4f1c82d90', 'Disabled')
   }
   if (!availability) {
-    return translate(
-      'auto.components.settings.MobileEmulatorSettingsPane.b5e2d93e01',
-      'Checking...'
-    )
+    return t('auto.components.settings.MobileEmulatorSettingsPane.b5e2d93e01', 'Checking...')
   }
   return availability.available
-    ? translate('auto.components.settings.MobileEmulatorSettingsPane.c6f3ea4f12', 'Ready')
-    : translate('auto.components.settings.MobileEmulatorSettingsPane.d704fb5023', 'Needs setup')
+    ? t('auto.components.settings.MobileEmulatorSettingsPane.c6f3ea4f12', 'Ready')
+    : t('auto.components.settings.MobileEmulatorSettingsPane.d704fb5023', 'Needs setup')
 }
 
 function statusBadgeClassName(availability: EmulatorAvailability | null, enabled: boolean): string {
@@ -67,20 +77,27 @@ function statusBadgeClassName(availability: EmulatorAvailability | null, enabled
     : 'border-destructive/30 bg-destructive/10 text-destructive'
 }
 
-function availabilityDetail(availability: EmulatorAvailability | null): string {
+function availabilityDetail(
+  availability: EmulatorAvailability | null,
+  enabled: boolean,
+  t: Translate = translate
+): string {
+  if (!enabled) {
+    return emulatorMessageText({ messageCode: 'disabled' })
+  }
   if (!availability) {
-    return translate(
+    return t(
       'auto.components.settings.MobileEmulatorSettingsPane.06b06429c6',
       'Checking Android SDK and iOS Simulator support.'
     )
   }
   if (availability.available) {
     return availability.devices.length === 1
-      ? translate(
+      ? t(
           'auto.components.settings.MobileEmulatorSettingsPane.6d1483d4a0',
           '1 emulator device detected.'
         )
-      : translate(
+      : t(
           'auto.components.settings.MobileEmulatorSettingsPane.0a452d4d3b',
           '{{value0}} emulator devices detected.',
           { value0: availability.devices.length }
@@ -94,6 +111,7 @@ export function MobileEmulatorSettingsPane({
   settings,
   updateSettings
 }: MobileEmulatorSettingsPaneProps): React.JSX.Element {
+  const t = useTranslate()
   useUiLanguageRevision()
   const [availability, setAvailability] = useState<EmulatorAvailability | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -129,104 +147,150 @@ export function MobileEmulatorSettingsPane({
     }
   }, [])
 
+  // Probing runs adb, which can start the adb server, so check only while enabled.
   useEffect(() => {
-    void refreshAvailability()
-  }, [refreshAvailability])
+    if (enabled) {
+      void refreshAvailability()
+    }
+  }, [enabled, refreshAvailability])
 
   const devices = availability?.devices ?? []
   return (
-    <div className="space-y-4">
-      <SearchableSetting
-        title={translate(
-          'auto.components.settings.MobileEmulatorSettingsPane.6593c9ddd3',
-          'Mobile Emulator'
-        )}
-        description={translate(
-          'auto.components.settings.MobileEmulatorSettingsPane.bc39d0f115',
-          'Configure mobile emulator support for Orca and coding agents.'
-        )}
-        keywords={getMobileEmulatorSearchEntries().flatMap((entry) => entry.keywords ?? [])}
-        className="divide-y divide-border/40"
-      >
-        <SettingsSwitchRow
-          label={translate(
-            'auto.components.settings.MobileEmulatorSettingsPane.700ddbf9b1',
-            'Enable Mobile Emulator'
+    <div className="space-y-10">
+      <SettingsGroup>
+        <SearchableSetting
+          title={t(
+            'auto.components.settings.MobileEmulatorSettingsPane.d2d8632e0d',
+            'Mobile emulator'
           )}
-          description={translate(
-            'auto.components.settings.MobileEmulatorSettingsPane.f9af91ea26',
-            'Shows the New Mobile Emulator action and allows agents to attach to the active emulator.'
+          description={t(
+            'auto.components.settings.MobileEmulatorSettingsPane.bc39d0f115',
+            'Configure mobile emulator support for Orca and coding agents.'
           )}
-          checked={enabled}
-          onChange={() => updateSettings({ mobileEmulatorEnabled: !enabled })}
-        />
+          keywords={getMobileEmulatorSearchEntries().flatMap((entry) => entry.keywords ?? [])}
+          className="divide-y divide-border"
+        >
+          <SettingsSwitchRow
+            label={t(
+              'auto.components.settings.MobileEmulatorSettingsPane.b1e5af97e9',
+              'Enable mobile emulator'
+            )}
+            description={t(
+              'auto.components.settings.MobileEmulatorSettingsPane.f9af91ea26',
+              'Show New Mobile Emulator and let agents connect to the active emulator.'
+            )}
+            checked={enabled}
+            onChange={() => updateSettings({ mobileEmulatorEnabled: !enabled })}
+          />
 
-        <div className="py-2">
-          <div className="flex items-start gap-4">
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <Label>
-                {translate(
-                  'auto.components.settings.MobileEmulatorSettingsPane.ae1612c58c',
-                  'Availability'
-                )}
-              </Label>
-              <p className="text-xs text-muted-foreground">{availabilityDetail(availability)}</p>
+          <div id={MOBILE_EMULATOR_SETTING_ANCHORS.availability} className="py-3">
+            <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+              <div className="min-w-0 grow basis-44 space-y-0.5">
+                <Label>
+                  {t(
+                    'auto.components.settings.MobileEmulatorSettingsPane.ae1612c58c',
+                    'Availability'
+                  )}
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {availabilityDetail(availability, enabled, t)}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Badge
+                  variant="outline"
+                  className={cn('text-[11px]', statusBadgeClassName(availability, enabled))}
+                >
+                  {statusText(availability, enabled, t)}
+                </Badge>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-xs"
+                  aria-label={t(
+                    'auto.components.settings.MobileEmulatorSettingsPane.8aec2f99a0',
+                    'Refresh emulator availability'
+                  )}
+                  onClick={() => void refreshAvailability()}
+                  disabled={refreshing || !enabled}
+                >
+                  {refreshing ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="size-3.5" />
+                  )}
+                </Button>
+              </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <Badge
-                variant="outline"
-                className={cn('text-[11px]', statusBadgeClassName(availability, enabled))}
-              >
-                {refreshing ? <Loader2 className="size-3 animate-spin" /> : null}
-                {statusText(availability, enabled)}
-              </Badge>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-xs"
-                aria-label={translate(
-                  'auto.components.settings.MobileEmulatorSettingsPane.8aec2f99a0',
-                  'Refresh emulator availability'
-                )}
-                onClick={() => void refreshAvailability()}
-                disabled={refreshing}
-              >
-                {refreshing ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <RefreshCw className="size-3.5" />
-                )}
-              </Button>
-            </div>
+
+            {enabled ? (
+              <MobileEmulatorAvailabilityDetails
+                availability={availability}
+                configuredPath={settings.androidSdkPath ?? null}
+                onSetAndroidSdkPath={async (path) => {
+                  // Rejects so the Locate/Clear toast reports a failed save instead of passing silently.
+                  await appStoreActions.updateSettingsOrThrow({ androidSdkPath: path })
+                  await refreshAvailability()
+                }}
+              />
+            ) : null}
           </div>
 
-          {enabled ? (
-            <MobileEmulatorAvailabilityDetails
-              availability={availability}
-              configuredPath={settings.androidSdkPath ?? null}
-              onSetAndroidSdkPath={async (path) => {
-                await updateSettings({ androidSdkPath: path })
-                await refreshAvailability()
-              }}
-            />
-          ) : null}
-        </div>
+          <EmulatorOpeningSettings
+            settings={settings}
+            devices={devices}
+            enabled={enabled}
+            updateSettings={updateSettings}
+          />
 
-        <EmulatorOpeningSettings
-          settings={settings}
-          devices={devices}
-          enabled={enabled}
-          updateSettings={updateSettings}
-        />
-      </SearchableSetting>
+          <AndroidGraphicsSetting
+            settings={settings}
+            enabled={enabled}
+            updateSettings={updateSettings}
+          />
+
+          <div id={MOBILE_EMULATOR_SETTING_ANCHORS.androidClipboard}>
+            <SettingsSwitchRow
+              label={t('emulator.clipboard.label', 'Copy from Android to this computer')}
+              description={t(
+                'emulator.clipboard.description',
+                'Sync copied Android text to this computer for newly opened devices. Android shows a notice for each copy.'
+              )}
+              checked={settings.mobileEmulatorAndroidClipboardSync !== false}
+              disabled={!enabled}
+              onChange={(checked) =>
+                void updateSettings({ mobileEmulatorAndroidClipboardSync: checked })
+              }
+            />
+          </div>
+
+          {getShortcutPlatform() === 'darwin' && !isWebClientLocation() ? (
+            <div id={MOBILE_EMULATOR_SETTING_ANCHORS.iosClipboard}>
+              <SettingsSwitchRow
+                label={t('emulator.iosClipboard.label', 'Copy from iOS Simulator to this computer')}
+                description={t(
+                  'emulator.iosClipboard.description',
+                  'Sync copied simulator text to this computer for newly opened simulators.'
+                )}
+                checked={settings.mobileEmulatorIosClipboardSync === true}
+                disabled={!enabled}
+                onChange={(checked) =>
+                  void updateSettings({ mobileEmulatorIosClipboardSync: checked })
+                }
+              />
+            </div>
+          ) : null}
+        </SearchableSetting>
+      </SettingsGroup>
 
       {enabled ? (
         <SearchableSetting
-          title={translate(
-            'auto.components.settings.MobileEmulatorSettingsPane.f2f8d97bb6',
-            'Agent Mobile Emulator Control'
+          id={MOBILE_EMULATOR_SETTING_ANCHORS.agentControl}
+          title={t(
+            'auto.components.settings.MobileEmulatorSettingsPane.fd698d2d47',
+            'Agent mobile emulator control'
           )}
-          description={translate(
+          description={t(
             'auto.components.settings.MobileEmulatorSettingsPane.19d39113b6',
             'Let coding agents control the active mobile emulator with Orca CLI commands.'
           )}

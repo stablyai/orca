@@ -1,6 +1,11 @@
 import { applyRemoteViewerLaunchEnv } from '../../terminal/launch/remote-viewer-launch-env'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import {
+  refreshGitBashForConfiguredShell,
+  type SetupGitBashProbe
+} from '../../../pty/shell-startup/git-bash'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   type buildWorktreeStartupForDraft,
@@ -12,16 +17,27 @@ type StartupBuilders = {
   draft: (
     draft: string,
     requestedAgent?: TuiAgent,
-    launchSource?: string
+    launchSource?: string,
+    inputs?: Pick<
+      RuntimeManagedWorktreeCreateArgs,
+      'createdWithAgent' | 'startupAgentArgs' | 'startupSessionOptions' | 'startupLaunchPreferences'
+    >
   ) => ReturnType<typeof buildWorktreeStartupForDraft>
 }
 
 /** What the new workspace's first terminal launches, refusing a disabled agent. */
 export async function resolveManagedWorktreeCreateStartup(
-  args: RuntimeManagedWorktreeCreateArgs,
-  disabledTuiAgents: Parameters<typeof isTuiAgentEnabled>[1],
-  build: StartupBuilders
+  args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,
+  settings: Partial<Pick<GlobalSettings, 'disabledTuiAgents' | 'terminalWindowsShell'>>,
+  build: StartupBuilders,
+  sharedGitBashProbe?: SetupGitBashProbe
 ) {
+  const { disabledTuiAgents } = settings
+  // A caller's own startup command is already quoted for the shell it last knew about.
+  const gitBashProbe = args.startup
+    ? undefined
+    : (sharedGitBashProbe ??
+      (await refreshGitBashForConfiguredShell(settings.terminalWindowsShell)))
   const requestedAgent = args.startupAgent ?? args.createdWithAgent
   const requestedAgentEnabled =
     requestedAgent !== undefined ? isTuiAgentEnabled(requestedAgent, disabledTuiAgents) : false
@@ -35,16 +51,26 @@ export async function resolveManagedWorktreeCreateStartup(
   ) {
     throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
   }
-  const agentStartup = resolveWorktreeCreateAgentStartup(args, build.agent)
+  const agentStartup = args.startupDraft
+    ? null
+    : await resolveWorktreeCreateAgentStartup(args, build.agent)
   const draftStartup =
     !args.startup && !agentStartup && args.startupDraft
       ? await build.draft(
           args.startupDraft,
           args.startupDraftAgent ?? requestedAgent,
-          args.startupLaunchSource
+          args.startupLaunchSource,
+          args
         )
       : null
-  const resolvedStartup = args.startup ?? agentStartup?.startup ?? draftStartup?.startup
+  const resolvedStartupBase = args.startup ?? agentStartup?.startup ?? draftStartup?.startup
+  const resolvedStartup =
+    !args.startup && draftStartup && args.startupAccountEnv
+      ? {
+          ...draftStartup.startup,
+          env: { ...draftStartup.startup.env, ...args.startupAccountEnv }
+        }
+      : resolvedStartupBase
   const effectiveStartup = resolvedStartup
     ? applyRemoteViewerLaunchEnv(
         resolvedStartup,
@@ -71,6 +97,7 @@ export async function resolveManagedWorktreeCreateStartup(
     effectiveStartupFollowup,
     startupLaunchRuntime,
     effectiveCreatedWithAgent,
-    effectiveDraftPaste
+    effectiveDraftPaste,
+    gitBashProbe
   }
 }

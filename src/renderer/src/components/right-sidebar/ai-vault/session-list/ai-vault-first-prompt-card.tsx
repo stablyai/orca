@@ -1,11 +1,12 @@
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy, LoaderCircle, TextCursorInput } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
+import { beginAsyncClipboardCopy, currentClipboardCopy } from '@/lib/clipboard/clipboard-copy-order'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import type { AiVaultSessionPromptPreview } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-display'
 
 // Main-process reparsing has no deadline; cap loading for huge or stalled transcripts.
@@ -31,15 +32,18 @@ export function FirstPromptCard({
   preview: AiVaultSessionPromptPreview | null
   copyHidden?: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   // Initialize loading here to avoid synchronous effect state updates (react-doctor: no-adjust-state-on-prop-change).
   const [fullText, setFullText] = useState<string | null>(null)
   const [loading, setLoading] = useState(() => canLoadFullFirstPrompt(session))
-  const [copied, setCopied] = useState(false)
+  const [copies, setCopies] = useState(0)
+  const copied = copies > 0
   const [copying, setCopying] = useState(false)
   const fullTextRef = useRef<string | null>(null)
   const loadPromiseRef = useRef<Promise<string | null> | null>(null)
   // Bumped on unmount/cleanup so a late response cannot write into a dead card.
   const generationRef = useRef(0)
+  const mountedRef = useRef(false)
 
   const { agent, codexHome, executionHostId, filePath, sessionId } = session
 
@@ -112,13 +116,23 @@ export function FirstPromptCard({
 
   // List payloads omit full prompts; load on mount, with session.id keys resetting state on switches.
   useEffect(() => {
+    mountedRef.current = true
     void loadFullPrompt()
     return () => {
+      mountedRef.current = false
       generationRef.current += 1
       // Drop the stale dedupe handle so StrictMode remounts/prop changes start a request that can clear loading.
       loadPromiseRef.current = null
     }
   }, [loadFullPrompt])
+
+  useEffect(() => {
+    if (!copies) {
+      return
+    }
+    const timer = window.setTimeout(() => setCopies(0), 1400)
+    return () => window.clearTimeout(timer)
+  }, [copies])
 
   const previewText = preview?.text ?? ''
   const displayText = (fullText ?? previewText).trim()
@@ -126,44 +140,46 @@ export function FirstPromptCard({
   const showEmpty = !loading && !displayText
 
   const copyFirstPrompt = (): void => {
+    const generation = generationRef.current
+    const isCurrent = beginAsyncClipboardCopy()
     setCopying(true)
     // Wait for the full body before falling back to the 220-character list preview.
     void loadFullPrompt()
       .then((loaded) => {
         const copyText = (loaded ?? previewText).trim()
-        if (!copyText) {
+        if (!isCurrent() || generationRef.current !== generation || !copyText) {
           return
         }
-        return window.api.ui.writeClipboardText(copyText).then(() => {
-          setCopied(true)
-          toast.success(promptCopiedLabel(loaded ? 'first-user-prompt' : preview?.source))
-          window.setTimeout(() => {
-            setCopied(false)
-          }, 1400)
+        const write = window.api.ui.writeClipboardText(copyText)
+        const isCurrentWrite = currentClipboardCopy()
+        return write.then(() => {
+          if (isCurrentWrite() && generationRef.current === generation) {
+            setCopies((count) => count + 1)
+          }
         })
       })
       .catch(() => {
         // Clipboard / load failures leave the button idle so the user can retry.
       })
       .finally(() => {
-        setCopying(false)
+        if (mountedRef.current) {
+          setCopying(false)
+        }
       })
   }
 
   return (
     <section className="space-y-1.5">
       <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-        <span className="text-muted-foreground/80">
+        <span className="text-muted-foreground opacity-80 forced-colors:opacity-100">
           <TextCursorInput className="size-3" />
         </span>
-        <span>{promptSectionLabel(displaySource)}</span>
+        <span>{promptSectionLabel(displaySource, t)}</span>
       </div>
       <div className="rounded-md border border-border/70 bg-foreground/[0.04] px-2.5 py-2">
         <div className="mb-1 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-            <span>
-              {translate('auto.components.right.sidebar.AiVaultSessionDetails.userRole', 'You')}
-            </span>
+            <span>{t('auto.components.right.sidebar.AiVaultSessionDetails.userRole', 'You')}</span>
             {loading || copying ? (
               <LoaderCircle className="size-3 shrink-0 animate-spin text-muted-foreground/70" />
             ) : null}
@@ -180,18 +196,21 @@ export function FirstPromptCard({
                 copyFirstPrompt()
               }}
               className="h-6 shrink-0 gap-1 px-1.5 text-[10px] text-muted-foreground"
-              aria-label={copyPromptLabel(displaySource)}
+              aria-label={copyPromptLabel(displaySource, t)}
             >
               {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
               {copied
-                ? translate('auto.components.right.sidebar.AiVaultSessionDetails.copied', 'Copied')
-                : translate('auto.components.right.sidebar.AiVaultSessionDetails.copy', 'Copy')}
+                ? t('auto.components.right.sidebar.AiVaultSessionDetails.copied', 'Copied')
+                : t('auto.components.right.sidebar.AiVaultSessionDetails.copy', 'Copy')}
             </Button>
           )}
+          <span role="status" className="sr-only">
+            {copied && promptCopiedLabel(displaySource)}
+          </span>
         </div>
         {showEmpty ? (
           <p className="text-[11px] leading-4 text-muted-foreground">
-            {translate(
+            {t(
               'auto.components.right.sidebar.AiVaultSessionDetails.noFirstPromptAvailable',
               'No first prompt available'
             )}
@@ -199,7 +218,7 @@ export function FirstPromptCard({
         ) : (
           <p className="scrollbar-sleek max-h-48 select-text overflow-y-auto whitespace-pre-wrap text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]">
             {displayText ||
-              translate(
+              t(
                 'auto.components.right.sidebar.AiVaultSessionDetails.loadingFirstPrompt',
                 'Loading first prompt…'
               )}
@@ -210,36 +229,36 @@ export function FirstPromptCard({
   )
 }
 
-function promptSectionLabel(source: AiVaultSessionPromptPreview['source'] | undefined): string {
+function promptSectionLabel(
+  source: AiVaultSessionPromptPreview['source'] | undefined,
+  t: Translate = translate
+): string {
   if (source === 'first-user-prompt') {
-    return translate(
-      'auto.components.right.sidebar.AiVaultSessionDetails.firstPrompt',
-      'First prompt'
-    )
+    return t('auto.components.right.sidebar.AiVaultSessionDetails.firstPrompt', 'First prompt')
   }
   if (source === 'preview-window') {
-    return translate(
-      'auto.components.right.sidebar.AiVaultSessionDetails.recentPrompt',
-      'Recent prompt'
-    )
+    return t('auto.components.right.sidebar.AiVaultSessionDetails.recentPrompt', 'Recent prompt')
   }
-  return translate('auto.components.right.sidebar.AiVaultSessionDetails.prompt', 'Prompt')
+  return t('auto.components.right.sidebar.AiVaultSessionDetails.prompt', 'Prompt')
 }
 
-function copyPromptLabel(source: AiVaultSessionPromptPreview['source'] | undefined): string {
+function copyPromptLabel(
+  source: AiVaultSessionPromptPreview['source'] | undefined,
+  t: Translate = translate
+): string {
   if (source === 'first-user-prompt') {
-    return translate(
+    return t(
       'auto.components.right.sidebar.AiVaultSessionDetails.copyFirstPrompt',
       'Copy first prompt'
     )
   }
   if (source === 'preview-window') {
-    return translate(
+    return t(
       'auto.components.right.sidebar.AiVaultSessionDetails.copyRecentPrompt',
       'Copy recent prompt'
     )
   }
-  return translate('auto.components.right.sidebar.AiVaultSessionDetails.copyPrompt', 'Copy prompt')
+  return t('auto.components.right.sidebar.AiVaultSessionDetails.copyPrompt', 'Copy prompt')
 }
 
 function promptCopiedLabel(source: AiVaultSessionPromptPreview['source'] | undefined): string {

@@ -1,19 +1,23 @@
+import { useRequiredField } from '@/components/ui/field-error'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { getAccountsOpencodeSearchEntries } from '../accounts-search'
 
 type CredentialStatus = boolean | 'loading' | 'unavailable'
 
 /** Keeps late initial reads from replacing a completed credential mutation. */
 export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): React.JSX.Element {
+  const t = useTranslate()
   const [draft, setDraft] = useState('')
   const [credentialStatus, setCredentialStatus] = useState<CredentialStatus>('loading')
   const [busy, setBusy] = useState(false)
+  const draftField = useRequiredField(draft)
   const statusReadGeneration = useRef(0)
   const configured = credentialStatus === true
   useEffect(() => {
@@ -48,7 +52,7 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
       setDraft('')
       onSaved()
     } catch {
-      toast.error(translate('sessionHistory.settings.saveError', 'Could not save. Try again.'))
+      toast.error(t('sessionHistory.settings.saveError', 'Could not save. Try again.'))
     } finally {
       setBusy(false)
     }
@@ -56,48 +60,46 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
 
   return (
     <SearchableSetting
-      title={translate(
-        'auto.components.settings.AccountsPane.opencodeGo.apiKey.title',
-        'OpenCode Go API Key'
+      title={t(
+        'auto.components.settings.AccountsPane.opencodeGo.apiKey.9447604f08',
+        'OpenCode Go API key'
       )}
-      description={translate(
+      description={t(
         'auto.components.settings.AccountsPane.opencodeGo.apiKey.description',
-        'Optional override. Orca otherwise uses the key OpenCode saved when you ran /connect, then OPENCODE_API_KEY.'
+        'Optional override. Orca checks the key saved by /connect first, then OPENCODE_API_KEY.'
       )}
-      keywords={['opencode', 'go', 'api', 'key', 'connect', 'rate limit', 'status bar']}
-      className="space-y-2"
+      keywords={getAccountsOpencodeSearchEntries()[2]?.keywords}
+      className="space-y-2 py-3"
     >
       <div className="flex items-center gap-2">
         <Label htmlFor="opencode-go-api-key">
-          {translate(
+          {t(
             'auto.components.settings.AccountsPane.opencodeGo.apiKey.label',
             'OpenCode Go API key'
           )}
         </Label>
         <Badge variant={configured ? 'secondary' : 'outline'}>
           {credentialStatus === 'loading'
-            ? translate(
-                'auto.components.settings.AccountsPane.opencodeGo.apiKey.checking',
-                'Checking…'
-              )
+            ? t('auto.components.settings.AccountsPane.opencodeGo.apiKey.checking', 'Checking…')
             : credentialStatus === 'unavailable'
-              ? translate(
+              ? t(
                   'auto.components.settings.AccountsPane.opencodeGo.apiKey.unavailable',
                   'Status unavailable'
                 )
               : configured
-                ? translate('auto.components.settings.AccountsPane.73ea15f24b', 'Saved')
-                : translate('auto.components.settings.AccountsPane.23afe8f226', 'Not saved')}
+                ? t('auto.components.settings.AccountsPane.73ea15f24b', 'Saved')
+                : t('auto.components.settings.AccountsPane.23afe8f226', 'Not saved')}
         </Badge>
       </div>
       <div className="flex gap-2">
         <Input
           id="opencode-go-api-key"
           type="password"
+          {...draftField.props}
           value={draft}
           disabled={busy}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder={translate(
+          placeholder={t(
             'auto.components.settings.AccountsPane.opencodeGo.apiKey.placeholder',
             'Leave blank to use the key saved by /connect or OPENCODE_API_KEY'
           )}
@@ -106,12 +108,16 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
         />
         <Button
           size="xs"
-          disabled={busy || !draft.trim()}
-          onClick={() => void updateCredential(false)}
+          disabled={busy}
+          onClick={() => {
+            if (draftField.validate()) {
+              void updateCredential(false)
+            }
+          }}
         >
           {configured
-            ? translate('auto.components.settings.AccountsPane.f38b9cc4bd', 'Replace')
-            : translate('auto.components.settings.AccountsPane.590a3130f9', 'Save')}
+            ? t('auto.components.settings.AccountsPane.f38b9cc4bd', 'Replace')
+            : t('auto.components.settings.AccountsPane.590a3130f9', 'Save')}
         </Button>
         {configured && (
           <Button
@@ -120,14 +126,15 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
             disabled={busy}
             onClick={() => void updateCredential(true)}
           >
-            {translate('auto.components.settings.AccountsPane.b398b834c9', 'Clear')}
+            {t('auto.components.settings.AccountsPane.b398b834c9', 'Clear')}
           </Button>
         )}
       </div>
+      {draftField.hint}
       <p className="text-xs text-muted-foreground">
-        {translate(
+        {t(
           'auto.components.settings.AccountsPane.opencodeGo.apiKey.help',
-          'Used for OpenCode Go usage in the status bar. The session cookie below is only needed for legacy console (OpenCode Black) accounts.'
+          'Show OpenCode Go usage in the status bar. Only legacy OpenCode Black accounts need a session cookie.'
         )}
       </p>
     </SearchableSetting>

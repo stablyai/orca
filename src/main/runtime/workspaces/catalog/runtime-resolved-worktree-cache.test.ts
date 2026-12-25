@@ -1,69 +1,47 @@
 import { describe, expect, it } from 'vitest'
-import { RuntimeResolvedWorktreeCache } from './runtime-resolved-worktree-cache'
-import type { ResolvedWorktreeSnapshot } from './runtime-resolved-worktree-cache'
 import {
-  getLocalWorktreeScanGeneration,
-  getWorktreeScanMutationRevision
-} from '../../../workspaces/catalog/local-worktree-scan-generation'
+  RuntimeResolvedWorktreeCache,
+  type ResolvedWorktreeSnapshot
+} from './runtime-resolved-worktree-cache'
+import { resolvedWorktreeRow } from './resolved-worktree-row'
 
-function snapshotOf(ids: string[]): ResolvedWorktreeSnapshot {
-  return {
-    worktrees: ids.map((id) => ({ id }) as ResolvedWorktreeSnapshot['worktrees'][number]),
-    platformByRepoId: new Map()
-  }
+function snapshotWith(repoId: string): ResolvedWorktreeSnapshot {
+  const worktree = resolvedWorktreeRow(`${repoId}::/work/${repoId}`, 'local', null, undefined)
+  return { worktrees: worktree ? [worktree] : [], platformByRepoId: new Map() }
 }
 
 describe('RuntimeResolvedWorktreeCache', () => {
-  it('recomputes when the repo inventory moved, even well inside the TTL', async () => {
-    // Repo registration invalidates earlier snapshots: absence there cannot prove workspace not found.
+  it('keeps the newer inventory when an older scan finishes last', async () => {
     const cache = new RuntimeResolvedWorktreeCache()
-    const results = [snapshotOf(['repo-1::/a']), snapshotOf(['repo-1::/a', 'repo-2::/b'])]
-    let computes = 0
-    const compute = async (): Promise<ResolvedWorktreeSnapshot> => results[computes++]
+    const older = Promise.withResolvers<ResolvedWorktreeSnapshot>()
+    const newer = Promise.withResolvers<ResolvedWorktreeSnapshot>()
+    const olderRead = cache.getSnapshot(() => older.promise, 60_000, 1)
+    // Hiding a project (store.updateRepo) advances the inventory revision without invalidating the cache.
+    const newerRead = cache.getSnapshot(() => newer.promise, 60_000, 2)
 
-    await cache.getSnapshot(compute, 60_000, 7)
-    const afterRegistration = await cache.getSnapshot(compute, 60_000, 8)
+    newer.resolve(snapshotWith('newer'))
+    await newerRead
+    older.resolve(snapshotWith('older'))
+    await expect(olderRead).resolves.toEqual(snapshotWith('older'))
 
-    expect(computes).toBe(2)
-    expect(afterRegistration.worktrees.map((worktree) => worktree.id)).toEqual([
-      'repo-1::/a',
-      'repo-2::/b'
-    ])
+    expect(cache.peek()?.inventoryRevision).toBe(2)
+    expect(cache.lookup('local', 'newer::/work/newer')?.displayName).toBe('newer')
+    expect(cache.isFresh(2)).toBe(true)
   })
 
-  it('does not join an in-flight compute that started under a stale inventory', async () => {
+  it('publishes an older scan that finishes while a newer one is still running', async () => {
     const cache = new RuntimeResolvedWorktreeCache()
-    const computed: number[] = []
-    const compute = async (): Promise<ResolvedWorktreeSnapshot> => {
-      computed.push(computed.length)
-      return snapshotOf([])
-    }
+    const older = Promise.withResolvers<ResolvedWorktreeSnapshot>()
+    const newer = Promise.withResolvers<ResolvedWorktreeSnapshot>()
+    const olderRead = cache.getSnapshot(() => older.promise, 60_000, 1)
+    const newerRead = cache.getSnapshot(() => newer.promise, 60_000, 2)
 
-    const first = cache.getSnapshot(compute, 60_000, 7)
-    const second = cache.getSnapshot(compute, 60_000, 8)
-    await Promise.all([first, second])
+    older.resolve(snapshotWith('older'))
+    await olderRead
+    expect(cache.peek()?.inventoryRevision).toBe(1)
 
-    expect(computed).toHaveLength(2)
-  })
-
-  it('keeps a primed snapshot servable when nothing mutated', async () => {
-    // Headless reattach resolves from a primed cache without Git; non-mutation reads must preserve its freshness.
-    const cache = new RuntimeResolvedWorktreeCache()
-    let computes = 0
-    const prime = async (): Promise<ResolvedWorktreeSnapshot> => {
-      computes += 1
-      return snapshotOf(['repo-restore::/tmp/restore-records'])
-    }
-    await cache.getSnapshot(prime, 60_000, getWorktreeScanMutationRevision())
-
-    // A read that mints a scan generation for a repo nothing has scanned yet is not a mutation.
-    getLocalWorktreeScanGeneration(`repo-never-scanned-${Math.random()}`)
-
-    expect(cache.isFresh(getWorktreeScanMutationRevision())).toBe(true)
-    const served = await cache.getSnapshot(prime, 60_000, getWorktreeScanMutationRevision())
-    expect(computes).toBe(1)
-    expect(served.worktrees.map((worktree) => worktree.id)).toEqual([
-      'repo-restore::/tmp/restore-records'
-    ])
+    newer.resolve(snapshotWith('newer'))
+    await newerRead
+    expect(cache.peek()?.inventoryRevision).toBe(2)
   })
 })

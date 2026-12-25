@@ -1,4 +1,4 @@
-import type { OrchestrationCompatibilityEvidence } from '../../../../../../shared/orchestration-compatibility-evidence'
+import type { OrchestrationCompatibilityEvidence } from '../../../../../../shared/orchestration/orchestration-compatibility-evidence'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -33,7 +33,7 @@ export function assertLifecycleCallerIsNotAnotherParty(
   if (callerDispatchId && callerDispatchId === ownedDispatchId(db, args.from, args.fromPaneKey)) {
     return
   }
-  const party = db.getCurrentRunForPane(callerPaneKey)
+  const party = db.runs.getCurrentRunForPane(callerPaneKey)
     ? 'a Run coordinator'
     : callerDispatchId
       ? 'a Dispatch worker'
@@ -53,7 +53,7 @@ function ownedDispatchId(
   paneKey: string | undefined
 ): string | undefined {
   return (
-    db.getActiveDispatchForIdentity(handle, paneKey)?.id ??
-    (paneKey ? db.findActiveRemoteAttachmentForPane(paneKey)?.dispatch_id : undefined)
+    db.dispatchLookup.getActiveDispatchForIdentity(handle, paneKey)?.id ??
+    (paneKey ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)?.dispatch_id : undefined)
   )
 }

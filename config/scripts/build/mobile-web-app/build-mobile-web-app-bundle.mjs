@@ -2,12 +2,13 @@ import { readFile } from 'node:fs/promises'
 import { readRouteSnapshot } from '../../mobile-web-app/mobile-web-app-route-snapshot.mjs'
 import { MOBILE_WEB_APP_DEPENDENCY_PATH } from '../../mobile-web-app/mobile-web-app-bundle-dependencies.mjs'
 import { existsSync, realpathSync } from 'node:fs'
-import { basename, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
 import {
   MOBILE_WEB_BUNDLE_ENTRYPOINT,
+  contentAssetName,
   hashedAsset,
   readDesktopVersion,
   readProtocolWindow,
@@ -24,6 +25,38 @@ import {
   routePathnameFromKey
 } from '../../mobile-web-app/mobile-web-app-route-manifest.mjs'
 import { MOBILE_WEB_PAGE_ROUTES } from './mobile-web-page-routes.mjs'
+import { readMobileIosMinimum } from './mobile-web-ios-minimum.mjs'
+import { reactNativeSvgWebPlugin } from './react-native-svg-web-plugin.mjs'
+import { packageBuildPlugin } from './one-package-build-plugin.mjs'
+import {
+  catalogKeyFilter,
+  localeCatalogScopePlugin,
+  pageCatalogKeyEvidence,
+  readLocaleCatalogs
+} from './mobile-web-locale-catalog-scope.mjs'
+import {
+  reactCompilerShim,
+  mobileReactCompilerPlugin
+} from './mobile-web-react-compiler-plugin.mjs'
+import {
+  MOBILE_WEB_APP_NATIVE_PARITY_STYLE,
+  MOBILE_WEB_APP_ROOT_RESET,
+  readMobileWebScrollbarStyle
+} from './mobile-web-app-page-styles.mjs'
+import { PAGE_GLOBALS_BANNER, bannerOnlyWhereScriptsRunFirst } from './page-globals-banner.mjs'
+import { build as buildWithRolldown } from './rolldown-esbuild-adapter.mjs'
+import {
+  buildWithSourceMaps,
+  shippedSourceMapsOrNone,
+  writeMobileWebSourceMaps
+} from './mobile-web-source-maps.mjs'
+import {
+  ROUTE_ENTRY_NAMESPACE,
+  chunksToAbsorb,
+  entryStaticClosure,
+  isScriptOutput,
+  sharedModulesToMerge
+} from './mobile-web-app-chunk-grouping.mjs'
 
 const projectDir = fileURLToPath(new URL('../../../..', import.meta.url))
 const mobileDir = join(projectDir, 'mobile')
@@ -71,7 +104,7 @@ export const MOBILE_WEB_APP_SHIMS = [
     appliesTo: (options) => options.alias?.zod === MOBILE_ZOD_PACKAGE
   },
   {
-    // lucide-react-native@1.14.0 reexports missing LucideProvider; esbuild rejects what Metro tolerates. Patch only web build, preserving native package.
+    // lucide-react-native@1.14.0 reexports missing LucideProvider; bundlers reject what Metro tolerates. Patch only web build, preserving native package.
     name: 'lucide-barrel-provider',
     appliesTo: (options) =>
       options.plugins?.some((plugin) => plugin.name === LUCIDE_PLUGIN_NAME) === true
@@ -89,43 +122,26 @@ export const MOBILE_WEB_APP_SHIMS = [
       options.plugins?.some((plugin) => plugin.name === HAIRLINE_PLUGIN_NAME) === true
   },
   {
-    // esbuild has no require.context, so the route tree is generated and injected.
+    // Point imports that would ship a second build (or an unused part) of a package at what the page already loads.
+    name: 'one-package-build',
+    appliesTo: (options) => options.plugins?.includes(packageBuildPlugin) === true
+  },
+  reactCompilerShim,
+  {
+    // Neither bundler has require.context, so the route tree is generated and injected.
     name: 'route-manifest',
     appliesTo: (options) =>
       options.plugins?.some((plugin) => plugin.name === ROUTE_MANIFEST_PLUGIN_NAME) === true
   }
 ]
 
-// Match Expo root reset/id: definite html/body/root heights prevent silent zero-height lists with accessible but untappable rows.
-// Inline under existing unsafe-inline style CSP to avoid a collapsed first frame; RN-Web owns body margin reset.
-export const MOBILE_WEB_APP_ROOT_RESET =
-  '<style id="expo-reset">html,body{height:100%}body{overflow:hidden}' +
-  '#root{display:flex;height:100%;flex:1}</style>'
-
-// Use zero-specificity native parity: remove text-field focus rings only; keyboard buttons keep browser rings.
-// Disable body text selection/callout to prevent WebKit/Android long-press interference, including portaled modals; fields opt back in.
-// Stop the WebView rubber-banding the whole page (headers included) when an inner list hits its end; inner scrollers keep their bounce.
-export const MOBILE_WEB_APP_NATIVE_PARITY_STYLE =
-  '<style id="orca-native-parity">:where(input:focus,textarea:focus){outline:none}' +
-  ':where(html){overscroll-behavior:none}' +
-  ':where(body){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}' +
-  ':where(input,textarea,[contenteditable]){-webkit-user-select:text;user-select:text;' +
-  '-webkit-touch-callout:default}</style>'
-
 const PAGE_ASYNC_STORAGE_MODULE = join(
   mobileDir,
-  'src',
-  'mobile-web-shell',
-  'bridge',
-  'page-async-storage.ts'
+  'src/mobile-web-shell/bridge/page-storage/page-async-storage.ts'
 )
 
 // nodePaths cannot override shared modules’ root Zod resolution. Alias mobile’s package to match tsconfig and salvage/container instances; esbuild picks its ESM module entry.
 const MOBILE_ZOD_PACKAGE = join(mobileDir, 'node_modules', 'zod')
-
-// Set __zod_globalConfig.jitless in banner: module-scope schema construction probes eval before our imports can configure it, generating caught-but-reported CSP violations.
-const ZOD_JITLESS_BANNER =
-  'globalThis.__zod_globalConfig ??= {}; globalThis.__zod_globalConfig.jitless = true;'
 
 const ROUTE_MANIFEST_PLUGIN_NAME = 'orca-route-manifest'
 const LUCIDE_PLUGIN_NAME = 'orca-lucide-barrel-provider'
@@ -133,15 +149,38 @@ const HAIRLINE_PLUGIN_NAME = 'orca-hairline-device-pixel'
 
 const ENTRY_CHUNK_NAME = 'entry'
 
+const ROUTE_MANIFEST_MODULE = /web-entry[\\/]route-manifest(\.ts)?$/
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 // Keep typed route-manifest file for TS/Metro resolution; replace only its body for web.
-function routeManifestPlugin(manifestSource) {
+// Each route loads through a wrapper module, so its chunk stays recognizable as a route in the metafile.
+function routeManifestPlugin(manifestSource, routes) {
   return {
     name: ROUTE_MANIFEST_PLUGIN_NAME,
     setup(build) {
-      build.onLoad({ filter: /web-entry[\\/]route-manifest\.ts$/ }, () => ({
+      build.onLoad({ filter: ROUTE_MANIFEST_MODULE }, () => ({
         contents: manifestSource,
         loader: 'js',
         resolveDir: mobileDir
+      }))
+      if (routes.length === 0) {
+        return
+      }
+      // Rolldown matches filters against `/` paths, even on Windows; the plugin callback sees `\`.
+      const anySeparator = (pattern) => pattern.replace(/\\\\|\//g, '[\\\\/]')
+      const routeImport = new RegExp(
+        `^(?:${routes.map(({ module }) => anySeparator(escapeRegExp(module))).join('|')})$`
+      )
+      build.onResolve({ filter: routeImport }, (args) =>
+        args.kind === 'dynamic-import'
+          ? { path: args.path, namespace: ROUTE_ENTRY_NAMESPACE }
+          : undefined
+      )
+      build.onLoad({ filter: /.*/, namespace: ROUTE_ENTRY_NAMESPACE }, (args) => ({
+        contents: `export { default } from ${JSON.stringify(args.path)}\n`,
+        loader: 'js',
+        resolveDir: dirname(entryPoint)
       }))
     }
   }
@@ -157,6 +196,20 @@ export const lucideBarrelPlugin = {
     }))
   }
 }
+
+// expo-modules-core imports type names from empty modules, which Rolldown rejects; nothing in the file runs.
+const expoTypeGlobalsPlugin = {
+  name: 'orca-expo-type-globals',
+  setup(build) {
+    build.onLoad(
+      { filter: /expo-modules-core[\\/]build[\\/]ts-declarations[\\/]global\.js$/ },
+      () => ({ contents: 'export {};', loader: 'js' })
+    )
+  }
+}
+
+// Render checks bundle components on their own; share the page's module shims so they resolve alike.
+export const mobileWebRenderCheckPlugins = [lucideBarrelPlugin, reactNativeSvgWebPlugin]
 
 // react-native-web's own assignment, matched whole so an upgrade that moves it fails the build.
 const RNW_HAIRLINE_ASSIGNMENT = 'StyleSheet.hairlineWidth = 1;'
@@ -187,7 +240,7 @@ const hairlineDevicePixelPlugin = {
 }
 
 /** Split out so a test can read the options MOBILE_WEB_APP_SHIMS claims, without a build. */
-export function mobileWebAppBuildOptions(routes) {
+export function mobileWebAppBuildOptions(routes, catalogKeep = null) {
   return {
     // Fixed so no absolute path of this checkout can reach the output.
     absWorkingDir: mobileDir,
@@ -204,10 +257,14 @@ export function mobileWebAppBuildOptions(routes) {
     chunkNames: '[hash]',
     // Pinned rather than defaulted, so the entry is found by name and not by elimination.
     entryNames: ENTRY_CHUNK_NAME,
+    // Not an ios target: esbuild would turn \p{} literals into a new RegExp per call. verify holds
+    // the output to app.json's iOS minimum instead.
     target: ['es2022'],
+    // Keep ESM tree shaking when a dependency also requires the same package.
+    mainFields: ['browser', 'module', 'main'],
     charset: 'utf8',
     legalComments: 'none',
-    // Omit maps carrying absolute checkout paths; keep unhashed/unwritten metafile for output/import classification.
+    // No maps here: the shipped build adds external ones (buildWithSourceMaps). Keep unhashed/unwritten metafile for output/import classification.
     sourcemap: false,
     metafile: true,
     logLevel: 'silent',
@@ -217,12 +274,20 @@ export function mobileWebAppBuildOptions(routes) {
     alias: {
       'react-native': 'react-native-web',
       '@react-native-async-storage/async-storage': PAGE_ASYNC_STORAGE_MODULE,
-      zod: MOBILE_ZOD_PACKAGE
+      zod: MOBILE_ZOD_PACKAGE,
+      // Shared composer helpers import the editor too; one copy, or its schema and selections disagree.
+      '@tiptap/core': join(mobileDir, 'node_modules', '@tiptap', 'core'),
+      '@tiptap/pm': join(mobileDir, 'node_modules', '@tiptap', 'pm')
     },
     plugins: [
-      routeManifestPlugin(renderMobileWebAppRouteManifest(routes)),
+      ...(catalogKeep ? [localeCatalogScopePlugin(localeCatalogDir, catalogKeep)] : []),
+      routeManifestPlugin(renderMobileWebAppRouteManifest(routes), routes),
       lucideBarrelPlugin,
-      hairlineDevicePixelPlugin
+      expoTypeGlobalsPlugin,
+      reactNativeSvgWebPlugin,
+      hairlineDevicePixelPlugin,
+      packageBuildPlugin,
+      mobileReactCompilerPlugin
     ],
     resolveExtensions: [
       '.web.tsx',
@@ -249,37 +314,23 @@ export function mobileWebAppBuildOptions(routes) {
     assetNames: '[hash]',
     // Root-absolute asset URLs remain correct at nested page routes.
     publicPath: '/assets',
-    banner: {
-      js: `globalThis.process ??= { env: { NODE_ENV: 'production', EXPO_OS: 'web' }, platform: 'web', version: '', nextTick: (fn) => setTimeout(fn, 0) };${ZOD_JITLESS_BANNER}`
-    },
+    banner: { js: PAGE_GLOBALS_BANNER },
     define: {
       global: 'globalThis',
       __DEV__: 'false',
       'process.env.NODE_ENV': '"production"',
       'process.env.EXPO_OS': '"web"',
       'process.env.EXPO_ROUTER_IMPORT_MODE': '"sync"',
+      // Named on the page an older iPhone gets instead of the app.
+      'process.env.ORCA_IOS_MINIMUM': JSON.stringify(readMobileIosMinimum()),
       // Only a switch asked for: an off build stays byte-identical, and its switch reads off.
       ...turnedOnDarkBuildDefines()
     }
   }
 }
 
-// Budget entry plus transitive static imports, stopping at dynamic imports; entry-only limits let shared initial chunks grow unseen.
-export function entryStaticClosure(metafile, entryOutputPath) {
-  const reached = new Set([entryOutputPath])
-  for (const current of reached) {
-    for (const imported of metafile.outputs[current]?.imports ?? []) {
-      if (imported.kind !== 'import-statement' || reached.has(imported.path)) {
-        continue
-      }
-      reached.add(imported.path)
-    }
-  }
-  return reached
-}
-
 // Hash final output bytes leaf-first, rewriting dependency names before hashing importers.
-// esbuild hashes checkout-dependent input paths; renaming makes manifest hashes/import URLs agree and avoids redownloading identical bundles across checkouts.
+// Emitted names are not hashes of the final bytes; renaming makes manifest hashes/import URLs agree and avoids redownloading identical bundles across checkouts.
 export function renameOutputsByContent(metafile, outputFiles) {
   const emitted = new Map(
     outputFiles.map((file) => [basename(file.path), Buffer.from(file.contents)])
@@ -298,7 +349,7 @@ export function renameOutputsByContent(metafile, outputFiles) {
       return done
     }
     if (open.has(name)) {
-      // Cyclic import names have no final content hash; fail rather than fallback (esbuild currently emits a DAG).
+      // Cyclic import names have no final content hash; fail rather than fallback (rolldown-esbuild-adapter.mjs groups chunks into a DAG).
       throw new Error(
         `[build-mobile-web-app-bundle] ${name} is in an output cycle and cannot be content-named`
       )
@@ -307,7 +358,7 @@ export function renameOutputsByContent(metafile, outputFiles) {
     let bytes = emitted.get(name)
     for (const child of importsOf.get(name) ?? []) {
       const { name: childName } = rename(child)
-      // publicPath already rewrote the specifier to this exact shape, and an esbuild output name
+      // publicPath already rewrote the specifier to this exact shape, and an emitted output name
       // is a token that appears nowhere else.
       bytes = Buffer.from(
         bytes.toString('utf8').split(`/assets/${child}`).join(`/assets/${childName}`),
@@ -315,7 +366,7 @@ export function renameOutputsByContent(metafile, outputFiles) {
       )
     }
     open.delete(name)
-    const result = { name: `${sha256Hex(bytes)}${extname(name)}`, bytes }
+    const result = { name: contentAssetName(sha256Hex(bytes), extname(name).slice(1)), bytes }
     renamed.set(name, result)
     return result
   }
@@ -345,8 +396,6 @@ export function routeChunkNames(metafile, routes, renamed) {
   )
 }
 
-const isScriptOutput = (path) => path.endsWith('.js')
-
 // appDir is a seam for the tests, which bundle a scratch route tree; production always uses mobile/app.
 // Page closure includes ancestor layouts as entry modules, not just route imports.
 export async function mobileWebAppRouteClosure(routeModule) {
@@ -358,7 +407,7 @@ export async function mobileWebAppRouteClosure(routeModule) {
 
 // Measure source-module closure via metafile.inputs, distinct from browser static download closure.
 // Support standalone components or layout+component; multi-entry builds need splitting:false and per-path output names.
-// Parity pins use the C1.6 method, so divergence from this closure is a finding to investigate.
+// Parity pins use the same method, so divergence from this closure is a finding to investigate.
 export async function mobileWebAppModuleClosure(entryModules, { absWorkingDir } = {}) {
   const base = mobileWebAppBuildOptions(MOBILE_WEB_PAGE_ROUTES)
   const result = await esbuild.build({
@@ -387,6 +436,7 @@ export async function mobileWebAppModuleClosure(entryModules, { absWorkingDir } 
 
 // One lazily imported chunk per UI language; the page fetches only the active one after init.
 const LOCALE_CATALOG_INPUT = /(^|\/)src\/i18n\/locales\/[^/]+\.json$/
+const localeCatalogDir = join(mobileDir, 'src', 'i18n', 'locales')
 
 function localeCatalogOutputs(metafile) {
   return new Set(
@@ -399,17 +449,68 @@ function localeCatalogOutputs(metafile) {
   )
 }
 
+// The entry and its chunks, without locale catalogs: what the chunk fence and its sweep table count.
+export function pageScriptCount(metafile) {
+  const catalogs = localeCatalogOutputs(metafile)
+  return Object.keys(metafile.outputs).filter(
+    (output) => isScriptOutput(output) && !catalogs.has(basename(output))
+  ).length
+}
+
+// esbuild keeps a whole namespace used as a value: `import { z }` or `z.core` ships ~200 KB of zod locale tables.
+const ZOD_LOCALE_TABLE_INPUT = /\/zod\/v4\/locales\/(?!en\.js$)[^/]+$/
+
+function assertNoZodLocaleTables(metafile) {
+  const leaked = Object.values(metafile.outputs).flatMap(({ inputs }) =>
+    Object.entries(inputs)
+      .filter(
+        ([input, { bytesInOutput }]) => bytesInOutput > 0 && ZOD_LOCALE_TABLE_INPUT.test(input)
+      )
+      .map(([input]) => input)
+  )
+  if (leaked.length > 0) {
+    throw new Error(
+      `[build-mobile-web-app-bundle] ${String(leaked.length)} zod locale tables reached the page (${leaked[0]}, …); ` +
+        "use `import * as z from 'zod'`, and import nested namespaces like `z.core` directly"
+    )
+  }
+}
+
+function entryOutput(metafile) {
+  const path = Object.keys(metafile.outputs).find(
+    (output) => basename(output) === `${ENTRY_CHUNK_NAME}.js`
+  )
+  if (!path) {
+    throw new Error('[build-mobile-web-app-bundle] the bundler emitted no entry script')
+  }
+  return path
+}
+
+// The page's scripts as shipped: a first build finds the small shared chunks and the catalog keys the
+// page's modules can name (catalog contents never steer the module graph); a second merges those
+// chunks and scopes each locale catalog to those keys. `catalogKeep` is that scope.
+export async function buildMobileWebAppScripts(routes) {
+  const chunks = { lazyRouteModule: ROUTE_MANIFEST_MODULE }
+  const split = await buildWithRolldown(mobileWebAppBuildOptions(routes), chunks)
+  const entryOutputPath = entryOutput(split.metafile)
+  const sharedModules = sharedModulesToMerge(split.metafile, entryOutputPath)
+  const catalogKeep = catalogKeyFilter(await pageCatalogKeyEvidence(split.metafile, mobileDir))
+  const result = await buildWithSourceMaps(mobileWebAppBuildOptions(routes, catalogKeep), {
+    ...chunks,
+    moduleGroups: [sharedModules, ...chunksToAbsorb(split.metafile, entryOutputPath, sharedModules)]
+  })
+  return { ...result, catalogKeep }
+}
+
 export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   const routes = await collectMobileWebAppRoutes(appDir)
   await assertRoutesCarryNoSynchronousExports(routes)
-  const result = await esbuild.build(mobileWebAppBuildOptions(routes))
-  const entryOutputPath = Object.keys(result.metafile.outputs).find(
-    (path) => basename(path) === `${ENTRY_CHUNK_NAME}.js`
-  )
-  if (!entryOutputPath) {
-    throw new Error('[build-mobile-web-app-bundle] esbuild emitted no entry script')
-  }
-  const renamed = renameOutputsByContent(result.metafile, result.outputFiles)
+  const result = await buildMobileWebAppScripts(routes)
+  assertNoZodLocaleTables(result.metafile)
+  const entryOutputPath = entryOutput(result.metafile)
+  const outputFiles = bannerOnlyWhereScriptsRunFirst(result.metafile, result.outputFiles)
+  const renamed = renameOutputsByContent(result.metafile, outputFiles)
+  const sourceMaps = shippedSourceMapsOrNone(result, outputFiles, renamed, projectDir)
   const entry = renamed.get(basename(entryOutputPath))
   const byName = (left, right) => (left.name < right.name ? -1 : 1)
   const others = [...renamed.entries()]
@@ -423,6 +524,7 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   const catalogOutputs = localeCatalogOutputs(result.metafile)
   return {
     script: entry.bytes,
+    sourceMaps,
     chunks,
     images,
     catalogChunks: chunks.filter(({ emittedName }) => catalogOutputs.has(emittedName)),
@@ -431,8 +533,12 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
       (total, path) => total + (renamed.get(basename(path))?.bytes.byteLength ?? 0),
       0
     ),
+    // The scripts that run before any route, which old phones must still run to hear they are too old.
+    entryStaticAssets: [...closure].map((path) => `assets/${renamed.get(basename(path)).name}`),
+    chunkCount: pageScriptCount(result.metafile),
     routeKeys: routes.map((route) => route.key),
-    routeChunks: routeChunkNames(result.metafile, routes, renamed)
+    routeChunks: routeChunkNames(result.metafile, routes, renamed),
+    catalogKeep: result.catalogKeep
   }
 }
 
@@ -463,27 +569,33 @@ export function resolveMobileWebPageRoutes(routeKeys, declared = MOBILE_WEB_PAGE
 export async function buildMobileWebAppBundle({
   appDir,
   outDir = defaultOutDir,
-  pageRoutes = MOBILE_WEB_PAGE_ROUTES
+  pageRoutes = MOBILE_WEB_PAGE_ROUTES,
+  // Only the shipped tree pays for brotli-11; tests and verify's scratch builds read raw assets.
+  brotli = false
 } = {}) {
   const [
     desktopVersion,
     protocolWindow,
-    { script, chunks, images, catalogChunks, entryStaticBytes, routeChunks, routeKeys },
+    // scriptFacts: entryStaticBytes, entryStaticAssets, chunkCount and routeChunks, returned as they are.
+    { script, sourceMaps, chunks, images, catalogChunks, routeKeys, catalogKeep, ...scriptFacts },
     scrollbarStyle
   ] = await Promise.all([
     readDesktopVersion(),
     readProtocolWindow(),
     bundleMobileWebApp({ appDir }),
-    readFile(join(projectDir, 'src/shared/styles/scrollbar-sleek.css'), 'utf8').then((style) =>
-      // The shared desktop stylesheet can be checked out as CRLF on Windows.
-      style.replace(/\r\n/g, '\n')
-    )
+    readMobileWebScrollbarStyle(projectDir)
   ])
+  const catalogs = await readLocaleCatalogs(localeCatalogDir, catalogKeep)
   // Names already hash final bytes, so hashedAsset must reproduce them.
   const scriptAsset = hashedAsset(script, 'js')
+  const catalogChunkSet = new Set(catalogChunks)
   const written = [
     scriptAsset,
-    ...[...chunks, ...images].map(({ name, bytes }) => hashedAsset(bytes, extname(name).slice(1)))
+    ...[...chunks, ...images].map((output) => ({
+      ...hashedAsset(output.bytes, extname(output.name).slice(1)),
+      // Shells that read catalogs from the host skip these; older shells download them as before.
+      ...(catalogChunkSet.has(output) ? { kind: 'catalog' } : {})
+    }))
   ]
 
   // Root-absolute URLs survive nested routes; CSP allows only about: base. ESM entry/chunks load under existing self policy.
@@ -507,19 +619,18 @@ export async function buildMobileWebAppBundle({
   const { manifest } = await writeMobileWebBundleTree({
     outDir,
     written: [indexAsset, ...written],
+    catalogs,
     desktopVersion,
     protocolWindow,
-    routes: resolveMobileWebPageRoutes(routeKeys, pageRoutes)
+    routes: resolveMobileWebPageRoutes(routeKeys, pageRoutes),
+    brotli
   })
   return {
     manifest,
+    sourceMaps,
     outDir,
-    routeChunks,
     routeKeys,
-    entryStaticBytes,
-    // The entry counts: it is a chunk the browser fetches, and the budget is about how many.
-    // Locale catalogs are counted separately against their own allowance.
-    chunkCount: chunks.length - catalogChunks.length + 1,
+    ...scriptFacts,
     // Everything the routes import that is not a script, which is the rest of the asset budget.
     imageCount: images.length,
     catalogChunkCount: catalogChunks.length,
@@ -535,8 +646,12 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
     process.exit(1)
   }
   try {
-    const { manifest, outDir, routeKeys, entryStaticBytes, chunkCount } =
-      await buildMobileWebAppBundle()
+    const { manifest, sourceMaps, outDir, routeKeys, entryStaticBytes, chunkCount } =
+      await buildMobileWebAppBundle({ brotli: true })
+    await writeMobileWebSourceMaps({ outDir, sourceMaps, manifest, projectDir }).catch((error) => {
+      // Maps are published for crash reports; the page ships without them.
+      console.warn(`[build-mobile-web-app-bundle] no source maps written: ${error.message}`)
+    })
     console.log(
       `[build-mobile-web-app-bundle] OK — ${String(routeKeys.length)} route(s), ` +
         `${String(chunkCount)} chunk(s), ${String(entryStaticBytes)} bytes before the first route, ` +

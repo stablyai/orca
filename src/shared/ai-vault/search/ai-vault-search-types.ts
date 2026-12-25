@@ -4,13 +4,12 @@ import type {
   AiVaultSearchResponseSchema,
   AiVaultSearchHitSchema,
   AiVaultSearchHostOutcomeSchema,
-  AiVaultSearchStatusSchema,
-  AiVaultSetSearchEnabledParamsSchema
+  AiVaultSearchStatusSchema
 } from './ai-vault-search-contract'
 
 /**
- * Tool output beyond 3,072 characters per row is not indexed and not searchable; user and assistant text is indexed in full.
- * A page cursor outstanding during a retention purge is refused once as `stale-cursor`; the client re-issues page 1.
+ * Tool output is not indexed or searchable; user and assistant text is indexed in full.
+ * Content changes invalidate outstanding cursors; background tool cleanup preserves frozen continuation.
  * A phrase match across a chunk boundary of a long message is not supported.
  */
 export type AiVaultSearchRequest = z.input<typeof AiVaultSearchRequestSchema>
@@ -24,5 +23,3 @@ export type AiVaultSearchHit = z.infer<typeof AiVaultSearchHitSchema>
 export type AiVaultSearchStatus = z.infer<typeof AiVaultSearchStatusSchema>
 /** Only an all-computers merge reports these; a single-host answer omits them. */
 export type AiVaultSearchHostOutcome = z.infer<typeof AiVaultSearchHostOutcomeSchema>
-/** Turning indexing on or off for one host; the response is that host's `AiVaultSearchStatus`. */
-export type AiVaultSetSearchEnabledParams = z.infer<typeof AiVaultSetSearchEnabledParamsSchema>

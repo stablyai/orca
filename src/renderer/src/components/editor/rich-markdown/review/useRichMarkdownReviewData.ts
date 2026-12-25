@@ -1,15 +1,17 @@
+import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useMemo } from 'react'
 import { getRelativePathInsideRoot } from '@/lib/path'
-import { normalizeRelativePath } from '../../../../../../shared/cross-platform-path'
-import { isMarkdownComment } from '@/lib/diff-comment-compat'
+import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
+import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import {
   formatMarkdownReviewNotes,
   sortMarkdownReviewNotes,
   type MarkdownReviewNote
-} from '@/lib/markdown-review-notes'
+} from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import type { NotesSendMenuScope } from '../../review-note-delivery/NotesSendMenu'
-import type { DiffComment } from '../../../../../../shared/diff-comment-types'
-import { translate } from '@/i18n/i18n'
+import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 
 type UseRichMarkdownReviewDataOptions = {
@@ -18,6 +20,7 @@ type UseRichMarkdownReviewDataOptions = {
   markdownAnnotationFilePath?: string
   markdownAnnotationsEnabled: boolean
   markdownReviewContent: string
+  worktreeId: string
   worktreeRoot: string | null
 }
 
@@ -27,6 +30,7 @@ export function useRichMarkdownReviewData({
   markdownAnnotationFilePath,
   markdownAnnotationsEnabled,
   markdownReviewContent,
+  worktreeId,
   worktreeRoot
 }: UseRichMarkdownReviewDataOptions): {
   canAnnotateRichMarkdown: boolean
@@ -35,27 +39,32 @@ export function useRichMarkdownReviewData({
   sourceRelativePath: string | null
   unsentMarkdownReviewScope: NotesSendMenuScope<MarkdownReviewNote>[]
 } {
+  const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
   const sourceRelativePath = useMemo(
     () =>
+      // Git paths use '/'; only a Windows file path's backslashes are separators.
       markdownAnnotationFilePath
-        ? normalizeRelativePath(markdownAnnotationFilePath)
+        ? normalizeRelativePath(markdownAnnotationFilePath, filePath)
         : getRelativePathInsideRoot(filePath, worktreeRoot),
     [filePath, markdownAnnotationFilePath, worktreeRoot]
   )
   const canAnnotateRichMarkdown = Boolean(markdownAnnotationsEnabled && sourceRelativePath !== null)
   // Why: stored notes stay intact; disabled review tools just stop surfacing them.
-  const markdownComments = useMemo(
-    () =>
-      markdownAnnotationsEnabled
-        ? (allDiffComments ?? []).filter(
-            (comment) => comment.filePath === sourceRelativePath && isMarkdownComment(comment)
-          )
-        : [],
-    [allDiffComments, markdownAnnotationsEnabled, sourceRelativePath]
-  )
+  const markdownComments = useMemo(() => {
+    if (!markdownAnnotationsEnabled || sourceRelativePath === null) {
+      return []
+    }
+    const matchesPath = pathSpellingMatcher(
+      sourceRelativePath,
+      lazyWorktreeHostFoldsUnicodeSpellings(worktreeId)
+    )
+    return (allDiffComments ?? [])
+      .filter((comment) => matchesPath(comment.filePath))
+      .filter(isMarkdownComment)
+  }, [allDiffComments, markdownAnnotationsEnabled, sourceRelativePath, worktreeId])
   const markdownReviewNotes = useMemo(
-    () => sortMarkdownReviewNotes(markdownComments as MarkdownReviewNote[]),
+    () => sortMarkdownReviewNotes(markdownComments),
     [markdownComments]
   )
   const unsentMarkdownReviewScope = useMemo<NotesSendMenuScope<MarkdownReviewNote>[]>(() => {
@@ -63,16 +72,13 @@ export function useRichMarkdownReviewData({
     return [
       {
         id: 'all',
-        label: translate(
-          'auto.components.editor.useRichMarkdownReviewData.f9d2acd6b0',
-          'All unsent notes'
-        ),
+        label: t('auto.components.editor.useRichMarkdownReviewData.f9d2acd6b0', 'All unsent notes'),
         notes: unsentNotes,
         formatPrompt: (notes) => formatMarkdownReviewNotes(notes, markdownReviewContent)
       }
     ]
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
-  }, [markdownReviewContent, markdownReviewNotes, languageRevision])
+  }, [markdownReviewContent, markdownReviewNotes, languageRevision, t])
 
   return {
     canAnnotateRichMarkdown,

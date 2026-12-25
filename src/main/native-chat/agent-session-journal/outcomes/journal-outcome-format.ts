@@ -3,12 +3,11 @@ import {
   AgentSessionJournalError,
   JournalOutcomeDecodeError
 } from '../writing/journal-write-guards'
-import { JOURNAL_OUTCOME_FORMAT_2 } from './journal-outcome-format-2'
 import type Database from '../../../sqlite/sync-database'
 
 /** The newest record format this build reads, and the one it writes. Each stored record carries its
  * own format; older formats keep their frozen decoders and are never rewritten. */
-export const JOURNAL_OUTCOME_FORMAT = JOURNAL_OUTCOME_FORMAT_2
+export const JOURNAL_OUTCOME_FORMAT = 3
 /** Builds before outcome records refuse a row of this version wherever it sits in the epoch.
  * Under this version, how the input rows before the marker fold into keys and values is frozen: the
  * tail's records were written over that reading. A build that reads old rows into different keys or
@@ -107,65 +106,4 @@ function markerVersion(json: unknown): unknown {
   } catch {
     return null
   }
-}
-
-/** Starts an epoch's outcome records after `prefix` input rows, which stay byte for byte. The marker
- * is appended, never written over an existing row, in the transaction of the first outcome. */
-export function startJournalOutcomeLog(
-  db: Database.Database,
-  sessionId: string,
-  epoch: string,
-  prefix: number,
-  savedAt: number
-): JournalOutcomeSource {
-  const tip = db
-    .prepare('SELECT MAX(seq) AS seq FROM journal_rows WHERE session_id = ? AND epoch = ?')
-    .get(sessionId, epoch)
-  if ((tip?.seq ?? 0) !== prefix) {
-    throw new Error('journal outcome log would not start at the input tip')
-  }
-  const generation = Number(
-    db
-      .prepare('INSERT INTO journal_outcome_generations (session_id, epoch) VALUES (?, ?)')
-      .run(sessionId, epoch).lastInsertRowid
-  )
-  const seq = prefix + 1
-  db.prepare(
-    'INSERT INTO journal_rows (session_id, epoch, seq, ts, row_json) VALUES (?, ?, ?, ?, ?)'
-  ).run(
-    sessionId,
-    epoch,
-    seq,
-    savedAt,
-    JSON.stringify({
-      v: prefix > 0 ? JOURNAL_OUTCOME_MARKER_VERSION : 5,
-      kind: 'outcomes',
-      epoch,
-      seq,
-      ts: savedAt
-    })
-  )
-  db.prepare(
-    `INSERT INTO journal_outcome_epochs VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT(session_id) DO UPDATE SET epoch = excluded.epoch, generation = excluded.generation,
-    format = excluded.format, through_seq = excluded.through_seq, prefix_seq = excluded.prefix_seq`
-  ).run(sessionId, epoch, generation, JOURNAL_OUTCOME_FORMAT, prefix, prefix)
-  return {
-    generation,
-    format: JOURNAL_OUTCOME_FORMAT,
-    through: prefix,
-    prefix,
-    marker: prefix > 0 ? 6 : 5
-  }
-}
-
-/** Coverage advances with each write; the required format only ever rises. */
-export function advanceJournalOutcomeSource(
-  db: Database.Database,
-  sessionId: string,
-  epoch: string,
-  through: number
-): void {
-  db.prepare(`UPDATE journal_outcome_epochs SET through_seq = ?, format = MAX(format, ?)
-    WHERE session_id = ? AND epoch = ?`).run(through, JOURNAL_OUTCOME_FORMAT, sessionId, epoch)
 }

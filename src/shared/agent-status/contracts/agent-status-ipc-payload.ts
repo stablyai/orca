@@ -1,8 +1,13 @@
 // Keep transport envelopes separate from status vocabulary; re-export through agent-status-types for existing consumers.
 
+export const AGENT_STATUS_BACKEND_READY = 'agentStatus:backendReady'
+
 import type { StructuredHostStatus } from '../../agent-hook-listener/listener-event'
 import type { ProgramStatusFacet } from '../../program-status/facet'
-import type { AgentProviderSessionMetadata } from '../../agent-session/lifecycle/agent-session-resume'
+import type {
+  AgentProviderSessionMetadata,
+  SleepingAgentLaunchConfig
+} from '../../agent-session/lifecycle/agent-session-resume'
 import type { WithAgentStatusObservation } from './agent-status-observation'
 import type {
   AgentStatusExecutionId,
@@ -15,6 +20,27 @@ import type {
   ParsedAgentStatusPayload,
   TurnEndDisposition
 } from './agent-status-types'
+
+export function readPaneSleep(value: unknown): AgentStatusIpcPayload['paneSleep'] {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('ptyId' in value) ||
+    typeof value.ptyId !== 'string' ||
+    value.ptyId.length === 0 ||
+    value.ptyId.length > 1024
+  ) {
+    return undefined
+  }
+  const incarnationId = 'incarnationId' in value ? value.incarnationId : undefined
+  if (
+    incarnationId !== undefined &&
+    (typeof incarnationId !== 'string' || incarnationId.length === 0 || incarnationId.length > 1024)
+  ) {
+    return undefined
+  }
+  return { ptyId: value.ptyId, ...(incarnationId ? { incarnationId } : {}) }
+}
 
 /** A PTY the pane-key migration could not move, reported for operator triage. */
 export type MigrationUnsupportedPtyEntry = {
@@ -30,6 +56,8 @@ export type MigrationUnsupportedPtyEntry = {
 }
 
 export type AgentStatusIpcPayload = ParsedAgentStatusPayload & {
+  /** The host proved this exact process stopped for sleep; the placed pane owns its Done. */
+  paneSleep?: { ptyId: string; incarnationId?: string }
   /** Optional run-aware identity; absent on legacy hosts and compatibility projections. */
   runId?: AgentStatusRunId
   /** Host-owned process-incarnation attachment for the run-aware row. */
@@ -40,6 +68,8 @@ export type AgentStatusIpcPayload = ParsedAgentStatusPayload & {
   /** Live host acknowledgement of this renderer’s exact pane retirement. */
   authorityRestartId?: string
   launchToken?: string
+  /** The host's statement on the Orca launch in this pane: its note, or null for none; absent says nothing. */
+  launchConfig?: SleepingAgentLaunchConfig | null
   terminalHandle?: string
   tabId?: string
   worktreeId?: string
@@ -59,6 +89,8 @@ export type AgentStatusIpcPayload = ParsedAgentStatusPayload & {
   turnEndDisposition?: TurnEndDisposition
   orchestration?: AgentStatusOrchestrationContext
   providerSession?: AgentProviderSessionMetadata
+  /** A tmux or shared server, not this pane, runs this conversation: never the pane's resume. */
+  executionHost?: 'shared'
   /** Resume identity update only; the status-shaped fields are transport placeholders. */
   providerSessionOnly?: boolean
   /** Live-only Command Code turn boundary key; not persisted to last-status.json. */
@@ -67,12 +99,19 @@ export type AgentStatusIpcPayload = ParsedAgentStatusPayload & {
   programStatus?: ProgramStatusFacet
   /** Only `programStatus` changed: readers patch the facet and treat nothing else as news. */
   programStatusOnly?: true
+  /** The terminal agent's Orca id on its execution host; null when that host can name this
+   *  conversation but has not yet (Copy retries); absent from older hosts and unnameable rows. */
+  orcaSessionId?: string | null
   /** See AgentStatusEntry.restoredUnconfirmed — hydrated nonterminal provenance. */
   restoredUnconfirmed?: boolean
   /** The pane's owning agent session on its execution host; absent from older hosts. */
   paneOwner?: { agent: AgentType; session: string }
   /** A re-send of a cached row (reconnect or listener replay), not a new transition. */
   isReplay?: boolean
+  /** Main sends side-effect authority to one window; non-owning windows update status UI only. */
+  observeOnly?: true
+  /** Set on the pinned fallback window while the owning main window is closed so alerts still fire. */
+  ownerWindowClosed?: true
   /** Present on rows the structured session host projects; `owned` keeps them fresh past the
    *  staleness window because the host still runs the provider child. */
   structuredHost?: StructuredHostStatus
@@ -85,7 +124,7 @@ export type AgentStatusCacheIdentity = {
   stateStartedAt: number
 }
 
-/** A pane's saved resume the host refused because a native chat is that conversation's home. */
+/** A pane's resume identity the host retired after an exit or refused restore. */
 export type RefusedPaneResume = {
   expectedStatus?: AgentStatusCacheIdentity
   expectedSavedRecord?: { paneKey: string; capturedAt: number; updatedAt: number }

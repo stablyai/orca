@@ -1,4 +1,4 @@
-import { readAgentSenderGeneration } from '../../../runtime-agent-sender-history-triggers'
+import { readAgentSenderGeneration } from '../../../agent-senders/runtime-agent-sender-history-triggers'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { previousCustodianLookup } from '../../db/worker-terminal/worker-terminal-transfer'
@@ -22,13 +22,13 @@ export function senderDispatchLaunch(
       }
       visited.add(current.id)
       path.push(current.id)
-      const worker = db.getWorkerDispatch(current.id)
+      const worker = db.workerDispatches.getWorkerDispatch(current.id)
       agent = worker ? workerStartOptionsAgent(worker.start_options) : null
       if (agent || !current.process_incarnation) {
         break
       }
       const id = previous(current)
-      const predecessor = id ? db.getDispatchContextById(id) : undefined
+      const predecessor = id ? db.dispatches.getDispatchContextById(id) : undefined
       if (
         !predecessor ||
         predecessor.process_incarnation !== current.process_incarnation ||

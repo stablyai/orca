@@ -1,3 +1,5 @@
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import { getAiVaultResumeWorkspaceWslDistro } from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
 import { canResumeAiVaultSessionOnTarget } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-target'
 import {
@@ -5,28 +7,39 @@ import {
   getAiVaultResumeWorkspaceTargetStatus
 } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
 import { translate } from '@/i18n/i18n'
-import { findWorktreeById } from '@/store/slices/worktree-helpers'
+import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   isKnownAiVaultResumeWorkspaceTarget,
   type AiVaultSessionResumeTargetState
 } from './ai-vault-session-resume'
-import { selectFolderWorkspaces, selectWorktreesByRepo } from '@/store/workspace-record-selectors'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 
 export function resolveAiVaultTargetWorkspacePath(
   state: AiVaultSessionResumeTargetState,
-  workspaceId: string
+  workspaceId: string,
+  executionHostId?: ExecutionHostId
 ): string | null {
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {
+    // A paired host and this machine can have the same folder ID at different paths.
+    if (executionHostId) {
+      return (
+        selectFolderWorkspaceOnHost(state, scope.folderWorkspaceId, executionHostId)?.folderPath ??
+        null
+      )
+    }
     return (
       selectFolderWorkspaces(state).find((workspace) => workspace.id === scope.folderWorkspaceId)
         ?.folderPath ?? null
     )
   }
   const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceId
-  return findWorktreeById(selectWorktreesByRepo(state), worktreeId)?.path ?? null
+  return findFirstIndexedWorktree(selectWorktreesByRepo(state), worktreeId)?.path ?? null
 }
 
 export type AiVaultSessionLaunchTarget =

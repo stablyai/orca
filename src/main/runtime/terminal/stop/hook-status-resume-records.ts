@@ -7,26 +7,84 @@ import {
   statusRetainsResumableIdentity,
   type ResumeRecordStatus,
   type ResumeRecordTab
-} from '../../../../shared/agent-session/lifecycle/agent-resume-record-from-status'
+} from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import {
+  isPaneSleepRecord,
   normalizeAgentProviderSession,
   type SleepingAgentLaunchConfig,
   type SleepingAgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import type {
+  AgentStatusClearIpcPayload,
+  AgentStatusIpcPayload
+} from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { isLocalHookConnectionId } from '../../../../shared/wsl-hook-relay-contract'
+import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
 /** The part of a pane's previous status the next one may inherit its provider session from. */
-export type PreviousHookStatus = Pick<ResumeRecordStatus, 'agentType' | 'state' | 'providerSession'>
+export type PreviousHookStatus = Pick<
+  ResumeRecordStatus,
+  'agentType' | 'state' | 'providerSession' | 'executionHost'
+>
 
-/** A pane's agent launch recipe, when its terminal was launched as `agent`. */
+export type TrackedHookStatus = ResumeRecordStatus & { stateStartedAt?: number }
+
+/** Whether a clear event forgets `status`, matching both connection-wide and conditional refused-resume clears. */
+export function matchesHookStatusClear(
+  status: TrackedHookStatus,
+  clear: AgentStatusClearIpcPayload
+): boolean {
+  if (!('paneKey' in clear)) {
+    return status.connectionId === clear.connectionId
+  }
+  const refused = clear.refusedResume
+  if (!refused) {
+    return true
+  }
+  return Boolean(
+    refused.expectedStatus &&
+    status.updatedAt <= refused.expectedStatus.receivedAt &&
+    status.stateStartedAt === refused.expectedStatus.stateStartedAt &&
+    status.agentType === refused.agent &&
+    agentProviderSessionsEqual(status.agentType, status.providerSession, refused.providerSession)
+  )
+}
+
+/** Main's word on a pane's launch as `agent`: its note, null for none, undefined when main can't tell. */
 export type PaneLaunchConfigOf = (
   paneKey: string,
   agent: ResumeRecordStatus['agentType']
-) => SleepingAgentLaunchConfig | undefined
+) => SleepingAgentLaunchConfig | null | undefined
+
+/** Main's word on the launch, else the pane's earlier record of this session when main can't tell. */
+function statusLaunchConfig(
+  statement: SleepingAgentLaunchConfig | null | undefined,
+  existing: SleepingAgentSessionRecord | undefined,
+  status: ResumeRecordStatus,
+  keepsEarlier = true
+): SleepingAgentLaunchConfig | undefined {
+  return statement === undefined && keepsEarlier
+    ? recordLaunchConfigForStatus(existing, status)
+    : (statement ?? undefined)
+}
+
+/** A sleep's snapshot of this session waits for its wake; a status from no Orca launch neither
+ *  replaces it nor inherits its recipe. */
+function keepsSleepSnapshot(
+  statement: SleepingAgentLaunchConfig | null | undefined,
+  existing: SleepingAgentSessionRecord | undefined,
+  status: ResumeRecordStatus
+): boolean {
+  return (
+    statement === null &&
+    existing !== undefined &&
+    isPaneSleepRecord(existing) &&
+    recordLaunchConfigForStatus(existing, status) !== undefined
+  )
+}
 
 /** A hook row as the window's status entry reads it; null for rows that are not a pane's status. */
 export function resumeStatusFromHookRow(
@@ -36,9 +94,9 @@ export function resumeStatusFromHookRow(
   if (row.providerSessionOnly || row.structuredHost) {
     return null
   }
-  const providerSession =
-    normalizeAgentProviderSession(row.providerSession) ??
-    (canReuseStatusProviderSession(previous, row) ? previous.providerSession : undefined)
+  const own = normalizeAgentProviderSession(row.providerSession)
+  const reused = !own && canReuseStatusProviderSession(previous, row)
+  const providerSession = own ?? (reused ? previous.providerSession : undefined)
   return {
     paneKey: row.paneKey,
     agentType: row.agentType,
@@ -50,7 +108,12 @@ export function resumeStatusFromHookRow(
     connectionId: isLocalHookConnectionId(row.connectionId) ? null : row.connectionId,
     lastAssistantMessage: row.lastAssistantMessage,
     interrupted: row.interrupted,
+    ...(row.sessionBoundary !== undefined ? { sessionBoundary: row.sessionBoundary } : {}),
     ...(row.mainAgent ? { mainAgent: row.mainAgent } : {}),
+    // A status that reuses the pane's session keeps that session's tmux host.
+    ...(row.executionHost === 'shared' || (reused && previous.executionHost === 'shared')
+      ? { executionHost: 'shared' as const }
+      : {}),
     ...(row.worktreeId ? { worktreeId: row.worktreeId } : {})
   }
 }
@@ -80,19 +143,24 @@ export function hookStatusResumeCommand(args: {
   }
   const existing = session.sleepingAgentSessionsByPaneKey?.[status.paneKey]
   const retainsResumableIdentity = statusRetainsResumableIdentity(status, status.providerSession)
+  const statement = args.launchConfigOf(status.paneKey, status.agentType)
+  if (keepsSleepSnapshot(statement, existing, status)) {
+    return null
+  }
   const live = liveResumeRecord({
     entry: status,
     retainsResumableIdentity,
     worktreeIdOf: () => worktreeId,
     tabOf: () => tab,
     capturedAt: status.updatedAt,
-    launchConfig:
-      args.launchConfigOf(status.paneKey, status.agentType) ??
-      (status.state !== 'done' || retainsResumableIdentity
-        ? recordLaunchConfigForStatus(existing, status)
-        : undefined)
+    launchConfig: statusLaunchConfig(
+      statement,
+      existing,
+      status,
+      status.state !== 'done' || retainsResumableIdentity
+    )
   })
-  const change = liveResumeRecordChange(existing, live)
+  const change = liveResumeRecordChange(existing, live, status)
   if (!change) {
     return null
   }
@@ -110,9 +178,25 @@ export function quitResumeRecords(args: {
   launchConfigOf: PaneLaunchConfigOf
   capturedAt: number
 }): SleepingAgentSessionRecord[] {
+  const tabs = new Map<string, Map<string, ResumeRecordTab>>()
   return args.statuses.flatMap((status) => {
     const existing = args.session.sleepingAgentSessionsByPaneKey?.[status.paneKey]
-    const tabFor = tabOf(args.session, status.paneKey)
+    const statement = args.launchConfigOf(status.paneKey, status.agentType)
+    if (keepsSleepSnapshot(statement, existing, status)) {
+      return []
+    }
+    const tabId = parsePaneKey(status.paneKey)?.tabId
+    if (!tabId) {
+      return []
+    }
+    const tabFor = (worktreeId: string): ResumeRecordTab | undefined => {
+      let index = tabs.get(worktreeId)
+      if (!index) {
+        index = new Map(args.session.tabsByWorktree[worktreeId]?.map((tab) => [tab.id, tab]))
+        tabs.set(worktreeId, index)
+      }
+      return index.get(tabId)
+    }
     const record = capturedResumeRecord({
       entry: status,
       existing,
@@ -120,9 +204,7 @@ export function quitResumeRecords(args: {
       capturedAt: args.capturedAt,
       worktreeIdOf: () => status.worktreeId ?? args.worktreeIdOf(status.paneKey),
       tabOf: tabFor,
-      launchConfigOf: () =>
-        args.launchConfigOf(status.paneKey, status.agentType) ??
-        recordLaunchConfigForStatus(existing, status)
+      launchConfigOf: () => statusLaunchConfig(statement, existing, status)
     })
     // Only a pane this partition holds keeps a record here.
     return record && tabFor(record.worktreeId) ? [record] : []

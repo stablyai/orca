@@ -1,12 +1,10 @@
-import { protocol } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
-import { MEDIA_PREVIEW_SCHEME } from '../../shared/media-file-extensions'
 import {
   filePreviewForPath,
   isDocumentPreview,
   streamsPreviewByRange,
   type FilePreview
-} from '../../shared/file-preview-kind'
+} from '../../shared/file-preview/file-preview-kind'
 import {
   assertLocalPreviewRasterHeader,
   assertPreviewableRasterHeader,
@@ -18,11 +16,14 @@ import {
   prefixFitsDocumentPreview
 } from './preview-document-signature'
 import { openLocalPreviewGrantFile } from './local-preview-grant-file'
-import type { RemoteFilePreviewAddress } from '../../shared/remote-file-preview-address'
-import { remoteFilePath } from '../../shared/remote-file-locator'
+import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-file-preview-address'
+import { remoteFilePath } from '../../shared/file-access/remote-file-locator'
 import { resolveLocalFileRequestPath } from '../ipc/filesystem/access/local-file-access-resolution'
-import { openLocalRegularFile } from '../ipc/filesystem/local-regular-file-read'
-import { abortWhenRendererGone } from '../ipc/renderer-lifetime-abort'
+import { openLocalRegularFile } from '../filesystem/local-file-io/local-regular-file-read'
+import {
+  abortWhenRendererGone,
+  RENDERER_GONE_MESSAGE
+} from '../ipc/renderer-requests/renderer-lifetime-abort'
 import { createMediaRangeResponse } from './media-range-response'
 import {
   REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE,
@@ -33,7 +34,7 @@ import {
   statRemotePreviewFile,
   type RemotePreviewFileSnapshot
 } from './remote-file-preview-reader'
-import { readRegisteredPairingRevision } from '../ipc/runtime-environments/runtime-environment-registry-root'
+import { readRegisteredPairingRevision } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 import {
   grants,
   mintPreviewUrl,
@@ -46,12 +47,10 @@ import {
   type PreviewUrl
 } from './preview-grant-registry'
 
-export { revokeRemoteFilePreviewGrants } from './preview-grant-registry'
-
-export const MEDIA_PREVIEW_CUSTOM_SCHEME: Electron.CustomScheme = {
-  scheme: MEDIA_PREVIEW_SCHEME,
-  // No fetch or CORS: only <img>/<video>/<audio> elements load these URLs; PDF ranges go over IPC.
-  privileges: { standard: true, secure: true, stream: true }
+function assertPreviewSenderAlive(sender: PreviewSender & { isDestroyed?: () => boolean }): void {
+  if (sender.isDestroyed?.()) {
+    throw new Error(RENDERER_GONE_MESSAGE)
+  }
 }
 
 /**
@@ -68,6 +67,7 @@ export async function readLocalFilePreview(
   if (!named) {
     return null
   }
+  assertPreviewSenderAlive(event.sender)
   if (streamsPreviewByRange(named)) {
     return mintPreviewUrl(event.sender, target, store, named)
   }
@@ -110,17 +110,20 @@ export async function grantRemoteFilePreview(
   if (!preview) {
     return null
   }
+  assertPreviewSenderAlive(event.sender)
   // Why: proving the file and range reads here makes a missing file or an old host fail in the tab, not as a silent player error.
   // An unpinned grant would follow a re-pair to another host; pin the pairing it was minted on.
-  const pinned: RemoteFilePreviewAddress = {
-    ...address,
-    expectedEnvironmentPairingRevision:
-      address.expectedEnvironmentPairingRevision ??
-      readRegisteredPairingRevision(address.environmentId)
-  }
   const lifetime = abortWhenRendererGone(event.sender)
+  let pinned: RemoteFilePreviewAddress
   let snapshot: RemotePreviewFileSnapshot
   try {
+    pinned = {
+      ...address,
+      expectedEnvironmentPairingRevision:
+        address.expectedEnvironmentPairingRevision ??
+        (await readRegisteredPairingRevision(address.environmentId))
+    }
+    lifetime.signal.throwIfAborted()
     snapshot = await statRemotePreviewFile(pinned, lifetime.signal)
     if (snapshot.size > 0) {
       await assertRemoteChunkReadsSupported(pinned, lifetime.signal)
@@ -238,8 +241,4 @@ export async function handleMediaPreviewRequest(request: Request): Promise<Respo
   } catch {
     return new Response(null, { status: 404 })
   }
-}
-
-export function installMediaPreviewProtocolHandler(): void {
-  protocol.handle(MEDIA_PREVIEW_SCHEME, handleMediaPreviewRequest)
 }

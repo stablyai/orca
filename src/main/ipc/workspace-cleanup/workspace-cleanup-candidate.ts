@@ -1,12 +1,16 @@
-import { isFolderRepo } from '../../../shared/repo-kind'
-import type { Repo } from '../../../shared/repo-types'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
-import { getWorktreeExecutionHostId } from '../../../shared/execution-host'
+import { getWorktreeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
+import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
-  applyWorkspaceCleanupPolicy,
   createWorkspaceCleanupFingerprint,
+  getWorkspaceCleanupAutomationRunReasons,
   getWorkspaceCleanupInactivityReasons,
+  getWorkspaceCleanupMergeReasons,
   isWorkspaceOldForCleanup,
+  type WorkspaceCleanupAutomationRunLookup,
   type WorkspaceCleanupBlocker,
   type WorkspaceCleanupCandidate,
   type WorkspaceCleanupReason
@@ -16,20 +20,53 @@ import {
   readWorkspaceCleanupGitEvidence
 } from './workspace-cleanup-git-evidence'
 import { appendWorkspaceCleanupItems } from './workspace-cleanup-scan-primitives'
+import {
+  getNewestWorkspaceCleanupDiffCommentAt,
+  shortWorkspaceCleanupBranchName
+} from '../../../shared/workspace-cleanup/workspace-cleanup-candidate-fields'
 import type { WorkspaceCleanupGitRoute } from './workspace-cleanup-git-route'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import {
+  getWorkspaceCleanupOrchestrationWorkerReasons,
+  type WorkspaceCleanupReleasedWorker
+} from './workspace-cleanup-orchestration-workers'
+import { hasOpenCachedGitHubPR } from './workspace-cleanup-merge-evidence'
+import {
+  withCompanionGitEvidence,
+  type CleanupCompanion,
+  type CleanupRepoReads
+} from './workspace-cleanup-companion-evidence'
+import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 
 export async function buildWorkspaceCleanupCandidate(args: {
   repo: Repo
   worktree: Worktree
+  lockedByGit: boolean
   scannedAt: number
   route: WorkspaceCleanupGitRoute
+  prCache: PRCacheView<PRInfo>
   skipGit: boolean
   forceGitCheck: boolean
+  findAutomationRun: WorkspaceCleanupAutomationRunLookup
+  releasedWorker?: WorkspaceCleanupReleasedWorker
   signal?: AbortSignal
+  repoReads: CleanupRepoReads
+  companions: readonly CleanupCompanion[]
+  localGitOptions?: LocalProjectWorktreeGitOptions
 }): Promise<WorkspaceCleanupCandidate> {
-  const { repo, worktree, scannedAt, route, skipGit, forceGitCheck, signal } = args
+  const {
+    repo,
+    worktree,
+    scannedAt,
+    route,
+    prCache,
+    skipGit,
+    forceGitCheck,
+    releasedWorker,
+    signal
+  } = args
   const blockers: WorkspaceCleanupBlocker[] = []
-  const reasons = getWorkspaceCleanupInactivityReasonsForWorkspace(worktree, scannedAt)
+  const reasons = getWorkspaceCleanupWorkspaceReasons(worktree, scannedAt, args.findAutomationRun)
   const repoIsFolder = isFolderRepo(repo)
 
   if (worktree.isMainWorktree) {
@@ -38,8 +75,14 @@ export async function buildWorkspaceCleanupCandidate(args: {
   if (repoIsFolder) {
     blockers.push('folder-repo')
   }
+  if (args.lockedByGit) {
+    blockers.push('locked-by-git')
+  }
   if (worktree.isPinned) {
     blockers.push('pinned')
+  }
+  if (!repoIsFolder && !worktree.isMainWorktree && hasOpenCachedGitHubPR(worktree, repo, prCache)) {
+    blockers.push('open-pr')
   }
 
   const localContext = buildWorkspaceCleanupLocalContext(worktree)
@@ -51,10 +94,35 @@ export async function buildWorkspaceCleanupCandidate(args: {
     forceGitCheck
   })
 
+  const coordinatorBranch = releasedWorker?.coordinatorBranch
+  const { repoRefs, reuse } = args.repoReads.forRepo(repo)
   const gitEvidence = !shouldReadGit
     ? createEmptyWorkspaceCleanupGitEvidence()
-    : await readWorkspaceCleanupGitEvidence(worktree, repo, route, signal)
+    : await withCompanionGitEvidence(
+        () =>
+          readWorkspaceCleanupGitEvidence(
+            worktree,
+            repo,
+            route,
+            prCache,
+            repoRefs,
+            signal,
+            coordinatorBranch,
+            reuse ? (parts) => reuse.read(worktree, coordinatorBranch, parts) : undefined,
+            args.localGitOptions
+          ),
+        { ...args, coordinatorBranch }
+      )
   appendWorkspaceCleanupItems(blockers, gitEvidence.blockers)
+  appendWorkspaceCleanupItems(reasons, getWorkspaceCleanupMergeReasons(gitEvidence.merge))
+  appendWorkspaceCleanupItems(
+    reasons,
+    getWorkspaceCleanupOrchestrationWorkerReasons(
+      releasedWorker !== undefined,
+      gitEvidence.merge,
+      gitEvidence.headOnRemote
+    )
+  )
 
   const candidateWithoutFingerprint: WorkspaceCleanupCandidate = {
     worktreeId: worktree.id,
@@ -62,11 +130,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
     repoName: repo.displayName,
     connectionId: repo.connectionId ?? null,
     executionHostId: getWorktreeExecutionHostId(worktree, repo),
-    displayName: worktree.displayName,
-    branch: shortWorkspaceCleanupBranchName(worktree.branch),
+    displayName: worktree.displayName ?? '',
+    branch: shortWorkspaceCleanupBranchName(gitEvidence.branch ?? worktree.branch),
     path: worktree.path,
-    tier: 'review',
-    selectedByDefault: false,
     reasons,
     blockers: uniqueWorkspaceCleanupBlockers(blockers),
     lastActivityAt: worktree.lastActivityAt,
@@ -76,7 +142,14 @@ export async function buildWorkspaceCleanupCandidate(args: {
       clean: gitEvidence.clean,
       upstreamAhead: gitEvidence.upstreamAhead,
       upstreamBehind: gitEvidence.upstreamBehind,
-      checkedAt: gitEvidence.checkedAt
+      checkedAt: gitEvidence.checkedAt,
+      ...(gitEvidence.dirtyFileCount !== undefined
+        ? { dirtyFileCount: gitEvidence.dirtyFileCount }
+        : {}),
+      ...(gitEvidence.merge ? { merge: gitEvidence.merge } : {}),
+      atRiskLocalFiles: gitEvidence.atRiskLocalFiles,
+      ...(gitEvidence.missingCheckout ? { missingCheckout: true } : {}),
+      ...(gitEvidence.blockersByRepo ? { blockersByRepo: gitEvidence.blockersByRepo } : {})
     },
     fingerprint: ''
   }
@@ -88,32 +161,31 @@ export async function buildWorkspaceCleanupCandidate(args: {
     lastActivityAt: worktree.lastActivityAt
   })
 
-  return applyWorkspaceCleanupPolicy({
+  return {
     ...candidateWithoutFingerprint,
     reasons: uniqueWorkspaceCleanupReasons(reasons),
     blockers: uniqueWorkspaceCleanupBlockers(blockers),
     fingerprint
-  })
+  }
 }
 
 export function buildWorkspaceCleanupCandidateFromError(
   repo: Repo,
   worktree: Worktree,
-  scannedAt: number
+  scannedAt: number,
+  lockedByGit: boolean
 ): WorkspaceCleanupCandidate {
-  return applyWorkspaceCleanupPolicy({
+  return {
     worktreeId: worktree.id,
     repoId: repo.id,
     repoName: repo.displayName,
     connectionId: repo.connectionId ?? null,
     executionHostId: getWorktreeExecutionHostId(worktree, repo),
-    displayName: worktree.displayName,
+    displayName: worktree.displayName ?? '',
     branch: shortWorkspaceCleanupBranchName(worktree.branch),
     path: worktree.path,
-    tier: 'protected',
-    selectedByDefault: false,
     reasons: getWorkspaceCleanupInactivityReasonsForWorkspace(worktree, scannedAt),
-    blockers: ['git-status-error'],
+    blockers: lockedByGit ? ['locked-by-git', 'git-status-error'] : ['git-status-error'],
     lastActivityAt: worktree.lastActivityAt,
     ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {}),
     localContext: buildWorkspaceCleanupLocalContext(worktree),
@@ -129,7 +201,7 @@ export function buildWorkspaceCleanupCandidateFromError(
       gitClean: null,
       lastActivityAt: worktree.lastActivityAt
     })
-  })
+  }
 }
 
 export function buildWorkspaceCleanupLocalContext(
@@ -140,26 +212,8 @@ export function buildWorkspaceCleanupLocalContext(
     cleanEditorTabCount: 0,
     browserTabCount: 0,
     diffCommentCount: worktree.diffComments?.length ?? 0,
-    newestDiffCommentAt: getNewestWorkspaceCleanupDiffCommentAt(worktree.diffComments),
-    retainedDoneAgentCount: 0
+    newestDiffCommentAt: getNewestWorkspaceCleanupDiffCommentAt(worktree.diffComments)
   }
-}
-
-export function getNewestWorkspaceCleanupDiffCommentAt(
-  diffComments: Worktree['diffComments'] | undefined
-): number | null {
-  if (!diffComments || diffComments.length === 0) {
-    return null
-  }
-  // Large persisted note arrays can exceed JavaScript's spread argument limit.
-  let newest = diffComments[0]?.createdAt ?? null
-  for (let index = 1; index < diffComments.length; index += 1) {
-    const createdAt = diffComments[index]?.createdAt
-    if (createdAt !== undefined && (newest === null || createdAt > newest)) {
-      newest = createdAt
-    }
-  }
-  return newest
 }
 
 export function isWorkspaceInactiveForCleanup(
@@ -176,8 +230,28 @@ export function getWorkspaceCleanupInactivityReasonsForWorkspace(
   return getWorkspaceCleanupInactivityReasons(workspace, scannedAt)
 }
 
-export function shortWorkspaceCleanupBranchName(branch: string): string {
-  return branch.replace(/^refs\/heads\//, '') || 'HEAD'
+/** One lazy run snapshot per scan; worktrees without automation provenance skip listing run history. */
+export function createWorkspaceCleanupAutomationRunLookup(
+  store: Pick<RuntimeStore, 'listAutomationRuns'>
+): WorkspaceCleanupAutomationRunLookup {
+  let runsById: Map<string, ReturnType<WorkspaceCleanupAutomationRunLookup> & object> | null = null
+  return (runId) => {
+    if (!runsById) {
+      runsById = new Map((store.listAutomationRuns?.() ?? []).map((run) => [run.id, run]))
+    }
+    return runsById.get(runId)
+  }
+}
+
+function getWorkspaceCleanupWorkspaceReasons(
+  worktree: Worktree,
+  scannedAt: number,
+  findAutomationRun: WorkspaceCleanupAutomationRunLookup
+): WorkspaceCleanupReason[] {
+  return [
+    ...getWorkspaceCleanupInactivityReasonsForWorkspace(worktree, scannedAt),
+    ...getWorkspaceCleanupAutomationRunReasons(worktree.automationProvenance, findAutomationRun)
+  ]
 }
 
 function shouldReadWorkspaceCleanupGitEvidence(args: {

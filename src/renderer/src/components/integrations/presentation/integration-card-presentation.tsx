@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 
 type IntegrationCardPresentation = 'default' | 'setup-guide'
 
@@ -64,7 +64,7 @@ export function useIntegrationCommandRowClass(): string {
   return cn(
     'flex items-center gap-2 font-mono text-xs',
     presentation === 'setup-guide'
-      ? 'border-t border-border/40 px-0 py-2'
+      ? 'border-t border-border/40 px-0 py-2 first:border-t-0 first:pt-0'
       : 'rounded-md border border-border/50 bg-muted/50 px-3 py-2'
   )
 }

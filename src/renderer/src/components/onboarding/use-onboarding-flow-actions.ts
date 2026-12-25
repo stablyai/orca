@@ -1,11 +1,15 @@
 import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
 import { toast } from 'sonner'
-import { applyDocumentTheme } from '@/lib/document-theme'
-import { track } from '@/lib/telemetry'
+import { applyDocumentTheme } from '@/app-shell/appearance/document-theme'
+import { track } from '@/diagnostics/telemetry/telemetry'
 import { translate } from '@/i18n/i18n'
-import { ONBOARDING_FINAL_STEP } from '../../../../shared/onboarding-defaults'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { OnboardingState } from '../../../../shared/onboarding-state-types'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { useAppStore } from '@/store/index'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { launchOnboardingCompletionAgent } from './onboarding-completion-agent-launch'
+import { ONBOARDING_FINAL_STEP } from '../../../../shared/onboarding/onboarding-defaults'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { buildWindowsTerminalSnapshotPayload } from './windows-terminal-onboarding-telemetry'
 import { persistStep, type PersistCurrentStepResult } from './use-onboarding-flow-persistence'
@@ -21,15 +25,17 @@ import {
 type CloseWith = (
   outcome: 'completed' | 'dismissed',
   lastStepReached: StepNumber,
-  completedPath?: 'add_project_modal',
+  completedPath?: 'add_project_modal' | 'workspace',
   dismissedExtras?: { advancedVia: 'button' | 'keyboard'; durationMs: number }
 ) => Promise<boolean>
 
 type OnboardingFlowActionsArgs = {
+  canNavigate: () => boolean
   busyLabel: string | null
   setBusyLabel: Dispatch<SetStateAction<string | null>>
   setError: Dispatch<SetStateAction<string | null>>
   currentStep: (typeof STEPS)[number]
+  trackCurrentStepCompleted: (advancedVia: 'button' | 'keyboard') => void
   consumeStepDurationMs: () => number
   trackTaskSourcesSnapshot: (
     exitAction: TaskSourcesExitAction,
@@ -38,6 +44,7 @@ type OnboardingFlowActionsArgs = {
   ) => void
   settings: GlobalSettings | null
   persistCurrentStep: () => Promise<PersistCurrentStepResult>
+  selectedWorkspaceId: string | null
   closeWith: CloseWith
   openModal: (modal: 'add-repo') => void
   getNextStepIndex: (index: number) => number
@@ -53,14 +60,17 @@ type OnboardingFlowActionsArgs = {
 }
 
 export function useOnboardingFlowActions({
+  canNavigate,
   busyLabel,
   setBusyLabel,
   setError,
   currentStep,
   consumeStepDurationMs,
+  trackCurrentStepCompleted,
   trackTaskSourcesSnapshot,
   settings,
   persistCurrentStep,
+  selectedWorkspaceId: worktreeId,
   closeWith,
   openModal,
   getNextStepIndex,
@@ -76,64 +86,51 @@ export function useOnboardingFlowActions({
 }: OnboardingFlowActionsArgs) {
   // Latch synchronously: busyLabel commits too late to stop shortcut autorepeat from skipping a step.
   const nextInFlightRef = useRef(false)
-  const trackCurrentStepCompleted = useCallback(
-    (advancedVia: 'button' | 'keyboard'): void => {
-      // Step 1 spans the Chat/Terminal page and the agent page; only the agent page completes it.
-      if (currentStep.id === 'agent_surface') {
-        return
+  const complete = useCallback(
+    async (
+      workspaceExecutionHostId: Parameters<typeof launchOnboardingCompletionAgent>[2],
+      path: 'workspace' | 'add_project_modal',
+      agent?: TuiAgent | null
+    ): Promise<boolean> => {
+      const closed = await closeWith('completed', ONBOARDING_FINAL_STEP, path)
+      if (closed && !worktreeId && path === 'add_project_modal') {
+        openModal('add-repo')
+      } else if (closed && worktreeId) {
+        await launchOnboardingCompletionAgent(worktreeId, agent, workspaceExecutionHostId)
       }
-      const durationMs = consumeStepDurationMs()
-      track('onboarding_step_completed', {
-        step: currentStep.stepNumber,
-        value_kind: currentStep.valueKind,
-        duration_ms: durationMs,
-        advanced_via: advancedVia
-      })
-      if (currentStep.id === 'integrations') {
-        trackTaskSourcesSnapshot('continue', durationMs, advancedVia)
-      }
-      if (currentStep.id === 'windows_terminal') {
-        track(
-          'onboarding_windows_terminal_snapshot',
-          buildWindowsTerminalSnapshotPayload({
-            settings,
-            exitAction: 'continue',
-            durationMs,
-            advancedVia
-          })
-        )
-      }
+      return closed
     },
-    [
-      consumeStepDurationMs,
-      currentStep.id,
-      currentStep.stepNumber,
-      currentStep.valueKind,
-      settings,
-      trackTaskSourcesSnapshot
-    ]
+    [closeWith, openModal, worktreeId]
   )
+
   const next = useCallback(
     async (advancedVia: 'button' | 'keyboard' = 'button') => {
-      if (nextInFlightRef.current || busyLabel) {
+      if (!canNavigate() || nextInFlightRef.current || busyLabel) {
         return
       }
       nextInFlightRef.current = true
+      const agent = selectedAgent
+      const workspaceExecutionHostId = worktreeId
+        ? getExecutionHostIdForWorktree(useAppStore.getState(), worktreeId)
+        : undefined
       try {
         const result = await persistCurrentStep()
-        if (result.ok) {
+        if (result.ok && canNavigate()) {
           trackCurrentStepCompleted(advancedVia)
           if (currentStep.id === 'notifications') {
             setBusyLabel(
-              translate(
-                'components.onboarding.flow.actions.openingAddProject',
-                'Opening Add Project...'
-              )
+              worktreeId
+                ? translate('components.onboarding.flow.actions.continue', 'Continue')
+                : translate(
+                    'components.onboarding.flow.actions.openingAddProject',
+                    'Opening Add Project...'
+                  )
             )
-            const closed = await closeWith('completed', ONBOARDING_FINAL_STEP, 'add_project_modal')
-            if (closed) {
-              openModal('add-repo')
-            }
+            await complete(
+              workspaceExecutionHostId,
+              worktreeId ? 'workspace' : 'add_project_modal',
+              agent
+            )
             return
           }
           const nextIndex = getNextStepIndex(stepIndex)
@@ -149,12 +146,14 @@ export function useOnboardingFlowActions({
                   'Could not save progress'
                 ),
                 {
-                  description: err instanceof Error ? err.message : String(err)
+                  description: readIpcErrorDetail(err) ?? String(err)
                 }
               )
             }
           }
-          setStepIndex(nextIndex)
+          if (canNavigate()) {
+            setStepIndex(nextIndex)
+          }
         }
       } finally {
         setBusyLabel(null)
@@ -163,12 +162,14 @@ export function useOnboardingFlowActions({
     },
     [
       busyLabel,
-      closeWith,
+      canNavigate,
+      complete,
       currentStep.id,
       currentStep.stepNumber,
       getNextStepIndex,
+      worktreeId,
+      selectedAgent,
       onOnboardingChange,
-      openModal,
       persistCurrentStep,
       stepIndex,
       trackCurrentStepCompleted,
@@ -177,39 +178,44 @@ export function useOnboardingFlowActions({
     ]
   )
 
-  const skipToRepo = useCallback(async () => {
-    if (busyLabel) {
+  const setUpLater = useCallback(async () => {
+    if (
+      !canNavigate() ||
+      nextInFlightRef.current ||
+      busyLabel ||
+      currentStep.id === 'notifications'
+    ) {
       return
     }
-    setError(null)
-    if (currentStep.id === 'notifications') {
-      return
-    }
+    nextInFlightRef.current = true
+    const workspaceExecutionHostId = worktreeId
+      ? getExecutionHostIdForWorktree(useAppStore.getState(), worktreeId)
+      : undefined
+    const agent = currentStep.id === 'agent' ? selectedAgent : undefined
     const durationMs = consumeStepDurationMs()
-    const preferencesSaved = await prepareSkippedOnboardingPreferences({
-      currentStepId: currentStep.id,
-      lookBeforePreview: themeLookBaseline ? captureThemeLookSettings(themeLookBaseline) : null,
-      settingsTheme: settings?.theme,
-      selectedAgent,
-      agentSurface,
-      settings,
-      setTheme,
-      applyTheme: applyDocumentTheme,
-      updateSettings,
-      setError
-    })
-    if (!preferencesSaved) {
-      return
-    }
     const stepId = currentStep.id
     const stepNumber = currentStep.stepNumber
     const valueKind = currentStep.valueKind
-    setBusyLabel(
-      translate('components.onboarding.flow.actions.openingAddProject', 'Opening Add Project...')
-    )
+    setError(null)
+    setBusyLabel(translate('components.onboarding.flow.actions.continue', 'Continue'))
     try {
-      const closed = await closeWith('completed', ONBOARDING_FINAL_STEP, 'add_project_modal')
-      if (!closed) {
+      const preferencesSaved = await prepareSkippedOnboardingPreferences({
+        currentStepId: stepId,
+        lookBeforePreview: themeLookBaseline ? captureThemeLookSettings(themeLookBaseline) : null,
+        settingsTheme: settings?.theme,
+        selectedAgent,
+        agentSurface,
+        settings,
+        setTheme,
+        applyTheme: applyDocumentTheme,
+        updateSettings,
+        setError
+      })
+      if (
+        !preferencesSaved ||
+        !canNavigate() ||
+        !(await complete(workspaceExecutionHostId, 'workspace', agent))
+      ) {
         return
       }
       track('onboarding_step_skipped', {
@@ -232,19 +238,19 @@ export function useOnboardingFlowActions({
           })
         )
       }
-      openModal('add-repo')
     } finally {
       setBusyLabel(null)
+      nextInFlightRef.current = false
     }
   }, [
     busyLabel,
-    closeWith,
+    canNavigate,
+    complete,
     consumeStepDurationMs,
     currentStep.id,
     currentStep.stepNumber,
     currentStep.valueKind,
     agentSurface,
-    openModal,
     selectedAgent,
     settings,
     trackTaskSourcesSnapshot,
@@ -252,12 +258,13 @@ export function useOnboardingFlowActions({
     setBusyLabel,
     setError,
     setTheme,
-    themeLookBaseline
+    themeLookBaseline,
+    worktreeId
   ])
 
   const dismissOnboarding = useCallback(
     async (advancedVia: 'button' | 'keyboard' = 'button'): Promise<boolean> => {
-      if (busyLabel) {
+      if (!canNavigate() || busyLabel) {
         return false
       }
       setError(null)
@@ -266,19 +273,23 @@ export function useOnboardingFlowActions({
         advancedVia
       })
     },
-    [busyLabel, closeWith, consumeStepDurationMs, currentStep.stepNumber, setError]
+    [busyLabel, canNavigate, closeWith, consumeStepDurationMs, currentStep.stepNumber, setError]
   )
 
   const back = useCallback(() => {
-    setStepIndex((index) => resolveStepIndex(index - 1, skipOptions, 'backward'))
-  }, [setStepIndex, skipOptions])
+    if (canNavigate()) {
+      setStepIndex((index) => resolveStepIndex(index - 1, skipOptions, 'backward'))
+    }
+  }, [canNavigate, setStepIndex, skipOptions])
 
   const jumpToStep = useCallback(
     (idx: number) => {
-      setStepIndex(resolveStepIndex(idx, skipOptions, idx < stepIndex ? 'backward' : 'forward'))
+      if (canNavigate()) {
+        setStepIndex(resolveStepIndex(idx, skipOptions, idx < stepIndex ? 'backward' : 'forward'))
+      }
     },
-    [setStepIndex, skipOptions, stepIndex]
+    [canNavigate, setStepIndex, skipOptions, stepIndex]
   )
 
-  return { next, skipToRepo, dismissOnboarding, back, jumpToStep }
+  return { next, setUpLater, dismissOnboarding, back, jumpToStep }
 }

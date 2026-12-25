@@ -1,9 +1,15 @@
 import {
   slowTaskRequiredIdleMs,
   type SlowTaskBackoffOptions
-} from '../../../../lib/repository-refresh/coalesced-poll-runner'
+} from '../../../../lib/source-control/refresh/coalesced-poll-runner'
 
 export type GitStatusRefreshReason = 'activity' | 'safety'
+
+export function admissionTierForGitStatusRefreshReason(
+  reason: GitStatusRefreshReason
+): 'status' | 'background' {
+  return reason === 'safety' ? 'background' : 'status'
+}
 
 // Share pacing across scheduler rebuilds so host/target changes cannot bypass the activity floor (#7983).
 export type GitStatusRefreshPacing = {
@@ -27,7 +33,9 @@ export type GitStatusRefreshScheduler = {
   pause: () => void
   suspendSafety: () => void
   signal: () => void
-  refreshNow: () => void
+  refreshNow: (options?: { bypassPacing?: boolean }) => void
+  // Re-derive pending timers from the current cadence; may only advance them (e.g. on window focus).
+  retime: () => void
   dispose: () => void
 }
 
@@ -45,15 +53,21 @@ export function createGitStatusRefreshScheduler(
     activityMinGapMs: number
     slowTaskBackoff: SlowTaskBackoffOptions
     pacing?: GitStatusRefreshPacing
+    // Multiplies the activity floor and safety interval at schedule time (e.g. while unfocused).
+    cadenceScale?: () => number
+    activityCadenceScale?: () => number
   }
 ): GitStatusRefreshScheduler {
   let disposed = false
+  let paused = false
   let safetyEnabled = false
   let inFlight = false
   let pendingActivity = false
+  let pendingBypassPacing = false
   let activityTimer: ReturnType<typeof setTimeout> | null = null
   let activityTimerFiresAt = Infinity
   let safetyTimer: ReturnType<typeof setTimeout> | null = null
+  let safetyTimerFiresAt = Infinity
   let activeController: AbortController | null = null
   const pacing = options.pacing ?? createGitStatusRefreshPacing()
 
@@ -68,21 +82,24 @@ export function createGitStatusRefreshScheduler(
     if (safetyTimer !== null) {
       clearTimeout(safetyTimer)
       safetyTimer = null
+      safetyTimerFiresAt = Infinity
     }
   }
+
+  const cadenceScale = (): number => options.cadenceScale?.() ?? 1
 
   const requiredActivityIdleMs = (): number =>
     slowTaskRequiredIdleMs(
       pacing.lastRunDurationMs,
       options.slowTaskBackoff.changeSignalMultiplier,
-      options.activityMinGapMs,
+      options.activityMinGapMs * (options.activityCadenceScale?.() ?? cadenceScale()),
       options.slowTaskBackoff.maxIntervalMs
     )
 
-  const scheduleSafetyRun = (): void => {
-    // Scale safety idle time after slow scans to prevent effectively continuous Git polling.
-    const delay = Math.max(
-      options.safetyIntervalMs,
+  // Scale safety idle time after slow scans to prevent effectively continuous Git polling.
+  const safetyDelayMs = (): number =>
+    Math.max(
+      options.safetyIntervalMs * cadenceScale(),
       slowTaskRequiredIdleMs(
         pacing.lastRunDurationMs,
         options.slowTaskBackoff.idleMultiplier,
@@ -90,23 +107,34 @@ export function createGitStatusRefreshScheduler(
         options.slowTaskBackoff.maxIntervalMs
       )
     )
-    safetyTimer = setTimeout(() => {
-      safetyTimer = null
-      startRun('safety')
-    }, delay)
+
+  const scheduleSafetyRunAt = (firesAt: number): void => {
+    clearSafetyTimer()
+    safetyTimerFiresAt = firesAt
+    safetyTimer = setTimeout(
+      () => {
+        safetyTimer = null
+        safetyTimerFiresAt = Infinity
+        startRun('safety')
+      },
+      Math.max(0, firesAt - Date.now())
+    )
   }
 
-  const scheduleActivityRun = (minDelayMs: number): void => {
-    if (disposed) {
+  const scheduleActivityRun = (minDelayMs: number, bypassPacing = false): void => {
+    if (disposed || paused) {
       return
     }
     if (inFlight) {
       // A mid-run trigger may postdate its snapshot; retain one trailing refresh.
       pendingActivity = true
+      pendingBypassPacing ||= bypassPacing
       return
     }
     const now = Date.now()
-    const delay = Math.max(minDelayMs, pacing.lastRunEndedAt + requiredActivityIdleMs() - now)
+    const delay = bypassPacing
+      ? minDelayMs
+      : Math.max(minDelayMs, pacing.lastRunEndedAt + requiredActivityIdleMs() - now)
     if (delay <= 0) {
       startRun('activity')
       return
@@ -128,7 +156,7 @@ export function createGitStatusRefreshScheduler(
   }
 
   const startRun = (reason: GitStatusRefreshReason): void => {
-    if (disposed || inFlight) {
+    if (disposed || paused || inFlight) {
       return
     }
     clearActivityTimer()
@@ -161,16 +189,17 @@ export function createGitStatusRefreshScheduler(
           activeController = null
         }
         inFlight = false
-        if (disposed) {
+        if (disposed || paused) {
           return
         }
         if (pendingActivity) {
-          pendingActivity = false
-          scheduleActivityRun(0)
+          const bypassPacing = pendingBypassPacing
+          pendingActivity = pendingBypassPacing = false
+          scheduleActivityRun(0, bypassPacing)
           return
         }
         if (safetyEnabled) {
-          scheduleSafetyRun()
+          scheduleSafetyRunAt(Date.now() + safetyDelayMs())
         }
       })
   }
@@ -180,6 +209,7 @@ export function createGitStatusRefreshScheduler(
       if (disposed) {
         return
       }
+      paused = false
       const wasEnabled = safetyEnabled
       safetyEnabled = true
       if (wasEnabled) {
@@ -194,34 +224,50 @@ export function createGitStatusRefreshScheduler(
       scheduleActivityRun(0)
     },
     pause: () => {
+      paused = true
       safetyEnabled = false
-      pendingActivity = false
+      pendingActivity = pendingBypassPacing = false
       clearActivityTimer()
       clearSafetyTimer()
       activeController?.abort()
     },
     suspendSafety: () => {
+      paused = false
       safetyEnabled = false
       clearSafetyTimer()
     },
     signal: () => {
-      if (disposed) {
+      if (disposed || paused) {
         return
       }
       clearSafetyTimer()
       scheduleActivityRun(options.activityDebounceMs)
     },
-    refreshNow: () => {
-      if (disposed) {
+    refreshNow: (refreshOptions) => {
+      if (disposed || paused) {
         return
       }
       clearSafetyTimer()
-      scheduleActivityRun(0)
+      scheduleActivityRun(0, refreshOptions?.bypassPacing === true)
+    },
+    retime: () => {
+      if (disposed || paused || inFlight) {
+        return
+      }
+      if (activityTimer !== null) {
+        // Keep the debounce: focus also fires when leaving a webview in an already-focused window.
+        scheduleActivityRun(options.activityDebounceMs)
+        return
+      }
+      const safetyFiresAt = pacing.lastRunEndedAt + safetyDelayMs()
+      if (safetyTimer !== null && safetyFiresAt < safetyTimerFiresAt) {
+        scheduleSafetyRunAt(safetyFiresAt)
+      }
     },
     dispose: () => {
       disposed = true
       safetyEnabled = false
-      pendingActivity = false
+      pendingActivity = pendingBypassPacing = false
       clearActivityTimer()
       clearSafetyTimer()
       activeController?.abort()

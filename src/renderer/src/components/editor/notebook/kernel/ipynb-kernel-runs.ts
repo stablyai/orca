@@ -1,8 +1,14 @@
 import type { NotebookOutput } from './ipynb-kernel-outputs'
-import { runningCellKey, type CellRun, type NotebookKernelSession } from './ipynb-kernel-store'
+import {
+  runningCellKey,
+  updateSession,
+  type CellRun,
+  type NotebookKernelSession
+} from './ipynb-kernel-store'
 
-export function startRun(): CellRun {
+export function startRun(code?: string): CellRun {
   return {
+    code,
     outputs: [],
     clearOnNextOutput: false,
     executionCount: null,
@@ -10,6 +16,13 @@ export function startRun(): CellRun {
     finishedAt: null,
     committed: false
   }
+}
+
+/** Forgets finished runs, e.g. after Clear All Outputs; the executing run keeps streaming. */
+export function forgetFinishedRuns(filePath: string): void {
+  updateSession(filePath, ({ runs }) => ({
+    runs: Object.fromEntries(Object.entries(runs).filter(([, run]) => run.finishedAt === null))
+  }))
 }
 
 export function stopRuns(session: NotebookKernelSession, extraOutputs: NotebookOutput[] = []) {

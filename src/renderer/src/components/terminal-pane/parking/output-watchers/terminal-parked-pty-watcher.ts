@@ -1,9 +1,14 @@
+import { getTerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
+import { prepareAcceptedTerminalNoticeExit } from '../../pty-transport/delivery/pty-notice-exit'
 import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { useAppStore } from '@/store/index'
-import { closeTerminalTab } from '../../../terminal/terminal-tab-actions'
+import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
+import { terminalProviderSessionIsGone } from '../../../terminal/provider-snapshots/terminal-provider-gone-sessions'
+import { closeTerminalTab } from '../../../terminal/tab-lifecycle/terminal-tab-actions'
 import { startParkedTerminalByteWatcher } from './parked-terminal-byte-watcher'
+import { collapseParkedTerminalLeaf } from './parked-terminal-leaf-collapse'
 import { subscribeToPtyExit } from '../../pty-transport/delivery/pty-dispatcher'
 import { isPtyExitReplacedByRestart } from '../../pty-transport/delivery/pty-exit-delivery'
 import {
@@ -12,18 +17,14 @@ import {
   hasPreHandlerPtyExit
 } from '../../pty-transport/delivery/pty-pre-handler-buffer'
 import { consumeCommittedPtyShutdownExit } from '../../pty-transport/shutdown/pty-shutdown-exit-deferral'
-import { detachTerminalLayoutLeaf } from '../../terminal-layout-leaf-detach'
 import {
   isParkRestorableTerminalPty,
   type TerminalParkRestorePolicy
 } from '../retention/terminal-hidden-view-parking'
 import type { ParkableTerminalTabModel } from './terminal-parked-watcher-reconciliation'
 import {
-  resolveTabTitleAfterPaneClose,
-  shouldClearLaunchAgentForClosedPane
-} from '../../terminal-pane-close-identity'
-import {
   capturedPanesByTabId,
+  retainParkedWatcherPty,
   parkedWatchersByTabId,
   type ParkedTabWatcherEntry,
   type ParkedTerminalPaneCapture
@@ -51,10 +52,13 @@ export function startParkedPtyWatcher(args: {
     !ptyId ||
     entry.disposersByPtyId.has(ptyId) ||
     !isTerminalLeafId(pane.leafId) ||
-    !isParkRestorableTerminalPty(ptyId, worktreeId, restorePolicy)
+    !isParkRestorableTerminalPty(ptyId, worktreeId, restorePolicy) ||
+    // A gone session has no process to watch; reveal respawns it.
+    terminalProviderSessionIsGone(ptyId)
   ) {
     return
   }
+  const notice = getTerminalNoticeLifetime(ptyId)
   const handlePtyExit = (code: number, { hadPrimary }: { hadPrimary: boolean }): void => {
     // Replacement waits for a future connect, but the dead process’s working title must clear now.
     useAppStore.getState().clearRuntimePaneTitle(tab.id, pane.paneId)
@@ -69,6 +73,7 @@ export function startParkedPtyWatcher(args: {
     if (!provenExit) {
       useAppStore.getState().markUnverifiedPtyLoss(tab.id)
     }
+    const retireNotice = provenExit ? prepareAcceptedTerminalNoticeExit(notice) : () => {}
     // Detach removed the primary observer; this sidecar must preserve sleep state/layout and keep the buffered-exit tombstone against stale watcher re-registration.
     if (!hadPrimary && isSleepPreservedParkedPtyExit(ptyId)) {
       entry.disposersByPtyId.get(ptyId)?.()
@@ -84,6 +89,7 @@ export function startParkedPtyWatcher(args: {
       }
       return
     }
+    retireNotice()
     if (entry.disposersByPtyId.size > 1) {
       discardPreHandlerPtyState(ptyId)
       collapseParkedExitedLeaf(tab.id, ptyId)
@@ -121,7 +127,7 @@ export function startParkedPtyWatcher(args: {
       onCancel: () => {}
     })
   }
-  const initialTitle = state.runtimePaneTitlesByTabId[tab.id]?.[pane.paneId]
+  const initialTitle = readLiveRuntimePaneTitle(state.runtimePaneTitlesByTabId, tab.id, pane.paneId)
   const disposeWatcher = startParkedTerminalByteWatcher({
     ptyId,
     workspaceOwner: pane.workspaceOwner,
@@ -137,7 +143,9 @@ export function startParkedPtyWatcher(args: {
     ? () => {}
     : subscribeToPtyExit(ptyId, handlePtyExit)
   entry.paneIdByPtyId.set(ptyId, pane.paneId)
+  const releaseOwnership = retainParkedWatcherPty(tab.id, ptyId)
   entry.disposersByPtyId.set(ptyId, () => {
+    releaseOwnership()
     unsubscribeExit()
     disposeWatcher()
   })
@@ -159,34 +167,9 @@ export function collapseParkedExitedLeaf(tabId: string, ptyId: string): void {
     capturedPanesByTabId.get(tabId)?.panes.find((pane) => pane.ptyId === ptyId)?.leafId ??
     Object.entries(layout?.ptyIdsByLeafId ?? {}).find(([, boundPtyId]) => boundPtyId === ptyId)?.[0]
   if (leafId) {
-    collapseParkedTerminalLeaf(tabId, leafId, ptyId)
+    const retireNotice = prepareAcceptedTerminalNoticeExit(getTerminalNoticeLifetime(ptyId))
+    if (collapseParkedTerminalLeaf(tabId, leafId, ptyId)) {
+      retireNotice()
+    }
   }
-}
-
-/** Removes one leaf from a parked tab's stored layout; a no-op once the leaf is gone. */
-export function collapseParkedTerminalLeaf(tabId: string, leafId: string, ptyId?: string): void {
-  const state = useAppStore.getState()
-  const layout = state.terminalLayoutsByTabId[tabId]
-  const detached = detachTerminalLayoutLeaf(layout, leafId)
-  if (!detached) {
-    return
-  }
-  const terminalTab = Object.values(state.tabsByWorktree)
-    .flat()
-    .find((candidate) => candidate.id === tabId)
-  if (shouldClearLaunchAgentForClosedPane(terminalTab, ptyId ?? layout?.ptyIdsByLeafId?.[leafId])) {
-    state.clearTabLaunchAgent(tabId)
-  }
-  state.setTabLayout(tabId, detached.sourceLayout)
-  const activeLeafId = detached.sourceLayout.activeLeafId
-  const activePtyId = activeLeafId
-    ? detached.sourceLayout.ptyIdsByLeafId?.[activeLeafId]
-    : undefined
-  const activePaneId = activePtyId
-    ? (parkedWatchersByTabId.get(tabId)?.paneIdByPtyId.get(activePtyId) ?? null)
-    : null
-  state.updateTabTitle(
-    tabId,
-    resolveTabTitleAfterPaneClose(state.runtimePaneTitlesByTabId[tabId] ?? {}, activePaneId)
-  )
 }

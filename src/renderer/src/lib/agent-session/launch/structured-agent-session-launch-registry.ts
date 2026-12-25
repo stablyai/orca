@@ -1,51 +1,28 @@
 import { launchStateLifecycle } from './structured-agent-session-launch-lifecycle'
-import { forgetStructuredSessionSelection } from '../options/structured-agent-session-selection-controller'
 import { useSyncExternalStore } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { StructuredLaunchFailure } from './structured-agent-session-launch-failure'
 import type {
   StructuredAgentSessionForkSource,
   StructuredAgentSessionResumeSource
-} from '../../../../../shared/agent-session/structured-agent-session-create'
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../../../shared/execution-host'
-import type { StructuredLaunchRecoveryState } from './structured-agent-session-launch-recovery'
-import type { StructuredLaunchSelection } from './structured-agent-session-launch-options'
-import type {
-  StructuredAgentLaunchOptions,
-  StructuredLaunchCallerGroup
-} from './structured-agent-session-launch-callers'
+} from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import {
-  deleteStructuredAgentLaunchRecord,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import {
   hasStructuredAgentLaunchCancellationTombstonePersisted,
-  readStructuredAgentLaunchRecord,
-  updateStructuredAgentLaunchRecords,
-  writeStructuredAgentLaunchRecord
+  readStructuredAgentLaunchRecord
 } from './structured-agent-session-launch-persistence'
 import {
-  type StructuredAgentLaunchPersistedRecord,
-  structuredAgentLaunchRecordFor
-} from './structured-agent-session-launch-record'
-import {
-  resetStructuredAgentLaunchCancellationForTests,
   retireAbsentStructuredAgentLaunchCancellations,
   retireStructuredAgentLaunchCancellation
-} from '../../launch-cancel-tombstones-compat/structured-agent-session-launch-cancellation'
-import { resetStructuredAgentLocalLaunchCancelsForTests } from './structured-agent-session-local-launch-cancel'
-
-export type StructuredLaunchState = StructuredLaunchRecoveryState & {
-  identity: string
-  /** Fixed by the caller that opened this launch so coalesced prompts use one delivery mode. */
-  promptDelivery: StructuredAgentLaunchOptions['promptDelivery']
-  callers: StructuredLaunchCallerGroup
-  /** The host's refusal behind the last failed attempt, worded beside Retry. Absent when the
-   *  failure named none. */
-  failure?: StructuredLaunchFailure
-  selection: StructuredLaunchSelection
-  /** A host list showed the chat, so its create reply needs no protection from older lists. */
-  hostListed?: true
-  /** The bounded caller finished; this identity may still observe exact late evidence. */
-  operationEnded?: true
-}
+} from './structured-agent-session-launch-cancellation'
+import {
+  getStructuredLaunchStateBySessionId,
+  notifyStructuredLaunchListeners,
+  subscribeStructuredAgentLaunchStatus
+} from './structured-agent-session-launch-state-store'
 
 export type StructuredAgentLaunchStatus = 'idle' | 'pending' | 'unknown'
 export type StructuredAgentSessionLaunchLifecycle =
@@ -54,36 +31,6 @@ export type StructuredAgentSessionLaunchLifecycle =
   | 'failed'
   | 'published'
   | 'cancelled'
-
-const structuredLaunchesBySessionId = new Map<string, StructuredLaunchState>()
-const structuredLaunchListeners = new Set<() => void>()
-
-export function resetStructuredAgentLaunchRegistryForTests(): void {
-  for (const sessionId of structuredLaunchesBySessionId.keys()) {
-    forgetStructuredSessionSelection(sessionId)
-  }
-  structuredLaunchesBySessionId.clear()
-  structuredLaunchListeners.clear()
-  resetStructuredAgentLaunchCancellationForTests()
-  resetStructuredAgentLocalLaunchCancelsForTests()
-}
-
-export function notifyStructuredLaunchListeners(): void {
-  function* changes(): Generator<readonly [string, StructuredAgentLaunchPersistedRecord | null]> {
-    for (const state of structuredLaunchesBySessionId.values()) {
-      yield [state.intent.sessionId, structuredLaunchRecord(state)]
-    }
-  }
-  updateStructuredAgentLaunchRecords(changes())
-  for (const listener of structuredLaunchListeners) {
-    listener()
-  }
-}
-
-export function subscribeStructuredAgentLaunchStatus(listener: () => void): () => void {
-  structuredLaunchListeners.add(listener)
-  return () => structuredLaunchListeners.delete(listener)
-}
 
 // Key by agent for concurrent Claude/Codex starts, and conversation so resumes never join unrelated blank launches.
 export function structuredLaunchIdentity(
@@ -105,58 +52,6 @@ export function structuredLaunchIdentity(
     : `${agent}:${worktreeId}`
 }
 
-export function getStructuredLaunchStateBySessionId(
-  sessionId: string
-): StructuredLaunchState | undefined {
-  return structuredLaunchesBySessionId.get(sessionId)
-}
-
-export function setStructuredLaunchState(state: StructuredLaunchState): void {
-  structuredLaunchesBySessionId.set(state.intent.sessionId, state)
-  persistStructuredLaunchState(state)
-}
-
-export function deleteStructuredLaunchStateIfCurrent(state: StructuredLaunchState): boolean {
-  if (structuredLaunchesBySessionId.get(state.intent.sessionId) !== state) {
-    return false
-  }
-  structuredLaunchesBySessionId.delete(state.intent.sessionId)
-  deleteStructuredAgentLaunchRecord(state.intent.sessionId)
-  return true
-}
-
-function persistStructuredLaunchState(state: StructuredLaunchState): void {
-  const record = structuredLaunchRecord(state)
-  if (record) {
-    writeStructuredAgentLaunchRecord(record)
-  } else {
-    deleteStructuredAgentLaunchRecord(state.intent.sessionId)
-  }
-}
-
-function structuredLaunchRecord(
-  state: StructuredLaunchState
-): StructuredAgentLaunchPersistedRecord | null {
-  const lifecycle = launchStateLifecycle(state)
-  if (lifecycle === 'published' || lifecycle === 'cancelled') {
-    return null
-  }
-  return {
-    ...structuredAgentLaunchRecordFor(state.intent, lifecycle),
-    ...(lifecycle === 'failed' ? { failedAt: state.callers.failedAt } : {})
-  }
-}
-
-export function getPersistedStructuredAgentLaunchRecord(
-  sessionId: string
-): StructuredAgentLaunchPersistedRecord | undefined {
-  return readStructuredAgentLaunchRecord(sessionId)
-}
-
-export function structuredLaunchStates(): IterableIterator<StructuredLaunchState> {
-  return structuredLaunchesBySessionId.values()
-}
-
 export function getStructuredAgentSessionLaunchLifecycle(
   worktreeId: string,
   sessionId: string
@@ -168,14 +63,8 @@ export function getStructuredAgentSessionLaunchLifecycle(
   if (state?.intent.worktreeId === worktreeId) {
     return launchStateLifecycle(state)
   }
-  return getPersistedStructuredAgentLaunchRecord(sessionId)?.lifecycle ?? null
+  return readStructuredAgentLaunchRecord(sessionId)?.lifecycle ?? null
 }
-
-export {
-  getStructuredAgentSessionLaunchResumes,
-  structuredAgentSessionLaunchHasRetainedInput,
-  settleStructuredLaunchFirstMessageFromJournal
-} from './structured-agent-session-launch-input'
 
 /** The host a launch still owed an outcome was sent to, in memory or persisted across a reload. */
 export function getStructuredAgentSessionLaunchOwner(
@@ -183,11 +72,11 @@ export function getStructuredAgentSessionLaunchOwner(
 ): ExecutionHostId | undefined {
   return (
     getStructuredLaunchStateBySessionId(sessionId)?.intent.executionHostId ??
-    getPersistedStructuredAgentLaunchRecord(sessionId)?.executionHostId
+    readStructuredAgentLaunchRecord(sessionId)?.executionHostId
   )
 }
 
-export function getStructuredAgentSessionLaunchFailure(
+function getStructuredAgentSessionLaunchFailure(
   worktreeId: string,
   sessionId: string
 ): StructuredLaunchFailure | null {
@@ -247,7 +136,7 @@ export function retireStructuredAgentSessionLaunchCancellationTombstone(
     return false
   }
   retireStructuredAgentLaunchCancellation(sessionId)
-  notifyStructuredLaunchListeners()
+  notifyStructuredLaunchListeners(sessionId)
   return true
 }
 
@@ -256,13 +145,13 @@ export function retireAbsentStructuredAgentSessionLaunchCancellationTombstones(
   authoritativeInventory: number,
   executionHostId: ExecutionHostId
 ): boolean {
-  const changed = retireAbsentStructuredAgentLaunchCancellations(
+  const retired = retireAbsentStructuredAgentLaunchCancellations(
     publishedSessionIds,
     authoritativeInventory,
     executionHostId
   )
-  if (changed) {
-    notifyStructuredLaunchListeners()
+  if (retired.length) {
+    notifyStructuredLaunchListeners(retired)
   }
-  return changed
+  return retired.length > 0
 }

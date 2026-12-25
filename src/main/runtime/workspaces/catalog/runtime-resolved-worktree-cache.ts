@@ -1,16 +1,28 @@
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
-import type { RuntimeStore } from '../../runtime-store-contract'
-import type { ResolvedWorktreeRowsJoin } from './resolved-worktree-scan-join'
-import { WORKTREE_METADATA_DOMAINS } from '../../../persistence/loading-store/worktree-identity-metadata'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { worktreeIdentityKey } from '../../../../shared/worktree/id'
+import {
+  composeWorktreeHostIdentity,
+  type HostScopedWorktreeKey
+} from '../../../../shared/worktree/host-qualified-identity'
 
 export type ResolvedWorktreeSnapshot = {
   worktrees: ResolvedWorktree[]
   platformByRepoId: ReadonlyMap<string, NodeJS.Platform>
 }
 
-type ResolvedCache = ResolvedWorktreeSnapshot & { expiresAt: number; inventoryRevision: number }
-type CachedScanProjection = { inputs: readonly unknown[]; rows: ResolvedWorktreeRowsJoin }
-type StoreWrites = { store: RuntimeStore; revision: number }
+type IndexedWorktrees = ResolvedWorktree | ResolvedWorktree[]
+
+type ResolvedCache = ResolvedWorktreeSnapshot & {
+  expiresAt: number
+  inventoryRevision: number
+  /** The published rows by host-qualified id, built with the snapshot it belongs to. */
+  byHostKey: ReadonlyMap<HostScopedWorktreeKey, ResolvedWorktree>
+  /** The published rows by exact worktree id, built with the snapshot it belongs to. */
+  byId: ReadonlyMap<string, IndexedWorktrees>
+  /** Lazily built normalized-id index for exact-id misses (e.g. case/slash aliases). */
+  byIdentityKey: ReadonlyMap<string, IndexedWorktrees> | null
+}
 type ResolvedInFlight = {
   generation: number
   inventoryRevision: number
@@ -20,8 +32,8 @@ export class RuntimeResolvedWorktreeCache {
   private resolved: ResolvedCache | null = null
   private resolvedInFlight: ResolvedInFlight | null = null
   private resolvedGeneration = 0
-  private projection: CachedScanProjection | null = null
-  private storeWrites: StoreWrites | null = null
+
+  onInvalidate?: (rows: readonly ResolvedWorktree[]) => void
 
   get generation(): number {
     return this.resolvedGeneration
@@ -29,6 +41,32 @@ export class RuntimeResolvedWorktreeCache {
 
   peek(): ResolvedCache | null {
     return this.resolved
+  }
+
+  /** One published row by its host and id, or undefined when none is published. */
+  lookup(hostId: ExecutionHostId, worktreeId: string): ResolvedWorktree | undefined {
+    return this.resolved?.byHostKey.get(composeWorktreeHostIdentity(hostId, worktreeId))
+  }
+
+  /** Indexed `id:` candidates for the published snapshot (exact id, then normalized identity key); null if `worktrees` is not the published array. */
+  matchById(
+    worktrees: readonly ResolvedWorktree[],
+    worktreeId: string,
+    requiredHostId?: ExecutionHostId
+  ): ResolvedWorktree[] | null {
+    const cached = this.resolved
+    if (!cached || cached.worktrees !== worktrees) {
+      return null
+    }
+    const exact = filterIndexedByHost(cached.byId.get(worktreeId), requiredHostId)
+    if (exact.length > 0) {
+      return exact
+    }
+    cached.byIdentityKey ??= indexByIdentityKey(cached.worktrees)
+    return filterIndexedByHost(
+      cached.byIdentityKey.get(worktreeIdentityKey(worktreeId)),
+      requiredHostId
+    )
   }
 
   /** Revision invalidates catalogs missing newly registered repos; TTL alone could wrongly report remote worktrees absent. */
@@ -59,9 +97,21 @@ export class RuntimeResolvedWorktreeCache {
     this.resolvedInFlight = { generation, inventoryRevision, promise }
     try {
       const result = await promise
-      if (generation === this.resolvedGeneration) {
+      // Revisions overlap within a generation; a scan finishing late must not replace a newer one.
+      if (
+        generation === this.resolvedGeneration &&
+        (this.resolved?.inventoryRevision ?? inventoryRevision) <= inventoryRevision
+      ) {
+        const { byHostKey, byId } = indexSnapshot(result.worktrees)
         // Start TTL on completion or slow computation publishes already-expired entries.
-        this.resolved = { ...result, inventoryRevision, expiresAt: Date.now() + ttlMs }
+        this.resolved = {
+          ...result,
+          inventoryRevision,
+          expiresAt: Date.now() + ttlMs,
+          byHostKey,
+          byId,
+          byIdentityKey: null
+        }
       }
       return result
     } finally {
@@ -71,54 +121,66 @@ export class RuntimeResolvedWorktreeCache {
     }
   }
 
-  /** Rows projected from cached scans, reused until a store write, an invalidation, or a changed scan entry; stores that cannot report writes recompute every read. */
-  projectCachedScans(
-    store: RuntimeStore | null,
-    scanEntries: readonly unknown[],
-    project: () => ResolvedWorktreeRowsJoin
-  ): ResolvedWorktreeRowsJoin {
-    const revision = this.storeWriteRevision(store)
-    if (revision === null) {
-      return project()
-    }
-    // Captured before projecting: a metadata migration the read itself saves must miss next time.
-    const inputs = [revision, ...scanEntries]
-    const held = this.projection
-    if (
-      held &&
-      held.inputs.length === inputs.length &&
-      held.inputs.every((input, index) => input === inputs[index])
-    ) {
-      return held.rows
-    }
-    const generation = this.resolvedGeneration
-    const rows = project()
-    if (generation === this.resolvedGeneration) {
-      this.projection = { inputs, rows }
-    }
-    return rows
-  }
-
-  private storeWriteRevision(store: RuntimeStore | null): number | null {
-    if (!store?.onStateWritten) {
-      return null
-    }
-    if (this.storeWrites?.store !== store) {
-      const writes: StoreWrites = { store, revision: 0 }
-      this.storeWrites = writes
-      // Rows read metadata plus repos, lineage and folder workspaces, whose saves name no domain.
-      store.onStateWritten((domains) => {
-        if (!domains || WORKTREE_METADATA_DOMAINS.some((domain) => domains.includes(domain))) {
-          writes.revision += 1
-        }
-      })
-    }
-    return this.storeWrites.revision
-  }
-
   invalidateResolved(): void {
+    if (this.resolved) {
+      this.onInvalidate?.(this.resolved.worktrees)
+    }
     this.resolvedGeneration += 1
     this.resolved = null
-    this.projection = null
   }
+}
+
+function appendIndexedRow(
+  map: Map<string, IndexedWorktrees>,
+  key: string,
+  worktree: ResolvedWorktree
+): void {
+  const existing = map.get(key)
+  if (existing === undefined) {
+    map.set(key, worktree)
+  } else if (Array.isArray(existing)) {
+    existing.push(worktree)
+  } else {
+    map.set(key, [existing, worktree])
+  }
+}
+
+function filterIndexedByHost(
+  entry: IndexedWorktrees | undefined,
+  requiredHostId?: ExecutionHostId
+): ResolvedWorktree[] {
+  if (entry === undefined) {
+    return []
+  }
+  if (!Array.isArray(entry)) {
+    return requiredHostId === undefined || entry.hostId === requiredHostId ? [entry] : []
+  }
+  return requiredHostId === undefined
+    ? entry.slice()
+    : entry.filter((row) => row.hostId === requiredHostId)
+}
+
+/** Part of publishing a snapshot: one pass over rows the publication already holds. */
+function indexSnapshot(worktrees: readonly ResolvedWorktree[]): {
+  byHostKey: Map<HostScopedWorktreeKey, ResolvedWorktree>
+  byId: Map<string, IndexedWorktrees>
+} {
+  const byHostKey = new Map<HostScopedWorktreeKey, ResolvedWorktree>()
+  const byId = new Map<string, IndexedWorktrees>()
+  for (const worktree of worktrees) {
+    const hostId = worktree.identity?.executionHostId ?? worktree.hostId
+    if (hostId) {
+      byHostKey.set(composeWorktreeHostIdentity(hostId, worktree.id), worktree)
+    }
+    appendIndexedRow(byId, worktree.id, worktree)
+  }
+  return { byHostKey, byId }
+}
+
+function indexByIdentityKey(worktrees: readonly ResolvedWorktree[]): Map<string, IndexedWorktrees> {
+  const byIdentityKey = new Map<string, IndexedWorktrees>()
+  for (const worktree of worktrees) {
+    appendIndexedRow(byIdentityKey, worktreeIdentityKey(worktree.id), worktree)
+  }
+  return byIdentityKey
 }

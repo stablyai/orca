@@ -1,18 +1,16 @@
+import { readTranscriptLines } from '../../native-chat/transcript-streaming/transcript-stream-lines'
+import { waitForAiVaultScan } from '../scan-lifecycle/ai-vault-scan-cancellation'
+import { rovoSessionCwd, rovoRoleFromKind } from './session-scanner-rovo-metadata'
 import { foldOmpTranscriptTitle, type OmpTranscriptTitle } from './omp/session-scanner-omp-title'
 import { isOmpWrittenRecord } from './omp/session-scanner-omp-written-record'
 import {
-  remoteSessionContentLines,
-  type RemoteSessionContent
-} from '../transcripts/remote-session-content-lines'
-import {
   openTranscriptReadStream,
   wslGatedReadFile
-} from '../../native-chat/wsl-transcript-fs-access'
+} from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { basename, dirname } from 'node:path'
-import { createInterface } from 'node:readline'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { rovoTranscriptPathForMetadata } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
-import type { ExecutionHostId } from '../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { withOmpSubagentTranscriptCount } from './omp/session-scanner-omp-subagent-transcripts'
 import type {
   FileWithMtime,
@@ -27,46 +25,33 @@ import {
   finalizeSession,
   sessionIdFromFileName,
   updateTimeline
-} from '../session-scanner-accumulator'
-import { addSessionContent } from '../session-scanner-messages'
+} from '../parsing/session-scanner-accumulator'
+import { addSessionContent } from '../parsing/session-scanner-messages'
+import { arrayValue, firstString, asRecord } from '../parsing/session-record-fields'
+import { extractString } from '../../../shared/text/trimmed-string'
+import { parseJsonObject } from '../parsing/session-json-object'
+import { readJsonObjectIfExists } from '../discovery/session-json-file'
 import {
-  arrayValue,
-  extractString,
-  firstString,
-  parseJsonObject,
-  readJsonObjectIfExists
-} from '../session-scanner-values'
-import { asRecord } from '../session-scanner-record-value'
-import { extractContentText, extractMessageText } from '../session-scanner-text-normalization'
-import { tokenTotal } from '../session-scanner-token-values'
+  extractContentText,
+  extractMessageText
+} from '../parsing/session-scanner-text-normalization'
+import { tokenTotal } from '../parsing/session-scanner-token-values'
 
 type ParserSessionOptions = {
   executionHostId?: ExecutionHostId
   executionHostPlatform?: NodeJS.Platform | null
 }
 
-/** Scope discovery reads cwd from metadata without opening the context file. */
-export function rovoSessionCwd(metadata: Record<string, unknown>): string | null {
-  return firstString(metadata, [
-    'workspace_path',
-    'workspacePath',
-    'workspace',
-    'cwd',
-    'working_directory',
-    'workingDirectory',
-    'project_path',
-    'projectPath'
-  ])
-}
-
 export async function parseRovoSessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
-  const metadata = asRecord(
-    JSON.parse(await wslGatedReadFile(file.path, 'utf-8', 'scan')) as unknown
+  const parsed: unknown = JSON.parse(
+    await waitForAiVaultScan(wslGatedReadFile(file.path, 'utf-8', 'scan', signal), signal)
   )
+  const metadata = asRecord(parsed)
   if (!metadata) {
     return null
   }
@@ -88,15 +73,22 @@ export async function parseRovoSessionFile(
   )
 
   const contextPath = rovoTranscriptPathForMetadata(file.path)
-  const context = await readJsonObjectIfExists(contextPath)
+  const context = await waitForAiVaultScan(readJsonObjectIfExists(contextPath, signal), signal)
   if (context) {
-    consumeRovoSessionContext(accumulator, context)
+    for (const message of arrayValue(context.messages)) {
+      consumeRovoSessionContext(accumulator, { messages: [message] })
+      await waitForAiVaultScan(messages?.drain?.() ?? Promise.resolve(), signal)
+    }
+    for (const entry of arrayValue(context.message_history)) {
+      consumeRovoSessionContext(accumulator, { message_history: [entry] })
+      await waitForAiVaultScan(messages?.drain?.() ?? Promise.resolve(), signal)
+    }
   }
 
   return finalizeSession(accumulator, platform)
 }
 
-export function consumeRovoSessionContext(
+function consumeRovoSessionContext(
   accumulator: SessionAccumulator,
   context: Record<string, unknown>
 ): void {
@@ -118,7 +110,7 @@ export function consumeRovoSessionContext(
   }
 }
 
-export function consumeRovoHistoryEntry(
+function consumeRovoHistoryEntry(
   accumulator: SessionAccumulator,
   record: Record<string, unknown> | null
 ): void {
@@ -139,16 +131,6 @@ export function consumeRovoHistoryEntry(
     accumulator.title ??= extractContentText(content)
   }
   addSessionContent(accumulator, role, content, record.timestamp)
-}
-
-export function rovoRoleFromKind(value: unknown): 'user' | 'assistant' | null {
-  if (value === 'request') {
-    return 'user'
-  }
-  if (value === 'response') {
-    return 'assistant'
-  }
-  return null
 }
 
 function rovoTextParts(parts: unknown[], role: 'user' | 'assistant'): string[] {
@@ -178,7 +160,7 @@ function rovoTextParts(parts: unknown[], role: 'user' | 'assistant'): string[] {
   return textParts
 }
 
-export type MessageGraphAgent = 'openclaw' | 'pi' | 'omp' | 'prime-agent'
+type MessageGraphAgent = 'openclaw' | 'pi' | 'omp' | 'prime-agent'
 
 export async function parseMessageGraphSessionFile(
   agent: MessageGraphAgent,
@@ -187,36 +169,18 @@ export async function parseMessageGraphSessionFile(
   messages?: TranscriptMessageSink
 ): Promise<AiVaultSession | null> {
   const input = openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan')
-  const lines = createInterface({ input, crlfDelay: Infinity })
+  const lines = readTranscriptLines(input)
   try {
     return await parseMessageGraphSessionLines({ agent, file, lines, platform, messages })
   } finally {
-    // readline.close() leaves its input open; destroy the gated stream after parse failures too.
-    lines.close()
+    // Destroy the gated stream after parse failures too.
     input.destroy()
   }
 }
 
-export async function parseMessageGraphSessionContent(
-  agent: MessageGraphAgent,
-  file: FileWithMtime,
-  content: RemoteSessionContent,
-  platform: NodeJS.Platform = process.platform,
-  options: ParserSessionOptions = {},
-  signal?: AbortSignal
-): Promise<AiVaultSession | null> {
-  return parseMessageGraphSessionLines({
-    agent,
-    file,
-    lines: remoteSessionContentLines(content, signal),
-    platform,
-    options
-  })
-}
-
 type MessageGraphParseState = {
   accumulator: SessionAccumulator
-  ompTitle: OmpTranscriptTitle | null
+  persistedTitle: OmpTranscriptTitle | null
 }
 
 function consumeMessageGraphRecordLine(state: MessageGraphParseState, line: string): void {
@@ -227,14 +191,16 @@ function consumeMessageGraphRecordLine(state: MessageGraphParseState, line: stri
   }
   if (accumulator.agent === 'pi' && isOmpWrittenRecord(record)) {
     accumulator.agent = 'omp'
-    accumulator.fallbackTitle = accumulator.title
-    accumulator.title = null
   }
   updateTimeline(accumulator, extractString(record.timestamp))
-  // Fold before the writer is known: an OMP title can precede the record that proves OMP wrote it.
-  state.ompTitle = foldOmpTranscriptTitle(state.ompTitle, record)
-  if (accumulator.agent === 'omp' && state.ompTitle) {
-    accumulator.title = state.ompTitle.title
+  // Pi and OMP persist names apart from the prompt, so the first prompt is only a fallback.
+  const persistsTitle = accumulator.agent === 'pi' || accumulator.agent === 'omp'
+  // Pi clears its name with an empty session_info, falling back to the first prompt.
+  const piNameCleared =
+    accumulator.agent === 'pi' && record.type === 'session_info' && !extractString(record.name)
+  state.persistedTitle = piNameCleared ? null : foldOmpTranscriptTitle(state.persistedTitle, record)
+  if (persistsTitle) {
+    accumulator.title = state.persistedTitle?.title ?? null
   }
   if (record.type === 'session') {
     const sessionId = extractString(record.id)
@@ -258,7 +224,7 @@ function consumeMessageGraphRecordLine(state: MessageGraphParseState, line: stri
   if (role === 'user' || role === 'assistant') {
     accumulator.messageCount++
     if (role === 'user') {
-      if (accumulator.agent === 'omp') {
+      if (persistsTitle) {
         accumulator.fallbackTitle ??= extractMessageText(message)
       } else {
         accumulator.title ??= extractMessageText(message)
@@ -283,7 +249,7 @@ export function createMessageGraphSessionResumeState(
       sessionId: sessionIdFromFileName(file.path),
       messages
     }),
-    ompTitle: null
+    persistedTitle: null
   })
   return withOmpSubagentTranscriptCount(state, file.path)
 }
@@ -295,7 +261,7 @@ function createMessageGraphResumeState(state: MessageGraphParseState): Resumable
     clone: () =>
       createMessageGraphResumeState({
         accumulator: cloneSessionAccumulator(state.accumulator),
-        ompTitle: state.ompTitle
+        persistedTitle: state.persistedTitle
       }),
     touchFile: (file) => {
       state.accumulator.modifiedAt = file.modifiedAt

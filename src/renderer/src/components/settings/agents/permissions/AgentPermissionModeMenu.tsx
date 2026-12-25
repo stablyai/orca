@@ -1,6 +1,6 @@
 import { ChevronDown } from 'lucide-react'
 import type { AgentPermissionMode } from '../../../../../../shared/agent-launch/permissions/tui-agent-permissions'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import {
   DropdownMenu,
@@ -10,7 +10,8 @@ import {
 } from '../../../ui/dropdown-menu'
 import {
   AgentPermissionChoiceItems,
-  AgentPermissionChoiceName
+  AgentPermissionChoiceName,
+  useFullAccessOrOwnMenu
 } from '../../../agent/launch-settings/AgentPermissionChoiceItems'
 import { agentPermissionModeChoice } from './agent-permission-mode-label'
 
@@ -28,8 +29,10 @@ export function AgentPermissionModeMenu({
   autoDisabled?: boolean
   onChange: (mode: Exclude<AgentPermissionMode, 'mixed'>) => void
 }): React.JSX.Element {
-  const ownLabel = translate('settings.agents.permissionEachOwn', "Each agent's own settings")
+  const t = useTranslate()
+  const ownLabel = t('settings.agents.permissionEachOwn', "Each agent's own settings")
   const choice = mode === 'mixed' ? '' : agentPermissionModeChoice(mode)
+  const menu = useFullAccessOrOwnMenu(choice)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -41,17 +44,19 @@ export function AgentPermissionModeMenu({
           className="min-w-0 max-w-full"
         >
           {choice === '' ? (
-            <span className="truncate">
-              {translate('settings.agents.permissionMixed', 'Mixed')}
-            </span>
+            <span className="truncate">{t('settings.agents.permissionMixed', 'Mixed')}</span>
           ) : (
             <AgentPermissionChoiceName choice={choice} ownLabel={ownLabel} truncate />
           )}
           <ChevronDown className="size-3 shrink-0" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" collisionPadding={8} className="w-72">
-        <DropdownMenuRadioGroup aria-label={label} value={choice}>
+      <DropdownMenuContent
+        align="start"
+        collisionPadding={8}
+        className="w-72 max-w-(--radix-dropdown-menu-content-available-width)"
+      >
+        <DropdownMenuRadioGroup aria-label={label} value={menu.value}>
           {autoAvailable ? (
             <AgentPermissionChoiceItems
               choices={['auto']}
@@ -62,10 +67,12 @@ export function AgentPermissionModeMenu({
             />
           ) : null}
           <AgentPermissionChoiceItems
-            choices={['full-access', 'own']}
+            choices={menu.choices}
             ownLabel={ownLabel}
             chatOwnSupported={false}
-            onSelect={(next) => onChange(next === 'own' ? 'manual' : 'yolo')}
+            onSelect={(next) =>
+              next === 'ask' ? undefined : onChange(next === 'own' ? 'manual' : 'yolo')
+            }
           />
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>

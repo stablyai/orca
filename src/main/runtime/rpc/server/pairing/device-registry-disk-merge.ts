@@ -1,11 +1,22 @@
-import { statSync } from 'node:fs'
-import { writeDurableSecureJsonFile, writeSecureJsonFile } from '../../../../../shared/secure-file'
+import { readFileSync, statSync } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
+import {
+  writeDurableSecureJsonFile,
+  writeSecureJsonFile
+} from '../../../../../shared/secure-storage/secure-file'
+import { writeSecureFileAsync } from '../../../../../shared/secure-storage/secure-file-async-write'
 import type { DeviceEntry } from './device-entry'
-import { isMissingFileError, quarantineCorruptRegistry } from './device-registry-corruption'
+import { stripPlaintextTokensForDisk } from './device-token-hash'
+import { quarantineCorruptRegistry } from './device-registry-corruption'
 import { readDeviceRegistryFile, type DeviceRegistryFileRead } from './device-registry-file-read'
+import { isFileMissing } from '../../../../../shared/errors/errno-code'
 
 // Phones recheck auth on every frame and request; one stat a second bounds a disk revoke's lag.
 const EXTERNAL_EDIT_CHECK_INTERVAL_MS = 1000
+// Another writer landed between our read and rename: re-read and re-merge, a few times at most.
+const MAX_WRITE_ATTEMPTS = 5
+// Non-atomic external writers (an admin's script) can be caught mid-write; give them a moment.
+const TORN_READ_RETRY_MS = 25
 
 /**
  * What a save may write over the file as it is now on disk. Another writer (an admin removing a
@@ -13,7 +24,9 @@ const EXTERNAL_EDIT_CHECK_INTERVAL_MS = 1000
  * - a row this process knew of that is gone from disk stays gone, never resurrected from memory;
  * - rows this save adds, and this save's version of rows still on disk, are kept;
  * - rows that appeared on disk since are kept, unless this process ever removed them: `removed`
- *   holds those ids, so a stale writer putting a revoked row back can't get it adopted.
+ *   holds those ids, so a stale writer putting a revoked row back can't get it adopted;
+ * - a sighting never goes backwards, so a stale writer cannot turn a paired row back into an
+ *   unscanned (expirable, rotatable) offer.
  */
 export function mergeDeviceRegistrySave(
   before: readonly DeviceEntry[],
@@ -24,10 +37,19 @@ export function mergeDeviceRegistrySave(
   const known = new Set([...before.map((device) => device.deviceId), ...removed])
   const onDisk = new Set(disk.devices.map((device) => device.deviceId))
   const saving = new Set(next.map((device) => device.deviceId))
+  const diskLastSeen = new Map(disk.devices.map((device) => [device.deviceId, device.lastSeenAt]))
   return [
-    ...next.filter((device) => onDisk.has(device.deviceId) || !known.has(device.deviceId)),
+    ...next
+      .filter((device) => onDisk.has(device.deviceId) || !known.has(device.deviceId))
+      .map((device) => withLatestSighting(device, diskLastSeen.get(device.deviceId))),
     ...disk.devices.filter((device) => !known.has(device.deviceId) && !saving.has(device.deviceId))
   ]
+}
+
+function withLatestSighting(device: DeviceEntry, diskLastSeenAt: number | undefined): DeviceEntry {
+  return diskLastSeenAt !== undefined && diskLastSeenAt > device.lastSeenAt
+    ? { ...device, lastSeenAt: diskLastSeenAt }
+    : device
 }
 
 /**
@@ -35,23 +57,18 @@ export function mergeDeviceRegistrySave(
  * rename). Remembers every id this process removed, recorded before the write so a failed save
  * (such as the load-time cleanup of session-only rows) still counts: a stale writer putting one of
  * those back must not get it re-adopted. A file that became unreadable or corrupt proves nothing
- * about removals, so then the save is written as is; after this process's own quarantine, the save
- * keeps only rows another writer added since.
+ * about removals, so then the save is written as is.
  */
 export class DeviceRegistryWriter {
   private readonly removedIds = new Set<string>()
-  /** This process moved the file aside and no write has landed since: its absence is ours, not a revoke. */
-  private quarantinedUntilWritten = false
   /** Stat identity of the file when this process last read it; null forces the next re-read. */
   private readStamp: string | null = null
   private checkedAt = Number.NEGATIVE_INFINITY
 
   constructor(private readonly registryPath: string) {}
 
-  quarantineCorrupt(): void {
-    if (quarantineCorruptRegistry(this.registryPath)) {
-      this.quarantinedUntilWritten = true
-    }
+  getRemovedIds(): ReadonlySet<string> {
+    return this.removedIds
   }
 
   /** Stamped before reading, so a write landing during the read is caught by the next check. */
@@ -63,16 +80,12 @@ export class DeviceRegistryWriter {
   /**
    * `current` merged over the file when another writer changed it since this process last read it,
    * else null. Stats at most once per interval unless `fresh` or right after our own save. An
-   * unreadable or corrupt file, or our own quarantine's absence, proves nothing about removals, so
-   * it changes nothing.
+   * unreadable or corrupt file proves nothing about removals, so it changes nothing.
    */
   adoptExternalEdits(
     current: readonly DeviceEntry[],
     options: { fresh?: boolean } = {}
   ): DeviceEntry[] | null {
-    if (this.quarantinedUntilWritten) {
-      return null
-    }
     const now = performance.now()
     if (
       !options.fresh &&
@@ -91,33 +104,174 @@ export class DeviceRegistryWriter {
       : mergeDeviceRegistrySave(current, current, disk, this.removedIds)
   }
 
-  /** Returns what was written. Security transitions pass `durable`. */
+  /**
+   * Returns what was written. Security transitions pass `durable`. Ordinary writes use compatible
+   * durability (fsync before rename, degrading only on explicit unsupported sync codes). The merge
+   * is published only if the file is still exactly what it was read from (compare-and-swap);
+   * otherwise another writer landed in between, so the save re-reads and re-merges.
+   */
   write(
     before: readonly DeviceEntry[],
     next: readonly DeviceEntry[],
-    options: { durable?: boolean } = {}
+    options: {
+      durable?: boolean
+      backupCorrupt?: boolean
+      onCorruptBackedUp?: () => void
+      onPublished?: (published: DeviceEntry[]) => void
+    } = {}
   ): DeviceEntry[] {
+    this.recordRemovals(before, next)
+    // Stat after our rename can't tell our write from one right after it; re-read once instead.
+    this.readStamp = null
+    const state = { backedUpCorrupt: false }
+    for (let attempt = 1; ; attempt++) {
+      const lastAttempt = attempt >= MAX_WRITE_ATTEMPTS
+      const prepared = this.prepareWriteAttempt(before, next, options, state, lastAttempt)
+      if (prepared.kind === 'torn') {
+        sleepSync(TORN_READ_RETRY_MS)
+        continue
+      }
+      let unchanged = true
+      const shouldPublish = (): boolean =>
+        (unchanged = readRawRegistry(this.registryPath) === prepared.snapshot)
+      const onPublished = (): void => {
+        this.readStamp = null
+        options.onPublished?.(prepared.persisted)
+      }
+      if (options.durable) {
+        writeDurableSecureJsonFile(this.registryPath, prepared.persisted, {
+          shouldPublish,
+          onPublished
+        })
+      } else {
+        writeSecureJsonFile(this.registryPath, prepared.persisted, {
+          durable: 'compatible',
+          shouldPublish,
+          onPublished
+        })
+      }
+      if (unchanged) {
+        return prepared.persisted
+      }
+      if (lastAttempt) {
+        throw new Error(
+          `Device registry at ${this.registryPath} changed concurrently across ${MAX_WRITE_ATTEMPTS} save attempts.`
+        )
+      }
+    }
+  }
+
+  /** Deferred sighting/label flush: stages and syncs off the serving thread, checking validity and
+   *  raw disk bytes synchronously right before each rename. */
+  async writeAsync(
+    before: readonly DeviceEntry[],
+    next: readonly DeviceEntry[],
+    options: {
+      backupCorrupt?: boolean
+      onCorruptBackedUp?: () => void
+      isValid: () => boolean
+      onPublished: (published: DeviceEntry[]) => void
+    }
+  ): Promise<'published' | 'stale'> {
+    const state = { backedUpCorrupt: false }
+    for (let attempt = 1; ; attempt++) {
+      if (!options.isValid()) {
+        return 'stale'
+      }
+      const lastAttempt = attempt >= MAX_WRITE_ATTEMPTS
+      const prepared = this.prepareWriteAttempt(before, next, options, state, lastAttempt)
+      if (prepared.kind === 'torn') {
+        await delay(TORN_READ_RETRY_MS)
+        continue
+      }
+      const result: { outcome: 'published' | 'stale' | 'conflict' } = { outcome: 'conflict' }
+      await writeSecureFileAsync(this.registryPath, JSON.stringify(prepared.persisted, null, 2), {
+        durable: 'compatible',
+        shouldPublish: () => {
+          if (!options.isValid()) {
+            result.outcome = 'stale'
+            return false
+          }
+          if (readRawRegistry(this.registryPath) !== prepared.snapshot) {
+            result.outcome = 'conflict'
+            return false
+          }
+          return true
+        },
+        onPublished: () => {
+          result.outcome = 'published'
+          this.readStamp = null
+          options.onPublished(prepared.persisted)
+        }
+      })
+      if (result.outcome === 'published' || result.outcome === 'stale') {
+        return result.outcome
+      }
+      if (lastAttempt) {
+        throw new Error(
+          `Device registry at ${this.registryPath} changed concurrently across ${MAX_WRITE_ATTEMPTS} save attempts.`
+        )
+      }
+    }
+  }
+
+  private recordRemovals(before: readonly DeviceEntry[], next: readonly DeviceEntry[]): void {
     const saving = new Set(next.map((device) => device.deviceId))
     for (const { deviceId } of before) {
       if (!saving.has(deviceId)) {
         this.removedIds.add(deviceId)
       }
     }
+  }
+
+  private prepareWriteAttempt(
+    before: readonly DeviceEntry[],
+    next: readonly DeviceEntry[],
+    options: { backupCorrupt?: boolean; onCorruptBackedUp?: () => void },
+    state: { backedUpCorrupt: boolean },
+    lastAttempt: boolean
+  ): { kind: 'torn' } | { kind: 'ready'; snapshot: string | null; persisted: DeviceEntry[] } {
+    const snapshot = readRawRegistry(this.registryPath)
     const disk = readDeviceRegistryFile(this.registryPath)
-    // After our own quarantine the file's absence is no removal evidence, but rows another writer
-    // (the pairing CLI) added since are still kept: merge with no known baseline.
-    const baseline = this.quarantinedUntilWritten ? [] : before
+    if (
+      disk.corruptFilePending &&
+      !lastAttempt &&
+      snapshot !== readRawRegistry(this.registryPath)
+    ) {
+      // Still being written by someone else; a torn read proves nothing, so wait and re-read.
+      return { kind: 'torn' }
+    }
+    if (options.backupCorrupt && !state.backedUpCorrupt) {
+      if (disk.unreadable) {
+        throw new Error(
+          `Cannot back up the corrupt device registry at ${this.registryPath}: the file is unreadable.`
+        )
+      }
+      if (disk.corruptFilePending) {
+        quarantineCorruptRegistry(this.registryPath)
+        state.backedUpCorrupt = true
+        options.onCorruptBackedUp?.()
+      }
+    }
     const merged =
       disk.unreadable || disk.corruptFilePending
         ? [...next]
-        : mergeDeviceRegistrySave(baseline, next, disk, this.removedIds)
-    const write = options.durable ? writeDurableSecureJsonFile : writeSecureJsonFile
-    // Stat after our rename can't tell our write from one right after it; re-read once instead.
-    this.readStamp = null
-    write(this.registryPath, merged)
-    this.quarantinedUntilWritten = false
-    return merged
+        : mergeDeviceRegistrySave(before, next, disk, this.removedIds)
+    return { kind: 'ready', snapshot, persisted: merged.map(stripPlaintextTokensForDisk) }
   }
+}
+
+/** Raw file text for compare-and-swap; null when absent, and a marker no file can equal when unreadable. */
+function readRawRegistry(registryPath: string): string | null {
+  try {
+    return readFileSync(registryPath, 'utf-8')
+  } catch (error) {
+    return isFileMissing(error) ? null : `\u0000unreadable:${String(error)}`
+  }
+}
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 }
 
 function fileStamp(registryPath: string): string {
@@ -126,6 +280,6 @@ function fileStamp(registryPath: string): string {
     return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
   } catch (error) {
     // Never equal to a real stamp, so the file appearing or vanishing is noticed.
-    return isMissingFileError(error) ? 'missing' : 'unstattable'
+    return isFileMissing(error) ? 'missing' : 'unstattable'
   }
 }

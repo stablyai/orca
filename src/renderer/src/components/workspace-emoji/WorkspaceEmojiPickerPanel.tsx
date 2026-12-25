@@ -7,12 +7,15 @@ import {
   CommandItem,
   CommandList
 } from '@/components/ui/command'
-import { translate } from '@/i18n/i18n'
-import { getWorkspaceEmojiPickerDefaults } from '@/lib/workspace-emoji-picker-defaults'
+import { useTranslate } from '@/i18n/use-translate'
+import { getWorkspaceEmojiPickerDefaults } from '@/lib/workspace/display/workspace-emoji-picker-defaults'
 import {
-  searchWorkspaceEmojiShortcodes,
-  type WorkspaceEmojiSuggestion
-} from '@/lib/workspace-emoji-shortcodes'
+  isWorkspaceEmojiShortcodeDatasetLoaded,
+  loadWorkspaceEmojiShortcodeDataset,
+  useWorkspaceEmojiShortcodeDataset
+} from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
+import { searchWorkspaceEmojiShortcodes } from '@/lib/workspace/display/workspace-emoji-shortcodes'
+import type { StandardEmojiShortcodeEntry } from '../../../../shared/text/emoji-shortcode-catalog'
 
 const SEARCH_LIMIT = 50
 
@@ -24,13 +27,17 @@ type WorkspaceEmojiPickerPanelProps = {
 export function WorkspaceEmojiPickerPanel({
   onPick
 }: WorkspaceEmojiPickerPanelProps): React.JSX.Element {
+  const t = useTranslate()
   const [query, setQuery] = useState('')
-  const items = useMemo<readonly WorkspaceEmojiSuggestion[]>(
+  const datasetReady = useWorkspaceEmojiShortcodeDataset()
+  const items = useMemo<readonly StandardEmojiShortcodeEntry[]>(
     () =>
       query.trim()
-        ? searchWorkspaceEmojiShortcodes(query, SEARCH_LIMIT)
+        ? datasetReady
+          ? searchWorkspaceEmojiShortcodes(query, SEARCH_LIMIT)
+          : []
         : getWorkspaceEmojiPickerDefaults(),
-    [query]
+    [datasetReady, query]
   )
 
   return (
@@ -48,20 +55,22 @@ export function WorkspaceEmojiPickerPanel({
     >
       <CommandInput
         value={query}
-        onValueChange={setQuery}
-        placeholder={translate(
+        onValueChange={(nextQuery) => {
+          if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
+            void loadWorkspaceEmojiShortcodeDataset()
+          }
+          setQuery(nextQuery)
+        }}
+        placeholder={t(
           'auto.components.settings.RepositoryIconPicker.searchEmojiPlaceholder',
           'Search emoji'
         )}
       />
       {/* Why: the default 400px list is too tall for a popover anchored to a small text field. */}
       <CommandList style={{ maxHeight: 240 }}>
-        <CommandEmpty>{translate('workspace.links.noEmojiFound', 'No emoji found')}</CommandEmpty>
+        <CommandEmpty>{t('workspace.links.noEmojiFound', 'No emoji found')}</CommandEmpty>
         <CommandGroup
-          heading={translate(
-            'auto.components.new.workspace.SmartWorkspaceNameField.emoji',
-            'Emoji'
-          )}
+          heading={t('auto.components.new.workspace.SmartWorkspaceNameField.emoji', 'Emoji')}
         >
           {items.map((item) => (
             <CommandItem

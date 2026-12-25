@@ -9,24 +9,29 @@ import {
   resolveCheckRunDetailsFixRepo
 } from './check-run-details-fix-context'
 import { openSourceControlAiSettingsTarget } from '@/components/right-sidebar/source-control/panel/source-control-ai-settings-navigation'
-import { getConnectionId } from '@/lib/connection-context'
-import { startFixChecksAgent } from '@/lib/fix-checks-agent-launch'
+import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
+import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
 import { readSourceControlLaunchRecipeAgentId } from '../../../../../../shared/source-control/ai/source-control-launch-agent-selection'
-import { resolveRepoWorktreeLaunchPlatform } from '@/lib/execution-host-facts'
+import { resolveRepoWorktreeLaunchPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { useAppStore } from '@/store/index'
-import { findWorktreeById } from '@/store/slices/worktree-helpers'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { resolveSourceControlActionRecipe } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
-import {
-  saveSourceControlActionRecipe,
-  type SourceControlAiWriteTarget
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+import { saveSourceControlAiActionRecipeForTarget } from '@/components/right-sidebar/source-control/ai/recipe-persistence'
+import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
 import type {
   SourceControlActionRecipe,
   SourceControlLaunchActionId
 } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { PRCheckDetail, PRCheckRunDetails } from '../../../../../../shared/github/check-types'
+import type {
+  PRCheckDetail,
+  PRCheckRunDetails
+} from '../../../../../../shared/github/checks/check-types'
 import { translate } from '@/i18n/i18n'
-import { selectWorktreesByRepo } from '@/store/workspace-record-selectors'
+import { useTranslate } from '@/i18n/use-translate'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { appStoreActions } from '@/store/actions'
 
 export async function startCheckRunDetailsFixWithAI(args: {
   worktreeId: string
@@ -112,21 +117,22 @@ export function useCheckRunDetailsFixWithAI(args: {
   openSourceControlAiSettings: () => void
   fixWithAI: () => Promise<boolean>
 } {
+  const t = useTranslate()
   const [isFixing, setIsFixing] = useState(false)
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const updateRepo = useAppStore((state) => state.updateRepo)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
+  const settings = useAppStoreKey('settings')
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
+  const updateRepo = appStoreActions.updateRepo
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openSettingsPage = appStoreActions.openSettingsPage
   const repo = useMemo(() => resolveCheckRunDetailsFixRepo(args.worktreeId), [args.worktreeId])
   const worktree = useMemo(() => {
     if (!args.worktreeId) {
       return null
     }
-    return findWorktreeById(selectWorktreesByRepo(useAppStore.getState()), args.worktreeId)
+    return findFirstIndexedWorktree(selectWorktreesByRepo(useAppStore.getState()), args.worktreeId)
   }, [args.worktreeId])
   const canFixWithAI = isCheckRunDetailsFixCandidate(args.check, args.details)
-  const disabledReason = getCheckRunDetailsFixDisabledReason(args.worktreeId)
+  const disabledReason = getCheckRunDetailsFixDisabledReason(args.worktreeId, t)
   const fixPrompt = useMemo(() => {
     if (!args.worktreeId || !canFixWithAI) {
       return null
@@ -145,6 +151,7 @@ export function useCheckRunDetailsFixWithAI(args: {
     args.worktreeId && repo
       ? resolveRepoWorktreeLaunchPlatform(
           useAppStore.getState(),
+          readRuntimeStatuses(),
           repo,
           worktree ?? { id: args.worktreeId }
         )
@@ -164,29 +171,16 @@ export function useCheckRunDetailsFixWithAI(args: {
       actionId: SourceControlLaunchActionId,
       recipe: SourceControlActionRecipe
     ): Promise<void> => {
-      const state = useAppStore.getState()
-      const latestSettings = state.settings
-      if (!latestSettings) {
-        throw new Error('Settings are not loaded.')
-      }
-      const latestRepo =
-        target.type === 'repo'
-          ? (state.repos.find((candidate) => candidate.id === target.repoId) ?? null)
-          : null
-      const result = saveSourceControlActionRecipe({
+      await saveSourceControlAiActionRecipeForTarget({
+        getStoreState: () => useAppStore.getState(),
+        updateSettings: updateSettingsOrThrow,
+        updateRepo,
         target,
-        settings: latestSettings,
-        repo: latestRepo,
         actionId,
         recipe
       })
-      if ('sourceControlAi' in result) {
-        await updateSettings({ sourceControlAi: result.sourceControlAi })
-        return
-      }
-      await updateRepo(result.target.repoId, result.update)
     },
-    [updateRepo, updateSettings]
+    [updateRepo, updateSettingsOrThrow]
   )
   const openSourceControlAiSettings = useCallback((): void => {
     openSourceControlAiSettingsTarget({

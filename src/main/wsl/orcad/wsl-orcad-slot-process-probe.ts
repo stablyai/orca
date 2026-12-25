@@ -6,8 +6,8 @@ import {
   execCommand,
   isUnconfirmedSshCommandTermination
 } from '../../ssh/remote-exec/remote-exec-command'
-import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
-import type { OrcadSlotOptions } from '../../ssh/orcad-recovery-slot'
+import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import type { OrcadSlotOptions } from '../../managed-server/activation/orcad-recovery-slot'
 
 // Every shell running this probe carries it in argv, so the probe never counts itself.
 const PROBE_MARKER = '__ORCA_SLOT_PROCESS_PROBE__'
@@ -20,8 +20,7 @@ export function wslOrcadSlotProcessProbeCommand(
 ): string {
   const slot = quotePosixShell(`${slotDir.replace(/\/+$/u, '')}/`)
   const daemonDir = quotePosixShell(joinRemotePath(host, userDataDir, 'daemon'))
-  const inSlot =
-    'grep -F -e "$orcad_slot" -e "$orcad_real/" | ' + `grep -vF -- ${PROBE_MARKER} | grep -q .`
+  const inSlot = `grep -F -e "$orcad_slot" -e "$orcad_real/" | grep -vF -- ${PROBE_MARKER} | grep -q .`
   return [
     `orcad_slot=${slot}; orcad_ddir=${daemonDir}; : ${PROBE_MARKER};`,
     // Node realpaths its entry, so a daemon behind a symlinked home names the resolved slot.

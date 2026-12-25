@@ -1,3 +1,4 @@
+import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import React from 'react'
 import { Sparkles } from 'lucide-react'
 import {
@@ -12,7 +13,8 @@ import {
   ContextMenuItem,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
-import { cn } from '@/lib/utils'
+import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
+import { cn } from '@/lib/class-names'
 import {
   getPRCommentGroupSurfaceClasses,
   type PRCommentPresentationClasses
@@ -20,9 +22,10 @@ import {
 import type {
   GitHubReactionContent,
   PRComment
-} from '../../../../../../shared/github/comment-types'
+} from '../../../../../../shared/github/comments/comment-types'
 import {
   getPRCommentGroupId,
+  getPRCommentGroupRoot,
   type PRCommentGroup
 } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
 import type { PRCommentGroupActionState } from '@/lib/source-control/review/comments/pr-comment-action-state'
@@ -31,9 +34,28 @@ import {
   type RightPanelCommentSubmitResult
 } from './right-panel-comment-composer'
 import { CommentRow } from './comment-row'
-import { translate } from '@/i18n/i18n'
+import { useHasUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import { useTranslate } from '@/i18n/use-translate'
+
+function ReplyComposer({
+  replying,
+  className,
+  ...composer
+}: React.ComponentProps<typeof RightPanelCommentComposer> & {
+  replying: boolean
+}): React.JSX.Element | null {
+  const hasUnsentReply = useHasUnsentReviewText(composer.draftKey)
+  return replying || hasUnsentReply ? (
+    <div className={className}>
+      <RightPanelCommentComposer autoFocus={replying} {...composer} />
+    </div>
+  ) : null
+}
 
 export function PRCommentGroupView({
+  reviewKey,
+  imageUploadAddress,
+  editImageUploadAddress,
   group,
   botAuthorOverrides,
   replyingCommentId,
@@ -54,6 +76,9 @@ export function PRCommentGroupView({
   onQueueForAgent,
   onOpenLocation
 }: {
+  reviewKey: string
+  imageUploadAddress?: GitHubImageIntake['address']
+  editImageUploadAddress?: GitHubImageIntake['address']
   group: PRCommentGroup
   botAuthorOverrides: ReadonlySet<string>
   replyingCommentId: number | null
@@ -76,35 +101,32 @@ export function PRCommentGroupView({
     reacted: boolean
   ) => Promise<boolean>
   onQueueForAgent?: () => void
-  onOpenLocation?: (path: string, line: number) => void
+  onOpenLocation?: (path: string, line?: number) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   // Replies target any comment ID, including nested replies, rather than only the thread root.
   const renderReplyComposer = (comment: PRComment, nested = false): React.ReactNode =>
-    replyingCommentId === comment.id && onReply ? (
-      <div
+    onReply ? (
+      <ReplyComposer
+        draftKey={`${reviewKey}::reply:${comment.id}`}
+        replying={replyingCommentId === comment.id}
         className={cn(
           'px-3 pb-2',
           // Nested replies already have a rail; only the root composer adds one.
           group.kind === 'thread' && !nested && 'ml-3 border-l-2 border-border/50 pl-3'
         )}
-      >
-        <RightPanelCommentComposer
-          placeholder={translate(
-            'auto.components.right.sidebar.checks.panel.content.ba20d1a896',
-            'Reply to {{value0}}',
-            { value0: comment.author }
-          )}
-          submitLabel={translate(
-            'auto.components.right.sidebar.checks.panel.content.c1f6fc006a',
-            'Reply'
-          )}
-          autoFocus
-          disabled={replyDisabled}
-          disabledReason={replyDisabledReason}
-          onCancel={() => onCancelReply?.(comment.id)}
-          onSubmit={(body) => onReply(comment, body)}
-        />
-      </div>
+        imageUploadAddress={imageUploadAddress}
+        placeholder={t(
+          'auto.components.right.sidebar.checks.panel.content.ba20d1a896',
+          'Reply to {{value0}}',
+          { value0: comment.author }
+        )}
+        submitLabel={t('auto.components.right.sidebar.checks.panel.content.c1f6fc006a', 'Reply')}
+        disabled={replyDisabled}
+        disabledReason={replyDisabledReason}
+        onCancel={() => onCancelReply?.(comment.id)}
+        onSubmit={(body) => onReply(comment, body)}
+      />
     ) : null
   const startReply = onStartReply ? (comment: PRComment) => onStartReply(comment.id) : undefined
   const surfaceClassName = cn(
@@ -114,6 +136,8 @@ export function PRCommentGroupView({
     group.kind === 'standalone' ? presentation.groupStandalone : presentation.groupThread
   )
   const sharedRowProps = {
+    reviewKey,
+    imageUploadAddress: editImageUploadAddress,
     botAuthorOverrides,
     actionState,
     isQueued,
@@ -148,7 +172,7 @@ export function PRCommentGroupView({
         <CommentRow
           comment={group.root}
           isReply={false}
-          showResolve={true}
+          showResolve
           showReply={Boolean(onReply)}
           selectionControl={selectionControl}
           onReply={startReply}
@@ -162,7 +186,7 @@ export function PRCommentGroupView({
                 <CommentRow
                   {...sharedRowProps}
                   comment={reply}
-                  isReply={true}
+                  isReply
                   showResolve={false}
                   showReply={Boolean(onReply)}
                   isQueued={false}
@@ -177,27 +201,32 @@ export function PRCommentGroupView({
       </div>
     )
 
-  if (!onQueueForAgent) {
-    return content
-  }
-
-  return (
+  const { author, hiddenReason } = getPRCommentGroupRoot(group)
+  const card = onQueueForAgent ? (
     <ContextMenu>
       <ContextMenuTrigger asChild>{content}</ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem onSelect={() => onQueueForAgent()}>
           <Sparkles />
-          {translate(
-            'auto.components.right.sidebar.checks.panel.content.f8a2c91d04',
-            'Queue for agent'
-          )}
+          {t('auto.components.right.sidebar.checks.panel.content.f8a2c91d04', 'Queue for agent')}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
+  ) : (
+    content
+  )
+
+  return (
+    <HiddenCommentFold hiddenReason={hiddenReason} author={author} defaultOpen={isQueued}>
+      {card}
+    </HiddenCommentFold>
   )
 }
 
 export function ResolvedCommentGroupsSection({
+  reviewKey,
+  imageUploadAddress,
+  editImageUploadAddress,
   groups,
   botAuthorOverrides,
   replyingCommentId,
@@ -214,6 +243,9 @@ export function ResolvedCommentGroupsSection({
   onSetReaction,
   onOpenLocation
 }: {
+  reviewKey: string
+  imageUploadAddress?: GitHubImageIntake['address']
+  editImageUploadAddress?: GitHubImageIntake['address']
   groups: PRCommentGroup[]
   botAuthorOverrides: ReadonlySet<string>
   replyingCommentId: number | null
@@ -232,8 +264,9 @@ export function ResolvedCommentGroupsSection({
     content: GitHubReactionContent,
     reacted: boolean
   ) => Promise<boolean>
-  onOpenLocation?: (path: string, line: number) => void
+  onOpenLocation?: (path: string, line?: number) => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
   if (groups.length === 0) {
     return null
   }
@@ -243,7 +276,7 @@ export function ResolvedCommentGroupsSection({
         <AccordionItem value="resolved-all" className="border-b-0">
           <AccordionTrigger className={presentation.resolvedSectionTrigger}>
             <span className="min-w-0 truncate">
-              {translate(
+              {t(
                 'auto.components.right.sidebar.checks.panel.content.e8b4c1a903',
                 'Resolved · {{value0}}',
                 { value0: groups.length }
@@ -253,6 +286,9 @@ export function ResolvedCommentGroupsSection({
           <AccordionContent className={presentation.resolvedSectionContent}>
             {groups.map((group) => (
               <PRCommentGroupView
+                reviewKey={reviewKey}
+                imageUploadAddress={imageUploadAddress}
+                editImageUploadAddress={editImageUploadAddress}
                 key={getPRCommentGroupId(group)}
                 group={group}
                 botAuthorOverrides={botAuthorOverrides}

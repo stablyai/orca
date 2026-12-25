@@ -1,4 +1,4 @@
-import { StructuredAgentArgumentsError } from '../../../native-chat/structured-agent-arguments-error'
+import { StructuredAgentArgumentsError } from '../../../native-chat/agent-launch/structured-agent-arguments-error'
 
 /** Flags supplied by the SDK or owned by Orca's structured transport. */
 const OWNED_FLAGS = new Set([
@@ -22,7 +22,9 @@ const OWNED_FLAGS = new Set([
   'permission-prompt-tool',
   'permission-prompts',
   'allowedTools',
+  'allowed-tools',
   'disallowedTools',
+  'disallowed-tools',
   'replay-user-messages',
   'include-partial-messages',
   'setting-sources',

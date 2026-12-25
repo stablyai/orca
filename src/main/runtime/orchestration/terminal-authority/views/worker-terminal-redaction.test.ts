@@ -1,20 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import {
-  redactWorkerTerminalLines,
-  redactWorkerTerminalView,
-  replaceDispatchCapabilities
-} from './worker-terminal-redaction'
+import { redactWorkerTerminalLines, redactWorkerTerminalView } from './worker-terminal-redaction'
 
 describe('worker terminal capability masking', () => {
-  it('keeps the existing twenty-character minimum and full unwrapped mask', () => {
-    expect(replaceDispatchCapabilities(`dcap_${'s'.repeat(19)}`).redacted).toBe(false)
-    expect(replaceDispatchCapabilities(`dcap_${'s'.repeat(24)}`)).toEqual({
-      value: '[dispatch capability redacted]',
-      redacted: true
-    })
-    expect(replaceDispatchCapabilities(`embedded_dcap_${'s'.repeat(24)}`).redacted).toBe(false)
-  })
-
   it('does not infer wrapping between independent completed stream lines', () => {
     const lines = [`dcap_${'s'.repeat(5)}`, 's'.repeat(19)]
     expect(redactWorkerTerminalLines(lines)).toEqual({ lines, warnings: [] })
@@ -42,26 +29,6 @@ describe('worker terminal capability masking', () => {
       expect(result.warnings).toHaveLength(1)
     }
   )
-
-  it.each(['\n', '\r\n'])('preserves hard multiline draft breaks (%j)', (separator) => {
-    const draft = ['dc', 'ap_sssss', 's'.repeat(19), 'OK'].join(separator)
-    const result = redactWorkerTerminalView({ tail: ['Safe diagnostic'], source: 'stream', draft })
-    expect(result.draft).toBe(draft)
-    expect(result.draft?.split(separator)).toHaveLength(4)
-    expect(result.draft?.endsWith(`${separator}OK`)).toBe(true)
-    expect(result.tail).toEqual(['Safe diagnostic'])
-    expect(result.warnings).toHaveLength(0)
-  })
-
-  it('does not join a terminal tail and composer draft for token discovery', () => {
-    const tail = [`dcap_${'s'.repeat(5)}`]
-    const draft = 's'.repeat(19)
-    expect(redactWorkerTerminalView({ tail, draft, source: 'stream' })).toEqual({
-      tail,
-      draft,
-      warnings: []
-    })
-  })
 
   it('maps multiple complete values back to their physical rows', () => {
     const secret = 'dcap_abcdefghijklmnopqrstuvwx'

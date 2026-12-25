@@ -5,15 +5,17 @@ import {
   type AgentChoicePatch
 } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
 import { AgentDefaultArgsInput } from './AgentLaunchDefaultsEditor'
-import { AgentPermissionMenu, type AgentPermissionChoiceRow } from './AgentPermissionChoiceControls'
+import { AgentPermissionMenu } from './AgentPermissionMenu'
+import type { AgentPermissionChoiceRow } from './agent-permission-choice-row'
 import { agentModelChoiceChips } from './agent-model-choice-chips'
 import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
 import { reconcileAgentChoiceArgs } from '../../../../../shared/agent-launch/choices/agent-choice-reconciliation'
-
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { useResetUndo } from '@/lib/notifications/reset-undo'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AgentChoiceFields } from './AgentChoiceControls'
+import { useAgentSettingsModelCatalog } from './use-agent-settings-model-catalog'
 
 export function AgentLaunchChoiceEditor({
   agent,
@@ -23,9 +25,12 @@ export function AgentLaunchChoiceEditor({
   permission,
   permissionControlRef,
   save,
+  catalogTarget,
   showArguments = true
 }: {
   showArguments?: boolean
+  /** The host whose models this editor lists; null keeps the release's seed models. */
+  catalogTarget: RuntimeClientTarget | null
   agent: TuiAgent
   label: string
   choices: AgentModelOptionChoices | undefined
@@ -34,21 +39,39 @@ export function AgentLaunchChoiceEditor({
   permissionControlRef?: Ref<HTMLDivElement>
   save: (patch: AgentChoicePatch | undefined, userArgs: string) => Promise<void>
 }): React.JSX.Element {
+  const t = useTranslate()
+  const { catalog: liveCatalog, usesSeedModels } = useAgentSettingsModelCatalog(
+    agent,
+    catalogTarget,
+    choices?.model
+  )
   const menu = useRef({ open: false, committed: false })
   const editorRef = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<string | null>(null)
   const text = draft ?? userArgs
   const { pending, write } = useAgentLaunchFieldWrite()
+  const offerUndo = useResetUndo({
+    field: `${agent}:arguments`,
+    label: t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments'),
+    atDefault: text === ''
+  })
+  const writeArgs = (raw: string, onSaved?: () => void): void =>
+    write(JSON.stringify([null, raw]), () => save(undefined, raw), onSaved)
   const saveArgs = (raw: string): void => {
     if (raw === userArgs.trim()) {
       setDraft(null)
       return
     }
-    write(
-      JSON.stringify([null, raw]),
-      () => save(undefined, raw),
-      () => setDraft((current) => (current === raw ? null : current))
-    )
+    writeArgs(raw, () => setDraft((current) => (current === raw ? null : current)))
+  }
+  const resetArgs = (): void => {
+    const previous = text.trim()
+    writeArgs('', () => {
+      setDraft(null)
+      if (previous) {
+        offerUndo(() => writeArgs(previous))
+      }
+    })
   }
   const onOpenChange = (open: boolean): void => {
     if (!open && !menu.current.committed) {
@@ -101,6 +124,8 @@ export function AgentLaunchChoiceEditor({
           value={choices}
           disabled={pending}
           layout="rows"
+          liveCatalog={liveCatalog}
+          usesSeedModels={usesSeedModels}
           onOpenChange={onOpenChange}
           optionIds={['effort']}
           onSelect={(patch) => commit(patch)}
@@ -135,14 +160,15 @@ export function AgentLaunchChoiceEditor({
           choiceChips={chips}
           note={
             permission?.argsSetPermission
-              ? translate(
+              ? t(
                   'settings.agents.permissionArgsTerminalOnly',
-                  'These arguments may control {{agent}}’s terminal permissions, so Orca adds no flag. Chats use the Permissions choice above.',
+                  'These arguments may set {{agent}} permissions, so Orca adds no CLI flag. Chats use Permissions above.',
                   { agent: label }
                 )
               : undefined
           }
           onSaveArgs={saveArgs}
+          onResetArgs={resetArgs}
         />
       ) : null}
     </div>

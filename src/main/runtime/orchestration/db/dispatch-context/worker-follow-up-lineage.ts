@@ -1,38 +1,92 @@
+import { sleepingAgentLaunchConfigSchema } from '../../../../../shared/workspace-session/workspace-session-sleeping-agents'
 import { resolveWorkerLineageFacts, FOLLOW_UP_MESSAGE_TYPES } from './worker-follow-up-plan'
-export { FOLLOW_UP_MESSAGE_TYPES } from './worker-follow-up-plan'
+
 import {
   normalizeAgentProviderSession,
-  type AgentProviderSessionMetadata
+  type AgentProviderSessionMetadata,
+  type SleepingAgentLaunchConfig
 } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
   getConnectionExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host'
-import type { ExactWorkerProviderSession } from '../../../../../shared/orchestration-worker-output'
+} from '../../../../../shared/execution-host/execution-host'
+import type { ExactWorkerProviderSession } from '../../../../../shared/orchestration/workers/orchestration-worker-output'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { isLocalHookConnectionId } from '../../../../../shared/wsl-hook-relay-contract'
+import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { isLocalHookConnectionId } from '../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { DispatchContextRow } from '../orchestration-records'
 import type { WorkerTerminalResourceRow } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../orchestration-db'
-import { parseOrcaSessionAddress } from '../../../../../shared/orca-session-address'
-import { isStructuredWorkerHandle } from '../../../../../shared/structured-worker-handle'
+import type { DispatchStore } from './dispatch-context-store'
+import type { WorkerTerminalStore } from '../worker-terminal/worker-terminal-resource-store'
+import {
+  DISPATCH_CONTEXT_COLUMN_LIST,
+  WORKER_TERMINAL_RESOURCE_COLUMN_LIST
+} from '../row-column-lists'
+import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { OrchestrationError } from '../../orchestration-error'
 
 /** The conversation a closed terminal worker reopens in, as the resume path takes it. */
 export type WorkerResumeSession = {
   agent: TuiAgent
   providerSession: AgentProviderSessionMetadata
   captureHostId: ExecutionHostId
+  /** The recipe the worker launched with; its pane's own record is gone once it closes (#37693). */
+  launchConfig?: SleepingAgentLaunchConfig
 }
 
 export function getFollowUpDispatch(
   db: Pick<OrchestrationDb, 'db'>,
   dispatchId: string
 ): DispatchContextRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table is exactly its row shape.
+  // Explicit projection so SyncDatabase caches this per-lineage-step statement; `SELECT *` never is.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
   return db.db
-    .prepare('SELECT * FROM dispatch_contexts WHERE follow_up_of_dispatch_id = ?')
+    .prepare(
+      `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE follow_up_of_dispatch_id = ?`
+    )
     .get(dispatchId) as DispatchContextRow | undefined
+}
+
+export function assertWorkerFollowUpUnclaimed(
+  db: Pick<OrchestrationDb, 'db'>,
+  dispatchId: string
+): void {
+  const claimed = getFollowUpDispatch(db, dispatchId)
+  if (claimed) {
+    throw new OrchestrationError(
+      'follow_up_claimed',
+      `Dispatch ${dispatchId} already continues as Dispatch ${claimed.id}.`,
+      { followUpDispatchId: claimed.id }
+    )
+  }
+}
+
+/** Whether a report's task id names a Task from earlier in its Dispatch's follow-up chain, which a
+ *  worker that ran them all may still quote. Its own Task, or any other, is not. */
+export function isEarlierTaskOfDispatch(
+  db: { dispatches: Pick<DispatchStore, 'getDispatchContextById'> },
+  dispatch: Pick<DispatchContextRow, 'id' | 'task_id' | 'follow_up_of_dispatch_id'>,
+  taskId: string
+): boolean {
+  const seen = new Set([dispatch.id])
+  for (
+    let earlier = dispatch.follow_up_of_dispatch_id
+      ? db.dispatches.getDispatchContextById(dispatch.follow_up_of_dispatch_id)
+      : undefined;
+    earlier && !seen.has(earlier.id);
+    earlier = earlier.follow_up_of_dispatch_id
+      ? db.dispatches.getDispatchContextById(earlier.follow_up_of_dispatch_id)
+      : undefined
+  ) {
+    if (earlier.task_id === taskId) {
+      return taskId !== dispatch.task_id
+    }
+    seen.add(earlier.id)
+  }
+  return false
 }
 
 export type WorkerLineage = {
@@ -42,11 +96,11 @@ export type WorkerLineage = {
 
 /** The reads a lineage walk needs; the database itself, or a reader that memoizes them. */
 export type WorkerLineageReader = Pick<OrchestrationDb, 'db'> & {
-  getDispatchContextById(dispatchId: string): DispatchContextRow | undefined
-  getWorkerTerminalResourceByOwner(dispatchId: string): WorkerTerminalResourceRow | undefined
-  getWorkerTerminalResourceFormerlyOwnedBy(
-    dispatchId: string
-  ): WorkerTerminalResourceRow | undefined
+  dispatches: Pick<DispatchStore, 'getDispatchContextById'>
+  workerTerminals: Pick<
+    WorkerTerminalStore,
+    'getWorkerTerminalResourceByOwner' | 'getWorkerTerminalResourceFormerlyOwnedBy'
+  >
 }
 
 /** A worker's newest Dispatch and resource, from any Dispatch it ran; follow-ups and `worker-start --terminal` both continue it. */
@@ -58,9 +112,9 @@ export function resolveWorkerLineage(
 ): WorkerLineage | undefined {
   return resolveWorkerLineageFacts(
     {
-      dispatch: (id) => db.getDispatchContextById(id),
-      ownedResource: (id) => db.getWorkerTerminalResourceByOwner(id),
-      formerResource: (id) => db.getWorkerTerminalResourceFormerlyOwnedBy(id),
+      dispatch: (id) => db.dispatches.getDispatchContextById(id),
+      ownedResource: (id) => db.workerTerminals.getWorkerTerminalResourceByOwner(id),
+      formerResource: (id) => db.workerTerminals.getWorkerTerminalResourceFormerlyOwnedBy(id),
       followUp
     },
     dispatchId,
@@ -84,10 +138,18 @@ export function readWorkerResumeSession(
     const providerSession = normalizeAgentProviderSession(
       'providerSession' in parsed ? parsed.providerSession : undefined
     )
+    const launchConfig = sleepingAgentLaunchConfigSchema.parse(
+      'launchConfig' in parsed ? parsed.launchConfig : undefined
+    )
     return isTuiAgent(agent) &&
       providerSession &&
       (connectionId === null || typeof connectionId === 'string')
-      ? { agent, providerSession, captureHostId: getConnectionExecutionHostId(connectionId) }
+      ? {
+          agent,
+          providerSession,
+          captureHostId: getConnectionExecutionHostId(connectionId),
+          ...(launchConfig ? { launchConfig } : {})
+        }
       : null
   } catch {
     return null
@@ -107,10 +169,13 @@ export function recordWorkerResumeSession(
   const connectionId = isLocalHookConnectionId(session.connectionId)
     ? null
     : (session.connectionId ?? null)
+  const launchConfig =
+    session.launchConfig ?? recordedLaunchConfigOf(db, resourceId, session, connectionId)
   const value = JSON.stringify({
     agent: session.agent,
     providerSession: session.providerSession,
-    connectionId
+    connectionId,
+    ...(launchConfig ? { launchConfig } : {})
   })
   // A repeat of the stored conversation writes nothing.
   db.db
@@ -118,6 +183,23 @@ export function recordWorkerResumeSession(
       'UPDATE worker_terminal_resources SET resume_session = ? WHERE id = ? AND resume_session IS NOT ?'
     )
     .run(value, resourceId, value)
+}
+
+/** The recipe this row already holds for the same conversation: a capture after the agent exited no
+ *  longer reads its launch, but the conversation it reports is still the one that launch started. */
+function recordedLaunchConfigOf(
+  db: OrchestrationDb,
+  resourceId: string,
+  session: ExactWorkerProviderSession,
+  connectionId: string | null
+): SleepingAgentLaunchConfig | undefined {
+  const stored = readWorkerResumeSession(db.workerTerminals.getWorkerTerminalResource(resourceId))
+  return stored &&
+    stored.agent === session.agent &&
+    stored.captureHostId === getConnectionExecutionHostId(connectionId) &&
+    agentProviderSessionsEqual(session.agent, stored.providerSession, session.providerSession)
+    ? stored.launchConfig
+    : undefined
 }
 
 /** A reopened worker keeps its conversation until its own pane reports one. */
@@ -159,7 +241,9 @@ export function takeFollowUpMail(
   fromDispatchId: string,
   toDispatchId: string
 ): void {
-  const chat = receivesMailWhole(db.getDispatchContextById(fromDispatchId)?.assignee_handle)
+  const chat = receivesMailWhole(
+    db.dispatches.getDispatchContextById(fromDispatchId)?.assignee_handle
+  )
   db.db
     .prepare(
       `UPDATE messages
@@ -215,11 +299,11 @@ export function findHeldWorkerResourceForPane(
   db: OrchestrationDb,
   paneKey: string
 ): WorkerTerminalResourceRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table is exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
   return db.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
-        WHERE pane_key = ? AND ownership_state != 'released' ORDER BY updated_at DESC LIMIT 1`
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST}, process_boot_id FROM worker_terminal_resources
+        WHERE pane_key = +? AND ownership_state != 'released' ORDER BY updated_at DESC LIMIT 1`
     )
     .get(paneKey) as WorkerTerminalResourceRow | undefined
 }

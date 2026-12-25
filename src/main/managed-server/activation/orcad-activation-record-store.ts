@@ -1,15 +1,16 @@
 // Unreadable activation records must fail closed; treating them as absent could overwrite a live install and its rollback target.
-import type { OrcadHostTransport } from '../../ssh/orcad-host-transport'
-import { RELAY_REMOTE_DIR } from '../../ssh/remote-exec/remote-frame-protocol'
+import type { OrcadHostTransport } from '../install/orcad-host-transport'
+import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 import {
   ORCAD_ACTIVATION_FILENAME,
   emptyOrcadActivationRecord,
   parseOrcadActivationRecord,
+  parseOrcadActivationRecordStrict,
   serializeOrcadActivationRecord,
   type OrcadActivationReadResult,
   type OrcadActivationRecord
 } from './orcad-activation-record'
-import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
+import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import {
   readBoundedOrcadRemoteRecord,
   writeAtomicOrcadRemoteRecord
@@ -50,6 +51,24 @@ export async function readOrcadActivationRecord(
     throw new Error(`Cannot read this host's orcad activation record: ${parsed.reason}`)
   }
   return emptyOrcadActivationRecord()
+}
+
+/** For a supervisor boot: only a missing file or an explicit null means nothing is active. */
+export async function readOrcadActivationRecordStrict(
+  options: ActivationRecordTarget
+): Promise<OrcadActivationRecord> {
+  const path = orcadActivationPath(options.host, options.remoteHome)
+  const read = await readBoundedOrcadRemoteRecord(options, path, ORCAD_ACTIVATION_RECORD_MAX_BYTES)
+  if (read.state === 'absent') {
+    return emptyOrcadActivationRecord()
+  }
+  const parsed = parseOrcadActivationRecordStrict(read.raw)
+  if (parsed.state !== 'ok') {
+    throw new Error(
+      `The activation record at ${path} is malformed (${parsed.state === 'absent' ? 'empty' : parsed.reason}).`
+    )
+  }
+  return parsed.record
 }
 
 /** Refuse replacement of unreadable records, including schemas written by newer clients. */

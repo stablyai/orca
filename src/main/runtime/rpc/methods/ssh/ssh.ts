@@ -7,8 +7,8 @@ import {
   listRegisteredSshTargets,
   SshTargetManagementUnservedError
 } from '../../../../ssh/targets/ssh-target-registry'
-import { isManagedOrcadSshTarget } from '../../../../ssh/connection/ssh-connection-store'
-import { browseSshDirectory } from '../../../../ssh/ssh-remote-directory-browse'
+import { isManagedOrcadSshTarget } from '../../../../ssh/targets/ssh-target-runtime-ownership'
+import { browseSshDirectory } from '../../../../ssh/filesystem/ssh-remote-directory-browse'
 import { defineMethod } from '../../core'
 import {
   getPublicSshError,
@@ -17,23 +17,26 @@ import {
 import type {
   SshTarget as SshTargetRecord,
   SshTargetSummary
-} from '../../../../../shared/ssh-types'
-import { isRemoteCliControlAllowed } from '../../../../../shared/ssh-remote-cli-control'
+} from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import { isRemoteCliControlAllowed } from '../../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
 import type {
   SshEditableTarget,
   SshEditableTargetField,
   SshEditableTargetInput
-} from '../../../../../shared/ssh-target-management'
+} from '../../../../../shared/remote-runtime/ssh/ssh-target-management'
 import {
   SshBrowseDir,
   SshConnect,
   SshTarget,
   SshTargetAdd,
   SshTargetUpdate
-} from '../../../../../shared/rpc-contract/ssh-params'
+} from '../../../../../shared/rpc-contract/ssh/ssh-params'
 
 // Keep generation optional so older server rows still key by target id.
-function toSshTargetSummary({ id, label, generation }: SshTargetRecord): SshTargetSummary {
+function toSshTargetSummary(
+  target: SshTargetRecord
+): SshTargetSummary & Pick<SshEditableTarget, 'managedServer'> {
+  const { id, label, generation } = target
   const state = getRegisteredSshState(id)
   const remotePlatform = state?.remotePlatform
   return {
@@ -42,7 +45,8 @@ function toSshTargetSummary({ id, label, generation }: SshTargetRecord): SshTarg
     ...(generation === undefined ? {} : { generation }),
     connected: state?.status === 'connected',
     ...(state?.status === undefined ? {} : { connectionStatus: state.status }),
-    ...(remotePlatform === undefined ? {} : { remotePlatform })
+    ...(remotePlatform === undefined ? {} : { remotePlatform }),
+    ...(isManagedOrcadSshTarget(target) ? { managedServer: true as const } : {})
   }
 }
 
@@ -91,6 +95,7 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.getState',
     permission: 'workspace',
+    share: 'not-shared',
     params: SshTarget,
     handler: (params) => ({
       state: getPublicSshState(getRegisteredSshState(params.targetId) ?? null)
@@ -99,6 +104,7 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.connect',
     permission: 'host-admin',
+    share: 'not-shared',
     params: SshConnect,
     handler: async (params) => {
       try {
@@ -115,6 +121,7 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.listTargets',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     // Legacy direct calls must preserve the HUB-private secret boundary too.
     handler: () => ({ targets: listRegisteredSshTargetSummaries() })
@@ -122,6 +129,7 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.listTargetSummaries',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     // Expose only display identity; SSH addresses, jump chains and credentials stay HUB-private.
     handler: () => ({ targets: listRegisteredSshTargetSummaries() })
@@ -129,6 +137,7 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.listRemovedTargetLabels',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: () => ({ labels: listRegisteredRemovedSshTargetLabels() })
   }),
@@ -136,12 +145,14 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.listEditableTargets',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: () => ({ targets: listRegisteredSshTargets().map(toSshEditableTarget) })
   }),
   defineMethod({
     name: 'ssh.addTarget',
     permission: 'workspace',
+    share: 'not-shared',
     params: SshTargetAdd,
     handler: (params) => {
       const result = getRegisteredSshTargetMutations().add({
@@ -157,6 +168,7 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.updateTarget',
     permission: 'workspace',
+    share: 'not-shared',
     params: SshTargetUpdate,
     handler: (params) => {
       // Replace semantics clear omitted optional fields, matching SSH settings.
@@ -173,6 +185,7 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.removeTarget',
     permission: 'workspace',
+    share: 'not-shared',
     params: SshTarget,
     handler: async (params) => {
       await getRegisteredSshTargetMutations().remove(params.targetId)
@@ -182,6 +195,7 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.browseDir',
     permission: 'workspace',
+    share: 'not-shared',
     params: SshBrowseDir,
     handler: (params) => {
       const manager = getSshConnectionManager()

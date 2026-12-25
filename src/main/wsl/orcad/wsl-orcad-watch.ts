@@ -1,6 +1,9 @@
 /** Hold an unwritten bridge as liveness watch/port probe: orcad closes it on socket loss or distro stop. Measured exits arrive ~69ms/~40ms respectively; exit codes still require independent liveness evidence. */
-import type { OrcadHostTransport } from '../../ssh/orcad-host-transport'
-import { openOrcadStdioBridgeChannel, resolveOrcadStdioBridge } from '../../ssh/orcad-stdio-bridge'
+import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
+import {
+  openOrcadStdioBridgeChannel,
+  resolveOrcadStdioBridge
+} from '../../managed-server/lifecycle/orcad-stdio-bridge'
 import {
   OrcadStdioBridgeDecoder,
   type OrcadStdioBridgeSignal
@@ -23,6 +26,11 @@ const WATCH_OPEN_TIMEOUT_MS = 10_000
 
 function inertWatch(signal: 'refused' | 'unverifiable'): WslOrcadWatch {
   return { signal, onExit: () => {}, close: () => {}, proving: () => false }
+}
+
+/** No watch, and no verdict: what a liveness probe answers when it may not touch the distro. */
+export function unverifiableWslOrcadWatch(): WslOrcadWatch {
+  return inertWatch('unverifiable')
 }
 
 export async function openWslOrcadWatch(

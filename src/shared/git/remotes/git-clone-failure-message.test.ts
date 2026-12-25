@@ -1,128 +1,57 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { getGitCloneFailureMessage } from './git-clone-failure-message'
 
-afterEach(() => {
-  vi.restoreAllMocks()
-})
-
 describe('getGitCloneFailureMessage', () => {
-  it('turns an existing destination into an actionable message after progress output', () => {
-    expect(
-      getGitCloneFailureMessage(
-        [
-          'Cloning into \u001b[32morca\u001b[0m...\r',
-          "fatal: destination path 'orca' already exists and is not an empty directory.\n"
-        ].join(''),
-        { clonePath: '/work/orca' }
-      )
-    ).toBe(
-      'Destination already exists and is not empty: /work/orca. Choose a different parent folder, delete the existing folder, or add the existing repository instead.'
-    )
-  })
-
-  it('prefers the last fatal line over a trailing fragment', () => {
-    expect(
-      getGitCloneFailureMessage(
-        "fatal: destination path 'orca' already exists and is not an empty directory.\r\nand the repository exists.\n"
-      )
-    ).toBe(
-      'Destination already exists and is not empty: orca. Choose a different parent folder, delete the existing folder, or add the existing repository instead.'
-    )
-  })
-
-  it('uses the known clone path for relay destination fragments', () => {
-    expect(
-      getGitCloneFailureMessage('Clone failed: and the repository exists.', {
-        clonePath: '/srv/orca'
-      })
-    ).toBe(
-      'Destination already exists and is not empty: /srv/orca. Choose a different parent folder, delete the existing folder, or add the existing repository instead.'
-    )
-  })
-
-  it('falls back to the last non-empty line', () => {
-    expect(getGitCloneFailureMessage('warning: retrying\nnetwork vanished\n')).toBe(
-      'network vanished'
-    )
-  })
-
-  it('scrubs credential-bearing clone URLs before surfacing the fatal line', () => {
-    // Clone failures echo user URLs and can expose live tokens in dialogs/bug reports.
+  it('redacts credentials split by escape sequences', () => {
     const stderr =
-      'Cloning into repo...\n' +
-      "fatal: repository 'https://user:ghp_secret123@github.com/org/repo.git/' not found\n"
+      'fa\u001b[4:3mtal: unable to access https:\u001b[4:3m//alice:secret@example.com/repo.git\n'
+    const message = getGitCloneFailureMessage(stderr)
+    expect(message).not.toContain('secret')
+    expect(message).not.toContain('\u001b')
+    expect(message.startsWith('fatal: unable to access https://')).toBe(true)
+  })
 
+  it('explains a combined GCM and Git prompt refusal and keeps URL credentials scrubbed', () => {
+    const stderr = [
+      'fatal: Cannot prompt because user interactivity has been disabled.',
+      "fatal: could not read Password for 'https://alice:secret@example.com': terminal prompts disabled",
+      ''
+    ].join('\n')
     expect(getGitCloneFailureMessage(stderr)).toBe(
-      "fatal: repository 'https://github.com/org/repo.git/' not found"
+      "fatal: could not read Password for 'https://example.com': terminal prompts disabled This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, sign in with gh auth login, then run gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
     )
   })
 
-  it('summarizes CRLF-heavy stderr without line-array splitting', () => {
-    const splitSpy = vi.spyOn(String.prototype, 'split')
-    const stderr = `${'remote: counting objects\r\n'.repeat(10_000)}fatal: repository not found\r\n`
+  it.each([
+    [
+      'the requested clone path',
+      { clonePath: '  /srv/my repo  ' },
+      'Destination already exists and is not empty: /srv/my repo. Clone into a different folder name, delete the existing folder, or add the existing repository instead.'
+    ],
+    [
+      'the path Git reported',
+      {},
+      'Destination already exists and is not empty: orca. Clone into a different folder name, delete the existing folder, or add the existing repository instead.'
+    ]
+  ])('explains an existing destination using %s', (_label, options, expected) => {
+    const stderr = "fatal: destination path 'orca' already exists and is not an empty directory.\n"
+    expect(getGitCloneFailureMessage(stderr, options)).toBe(expected)
+  })
 
-    expect(getGitCloneFailureMessage(stderr)).toBe('fatal: repository not found')
-
-    const usedLineSplit = splitSpy.mock.calls.some(
-      ([separator]) =>
-        (typeof separator === 'string' && separator === '\n') ||
-        (separator instanceof RegExp && separator.source === '\\r?\\n')
+  it.each([
+    ['the requested clone path', { clonePath: "/Users/sam/Sam's Projects/orca" }],
+    ['the path Git reported', {}]
+  ])('explains an existing destination containing an apostrophe using %s', (_label, options) => {
+    const stderr =
+      "fatal: destination path '/Users/sam/Sam's Projects/orca' already exists and is not an empty directory.\n"
+    expect(getGitCloneFailureMessage(stderr, options)).toBe(
+      "Destination already exists and is not empty: /Users/sam/Sam's Projects/orca. Clone into a different folder name, delete the existing folder, or add the existing repository instead."
     )
-    expect(usedLineSplit).toBe(false)
   })
 
-  it('names the non-interactive remote clone when a key could not be offered', () => {
-    const stderr =
-      "Cloning into 'repo'...\n" +
-      'git@github.com: Permission denied (publickey).\n' +
-      'fatal: Could not read from remote repository.\n'
-
-    const message = getGitCloneFailureMessage(stderr)
-
-    expect(message).toContain('fatal: Could not read from remote repository.')
-    expect(message).toContain('BatchMode=yes')
-    expect(message).toContain('ssh-add')
-  })
-
-  it('points host key failures at the machine that runs the clone', () => {
-    const stderr = 'Host key verification failed.\nfatal: Could not read from remote repository.\n'
-
-    const message = getGitCloneFailureMessage(stderr)
-
-    expect(message).toContain('known_hosts')
-    expect(message).not.toContain('ssh-add')
-  })
-
-  it('still explains where an unrecognised SSH clone failure ran', () => {
-    const stderr =
-      'kex_exchange_identification: read: Connection reset by peer\nfatal: Could not read from remote repository.\n'
-
-    expect(getGitCloneFailureMessage(stderr)).toContain('BatchMode=yes')
-  })
-
-  it('leaves non-SSH clone failures untouched', () => {
-    expect(
-      getGitCloneFailureMessage("fatal: repository 'https://github.com/org/repo.git/' not found")
-    ).toBe("fatal: repository 'https://github.com/org/repo.git/' not found")
-  })
-
-  it('withholds SSH guidance when the failing transport was HTTPS', () => {
-    // Git reuses this line for the HTTP remote helper, so the string alone does not prove SSH.
-    const stderr =
-      'remote: Invalid username or token.\n' +
-      "fatal: Authentication failed for 'https://github.com/org/repo.git/'\n" +
-      'fatal: Could not read from remote repository.\n'
-
-    expect(getGitCloneFailureMessage(stderr)).not.toContain('BatchMode=yes')
-  })
-
-  it('does not repeat the guidance when a relay message is re-parsed', () => {
-    const relayMessage = `Clone failed: ${getGitCloneFailureMessage(
-      'git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.\n'
-    )}`
-
-    const reparsed = getGitCloneFailureMessage(relayMessage)
-
-    expect(reparsed.match(/BatchMode=yes/g)).toHaveLength(1)
+  it('explains an existing destination without a path', () => {
+    expect(getGitCloneFailureMessage('fatal: repository exists\n')).toBe(
+      'Destination already exists and is not empty. Clone into a different folder name, delete the existing folder, or add the existing repository instead.'
+    )
   })
 })

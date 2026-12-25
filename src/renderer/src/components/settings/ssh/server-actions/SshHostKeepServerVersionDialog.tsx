@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import type { SshTarget } from '../../../../../../shared/ssh-types'
+import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -11,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../../ui/dialog'
-import { getManagedOrcadApi } from '../../runtime-environments/managed-servers/use-managed-server-catalog'
+import { getManagedOrcadApi } from '../../../../runtime/hosts/installation/managed-orcad-api-availability'
 
 /** Offer migration of changes made by an older build or retain the managed server’s version. */
 export function hasSshHostSourceChanged(target: SshTarget): boolean {
@@ -29,6 +30,7 @@ export function SshHostKeepServerVersionDialog({
   onOpenChange: (open: boolean) => void
   onChanged: () => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const api = getManagedOrcadApi()
   const mountedRef = useMountedRef()
   const [busy, setBusy] = useState(false)
@@ -51,7 +53,7 @@ export function SshHostKeepServerVersionDialog({
       onChanged()
     } catch (cause) {
       if (mountedRef.current) {
-        setError(cause instanceof Error ? cause.message : String(cause))
+        setError(readIpcErrorDetail(cause) ?? String(cause))
       }
     } finally {
       if (mountedRef.current) {
@@ -64,22 +66,22 @@ export function SshHostKeepServerVersionDialog({
       <DialogContent showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle>
-            {translate('auto.components.settings.keepServer.title', 'Keep the server’s version')}
+            {t('auto.components.settings.keepServer.title', 'Keep the server’s version')}
           </DialogTitle>
           <DialogDescription>
-            {translate(
+            {t(
               'auto.components.settings.keepServer.description',
               'This host keeps using its Orca server as it is. What the older version of Orca added or changed here is not moved; it stays only in this computer’s saved settings until they are cleaned up.'
             )}
           </DialogDescription>
         </DialogHeader>
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {error ? <p className="text-sm text-destructive wrap-anywhere">{error}</p> : null}
         <DialogFooter>
           <Button variant="ghost" onClick={() => setKeeping(false)} disabled={busy}>
-            {translate('auto.components.settings.keepServer.cancel', 'Cancel')}
+            {t('auto.components.settings.keepServer.cancel', 'Cancel')}
           </Button>
           <Button onClick={() => void keepServerVersion()} disabled={busy}>
-            {translate('auto.components.settings.keepServer.confirm', 'Keep the server’s version')}
+            {t('auto.components.settings.keepServer.confirm', 'Keep server version')}
           </Button>
         </DialogFooter>
       </DialogContent>

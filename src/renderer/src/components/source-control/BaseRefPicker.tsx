@@ -1,20 +1,29 @@
+import { useAppStateViewActive, useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
-import { useAppStore } from '@/store/index'
-import { findRepoForHost } from '@/store/slices/repo-host-identity'
+import { findRepoForHost } from '@/store/repos/repo-host-identity'
 import {
   searchRuntimeRepoBaseRefs,
   watchRuntimeRepoBaseRefDefault
-} from '@/runtime/runtime-repo-client'
-import { isRuntimeRepoRefSearchQueryWithinLimit } from '@/runtime/runtime-repo-search-bounds'
-import { translate } from '@/i18n/i18n'
-import { getRepoExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
+} from '@/runtime/source-control/references/runtime-repo-client'
+import { isRuntimeRepoRefSearchQueryWithinLimit } from '@/runtime/source-control/references/runtime-repo-search-bounds'
+import { useTranslate } from '@/i18n/use-translate'
+import {
+  branchRefLabel,
+  branchRefLabels,
+  probedDefaultBranchRef
+} from '../../../../shared/git/refs/branch-ref-label'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 
 type BaseRefPickerProps = {
   repoId: string
   hostId?: ExecutionHostId
   currentBaseRef?: string
+  currentBaseRefFromReview?: boolean
   onSelect: (ref: string) => void
   onUsePrimary?: () => void
 }
@@ -23,11 +32,14 @@ export function BaseRefPicker({
   repoId,
   hostId,
   currentBaseRef,
+  currentBaseRefFromReview = false,
   onSelect,
   onUsePrimary
 }: BaseRefPickerProps): React.JSX.Element {
+  const t = useTranslate()
   // Resolve refs on the explicit host or the repo row’s owner.
-  const ownerHostId = useAppStore((state) => {
+  const viewActive = useAppStateViewActive()
+  const ownerHostId = useAppStateValue((state) => {
     if (hostId) {
       return hostId
     }
@@ -36,7 +48,7 @@ export function BaseRefPicker({
   })
   // Leave unknown defaults null; origin/main may not exist.
   const [defaultBaseRef, setDefaultBaseRef] = useState<string | null>(null)
-  // Suppress multi-remote hints until a reliable count arrives; zero also represents failure (upstream-base-ref-design §4).
+  // Suppress multi-remote hints until a reliable count arrives; zero also represents failure.
   const [remoteCount, setRemoteCount] = useState<number>(0)
   const [baseRefQuery, setBaseRefQuery] = useState('')
   const [baseRefResults, setBaseRefResults] = useState<string[]>([])
@@ -66,7 +78,10 @@ export function BaseRefPicker({
     // Drop the previous repo’s default before loading so its Following label cannot describe the new repo.
     setDefaultBaseRef(null)
     setRemoteCount(0)
-    if (!ownerHostId) {
+  }, [ownerHostId, repoId])
+
+  useEffect(() => {
+    if (!viewActive || !ownerHostId) {
       return
     }
     return watchRuntimeRepoBaseRefDefault(ownerHostId, repoId, {
@@ -80,9 +95,12 @@ export function BaseRefPicker({
         setRemoteCount(0)
       }
     })
-  }, [ownerHostId, repoId])
+  }, [ownerHostId, repoId, viewActive])
 
   useEffect(() => {
+    if (!viewActive) {
+      return
+    }
     if (!isRuntimeRepoRefSearchQueryWithinLimit(baseRefQuery)) {
       setBaseRefResults([])
       setIsSearchingBaseRefs(false)
@@ -122,63 +140,60 @@ export function BaseRefPicker({
       stale = true
       window.clearTimeout(timer)
     }
-  }, [baseRefQuery, ownerHostId, repoId])
+  }, [baseRefQuery, ownerHostId, repoId, viewActive])
 
-  const effectiveBaseRef = currentBaseRef ?? defaultBaseRef
+  const effectiveBaseRef = currentBaseRef ?? probedDefaultBranchRef(defaultBaseRef, baseRefResults)
+  const labels = branchRefLabels(baseRefResults)
+  const searchPlaceholder = t(
+    'auto.components.settings.BaseRefPicker.7db7fb87e5',
+    'Search branches by name...'
+  )
 
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-sm font-medium text-foreground">
-            {effectiveBaseRef ??
-              translate('auto.components.settings.BaseRefPicker.ee110e1830', 'No default base ref')}
+            {(effectiveBaseRef ? branchRefLabel(effectiveBaseRef) : null) ??
+              t('auto.components.settings.BaseRefPicker.ee110e1830', 'No default base ref')}
           </div>
           <p className="text-xs text-muted-foreground">
-            {currentBaseRef
-              ? translate(
-                  'auto.components.settings.BaseRefPicker.2f3cda96f5',
-                  'Pinned for this repo'
+            {currentBaseRefFromReview
+              ? t(
+                  'auto.components.settings.BaseRefPicker.followingReviewBase',
+                  "Following this branch's PR or MR"
                 )
-              : defaultBaseRef
-                ? translate(
-                    'auto.components.settings.BaseRefPicker.086ce7f369',
-                    'Following primary branch ({{value0}})',
-                    { value0: defaultBaseRef }
-                  )
-                : translate(
-                    'auto.components.settings.BaseRefPicker.9a14ec7400',
-                    'Pick a base branch below'
-                  )}
+              : currentBaseRef
+                ? t('auto.components.settings.BaseRefPicker.2f3cda96f5', 'Pinned for this repo')
+                : defaultBaseRef
+                  ? t(
+                      'auto.components.settings.BaseRefPicker.086ce7f369',
+                      'Following primary branch ({{value0}})',
+                      { value0: branchRefLabel(defaultBaseRef) }
+                    )
+                  : t(
+                      'auto.components.settings.BaseRefPicker.9a14ec7400',
+                      'Pick a base branch below'
+                    )}
           </p>
-          {/* Hint only with multiple known remotes; avoid assuming source names such as upstream (upstream-base-ref-design §4). */}
+          {/* Hint only with multiple known remotes; avoid assuming source names such as upstream. */}
           {remoteCount > 1 ? (
             // Static instructions need no aria-live; avoid repeat announcements on mount/repo changes.
             <p className="text-xs text-muted-foreground">
-              {translate(
+              {t(
                 'auto.components.settings.BaseRefPicker.a5c16712c1',
                 'Multiple remotes detected. Type a remote name (e.g.'
               )}{' '}
-              <code>
-                {translate('auto.components.settings.BaseRefPicker.915ad97875', 'upstream')}
-              </code>
-              {translate(
-                'auto.components.settings.BaseRefPicker.80f7c82303',
-                ') or a full ref (e.g.'
-              )}{' '}
-              <code>
-                {translate('auto.components.settings.BaseRefPicker.b468f46726', 'upstream/main')}
-              </code>
-              {translate(
-                'auto.components.settings.BaseRefPicker.ade9a5bb03',
-                ') to scope results.'
-              )}
+              <code>{t('auto.components.settings.BaseRefPicker.915ad97875', 'upstream')}</code>
+              {t('auto.components.settings.BaseRefPicker.80f7c82303', ') or a full ref (e.g.')}{' '}
+              <code>{t('auto.components.settings.BaseRefPicker.b468f46726', 'upstream/main')}</code>
+              {t('auto.components.settings.BaseRefPicker.ade9a5bb03', ') to scope results.')}
             </p>
           ) : null}
         </div>
         {onUsePrimary && (
           <Button variant="outline" size="sm" onClick={onUsePrimary} disabled={!currentBaseRef}>
-            {translate('auto.components.settings.BaseRefPicker.773a5687a3', 'Use Primary')}
+            {t('auto.components.settings.BaseRefPicker.773a5687a3', 'Use Primary')}
           </Button>
         )}
       </div>
@@ -186,16 +201,14 @@ export function BaseRefPicker({
       <Input
         value={baseRefQuery}
         onChange={(e) => setBaseRefQuery(e.target.value)}
-        placeholder={translate(
-          'auto.components.settings.BaseRefPicker.7db7fb87e5',
-          'Search branches by name...'
-        )}
+        aria-label={searchPlaceholder}
+        placeholder={searchPlaceholder}
         className="max-w-md"
       />
 
       {isSearchingBaseRefs ? (
         <p className="text-xs text-muted-foreground">
-          {translate('auto.components.settings.BaseRefPicker.a4a9372eb2', 'Searching branches...')}
+          {t('auto.components.settings.BaseRefPicker.a4a9372eb2', 'Searching branches...')}
         </p>
       ) : null}
 
@@ -209,6 +222,7 @@ export function BaseRefPicker({
               {baseRefResults.map((ref) => (
                 <button
                   key={ref}
+                  aria-current={effectiveBaseRef === ref ? 'true' : undefined}
                   onClick={() => {
                     // Return to rest after selection so search results cannot imply the new pin is still pending.
                     setBaseRefQuery('')
@@ -221,10 +235,10 @@ export function BaseRefPicker({
                       : 'text-foreground'
                   }`}
                 >
-                  <span className="truncate">{ref}</span>
+                  <span className="truncate">{labels.get(ref)}</span>
                   {effectiveBaseRef === ref ? (
                     <span className="text-[10px] uppercase tracking-[0.18em]">
-                      {translate('auto.components.settings.BaseRefPicker.d166ff883d', 'Current')}
+                      {t('auto.components.settings.BaseRefPicker.d166ff883d', 'Current')}
                     </span>
                   ) : null}
                 </button>
@@ -233,10 +247,7 @@ export function BaseRefPicker({
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">
-            {translate(
-              'auto.components.settings.BaseRefPicker.1b8e54151f',
-              'No matching branches found.'
-            )}
+            {t('auto.components.settings.BaseRefPicker.1b8e54151f', 'No matching branches found.')}
           </p>
         )
       ) : null}

@@ -1,8 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp, ArrowUpDown, Check } from 'lucide-react'
-import { LoadingSpinner } from '@/components/LoadingSpinner'
-import { translate } from '@/i18n/i18n'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { useTranslate } from '@/i18n/use-translate'
 import type { PluginDeclarativeProps } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
 import { usePluginDeclarativeHostValue } from './plugin-declarative-host-value'
 import type { PluginDeclarativeEmit } from './PluginDeclarativeControls'
@@ -30,11 +30,12 @@ const COLUMN_WIDTH: Record<NonNullable<Column['width']>, string> = {
 const IS_MAC = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac')
 
 function CellValue({ value }: { value: Cell | undefined }): React.ReactNode {
+  const t = useTranslate()
   if (value === true) {
     return (
       <Check
         className="size-4"
-        aria-label={translate('auto.components.plugins.declarative.Table.yes', 'Yes')}
+        aria-label={t('auto.components.plugins.declarative.Table.yes', 'Yes')}
       />
     )
   }
@@ -72,6 +73,7 @@ export function PluginDeclarativeTable({
   props: TableProps
   emit: PluginDeclarativeEmit
 }): React.JSX.Element {
+  const t = useTranslate()
   const id = useId()
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const mode = props.selectionMode ?? 'none'
@@ -93,7 +95,6 @@ export function PluginDeclarativeTable({
     return () => observer.disconnect()
   }, [])
   const columns = pluginTableVisibleColumns(props.columns, width)
-  const keys = rows.map((row) => row.key)
   const selectionCallback = props.onSelectionChange?.$callback
   const selection = usePluginDeclarativeHostValue<readonly string[]>({
     value: props.selected,
@@ -111,11 +112,12 @@ export function PluginDeclarativeTable({
   const activeIndex = Math.min(active, Math.max(0, rows.length - 1))
   const showLoading =
     props.loading === true || (props.hasMore === true && props.onLoadMore !== undefined)
+  const getItemKey = useCallback((index: number) => rows[index]?.key ?? '#loading', [rows])
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     count: rows.length + (showLoading ? 1 : 0),
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
-    getItemKey: (index) => rows[index]?.key ?? '#loading',
+    getItemKey,
     overscan: 8
   })
   const items = virtualizer.getVirtualItems()
@@ -149,7 +151,7 @@ export function PluginDeclarativeTable({
       return
     }
     selection.change(
-      nextTableSelection({ mode, selected: selection.value, keys, key, toggle, extend, anchor })
+      nextTableSelection({ mode, selected: selection.value, rows, key, toggle, extend, anchor })
     )
     if (!extend) {
       setAnchor(key)
@@ -252,8 +254,7 @@ export function PluginDeclarativeTable({
       >
         {rows.length === 0 && !showLoading ? (
           <div className="px-2 py-3 text-center text-muted-foreground">
-            {props.emptyText ??
-              translate('auto.components.plugins.declarative.Table.empty', 'No rows')}
+            {props.emptyText ?? t('auto.components.plugins.declarative.Table.empty', 'No rows')}
           </div>
         ) : (
           <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
@@ -268,10 +269,7 @@ export function PluginDeclarativeTable({
                     style={{ top: item.start, height: ROW_HEIGHT }}
                   >
                     <LoadingSpinner className="size-3.5" />
-                    {translate(
-                      'auto.components.plugins.declarative.Table.loading',
-                      'Loading more…'
-                    )}
+                    {t('auto.components.plugins.declarative.Table.loading', 'Loading more…')}
                   </div>
                 )
               }

@@ -1,35 +1,41 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../../types'
+import type { WorktreeWithLineage } from '../../../../../../shared/rpc-contract/workspaces/worktree-rpc-results'
+import type { AppState, AppStoreSet } from '../../../types'
 import type {
   WorkspaceLineage,
   WorktreeLineage
 } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { callRuntimeRpc } from '../../../../runtime/runtime-rpc-client'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
-import { getRuntimeTargetHostId, type HostRoute } from '../../../../runtime/runtime-client-target'
-import { toRuntimeWorktreeSelector } from '../../../../runtime/runtime-worktree-selector'
-import { worktreeWorkspaceKey } from '../../../../../../shared/workspace-scope'
-import { OWN_LINEAGE_STORE_KEY } from '../../../../../../shared/worktree/cross-store-lineage-resolution'
+import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  getRuntimeTargetHostId,
+  type HostRoute
+} from '../../../../runtime/rpc/targets/runtime-client-target'
+import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
+import { OWN_LINEAGE_STORE_KEY } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import {
   lineageStoreKeyOfTarget,
   withoutChildCrossStoreLineage,
   withStoreCrossStoreLineage,
   type HostLineageList
 } from './cross-store-lineage-state'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
-import { replaceWorktreeInRepoLists } from '../listing/worktree-owner-settings'
-import {
-  withRepoHostOwnership,
-  worktreeHostMatchOptions,
-  worktreeMatchesHost
-} from '../listing/worktree-host-ownership'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { mergeRemoteWorktreeLineage } from '../listing/worktree-owner-settings'
+import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
 import { mergeLineageForHost, mergeWorkspaceLineageForHost } from './worktree-lineage-host-merge'
+import {
+  projectWorktreeLineageToWorkspaceLineage,
+  withWorkspaceLineage
+} from './workspace-lineage-update-projection'
 import { beginWorktreeLineageRefresh } from './worktree-lineage-readiness'
+import {
+  fetchWorktreeLineagePayload,
+  runCoalescedLocalLineageRefresh,
+  type LocalLineageMergeInputs
+} from './local-worktree-lineage-refresh'
 import type {
   BackgroundRuntimeRefreshOptions,
-  WorktreeLineageUpdateResult,
-  WorktreeWithLineage
+  WorktreeLineageUpdateResult
 } from '../listing/worktree-slice-types'
 
 /** Per-row baseline the reply is merged against, so any local write since then outranks it. */
@@ -39,12 +45,14 @@ type LineageAtRequestStart = {
   crossStoreLineageByStoreKey?: AppState['crossStoreLineageByStoreKey']
 }
 
-type LineageRefreshState = Pick<
-  AppState,
-  'worktreeLineageById' | 'workspaceLineageByChildKey' | 'crossStoreLineageByStoreKey'
->
+type LineageRefreshState = LocalLineageMergeInputs & Pick<AppState, 'crossStoreLineageByStoreKey'>
 
-function captureLineageAtRequestStart(state: LineageRefreshState): LineageAtRequestStart {
+function captureLineageAtRequestStart(
+  state: Pick<
+    AppState,
+    'worktreeLineageById' | 'workspaceLineageByChildKey' | 'crossStoreLineageByStoreKey'
+  >
+): LineageAtRequestStart {
   return {
     crossStoreLineageByStoreKey: state.crossStoreLineageByStoreKey,
     worktreeLineageById: state.worktreeLineageById,
@@ -56,80 +64,27 @@ export async function listWorktreeLineageForRuntime(
   target: RuntimeClientTarget,
   options: BackgroundRuntimeRefreshOptions = {}
 ): Promise<HostLineageList> {
-  type LineageListResponse = {
-    lineage?: Record<string, WorktreeLineage>
-    workspaceLineage?: Record<string, WorkspaceLineage>
-    crossStoreLineage?: Record<string, unknown>
-    installationId?: string
+  const result = await fetchWorktreeLineagePayload(target, options)
+  if (result.unchanged) {
+    throw new Error('Unexpected unchanged lineage response without sinceRevision')
   }
-  const normalizeLineageResponse = (
-    value: Record<string, WorktreeLineage> | LineageListResponse
-  ): HostLineageList =>
-    Object.hasOwn(value, 'lineage') || Object.hasOwn(value, 'workspaceLineage')
-      ? {
-          worktreeLineageById: (value as LineageListResponse).lineage ?? {},
-          workspaceLineageByChildKey: (value as LineageListResponse).workspaceLineage ?? {},
-          crossStoreLineageByChildKey: (value as LineageListResponse).crossStoreLineage,
-          installationId: (value as LineageListResponse).installationId
-        }
-      : {
-          worktreeLineageById: value as Record<string, WorktreeLineage>,
-          workspaceLineageByChildKey: {}
-        }
-  if (target.kind === 'local') {
-    return normalizeLineageResponse(await window.api.worktrees.listLineage())
-  }
-  return normalizeLineageResponse(
-    await callRuntimeRpc<LineageListResponse>(target, 'worktree.lineageList', undefined, {
-      timeoutMs: 15_000,
-      reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
-    })
-  )
-}
-
-export function projectWorktreeLineageToWorkspaceLineage(
-  worktreeId: string,
-  lineage: WorktreeLineage | null,
-  current: Record<string, WorkspaceLineage>
-): Record<string, WorkspaceLineage> {
-  const childWorkspaceKey = worktreeWorkspaceKey(worktreeId)
-  const next = { ...current }
-  if (!lineage) {
-    delete next[childWorkspaceKey]
-    return next
-  }
-  next[childWorkspaceKey] = {
-    childWorkspaceKey,
-    childInstanceId: lineage.worktreeInstanceId,
-    parentWorkspaceKey: worktreeWorkspaceKey(lineage.parentWorktreeId),
-    parentInstanceId: lineage.parentWorktreeInstanceId,
-    origin: lineage.origin,
-    capture: lineage.capture,
-    ...(lineage.taskId ? { taskId: lineage.taskId } : {}),
-    ...(lineage.orchestrationRunId ? { orchestrationRunId: lineage.orchestrationRunId } : {}),
-    ...(lineage.coordinatorHandle ? { coordinatorHandle: lineage.coordinatorHandle } : {}),
-    ...(lineage.createdByTerminalHandle
-      ? { createdByTerminalHandle: lineage.createdByTerminalHandle }
-      : {}),
-    createdAt: lineage.createdAt
-  }
-  return next
+  return result.list
 }
 
 export async function setWorktreeLineageForRuntime(
   route: HostRoute,
   worktreeId: string,
-  args: { parentWorktreeId?: string; noParent?: boolean }
+  args: { parentWorktreeId?: string; noParent?: boolean; ifParentWorkspace?: string }
 ): Promise<WorktreeLineageUpdateResult> {
   const { target } = route
   if (target.kind === 'local') {
     return {
       target,
       hostId: route.at,
-      lineage: await window.api.worktrees.updateLineage({ worktreeId, ...args })
+      ...(await window.api.worktrees.updateLineage({ worktreeId, ...args }))
     }
   }
-  const result = await callRuntimeRpc<{ worktree: WorktreeWithLineage }>(
+  const result = await callRuntimeRpc(
     target,
     'worktree.set',
     {
@@ -137,7 +92,8 @@ export async function setWorktreeLineageForRuntime(
       ...(args.parentWorktreeId
         ? { parentWorktree: toRuntimeWorktreeSelector(args.parentWorktreeId) }
         : {}),
-      ...(args.noParent === true ? { noParent: true } : {})
+      ...(args.noParent === true ? { noParent: true } : {}),
+      ...(args.ifParentWorkspace !== undefined ? { ifParentWorkspace: args.ifParentWorkspace } : {})
     },
     { timeoutMs: 15_000 }
   )
@@ -145,6 +101,9 @@ export async function setWorktreeLineageForRuntime(
     target,
     hostId: getRuntimeTargetHostId(target),
     lineage: result.worktree.lineage ?? null,
+    ...(result.worktree.workspaceLineage !== undefined
+      ? { workspaceLineage: result.worktree.workspaceLineage }
+      : {}),
     updatedRemoteWorktree: result.worktree
   }
 }
@@ -202,7 +161,7 @@ export function projectLocalWorktreeLineageUpdate(
 }
 
 export function applyWorktreeLineageUpdate(
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   worktreeId: string,
   result: WorktreeLineageUpdateResult
 ): void {
@@ -218,21 +177,21 @@ export function applyWorktreeLineageUpdate(
       result.target.kind === 'local'
         ? projectLocalWorktreeLineageUpdate(s, result.hostId, worktreeId, result.lineage)
         : result.updatedRemoteWorktree
-          ? replaceWorktreeInRepoLists(
-              s,
-              withRepoHostOwnership(result.updatedRemoteWorktree, result.hostId),
-              result.hostId
-            )
+          ? mergeRemoteWorktreeLineage(s, result.updatedRemoteWorktree, result.hostId)
           : s.worktreesByRepo
     return {
       // The host clears a child's cross-store parent on every same-store set or remove.
       crossStoreLineageByStoreKey: withoutChildCrossStoreLineage(s, result.target, worktreeId),
       worktreeLineageById: next,
-      workspaceLineageByChildKey: projectWorktreeLineageToWorkspaceLineage(
-        worktreeId,
-        result.lineage,
-        s.workspaceLineageByChildKey
-      ),
+      // Older hosts report only the worktree lineage, which is the workspace record's projection.
+      workspaceLineageByChildKey:
+        result.workspaceLineage !== undefined
+          ? withWorkspaceLineage(s.workspaceLineageByChildKey, worktreeId, result.workspaceLineage)
+          : projectWorktreeLineageToWorkspaceLineage(
+              worktreeId,
+              result.lineage,
+              s.workspaceLineageByChildKey
+            ),
       worktreesByRepo,
       sortEpoch: s.sortEpoch + 1
     }
@@ -240,7 +199,7 @@ export function applyWorktreeLineageUpdate(
 }
 
 export function applyHostLineageRefresh(
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   hostId: ExecutionHostId,
   lineage: HostLineageList,
   lineageAtRequestStart?: LineageAtRequestStart,
@@ -273,10 +232,34 @@ export function applyHostLineageRefresh(
 
 export async function refreshWorktreeLineageForTarget(
   target: RuntimeClientTarget,
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   getState: () => LineageRefreshState,
   options: BackgroundRuntimeRefreshOptions = {}
 ): Promise<void> {
+  if (target.kind === 'local') {
+    await runCoalescedLocalLineageRefresh(getState, async (sinceRevision) => {
+      const lineageAtRequestStart = captureLineageAtRequestStart(getState())
+      const result = await fetchWorktreeLineagePayload(target, options, sinceRevision)
+      const current = getState()
+      // Rows written mid-request outrank the reply, so the store no longer mirrors its revision.
+      const writtenDuringRequest =
+        current.worktreeLineageById !== lineageAtRequestStart.worktreeLineageById ||
+        current.workspaceLineageByChildKey !== lineageAtRequestStart.workspaceLineageByChildKey ||
+        current.crossStoreLineageByStoreKey !== lineageAtRequestStart.crossStoreLineageByStoreKey
+      if (result.unchanged) {
+        return writtenDuringRequest ? undefined : (result.revision ?? sinceRevision)
+      }
+      applyHostLineageRefresh(
+        set,
+        getRuntimeTargetHostId(target),
+        result.list,
+        lineageAtRequestStart,
+        lineageStoreKeyOfTarget(target)
+      )
+      return writtenDuringRequest ? undefined : result.revision
+    })
+    return
+  }
   const finish = beginWorktreeLineageRefresh(getState, target)
   let succeeded = false
   try {

@@ -1,5 +1,5 @@
 import type { PushConfig } from './config.js'
-import type { PushPruneSweep } from './durable-push-store.js'
+import type { PushPruneSweep } from './delivery/durable-push-store.js'
 import type { createPushServer } from './push-server.js'
 
 const CHALLENGE_PRUNE_INTERVAL_MS = 60_000
@@ -12,7 +12,9 @@ function prune(label: string, run: () => Promise<PushPruneSweep>, intervalMs: nu
   let overdue: NodeJS.Timeout | undefined
   let stopped = false
   function schedule(delayMs: number): void {
-    if (stopped) return
+    if (stopped) {
+      return
+    }
     timer = setTimeout(tick, delayMs)
     timer.unref()
   }
@@ -45,9 +47,10 @@ function prune(label: string, run: () => Promise<PushPruneSweep>, intervalMs: nu
 }
 
 // One DELETE under a statement timeout: there is no batch budget for it to exhaust.
-const unbatchedSweep =
-  (run: () => Promise<number>) =>
-  async (): Promise<PushPruneSweep> => ({ deleted: await run(), saturated: false })
+const unbatchedSweep = (run: () => Promise<number>) => async (): Promise<PushPruneSweep> => ({
+  deleted: await run(),
+  saturated: false
+})
 
 export function startPushBackground(
   config: Pick<PushConfig, 'mode'>,
@@ -56,7 +59,9 @@ export function startPushBackground(
     'challenges' | 'sessions' | 'deliveryStore' | 'worker'
   >
 ): () => Promise<void> {
-  if (config.mode === 'validation') return async () => {}
+  if (config.mode === 'validation') {
+    return async () => {}
+  }
   const { challenges, sessions, deliveryStore, worker } = runtime
   const stops = [
     prune(
@@ -73,7 +78,9 @@ export function startPushBackground(
   ]
   worker.start()
   return async () => {
-    for (const stop of stops) stop()
+    for (const stop of stops) {
+      stop()
+    }
     await worker.stop()
   }
 }

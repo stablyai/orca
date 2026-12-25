@@ -1,111 +1,48 @@
+import {
+  isOrchestrationMessage,
+  orchestrationMailNotice
+} from '../../../../shared/agent-session/journal/agent-session-message-source'
+import type * as journalTypes from '../../../../shared/agent-session/journal/agent-session-journal-types'
 // Derive pauses from journal state: failed turns, personal Stop, clear and reopen.
 // Later accepted turns/Resume lift pauses; per-card holds still require their own action.
 
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { JournalStopEvent, JournalTombstoneRow } from '../durable-rows/journal-row-schema'
+import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
+import {
+  journalQueueLostConversationBoundary,
+  journalQueueReopenBoundary,
+  journalUserStopInForce,
+  type JournalQueuePauseMarks,
+  type JournalReopenFloor
+} from './queued-message-pause-marks'
+import { queuedByPersonInOrca } from './queued-message-table'
 
 export type QueuePauseReason = 'stopped' | 'failed' | 'cleared' | 'restarted'
-
-/** Memory-only unnamed Stop binding; failedOn affects display, never cancellation ownership. */
-export type JournalStopSettle = {
-  settling: boolean
-  turnId?: string
-  failedOn?: JournalStopFailedOn
-}
-
-export type JournalStopFailedOn = { turnId: string } | { openedAfter: number }
-
-export type JournalQueuePauseMarks = {
-  cleared?: { sequence: number; operationId: string; messageIds: readonly string[]; lifted?: true }
-  latestStop: { sequence: number; event: JournalStopEvent; settle?: JournalStopSettle } | null
-  /** Zero means absent. */
-  resumedSequence: number
-  /** Zero means absent. */
-  reopenedSequence: number
-}
 
 export type DerivedQueuePause = {
   reason: QueuePauseReason
   /** Clear holds exact IDs; other pauses use the cursor boundary. */
   since: AgentJournalCursor | null
   messageIds?: readonly string[]
+  /** Other agents' mail and Task briefs run as the next turn: no usage-limited request waits on automatic continue. */
+  orchestrationRuns?: true
+  /** A restart lost the conversation: only what a person typed in Orca waits for them. */
+  lostConversation?: true
+  /** The failed turn itself stopped at a usage limit. */
+  usageLimit?: true
+  /** In a group nobody resumes a bot: everything waits only while Orca is about to carry a cut
+   *  answer on, new posts included, and goes on past any other pause. */
+  room?: 'waits' | 'goes-on'
 }
 
-type QueueCard = {
+export type QueueCard = {
   recovers?: string
   messageId?: string
   state: string
   holdReason: string | null
   queuedAt: AgentJournalCursor | null
-}
-
-export function createJournalQueuePauseMarks(): JournalQueuePauseMarks {
-  return { latestStop: null, resumedSequence: 0, reopenedSequence: 0 }
-}
-
-function isReadableStopEvent(value: unknown): value is JournalStopEvent {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'reason' in value &&
-    typeof value.reason === 'string' &&
-    'at' in value &&
-    typeof value.at === 'number' &&
-    Number.isFinite(value.at)
-  )
-}
-
-export function foldJournalQueuePauseMark(
-  marks: JournalQueuePauseMarks,
-  row: JournalTombstoneRow
-): void {
-  if (isReadableStopEvent(row.stopEvent)) {
-    marks.latestStop = { sequence: row.seq, event: row.stopEvent }
-  } else if (row.queueResume === true) {
-    marks.resumedSequence = row.seq
-  } else if (row.queueReopen === true) {
-    // Late reopen marks must not narrow earlier boundaries.
-    const since = row.queueReopenSince
-    const start = typeof since === 'number' && since > 0 && since <= row.seq ? since : row.seq
-    marks.reopenedSequence = Math.max(marks.reopenedSequence, start)
-  } else if (isReadableQueueClear(row.queueClear)) {
-    marks.cleared = { ...row.queueClear, sequence: row.seq }
-  }
-}
-
-function isReadableQueueClear(
-  value: unknown
-): value is NonNullable<JournalTombstoneRow['queueClear']> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'operationId' in value &&
-    typeof value.operationId === 'string' &&
-    value.operationId.length > 0 &&
-    'messageIds' in value &&
-    Array.isArray(value.messageIds) &&
-    value.messageIds.every((id: unknown) => typeof id === 'string' && id.length > 0) &&
-    (!('lifted' in value) || value.lifted === true)
-  )
-}
-
-/** Any later Stop supersedes a personal pause; only personal Stops create one. */
-export function journalQueueStopHolds(
-  marks: JournalQueuePauseMarks,
-  latestAcceptedTurnSequence: number
-): boolean {
-  return (
-    marks.latestStop?.event.reason === 'user-stop' &&
-    marks.latestStop.sequence > Math.max(latestAcceptedTurnSequence, marks.resumedSequence)
-  )
-}
-
-export function journalUserStopInForce(
-  marks: JournalQueuePauseMarks,
-  latestAcceptedTurnSequence: number
-): JournalQueuePauseMarks['latestStop'] {
-  return journalQueueStopHolds(marks, latestAcceptedTurnSequence) ? marks.latestStop : null
+  unattended?: boolean
+  body?: journalTypes.AgentJournalMessageItem
 }
 
 /** Restate clear-lift first, then active Stop/reopen marks so the lift cannot erase them. */
@@ -120,20 +57,20 @@ export type JournalQueuePauseRestatement = {
 export function journalQueuePauseRestatement(
   marks: JournalQueuePauseMarks,
   latestAcceptedTurnSequence: number,
-  pauses: readonly DerivedQueuePause[]
+  pauses: readonly DerivedQueuePause[],
+  latestPersonAcceptedTurnSequence = latestAcceptedTurnSequence
 ): JournalQueuePauseRestatement {
   return {
     lifted: latestAcceptedTurnSequence > 0 || marks.resumedSequence > 0,
     failureHeld: pauses.some((pause) => pause.reason === 'failed'),
-    liveStop: journalUserStopInForce(marks, latestAcceptedTurnSequence)?.event ?? null,
+    liveStop: journalUserStopInForce(marks, latestPersonAcceptedTurnSequence)?.event ?? null,
     reopened: pauses.some((pause) => pause.reason === 'restarted'),
     ...(marks.cleared
       ? {
           cleared: {
             operationId: marks.cleared.operationId,
             messageIds: [...(pauses.find((pause) => pause.reason === 'cleared')?.messageIds ?? [])],
-            ...(marks.cleared.lifted ||
-            Math.max(latestAcceptedTurnSequence, marks.resumedSequence) >= marks.cleared.sequence
+            ...(!pauses.some((pause) => pause.reason === 'cleared')
               ? { lifted: true as const }
               : {})
           }
@@ -148,78 +85,178 @@ export function failedQueueTurnSequence(failedAt: number, resumedSequence: numbe
   return failedAt > 0 && failedAt >= resumedSequence ? failedAt : 0
 }
 
-/** Order determines which reason a card held by multiple pauses displays. */
-export function deriveQueuePauses(input: {
-  /** Sequences compare only within the same epoch. */
+export type QueuePauseFacts = {
   epoch: string
   marks: JournalQueuePauseMarks
   latestAcceptedTurnSequence: number
-  /** Where the newest turn settled as failed; zero when it has not. */
+  latestPersonAcceptedTurnSequence?: number
+  mailHeldSequence?: number
+  lostHeld?: AgentJournalCursor
   failedAt?: number
-  cards: readonly QueueCard[]
-  /** Conservative boundary when this handle could not write a reopen mark. */
-  reopenFloor: AgentJournalCursor | null
-}): DerivedQueuePause[] {
+  /** Whether the failed turn itself stopped at a usage limit, command turns included. */
+  failedAtUsageLimit?: boolean
+  /** Whether the failed turn's usage limit holds other agents' mail for automatic continue: a request
+   *  turn's own limit, or a command turn that hit a usage limit only while the chat's cut stands. */
+  limitAwaitsContinue?: boolean
+  /** Orca will still continue at a known time, or its continue is on its way; one that could not
+   *  start ends this. Read only for a group's seat. */
+  limitCarriesOn?: boolean
+  /** The chat is a bot's seat in a group. */
+  roomSeat?: boolean
+  reopenFloor: JournalReopenFloor | null
+}
+export type QueuePauseContext = QueuePauseFacts & {
+  pauses: readonly DerivedQueuePause[]
+  clearMembers: ReadonlySet<string>
+}
+
+/** Boundaries are independent of row revisions; exact clear membership is prepared only when changed. */
+export function createQueuePauseContext(
+  input: QueuePauseFacts,
+  clearMembers: ReadonlySet<string> = new Set(input.marks.cleared?.messageIds)
+): QueuePauseContext {
   const { epoch, marks, latestAcceptedTurnSequence } = input
   const pauses: DerivedQueuePause[] = []
-  const stop = journalUserStopInForce(marks, latestAcceptedTurnSequence)
+  const stop = journalUserStopInForce(
+    marks,
+    input.latestPersonAcceptedTurnSequence ?? latestAcceptedTurnSequence
+  )
   if (stop) {
     pauses.push({ reason: 'stopped', since: { epoch, sequence: stop.sequence } })
   }
   const failed = failedQueueTurnSequence(input.failedAt ?? 0, marks.resumedSequence)
   if (failed) {
-    pauses.push({ reason: 'failed', since: { epoch, sequence: failed } })
+    pauses.push({
+      reason: 'failed',
+      since: { epoch, sequence: failed },
+      ...(input.limitAwaitsContinue === false ? { orchestrationRuns: true as const } : {}),
+      ...roomPause(input, !!input.limitAwaitsContinue && !!input.limitCarriesOn && !stop),
+      ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {})
+    })
   }
-  const waiting = input.cards.filter((card) => card.state === 'waiting')
   const cleared = marks.cleared
-  if (
-    cleared &&
-    !cleared.lifted &&
-    cleared.sequence > Math.max(latestAcceptedTurnSequence, marks.resumedSequence)
-  ) {
-    const membership = new Set(cleared.messageIds)
-    const messageIds = waiting.flatMap((card) =>
-      card.messageId && membership.has(card.messageId) ? [card.messageId] : []
+  if (cleared && !cleared.lifted) {
+    pauses.push({ reason: 'cleared', since: { epoch, sequence: cleared.sequence } })
+  }
+  const sequence = journalQueueReopenBoundary(epoch, marks, input.reopenFloor)
+  // What a close holds without the restart, after which Orca may yet carry an answer on.
+  const unrestarted = { ...marks, restartReleasedSequence: Infinity }
+  const closed = journalQueueReopenBoundary(epoch, unrestarted, input.reopenFloor)
+  if (sequence > 0) {
+    pauses.push({
+      reason: 'restarted',
+      since: { epoch, sequence },
+      ...(sequence === input.mailHeldSequence ? { orchestrationRuns: true as const } : {}),
+      ...roomPause(input, sequence > closed)
+    })
+  }
+  const lost = journalQueueLostConversationBoundary(epoch, input.lostHeld, input.reopenFloor)
+  if (lost > 0) {
+    pauses.push({ reason: 'restarted', since: { epoch, sequence: lost }, lostConversation: true })
+  }
+  return { ...input, pauses, clearMembers }
+}
+
+const roomPause = (input: QueuePauseFacts, waits: boolean): Pick<DerivedQueuePause, 'room'> =>
+  input.roomSeat ? { room: waits ? 'waits' : 'goes-on' } : {}
+
+/** A group's new post joins the end of what already waits for Orca to carry an answer on. */
+export function roomPostWaits(context: QueuePauseContext): boolean {
+  const post = { state: 'waiting', holdReason: null, queuedAt: null }
+  return context.pauses.some(
+    (pause) => pause.room === 'waits' && contextPauseHolds(context, pause, post)
+  )
+}
+
+function contextPauseHolds(
+  context: QueuePauseContext,
+  pause: DerivedQueuePause,
+  card: QueueCard
+): boolean {
+  if (card.state !== 'waiting' || card.holdReason !== null) {
+    return false
+  }
+  if (pause.reason === 'cleared') {
+    return context.clearMembers.has(card.messageId ?? '') && heldSince(pause, card, context)
+  }
+  return (
+    queuedBefore(pause, card) && (pause.reason !== 'restarted' || heldSince(pause, card, context))
+  )
+}
+
+/** `passesFailure`: a pick with no held card ahead skips a failure owned by the agent it leaves. */
+export function queuePauseHoldingInContext(
+  context: QueuePauseContext,
+  card: QueueCard,
+  passesFailure = false
+): DerivedQueuePause | undefined {
+  return context.pauses.find(
+    (pause) =>
+      !(passesFailure && pause.reason === 'failed') && contextPauseHolds(context, pause, card)
+  )
+}
+
+/** Full membership is needed only when publishing or restating the pause. */
+export function deriveQueuePauses(
+  input: QueuePauseFacts & { cards: readonly QueueCard[] }
+): DerivedQueuePause[] {
+  const context = createQueuePauseContext(input)
+  return context.pauses.flatMap((pause) => {
+    if (pause.reason === 'stopped' || pause.reason === 'failed') {
+      return [pause]
+    }
+    const messageIds = input.cards.flatMap((card) =>
+      card.messageId && contextPauseHolds(context, pause, card) ? [card.messageId] : []
     )
-    if (messageIds.length > 0) {
-      pauses.push({ reason: 'cleared', since: { epoch, sequence: cleared.sequence }, messageIds })
+    return messageIds.length > 0 ? [{ ...pause, messageIds }] : []
+  })
+}
+
+function heldSince(pause: DerivedQueuePause, card: QueueCard, input: QueuePauseFacts): boolean {
+  const accepted =
+    pause.lostConversation || card.unattended === false || card.body?.origin === 'automation-run'
+      ? (input.latestPersonAcceptedTurnSequence ?? input.latestAcceptedTurnSequence)
+      : input.latestAcceptedTurnSequence
+  return pause.since!.sequence > Math.max(accepted, input.marks.resumedSequence)
+}
+
+const pauseMembership = new WeakMap<DerivedQueuePause, ReadonlySet<string>>()
+
+export function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
+  const from = card.body?.from
+  if (
+    pause.reason === 'stopped'
+      ? orchestrationMailNotice(from)
+      : pause.orchestrationRuns && isOrchestrationMessage(from)
+  ) {
+    return false
+  }
+  if (pause.lostConversation && !queuedByPersonInOrca(card)) {
+    return false
+  }
+  // A command no person's composer holds, as a group room's /compact, has nobody to press Resume.
+  const lifts = pause.reason === 'restarted' || pause.reason === 'failed'
+  if (lifts && card.unattended && card.body?.command) {
+    return false
+  }
+  if (pause.room && !orchestrationMailNotice(from)) {
+    return pause.room === 'waits'
+  }
+  if (pause.messageIds) {
+    let members = pauseMembership.get(pause)
+    if (!members) {
+      members = new Set(pause.messageIds)
+      pauseMembership.set(pause, members)
+    }
+    if (!members.has(card.messageId ?? '')) {
+      return false
     }
   }
-  const reopened = reopenPause(input)
-  if (
-    reopened &&
-    waiting.some((card) => card.holdReason === null && queuedBefore(reopened, card))
-  ) {
-    pauses.push(reopened)
-  }
-  return pauses
-}
-
-/** Failed marks use the open boundary conservatively; later turns/Resume lift it, and epochs cannot mix. */
-function reopenPause(input: {
-  epoch: string
-  marks: JournalQueuePauseMarks
-  latestAcceptedTurnSequence: number
-  reopenFloor: AgentJournalCursor | null
-}): DerivedQueuePause | null {
-  const { epoch, marks, reopenFloor } = input
-  const floor = reopenFloor?.epoch === epoch ? reopenFloor.sequence : 0
-  const sequence = Math.max(marks.reopenedSequence, floor)
-  if (sequence === 0) {
-    return null
-  }
-  if (Math.max(input.latestAcceptedTurnSequence, marks.resumedSequence) >= sequence) {
-    return null
-  }
-  return { reason: 'restarted', since: { epoch, sequence } }
-}
-
-function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
   if (pause.reason === 'failed') {
     return true
   }
   if (pause.reason === 'cleared') {
-    return pause.messageIds?.includes(card.messageId ?? '') ?? false
+    return pause.messageIds !== undefined
   }
   const { since } = pause
   return (
@@ -230,6 +267,11 @@ function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
   )
 }
 
+/** A failed-turn pause keeping other agents' mail until automatic continue resumes the request. */
+export function failureHoldsMail(pause: DerivedQueuePause): boolean {
+  return pause.reason === 'failed' && !pause.orchestrationRuns
+}
+
 /** Share pause selection across drain, consume and publication; an empty Stop cannot hide a restart. */
 export function queuePauseHolding(
   pauses: readonly DerivedQueuePause[],
@@ -238,49 +280,14 @@ export function queuePauseHolding(
   if (card.state !== 'waiting' || card.holdReason !== null) {
     return undefined
   }
-  // Post-Stop cards are new instructions but still wait behind held cards.
   return pauses.find((pause) => queuedBefore(pause, card))
 }
 
-/** Returned, queue-paused or edited queue cards block later cards. */
-export function nextSendableQueuedCard<T extends QueueCard & { messageId: string }>(
-  pauses: readonly DerivedQueuePause[],
-  cards: readonly T[],
-  editHeld: ReadonlySet<string> = new Set()
-): T | null {
-  for (const card of cards) {
-    if (card.state === 'returned' || queuePauseHolding(pauses, card)) {
-      return null
-    }
-    if (card.state === 'waiting' && card.holdReason === null) {
-      return editHeld.has(card.messageId) ? null : card
-    }
-  }
-  return null
-}
-
-/** Returned queue cards block Resume for their suffix; own-held waiting cards do not. */
-export function resumableQueuePause(
-  pauses: readonly DerivedQueuePause[],
-  cards: readonly QueueCard[]
-): DerivedQueuePause | null {
-  for (const card of cards) {
-    if (card.state === 'returned') {
-      return null
-    }
-    const holding = queuePauseHolding(pauses, card)
-    if (holding) {
-      return holding
-    }
-  }
-  return null
-}
-
-/** A turn sent after `pause` began that the agent has not answered yet: its acceptance lifts the
- *  pause, whoever sent it, so the pause is not shown meanwhile; a refusal shows it again. A send
+/** A turn sent after `pause` began that the agent has not answered yet and whose acceptance lifts
+ *  the pause (`owesSend`), so the pause is not shown meanwhile; a refusal shows it again. A send
  *  made before a Stop lifts nothing, so it never counts. */
 export function queuePauseLiftOnItsWay<
-  Submission extends Pick<AgentJournalSubmission, 'dispatchState' | 'acceptedSequence'>
+  Submission extends Pick<journalTypes.AgentJournalSubmission, 'dispatchState' | 'acceptedSequence'>
 >(
   pause: DerivedQueuePause,
   submissions: readonly Submission[],
