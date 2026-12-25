@@ -1,4 +1,6 @@
 import { useDeferredValue, useMemo } from 'react'
+import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
@@ -22,11 +24,17 @@ const MAX_FILE_RESULTS = 8
 export function LandingFileResults({
   worktreeId,
   worktreePath,
+  targetGroupId,
+  isCurrent,
+  onPicked,
   query,
   onResultsChange
 }: {
   worktreeId: string
   worktreePath: string
+  targetGroupId?: string
+  isCurrent?: () => boolean
+  onPicked?: (mountedEditorTabId?: string) => void
   query: string
   onResultsChange: () => void
 }): React.JSX.Element | null {
@@ -70,9 +78,38 @@ export function LandingFileResults({
             value={`file:${path}`}
             selection="palette"
             onSelect={() => {
-              void openQuickOpenFile(path, worktreeId, worktreePath, target, deferredQuery).catch(
-                (error: unknown) => toast.error(errorMessage(error))
+              const tabIdBefore = useAppStore
+                .getState()
+                .groupsByWorktree[worktreeId]?.find(
+                  (group) => group.id === targetGroupId
+                )?.activeTabId
+              void openQuickOpenFile(
+                path,
+                worktreeId,
+                worktreePath,
+                target,
+                deferredQuery,
+                () => {
+                  if (isCurrent?.() === false) {
+                    throw new Error('Chooser selection was cancelled.')
+                  }
+                },
+                targetGroupId
               )
+                .then((fileId) => {
+                  if (!fileId || !onPicked) {
+                    return
+                  }
+                  const active = appStoreActions.getActiveTab(worktreeId)
+                  if (active?.entityId === fileId && active.groupId === targetGroupId) {
+                    onPicked(active.id === tabIdBefore ? active.id : undefined)
+                  }
+                })
+                .catch((error: unknown) => {
+                  if (isCurrent?.() !== false) {
+                    toast.error(errorMessage(error))
+                  }
+                })
             }}
           >
             <FileTypeIcon filePath={path} className="size-4 text-muted-foreground" />

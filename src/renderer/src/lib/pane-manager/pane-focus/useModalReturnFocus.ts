@@ -34,6 +34,7 @@ export function useModalReturnFocus(
   captureReturnFocus: () => void
   skipReturnFocus: () => void
   rearmReturnFocus: () => void
+  focusFirstMatchingSurface: (selectors: string[]) => void
 } {
   const capturedRef = useRef<ModalReturnFocusSurface | null>(null)
   const capturedElementRef = useRef<HTMLElement | null>(null)
@@ -219,5 +220,5 @@ export function useModalReturnFocus(
     skipRef.current = false
   }, [])
 
-  return { captureReturnFocus, skipReturnFocus, rearmReturnFocus }
+  return { captureReturnFocus, skipReturnFocus, rearmReturnFocus, focusFirstMatchingSurface }
 }

@@ -385,7 +385,7 @@
 1 src/renderer/src/components/tab-bar/session-actions/cli-chat-resume-source.ts:wildcard
 2 src/renderer/src/components/tab-bar/session-actions/native-chat-cli-fork-run.ts:wildcard
 1 src/renderer/src/components/tab-group/TabGroupPanel.tsx:wildcard
-1 src/renderer/src/components/tab-group/landing/SplitPaneLanding.tsx:wildcard
+1 src/renderer/src/components/tab-group/landing/LandingChooser.tsx:wildcard
 1 src/renderer/src/components/tab-group/landing/split-pane-landing-agents.tsx:wildcard
 1 src/renderer/src/components/tab-group/panel/TabWindowStripChips.tsx:wildcard
 2 src/renderer/src/components/tab-group/workspace-model/useTabGroupWorkspaceModel.ts:wildcard

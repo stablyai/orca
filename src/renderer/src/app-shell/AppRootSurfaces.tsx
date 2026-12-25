@@ -39,6 +39,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
+import { AppRootLazyModals } from './root-surfaces/AppRootLazyModals'
 import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
 import { NewWorkspaceComposerSurface } from './root-surfaces/NewWorkspaceComposerSurface'
 import { WorktreeJumpPaletteLoading } from './root-surfaces/WorktreeJumpPaletteLoading'
@@ -58,8 +59,6 @@ import {
   DeleteWorktreeDialog,
   DiagramViewerModal,
   DictationController,
-  FeatureTipsModal,
-  FeatureWallModal,
   FloatingTerminalPanel,
   NativeChatAccountUsageDialog,
   NativeChatResumeToasts,
@@ -69,14 +68,10 @@ import {
   PetSurface,
   PreservedBranchBatchReviewModal,
   ProjectAddedDialog,
-  QuickOpen,
   RemoteServerUpdateDialog,
-  SetupGuideModal,
   SetupGuideTelemetryObserver,
   SshPassphraseDialog,
-  StatusBar,
-  WorkspaceCleanupDialog,
-  WorkspaceCleanupSetupDialog
+  StatusBar
 } from './root-surfaces/app-root-lazy-surfaces'
 
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
@@ -208,41 +203,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         ) : null}
       </Suspense>
       {/* Keep lazy root surfaces under the shared Radix Tooltip provider. */}
-      <Suspense fallback={null}>
-        {mountedLazyModalIds.has('workspace-cleanup') ? (
-          <ModalBoundary
-            boundaryId="modal.workspace-cleanup"
-            resetKey={activeModal === 'workspace-cleanup'}
-          >
-            <WorkspaceCleanupDialog />
-          </ModalBoundary>
-        ) : null}
-        {activeModal === 'workspace-cleanup-setup' ? (
-          <ModalBoundary boundaryId="modal.workspace-cleanup-setup" resetKey>
-            <WorkspaceCleanupSetupDialog />
-          </ModalBoundary>
-        ) : null}
-        {mountedLazyModalIds.has('quick-open') ? (
-          <ModalBoundary boundaryId="modal.quick-open" resetKey={activeModal === 'quick-open'}>
-            <QuickOpen />
-          </ModalBoundary>
-        ) : null}
-        {mountedLazyModalIds.has('setup-guide') ? (
-          <ModalBoundary boundaryId="modal.setup-guide" resetKey={activeModal === 'setup-guide'}>
-            <SetupGuideModal />
-          </ModalBoundary>
-        ) : null}
-        {mountedLazyModalIds.has('feature-wall') ? (
-          <ModalBoundary boundaryId="modal.feature-wall" resetKey={activeModal === 'feature-wall'}>
-            <FeatureWallModal />
-          </ModalBoundary>
-        ) : null}
-        {mountedLazyModalIds.has('feature-tips') ? (
-          <ModalBoundary boundaryId="modal.feature-tips" resetKey={activeModal === 'feature-tips'}>
-            <FeatureTipsModal />
-          </ModalBoundary>
-        ) : null}
-      </Suspense>
+      <AppRootLazyModals mountedLazyModalIds={mountedLazyModalIds} />
       {mountedLazyModalIds.has('worktree-palette') ? (
         <ModalBoundary
           boundaryId="modal.worktree-palette"

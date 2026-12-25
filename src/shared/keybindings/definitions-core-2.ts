@@ -110,11 +110,7 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     scope: 'tabs',
     searchKeywords: ['shortcut', 'tab', 'browser', 'new', 'split', 'right', 'side', 'pane'],
     // Why: macOS only — Ctrl+Alt+letter is AltGr text input on Windows/Linux.
-    defaultBindings: {
-      darwin: ['Mod+Alt+B'],
-      linux: [],
-      win32: []
-    }
+    defaultBindings: { darwin: ['Mod+Alt+B'], linux: [], win32: [] }
   },
   {
     id: 'tab.newSimulator',
@@ -123,11 +119,7 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     scope: 'tabs',
     searchKeywords: ['shortcut', 'tab', 'simulator', 'emulator', 'mobile', 'ios', 'new'],
     // Why: keep explorer on Mod+Shift+E (VS Code muscle memory); emulator is macOS-only and less common, so it yields to a free chord (#8533).
-    defaultBindings: {
-      darwin: ['Mod+Alt+Shift+E'],
-      linux: [],
-      win32: []
-    }
+    defaultBindings: { darwin: ['Mod+Alt+Shift+E'], linux: [], win32: [] }
   },
   {
     id: 'tab.newMarkdown',
@@ -136,6 +128,14 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     scope: 'tabs',
     searchKeywords: ['shortcut', 'tab', 'markdown', 'file', 'new'],
     defaultBindings: platformBindings(['Mod+Shift+M'])
+  },
+  {
+    id: 'tab.newFromChooser',
+    title: 'New tab (choose what opens)',
+    group: 'Tabs',
+    scope: 'tabs',
+    searchKeywords: ['shortcut', 'tab', 'new', 'choose', 'picker', 'agent', 'terminal', 'browser'],
+    defaultBindings: platformBindings([])
   },
   {
     id: 'tab.openMarkdown',

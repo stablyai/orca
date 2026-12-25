@@ -69,6 +69,7 @@ export type KeybindingActionId =
   | 'tab.newBrowserSplitRight'
   | 'tab.newSimulator'
   | 'tab.newMarkdown'
+  | 'tab.newFromChooser'
   | 'tab.openMarkdown'
   | 'tab.close'
   | 'tab.closeAll'

@@ -86,3 +86,7 @@ export const WorkspaceCleanupSetupDialog = lazy(
   () => import('../../components/settings/workspace-cleanup/WorkspaceCleanupSetupDialog'),
   { reloadKey: 'workspace-cleanup-setup-dialog' }
 )
+export const NewTabChooserDialog = lazy(
+  () => import('../../components/tab-group/landing/NewTabChooserDialog'),
+  { reloadKey: 'new-tab-chooser-dialog' }
+)
