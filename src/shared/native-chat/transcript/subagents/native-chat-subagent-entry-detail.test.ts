@@ -28,6 +28,12 @@ it('drops Markdown marks but keeps a literal ~, * or __ outside code', () => {
   )
 })
 
+it('keeps fenced code as written', () => {
+  expect(subagentMessageText('Added:\n```c\n#define PTR(a, b) *a ## b\n```\nand **ran** it')).toBe(
+    'Added:\n\n#define PTR(a, b) *a ## b\n\nand ran it'
+  )
+})
+
 it('names nothing for the host placeholder, keeps its ordinal, and leaves real names whole', () => {
   expect(['subagent', 'Subagent', ' subagent 2 '].map(subagentGivenName)).toEqual(['', '', '2'])
   expect(['github/issues', 'subagent row icon', 'subagents 2'].map(subagentGivenName)).toEqual([
