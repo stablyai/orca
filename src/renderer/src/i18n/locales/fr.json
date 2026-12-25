@@ -24013,6 +24013,22 @@
         "last-check": "Dernière vérification de l’objectif",
         "set": "Objectif"
       },
+      "piGoal": {
+        "label": "Objectif",
+        "statusLabel": "Statut",
+        "objectiveLabel": "Objectif",
+        "usageLabel": "Utilisation",
+        "tokenUsage": "{{used}} / {{budget}} tokens",
+        "status": {
+          "active": "actif",
+          "continuation": "se poursuit",
+          "paused": "suspendu",
+          "resumed": "repris",
+          "cleared": "effacé",
+          "budgetLimited": "budget atteint",
+          "complete": "atteint"
+        }
+      },
       "fileLinks": {
         "notFound": "Fichier introuvable : {{value0}}",
         "unverifiable": "Impossible de vérifier {{value0}} : {{value1}}",

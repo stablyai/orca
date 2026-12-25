@@ -1104,6 +1104,22 @@
       "checks_other": "チェック {{count}} 回",
       "last-check": "前回の目標チェック"
     },
+    "piGoal": {
+      "label": "目標",
+      "statusLabel": "状態",
+      "objectiveLabel": "目標",
+      "usageLabel": "使用量",
+      "tokenUsage": "{{used}} / {{budget}} トークン",
+      "status": {
+        "active": "アクティブ",
+        "continuation": "継続中",
+        "paused": "一時停止中",
+        "resumed": "再開",
+        "cleared": "削除済み",
+        "budgetLimited": "予算に到達",
+        "complete": "達成"
+      }
+    },
     "rewind": {
       "title": "ここに巻き戻しますか?",
       "confirmation": "このメッセージとそれ以降をすべて破棄しますか? メッセージは入力欄に戻り、編集して再送信できます。ディスク上のファイルの変更は保持されます。",

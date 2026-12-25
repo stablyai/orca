@@ -1390,6 +1390,22 @@
       "checks_other": "확인 {{count}}회",
       "last-check": "마지막 목표 확인"
     },
+    "piGoal": {
+      "label": "목표",
+      "statusLabel": "상태",
+      "objectiveLabel": "목표",
+      "usageLabel": "사용량",
+      "tokenUsage": "{{used}} / {{budget}} 토큰",
+      "status": {
+        "active": "활성",
+        "continuation": "계속 중",
+        "paused": "일시 중지됨",
+        "resumed": "재개됨",
+        "cleared": "지워짐",
+        "budgetLimited": "예산에 도달함",
+        "complete": "달성됨"
+      }
+    },
     "rewind": {
       "title": "여기로 되감을까요?",
       "confirmation": "이 메시지와 그 이후의 모든 내용을 버릴까요? 메시지가 입력창으로 돌아와 편집하고 다시 보낼 수 있습니다. 디스크의 파일 변경 사항은 유지됩니다.",

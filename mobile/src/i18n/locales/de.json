@@ -1109,6 +1109,22 @@
       "checks_other": "{{count}} Prüfungen",
       "last-check": "Letzte Zielprüfung"
     },
+    "piGoal": {
+      "label": "Ziel",
+      "statusLabel": "Status",
+      "objectiveLabel": "Ziel",
+      "usageLabel": "Nutzung",
+      "tokenUsage": "{{used}} / {{budget}} Tokens",
+      "status": {
+        "active": "aktiv",
+        "continuation": "läuft weiter",
+        "paused": "pausiert",
+        "resumed": "fortgesetzt",
+        "cleared": "entfernt",
+        "budgetLimited": "Budget erreicht",
+        "complete": "erreicht"
+      }
+    },
     "rewind": {
       "title": "Bis hierher zurücksetzen?",
       "confirmation": "Diese Nachricht und alle folgenden verwerfen? Die Nachricht steht danach wieder im Eingabefeld und kann bearbeitet und erneut gesendet werden. Dateiänderungen auf dem Datenträger bleiben erhalten.",

@@ -1099,6 +1099,22 @@
       "checks_other": "{{count}} comprobaciones",
       "last-check": "Última comprobación del objetivo"
     },
+    "piGoal": {
+      "label": "Objetivo",
+      "statusLabel": "Estado",
+      "objectiveLabel": "Objetivo",
+      "usageLabel": "Uso",
+      "tokenUsage": "{{used}} / {{budget}} tokens",
+      "status": {
+        "active": "activo",
+        "continuation": "continúa",
+        "paused": "en pausa",
+        "resumed": "reanudado",
+        "cleared": "borrado",
+        "budgetLimited": "presupuesto alcanzado",
+        "complete": "logrado"
+      }
+    },
     "rewind": {
       "title": "¿Rebobinar hasta aquí?",
       "confirmation": "¿Descartar este mensaje y todo lo que viene después? El mensaje vuelve al compositor para que puedas editarlo y reenviarlo. Los cambios de archivos en disco se conservan.",

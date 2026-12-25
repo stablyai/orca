@@ -23446,6 +23446,22 @@
         "last-check": "Última comprobación del objetivo",
         "set": "Objetivo"
       },
+      "piGoal": {
+        "label": "Objetivo",
+        "statusLabel": "Estado",
+        "objectiveLabel": "Objetivo",
+        "usageLabel": "Uso",
+        "tokenUsage": "{{used}} / {{budget}} tokens",
+        "status": {
+          "active": "activo",
+          "continuation": "continúa",
+          "paused": "en pausa",
+          "resumed": "reanudado",
+          "cleared": "borrado",
+          "budgetLimited": "presupuesto alcanzado",
+          "complete": "logrado"
+        }
+      },
       "structuredSessionHostDeclined": "Se abrió {{value0}} en una terminal",
       "structuredSessionHostDeclinedDescription": "Este servidor no puede ejecutar un chat de {{value0}} en este espacio de trabajo.",
       "structuredSessionHostUnreachable": "No se pudo contactar con {{value0}}",

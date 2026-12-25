@@ -24226,6 +24226,22 @@
         "checks_other": "{{count}} Prüfungen",
         "last-check": "Letzte Zielprüfung"
       },
+      "piGoal": {
+        "label": "Ziel",
+        "statusLabel": "Status",
+        "objectiveLabel": "Ziel",
+        "usageLabel": "Nutzung",
+        "tokenUsage": "{{used}} / {{budget}} Tokens",
+        "status": {
+          "active": "aktiv",
+          "continuation": "läuft weiter",
+          "paused": "pausiert",
+          "resumed": "fortgesetzt",
+          "cleared": "entfernt",
+          "budgetLimited": "Budget erreicht",
+          "complete": "erreicht"
+        }
+      },
       "fileLinks": {
         "notFound": "Datei nicht gefunden: {{value0}}",
         "unverifiable": "{{value0}} konnte nicht geprüft werden: {{value1}}",
