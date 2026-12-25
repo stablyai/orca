@@ -1,5 +1,9 @@
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
+import {
+  DEFAULT_USAGE_LIMIT_WARNING_ACTION,
+  USAGE_LIMIT_WARNING_OFF
+} from '../native-chat/settings/native-chat-usage-limit-warning'
 
 /** Built per call so no profile shares the array and object values. */
 export function getDefaultNativeChatSettings() {
@@ -7,6 +11,8 @@ export function getDefaultNativeChatSettings() {
     nativeChatResumeWorkOnRestart: true,
     nativeChatAutoContinueAfterUsageLimit: true,
     nativeChatAutoContinueAfterUsageLimitDefaultedOn: true,
+    nativeChatUsageLimitWarningPercent: USAGE_LIMIT_WARNING_OFF,
+    nativeChatUsageLimitWarningAction: DEFAULT_USAGE_LIMIT_WARNING_ACTION,
     nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
     nativeChatIdleCompaction: true,
     nativeChatBackgroundCompaction: false,

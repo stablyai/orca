@@ -39,7 +39,10 @@ import {
   withSavedAccounts
 } from './usage-limit-account-usage'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
-import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
+import {
+  resolveHostOwnedSetting,
+  type AutomaticAccountSwitchProvider
+} from '../../../../shared/settings/host-owned-settings'
 import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { createSupersededRunCheck } from '../../../native-chat/agent-session-wire/recovery/superseded-scheduled-automation-sessions'
@@ -266,6 +269,16 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
       isSupersededRun: createSupersededRunCheck(() => this.store?.getAutomationRunsSnapshot?.()),
       automaticSwitchAdapters: rt.adapters,
       ...rt.accountSources
+    }
+  }
+
+  protected usageLimitWarningHostDeps(): StructuredAgentSessionHostDeps['usageLimitWarning'] {
+    const settings = () => this.requireStore().getSettings()
+    return {
+      percentLeft: () => resolveHostOwnedSetting(settings(), 'nativeChatUsageLimitWarningPercent'),
+      action: () => resolveHostOwnedSetting(settings(), 'nativeChatUsageLimitWarningAction'),
+      readOpenCodeGoLimits: async () =>
+        (await this.accounts.usageRateLimits()?.refreshIfStale())?.opencodeGo ?? null
     }
   }
 

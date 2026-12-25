@@ -274,6 +274,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
         botStructuredSessionHostDeps: (requireStore, wire) =>
           this.botStructuredSessionHostDeps(requireStore, wire),
         usageLimitAutoContinueHostDeps: () => this.usageLimitAutoContinueHostDeps(),
+        usageLimitWarningHostDeps: () => this.usageLimitWarningHostDeps(),
         resolveStructuredAgentLaunchAccountHome: (record, purpose) =>
           this.structuredAccountHomes.resolveForRecord(record, purpose),
         // Codex's launch prepares its selected account again, so here it's only read: prepared once.

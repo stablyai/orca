@@ -1,4 +1,5 @@
 import type { ReplayProgress } from '../startup/structured-agent-session-replay-progress'
+import type { UsageLimitWarningDeps } from '../recovery/structured-agent-session-usage-limit-warning'
 import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-handoff'
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -228,6 +229,8 @@ export type StructuredAgentSessionHostDeps = {
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
   idleCompaction?: { enabled: () => boolean }
+  /** Warns chats mid-turn that a usage limit is nearly spent; absent never warns. */
+  usageLimitWarning?: UsageLimitWarningDeps
   usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
     isEnabled: () => boolean
     isAccountSwitchingEnabled?: () => boolean
