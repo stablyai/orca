@@ -10,13 +10,13 @@ import {
 import {
   botChatTreeDispatchWorker,
   type BotChatTreePlaced
-} from '../../shared/bots/bot-chat-tree-model'
+} from '../../shared/bots/chat-tree/bot-chat-tree-model'
 import {
   BOT_CHAT_SEARCH_LIMIT,
   matchBotChats,
   type BotChatSearchResult,
   type BotChatSearchWorker
-} from '../../shared/bots/bot-chat-search'
+} from '../../shared/bots/chats/bot-chat-search'
 import type { Bot } from '../../shared/bot-types'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { OrchestrationSessionWorker } from '../../shared/orchestration-session-workers'

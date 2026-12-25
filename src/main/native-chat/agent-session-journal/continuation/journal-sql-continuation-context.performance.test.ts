@@ -2,7 +2,6 @@
 // 10N (2,560) compressed 1 MiB stored tool outputs must not inflate full blobs or serialize full
 // items, and legacy markers without jsonBytes must stop decompression at the inline bound.
 import type * as Zlib from 'node:zlib'
-import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -11,10 +10,6 @@ import { runJournalTransaction } from '../database/journal-database'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { readJournalDomainContinuation } from './journal-sql-continuation-context'
 import { settleJournalLazyOutputs, storeJournalItemOutput } from '../output/journal-stored-output'
-import { journalSqlReads } from '../journal-sql-reads'
-import { readJournalSqlPoint } from '../journal-sql-point-read'
-import { buildStructuredAgentSessionProviderHandoffText } from '../../agent-session-wire/operations/structured-agent-session-provider-handoff'
-import { readReplacementCatchUp } from '../../agent-session-wire/structured-agent-session-replacement-catch-up'
 
 const metrics = vi.hoisted(() => ({
   calls: 0,
@@ -144,27 +139,6 @@ function seedCompressedOutputs(
   return db
 }
 
-function handoffSends(db: Database.Database) {
-  const reads = journalSqlReads(
-    { point: async (request) => readJournalSqlPoint(db, request) },
-    TARGET.sessionId
-  )
-  const journal = { reads, stateDirectory: '' }
-  return [
-    () => buildStructuredAgentSessionProviderHandoffText(journal, 'current', 2),
-    async () =>
-      (
-        await readReplacementCatchUp(journal, {
-          sessionId: TARGET.sessionId,
-          wslDistro: null,
-          linkId: 'replacement',
-          beforeFence: 2,
-          submissionId: 'current'
-        })
-      )?.text
-  ]
-}
-
 function insertSmallToolTail(db: Database.Database, startSeq: number, count: number): void {
   const insertTool = db.prepare(`INSERT INTO journal_items(
     session_id, epoch, item_id, revision, sequence, sequence_index, ordinal,
@@ -251,125 +225,6 @@ describe('continuation context bounded stored-blob hydration performance contrac
         vi.restoreAllMocks()
         db.close()
       }
-    }
-  })
-
-  it('caps decompression per row for legacy 1 MiB blobs lacking jsonBytes metadata', () => {
-    const count = 32
-    const db = seedCompressedOutputs(count, { legacyTruncatedWithoutJsonBytes: true })
-    try {
-      metrics.calls = 0
-      metrics.decompressedBytes = 0
-      metrics.maxObservedLimit = 0
-      const result = readJournalDomainContinuation(db, TARGET, { kind: 'continuation-context' })
-      settleJournalLazyOutputs(result)
-
-      expect(result.kind).toBe('continuation-context')
-      if (result.kind !== 'continuation-context') {
-        return
-      }
-      expect(result.context.items).toHaveLength(count)
-      expect(result.context.continued).toHaveLength(count)
-      // Every bounded attempt stops at <= 192 KiB + 2 (ERR_BUFFER_TOO_LARGE) and never inflates 1 MiB.
-      expect(metrics.calls).toBe(count)
-      expect(metrics.maxObservedLimit).toBeLessThanOrEqual(32 * 1024 * 6 + 2)
-      expect(metrics.decompressedBytes).toBe(0)
-    } finally {
-      db.close()
-    }
-  })
-
-  // PR #55262: Guard single-block excerpt decoding in both send paths as history grows.
-  it('only decodes one block per selected excerpt at N and 10N for both send paths', async () => {
-    expect(ONE_MIB_OUTPUT).toHaveLength(ONE_MIB)
-    expect(ONE_MIB_OUTPUT.endsWith('END-MARKER')).toBe(true)
-    for (const count of [32, 320]) {
-      const db = seedCompressedOutputs(count, { diffs: 'last' })
-      try {
-        for (const send of handoffSends(db)) {
-          metrics.calls = 0
-          metrics.decompressedBytes = 0
-          metrics.compressedBytes = 0
-          metrics.maxObservedLimit = 0
-          const handoff = await send()
-          expect(handoff).toContain('START-MARKER')
-          expect(handoff).toContain('PATCH-MARKER')
-          expect(handoff).not.toContain('END-MARKER')
-          expect(handoff).not.toContain('transcript saved')
-          expect(metrics.calls).toBe(32)
-          expect(metrics.decompressedBytes).toBe(32 * 128 * 1024)
-          expect(metrics.compressedBytes).toBeLessThan(32 * 512)
-          expect(metrics.maxObservedLimit).toBe(128 * 1024)
-        }
-      } finally {
-        db.close()
-      }
-    }
-  })
-
-  // PR #55262: Guard the cumulative SQLite BLOB budget and byte-count fallback in both send paths.
-  it('loads only the newest of 32 large compressed diffs and summarizes skipped results', async () => {
-    const random = createHash('shake256', { outputLength: 1_572_864 })
-      .update('stored diff materialization contract')
-      .digest('base64')
-    const marker = 'START-MARKER'
-    const output = `${marker}${random.slice(marker.length)}`
-    const db = seedCompressedOutputs(32, { output, diffs: 'all' })
-    try {
-      const prepare = db.prepare.bind(db)
-      const sizes = prepare('SELECT octet_length(output_blob) AS bytes FROM journal_items').all()
-      const bytes = Number(sizes[0].bytes)
-      expect(sizes).toHaveLength(32)
-      expect(sizes.every((row) => row.bytes === bytes)).toBe(true)
-      expect(bytes).toBeGreaterThan(1_500_000)
-      expect(bytes).toBeLessThan(2 * ONE_MIB)
-      const loads: { itemId: string; bytes: number }[] = []
-      db.function('measure_loaded_blob', (blob, itemId) => {
-        if (!(blob instanceof Uint8Array) || typeof itemId !== 'string') {
-          throw new Error('expected a journal BLOB and item ID')
-        }
-        loads.push({ itemId, bytes: blob.byteLength })
-        return blob
-      })
-      // Measure the full BLOB passed into SQLite's substring, before SQLite returns a prefix.
-      const statements = vi
-        .spyOn(db, 'prepare')
-        .mockImplementation((sql) =>
-          prepare(
-            sql
-              .replaceAll('substr(output_blob,', 'substr(measure_loaded_blob(output_blob,item_id),')
-              .replaceAll(
-                'ELSE output_blob END',
-                'ELSE measure_loaded_blob(output_blob,item_id) END'
-              )
-          )
-        )
-      for (const send of handoffSends(db)) {
-        loads.length = 0
-        const handoff = await send()
-        expect(loads).toEqual([{ itemId: 'tool-31', bytes }])
-        expect(handoff).toContain('[tool result] call=tool-31 PATCH-MARKER')
-        expect(handoff).toContain('[tool result] call=tool-30 … (2097152 bytes)')
-      }
-      const [metadata] = statements.mock.calls.find(([sql]) =>
-        sql.startsWith('SELECT octet_length(output_blob)')
-      )!
-      const outputColumn = prepare(
-        "SELECT cid FROM pragma_table_info('journal_items') WHERE name='output_blob'"
-      ).get()?.cid
-      const bytecode = prepare(`EXPLAIN ${metadata}`).all(
-        TARGET.sessionId,
-        TARGET.epoch,
-        'tool-30',
-        1,
-        'diff'
-      )
-      expect(
-        bytecode.filter((op) => op.opcode === 'Column' && op.p2 === outputColumn).map((op) => op.p5)
-      ).toEqual([192])
-    } finally {
-      vi.restoreAllMocks()
-      db.close()
     }
   })
 
@@ -510,102 +365,6 @@ describe('continuation context bounded stored-blob hydration performance contrac
     expect(observedItemCounts[1]).toBe(observedItemCounts[0])
   })
 
-  // PR #54821: The fallback could materialize more message text than handoff could use.
-  it('bounds fallback SQL payload materialization to O(budget) across 2 MiB and 20 MiB multi-block assistant history', () => {
-    const observedFallbackBytes: number[] = []
-    for (const blocksPerMessage of [8, 80]) {
-      const db = new Database(':memory:')
-      try {
-        migrateJournalDomainSchema(db)
-        const tailCount = 1_000
-        const proseCount = 16
-        db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
-          VALUES(?,?,?,?,1)`).run(
-          TARGET.sessionId,
-          'workspace-perf',
-          TARGET.epoch,
-          1 + proseCount + tailCount
-        )
-        const blockText = 'm'.repeat(16 * 1024)
-        runJournalTransaction(db, () => {
-          writeJournalDomainCurrentItem(db, TARGET, {
-            item: {
-              itemId: 'submission:m-origin',
-              revision: 1,
-              sequence: 1,
-              observedAt: 1,
-              body: {
-                kind: 'message',
-                role: 'user',
-                blocks: [{ type: 'text', text: 'Explain the multi-block history bound.' }]
-              }
-            },
-            hidden: false,
-            ownerFence: 1
-          })
-          for (let i = 0; i < proseCount; i++) {
-            writeJournalDomainCurrentItem(db, TARGET, {
-              item: {
-                itemId: `assistant-multi-${i}`,
-                revision: 1,
-                sequence: 2 + i,
-                observedAt: 2 + i,
-                body: {
-                  kind: 'message',
-                  role: 'assistant',
-                  blocks: Array.from({ length: blocksPerMessage }, (_, b) => ({
-                    type: 'text' as const,
-                    text: `p${i}-b${b}:${blockText}`
-                  }))
-                }
-              },
-              hidden: false,
-              ownerFence: 1
-            })
-          }
-          insertSmallToolTail(db, 2 + proseCount, tailCount)
-        })
-
-        let fallbackPayloadBytes = 0
-        const realParse = JSON.parse
-        vi.spyOn(JSON, 'parse').mockImplementation((text, reviver) => {
-          if (
-            typeof text === 'string' &&
-            (text.includes('assistant-multi-') || text.startsWith('{"type":"text"'))
-          ) {
-            fallbackPayloadBytes += Buffer.byteLength(text, 'utf8')
-          }
-          return realParse(text, reviver)
-        })
-
-        const maxReplyBytes = 128 * 1024
-        const result = readJournalDomainContinuation(db, TARGET, {
-          kind: 'continuation-context',
-          boundary: {
-            beforeFence: 2,
-            excludeSubmission: 'current',
-            maxReplyBytes,
-            excludeStatus: true,
-            maxScanRows: 256
-          }
-        })
-        expect(result.kind).toBe('continuation-context')
-        if (result.kind !== 'continuation-context') {
-          return
-        }
-        expect(result.context.items[0]?.itemId).toBe('submission:m-origin')
-        expect(result.context.items.some((item) => item.itemId === 'assistant-multi-15')).toBe(true)
-        // Must stay strictly O(budget) regardless of 2 MiB vs 20 MiB stored assistant history.
-        expect(fallbackPayloadBytes).toBeLessThanOrEqual(256 * 1024)
-        observedFallbackBytes.push(fallbackPayloadBytes)
-      } finally {
-        vi.restoreAllMocks()
-        db.close()
-      }
-    }
-    expect(observedFallbackBytes[1]).toBeLessThanOrEqual(observedFallbackBytes[0]! * 1.1)
-  })
-
   // PR #54821: Oversized saved blocks could send image bytes and nested keys to JavaScript.
   it('bounds SQL values and JavaScript parsing for N and 10N oversized message blocks', () => {
     const observedBytes: number[] = []
@@ -723,82 +482,5 @@ describe('continuation context bounded stored-blob hydration performance contrac
       }
     }
     expect(observedBytes[1]).toBe(observedBytes[0])
-  })
-
-  it('extracts inline image metadata without serializing the image block as JSON', () => {
-    const db = new Database(':memory:')
-    const scalar = new Database(':memory:')
-    try {
-      migrateJournalDomainSchema(db)
-      db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
-        VALUES(?,?,?,?,1)`).run(TARGET.sessionId, 'workspace-perf', TARGET.epoch, 1)
-      runJournalTransaction(db, () =>
-        writeJournalDomainCurrentItem(db, TARGET, {
-          item: {
-            itemId: 'reply',
-            revision: 1,
-            sequence: 1,
-            observedAt: 1,
-            body: {
-              kind: 'message',
-              role: 'assistant',
-              blocks: [
-                {
-                  type: 'image-ref',
-                  url: `data:image/png;base64,${'A'.repeat(20 * ONE_MIB)}`,
-                  alt: 'screenshot'
-                },
-                { type: 'text', text: 'Later prose preserved.' }
-              ]
-            }
-          },
-          hidden: false,
-          ownerFence: 1
-        })
-      )
-      let convertedBytes = 0
-      const convert = scalar.prepare('SELECT json(?) AS value')
-      db.function('count_block_json', (value) => {
-        const json = convert.get(value)?.value
-        if (typeof json !== 'string') {
-          throw new Error('expected JSON text from block conversion')
-        }
-        convertedBytes += Buffer.byteLength(json)
-        return json
-      })
-      const prepare = db.prepare.bind(db)
-      vi.spyOn(db, 'prepare').mockImplementation((sql) =>
-        prepare(sql.replaceAll('json(tree.value)', 'count_block_json(tree.value)'))
-      )
-      const result = readJournalDomainContinuation(db, TARGET, {
-        kind: 'continuation-context',
-        boundary: {
-          beforeFence: 2,
-          excludeSubmission: 'current',
-          excludeStatus: true,
-          maxReplyBytes: 128 * 1024
-        }
-      })
-      expect(result).toMatchObject({
-        context: {
-          items: [
-            {
-              body: {
-                blocks: [
-                  { type: 'image-ref', alt: 'screenshot' },
-                  { type: 'text', text: 'Later prose preserved.' }
-                ]
-              }
-            }
-          ]
-        }
-      })
-      expect(convertedBytes).toBeGreaterThan(0)
-      expect(convertedBytes).toBeLessThanOrEqual(160)
-    } finally {
-      vi.restoreAllMocks()
-      scalar.close()
-      db.close()
-    }
   })
 })

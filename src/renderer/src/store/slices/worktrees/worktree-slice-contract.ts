@@ -14,25 +14,15 @@ import type {
 
 import type { WorkspaceAttachmentMutation } from '../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { WorkspaceReferenceObservationContext } from '@/lib/workspace/attachments/workspace-attachment-observed-origin'
-import type {
-  CreateWorktreeCallOptions,
-  CreatedWorktreeResult
-} from './create/worktree-create-payload'
+import type { CreateWorktreeCall, CreatedWorktreeResult } from './create/worktree-create-payload'
 import type { WorktreeCatalogVersion } from '../../../../../shared/worktree/catalog/catalog-version'
 import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type {
   WorktreeBaseStatusEvent,
   WorktreeRemoteBranchConflictEvent
 } from '../../../../../shared/worktree/base-refs/base-ref-drift-types'
-import type {
-  CreateSparseCheckoutRequest,
-  ForceDeleteWorktreeBranchResult,
-  SetupDecision
-} from '../../../../../shared/worktree/create-types'
-import type { WorktreeStartupLaunch } from '../../../../../shared/worktree/creation/launch-types'
+import type { ForceDeleteWorktreeBranchResult } from '../../../../../shared/worktree/create-types'
 import type {
   WorkspaceLineage,
   WorktreeLineage
@@ -41,8 +31,6 @@ import type { WorktreeMeta } from '../../../../../shared/worktree/meta-types'
 import type {
   DetectedWorktree,
   DetectedWorktreeListResult,
-  GitPushTarget,
-  WorkspaceStatus,
   Worktree
 } from '../../../../../shared/worktree/types'
 import type { WorktreeRemovalTarget } from '../../../../../shared/worktree/removal/removal'
@@ -172,36 +160,7 @@ export type WorktreeSlice = {
     parent: Worktree,
     options?: { ifParentWorkspace?: string }
   ) => Promise<void>
-  createWorktree: (
-    repoId: string,
-    name: string,
-    baseBranch?: string,
-    setupDecision?: SetupDecision,
-    sparseCheckout?: CreateSparseCheckoutRequest,
-    /** Optional activation-funnel source; existing callers default to unknown. */
-    telemetrySource?: WorkspaceCreateTelemetrySource,
-    displayName?: string,
-    linkedIssue?: number,
-    linkedPR?: number,
-    pushTarget?: GitPushTarget,
-    createdWithAgent?: TuiAgent,
-    linkedLinearIssue?: string,
-    branchNameOverride?: string,
-    workspaceStatus?: WorkspaceStatus,
-    linkedGitLabMR?: number,
-    linkedGitLabIssue?: number,
-    startup?: WorktreeStartupLaunch,
-    pendingFirstAgentMessageRename?: boolean,
-    /** Correlates backend progress to pending creation; synchronous callers omit. */
-    creationId?: string,
-    linkedLinearIssueWorkspaceId?: string | null,
-    linkedLinearIssueOrganizationUrlKey?: string | null,
-    linkedBitbucketPR?: number | null,
-    linkedAzureDevOpsPR?: number | null,
-    linkedGiteaPR?: number | null,
-    compareBaseRef?: string,
-    options?: CreateWorktreeCallOptions
-  ) => Promise<CreatedWorktreeResult>
+  createWorktree: (call: CreateWorktreeCall) => Promise<CreatedWorktreeResult>
   /** Register an in-flight background creation and make it the active surface. */
   beginPendingWorktreeCreation: (entry: PendingWorktreeCreation) => void
   /** Merge a status patch into an existing pending entry. */

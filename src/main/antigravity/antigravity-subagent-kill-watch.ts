@@ -2,6 +2,7 @@
 
 import { watch, type FSWatcher } from 'node:fs'
 import { dirname } from 'node:path'
+import { watchedDirectoryDeletionCheck } from '../../shared/file-watch/windows-deleted-directory-watch'
 import { antigravitySubagentsDirPath } from './antigravity-brain-paths'
 import { isTerminalChildState } from './antigravity-child-state'
 import type { AntigravityChildRoster } from './antigravity-child-roster'
@@ -108,9 +109,15 @@ export class SubagentKillWatch {
   }
 
   private tryAttach(kind: 'subagents' | 'parent', dirPath: string): boolean {
+    const isDirDeleted = watchedDirectoryDeletionCheck(dirPath)
     try {
-      const next = watch(dirPath, { persistent: false }, (_event, filename) => {
+      const next = watch(dirPath, { persistent: false }, (event, filename) => {
         if (this.watcher !== next) {
+          return
+        }
+        if (isDirDeleted(event, filename)) {
+          // Closing ends libuv's re-arm loop; the next scheduled syncWatching re-attaches.
+          this.close()
           return
         }
         this.handleEvent(kind, typeof filename === 'string' ? filename : null)
