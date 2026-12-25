@@ -1,49 +1,103 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type { RelayAccessTokenRefresh } from '../session-lifecycle/relay-session-broker-contract'
+import { publishSystemResume, publishSystemSuspend } from '../../../power/system-power-lifecycle'
 import { RelayAuthCoordinator } from './relay-auth-coordinator'
 import type { RelayAuthContext } from './relay-auth-identity'
-import type { RelayAccessTokenRefresh } from '../session-lifecycle/relay-session-broker-contract'
+import { ReconnectingRelayBroker } from '../testing/reconnecting-relay-broker.test-fixture'
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((resolvePromise) => {
-    resolve = resolvePromise
-  })
-  return { promise, resolve }
-}
-
-const context: RelayAuthContext = {
-  identity: { userId: 'user-1', profileId: 'profile-1', organizationId: 'org-1' },
-  accessToken: 'access-1',
+const SIGNED_IN: RelayAuthContext = {
+  identity: { userId: 'user', profileId: 'profile', organizationId: 'org' },
+  accessToken: 'token',
   relayEntitled: true
 }
 
-describe('RelayAuthCoordinator', () => {
-  afterEach(() => vi.useRealTimers())
-
-  it('rejects a token refresh whose session read crosses an auth mutation', async () => {
-    const refreshRead = deferred<RelayAuthContext | null>()
-    let readCount = 0
-    let current = context
-    let refreshAccessToken: (() => Promise<RelayAccessTokenRefresh>) | null = null
+describe('RelayAuthCoordinator overlapping work', () => {
+  it('renews through a reconcile that keeps the broker and refuses after a fence or account switch', async () => {
+    let context = SIGNED_IN
+    let finishRead = (): void => {}
+    let renew = (): Promise<RelayAccessTokenRefresh> => Promise.reject(new Error('not opened'))
     const coordinator = new RelayAuthCoordinator({
-      readContext: () => {
-        readCount += 1
-        return readCount === 2 ? refreshRead.promise : Promise.resolve(current)
+      readContext: async () => {
+        const read = context
+        await new Promise<void>((resolve) => (finishRead = resolve))
+        return read
       },
-      openBroker: async (input) => {
-        refreshAccessToken = input.refreshAccessToken
-        return { closeNow: vi.fn() }
+      openBroker: async ({ refreshAccessToken }) => {
+        renew = refreshAccessToken
+        return new ReconnectingRelayBroker()
       },
-      onStatus: vi.fn()
+      onStatus: () => {}
     })
-    coordinator.reconcile()
-    await vi.waitFor(() => expect(refreshAccessToken).not.toBeNull())
-    const refreshing = refreshAccessToken!()
-    current = { ...context, identity: { ...context.identity, organizationId: 'org-2' } }
-    coordinator.reconcile()
-    refreshRead.resolve(context)
+    const register = async (): Promise<void> => {
+      coordinator.reconcile()
+      finishRead()
+      expect(await coordinator.waitForReadiness(0)).toMatchObject({ ready: true })
+    }
+    const renewDuring = (overlap: () => void): Promise<RelayAccessTokenRefresh> => {
+      const renewal = renew()
+      const finishRenewalRead = finishRead
+      overlap()
+      finishRenewalRead()
+      return renewal
+    }
 
-    await expect(refreshing).resolves.toEqual({ accessToken: null })
-    await vi.waitFor(() => expect(readCount).toBeGreaterThanOrEqual(3))
+    await register()
+    await expect(renewDuring(() => coordinator.reconcile())).resolves.toEqual({
+      accessToken: 'token'
+    })
+    finishRead()
+    await expect(renewDuring(() => coordinator.fenceAndCloseNow())).resolves.toEqual({
+      accessToken: null
+    })
+
+    await register()
+    const staleRenew = renew
+    context = {
+      ...SIGNED_IN,
+      identity: { ...SIGNED_IN.identity, organizationId: 'org-2' },
+      accessToken: 'token-2'
+    }
+    const switched = staleRenew()
+    finishRead()
+    await expect(switched).resolves.toEqual({ accessToken: null })
+    await register()
+    await expect(staleRenew()).resolves.toEqual({ accessToken: null })
+    coordinator.stop()
+  })
+
+  it('releases a control whose demand ended while asleep and still opening', async () => {
+    vi.useFakeTimers()
+    let demand = true
+    let finishOpen = (): void => {}
+    const broker = new ReconnectingRelayBroker()
+    const statuses: string[] = []
+    const coordinator = new RelayAuthCoordinator({
+      readContext: async () => SIGNED_IN,
+      hasDemand: () => demand,
+      openBroker: async () => {
+        await new Promise<void>((resolve) => (finishOpen = resolve))
+        return broker
+      },
+      onStatus: (status) => statuses.push(status),
+      lingerMs: 1_000
+    })
+    try {
+      coordinator.reconcile()
+      await vi.advanceTimersByTimeAsync(0)
+      publishSystemSuspend()
+      demand = false
+      coordinator.reconcile(true)
+      publishSystemResume()
+      finishOpen()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(statuses).toEqual(['connecting', 'standby'])
+
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(broker.isLive()).toBe(false)
+    } finally {
+      coordinator.stop()
+      publishSystemResume()
+      vi.useRealTimers()
+    }
   })
 })

@@ -152,6 +152,9 @@ export function GitHubItemDialogIssueHeader({
                   : t('auto.components.GitHubItemDialog.c43fe79ee0', 'Copy GitHub link')}
               </TooltipContent>
             </Tooltip>
+            <span role="status" className="sr-only">
+              {linkCopied && t('auto.components.GitHubItemDialog.2e77dc2053', 'GitHub link copied')}
+            </span>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -225,12 +228,9 @@ export function GitHubItemDialogIssueHeader({
                 size="sm"
                 onClick={() => onUse(workItem)}
                 className="gap-1.5 whitespace-nowrap"
-                aria-label={t(
-                  'auto.components.GitHubItemDialog.0ab4664a8b',
-                  'Start workspace from issue'
-                )}
+                aria-label={t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
               >
-                {t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace from issue')}
+                {t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
                 <ArrowRight className="size-3.5" />
               </Button>
             )}

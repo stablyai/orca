@@ -2,24 +2,64 @@ import type { WslRunningDistrosRead } from '../discovery/wsl-background-distro-g
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import type { WslOrcadLaunch } from './wsl-orcad-launch-contract'
 import { confirmsRunning } from './wsl-orcad-liveness-evidence'
+import { offersSetAsideLeftovers, WslSetAsideRefusedError } from './wsl-orcad-set-aside-leftovers'
+import { errorMessage } from '../../../shared/errors/error-message'
+import {
+  wslConnectFailedStatus,
+  type WslOrcadConnectionStatus
+} from './wsl-orcad-connection-status'
 
 type WslOrcadDeferredLaunch = Extract<WslOrcadLaunch, { outcome: 'deferred' }>
 
-/** orcad installed an update it may not activate yet (live terminals); nothing is listening. */
+/**
+ * orcad installed an update it may not activate yet (live terminals); nothing is listening. A slot
+ * guard refusal behind it stays its `cause`, so retry ladders still read its verdict.
+ */
 export class WslOrcadLaunchDeferredError extends Error {
   constructor(readonly launch: WslOrcadDeferredLaunch) {
-    super(launch.reason)
+    super(launch.reason, launch.launchBlocked ? { cause: launch.launchBlocked } : undefined)
     this.name = 'WslOrcadLaunchDeferredError'
+  }
+}
+
+/** A failed connect's status: a deferral keeps its Update/Force hints. */
+export function wslConnectFailureStatus(
+  error: unknown
+): Extract<WslOrcadConnectionStatus, { state: 'failed' }> {
+  const refused = error instanceof WslSetAsideRefusedError ? error : null
+  const failure = refused ? refused.cause : error
+  const deferral = failure instanceof WslOrcadLaunchDeferredError ? failure.launch : null
+  return {
+    ...wslConnectFailedStatus(errorMessage(error), deferral),
+    ...(refused ? { reasonCode: refused.coded.code, reasonParams: refused.coded.params } : {}),
+    ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true as const } : {})
   }
 }
 
 /** A no-boot reconnect found the distro not confirmed running, so nothing was started. */
 export class WslDistroNotRunningError extends Error {
+  /**
+   * A no-boot gate refused (stop fence, running re-check, or holder): that transport starts
+   * nothing more (see isRemoteTransportRefusal).
+   */
+  readonly transportRefused = true
+
   constructor(distro: string) {
     super(
       `The WSL distro ${distro} isn’t running, so Orca didn’t start it for a background request.`
     )
     this.name = 'WslDistroNotRunningError'
+  }
+}
+
+/**
+ * A running list read past a background wsl.exe's unasked death no longer names the distro: a
+ * proven stop. A fence that only heard a stop note (a guest shell's or a holder's exit) proves none.
+ */
+export class WslDistroConfirmedStoppedError extends WslDistroNotRunningError {
+  constructor(distro: string) {
+    super(distro)
+    this.name = 'WslDistroConfirmedStoppedError'
   }
 }
 
@@ -67,6 +107,33 @@ export async function assertWslDistroMayStart(
   }
 }
 
+/** A launch connect (#49559) found no server installed: only the user's own Connect installs one. */
+export class WslOrcadNotInstalledError extends Error {
+  constructor(distro: string) {
+    super(`Orca's server isn't installed in ${distro}; connect it to install it.`)
+    this.name = 'WslOrcadNotInstalledError'
+  }
+}
+
+/**
+ * Joins a connect already in flight. A joiner that may install must not inherit the launch
+ * connect's install refusal: once that refusal lands, it runs its own connect instead.
+ */
+export function joinUnlessRefused<T>(
+  pending: Promise<T>,
+  { requireInstalled }: { requireInstalled?: boolean },
+  connectOwn: () => Promise<T>
+): Promise<T> {
+  return requireInstalled
+    ? pending
+    : pending.catch((error: unknown) => {
+        if (error instanceof WslOrcadNotInstalledError) {
+          return connectOwn()
+        }
+        throw error
+      })
+}
+
 /** A no-boot gate refused before anything spawned: stopped, or the running list was unreadable. */
 export function isNoBootRefusal(error: unknown): boolean {
   return (
@@ -76,5 +143,9 @@ export function isNoBootRefusal(error: unknown): boolean {
 
 /** Failures the connection's status must not report as `failed`: liveness owns those verdicts. */
 export function isQuietConnectFailure(error: unknown): boolean {
-  return error instanceof WslOrcadConnectionSupersededError || isNoBootRefusal(error)
+  return (
+    error instanceof WslOrcadConnectionSupersededError ||
+    error instanceof WslOrcadNotInstalledError ||
+    isNoBootRefusal(error)
+  )
 }

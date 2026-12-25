@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { translateExecutionHostDetail } from '../../execution-host-label'
-import type { HostHeaderRow } from '../../../../../../shared/sidebar-list/host-section-rows'
+import { translateExecutionHostDetail } from '../../../../runtime/hosts/display/execution-host-label'
+import type { HostHeaderRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 
 export function getHostHeaderDetail(
   row: Pick<
@@ -22,6 +22,10 @@ export function getHostHeaderDetail(
       text: t('auto.components.sidebar.WorktreeList.hostVmResumeFailed', 'Resume failed'),
       isWarning: true
     }
+  }
+  // Only a WSL host its paired machine stopped idle is suspended without a VM; a person wakes it.
+  if (row.health === 'suspended' && !row.vmState) {
+    return { text: t('hosts.relayedWsl.asleepShort', 'Asleep'), isWarning: false }
   }
   if (row.health === 'suspended') {
     return {

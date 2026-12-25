@@ -1,9 +1,7 @@
-// Type-only, so the cycle back through workspace-cleanup-filter-model erases at build.
-import type { WorkspaceCleanupBrowseState } from './workspace-cleanup-browse-state'
-import type { ExecutionHostId } from '../execution-host'
+import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { HostedReviewProvider } from '../source-control/hosted-review/hosted-review-contracts'
 import { getWorkspaceCleanupCandidateHostId } from './workspace-cleanup-host-identity'
-import type { WorktreeAtRiskLocalFiles } from '../worktree/at-risk-local-files'
+import type { WorktreeAtRiskLocalFiles } from '../worktree/removal/at-risk-local-files'
 import type { AutomationWorkspaceProvenance } from '../worktree/types'
 import {
   isFinalAutomationRunStatus,
@@ -20,6 +18,8 @@ export type WorkspaceCleanupReason =
   | 'merged'
   | 'unchanged'
   | 'automation-run'
+  | 'orchestration-worker'
+  | 'bot-workspace'
 
 /** What HEAD holds beyond the workspace's base ref (worktree base, else project base, else repo default). */
 export type WorkspaceCleanupMergeEvidence = {
@@ -28,11 +28,24 @@ export type WorkspaceCleanupMergeEvidence = {
     number: number
     provider: Exclude<HostedReviewProvider, 'unsupported'>
     containsHead: boolean
+    /** Exact commit OID verified against the merged review when `containsHead` is true. */
+    headOid?: string
+  }
+  /** Closed (unmerged) review for the branch; used for dedicated bot cleanup when HEAD is pushed. */
+  closedReview?: {
+    number: number
+    provider: Exclude<HostedReviewProvider, 'unsupported'>
   }
   /** Every change on HEAD is in the base: an ancestor, or Git proved a squash or rebase landed it. */
   headInDefaultBranch: boolean
   /** Commits on HEAD the base ref cannot reach. */
   aheadOfDefault: number
+  /** Set only for a released orchestration worker's workspace: every change on HEAD is in its coordinator's branch. */
+  headInCoordinatorBranch?: boolean
+  /** This evidence is a companion repo's, whose merged review is left out: its number and head are not the row's. */
+  companionMerged?: boolean
+  /** The row's own repo holds no commits, although a companion's evidence stands in for it here. */
+  anchorUnchanged?: boolean
 }
 
 export type WorkspaceCleanupInactivityInput = {
@@ -42,6 +55,7 @@ export type WorkspaceCleanupInactivityInput = {
 
 export type WorkspaceCleanupBlocker =
   | 'main-worktree'
+  | 'locked-by-git'
   | 'folder-repo'
   | 'pinned'
   | 'active-workspace'
@@ -50,7 +64,13 @@ export type WorkspaceCleanupBlocker =
   | 'dirty-editor-buffer'
   | 'recent-visible-context'
   | 'live-agent'
+  | 'bot-work-active'
+  | 'bot-workspace-shared'
+  | 'bot-storage-unverified'
+  | 'open-pr'
   | 'ssh-disconnected'
+  /** A refused repo's last-known row: its distro is stopped, so its Git state is unverified. */
+  | 'wsl-stopped'
   | 'git-status-error'
   | 'dirty-files'
   | 'ignored-files'
@@ -69,8 +89,6 @@ export type WorkspaceCleanupDismissal = {
 
 export type WorkspaceCleanupUIState = {
   dismissals: Record<string, WorkspaceCleanupDismissal>
-  // Optional for older hosts that publish dismissals only.
-  browse?: WorkspaceCleanupBrowseState
 }
 
 export type WorkspaceCleanupCandidate = {
@@ -92,17 +110,25 @@ export type WorkspaceCleanupCandidate = {
     browserTabCount: number
     diffCommentCount: number
     newestDiffCommentAt: number | null
-    retainedDoneAgentCount: number
+    finishedAgentCount?: number | null
+    /** Accepted from older hosts, never used as finished-agent evidence. */
+    retainedDoneAgentCount?: number
   }
   git: {
     clean: boolean | null
     upstreamAhead: number | null
     upstreamBehind: number | null
     checkedAt: number | null
+    /** Changed/untracked entries in `git status`; absent from older hosts. */
+    dirtyFileCount?: number | null
     /** Absent when Git was not read or the base ref could not be resolved. */
     merge?: WorkspaceCleanupMergeEvidence
     /** Absent from older hosts, which never checked ignored files. */
     atRiskLocalFiles?: WorktreeAtRiskLocalFiles | null
+    /** Verified absent unlocked prunable checkout directory on the owning host; absent from older hosts. */
+    missingCheckout?: boolean
+    /** Multi-repo workspaces only, keyed by repo folder: approving one repo's risk does not cover another's. */
+    blockersByRepo?: Record<string, WorkspaceCleanupBlocker[]>
   }
   fingerprint: string
 }
@@ -113,6 +139,8 @@ export type WorkspaceCleanupScanArgs = {
   worktreeIds?: string[]
   skipGitWorktreeIds?: string[]
   scanId?: string
+  /** Only sequential target batches from one scan share a verified catalog. */
+  catalogPassId?: string
   // Old clients retain suggestion-only broad scans; full-list clients explicitly opt into every row.
   includeAllWorkspaces?: boolean
   /** Re-stat activity for targeted rows; removal preflight needs fresh, batched evidence scans do not. */
@@ -126,6 +154,7 @@ export type WorkspaceCleanupSnapshotPruneBatchArgs = {
 }
 
 export type WorkspaceCleanupSnapshotPruneRecordArgs = WorkspaceCleanupSnapshotPruneBatchArgs & {
+  pairing?: { environmentId: string; revision: number }
   worktreeId: string
   executionHostId?: ExecutionHostId
 }
@@ -169,16 +198,19 @@ export type WorkspaceCleanupDismissArgs = {
 
 const WORKSPACE_CLEANUP_QUEUE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'main-worktree',
+  'locked-by-git',
   'folder-repo',
-  'ssh-disconnected'
+  'ssh-disconnected',
+  'wsl-stopped'
 ])
 
 export const WORKSPACE_CLEANUP_FORCE_REMOVE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> =
   new Set(['dirty-files', 'unpushed-commits', 'unknown-base'])
 
 // Active deletion uses sidebar-style focus handoff; live agents require stop confirmation at deletion, so neither blocks bulk selection (STA-4686).
+// Bot-held rows stay individually removable, but bulk "Select all" never sweeps active, shared, or unverified bot workspaces.
 export const WORKSPACE_CLEANUP_BULK_SELECT_EXCLUSIONS: ReadonlySet<WorkspaceCleanupBlocker> =
-  new Set(['dismissed'])
+  new Set(['dismissed', 'bot-work-active', 'bot-workspace-shared', 'bot-storage-unverified'])
 
 export function canQueueWorkspaceCleanupCandidate(
   candidate: Pick<WorkspaceCleanupCandidate, 'blockers'>
@@ -201,7 +233,9 @@ export function needsWorkspaceCleanupRemovalApproval(
   candidate: Pick<WorkspaceCleanupCandidate, 'blockers' | 'git'>
 ): boolean {
   return (
-    shouldForceWorkspaceCleanupRemoval(candidate) || candidate.blockers.includes('ignored-files')
+    shouldForceWorkspaceCleanupRemoval(candidate) ||
+    candidate.blockers.includes('ignored-files') ||
+    candidate.blockers.includes('dirty-editor-buffer')
   )
 }
 
@@ -240,12 +274,15 @@ export function getWorkspaceCleanupInactivityReasons(
   return reasons
 }
 
-/** HEAD's commits already live in the base or in a merged review, so removing it loses no commits. */
+/** HEAD's commits already live in the base, a merged review or the coordinator's branch, so removing it loses no commits. */
 export function isWorkspaceCleanupHeadLanded(
   merge: WorkspaceCleanupMergeEvidence | undefined
 ): boolean {
   return (
-    merge !== undefined && (merge.headInDefaultBranch || merge.mergedReview?.containsHead === true)
+    merge !== undefined &&
+    (merge.headInDefaultBranch ||
+      merge.mergedReview?.containsHead === true ||
+      merge.headInCoordinatorBranch === true)
   )
 }
 
@@ -258,6 +295,7 @@ export function getWorkspaceCleanupMergeReasons(
   // A Git-proved squash or rebase is a merge even when no review was cached for the branch.
   const merged =
     merge.mergedReview?.containsHead === true ||
+    merge.companionMerged === true ||
     (merge.headInDefaultBranch && (merge.aheadOfDefault > 0 || merge.mergedReview !== undefined))
   if (merged) {
     return ['merged']

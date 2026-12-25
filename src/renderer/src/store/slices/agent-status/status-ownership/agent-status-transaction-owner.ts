@@ -1,0 +1,52 @@
+import type { AppState } from '../../../types'
+import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
+
+export type StagedAgentStatusDraft = {
+  readonly statuses: AcceptedAgentStatuses
+  readonly projectionChanged: boolean
+  readonly commit: () => void
+}
+
+/** Agent statuses and their projection publish before the root write and notify after it. */
+export function createAgentStatusTransactionOwner() {
+  return {
+    initialize(state: AppState): AppState {
+      state.agentStatusByPaneKey.projection.prepare(state, []).commit()
+      return captureAgentStatusView(state)
+    },
+    stage(current: AppState, next: AppState): StagedAgentStatusDraft {
+      const fullResync = !next.agentStatusByPaneKey.sharesOwner(current.agentStatusByPaneKey)
+      if (fullResync) {
+        const incoming = next.agentStatusByPaneKey
+        next.agentStatusByPaneKey = current.agentStatusByPaneKey.replace([
+          ...Array.from(current.agentStatusByPaneKey.keys(), (key) => [key, null] as const),
+          ...incoming
+        ])
+      }
+      const statuses = next.agentStatusByPaneKey
+      const preparedStatuses = statuses.prepare()
+      const preparedProjection = statuses.projection.prepare(
+        next,
+        statuses.changes(),
+        statuses.refreshKeys,
+        fullResync
+      )
+      return {
+        statuses,
+        projectionChanged: preparedProjection.changed,
+        commit: () => {
+          preparedProjection.commit()
+          preparedStatuses()
+        }
+      }
+    },
+    notify(statuses: AcceptedAgentStatuses): void {
+      statuses.projection.notify()
+    }
+  }
+}
+
+export function captureAgentStatusView(state: AppState): AppState {
+  const captured = { ...state, agentStatusByPaneKey: state.agentStatusByPaneKey.capture() }
+  return captured
+}

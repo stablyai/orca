@@ -2,21 +2,21 @@
  * Every SSH target's legacy relay bridge, and the one seam the rest of main calls.
  * COMPAT(legacy-relay-bridge): revisit 2027-01-15.
  */
-import type { EventProps } from '../../../../shared/telemetry-event-classification'
+import type { EventProps } from '../../../../shared/telemetry/telemetry-event-classification'
 import type {
   LegacyRelayBridgeAttachResult,
   LegacyRelayBridgeCloseResult,
   LegacyRelayBridgedPane
-} from '../../../../shared/legacy-relay-bridge-contract'
-import { parseAppSshPtyId } from '../../../../shared/ssh-pty-id'
-import type { SshPendingPtyKill } from '../../../../shared/ssh-pending-pty-kill'
-import type { SshRemotePtyLease } from '../../../../shared/ssh-types'
+} from '../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
+import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import type { SshPendingPtyKill } from '../../../../shared/remote-runtime/ssh/ssh-pending-pty-kill'
+import type { SshRemotePtyLease } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../../connection/ssh-connection'
 import { waitForSentinel } from '../handshake/ssh-relay-sentinel'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { LegacyRelayClient } from './legacy-relay-client'
 import { createLegacyRelayCliServer } from '../cli/legacy-relay-cli-server'
-import { listLegacyRelayEndpoints, posixEndpointExited } from '../endpoints/legacy-relay-endpoints'
+import { listLegacyRelayEndpoints, posixEndpointExited } from '../endpoints/lazy-relay-endpoints'
 import { LegacyRelayTargetBridge } from './legacy-relay-target-bridge'
 import { LegacyRelayHiddenOutput } from './legacy-relay-hidden-output'
 import { LegacyRelayPaneStops, type LegacyRelayStopProof } from './legacy-relay-pane-stops'
@@ -24,7 +24,6 @@ import { reportDailyRelayActivity, watchDailyRelayActivity } from './legacy-rela
 import {
   bridgeableLeasesByRelayId,
   isBridgeableLease,
-  listedAppPtyIds,
   listedLeasesByRelayId
 } from './legacy-relay-bridge-leases'
 import { LegacyRelayPaneOwners } from './legacy-relay-pane-owners'
@@ -318,14 +317,8 @@ export function resizeLegacyRelayPane(ptyId: string, cols: number, rows: number)
   bridgeForPty(ptyId)?.resize(ptyId, cols, rows)
 }
 
-export function setLegacyRelayPaneOutputPaused(ptyId: string, paused: boolean): void {
-  hiddenOutput?.setPaused(ptyId, paused)
-}
-
-/** Only the bridge stops PTYs it serves or owes a stop. */
-export function isLegacyRelayBridgedPty(ptyId: string): boolean {
-  const targetId = parseAppSshPtyId(ptyId)?.connectionId
-  return Boolean(targetId && host && listedAppPtyIds(targetId, host.leases(targetId)).has(ptyId))
+export function setLegacyRelayOutputPaused(id: string, paused: boolean, replay = false): void {
+  hiddenOutput?.setPaused(id, paused, replay)
 }
 
 /** Its tab closed: the relay stops the shell, or is asked once it can be reached. */

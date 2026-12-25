@@ -1,7 +1,7 @@
 import type { SearchFileResult, SearchMatch } from './code-search-types'
 import type { SearchAccumulator } from './text-search'
-import { sliceAtCodeUnitLimit } from '../surrogate-safe-text-slice'
-import { ownRetainedString } from '../own-retained-string'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
+import { ownRetainedString } from '../text/own-retained-string'
 
 // Bound repeated context so dense search results fit within the SSH message limit.
 export const MAX_LINE_CONTENT_LENGTH = 500
@@ -88,4 +88,10 @@ export function pushSearchMatch(args: {
     return 'stop'
   }
   return 'continue'
+}
+
+/** rg reports files in a new order each run. Code-unit path order is stable, keeps each folder's
+ *  files together, and stays cheap at the result cap (natural collation measured ~10x slower). */
+export function sortedSearchFiles(fileMap: Map<string, SearchFileResult>): SearchFileResult[] {
+  return Array.from(fileMap.values()).sort((a, b) => (a.relativePath < b.relativePath ? -1 : 1))
 }

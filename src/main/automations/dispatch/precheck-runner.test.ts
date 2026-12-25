@@ -1,102 +1,114 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { EventEmitter } from 'node:events'
-import { PassThrough } from 'node:stream'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import type * as ChildProcessModule from 'node:child_process'
+import { once } from 'node:events'
+import { afterEach, expect, it, vi } from 'vitest'
+import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import { runAutomationPrecheck } from './precheck-runner'
 
-const sshManagerState = vi.hoisted(() => ({
-  manager: null as null | {
-    getConnection: ReturnType<typeof vi.fn>
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof ChildProcessModule>()
+  return { ...actual, spawn: vi.fn(actual.spawn) }
+})
+
+vi.mock('../../ssh/targets/ssh-target-registry', () => ({ getSshConnectionManager: vi.fn() }))
+
+const { spawn: realSpawn } = await vi.importActual<typeof ChildProcessModule>('node:child_process')
+const originalPlatform = process.platform
+let orphanPid: number | null = null
+
+afterEach(() => {
+  vi.mocked(spawn).mockClear()
+  Object.defineProperty(process, 'platform', { value: originalPlatform })
+  vi.useRealTimers()
+  if (orphanPid) {
+    try {
+      process.kill(orphanPid, 'SIGKILL')
+    } catch {
+      /* already gone */
+    }
+    orphanPid = null
   }
-}))
+})
 
-vi.mock('../../ssh/targets/ssh-target-registry', () => ({
-  getSshConnectionManager: () => sshManagerState.manager
-}))
-
-const node = JSON.stringify(process.execPath)
-
-function nodeCommand(script: string): string {
-  return `${node} -e ${JSON.stringify(script)}`
+// Like `start /b`: the shell exits at once while a background child that ignores SIGTERM keeps its output pipes.
+const ORPHAN =
+  'process.on("SIGTERM", () => {}); console.log(process.pid); setInterval(() => {}, 1000)'
+const spawnOrphan = (options: SpawnOptions): string =>
+  `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(ORPHAN)}], ${JSON.stringify(options)})`
+// detached: on Windows a child outlives its parent only when detached; on POSIX it would leave the group.
+const ROOTS = {
+  'holds-pipes': `${spawnOrphan({ stdio: 'inherit', detached: originalPlatform === 'win32' })}.unref()`,
+  'own-session': `${spawnOrphan({ stdio: 'inherit', detached: true })}.unref()`,
+  // The root holds the pipes until SIGTERM ends it; the orphan stays in its group.
+  'released-pipes': `${spawnOrphan({ stdio: ['ignore', 'pipe', 'ignore'] })}.stdout.pipe(process.stdout); setInterval(() => {}, 1000)`,
+  // The orphan's launcher exits, so taskkill's parent-pid walk from the live root cannot reach it.
+  'reparented-orphan': `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(
+    `${spawnOrphan({ stdio: 'inherit', detached: true })}.unref()`
+  )}], { stdio: "inherit" }).unref(); setInterval(() => {}, 1000)`
 }
 
-describe('runAutomationPrecheck', () => {
-  let cwd = ''
-
-  beforeEach(() => {
-    cwd = mkdtempSync(join(tmpdir(), 'orca-precheck-test-'))
-    sshManagerState.manager = null
+async function startPrecheckWithOrphan(orphan: keyof typeof ROOTS = 'holds-pipes'): Promise<{
+  result: ReturnType<typeof runAutomationPrecheck>
+  root: ChildProcess
+}> {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const spawned = new Promise<ChildProcess>((resolveSpawned) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub only serves runLocalPrecheck's (command, options) overload.
+    vi.mocked(spawn).mockImplementationOnce(((_command: string, options: SpawnOptions) => {
+      const child = realSpawn(process.execPath, ['-e', ROOTS[orphan]], {
+        ...options,
+        shell: false
+      })
+      resolveSpawned(child)
+      return child
+    }) as typeof spawn)
   })
-
-  afterEach(() => {
-    rmSync(cwd, { recursive: true, force: true })
+  const result = runAutomationPrecheck({
+    precheck: { command: 'start /b npm run dev', timeoutSeconds: 5 },
+    target: { type: 'local', cwd: process.cwd() }
   })
+  const root = await spawned
+  if (!root.stdout) {
+    throw new Error('precheck spawned without an output pipe')
+  }
+  const [pidChunk] = await once(root.stdout, 'data')
+  orphanPid = Number(String(pidChunk).trim())
+  if (
+    orphan !== 'released-pipes' &&
+    orphan !== 'reparented-orphan' &&
+    !childProcessHasExited(root)
+  ) {
+    await once(root, 'exit')
+  }
+  return { result, root }
+}
 
-  it('captures exit code and output for a non-zero local precheck', async () => {
-    const result = await runAutomationPrecheck({
-      precheck: {
-        command: nodeCommand(
-          "console.log('stdout text'); console.error('stderr text'); process.exit(7)"
-        ),
-        timeoutSeconds: 5
-      },
-      target: { type: 'local', cwd }
+async function flushTurns(): Promise<void> {
+  for (let turn = 0; turn < 10; turn++) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
+
+// The SIGKILL grace runs on the fake clock; the group-quiescence probes after it run on real time.
+function passKillGrace(): void {
+  vi.advanceTimersByTime(2000)
+  vi.useRealTimers()
+}
+
+it.skipIf(process.platform === 'win32')(
+  'keeps waiting for the POSIX group kill when an orphan ignores SIGTERM',
+  async () => {
+    const { result } = await startPrecheckWithOrphan()
+    let settled = false
+    void result.then(() => {
+      settled = true
     })
 
-    expect(result.exitCode).toBe(7)
-    expect(result.timedOut).toBe(false)
-    expect(result.stdout).toContain('stdout text')
-    expect(result.stderr).toContain('stderr text')
-    expect(result.error).toBeNull()
-  })
+    vi.advanceTimersByTime(5000)
+    await flushTurns()
+    expect(settled).toBe(false)
 
-  it('marks a local precheck as timed out', async () => {
-    const result = await runAutomationPrecheck({
-      precheck: {
-        command: nodeCommand('setTimeout(() => {}, 5000)'),
-        timeoutSeconds: 1
-      },
-      target: { type: 'local', cwd }
-    })
-
-    expect(result.exitCode).toBeNull()
-    expect(result.timedOut).toBe(true)
-    expect(result.error).toBe('Precheck timed out after 1s.')
-  })
-
-  it('uses the SSH channel exit event as the precheck exit code', async () => {
-    const channel = Object.assign(new EventEmitter(), {
-      stderr: new PassThrough(),
-      close: vi.fn()
-    })
-    sshManagerState.manager = {
-      getConnection: vi.fn(() => ({
-        getState: () => ({ status: 'connected' }),
-        exec: vi.fn(async () => channel)
-      }))
-    }
-
-    const resultPromise = runAutomationPrecheck({
-      precheck: {
-        command: "printf 'ready'",
-        timeoutSeconds: 5
-      },
-      target: {
-        type: 'ssh',
-        cwd: '/repo/path',
-        connectionId: 'ssh-1'
-      }
-    })
-    await Promise.resolve()
-    channel.emit('data', Buffer.from('ready\n'))
-    channel.emit('exit', 0)
-    channel.emit('close')
-
-    const result = await resultPromise
-    expect(result.exitCode).toBe(0)
-    expect(result.stdout).toContain('ready')
-    expect(result.error).toBeNull()
-  })
-})
+    passKillGrace()
+    await expect(result).resolves.toMatchObject({ timedOut: true })
+  }
+)

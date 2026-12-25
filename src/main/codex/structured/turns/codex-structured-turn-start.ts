@@ -1,75 +1,35 @@
-import { steerCodexTurn } from './codex-structured-turn-steer'
-import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
-import {
-  StructuredAgentSessionInputNotAdmitted,
-  type StructuredAgentSessionAdmitFreshInput
-} from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
+import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
+import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
+import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import {
   codexMessageInputOptions,
-  compileCodexMessageOptions,
-  turnInputFor
-} from './codex-structured-message-options'
+  compileCodexMessageOptions
+} from '../../../../shared/agent-session/options/codex-message-compiler'
+import { steerCodexTurn } from './codex-structured-turn-steer'
+import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
+import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { prepareCodexKickoffTurn, turnInputFor } from './codex-structured-message-options'
 import { reportedCodexPermissionMode } from '../threads/codex-structured-thread-open'
 import { admitCodexTurnPermission } from './codex-structured-turn-permission'
-import type { CodexSkillReport } from '../catalog/codex-structured-skill-report'
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/agent-session-availability'
 import {
   agentSessionFailureFact,
   providerDiagnosticOf
 } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type {
-  AgentJournalMessageItem,
-  AgentJournalTurnJoin
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnJoin } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
-import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
-import type { CodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
-import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/agent-session-execution-options'
-import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
-import {
-  codexRunningOrOpeningTurn,
-  codexStopTarget,
-  type CodexTurnOpenWaits
-} from './codex-structured-turn-open-wait'
+import { codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
 
-export type CodexTurnHost = {
-  account?: AgentSessionAccountKind
-  skillReport?: Pick<CodexSkillReport, 'hasSkillPath'>
-  connection: Pick<CodexAppServerConnection, 'request'>
-  threadId: string
-  permissions?: CodexSession['permissions']
-  options: Map<string, string>
-  appliedTurnOptions?: Readonly<Record<string, string>>
-  appliedTurnInputOptions?: Readonly<Record<string, string>>
-  appliedSettings?: CodexSession['appliedSettings']
-  reportedOptions?: CodexSession['reportedOptions']
-  catalogAccess?: CodexSession['catalogAccess']
-  dispatchEchoes: CodexDispatchEchoes
-  activeTurnIds?: ReadonlySet<string>
-  /** Running turns whose interrupt Codex already answered: aborted, so never steered. */
-  abortedTurnIds?: ReadonlySet<string>
-  turnOpenWaits: Pick<CodexTurnOpenWaits, 'wait'>
-}
-
-type CodexTurnInput = {
-  clientMessageId: string
-  body: AgentJournalMessageItem
-  requestedAt?: number
-  turnOptions?: Readonly<Record<string, string>>
-  executionOptions?: AgentSessionExecutionOptions
-  signal?: AbortSignal
-  isCurrent?: () => boolean
-  admitFreshInput?: StructuredAgentSessionAdmitFreshInput
-}
+type TargetedTurnInput = CodexTurnInput & { liveTurnId?: string }
 
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
 export async function startCodexTurn(
   host: CodexTurnHost,
-  input: CodexTurnInput & {
+  input: TargetedTurnInput & {
     timeoutMs?: number
     onReply?: () => void
   }
@@ -81,14 +41,18 @@ export async function startCodexTurn(
   // Interrupt-acknowledged turns cannot take steers while awaiting completion.
   const steerable = (turnId: string | null | undefined): turnId is string =>
     typeof turnId === 'string' && turnId !== '' && !host.abortedTurnIds?.has(turnId)
-  let runningTurnId: string | null
-  try {
-    runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)
-  } catch (error) {
+  if (input.liveTurnId !== undefined) {
+    const id = input.liveTurnId
+    if (host.activeTurnIds?.has(id) && steerable(id)) {
+      const steered = await steerCodexTurn(host, id, input)
+      if (steered) {
+        return steered
+      }
+    }
     host.dispatchEchoes.disarm(input.clientMessageId)
-    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
-    throw error
+    refuseLiveInput()
   }
+  const { runningTurnId, kickoffModels } = await prepareCodexKickoffTurn(host, input)
   let steered = steerable(runningTurnId) ? await steerCodexTurn(host, runningTurnId, input) : null
   // Retry steering once if another turn opened during the refused request.
   const runningSince = steered ? undefined : [...(host.activeTurnIds ?? [])].at(-1)
@@ -100,6 +64,7 @@ export async function startCodexTurn(
   }
   let previousApplied = host.appliedTurnOptions
   let previousInput = host.appliedTurnInputOptions
+  let retainedApplied: Record<string, string> = {}
   let previousOptions: Map<string, string> | null | undefined
   let requested: Readonly<Record<string, string>> = {}
   let inputChoices: Readonly<Record<string, string | undefined>> = {}
@@ -135,15 +100,23 @@ export async function startCodexTurn(
     }
     requested = {
       interactionMode: 'default',
-      ...compileCodexMessageOptions(host, input.turnOptions ?? Object.fromEntries(host.options))
+      ...compileCodexMessageOptions(
+        captureCodexMessageCompilerInputs(host, kickoffModels),
+        input.turnOptions ?? Object.fromEntries(host.options)
+      )
     }
     const { interactionMode, ...nativeOptions } = requested
     const collaborationMode = {
       mode: interactionMode,
       settings: {
         model: nativeOptions.model ?? previousApplied?.model ?? host.reportedOptions?.model,
+        // A pick dropped as unsupported must not bring back the thread's earlier effort.
         reasoning_effort:
-          nativeOptions.effort ?? previousApplied?.effort ?? host.reportedOptions?.effort ?? null,
+          nativeOptions.effort ??
+          (inputChoices.effort === undefined
+            ? (previousApplied?.effort ?? host.reportedOptions?.effort)
+            : undefined) ??
+          null,
         developer_instructions: null
       }
     }
@@ -154,22 +127,27 @@ export async function startCodexTurn(
         ? { effort: collaborationMode.settings.reasoning_effort }
         : {})
     }
-    const known = { ...previousApplied }
+    retainedApplied = { ...previousApplied }
     const knownInput = { ...previousInput }
     for (const key of new Set([...Object.keys(requested), ...Object.keys(inputChoices)])) {
-      delete known[key]
+      delete retainedApplied[key]
       delete knownInput[key]
     }
-    host.appliedTurnOptions = known
+    host.appliedTurnOptions = retainedApplied
     host.appliedTurnInputOptions = knownInput
     discardSettingsAttempt = host.appliedSettings?.attempt(requested)
     enqueued = true
-    host.dispatchEchoes.expect(
-      input.clientMessageId,
-      host.threadId,
-      'start',
-      turnInputFor(host, body)
-    )
+    // turn/start can steer into a running turn, or one Codex answered but Orca has not yet seen
+    // start: an echo in one of these joined it.
+    const open = host.activeTurnIds ?? new Set<string>()
+    const opening = [
+      host.dispatchEchoes.answeredUnopenedTurn(host.threadId, open),
+      host.dispatchEchoes.answeredTurnLeftUnopened(host.threadId, open)
+    ].filter((turnId): turnId is string => turnId !== null)
+    host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'start', undefined, [
+      ...open,
+      ...opening
+    ])
     const previousMode = host.permissions?.appliedMode
     if (host.permissions && mode) {
       host.permissions.appliedMode = mode
@@ -182,7 +160,7 @@ export async function startCodexTurn(
           {
             threadId: host.threadId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, body),
+            input: turnInputFor(host, body, input.mcpAppContext),
             ...permission,
             ...nativeOptions,
             collaborationMode
@@ -242,7 +220,7 @@ export async function startCodexTurn(
     }
     throw error
   }
-  host.appliedTurnOptions = { ...previousApplied, ...requested }
+  host.appliedTurnOptions = { ...retainedApplied, ...requested }
   host.appliedTurnInputOptions = codexMessageInputOptions(
     inputChoices,
     {
@@ -259,7 +237,7 @@ export async function startCodexTurn(
 /** Replies establish admission; exact echoes establish identity. Timeouts cannot disprove delivery. */
 export async function dispatchCodexTurn(
   session: CodexTurnHost,
-  input: CodexTurnInput & { sessionId: string },
+  input: TargetedTurnInput & { sessionId: string },
   timeoutMs: number | undefined
 ): Promise<AgentSessionDispatchOutcome> {
   let answer: { turnId: string | null; via: AgentJournalTurnJoin } | false
@@ -268,8 +246,15 @@ export async function dispatchCodexTurn(
   const onReply = (): void => {
     answeredAt = session.dispatchEchoes.tick()
   }
+  // Taken only once the write may have reached Codex; a send admitted again carries it then.
+  const context = peekMcpAppModelContext(input.sessionId)
   try {
-    answer = await startCodexTurn(session, { ...input, timeoutMs, onReply })
+    answer = await startCodexTurn(session, {
+      ...input,
+      ...(context ? { mcpAppContext: context.text } : {}),
+      timeoutMs,
+      onReply
+    })
   } catch (error) {
     if (error instanceof StructuredAgentSessionInputNotAdmitted) {
       throw error
@@ -289,6 +274,7 @@ export async function dispatchCodexTurn(
       }
     }
     // Transport failure may follow a successful write; keep correlation for a later echo.
+    context?.delivered()
     session.dispatchEchoes.answered(
       input.clientMessageId,
       answeredAt ?? session.dispatchEchoes.tick()
@@ -298,6 +284,7 @@ export async function dispatchCodexTurn(
   if (!answer) {
     return { state: 'rejected', ...codexDispatchRejection(agentSessionFailureFact('queueFull')) }
   }
+  context?.delivered()
   // An answer read after the turn it names already ended is settled by that end.
   if (answer.turnId) {
     session.dispatchEchoes.bindTurn(

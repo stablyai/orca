@@ -1,14 +1,21 @@
-import { getDefaultWorkspaceSession } from '../../../shared/constants'
+import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import type { SleepingAgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { BrowserPage, BrowserWorkspace } from '../../../shared/browser-workspace-types'
-import { remapBrowserPageDocLocation } from '../../../shared/browser-page-doc-location'
-import type { Tab, TabGroup } from '../../../shared/tab-types'
+import type {
+  BrowserPage,
+  BrowserWorkspace
+} from '../../../shared/browser/workspaces/browser-workspace-types'
+import { remapBrowserPageDocLocation } from '../../../shared/browser/workspaces/browser-page-doc-location'
+import {
+  moveMarkdownPreviewOwner,
+  parseMarkdownPreviewFileId
+} from '../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import type { Tab, TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../shared/workspace-layout/terminal-tab-types'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
-import { isWorkspaceKey } from '../../../shared/workspace-scope'
+import { isWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { SESSION_FIELDS_COPIED_BY_OWNER_KEY } from './profile-project-session-field-disposition'
 import { mapMarkdownFrontmatterVisible } from './profile-session-markdown-transfer'
 
@@ -90,7 +97,9 @@ export function extractSessionOwnersForTransfer(
   for (const field of SESSION_FIELDS_COPIED_BY_OWNER_KEY) {
     const record = source[field] as Record<string, unknown> | undefined
     ;(transferred as Record<string, unknown>)[field] = mapOwnerRecord(record, (value) =>
-      structuredClone(value)
+      field === 'activeFileIdByWorktree' && typeof value === 'string'
+        ? mapPreviewOwner(value, projection)
+        : structuredClone(value)
     )
   }
   transferred.unifiedTabs = mapOwnerRecord(source.unifiedTabs, (tabs) =>
@@ -256,8 +265,14 @@ function copyBrowserPages(
 function mapUnifiedTab(tab: Tab, projection: SessionOwnerProjection): Tab {
   return {
     ...structuredClone(tab),
+    entityId: mapPreviewOwner(tab.entityId, projection),
     worktreeId: projection.mapWorktreeId(tab.worktreeId)
   }
+}
+
+function mapPreviewOwner(fileId: string, projection: SessionOwnerProjection): string {
+  const owner = parseMarkdownPreviewFileId(fileId)?.worktreeId
+  return owner ? moveMarkdownPreviewOwner(fileId, owner, projection.mapWorktreeId(owner)) : fileId
 }
 
 function mapTabGroup(group: TabGroup, projection: SessionOwnerProjection): TabGroup {

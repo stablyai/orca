@@ -1,4 +1,4 @@
-import { isWorktreeRetiredByRemoval } from '../../../../../../shared/worktree/removal-visibility'
+import { isWorktreeRetiredByRemoval } from '../../../../../../shared/worktree/removal/removal-visibility'
 import { matchPaletteDocument } from '../../../../../../shared/palette-match/match-document'
 import { preparePaletteQuery } from '../../../../../../shared/palette-match/palette-query'
 import type { MatchRange } from '../../../../../../shared/palette-match/normalized-text'
@@ -9,21 +9,19 @@ import type {
   PaletteDocumentRank
 } from '../../../../../../shared/palette-match/palette-document'
 import {
-  buildWorktreePaletteDocuments,
   WORKTREE_PALETTE_BRANCH_FIELD_ID,
   WORKTREE_PALETTE_HOST_FIELD_ID,
   WORKTREE_PALETTE_NAME_FIELD_ID,
   WORKTREE_PALETTE_REPO_FIELD_ID
 } from './worktree-palette-document'
-import type { WorktreePaletteDocumentSources } from './worktree-palette-document'
 import {
   applyWorktreeCommentSnippet,
   type PaletteSupportingKind
 } from './worktree-palette-evidence'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getWorkspaceLastActiveAt } from '../../../../../../shared/workspace-last-active'
+import { getWorkspaceLastActiveAt } from '../../../../../../shared/workspace-cleanup/workspace-last-active'
 import { getWorktreeVisitTimestamp } from '../../activation/worktree-visit-recency'
 import {
   getPaletteWorktreeExecutionHostId,
@@ -40,7 +38,7 @@ import {
   type PaletteActivityRank,
   type PaletteSearchContext
 } from '../../../../../../shared/palette-match/palette-ranking'
-import type { HiddenProjects } from '../../../../../../shared/hidden-projects'
+import type { HiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
 export type PaletteMatchedField = 'displayName' | 'branch' | 'repo' | 'host' | PaletteSupportingKind
 
@@ -268,22 +266,4 @@ export function searchWorktreeDocuments(args: WorktreePaletteSearchArgs): Palett
     }
   }
   return results
-}
-
-/** Convenience entry point that prepares documents inline. */
-export function searchWorktrees(
-  worktrees: readonly Worktree[],
-  query: string,
-  repoMap: ReadonlyMap<string, Repo>,
-  sources: Omit<WorktreePaletteDocumentSources, 'repoMap'> = {}
-): PaletteSearchResult[] {
-  const documentSources: WorktreePaletteDocumentSources = { ...sources, repoMap }
-  return searchWorktreeDocuments({
-    worktrees,
-    query,
-    documents: buildWorktreePaletteDocuments(worktrees, documentSources),
-    repoMap,
-    repoMapByHostIdentity: sources.repoMapByHostIdentity,
-    checksReviewByWorktree: sources.checksReviewByWorktree
-  })
 }

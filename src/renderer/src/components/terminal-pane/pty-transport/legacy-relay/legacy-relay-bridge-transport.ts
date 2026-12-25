@@ -7,14 +7,14 @@
  * error, which retires its binding and starts a fresh shell on the managed server. When the relay
  * can't be reached, the pane stays bound and reattaches once it can: loss of contact is never exit.
  */
-import type { LegacyRelayBridgeAttachResult } from '../../../../../../shared/legacy-relay-bridge-contract'
+import type { LegacyRelayBridgeAttachResult } from '../../../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
 import type { PtyConnectResult, PtyTransport } from '../pty-transport-types'
 import type { RemoteRuntimeSnapshotRequestOptions } from '../../../../runtime/hosted-terminals/snapshots/remote-terminal-snapshot-contracts'
 import { SSH_SESSION_EXPIRED_ERROR } from '../host-ownership/ssh-session-gone-verdict'
 import {
   legacyRelayBridgedPane,
   onLegacyRelayBridgedPanesChanged
-} from './legacy-relay-bridge-panes'
+} from '@/store/terminals/pty/legacy-relay-bridge-panes'
 import { legacyRelayBridgeUnreachableMessage } from './legacy-relay-bridge-copy'
 
 type Callbacks = Parameters<PtyTransport['connect']>[0]['callbacks']
@@ -139,7 +139,7 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       api.onReplay((event) => {
         // Main fetched this after dropping the pane's hidden output; it replaces the stale screen.
         if (mode === 'bridge' && (viewer !== null || reattaching) && event.ptyId === ptyId) {
-          callbacks?.onReplayData?.(event.replay, { clearBeforeReplay: true })
+          callbacks?.onReplayData?.(event.replay)
         }
       }),
       api.onExit((event) => {
@@ -234,16 +234,17 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       : {}),
     getConnectionId: () => (bridged() ? null : inner.getConnectionId?.()),
     ownsRecovery: () => (bridged() ? false : (inner.ownsRecovery?.() ?? false)),
-    retryRecovery: () => (bridged() ? false : (inner.retryRecovery?.() ?? false)),
+    retryRecovery: (askedByUser) =>
+      bridged() ? false : (inner.retryRecovery?.(askedByUser) ?? false),
     reopenAfterHostReturned: () => !bridged() && (inner.reopenAfterHostReturned?.() ?? false),
-    setOutputPaused: (paused) => {
+    setOutputPaused: (paused, replayNeeded) => {
       if (!bridged()) {
         return inner.setOutputPaused?.(paused) ?? false
       }
       if (!api) {
         return false
       }
-      api.setOutputPaused({ ptyId, paused })
+      api.setOutputPaused({ ptyId, paused, ...(replayNeeded ? { replayNeeded } : {}) })
       return true
     },
     connect: (options) => {
@@ -272,7 +273,8 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     },
     sendInput: (data, inputKind) =>
       bridged() ? writeBridged(data) : inner.sendInput(data, inputKind),
-    sendInputImmediate: (data) => (bridged() ? writeBridged(data) : inner.sendInputImmediate(data)),
+    sendInputImmediate: (data, options) =>
+      bridged() ? writeBridged(data) : inner.sendInputImmediate(data, options),
     sendInputAccepted: async (data, inputKind, options) => {
       if (bridged()) {
         return writeBridged(data)

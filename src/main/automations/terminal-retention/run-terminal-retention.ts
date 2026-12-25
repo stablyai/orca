@@ -1,4 +1,5 @@
 import {
+  automationRunTurnEnded,
   isFinalAutomationRunStatus,
   type AutomationRun,
   type AutomationRunStatus
@@ -9,20 +10,24 @@ export const RUN_TERMINAL_GRACE_MS = 10 * 60_000
 export const RUN_TERMINALS_KEPT_PER_AUTOMATION = 3
 
 export type RunTerminalRetentionDeps = {
-  listRuns: () => readonly AutomationRun[]
+  listRuns: (automationId?: string) => readonly AutomationRun[]
   /** Used, viewed, or unknown-use terminals belong to the user and must stay open. */
   terminalClientUse: (run: AutomationRun) => 'used' | 'unused' | 'unknown'
-  /** True only while the pane holds this run's PTY. */
+  /** True only while the pane holds this run's PTY and it has not exited. */
   runTerminalAlive: (run: AutomationRun) => boolean
+  /** True while the workspace layout still binds the run's pane to its PTY, as a sleep does to resume. */
+  runPaneKept: (run: AutomationRun) => boolean
+  /** A run completes at its turn's end; shells it left, or the turn they wake, may still be working. */
+  runPaneHoldsLiveWork: (run: AutomationRun) => boolean
   /** Require fresh proof that only an idle shell remains in the PTY. */
   shellAloneAtPrompt: (run: AutomationRun) => Promise<boolean>
   /** Close only this run's pane and PTY; preserve user-created splits. */
   closeRunTerminal: (run: AutomationRun) => Promise<boolean>
   runOwnsWorkspace: (run: AutomationRun) => boolean
-  /** Preserve the resumable tab; return false if another terminal is live or sleep fails. */
+  /** Preserve the resumable tab and other live terminals; return false if the sleep fails. */
   sleepRunWorkspace: (run: AutomationRun) => Promise<boolean>
-  /** Clear terminal references while preserving status, error and output. */
-  forgetRunTerminal: (run: AutomationRun) => Promise<void>
+  /** Clear terminal references while preserving status, error and output; keepPane clears only the PTY. */
+  forgetRunTerminal: (run: AutomationRun, keepPane?: boolean) => Promise<void>
   /** Serialize retention with dispatch to protect reused panes. */
   inAutomationLane: <T>(automationId: string, operation: () => Promise<T>) => Promise<T>
   now?: () => number
@@ -42,8 +47,8 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
   const firstSeenAt = new Map<string, number>()
   let sweeping: Promise<void> | null = null
 
-  const forget = async (run: AutomationRun): Promise<void> => {
-    await deps.forgetRunTerminal(run)
+  const forget = async (run: AutomationRun, keepPane = false): Promise<void> => {
+    await deps.forgetRunTerminal(run, keepPane)
     firstSeenAt.delete(run.id)
   }
 
@@ -54,7 +59,10 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
     if (deps.terminalClientUse(run) !== 'unused') {
       return false
     }
-    return run.status === 'completed' || (await deps.shellAloneAtPrompt(run))
+    return (
+      (automationRunTurnEnded(run) && !deps.runPaneHoldsLiveWork(run)) ||
+      (await deps.shellAloneAtPrompt(run))
+    )
   }
 
   const sweepAutomation = async (
@@ -65,7 +73,7 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
     let kept = 0
     const ownedPaneKeys = new Set<string>()
     const runs = deps
-      .listRuns()
+      .listRuns(automationId)
       .filter(
         (run): run is PanedRun =>
           run.automationId === automationId &&
@@ -82,7 +90,8 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
       try {
         if (!deps.runTerminalAlive(run)) {
           if (isFinalAutomationRunStatus(run.status)) {
-            await forget(run)
+            // A slept pane stays resumable from its keys; a closed one leaves nothing to open.
+            await forget(run, deps.runPaneKept(run))
           }
           continue
         }
@@ -98,8 +107,8 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
         if (!(await mayClose(run, policy.graceMs))) {
           continue
         }
-        // Closing a completed run's own workspace would lose its resumable session.
-        if (run.status === 'completed' && deps.runOwnsWorkspace(run)) {
+        // Closing a finished run's own workspace would lose its resumable session.
+        if (automationRunTurnEnded(run) && deps.runOwnsWorkspace(run)) {
           if (await deps.sleepRunWorkspace(run)) {
             firstSeenAt.delete(run.id)
             releasedCount += 1

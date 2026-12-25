@@ -1,123 +1,75 @@
-import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { resolveStructuredAgentCommand } from './structured-agent-command-resolution'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
-const NOT_RUNNABLE = expect.objectContaining({
-  name: 'AgentSessionPreSpawnError',
-  reason: 'agentCommandNotRunnable'
-})
+const fsStatTargets: string[] = vi.hoisted(() => [])
 
-const scratch: string[] = []
-afterEach(() => {
-  for (const dir of scratch.splice(0)) {
-    rmSync(dir, { recursive: true, force: true })
+vi.mock('node:fs/promises', async () => {
+  const actual = await vi.importActual<typeof FsPromises>('node:fs/promises')
+  return {
+    ...actual,
+    stat: async (...args: Parameters<typeof actual.stat>) => {
+      fsStatTargets.push(String(args[0]))
+      return actual.stat(...args)
+    }
   }
 })
 
-function executable() {
-  const directory = mkdtempSync(join(tmpdir(), 'orca-command-'))
-  scratch.push(directory)
-  const command = join(directory, 'agent custom')
-  writeFileSync(command, '#!/bin/sh\nexit 0\n')
-  chmodSync(command, 0o755)
-  return { directory, command }
+import { setAgentFullAccessPolicy } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
+import {
+  resolveStructuredAgentCommand,
+  resolveStructuredAgentCommandAsync
+} from './structured-agent-command-resolution'
+
+const tempDirs: string[] = []
+
+function createTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-structured-cmd-'))
+  tempDirs.push(dir)
+  return dir
 }
 
-describe('structured agent executable resolution', () => {
-  it('resolves a basename through the configured PATH and a home-relative path through the host home', () => {
-    const { directory, command } = executable()
-    const basenameCommand = join(directory, 'agent-custom')
-    writeFileSync(basenameCommand, '#!/bin/sh\nexit 0\n')
-    chmodSync(basenameCommand, 0o755)
-    expect(
-      resolveStructuredAgentCommand('codex', {
-        agentCmdOverrides: { codex: 'agent-custom' },
-        agentDefaultEnv: { codex: { PATH: directory } }
-      })
-    ).toEqual({ command: basenameCommand, prefixArgs: [] })
-    expect(
-      resolveStructuredAgentCommand(
-        'claude',
-        {
-          agentCmdOverrides: { claude: '"~/agent custom"' }
-        },
-        { homePath: directory }
-      )
-    ).toEqual({ command: command, prefixArgs: [] })
-  })
+function writeExecutable(dir: string, name: string): string {
+  const filename = process.platform === 'win32' ? `${name}.cmd` : name
+  const filePath = join(dir, filename)
+  writeFileSync(filePath, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n')
+  if (process.platform !== 'win32') {
+    chmodSync(filePath, 0o755)
+  }
+  return filePath
+}
 
-  it('refuses missing files, directories, relative paths and command lines instead of the stock executable', () => {
-    const { directory } = executable()
-    const folder = join(directory, 'folder')
-    mkdirSync(folder)
-    for (const command of [
-      join(directory, 'missing'),
-      folder,
-      './claude',
-      'missing-launcher-fixture claude',
-      'wrapper --flag',
-      'FOO=1 claude',
-      '$HOME/bin/claude'
-    ]) {
-      const settings = { agentCmdOverrides: { claude: command } }
-      expect(() => resolveStructuredAgentCommand('claude', settings)).toThrow(NOT_RUNNABLE)
+afterEach(() => {
+  fsStatTargets.length = 0
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true })
     }
-  })
+  }
+})
 
-  it.skipIf(process.platform === 'win32')('requires executable permission on Unix', () => {
-    const { command } = executable()
-    chmodSync(command, 0o644)
-    expect(() =>
-      resolveStructuredAgentCommand('claude', { agentCmdOverrides: { claude: `"${command}"` } })
-    ).toThrow(NOT_RUNNABLE)
-  })
-
-  describe('on Windows', () => {
-    function fileIn(directory: string, name: string): string {
-      const file = join(directory, name)
-      writeFileSync(file, '')
-      return file
+describe('resolveStructuredAgentCommandAsync', () => {
+  it('drops a full access flag from the Command setting while a team blocks it', async () => {
+    const binDir = createTempDir()
+    writeExecutable(binDir, 'claude')
+    const settings = {
+      agentCmdOverrides: { claude: 'claude --dangerously-skip-permissions --model opus' }
     }
-
-    it('refuses an extensionless path, which Windows cannot spawn', () => {
-      const { directory } = executable()
-      const command = fileIn(directory, 'claude')
-      fileIn(directory, 'claude.cmd')
-      expect(() =>
-        resolveStructuredAgentCommand(
-          'claude',
-          { agentCmdOverrides: { claude: command } },
-          { platform: 'win32' }
-        )
-      ).toThrow(NOT_RUNNABLE)
-    })
-
-    it('uses the execution host grammar for native paths after a PATH launcher', () => {
-      const { directory } = executable()
-      const command = fileIn(directory, 'op.exe')
-      expect(
-        resolveStructuredAgentCommand(
-          'codex',
-          {
-            agentCmdOverrides: {
-              codex: String.raw`op.exe run --env-file="C:\Users\dev\work env.env" -- node C:\Tools\launcher.mjs codex`
-            }
-          },
-          { platform: 'win32', pathEnv: directory, homePath: directory }
-        )
-      ).toEqual({
-        command,
-        prefixArgs: [
-          'run',
-          String.raw`--env-file=C:\Users\dev\work env.env`,
-          '--',
-          'node',
-          String.raw`C:\Tools\launcher.mjs`,
-          'codex'
-        ]
-      })
-    })
+    const options = { pathEnv: binDir }
+    const prefixes = async () => [
+      resolveStructuredAgentCommand('claude', settings, options).prefixArgs,
+      (await resolveStructuredAgentCommandAsync('claude', settings, options)).prefixArgs
+    ]
+    const typed = ['--dangerously-skip-permissions', '--model', 'opus']
+    expect(await prefixes()).toEqual([typed, typed])
+    setAgentFullAccessPolicy(() => true)
+    onTestFinished(() => setAgentFullAccessPolicy(() => false))
+    expect(await prefixes()).toEqual([
+      ['--model', 'opus'],
+      ['--model', 'opus']
+    ])
   })
 })

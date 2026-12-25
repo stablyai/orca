@@ -1,6 +1,10 @@
-import type { ClassifiedError } from '../../../shared/classified-error'
-import type { GitLabCommentResult, GitLabIssueInfo, MRComment } from '../../../shared/gitlab-types'
-import type { IssueSourcePreference } from '../../../shared/repo-types'
+import type { ClassifiedError } from '../../../shared/errors/classified-error'
+import type {
+  GitLabCommentResult,
+  GitLabIssueInfo,
+  MRComment
+} from '../../../shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { mapGitLabIssueInfo } from '../requests/gitlab-response-mapping'
 // prettier-ignore
 import { glabApiWithHeaders, acquire, release } from '../requests/glab-request-admission'
@@ -13,7 +17,12 @@ import { parseGlabJsonList, parseGlabPaginationHeader } from '../requests/glab-a
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { isTaskRepositoryIneligible } from '../../git/remotes/task-repository-eligibility'
-import { codeHostFailure, classifiedFailure } from '../../../shared/code-host-failure-copy'
+import { gitLabSearchParam } from '../requests/gitlab-search-param'
+import {
+  codeHostFailure,
+  classifiedFailure
+} from '../../../shared/source-control/code-host-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // Distinguish a confirmed empty list from fetch failure.
 export type IssueListResult = {
@@ -28,10 +37,13 @@ export async function getIssue(
   repoPath: string,
   issueNumber: number,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  explicitProject?: ProjectRef
 ): Promise<GitLabIssueInfo | null> {
   const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
-  const projectRef = await getIssueProjectRef(repoPath, knownHosts, connectionId, localGitOptions)
+  const projectRef =
+    explicitProject ??
+    (await getIssueProjectRef(repoPath, knownHosts, connectionId, localGitOptions))
   // Unresolved SSH projects have no usable local cwd; do not attempt glab repository inference.
   if (!projectRef) {
     return null
@@ -41,7 +53,9 @@ export async function getIssue(
     const { stdout } = await glabExecFileAsync(
       [
         'api',
-        ...glabHostnameArgs(projectRef, connectionId),
+        ...(explicitProject
+          ? ['--hostname', explicitProject.host]
+          : glabHostnameArgs(projectRef, connectionId)),
         `projects/${encodedProject(projectRef.path)}/issues/${issueNumber}`
       ],
       glabRepoExecOptions(repoPath, connectionId, localGitOptions)
@@ -66,7 +80,8 @@ export async function listIssues(
   assignee?: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  page = 1
+  page = 1,
+  query?: string
 ): Promise<IssueListResult> {
   const currentPage = Number.isFinite(page) ? Math.max(1, Math.trunc(page)) : 1
   const perPage = Number.isFinite(limit) ? Math.max(1, Math.trunc(limit)) : 20
@@ -96,10 +111,11 @@ export async function listIssues(
   try {
     const stateParam = state === 'all' ? '' : `&state=${state}`
     const scopeParam = assignee === '@me' ? '&scope=assigned_to_me' : ''
+    const searchParam = gitLabSearchParam(query, '#')
     const { body, headers } = await glabApiWithHeaders(
       [
         ...glabHostnameArgs(projectRef, connectionId),
-        `projects/${encodedProject(projectRef.path)}/issues?page=${currentPage}&per_page=${perPage}&order_by=updated_at&sort=desc${stateParam}${scopeParam}`
+        `projects/${encodedProject(projectRef.path)}/issues?page=${currentPage}&per_page=${perPage}&order_by=updated_at&sort=desc${stateParam}${scopeParam}${searchParam}`
       ],
       glabRepoExecOptions(repoPath, connectionId, localGitOptions)
     )
@@ -176,7 +192,7 @@ export async function createIssue(
       url: String(data.web_url ?? data.url ?? '')
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessage(err)
     return { ok: false, error: message }
   } finally {
     release()
@@ -240,7 +256,7 @@ export async function addIssueComment(
     }
     return { ok: true, comment }
   } catch (err) {
-    const stderr = err instanceof Error ? err.message : String(err)
+    const stderr = errorMessage(err)
     return classifiedFailure(classifyGlabError(stderr))
   } finally {
     release()

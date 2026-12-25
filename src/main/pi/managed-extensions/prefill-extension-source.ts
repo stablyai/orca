@@ -1,4 +1,4 @@
-import type { PiAgentKind } from '../../../shared/pi-agent-kind'
+import type { PiAgentKind } from '../../../shared/agent-launch/catalog/pi-agent-kind'
 
 export const ORCA_PI_PREFILL_EXTENSION_FILE = 'orca-prefill.ts'
 
@@ -11,9 +11,13 @@ const PREFILL_ENV_VAR_BY_KIND: Record<PrefillAgentKind, string> = {
 }
 
 export function getPiPrefillExtensionSource(kind: PrefillAgentKind): string {
-  return ['export default function (pi) {', ...getPiPrefillHandlerSourceLines(kind), '}', ''].join(
-    '\n'
-  )
+  return [
+    'export default function (pi) {',
+    '  if (!process.env.ORCA_PANE_KEY) return',
+    ...getPiPrefillHandlerSourceLines(kind),
+    '}',
+    ''
+  ].join('\n')
 }
 
 export function getPiPrefillHandlerSourceLines(

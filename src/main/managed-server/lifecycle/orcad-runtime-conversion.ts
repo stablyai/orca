@@ -1,7 +1,7 @@
 // Resume journaled migrations after lost contact; source rows stay authoritative until proven commit.
 // Retain source rows afterwards for downgrade compatibility.
 import { randomUUID } from 'node:crypto'
-import type { OrcadManagedConversionResult } from '../../../shared/orcad-managed-runtime'
+import type { OrcadManagedConversionResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { OrcadMigrationSourceCutover } from '../../../shared/orcad-migration/orcad-migration-source-cutover'
 import { recordManagedOrcadMigration } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
@@ -10,7 +10,7 @@ import {
   redactRuntimeEnvironment,
   type KnownRuntimeEnvironment
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { runTargetLifecycle } from '../../ipc/ssh/ssh-target-lifecycle-queue'
+import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import { environmentMatchesManagedOrcadCutover } from './orcad-managed-migration-status'
 import { requireManagedOrcadInfrastructure } from './orcad-managed-runtime-context'
 import { ensureOrcadManagedTunnel } from './orcad-managed-tunnel'
@@ -22,7 +22,7 @@ import {
   findOrcadMigrationSourceCutoverForTarget,
   removeOrcadMigrationJournalsForDestination
 } from '../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
-import type { SshTarget } from '../../../shared/ssh-types'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { CensusHostRelayTerminals } from '../../ssh/migration-source/orcad-migration-terminal-gate'
 import { createManagedOrcadEnvironment } from './orcad-runtime-deployment'
 import { createSshRelayMigrationSource } from '../../ssh/migration-source/orcad-migration-ssh-relay-source'
@@ -81,14 +81,14 @@ export async function convertSshTargetToManagedOrcad(
   if (deployed.outcome === 'deferred') {
     return deployed // Retain fence and journal for a later resume.
   }
-  const environment = listEnvironments(userDataPath).find(
+  const environment = (await listEnvironments(userDataPath)).find(
     (entry) => entry.id === fenced.destinationEnvironmentId
   )
   if (!environment || !environmentMatchesManagedOrcadCutover(environment, fenced)) {
     throw new Error('orcad_migration_destination_environment_mismatch')
   }
   // Record before commit so crashes cannot allow rollback across migrated state.
-  recordManagedOrcadMigration(
+  await recordManagedOrcadMigration(
     userDataPath,
     environment.id,
     (args.now ?? (() => new Date()))().toISOString()
@@ -136,7 +136,7 @@ export async function convertSshTargetToManagedOrcad(
   if (committed.phase !== 'destination-committed' && committed.phase !== 'source-retired') {
     throw new Error(`orcad_migration_commit_not_proven:${committed.phase}`)
   }
-  let automationsLeftDisabled = 0
+  let automationsLeftDisabled: string[] = []
   if (committed.phase === 'destination-committed') {
     await retainOrcadMigrationSource(userDataPath, committed.migrationId, store, args.now)
     if (args.serverAutomationEnablerFor) {
@@ -146,7 +146,7 @@ export async function convertSshTargetToManagedOrcad(
         args.serverAutomationEnablerFor(marked)
       ).catch((error: unknown) => {
         console.warn('[ssh] Could not re-enable moved automations:', error)
-        return 0
+        return []
       })
     }
   }
@@ -156,7 +156,7 @@ export async function convertSshTargetToManagedOrcad(
     environment: redactRuntimeEnvironment(marked),
     migrationId: committed.migrationId,
     ...(linkedProjects.length > 0 ? { linkedProjects } : {}),
-    ...(automationsLeftDisabled > 0 ? { automationsLeftDisabled } : {})
+    ...(automationsLeftDisabled.length > 0 ? { automationsLeftDisabled } : {})
   }
 }
 
@@ -186,14 +186,14 @@ async function fenceOrResume(
     return existing.cutover
   }
   const stale = existing.state === 'stale-journal' ? existing.cutover : null
-  if (stale && !isRegistered(userDataPath, stale.destinationEnvironmentId)) {
+  if (stale && !(await isRegistered(userDataPath, stale.destinationEnvironmentId))) {
     removeOrcadMigrationJournalsForDestination(
       userDataPath,
       target.id,
       stale.destinationEnvironmentId
     )
   }
-  const converted = listEnvironments(userDataPath).some(
+  const converted = (await listEnvironments(userDataPath)).some(
     (environment) => getOrcadSshDeployment(environment)?.sshTargetId === target.id
   )
   if (converted) {
@@ -269,8 +269,10 @@ function requireJournaledCutover(
   return journaled
 }
 
-function isRegistered(userDataPath: string, environmentId: string): boolean {
-  return listEnvironments(userDataPath).some((environment) => environment.id === environmentId)
+async function isRegistered(userDataPath: string, environmentId: string): Promise<boolean> {
+  return (await listEnvironments(userDataPath)).some(
+    (environment) => environment.id === environmentId
+  )
 }
 
 function refuse(

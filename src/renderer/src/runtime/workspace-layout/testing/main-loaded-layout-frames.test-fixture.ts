@@ -1,6 +1,6 @@
 // Feed switch-on tests main’s loaded partition frames instead of the window’s own restore.
 
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
@@ -33,14 +33,6 @@ export function publishedLayoutsOf(
       publishWorkspaceLayout(workspace, model.hostId)
     ])
   )
-}
-
-/** What main publishes for one stored partition, by workspace key. */
-export function mainLoadedLayouts(
-  hostId: ExecutionHostId,
-  session: WorkspaceSessionState
-): Record<string, PublishedWorkspaceLayout> {
-  return publishedLayoutsOf(loadMainLayoutModel(hostId, session))
 }
 
 /** The snapshot frame a stream opens with. */

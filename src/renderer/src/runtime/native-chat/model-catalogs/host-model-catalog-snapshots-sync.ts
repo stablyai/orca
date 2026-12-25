@@ -1,15 +1,16 @@
+import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useEffect } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeStatus } from '../../../../../shared/runtime-session-contracts'
+import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   agentsWithSavedModelPick,
   HOST_MODEL_CATALOG_ACCOUNT_SETTINGS,
   hostReadsSavedModelCatalogsOnly
-} from '../../../../../shared/agent-session/options/host-model-catalog-snapshot-rules'
+} from '../../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import {
@@ -27,8 +28,14 @@ import {
   subscribeLocalRuntimeCapabilitiesKnown
 } from '../../hosts/capabilities/local-runtime-capabilities'
 import { localStructuredChatsInUse } from '../local-sessions/local-structured-chats'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeRuntimeHostContactRegained } from '../../hosts/connections/runtime-host-contact-regained'
+import { subscribeAgentInventoryRefreshed } from '@/store/slices/agent-inventory/agent-inventory-refresh-events'
+import {
+  type RuntimeStatuses,
+  subscribeStoreWithStatuses,
+  runtimeStatusSubscriptionsFor
+} from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 
 const LOCAL = { kind: 'local' } as const
 
@@ -71,10 +78,10 @@ async function preloadLocal(again: boolean): Promise<void> {
   }
 }
 
+const readStatuses = () => runtimeStatusSubscriptionsFor(useAppStore).readStatuses()
+
 function pairedHostStatus(environmentId: string): RuntimeStatus | null {
-  return lastVerifiedRuntimeStatus(
-    useAppStore.getState().runtimeStatusByEnvironmentId.get(environmentId)
-  )
+  return lastVerifiedRuntimeStatus(readStatuses().get(environmentId))
 }
 
 /** A paired host's lists again after contact returns: every registered agent from a host that reads
@@ -97,7 +104,7 @@ function preloadHostsWithNewAgents(): void {
   if (hostReadsSavedModelCatalogsOnly(readLocalRuntimeCapabilitiesOrUnknown())) {
     void preloadRegisteredAgents(LOCAL, LOCAL_EXECUTION_HOST_ID, null, false)
   }
-  for (const environmentId of useAppStore.getState().runtimeStatusByEnvironmentId.keys()) {
+  for (const environmentId of readStatuses().keys()) {
     const executionHostId = toRuntimeExecutionHostId(environmentId)
     const status = pairedHostStatus(environmentId)
     if (!status || !hostReadsSavedModelCatalogsOnly(status.capabilities)) {
@@ -122,20 +129,22 @@ export function installHostModelCatalogSnapshotsSync(): () => void {
   void preloadLocal(false)
   const stopLocal = subscribeLocalRuntimeCapabilitiesKnown(() => void preloadLocal(false))
   const stopAgents = subscribeHostStructuredAgents(preloadHostsWithNewAgents)
+  const stopInventoryRefreshed = subscribeAgentInventoryRefreshed((target) =>
+    forgetHostModelCatalogSnapshots(target, undefined, {
+      invalidateMenus: true,
+      refreshChats: true
+    })
+  )
   const contactStops = new Map<string, () => void>()
-  const watchPairedHosts = (state: AppState): void => {
-    for (const [environmentId, stop] of contactStops) {
-      if (state.removedRuntimeEnvironmentIds.has(environmentId)) {
-        stop()
-        contactStops.delete(environmentId)
-        // A same-id re-add is a new host: its first status must not inherit these lists.
-        forgetHostModelCatalogSnapshots({ kind: 'environment', environmentId })
-        preloadedFrom.delete(toRuntimeExecutionHostId(environmentId))
-      }
-    }
-    for (const environmentId of state.runtimeStatusByEnvironmentId.keys()) {
+  const watchHosts = (
+    state: AppState,
+    statuses: RuntimeStatuses,
+    environmentIds: Iterable<string>
+  ): void => {
+    for (const environmentId of environmentIds) {
       if (
-        !state.removedRuntimeEnvironmentIds.has(environmentId) &&
+        statuses.has(environmentId) &&
+        !isRemovedRuntimeEnvironmentId(environmentId, state.removedRuntimeEnvironmentIds) &&
         !contactStops.has(environmentId)
       ) {
         contactStops.set(
@@ -145,13 +154,28 @@ export function installHostModelCatalogSnapshotsSync(): () => void {
       }
     }
   }
-  watchPairedHosts(useAppStore.getState())
-  const stopStore = useAppStore.subscribe((state, previous) => {
-    if (
-      state.runtimeStatusByEnvironmentId !== previous.runtimeStatusByEnvironmentId ||
-      state.removedRuntimeEnvironmentIds !== previous.removedRuntimeEnvironmentIds
-    ) {
-      watchPairedHosts(state)
+  const watchPairedHosts = (state: AppState, statuses: RuntimeStatuses): void => {
+    for (const [environmentId, stop] of contactStops) {
+      if (isRemovedRuntimeEnvironmentId(environmentId, state.removedRuntimeEnvironmentIds)) {
+        stop()
+        contactStops.delete(environmentId)
+        // A same-id re-add is a new host: its first status must not inherit these lists.
+        forgetHostModelCatalogSnapshots({ kind: 'environment', environmentId }, undefined, {
+          evictHost: true
+        })
+        preloadedFrom.delete(toRuntimeExecutionHostId(environmentId))
+      }
+    }
+    watchHosts(state, statuses, statuses.keys())
+  }
+  watchPairedHosts(useAppStore.getState(), readStatuses())
+  // A status write can only add hosts to watch, so it visits just the hosts it touched.
+  const stopStatuses = runtimeStatusSubscriptionsFor(useAppStore).subscribeStatusChanges((change) =>
+    watchHosts(useAppStore.getState(), readStatuses(), change.ids)
+  )
+  const stopStore = subscribeStoreWithStatuses(useAppStore, (state, previous, statuses) => {
+    if (state.removedRuntimeEnvironmentIds !== previous.removedRuntimeEnvironmentIds) {
+      watchPairedHosts(state, statuses)
     }
     if (accountSettingsChanged(state, previous)) {
       forgetHostModelCatalogSnapshots(LOCAL)
@@ -161,6 +185,8 @@ export function installHostModelCatalogSnapshotsSync(): () => void {
   return () => {
     stopLocal()
     stopAgents()
+    stopInventoryRefreshed()
+    stopStatuses()
     stopStore()
     contactStops.forEach((stop) => stop())
     preloadedFrom.clear()

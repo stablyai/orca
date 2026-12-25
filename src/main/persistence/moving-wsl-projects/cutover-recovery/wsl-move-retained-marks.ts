@@ -6,9 +6,9 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import {
   sameOrcadRetainedMarker,
   type OrcadRetainedMarker
-} from '../../../../shared/orcad-retained-marker'
-import type { PersistedState } from '../../../../shared/persisted-state-types'
-import type { Repo } from '../../../../shared/repo-types'
+} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
+import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 
 /** `marker: null` removes the mark. */
@@ -18,10 +18,11 @@ export type WslMoveRetainedMark = {
   marker: OrcadRetainedMarker | null
 }
 
-/** Mutates the rows in place; returns how many changed so the caller saves only when needed. */
+/** Mutates the rows in place, saving through `save` on change; returns how many changed. */
 export function applyWslMoveRetainedMarks(
   state: Pick<PersistedState, 'repos' | 'folderWorkspaces'>,
-  marks: readonly WslMoveRetainedMark[]
+  marks: readonly WslMoveRetainedMark[],
+  save: (domains: ['repos', 'folderWorkspaces']) => void
 ): number {
   let changed = 0
   for (const mark of marks) {
@@ -38,6 +39,9 @@ export function applyWslMoveRetainedMarks(
       delete row.orcadRetained
     }
     changed++
+  }
+  if (changed > 0) {
+    save(['repos', 'folderWorkspaces'])
   }
   return changed
 }

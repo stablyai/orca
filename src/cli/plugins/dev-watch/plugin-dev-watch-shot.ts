@@ -1,5 +1,6 @@
 import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
-import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/types'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
 import type { PluginDevWatchEvent } from './plugin-dev-watch-events'
 
 /** One `--shot` PNG written after a load or reload. */
@@ -54,10 +55,6 @@ export function pluginDevWatchShotPanel(
     )
   }
   return requested
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 /**

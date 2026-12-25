@@ -1,4 +1,4 @@
-import type { GitAdmissionTier } from '../../shared/rpc-contract/git-admission-tier-params'
+import type { GitAdmissionTier } from '../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { GhAccountBinding } from '../../shared/github/accounts/account-binding'
 
 export type HostedReviewLocalGitOptions = {
@@ -10,7 +10,7 @@ export type HostedReviewLocalGitOptions = {
 export type HostedReviewExecutionOptions = {
   localGitExecOptions?: HostedReviewLocalGitOptions
   /** Configured Orca shared links are clean only when untracked real symlinks, never user files. */
-  sharedLinkPaths?: readonly string[]
+  sharedLinks?: { repoPath: string; paths: readonly string[] }
 }
 
 export function getHostedReviewLocalGitOptions(

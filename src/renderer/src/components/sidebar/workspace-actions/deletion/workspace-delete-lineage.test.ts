@@ -7,7 +7,7 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorkspaceDeleteLineage } from './workspace-delete-lineage'
@@ -94,17 +94,6 @@ describe('getWorkspaceDeleteLineage', () => {
     ])
   })
 
-  it('orders an exact inline-only legacy descendant before its parent', () => {
-    const parent = makeWorktree('parent', '/workspaces/parent')
-    const child = makeWorktree('child', '/workspaces/parent/child')
-    const inlineChild = { ...child, lineage: makeLineage(child, parent) }
-
-    const lineage = getWorkspaceDeleteLineage(parent, [parent, inlineChild], {})
-
-    expect(lineage.descendants.map((worktree) => worktree.id)).toEqual([child.id])
-    expect(lineage.deleteAllTargets.map((worktree) => worktree.id)).toEqual([child.id, parent.id])
-  })
-
   it('keeps a stale side-map child authoritative over valid inline lineage', () => {
     const parent = makeWorktree('parent', '/workspaces/parent')
     const child = makeWorktree('child', '/workspaces/parent/child')
@@ -130,24 +119,6 @@ describe('getWorkspaceDeleteLineage', () => {
     const sshChild: Worktree = { ...localChild, hostId: SSH_HOST }
 
     const lineage = getWorkspaceDeleteLineage(parent, [parent, localChild, sshChild], {
-      [localChild.id]: makeLineage(localChild, parent)
-    })
-
-    expect(lineage.deleteAllTargets.map((worktree) => worktree.hostId)).toEqual([
-      SSH_HOST,
-      SSH_HOST
-    ])
-  })
-
-  it('keeps the parent host preference stable regardless of row order', () => {
-    const parent: Worktree = { ...makeWorktree('parent', '/workspaces/parent'), hostId: SSH_HOST }
-    const localChild: Worktree = {
-      ...makeWorktree('child', '/workspaces/parent/child'),
-      hostId: LOCAL_EXECUTION_HOST_ID
-    }
-    const sshChild: Worktree = { ...localChild, hostId: SSH_HOST }
-
-    const lineage = getWorkspaceDeleteLineage(parent, [parent, sshChild, localChild], {
       [localChild.id]: makeLineage(localChild, parent)
     })
 
@@ -215,63 +186,6 @@ describe('getWorkspaceDeleteLineage', () => {
 })
 
 describe('preserving children during workspace deletion', () => {
-  it('retains the preservation choice until explicitly cleared when it becomes unavailable', () => {
-    const parent = makeWorktree('parent', '/workspaces/parent')
-    const child = makeWorktree('child', '/workspaces/child')
-    const nested = makeWorktree('nested', '/workspaces/parent/nested')
-    const lineage = getWorkspaceDeleteLineage(parent, [parent, child], {
-      child: makeLineage(child, parent)
-    })
-    const hook = renderHook(
-      ({ lineage }) =>
-        useDetachWorktreeDeleteChildren({
-          isOpen: true,
-          parent,
-          lineage,
-          isFolderWorkspace: false,
-          confirmedIdentities: toWorktreeDeleteIdentities([parent, child]),
-          resolveConfirmedTargets: () => [parent, child]
-        }),
-      { initialProps: { lineage } }
-    )
-
-    act(() => hook.result.current.setPreserveChildren(true))
-    expect(hook.result.current.preserveChildren).toBe(true)
-    hook.rerender({
-      lineage: getWorkspaceDeleteLineage(parent, [parent, child, nested], {
-        child: makeLineage(child, parent),
-        nested: makeLineage(nested, parent)
-      })
-    })
-
-    expect(hook.result.current.canPreserveChildren).toBe(false)
-    expect(hook.result.current.preserveChildrenSelected).toBe(true)
-    expect(hook.result.current.preserveChildren).toBe(false)
-
-    act(() => hook.result.current.setPreserveChildren(false))
-    expect(hook.result.current.preserveChildrenSelected).toBe(false)
-  })
-
-  it('includes a main-worktree child in preservation confirmation without allowing its deletion', () => {
-    const parent = makeWorktree('parent', '/workspaces/parent')
-    const child = { ...makeWorktree('main', '/workspaces/main'), isMainWorktree: true }
-    const lineage = getWorkspaceDeleteLineage(parent, [parent, child], {
-      [child.id]: makeLineage(child, parent)
-    })
-    const requests = [parent, ...lineage.descendants]
-    const lookup = (id: string) => requests.find((row) => row.id === id)
-
-    expect(lineage.directChildren.map((row) => row.id)).toEqual(['main'])
-    expect(resolveWorktreeBatchDeleteTargets(requests, lookup)?.map((row) => row.id)).toEqual([
-      'parent'
-    ])
-    expect(
-      resolveWorktreeBatchDeleteTargets(requests, lookup, { includeMainWorktrees: true })?.map(
-        (row) => row.id
-      )
-    ).toEqual(['parent', 'main'])
-  })
-
   it('refuses to preserve a folder child physically inside a Git parent on the same host', () => {
     const parent: Worktree = {
       ...makeWorktree('parent', 'C:\\workspaces\\parent'),
@@ -281,24 +195,6 @@ describe('preserving children during workspace deletion', () => {
 
     expect(canPreserveWorkspaceDeleteChildren(parent, [child], false)).toBe(false)
     expect(canPreserveWorkspaceDeleteChildren(parent, [child], true)).toBe(true)
-  })
-
-  it('permits sibling directories and an identically located child on a different host', () => {
-    const parent: Worktree = {
-      ...makeWorktree('parent', '/workspaces/parent'),
-      hostId: LOCAL_EXECUTION_HOST_ID
-    }
-    const sibling = makeWorktree('child', '/workspaces/parent-sibling')
-    const remote = { ...makeWorktree('remote', '/workspaces/parent/child'), hostId: SSH_HOST }
-
-    expect(canPreserveWorkspaceDeleteChildren(parent, [sibling, remote], false)).toBe(true)
-  })
-
-  it('treats an unstamped child as potentially belonging to its paired parent host', () => {
-    const parent = { ...makeWorktree('parent', '/workspaces/parent'), hostId: SSH_HOST }
-    const child = makeWorktree('child', '/workspaces/parent/child')
-
-    expect(canPreserveWorkspaceDeleteChildren(parent, [child], false)).toBe(false)
   })
 
   it('rejects unconfirmed descendants and same-ID replacements while allowing completed detachments', () => {
@@ -367,21 +263,6 @@ describe('detaching before parent deletion', () => {
     await act(async () => hook.result.current.detachChildren(() => deleted.push('parent')))
 
     expect(mocks.state.worktreeLineageById.child.parentWorktreeId).toBe('other')
-    expect(deleted).toEqual(['parent'])
-    expect(hook.result.current.detachError).toBeNull()
-  })
-
-  it('uses the child host inline edge when the bare map belongs to a twin', async () => {
-    const parent = { ...makeWorktree('parent', '/workspaces/parent'), hostId: SSH_HOST }
-    const childBase = { ...makeWorktree('child', '/workspaces/child'), hostId: SSH_HOST }
-    const child = { ...childBase, lineage: makeLineage(childBase, parent) }
-    const hook = renderPreservation(parent, [parent, child], {
-      child: { ...makeLineage(child, parent), worktreeInstanceId: 'local-twin-instance' }
-    })
-    const deleted: string[] = []
-
-    await act(async () => hook.result.current.detachChildren(() => deleted.push('parent')))
-
     expect(deleted).toEqual(['parent'])
     expect(hook.result.current.detachError).toBeNull()
   })

@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { DashboardAgentRow } from '@/components/dashboard/useDashboardData'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
@@ -8,8 +8,8 @@ import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisio
 import { resolveOwnerOrLocal } from '../../workspace/ownership/worktree-runtime-owner'
 import { findActiveRuntimeTerminal } from '../messaging/terminal/active-agent-note-target'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { authorityKey } from '../../../../../shared/host-authority'
-import type { ClaudeAgentViewResult } from '../../../../../shared/claude-agent-view'
+import { authorityKey } from '../../../../../shared/execution-host/host-authority'
+import { openNativeChatSubagent } from '@/components/native-chat/subagents/native-chat-open-subagent'
 
 const pendingViews = new Map<string, AbortController>()
 
@@ -34,11 +34,17 @@ function viewFailure(parent: boolean): string {
 export async function viewClaudeAgentFromRow(agent: DashboardAgentRow): Promise<void> {
   const state = useAppStore.getState()
   const paneKey = agent.activationPaneKey ?? agent.paneKey
-  const parent = state.agentStatusByPaneKey[paneKey] ?? agent.entry
-  if (parent.agentType !== 'claude' || parent.structuredHostOwned) {
+  const parent = state.agentStatusByPaneKey.get(paneKey) ?? agent.entry
+  const child = agent.rowSource === 'subagent'
+  if (parent.structuredHostOwned) {
+    // A chat pane opens the child in its own view, for any agent; the parent row shows the main agent.
+    const agentId = child ? agent.childRow?.providerId : undefined
+    openNativeChatSubagent(paneKey, agentId ?? null)
     return
   }
-  const child = agent.rowSource === 'subagent'
+  if (parent.agentType !== 'claude') {
+    return
+  }
   let parentDestination = !child || opensClaudeParentConversation(agent)
   // A newer click owns this pane even while terminal resolution or a local RPC is still pending.
   pendingViews.get(paneKey)?.abort()
@@ -65,7 +71,7 @@ export async function viewClaudeAgentFromRow(agent: DashboardAgentRow): Promise<
     const ptyId = state.terminalLayoutsByTabId[parsed.tabId]?.ptyIdsByLeafId?.[parsed.leafId]
     current = () => {
       const now = useAppStore.getState()
-      const liveParent = now.agentStatusByPaneKey[paneKey]
+      const liveParent = now.agentStatusByPaneKey.get(paneKey)
       const liveOwner = resolveOwnerOrLocal(now, { workspaceId: agent.tab.worktreeId })
       return (
         latest() &&
@@ -114,7 +120,7 @@ export async function viewClaudeAgentFromRow(agent: DashboardAgentRow): Promise<
       return
     }
     const view = () =>
-      callRuntimeRpc<{ view: ClaudeAgentViewResult }>(
+      callRuntimeRpc(
         target,
         'terminal.viewClaudeAgent',
         {
@@ -148,15 +154,20 @@ export async function viewClaudeAgentFromRow(agent: DashboardAgentRow): Promise<
       )
     } else if (result.status === 'unsupported') {
       toast.info(
-        parentDestination
+        result.reason === 'policy-blocked'
           ? translate(
-              'auto.lib.claudeAgentRowView.parentNavigationSetup',
-              'Claude could not open the parent conversation. Enable subagent navigation in Settings → Agents, then restart Claude in this pane.'
+              'auto.lib.claudeAgentRowView.subagentNavigationPolicyBlocked',
+              'Your organization’s Claude policy blocks plugins, so Orca can’t open subagents from the sidebar.'
             )
-          : translate(
-              'auto.lib.claudeAgentRowView.subagentNavigationSetup',
-              'Enable Claude subagent navigation in Settings → Agents, then launch Claude 2.1.300+ in Orca. Check that keybindings.json still binds Ctrl+Alt+G, H, or V to command:orca-agent-view.'
-            )
+          : parentDestination
+            ? translate(
+                'auto.lib.claudeAgentRowView.parentNavigationSetup',
+                'Claude could not open the parent conversation. Enable subagent navigation in Settings → Agents, then restart Claude in this pane.'
+              )
+            : translate(
+                'auto.lib.claudeAgentRowView.subagentNavigationSetup',
+                'Enable Claude CLI subagent shortcuts in Settings → Agents, then launch Claude 2.1.300+ in Orca. Check that keybindings.json still binds Ctrl+Alt+G, H, or V to command:orca-agent-view.'
+              )
       )
     } else {
       toast.info(viewFailure(parentDestination))

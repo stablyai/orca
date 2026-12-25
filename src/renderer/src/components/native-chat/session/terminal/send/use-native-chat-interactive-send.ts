@@ -6,17 +6,15 @@ import type { AgentType } from '../../../../../../../shared/agent-status/contrac
 import {
   nativeChatAskRequiresTerminal,
   nativeChatStopSendsSecondEscape,
-  resolveNativeChatTranscriptAgent,
   shouldStepNativeChatAskAnswer
 } from '../../../../../../../shared/native-chat/native-chat-agent-support'
+import { buildAskAnswerKeysForAgent } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer-keys-for-agent'
 import {
-  buildAskAnswerKeys,
-  buildCodexAskAnswerKeys,
   formatAskAnswer,
   hasAskAnswer,
   type AskAnswerSelection
-} from '../../../../../../../shared/native-chat/input/native-chat-ask-answer'
-import type { AskPrompt } from '../../../../../../../shared/native-chat/input/native-chat-ask-types'
+} from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AskPrompt } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 import {
   sendNativeChatAskAnswer,
   sendNativeChatMessage,
@@ -99,10 +97,9 @@ export function useNativeChatInteractiveSend(
       cancelInFlight()
       // Selector TUIs ignore pasted labels; Codex uses a different key sequence.
       const stepsAnswer = !prompt.replyAsMessage && shouldStepNativeChatAskAnswer(agent)
-      const buildsCodexAnswer = resolveNativeChatTranscriptAgent(agent) === 'codex'
       // Capture the question baseline before paced/remote delivery so late settlement cannot clear a replacement question’s wait.
       const questionStatusBaseline = stepsAnswer
-        ? useAppStore.getState().agentStatusByPaneKey[paneKey]
+        ? useAppStore.getState().agentStatusByPaneKey.get(paneKey)
         : undefined
       let settledHandle: NativeChatSendHandle | null = null
       const onSettled = (delivered: boolean): void => {
@@ -126,9 +123,7 @@ export function useNativeChatInteractiveSend(
       const handle: NativeChatSendHandle = stepsAnswer
         ? sendNativeChatAskAnswer(
             targetPtyId,
-            buildsCodexAnswer
-              ? buildCodexAskAnswerKeys(prompt, selections)
-              : buildAskAnswerKeys(prompt, selections),
+            buildAskAnswerKeysForAgent(agent, prompt, selections),
             onSettled
           )
         : sendNativeChatMessage(targetPtyId, formatAskAnswer(prompt, selections), {
@@ -160,14 +155,14 @@ export function useNativeChatInteractiveSend(
       return
     }
     // Why: this Escape bypasses xterm.onData; infer like an acknowledged typed Escape, from the status before it.
-    const statusBeforeEscape = useAppStore.getState().agentStatusByPaneKey[paneKey] ?? null
+    const statusBeforeEscape = useAppStore.getState().agentStatusByPaneKey.get(paneKey) ?? null
     void sendRawVerified(ESC).then((accepted) => {
       if (!accepted) {
         return
       }
       void createAgentInterruptInference({
         paneKey,
-        getStatusEntry: () => useAppStore.getState().agentStatusByPaneKey[paneKey],
+        getStatusEntry: () => useAppStore.getState().agentStatusByPaneKey.get(paneKey),
         inferInterrupt: (request) =>
           window.api.agentStatus.inferInterrupt(request).catch((err) => {
             console.warn('[agent-interrupt] native-chat inference failed:', err)

@@ -4,85 +4,56 @@ import {
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import {
-  isTuiAgentEnabled,
-  pickTuiAgent,
-  TUI_AGENT_AUTO_PICK_ORDER
-} from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
+  isUnresolvedOwnerHostId,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import {
+  PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY
+} from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 
-/** `offeredAgentIds`: chosen agents that open as a chat without a CLI; auto-picks stay detected. */
-export function pickQuickWorkspaceAgent(
-  preferred: TuiAgent | 'blank' | null | undefined,
-  detectedAgentIds: Iterable<TuiAgent> | null,
-  disabledTuiAgents?: Iterable<unknown> | null,
-  offeredAgentIds?: ReadonlySet<TuiAgent> | null,
-  chosenUsable?: (agent: TuiAgent) => boolean
-): TuiAgent | null {
-  const candidates = detectedAgentIds ?? TUI_AGENT_AUTO_PICK_ORDER
-  return pickTuiAgent(preferred, candidates, disabledTuiAgents, (agent) =>
-    Boolean(offeredAgentIds?.has(agent) || chosenUsable?.(agent))
-  )
+export type ComposerFolderTarget = 'project-group' | 'folder-repo' | null
+
+export function composerFolderTarget(
+  isFolderWorkspaceTarget: boolean,
+  workspaceKind: ProspectiveWorkspace['kind']
+): ComposerFolderTarget {
+  return isFolderWorkspaceTarget
+    ? 'project-group'
+    : workspaceKind === 'folder'
+      ? 'folder-repo'
+      : null
 }
 
-function hasDetectedAgent(detectedAgentIds: Iterable<TuiAgent>, agent: TuiAgent): boolean {
-  if (detectedAgentIds instanceof Set) {
-    return detectedAgentIds.has(agent)
-  }
-  for (const detectedAgentId of detectedAgentIds) {
-    if (detectedAgentId === agent) {
-      return true
-    }
-  }
-  return false
-}
-
-function isQuickWorkspaceAgentAvailable(
-  agent: TuiAgent,
-  detectedAgentIds: Iterable<TuiAgent> | null,
-  disabledTuiAgents?: Iterable<unknown> | null
-): boolean {
-  if (!isTuiAgentEnabled(agent, disabledTuiAgents)) {
+/** Whether Create workspace can honor full agent setup options (model, effort, permissions, args) composed on the target host. */
+export function composerAgentSetupAvailable(args: {
+  executionHostId: string | null | undefined
+  hostCapabilities: readonly string[] | null | undefined
+  folderTarget: ComposerFolderTarget
+  hostOnline?: boolean
+}): boolean {
+  const host = parseExecutionHostId(args.executionHostId)
+  if (!host) {
     return false
   }
-  return detectedAgentIds === null || hasDetectedAgent(detectedAgentIds, agent)
-}
-
-export function resolveQuickWorkspaceAgentSelection({
-  quickAgentOverride,
-  preferredQuickAgent,
-  detectedAgentIds,
-  disabledTuiAgents,
-  offeredAgentIds,
-  selectedChoiceUnresolved = false
-}: {
-  offeredAgentIds?: ReadonlySet<TuiAgent> | null
-  selectedChoiceUnresolved?: boolean
-  quickAgentOverride: TuiAgent | null | undefined
-  preferredQuickAgent: TuiAgent | null
-  detectedAgentIds: Iterable<TuiAgent> | null
-  disabledTuiAgents?: Iterable<unknown> | null
-}): {
-  quickAgent: TuiAgent | null
-  quickAgentOverride: TuiAgent | null | undefined
-} {
-  if (quickAgentOverride === undefined || quickAgentOverride === null) {
-    return {
-      quickAgent: quickAgentOverride === undefined ? preferredQuickAgent : null,
-      quickAgentOverride
-    }
+  if (host.kind === 'local') {
+    return true
   }
-  if (
-    isTuiAgentEnabled(quickAgentOverride, disabledTuiAgents) &&
-    (selectedChoiceUnresolved ||
-      offeredAgentIds?.has(quickAgentOverride) ||
-      isQuickWorkspaceAgentAvailable(quickAgentOverride, detectedAgentIds, disabledTuiAgents))
-  ) {
-    return { quickAgent: quickAgentOverride, quickAgentOverride }
+  if (host.kind === 'ssh') {
+    return args.folderTarget === null
   }
-  return { quickAgent: preferredQuickAgent, quickAgentOverride: preferredQuickAgent }
+  const requiredCapability =
+    args.folderTarget === 'project-group'
+      ? PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY
+      : WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY
+  return (
+    args.hostOnline !== false &&
+    !isUnresolvedOwnerHostId(host.id) &&
+    args.hostCapabilities?.includes(requiredCapability) === true
+  )
 }
 
 /** The workspace a composer's create would launch its agent in, before it exists. */

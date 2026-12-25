@@ -1,13 +1,14 @@
 import { basename, join } from 'node:path'
 import { lstat, readdir } from 'node:fs/promises'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type {
   CloneTargetArgs,
   CloneTargetCheck
 } from '../../../../shared/git/clone/clone-target-check'
-import { isFolderRepo } from '../../../../shared/repo-kind'
-import type { Repo } from '../../../../shared/repo-types'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import {
+  cloneUrlFromGitHubPage,
   deriveCloneOwnerFromUrl,
   deriveValidatedClonePath,
   getSavedProjectPathKeys
@@ -30,8 +31,9 @@ async function findCloneTargetConflict(
   const saved = findSaved(pathKeys)
   if (saved && !isFolderRepo(saved)) {
     try {
-      await reuseSavedCloneTarget(() => findSaved(pathKeys), url, hostId)
-      return null
+      if (await reuseSavedCloneTarget(() => findSaved(pathKeys), url, hostId)) {
+        return null
+      }
     } catch {
       return 'other-repository'
     }
@@ -71,15 +73,19 @@ async function suggestFreeFolderName(
 }
 
 export async function checkCloneTarget(
-  args: CloneTargetArgs,
+  requested: CloneTargetArgs,
   findSaved: FindSavedCloneProject,
   hostId: ExecutionHostId
 ): Promise<CloneTargetCheck> {
+  const args = { ...requested, url: cloneUrlFromGitHubPage(requested.url) }
   const clonePath = deriveValidatedClonePath(args)
   const folderName = basename(clonePath)
   const reason = await findCloneTargetConflict(clonePath, args.url, findSaved, hostId)
   if (!reason) {
-    return { status: 'free', folderName }
+    const existing = await lstat(clonePath).catch(() => null)
+    return existing?.isDirectory()
+      ? { status: 'free', folderName, existingDirectory: true }
+      : { status: 'free', folderName }
   }
   return {
     status: 'taken',

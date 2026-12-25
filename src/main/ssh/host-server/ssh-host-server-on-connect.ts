@@ -2,7 +2,7 @@
 import type {
   OrcadManagedConversionResult,
   OrcadManagedDeployResult
-} from '../../../shared/orcad-managed-runtime'
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type {
   SshManagedServerRelayReason,
   SshManagedServerLinkedProject,
@@ -10,7 +10,7 @@ import type {
   SshManagedServerServingNote,
   SshManagedServerUpdateNote,
   SshTarget
-} from '../../../shared/ssh-types'
+} from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { OrcadManagedServing } from '../../managed-server/lifecycle/orcad-managed-serving'
 import {
   checkManagedServerUpdate,
@@ -42,7 +42,7 @@ export type HostServerOnConnectResult =
       update?: SshManagedServerUpdateNote
       serving?: SshManagedServerServingNote
       linked?: SshManagedServerLinkedProject[]
-      automationsLeftDisabled?: number
+      automationsLeftDisabled?: string[]
       /** Another desktop's update held the host; recheck until it clears. Never published. */
       fenceHeld?: true
     }
@@ -73,12 +73,12 @@ export type HostServerTerminalVerdict = {
 }
 
 export type HostServerOnConnectDeps = {
-  managedEnvironmentId: (target: SshTarget) => string | null
+  managedEnvironmentId: (target: SshTarget) => string | null | Promise<string | null>
   ensureTunnel: (environmentId: string) => Promise<void>
   /** Wake only on proven stopped activation, then verify serving behind the tunnel. */
   ensureServing: (environmentId: string) => Promise<OrcadManagedServing>
-  /** Finish retained-source bookkeeping after late commit replies without deleting source rows; resolves how many moved automations the server kept off. */
-  retainCommittedSource: (target: SshTarget) => Promise<number>
+  /** Finish retained-source bookkeeping after late commit replies without deleting source rows; resolves the moved automations the server kept off. */
+  retainCommittedSource: (target: SshTarget) => Promise<string[]>
   hasTemplate: () => boolean
   recordedUnavailable: (target: SshTarget) => string | null
   recordUnavailable: (target: SshTarget, reason: string) => void
@@ -125,7 +125,7 @@ async function decide(
   if (target.orcadFence?.sourceChangedAt) {
     return { route: 'unserved', reason: 'source_changed' }
   }
-  const existing = deps.managedEnvironmentId(target)
+  const existing = await deps.managedEnvironmentId(target)
   if (existing) {
     trace.path = 'existing'
     deps.progress(target, 'connecting')
@@ -156,7 +156,7 @@ async function decide(
     if (unserved) {
       return unserved
     }
-    let automationsLeftDisabled = 0
+    let automationsLeftDisabled: string[] = []
     try {
       automationsLeftDisabled = await deps.retainCommittedSource(target)
     } catch (error) {
@@ -169,7 +169,7 @@ async function decide(
     trace.recorded = update.recorded
     return {
       ...managedResultAfterUpdate(existing, serving, update),
-      ...(automationsLeftDisabled > 0 ? { automationsLeftDisabled } : {})
+      ...(automationsLeftDisabled.length > 0 ? { automationsLeftDisabled } : {})
     }
   }
   const recorded = deps.recordedUnavailable(target)

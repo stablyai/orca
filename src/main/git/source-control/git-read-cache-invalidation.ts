@@ -1,6 +1,6 @@
 import type { GitDiffResult } from '../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusResult } from '../../../shared/git/status/git-status-types'
-import { InFlightPromiseDedupe } from '../../../shared/in-flight-promise-dedupe'
+import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
 import {
   clearGitStatusLineStatsCache,
   clearGitStatusLineStatsCacheKey,
@@ -8,13 +8,19 @@ import {
 } from '../../../shared/git/status/git-status-line-stats-cache'
 import { invalidateGitBranchLineTotalInFlight } from '../../../shared/git/status/git-branch-line-total'
 import { GitStatusReadLeaseOwner } from '../../../shared/git/status/git-status-read-lease-owner'
-import { invalidateGitUpstreamStatusReads } from './upstream'
-import { clearSubmodulePathsCache } from './submodule-paths'
-import { resolvedUpstreamNameCache } from './resolved-upstream-name-cache'
+import { nativeAndWslGitUpstreamStatusReadOwner } from './upstream/git-upstream-status-read-owner'
+import {
+  clearPushTargetStatusCache,
+  clearPushTargetStatusCacheForWorktrees,
+  invalidateGitUpstreamStatusReads
+} from './upstream/upstream'
+import { clearSubmodulePathsCache } from './submodules/submodule-paths'
+import { invalidateMutableGitCatFileBatchWorkers } from './diffs/git-cat-file-batch-pool'
+import { resolvedUpstreamNameCache } from './upstream/resolved-upstream-name-cache'
 import {
   getStatusLineStatsCacheKey,
   isStatusKeyForWorktreePath
-} from './status-branch-line-total-input'
+} from './status/status-branch-line-total-input'
 import {
   FILE_DIFF_CACHE_LIMITS,
   NUMSTAT_CACHE_LIMITS,
@@ -41,6 +47,7 @@ export function invalidateGitReadCaches(): void {
   invalidateGitUpstreamStatusReads()
   clearGitStatusLineStatsCache()
   clearSubmodulePathsCache()
+  invalidateMutableGitCatFileBatchWorkers()
   resolvedUpstreamNameCache.clear()
 }
 
@@ -48,9 +55,15 @@ export function invalidateGitReadCaches(): void {
 // `null` means the changed checkouts are unknown.
 export function invalidateGitStatusReads(worktreePaths: readonly string[] | null): void {
   if (worktreePaths === null) {
+    clearPushTargetStatusCache()
+    nativeAndWslGitUpstreamStatusReadOwner.invalidate()
     statusReadLeaseOwner.invalidate()
     clearGitStatusLineStatsCache()
     return
+  }
+  if (worktreePaths.length > 0) {
+    clearPushTargetStatusCacheForWorktrees(worktreePaths)
+    nativeAndWslGitUpstreamStatusReadOwner.invalidate()
   }
   for (const worktreePath of worktreePaths) {
     // Any execution host: a Windows-path repo may read status through WSL Git.

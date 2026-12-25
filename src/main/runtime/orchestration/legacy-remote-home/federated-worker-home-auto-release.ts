@@ -8,20 +8,20 @@ export async function releaseFederatedWorkerAtHomeDeadline(
   dispatchId: string
 ): Promise<void> {
   const db = runtime.getOrchestrationDb()
-  const federated = db.getFederatedDispatch(dispatchId)
+  const federated = db.federatedDispatches.getFederatedDispatch(dispatchId)
   if (!federated) {
     return
   }
   // A thrown or unknown attempt keeps the deadline the claim postponed, so it runs again.
   const receipt = await releaseFederatedWorker({
     runtime,
-    server: resolvePinnedFederatedServer(runtime, federated),
+    server: await resolvePinnedFederatedServer(runtime, federated),
     federated,
     dispatchId,
     requestId: `home_auto_release_${dispatchId}_${Date.now()}`,
-    admit: () => db.isFederatedHomeAutoReleaseArmed(dispatchId)
+    admit: () => db.federatedAutoReleases.isFederatedHomeAutoReleaseArmed(dispatchId)
   })
   if (receipt.state !== 'release_unknown') {
-    db.endFederatedHomeAutoRelease(dispatchId)
+    db.federatedAutoReleases.endFederatedHomeAutoRelease(dispatchId)
   }
 }

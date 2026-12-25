@@ -23,7 +23,9 @@ import {
 } from '../../form-controls/SettingsFormControls'
 import { ThemePicker } from './TerminalThemePicker'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
+import { TERMINAL_THEME_MODE_SETTING_ID } from './terminal-theme-search'
 import { TerminalSettingsPreview } from '../appearance/TerminalSettingsPreview'
 import { WarpThemeImportButton } from './WarpThemeImportButton'
 import { YamlThemeImportButton } from './YamlThemeImportButton'
@@ -34,17 +36,13 @@ import {
 import type { TerminalThemeOption } from '@/lib/terminal/appearance/terminal-theme'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { UseWarpThemeImportReturn } from './useWarpThemeImport'
 
 let lastEditedTerminalThemeTarget: TerminalThemeSlot | null = null
 
 function rememberTerminalThemeTarget(target: TerminalThemeSlot): void {
   lastEditedTerminalThemeTarget = target
-}
-
-export function resetTerminalThemeTargetMemoryForTests(): void {
-  lastEditedTerminalThemeTarget = null
 }
 
 // Why a queue: the store applies a write only once it is acknowledged, so each delete or undo must
@@ -181,7 +179,7 @@ export function TerminalThemeCatalogSection({
       title={t('auto.components.settings.TerminalThemeSections.a39d64fe4a', 'Terminal themes')}
       action={
         showThemeImport ? (
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <WarpThemeImportButton warpThemes={warpThemes} />
             <YamlThemeImportButton warpThemes={warpThemes} />
           </div>
@@ -189,8 +187,17 @@ export function TerminalThemeCatalogSection({
       }
     >
       <SearchableSetting
+        id={TERMINAL_THEME_MODE_SETTING_ID}
         title={t('auto.components.settings.TerminalThemeSections.2318e07c68', 'Theme mode')}
-        keywords={['terminal', 'theme', 'dark', 'light']}
+        keywords={searchKeywords(
+          [
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.0ce176909a', 'theme'],
+            ['auto.components.settings.terminal.search.f785374072', 'dark'],
+            ['auto.components.settings.terminal.search.411229c636', 'light']
+          ],
+          t
+        )}
         forceVisible
       >
         <div className="space-y-2">
@@ -225,7 +232,19 @@ export function TerminalThemeCatalogSection({
             'auto.components.settings.TerminalThemeSections.match_dark_mode',
             'Match dark mode'
           )}
-          keywords={['terminal', 'light mode', 'theme', 'match dark']}
+          keywords={searchKeywords(
+            [
+              ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+              ['auto.components.settings.terminal.search.da864e6cec', 'light mode'],
+              ['auto.components.settings.terminal.search.0ce176909a', 'theme'],
+              [
+                'auto.components.settings.terminal.search.match_dark_mode_title',
+                'Match dark mode',
+                { aliases: ['match dark'] }
+              ]
+            ],
+            t
+          )}
           forceVisible
         >
           <SettingsSwitchRow
@@ -267,7 +286,16 @@ export function TerminalThemeCatalogSection({
           <SearchableSetting
             title={pickerTitle}
             description={pickerDescription}
-            keywords={['terminal', 'theme', 'dark', 'light', 'preview']}
+            keywords={searchKeywords(
+              [
+                ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+                ['auto.components.settings.terminal.search.0ce176909a', 'theme'],
+                ['auto.components.settings.terminal.search.f785374072', 'dark'],
+                ['auto.components.settings.terminal.search.411229c636', 'light'],
+                ['auto.components.settings.terminal.search.7718d70356', 'preview']
+              ],
+              t
+            )}
             forceVisible
           >
             <ThemePicker
@@ -299,7 +327,16 @@ export function TerminalThemeCatalogSection({
           <SearchableSetting
             title={dividerTitle}
             description={dividerDescription}
-            keywords={['terminal', 'divider', 'dark', 'light', 'color']}
+            keywords={searchKeywords(
+              [
+                ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+                ['auto.components.settings.terminal.search.781f49d942', 'divider'],
+                ['auto.components.settings.terminal.search.f785374072', 'dark'],
+                ['auto.components.settings.terminal.search.411229c636', 'light'],
+                ['auto.components.settings.terminal.search.674b7c8436', 'color']
+              ],
+              t
+            )}
             forceVisible
           >
             <ColorField

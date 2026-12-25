@@ -1,116 +1,166 @@
-import { describe, expect, it, vi } from 'vitest'
-import {
-  collectKeyboardInteractiveResponses,
-  isKeyboardInteractivePasswordPrompt,
-  type KeyboardInteractiveSession
-} from './ssh-keyboard-interactive'
+import { generateKeyPairSync } from 'node:crypto'
+import { once } from 'node:events'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Server, type KeyboardAuthContext } from 'ssh2'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SshConnection } from '../connection/ssh-connection'
 
-function createSession(
-  overrides: Partial<KeyboardInteractiveSession> = {}
-): KeyboardInteractiveSession & { cancelled: { value: boolean } } {
-  const cancelled = { value: false }
-  return {
-    targetId: 'target-1',
-    hostDetail: 'example.com',
-    requestCredential: vi.fn(async () => 'answer'),
-    getCachedPassword: () => null,
-    setCachedPassword: vi.fn(),
-    markCachedPasswordRejected: vi.fn(),
-    markCancelled: () => {
-      cancelled.value = true
-    },
-    isCancelled: () => cancelled.value,
-    state: { passwordAutoAnswered: false },
-    cancelled,
-    ...overrides
-  }
-}
+vi.mock(import('../config/ssh-g-config-resolution'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  resolveWithSshG: async () => null
+}))
 
-describe('isKeyboardInteractivePasswordPrompt', () => {
-  it('rejects echoed prompts even when they mention a password', () => {
-    expect(isKeyboardInteractivePasswordPrompt({ prompt: 'Password: ', echo: true })).toBe(false)
-  })
-
-  it('rejects one-time password and OTP prompts', () => {
-    expect(isKeyboardInteractivePasswordPrompt({ prompt: 'One-time password:', echo: false })).toBe(
-      false
-    )
-    expect(isKeyboardInteractivePasswordPrompt({ prompt: 'OTP password code:', echo: false })).toBe(
-      false
-    )
-  })
+// ssh2's own ed25519 generator sometimes writes a key that ssh2 cannot parse.
+const { privateKey: hostKey } = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' }
 })
 
-describe('collectKeyboardInteractiveResponses', () => {
-  it('answers a password prompt from the cache without prompting', async () => {
-    const requestCredential = vi.fn(async () => 'unused')
-    const session = createSession({
-      requestCredential,
-      getCachedPassword: () => 'password-123'
+describe('keyboard-interactive password handling', () => {
+  let home: string
+  let server: Server
+  let signIn: (ask: (prompt: string) => Promise<string>) => Promise<boolean>
+  let userAnswers: string[]
+  let prompts: string[]
+  let connection: SshConnection
+
+  beforeEach(async () => {
+    home = mkdtempSync(join(tmpdir(), 'orca-ssh-password-'))
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('USERPROFILE', home)
+    vi.stubEnv('SSH_AUTH_SOCK', '')
+    prompts = []
+    server = new Server({ hostKeys: [hostKey] }, (client) => {
+      client.on('error', () => {})
+      client.on('authentication', (context) => {
+        if (context.method !== 'keyboard-interactive') {
+          context.reject(['keyboard-interactive'])
+          return
+        }
+        void signIn((prompt) => askClient(context, prompt)).then((accepted) =>
+          accepted ? context.accept() : context.reject(['keyboard-interactive'])
+        )
+      })
     })
-
-    const responses = await collectKeyboardInteractiveResponses(session, '', [
-      { prompt: 'Password: ', echo: false }
-    ])
-
-    expect(responses).toEqual(['password-123'])
-    expect(requestCredential).not.toHaveBeenCalled()
-    expect(session.state.passwordAutoAnswered).toBe(true)
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const address = server.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('Expected a TCP address')
+    }
+    connection = new SshConnection(
+      { id: 'target-1', label: 'host', host: '127.0.0.1', port: address.port, username: 'user' },
+      {
+        onStateChange: () => {},
+        onCredentialRequest: async (_targetId, kind, detail) => {
+          prompts.push(kind === 'password' ? 'login password' : detail)
+          return userAnswers.shift() ?? null
+        }
+      }
+    )
   })
 
-  it('re-prompts when the server rejects the auto-answered cached password', async () => {
-    const requestCredential = vi.fn(async () => 'corrected-password')
-    const setCachedPassword = vi.fn()
-    const markCachedPasswordRejected = vi.fn()
-    const session = createSession({
-      requestCredential,
-      getCachedPassword: () => 'stale-password',
-      setCachedPassword,
-      markCachedPasswordRejected,
-      state: { passwordAutoAnswered: true }
+  afterEach(async () => {
+    await connection.disconnect()
+    server.close()
+    vi.unstubAllEnvs()
+    rmSync(home, { recursive: true, force: true })
+  })
+
+  function askClient(context: KeyboardAuthContext, prompt: string): Promise<string> {
+    return new Promise((resolve) => {
+      context.prompt([{ prompt, echo: false }], (answers) => resolve(answers[0] ?? ''))
     })
+  }
 
-    const responses = await collectKeyboardInteractiveResponses(session, '', [
-      { prompt: 'Password: ', echo: false }
+  it('signs in again with a new password only after the host accepted it', async () => {
+    let password = 'old'
+    let expired = true
+    const heldBetweenPrompts: boolean[] = []
+    signIn = async (ask) => {
+      if ((await ask('Password: ')) !== password) {
+        return false
+      }
+      if (expired) {
+        const next = await ask('New UNIX password: ')
+        heldBetweenPrompts.push(connection.isAwaitingCredential())
+        if ((await ask('Retype new UNIX password: ')) !== next) {
+          return false
+        }
+        password = next
+        expired = false
+      }
+      return true
+    }
+
+    // The mistyped confirmation fails the first handshake; the login password is then asked for again.
+    userAnswers = ['old', 'new', 'typo', 'old', 'new', 'new']
+    await connection.connect()
+    expect(prompts).toEqual([
+      'login password',
+      'New UNIX password:',
+      'Retype new UNIX password:',
+      'login password',
+      'New UNIX password:',
+      'Retype new UNIX password:'
     ])
+    expect(heldBetweenPrompts).toEqual([true, true])
+    expect(connection.getReusableCredentials()).toEqual({ password: 'new', passphrase: null })
 
-    expect(responses).toEqual(['corrected-password'])
-    expect(markCachedPasswordRejected).toHaveBeenCalledTimes(1)
-    expect(requestCredential).toHaveBeenCalledWith('target-1', 'password', 'example.com')
-    expect(setCachedPassword).toHaveBeenCalledWith('corrected-password')
+    prompts = []
+    await connection.reconnect()
+    expect(connection.getState().status).toBe('connected')
+    expect(prompts).toEqual([])
   })
 
-  it('returns null and marks the session cancelled when the user dismisses a prompt', async () => {
-    const session = createSession({ requestCredential: vi.fn(async () => null) })
+  it('never saves the answers of a rejected password change', async () => {
+    let expired = true
+    signIn = async (ask) => {
+      if ((await ask('Password: ')) !== 'old') {
+        return false
+      }
+      if (expired) {
+        await ask('New password: ')
+        await ask('Confirm password: ')
+        expired = false
+        return false
+      }
+      return true
+    }
 
-    const responses = await collectKeyboardInteractiveResponses(session, '', [
-      { prompt: 'Duo passcode:', echo: false }
+    userAnswers = ['old', 'new', 'typo', 'old']
+    await connection.connect()
+    expect(prompts).toEqual([
+      'login password',
+      'New password:',
+      'Confirm password:',
+      'login password'
     ])
-
-    expect(responses).toBeNull()
-    expect(session.isCancelled()).toBe(true)
+    expect(connection.getReusableCredentials()).toEqual({ password: 'old', passphrase: null })
   })
 
-  it('discards a password resolved after the attempt is cancelled', async () => {
-    let answer: (value: string) => void = () => {}
-    const requestCredential = vi
-      .fn(async () => 'code')
-      .mockImplementationOnce(
-        () =>
-          new Promise<string>((resolve) => {
-            answer = resolve
-          })
-      )
-    const setCachedPassword = vi.fn()
-    const session = createSession({ requestCredential, setCachedPassword })
-    const collecting = collectKeyboardInteractiveResponses(session, '', [
-      { prompt: 'Password:', echo: false },
-      { prompt: 'Code:', echo: false }
-    ])
-    session.markCancelled()
-    answer('obsolete-password')
-    expect(await collecting).toBeNull()
-    expect(setCachedPassword).not.toHaveBeenCalled()
-    expect(requestCredential).toHaveBeenCalledTimes(1)
+  it.each([
+    'New password: ',
+    'Enter new password. Minimum 8 characters: ',
+    'New password required. New UNIX password: ',
+    'New password required. Confirm password: '
+  ])('never answers %j with the saved password', async (prompt) => {
+    signIn = async (ask) => (await ask('Password: ')) === 'old'
+    userAnswers = ['old']
+    await connection.connect()
+
+    prompts = []
+    const received: string[] = []
+    signIn = async (ask) => {
+      received.push(await ask(prompt))
+      return true
+    }
+    userAnswers = ['new']
+    await connection.reconnect()
+    expect(received).toEqual(['new'])
+    expect(prompts).toEqual([prompt.trim()])
   })
 })

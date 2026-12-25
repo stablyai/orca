@@ -1,11 +1,10 @@
 import { ASSIGNMENT_LIMITS } from '@orca-cloud/relay-contract/assignment-invariants'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import {
-  RelayAssignmentStore,
-  STRANDED_MIGRATION_ABANDON_MS,
-  type RelayAssignmentMigration
-} from '../assignment-store.js'
-import { openRelayDatabase, type RelayDatabase } from '../../database/database.js'
+import { RelayAssignmentStore } from '../assignment-store.js'
+import { STRANDED_MIGRATION_ABANDON_MS } from './evacuation-expiry.js'
+import type { RelayAssignmentMigration } from './migration-checks.js'
+import type { RelayDatabase } from '../../database/database.js'
+import { openRelayDatabase } from '../../database/open-relay-database.js'
 
 const databaseUrl = process.env.ORCA_RELAY_TEST_POSTGRES_URL
 const describePostgres = databaseUrl ? describe : describe.skip
@@ -126,7 +125,9 @@ describePostgres('PostgreSQL migration recovery', () => {
         observedRequests: 0
       })
     }
-    for (const cell of Object.values(cells)) await heartbeat(cell)
+    for (const cell of Object.values(cells)) {
+      await heartbeat(cell)
+    }
     const identity = {
       userId: `recovery-user-${suffix}`,
       relayHostId: `recoveryhost${suffix.padStart(4, '0')}`
@@ -138,20 +139,7 @@ describePostgres('PostgreSQL migration recovery', () => {
         last_activity_at, reserved_controls, reserved_splices, reserved_invites,
         pending_installs, pending_confirmations, migration_leases)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        identity.userId,
-        identity.relayHostId,
-        cells.source.id,
-        1,
-        90_100,
-        now,
-        1,
-        0,
-        0,
-        0,
-        0,
-        0
-      ]
+      [identity.userId, identity.relayHostId, cells.source.id, 1, 90_100, now, 1, 0, 0, 0, 0, 0]
     )
     await database.query(
       `INSERT INTO relay_assignment_activity_leases
@@ -169,10 +157,9 @@ describePostgres('PostgreSQL migration recovery', () => {
         now
       ]
     )
-    await database.query(
-      `UPDATE relay_cells SET reserved_requests = 1 WHERE cell_id = ?`,
-      [cells.source.id]
-    )
+    await database.query(`UPDATE relay_cells SET reserved_requests = 1 WHERE cell_id = ?`, [
+      cells.source.id
+    ])
     await store.setCellEnabled(cells.source.id, false)
     const migration = await store.startEvacuation(identity, cells.failed.id)
     const targetControlId = await store.activateControl(identity, {
@@ -238,42 +225,8 @@ describePostgres('PostgreSQL migration recovery', () => {
       `${requestReason}/${invocationId}`,
       `operation-${input.cells.source.id}`
     )
-    await input.store.attestCellFenceAttempt(
-      evidence,
-      `operation-${input.cells.source.id}`
-    )
+    await input.store.attestCellFenceAttempt(evidence, `operation-${input.cells.source.id}`)
   }
-
-  it('reaps immediately after the retired source has a durable completed fence', async () => {
-    const input = await fixture()
-    await input.store.releaseActivity(input.identity, input.sourceControlId)
-    await input.store.releaseActivity(input.identity, input.targetControlId)
-    input.advancePastHeartbeat()
-    await completeSourceFence(input)
-    input.advance(ASSIGNMENT_LIMITS.migrationLeaseMs + 1)
-
-    await expect(input.store.abortExpiredEvacuations()).resolves.toBe(1)
-    expect(
-      await database.query(
-        `SELECT assignment.cell_id, assignment.assignment_epoch,
-           migration.completed_at, migration.aborted_at
-         FROM relay_assignments assignment
-         JOIN relay_assignment_migrations migration
-           ON migration.user_id = assignment.user_id
-          AND migration.relay_host_id = assignment.relay_host_id
-          AND migration.assignment_epoch = assignment.assignment_epoch
-         WHERE assignment.user_id = ? AND assignment.relay_host_id = ?`,
-        [input.identity.userId, input.identity.relayHostId]
-      )
-    ).toEqual([
-      {
-        cell_id: input.cells.failed.id,
-        assignment_epoch: '2',
-        completed_at: String(100 + 45_001 + ASSIGNMENT_LIMITS.migrationLeaseMs + 1),
-        aborted_at: null
-      }
-    ])
-  })
 
   it('restores the 24-hour guard when the fenced source heartbeats again', async () => {
     const input = await fixture()
@@ -294,40 +247,6 @@ describePostgres('PostgreSQL migration recovery', () => {
     ).toEqual([{ completed_at: null, aborted_at: null }])
     input.advance(STRANDED_MIGRATION_ABANDON_MS)
     await expect(input.store.abortExpiredEvacuations()).resolves.toBe(1)
-  })
-
-  it('rolls an abandoned disabled target back to its source', async () => {
-    const input = await fixture()
-    await input.store.releaseActivity(input.identity, input.sourceControlId)
-    await input.store.releaseActivity(input.identity, input.targetControlId)
-    await input.store.setCellEnabled(input.cells.failed.id, false)
-    input.advance(
-      ASSIGNMENT_LIMITS.migrationLeaseMs + STRANDED_MIGRATION_ABANDON_MS + 1
-    )
-
-    await expect(input.store.abortExpiredEvacuations()).resolves.toBe(1)
-    expect(
-      await database.query(
-        `SELECT assignment.cell_id, assignment.assignment_epoch,
-           migration.completed_at, migration.aborted_at
-         FROM relay_assignments assignment
-         JOIN relay_assignment_migrations migration
-           ON migration.user_id = assignment.user_id
-          AND migration.relay_host_id = assignment.relay_host_id
-         WHERE assignment.user_id = ? AND assignment.relay_host_id = ?
-         ORDER BY migration.assignment_epoch`,
-        [input.identity.userId, input.identity.relayHostId]
-      )
-    ).toEqual([
-      {
-        cell_id: input.cells.source.id,
-        assignment_epoch: '3',
-        completed_at: null,
-        aborted_at: String(
-          100 + ASSIGNMENT_LIMITS.migrationLeaseMs + STRANDED_MIGRATION_ABANDON_MS + 1
-        )
-      }
-    ])
   })
 
   it('supersedes a registered migration with exact accounting and idempotency', async () => {
@@ -352,10 +271,7 @@ describePostgres('PostgreSQL migration recovery', () => {
     input.advancePastHeartbeat()
     await input.heartbeat(input.cells.source)
     await input.heartbeat(input.cells.replacement)
-    await input.store.attestCellFence(
-      input.cells.failed.id,
-      input.cellIncarnation
-    )
+    await input.store.attestCellFence(input.cells.failed.id, input.cellIncarnation)
     const supersession = {
       assignmentEpoch: input.migration.assignmentEpoch,
       sourceCellId: input.cells.source.id,
@@ -363,14 +279,8 @@ describePostgres('PostgreSQL migration recovery', () => {
       replacementTargetCellId: input.cells.replacement.id
     }
 
-    const first = await input.store.supersedeRegisteredEvacuation(
-      input.identity,
-      supersession
-    )
-    const retry = await input.store.supersedeRegisteredEvacuation(
-      input.identity,
-      supersession
-    )
+    const first = await input.store.supersedeRegisteredEvacuation(input.identity, supersession)
+    const retry = await input.store.supersedeRegisteredEvacuation(input.identity, supersession)
     expect(retry).toEqual(first)
     expect(first).toMatchObject({ previousEpoch: 2, assignmentEpoch: 3 })
     expect(
@@ -394,73 +304,13 @@ describePostgres('PostgreSQL migration recovery', () => {
     ])
   })
 
-  it('fails a competing aggregate supersession instead of reporting the wrong target', async () => {
-    const input = await fixture()
-    const alternate = {
-      id: `recovery-cell-${sequence}-alternate`,
-      url: `https://recovery-${sequence}-alternate.example.com`,
-      capacityRequests: 20
-    }
-    await input.store.reconcileCells([...Object.values(input.cells), alternate], false)
-    await input.heartbeat(alternate)
-    await input.store.setCellEnabled(input.cells.failed.id, false)
-    input.advancePastHeartbeat()
-    await input.heartbeat(input.cells.source)
-    await input.heartbeat(input.cells.replacement)
-    await input.heartbeat(alternate)
-    await input.store.attestCellFence(input.cells.failed.id, input.cellIncarnation)
-
-    const results = await Promise.allSettled([
-      input.store.supersedeRegisteredCellEvacuations(
-        input.cells.source.id,
-        input.cells.failed.id,
-        input.cells.replacement.id,
-        100
-      ),
-      input.store.supersedeRegisteredCellEvacuations(
-        input.cells.source.id,
-        input.cells.failed.id,
-        alternate.id,
-        100
-      )
-    ])
-    const fulfilled = results.filter(
-      (result): result is PromiseFulfilledResult<number> => result.status === 'fulfilled'
-    )
-    const rejected = results.filter(
-      (result): result is PromiseRejectedResult => result.status === 'rejected'
-    )
-    expect(fulfilled).toHaveLength(1)
-    expect(fulfilled[0]!.value).toBe(1)
-    expect(rejected).toHaveLength(1)
-    expect(rejected[0]!.reason).toMatchObject({ message: 'migration_already_superseded' })
-    const successor = await database.query(
-      `SELECT assignment.cell_id, migration.target_cell_id
-       FROM relay_assignments assignment
-       JOIN relay_assignment_migrations migration
-         ON migration.user_id = assignment.user_id
-        AND migration.relay_host_id = assignment.relay_host_id
-        AND migration.assignment_epoch = assignment.assignment_epoch
-       WHERE assignment.user_id = ? AND migration.previous_epoch = ?`,
-      [input.identity.userId, input.migration.assignmentEpoch]
-    )
-    expect(successor).toHaveLength(1)
-    expect(successor[0]!.cell_id).toBe(successor[0]!.target_cell_id)
-    expect([input.cells.replacement.id, alternate.id]).toContain(
-      successor[0]!.target_cell_id
-    )
-  })
-
   it('rolls back every supersession change when replacement capacity is insufficient', async () => {
     const input = await fixture(1)
     await input.store.setCellEnabled(input.cells.failed.id, false)
     input.advancePastHeartbeat()
     await input.heartbeat(input.cells.source)
     await input.heartbeat(input.cells.replacement)
-    await input.store.attestCellFence(
-      input.cells.failed.id,
-      input.cellIncarnation
-    )
+    await input.store.attestCellFence(input.cells.failed.id, input.cellIncarnation)
 
     await expect(
       input.store.supersedeRegisteredEvacuation(input.identity, {

@@ -1,40 +1,38 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
+import { applyWindowsAppPath } from '../../pty/environment/windows-app-path'
+import { fitWindowsPathSegments } from '../../../shared/shell/launch/windows-path-budget'
 import { WindowsShellPathOwnership } from './windows-shell-path-ownership'
 
-describe('Windows shell PATH ownership', () => {
-  it.each(['PATH', 'Path'])(
-    'restores the complete %s baseline without changing its casing',
-    (key) => {
-      const env: Record<string, string | undefined> = {
-        [key]: 'C:\\B;c:\\b;C:\\;\\\\Server\\Share\\'
-      }
-      const ownership = new WindowsShellPathOwnership()
-      ownership.apply(env, 'C:\\Profile;C:\\B;C:\\;\\\\Server\\Share\\')
+it('restores a capped baseline without growing it when Registry refresh reintroduces dropped entries', () => {
+  const ownership = new WindowsShellPathOwnership()
+  const env = { Path: 'C:\\tools;C:\\tail' }
 
-      ownership.restore(env)
-
-      expect(env).toEqual({ [key]: 'C:\\B;c:\\b;C:\\;\\\\Server\\Share\\' })
-    }
-  )
-
-  it('preserves PATH entries appended outside shell hydration', () => {
-    const env = { Path: 'C:\\B;C:\\A' }
-    const ownership = new WindowsShellPathOwnership()
-    ownership.apply(env, 'C:\\Profile;C:\\A;C:\\B')
-    env.Path += ';C:\\NewlyInstalled'
-
+  for (let i = 0; i < 3; i++) {
+    const retained = fitWindowsPathSegments(['C:\\profile', ...env.Path.split(';')], {
+      maxChars: 19
+    })
+    ownership.apply(env, retained.join(';'))
+    env.Path += ';C:\\tail;C:\\new'
     ownership.restore(env)
 
-    expect(env.Path).toBe('C:\\B;C:\\A;C:\\NewlyInstalled')
+    expect(env.Path).toBe('C:\\tools;C:\\tail;C:\\new')
+  }
+  ownership.apply(env, 'C:/profile;C:/tools;C:/tail;C:/new')
+  env.Path = 'C:/profile;C:/tail;C:/new'
+  ownership.restore(env)
+  expect(env.Path).toBe('C:\\tail;C:\\new')
+  ownership.apply(env, 'C:/profile')
+  env.Path = ''
+  ownership.restore(env)
+  expect(env.Path).toBe('')
+
+  env.Path = 'C:/tools;C:/tail'
+  applyWindowsAppPath(env, `${'x'.repeat(30_690)};C:/tools;C:/tail`, { platform: 'win32' })
+  ownership.apply(env, env.Path, 'C:/tools;C:/tail')
+  applyWindowsAppPath(env, `${'x'.repeat(30_690)};C:/tools;C:/extra-long;C:/tail`, {
+    platform: 'win32'
   })
-
-  it('updates the first effective key when both Windows casings exist', () => {
-    const env = { Path: 'C:\\B;C:\\A', PATH: 'C:\\ignored' }
-    const ownership = new WindowsShellPathOwnership()
-    ownership.apply(env, 'C:\\Profile;C:\\A;C:\\B')
-
-    ownership.restore(env)
-
-    expect(env).toEqual({ Path: 'C:\\B;C:\\A', PATH: 'C:\\ignored' })
-  })
+  expect(env.Path.split(';').at(-1)).toBe('C:/extra-long')
+  ownership.restore(env)
+  expect(env.Path).toBe('C:/tools;C:/tail;C:/extra-long')
 })

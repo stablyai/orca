@@ -15,27 +15,21 @@ import { HostListSearchField } from '@/components/host-picker/HostListSearchFiel
 import { useBoundedHostRows } from '@/components/host-picker/use-bounded-host-rows'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AddRemoteHostMode } from '../../host-admission/ssh/AddRemoteHostDialog'
 import {
-  openWslHostsExperimentalSetting,
+  openWslHostsSetting,
   useWslHostsAcceptNewWork,
   useWslHostsPaused
-} from '../../use-wsl-hosts-enabled'
+} from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { sidebarHostDisplayLabel } from '../../worktree-list/controls/sidebar-host-options'
-import { getWslHostsPausedShortLabel } from '../../wsl-host-row-status'
+import { getWslHostsPausedShortLabel } from '@/runtime/hosts/wsl/wsl-host-row-status'
 import {
   canConnectAddRepoHost,
   canSelectAddRepoHost
 } from '../host-selection/add-repo-host-availability'
-import { getAddRepoHostStatusDetail } from '../host-selection/AddRepoHostSelector'
+import { getAddRepoHostStatusDetail } from '../host-selection/add-repo-host-status-detail'
 import type { useAddRepoHostSelection } from '../host-selection/use-add-repo-host-selection'
-
-export const ADD_PROJECT_MENU_ATTRIBUTE = 'data-add-project-menu'
-
-export function isWithinAddProjectMenu(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(`[${ADD_PROJECT_MENU_ATTRIBUTE}]`) !== null
-}
 
 type AddProjectHostSubmenuProps = {
   hostSelection: ReturnType<typeof useAddRepoHostSelection>
@@ -206,7 +200,7 @@ export function AddProjectHostSubmenu({
                       event.stopPropagation()
                       onSubOpenChange(false)
                       closeParentMenu()
-                      openWslHostsExperimentalSetting()
+                      openWslHostsSetting()
                     }}
                   >
                     {t('auto.components.sidebar.AddRepoHostSelector.turnOnWslHosts', 'Turn on')}
@@ -241,7 +235,7 @@ export function AddProjectHostSubmenu({
                     <span className="text-[11px] text-muted-foreground">
                       {t(
                         'auto.components.sidebar.AddRepoHostSelector.addSshHostDetail',
-                        'Use an existing machine over SSH.'
+                        'Connect to a machine over SSH.'
                       )}
                     </span>
                   </span>
@@ -257,7 +251,7 @@ export function AddProjectHostSubmenu({
                     <span className="text-[11px] text-muted-foreground">
                       {t(
                         'auto.components.sidebar.AddRepoHostSelector.addRemoteServerDetail',
-                        'Pair with Orca running on another computer.'
+                        'Orca on another computer, no SSH needed.'
                       )}
                     </span>
                   </span>
@@ -278,8 +272,8 @@ export function AddProjectHostSubmenu({
                       </span>
                       <span className="text-[11px] text-muted-foreground">
                         {t(
-                          'auto.components.sidebar.AddRepoHostSelector.addWslHostDetail',
-                          'Run an Orca server inside a WSL 2 distro. Experimental.'
+                          'auto.components.sidebar.AddRepoHostSelector.addWslHostDetailNative',
+                          'Run an Orca server inside a WSL 2 distro.'
                         )}
                       </span>
                     </span>

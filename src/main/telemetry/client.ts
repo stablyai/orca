@@ -2,24 +2,47 @@
 
 import { randomUUID } from 'node:crypto'
 import type { PostHog } from 'posthog-node'
-import type { CommonProps, EventName, EventProps, OptInVia } from '../../shared/telemetry-events'
-import type { AgentDashboardSurface } from '../../shared/telemetry-agent-dashboard-event-schemas'
+import type * as events from '../../shared/telemetry/telemetry-event-classification'
+import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { Store } from '../persistence/loading-store/store'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { consumeBurstToken, resetBurstCapsForSession } from './burst-cap'
-import { telemetryEventSampleRate } from './event-sampling'
+import {
+  noteTelemetryEventQueued,
+  resetEventSamplingForSession,
+  telemetryEventSampleRate
+} from './event-sampling'
+import * as openPerformanceSummary from './open-performance-summary'
 import * as protectedMilestones from './protected-milestones'
+import { bindAgentHookTelemetrySession, syncFirstHookHeardListener } from './agent-hook-telemetry'
 import { experimentCohortProps } from './experiment-cohort-props'
 import { getCohortAtEmit } from './cohort-classifier'
-import { isConsentEnvOverridden, resolveConsent } from './consent'
+import {
+  isConsentEnvOverridden,
+  resolveConsent,
+  recordSharingAtLaunch,
+  telemetryWithOptIn
+} from './consent'
 import * as postHogStart from './posthog-client-start'
-import { buildCommonProps, createPostHogClient } from './posthog-transport'
-import { captureOptOutBeforeSdkOptOut } from './opt-out-capture'
+import * as transport from './posthog-transport'
+import { captureOptOutThenOptOutSdk } from './opt-out-capture'
+import { flushPickerAccepts, rollUpPickerAccept } from './picker-accept-rollup'
+import * as remote from './remote-outcome-rollup'
+import {
+  resolveTrackedDashboardActive,
+  saveDashboardActiveDay,
+  shouldSkipPersistedDashboardActiveDay,
+  trackedDashboardActiveDays
+} from './agent-dashboard-active-days'
 import { commonPropsSchema, validate } from './validator'
+import { mergeAppOpenedProps, withAppOpenedSigningProvider } from './signing-provider'
+import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
+import { createListenerSet } from '../../shared/collections/listener-set'
 
 export { shouldOptOutSdkAtInit } from './posthog-transport'
 
 // Compile-time feature flag, independent of the build-identity gate — both must be satisfied to transmit.
-// NOTE: config/scripts/verify-telemetry-constants.mjs greps `const TELEMETRY_ENABLED = true|false`; keep that shape or update its regex.
+// NOTE: config/scripts/desktop-build/telemetry-contracts/verify-telemetry-constants.mjs greps `const TELEMETRY_ENABLED = true|false`; keep that shape or update its regex.
 const TELEMETRY_ENABLED = true
 
 // Require both CI-injected official build identity and write key; contributor builds fail closed. Vitest bypasses defines and uses globalThis fallbacks.
@@ -37,29 +60,40 @@ const IS_OFFICIAL_BUILD: boolean =
   WRITE_KEY.length > 0
 
 let posthog: PostHog | null = null
-let sessionId: string | null = null
-let commonProps: CommonProps | null = null
+let commonProps: events.CommonProps | null = null
 let shuttingDown = false
+let dailyRows = 0
+let observationExpiries: number[] = []
+// An accepted opt-out blocks new events at once, even while its save waits for the SDK to load.
+let optOutPending = false
 let storeRef: Store | null = null
+let stopObservingTeamCapabilities: (() => void) | null = null
 
-let testTransportEnabled = false
-
-type CaptureProperties = Readonly<Record<string, unknown>>
+const telemetryAdmissionListeners = createListenerSet()
 
 // Banner resolution gates first app_opened; mark and emit atomically.
 let appOpenedTrackedThisSession = false
-const trackedDashboardActiveDays = new Map<AgentDashboardSurface, number>()
 
 export function initTelemetry(store: Store, scheduleStart: postHogStart.StartScheduler): void {
   // Retain Store even for contributor builds so opt-out persists.
   storeRef = store
+  // Rollout cohorts bucket by install whatever telemetry consent says; nothing leaves the machine.
+  setRolloutInstallId(store.getSettings().telemetry?.installId ?? null)
   resetBurstCapsForSession()
+  dailyRows = observationExpiries.length = 0
+  resetEventSamplingForSession()
+  openPerformanceSummary.resetOpenPerformanceSummary()
   shuttingDown = false
   // Reset banner/app-open gating each launch, not once per install.
   appOpenedTrackedThisSession = false
   trackedDashboardActiveDays.clear()
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
+  remote.bindRemoteOutcomeSession(store, activeInstallId, track)
+  bindAgentHookTelemetrySession(store, track, onTelemetryAvailable, isTelemetryEnabled)
   postHogStart.resetStart()
+  stopObservingTeamCapabilities?.()
+  stopObservingTeamCapabilities = null
+  recordSharingAtLaunch(store)
 
   if (!TELEMETRY_ENABLED || !IS_OFFICIAL_BUILD || BUILD_IDENTITY === null || WRITE_KEY === null) {
     return
@@ -73,8 +107,7 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
     return
   }
 
-  sessionId = randomUUID()
-  commonProps = buildCommonProps(installId, sessionId, BUILD_IDENTITY)
+  commonProps = transport.buildCommonProps(installId, randomUUID(), BUILD_IDENTITY)
 
   // Official builds only; contributor builds retain the original announcement behavior.
   Object.assign(commonProps, experimentCohortProps(store))
@@ -88,17 +121,42 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   }
 
   posthog = null
-  postHogStart.deferStart(WRITE_KEY, store, scheduleStart, ensurePostHogClient)
+  stopObservingTeamCapabilities = transport.observeTeamPolicyConsentSync({
+    getClient: () => posthog,
+    getStore: () => (shuttingDown ? null : storeRef),
+    isStartDeferred: postHogStart.isStartDeferred,
+    onTelemetryEnabled: () => telemetryAdmissionListeners.notify(),
+    onTelemetryDisabled: syncFirstHookHeardListener
+  })
+  postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
+  openPerformanceSummary.bindOpenPerformanceSummary(store, isTelemetryEnabled, track)
+  telemetryAdmissionListeners.notify()
+}
+
+/** Load the SDK chunk, then claim the deferred start; captures stay held while it loads. */
+async function startPostHogClient(): Promise<PostHog | null> {
+  if (!posthog && postHogStart.isStartDeferred()) {
+    await transport.loadPostHogSdk().catch((err: unknown) => {
+      // Terminal for the session: stop holding captures that could never drain.
+      postHogStart.resetStart()
+      console.warn('[telemetry] PostHog SDK failed to load:', err)
+    })
+  }
+  return ensurePostHogClient()
 }
 
 function ensurePostHogClient(): PostHog | null {
-  const start = posthog ? null : postHogStart.takeStart()
+  // Without the SDK, keep the start deferred so held captures survive until it loads.
+  const start = posthog || !transport.isPostHogSdkLoaded() ? null : postHogStart.takeStart()
   if (!start || !storeRef) {
     return posthog
   }
   try {
     // Apply consent as it stands now; the live per-event check already gated each held capture.
-    posthog = createPostHogClient(start.writeKey, resolveConsent(storeRef.getSettings()))
+    posthog = transport.createPostHogClient(start.writeKey, resolveConsent(storeRef.getSettings()))
+    if (optOutPending) {
+      start.held = start.held.filter((m) => m.event !== 'remote_outcomes_daily')
+    }
     postHogStart.replayHeld(posthog, start.held)
   } catch (err) {
     // Callers include opt-out and quit, which must still complete without a client.
@@ -109,45 +167,37 @@ function ensurePostHogClient(): PostHog | null {
 
 export const isTelemetryInitialized = (): boolean => storeRef !== null
 
+export const telemetrySettings = (): GlobalSettings['telemetry'] | undefined =>
+  storeRef?.getSettings().telemetry
+
+function activeInstallId(): string | null {
+  const ready = posthog ? !posthog.optedOut : postHogStart.isStartDeferred()
+  const ok = IS_OFFICIAL_BUILD && TELEMETRY_ENABLED && !shuttingDown && !optOutPending && ready
+  return ok && storeRef ? (commonProps?.install_id ?? null) : null
+}
+
 /** Lets producers avoid preparing usage payloads when transmission is disabled. */
 export function isTelemetryEnabled(): boolean {
-  return (
-    (testTransportEnabled || (IS_OFFICIAL_BUILD && TELEMETRY_ENABLED)) &&
-    !shuttingDown &&
-    (posthog !== null || postHogStart.isStartDeferred()) &&
-    commonProps !== null &&
-    storeRef !== null &&
-    resolveConsent(storeRef.getSettings()).effective === 'enabled'
-  )
+  return !!activeInstallId() && resolveConsent(storeRef!.getSettings()).effective === 'enabled'
 }
 
-export function hasTrackedAgentDashboardActiveToday(props: unknown): boolean {
-  if (!props || typeof props !== 'object' || !('surface' in props)) {
-    return false
-  }
-  const surface = props.surface
-  return (
-    (surface === 'in_window' || surface === 'popout') &&
-    (trackedDashboardActiveDays.get(surface) ?? -1) >= Math.floor(Date.now() / 86_400_000)
-  )
-}
+export const onTelemetryAvailable = telemetryAdmissionListeners.subscribe
 
-export function track<N extends EventName>(name: N, props: EventProps<N>): boolean {
-  if (!testTransportEnabled && (!IS_OFFICIAL_BUILD || !TELEMETRY_ENABLED)) {
+export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
+  const id = activeInstallId()
+  if (!id || !storeRef) {
     return false
   }
-
-  const sampleRate = telemetryEventSampleRate(name)
-  // Reject late IPC while the client flushes.
-  if (
-    shuttingDown ||
-    (!posthog && !postHogStart.isStartDeferred()) ||
-    !commonProps ||
-    !storeRef ||
-    posthog?.optedOut
-  ) {
-    return false
+  if (name === 'remote_outcome_observed') {
+    if (!remote.inCohort(id) || performance.now() < (observationExpiries.at(-30) ?? 0)) {
+      return false
+    }
+    observationExpiries = [...observationExpiries.slice(-29), performance.now() + 60_000]
+    const result = isTelemetryEnabled() && validate(name, props)
+    return result && result.ok && remote.rollUpRemoteOutcome(result.props)
   }
+  const now = Date.now()
+  const sampleRate = telemetryEventSampleRate(name, props, now, telemetrySettings)
   const sampledOut = sampleRate < 1 && Math.random() >= sampleRate
   // Milestones derive from every observation, so sampling and budgets cannot hide them.
   const milestoneDay = protectedMilestones.observationDay(name)
@@ -155,25 +205,15 @@ export function track<N extends EventName>(name: N, props: EventProps<N>): boole
     return false
   }
 
-  const dashboardActiveSurface =
-    name === 'agent_dashboard_active' &&
-    props !== null &&
-    typeof props === 'object' &&
-    'surface' in props &&
-    (props.surface === 'in_window' || props.surface === 'popout')
-      ? props.surface
-      : null
-  const dashboardActiveDay = dashboardActiveSurface ? Math.floor(Date.now() / 86_400_000) : 0
+  const dashboardActive = resolveTrackedDashboardActive(name, props, now)
   // Drop repeat observations before they can exhaust the session-wide event budget.
-  if (
-    dashboardActiveSurface &&
-    (trackedDashboardActiveDays.get(dashboardActiveSurface) ?? -1) >= dashboardActiveDay
-  ) {
+  if (dashboardActive?.alreadyTracked) {
     return false
   }
 
   // Cap floods before expensive live consent reads, including opted-out renderers.
-  const withinBudget = !sampledOut && consumeBurstToken(name)
+  const withinBudget =
+    !sampledOut && (name === 'remote_outcomes_daily' ? dailyRows++ < 10 : consumeBurstToken(name))
   if (!withinBudget && milestoneDay === null) {
     return false
   }
@@ -196,46 +236,31 @@ export function track<N extends EventName>(name: N, props: EventProps<N>): boole
   if (!withinBudget) {
     return false
   }
-  if (dashboardActiveSurface) {
-    if (settings.experimentalAgentDashboardPopout !== true) {
-      return false
-    }
-    const savedDay = settings.telemetry?.agentDashboardActiveDays?.[dashboardActiveSurface] ?? -1
-    if (savedDay >= dashboardActiveDay) {
-      trackedDashboardActiveDays.set(dashboardActiveSurface, savedDay)
-      return false
-    }
+  if (
+    dashboardActive &&
+    shouldSkipPersistedDashboardActiveDay(settings, dashboardActive.surface, dashboardActive.day)
+  ) {
+    return false
   }
-  const mainOwnedProps =
+  const captureProps =
     name === 'app_opened'
-      ? {
-          agent_dashboard_enabled: settings.experimentalAgentDashboardPopout === true
-        }
+      ? mergeAppOpenedProps(result.props, settings, storeRef.getActivityBarPosition())
       : sampleRate < 1
-        ? { sample_rate: sampleRate }
-        : {}
+        ? { ...result.props, sample_rate: sampleRate }
+        : result.props
 
-  enqueueCapture(name, { ...result.props, ...mainOwnedProps })
-  if (dashboardActiveSurface && settings.telemetry) {
-    trackedDashboardActiveDays.set(dashboardActiveSurface, dashboardActiveDay)
-    try {
-      storeRef.updateSettings({
-        telemetry: {
-          ...settings.telemetry,
-          agentDashboardActiveDays: {
-            ...settings.telemetry.agentDashboardActiveDays,
-            [dashboardActiveSurface]: dashboardActiveDay
-          }
-        }
-      })
-    } catch (err) {
-      console.warn('[telemetry] failed to persist dashboard daily usage limit', err)
-    }
+  if (name === 'native_chat_picker_item_accepted') {
+    return rollUpPickerAccept(result.props, now, storeRef, track)
+  }
+  enqueueCapture(name, captureProps)
+  noteTelemetryEventQueued(name, result.props, now, storeRef)
+  if (dashboardActive) {
+    saveDashboardActiveDay(storeRef, settings, dashboardActive.surface, dashboardActive.day)
   }
   return true
 }
 
-function enqueueCapture(name: EventName, props: CaptureProperties): void {
+function enqueueCapture(name: events.EventName, props: Readonly<Record<string, unknown>>): void {
   if (!commonProps) {
     throw new Error('telemetry common props missing')
   }
@@ -248,7 +273,7 @@ function enqueueCapture(name: EventName, props: CaptureProperties): void {
   if (posthog) {
     posthog.capture(message)
   } else {
-    postHogStart.holdCapture(message, ensurePostHogClient)
+    postHogStart.holdCapture(message, startPostHogClient)
   }
 }
 
@@ -256,19 +281,19 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
   if (!storeRef) {
     return
   }
-  // Start before consent changes: opt-out must flush held events and enqueue its own event first.
-  ensurePostHogClient()
-  const settings = storeRef.getSettings()
-  // Deep-merge opt-in without clobbering installation identity or cohort.
-  storeRef.updateSettings(
-    {
-      telemetry: {
-        ...(settings.telemetry ?? { installId: '', existedBeforeTelemetryRelease: true }),
-        optedIn
-      }
-    },
-    { notifyListeners: true }
-  )
+  optOutPending ||= !optedIn
+  void (!optedIn && openPerformanceSummary.clearOpenPerformanceSummary())
+  void (!optedIn && syncFirstHookHeardListener())
+  void (!optedIn && remote.clearRemoteOutcomes())
+  try {
+    // Start before consent changes: opt-out must flush held events and enqueue its own event first.
+    await startPostHogClient()
+    // Deep-merge opt-in without clobbering installation identity or cohort.
+    const telemetry = telemetryWithOptIn(storeRef.getSettings(), optedIn)
+    storeRef.updateSettings({ telemetry }, { notifyListeners: true })
+  } finally {
+    optOutPending &&= optedIn
+  }
 
   const client = posthog
   if (optedIn) {
@@ -278,19 +303,9 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
     // Settings opt-in also starts an observable session that needs an adoption denominator.
     trackAppOpenedOnce()
     track('telemetry_opted_in', { via })
-  } else {
-    if (!client || isConsentEnvOverridden()) {
-      return
-    }
-    try {
-      if (!shuttingDown && commonProps) {
-        await captureOptOutBeforeSdkOptOut(client, commonProps, via)
-      }
-    } catch (err) {
-      console.warn('[telemetry] telemetry_opted_out capture failed before SDK opt-out:', err)
-    } finally {
-      await client.optOut()
-    }
+    telemetryAdmissionListeners.notify()
+  } else if (client && !isConsentEnvOverridden()) {
+    await captureOptOutThenOptOutSdk(client, shuttingDown ? null : commonProps, via)
   }
 }
 
@@ -300,14 +315,8 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
     return
   }
   const settings = storeRef.getSettings()
-  // Only broken migration can omit telemetry; updateSettings deep-merges fallback state.
   storeRef.updateSettings(
-    {
-      telemetry: {
-        ...(settings.telemetry ?? { installId: '', existedBeforeTelemetryRelease: true }),
-        optedIn: true
-      }
-    },
+    { telemetry: telemetryWithOptIn(settings, true) },
     { notifyListeners: true }
   )
   if (posthog && !isConsentEnvOverridden()) {
@@ -315,53 +324,44 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
   }
   // Banner resolution is first app_opened eligibility; re-enable SDK before capture.
   trackAppOpenedOnce()
+  telemetryAdmissionListeners.notify()
 }
 
 export function trackAppOpenedOnce(): void {
   if (appOpenedTrackedThisSession) {
     return
   }
-  // Repo count zero identifies the pre-repo cohort (onboarding-funnel-cohort-addendum.md).
-  appOpenedTrackedThisSession = track('app_opened', { ...getCohortAtEmit() })
+  withAppOpenedSigningProvider((signingProps) => {
+    if (!appOpenedTrackedThisSession) {
+      // Repo count zero identifies the pre-repo cohort.
+      appOpenedTrackedThisSession = track('app_opened', { ...getCohortAtEmit(), ...signingProps })
+      flushPickerAccepts(Date.now(), storeRef, track)
+      remote.flushRemoteOutcomes()
+    }
+  })
 }
 
 export async function shutdownTelemetry(): Promise<void> {
+  // Send any pending summaries before closing the door; cleared first so a second quit sends nothing.
+  openPerformanceSummary.flushOpenPerformanceSummary()
+  remote.flushRemoteOutcomes(true)
   // Fence before flushing so late IPC cannot enqueue.
   shuttingDown = true
-  const instance = postHogStart.hasSendableHeldCaptures() ? ensurePostHogClient() : posthog
+  dailyRows = observationExpiries.length = 0
+  bindAgentHookTelemetrySession(null)
+  stopObservingTeamCapabilities?.()
+  stopObservingTeamCapabilities = null
+  const instance = postHogStart.hasSendableHeldCaptures() ? await startPostHogClient() : posthog
   postHogStart.resetStart()
-  if (!instance) {
-    return
-  }
   try {
     // Bound quit delay to two seconds.
-    await instance.shutdown(2_000)
+    await instance?.shutdown(2_000)
   } catch (err) {
     // Telemetry failure must never prevent quit.
     console.warn('[telemetry] shutdown error (ignored):', err)
   }
 }
 
-export function _setPostHogClientForTests(client: PostHog | null): void {
-  posthog = client
-}
-
-export function _setCommonPropsForTests(props: CommonProps | null): void {
-  commonProps = props
-}
-
 export function _setStoreForTests(store: Store | null): void {
   storeRef = store
-}
-
-export function _setShuttingDownForTests(value: boolean): void {
-  shuttingDown = value
-}
-
-export function _enableTransportForTests(enabled: boolean): void {
-  testTransportEnabled = enabled
-}
-
-export function _resetFirstAppOpenedFiredForTests(): void {
-  appOpenedTrackedThisSession = false
 }

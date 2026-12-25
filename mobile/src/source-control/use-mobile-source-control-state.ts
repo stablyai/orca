@@ -2,39 +2,39 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
-import { useWorkspaceClient } from '../worktree/use-workspace-client'
-import { getWorktreeLabel } from '../worktree/worktree-label'
+import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
+import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
 import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
 import { useDurableDraftField } from '../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
-import { useMobileGitRequests } from './use-mobile-git-requests'
-import { useMobileSourceControlLoaders } from './use-mobile-source-control-loaders'
-import { useMobileSourceControlOpeners } from './use-mobile-source-control-openers'
-import type { MobileSourceControlPrimaryActionArgs } from './mobile-source-control-primary-action'
-import { useMobileSourceControlSections } from './mobile-source-control-sections'
-import { useMobileSourceControlRunners } from './use-mobile-source-control-runners'
-import { useMobileSourceControlCreatePrAction } from './use-mobile-source-control-create-pr-action'
-import { useMobileSourceControlKeyboardLift } from './use-mobile-source-control-keyboard-lift'
-import type { RuntimeGitLocalBranches } from '../../../src/shared/runtime-types'
+import { useMobileGitRequests } from './git/use-mobile-git-requests'
+import { useMobileSourceControlLoaders } from './changes/use-mobile-source-control-loaders'
+import { useMobileSourceControlOpeners } from './panel/use-mobile-source-control-openers'
+import type { MobileSourceControlPrimaryActionArgs } from './workflows/mobile-source-control-primary-action'
+import { useMobileSourceControlSections } from './changes/mobile-source-control-sections'
+import { useMobileSourceControlRunners } from './workflows/use-mobile-source-control-runners'
+import { useMobileSourceControlCreatePrAction } from './review/creation/use-mobile-source-control-create-pr-action'
+import { useKeyboardOcclusion as useMobileSourceControlKeyboardLift } from '../platform/keyboard/keyboard-occlusion'
+import type { RuntimeGitLocalBranches } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import {
   buildMobileBranchCompareSection,
   canOpenMobileBranchCompareDiff
-} from './mobile-branch-compare'
+} from './branches/mobile-branch-compare'
 
 import {
-  countStagedEntries,
   countUnstagedEntries,
   getStageablePaths,
-  getUnstageablePaths,
-  type MobileGitStatusEntry
-} from './mobile-git-status'
-import { getMobileCommitFailureStagedEntries } from './mobile-commit-failure-recovery'
-import { useMobileSourceControlCommitFailure } from './use-mobile-source-control-commit-failure'
+  getUnstageablePaths
+} from './changes/mobile-git-status'
+import type { MobileGitStatusEntry } from './git/git-status-reply-schema'
+import { getMobileCommitFailureStagedEntries } from './commits/mobile-commit-failure-recovery'
+import { useMobileSourceControlCommitFailure } from './commits/use-mobile-source-control-commit-failure'
+import { useMobileSourceControlAiEnabled } from './commits/use-mobile-source-control-ai-enabled'
 import {
   buildMobileGitStatusEntryViews,
   formatBranchLabel,
   type MobileBranchEntryView
-} from './mobile-source-control-screen-state'
+} from './changes/mobile-source-control-screen-state'
 
 export type MobileSourceControlStateParams = {
   hostId: string
@@ -60,6 +60,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const [generatingMessage, setGeneratingMessage] = useState(false)
   const [showBranchPicker, setShowBranchPicker] = useState(false)
   const [localBranches, setLocalBranches] = useState<RuntimeGitLocalBranches | null>(null)
+  const [localBranchesError, setLocalBranchesError] = useState<string | null>(null)
   const [createdPrUrl, setCreatedPrUrl] = useState<string | null>(null)
   const [createdPrWarning, setCreatedPrWarning] = useState<string | null>(null)
   const [discardTarget, setDiscardTarget] = useState<MobileGitStatusEntry | null>(null)
@@ -67,7 +68,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const [actionError, setActionError] = useState<string | null>(null)
   const keyboardLift = useMobileSourceControlKeyboardLift()
   const busyActionRef = useRef<string | null>(null)
-  const worktreeLabel = getWorktreeLabel(name, worktreeId)
+  const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
   const statusIdentityKey = `${hostId}\0${worktreeId}`
   const { commitFailureRecovery, commitFailureRecoveryAction, recordCommitFailure } =
     useMobileSourceControlCommitFailure({ client, connState, worktreeId, worktreeLabel })
@@ -85,6 +86,14 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     onStatusLoadSuccess: clearCommitFailureRecovery
   })
   const { screenState, branchCompareState, mountedRef, setRootRef, loadStatus, settings } = loaders
+  const commitMessageAiEnabled = useMobileSourceControlAiEnabled({
+    hostId,
+    client,
+    connState,
+    worktreeId,
+    executionHost,
+    hostEnabled: settings.sourceControlAiEnabled
+  })
 
   const { router, openDiffForFile } = useMobileSourceControlOpeners({ hostId, worktreeId, name })
 
@@ -94,7 +103,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const sections = useMobileSourceControlSections(derivedEntries, settings.groupOrder)
   const branchCompareResult = branchCompareState.kind === 'ready' ? branchCompareState.result : null
   const branchCompareSection = useMemo(
-    () => buildMobileBranchCompareSection(branchCompareResult?.entries ?? []),
+    () => buildMobileBranchCompareSection(branchCompareResult?.entries ?? [], t),
     [branchCompareResult, t]
   )
   const branchCompareCanOpen = branchCompareResult
@@ -116,17 +125,17 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const hasVisibleChanges = sections.length > 0 || shouldShowBranchCompareSection
   const stageablePaths = useMemo(() => getStageablePaths(entries), [entries])
   const unstageablePaths = useMemo(() => getUnstageablePaths(entries), [entries])
-  const stagedCount = useMemo(() => countStagedEntries(entries), [entries])
   const stagedEntriesForRecovery = useMemo(
     () => getMobileCommitFailureStagedEntries(entries),
     [entries]
   )
+  const stagedCount = stagedEntriesForRecovery.length
   const unstagedCount = useMemo(() => countUnstagedEntries(entries), [entries])
   const hasUnresolvedConflicts = useMemo(
     () => entries.some((entry) => entry.conflictStatus === 'unresolved'),
     [entries]
   )
-  const branchLabel = formatBranchLabel(status?.branch, status?.head)
+  const branchLabel = formatBranchLabel(status?.branch, status?.head, t)
   const upstream = status?.upstreamStatus
   const upstreamKnown = upstream !== undefined
 
@@ -159,6 +168,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     setGeneratingMessage,
     setShowActionSheet,
     setLocalBranches,
+    setLocalBranchesError,
     setShowBranchPicker,
     recordCommitFailure,
     onOpenHistory,
@@ -220,9 +230,11 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     commitMessage,
     setCommitMessage,
     generatingMessage,
+    commitMessageAiEnabled,
     showBranchPicker,
     setShowBranchPicker,
     localBranches,
+    localBranchesError,
     createdPrUrl,
     setCreatedPrUrl,
     createdPrWarning,
@@ -251,6 +263,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     createPrAction,
     loadStatus,
     rebaseBaseRef: loaders.rebaseBaseRef,
+    baseReview: loaders.baseReview,
     refreshing: loaders.refreshing,
     openDiffForFile,
     ...runners

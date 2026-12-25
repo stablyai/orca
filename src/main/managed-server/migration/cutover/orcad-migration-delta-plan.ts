@@ -2,7 +2,7 @@
 import type {
   OrcadDeltaMovePreview,
   OrcadDeltaMoveRow
-} from '../../../../shared/orcad-managed-runtime'
+} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type {
   OrcadMigrationCatalogPayload,
   OrcadMigrationManifest
@@ -12,7 +12,7 @@ import {
   type OrcadMigrationSourceCutover
 } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
 
-import type { SshTarget } from '../../../../shared/ssh-types'
+import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import { collectOrcadMigrationSourceCatalog } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-catalog'
 import { listOrcadMigrationCutoverChainForTarget } from '../../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
@@ -25,7 +25,9 @@ import type { OrcadMigrationSnapshotSource } from '../transfers/orcad-migration-
 import { collectUntransferredDependentBlockers } from '../../../ssh/targets/ssh-target-orcad-dependents'
 import type { OrcadMigrationPreflightStore } from '../../../ssh/targets/ssh-target-orcad-preflight'
 
-export type OrcadDeltaSourceStore = OrcadMigrationPreflightStore & OrcadMigrationSnapshotSource
+export type OrcadDeltaSourceStore = OrcadMigrationPreflightStore & {
+  parts: { orcadSourceExport: OrcadMigrationSnapshotSource }
+}
 
 export function unfinishedOrcadDelta(
   chain: readonly OrcadMigrationSourceCutover[]
@@ -87,14 +89,19 @@ export function orcadSourceStoreWithout(
     destinationEnvironmentId,
     onlyCatalog: owned
   })
-  const view = store.createOrcadMigrationDeltaView(ownedNow)
+  const view = store.parts.orcadSourceExport.createOrcadMigrationDeltaView(ownedNow)
   return {
     ...view,
     serverOwnedProjectGroupIds: serverGroupIds,
     getSshTarget: (id) => store.getSshTarget(id),
     getSshRemotePtyLeases: (id) => store.getSshRemotePtyLeases(id),
-    readOrcadMigrationSourceSnapshotChunk: (...args) =>
-      store.readOrcadMigrationSourceSnapshotChunk(...args)
+    parts: {
+      orcadSourceExport: {
+        ...view.parts.orcadSourceExport,
+        readOrcadMigrationSourceSnapshotChunk: (...args) =>
+          store.parts.orcadSourceExport.readOrcadMigrationSourceSnapshotChunk(...args)
+      }
+    }
   }
 }
 
@@ -144,7 +151,7 @@ export function planOrcadDeltaMove(
       current,
       moved.map((cutover) => cutover.manifest.payload)
     ),
-    blockers: collectUntransferredDependentBlockers(source, manifest),
+    blockers: collectUntransferredDependentBlockers(source.parts.orcadSourceExport, manifest),
     manifest,
     moved,
     head,

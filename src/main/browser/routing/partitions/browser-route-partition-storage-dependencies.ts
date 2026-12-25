@@ -10,10 +10,16 @@ import {
   routePartitionDataRoot
 } from './browser-route-partition-binding-runtime'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
+import { retireBrowserExtensionRouteProfile } from '../../extensions/profile-sessions/browser-extension-route-profiles'
+import {
+  forgetBrowserRoutePartitionSessionCookies,
+  releaseRetiredRoutePartitions
+} from '../../cookies/session-restore/browser-session-cookie-route-restore'
 import {
   browserRoutePartitionPendingDeletesPath,
   queueBrowserRoutePartitionDirectoryDelete
 } from './browser-route-partition-pending-deletes'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /**
  * `live`: this run may have loaded the session, so its data is cleared through Chromium and the
@@ -29,6 +35,18 @@ export function browserRoutePartitionStorageDependencies(
     partitionDataRoot,
     isPartitionLive,
     clearPartitionStorage: async (partition) => {
+      await forgetBrowserRoutePartitionSessionCookies(partition)
+      await import('../../cookies/refresh/browser-cookie-import-record')
+        .then(({ forgetCookieImportRecord }) => forgetCookieImportRecord(partition))
+        .catch(() => {})
+      if (isPartitionLive(partition)) {
+        return
+      }
+      // Why before the wipe: a running extension would write to storage again after it.
+      await retireBrowserExtensionRouteProfile(partition)
+      if (isPartitionLive(partition)) {
+        return
+      }
       // Why not when cold: `fromPartition` would load the session and lock the folder it deletes.
       if (mode === 'live') {
         const partitionSession = session.fromPartition(partition)
@@ -36,10 +54,14 @@ export function browserRoutePartitionStorageDependencies(
         await partitionSession.clearCache()
         browserSessionRegistry.clearRoutePartitionPolicies(partition)
       }
+      void import('../../cookies/sign-in-import/browser-sign-in-import-memory')
+        .then(({ forgetSignInImportPartition }) => forgetSignInImportPartition(partition, true))
+        .catch(() => {})
     },
+    releaseRetiredPartitions: releaseRetiredRoutePartitions,
     removePartitionDirectory: async (directory) => {
       if (mode === 'live') {
-        queueBrowserRoutePartitionDirectoryDelete(
+        await queueBrowserRoutePartitionDirectoryDelete(
           browserRoutePartitionPendingDeletesPath(currentBrowserRoutePartitionBindingFilePath()),
           directory
         )
@@ -63,9 +85,6 @@ export async function releaseEvictedBrowserRoutePartitionStorage(
     partitions
   )
   for (const failure of released.failures) {
-    console.warn(
-      '[browser-route-partition] binding eviction failed:',
-      failure instanceof Error ? failure.message : String(failure)
-    )
+    console.warn('[browser-route-partition] binding eviction failed:', errorMessage(failure))
   }
 }

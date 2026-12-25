@@ -1,5 +1,6 @@
 import { statSync, watch, type BigIntStats, type FSWatcher } from 'node:fs'
 import { stat } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '../../../../../shared/errors/definitive-filesystem-absence'
 
 // macOS file watches avoid recursive FSEvents churn, but bind an inode; refresh after events/sweeps to follow atomic replacement or creation.
 
@@ -44,19 +45,18 @@ function fileSnapshot(entry: BigIntStats): FileSnapshot {
   }
 }
 
-function isMissingPathError(error: unknown): boolean {
-  const code = error instanceof Error && 'code' in error ? error.code : undefined
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
+export type RebindingFileChangeType = 'create' | 'update' | 'delete'
 
 export function watchFileAcrossReplacement(
   path: string,
-  onChange: () => void,
-  onError: (error: Error) => void
+  onChange: (type: RebindingFileChangeType) => void,
+  onError: (error: Error) => void,
+  options?: { deferInitialBind?: boolean }
 ): RebindingFileWatch {
   let watcher: FSWatcher | null = null
   let boundIdentity: string | null = null
   let lastSeen: FileSnapshot | null = null
+  let seeded = !options?.deferInitialBind
   let closed = false
   let refreshing: Promise<void> | null = null
   let refreshAgain = false
@@ -86,7 +86,7 @@ export function watchFileAcrossReplacement(
     }
   }
 
-  const bind = (identity: string): void => {
+  const bind = (identity: string): 'bound' | 'missing' | 'error' => {
     try {
       const next = watch(path, { persistent: false }, () => {
         if (!closed && watcher === next) {
@@ -108,18 +108,21 @@ export function watchFileAcrossReplacement(
       clearTimeout(verifyTimer)
       verifyTimer = setTimeout(() => void refresh(), BIND_VERIFY_DELAY_MS)
       verifyTimer.unref?.()
+      return 'bound'
     } catch (error) {
-      if (!isMissingPathError(error)) {
-        onError(error instanceof Error ? error : new Error(String(error)))
+      if (isDefinitiveAbsence(error)) {
+        return 'missing'
       }
+      onError(error instanceof Error ? error : new Error(String(error)))
+      return 'error'
     }
   }
 
-  const readSnapshot = async (): Promise<FileSnapshot | null> => {
+  const readSnapshot = async (): Promise<FileSnapshot | null | 'unreadable'> => {
     try {
       return fileSnapshot(await stat(path, { bigint: true }))
-    } catch {
-      return null
+    } catch (error) {
+      return isDefinitiveAbsence(error) ? null : 'unreadable'
     }
   }
 
@@ -128,18 +131,35 @@ export function watchFileAcrossReplacement(
     if (closed) {
       return
     }
-    const changed = current?.identity !== lastSeen?.identity || current?.stamp !== lastSeen?.stamp
-    lastSeen = current
-    if (current?.identity !== boundIdentity) {
+    if (!seeded) {
+      seeded = true
+      if (current !== 'unreadable') {
+        lastSeen = current && bind(current.identity) === 'missing' ? null : current
+      }
+      return
+    }
+    if (current === 'unreadable') {
+      return
+    }
+    const previous = lastSeen
+    let next = current
+    if (next?.identity !== boundIdentity) {
       unbind()
-      if (current) {
-        // Read identity before binding so a racing replacement produces a safe verification mismatch.
-        bind(current.identity)
+      // Read identity before binding so a racing replacement produces a safe verification mismatch.
+      if (next && bind(next.identity) === 'missing') {
+        next = null
       }
     }
+    if (closed) {
+      return
+    }
+    const changed = next?.identity !== previous?.identity || next?.stamp !== previous?.stamp
+    lastSeen = next
     if (changed) {
       coalesceMs = EVENT_COALESCE_MS
-      onChange()
+      const changeType: RebindingFileChangeType =
+        previous === null ? 'create' : next === null ? 'delete' : 'update'
+      onChange(changeType)
     }
   }
 
@@ -159,10 +179,14 @@ export function watchFileAcrossReplacement(
     return refreshing
   }
 
-  try {
-    lastSeen = fileSnapshot(statSync(path, { bigint: true }))
-    bind(lastSeen.identity)
-  } catch {}
+  if (options?.deferInitialBind) {
+    void refresh()
+  } else {
+    try {
+      lastSeen = fileSnapshot(statSync(path, { bigint: true }))
+      bind(lastSeen.identity)
+    } catch {}
+  }
 
   return {
     refresh,

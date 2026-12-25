@@ -1,11 +1,18 @@
-import { journalInputCaller } from '../../agent-session-journal/input-order/journal-input-provenance'
+import { noteStructuredAgentSessionCompacted } from '../host/structured-agent-session-compacted-context'
+import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
+import { withAttachAbort } from './structured-agent-session-acquisition'
+import { readAttachTelemetryCaller } from './structured-agent-session-attach-telemetry'
+import {
+  keptProviderRelaySpawnToken,
+  providerRelayReattached
+} from '../../../provider-relay/app-provider-relays'
 import { prepareStructuredAgentSessionAttach } from './structured-agent-session-attach-preparation'
 import {
   publishAttachedChild,
   readBoundChildRewind,
   type AttachAttempt
 } from './structured-agent-session-attach-publish'
-import { agentSessionLeaseAdmitsWriter } from '../../../../shared/agent-session/lifecycle/agent-session-lease-adjudication'
+import { agentSessionLeaseAdmitsWriter } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { randomUUID } from 'node:crypto'
 import type {
@@ -20,20 +27,16 @@ import {
   pinnedAgentSessionLaunchArgs,
   pinnedAgentSessionLaunchEnv
 } from './structured-agent-session-launch-env'
-import '../termination/structured-agent-session-dead-generation-settlement'
 import { settleStaleStructuredAgentSessionState } from '../termination/structured-agent-session-stale-state-settlement'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
-import type {
-  StructuredAgentSessionAttachContext,
-  StructuredAgentSessionAttachOptions
+import {
+  attachStartupAttemptFields,
+  type StructuredAgentSessionAttachContext,
+  type StructuredAgentSessionAttachOptions
 } from './structured-agent-session-attach-context'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { structuredAgentSessionAttachPermission } from '../options/structured-agent-session-launch-permission'
-import { isStructuredAgentSessionStartupExpired } from '../startup/structured-agent-session-startup-attempt-contract'
-import {
-  heldStructuredAgentSessionAttachLock,
-  type StructuredAgentSessionAttachLock
-} from './structured-agent-session-attach-lock'
+import type { StructuredAgentSessionAttachLock } from './structured-agent-session-attach-lock'
 
 import {
   type AgentSessionCreatePhaseRecorder,
@@ -49,7 +52,9 @@ export function attachStructuredAgentSessionForStart(
   params: AgentSessionAttachParams,
   options: StructuredAgentSessionAttachOptions & { lock: StructuredAgentSessionAttachLock }
 ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
-  return runAttach(context, callerKey, params, options)
+  return withAttachAbort(context, params.envelope.sessionId, options, (lock) =>
+    runAttachUnderAbort(context, callerKey, params, options, lock)
+  )
 }
 
 export function attachStructuredAgentSession(
@@ -85,7 +90,9 @@ export function attachStructuredAgentSession(
               }
             }
             return {
-              result: await runAttach(context, callerKey, params, { ...options, recordPhase })
+              result: await withAttachAbort(context, sessionId, options, (lock) =>
+                runAttachUnderAbort(context, callerKey, params, { ...options, recordPhase }, lock)
+              )
             }
           })
           if (selected.result !== undefined) {
@@ -113,29 +120,6 @@ export function attachStructuredAgentSession(
   })
 }
 
-async function runAttach(
-  context: StructuredAgentSessionAttachContext,
-  callerKey: string,
-  params: AgentSessionAttachParams,
-  options: StructuredAgentSessionAttachOptions
-): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
-  // Register cancellation before any phase; background-start locks already registered their controller.
-  const acquire = options.lock
-    ? null
-    : context.runtimeState.acquireAborts.begin(params.envelope.sessionId)
-  const lock = options.lock ?? heldStructuredAgentSessionAttachLock(acquire?.signal)
-  try {
-    return await runAttachUnderAbort(context, callerKey, params, options, lock)
-  } finally {
-    acquire?.end()
-    if (isStructuredAgentSessionStartupExpired(lock.signal.reason)) {
-      options.onStartupExpired?.()
-    } else if (lock.signal.aborted) {
-      options.onAborted?.()
-    }
-  }
-}
-
 async function runAttachUnderAbort(
   context: StructuredAgentSessionAttachContext,
   callerKey: string,
@@ -144,7 +128,11 @@ async function runAttachUnderAbort(
   lock: StructuredAgentSessionAttachLock
 ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const sessionId = params.envelope.sessionId
-  const recordPhase = options.recordPhase
+  const passiveRelayRebind =
+    options.lock !== undefined &&
+    options.startedFor === undefined &&
+    providerRelayRebinding(sessionId)
+  const telemetryCaller = await readAttachTelemetryCaller(context, sessionId, options, lock)
   const prepared = await prepareStructuredAgentSessionAttach(context, params, options, lock)
   if (!prepared.ok) {
     return prepared
@@ -170,6 +158,7 @@ async function runAttachUnderAbort(
       adapter: context.deps.adapter,
       agents: context.deps.agents,
       logger: context.deps.logger,
+      stateDirectory: context.deps.journalDatabase.stateDirectory,
       eventSink: attemptSink.sink,
       // Drain superseded writes before starting a new child.
       onAcquiring: async () => {
@@ -179,10 +168,24 @@ async function runAttachUnderAbort(
         if (barrier && !barrier.ok) {
           throw barrier.error
         }
+        if (params.agent === 'claude') {
+          // The translator classifies against the reserved conversation's actual saved facts.
+          await lock.commit(async () => {
+            const conversation = await context.openConversation(sessionId, { acquisition: true })
+            if (!conversation) {
+              throw new Error('agent_session_identity_required')
+            }
+            await attemptSink.followSnapshots(
+              context.sessions.snapshotSource(sessionId, conversation.journal)
+            )
+          })
+        }
       },
       authority: {
         ...(launchDirectory ? { launchDirectory } : {}),
-        spawnToken: () => context.deps.mintSpawnToken?.() ?? randomUUID(),
+        // A kept agent's reattach records the token its process already carries.
+        spawnToken: () =>
+          keptProviderRelaySpawnToken(sessionId) ?? context.deps.mintSpawnToken?.() ?? randomUUID(),
         claimKeyId: context.deps.claimKeyId,
         handoffOperationId: params.envelope.clientOperationId,
         probe,
@@ -190,26 +193,15 @@ async function runAttachUnderAbort(
         ...(await lock.wait(pinnedAgentSessionLaunchEnv(context.deps.resolveLaunchEnv, params)))
       },
       callerKey,
-      ...(options.startedFor
-        ? {
-            telemetryCaller: () => {
-              const submission = context.sessions
-                .get(sessionId)
-                ?.journal.submission(options.startedFor!)
-              return submission
-                ? journalInputCaller(context.deps.journalDatabase.db, sessionId, submission)
-                : undefined
-            }
-          }
-        : options.telemetryCallerKey
-          ? { telemetryCaller: () => options.telemetryCallerKey }
-          : {}),
+      telemetryCaller: () => telemetryCaller,
       params,
       now: () => context.now(),
-      recordPhase,
+      recordPhase: options.recordPhase,
       acquireSignal: lock.signal,
       lock,
-      ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
+      ...attachStartupAttemptFields(options, context.sessions.get(sessionId)?.restartSelection),
+      startedFor: options.startedFor,
+      passiveRelayRebind,
       onStartupAttempt: (startup) => {
         const record = context.deps.store.getRecord(sessionId)
         if (record) {
@@ -218,12 +210,11 @@ async function runAttachUnderAbort(
         attempt.startup = startup
         return context.runtimeState.startupAttempts.track(sessionId, startup)
       },
-      ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),
       launchPermissionMode: structuredAgentSessionAttachPermission(context, options, lock),
       assertNoTerminalWriter: async (record) => {
         await lock.wait(Promise.resolve(context.deps.assertNoTerminalWriter?.(record)))
       },
-      ...(options.onAcquisitionFailed ? { onAcquisitionFailed: options.onAcquisitionFailed } : {}),
+      onAcquisitionFailed: (error) => options.onAcquisitionFailed?.(error),
       openConversation: async (record) => {
         const conversation = await context.openConversation(record.sessionId, { acquisition: true })
         if (!conversation) {
@@ -233,7 +224,7 @@ async function runAttachUnderAbort(
       },
       onAcquisitionReleased: (cause, verdict) =>
         endStructuredAgentSessionReleasedChild(context, sessionId, cause, verdict),
-      onAttached: async (attached, acquisitionGeneration, owner, accountHome) => {
+      onAttached: async (attached, acquisitionGeneration, owner, launched) => {
         const fence = structuredAgentSessionConversationFence(context.deps.store, sessionId)
         const current = context.sessions.get(sessionId)?.child ?? null
         // Reattach preserves the live child’s existing sink.
@@ -241,7 +232,8 @@ async function runAttachUnderAbort(
           owner === 'acquired'
             ? attemptSink
             : (context.runtimeState.currentEventSink(sessionId) ?? attemptSink)
-        if (owner === 'acquired') {
+        // A reattached kept agent is the same writer: its running turn is not old work.
+        if (owner === 'acquired' && !providerRelayReattached(sessionId)) {
           // Sweep old work before draining the new child’s buffered events.
           await settleStaleStructuredAgentSessionState({
             journal: attached.journal,
@@ -253,14 +245,29 @@ async function runAttachUnderAbort(
             failureTextContext: structuredAgentSessionFailureWordsContext(priorRecord)
           })
         }
-        eventSink.bind({
-          journal: attached.journal,
-          fence,
-          publish: (activity) => context.subscribers.publish(sessionId, attached.journal, activity)
-        })
         const { journal } = attached
+        eventSink.bind({
+          journal,
+          fence,
+          publish: (a, r) => context.subscribers.publish(sessionId, journal, a, r),
+          publishPromptSuggestion: (suggestion) =>
+            context.subscribers.promptSuggestions.publish(sessionId, suggestion),
+          publishContextUsage: (usage) =>
+            context.subscribers.contextUsage.publish(sessionId, usage),
+          liveTextReaders: () => context.subscribers.liveTextReaders(sessionId),
+          publishLiveText: (read) => {
+            if (context.sessions.get(sessionId)?.journal === journal) {
+              context.subscribers.publishLiveText(sessionId, journal, fence, read)
+            }
+          },
+          observeSettledTurns: (listener) =>
+            context.sessions.observeSettledTurns(sessionId, journal, listener),
+          onCompacted: () => {
+            void noteStructuredAgentSessionCompacted(context.deps, sessionId, fence)
+          }
+        })
         const bound = { acquisitionGeneration, owner, fence, journal, current, eventSink }
-        attempt.bound = accountHome ? { ...bound, accountHome } : bound
+        attempt.bound = { ...bound, ...launched }
       },
       // Drain outside commits; proven children also resolve uncertain rewinds before publication.
       beforePublish: async (owner) => {
