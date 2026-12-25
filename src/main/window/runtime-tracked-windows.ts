@@ -59,7 +59,7 @@ export function getRuntimeTrackedWindowSet(runtime: OrcaRuntimeService): Runtime
     const notifications = createRuntimeRendererNotificationSender({
       isWindowDestroyed: () => window.isDestroyed(),
       webContents: contents,
-      onFailure: (reason) => runtime.markGraphReloadFailed(window.id, reason)
+      onFailure: (reason) => runtime.graphLifecycle.markGraphReloadFailed(window.id, reason)
     })
     const tracked: TrackedRuntimeWindow = { window, notifications }
     trackedById.set(window.id, tracked)
@@ -68,9 +68,9 @@ export function getRuntimeTrackedWindowSet(runtime: OrcaRuntimeService): Runtime
     if (!isMain) {
       registerRendererDocumentNavigation(contents, () => {
         notifications.onMainFrameReloadStarted()
-        const fence = runtime.markRendererReloading(window.id)
+        const fence = runtime.graphLifecycle.markRendererReloading(window.id)
         return () => {
-          if (fence && runtime.markRendererReloadCancelled(window.id, fence)) {
+          if (fence && runtime.graphLifecycle.markRendererReloadCancelled(window.id, fence)) {
             notifications.onMainFrameReloadCancelled()
           }
         }
@@ -80,7 +80,7 @@ export function getRuntimeTrackedWindowSet(runtime: OrcaRuntimeService): Runtime
       window.on('closed', () => {
         trackedById.delete(window.id)
         notifications.close()
-        runtime.markGraphUnavailable(window.id)
+        runtime.graphLifecycle.markGraphUnavailable(window.id)
         notifyIfEmpty()
       })
     }

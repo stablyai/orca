@@ -10,6 +10,11 @@ import {
 } from '../../../../../../shared/source-control/checks/pr-checks-fix-prompt'
 import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-trace-client'
 import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
+import { resolveWorktreeBranchLabel } from '@/lib/workspace/display/worktree-default-display-name'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import { useAppStore } from '@/store/index'
+import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { translate } from '@/i18n/i18n'
 import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -24,12 +29,10 @@ export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput)
     fetchPRCheckDetails,
     gitLabPipelineCheck,
     gitLabProjectRefRef,
-    isCurrentAsyncResult,
     pr,
     repo,
     reviewActionKey,
-    sourceControlAiActionsVisible,
-    stateRequestKey
+    sourceControlAiActionsVisible
   } = model
   const [isFixingChecksWithAI, setIsFixingChecksWithAI] = useStateByKey<boolean>(
     reviewActionKey,
@@ -59,7 +62,8 @@ export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput)
       )
       return
     }
-    const requestKey = stateRequestKey
+    const workspaceHostId =
+      getResolvedExecutionHostIdForWorktree(useAppStore.getState(), activeWorktreeId) ?? undefined
     setIsFixingChecksWithAI(true)
     await runWithFinally(
       async () => {
@@ -104,7 +108,22 @@ export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput)
             }
           }
         )
-        if (!isCurrentAsyncResult(requestKey)) {
+        const state = useAppStore.getState()
+        const current = state.getKnownWorktreeById(activeWorktreeId, workspaceHostId)
+        const branchChanged =
+          current &&
+          activeWorktree &&
+          resolveWorktreeBranchLabel(current) !== resolveWorktreeBranchLabel(activeWorktree)
+        if (
+          !current ||
+          branchChanged ||
+          hasWorktreeSleepIntent(activeWorktreeId) ||
+          hasWorktreeTeardownStarted(
+            state.deleteStateByWorktreeId,
+            activeWorktreeId,
+            workspaceHostId
+          )
+        ) {
           return
         }
         const basePrompt = buildFixBrokenChecksPrompt({
@@ -119,6 +138,8 @@ export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput)
           repoId: repo.id,
           basePrompt,
           worktreeId: activeWorktreeId,
+          workspaceHostId,
+          keepsViewIfLeft: true,
           groupId: activeWorktreeId,
           launchSource: 'task_page'
         })
@@ -139,13 +160,11 @@ export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput)
     checks,
     fetchPRCheckDetails,
     gitLabPipelineCheck,
-    isCurrentAsyncResult,
     isFixingChecksWithAI,
     prRepo,
     repo,
     activeWorktree,
     sourceControlAiActionsVisible,
-    stateRequestKey,
     setIsFixingChecksWithAI,
     gitLabProjectRefRef
   ])

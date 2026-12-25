@@ -89,6 +89,7 @@ export function createRuntimeWindowOwnershipCatalog(
       return {
         rows,
         unavailableWorktrees,
+        listServerWorkspaces: () => deps.getRemoteServerLayouts?.()?.listWorkspaces() ?? [],
         lineageById,
         crossStoreLineage,
         folderRecordOf: (row) => {

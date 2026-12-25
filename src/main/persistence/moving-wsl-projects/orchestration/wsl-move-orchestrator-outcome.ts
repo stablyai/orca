@@ -9,6 +9,7 @@ import {
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import {
   WSL_MOVE_NOTICE_SKIPPED_MAX,
+  WSL_MOVE_NOTICE_SKIPPED_REASONS,
   type WslMoveNoticeSkipped,
   type WslMoveOrchestratorParkReason,
   type WslMoveOrchestratorState
@@ -38,7 +39,7 @@ export type WslMoveOutcome =
   | ({ next: 'waiting'; migrationId: string } & WslMoveOutcomeSkipped)
   | ({ next: 'done'; migrationId: string } & WslMoveOutcomeSkipped)
 
-/** The repos a move left on this computer for a path conflict, as its notice keeps them. */
+/** The projects a move left on this computer, as its notice keeps them. */
 type WslMoveOutcomeSkipped = { skipped?: WslMoveNoticeSkipped[]; skippedMore?: number }
 
 function refusalOutcome(
@@ -111,11 +112,10 @@ function pathConflictOutcome(detail: string): WslMoveOutcome | null {
 }
 
 function skippedOf(refused: readonly WslMoveRefusedProject[] | undefined): WslMoveOutcomeSkipped {
-  const skipped = (refused ?? []).flatMap(({ kind, id, reason }): WslMoveNoticeSkipped[] =>
-    kind === 'repo' && (reason === 'host-path-conflict' || reason === 'move-path-duplicate')
-      ? [{ id, reason }]
-      : []
-  )
+  const skipped = (refused ?? []).flatMap(({ kind, id, reason }): WslMoveNoticeSkipped[] => {
+    const told = WSL_MOVE_NOTICE_SKIPPED_REASONS.find((known) => known === reason)
+    return told ? [{ id, ...(kind === 'repo' ? {} : { kind: 'folder' }), reason: told }] : []
+  })
   if (skipped.length === 0) {
     return {}
   }

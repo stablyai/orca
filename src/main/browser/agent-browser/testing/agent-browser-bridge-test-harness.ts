@@ -38,23 +38,24 @@ export function mockBrowserManager(
     getGuestWebContentsId: vi.fn(() => null),
     getSessionProfileIdForTab: vi.fn(() => null),
     getBrowserPageLoadError: vi.fn(() => null),
-    getBrowserPageHttpStatus: vi.fn(() => null),
     getInFlightNavigationUrl: () => null,
     getBrowserPageCertificateFailure: vi.fn(() => null),
     unregisterGuest: vi.fn(),
-    holdPaintForCapture: () => () => {},
-    holdGuestActive: () => () => {},
-    beginAgentCommand: () => ({
-      agent: false,
-      run: (execute: () => Promise<unknown>) => execute(),
-      end: () => {}
-    }),
-    showAgentPointer: async () => {},
-    creditPageInput: () => {},
-    runPageCommand: (_pageId: string, _caller: unknown, execute: () => Promise<unknown>) =>
-      execute(),
-    isAgentUsingPage: () => false,
-    handOverAgentActivity: () => {},
+    rowState: { getBrowserPageHttpStatus: vi.fn(() => null) },
+    paintHolds: { holdPaintForCapture: () => () => {}, holdGuestActive: () => () => {} },
+    control: {
+      beginAgentCommand: () => ({
+        agent: false,
+        run: (execute: () => Promise<unknown>) => execute(),
+        end: () => {}
+      }),
+      showAgentPointer: async () => {},
+      creditPageInput: () => {},
+      runPageCommand: (_pageId: string, _caller: unknown, execute: () => Promise<unknown>) =>
+        execute(),
+      isAgentUsingPage: () => false,
+      handOverAgentActivity: () => {}
+    },
     ...overrides
   } as unknown as BrowserManager
 }

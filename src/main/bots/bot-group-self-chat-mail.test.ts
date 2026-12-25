@@ -105,7 +105,7 @@ afterEach(() => {
 describe("a bot's request from its other chats to its own room seat", () => {
   const request = (fromBotId: string) => {
     const record = { fromBotId, fromBotName: fromBotId, toBotId: 'bot-0' }
-    const admitted = db.admitBotRequest({
+    const admitted = db.botRequests.admitBotRequest({
       rootKey: `send:${fromBotId}`,
       fromBotId,
       toBotId: 'bot-0',

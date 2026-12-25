@@ -8,10 +8,7 @@ import {
 } from '../../../../../../shared/markdown/markdown-carousel'
 import { resolveImageAbsolutePath } from '../../markdown/link-routing/markdown-preview-links'
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/markdown-frontmatter'
-import {
-  getLocalImageCacheKey,
-  loadLocalImageAbsolutePath
-} from '../../document-images/useLocalImageSrc'
+import { getLocalImageCacheKey, loadLocalImageSrc } from '../../document-images/useLocalImageSrc'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 
@@ -161,8 +158,9 @@ export function prewarmMarkdownPreviewLocalImages(
   const loadImage =
     options.loadImage ??
     ((candidate: MarkdownPreviewLocalImageCandidate) =>
-      loadLocalImageAbsolutePath(
-        candidate.absolutePath,
+      loadLocalImageSrc(
+        candidate.rawSrc,
+        filePath,
         options.connectionId,
         options.runtimeContext,
         documentResourceAccess(filePath)
