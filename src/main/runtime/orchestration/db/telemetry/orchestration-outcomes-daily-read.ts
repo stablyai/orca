@@ -1,6 +1,7 @@
 // Electron-free read-only daily outcome projections for the orchestration reader worker thread.
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import { ORCHESTRATION_OUTCOMES_COUNT_KEYS } from '../../../../../shared/telemetry/orchestration-outcome-fields'
 import type * as S from '../../../../../shared/telemetry/schemas/telemetry-orchestration-outcome-event-schemas'
 import {
@@ -19,6 +20,14 @@ const WIN32_WORKER_SCAN_LIMIT = 5_000
 
 const isRecipient = (t: string) =>
   t === 'reply' || t.startsWith('session:') || t.startsWith('terminal:')
+
+function isNativeLocalHostScope(hostScope: unknown): boolean {
+  if (hostScope !== null && hostScope !== undefined && typeof hostScope !== 'string') {
+    return false
+  }
+  const read = readWorkerTerminalHostScope(hostScope)
+  return read.kind === 'absent' || (read.kind === 'local' && read.scope?.kind !== 'wsl')
+}
 
 function incOwn(obj: Record<string, unknown>, key: string): void {
   if (Object.hasOwn(obj, key) && typeof obj[key] === 'number') {
@@ -143,6 +152,7 @@ export function readOrchestrationDailyOutcomes(
     const winStmt = db.prepare(`
       SELECT
         julianday(d.created_at) AS jd, d.brief_fetched_at AS fetched,
+        d.host_scope AS host_scope,
         COALESCE(NULLIF(w.agent_terminal_handle, ''), NULLIF(d.assignee_handle, '')) AS handle,
         (
           d.assignee_orca_session_id IS NULL
@@ -158,7 +168,13 @@ export function readOrchestrationDailyOutcomes(
             )
           END = 'claude'
         ) AS claude,
-        (w.state = 'failed' AND d.termination_reason = 'operator_close') AS op_close,
+        (
+          w.state = 'failed'
+          AND (
+            d.termination_reason = 'operator_close'
+            OR w.stage IN ('setup_start', 'setup_wait')
+          )
+        ) AS skip_unfetched,
         (
           w.state = 'failed'
           AND d.termination_reason IS NOT 'operator_close'
@@ -181,10 +197,11 @@ export function readOrchestrationDailyOutcomes(
       }
       if (
         r.claude === 1 &&
-        !(r.op_close === 1 && !nonEmpty(r.fetched)) &&
+        !(r.skip_unfetched === 1 && !nonEmpty(r.fetched)) &&
         nonEmpty(r.handle) &&
         !isStructuredWorkerHandle(r.handle) &&
-        !r.handle.startsWith('orca_session_id:')
+        !r.handle.startsWith('orca_session_id:') &&
+        isNativeLocalHostScope(r.host_scope)
       ) {
         p.win32_claude_terminal_workers++
         p.win32_claude_terminal_brief_fetched += nonEmpty(r.fetched) ? 1 : 0

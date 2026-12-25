@@ -188,6 +188,7 @@ describe('outcome telemetry invariants', () => {
         rev?: string
         fetch?: string
         federated?: boolean
+        hostScope?: string | null
       },
       completedAt = DAY1_START
     ) => {
@@ -210,7 +211,7 @@ describe('outcome telemetry invariants', () => {
       })
       raw
         .prepare(
-          `UPDATE dispatch_contexts SET status=?, termination_reason=?, created_at=?, completed_at=?, capability_revoked_at=?, brief_fetched_at=?, assignee_handle=? WHERE id=?`
+          `UPDATE dispatch_contexts SET status=?, termination_reason=?, created_at=?, completed_at=?, capability_revoked_at=?, brief_fetched_at=?, assignee_handle=?, host_scope=? WHERE id=?`
         )
         .run(
           status,
@@ -220,6 +221,7 @@ describe('outcome telemetry invariants', () => {
           extra?.rev ?? null,
           extra?.fetch ?? null,
           extra?.federated ? null : handle,
+          extra?.hostScope ?? null,
           dispatch.id
         )
       raw
@@ -245,11 +247,29 @@ describe('outcome telemetry invariants', () => {
     })
     addWorker('t_wt', 'failed', 'worktree_create', 'failed')
     addWorker('t_bad', 'succeeded', 'settled', 'completed', { raw: '{malformed' })
-    addWorker('t_ri', 'failed', 'agent_readiness', 'failed', { agent: 'claude' })
+    const localScope = JSON.stringify({ kind: 'local', hostId: 'local' })
+    addWorker('t_ri', 'failed', 'agent_readiness', 'failed', {
+      agent: 'claude',
+      hostScope: localScope
+    })
     addWorker('t_fed', 'failed', 'agent_readiness', 'failed', {
       agent: 'claude',
       fetch: DAY1_START,
       federated: true
+    })
+    addWorker('t_ssh', 'failed', 'agent_readiness', 'failed', {
+      agent: 'claude',
+      fetch: DAY1_START,
+      hostScope: JSON.stringify({ kind: 'ssh', targetId: 'ssh_1' })
+    })
+    addWorker('t_wsl', 'failed', 'agent_readiness', 'failed', {
+      agent: 'claude',
+      fetch: DAY1_START,
+      hostScope: JSON.stringify({ kind: 'wsl', hostId: 'local', distro: 'Ubuntu' })
+    })
+    addWorker('t_setup', 'failed', 'setup_wait', 'failed', {
+      agent: 'claude',
+      hostScope: localScope
     })
     addWorker('t_pe', 'failed', 'process_exited', 'failed')
     addWorker('t_asl', 'failed', 'agent_session_lost', 'failed')
@@ -277,11 +297,12 @@ describe('outcome telemetry invariants', () => {
       questions_taken: 1,
       questions_unread_without_taker: 1,
       workers_succeeded: 1,
-      workers_failed: 10,
+      workers_failed: 13,
       workers_stopped: 2,
       workers_failed_circuit_broken: 0,
       workers_failed_worktree_creating: 1,
-      workers_failed_agent_readiness: 2,
+      workers_failed_setup_wait: 1,
+      workers_failed_agent_readiness: 4,
       workers_failed_process_exited: 1,
       workers_failed_agent_session_lost: 1,
       workers_failed_released: 1,
