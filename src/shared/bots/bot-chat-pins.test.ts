@@ -55,6 +55,16 @@ it('keeps a pinned chat of another person listed under a person filter, and fold
     pinned: ['theirs'],
     found: [['home'], ['mine']]
   })
+  // Their only chat is pinned, so the list never says they have none.
+  const noneFromMate = (chats: BotChatTreeChat[]) =>
+    botChatListView(chats, {
+      steps: 0,
+      query: '',
+      search: null,
+      pick: { kind: 'person', person: mate }
+    }).noneFromPick
+  expect(noneFromMate([home, theirs])).toBe(false)
+  expect(noneFromMate([home, mine])).toBe(true)
   const hits = [{ chat: theirs, matches: null }]
   const search = { hits, more: 0, pending: false, failed: false }
   expect(list([home, theirs], { query: 'th', search })).toMatchObject({

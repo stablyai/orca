@@ -290,7 +290,11 @@ export function botChatListView(
       searching && search !== null && !search.pending && !search.failed && found.length === 0,
     searchFailed: searching && search?.failed === true,
     moreMatches: searching ? (search?.more ?? 0) : 0,
-    noneFromPick: picked && !searching && chats.length === 0
+    noneFromPick:
+      picked &&
+      !searching &&
+      chats.length === 0 &&
+      !pinned.some(({ chat }) => botChatOfPick(pick, chat))
   }
 }
 

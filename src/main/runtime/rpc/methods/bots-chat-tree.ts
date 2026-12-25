@@ -194,6 +194,7 @@ export const BOT_CHAT_TREE_METHODS = [
     handler: async ({ botId, chatId, pinned }, context) => {
       const { bots } = context.runtime
       bots.assertEnabled()
+      await context.runtime.ensureStructuredAgentSessionHost()
       // Unpinning needs no chat, so a pin left by one that is gone can always go.
       if (pinned && botOfSession(bots, chatId)?.id !== botId) {
         throw new InvalidArgumentError('No such chat.')

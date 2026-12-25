@@ -71,6 +71,7 @@ const ALLOWED = [
   'bots.avatar.read',
   'bots.chat.open',
   'bots.chatTree',
+  'bots.chats.pin',
   'bots.list',
   'bots.session.start',
   'pairing.getEndpoints',

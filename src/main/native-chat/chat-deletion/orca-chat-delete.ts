@@ -214,9 +214,7 @@ async function forgetDeletedChat(
     const chatPins = withoutBotChatPins(saved.chatPins, deleted)
     return shares === saved.shares && chatPins === saved.chatPins ? null : { shares, chatPins }
   }
-  if (!change(bot)) {
-    return
-  }
+  // Always asked of the saved record: a pin may have landed while the chat was stopping.
   await runtime.bots
     .update(bot.id, change)
     .catch((error: unknown) => console.warn('[chat-delete] could not forget a deleted chat', error))
