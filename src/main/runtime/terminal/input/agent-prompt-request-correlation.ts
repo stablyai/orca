@@ -12,9 +12,11 @@ export type AgentPromptRequestBaseline = {
   baselineExplicitWorkingStartedAt: number | null
 }
 
+type TurnStartKind = AgentPromptTurnStartEvidence['kind']
+
 type TurnStartClaim = {
   generation: number
-  kind: 'hook' | 'lifecycle'
+  kind: TurnStartKind
   /** Hook turn-start timestamp, or the lifecycle working sequence the turn was attributed to. */
   value: number
   requestId: string
@@ -23,6 +25,12 @@ type TurnStartClaim = {
 export class AgentPromptRequestCorrelation {
   private readonly requestsByPty = new Map<string, AgentPromptRequestBaseline[]>()
   private readonly claimsByPty = new Map<string, TurnStartClaim[]>()
+  /** A turn shows as both a hook start and a title edge: the edge still due once the other settled
+   *  `requestId`, the first one past `after`, which no later request may claim. */
+  private readonly dueEdgeByPty = new Map<
+    string,
+    { generation: number; kind: TurnStartKind; after: number; requestId: string }
+  >()
 
   register(ptyId: string, request: AgentPromptRequestBaseline): void {
     const requests = this.requestsByPty.get(ptyId) ?? []
@@ -32,6 +40,14 @@ export class AgentPromptRequestCorrelation {
     )
     if (existing !== -1) {
       requests.splice(existing, 1)
+    }
+    const due = this.dueEdgeByPty.get(ptyId)
+    const baseline = {
+      workingSequence: request.baselineWorkingSequence,
+      workingStartedAt: request.baselineExplicitWorkingStartedAt
+    }
+    if (due && edgeValue(baseline, due.kind) > due.after) {
+      this.dueEdgeByPty.delete(ptyId)
     }
     requests.push(request)
     if (requests.length > REQUESTS_PER_PTY_LIMIT) {
@@ -53,6 +69,7 @@ export class AgentPromptRequestCorrelation {
   clearForPty(ptyId: string): void {
     this.requestsByPty.delete(ptyId)
     this.claimsByPty.delete(ptyId)
+    this.dueEdgeByPty.delete(ptyId)
   }
 
   acceptTurnStart(
@@ -83,6 +100,7 @@ export class AgentPromptRequestCorrelation {
     ) {
       return false
     }
+    this.claimDueEdge(ptyId, generation, evidence)
     let claim: TurnStartClaim | null
     if (evidence.kind === 'lifecycle') {
       this.allocateLifecycleClaims(ptyId, generation, evidence)
@@ -106,7 +124,36 @@ export class AgentPromptRequestCorrelation {
     }
     this.recordClaim(ptyId, claim)
     this.forget(ptyId, generation, requestId)
+    const kind = evidence.kind === 'hook' ? 'lifecycle' : 'hook'
+    // The title edge is read first, so only a title-settled turn can already show its other edge.
+    const after =
+      kind === 'lifecycle' ? evidence.workingSequence : (baselineExplicitWorkingStartedAt ?? 0)
+    this.dueEdgeByPty.set(ptyId, { generation, kind, after, requestId })
+    this.claimDueEdge(ptyId, generation, evidence)
     return true
+  }
+
+  private claimDueEdge(
+    ptyId: string,
+    generation: number,
+    evidence: AgentPromptTurnStartEvidence
+  ): void {
+    const due = this.dueEdgeByPty.get(ptyId)
+    const value = due ? edgeValue(evidence, due.kind) : 0
+    if (!due || due.generation !== generation || value <= due.after) {
+      return
+    }
+    this.dueEdgeByPty.delete(ptyId)
+    const { kind, requestId } = due
+    const claim = {
+      generation,
+      kind,
+      value: kind === 'lifecycle' ? due.after + 1 : value,
+      requestId
+    }
+    if (!this.claimOwner(ptyId, claim)) {
+      this.recordClaim(ptyId, claim)
+    }
   }
 
   private allocateLifecycleClaims(
@@ -199,6 +246,13 @@ export class AgentPromptRequestCorrelation {
       ? { generation, kind: 'lifecycle', value: sequence, requestId }
       : null
   }
+}
+
+function edgeValue(
+  turn: { workingSequence: number; workingStartedAt: number | null },
+  kind: TurnStartKind
+): number {
+  return kind === 'lifecycle' ? turn.workingSequence : (turn.workingStartedAt ?? 0)
 }
 
 function isTurnStartAfterBaseline(

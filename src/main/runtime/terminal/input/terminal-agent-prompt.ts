@@ -8,7 +8,6 @@ import { deliverPastedAgentPromptSubmit } from './agent-prompt-submit-delivery'
 import { assertTerminalInputAdmitted } from './terminal-input-admission'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import type {
-  RuntimeTerminalPromptDelivery,
   RuntimeTerminalPromptSubmit,
   RuntimeTerminalPromptSubmitHold
 } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
@@ -31,7 +30,7 @@ import { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-pro
 import { prepareWindowsAntigravityPromptWrite } from './windows-antigravity-prompt-file'
 import type { ResolvedTerminalAgentPromptWrite } from './windows-antigravity-prompt-file'
 import { isShellInFront } from './terminal-command-paint-record'
-import type { AgentPromptSubmissionsHost } from './agent-prompt-submissions'
+import type { AgentPromptSubmissionsHost, WrittenAgentPrompt } from './agent-prompt-submissions'
 
 export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntimeWithCreateAgentPromptRenderGate {
   /** Every prompt write judges a restored permission wait on the screen as it is now (#35962). */
@@ -47,7 +46,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     generation: number,
     pastePayload: string,
     options: RuntimeAgentPromptWriteOptions
-  ): Promise<{ submits: number; bytesWritten: number; prompt?: RuntimeTerminalPromptDelivery }> {
+  ): Promise<WrittenAgentPrompt> {
     const observationSignal = agentPromptObservationSignal(options)
     assertAgentPromptRequestActive(observationSignal)
     this.agentPromptWritability.assertGeneration(ptyId, generation)
@@ -248,7 +247,8 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       await options.afterWrite?.(ptyId)
     }
     const effectTimeoutMs = resolveAgentPromptEffectTimeoutMs(this.getPtyAgent(ptyId))
-    if (!options.acceptQueued || !options.requestId) {
+    const { requestId } = options
+    if (!options.acceptQueued || !requestId) {
       await verifyAgentPromptSubmission({
         baseline,
         readActivity,
@@ -261,7 +261,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     }
     const currentPty = this.ptysById.get(ptyId)
     const { settlementAgent, inputAccepted } = buildAcceptedAgentPromptDelivery({
-      requestId: options.requestId,
+      requestId,
       foregroundAgent: currentPty?.foregroundAgent,
       launchAgent:
         currentPty?.launchAgent ??
@@ -279,29 +279,29 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     }
     this.agentPromptCorrelation.register(ptyId, {
       generation,
-      requestId: options.requestId,
+      requestId,
       baselineWorkingSequence: baseline.workingSequence,
       baselineExplicitWorkingStartedAt: baseline.explicitWorkingStartedAt
     })
-    const prompt = await settleAcceptedAgentPromptDelivery({
-      inputAccepted,
-      baseline,
-      readActivity,
-      acceptTurnStart: (evidence) =>
-        this.agentPromptCorrelation.acceptTurnStart(
-          ptyId,
-          generation,
-          options.requestId!,
-          baseline.workingSequence,
-          baseline.explicitWorkingStartedAt,
-          evidence
-        ),
-      forgetRequest: () =>
-        this.agentPromptCorrelation.forget(ptyId, generation, options.requestId!),
-      markTurnStarted: () => this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath),
-      signal: observationSignal,
-      timeoutMs: options.observationTimeoutMs ?? effectTimeoutMs
-    })
-    return { submits, bytesWritten, prompt }
+    const observeTurnStart = () =>
+      settleAcceptedAgentPromptDelivery({
+        inputAccepted,
+        baseline,
+        readActivity,
+        acceptTurnStart: (evidence) =>
+          this.agentPromptCorrelation.acceptTurnStart(
+            ptyId,
+            generation,
+            requestId,
+            baseline.workingSequence,
+            baseline.explicitWorkingStartedAt,
+            evidence
+          ),
+        forgetRequest: () => this.agentPromptCorrelation.forget(ptyId, generation, requestId),
+        markTurnStarted: () => this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath),
+        signal: observationSignal,
+        timeoutMs: options.observationTimeoutMs ?? effectTimeoutMs
+      })
+    return { submits, bytesWritten, prompt: inputAccepted, observeTurnStart }
   }
 }

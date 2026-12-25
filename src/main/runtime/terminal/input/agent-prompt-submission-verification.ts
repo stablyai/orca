@@ -30,8 +30,8 @@ export type AgentPromptWaitTextCache = {
 }
 
 export type AgentPromptTurnStartEvidence =
-  | { kind: 'lifecycle'; workingSequence: number }
-  | { kind: 'hook'; workingStartedAt: number }
+  | { kind: 'lifecycle'; workingSequence: number; workingStartedAt: number | null }
+  | { kind: 'hook'; workingSequence: number; workingStartedAt: number }
 
 type AgentPromptVerificationOptions = {
   baseline: AgentPromptActivity
@@ -202,18 +202,18 @@ function agentPromptEffectAccepted(
   allowHookEvidence = true,
   allowOutputEvidence = true
 ): boolean {
-  if (current.workingSequence > baseline.workingSequence) {
-    return (
-      acceptTurnStart?.({
-        kind: 'lifecycle',
-        workingSequence: current.workingSequence
-      }) ?? true
-    )
+  const { workingSequence, explicitWorkingStartedAt: workingStartedAt } = current
+  if (
+    workingSequence > baseline.workingSequence &&
+    (acceptTurnStart?.({ kind: 'lifecycle', workingSequence, workingStartedAt }) ?? true)
+  ) {
+    return true
   }
   if (allowHookEvidence && observedHookWorkingAfterBaseline(baseline, current)) {
     return (
       acceptTurnStart?.({
         kind: 'hook',
+        workingSequence,
         workingStartedAt: current.explicitWorkingStartedAt!
       }) ?? true
     )
