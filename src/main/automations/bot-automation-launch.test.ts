@@ -19,8 +19,8 @@ import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { withCallerHome } from '../runtime/rpc/methods/automations/runs-in-caller-chat'
 import type { BotRunFields } from '../bots/bot-run-message-body'
-import { readBotActingTurn } from '../bots/bot-request-asker'
-import { firstMessageActsFor } from '../bots/first-message-acts-for'
+import { readBotActingTurn } from '../bots/access/bot-request-asker'
+import { firstMessageActsFor } from '../bots/access/first-message-acts-for'
 import { deliverBotRunResult, type BotRunDeliveryDependencies } from '../bots/bot-run-results'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -190,7 +190,7 @@ function runMessage(run: AutomationRunMessage, itemId = 'm1'): AgentJournalRende
 const FACTS = { id: 'a-1', name: 'Morning check' } as AutomationRunMessage['automation']
 
 const lookups = (conversationActsFor: readonly BotRequestAsker[]) => ({
-  isBotRequest: () => false,
+  requestIdsOf: () => [],
   botRequestActsFor: () => null,
   conversationActsFor,
   conversationWorkspaceId: null,

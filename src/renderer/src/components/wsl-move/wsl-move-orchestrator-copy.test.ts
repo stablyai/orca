@@ -10,7 +10,7 @@ const replaced = (unreachable?: true): WslMoveOrchestratorRecord => ({
   updatedAt: 0
 })
 
-describe('R38 status line', () => {
+describe('status line for a gone, replaced or restored distro', () => {
   it('tells the user to start a distro the Move could not reach', () => {
     expect(wslMoveOrchestratorLine(replaced(true))).toEqual({
       kind: 'distro-replaced',

@@ -27,7 +27,7 @@ import type { useBotPictureSetting } from '../settings/bots/use-bot-picture-sett
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from './bot-presentation'
 import { setBotSettingsPlace } from './settings-view/bot-settings-place'
-import { BotPictureButton } from './BotPictureButton'
+import { BotPictureButton } from './avatars/BotPictureButton'
 import { BotPanelHostLine } from './BotPanelHostLine'
 import { BotRowLineText, useBotRowLine } from './BotRowActivityLine'
 import { BotShareFlow } from './sharing/BotShareFlow'

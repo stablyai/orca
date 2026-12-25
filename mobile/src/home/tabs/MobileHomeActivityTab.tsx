@@ -24,7 +24,7 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { AgentListRow } from '../../agents/agent-list-rows'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
-import { botPlaceClient, useOpenBotHome } from '../../bots/use-open-bot-home'
+import { botPlaceClient, useOpenBotHome } from '../../bots/chats/use-open-bot-home'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'

@@ -21,11 +21,6 @@ import {
   type PendingSessionSelection
 } from '../tabs/pending-session-selection'
 
-export const PROMPT_UNCONFIRMED_MESSAGE =
-  "The agent started, but couldn't confirm the prompt was sent."
-export const NOTES_UNCONFIRMED_MESSAGE =
-  "The agent started, but couldn't confirm the notes were sent."
-
 export type NewTabAgentLaunchOptions = MobileQuickCommandLaunch['options'] & {
   onPromptSent?: () => void
   /** Show the tab as a terminal even when the agent it runs would open as a chat. */

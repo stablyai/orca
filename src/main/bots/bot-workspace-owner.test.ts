@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { describe, expect, it, vi } from 'vitest'
 import { BotWorktreeLineageController } from '../runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller'
-import { OrcaRuntimeWithCreateManagedWorktree } from '../runtime/workspaces/creation/workspace-creation'
+import { RuntimeRemoteFetchController } from '../runtime/repositories/runtime-remote-fetch-controller'
+import { ManagedWorktreeCreation } from '../runtime/workspaces/creation/managed-worktree-creation'
 import { OrcaRuntimeWithListManagedWorktrees } from '../runtime/workspaces/managed-workspace-operations'
 import { WORKTREE_SHOW_METHOD } from '../runtime/rpc/methods/workspaces/worktree-show-method'
 import { botOwnerOf, readHostBotWorkspacePlace } from './bot-workspace-place'
@@ -16,7 +17,7 @@ import { BOT_TAKE_OVER_METHOD } from '../runtime/rpc/methods/bots-take-over'
 import { withTeammateLists } from './team-share/teammate-workspace-lists'
 import * as teammateWorkspaceView from './team-share/teammate-workspace-view'
 import * as botChatSession from './bot-chat-session'
-import { mergeWorktree } from '../ipc/worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../workspaces/catalog/worktree-metadata-merge'
 import { getBotHiddenWorktreeIdentities } from '../../shared/bots/bot-homes'
 import { buildBotWorkerOwners } from '../../shared/sidebar-list/sidebar-reveal-target'
 import { getWorktreeHostIdentity } from '../../shared/worktree/host-qualified-identity'
@@ -205,7 +206,7 @@ function makeInMemoryStore(init?: {
   return { store, metas, folders, worktreeLineage, workspaceLineage }
 }
 
-describe('durable workspace botOwner (step 1)', () => {
+describe('durable workspace botOwner', () => {
   it('stamps top-level worker creates without forced nesting, inherits on sub-workers, and hides/reveals them', async () => {
     const workerId = 'repo-demo::/work/wt-worker'
     const topLevelId = 'repo-demo::/work/wt-top-level'
@@ -780,48 +781,43 @@ describe('durable workspace botOwner (step 1)', () => {
         path: repoPath
       }
 
-      const host = Object.assign(
-        stub<Record<string, unknown>>(
-          Object.create(OrcaRuntimeWithCreateManagedWorktree.prototype)
-        ),
+      const creation = new ManagedWorktreeCreation(
         {
-          authoritativeWindowId: null,
-          ptyController: null,
-          workspaceLifecycle: undefined,
-          requireStore: () => store,
-          resolveRepoSelector: async (sel: string) =>
-            sel === folderRepo.id ? folderRepo : gitRepo,
-          resolveLineageForWorktreeCreate: async () => ({
-            kind: 'none' as const,
-            botOwner: stamp,
-            orchestrationProvenance: prov
-          }),
-          recordCreatedWorktreeLineage: () => ({}),
-          notifyActivateWorktree: () => {},
-          invalidateResolvedWorktreeCache: () => {},
-          invalidateWorktreeScanCacheForRepo: () => {},
-          notifyWorktreesChanged: () => {},
-          emitWorktreeLifecycle: () => {},
-          getLocalGitExecutionOptionArgs: () => [undefined],
-          getHostedReviewExecutionOptions: () => undefined,
-          resolveRemoteTrackingBase: async () => null,
-          hasRemoteTrackingRef: async () => false,
-          getOrStartRemoteTrackingBaseRefresh: async () => ({ status: 'skipped' as const }),
-          fetchRemoteWithCache: async () => {},
-          localWorktreeTerminalPorts: () => ({
+          requireStore: () => stub(store),
+          resolveRepo: async (selector) => stub(selector === folderRepo.id ? folderRepo : gitRepo),
+          getLifecycle: () => undefined,
+          lineage: {
+            resolve: async () =>
+              stub({ kind: 'none' as const, botOwner: stamp, orchestrationProvenance: prov }),
+            record: () => stub({})
+          },
+          noteWorkspaceCreated: async () => {},
+          canShowSetupTerminal: () => false,
+          gitOptions: { local: () => undefined, hostedReview: () => undefined },
+          changes: {
+            invalidateWorktrees: () => {},
+            invalidateScan: () => {},
+            notifyWorktrees: () => {},
+            emitLifecycle: () => {}
+          }
+        },
+        stub({}),
+        stub({
+          portsFor: () => ({
             canSpawn: false,
             spawn: async () => {
               throw new Error('unused')
             },
             activate: () => {}
           })
-        }
+        }),
+        stub({ activate: () => {} }),
+        new RuntimeRemoteFetchController()
       )
 
       const expected = { botOwner: stamp, orchestrationProvenance: prov }
       const create = (extra: Record<string, unknown>) =>
-        OrcaRuntimeWithCreateManagedWorktree.prototype.createManagedWorktree.call(
-          stub(host),
+        creation.create(
           stub({
             setupDecision: 'skip',
             activate: false,

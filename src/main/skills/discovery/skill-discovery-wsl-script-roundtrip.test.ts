@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -56,7 +56,10 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
     const reviewText = Buffer.from(
       '---\nname: code-review\ndescription: Review code changes.\n---\n'
     ).toString('base64')
-    expect(stdout.split(reviewText).length - 1).toBe(1)
+    // Without `stat -c` (macOS) every copy is sent.
+    if (process.platform === 'linux') {
+      expect(stdout.split(reviewText).length - 1).toBe(1)
+    }
 
     expect(result.skills.map((skill) => skill.name).sort()).toEqual(['code-review', 'planner'])
     expect(result.skills.map((skill) => skill.description).sort()).toEqual([
@@ -80,6 +83,38 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
     }
     expect(result.scannedAt).toBe(42)
   })
+
+  it.skipIf(process.platform !== 'linux')(
+    'sends text once per canonical path, without grep, and never drops a hard link',
+    async () => {
+      const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-links-'))
+      const tools = join(base, 'bin')
+      await mkdir(tools)
+      for (const tool of 'find realpath stat head base64 tr cat mktemp rm'.split(' ')) {
+        const { stdout } = await run(posixSh, ['-c', `command -v ${tool}`])
+        await symlink(stdout.trim(), join(tools, tool))
+      }
+      const library = join(base, 'skills')
+      const linked = join(base, 'linked')
+      const copies = join(base, 'copies')
+      const folder = join(library, 'quote\' "$HOME" `id` [*]\\  x')
+      await mkdir(folder, { recursive: true })
+      await mkdir(join(copies, 'hard-link'), { recursive: true })
+      const text = '---\nname: shared\n---\n'
+      await writeFile(join(folder, 'SKILL.md'), text)
+      await link(join(folder, 'SKILL.md'), join(copies, 'hard-link', 'SKILL.md'))
+      await symlink(library, linked)
+      const roots = [root('library', library), root('linked', linked), root('copies', copies)]
+
+      const { stdout } = await run(posixSh, ['-c', buildWslSkillDiscoveryCommand(roots)], {
+        env: { ...process.env, PATH: tools }
+      })
+      const rows = readWslSkillDiscoveryObservation(stdout, roots, 42).rows
+      expect(rows.map((row) => row.skill.name)).toEqual(['shared', 'shared', 'shared'])
+      const sent = stdout.split(Buffer.from(text).toString('base64')).length - 1
+      expect(sent).toBe(2)
+    }
+  )
 
   it('keeps only requested skills, by folder or frontmatter name', async () => {
     const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-names-'))

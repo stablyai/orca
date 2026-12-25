@@ -1,4 +1,4 @@
-// The offline bridge's seams beyond the chokepoint (slice 10): cwd-less gh/glab, quick open and
+// The offline bridge's seams beyond the chokepoint: cwd-less gh/glab, quick open and
 // search, automations, Settings' base ref, hooks, PR start points, transcripts and folder launch.
 // Each refuses with the offline kind (Move or Remove), never a "start it" or "retry" one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

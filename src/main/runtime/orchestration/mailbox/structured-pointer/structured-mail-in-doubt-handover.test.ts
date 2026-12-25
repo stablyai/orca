@@ -16,7 +16,7 @@ import { MAX_PROMPT_BYTES } from '../../../../../shared/rpc-contract/structured-
 import type {
   JournalMailAttempt,
   JournalMailObservation
-} from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+} from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { handOverCoordinatorChatRuns } from '../../db/runs/run-coordinator-handover'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'

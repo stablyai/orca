@@ -7,12 +7,7 @@ import type { McpHttpServerConfig, McpStdioServerConfig } from '@anthropic-ai/cl
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import {
-  BOT_TOOL_NAME_PATTERN,
-  type BotInheritedTool,
-  type BotToolProblem,
-  type BotToolServer
-} from '../../shared/bot-tools'
+import type { BotInheritedTool, BotToolServer } from '../../shared/bot-tools'
 import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison
@@ -219,37 +214,3 @@ export const claudeUnmirrorArgs = (name: string): string[] => [
   'local',
   name
 ]
-
-// `claude mcp list` lines: "<name>: <url or command> - <status>".
-const LIST_LINE = /^([A-Za-z0-9][A-Za-z0-9_-]*): .* - (.+)$/
-
-/** What `claude mcp list`, run in the sign-in folder, says is wrong with each of `names`. */
-export function claudeToolProblems(
-  listing: string,
-  names: readonly string[]
-): Map<string, BotToolProblem> {
-  const problems = new Map<string, BotToolProblem>(
-    names.map((name) => [name, { kind: 'unconfirmed' }])
-  )
-  for (const line of listing.split('\n')) {
-    const match = LIST_LINE.exec(line.trim())
-    const [, name, status] = match ?? []
-    if (!name || !status || !names.includes(name) || !BOT_TOOL_NAME_PATTERN.test(name)) {
-      continue
-    }
-    if (/connected/i.test(status) && !/disconnected/i.test(status)) {
-      problems.delete(name)
-    } else if (/needs auth/i.test(status)) {
-      problems.set(name, { kind: 'sign-in' })
-    } else if (/fail|error/i.test(status)) {
-      problems.set(name, { kind: 'failed', detail: status.replace(/^[^A-Za-z]+/, '') })
-    }
-  }
-  return problems
-}
-
-/** A failed CLI run, in its own words. */
-export function claudeCliFailure(result: { stdout: string; stderr: string }, what: string): Error {
-  const said = (result.stderr.trim() || result.stdout.trim()).split('\n').at(-1)
-  return new Error(said ? `${what}: ${said}` : what)
-}

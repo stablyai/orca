@@ -205,7 +205,7 @@ export function withoutSubagentGroupTwins(blocks: readonly NativeChatBlock[]): N
 }
 
 /** Frozen fallback for clients without roster blocks: claim spawn/recorded outcomes only, never current live counts
- * (docs/reference/ssh-execution-boundary.md). Kicked off versus Ran states whether an outcome existed at write time;
+ * (docs/agents-md-refs/ssh-execution-boundary.md). Kicked off versus Ran states whether an outcome existed at write time;
  * Ran while in flight would falsely claim exit. Keep adverse counts so plain-text readers still see failures. Hosts revise structured blocks for liveness. */
 export function subagentGroupFallbackText(agents: readonly NativeChatSubagentEntry[]): string {
   const { total, working, adverseState, adverseCount } = summarizeSubagentGroup(agents)

@@ -34,7 +34,7 @@ vi.mock('../../../../components/code-presentation/MobileSourceCopyButton', () =>
 vi.mock('../../../../platform/accessibility/use-reduced-motion', () => ({
   useReduceMotion: () => true
 }))
-vi.mock('../../../../bots/MobileBotAvatar', () => ({
+vi.mock('../../../../bots/avatars/MobileBotAvatar', () => ({
   MobileBotAvatar: () => null
 }))
 vi.mock('../../../../components/icons/MobileAgentIcon', () => ({

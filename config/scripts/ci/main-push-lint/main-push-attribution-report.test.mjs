@@ -273,7 +273,7 @@ describe('main-push lint attribution report', { timeout: GIT_TEST_TIMEOUT_MS }, 
     expect(apiCalls).toBe(0)
   })
 
-  // C8, the qualifier class: paths and causes well over 1,500 characters, through main() and a stand-in oxlint
+  // The qualifier class: paths and causes well over 1,500 characters, through main() and a stand-in oxlint
   // (no file system here holds such paths; Git's index can), into the final log and summary. Every status or
   // qualifier must survive in every line that carries one.
   it('keeps every qualifier in every rendered line with paths and causes over 1,500 characters', async () => {

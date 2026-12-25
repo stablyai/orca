@@ -1,7 +1,9 @@
-import { getCheckStatusLabel } from '@/components/github/pr-check-presentation'
+import {
+  getCheckStatusLabel,
+  formatCheckTimestamp
+} from '@/components/github/pr-check-presentation'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
-import { formatCheckTimestamp } from './check-details-model'
 
 export function CheckRunMetadata({
   check,

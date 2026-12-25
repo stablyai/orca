@@ -2,7 +2,7 @@ import type { RuntimeMobileSessionTabMove } from '../../../shared/remote-runtime
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../../../shared/window-ownership/window-ownership-contracts'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../workspaces/catalog/worktree-change-invalidators'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   getRuntimeTrackedWindowSet,
@@ -60,6 +60,8 @@ export function ensureProcessRuntimeNotifier(
     mcpServersChanged: () => targets.sendToAllFull('runtime:mcpServersChanged'),
     workspaceCleanupRunFinished: (run) =>
       targets.sendToAllFull('workspaceCleanup:runFinished', run),
+    codexHistorySizeChanged: () =>
+      targets.sendToAllFull('workspaceCleanup:codexHistorySizeChanged'),
     restartOffersChanged: () => targets.sendToAllFull('agentStatus:restartOffersChanged', {}),
     resolveLegacyWorkerTerminalRecovery: (paneKey, resolution, ptyId) =>
       targets.sendToAllFull('agentStatus:legacyWorkerTerminalRecovery', {
@@ -216,12 +218,8 @@ export function ensureProcessRuntimeNotifier(
         launchToken
       )
     },
-    clientHostedBrowserRowsChanged: (event) =>
-      targets.sendToWorktreeOwner(
-        event.worktreeId,
-        'runtime:clientHostedBrowserRowsChanged',
-        event
-      ),
+    clientHostedBrowserRowsChanged: (rows) =>
+      targets.sendToWorktreeOwner(rows.worktreeId, 'runtime:clientHostedBrowserRowsChanged', rows),
 
     renameTerminal: (tabId, title, _worktreeId, options) =>
       targets.sendToTabOwner(tabId, 'ui:renameTerminal', { tabId, title, ...options }),
@@ -261,11 +259,12 @@ export function ensureProcessRuntimeNotifier(
         browserPageId,
         hasRemoteViewers
       }),
-    emulatorAutoAttach: (worktreeId, info, openTab) =>
+    emulatorAutoAttach: (worktreeId, info, openTab, split) =>
       targets.sendToWorktreeOwner(worktreeId, 'ui:emulatorAutoAttach', {
         worktreeId,
         info,
-        ...(openTab === false ? { openTab } : {})
+        ...(openTab === false ? { openTab } : {}),
+        ...(split ? { split } : {})
       }),
     emulatorPaneFocus: (worktreeId) =>
       targets.sendToWorktreeOwner(worktreeId, 'emulator:pane-focus', { worktreeId }),

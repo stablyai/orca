@@ -42,6 +42,27 @@ describe('Antigravity backend-changed model restoration', () => {
     ]
   })
 
+  const gatewayCatalog = (choices: { value: string; name: string }[]) => {
+    const catalog = apiKeyCatalog()
+    return {
+      models: {
+        ...catalog.models,
+        availableModels: [
+          ...catalog.models.availableModels,
+          { modelId: 'gw/model-x:medium', name: 'Model X (Medium)' },
+          { modelId: 'gw/model-x:high', name: 'Model X (High)' }
+        ]
+      },
+      configOptions: catalog.configOptions.map((opt) => ({
+        ...opt,
+        options:
+          opt.id === 'model'
+            ? [...opt.options, ...choices]
+            : [...opt.options, { value: 'medium', name: 'Medium' }]
+      }))
+    }
+  }
+
   async function runSignInReplacement(input: {
     cursor?: string
     intendedOptions?: { model?: string; effort?: string }
@@ -209,7 +230,8 @@ describe('Antigravity backend-changed model restoration', () => {
     expect(unpinnedFailure.retry).toBe('never')
     expect(unpinnedFailure.fact).toEqual({
       kind: 'modelUnavailable',
-      detail: { text: 'gemini-4-neon-high', audience: 'log' }
+      detail: { text: 'gemini-4-neon-high', audience: 'log' },
+      modelConfirmedGone: true
     })
 
     const pinnedFailure = await runSignInReplacement({
@@ -222,7 +244,8 @@ describe('Antigravity backend-changed model restoration', () => {
     }
     expect(pinnedFailure.fact).toEqual({
       kind: 'modelUnavailable',
-      detail: { text: 'gemini-4-neon', audience: 'log' }
+      detail: { text: 'gemini-4-neon', audience: 'log' },
+      modelConfirmedGone: true
     })
   })
 
@@ -321,7 +344,8 @@ describe('Antigravity backend-changed model restoration', () => {
     }
     expect(withoutEffort.fact).toEqual({
       kind: 'modelUnavailable',
-      detail: { text: 'magpie/copilot/gemini-4-neon:low', audience: 'log' }
+      detail: { text: 'magpie/copilot/gemini-4-neon:low', audience: 'log' },
+      modelConfirmedGone: true
     })
   })
 
@@ -366,6 +390,43 @@ describe('Antigravity backend-changed model restoration', () => {
     const refused = await run(['low', 'high']).catch((error: unknown) => error)
     expect(refused).toBeInstanceOf(AgentSessionStartFailure)
   })
+
+  it.each([
+    [{ model: 'gw/model-x', effort: 'high' }, 'gw/model-x', 'high'],
+    [{ model: 'gw/model-x' }, 'gw/model-x:medium', 'medium'],
+    [{ model: 'gw/model-x:medium' }, 'gw/model-x', 'medium'],
+    [{ model: 'gw/model-x:medium', effort: 'high' }, 'gw/model-x', 'high'],
+    [undefined, 'gw/model-x:medium', 'medium'],
+    [undefined, 'gw/model-x', 'high']
+  ])(
+    'restores saved %j (last ran %s) on the selector that now groups it',
+    async (intendedOptions, ran, effort) => {
+      const { opened, writes } = await runSignInReplacement({
+        cursor: `{"v":1,"auth":"agy-login","model":"${ran}","mcp":[]}`,
+        ...(intendedOptions ? { intendedOptions } : {}),
+        response: gatewayCatalog([{ value: 'model-x-slug', name: 'Model X' }])
+      })
+      expect(writes[0]).toEqual(['model', 'model-x-slug'])
+      expect(opened.reportedOptions).toMatchObject({ model: 'model-x-slug', effort })
+      expect(opened.link?.handle.resumeCursor).toBe(
+        `{"v":1,"auth":"gemini-api-key","model":"gw/model-x:${effort}","mcp":[]}`
+      )
+    }
+  )
+
+  it.each(['gw/model-x', 'gw/model-x:medium'])(
+    'still fails for saved %s when two selectors share its name',
+    async (model) => {
+      const failure = await runSignInReplacement({
+        cursor: `{"v":1,"auth":"agy-login","model":"${model}","mcp":[]}`,
+        response: gatewayCatalog([
+          { value: 'model-x-slug', name: 'Model X' },
+          { value: 'model-x-twin', name: 'Model X' }
+        ])
+      }).catch((error: unknown) => error)
+      expect(failure).toMatchObject({ fact: { kind: 'modelUnavailable' } })
+    }
+  )
 
   it('fails with modelUnavailable when the effort write switches the session to a different model', async () => {
     const failure = await runSignInReplacement({

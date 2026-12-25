@@ -1,4 +1,4 @@
-// The host object as its own director: the epoch rules (director-removal.md §3) and the object's
+// The host object as its own director: the epoch rules and the object's
 // answers for assign, resume and invite, on a real object store (node:sqlite).
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { RelayCredentialStore, hashCredential } from '../../relay/src/credentials/credential-store'

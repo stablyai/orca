@@ -6,6 +6,7 @@ import {
   slackCloudFailure
 } from '../connector-bot-slack-contract'
 import {
+  inAnySlackWorkspace,
   settleSlackSetup,
   slackOrcaLimit,
   slackOrcaShown,
@@ -144,4 +145,25 @@ it('gives up on an endless wait with a refusal the screens know', async () => {
   const settled = settleSlackSetup('T1', send, { current: () => true, onAdding: () => {} })
   await vi.advanceTimersByTimeAsync(6 * 60_000)
   expect(await settled).toEqual({ ok: false, error: 'slack_unavailable' })
+})
+
+it('counts the bot as in Slack by where it is installed, and by its record only while that is unread', () => {
+  const second = {
+    state: 'installed',
+    teamId: 'T2',
+    appId: 'A3',
+    botUserId: 'UB',
+    installerUserId: 'U1'
+  }
+  const read = (state: object) =>
+    ({ status: 'ready', slack: ConnectorBotSlackStateResponse.parse(state) }) as const
+  // The record lists the app from when it is made.
+  expect(inAnySlackWorkspace(read({ ...created, teams: [created] }), true)).toBe(false)
+  expect(inAnySlackWorkspace(read({ ...created, teams: [created, second] }), false)).toBe(true)
+  // An older cloud sends no teams.
+  expect(inAnySlackWorkspace(read(second), false)).toBe(true)
+  for (const status of ['loading', 'failed'] as const) {
+    expect(inAnySlackWorkspace({ status }, true)).toBe(true)
+    expect(inAnySlackWorkspace({ status }, false)).toBe(false)
+  }
 })
