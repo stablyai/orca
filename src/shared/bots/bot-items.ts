@@ -1,5 +1,6 @@
 // Bot items: what a bot is doing for its owner and what it needs from them. One list per host; each
 // item belongs to one bot and one of its chats. The host's store is the truth; this is the wire shape.
+import type { BotItemCommentMail } from './bot-item-comment-wait'
 import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
 import type { BotItemDescriptionFields } from './bot-item-description-snippet'
 import type { BotItemQuestion } from './bot-item-question-view'
@@ -288,8 +289,9 @@ export type BotItem = BotItemDescriptionFields & {
   title: string
   doneMeans: string | null
   status: BotItemStatus
-  /** `gone`: the host read its chats and this one's record is deleted, so its comments take no attachments. */
-  chat: { id: string; kind: BotItemChatKind; title: string | null; gone?: true }
+  /** `gone`: the host read its chats and this one's record is deleted, so its comments take no attachments.
+   *  `wasHome`: on a plain chat, whether the item was recorded in a Home Chat. Older hosts omit it. */
+  chat: { id: string; kind: BotItemChatKind; title: string | null; gone?: true; wasHome?: boolean }
   madeBy: { botId: string; name: string | null; chatId: string } | null
   /** The teammates it is for, on the owner's list; absent for the owner's own and from older hosts. */
   people?: BotChatPerson[]
@@ -300,6 +302,8 @@ export type BotItem = BotItemDescriptionFields & {
    *  open, and can outlast the Needs you another ask's answer ended; the item's view reads back to it.
    *  Absent from older hosts and from lists. */
   waitingAsk?: string
+  /** Only in the item's own view, while its newest comment is unanswered. Older hosts omit it. */
+  commentMail?: BotItemCommentMail
   closeNote: string | null
   /** Waiting: what it waits on, and when that was set. */
   wait: { text: string; at: number } | null
@@ -317,9 +321,7 @@ export type BotItem = BotItemDescriptionFields & {
 }
 
 /** How the Items list and item view show an item's number: `#35`. */
-export function formatBotItemNumber(number: number): string {
-  return `#${number}`
-}
+export const formatBotItemNumber = (number: number): string => `#${number}`
 
 export function botItemEventId(id: number): string {
   return `e${id}`
@@ -362,7 +364,6 @@ export function parseGitHubPrRefOrLink(raw: string): string | null {
   return match ? `${match[1]}/${match[2]}#${match[3]}` : null
 }
 
-export const BOT_ITEM_STALE_DAY_CHOICES = [3, 5, 7, 14] as const
 export const BOT_ITEM_DEFAULT_STALE_DAYS = 5
 
 export const BOT_ITEM_DAY_MS = 24 * 60 * 60_000

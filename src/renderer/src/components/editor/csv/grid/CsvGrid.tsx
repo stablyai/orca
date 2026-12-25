@@ -2,8 +2,9 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { CsvColumnResizeHandle } from './columns/CsvColumnResizeHandle'
-import { CsvGridCell } from './CsvGridCell'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { csvSelectionBounds } from './csv-cell-selection'
+import { CsvGridRowCells } from './CsvGridCell'
 import type { CsvGridInteraction } from './csv-grid-interaction'
 import type { CsvColumnWidths } from './columns/csv-column-width-preferences'
 
@@ -41,7 +42,7 @@ export function CsvGrid({
   const gridId = useId()
   const dragging = useRef(false)
   const scrolledFocusVersion = useRef(-1)
-  const focusGrid = (): void => gridRef.current?.focus({ preventScroll: true })
+  const focusGrid = useCallback(() => gridRef.current?.focus({ preventScroll: true }), [])
   const [requestedWindowStart, setWindowStart] = useState(0)
   const windowStart = Math.min(
     requestedWindowStart,
@@ -112,29 +113,41 @@ export function CsvGrid({
       onVisibleRows?.(first + windowStart, last + windowStart)
     }
   }, [first, last, windowStart, onVisibleRows])
-  const resize = useCallback(
-    (index: number, width: number) => {
-      const next = { ...widthOverrides, [index]: width }
-      if (onColumnWidthsChange) {
-        onColumnWidthsChange(next)
-      } else {
-        setLocalWidths(next)
-      }
-      columns.resizeItem(index, width)
-    },
-    [columns, onColumnWidthsChange, widthOverrides]
-  )
-  const reset = (index: number): void => {
+  const setColumnWidth = useLatestHandler((index: number, width?: number) => {
     const next = { ...widthOverrides }
-    delete next[index]
+    if (width === undefined) {
+      delete next[index]
+    } else {
+      next[index] = width
+    }
     if (onColumnWidthsChange) {
       onColumnWidthsChange(next)
     } else {
       setLocalWidths(next)
     }
-    columns.resizeItem(index, widths[index] ?? 80)
-  }
-  const active = interaction?.selection?.focus
+    columns.resizeItem(index, width ?? widths[index] ?? 80)
+  })
+  const edit = useLatestHandler((row: number, column: number) => interaction?.edit(row, column))
+  const openUrl = useLatestHandler((url: string, event: React.MouseEvent<HTMLAnchorElement>) =>
+    onOpenUrl?.(url, event)
+  )
+  const selection = interaction?.selection ?? null
+  const active = selection?.focus
+  const bounds = selection && csvSelectionBounds(selection)
+  const renderCells = (row: number, values: string[] | undefined): React.JSX.Element => (
+    <CsvGridRowCells
+      gridId={gridId}
+      row={row}
+      values={values}
+      columns={virtualColumns}
+      selection={bounds && row >= bounds.firstRow && row <= bounds.lastRow ? selection : null}
+      editor={interaction?.editing?.position.row === row ? interaction : undefined}
+      onEdit={interaction ? edit : undefined}
+      onOpenUrl={row > 0 && onOpenUrl ? openUrl : undefined}
+      setColumnWidth={row === 0 ? setColumnWidth : undefined}
+      focusGrid={focusGrid}
+    />
+  )
   useLayoutEffect(() => {
     if (!active || scrolledFocusVersion.current === interaction?.focusVersion) {
       return
@@ -280,25 +293,7 @@ export function CsvGrid({
               #
             </div>
             <div aria-hidden="true" />
-            {virtualColumns.map((column) => (
-              <CsvGridCell
-                key={column.key}
-                id={`${gridId}-0-${column.index}`}
-                header
-                value={header[column.index] ?? ''}
-                row={0}
-                column={column.index}
-                interaction={interaction}
-                focusGrid={focusGrid}
-              >
-                <CsvColumnResizeHandle
-                  index={column.index}
-                  width={column.size}
-                  onResize={resize}
-                  onReset={reset}
-                />
-              </CsvGridCell>
-            ))}
+            {renderCells(0, header)}
             <div aria-hidden="true" />
           </div>
           <div
@@ -331,18 +326,7 @@ export function CsvGrid({
                     {index + 1}
                   </div>
                   <div aria-hidden="true" />
-                  {virtualColumns.map((column) => (
-                    <CsvGridCell
-                      key={column.key}
-                      id={`${gridId}-${index + 1}-${column.index}`}
-                      value={row ? (row[column.index] ?? '') : t('csv.loadingCell', 'Loading…')}
-                      row={index + 1}
-                      column={column.index}
-                      interaction={interaction}
-                      focusGrid={focusGrid}
-                      onOpenUrl={onOpenUrl}
-                    />
-                  ))}
+                  {renderCells(index + 1, row)}
                   <div aria-hidden="true" />
                 </div>
               )

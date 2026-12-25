@@ -3,6 +3,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
 import type { KeyedJsonRow } from '../../../sqlite/row-cache/keyed-json-row-cache'
 import {
+  isAgentSessionQuestionAttentionKey,
   isStructuredAttentionOrigin,
   type StructuredAttentionOrigin
 } from '../../../../shared/agent-session/view/agent-session-attention'
@@ -48,9 +49,6 @@ export function applyDismissalEvent(
         }
       }
     }
-    if (next.length >= DISMISSAL_LIMIT) {
-      next.splice(0, next.length - DISMISSAL_LIMIT + 1)
-    }
     next.push({
       notificationId: event.notificationId,
       notificationEpoch: event.notificationEpoch,
@@ -65,7 +63,7 @@ export function applyDismissalEvent(
       dismissedThrough: first?.dismissedThrough ?? -1,
       expiresAt: now + RETENTION_MS
     })
-    return next
+    return retainDismissalEntries(next)
   }
   const kept = entries.filter((entry) => entry.expiresAt > now)
   let next: RecordEntry[]
@@ -97,7 +95,24 @@ export function applyDismissalEvent(
       expiresAt: now + RETENTION_MS
     })
   }
-  return next.slice(-DISMISSAL_LIMIT)
+  return retainDismissalEntries(next)
+}
+
+/** New question traffic yields capacity to the pre-existing dismissal history. */
+export function retainDismissalEntries<T extends { notificationId: string }>(entries: T[]): T[] {
+  let overflow = entries.length - DISMISSAL_LIMIT
+  if (overflow <= 0) {
+    return entries
+  }
+  return entries
+    .filter((entry) => {
+      if (overflow > 0 && isAgentSessionQuestionAttentionKey(entry.notificationId)) {
+        overflow--
+        return false
+      }
+      return true
+    })
+    .slice(-DISMISSAL_LIMIT)
 }
 
 export function dismissalEntryKey(
@@ -108,7 +123,7 @@ export function dismissalEntryKey(
 
 /** Records from a stored row or an older build's file; unusable ones are dropped. */
 export function readDismissalEntries(values: readonly unknown[]): RecordEntry[] {
-  return values.flatMap(readEntry).slice(-DISMISSAL_LIMIT)
+  return retainDismissalEntries(values.flatMap(readEntry))
 }
 
 export function readDismissalEntry(value: unknown): RecordEntry | null {
@@ -219,6 +234,28 @@ export function collectDismissalEntryDiff(
 
 export function isLiveDismissalEntry(entry: RecordEntry, now: number): boolean {
   return entry.expiresAt > now && entry.dismissedThrough < entry.notificationSeq
+}
+
+export function toDeliveredNotificationRecord({
+  notificationId,
+  notificationEpoch,
+  notificationSeq,
+  structuredOrigin,
+  workspaceExecutionHostId,
+  worktreeId,
+  paneKey,
+  executionHost
+}: RecordEntry): DeliveredNotificationRecord {
+  return {
+    notificationId,
+    notificationEpoch,
+    notificationSeq,
+    ...(structuredOrigin ? { structuredOrigin } : {}),
+    ...(worktreeId ? { worktreeId } : {}),
+    ...(paneKey ? { paneKey } : {}),
+    ...(workspaceExecutionHostId !== undefined ? { workspaceExecutionHostId } : {}),
+    ...(executionHost ? { executionHost } : {})
+  }
 }
 
 /** Keep records with unknown future origin kinds, degrading only their origin to none. */

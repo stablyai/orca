@@ -56,6 +56,7 @@ export type RuntimeRepositoryCommandSurface = {
   addRepo: (...args: Parameters<RuntimeRepositoryRegistrationController['add']>) => Promise<Repo>
   createRepo: RuntimeRepositoryRegistrationController['create']
   getDefaultCreateProjectParent: RuntimeRepositoryRegistrationController['defaultCreateParent']
+  findGitRepoRoot: RuntimeRepositoryRegistrationController['findGitRepoRoot']
   cloneRepo: RuntimeRepositoryCloneController['clone']
   cloneRepoForDevice: RuntimeRepositoryCloneController['cloneForDevice']
   cancelRepoCloneForDevice: RuntimeRepositoryCloneController['cancelForDevice']
@@ -190,6 +191,7 @@ export function installRuntimeRepositoryCommandSurface(
       return result
     },
     getDefaultCreateProjectParent: registrations.defaultCreateParent.bind(registrations),
+    findGitRepoRoot: registrations.findGitRepoRoot.bind(registrations),
     cloneRepo: async (...args: Parameters<typeof clones.clone>) => {
       const repo = await clones.clone(...args)
       void target.repositoryForkBackfill.enqueue([repo])
@@ -219,6 +221,7 @@ export function installRuntimeRepositoryCommandSurface(
     createHostedReview: reviews.createHostedReview.bind(reviews),
     createStackedHostedReview: reviews.createStackedHostedReview.bind(reviews),
     listRepoWorkItems: queries.listRepoWorkItems.bind(queries),
+    listRepoWorkItemsBatch: queries.listRepoWorkItemsBatch.bind(queries),
     listRepoIssues: queries.listRepoIssues.bind(queries),
     getRepoWorkItem: queries.getRepoWorkItem.bind(queries),
     getRepoWorkItemByOwnerRepo: queries.getRepoWorkItemByOwnerRepo.bind(queries),

@@ -1,8 +1,10 @@
+import type { BrowserWindow } from 'electron'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
+import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
 import { selectWorkspace } from '../../window/ownership/workspace-selection'
 import { botItemUidOfPaneKey } from '../../../shared/bots/bot-notification-pane-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
@@ -77,10 +79,19 @@ export function resolveOwnerNoticeClickTarget(notice: {
   }
 }
 
+/** Only notification clicks send this: CLI and agent focus must leave the Dashboard and board open. */
+export function dismissWorkspaceOverlaysIn(window: BrowserWindow): void {
+  window.webContents.send('ui:dismissWorkspaceOverlays')
+}
+
 export async function openNotificationClickRoute(
   route: NotificationClickRoute,
   workspaceIdentity?: WorkspaceIdentity | null
 ): Promise<void> {
+  // A notification can outlive the workspace ownership reader during quit.
+  if (quitTeardownStartGate.hasStarted()) {
+    return
+  }
   const { worktreeId, repoId, paneKey, paneTarget, isChat } = route
   // Route by the tab without revealing it: a tab moved to its own window is drawn there, and afterSelect focuses the notified leaf.
   await selectWorkspace(workspaceIdentity ?? workspaceIdentityFor(worktreeId), {
@@ -88,6 +99,7 @@ export async function openNotificationClickRoute(
     ...(repoId !== null ? { repoId } : {}),
     ...(paneTarget ? { ownerTabId: paneTarget.tabId } : {}),
     afterSelect: (win) => {
+      dismissWorkspaceOverlaysIn(win)
       if (!paneTarget) {
         return
       }

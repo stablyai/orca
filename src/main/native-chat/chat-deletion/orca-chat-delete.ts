@@ -31,7 +31,8 @@ import {
 import { providerRelayPlacedRun } from '../../provider-relay/provider-relay-placed-records'
 import { codexPooledRunFromRecord } from '../../codex/app-server/shared-servers/codex-shared-server-kept-runs'
 import { holdClosedStructuredAgentSessionSends } from '../agent-session-wire/delivery/structured-agent-session-queued-pause'
-import { unsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
+import { withdrawUnsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
+import { queuedByPersonInOrca } from '../agent-session-journal/queued-messages/queued-message-table'
 
 type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
@@ -126,26 +127,18 @@ function codexRootThreadIds(record: AgentSessionRecord): string[] {
   ]
 }
 
-/** Purges queued follow-ups before stopping the provider so stopping a turn cannot dispatch them. */
-function dropQueuedFollowUpsForDelete(host: ChatHost, sessionId: string): Promise<void> {
-  return host.serialize(sessionId, async () => {
-    if (!host.hasSession(sessionId)) {
-      return
-    }
-    const { journal } = await host.conversation(sessionId)
-    await holdClosedStructuredAgentSessionSends(host.deps, sessionId, journal, { mark: 'always' })
-    const queued = await unsettledQueuedMessages(journal)
-    if (queued.length > 0) {
-      await journal.queuedMessages.withdraw(
-        queued.map((row) => row.messageId),
-        undefined,
-        true
-      )
-    }
+/** Pauses the queue before stopping the provider so stopping a turn cannot dispatch it. Mail, automation
+ *  and connector cards are withdrawn, which settles their senders; a person's text has no other copy,
+ *  so it stays, paused, until the delete commits. */
+async function holdQueuedFollowUpsForDelete(host: ChatHost, sessionId: string): Promise<void> {
+  await withdrawUnsettledQueuedMessages(host, sessionId, {
+    before: (journal) =>
+      holdClosedStructuredAgentSessionSends(host.deps, sessionId, journal, { mark: 'always' }),
+    matches: (card) => !queuedByPersonInOrca(card) || card.body.connectorDelivery !== undefined
   })
 }
 
-/** Stops each session of the chat, dropping queued follow-ups first and covering unopened kept Codex runs,
+/** Stops each session of the chat, holding queued follow-ups first and covering unopened kept Codex runs,
  *  and closes its tab in every person's list on every client: a deleted chat can't stay open anywhere. */
 async function stopChat(
   runtime: OrcaRuntimeService,
@@ -154,7 +147,7 @@ async function stopChat(
 ): Promise<boolean> {
   for (const { sessionId } of records) {
     if (host.hasSession(sessionId)) {
-      await dropQueuedFollowUpsForDelete(host, sessionId)
+      await holdQueuedFollowUpsForDelete(host, sessionId)
     }
   }
   for (const record of records) {
@@ -171,6 +164,7 @@ async function stopChat(
         })
       }
       const closed = await closeStructuredAgentSessionChild(sessionId, {
+        evictedBy: 'chat-delete',
         runtime,
         chatGone: true,
         skipBotHandover: true
@@ -260,6 +254,9 @@ export async function deleteOrcaChat(
   }
   if (committed !== 'forgotten') {
     return { outcome: 'refused', reason: committed === 'worker' ? 'workers' : 'unavailable' }
+  }
+  for (const record of chat.records) {
+    runtime.reconcileStructuredQuestionAttention(record.location, record.sessionId, null)
   }
   // Share one lookup only within synchronous cleanup. Handover can change Run bindings.
   let db: ReturnType<OrcaRuntimeService['getExistingOrchestrationDb']> | undefined

@@ -164,7 +164,8 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
     chat: z.looseObject({
       id: z.string(),
       kind: openEnum(CHAT_KINDS, 'chat'),
-      title: z.string().nullable()
+      title: z.string().nullable(),
+      wasHome: salvagedOptional('wasHome', z.boolean())
     }),
     madeBy: z
       .looseObject({ botId: z.string(), name: z.string().nullable(), chatId: z.string() })
@@ -184,6 +185,14 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
         partiallyAnswered: salvagedOptional('partiallyAnswered', z.literal(true))
       })
       .nullable(),
+    commentMail: salvagedOptional(
+      'commentMail',
+      z.looseObject({
+        eventId: z.string(),
+        sessionId: z.string(),
+        read: z.literal(true).optional()
+      })
+    ),
     closeNote: z.string().nullable(),
     // Hosts before Waiting send none.
     wait: z.looseObject({ text: z.string(), at: z.number() }).nullable().catch(null),

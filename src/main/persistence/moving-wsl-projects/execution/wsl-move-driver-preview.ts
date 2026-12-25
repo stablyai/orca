@@ -4,7 +4,8 @@ import type {
   WslMoveRequest
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
-import { prepareWslMove, refusal, type WslMoveInterruptedSettle } from './wsl-move-driver-plan'
+import { prepareWslMove, type WslMoveInterruptedSettle } from './wsl-move-driver-plan'
+import { refusal } from './wsl-move-driver-plan-export'
 import {
   claimWslMoveRun,
   releaseWslMoveRun,
@@ -27,7 +28,7 @@ export async function previewWslMove(
   /** The automatic mover's preview: settle an interrupted move first, or its fence never lifts. */
   options: { settleInterrupted?: WslMoveInterruptedSettle } = {}
 ): Promise<WslMovePreview> {
-  // A bridge project offline (slice 10) is still read once more to move it.
+  // A bridge project offline is still read once more to move it.
   return runAsWslBridgeMove(() => previewUnscoped(deps, request, options))
 }
 

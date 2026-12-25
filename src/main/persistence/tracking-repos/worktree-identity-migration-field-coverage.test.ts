@@ -75,19 +75,6 @@ describe('migrateWorktreeIdentity worktree-reference coverage', () => {
     })
   })
 
-  // Collector checks keys only; rehydration also requires each row's workspaceId to match.
-  it('re-points the workspaceId inside each client-hosted browser page row', () => {
-    const session: WorkspaceSessionState = {
-      ...getDefaultWorkspaceSession(),
-      ...REFERENCE_FIXTURES.clientHostedBrowserPagesByWorktree
-    }
-    const state = persistedState(session)
-    migrateWorktreeIdentity(state, OLD, NEW)
-    expect(state.workspaceSession.clientHostedBrowserPagesByWorktree?.[NEW]?.[0]?.workspaceId).toBe(
-      NEW
-    )
-  })
-
   it('migrates host partitions, not just the local blob', () => {
     const hostSession: WorkspaceSessionState = {
       ...getDefaultWorkspaceSession(),

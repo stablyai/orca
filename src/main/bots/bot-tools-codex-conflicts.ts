@@ -1,8 +1,8 @@
 // Codex adds a thread's server keys to the server it already loads under that name, and no thread
 // key removes one. So a URL over a command, or a command over a URL, fails the whole thread
 // ("url is not supported for stdio in `mcp_servers.<name>`"). These keep such a server out.
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { isCodexAppServerRequestError } from '../codex/app-server/codex-app-server-request-error'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 type CodexServerKind = 'command' | 'url'
 
@@ -25,7 +25,7 @@ function codexServerKinds(threadConfig: Record<string, unknown>): Map<string, Co
 }
 
 function loadedKind(server: unknown): CodexServerKind | null {
-  if (!isPlainObject(server)) {
+  if (!isPlainRecord(server)) {
     return null
   }
   if (typeof server.command === 'string') {
@@ -37,9 +37,9 @@ function loadedKind(server: unknown): CodexServerKind | null {
 /** Each server in a `config/read` answer, by name, with how it runs (null: neither). Null when the
  *  answer has no readable servers. */
 function codexLoadedServers(configRead: unknown): Map<string, CodexServerKind | null> | null {
-  const config = isPlainObject(configRead) ? configRead.config : undefined
-  const loaded = isPlainObject(config) ? (config.mcp_servers ?? {}) : undefined
-  if (!isPlainObject(loaded)) {
+  const config = isPlainRecord(configRead) ? configRead.config : undefined
+  const loaded = isPlainRecord(config) ? (config.mcp_servers ?? {}) : undefined
+  if (!isPlainRecord(loaded)) {
     return null
   }
   return new Map(

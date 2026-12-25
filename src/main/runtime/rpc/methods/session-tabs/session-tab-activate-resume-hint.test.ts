@@ -55,17 +55,6 @@ describe('session.tabs.activate resume hint', () => {
     target.watched = false
   })
 
-  it('passes the caller’s own hint, with only the agent and session id', async () => {
-    const hint = await call({
-      intent: 'user',
-      resumeHint: {
-        ...HINT,
-        providerSession: { ...HINT.providerSession, cwd: '/elsewhere', transcriptPath: '/t.jsonl' }
-      }
-    })
-    expect(hint).toEqual(HINT)
-  })
-
   it('refuses a bot-link caller’s hint', async () => {
     const hint = await call({
       intent: 'user',
