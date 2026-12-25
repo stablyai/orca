@@ -11,6 +11,8 @@ import type { TerminalPaneLayoutNode } from '../../workspace-layout/terminal-tab
 import type { TerminalAgent } from '../../agent-status/identity/terminal-agent'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 
+export type RuntimeTerminalSize = { cols: number; rows: number }
+
 export type RuntimeTerminalSummary = {
   handle: string
   ptyId: string | null
@@ -30,6 +32,8 @@ export type RuntimeTerminalSummary = {
   writable: boolean
   lastOutputAt: number | null
   preview: string
+  /** The PTY's current grid size; absent when the host has no live PTY for the pane. */
+  size?: RuntimeTerminalSize
   /** Host-resolved observed agent identity; absent when unknown. Does not imply launch support. */
   agentIdentity?: TerminalAgent
   /** Absent while running or when the host predates the field; never infer a clean finish. */
