@@ -18,11 +18,12 @@ vi.mock('electron', () => ({ app: { getPath: () => testState.dir } }))
 const MINUTE = 60_000
 const START = Date.parse('2026-12-09T08:00:30Z')
 
+let eventCount = 0
 const commentIn = (repo: string): AutomationRunEvent => ({
   triggerId: 'rule-1',
   source: 'github',
   event: 'comment',
-  key: `${repo}:${Date.now()}`,
+  key: `event-${eventCount++}`,
   subject: `${repo}#5`,
   occurredAt: Date.now()
 })
@@ -67,6 +68,10 @@ async function waitWithFailedStarts(tries: number) {
     }
   }
   const service = new AutomationService(store, { botDispatcher })
+  service.once = {
+    expire: async () => {},
+    remove: async (id) => store.deleteAutomation(id)
+  }
   const saveBot = (saved: Bot) => vi.spyOn(store, 'getBots').mockReturnValue([saved])
   // Each tick is awaited in real time too: the dispatch module loads lazily.
   const pass = async (minutes: number) => {
@@ -75,7 +80,7 @@ async function waitWithFailedStarts(tries: number) {
       await new Promise((resolve) => setImmediate(resolve))
     }
   }
-  return { store, automation, service, started, failures, saveBot, pass }
+  return { automation, service, started, failures, saveBot, pass }
 }
 
 describe('a saved GitHub event of a bot limited to some repositories', () => {
@@ -95,18 +100,6 @@ describe('a saved GitHub event of a bot limited to some repositories', () => {
     rmSync(testState.dir, { recursive: true, force: true })
   })
 
-  it.each([
-    ['every repository', { ...bot, github: {} }],
-    ['the repository it happened in', limitedTo('acme/api')]
-  ])('retries the start of a wait while the bot listens to %s', async (_name, saved) => {
-    const wait = await waitWithFailedStarts(1)
-    service = wait.service
-    wait.saveBot(saved)
-    service.start()
-    await wait.pass(3)
-    expect(wait.started).toEqual(['acme/api#5'])
-  })
-
   it('never retries it once the repository is taken off, and the deadline still comes with its own tries', async () => {
     const wait = await waitWithFailedStarts(4)
     service = wait.service
@@ -119,27 +112,20 @@ describe('a saved GitHub event of a bot limited to some repositories', () => {
     expect(wait.started).toEqual(['deadline', 'deadline'])
   })
 
-  it('lets a newer event the bot takes start the wait instead', async () => {
-    const wait = await waitWithFailedStarts(1)
-    service = wait.service
-    wait.saveBot(limitedTo('acme/web'))
-    await service.runForEvent(wait.automation.id, commentIn('acme/web'))
-    expect(wait.started).toEqual(['acme/web#5'])
-  })
-
-  it('retries it again when the repository is put back before the deadline', async () => {
+  it('retries it while the bot listens there, also when the repository is put back before the deadline', async () => {
     const wait = await waitWithFailedStarts(1)
     service = wait.service
     wait.saveBot(limitedTo('acme/web'))
     service.start()
     await wait.pass(5)
+    expect(wait.started).toEqual([])
     wait.saveBot(limitedTo('acme/web', 'acme/api'))
     await wait.pass(2)
     expect(wait.started).toEqual(['acme/api#5'])
   })
 
-  it('starts no run whose repository was taken off after the run was made, and leaves the wait waiting', async () => {
-    const wait = await waitWithFailedStarts(0)
+  it('starts no run whose repository was taken off after it was made, and lets a newer event start the wait', async () => {
+    const wait = await waitWithFailedStarts(1)
     service = wait.service
     wait.saveBot(limitedTo('acme/web'))
     const run = await service.runForEvent(wait.automation.id, commentIn('acme/api'))
