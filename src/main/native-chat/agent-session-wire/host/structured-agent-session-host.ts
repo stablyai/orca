@@ -54,8 +54,7 @@ export class StructuredAgentSessionHost {
     (sessionId) => this.restartResume.onAgentStarted(sessionId),
     (id) => {
       this.background.publish(id)
-      const pending = this.conversationDelivery?.hasPendingOffAccount(id)
-      if (pending && !this.clientDelivery.childWorkOpen(id)) {
+      if (this.conversationDelivery?.hasPendingOffAccount(id) && !this.hasChildWorkOpen(id)) {
         this.conversationDelivery.retryOffAccount(id)
       }
     },
@@ -347,6 +346,7 @@ export class StructuredAgentSessionHost {
   subscribeTurnCompletions = this.clientDelivery.subscribeTurnCompletions
   private readonly idleCompaction = usageLimit.startIdleCompaction(this.mutationContext, this)
   readStatusSummary = this.clientDelivery.readStatusSummary
+  willAskAgain = this.clientDelivery.turnCompletionFeed.reopened.willAsk
   /** The usage-limit continue as the journal stands now, ahead of the next status publish. */
   readUsageLimitContinue = async (id: string) =>
     this.usageLimitContinue.readState(id, await this.clientDelivery.readUsageLimitCut(id, true))

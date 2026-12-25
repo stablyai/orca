@@ -4,7 +4,7 @@ import type {
   ConnectorDiscordPeopleResponse,
   ConnectorDiscordRole
 } from '../connector-bot-discord-contract'
-import type { ConnectorLarkPeopleResult } from '../connector-bot-lark-contract'
+import type { ConnectorLarkGroup, ConnectorLarkPeopleResult } from '../connector-bot-lark-contract'
 import type { ConnectorTelegramPeopleResult } from '../connector-bot-telegram-contract'
 
 export type BotPersonFound = {
@@ -63,11 +63,15 @@ export function discordPeopleFound(
   }
 }
 
+/** Two groups can share a name; the ends of its Chat ID, as its own settings show it, say which this is. */
+const larkGroupName = ({ chatId, name, nameShared }: ConnectorLarkGroup): string =>
+  name && nameShared ? `${name.trim()} (${chatId.slice(0, 3)}…${chatId.slice(-6)})` : name || chatId
+
 export const larkPeopleFound = (found: ConnectorLarkPeopleResult): BotPeopleFound => ({
   members: [
     ...(found.groups ?? []).map((group) => ({
       id: group.chatId,
-      name: group.name || group.chatId,
+      name: larkGroupName(group),
       group: true as const
     })),
     ...found.people.map((person) => ({

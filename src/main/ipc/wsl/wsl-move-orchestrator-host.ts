@@ -5,6 +5,7 @@ import type { WslMoveHostReadiness } from '../../persistence/moving-wsl-projects
 import { prepareWslMoveHost } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-host-readiness'
 import { wslHostAddRefusal } from '../../wsl/host-lifecycle/wsl-host-add-admission'
 import { wslHostsAcceptNewWork } from '../../wsl/host-lifecycle/wsl-host-gate'
+import { wslHostLeftOff } from '../../wsl/host-lifecycle/wsl-host-launch-connect'
 import type { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
@@ -57,7 +58,8 @@ export function prepareWslMoveOrchestratorHost(
   userDataPath: string,
   distro: string,
   stillWanted: () => boolean,
-  onTimer: boolean
+  nobodyActed: boolean,
+  connectOnly = false
 ): Promise<WslMoveHostReadiness> {
   const service = getWslHostService()
   if (!service) {
@@ -69,9 +71,14 @@ export function prepareWslMoveOrchestratorHost(
       isHostReady: isWslMoveHostReady,
       removalPending: async () => await wslHostRemovalPending(userDataPath, distro),
       hasHost: async () => (await service.recordForEnvironment(environmentId)) !== null,
-      keptDisconnected: async () =>
-        disconnectedByUser(distro) ||
-        (onTimer && (await service.recordForEnvironment(environmentId))?.connectOnLaunch === false),
+      keptDisconnected: async () => {
+        const record = nobodyActed ? await service.recordForEnvironment(environmentId) : null
+        if (!connectOnly || !record) {
+          return disconnectedByUser(distro) || record?.connectOnLaunch === false
+        }
+        const status = service.getStatuses().find((host) => host.environmentId === environmentId)
+        return disconnectedByUser(distro) || wslHostLeftOff(record, status) !== null
+      },
       connect: (_distro, request) => connectUntilReadyShows(service, environmentId, request),
       // Re-checked here: a block learned after the step began must still stop the add.
       add: () =>
@@ -80,6 +87,7 @@ export function prepareWslMoveOrchestratorHost(
           : Promise.resolve(wslHostAddRefusal('disabled', 'newWorkPaused'))
     },
     distro,
-    stillWanted
+    stillWanted,
+    connectOnly
   )
 }

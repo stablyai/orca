@@ -38,7 +38,7 @@ export function openBrowserTabThroughLayoutOwner(get: AppStoreGet, open: Browser
     return false
   }
   const activate = options?.activate ?? true
-  // A page in this desktop's own webview: a frame-drawn server records it as this desktop's tab (L315).
+  // A page in this desktop's own webview: a frame-drawn server records it as this desktop's tab.
   const hostClientId = page.browserRuntimeEnvironmentId === null ? readBrowserClientHostId() : null
   return openContentTabThroughLayoutOwner(state, {
     worktreeId,

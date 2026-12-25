@@ -23,6 +23,7 @@ import { PACKAGED, installWithBucket } from './wsl-move-auto-move-install.test-s
 
 vi.mock('../../../shared/wsl-move/wsl-move-rollout-stage', async (importOriginal) => ({
   ...(await importOriginal<object>()),
+  WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT: 100,
   WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT: 5
 }))
 

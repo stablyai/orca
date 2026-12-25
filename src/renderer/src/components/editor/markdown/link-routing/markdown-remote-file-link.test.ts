@@ -37,7 +37,7 @@ import {
   MARKDOWN_REMARK_PLUGINS
 } from '../../markdown-preview/render-tree/markdown-preview-plugins'
 import { markdownPreviewUrlTransform } from '../../markdown-preview/links/markdown-preview-url-transform'
-import { resolveMarkdownLinkTarget } from './markdown-internal-links'
+import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
