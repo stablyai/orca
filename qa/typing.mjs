@@ -4,7 +4,7 @@ import { app } from './repoint.mjs'
 import { saved } from './drafts.mjs'
 import { asPrerelease } from './released.mjs'
 import { spawn, spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 const { step, log, js, guest } = q
 const LOCK = `/Finishing the project move|Getting your projects ready/.test([...document.querySelectorAll('[role=dialog]')].map(d=>d.innerText).join())`
@@ -116,6 +116,22 @@ export const cases = {
       if (what === 'old') { const h = await js(`const w=Object.values(g().worktreesByRepo).flat().find(x=>x.path==='/mnt/c/t'+A.w+'/wt');return [w?.id,w?.hostId]`, { w }); log('moved wt ' + JSON.stringify(h)); if (h?.[0]) { await step('open the moved wt', () => open(`t${w}/wt`, 'a.txt')); await claim({ kind: 'workspace', hostId: h[1] || 'runtime:wsl%3Aqarun', workspaceKey: h[0] }, 'the moved workspace') } await q.sleep(6000); await allWindows('older build, end', tag); await step('quit', () => q.quitApp()); await q.killApp(); list('older build, quit', tag); q.setRoot(NEWROOT); log(`build ${q.sh('git', ['-C', NEWROOT, 'rev-parse', 'HEAD'])}`) } else await step('quit', async () => { const r = await q.quitApp(); await q.killApp(); return r })
       await q.sleep(2000); await step('restart', () => q.startApp(tag, OFF)); await q.sleep(16000); await allWindows('after a restart', tag); await q.shot(tag + '-main-restart')
     } finally { q.setRoot(NEWROOT) }
+  }),
+  // plain moves: three workspaces inside the distro, one open WSL terminal each. A refusal: checked again after 6 s, or (close) only closed
+  plain: (tag, w, after = 'again') => wrap(tag, async () => {
+    const { wrapStart } = mover(), dirs = ['cw', 'ok', 'grp/in'], live = () => js(`const L=Object.values(g().worktreesByRepo).flat();return A.d.map(d=>{const w=L.find(x=>x.path.replace(/\\\\/g,'/').endsWith('/'+A.w+'/'+d)),T=g().tabsByWorktree[w?.id]||[];return [w?.path,T.map(t=>[t.title,(g().ptyIdsByTabId?.[t.id]||[]).length])]})`, { d: dirs, w }), moved = () => js(`const L=Object.values(g().worktreesByRepo).flat();return A.d.every(d=>L.some(x=>x.path==='/home/u/'+A.w+'/'+d))`, { d: dirs, w })
+    log(`##### ${tag}`); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 't' + w, '', '')); await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics)
+    await step('projects', () => js(`const o=[];for(const p of A.p){const r=await g().addRepoPath(p,'git');await zz(1500);o.push(g().worktreesByRepo[r.id].map(w=>w.path))}return o`, { p: dirs.map((d) => `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\` + d.replace('/', '\\')) })); await step('add host', () => q.addHost('qarun'), 200); serverId('after Add host')
+    for (const d of dirs) log(`terminal ${d}: ` + JSON.stringify(await js(`const w=Object.values(g().worktreesByRepo).flat().find(x=>x.path.replace(/\\\\/g,'/').endsWith('/'+A.w+'/'+A.d));g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(1500);if(!(g().tabsByWorktree[w.id]||[]).length)g().createTab(w.id);for(let i=0;i<60;i++){await zz(500);const x=[...document.querySelectorAll('.xterm')].find(e=>e.offsetParent);if(/u@[^\\n]*\\$/.test(x?.innerText||''))return [w.path,'prompt',i]}return [w.path,'NO WSL PROMPT']`, { d, w })))
+    log('terminals before ' + JSON.stringify(await live())); log(await wrapStart()); await progress(); const t0 = Date.now(), r = await q.moveAll('qarun').catch((e) => 'moveAll: ' + e.message); log(`move took ${Date.now() - t0} ms, DIALOG ` + JSON.stringify(r).slice(0, 1800)); log('ANSWER ' + JSON.stringify(await q.mainJs('return globalThis.__sw.splice(0)'))); log('PROGRESS ' + JSON.stringify(await readProgress()))
+    let ok = await moved(), retry = 'not needed', woke = 'not needed'
+    if (!ok) {
+      log('REFUSED ' + JSON.stringify(await toast())); log('terminals after the refusal ' + JSON.stringify(await live()))
+      if (after === 'again') { await q.sleep(6000); retry = await q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button')].find(b=>/^(Check again|Try again|Retry)$/.test(b.innerText.trim()))`)); log('check again: ' + retry); for (let i = 0; i < 60 && !(await moved().catch(() => false)); i++) await q.sleep(2000); ok = await moved(); log('ANSWER again ' + JSON.stringify(await q.mainJs('return globalThis.__sw.splice(0)'))); log('MESSAGES again ' + JSON.stringify(await toast())); retry = `${retry}, moved ${ok}` }
+      if (!ok) { await q.esc(); await q.sleep(500); await q.leaveSettings(); for (const s of [1, 5, 15, 30]) { await q.sleep(s * 1000); woke = JSON.stringify(await live()); log(`dialog closed, ${s} s more, nothing clicked: ` + woke) } await q.shot(tag + '-closed') }
+    }
+    await q.sleep(2000); const lines = readdirSync(q.out).filter((f) => f.startsWith(`app-${tag}-`)).flatMap((f) => readFileSync(join(q.out, f), 'utf8').split('\n').filter((l) => /Failed to verify PTY|timed out after|cannot check a terminal/i.test(l))); log(`LOG LINES ${lines.length}\n` + lines.map((l) => l.slice(0, 300)).join('\n')); await q.shot(tag + '-end')
+    log(`RESULT plain ${after}: moved ${ok}, check again: ${retry}, verify lines ${lines.filter((l) => /Failed to verify PTY/.test(l)).length}, terminals after closing: ${woke}`)
   }),
   // #81641: a refused move, then the distro stops: going to the second window must not start it, a click there does
   asleep: (tag, w) => wrap(tag, async () => {
