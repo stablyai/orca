@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { basename } from '@/lib/path'
-import type { resolveEditorModelOwner } from '../model-lifetime/identity/editor-model-owner'
+import type { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 import { editorPhysicalFileKey } from '../model-lifetime/identity/editor-physical-file-key'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'

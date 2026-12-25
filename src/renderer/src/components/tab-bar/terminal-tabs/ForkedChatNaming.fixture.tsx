@@ -6,7 +6,7 @@ import type { TabBarItem } from '../model/tab-bar-item-model'
 import type { TabBarItemActions } from '../model/use-tab-bar-item-actions'
 import { VaultSessionRow } from '../../right-sidebar/ai-vault/session-list/AiVaultSessionRow'
 import { CompactAgentRow } from '../../sidebar/workspace-card/activity/worktree-card-compact-agent-row'
-import type { DashboardAgentRow } from '../../dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
@@ -123,6 +123,7 @@ function TabStrip({ ids, width, activeId }: { ids: string[]; width?: number; act
               <div key={id} className="flex h-full" style={width ? { width } : undefined}>
                 <TabBarItemRow
                   item={item}
+                  bot={null}
                   actions={actions}
                   worktreeId={WORKTREE}
                   groupId="group"

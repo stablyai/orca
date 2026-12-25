@@ -8,7 +8,12 @@ import type {
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../../network/http-client'
-import { isSecureOAuthEndpoint, secureOAuthFetch, type OAuthFetch } from './secure-oauth-fetch'
+import {
+  OAuthFetchRefused,
+  isSecureOAuthEndpoint,
+  secureOAuthFetch,
+  type OAuthFetch
+} from './secure-oauth-fetch'
 import type { AddressLookup } from './oauth-endpoint-address'
 
 /** Where an app signs Orca in, as discovery found it. */
@@ -28,7 +33,11 @@ export type BotToolAuthNeed =
   /** It needs a sign-in Orca can't make yet: no client ID metadata document, no registration. */
   | { kind: 'unsupported' }
   /** No answer to decide on: unreachable, a server error, or not an MCP server. Try again later. */
-  | { kind: 'unavailable' }
+  | {
+      kind: 'unavailable'
+      /** The sign-in server refused for its private address while the app is public. */
+      privateOrigin?: string
+    }
 
 export type BotToolDiscoveryOptions = {
   signal?: AbortSignal
@@ -253,7 +262,10 @@ export async function discoverBotToolAuth(
       return { kind: 'unsupported' }
     }
     return { kind: 'oauth', ...server }
-  } catch {
+  } catch (error) {
+    if (error instanceof OAuthFetchRefused && error.code === 'private-endpoint') {
+      return { kind: 'unavailable', privateOrigin: error.origin }
+    }
     // Unreachable, timed out, or a document that isn't metadata: nothing to decide on yet.
     return { kind: 'unavailable' }
   }
@@ -303,10 +315,10 @@ export async function findAuthServer(
       },
       watched
     )
-  } catch {
+  } catch (error) {
     // Only a clear answer (a 404 or another refusal below 500) means "no metadata".
     if (status === null || transient(status)) {
-      throw new Unavailable()
+      throw error
     }
     resourceMetadata = undefined
   }
@@ -329,12 +341,7 @@ export async function findAuthServer(
   if (!isSecureOAuthEndpoint(new URL(issuer))) {
     return 'unsupported'
   }
-  let metadata: AuthorizationServerMetadata | undefined
-  try {
-    metadata = await issuerMetadata(issuer, fetchFn)
-  } catch {
-    throw new Unavailable()
-  }
+  const metadata = await issuerMetadata(issuer, fetchFn)
   if (!metadata) {
     return 'unsupported'
   }

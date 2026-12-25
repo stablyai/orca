@@ -1,17 +1,15 @@
 // Live activity PATCH throttling, no-op patch skipping, and trailing-edge flush timer lifecycle.
-import type { ConnectorTurnActivityStep } from '../../shared/connectors/connector-turn-activity-contract'
+import type {
+  ConnectorTurnActivity,
+  ConnectorTurnActivityStep
+} from '../../shared/connectors/connector-turn-activity-contract'
 import type { ActiveTurnSlot } from '../local-connectors/turn-ui'
 import { MAX_RATE_LIMIT_WAIT_SEC } from './lark-http-transport'
-import {
-  LARK_WORKING_STATUS_TEXT,
-  buildStatusCard,
-  formatPlanStepsMarkdown,
-  type LarkCard2
-} from './lark-progress-cards'
+import { buildStatusCard, formatPlanStepsMarkdown, type LarkCard2 } from './lark-progress-cards'
 import type { LarkLivePatchOutcome } from './lark-status-card-patch'
 import { recordLarkTurnActivity, type LarkTurnActivityState } from './lark-turn-progress'
 
-export const INITIAL_STATUS_KEY = `${LARK_WORKING_STATUS_TEXT}\0`
+export const INITIAL_STATUS_KEY = '\0'
 const MAX_FAILED_PATCH_RETRIES = 2
 
 export function clearTrailingPatchTimer(turn: LarkTurnActivityState): void {
@@ -25,10 +23,11 @@ export function liveActivityRenderState(turn: LarkTurnActivityState): {
   statusText: string
   key: string
 } {
-  const statusText = turn.currentActivity || LARK_WORKING_STATUS_TEXT
+  const statusText = turn.currentActivity ?? ''
   const planMarkdown = turn.planSteps?.length ? formatPlanStepsMarkdown(turn.planSteps) : ''
   const commandKey = turn.currentIsCommand ? '\0command' : ''
-  return { statusText, key: `${statusText}\0${planMarkdown}${commandKey}` }
+  const ownKey = turn.currentOwn ? '\0own' : ''
+  return { statusText, key: `${statusText}\0${planMarkdown}${commandKey}${ownKey}` }
 }
 
 export function buildLiveActivityCard(
@@ -39,6 +38,7 @@ export function buildLiveActivityCard(
 ): LarkCard2 {
   return buildStatusCard({
     statusText,
+    own: turn.currentOwn,
     isCommand: turn.currentIsCommand,
     steps: turn.planSteps,
     canStop: true,
@@ -63,9 +63,7 @@ export async function dispatchLarkActivityPatch<
   externalId: string
   /** The event's own card; without it, the conversation's newest. */
   slot?: ActiveTurnSlot<TMeta, string>
-  event: {
-    text?: string
-    command?: true
+  event: Pick<ConnectorTurnActivity, 'text' | 'command' | 'own'> & {
     steps?: readonly ConnectorTurnActivityStep[]
     turnId?: number
   }

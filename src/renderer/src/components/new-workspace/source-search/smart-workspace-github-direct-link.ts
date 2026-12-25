@@ -40,7 +40,7 @@ export async function resolveSmartWorkspaceGithubDirectLink({
   repoSlugCache: Map<string, DirectLink['slug']>
   handledCrossRepoUrlRef: React.RefObject<string | null>
   query: string
-  /** The link's first resolve is the user's paste; a re-run of a settled one is not (E9). */
+  /** The link's first resolve is the user's paste and may start a stopped WSL distro; a re-run of a settled one may not. */
   wake: boolean
 }): Promise<{ items: GitHubWorkItem[]; prompt: CrossRepoPrompt | null }> {
   if (crossRepoSwitchTarget === 'task-source') {

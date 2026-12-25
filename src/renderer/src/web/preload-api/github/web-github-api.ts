@@ -94,7 +94,7 @@ export function createGitHubApi(): WebGitHubApi {
       route<WebGitHubResult<'listIssues'>>(GITHUB_WEB_RPC_METHODS.listIssues, args),
     createIssue: (args) =>
       route<WebGitHubResult<'createIssue'>>(GITHUB_WEB_RPC_METHODS.createIssue, args),
-    // The host honors a user act's wake for these reads (E9); older hosts drop it.
+    // The host honors a user act's wake for these reads; older hosts drop it.
     countWorkItems: (args) =>
       route<WebGitHubResult<'countWorkItems'>>(GITHUB_WEB_RPC_METHODS.countWorkItems, args),
     listWorkItems: (args) =>

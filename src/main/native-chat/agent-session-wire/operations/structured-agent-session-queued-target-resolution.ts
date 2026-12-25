@@ -21,6 +21,7 @@ import {
   hostSupportsTargetAgent,
   type ProviderSwitchHostContext
 } from './structured-agent-session-provider-switch-commit'
+import { reportBotComposerSwitchRefusal } from '../../../telemetry/bot-outcomes'
 import {
   providerDisplayName,
   queuedPickApprovalRefusal,
@@ -96,6 +97,12 @@ export async function failSwitch(
     }),
     { agentName, surface: 'rejection' }
   )
+  const reportRefusal = () =>
+    reportBotComposerSwitchRefusal(ctx.deps.onProviderSwitched, record, toAgent, {
+      origin: submission.origin,
+      exp: submission.targetSelection,
+      cause
+    })
   if (submission.queuedMessageId !== undefined) {
     await session.journal.resolveDispatch({
       clientMessageId: submission.clientMessageId,
@@ -103,6 +110,7 @@ export async function failSwitch(
       state: 'rejected',
       ...words
     })
+    reportRefusal()
     return 'continue'
   }
   const select = { only: { clientMessageId: submission.clientMessageId, fence: submission.fence } }
@@ -116,6 +124,7 @@ export async function failSwitch(
   if ('failure' in result) {
     throw restoreJournalSqlFailure(result.failure)
   }
+  reportRefusal()
   return 'continue'
 }
 

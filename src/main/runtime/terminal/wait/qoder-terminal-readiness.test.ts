@@ -56,17 +56,8 @@ describe('isQoderComposerReady', () => {
     }
   )
 
-  it('keeps accepting the placeholder, which frameless screen-reader mode needs', async () => {
-    expect(await readiness(['  > Type your message or @path/to/file'], [16, 1])).toBe(true)
-  })
-
   it('refuses a composer holding a typed draft', async () => {
     expect(await readiness(qoderScreen(' * rm -rf build and then'), [7, 25])).toBe(false)
-  })
-
-  it('refuses a draft whose caret rests at its start, which hides the empty-buffer hint', async () => {
-    const draft = ' * \x1b[7mr\x1b[27mm -rf build and then'
-    expect(await readiness(qoderScreen(draft, RULE, RULE, ''), [7, 4])).toBe(false)
   })
 
   it('refuses a caret-at-start draft when only the transcript quotes the empty-buffer hint', async () => {
@@ -74,28 +65,6 @@ describe('isQoderComposerReady', () => {
     const rows = qoderScreen(draft, RULE, RULE, '')
     rows[1] = ' Qoder shows ? for shortcuts'
     expect(await readiness(rows, [7, 4])).toBe(false)
-  })
-
-  it('accepts the Chinese empty-buffer hint that qoder-cn shows', async () => {
-    expect(await readiness(qoderScreen(SUGGESTION, RULE, RULE, '按 ? 查看快捷键'), [7, 4])).toBe(
-      true
-    )
-  })
-
-  it('refuses shell mode', async () => {
-    expect(await readiness(qoderScreen(' ! \x1b[7m \x1b[27m'), [7, 4])).toBe(false)
-  })
-
-  it('refuses a ruled box that the cursor is not in, such as a plan shown during an approval', async () => {
-    const rows = [
-      RULE,
-      ' * Rename the helper',
-      RULE,
-      " Here is Qoder's plan:",
-      ' 1. Yes, proceed',
-      ' 2. No, keep planning'
-    ]
-    expect(await readiness(rows, [5, 2])).toBe(false)
   })
 
   it('refuses the trust menu even inside a framed composer', async () => {

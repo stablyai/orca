@@ -12,7 +12,7 @@ const MAX_OUTPUTS = 2000
 const truncationNotices = new WeakSet<NotebookOutput>()
 const outputSizes = new WeakMap<NotebookOutput, number>()
 
-function outputSize(output: NotebookOutput): number {
+export function outputSize(output: NotebookOutput): number {
   let size = outputSizes.get(output)
   if (size === undefined) {
     if (output.output_type === 'stream') {
@@ -50,6 +50,10 @@ function outputBudget(outputs: NotebookOutput[]) {
     }
   }
   return { count, streamChars, totalChars }
+}
+
+export function remainingOutputChars(outputs: NotebookOutput[]): number {
+  return MAX_OUTPUT_CHARS - outputBudget(outputs).totalChars
 }
 
 export function hasTruncationNotice(outputs: NotebookOutput[]): boolean {

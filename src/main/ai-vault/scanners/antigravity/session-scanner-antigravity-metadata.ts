@@ -3,16 +3,14 @@ import { fileURLToPath } from 'node:url'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { normalizeExplicitTitleText } from '../../parsing/session-scanner-text-normalization'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const ANTIGRAVITY_INDEX_MAX_BYTES = 32 * 1024 * 1024
 const MAX_INDEX_ENTRIES = 10_000
 
 type JsonRecord = Record<string, unknown>
-function isRecord(value: unknown): value is JsonRecord {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
 function record(value: unknown): JsonRecord | null {
-  return isRecord(value) ? value : null
+  return isPlainRecord(value) ? value : null
 }
 function entries(value: unknown): [string, unknown][] {
   const object = record(value)

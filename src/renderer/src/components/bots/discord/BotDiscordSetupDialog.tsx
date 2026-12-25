@@ -14,6 +14,7 @@ import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector
 import { OrcaCloudSignInGate, orcaCloudSignInReason } from '../connectors/orca-cloud-sign-in'
 import { BotDiscordSetupFlow, DISCORD } from './BotDiscordSetupFlow'
 import type { DiscordBrowserHandoff } from './DiscordSetupMount'
+import { useDiscordInstallBaseline } from './use-discord-install-baseline'
 
 type Props = {
   bot: Bot
@@ -26,8 +27,9 @@ type Props = {
 export function BotDiscordSetupDialog({ bot, guildId, open, onOpenChange, onBrowserOpen }: Props) {
   const t = useTranslate()
   useConnectorSetupOpen('discord', open)
-  // Held above DialogContent so stepping aside (which toggles Dialog modal) keeps the watch and done state.
+  // Held above DialogContent so stepping aside (which toggles Dialog modal) keeps the watch, baseline and done state.
   const waitRef = useRef<DiscordWait | null>(null)
+  const installBaseline = useDiscordInstallBaseline(bot, waitRef)
   const [doneServer, setDoneServer] = useState<BotDiscordServer | null>(null)
   const stopWait = useCallback(() => {
     if (waitRef.current) {
@@ -76,6 +78,7 @@ export function BotDiscordSetupDialog({ bot, guildId, open, onOpenChange, onBrow
           onClose={close}
           aside={aside}
           waitRef={waitRef}
+          installBaseline={installBaseline}
           stopWait={stopWait}
           doneServer={doneServer}
           onDone={setDoneServer}

@@ -18,10 +18,10 @@ import { botChatListView, botChatMoreMatchesNote } from '../../../../shared/bots
 import {
   createBotChatSearchHook,
   type BotChatSearchAsk
-} from '../../../../shared/bots/use-bot-chat-search'
-import type { BotChatSearchResult } from '../../../../shared/bots/bot-chat-search'
+} from '../../../../shared/bots/chats/use-bot-chat-search'
+import type { BotChatSearchResult } from '../../../../shared/bots/chats/bot-chat-search'
 import { openBotSession } from './bot-session-open'
-import { BotChatRows } from './BotChatRows'
+import { BotChatRows } from './chat-tree/BotChatRows'
 import { BotChatTreeGroup } from './BotChatTreeGroup'
 import {
   BotUsageLimitStopsContext,
@@ -29,23 +29,23 @@ import {
   useBotUsageLimitStops
 } from './use-bot-usage-limit-stops'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
-import { BotChatPaging } from './BotChatRowControls'
-import { useBotOwnChatTree } from './use-bot-chat-tree'
-import { useBotForWorkspace } from './bot-workspace'
-import { BotPanelHeader } from './BotPanelHeader'
+import { BotChatTreeWorkerRow } from './chat-tree/BotChatTreeWorkerRow'
+import { BotChatPaging } from './chat-tree/BotChatRowControls'
+import { useBotOwnChatTree } from './chat-tree/use-bot-chat-tree'
+import { useBotForWorkspace } from './workspaces/bot-workspace'
+import { BotPanelHeader } from './panel/BotPanelHeader'
 import { useBotNeedsYouCount, useBotNow } from './use-bot-now'
-import { updateBotReporting } from './bot-update-reporting'
+import { updateBotReporting } from './settings-view/bot-update-reporting'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
-import { BotChatsSkeleton } from './BotChatsSkeleton'
-import { BotChatsPersonFilter } from './BotChatsPersonFilter'
+import { BotChatsSkeleton } from './chats/BotChatsSkeleton'
+import { BotChatsPersonFilter } from './chats/BotChatsPersonFilter'
 import { botPersonPickName, useBotPeoplePick } from './access/BotPersonPickItems'
 import {
   botChatPickParam,
   botPersonPick,
   sameBotPersonPick,
   type BotChatPersonPick
-} from '../../../../shared/bots/bot-chat-people'
+} from '../../../../shared/bots/chats/bot-chat-people'
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 

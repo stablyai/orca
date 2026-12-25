@@ -39,8 +39,8 @@ export type WorkerRest = Pick<WorkerTurnStop, WorkerRestFact> & {
 
 export type WorkerGone = Pick<
   WorkerTurnStop,
-  'from' | 'lastOutput' | 'cause' | 'warning' | 'leftover' | 'neverStarted' | 'restartsOnMail'
-> & { reason: 'exited' | 'lost' | 'never-ready' | 'start-failed' }
+  'lastOutput' | 'cause' | 'closedBy' | 'warning' | 'leftover' | 'neverStarted' | 'restartsOnMail'
+> & { from: string; reason: 'exited' | 'lost' | 'never-ready' | 'start-failed' }
 
 /** What an edge saw of its worker. `fence` names the rest: its process or chat turn and when it began,
  *  so the same rest seen twice is one fact and a new rest is another, even in the same presence. */
@@ -60,6 +60,8 @@ export type WorkerObservation =
       legacyReportId?: string
       /** A rest the coordinator already knows of: recorded with nothing to report. */
       unreported?: true | ((current: WorkerPresenceRow | null) => boolean)
+      /** Only silence ended the turn: a rest that would be news leaves the worker working. */
+      endInferred?: boolean
     }
   | {
       presence: 'gone'
@@ -73,10 +75,7 @@ export type WorkerObservation =
     }
 
 type RestReport = WorkerRest | (WorkerGone & Pick<WorkerTurnStop, 'settled'>)
-type StoredRest = RestReport & {
-  legacyStopKey: string
-  legacyReportId?: string
-}
+type StoredRest = RestReport & { legacyStopKey: string; legacyReportId?: string }
 
 /** Edges only observe; whether and how the coordinator hears of it is decided below.
  *  Callers have checked the observation is current. True when a report of this rest is in mail. */
@@ -139,7 +138,8 @@ export function observeWorker(
       fence: observation.fence,
       report: quiet ? null : storedReport(rest, observation)
     }),
-    deps
+    deps,
+    observation.endInferred
   )
   // One report per approval: an approval already reported under another rest is in mail too.
   return (
@@ -223,10 +223,7 @@ function isDispatchOpen(db: OrchestrationDb, target: WorkerTurnStopDispatch): bo
   return target.kind === 'remote' || status === 'pending' || status === 'dispatched'
 }
 
-function storedReport(
-  report: RestReport,
-  legacy: { legacyStopKey: string; legacyReportId?: string }
-): string {
+function storedReport(report: RestReport, legacy: Omit<StoredRest, keyof RestReport>): string {
   // Trailing blank lines must not take the place of the words before them.
   const lastOutput = report.lastOutput?.trimEnd()
   return JSON.stringify({
@@ -243,7 +240,8 @@ function reconcileWorkerReport(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,
   row: WorkerPresenceRow & { changed: boolean },
-  deps: WorkerTurnStopReportDeps
+  deps: WorkerTurnStopReportDeps,
+  endInferred = false
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
   const keep = () => (row.changed && writeWorkerPresence(db, dispatchId, row), false)
@@ -291,6 +289,9 @@ function reconcileWorkerReport(
     reportedByEarlierBuild(db, target, rest, row, finishedMail)
   ) {
     writeWorkerPresence(db, dispatchId, decided(finishedMail))
+    return false
+  }
+  if (endInferred) {
     return false
   }
   // A background wait is one fact however often a prompt interrupts it.

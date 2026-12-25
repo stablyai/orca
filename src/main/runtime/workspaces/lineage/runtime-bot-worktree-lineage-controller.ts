@@ -11,11 +11,11 @@ import {
 } from '../../../../shared/agent-session/view/chat-pane-address'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
-import { readHostBotWorkspacePlace } from '../../../bots/bot-workspace-place'
+import { readHostBotWorkspacePlace } from '../../../bots/workspaces/bot-workspace-place'
 import {
   loadedBotGroupHomeFolderIds,
   groupHomeMemberBot
-} from '../../../bots/bot-group-runtime-registry'
+} from '../../../bots/groups/bot-group-runtime-registry'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {

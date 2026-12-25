@@ -38,7 +38,7 @@ import type {
 } from './codex-wsl-hook-install-plan'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
-/** True when touching the distro's `\\wsl.localhost` files now would start it (E9); a user act passes. */
+/** True when touching the distro's `\\wsl.localhost` files now would start it; a user act passes. */
 export async function isWslHookDistroBlocked(distro: string): Promise<boolean> {
   return (await blockedWslDistroForPath('', distro)) !== null
 }
@@ -204,13 +204,13 @@ export function refreshWslRuntimeUserHooks(
     }
   }
   writeCodexHooksJson(plan.configPath, nextHooks)
-  removeWslRuntimeManagedHookTrustEntries(plan)
   try {
-    // Mount roots may have changed; cleanup must include earlier source paths.
+    // Mount roots may have changed; clean earlier source paths while the ledger is still present.
     removeStaleWslRuntimeManagedHookTrustEntries(plan.tomlPath, [])
   } catch (error) {
     console.warn('[codex-hook-service] failed to clean stale WSL trust entries', error)
   }
+  removeWslRuntimeManagedHookTrustEntries(plan)
   return {
     agent: 'codex',
     state: 'not_installed',

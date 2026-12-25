@@ -52,7 +52,7 @@ export function resolveGitCommand(
   captureLoginShellOutput = false,
   skipWindowsPathResolution = false
 ): ResolvedCommand {
-  // Windows Git in a bridge worktree reads it over 9P without reaching resolveCommand (slice 10).
+  // Windows Git in a bridge worktree reads it over 9P without reaching resolveCommand.
   assertWslBridgePathOnline(options.cwd)
   if (usesHostGitForWslLinkedWorktree(options.cwd, options.wslDistro)) {
     // Why: WSL Git resolves a Windows-authored linked-worktree pointer relative to cwd.

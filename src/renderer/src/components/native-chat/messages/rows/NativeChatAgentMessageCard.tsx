@@ -7,7 +7,10 @@ import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { botItemMailOwner, isBotItemMailSource } from '../../../../../../shared/bots/bot-item-owner'
+import {
+  botItemMailOwner,
+  isBotItemMailSource
+} from '../../../../../../shared/bots/items/bot-item-owner'
 import {
   agentMessageSendersShown,
   type AgentMessageSource
@@ -29,8 +32,9 @@ import { agentMessageTranscriptText } from '../../../../../../shared/agent-sessi
 import { agentMessagePreviewLine } from '../../../../../../shared/agent-session/view/messages/agent-message-preview-line'
 import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
 import {
-  senderActivityBadge,
-  sessionWorkerActivityBadge
+  isWorkerMailSender,
+  sessionWorkerActivityBadge,
+  unlistedWorkerActivityBadge
 } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
 import { NativeChatAgentMessageSenderNames } from '../agent-senders/NativeChatAgentMessageSenders'
 import { useAgentMessageSenderView } from '../agent-senders/native-chat-agent-message-sender-view'
@@ -170,9 +174,9 @@ function SingleAgentMessageCard({
     ? worker.state === 'failed' && !sentBeforeFailure
       ? 'failed'
       : sessionWorkerActivityBadge(worker)
-    : sender?.party.address.startsWith('dispatch:')
-      ? senderActivityBadge(view.dot)
-      : sender?.relation !== 'worker' && view.dot === 'working'
+    : isWorkerMailSender(sender)
+      ? unlistedWorkerActivityBadge(view.dot)
+      : view.dot === 'working'
         ? 'running'
         : null
   return (

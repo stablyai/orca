@@ -26,7 +26,7 @@ export const SESSION_TAB_LIST_METHOD = defineMethod({
     await prepareStructuredTabsIfSupported({ runtime, clientKind, clientCapabilities })
     // A watched list (another person's) is read as it is: no device's pick, no page observation.
     const raw = params.person
-      ? (await runtime.listViewedSessionTabs(params.worktree, params.person)).frame
+      ? (await runtime.clientTabLists.readViewed(params.worktree, params.person)).frame
       : await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
           includeInitialSurfaceLaunch: true
         })

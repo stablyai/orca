@@ -1,5 +1,5 @@
 /**
- * The re-key of a UNC Windows-drive project converting to its drive path (D1c): every identity
+ * The re-key of a UNC Windows-drive project converting to its drive path: every identity
  * string that names one of its folders through the distro (`\\wsl.localhost\<d>\mnt\c\x`) becomes
  * the same folder's drive path (`C:\x`). Worktree ids, owner keys, PTY session ids and editor file
  * ids are rebuilt by the export's composite rewriters; user text is never touched.

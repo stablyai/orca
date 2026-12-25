@@ -22,7 +22,7 @@ import { collectLeafIds } from '../../../../../../shared/workspace-layout/termin
 import {
   hasPendingPaneStart,
   resolveTerminalLayoutActiveLeafId
-} from './terminal-layout-active-leaf'
+} from '@/lib/terminal/layout/terminal-layout-active-leaf'
 import type { TerminalPaneMountedController } from '../../mounting/use-terminal-pane-lifecycle-stage'
 
 type ReconciledLayoutRecord = {

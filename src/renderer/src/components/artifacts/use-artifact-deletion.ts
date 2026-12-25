@@ -1,8 +1,5 @@
 import { useRef, useState } from 'react'
-import type {
-  ArtifactCloudOperation,
-  ArtifactListItem
-} from '../../../../shared/artifacts/artifacts'
+import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -51,11 +48,7 @@ async function deleteOneArtifact(
   refreshAuth: () => Promise<unknown>
 ): Promise<ArtifactDeleteOutcome> {
   try {
-    const result = await callRuntimeRpc<ArtifactCloudOperation<void>>(
-      LOCAL_RUNTIME,
-      'artifacts.delete',
-      { id: slug }
-    )
+    const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.delete', { id: slug })
     if (!requestedAccountIsCurrent()) {
       return 'stale'
     }

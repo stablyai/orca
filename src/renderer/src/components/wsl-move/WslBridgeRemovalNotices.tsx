@@ -20,6 +20,7 @@ import {
 } from './wsl-bridge-removal-notice-eligibility'
 import { useWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
 import { useHoldWslSidebarAsk } from './wsl-sidebar-ask-order'
+import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
 
 const EMPTY: readonly string[] = []
 
@@ -67,84 +68,73 @@ export function WslBridgeRemovalNoticeCard({
     void moveWslBridgeDistro(distro).finally(() => setBusy(false))
   }
   return (
-    <section
-      aria-label={t(
-        'wslMove.removalNotice.label',
-        'WSL projects opened from Windows in {{distro}}',
-        {
-          distro
-        }
-      )}
-      data-testid="wsl-bridge-removal-notice"
-      className="mx-2 mb-2 shrink-0 rounded-md border border-border bg-worktree-sidebar-accent/40 p-2.5 text-worktree-sidebar-foreground"
+    <SidebarNoticeCard
+      icon={Info}
+      label={t('wslMove.removalNotice.label', 'WSL projects opened from Windows in {{distro}}', {
+        distro
+      })}
+      testId="wsl-bridge-removal-notice"
     >
-      <div className="flex items-start gap-2">
-        <Info className="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <p className="text-xs font-semibold leading-snug">
-            {projects === 1
-              ? t(
-                  'wslMove.removalNotice.titleOne',
-                  '1 project in {{distro}} is opened from Windows',
-                  { distro }
-                )
-              : t(
-                  'wslMove.removalNotice.titleMany',
-                  '{{n}} projects in {{distro}} are opened from Windows',
-                  { n: projects, distro }
-                )}
-          </p>
-          <p className="text-xs leading-snug text-muted-foreground">
-            {t(
-              'wslMove.removalNotice.why',
-              'A future update stops opening WSL projects from Windows. Your files stay where they are.'
-            )}{' '}
-            {nextStep}
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {cohort === 'wsl1' ? (
-              <CopyTextButton
-                variant="default"
-                showLabel
-                text={wslSetVersion2Command(distro)}
-                label={t('wslMove.removalNotice.copyCommand', 'Copy command')}
-                writeText={(text) =>
-                  copyClipboardText({
-                    text,
-                    failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy")
-                  })
-                }
-              />
-            ) : (
-              <Button type="button" size="xs" onClick={act} disabled={busy}>
-                {cohort === 'switch-off'
-                  ? t('wslMove.removalNotice.turnOn', 'Turn on WSL hosts')
-                  : t('wslMove.bridgePrompt.move', 'Move…')}
-              </Button>
+      <p className="text-xs font-semibold leading-snug">
+        {projects === 1
+          ? t('wslMove.removalNotice.titleOne', '1 project in {{distro}} is opened from Windows', {
+              distro
+            })
+          : t(
+              'wslMove.removalNotice.titleMany',
+              '{{n}} projects in {{distro}} are opened from Windows',
+              { n: projects, distro }
             )}
-            {cohort === 'wsl1' ? (
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                onClick={() => void refreshWslBridgeDistroRegistry({ fresh: true })}
-              >
-                {t('wslMove.removalNotice.checkAgain', 'Check again')}
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => dismiss(notice.key)}
-            >
-              {t('wslMove.removalNotice.dismiss', 'Dismiss')}
-            </Button>
-          </div>
-        </div>
+      </p>
+      <p className="text-xs leading-snug text-muted-foreground">
+        {t(
+          'wslMove.removalNotice.why',
+          'A future update stops opening WSL projects from Windows. Your files stay where they are.'
+        )}{' '}
+        {nextStep}
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {cohort === 'wsl1' ? (
+          <CopyTextButton
+            variant="default"
+            showLabel
+            text={wslSetVersion2Command(distro)}
+            label={t('wslMove.removalNotice.copyCommand', 'Copy command')}
+            writeText={(text) =>
+              copyClipboardText({
+                text,
+                failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy")
+              })
+            }
+          />
+        ) : (
+          <Button type="button" size="xs" onClick={act} disabled={busy}>
+            {cohort === 'switch-off'
+              ? t('wslMove.removalNotice.turnOn', 'Turn on WSL hosts')
+              : t('wslMove.bridgePrompt.move', 'Move…')}
+          </Button>
+        )}
+        {cohort === 'wsl1' ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => void refreshWslBridgeDistroRegistry({ fresh: true })}
+          >
+            {t('wslMove.removalNotice.checkAgain', 'Check again')}
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          disabled={busy}
+          onClick={() => dismiss(notice.key)}
+        >
+          {t('wslMove.removalNotice.dismiss', 'Dismiss')}
+        </Button>
       </div>
-    </section>
+    </SidebarNoticeCard>
   )
 }
 

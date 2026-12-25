@@ -65,6 +65,7 @@ export default function JiraIssueWorkspace({
     fullIssue,
     issueLoading,
     labelsDraft,
+    labelsSource,
     optimisticCommentsRef,
     pendingField,
     priorities,
@@ -75,6 +76,7 @@ export default function JiraIssueWorkspace({
     setCommentSubmitting,
     setFullIssue,
     setLabelsDraft,
+    setLabelsSource,
     setPendingField,
     setTitleDraft,
     titleDraft
@@ -105,6 +107,7 @@ export default function JiraIssueWorkspace({
     setFullIssue,
     setTitleDraft,
     setLabelsDraft,
+    setLabelsSource,
     onStatusSettled: () => displayed && void loadTransitions(displayed, requestIdRef.current),
     onCommentsChanged: () => displayed && void loadComments(displayed, requestIdRef.current)
   })
@@ -181,7 +184,10 @@ export default function JiraIssueWorkspace({
     displayed,
     titleDraft,
     labelsDraft,
+    labelsSource,
     setTitleDraft,
+    setLabelsDraft,
+    setLabelsSource,
     mutateIssue
   })
 

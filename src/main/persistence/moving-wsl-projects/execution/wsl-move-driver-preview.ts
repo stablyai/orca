@@ -4,7 +4,8 @@ import type {
   WslMoveRequest
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
-import { prepareWslMove, refusal, type WslMoveInterruptedSettle } from './wsl-move-driver-plan'
+import { prepareWslMove, type WslMoveInterruptedSettle } from './wsl-move-driver-plan'
+import { NoWslMoveProjectExportsError, refusal } from './wsl-move-driver-plan-export'
 import {
   claimWslMoveRun,
   releaseWslMoveRun,
@@ -27,7 +28,7 @@ export async function previewWslMove(
   /** The automatic mover's preview: settle an interrupted move first, or its fence never lifts. */
   options: { settleInterrupted?: WslMoveInterruptedSettle } = {}
 ): Promise<WslMovePreview> {
-  // A bridge project offline (slice 10) is still read once more to move it.
+  // A bridge project offline is still read once more to move it.
   return runAsWslBridgeMove(() => previewUnscoped(deps, request, options))
 }
 
@@ -37,7 +38,7 @@ async function previewUnscoped(
   options: { settleInterrupted?: WslMoveInterruptedSettle }
 ): Promise<WslMovePreview> {
   if (!options.settleInterrupted) {
-    return previewRetryingTransientHost(deps, request)
+    return namingEachWhenNoneMoves(() => previewRetryingTransientHost(deps, request))
   }
   // Settling writes the journal and asks the host, so it holds the distro's run like a move.
   const running = claimWslMoveRun(request.distro)
@@ -48,6 +49,26 @@ async function previewUnscoped(
     return await previewPrepared(deps, request, options.settleInterrupted)
   } finally {
     releaseWslMoveRun(request.distro, running)
+  }
+}
+
+/** For the dialog: a whole distro that can't export lists each project, so the user can act on it. */
+async function namingEachWhenNoneMoves(
+  preview: () => Promise<WslMovePreview>
+): Promise<WslMovePreview> {
+  try {
+    const result = await preview()
+    return result.outcome === 'refused' &&
+      result.code === 'wsl_move_export_incomplete' &&
+      result.refused?.length
+      ? refusal('wsl_move_nothing_new', { refused: result.refused })
+      : result
+  } catch (error) {
+    if (!(error instanceof NoWslMoveProjectExportsError)) {
+      throw error
+    }
+    console.warn('[wsl-move] No project of the distro can move:', error.cause)
+    return refusal('wsl_move_nothing_new', { refused: error.refused })
   }
 }
 

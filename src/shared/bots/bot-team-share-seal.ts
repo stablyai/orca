@@ -138,7 +138,7 @@ const ComputerCode = lazyZodSchema(() =>
 )
 export type ComputerCode = z.infer<typeof ComputerCode>
 
-/** The code sealed to the key the phone made for this one request. */
+/** The code sealed to the key of the phone's sign-in. */
 export function sealComputerCode(
   primitives: SealPrimitives,
   args: { sealKey: string; code: ComputerCode }

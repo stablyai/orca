@@ -24,7 +24,7 @@ import {
   tidyUpTimeChoices,
   type BotTidyUp,
   type TidyUpEvery
-} from '../../../../../shared/bots/bot-tidy-up'
+} from '../../../../../shared/bots/soul-memory/bot-tidy-up'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { Switch } from '@/components/ui/switch'
 import { SettingsRow, SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'

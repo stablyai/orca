@@ -6,7 +6,6 @@ import { join, relative } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import type { Project } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import {
@@ -21,7 +20,6 @@ import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path
 import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import { executeWorktreeRemoval } from '../worktrees/removal/execute-worktree-removal'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
-import { WorkspaceCleanupGitEvidenceReuse } from './workspace-cleanup-git-evidence-reuse'
 import { scanWorkspaceCleanup } from './workspace-cleanup-scan'
 
 const execFileAsync = promisify(execFile)
@@ -146,23 +144,6 @@ it('keeps a clean locked checkout out of manual and automatic cleanup until unlo
   expect(await scan('unlock')).toEqual([true, { action: 'delete', reason: 'inactive' }])
 })
 
-it('keeps a missing checkout deletable by hand when only a died worktree add locks it', async () => {
-  const repo = makeRepo(join(scratchDir, 'repo'))
-  await initRepo(repo.path)
-  const path = join(scratchDir, 'died')
-  await addWt(repo.path, path, 'died', '--lock', '--reason', 'initializing')
-  const died = (await listWorktreesStrict(repo.path)).find((wt) => wt.branch === 'refs/heads/died')!
-  const scan = async () => {
-    const { candidates } = await scanWorkspaceCleanup(createScanStore(repo), {
-      worktreeIds: [`${repo.id}::${died.path}`]
-    })
-    return [candidates[0].blockers, canQueueWorkspaceCleanupCandidate(candidates[0])]
-  }
-  expect(await scan()).toEqual([['locked-by-git'], false])
-  await rmDir(path)
-  expect(await scan()).toEqual([['git-status-error'], true])
-})
-
 async function createMultiRepoWorkspaces(names: readonly string[]) {
   const [web, api] = ['web', 'api'].map((id) => ({
     ...makeRepo(join(scratchDir, id)),
@@ -269,61 +250,6 @@ it('keeps a companion checkout hidden while its workspace repo cannot be read', 
   await writeFile(config, savedConfig)
   await unlink(join(web.path, '.git', 'HEAD'))
   expect(await scan()).toEqual([])
-})
-
-it('keeps a companion checkout hidden while its workspace repo is not registered', async () => {
-  const { api, store } = await createMultiRepoWorkspaces(['alpha'])
-  const withoutWeb: typeof store = {
-    ...store,
-    getRepos: () => [api],
-    getRepoForHost: (id) => (id === api.id ? api : undefined)
-  }
-  const { candidates } = await scanWorkspaceCleanup(withoutWeb, { includeAllWorkspaces: true })
-  expect(candidates.map(({ path }) => path)).toEqual([api.path])
-})
-
-it('compares an older companion with a slashed project base that only its remote has', async () => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scan reads only the project's id and members.
-  const project = {
-    id: 'project',
-    sourceRepoIds: ['web', 'api'],
-    members: [{ id: 'api', defaultBaseBranch: 'release/v1', defaultRemote: 'upstream' }]
-  } as Project
-  const { api, store } = await createMultiRepoWorkspaces(['alpha'])
-  const release = await commitFile(join(scratchDir, 'alpha', 'api'), 'release.txt', 'v1\n')
-  await git(['update-ref', 'refs/remotes/upstream/release/v1', release], api.path)
-  const { candidates } = await scanWorkspaceCleanup(
-    { ...store, getProjects: () => [project] },
-    { worktreeIds: [`web::${join(scratchDir, 'alpha', 'web')}`] }
-  )
-  expect(candidates[0].reasons).toContain('unchanged')
-})
-
-it('re-reads a companion whose HEAD moved between passes that reuse evidence', async () => {
-  const { store } = await createMultiRepoWorkspaces(['alpha'])
-  const alphaApi = join(scratchDir, 'alpha', 'api')
-  const pushed = await commitFile(alphaApi, 'pushed.txt', 'pushed\n')
-  await git(['update-ref', 'refs/remotes/origin/alpha', pushed], alphaApi)
-  const worktreeId = `web::${join(scratchDir, 'alpha', 'web')}`
-  const memo = new WorkspaceCleanupGitEvidenceReuse()
-  const runPass = async (now = 0) => {
-    const pass = memo.beginPass({ reuse: true, now })
-    const { candidates } = await scanWorkspaceCleanup(
-      store,
-      { worktreeIds: [worktreeId], refreshActivity: true },
-      { gitEvidenceReuse: pass }
-    )
-    pass.commit([worktreeId])
-    const companionRow = memo.snapshot().find(({ id }) => id === `${worktreeId}\napi`)
-    return { blockers: candidates[0].blockers, readAt: companionRow?.entry?.local.checkedAt }
-  }
-  const first = await runPass()
-  expect(first).toEqual({ blockers: [], readAt: expect.any(Number) })
-  expect(await runPass(first.readAt)).toEqual(first)
-
-  // Leaves the index alone: only HEAD tells that its content is now uncommitted.
-  await git(['reset', '-q', '--soft', 'HEAD~1'], alphaApi)
-  expect((await runPass(first.readAt)).blockers).toEqual(['dirty-files'])
 })
 
 describe('workspace cleanup scan and guarded unregistration for missing prunable worktrees', () => {

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { Plus, SlidersHorizontal, X } from 'lucide-react-native'
-import { botMcpAppLine } from '../../../src/shared/bots/bot-app-lines'
+import { botMcpAppLine } from '../../../src/shared/bots/connectors/bot-app-lines'
 import { botMcpAppUrl } from '../../../src/shared/bots/bot-mcp-apps'
 import {
   MCP_SERVER_CATALOG,

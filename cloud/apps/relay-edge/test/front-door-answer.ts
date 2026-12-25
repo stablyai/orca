@@ -1,4 +1,4 @@
-// G4: who answered a handshake through the front door. Our Worker answers its refusals with an
+// Who answered a handshake through the front door. Our Worker answers its refusals with an
 // empty body (index.ts reject()); Cloudflare's zone features (bot fight mode, security level,
 // rate/custom rules) set `cf-mitigated` or serve an HTML error page; the load balancer's own errors
 // come without the edge's `server` header.

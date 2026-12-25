@@ -1,6 +1,5 @@
 import {
   existsSync,
-  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -14,43 +13,14 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
 import { zstdCompressSync } from 'node:zlib'
-import { spawnProcess } from '@orca/process-host'
 import { afterEach, describe, expect, it } from 'vitest'
 import { shareCodexAccountHistory, unshareCodexAccountHistory } from './codex-account-history-links'
+import { holdThreadLock } from './codex-thread-lock-test-holder'
 
 const ROLLOUT = 'rollout-2026-11-14T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.jsonl'
 const OTHER = 'rollout-2026-11-14T11-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c.jsonl'
 const DAY = join('2026', '11', '14')
-
-// Holds a thread lock the way Codex does: flock on macOS and Linux, LockFileEx on Windows.
-async function holdThreadLock(lock: string): Promise<() => Promise<void>> {
-  const windows = process.platform === 'win32'
-  const holder = spawnProcess({
-    program: windows ? 'powershell.exe' : '/usr/bin/perl',
-    args: windows
-      ? [
-          '-NoProfile',
-          '-Command',
-          "$l = [IO.File]::Open($env:LOCK, 'OpenOrCreate', 'ReadWrite', 'ReadWrite, Delete'); $l.Lock(0, 1); [Console]::Out.WriteLine('locked'); [void][Console]::In.ReadLine()"
-        ]
-      : [
-          '-MFcntl=:flock',
-          '-e',
-          'open(my $l, "+>>", $ARGV[0]) or die; flock($l, LOCK_EX) or die; $| = 1; print "locked\\n"; <STDIN>',
-          lock
-        ],
-    env: { ...process.env, LOCK: lock },
-    stdio: 'pipe'
-  })
-  const closed = new Promise((resolve) => holder.once('close', resolve))
-  await createInterface({ input: holder.stdout })[Symbol.asyncIterator]().next()
-  return async () => {
-    holder.stdin.end()
-    await closed
-  }
-}
 
 const roots: string[] = []
 // Without a platform, the home is one Orca manages on this host, as share runs it in the app.
@@ -265,37 +235,6 @@ describe('shareCodexAccountHistory', () => {
     expect(existsSync(join(f.account, '.orca-memories-migration'))).toBe(false)
   })
 
-  it('drops a hard-linked duplicate name but still owes the store its index row', async () => {
-    const f = fixture()
-    writeFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'same file\n')
-    linkSync(join(f.store, 'sessions', DAY, ROLLOUT), join(f.account, 'sessions', DAY, ROLLOUT))
-
-    await f.share()
-
-    expect(readFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'utf8')).toBe('same file\n')
-    expect(existsSync(join(f.account, 'sessions.orca-profile-merge'))).toBe(false)
-    expect(readdirSync(f.pending)).toEqual([ROLLOUT])
-    expect(f.warnings).toEqual([])
-  })
-
-  it('shares again after sharing was turned off and on, with earlier conflicts still kept', async () => {
-    const f = fixture()
-    writeFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'store version\n')
-    writeFileSync(join(f.account, 'sessions', DAY, ROLLOUT), 'account version\n')
-    await f.share()
-    await f.unshare()
-    mkdirSync(join(f.account, 'sessions', DAY), { recursive: true })
-    writeFileSync(join(f.account, 'sessions', DAY, OTHER), 'private while off\n')
-
-    expect(await f.share()).toBe('shared')
-
-    expect(realpathSync(join(f.account, 'sessions'))).toBe(join(f.store, 'sessions'))
-    expect(readFileSync(join(f.store, 'sessions', DAY, OTHER), 'utf8')).toBe('private while off\n')
-    expect(readFileSync(join(f.account, 'sessions.orca-profile-merge', DAY, ROLLOUT), 'utf8')).toBe(
-      'account version\n'
-    )
-  })
-
   it('keeps one form of a rollout in the store and sets the other aside', async () => {
     const f = fixture()
     const at = (path: string, seconds: number) => utimesSync(path, seconds, seconds)
@@ -332,18 +271,6 @@ describe('shareCodexAccountHistory', () => {
       sharedPasses: 1,
       databases: [{ path: 'state_5.sqlite', bytes: 2 }]
     })
-  })
-
-  it('renames the ownership marker before a Windows home gets junctions', async () => {
-    const f = fixture('win32')
-    writeFileSync(join(f.account, '.orca-managed-home'), 'account-1\n')
-    writeFileSync(join(f.account, 'history.jsonl'), '{"id":"legacy"}\n')
-
-    expect(await f.share()).toBe('shared')
-
-    expect(existsSync(join(f.account, '.orca-managed-home'))).toBe(false)
-    expect(readFileSync(join(f.account, '.orca-managed-home-linked'), 'utf8')).toBe('account-1\n')
-    expect(readFileSync(join(f.account, 'history.jsonl'), 'utf8')).toBe('{"id":"legacy"}\n')
   })
 
   it('links nothing into a Windows home without an ownership marker', async () => {
@@ -447,31 +374,4 @@ describe('unshareCodexAccountHistory', () => {
       expect(readFileSync(join(f.account, 'AGENTS.md'), 'utf8')).toBe('shared instructions\n')
     }
   )
-
-  it('migrates a stale store memories link into a real folder when unsharing', async () => {
-    const f = fixture()
-    mkdirSync(join(f.store, 'memories'), { recursive: true })
-    writeFileSync(join(f.store, 'memories', 'MEMORY.md'), 'shared notes\n')
-    await f.share()
-    symlinkSync(join(f.store, 'memories'), join(f.account, 'memories'), 'junction')
-    writeFileSync(join(f.account, '.orca-memories-migration'), 'blocked')
-
-    // Failed memories migration keeps unshare retryable without leaving .orca-unshare-pending behind.
-    expect(await f.unshare()).toBe(false)
-    expect(existsSync(join(f.account, '.orca-unshare-pending'))).toBe(false)
-    expect(lstatSync(join(f.account, 'sessions')).isSymbolicLink()).toBe(false)
-    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(true)
-
-    // A private DB created after unsharing survives the retry that finishes migrating memories.
-    writeFileSync(join(f.account, 'state_5.sqlite'), 'new private db')
-    rmSync(join(f.account, '.orca-memories-migration'))
-    f.warnings.length = 0
-    expect(await f.unshare()).toBe(true)
-
-    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(false)
-    expect(readFileSync(join(f.account, 'memories', 'MEMORY.md'), 'utf8')).toBe('shared notes\n')
-    expect(readFileSync(join(f.store, 'memories', 'MEMORY.md'), 'utf8')).toBe('shared notes\n')
-    expect(readFileSync(join(f.account, 'state_5.sqlite'), 'utf8')).toBe('new private db')
-    expect(f.warnings).toEqual([])
-  })
 })

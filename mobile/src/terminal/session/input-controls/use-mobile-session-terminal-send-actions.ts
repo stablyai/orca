@@ -2,7 +2,7 @@ import { useCallback, useRef } from 'react'
 import { Keyboard } from 'react-native'
 import { translate } from '../../../i18n/mobile-i18n'
 import { triggerError } from '../../../platform/haptics/haptics'
-import { currentSoftKeyboardHeight } from '../../../platform/keyboard/keyboard-occlusion'
+import { measuredSoftKeyboardHeight } from '../../../platform/keyboard/keyboard-occlusion'
 import type { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
 import { sendTerminalLiveAccessoryRawBytes } from '../../live-input/terminal-live-accessory-raw-send'
 import {
@@ -269,7 +269,7 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
 
       clearTerminalLiveInputFocusTimer(liveInputFocusTimerRef)
 
-      if (currentSoftKeyboardHeight() <= 0) {
+      if ((measuredSoftKeyboardHeight() ?? 0) <= 0) {
         liveInputRef.current?.blur()
         Keyboard.dismiss()
         openAfterDismiss()

@@ -170,11 +170,15 @@ export class AcpChildSessions {
           )
     if (child.update) {
       events.push(
-        ...this.frame(child.update, {
-          agentId: child.agentId,
-          producerKind: 'agent',
-          ...(child.parentAgentId ? { parentAgentId: child.parentAgentId } : {})
-        })
+        ...this.frame(
+          child.update,
+          {
+            agentId: child.agentId,
+            producerKind: 'agent',
+            ...(child.parentAgentId ? { parentAgentId: child.parentAgentId } : {})
+          },
+          at
+        )
       )
     }
     if (child.updateOnly) {
@@ -210,7 +214,8 @@ export class AcpChildSessions {
   /** Messages and tools only; a child's plans, usage and commands are not the root's. */
   private frame(
     notification: SessionNotification,
-    producer: AgentJournalProducerLinkage & { agentId: string }
+    producer: AgentJournalProducerLinkage & { agentId: string },
+    at: number
   ): ProviderTimelineEvent[] {
     const join = { thread: notification.sessionId }
     // Thread scope keeps child rows writable after the turn that spawned them settles.
@@ -260,6 +265,10 @@ export class AcpChildSessions {
           ? first.body
           : undefined
       this.activeCalls.observe(producer.agentId, update, toolBody)
+      // Antigravity reports a call once, already completed; it stays the latest until the next.
+      if (toolBody && (toolBody.state === 'running' || update.sessionUpdate === 'tool_call')) {
+        this.subagents.toolCalled(producer.agentId, update.toolCallId, toolBody, at)
+      }
     } else {
       return []
     }

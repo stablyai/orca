@@ -13,6 +13,7 @@ import { useRadixBodyPointerEventsRecovery } from './useRadixBodyPointerEventsRe
 import { useLocalStructuredSessionTabsSync } from '../runtime/local-structured-session-tabs-sync/use-local-structured-session-tabs-sync'
 import { useTeammateViewLifetime } from '../runtime/teammate-view/teammate-view-lifetime'
 import { useHostStructuredAgentsSync } from '../runtime/native-chat/agent-catalogs/host-structured-agents-sync'
+import { useCodexThreadNamesRefresh } from '../components/native-chat/session/status/codex-thread-names-refresh'
 import { useHostModelCatalogSnapshotsSync } from '../runtime/native-chat/model-catalogs/host-model-catalog-snapshots-sync'
 import { useRemoteRuntimeRecoveryTriggers } from '../runtime/hosts/connections/use-remote-runtime-recovery-triggers'
 import { useTerminalViewerColorPublication } from '../components/terminal-pane/appearance/use-terminal-viewer-color-publication'
@@ -31,6 +32,7 @@ export function useAppShellServices(): void {
   useTeammateViewLifetime()
   useBotHomeTabPlacement()
   useHostStructuredAgentsSync()
+  useCodexThreadNamesRefresh()
   useHostModelCatalogSnapshotsSync()
   useIpcEvents()
   useUnsavedEditorHostReport()

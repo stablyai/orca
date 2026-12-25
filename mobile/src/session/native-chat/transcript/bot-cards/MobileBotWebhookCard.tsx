@@ -7,7 +7,7 @@ import {
   webhookCardShows,
   webhookStatusFact,
   type WebhookStatusFact
-} from '../../../../../../src/shared/bots/webhook-card-view'
+} from '../../../../../../src/shared/bots/connectors/webhook-card-view'
 import type { WebhookAdapterId } from '../../../../../../src/shared/connector-webhook-contract'
 import type { NativeChatBotCardValues } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import { webhookCardFallbackText } from '../../../../../../src/shared/webhook-card-fallback'

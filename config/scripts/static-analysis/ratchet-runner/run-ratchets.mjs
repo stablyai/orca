@@ -23,6 +23,9 @@ export const MAIN_BLOCKING_RATCHETS = new Set([
   'check-main-sync-fs-ratchet.mjs'
 ])
 
+/** FTL compiles TypeScript's parser for longer than these short runs can win back: a third of their CPU. */
+export const MAIN_BLOCKING_RATCHET_ENV = { BUN_JSC_useFTLJIT: '0' }
+
 function discoverRatchetScripts(scriptsDir) {
   return readdirSync(scriptsDir, { recursive: true })
     .filter((name) => RATCHET_SCRIPT.test(path.basename(name)))
@@ -58,6 +61,7 @@ export const BUN_PREFERRED_RATCHETS = new Set([
   ...MAIN_BLOCKING_RATCHETS,
   path.basename(MAIN_BLOCKING_RUNNER),
   'check-mobile-react-compiler-hazard-ratchet.mjs',
+  'check-runtime-electron-ratchet.mjs',
   'check-legacy-relay-fence-ratchet.mjs',
   'check-bot-card-field-reader-ratchet.mjs',
   'check-layout-writer-ratchets.mjs'
@@ -92,7 +96,12 @@ function runRatchet(scriptsDir, name, args, root, bunRuntime) {
     let output = ''
     const runtime =
       bunRuntime && BUN_PREFERRED_RATCHETS.has(path.basename(name)) ? bunRuntime : process.execPath
-    const child = spawn(runtime, [path.join(scriptsDir, name), ...args], { cwd: root })
+    const script = path.basename(name)
+    const env =
+      script === path.basename(MAIN_BLOCKING_RUNNER) || MAIN_BLOCKING_RATCHETS.has(script)
+        ? { ...process.env, ...MAIN_BLOCKING_RATCHET_ENV }
+        : process.env
+    const child = spawn(runtime, [path.join(scriptsDir, name), ...args], { cwd: root, env })
     child.stdout.on('data', (chunk) => (output += chunk))
     child.stderr.on('data', (chunk) => (output += chunk))
     child.on('error', (error) =>

@@ -12,6 +12,7 @@ import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/wor
 import { workspaceSessionPartitionHostId } from '../../../../shared/workspace-session/workspace-session-partition-owner'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
+import { isRecordedWslMovedFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { PartitionRuntimeOwnedPtyCandidateCache } from '../../session-lifecycle/projection/runtime-owned-pty-candidate-cache'
 import { resolveTwinRepoSessionHostId, type CachedWorktreeHost } from './twin-repo-session-host'
@@ -59,7 +60,8 @@ export class RuntimeWorkspaceSessionController {
     if (scope?.type === 'folder') {
       const workspace = store.getFolderWorkspace?.(scope.folderWorkspaceId)
       if (!workspace) {
-        return null
+        // A moved folder's saved chats outlive its row, as a moved repo's do.
+        return isRecordedWslMovedFolder(scope.folderWorkspaceId) ? LOCAL_EXECUTION_HOST_ID : null
       }
 
       return layoutOwnerFolderHostId(workspace, store)
@@ -294,5 +296,18 @@ export class RuntimeWorkspaceSessionController {
       }
     }
     return targets
+  }
+
+  async flushOrThrow(): Promise<void> {
+    const store = this.deps.getStore()
+    if (store?.flushPendingOrThrowAsync) {
+      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+      return
+    }
+    if (store?.flushOrThrow) {
+      store.flushOrThrow()
+      return
+    }
+    throw new Error('workspace_session_persistence_unavailable')
   }
 }

@@ -21,7 +21,7 @@ import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import type { ComposioProblem } from '../connectors/bot-connector-entries'
 import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { ComposioAppLogo } from './ComposioAppLogo'
-import { composioSlugLine } from '../../../../../shared/bots/bot-app-lines'
+import { composioSlugLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 import {
   connectComposioApp,
   disconnectComposioApp,

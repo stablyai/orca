@@ -4,9 +4,12 @@ import { editorTabContentTypeForMode } from '../tabs/editor-tab-content-type'
 import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '../../../../lib/links/placement/link-open-intent'
 import { EDITOR_FOCUS_REQUEST_TTL_MS } from '../types/pending-editor-reveal'
 import { takeNextEditorFocusRequestToken } from '../focus/editor-focus-reveal'
+import { editorBufferIdForFile } from '../buffers/editor-buffer-identity-cache'
+import { dropKeptLateEdits } from '../buffers/editor-buffer-kept'
 import { applyOpenFileToState } from './open-file-apply'
 import type { OpenFileApplyScratch } from './open-file-apply'
 import {
+  afterPendingGroupOpens,
   afterPendingTab,
   pendingTabGroupId
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
@@ -45,8 +48,23 @@ export function createOpenFileAction(
         return patch
       }
       intent.register(scratch.editorItemFileId)
+      const created = options?.newlyCreated
+        ? patch.openFiles?.find((open) => open.id === scratch.editorItemFileId)
+        : undefined
+      const createdId = created && editorBufferIdForFile(created, s)
       // Why: a heading anchor belongs to the link open that armed it after this; a later open must not jump to it.
-      return { ...patch, pendingMarkdownAnchor: null }
+      return {
+        ...patch,
+        ...(createdId === undefined
+          ? {}
+          : {
+              editorBufferKept: dropKeptLateEdits(
+                s.editorBufferKept,
+                (_workspace, recordId) => recordId === createdId
+              )
+            }),
+        pendingMarkdownAnchor: null
+      }
     })
     if (scratch.refused) {
       intent.finish(null)
@@ -75,6 +93,13 @@ export function createOpenFileAction(
           options?.groupIndex
         )
       ) ?? scratch.editorItemFileId
+    const { splitGroupId } = scratch
+    if (splitGroupId) {
+      // Why: main may answer with a tab another window shows, which never fills the split.
+      afterPendingGroupOpens(splitGroupId, () =>
+        get().closeEmptyGroup(editorItemWorktreeId, splitGroupId)
+      )
+    }
     const settled: { ran: boolean; result: EditorOpenResult | null } = { ran: false, result: null }
     // Why after: a new tab is drawn only with main's frame.
     afterPendingTab(editorItemViewStateId, (shownId) => {

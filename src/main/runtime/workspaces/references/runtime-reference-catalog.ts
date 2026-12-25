@@ -4,7 +4,7 @@ import type {
   RuntimeReferenceListResult
 } from '../../../../shared/workspace-attachments/runtime-reference-contracts'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'

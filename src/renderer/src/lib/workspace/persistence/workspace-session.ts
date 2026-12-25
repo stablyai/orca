@@ -25,7 +25,7 @@ import { buildSanitizedTabsByWorktree } from './workspace-session-sanitized-tabs
 import { withShownTabLabels, type SavedTitleOptions } from './workspace-session-live-titles'
 import { withStrandedEditorDrafts, type StrandedEditorDrafts } from './stranded-editor-drafts'
 import { filterPersistedActiveTabTypes } from './workspace-session-editor-filters'
-import { isEditDroppedOnClose } from '@/components/editor/save/flush/edits-dropped-on-close'
+import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 
 /** Why (issue #1158): require both flags so a hydration failure can't overwrite orca-data.json with empty error-path state. */
 export function shouldPersistWorkspaceSession(

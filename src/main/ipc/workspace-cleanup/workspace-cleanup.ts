@@ -15,7 +15,7 @@ import { parseExecutionHostId } from '../../../shared/execution-host/execution-h
 import { applyWorkspaceCleanupDismissArgs } from '../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
 import type { WorkspaceCleanupBotHoldsRuntime } from './workspace-cleanup-scan-bot-holds'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
-import { hasTargetedWorkspaceCleanupScan } from './workspace-cleanup-scan-targets'
+import { hasTargetedWorkspaceCleanupScan } from '../../workspaces/cleanup/workspace-cleanup-scan-targets'
 
 type WorkspaceCleanupIpcRegistrar = IpcHandleRegistrar & {
   removeHandler?: (channel: string) => void

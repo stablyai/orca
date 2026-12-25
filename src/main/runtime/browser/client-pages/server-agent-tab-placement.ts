@@ -6,7 +6,10 @@ import {
   workspaceKeyOfRow
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
-import { botOwnerOf, type BotWorkspacePlaceStore } from '../../../bots/bot-workspace-place'
+import {
+  botOwnerOf,
+  type BotWorkspacePlaceStore
+} from '../../../bots/workspaces/bot-workspace-place'
 import { knownHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import {

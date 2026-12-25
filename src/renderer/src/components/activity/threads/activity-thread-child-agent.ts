@@ -3,7 +3,7 @@ import {
   buildAgentRowLineageTree,
   resolveAgentRowParentPaneKey,
   type AgentLineageSourceRow
-} from '../../dashboard/rows/agent-row-lineage-model'
+} from '@/lib/agent-status/presentation/agent-row-lineage-model'
 import { isRunningActivityState } from '../events/activity-event-state'
 import type { ActivityLiveAgentState } from './activity-thread-types'
 

@@ -5,7 +5,7 @@ import {
   getBrowserAutomationVisiblePageIds,
   isBrowserAutomationVisible,
   subscribeBrowserAutomationVisibilitySnapshot
-} from './browser-automation-visibility-store'
+} from '@/store/slices/browser/pages/browser-automation-visibility-store'
 
 function getServerSnapshot(): number {
   return 0

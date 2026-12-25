@@ -1,6 +1,6 @@
 import './memory-agent-identity-store.test-fixture'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { createProgramStatusProjector } from '../../../../shared/program-status/agent-status-projector'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { createProgramStatusProjector } from '#shared/program-status/agent-status-projector'
 import type { AgentHookServer } from '../agent-hook-server'
 
 export const LEAF_1 = '11111111-1111-4111-8111-111111111111'
@@ -12,7 +12,6 @@ export const PANE = makePaneKey('tab-1', LEAF_1)
 export const GOOD_PANE = makePaneKey('tab-good', LEAF_2)
 export const OLD_PANE = makePaneKey('tab-old', LEAF_3)
 export const FRESH_PANE = makePaneKey('tab-fresh', LEAF_4)
-export const TAB_A_PANE = makePaneKey('tab-A', LEAF_5)
 export const RUNNING_SHELL = { id: 'shell-1', type: 'shell', status: 'running' }
 
 export type Body = {
@@ -26,13 +25,6 @@ export type Body = {
   agentProcess?: string
   tmuxPane?: string
   payload: Record<string, unknown>
-}
-
-export type AgentHookServerCacheInternals = {
-  assistantMessageRetryTimers: Map<string, number | ReturnType<typeof globalThis.setTimeout>>
-  promptSentDedupeByPaneKey: Map<string, unknown>
-  runtimeObservedStatusPaneKeys: Set<string>
-  scheduleStatusPersist: () => void
 }
 
 export function buildBody(payload: Record<string, unknown>, overrides: Partial<Body> = {}): Body {

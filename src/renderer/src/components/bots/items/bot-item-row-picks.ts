@@ -1,5 +1,5 @@
 // Rows of a long group found again after an update: by uid, looked for first where they were.
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 
 export function bandOf(items: readonly BotItem[], start: number, end: number): RowPick[] {
   return items.slice(start, end).map((item, offset) => ({ uid: item.uid, at: start + offset }))

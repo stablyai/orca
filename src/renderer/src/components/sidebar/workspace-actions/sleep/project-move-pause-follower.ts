@@ -1,6 +1,6 @@
 import {
   PROJECT_MOVE_PAUSE_PROTOCOL,
-  type ProjectMovePauseRequest,
+  type ProjectMovePauseMessage,
   type ProjectMovePauseResponse
 } from '../../../../../../shared/project/move/project-move-pause'
 import type { WorkspaceSleepNotice } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -8,6 +8,11 @@ import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useAppStore } from '@/store'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import { persistWorkspaceSessionByHost } from '@/lib/workspace/persistence/workspace-session-host-persistence'
+import {
+  holdWorkspacesPausedForMove,
+  resumeWorkspacesPausedForMove,
+  resumeWorkspacesPausedForMoveOnInput
+} from '@/lib/workspace/sleep/move-paused-workspaces'
 import { workspaceSleepTarget } from './workspace-sleep-target'
 import { followWorkspaceSleep } from './workspace-sleep-follower'
 
@@ -22,12 +27,20 @@ type Pause = {
 export function createProjectMovePauseFollower(
   respond: (response: ProjectMovePauseResponse) => void
 ): {
-  request: (request: ProjectMovePauseRequest) => Promise<void>
+  request: (request: ProjectMovePauseMessage) => Promise<void>
   follow: (notice: WorkspaceSleepNotice) => void
 } {
   const pauses = new Map<string, Pause>()
   return {
     request: async (request) => {
+      if (request.phase === 'resume') {
+        if (request.when === 'now') {
+          resumeWorkspacesPausedForMove(request.worktreeIds)
+        } else {
+          resumeWorkspacesPausedForMoveOnInput(request.worktreeIds)
+        }
+        return
+      }
       const envelope = {
         requestId: request.requestId,
         protocol: PROJECT_MOVE_PAUSE_PROTOCOL
@@ -64,6 +77,7 @@ export function createProjectMovePauseFollower(
             return target
           })
           pauses.set(request.requestId, { worktreeIds: ids, started: new Set(), ended: new Map() })
+          holdWorkspacesPausedForMove(ids)
           respond({ ...envelope, phase: 'prepare', targets })
           return
         }

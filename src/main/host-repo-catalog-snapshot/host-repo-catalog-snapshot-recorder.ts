@@ -5,6 +5,7 @@ import {
   hostRepoCatalogSnapshotFromRepoList,
   savedHostRepoCatalogSnapshot,
   type HostCatalogAnswerStamp,
+  type HostRepoCatalogSeed,
   type HostRepoCatalogSnapshot
 } from '../../shared/execution-host/host-repo-catalog-snapshot'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -82,12 +83,28 @@ export function listHostRepoCatalogSnapshots(
   store: Pick<HostRepoCatalogSnapshotStore, 'getHostRepoCatalogSnapshots'>,
   savedEnvironments: readonly SavedEnvironment[]
 ): Record<string, HostRepoCatalogSnapshot> {
+  return readSavedWslHostCatalogs(store, savedEnvironments, savedHostRepoCatalogSnapshot)
+}
+
+/** Only what a window seeds from; the folder workspaces and stamps serve main's move cleanup. */
+export function listHostRepoCatalogSeeds(
+  store: Pick<HostRepoCatalogSnapshotStore, 'getHostRepoCatalogSnapshots'>,
+  savedEnvironments: readonly SavedEnvironment[]
+): Record<string, HostRepoCatalogSeed> {
+  return readSavedWslHostCatalogs(store, savedEnvironments, hostRepoCatalogSnapshotFromRepoList)
+}
+
+function readSavedWslHostCatalogs<Catalog>(
+  store: Pick<HostRepoCatalogSnapshotStore, 'getHostRepoCatalogSnapshots'>,
+  savedEnvironments: readonly SavedEnvironment[],
+  read: (saved: unknown) => Catalog | null
+): Record<string, Catalog> {
   const saved = store.getHostRepoCatalogSnapshots()
-  const result: Record<string, HostRepoCatalogSnapshot> = {}
+  const result: Record<string, Catalog> = {}
   for (const environment of savedEnvironments) {
     const snapshot = isWslHostRuntimeEnvironment(environment)
       ? // Re-validated: the saved shape is the answer shape, and a damaged profile must not seed bad rows.
-        savedHostRepoCatalogSnapshot(saved[environment.id])
+        read(saved[environment.id])
       : null
     if (snapshot) {
       result[environment.id] = snapshot
@@ -108,5 +125,21 @@ export function forgetHostRepoCatalogRepo(
       ...snapshot,
       repos: snapshot.repos.filter((repo) => repo.id !== repoId)
     })
+  }
+}
+
+/** A replaced distro was accepted: keeps only the lists the distro registered as `distroId` answered. */
+export function forgetOtherDistrosHostRepoCatalog(
+  store: HostRepoCatalogSnapshotStore,
+  environmentId: string,
+  distroId: string
+): void {
+  const snapshot = savedHostRepoCatalogSnapshot(store.getHostRepoCatalogSnapshots()[environmentId])
+  // An unstamped list (an older build's) proves nothing. Folder workspaces never stay without projects.
+  if (snapshot?.reposAnswered?.distroId !== distroId) {
+    store.setHostRepoCatalogSnapshot(environmentId, null)
+  } else if (snapshot.folderWorkspacesAnswered?.distroId !== distroId) {
+    const { repos, reposAnswered } = snapshot
+    store.setHostRepoCatalogSnapshot(environmentId, { repos, reposAnswered })
   }
 }

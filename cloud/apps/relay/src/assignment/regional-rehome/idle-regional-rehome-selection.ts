@@ -276,7 +276,7 @@ function placeholders(count: number): string {
 }
 
 // Derived UNION table is hashable on PostgreSQL and SQLite (unlike aliased VALUES/LATERAL); first branch sets both engines’ types.
-function inlineRows(columns: ReadonlyArray<readonly [string, string]>, rows: number): string {
+function inlineRows(columns: readonly (readonly [string, string])[], rows: number): string {
   const first = columns.map(([name, type]) => `CAST(? AS ${type}) AS ${name}`)
   const rest = Array.from({ length: rows - 1 }, () => `UNION ALL SELECT ${placeholders(columns.length)}`)
   return `SELECT ${first.join(', ')} ${rest.join(' ')}`

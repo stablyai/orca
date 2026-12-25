@@ -9,7 +9,10 @@ import type { GitPushLease, GitPushTarget } from '../../../../shared/worktree/ty
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
-import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
+import {
+  LOCAL_PUSH_DESTINATION_MESSAGE,
+  resolveConfiguredGitPushTarget
+} from '../../../../shared/git/remotes/git-push-target-resolution'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { submodulePushMode } from './task-folder-submodule-push'
 import { buildComparePrUrl } from './companion-compare-url'
@@ -24,9 +27,7 @@ async function resolveFirstPublishRemote(checkoutPath: string, branch: string): 
   for (const key of [`branch.${branch}.pushRemote`, 'remote.pushDefault']) {
     const val = await readGitConfigValue(checkoutPath, key)
     if (val === '.') {
-      throw new Error(
-        'Push destination is configured to the local repository ("."); configure a remote to publish.'
-      )
+      throw new Error(LOCAL_PUSH_DESTINATION_MESSAGE)
     }
     if (val) {
       return val

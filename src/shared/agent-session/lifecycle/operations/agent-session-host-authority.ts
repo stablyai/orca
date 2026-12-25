@@ -92,6 +92,8 @@ export type AgentLaunchPreferences = {
   model?: string
   effort?: string
   mode?: string
+  /** Host-only: efforts the launching host's own listing offers this model; never read from a client. */
+  listedEfforts?: readonly string[]
 }
 
 export const OPENCODE_RESUME_PREFERENCES_REFUSAL =

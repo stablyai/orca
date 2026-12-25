@@ -55,6 +55,7 @@ export function buildAgentResumeStartupPlan(requested: {
   agentCommand?: string | null
   ompResumeFilePath?: string | null
   sessionOptions?: Record<string, SessionOptionValue>
+  listedEfforts?: readonly string[]
   sessionOptionsOverrideAgentArgs?: boolean
   /** Session options replace the recorded command's and the session's own choices (worker follow-up); cold restores leave it unset so picker changes keep the saved launch. */
   sessionOptionsOverrideRecordedCommand?: boolean
@@ -171,6 +172,7 @@ export function buildAgentResumeStartupPlan(requested: {
           shell,
           agentArgs: overrideAgentArgs,
           sessionOptions: args.sessionOptions,
+          listedEfforts: args.listedEfforts,
           sessionOptionsOverrideAgentArgs: peeled ? true : args.sessionOptionsOverrideAgentArgs,
           isRemote: args.isRemote,
           agentHostPlatform: args.agentHostPlatform

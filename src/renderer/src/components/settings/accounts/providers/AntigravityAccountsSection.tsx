@@ -306,7 +306,7 @@ export function AntigravityAccountsSection({
           otherMethods={chatsHere ? chatAuth.otherMethods : []}
           onSignIn={() => {
             directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
-            signIn.startForAccount(Boolean(state?.currentAccount))
+            signIn.startForAccount({ changeAccount: Boolean(state?.currentAccount) })
           }}
           onPick={(method) => {
             directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)

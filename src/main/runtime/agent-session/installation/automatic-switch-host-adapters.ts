@@ -160,12 +160,12 @@ export function createHostAutomaticSwitchAdapters(
         : {}),
       switch: async (input) => {
         if (inFlightSwitch) {
-          await withTimeoutResult(inFlightSwitch, 15_000)
-          return
+          const wait = await withTimeoutResult(inFlightSwitch, 15_000)
+          return input.stop?.(wait.ok ? 'waiting' : 'timeout')
         }
         const selection = deps.hostAccountSelection(provider)
         if (!selection?.accountMutationIdle()) {
-          return
+          return input.stop?.(selection ? 'waiting' : 'could-not-check')
         }
         let releaseFlight!: () => void
         const flight = new Promise<void>((resolve) => {
@@ -245,7 +245,7 @@ export function createHostAutomaticSwitchAdapters(
         !store.flushPendingOrThrowAsync ||
         !store.updateSettings
       ) {
-        return
+        return input.stop?.('could-not-check')
       }
       const rateLimits = deps.usageRateLimits()
       const { switchAntigravityAfterLimit } =

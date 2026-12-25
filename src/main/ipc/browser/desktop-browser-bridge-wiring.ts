@@ -143,7 +143,7 @@ export function installDesktopBrowserBridge(options: {
     settings: persistedStore,
     targets: getSshTargetRegistryStore(),
     endHostActivity: (targetId) =>
-      getLoadedBrowserHub()?.browserManager.endAgentCommandsFromHost(targetId)
+      getLoadedBrowserHub()?.browserManager.control.endAgentCommandsFromHost(targetId)
   })
   registerDesktopBrowserBridgeHostControlIpc(hostControlDeps)
   let dispatcher: RpcDispatcher | null = null

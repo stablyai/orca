@@ -10,8 +10,13 @@ export class WslMoveOrchestratorQueuedWakes {
 
   /** Keeps a wake; a timer or user trigger is absorbed (the step it would repeat is under way). */
   add(key: string, distro: string, trigger: WslMoveOrchestratorTrigger): void {
+    const queued = this.wakes.get(key)?.trigger
     // A connect never replaces a queued open: the step may drop the connect as its own.
-    if (trigger === 'project-opened' || (trigger === 'connect' && !this.wakes.has(key))) {
+    if (
+      trigger === 'project-opened' ||
+      (trigger === 'project-restored' && queued !== 'project-opened') ||
+      (trigger === 'connect' && !queued)
+    ) {
       this.wakes.set(key, { distro, trigger })
     }
   }
@@ -26,9 +31,9 @@ export class WslMoveOrchestratorQueuedWakes {
   withoutOwnConnects(ports: WslMoveOrchestratorPorts): WslMoveOrchestratorPorts {
     return {
       ...ports,
-      prepareHost: async (distro, stillWanted, onTimer) => {
+      prepareHost: async (distro, ...request) => {
         const connects = !ports.isHostReady(distro)
-        const readiness = await ports.prepareHost(distro, stillWanted, onTimer)
+        const readiness = await ports.prepareHost(distro, ...request)
         const key = wslMoveJournalKey(distro)
         if (connects && readiness === 'ready' && this.wakes.get(key)?.trigger === 'connect') {
           this.wakes.delete(key)

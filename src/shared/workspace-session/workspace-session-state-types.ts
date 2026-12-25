@@ -36,6 +36,10 @@ export type PersistedOpenFile = {
   dirtyDraftContent?: string
   /** Base disk signature for re-detecting changed-on-disk conflicts after draft restore. */
   lastKnownDiskSignature?: string
+  /** Other unsaved texts saved for this same file, until recovered into their own tabs. */
+  strandedDrafts?: PersistedOpenFile[]
+  /** Unsaved text a project move carried to its host, until it is saved or discarded. */
+  fromProjectMove?: true
   /** Persist read-only only when true so log tabs stay read-only and older sessions stay writable. */
   readOnly?: boolean
   /** Opt-in streaming append for a read-only local log tab. */

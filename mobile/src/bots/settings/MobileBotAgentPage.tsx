@@ -8,7 +8,7 @@ import {
   botLaunchFromChoices,
   botLaunchWithPicks,
   type BotLaunch
-} from '../../../../src/shared/bots/bot-launch'
+} from '../../../../src/shared/bots/chats/bot-launch'
 import { modelPickerSections } from '../../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'

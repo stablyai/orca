@@ -1,10 +1,10 @@
 import { WatcherProcessSupervisor } from './supervision/parcel-watcher-process-supervisor'
-import type { WatcherProcessSubscribeOptions } from './parcel-watcher-process-protocol'
+import type { WatcherProcessSubscribeOptions } from '../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 import type {
   WatcherProcessCallback,
   WatcherProcessHooks,
   WatcherProcessSubscription
-} from './parcel-watcher-process-subscription'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 import { RuntimeWatcherProcessPool } from './runtime-pool/runtime-watcher-process-pool'
 
 let sharedDeliveryStallListener: ((stalled: boolean) => void) | null = null

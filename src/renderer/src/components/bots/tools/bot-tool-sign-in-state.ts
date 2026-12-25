@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type {
   BotToolSignInAttemptView,
-  BotToolSignInFailure
+  BotToolSignInFailed
 } from '../../../../../shared/bot-tool-sign-in'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import { changed, subscribe } from './bot-tools-revision'
@@ -20,7 +20,10 @@ export const startedKey = (bot: BotRef, name: string) => `${botRefKey(bot)}\0${n
 export const outcomes = new Map<string, string>()
 // Why a sign-in Orca ran itself failed, when the host said; `needs-update`: the host's Orca predates
 // signing in for another device.
-export const failures = new Map<string, BotToolSignInFailure | 'needs-update'>()
+export type WindowSignInFailed =
+  | BotToolSignInFailed
+  | { code: 'needs-update'; privateOrigin?: never }
+export const failures = new Map<string, WindowSignInFailed>()
 
 /** How the tool's last sign-in from this window ended; undefined while it runs or if none did. */
 export function botToolSignInOutcome(bot: BotRef, name: string): string | undefined {
@@ -28,10 +31,7 @@ export function botToolSignInOutcome(bot: BotRef, name: string): string | undefi
 }
 
 /** Why the last sign-in Orca ran for the tool from this window failed; undefined if it didn't. */
-export function botToolSignInFailure(
-  bot: BotRef,
-  name: string
-): BotToolSignInFailure | 'needs-update' | undefined {
+export function botToolSignInFailure(bot: BotRef, name: string): WindowSignInFailed | undefined {
   return outcomes.get(startedKey(bot, name)) === 'failed'
     ? failures.get(startedKey(bot, name))
     : undefined
@@ -108,11 +108,7 @@ export function restoreHostAttemptPaste(key: string, flowId: string): void {
 }
 
 /** A sign-in from this window ended, as the host said. */
-export function end(
-  key: string,
-  outcome: string,
-  failure: BotToolSignInFailure | 'needs-update' | undefined
-): void {
+export function end(key: string, outcome: string, failure: WindowSignInFailed | undefined): void {
   started.delete(key)
   connecting.delete(key)
   hostAttempts.delete(key)

@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
-import { canRevealRightSidebar } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { canRevealRightSidebar } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { getSelectedTextForFileSearch } from '../../lib/files/search/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
 import { runPluginCommandFromKeybinding } from '@/lib/plugins/commands/plugin-command-execution'
@@ -14,6 +14,10 @@ import { selectedExplorerFolderIncludeGlob } from '../../components/right-sideba
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { useAppStore } from '../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  getUnavailableKeybindingActionIds,
+  maskUnavailableKeybindingOverrides
+} from '../../../../shared/keybindings/keybinding-feature-gates'
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
 import type {
   KeybindingActionId,
@@ -52,7 +56,13 @@ export function useGlobalKeybindings(args: {
 }): void {
   const { layout, floatingWorkspace } = args
   const actions = useAppShortcutActions()
-  const keybindings = useAppStoreKey('keybindings')
+  const savedKeybindings = useAppStoreKey('keybindings')
+  const unavailableActionIds = useAppStoreKey('settings', getUnavailableKeybindingActionIds)
+  // As in main's dispatch: a switched-off action's saved chord must not swallow the key.
+  const keybindings = useMemo(
+    () => maskUnavailableKeybindingOverrides(savedKeybindings, unavailableActionIds),
+    [savedKeybindings, unavailableActionIds]
+  )
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const terminalShortcutPolicy = useAppStoreKey(
     'settings',

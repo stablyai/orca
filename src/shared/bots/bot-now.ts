@@ -2,12 +2,12 @@
 // header, Activity tab, panel toggle and the Activity list's sections alike.
 import type { AgentDotState } from '../agent-dot-state'
 import type { AgentStatusState } from '../agent-status/contracts/agent-status-types'
-import type { BotActivity, BotSessionActivityRow } from './bot-activity-model'
-import type { BotAutomationRow } from './bot-automation-rows'
+import type { BotActivity, BotSessionActivityRow } from './work/bot-activity-model'
+import type { BotAutomationRow } from './automations/bot-automation-rows'
 import type { BotChatTreeChat } from './bot-chat-tree'
 import type { PairedServerAskCard } from '../rpc-contract/paired-server-asks-params'
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import { scopeBotActivityForStatus, type BotOthersWorkScope } from './bot-others-work'
+import { scopeBotActivityForStatus, type BotOthersWorkScope } from './sharing/bot-others-work'
 
 /** Something only the owner can move. Up next is the bot's suggestions, never one of these. */
 export type BotNeed<Connector = never, Request = never> =

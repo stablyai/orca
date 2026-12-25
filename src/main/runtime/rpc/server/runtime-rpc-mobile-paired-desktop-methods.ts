@@ -3,7 +3,7 @@ import {
   SHARED_BOTS_PHONE_DECLINE_METHOD,
   SHARED_BOTS_PHONE_LIST_METHOD,
   SHARED_BOTS_PHONE_PROVISION_METHOD
-} from '../../../../shared/bots/bot-share-phone'
+} from '../../../../shared/bots/sharing/bot-share-phone'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { MOBILE_MANAGED_SERVER_RPC_METHODS } from './runtime-rpc-mobile-host-update-methods'
 

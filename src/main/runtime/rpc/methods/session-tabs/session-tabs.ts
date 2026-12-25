@@ -175,7 +175,7 @@ export const SESSION_TAB_METHODS = [
       // Verdicts move on every agent step; project and re-send only when this workspace's unread tabs change.
       const stopObservingVerdicts =
         unreadClient === 'mobile'
-          ? runtime.onAgentListChanged((paneKeys) => {
+          ? runtime.agentList.subscribe((paneKeys) => {
               if (
                 released ||
                 !currentSnapshot ||
@@ -215,7 +215,7 @@ export const SESSION_TAB_METHODS = [
           return
         }
         const viewed = watching
-          ? await runtime.listViewedSessionTabs(params.worktree, watching)
+          ? await runtime.clientTabLists.readViewed(params.worktree, watching)
           : null
         const initial =
           viewed?.frame ?? (await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId))

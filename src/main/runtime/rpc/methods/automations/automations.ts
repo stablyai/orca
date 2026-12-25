@@ -17,7 +17,7 @@ import {
   AutomationUpdate
 } from '../../../../../shared/rpc-contract/automations/automation-params'
 import { recordAutomationSavedCard } from '../../../automation-saved-card'
-import { deleteAutomationRecordingCancelledWait } from '../../../../bots/bot-wait-cancel'
+import { deleteAutomationRecordingCancelledWait } from '../../../../bots/automations/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import { automationForClient } from '../../google-rules-for-client'
 import {

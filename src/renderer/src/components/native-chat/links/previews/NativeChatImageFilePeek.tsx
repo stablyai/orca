@@ -1,5 +1,8 @@
 import { useContext, useEffect, useEffectEvent, useMemo } from 'react'
-import { useLocalImageSrcResult } from '@/components/editor/document-images/useLocalImageSrc'
+import {
+  loadLocalImageSrc,
+  useLocalImageSrcResult
+} from '@/components/editor/document-images/useLocalImageSrc'
 import {
   getLocalImageSrcCacheKey,
   localImagePathToSrc
@@ -38,6 +41,20 @@ export function useNativeChatImageLinkFile(
       ? { path, runtimeContext }
       : null
   }, [href, owner])
+}
+
+/** Reads the file into the shared image cache, as the card's own loader would. */
+export function loadNativeChatImageLinkFile({
+  path,
+  runtimeContext
+}: NativeChatImageLinkFile): Promise<string | null> {
+  return loadLocalImageSrc(
+    localImagePathToSrc(path),
+    path,
+    runtimeContext.connectionId,
+    runtimeContext,
+    IMAGE_ACCESS
+  )
 }
 
 /** An SVG without its own size still reports a stand-in natural size; only a bitmap of it refuses. */

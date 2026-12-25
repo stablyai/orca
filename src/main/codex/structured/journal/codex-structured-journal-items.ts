@@ -1,6 +1,5 @@
 import { CodexTurnOrdinals } from './codex-turn-ordinals'
 import { CodexOpenTextItems } from './codex-open-text-items'
-import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { codexJournalItem } from '../items/codex-structured-item-translation'
 import {
@@ -113,6 +112,9 @@ export class CodexJournalItems {
     const turnId = readCodexTurnId(event.params) ?? this.activeTurn(event.threadId)
     // A running tool keeps the row it streams to (a seeded one's own, even once out of the cache).
     const tracked = this.activeItems.get(codexStructuredItemKey(event.threadId, item.id))?.identity
+    if (typeof event.helperSnapshot === 'string' && tracked) {
+      return { handled: true, admission: CODEX_JOURNAL_ADMITTED }
+    }
     const identity =
       tracked?.provider === 'orca' ? tracked : this.identityFor(event.threadId, turnId, item)
     // Count echoes for stable resume ordinals, but user bubbles come from submissions.
@@ -171,27 +173,19 @@ export class CodexJournalItems {
     const startedAt = event.method === 'item/completed' ? active?.startedAt : receivedAt
     const admission = appendCodexTranslatedItem(
       this.deps.sink,
-      event.method,
+      event,
       identity,
-      translated,
+      translated.body,
       {
         ...this.deps.attributionFor(event.threadId, turnId),
         ...(startedAt === undefined ? {} : { observedAt: startedAt })
-      }
+      },
+      turnId,
+      item,
+      source === 'live' ? this.deps : undefined
     )
-    if (!admission.accepted) {
+    if (!admission.accepted || typeof event.helperSnapshot === 'string') {
       return { handled: true, admission }
-    }
-    const body = translated.body
-    // Live non-message rows are keyed by item id alone: each write claims the row from an earlier
-    // turn's call whose app is still being captured.
-    if (source === 'live' && identity.provider === 'orca') {
-      this.deps.mcpApps?.observe(event.threadId, turnId, item, (mcpApp) => {
-        if (body?.kind === 'tool-call') {
-          const options = this.deps.attributionFor(event.threadId, turnId)
-          writeMcpAppRow(this.deps.sink, identity, { ...body, mcpApp }, options)
-        }
-      })
     }
     if (event.method === 'item/completed') {
       this.streams.forget(event.threadId, item.id)

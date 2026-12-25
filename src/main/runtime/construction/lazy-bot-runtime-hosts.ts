@@ -3,7 +3,7 @@ import {
   holdUnverifiedGroupMail,
   loadedBotGroups,
   loadGroupMember
-} from '../../bots/bot-group-runtime-registry'
+} from '../../bots/groups/bot-group-runtime-registry'
 import { QueuedMessageAdmissionUnavailableError } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
 import type { PromptsWithdrawn } from '../integrations/automations/runtime-automation-delete'
@@ -110,7 +110,7 @@ export function takeBotGroupRoomMail(
       return
     }
     try {
-      if (db.retireDeletedBotGroupMail(groupId)) {
+      if (db.botGroups.retireDeletedBotGroupMail(db, groupId)) {
         return
       }
     } catch (error) {

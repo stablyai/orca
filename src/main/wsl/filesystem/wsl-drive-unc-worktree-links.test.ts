@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { planWslDriveUncWorktreeLinks } from './wsl-drive-unc-worktree-links'
 import { parseWindowsDriveMountInfoWithNested } from './wsl-guest-drive-mountinfo'
 
-describe("planning D1c's WSL Git worktree links", () => {
+describe("planning the drive-path conversion's WSL Git worktree links", () => {
   it('takes over live drive worktrees, leaves gone ones alone, and refuses the rest', async () => {
     const plan = await planWslDriveUncWorktreeLinks(
       {

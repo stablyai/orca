@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
-import type { BotOthersWork } from '../../../../src/shared/bots/bot-others-work'
+import type { BotOthersWork } from '../../../../src/shared/bots/sharing/bot-others-work'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
-import type { BotRowStatus } from '../../../../src/shared/bots/bot-row-status'
+import type { BotRowStatus } from '../../../../src/shared/bots/sidebar/bot-row-status'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
 import {
   readHostMethodReply,

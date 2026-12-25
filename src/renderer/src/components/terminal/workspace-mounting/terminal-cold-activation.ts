@@ -91,6 +91,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     activeTabIdByWorktree,
     activeWorktreeDeferralHostId,
     activityTerminalPortals,
+    awaitedFolderId,
     backgroundMountTabIdsByWorktreeRef,
     groupsByWorktree,
     hydrationSucceeded,
@@ -113,11 +114,12 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
   // Mount hydrated non-terminal surfaces immediately; hold only terminals until startup publishes PTY ownership.
   const startupHeldWorktreeId =
     renderedActiveWorktreeId &&
-    !canAdmitTerminalTabsForStartup({
-      workspaceSessionReady,
-      hydrationSucceeded,
-      startupWorktreeRefreshCompleted
-    })
+    (renderedActiveWorktreeId === awaitedFolderId ||
+      !canAdmitTerminalTabsForStartup({
+        workspaceSessionReady,
+        hydrationSucceeded,
+        startupWorktreeRefreshCompleted
+      }))
       ? renderedActiveWorktreeId
       : null
   releaseStartupTerminalTabHold(

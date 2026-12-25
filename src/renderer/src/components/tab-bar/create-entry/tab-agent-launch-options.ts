@@ -1,4 +1,4 @@
-import { terminalPendingReason } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import { terminalPendingReason } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { searchAgentPickerSetups } from '../../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import type {
   AgentPickerDraft,

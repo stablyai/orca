@@ -34,6 +34,8 @@ export type AiVaultServiceClientOptions = {
   resolveSessionSearchRoots?: () => Promise<SessionSearchScanRoots>
   idleTimeoutMs?: number
   backgroundReconcileMs?: number
+  /** Asked at each background wake; false leaves the scanner retired until a request needs it. */
+  canWakeInBackground?: () => boolean
   onStderr?: (text: string) => void
 }
 

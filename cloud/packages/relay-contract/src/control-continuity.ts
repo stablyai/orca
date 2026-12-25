@@ -26,7 +26,7 @@ export function mayStartNewRelayWork(state: string, authExpired: boolean): boole
   return state === CONTROL_GENERATION_STATE.ACTIVE && !authExpired
 }
 
-export interface RelayAuthIdentity {
+export type RelayAuthIdentity = {
   sub: string
   prof: string
   org?: string

@@ -10,9 +10,9 @@ export {
   runtimeBotGroups,
   startBotGroupsSoon,
   withGroupRoomChats
-} from './bot-group-runtime'
-export { remoteRoomMailArrived } from './bot-group-remote-answers'
+} from './groups/bot-group-runtime'
+export { remoteRoomMailArrived } from './groups/bot-group-remote-answers'
 export { botSessionHooks } from './bot-turn-ended'
 export { publishBotViewChanges } from './bot-view-change-publication'
-export { followBotPermissionDefault } from './bot-home-permission-sync'
-export { runtimeBotChatTreeIndex } from './bot-chat-tree-host'
+export { followBotPermissionDefault } from './workspaces/bot-home-permission-sync'
+export { runtimeBotChatTreeIndex } from './chat-tree/bot-chat-tree-host'

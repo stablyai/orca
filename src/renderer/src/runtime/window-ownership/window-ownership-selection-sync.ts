@@ -1,5 +1,9 @@
 import { mayBePickedAutomatically } from '@/lib/workspace/activation/automatic-workspace-pick'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import {
+  isWorkspacePausedForMove,
+  onWorkspacesPausedForMoveResumed
+} from '@/lib/workspace/sleep/move-paused-workspaces'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
   isWorkspaceOwnedByThisWindow,
@@ -72,7 +76,11 @@ function pickOwnedSuccessorWorkspace(state: AppState, departedId: string): Owned
   for (const folder of selectFolderWorkspaces(state)) {
     const key = folderWorkspaceKey(folder.id)
     const hostId = folder.executionHostId ?? null
-    if (key !== departedId && isWorkspaceOwnedByThisWindow(key, hostId)) {
+    if (
+      key !== departedId &&
+      !isWorkspacePausedForMove(key) &&
+      isWorkspaceOwnedByThisWindow(key, hostId)
+    ) {
       return { id: key, hostId }
     }
   }
@@ -105,6 +113,7 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
         const claim = currentWindowWorkspaceRef()
         if (
           claim &&
+          !isWorkspacePausedForMove(claim.workspaceKey) &&
           (state.activeWorktreeId !== claim.workspaceKey ||
             (state.activeWorkspaceExecutionHostId ?? null) !== claim.hostId)
         ) {
@@ -158,5 +167,9 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
   })
 
   reconcileSelection()
-  unsubs.push(unsubscribeSnapshot, unsubscribeStore)
+  unsubs.push(
+    unsubscribeSnapshot,
+    unsubscribeStore,
+    onWorkspacesPausedForMoveResumed(reconcileSelection)
+  )
 }

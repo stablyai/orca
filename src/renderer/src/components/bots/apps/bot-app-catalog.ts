@@ -13,7 +13,7 @@ import {
   COMPOSIO_CURATED_APPS,
   type ComposioCuratedApp
 } from '../../../../../shared/composio/composio-curated-apps'
-import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
+import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 
 export type { BotAppCategory }
 export { BOT_APP_CATEGORIES }

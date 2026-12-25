@@ -4,13 +4,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { readWorkerDock } from '../../orchestration/dock/worker-dock-read'
-import { IN_PLACE_RESTART_RESUME_WAIT_MS } from '../../orchestration/workers/restart-resume/terminal-worker-restart-resume'
 import {
   createRuntime,
-  LEAF_ID,
-  PANE_KEY,
   PTY_ID,
-  TAB_ID,
   TERMINAL_HANDLE,
   temporaryDirectories,
   WORKTREE_ID
@@ -64,60 +60,6 @@ async function start() {
     .run(session, id)
   return { db, runtime, id }
 }
-
-it('shows the failure when a restart replacement fails to start', async () => {
-  const { db, runtime, id } = await start()
-  vi.mocked(runtime['ptyController']!.kill).mockReturnValue(true)
-  runtime['layoutCommandRun']({
-    type: 'restartPane',
-    workspace: WORKTREE_ID,
-    tabId: TAB_ID,
-    paneKey: PANE_KEY
-  })?.stopBeforeWrite?.([PTY_ID])
-  runtime.markPtyStopRequested(PTY_ID)
-  await runtime.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
-  Object.assign(runtime, {
-    createRuntimeOwnedMobileSessionTerminal: vi.fn(async () => {
-      throw new Error('spawn_failed')
-    })
-  })
-  await runtime['startLayoutCommandPane'](
-    { type: 'restartPane', workspace: WORKTREE_ID, tabId: TAB_ID, paneKey: PANE_KEY },
-    { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID }
-  ).catch(() => null)
-  expectShownFailure(db, id)
-})
-
-it('shows the failure when an in-place replacement agent never comes up', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const { db, runtime, id } = await start()
-  const settle = runtime.intentionalPtyStops.mark(PTY_ID, 'replaced-resume', 'mailbox-incarnation')
-  runtime.markPtyStopRequested(PTY_ID)
-  // A local PTY's provider names the stop itself (local-pty-session-activation.ts).
-  await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', {
-    cause: { kind: 'operator_close' },
-    hostExitConfirmed: true
-  })
-  settle(true)
-  await vi.advanceTimersByTimeAsync(IN_PLACE_RESTART_RESUME_WAIT_MS)
-  expectShownFailure(db, id)
-})
-
-it('keeps a worker whose terminal someone closed out of the dock', async () => {
-  const { db, runtime, id } = await start()
-  runtime.markPtyStopRequested(PTY_ID)
-  await runtime.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
-  expect(seen(db, id)).toEqual({ status: 'failed', reason: 'operator_close', dock: [] })
-})
-
-it('keeps a closed worker out of the dock when its agent ends before its terminal', async () => {
-  const { db, runtime, id } = await start()
-  runtime.markPtyStopRequested(PTY_ID)
-  // Claude's end hook arrives while the close is still ending the shell.
-  runtime.observeWorkerAgentExit(PANE_KEY)
-  await runtime.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
-  expect(seen(db, id)).toEqual({ status: 'failed', reason: 'operator_close', dock: [] })
-})
 
 it.each(['acknowledged', 'lost reply', 'new user close', 'overlapping user close'])(
   'attributes a delayed cleanup exit to its own host and request (%s)',

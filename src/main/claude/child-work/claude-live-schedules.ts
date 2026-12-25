@@ -11,15 +11,28 @@ import {
 const SCHEDULE_TOOLS = new Set(['CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup'])
 /** A cron Claude gave no id for: a subagent's, or one made before this process. */
 const UNIDENTIFIED_CRON = ''
+/** Claude's own cap on a /loop wakeup delay. */
+const DUE_SOON_MS = 60 * 60_000
+/** How late a due prompt may still start its turn. */
+const FIRE_GRACE_MS = 5 * 60_000
 
 /** Claude's schedules that start turns on their own. A fired one-shot stays until a list drops it. */
 export class ClaudeLiveSchedules {
   private readonly calls = new BoundedMap<string, ClaudeToolUse>({ maxEntries: 64 })
-  private crons = new Set<string>()
+  /** When each one-shot is due; null for a recurring cron or an unreported time. */
+  private crons = new Map<string, number | null>()
   private wakeup = false
+  private wakeupDueAt: number | null = null
 
   get any(): boolean {
     return this.wakeup || this.crons.size > 0
+  }
+
+  /** A /loop wakeup or one-shot due within the hour. Unlike `any`, each lapses once overdue. */
+  dueSoon(now: number): boolean {
+    return [this.wakeupDueAt, ...this.crons.values()].some(
+      (dueAt) => dueAt !== null && now < dueAt + FIRE_GRACE_MS && dueAt <= now + DUE_SOON_MS
+    )
   }
 
   observe(message: Record<string, unknown>): void {
@@ -57,6 +70,7 @@ export class ClaudeLiveSchedules {
     this.calls.clear()
     this.crons.clear()
     this.wakeup = false
+    this.wakeupDueAt = null
   }
 
   /** The only sign of a schedule a resumed or kept agent brought from an earlier process. */
@@ -64,22 +78,45 @@ export class ClaudeLiveSchedules {
     if (source === 'loop_wakeup') {
       this.wakeup = true
     } else if (source === 'schedule_wakeup' && this.crons.size === 0) {
-      this.crons.add(UNIDENTIFIED_CRON)
+      this.crons.set(UNIDENTIFIED_CRON, null)
     }
   }
 
   private succeeded(call: ClaudeToolUse, result: Record<string, unknown> | null): void {
     const input = claudeRecord(call.input)
     if (call.name === 'CronCreate') {
-      this.crons.add(claudeText(result?.id) ?? UNIDENTIFIED_CRON)
+      const recurring =
+        result?.recurring === true ||
+        (result?.recurring === undefined && input?.recurring !== false)
+      this.crons.set(
+        claudeText(result?.id) ?? UNIDENTIFIED_CRON,
+        recurring ? null : reportedTime(result?.nextFireAt)
+      )
     } else if (call.name === 'CronDelete') {
       this.crons.delete(String(input?.id))
     } else if (call.name === 'ScheduleWakeup') {
-      this.wakeup = input?.stop !== true
+      this.wakeup = input?.stop !== true && result?.stopped !== true
+      this.wakeupDueAt = this.wakeup ? reportedTime(result?.scheduledFor) : null
     } else if (Array.isArray(result?.jobs)) {
-      this.crons = new Set(
-        result.jobs.map((job) => claudeText(claudeRecord(job)?.id) ?? UNIDENTIFIED_CRON)
+      this.crons = new Map(
+        result.jobs.map((entry) => {
+          const job = claudeRecord(entry)
+          const id = claudeText(job?.id) ?? UNIDENTIFIED_CRON
+          return [
+            id,
+            oneShotDueAt(job) ??
+              (job?.recurring === true || !id ? null : (this.crons.get(id) ?? null))
+          ]
+        })
       )
     }
   }
+}
+
+function oneShotDueAt(job: Record<string, unknown> | null): number | null {
+  return job?.recurring === true ? null : reportedTime(job?.nextFireAt)
+}
+
+function reportedTime(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
 }

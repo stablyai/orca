@@ -2,11 +2,8 @@ import type { GitHubPRRefreshCandidate } from '../../../../shared/github/pull-re
 import { getOriginGitHubApiRepository } from '../../repositories/github-api-repository-remote-probe'
 import { ghRepoExecOptions, githubRepoContext } from '../../repositories/github-repository-identity'
 import { hasNoResolvableLocalGitRemotes } from '../../repositories/local-git-remote-availability'
-import {
-  getRateLimit,
-  repositoryRateLimitGuard,
-  spendsSharedGitHubComQuota
-} from '../../api/rate-limit'
+import { ensureRateLimitReading } from '../../api/rate-limit-reading'
+import { repositoryRateLimitGuard, spendsSharedGitHubComQuota } from '../../api/rate-limit'
 
 const BUCKETS = ['core', 'graphql'] as const
 
@@ -35,7 +32,7 @@ export async function prRefreshRateLimitPausedUntil(
     return null
   }
   if (warmSharedSnapshot && spendsSharedGitHubComQuota(repository, executionOptions)) {
-    await getRateLimit()
+    await ensureRateLimitReading(BUCKETS)
   }
   const blockedGuard = BUCKETS.map((bucket) =>
     repositoryRateLimitGuard(repository, bucket, executionOptions)

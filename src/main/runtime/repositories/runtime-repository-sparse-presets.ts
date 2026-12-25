@@ -28,7 +28,7 @@ export class RuntimeRepositorySparsePresets {
     const repo = await this.deps.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)
     const { normalizeSparsePresetDirectories, normalizeSparsePresetName } =
-      await import('../../ipc/repos/sparse-preset-validation')
+      await import('../../workspaces/creation/sparse-preset-validation')
     const name = normalizeSparsePresetName(args.name)
     const directories = normalizeSparsePresetDirectories(args.directories)
     const now = Date.now()

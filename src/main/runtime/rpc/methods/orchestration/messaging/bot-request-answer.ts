@@ -7,10 +7,10 @@ import {
   botAnswerView,
   botRequestAnswerRef,
   botRequestSenderName
-} from '../../../../../bots/bot-request-view'
+} from '../../../../../bots/requests/bot-request-view'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
-import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
+import { awaitsAnswer } from '../../../../../bots/requests/bot-request-policy'
 import { passedOnRequestIds } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { readBotTurn } from './bot-recipient'
 import { botRequestRecord } from './bot-request-record'
@@ -48,7 +48,7 @@ export function botAnswerOf(
       `That was status from ${botRequestSenderName(record, original.from_handle)}, for your information, so there is nothing to answer and nothing was sent.`
     )
   }
-  const answer = db.recordBotAnswer(original.id, mailbox)
+  const answer = db.botRequestOutcomes.recordBotAnswer(original.id, mailbox)
   // A group room's request is answered once, as its room shows it.
   if (!answer && record.group) {
     throw new OrchestrationError(
@@ -59,7 +59,7 @@ export function botAnswerOf(
   // Settle any open same-agent pass-on mail so the other chat's turn end never sends a false fallback.
   if (record.purpose === 'question') {
     for (const passedId of passedOnRequestIds(db, original.id)) {
-      db.recordBotAnswer(passedId)
+      db.botRequestOutcomes.recordBotAnswer(passedId)
     }
   }
   // A later reply (the result after an acceptance) is an answer too: the asker reads it the same way,
@@ -124,7 +124,7 @@ export async function noteBotRequestPost(
     const answerRef = record ? botRequestAnswerRef(record) : null
     // A message ref in the thread starts with the thread's ref.
     if (answerRef && ref && `${ref}:`.startsWith(`${answerRef}:`)) {
-      db.recordBotRequestOutcome(requestId, 'posted')
+      db.botRequestOutcomes.recordBotRequestOutcome(requestId, 'posted')
     }
   }
 }

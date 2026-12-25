@@ -9,7 +9,7 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../shared/bot-types'
 import { botFailure, botFailureText } from '../../../../shared/bots/bot-failure-copy'
-import { botGroupCompactCommand } from '../../../../shared/bots/bot-group-compact-command'
+import { botGroupCompactCommand } from '../../../../shared/bots/groups/bot-group-compact-command'
 import { botGroupQuotedReplyDraft, roomMentions } from '../../../../shared/bots/bot-group-mentions'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
 import {
@@ -17,21 +17,21 @@ import {
   prepareBotItemPendingUpload,
   registerBotItemPendingUpload,
   releaseBotItemPendingUpload
-} from '../../../../shared/bots/bot-item-pending-comment-uploads'
+} from '../../../../shared/bots/items/bot-item-pending-comment-uploads'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
 import { useNativeChatHostOutageTexts } from '../native-chat/host-access/use-native-chat-host-send-gate'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-draft-scope'
 import { botErrorText } from './bot-presentation'
-import type { BotGroupSession } from './BotGroupSessionReader'
-import { useBotHostLabel } from './use-bot-host-label'
-import { useBotGroupCommands } from './use-bot-group-commands'
+import type { BotGroupSession } from './groups/BotGroupSessionReader'
+import { useBotHostLabel } from './hosts/use-bot-host-label'
+import { useBotGroupCommands } from './groups/use-bot-group-commands'
 import {
   type BotGroupPendingPost,
   type PendingUploadControl,
   settlePendingDecision
-} from './bot-group-pending-post'
+} from './groups/bot-group-pending-post'
 
 const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
   getSnapshot: () => [],

@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import {
   compareAppVersions,
   isValidAppVersion
@@ -15,6 +16,8 @@ import {
   type PluginLockEntry
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { verifyHashAddressedPluginContent } from '../artifacts/plugin-content-integrity'
+import { getUserPluginsDir } from '../discovery/plugin-discovery'
 import { catalogUpdateCandidate } from './plugin-cli-catalog-candidates'
 import {
   gitInstallCandidate,
@@ -45,7 +48,8 @@ export type PluginCliUpdateOutcome =
 async function updateCandidate(
   deps: PluginCliInstallDeps,
   entry: PluginLockEntry,
-  settleDroppedCatalog: boolean
+  settleDroppedCatalog: boolean,
+  intact: boolean
 ): Promise<PluginCliInstallCandidate | PluginCliSettledCandidate> {
   const host = candidateHost(deps)
   const { source } = entry
@@ -71,6 +75,9 @@ async function updateCandidate(
         { url: source.url, ref: followsTags ? '' : source.ref },
         (resolved) => {
           if (resolved.commit === entry.resolvedCommit) {
+            if (!intact) {
+              return 'continue'
+            }
             stopped.settled = { status: 'up-to-date', reason: `${resolved.ref} is installed.` }
           } else if (followsTags && compareAppVersions(resolved.ref, source.ref) <= 0) {
             stopped.settled = {
@@ -112,7 +119,21 @@ export async function updatePluginFromCli(
       }
     )
   }
-  const next = await updateCandidate(deps, entry, options.settleDroppedCatalog === true)
+  // An update that brings the same bytes still replaces an installed folder damaged on disk.
+  const installed = await verifyHashAddressedPluginContent({
+    rootDir: join(
+      getUserPluginsDir(deps.service.options.userDataPath),
+      pluginKey,
+      entry.contentHash
+    ),
+    contentHash: entry.contentHash
+  })
+  const next = await updateCandidate(
+    deps,
+    entry,
+    options.settleDroppedCatalog === true,
+    installed.ok
+  )
   if (isCandidate(next)) {
     try {
       if (next.pluginKey !== pluginKey) {
@@ -127,7 +148,7 @@ export async function updatePluginFromCli(
           }
         )
       }
-      if (next.contentHash !== entry.contentHash) {
+      if (next.contentHash !== entry.contentHash || !installed.ok) {
         return {
           status: 'updated',
           ...(await settlePluginCliCandidate(deps, next, 'update', approvalFingerprint))

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 import { withBoundPane } from '../layout/bind-first-pane.test-fixture'
 import {
   setupLayoutOwnerRuntime,

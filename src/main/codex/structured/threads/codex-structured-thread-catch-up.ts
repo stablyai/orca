@@ -29,7 +29,10 @@ import {
   withStructuredHistoryInvocation,
   type StructuredHistoryInvocationOwner
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
-import type { CodexHistoryHelper } from '../../history/journal-views/codex-history-helper-import'
+import {
+  restoreLatestHelperTurn,
+  type CodexHistoryHelper
+} from '../../history/journal-views/codex-history-helper-import'
 import { readCodexSubagentAnnouncements } from '../background-work/codex-subagent-activity'
 
 /** Catch-up failures do not fail open; abandoned invocations cannot write. False: it was skipped. */
@@ -64,6 +67,7 @@ export async function catchUpCodexThread(input: {
     providerIdentity: AgentJournalItemIdentity
   ) => void | Promise<void>
 }): Promise<boolean> {
+  const { connection, threadId, helper, onHelperCards } = input
   let restoreHelpers: (() => void) | undefined
   let discardHelpers: (() => void) | undefined
   const outcome = await runHistoryCatchUp({
@@ -76,13 +80,7 @@ export async function catchUpCodexThread(input: {
     timeoutMs: input.timeoutMs ?? DEFAULT_CODEX_REQUEST_TIMEOUT_MS,
     ...(input.logger ? { logger: input.logger } : {}),
     readView: (history, signal) =>
-      readCodexHistoryJournalView(
-        history,
-        input.threadId,
-        signal,
-        input.helper !== undefined,
-        input.onHelperCards !== undefined
-      ),
+      readCodexHistoryJournalView(history, threadId, signal, !!helper, !!onHelperCards),
     prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn }) => {
       const view = await readView()
       if (view.workingHelpers) {
@@ -92,13 +90,7 @@ export async function catchUpCodexThread(input: {
           settled: view.settledHelpers ?? new Set()
         })
       }
-      const read = {
-        connection: input.connection,
-        threadId: input.threadId,
-        signal,
-        deadline,
-        check
-      }
+      const read = { connection, threadId, signal, deadline, check }
       const unresolved = new Set(view.unresolvedIds)
       const settle = async (id: string, identity: AgentJournalItemIdentity) => {
         check()
@@ -189,12 +181,20 @@ export async function catchUpCodexThread(input: {
             starts: codexTurnStarts(returned),
             rewound: view.latest !== null && !seen.has(view.latest)
           }
-      const turnIds = input.helper ? [...new Set([...view.known, ...missing.order])] : missing.order
-      input.onTurnIds?.(turnIds, missing.starts)
+      if (helper && !missing.pages.length && !returned.length) {
+        const latest = await restoreLatestHelperTurn(helper, missing.order, returned, deadline)
+        helper.partial = latest ? 'snapshot' : 'empty'
+      }
+      if (!helper?.partial) {
+        const turnIds = helper ? [...new Set([...view.known, ...missing.order])] : missing.order
+        input.onTurnIds?.(turnIds, missing.starts)
+      }
+      const order = new Map(missing.order.map((id, index) => [id, index]))
       const staging = createCodexHistoryImportPlan({
         sessionId: input.sessionId,
         threadId: input.threadId,
         epoch: history.cursor().epoch,
+        signal,
         reads: history.reads,
         nativePromptKeys: view.nativePromptKeys,
         subagentExecutions: input.subagentExecutions,
@@ -203,13 +203,12 @@ export async function catchUpCodexThread(input: {
             ? continuedOutsideNotice(missing.rewound)
             : undefined,
         liveTurns: input.liveTurns === true,
-        ...(input.helper ? { helper: input.helper } : {}),
+        helper: input.helper && { ...input.helper, order, replySlots: view.replySlots },
         ...(input.onSpawn ? { onSpawn: input.onSpawn } : {}),
         check
       })
       discardHelpers = staging.discardHelpers
       try {
-        const order = new Map(missing.order.map((id, index) => [id, index]))
         const rank = (turn: Record<string, unknown>) => order.get(String(turn.id)) ?? Infinity
         const supplied = returned
           .filter(
@@ -273,7 +272,7 @@ export async function catchUpCodexThread(input: {
   } finally {
     discardHelpers?.()
   }
-  return outcome !== 'skipped'
+  return outcome !== 'skipped' && input.helper?.partial !== 'empty'
 }
 
 /** The helpers a turn spawned, without restoring it. */

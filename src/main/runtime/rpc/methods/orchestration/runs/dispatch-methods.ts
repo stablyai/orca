@@ -1,6 +1,8 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { currentRemoteAttempt } from '../../../../orchestration/db/remote-owned/remote-placements'
+import { remoteWorkerShow } from '../../../../orchestration/federation/remote-owned/remote-owned-reads'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import {
   buildWindowsDispatchBriefPointerForTarget,
@@ -264,10 +266,16 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     share: 'not-shared',
     params: DispatchShowParams,
     access: { kind: 'reads', targets: { task: 'task' } },
-    handler: (params, { runtime }) => {
+    handler: async (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
       if (!params.task) {
         throw new Error('Missing --task')
+      }
+      // A paired retry can supersede a failed local dispatch. Preamble previews stay local.
+      const remote = !params.preamble && currentRemoteAttempt(db, params.task)
+      if (remote) {
+        const { dispatch } = await remoteWorkerShow(runtime, remote)
+        return { dispatch }
       }
       const ctx = db.getDispatchContext(params.task)
 

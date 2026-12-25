@@ -44,7 +44,9 @@ export type CreateSystemSshAskpassBridgeOptions = {
   requestCredential: (
     kind: SshCredentialKind,
     detail: string,
-    echo?: boolean
+    echo: boolean,
+    /** Aborts when the ssh that asked has gone, so nothing can use the answer. */
+    abandoned: AbortSignal
   ) => Promise<string | null | undefined>
   onInteractionStart?: () => void
   onInteractionComplete?: () => void
@@ -131,7 +133,15 @@ export async function createSystemSshAskpassBridge(
     return true
   }
 
-  const handleRequest = async (socket: Socket, rawLine: string): Promise<void> => {
+  const handleRequest = async (
+    socket: Socket,
+    rawLine: string,
+    abandoned: AbortSignal
+  ): Promise<void> => {
+    // Its command may have ended while this request waited behind another prompt.
+    if (abandoned.aborted) {
+      return
+    }
     let parsed: unknown
     try {
       parsed = JSON.parse(rawLine)
@@ -173,7 +183,8 @@ export async function createSystemSshAskpassBridge(
       answer = await options.requestCredential(
         classification.kind,
         classification.detail,
-        classification.echo
+        classification.echo,
+        abandoned
       )
     } catch {
       writeJsonReply(socket, { ok: false })
@@ -203,8 +214,12 @@ export async function createSystemSshAskpassBridge(
       return
     }
     activeSockets.add(socket)
+    const abandonment = new AbortController()
     socket.setTimeout(ASKPASS_PREAUTH_TIMEOUT_MS, () => socket.destroy())
-    socket.on('close', () => activeSockets.delete(socket))
+    socket.on('close', () => {
+      activeSockets.delete(socket)
+      abandonment.abort()
+    })
     socket.on('error', () => activeSockets.delete(socket))
 
     let buffer = ''
@@ -227,7 +242,7 @@ export async function createSystemSshAskpassBridge(
       socket.off('data', onData)
       const line = buffer.slice(0, newlineIndex)
       promptQueue = promptQueue
-        .then(() => handleRequest(socket, line))
+        .then(() => handleRequest(socket, line, abandonment.signal))
         .catch(() => writeJsonReply(socket, { ok: false }))
     }
     socket.on('data', onData)

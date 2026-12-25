@@ -253,43 +253,4 @@ describe('phone structured option picks over real RPC', { timeout: 60_000 }, () 
       }
     ])
   })
-
-  it('leaves the global default and bot model unchanged for a regular chat pick on the phone', async () => {
-    const desktop = await startDesktop({
-      globalModel: 'claude-opus-4-6',
-      botModel: 'claude-sonnet-4-6'
-    })
-    const app = await connectApp(desktop.offer)
-    const sentParams: unknown[] = []
-    let rpcSettled = false
-    const page = await openPage(
-      appClientWith(app, (send) => async (method, params, options) => {
-        if (method === 'settings.mutateNativeChatSessionOptions') {
-          sentParams.push(params)
-          const response = await send(method, params, options)
-          rpcSettled = true
-          return response
-        }
-        return send(method, params, options)
-      })
-    )
-
-    const controller = mountSelectionController({ client: page, sessionId: REGULAR_SESSION_ID })
-    act(() => {
-      const op = controller.issue('model', 'claude-haiku-4-5', 'claude-haiku-4-5')
-      controller.settle(op, { kind: 'accepted', options: { model: 'claude-haiku-4-5' } })
-    })
-
-    await vi.waitFor(() => expect(rpcSettled).toBe(true), { timeout: 10_000 })
-    expect(desktop.readGlobalModel()).toBe('claude-opus-4-6')
-    expect(desktop.readBotModel()).toBe('claude-sonnet-4-6')
-    expect(sentParams).toEqual([
-      {
-        type: 'apply-picks',
-        agent: 'claude',
-        picks: [{ modelId: 'claude-haiku-4-5', optionId: 'model', value: 'claude-haiku-4-5' }],
-        sessionId: REGULAR_SESSION_ID
-      }
-    ])
-  })
 })

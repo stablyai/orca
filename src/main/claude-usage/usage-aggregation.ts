@@ -5,7 +5,7 @@ import type {
   ClaudeUsageSession
 } from './types'
 import { addLongContext, totalClaudeTokens } from './claude-billable-tokens'
-import { longContextTurnTokens } from './claude-model-pricing'
+import { longContextTurnTokens, resolveClaudeSessionModel } from './claude-model-pricing'
 
 function cloneClaudeLocationBreakdown(
   location: ClaudeUsageLocationBreakdown
@@ -41,7 +41,7 @@ export function mergeClaudeSessions(
       existing.lastCwd = session.lastCwd
       existing.lastGitBranch = session.lastGitBranch
     }
-    existing.model = session.model ?? existing.model
+    existing.model = resolveClaudeSessionModel(existing.model, session.model)
     existing.turnCount += session.turnCount
     existing.totalInputTokens += session.totalInputTokens
     existing.totalOutputTokens += session.totalOutputTokens
@@ -153,7 +153,7 @@ export function aggregateClaudeUsage(turns: ClaudeUsageAttributedTurn[]): {
       session.lastCwd = turn.cwd
       session.lastGitBranch = turn.gitBranch
     }
-    session.model = turn.model ?? session.model
+    session.model = resolveClaudeSessionModel(session.model, turn.model)
     session.turnCount++
     session.totalInputTokens += turn.inputTokens
     session.totalOutputTokens += turn.outputTokens

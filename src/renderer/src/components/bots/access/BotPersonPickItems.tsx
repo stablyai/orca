@@ -10,7 +10,7 @@ import {
   botPeoplePicker,
   sameBotPersonPick,
   type BotChatPersonPick
-} from '../../../../../shared/bots/bot-chat-people'
+} from '../../../../../shared/bots/chats/bot-chat-people'
 import { BotOwnerAvatar } from '../connectors/bot-connector-people'
 
 /** One person the pick offers, labelled; the viewer leads. */

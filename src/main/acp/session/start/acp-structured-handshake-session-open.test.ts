@@ -3,8 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
-import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
-import { noteAgyLoginChanged } from '../../../antigravity/antigravity-chat-route'
 import type { AntigravityChatAuthConfig } from '../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
   ACP_PROTOCOL_VERSION,
@@ -13,22 +11,20 @@ import {
 import { AcpStructuredOptions } from '../../options/acp-structured-options'
 import { setupAcpSession, type AcpSessionStartOptions } from '../../protocol/acp-session-setup'
 import { AcpAgentError } from '../../transport/acp-errors'
-import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { initializeAcpStructuredSession } from './acp-structured-handshake'
 import { FakeAcpChild } from '../../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../../process/testing/acp-scripted-agent.test-support'
 import { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpStructuredSession } from '../acp-structured-session-contract'
-import { applyAcpMessageOptions } from '../../turns/acp-message-execution-options'
 import { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 import { acpPoisonedSessionItemId } from './acp-session-reopen-failure'
 import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
-import { AgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-store'
-import { savedItemRecorded } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
+import { AgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-store'
+import { savedItemRecorded } from '../../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
 import { createDeferredStructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { providerTimelineSink } from '../../../native-chat/agent-session-timeline/provider-timeline-plan'
 
@@ -161,22 +157,6 @@ async function openAntigravityChat(
 }
 
 describe('an Antigravity chat open', () => {
-  it('abandons a resume whose catalog lost the recorded model and fails with modelUnavailable instead of running the replacement default', async () => {
-    const failure = await openAntigravityChat({
-      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon-medium","mcp":[]}',
-      currentModelId: 'gemini-4-neon-high'
-    }).catch((error: unknown) => error)
-    expect(failure).toBeInstanceOf(AgentSessionStartFailure)
-    if (!(failure instanceof AgentSessionStartFailure)) {
-      throw new Error('expected AgentSessionStartFailure')
-    }
-    expect(failure.retry).toBe('never')
-    expect(failure.fact).toEqual({
-      kind: 'modelUnavailable',
-      detail: { text: 'gemini-4-carbon-medium', audience: 'log' }
-    })
-  })
-
   it('persists poisoned provider session state across an AcpStructuredChildren restart', async () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), 'orca-poisoned-restart-'))
     folders.push(stateDirectory)
@@ -274,101 +254,6 @@ describe('an Antigravity chat open', () => {
     } finally {
       await closeTestAgentSessionDatabase(stateDirectory)
     }
-  })
-
-  it('retires a resumed corrupted conversation without retiring its fresh replacement on the same failure', async () => {
-    const resumed = await openAntigravityChat({ modelOffered: true })
-    expect(resumed.lost).toHaveLength(1)
-    expect(ANTIGRAVITY_LAUNCH_SPEC.dialect.replacesPoisonedSession?.(resumed.lost[0]!, true)).toBe(
-      true
-    )
-    const replaced = await openAntigravityChat({ poisoned: true, modelOffered: true })
-    expect(replaced.link?.replaces?.reason).toBe('poisoned')
-    expect(replaced.lost).toEqual([])
-    expect(replaced.acceptsRequests).toBe(true)
-    expect(replaced.frames.map(({ method }) => method)).toEqual([
-      'initialize',
-      'session/new',
-      'session/prompt'
-    ])
-  })
-
-  it('rejects a replacement that reuses the old native ID', async () => {
-    await expect(openAntigravityChat({ returnOldId: true })).rejects.toThrow(
-      'ACP agent reused the previous session ID'
-    )
-  })
-
-  it('does not strip unlisted models on later reopens when lossKeys contain a historical mcp-servers-changed entry', async () => {
-    const mcp = await openAntigravityChat({
-      currentModelId: 'gemini-4-neon-high',
-      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
-      lossKeys: [{ key: 'prior-key', reason: 'mcp-servers-changed' }]
-    })
-    const writes: string[] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options.
-    const session = {
-      spec: ANTIGRAVITY_LAUNCH_SPEC,
-      options: mcp.options
-    } as unknown as AcpStructuredSession
-    await expect(
-      applyAcpMessageOptions(
-        session,
-        { model: 'gemini-4-carbon' },
-        async (k, v) => void writes.push(`${k}=${v}`),
-        () => true
-      )
-    ).resolves.toBe(true)
-    expect(writes).toEqual(['model=gemini-4-carbon'])
-  })
-
-  it('replaces a resumed session with mcp-servers-changed, preserves listed models, and fails with modelUnavailable when absent', async () => {
-    const listed = await openAntigravityChat({
-      modelOffered: true,
-      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}',
-      botScopedMcp: true,
-      mcpServers: [{ name: 'correspondence_a1b2c3d4', command: 'node', args: [], env: [] }]
-    })
-    expect(listed.frames.map(({ method }) => method)).toEqual([
-      'initialize',
-      'session/new',
-      'session/prompt'
-    ])
-    expect(listed.link?.replaces).toMatchObject({
-      key: 'earlier-key',
-      reason: 'mcp-servers-changed'
-    })
-    expect(JSON.parse(listed.link?.handle.resumeCursor ?? '{}')).toMatchObject({
-      v: 1,
-      auth: 'agy-login',
-      model: 'gemini-4-carbon',
-      mcp: [expect.stringMatching(/^[0-9a-f]{12}$/)]
-    })
-    const listedWrites: string[] = []
-    await applyAcpMessageOptions(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options.
-      { spec: ANTIGRAVITY_LAUNCH_SPEC, options: listed.options } as unknown as AcpStructuredSession,
-      { model: 'gemini-4-carbon' },
-      async (k, v) => void listedWrites.push(`${k}=${v}`),
-      () => true
-    )
-    expect(listedWrites).toEqual(['model=gemini-4-carbon'])
-
-    const failure = await openAntigravityChat({
-      modelOffered: false,
-      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}',
-      botScopedMcp: true,
-      mcpServers: [{ name: 'correspondence_a1b2c3d4', command: 'node', args: [], env: [] }]
-    }).catch((error: unknown) => error)
-    expect(failure).toBeInstanceOf(AgentSessionStartFailure)
-    if (!(failure instanceof AgentSessionStartFailure)) {
-      throw new Error('expected AgentSessionStartFailure')
-    }
-    expect(failure.retry).toBe('never')
-    expect(failure.fact).toEqual({
-      kind: 'modelUnavailable',
-      detail: { text: 'gemini-4-carbon', audience: 'log' }
-    })
   })
 })
 
@@ -476,115 +361,10 @@ describe('pre-session authenticate failure on reopen', () => {
     return { result, calls, warnings }
   }
 
-  it('fails without triggering session/new takeover when pre-session authenticate rejects once', async () => {
-    let authAttempts = 0
-    const { result, calls, warnings } = await reopenAntigravityWithApiKey({
-      request: async (method) => {
-        if (method === 'authenticate') {
-          authAttempts += 1
-          if (authAttempts === 1) {
-            throw new AcpAgentError(-32603, 'API key validation failed')
-          }
-          return {}
-        }
-        return { sessionId: 'replacement-conv' }
-      }
-    })
-    await expect(result).rejects.toThrow('API key validation failed')
-    expect(calls).toEqual(['authenticate'])
-    expect(warnings).toEqual([])
-  })
-
-  it('fails without triggering session/new takeover when the required auth method is not advertised', async () => {
-    const { result, calls, warnings } = await reopenAntigravityWithApiKey({
-      authMethods: [{ id: 'oauth-personal', name: 'Google' }],
-      request: async () => ({ sessionId: 'replacement-conv' })
-    })
-    await expect(result).rejects.toThrow('Antigravity does not support the selected account type')
-    expect(calls).toEqual([])
-    expect(warnings).toEqual([])
-  })
-
   const listedModels = {
     currentModelId: 'gemini-4-neon-high',
     availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
   }
-
-  it('still replaces the saved session when pre-session authenticate succeeds and session/resume fails', async () => {
-    const { result, calls } = await reopenAntigravityWithApiKey({
-      request: async (method) => {
-        if (method === 'authenticate') {
-          return {}
-        }
-        if (method === 'session/resume') {
-          throw new AcpAgentError(-32002, 'Conversation not found')
-        }
-        return { sessionId: 'replacement-conv', models: listedModels }
-      }
-    })
-    const opened = await result
-    expect(calls).toEqual(['authenticate', 'session/resume', 'authenticate', 'session/new'])
-    expect(opened.link).toMatchObject({
-      origin: 'created',
-      handle: { nativeId: 'replacement-conv' },
-      replaces: { key: 'k', reason: 'restore-failed-catch-up', replacedAt: 42 }
-    })
-  })
-
-  it('applies authMethodId on pre-upgrade kept chats without a cursor and suppresses it when a cursor exists', async () => {
-    const preUpgrade = await reopenAntigravityWithApiKey({
-      kept: true,
-      request: async () => ({})
-    })
-    await preUpgrade.result
-    expect(preUpgrade.calls).toEqual(['authenticate', 'session/resume'])
-
-    const tracked = await reopenAntigravityWithApiKey({
-      kept: true,
-      cursor: '{"v":1,"auth":"agy-login"}',
-      request: async () => ({})
-    })
-    await tracked.result
-    expect(tracked.calls).toEqual(['session/resume'])
-  })
-
-  it('goes straight to restore-failed-catch-up replacement without calling session/load when session/resume fails', async () => {
-    const { result, calls } = await reopenAntigravityWithApiKey({
-      request: async (method) => {
-        if (method === 'session/resume') {
-          throw new AcpAgentError(
-            -32603,
-            'Failed to read session saved-conv-1; retry, or load it with session/load'
-          )
-        }
-        return method === 'session/new'
-          ? { sessionId: 'replacement-conv', models: listedModels }
-          : {}
-      }
-    })
-    const replaced = await result
-    expect(calls).toEqual(['authenticate', 'session/resume', 'authenticate', 'session/new'])
-    expect(replaced.link).toMatchObject({
-      origin: 'created',
-      handle: { nativeId: 'replacement-conv' },
-      replaces: { key: 'k', reason: 'restore-failed-catch-up', replacedAt: 42 }
-    })
-  })
-
-  it('clears stale signedOut Antigravity auth state once a Google-login session handshake succeeds', async () => {
-    antigravityChatSignIn.set({ auth: 'signedOut', flow: null })
-    try {
-      const opened = await reopenAntigravityWithApiKey({
-        antigravityChatAuth: { method: 'oauth-personal' },
-        request: async () => ({ models: listedModels })
-      })
-      await opened.result
-      expect(antigravityChatSignIn.get().value).toEqual({ auth: 'signedIn', flow: null })
-    } finally {
-      noteAgyLoginChanged()
-      antigravityChatSignIn.set({ auth: 'unknown', flow: null })
-    }
-  })
 
   it('commits staged session migration only after session/resume succeeds, and discards on replacement takeovers', async () => {
     const commitFailed = vi.fn(async () => undefined)

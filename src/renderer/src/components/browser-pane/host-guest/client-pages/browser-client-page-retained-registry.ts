@@ -16,7 +16,6 @@ import {
   readBrowserClientPageAttachedGuestId
 } from './browser-client-page-retained-elements'
 import { browserClientPageRetainedKey } from './browser-client-page-retained-key'
-import { takeFreedBrowserClientPageRevision } from './browser-client-page-freed-pages'
 import { retireBrowserGuestMetadata } from '../metadata/browser-guest-metadata-cache'
 import {
   resolveBrowserClientPageRetainedLimits,
@@ -56,7 +55,6 @@ export class BrowserClientPageRetainedRegistry {
 
   mountPage(
     candidate: RendererPageIdentity,
-    initialMetadataRevision?: number,
     restoresHistory?: boolean
   ): Promise<{ webContentsId: number }> {
     let identity: RendererPageIdentity
@@ -93,7 +91,7 @@ export class BrowserClientPageRetainedRegistry {
     if ((this.partitionCounts.get(identity.partition) ?? 0) >= this.limits.maxPagesPerPartition) {
       return Promise.reject(new Error('browser_client_page_renderer_partition_capacity'))
     }
-    return this.createPage(identity, key, initialMetadataRevision, restoresHistory).mount
+    return this.createPage(identity, key, restoresHistory).mount
   }
 
   attachPage(
@@ -161,7 +159,6 @@ export class BrowserClientPageRetainedRegistry {
   private createPage(
     identity: RendererPageIdentity,
     key: string,
-    initialMetadataRevision = 0,
     restoresHistory = false
   ): RetainedPage {
     const { host, webview } = createBrowserClientPageRetainedElements({
@@ -192,7 +189,6 @@ export class BrowserClientPageRetainedRegistry {
       webview,
       status: 'attaching',
       webContentsId: null,
-      metadataRevision: Math.max(takeFreedBrowserClientPageRevision(key), initialMetadataRevision),
       attachmentObserved: false,
       visibleAttachment: null,
       mount,

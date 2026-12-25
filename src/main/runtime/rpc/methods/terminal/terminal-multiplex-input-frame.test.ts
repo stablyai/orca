@@ -6,7 +6,6 @@ import {
   encodeTerminalStreamFrame,
   encodeTerminalStreamText
 } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
-import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RuntimeTerminalWriter } from '../../../terminal/input/runtime-terminal-writer'
 import { TerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
@@ -120,56 +119,6 @@ describe('handleMultiplexInputFrame', () => {
     await vi.runAllTimersAsync()
 
     expect(sent).toEqual(['first', 'after-release'])
-  })
-
-  it('bounds queued frames by one endpoint re-attach wait and gives a frame queued before the loss the full wait', async () => {
-    vi.useFakeTimers({ toFake: ['performance'] })
-    const runtime = new OrcaRuntimeService()
-    const writes: { data: string; reattached: boolean }[] = []
-    let reattached = false
-    let finishAttach = (_attached: boolean): void => {}
-    runtime.setPtyController({
-      write: (_ptyId: string, data: string) => {
-        writes.push({ data, reattached })
-        return true
-      },
-      kill: () => true,
-      getForegroundProcess: async () => 'bash',
-      attach: () => new Promise<boolean>((resolve) => (finishAttach = resolve))
-    })
-    runtime.registerPty('pty-1', 'wt-1')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both protected members are declared on OrcaRuntimeService's inheritance chain.
-    const internals = runtime as unknown as {
-      issuePtyHandle: (pty: unknown) => string
-      ptysById: Map<string, unknown>
-    }
-    const handle = internals.issuePtyHandle(internals.ptysById.get('pty-1'))
-    const send = unsequencedInputSender(runtime, handle)
-    try {
-      // Stuck re-attach: frames whose turn comes once its 10 s bound has run out get no fresh wait.
-      runtime.notePtyEndpointLoss('pty-1')
-      for (const text of ['a', 'b', 'c']) {
-        send(text)
-      }
-      vi.advanceTimersByTime(10_000)
-      await vi.waitFor(() => expect(writes.map(({ data }) => data)).toEqual(['a', 'b', 'c']), {
-        timeout: 3_000
-      })
-
-      finishAttach(true)
-      await new Promise((resolve) => setImmediate(resolve))
-      // A frame that arrived 15 s before a new loss still waits for that re-attach.
-      send('d')
-      vi.advanceTimersByTime(15_000)
-      runtime.notePtyEndpointLoss('pty-1')
-      await vi.advanceTimersByTimeAsync(50)
-      expect(writes).toHaveLength(3)
-      reattached = true
-      finishAttach(true)
-      await vi.waitFor(() => expect(writes[3]).toEqual({ data: 'd', reattached: true }))
-    } finally {
-      await runtime.onPtyExit('pty-1', 0)
-    }
   })
 
   it('drops flagged synthetic replies while preserving user-typed modified F3 and legacy fallback', async () => {

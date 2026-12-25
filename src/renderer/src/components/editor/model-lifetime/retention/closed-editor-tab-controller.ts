@@ -21,7 +21,7 @@ import {
 import { disposeRegisteredGitGraphHistory } from '../../git-graph/git-graph-disposer-registry'
 import { hasDiffViewerModelPaths } from '../../diff/monaco-view/diff-monaco-model-disposal'
 import { createRetainedEditorModelTracker } from './closed-editor-tab-retained-models'
-import { toEditorModelUriWith as editUri } from '../identity/editor-model-uri-core'
+import { toEditorModelUriWith as editUri } from '@/lib/editor/monaco/editor-model-uri-core'
 import {
   createEditorModelOwnerKeyCache,
   ownerInputsEqual

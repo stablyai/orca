@@ -33,7 +33,7 @@ export async function connectWslMoveHost(
   }
   const { activeBrowserRoutePartitionOrcaProfileId, wslHostBrowserRouteStorage } =
     await loadBrowserHub()
-  const { environment, notCarried } = await ensureWslMoveDestinationBrowserLogins({
+  const { environment: saved, notCarried } = await ensureWslMoveDestinationBrowserLogins({
     resolveEnvironment: async () => await resolveEnvironment(userDataPath, environmentId),
     resaveConnection: () => service.resaveConnection(environmentId),
     orcaProfileId: activeBrowserRoutePartitionOrcaProfileId,
@@ -43,8 +43,10 @@ export async function connectWslMoveHost(
   if (!status.ok) {
     return null
   }
+  // A connect can start a new server; the saved id is still the last one's until this answer is stored.
+  const environment = { ...saved, runtimeId: status.result.runtimeId }
   const pairingCode = encodePairingOffer(getPreferredPairingOffer(environment))
-  const options = environment.runtimeId ? { expectedRuntimeId: environment.runtimeId } : {}
+  const options = { expectedRuntimeId: environment.runtimeId }
   const distroGuid =
     (await findWslHostDeployment(userDataPath, environmentId))?.distroId ?? undefined
   return {

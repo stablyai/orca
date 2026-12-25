@@ -7,8 +7,8 @@ import { NativeChatBotItemNoteRow } from '@/components/native-chat/bot-items/Nat
 import { NativeChatEventRow } from '@/components/native-chat/messages/events/NativeChatEventRow'
 import { NativeChatUserBubble } from '@/components/native-chat/messages/rows/NativeChatUserBubble'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotItemNoteView } from '../../../../shared/bots/bot-item-note'
-import type { BotItemStatus } from '../../../../shared/bots/bot-items'
+import type { BotItemNoteView } from '../../../../shared/bots/items/bot-item-note'
+import type { BotItemStatus } from '../../../../shared/bots/items/bot-items'
 import {
   cueOn,
   cueStep,

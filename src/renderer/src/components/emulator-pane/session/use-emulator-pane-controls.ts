@@ -79,10 +79,16 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
     [onRotateSettled, worktreeId]
   )
 
+  /** Returns an undo for a device switch the host refuses. */
   const resetVisualOrientation = useCallback(() => {
+    const previous = orientationRef.current
     visualOrientationEpochRef.current += 1
     orientationRef.current = 'portrait'
     setVisualOrientation('portrait')
+    return () => {
+      orientationRef.current = previous
+      setVisualOrientation(isLandscapeOrientation(previous) ? 'landscape' : 'portrait')
+    }
   }, [])
 
   return { sendTap, sendButton, sendGesture, sendRotate, visualOrientation, resetVisualOrientation }

@@ -38,7 +38,14 @@ export function parseWorktreeIncludeFile(content: string): {
       patterns.push(line.replace(/^(!?)\.\//, '$1/'))
       continue
     }
-    const normalized = line.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
+    // One leading slash means the repo root, as in .gitignore; a second one stays and is rejected as unsafe.
+    const normalized = line
+      .replace(/\\/g, '/')
+      .replace(/^\//, '')
+      .split('/')
+      .filter((segment) => segment !== '.')
+      .join('/')
+      .replace(/\/+$/, '')
     if (normalized) {
       literals.add(normalized)
     }

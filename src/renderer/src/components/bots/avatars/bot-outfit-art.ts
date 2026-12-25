@@ -3,7 +3,7 @@
 // to ship with the page for an outfit a user may never pick.
 import { useSyncExternalStore } from 'react'
 import type { BotMascotId } from '../../../../../shared/bot-avatar'
-import type { BotAvatarOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
+import type { BotAvatarOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 
 /** Pixel rect [x, y, width, height] of one sprite inside its outfit WebP sheet. */
 export type BotOutfitRect = readonly [number, number, number, number]

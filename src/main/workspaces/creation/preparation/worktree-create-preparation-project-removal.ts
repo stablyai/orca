@@ -29,7 +29,7 @@ export function releaseWorktreeCreatePreparationsForRepo(
     return
   }
   void worktreePreparationGit.run(async () => {
-    // Background reclaim must not boot a stopped WSL distro (E9).
+    // Background reclaim must not boot a stopped WSL distro.
     if (await blockedWslDistroForPath(repo.path, options.wslDistro)) {
       return
     }

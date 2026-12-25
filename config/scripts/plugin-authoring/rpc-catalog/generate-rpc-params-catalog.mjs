@@ -73,7 +73,7 @@ function indexableModules() {
 }
 
 // Bundle once so registry and schema exports share object identities.
-function loadRegistryAndSchemas(modules) {
+async function loadRegistryAndSchemas(modules) {
   const buildDir = scratchDir('rpc-params-catalog-')
   try {
     const entry = path.join(buildDir, 'entry.ts')
@@ -81,7 +81,7 @@ function loadRegistryAndSchemas(modules) {
     writeFileSync(
       entry,
       [
-        `export { ALL_RPC_METHODS } from ${importOf(REGISTRY_ENTRY)}`,
+        `export { loadAllRpcMethods } from ${importOf(REGISTRY_ENTRY)}`,
         'export const SCHEMA_MODULES = {',
         ...modules.map(
           (file) => `  ${JSON.stringify(repoPath(file))}: require(${importOf(file)}),`
@@ -102,7 +102,7 @@ function loadRegistryAndSchemas(modules) {
       define: { ORCA_SIDEBAR_INPUTS: '"main"' }
     })
     const loaded = createRequire(import.meta.url)(outfile)
-    return { methods: loaded.ALL_RPC_METHODS, schemaModules: loaded.SCHEMA_MODULES }
+    return { methods: await loaded.loadAllRpcMethods(), schemaModules: loaded.SCHEMA_MODULES }
   } finally {
     rmSync(buildDir, { recursive: true, force: true })
   }
@@ -238,9 +238,9 @@ function formatted(source) {
   }
 }
 
-function main() {
+async function main() {
   const check = process.argv.includes('--check')
-  const generated = formatted(render(loadRegistryAndSchemas(indexableModules())))
+  const generated = formatted(render(await loadRegistryAndSchemas(indexableModules())))
   const current = existsSync(OUTPUT_PATH) ? readFileSync(OUTPUT_PATH, 'utf8') : null
   if (generated === current) {
     if (!check) {
@@ -259,4 +259,4 @@ function main() {
   console.log(`wrote ${repoPath(OUTPUT_PATH)}`)
 }
 
-main()
+await main()

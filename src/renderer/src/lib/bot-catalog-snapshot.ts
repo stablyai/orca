@@ -1,8 +1,8 @@
 // Each listed host's last bot list, held apart from bot-catalog so store code can read it without importing the store.
 import { askSet, publishAttention } from './bot-catalog-attention'
 import type { Bot } from '../../../shared/bot-types'
-import { botHasSyncedConnector } from '../../../shared/bots/bot-synced-connector'
-import type { BotListWait, BotListWaits } from '../../../shared/bots/bot-list-waits'
+import { botHasSyncedConnector } from '../../../shared/bots/connectors/bot-synced-connector'
+import type { BotListWait, BotListWaits } from '../../../shared/bots/automations/bot-list-waits'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId

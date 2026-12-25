@@ -14,7 +14,7 @@ import { createStructuredMailboxPointerHost } from '../../../../orchestration/ma
 import { reconcileLifecycleMessage } from '../../../../orchestration/workers/lifecycle/lifecycle-reconciliation'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredMailSourceHold } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-mail-sources'
-import type { JournalMailObservation } from '../../../../../native-chat/agent-session-journal/journal-mail-observation'
+import type { JournalMailObservation } from '../../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import type { MessageWake } from '../../../../orchestration/mailbox/runtime-message-waiters'
 import { ORCHESTRATION_MAIL_RECONCILIATION_TIMEOUT_MS } from '../../../../../../shared/orchestration/orchestration-timing-budgets'
 
@@ -100,7 +100,7 @@ export class CheckMailReconciliation {
     const selectedById = new Map(args.selected.map((message) => [message.id, message]))
     for (;;) {
       this.assertCurrent(args.revalidate)
-      const attempts = this.db.getStructuredMailSendsForMessages(ids)
+      const attempts = this.db.structuredMailSends.getStructuredMailSendsForMessages(ids)
       const observedSet = reservationSet(attempts)
       let hold: StructuredMailSourceHold | undefined
       const observations: JournalMailObservation[] = []
@@ -146,7 +146,7 @@ export class CheckMailReconciliation {
         const take = () =>
           runLifecycleWriteTransaction(this.db.db, 'check_reconciled_mail', () => {
             this.assertCurrent(args.revalidate)
-            const current = this.db.getStructuredMailSendsForMessages(ids)
+            const current = this.db.structuredMailSends.getStructuredMailSendsForMessages(ids)
             const sameReservations = reservationSet(current) === observedSet
             if (!sameReservations && !this.deadline.signal.aborted) {
               throw new ChangedMailReservation()
@@ -185,7 +185,7 @@ export class CheckMailReconciliation {
                   attempt,
                   observations[index] ?? UNKNOWN_MAIL,
                   () =>
-                    this.runtime.structuredChatMailOwed(
+                    this.runtime.structuredSessionMail.owed(
                       attempt.session_id,
                       {
                         kind: 'agent',
@@ -214,7 +214,11 @@ export class CheckMailReconciliation {
             return args.finalize(messages)
           })
         this.assertCurrent(args.revalidate)
-        return args.commit ? args.commit(take) : take()
+        const taken = args.commit ? args.commit(take) : take()
+        new Set(args.selected.map((message) => message.to_handle)).forEach((mailbox) =>
+          this.runtime.mailReadFrom(mailbox)
+        )
+        return taken
       } catch (error) {
         if (!(error instanceof ChangedMailReservation)) {
           throw error

@@ -62,7 +62,7 @@ function parkedBeyondPrompt(record: WslMoveOrchestratorRecord | undefined): bool
     return false
   }
   // No automatic trigger starts an answered distro, so backoff and done stay put; a running move
-  // (moving, deferred, waiting-for-host) and the R38 states keep their own host-row copy.
+  // (moving, deferred, waiting-for-host) and the gone, replaced or restored distro states keep their own host-row copy.
   const settled = ['idle', 'pending', 'parked', 'backoff', 'done'].includes(state.kind)
   if (settled && wslMoveOrchestratorAnswerOf(record)?.choice === 'not-asked') {
     return true

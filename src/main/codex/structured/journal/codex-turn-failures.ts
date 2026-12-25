@@ -217,7 +217,8 @@ export class CodexTurnFailures {
       case 'modelNotFound': {
         const model = rejectedModel(payload) ?? this.deps.model?.(threadId) ?? ''
         return agentSessionFailureFact('modelUnavailable', {
-          detail: providerDiagnostic(model, 'log')
+          detail: providerDiagnostic(model, 'log'),
+          modelConfirmedGone: true
         })
       }
       case 'serverOverloaded':

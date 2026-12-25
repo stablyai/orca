@@ -13,7 +13,7 @@ import {
 import {
   flushEditorViewsForSave,
   hasPendingEditorBufferChange
-} from '../flush/editor-pending-flush'
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import { createAutoSaveHolds } from '../../autosave/editor-autosave-holds'
 import { editorPhysicalFileKey } from '../../model-lifetime/identity/editor-physical-file-key'
 import {
@@ -49,7 +49,7 @@ import {
 } from './editor-save-writer-view'
 import { createEditorSaveSlots, type EditorSaveRequest } from './editor-save-slots'
 import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
-import { isEditDroppedOnClose } from '../flush/edits-dropped-on-close'
+import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { hasEditorBytesDraft, saveEditorBytesDraft } from '../bytes/editor-bytes-documents'
 import { insertFinalNewlineBeforeSave } from '../transforms/editor-final-newline'
 

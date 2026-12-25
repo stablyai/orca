@@ -270,7 +270,7 @@ export async function listTodos(
     if (isGlabSignedOutFailure(err)) {
       return []
     }
-    // A stopped-distro refusal keeps its text: it is the contract the Retry copy rests on (E9).
+    // A stopped-distro refusal keeps its text: it is the contract the Retry copy rests on.
     throw isWslDistroNotRunningRefusal(err)
       ? err
       : new Error(classifyListFetchError(err, 'todos').message)

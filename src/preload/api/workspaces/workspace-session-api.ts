@@ -52,7 +52,8 @@ export type WorkspaceSessionApi = {
       target: TerminalSurfaceCloseTarget
       reason?: 'user' | 'cleanup'
     }) => Promise<void>
-    flush: () => Promise<void>
+    /** `unsavedTexts` also writes the texts kept for paired servers; other callers must not fail on those. */
+    flush: (options?: { unsavedTexts?: boolean }) => Promise<void>
     /** Confirm the renderer applied a move-in rehydration read for the given workspaces so main can lift unhydrated protection. */
     confirmRehydration?: (
       hostId: ExecutionHostId,

@@ -1,4 +1,4 @@
-import { botTidyUp, patchTidyUp } from '../bots/bot-tidy-up'
+import { botTidyUp, patchTidyUp } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
@@ -10,11 +10,14 @@ import {
   type Bot,
   type BotMember
 } from '../bot-types'
-import { botMembersFullError, planBotMemberAdds } from '../bots/bot-member-capacity'
-import { BotTakeOverSchema } from '../bots/bot-take-over'
-import { botLookAround, patchLookAround } from '../bots/bot-look-around'
-import { withBotOfferAnswer } from '../bots/bot-offer-answers'
-import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
+import { botMembersFullError, planBotMemberAdds } from '../bots/access/bot-member-capacity'
+import { BotTakeOverSchema } from '../bots/work/bot-take-over'
+import { botLookAround, patchLookAround } from '../bots/look-around/bot-look-around'
+import { withBotOfferAnswer } from '../bots/requests/bot-offer-answers'
+import {
+  type BotCancelledWait,
+  withBotCancelledWait
+} from '../bots/automations/bot-cancelled-waits'
 import { withUnrecordedBotHomeAgents } from '../bots/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'

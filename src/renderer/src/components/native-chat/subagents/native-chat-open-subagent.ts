@@ -15,12 +15,18 @@ export type NativeChatSubagentView = {
   open: (agentId: string | null) => void
   /** The open view names the subagent that spawned it, which the header and Esc return to. */
   noteParent?: (parentId: string | null) => void
+  /** Its rows are not read yet, so how it ended is not known. */
+  unread?: true
+  /** What it was asked, where its own rows say it rather than the call that started it. */
+  prompt?: string
   /** Present on the sheet's view: what its header offers beyond the switcher. */
   sheet?: NativeChatSubagentSheetControls
 }
 
 export type NativeChatSubagentSheetControls = {
   titleId: string
+  /** The workflow run it belongs to; pressing it goes back to the chat. */
+  run?: string
   /** The subagent's Stop, which shows while it can be stopped. */
   stop?: React.ReactNode
   /** Which agent waits on the person: undefined none, null the main agent. */

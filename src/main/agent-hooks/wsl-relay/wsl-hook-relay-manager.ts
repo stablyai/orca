@@ -125,7 +125,7 @@ export class WslHookRelayManager {
       return
     }
     // Before the state check, so concurrent ensures still join one start. A passive restore's env
-    // prep ensures the relay before its hold (#35813): its wsl.exe must not start the distro (E9).
+    // prep ensures the relay before its hold (#35813): its wsl.exe must not start the distro.
     if ((await this.deps.blockedForExec(distro)) || this.disposed) {
       return
     }

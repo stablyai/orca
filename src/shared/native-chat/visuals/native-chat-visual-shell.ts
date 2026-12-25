@@ -2,6 +2,7 @@
 
 import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../plugins/frames/plugin-panel-design-tokens'
 import { NATIVE_CHAT_VISUAL_CSP, nativeChatVisualIsolatedCsp } from './native-chat-visual-csp'
+import { NATIVE_CHAT_VISUAL_STORAGE_SCRIPT } from './native-chat-visual-storage'
 import { nativeChatVisualThemeCss, type NativeChatVisualTheme } from './native-chat-visual-theme'
 export { nativeChatVisualThemeCss, type NativeChatVisualTheme } from './native-chat-visual-theme'
 
@@ -55,8 +56,6 @@ function visualBaseCss(fitFrame: boolean): string {
   return `html{background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:14px;line-height:1.5${scrollbars}body{margin:0}code,pre,kbd,samp{font-family:var(--font-mono)}`
 }
 
-const BASE_CSS = visualBaseCss(true)
-
 export const nativeChatVisualGuestTheme = (
   theme: NativeChatVisualTheme
 ): NativeChatVisualGuestTheme => ({
@@ -77,6 +76,8 @@ function bootstrapScript(channel: string): string {
   })
   // Check wheel boundaries before default scrolling, then honor visual handlers that cancel the event.
   // A column-reverse scroller's range is [-remaining, 0]; scrollTop may be fractional at either end.
+  // The capped class is a one-way latch against classic-scrollbar width oscillation near maxHeight.
+  // So never measure at 0px wide, where wrapped text is falsely tall; the resize listener measures again.
   // Plain ES5 so it runs before, and independent of, anything the visual loads.
   return `(function () {
 'use strict'
@@ -165,6 +166,7 @@ var reported = -1, pending = false
 function measure(force) {
   pending = false
   promoteEagerImages()
+  if (window.innerWidth === 0) return window.addEventListener('resize', schedule, { once: true })
   var docEl = document.documentElement, body = document.body, height = docEl.getBoundingClientRect().height
   // Handle html { height: 100% } overflow without looping on a viewport-height body's own padding/border/margin.
   if (docEl.scrollHeight > docEl.clientHeight) {
@@ -179,7 +181,6 @@ function measure(force) {
   }
   if (body && body.scrollHeight > body.clientHeight) height = Math.max(height, body.getBoundingClientRect().height + (body.scrollHeight - body.clientHeight))
   height = Math.ceil(height)
-  // One-way latch prevents classic-scrollbar width oscillation near maxHeight.
   if (height > C.maxHeight) docEl.classList.add('orca-visual-capped')
   if ((force === true || height !== reported) && height > 0) { reported = height; send({ type: C.size, height: height }) }
 }
@@ -236,8 +237,8 @@ ${INERT_BASE}
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style id="orca-visual-theme">${nativeChatVisualThemeCss(args.theme)}</style>
-<style>${BASE_CSS}</style>
-${scriptOpen}${bootstrapScript(args.channel)}</script>
+<style>${visualBaseCss(true)}</style>
+${scriptOpen}${NATIVE_CHAT_VISUAL_STORAGE_SCRIPT}${bootstrapScript(args.channel)}</script>
 </head>
 ${args.html}`
 }

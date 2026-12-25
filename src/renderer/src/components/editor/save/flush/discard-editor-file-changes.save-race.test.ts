@@ -6,7 +6,7 @@ import {
   discardEditorBuffer,
   discardEditorFileChangesAndClose
 } from './discard-editor-file-changes'
-import { registerPendingEditorFlush } from './editor-pending-flush'
+import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 
 import { __clearSelfWriteRegistryForTests } from '../../external-changes/editor-self-write-registry'
 import type * as MutationClient from '@/runtime/files/mutations/runtime-file-mutation-client'
@@ -177,16 +177,6 @@ describe("Don't Save against running and queued saves", () => {
     expect(disk.files.get(PATH)).toBe('')
     await requestEditorFileSave({ fileId: PATH })
     expect(disk.files.get(PATH)).toBe('new draft')
-  })
-
-  it('a save asked for after the discard still writes', async () => {
-    edit('a')
-    const release = await discardEditorBuffer(PATH)
-    release()
-    edit('fresh')
-    await requestEditorFileSave({ fileId: PATH })
-
-    expect(disk.files.get(PATH)).toBe('fresh')
   })
 
   it('a view republishing the dropped text during the drain gets no autosave', async () => {

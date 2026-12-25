@@ -1,5 +1,5 @@
 import { retireRemovedNativeChatTabs } from '@/components/native-chat/session/native-chat-removed-tab-retirement'
-// Select moved and newly created tabs with the frame showing them (L120); a later reply may already be superseded.
+// Select moved and newly created tabs with the frame showing them; a later reply may already be superseded.
 
 import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import type { AppState } from '../../types'
@@ -248,7 +248,7 @@ export function showFramePatch(
   const moved = withMovedTabSelections(before, patch)
   const created = withCreatedTabSelections(before, moved.patch)
   const focused = withPendingChatFocusSelections(before, created.patch, rebuiltWorkspaces)
-  const followed = withPendingFrameDrawnFollowSelections(before, focused.patch, rebuiltWorkspaces)
+  const followed = withPendingFrameDrawnFollowSelections(before, focused.patch)
   const finalPatch = withSyncedGlobalSurface(storeBefore, followed.patch)
   const nextTabsByWorktree = finalPatch.unifiedTabsByWorktree ?? storeBefore.unifiedTabsByWorktree
   for (const key of rebuiltWorkspaces) {

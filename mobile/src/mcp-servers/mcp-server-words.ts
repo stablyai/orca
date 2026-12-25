@@ -1,7 +1,7 @@
 // How an MCP server reads on the phone: its address cut to what a row has room for, and the agents
 // and workspaces it's on for, in the mocks' words.
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
-import { botToolSubtitle, botToolTitle } from '../../../src/shared/bots/bot-tool-labels'
+import { botToolSubtitle, botToolTitle } from '../../../src/shared/bots/tools/bot-tool-labels'
 import { MCP_FILE_AGENTS, type McpFileAgent } from '../../../src/shared/mcp-servers/mcp-servers'
 import {
   MCP_SERVER_CATALOG,

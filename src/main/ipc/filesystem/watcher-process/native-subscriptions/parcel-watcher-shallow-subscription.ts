@@ -6,7 +6,7 @@ import { startShallowFileWatcher } from './parcel-watcher-shallow-file-subscript
 import { closeFileSystemWatcher } from './rebinding-file-watch'
 import { watchedDirectoryDeletionCheck } from '../../../../../shared/file-watch/windows-deleted-directory-watch'
 import { watcherDirectoryIdentity } from '../root-paths/watcher-directory-identity'
-import { WATCHER_ROOT_DELETED } from '../parcel-watcher-process-failure'
+import { WATCHER_ROOT_DELETED } from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
 
 export type ShallowWatcherSubscription = {
   unsubscribe: () => Promise<void>

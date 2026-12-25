@@ -28,6 +28,11 @@ import {
   type NativeChatSubagentView
 } from './native-chat-open-subagent'
 import { NativeChatSubagentSheet } from './NativeChatSubagentSheet'
+import {
+  NativeChatWorkflowAgentTranscript,
+  type NativeChatWorkflowAgentSource
+} from './NativeChatWorkflowAgentTranscript'
+import { workflowAgentIdOfView } from '../../../../../shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { NativeChatInSubagentSheet } from './native-chat-subagent-sheet-context'
 import { NativeChatSubagentSheetHost } from './NativeChatSubagentSheetLayer'
 
@@ -77,6 +82,7 @@ export function NativeChatSubagentTranscripts({
   paneKey,
   find,
   transport,
+  workflowAgents,
   ...props
 }: React.ComponentProps<typeof NativeChatMessageList> & {
   /** The chat's status pane key, which also names it to the sidebar's subagent rows. */
@@ -84,6 +90,8 @@ export function NativeChatSubagentTranscripts({
   find: Pick<NativeChatFind, 'isOpen' | 'query'>
   /** The chat's own composer transport, through which its MCP Apps send messages. */
   transport?: NativeChatStructuredComposerTransport
+  /** Absent where the chat's host runs no workflows of its own (a terminal chat). */
+  workflowAgents?: NativeChatWorkflowAgentSource
 }): React.JSX.Element {
   const mcpAppChat = useNativeChatMcpAppChat(
     transport,
@@ -97,6 +105,7 @@ export function NativeChatSubagentTranscripts({
   const waiting =
     host?.waiting !== undefined ? host.waiting : props.awaitingInput ? null : undefined
   const openId = useNativeChatOpenSubagent(paneKey)?.agentId ?? null
+  const workflowAgentId = workflowAgentIdOfView(openId)
   const open = useCallback(
     (agentId: string | null) => openNativeChatSubagent(paneKey, agentId),
     [paneKey]
@@ -207,20 +216,35 @@ export function NativeChatSubagentTranscripts({
             <NativeChatInSubagentSheet value>
               {/* The conversation's waiting mail draws in the conversation, not in a subagent's rows. */}
               <NativeChatWaitingAgentMailRowsContext value={null}>
-                <NativeChatMessageList
-                  key={openId}
-                  session={props.session}
-                  journalItems={props.journalItems}
-                  journalSubmissions={props.journalSubmissions}
-                  journalLatestTurn={props.journalLatestTurn}
-                  subagentRoster={props.subagentRoster}
-                  subagentView={shown}
-                  isVisible={isVisible}
-                  isWorking={false}
-                  expandSignal={props.expandSignal}
-                  structuredAttachments={props.structuredAttachments}
-                  runtimeContext={props.runtimeContext}
-                />
+                {workflowAgentId !== null && workflowAgents ? (
+                  <NativeChatWorkflowAgentTranscript
+                    key={openId}
+                    agentId={workflowAgentId}
+                    paneKey={paneKey}
+                    source={workflowAgents}
+                    view={shown}
+                    session={props.session}
+                    isVisible={isVisible}
+                    expandSignal={props.expandSignal}
+                    structuredAttachments={props.structuredAttachments}
+                    runtimeContext={props.runtimeContext}
+                  />
+                ) : (
+                  <NativeChatMessageList
+                    key={openId}
+                    session={props.session}
+                    journalItems={props.journalItems}
+                    journalSubmissions={props.journalSubmissions}
+                    journalLatestTurn={props.journalLatestTurn}
+                    subagentRoster={props.subagentRoster}
+                    subagentView={shown}
+                    isVisible={isVisible}
+                    isWorking={false}
+                    expandSignal={props.expandSignal}
+                    structuredAttachments={props.structuredAttachments}
+                    runtimeContext={props.runtimeContext}
+                  />
+                )}
               </NativeChatWaitingAgentMailRowsContext>
             </NativeChatInSubagentSheet>
           </NativeChatSideChatForkPointContext>

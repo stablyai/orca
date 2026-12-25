@@ -103,7 +103,7 @@ export function createWorkspaceCleanupScanError(
 // Git errors can expose paths/output; map causes without leaking local or remote filesystem details.
 export function toSafeWorkspaceCleanupRepoScanError(error: unknown): string {
   const message = errorMessage(error)
-  // A stopped distro's refusal (E9) says how to start it; a rescan is background, a terminal isn't.
+  // A stopped distro's refusal says how to start it; a rescan is background, a terminal isn't.
   if (isWslDistroNotRunningRefusal(error)) {
     return wslStoppedRefusalWithoutRetry(error) ?? message
   }

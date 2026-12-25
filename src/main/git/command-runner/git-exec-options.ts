@@ -19,7 +19,7 @@ export type GitExecOptions = {
   /** Set GIT_OPTIONAL_LOCKS=0 without copying process.env on main when `env` is omitted (defaults true for reads). */
   optionalLocksDisabled?: boolean
   signal?: AbortSignal
-  /** Cancels admission only; a running child still finishes. */
+  /** Cancels the fetch lock and admission waits only; a running child still finishes. */
   admissionSignal?: AbortSignal
   /** Rechecks owner eligibility after admission, before starting the child. */
   canStart?: () => boolean

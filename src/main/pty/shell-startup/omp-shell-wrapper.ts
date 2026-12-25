@@ -101,31 +101,40 @@ fi
 `
 }
 
-/** Compact: shares the pane's command line with the startup command (powershell-osc133-bootstrap.ts). */
+/**
+ * Compact: shares the pane's command line with the startup command (powershell-osc133-bootstrap.ts).
+ * A batch file ends its arguments at the first newline, so a multi-line prompt goes straight to the
+ * Bun entry point that npm's `omp.cmd` wraps, or is refused.
+ */
 export function getPowerShellOmpShellWrapper(): string {
   const skip = ['help', '--help', '-h', '--version', '-v', ...OMP_SUBCOMMANDS].join(' ')
   return `# Why: OMP does not auto-load Orca's managed status extension; wrap only
 # interactive launch invocations so subcommands such as \`omp config\` keep
 # their normal argv shape.
-if ($env:ORCA_OMP_STATUS_EXTENSION) {
+if ($env:ORCA_OMP_STATUS_EXTENSION -or -not (Test-Path Function:omp)) {
     function Global:omp {
-        $orcaExt = $env:ORCA_OMP_STATUS_EXTENSION
-        $orcaCommand = Get-Command omp -CommandType Application,ExternalScript -ea 0 | Select-Object -First 1
-        if (-not $orcaCommand) {
-            Write-Error "omp executable not found"
+        Set-StrictMode -Off
+        $ext = $env:ORCA_OMP_STATUS_EXTENSION
+        $exe = @(Get-Command omp -Type Application,ExternalScript -ea 0)[0].Source
+        $argv = $args
+        if ('${skip}'.Split(' ') -notcontains $args[0] -and [IO.File]::Exists($ext)) {
+            $argv = '--extension', $ext + $args
+            if ($args[0] -eq 'launch') { $argv[0], $argv[1], $argv[2] = 'launch', '--extension', $ext }
+        }
+        if ($args -match '[\\r\\n]') {
+            if ($exe -match '\\.(bat|cmd)$') {
+                $dir = Split-Path $exe
+                $exe = if ([IO.File]::ReadAllText($exe) -match 'dp0%?\\\\([^"]*@oh-my-pi\\\\[^"]+)"' -and
+                    [IO.File]::Exists(($js = "$dir/$($Matches[1])"))) {
+                    @(Get-Command "$dir/bun.exe", bun.exe, "$dir/node_modules/bun/bin/bun.exe" -Type Application -ea 0)[0].Source
+                }
+                $argv = @($js) + $argv
+            }
+        }
+        if ($exe) { $argv = @(__OrcaEscapeNativeArgs $exe $argv); & $exe @argv } else {
             $global:LASTEXITCODE = 127
-            return
+            Write-Error "omp not found, or its batch file cuts multi-line prompts"
         }
-        if ('${skip}'.Split(' ') -contains [string]$args[0] -or
-            -not $orcaExt -or -not (Test-Path -LiteralPath $orcaExt)) {
-            & $orcaCommand.Source @args
-        } elseif ($args[0] -eq "launch") {
-            $orcaLaunchArgs = @($args | Select-Object -Skip 1)
-            & $orcaCommand.Source launch --extension $orcaExt @orcaLaunchArgs
-        } else {
-            & $orcaCommand.Source --extension $orcaExt @args
-        }
-        $global:LASTEXITCODE = $LASTEXITCODE
     }
 }
 `

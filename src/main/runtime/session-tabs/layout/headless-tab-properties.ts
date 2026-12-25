@@ -1,45 +1,92 @@
+import { HeadlessTerminalActivation } from './headless-terminal-activation'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { ServerPagePopupPresentation } from '../../../browser/guest-lifecycle/popups/browser-popup-ownership'
+import { CreatedBrowserTabSelection } from './created-browser-tab-selection'
+import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import {
   renameStructuredSessionTab,
   type SessionTabProps
 } from '../chat/structured-session-tab-rename'
 import { windowOwns } from '../person/person-workspace-target'
-import { OrcaRuntimeWithHeadlessPaneMoveToNewTab } from './headless-pane-move-to-new-tab'
-import { botHomePinRefusal, tabListHomeSessionId } from '../chat/bot-home-snapshot'
+import { resolveMobileSessionHostTabId } from './mobile-session-tab-order'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type {
-  TerminalLayoutSnapshot,
-  TerminalPaneLayoutNode
-} from '../../../../shared/workspace-layout/terminal-tab-types'
-import { cloneTerminalLayoutSnapshot } from '../../terminal/surface/mobile-session-layout-projection'
-import {
-  sameStringRecord,
-  terminalLayoutNodeEqual
-} from '../../../../shared/workspace-layout/terminal-topology/terminal-layout-equality'
+import { SavedHeadlessTabs } from './saved-headless-tabs'
+import { HeadlessTabMoves } from './headless-tab-group-moves'
+import { HeadlessPaneMoves, livePtyIdOfPane } from './headless-pane-move-to-new-tab'
+import { OrcaRuntimeWithCloseHeadlessMobileTerminalTab } from '../terminal-retirement/headless-terminal-tab-close'
+import { recordPtySurface } from '../../terminal/surface/pty-recorded-surface-topology'
+import { botHomePinRefusal, tabListHomeSessionId } from '../chat/bot-home-snapshot'
 
-type HeadlessPaneLayoutEdit = {
-  tabId: string
-  root: TerminalPaneLayoutNode | null
-  expandedLeafId: string | null
-  chatLeafId?: string | null
-  titlesByLeafId?: Record<string, string>
-}
+export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseHeadlessMobileTerminalTab {
+  protected readonly savedHeadlessTabs = new SavedHeadlessTabs({
+    getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
+    setWorkspaceSessionForWorktree: (worktreeId, session) =>
+      this.setWorkspaceSessionForWorktree(worktreeId, session),
+    canSave: () => Boolean(this.store?.setWorkspaceSession)
+  })
 
-// Remounts resend unchanged layouts; avoid persisting and broadcasting them to every client.
-function paneLayoutEditIsNoOp(
-  layout: Pick<TerminalLayoutSnapshot, 'root' | 'expandedLeafId' | 'chatLeafId' | 'titlesByLeafId'>,
-  edit: HeadlessPaneLayoutEdit
-): boolean {
-  return (
-    terminalLayoutNodeEqual(edit.root ?? layout.root, layout.root) &&
-    (layout.expandedLeafId ?? null) === edit.expandedLeafId &&
-    (edit.chatLeafId === undefined || (layout.chatLeafId ?? null) === (edit.chatLeafId ?? null)) &&
-    (!edit.titlesByLeafId || sameStringRecord(layout.titlesByLeafId, edit.titlesByLeafId))
+  protected readonly headlessTerminalActivation = new HeadlessTerminalActivation(
+    {
+      hasReadyWindow: () =>
+        this.authoritativeWindowId !== null &&
+        this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
+        this.graphStatus === 'ready',
+      publish: (worktreeId, snapshot) => this.publishSessionTabs(worktreeId, snapshot)
+    },
+    this.savedHeadlessTabs
   )
-}
 
-export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadlessPaneMoveToNewTab {
+  protected readonly headlessTabMoves = new HeadlessTabMoves(
+    this.savedHeadlessTabs,
+    this.mobileSessionTabOrder,
+    {
+      publicGroupsOf: (snapshot) => this.toMobileSessionTabsResult(snapshot).tabGroups,
+      publish: (worktreeId, snapshot) => this.publishSessionTabs(worktreeId, snapshot)
+    }
+  )
+
+  private readonly createdBrowserTabSelection = new CreatedBrowserTabSelection({
+    getClientPage: (pageId) => getRuntimeBrowserPageRegistry(this).getPage(pageId),
+    hasOffscreenBrowser: () => Boolean(this.offscreenBrowserBackend),
+    isListedPopup: (pageId) => this.agentBrowserBridge?.isListedServerPopupPage?.(pageId) === true,
+    hydrateRows: (...rows) => this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(...rows),
+    getRows: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
+    storeRows: (...rows) => this.storeMobileSessionSnapshot(...rows),
+    saveGroups: (...groups) => this.savedHeadlessTabs.setGroups(...groups),
+    emit: (rows) => this.emitMobileSessionTabsSnapshot(rows),
+    selectForCaller: async (worktreeId, tabId, caller) => {
+      this.clientTabNavigation.apply(
+        await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
+          includeAgentSenders: false
+        }),
+        tabId,
+        caller.navigation,
+        caller.clientNavigationId,
+        caller.follows,
+        caller.showingTabId
+      )
+    }
+  })
+
+  readonly headlessPaneMoves = new HeadlessPaneMoves(this.savedHeadlessTabs, {
+    explicitWorktreeId: (selector) => this.getExplicitSessionWorktreeIdSelector(selector),
+    resolveWorktreeId: async (selector) => (await this.resolveWorkspaceSelector(selector)).id,
+    hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
+    hydrateTabs: (worktreeId, options) =>
+      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, options),
+    getSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
+    storeSnapshot: (worktreeId, snapshot) => this.storeMobileSessionSnapshot(worktreeId, snapshot),
+    notifyTabsChanged: (worktreeId) => this.notifyMobileSessionTabsChanged(worktreeId),
+    livePtyIdOfPane: (paneKey) =>
+      livePtyIdOfPane(this.ptysById, (pty) => this.paneOfPty(pty).paneKey, paneKey),
+    recordPtySurface: (ptyId) => {
+      const pty = this.ptysById.get(ptyId)
+      if (pty) {
+        recordPtySurface(this.terminalIdentity, pty)
+      }
+    }
+  })
+
   // Remote tab color/pin need persistence and live publication or the next snapshot reverts them.
   async setMobileSessionTabProps(
     worktreeSelector: string,
@@ -52,7 +99,7 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     // Attached renderers own and republish props; headless writes would be overwritten.
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     const hostTabId = snapshot
-      ? (this.resolveMobileSessionHostTabId(snapshot, args.tabId) ?? args.tabId)
+      ? (resolveMobileSessionHostTabId(snapshot, args.tabId) ?? args.tabId)
       : args.tabId
     // Every client, CLI and older Orca reaches this; Home stays pinned and side chats never pin.
     const pinRefusal = botHomePinRefusal(
@@ -65,7 +112,7 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
       throw Object.assign(new Error(pinRefusal), { code: 'capability_unsupported' })
     }
     if (
-      await this.setMainTabProps(worktreeId, hostTabId, {
+      await this.mainLayoutRenames.setTabProps(worktreeId, hostTabId, {
         color: args.color,
         isPinned: args.isPinned,
         viewMode: args.viewMode,
@@ -111,32 +158,23 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
       await this.renameTerminal(handle, customTitle ?? null)
     }
     if (customTitle !== undefined && liveHandles.length === 0) {
-      this.persistHeadlessTerminalTitle(worktreeId, hostTabId, customTitle)
+      this.savedHeadlessTabs.setTitle(worktreeId, hostTabId, customTitle)
     }
     // A live pane's rename above already set its title; only a paneless tab needs `title` here.
-    this.applyHeadlessSessionTabPropsToSnapshot(worktreeId, hostTabId, {
+    this.publishedHeadlessTabs.setProps(worktreeId, hostTabId, {
       ...args,
       ...(customTitle !== undefined && liveHandles.length === 0
         ? {
             customTitle,
-            title: customTitle ?? this.headlessTerminalFallbackTitle(worktreeId, hostTabId)
+            title:
+              customTitle ?? this.savedHeadlessTabs.titleWithoutCustomName(worktreeId, hostTabId)
           }
         : {})
     })
     return { updated: true }
   }
 
-  /** What `title` reads once a manual name is cleared; readers that predate `customTitle` show it. */
-  protected headlessTerminalFallbackTitle(worktreeId: string, tabId: string): string {
-    const tab = this.getWorkspaceSessionForWorktree(worktreeId)?.tabsByWorktree[worktreeId]?.find(
-      (candidate) => candidate.id === tabId
-    )
-    return (
-      tab?.generatedTitle?.trim() || tab?.title?.trim() || tab?.defaultTitle?.trim() || 'Terminal'
-    )
-  }
-
-  protected persistHeadlessSessionTabProps(
+  private persistHeadlessSessionTabProps(
     worktreeId: string,
     tabId: string,
     props: { color?: string | null; isPinned?: boolean; viewMode?: 'terminal' | 'chat' }
@@ -190,133 +228,17 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     this.setWorkspaceSessionForWorktree(worktreeId, nextSession)
   }
 
-  protected applyHeadlessSessionTabPropsToSnapshot(
-    worktreeId: string,
-    tabId: string,
-    props: {
-      title?: string
-      customTitle?: string | null
-      color?: string | null
-      isPinned?: boolean
-      viewMode?: 'terminal' | 'chat'
-    }
-  ): void {
-    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
-    if (!snapshot) {
-      return
-    }
-    let changed = false
-    const tabs = snapshot.tabs.map((tab) => {
-      if (this.getMobileSessionTopLevelTabId(tab) !== tabId) {
-        return tab
-      }
-      changed = true
-      return {
-        ...tab,
-        ...(props.title !== undefined ? { title: props.title } : {}),
-        ...(props.customTitle !== undefined && tab.type === 'terminal'
-          ? { customTitle: props.customTitle }
-          : {}),
-        ...(props.color !== undefined ? { color: props.color } : {}),
-        ...(props.isPinned !== undefined ? { isPinned: props.isPinned } : {}),
-        ...(props.viewMode !== undefined ? { viewMode: props.viewMode } : {})
-      }
+  protected markHeadlessBrowserSessionTabActive(
+    ...page: Parameters<CreatedBrowserTabSelection['select']>
+  ): Promise<void> {
+    return this.createdBrowserTabSelection.select(...page)
+  }
+
+  /** Moves only the paired client whose click opened a server page's popup, as with a link it opens. */
+  async showServerPagePopupToClient(popup: ServerPagePopupPresentation): Promise<void> {
+    await this.createdBrowserTabSelection.select(popup.worktreeId, popup.browserPageId, {
+      focusesHost: false,
+      caller: { clientNavigationId: popup.pairedDeviceId, navigation: 'caller', follows: true }
     })
-    if (!changed) {
-      return
-    }
-    const nextSnapshot: RuntimeMobileSessionTabsSnapshot = {
-      ...snapshot,
-      // A new epoch retires the publisher, so an attached window keeps its own.
-      publicationEpoch:
-        windowOwns(worktreeId) && this.hasAuthoritativeWindow()
-          ? snapshot.publicationEpoch
-          : `headless:${Date.now().toString(36)}`,
-      snapshotVersion: snapshot.snapshotVersion + 1,
-      tabs
-    }
-    // Storing can place a bot's Home; publish what was stored.
-    this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
-  }
-
-  protected getMobileSessionTopLevelTabId(tab: RuntimeMobileSessionSnapshotTab): string {
-    return tab.type === 'terminal' ? tab.parentTabId : tab.id
-  }
-
-  // Merge only client geometry/titles; PTY bindings and active leaf remain host-owned. Layouts are keyed by tab, independent of worktree.
-  protected persistHeadlessTerminalPaneLayout(
-    worktreeId: string,
-    args: HeadlessPaneLayoutEdit
-  ): TerminalLayoutSnapshot | undefined {
-    const session = this.getWorkspaceSessionForWorktree(worktreeId)
-    const existing =
-      session && this.store?.setWorkspaceSession
-        ? session.terminalLayoutsByTabId?.[args.tabId]
-        : undefined
-    if (!session || !existing || paneLayoutEditIsNoOp(existing, args)) {
-      return existing
-    }
-    const candidate = {
-      ...session,
-      terminalLayoutsByTabId: {
-        ...session.terminalLayoutsByTabId,
-        [args.tabId]: {
-          ...cloneTerminalLayoutSnapshot(existing),
-          root: args.root ?? existing.root,
-          expandedLeafId: args.expandedLeafId,
-          ...(args.chatLeafId !== undefined ? { chatLeafId: args.chatLeafId ?? undefined } : {}),
-          ...(args.titlesByLeafId ? { titlesByLeafId: args.titlesByLeafId } : {})
-        }
-      }
-    }
-    this.setWorkspaceSessionForWorktree(worktreeId, candidate)
-    // Publish the persisted rebase: stale membership may be rejected while metadata is accepted.
-    return (
-      this.getWorkspaceSessionForWorktree(worktreeId)?.terminalLayoutsByTabId[args.tabId] ??
-      candidate.terminalLayoutsByTabId[args.tabId]
-    )
-  }
-
-  protected applyHeadlessTerminalPaneLayoutToSnapshot(
-    worktreeId: string,
-    args: HeadlessPaneLayoutEdit
-  ): void {
-    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
-    if (!snapshot) {
-      return
-    }
-    let changed = false
-    const tabs = snapshot.tabs.map((tab) => {
-      if (
-        tab.type !== 'terminal' ||
-        tab.parentTabId !== args.tabId ||
-        !tab.parentLayout ||
-        paneLayoutEditIsNoOp(tab.parentLayout, args)
-      ) {
-        return tab
-      }
-      changed = true
-      return {
-        ...tab,
-        parentLayout: {
-          ...tab.parentLayout,
-          root: args.root ?? tab.parentLayout.root,
-          expandedLeafId: args.expandedLeafId,
-          ...(args.chatLeafId !== undefined ? { chatLeafId: args.chatLeafId ?? undefined } : {}),
-          ...(args.titlesByLeafId ? { titlesByLeafId: args.titlesByLeafId } : {})
-        }
-      }
-    })
-    if (!changed) {
-      return
-    }
-    this.emitMobileSessionTabsSnapshot(
-      this.storeMobileSessionSnapshot(worktreeId, {
-        ...snapshot,
-        publicationEpoch: `headless:${Date.now().toString(36)}`,
-        snapshotVersion: snapshot.snapshotVersion + 1,
-        tabs
-      })
-    )
   }
 }

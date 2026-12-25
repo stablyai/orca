@@ -11,7 +11,7 @@ import type { AgentSessionPromptSuggestion } from '../../../../shared/agent-sess
 import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import * as dispatch from './structured-agent-session-dispatch'
 export type { StructuredAgentSessionPublishOptions } from './structured-agent-session-dispatch'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
 import type { JournalTimelineItemResolution } from '../../agent-session-journal/writing/journal-timeline-resolution'
 import type { JournalStepOutcome } from '../../agent-session-journal/writing/journal-writer-step'
@@ -235,6 +235,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
 }): DeferredStructuredAgentSessionEventSink {
   const exit = new exits.StructuredAgentSessionExitObservation()
   const rootExit = new exits.StructuredAgentSessionRootExitReceipt()
+  rootExit.listen(() => (exit.rootExited = true))
   const watermarks = { ...DEFAULT_WATERMARKS, ...deps.watermarks }
   const failed = (error: unknown): void => {
     deps.logger.error('writing provider events to the chat journal failed', {

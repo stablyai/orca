@@ -38,7 +38,7 @@ async function readGitStatus(
   worktreeId: string,
   revalidating: boolean,
   lineStats = true,
-  /** A user act (opening this screen, pull-to-refresh, Retry) may start a stopped WSL distro (E9). */
+  /** A user act (opening this screen, pull-to-refresh, Retry) may start a stopped WSL distro. */
   wakeWslDistro = false
 ): Promise<GitStatusRead> {
   for (let attempt = 0; ; attempt += 1) {

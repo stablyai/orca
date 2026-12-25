@@ -6,7 +6,7 @@ import {
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
-import { probeOpenCodeCliVersion } from './opencode-cli-version'
+import { peekOpenCodeCliVersion, probeOpenCodeCliVersion } from './opencode-cli-version'
 import {
   getAgentLaunchCommandToken,
   getAgentLaunchExecutableName
@@ -30,7 +30,7 @@ export async function probeOpenCodeLaunchCapabilities(options: {
   agent?: TuiAgent
   env: NodeJS.ProcessEnv
   cwd?: string
-  wsl?: { distro?: string }
+  wsl?: { distro?: string; cachedOnly?: boolean }
   hostIdentity?: string
 }): Promise<OpenCodeCliCapabilities | null> {
   const executable = getOpenCodeLaunchExecutable(options.command, options.agent)
@@ -62,7 +62,7 @@ export async function probeOpenCodeLaunchCapabilities(options: {
       return getOpenCodeCliCapabilities(null)
     }
     const distro = wslPath?.distro ?? options.wsl.distro
-    return probeOpenCodeCliVersion({
+    const probe = {
       executablePath: executable,
       env: guestEnv,
       cwd,
@@ -80,7 +80,10 @@ export async function probeOpenCodeLaunchCapabilities(options: {
         })
         return result.environmentResolved ? result : { ...result, code: null }
       }
-    })
+    }
+    return options.wsl.cachedOnly
+      ? (peekOpenCodeCliVersion(probe) ?? null)
+      : probeOpenCodeCliVersion(probe)
   }
   const executablePath = await resolveCommandOnLocalPath(executable, {
     env: options.env,

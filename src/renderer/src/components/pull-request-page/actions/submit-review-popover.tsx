@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useUnsentGitHubText } from '@/components/github/use-unsent-github-text'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import {
@@ -27,7 +28,7 @@ function isReviewEvent(value: string): value is GitHubPRReviewEvent {
 
 /** GitHub's "Review changes" box: a summary and one verdict, sent as a single review. */
 export function PRSubmitReviewPopover({
-  pending,
+  pending: reviewPending,
   verdictReady,
   viewerReview,
   reviewUrl,
@@ -43,9 +44,8 @@ export function PRSubmitReviewPopover({
   const t = useTranslate()
   const id = useId()
   const [open, setOpen] = useState(false)
-  // Why: the header stays mounted on every PR tab, so closing the popover keeps an unsent review.
-  const [event, setEvent] = useState<GitHubPRReviewEvent>('COMMENT')
-  const [body, setBody] = useState('')
+  const { body, setBody, verdict: event, setVerdict, sending, send } = useUnsentGitHubText('review')
+  const pending = reviewPending || sending
   const bodyMissing = prReviewNeedsBody(event) && !body.trim()
   const canSelect = (option: GitHubPRReviewEvent) =>
     option === 'COMMENT' || (verdictReady && canSubmitPRVerdict(option, viewerReview))
@@ -77,9 +77,7 @@ export function PRSubmitReviewPopover({
     if (bodyMissing || verdictRefused || pending) {
       return
     }
-    if (await onSubmit(event, body)) {
-      setBody('')
-      setEvent('COMMENT')
+    if (await send(() => onSubmit(event, body))) {
       setOpen(false)
     }
   }
@@ -128,7 +126,7 @@ export function PRSubmitReviewPopover({
             value={event}
             onValueChange={(value) => {
               if (isReviewEvent(value)) {
-                setEvent(value)
+                setVerdict(value)
               }
             }}
           >

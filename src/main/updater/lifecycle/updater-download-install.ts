@@ -6,6 +6,7 @@ import {
   setMacInstallPreflightInProgress
 } from '../mac-install/updater-mac-install'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
+import { prestageBunAotRuntimeForUpdate } from '../../runtime/bun-aot-runtime-lifecycle'
 import { isExternallyManagedLinuxInstall } from '../linux-package/linux-update-package-type'
 import type {
   QuitAndInstallAdmission,
@@ -51,7 +52,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
       return { accepted: false, reason: 'unsupported-install' }
     }
     // A queued check must not repoint the feed while native staging or installation is pending.
-    this.finishActiveUpdateCheckAttempt()
+    this.checkAttempts.finish()
     this.clearBackgroundCheckLaunchPending()
     if (
       !this.isMacStagingDeferredToInstall() &&
@@ -249,6 +250,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
         this.downloadInFlight = false
         return
       }
+      void prestageBunAotRuntimeForUpdate(version)
       try {
         prepareElectronUpdaterProxySession()
         await this.getAutoUpdater().downloadUpdate()

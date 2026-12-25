@@ -1,13 +1,15 @@
 // Runs the agent-question decision on every edge that can change it: a take, mail leaving a
 // mailbox a taker was waiting on, a delivery pass or typed pointer ending, a Dispatch or worker
-// start changing, a chat's status observed or closed, a terminal agent's phase, and the database
-// opening. No timers: each edge decides with fresh facts, one decision per taker at a time.
+// start changing, a passed-on request settling or waiting on its owner, a chat's status observed or
+// closed, a terminal agent's phase, and the database opening. No timers: each edge decides with
+// fresh facts, one decision per taker at a time.
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { listenForQuestionEdges, type QuestionEdge } from '../../db/messages/question-edges'
 import {
   awaitingQuestions,
   awaitingTakers,
   linkedDispatches,
+  parentQuestionTakers,
   passedOnParties,
   reconcileQuestions,
   remoteAskTakers,
@@ -184,10 +186,9 @@ export class QuestionReconciler {
         return
       case 'dispatch':
         this.changed(`dispatch:${edge.id}`)
-        if (this.awaiting.size > 0) {
-          takersLinkedTo(this.db, edge.id).forEach((taker) => this.request(taker))
-        }
-        return
+        return this.requestAwaiting(() => takersLinkedTo(this.db, edge.id))
+      case 'settled':
+        return this.requestAwaiting(() => parentQuestionTakers(this.db, edge.id))
       case 'mailbox':
         return this.mailboxChanged(edge.mailbox)
       case 'pane': {
@@ -195,14 +196,18 @@ export class QuestionReconciler {
         return party ? this.terminalChanged(party, false) : this.ptyChanged(edge.ptyId)
       }
       case 'reachable':
-        if (this.awaiting.size > 0) {
-          remoteAskTakers(this.db, edge.environmentId).forEach((taker) => this.request(taker))
-        }
-        return
+        return this.requestAwaiting(() => remoteAskTakers(this.db, edge.environmentId))
       case 'mail':
         if (this.watched.size > 0 || this.changing.size > 0) {
           this.mailboxesOf(edge.ids).forEach((mailbox) => this.mailboxChanged(mailbox))
         }
+    }
+  }
+
+  /** Looks up takers to decide again only while any question waits. */
+  private requestAwaiting(takers: () => string[]): void {
+    if (this.awaiting.size > 0) {
+      takers().forEach((taker) => this.request(taker))
     }
   }
 

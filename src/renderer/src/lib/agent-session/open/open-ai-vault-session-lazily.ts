@@ -1,5 +1,6 @@
 import { isLazyChunkLoadError, loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { activateAiVaultStructuredSession } from './activate-ai-vault-structured-session'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { showChatOpenUnavailable } from './chat-open-failure-toast'
 import { watchChatOpenIntent } from './chat-open-intent'
 
@@ -40,6 +41,5 @@ export async function openAiVaultSessionLazily(...args: OpenArgs): Promise<boole
 
 /** The browser's reason; the contained error's own message only says that recovery was skipped. */
 function chunkFailureDetail(error: unknown): string {
-  const reason = isLazyChunkLoadError(error) ? error.cause : error
-  return reason instanceof Error ? reason.message : String(reason)
+  return errorMessage(isLazyChunkLoadError(error) ? error.cause : error)
 }

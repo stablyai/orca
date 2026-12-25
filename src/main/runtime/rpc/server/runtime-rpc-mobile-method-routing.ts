@@ -1,6 +1,5 @@
 import { STAGED_FILE_SAVE_METHODS } from '../../../../shared/file-write/staged-file-save'
-// prettier-ignore
-import { MOBILE_AGENT_PROMPT_RPC_METHODS, MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
+import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 import { MOBILE_BOT_RPC_METHODS } from './runtime-rpc-mobile-bot-methods'
 import { MOBILE_HOST_UPDATE_RPC_METHODS } from './runtime-rpc-mobile-host-update-methods'
@@ -59,6 +58,7 @@ export const EXECUTION_HOST_METHODS = [
   'agent.read',
   'agent.send',
   'agent.show',
+  'clientWrite.answer',
   'agent.wait',
   // Read state lives with the host whose worktree.ps reports it.
   'agentActivity.clear',
@@ -288,7 +288,6 @@ export const EXECUTION_HOST_METHODS = [
   'session.tabs.unsubscribe',
   'session.tabs.unsubscribeAll',
   ...MOBILE_AGENT_SESSION_RPC_METHODS,
-  ...MOBILE_AGENT_PROMPT_RPC_METHODS,
   'terminal.ackOutput',
   'terminal.adoptOrphans',
   'terminal.agentStatus',

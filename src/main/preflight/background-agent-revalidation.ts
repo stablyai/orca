@@ -1,6 +1,6 @@
 import { refreshAtRestCommandContext } from '../native-chat/agent-session-wire/options/at-rest-command-context'
 import { captureHostShellEnvironment } from '../runtime/agent-session/environment/structured-agent-shell-environment'
-import type { PreflightRuntimeContext } from '../ipc/preflight/preflight-runtime-target'
+import type { PreflightRuntimeContext } from './preflight-runtime-target'
 import {
   cachedPersistedWindowsPathSegments,
   hasCachedPersistedWindowsPath

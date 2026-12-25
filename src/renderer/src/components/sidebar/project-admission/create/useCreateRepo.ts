@@ -6,8 +6,6 @@ import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-a
 import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-project-checklist'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { RepoCreateFailure } from '../../../../../../shared/repository/creation/repo-create-failure-copy'
 import { repoCreateErrorText } from './repo-create-error-copy'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -110,9 +108,7 @@ export function useCreateRepo(
         const target = resolveAddRepoRuntimeTarget(options.runtimeEnvironmentId)
         const result =
           target.kind === 'environment'
-            ? await callRuntimeRpc<
-                { repo: Repo } | (RepoCreateFailure & { windowsDriveRefusal?: unknown })
-              >(
+            ? await callRuntimeRpc(
                 target,
                 'repo.create',
                 {

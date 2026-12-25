@@ -15,6 +15,7 @@ import { isDeepSeekBuildTerminalTitle } from './providers/dsb-terminal-title'
 
 export { isGeminiTerminalTitle } from './agent-title-core'
 import { isOpenCodeNativeTitle } from './providers/opencode-terminal-title'
+import { getLeadingPiStateTitleBrand } from './providers/pi-state-title-marker'
 import {
   PI_IDLE_COMPACTION_TITLE_RE,
   getPiCompatibleSyntheticAgentLabel,
@@ -109,7 +110,7 @@ function computeAgentLabel(title: string): string | null {
     return 'Claude Code'
   }
   // The π/Pi/OMP brand owns identity; its session label may name other agents.
-  const piBrand = getPiCompatibleTitleBrand(title)
+  const piBrand = getLeadingPiStateTitleBrand(title) ?? getPiCompatibleTitleBrand(title)
   if (piBrand) {
     return piBrand
   }

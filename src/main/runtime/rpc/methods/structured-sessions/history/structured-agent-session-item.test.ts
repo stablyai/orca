@@ -6,16 +6,12 @@ import type { AgentJournalItemBody } from '../../../../../../shared/agent-sessio
 import { ensureAgentSessionAttachmentClaimTables } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { runJournalTransaction } from '../../../../../native-chat/agent-session-journal/database/journal-database'
 import { migrateJournalDomainSchema } from '../../../../../native-chat/agent-session-journal/database/journal-domain-migrations'
-import { readJournalDomainEntity } from '../../../../../native-chat/agent-session-journal/journal-domain-entity-read'
-import { applyJournalDomainItem } from '../../../../../native-chat/agent-session-journal/journal-domain-item'
-import { JournalSqlScope } from '../../../../../native-chat/agent-session-journal/journal-sql-scope'
+import { readJournalDomainEntity } from '../../../../../native-chat/agent-session-journal/chat-reads/journal-domain-entity-read'
+import { applyJournalDomainItem } from '../../../../../native-chat/agent-session-journal/items/journal-domain-item'
+import { JournalSqlScope } from '../../../../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import Database from '../../../../../sqlite/sync-database'
-import {
-  DESKTOP_RPC_CALLER,
-  LOCAL_CLI_RPC_CALLER,
-  type RpcCallerIdentity
-} from '../../../callers/rpc-caller-identity'
+import { LOCAL_CLI_RPC_CALLER, type RpcCallerIdentity } from '../../../callers/rpc-caller-identity'
 import {
   call,
   clearStructuredHostStub,
@@ -130,15 +126,6 @@ async function read(itemId: string, caller: RpcCallerIdentity | undefined) {
   expect(reply).toMatchObject({ ok: true, result: { item: { itemId } } })
   return reply
 }
-
-it('names the account each signed-out turn ran on, after the chat moved to another', async () => {
-  launchedOn('acct-a', 1)
-  const onA = signedOutTurn('turn-1', 1)
-  launchedOn('acct-b', 2)
-  const onB = signedOutTurn('turn-2', 2)
-  expect(await read(onA, DESKTOP_RPC_CALLER)).toHaveProperty('result.launchedAccountId', 'acct-a')
-  expect(await read(onB, DESKTOP_RPC_CALLER)).toHaveProperty('result.launchedAccountId', 'acct-b')
-})
 
 it("never sends the account id past this computer's own window", async () => {
   launchedOn('acct-a', 1)

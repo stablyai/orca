@@ -64,6 +64,7 @@ export type TerminalFileLinkActionDeps = {
   confineTo?: TerminalFileOpenDeps['confineTo']
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
   openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
+  wakeHost?: TerminalFileOpenDeps['wakeHost']
 }
 
 export type FileLinkActions = Pick<

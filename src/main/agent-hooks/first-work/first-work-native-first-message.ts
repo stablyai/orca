@@ -1,4 +1,4 @@
-import type { JournalFirstSubmittedPrompt } from '../../native-chat/agent-session-journal/journal-domain-first-submitted-prompt'
+import type { JournalFirstSubmittedPrompt } from '../../native-chat/agent-session-journal/chat-reads/journal-domain-first-submitted-prompt'
 
 export type NativeFirstMessageLookup =
   | { kind: 'found'; prompt: string; submittedAt: number }
@@ -55,7 +55,7 @@ export function leaseNativeFirstMessageRead(
 
 type Candidate = { prompt: string; submittedAt: number; sequence: number; sessionId: string }
 
-/** D4 order: submission time, then item sequence; session id only makes an exact tie deterministic. */
+/** Order: submission time, then item sequence; session id only makes an exact tie deterministic. */
 function precedes(left: Candidate, right: Candidate): boolean {
   if (left.submittedAt !== right.submittedAt) {
     return left.submittedAt < right.submittedAt

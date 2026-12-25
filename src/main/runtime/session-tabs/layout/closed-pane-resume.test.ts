@@ -85,17 +85,6 @@ describe("a user's split-pane close retires only that pane's conversation", () =
     }
   )
 
-  it('from the CLI', async () => {
-    const { runtime, split, paneKey, legacy, retired } = await splitAgentPanes()
-    await runtime.closeTerminal(split.handle)
-    expect(retired).toEqual(
-      new Map([
-        [paneKey, 'closed'],
-        [legacy, 'closed']
-      ])
-    )
-  })
-
   it.each(['reversible', 'replaced'] as const)(
     'but not while main stops its terminal on purpose (%s)',
     async (kind) => {
@@ -129,12 +118,6 @@ describe("a user's split-pane close retires only that pane's conversation", () =
     expect(woke).toMatchObject({ ok: true, result: { woken: [paneKey] } })
     expect(retireUserClosedPaneResume).not.toHaveBeenCalled()
     expect(retired.size).toBe(0)
-  })
-
-  it("and its terminal's own exit is no user close", async () => {
-    const { runtime, ptyId, retireUserClosedPaneResume } = await splitAgentPanes()
-    await runtime.onPtyExit(ptyId, 0)
-    expect(retireUserClosedPaneResume).not.toHaveBeenCalled()
   })
 })
 

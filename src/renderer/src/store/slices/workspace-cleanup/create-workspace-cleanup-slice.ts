@@ -19,7 +19,7 @@ import type {
   WorkspaceCleanupRemoveResult
 } from './workspace-cleanup-removal'
 import { deferAsyncActions } from '../../lazy-async-slice-actions'
-import { applyWorkspaceCleanupGitEvidence } from '@/components/workspace-cleanup/candidate-evidence/workspace-cleanup-git-evidence'
+import { applyWorkspaceCleanupGitEvidence } from '@/store/slices/workspace-cleanup/workspace-cleanup-git-evidence'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 type WorkspaceCleanupViewedCandidate = {

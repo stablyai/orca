@@ -4,7 +4,7 @@ import { settleRestartSelection } from '../delivery/structured-agent-session-inp
 import { RestartContinuationSupersededError } from '../recovery/structured-agent-session-restart-continuation'
 import { captureRestartAccount } from '../../../antigravity/agy-restart-selection'
 import { STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER } from '../recovery/structured-agent-session-restart-resume-wiring'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 // Accept into conversations without provider ownership; delivery starts children after acceptance.
 
@@ -133,10 +133,15 @@ export function sendPreparation(
     'openConversation' | 'deps' | 'sessions' | 'publish' | 'now'
   >,
   envelope: AgentSessionMutationEnvelope,
-  arrival: { clearInFlight?: boolean; refusesInRun?: boolean } = {},
+  arrival: {
+    clearInFlight?: boolean
+    refusesInRun?: boolean
+    asked?: (ledger: 'admit' | 'replay') => void
+  } = {},
   selection?: ReadyOperationSelection
 ): (ledger: 'admit' | 'replay') => Promise<AgentSessionMutationSessionPreparation> {
   return async (ledger) => {
+    arrival.asked?.(ledger)
     if (ledger === 'admit' && arrival.clearInFlight) {
       return { ok: false, refusal: conversationCommandInFlight() }
     }

@@ -105,6 +105,12 @@ export class RemoteServerLastSeenStore {
     return this.entries.has(environmentId)
   }
 
+  /** True too for a workspace not recorded yet, which says nothing about its groups. */
+  readonly hasGroup = (environmentId: string, worktreeId: string, groupId: string): boolean =>
+    this.entries
+      .get(environmentId)
+      ?.workspaces[worktreeId]?.groups.some((group) => group.id === groupId) ?? true
+
   listEnvironmentIds(): string[] {
     return [...this.entries.keys()]
   }
@@ -155,7 +161,7 @@ export class RemoteServerLastSeenStore {
     return removedKeys
   }
 
-  /** Incrementally update only the changed/removed workspaces without touching the rest of the server (S4). */
+  /** Incrementally update only the changed/removed workspaces without touching the rest of the server. */
   updateWorkspacesDelta(
     environmentId: string,
     updated: readonly { readonly key: string; readonly layout: PublishedWorkspaceLayout }[],

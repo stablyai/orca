@@ -6,7 +6,7 @@ import {
   type AgentSessionQueuePause
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import {
   journalDomainAdmittedPersonal,
   type QueuedMessageRow
@@ -23,7 +23,7 @@ import type { StructuredAgentSessionCurrentWorkHost } from '../observations/stru
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { journalSubmissionIsPersonal } from '../../agent-session-journal/submissions/journal-submission-fold'
-import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
+import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { queueBatchCompatibility } from '../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
@@ -39,10 +39,7 @@ export type QueuePublication = {
 }
 
 /** Null: live authority no longer matches the work the gate was asked to read at. */
-type QueueSendGate = (
-  journal: AgentSessionJournal,
-  cards: readonly QueuedMessageRow[]
-) => Promise<
+type QueueSendGate = (journal: AgentSessionJournal) => Promise<
   | (StructuredQueueGateInput & {
       state: ReturnType<StructuredAgentSessionObservedWork['queueState']>
       selected: QueuedMessageRow | null
@@ -58,19 +55,18 @@ export function structuredQueueSendGate(
   now: () => number,
   resolved?: StructuredAgentSessionObservedWork
 ): QueueSendGate {
-  return async (journal, cards) => {
+  return async (journal) => {
+    const at = now()
     // One attempt, at the resolved frame's own authority when there is one.
-    const answer = await readJournalSqlWorkAnswerOnce(
-      journal,
-      () => captureHostStructuredAgentSessionWork(host, sessionId, journal),
-      {
-        kind: 'input',
-        resolved: resolved?.readSource,
-        allowSteer: false,
-        now: now(),
-        facts: journal.queuedMessages.facts(journal.queuedMessages.answerMail(cards))
-      },
-      resolved?.readSource?.authority
+    const answer = await journal.queuedMessages.pickWithCustody(
+      (facts) =>
+        readJournalSqlWorkAnswerOnce(
+          journal,
+          () => captureHostStructuredAgentSessionWork(host, sessionId, journal),
+          { kind: 'input', resolved: resolved?.readSource, allowSteer: false, now: at, facts },
+          resolved?.readSource?.authority
+        ),
+      (read) => (read && 'card' in read.queue ? read.queue.custody : undefined)
     )
     if (!answer) {
       return null
@@ -262,7 +258,7 @@ export async function readQueuePublication(
     const personal = { queue: { cards: new Map(cardRows.map((row) => [row.messageId, row])) } }
     const resumable = visibleResumableQueuePause(pauses, cardRows)
     // The input order indexes pending sends, so a held queue never rescans history.
-    const input = await gate(journal, cardRows)
+    const input = await gate(journal)
     if (!input) {
       return null
     }

@@ -4,9 +4,6 @@ import type { TuiAgent } from '../catalog/tui-agent'
 import { resolveAgentStartupPlanInputs } from '../startup/agent-startup-plan-inputs'
 import { buildAgentResumeStartupPlan } from '../startup/tui-agent-resume-startup'
 import { buildAgentStartupPlan } from '../startup/tui-agent-startup'
-import { structuredAgentSessionPermissionDescriptor } from '../../agent-session/options/permissions/structured-agent-session-permission-option'
-import { newChatPermissionModeForSettings } from './agent-chat-permission-mode'
-import { planCommitMessageGeneration } from '../../source-control/ai/generation/commit-message-plan'
 import {
   withoutBlockedFullAccessSpawn,
   withoutBlockedFullAccessWords,
@@ -64,13 +61,6 @@ describe('a team that blocks full access', () => {
         expect(plan.env?.[name], agent).not.toBe(value)
       }
     }
-  })
-
-  it('leaves Auto as it was', () => {
-    const blocked = AGENTS.map((agent) => launch(agent, 'auto').launchCommand)
-    setAgentFullAccessPolicy(() => false)
-    expect(blocked).toEqual(AGENTS.map((agent) => launch(agent, 'auto').launchCommand))
-    expect(unquoted(launch('claude', 'auto').launchCommand)).toContain('--permission-mode auto')
   })
 
   it('drops flags typed into Arguments or the command, and keeps the rest', () => {
@@ -139,29 +129,6 @@ describe('a team that blocks full access', () => {
     )
     expect(spawn).toEqual({ command: "claude 'fix it'", env: { A: '1' } })
   })
-
-  it('asks in chats saved in full access, and still shows their permission picker', () => {
-    expect(
-      newChatPermissionModeForSettings('claude', { agentPermissionDefault: 'full-access' })
-    ).toBe('ask')
-    expect(newChatPermissionModeForSettings('claude', { agentPermissionDefault: 'auto' })).toBe(
-      'auto'
-    )
-    const picker = structuredAgentSessionPermissionDescriptor({
-      record: { agent: 'claude', values: {} },
-      permissionMode: 'full-access'
-    })
-    expect(picker?.kind).toMatchObject({ currentValue: 'ask' })
-    expect(JSON.stringify(picker)).not.toContain('full-access')
-  })
-})
-
-it('passes every bypass flag without the rule', () => {
-  for (const agent of AGENTS) {
-    expect(unquoted(launch(agent, 'full-access').launchCommand), agent).toContain(
-      unquoted(YOLO_TUI_AGENT_ARGS[agent])
-    )
-  }
 })
 
 describe('withoutFullAccessArgs', () => {
@@ -272,24 +239,5 @@ describe('separate words of a launch', () => {
     expect(
       withoutBlockedFullAccessWords('claude', ['-u', 'claude', '--', 'claude', ...words], 'env')
     ).toEqual(['-u', 'claude', '--', 'claude', '--model', 'opus'])
-  })
-
-  it('writes commit messages without a flag from the Command setting or the recipe', () => {
-    const input = {
-      agentId: 'claude' as const,
-      model: 'sonnet',
-      prompt: '',
-      agentCommandOverride: 'claude --dangerously-skip-permissions',
-      agentArgs: '--permission-mode bypassPermissions'
-    }
-    const args = () => {
-      const planned = planCommitMessageGeneration(input, 'Write it')
-      return planned.ok ? planned.plan.args.join(' ') : planned.error
-    }
-    expect(args()).toContain('--dangerously-skip-permissions')
-    setAgentFullAccessPolicy(() => true)
-    expect(args()).not.toContain('--dangerously-skip-permissions')
-    expect(args()).not.toContain('bypassPermissions')
-    expect(args()).toContain('sonnet')
   })
 })

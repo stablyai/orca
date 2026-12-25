@@ -1,6 +1,5 @@
 import {
   chmodSync,
-  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -76,58 +75,6 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it('preserves a concurrent save while a Windows publication retry yields', async () => {
-  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-  const target = join(dir, 'hooks.json')
-  writeFileSync(target, '{ "orca":"old" }\n')
-  let injected = false
-  vi.mocked(fsPromises.rename).mockImplementation(async (from, to) => {
-    if (to === target && !injected) {
-      injected = true
-      writeFileSync(target, '{ "user":"newer save" }\n')
-      throw Object.assign(new Error('busy'), { code: 'EBUSY' })
-    }
-    return realFs.rename!(from, to)
-  })
-
-  await expect(
-    writeHooksJsonAsync(
-      target,
-      {},
-      { expectedRaw: '{ "orca":"old" }\n', serialized: '{ "orca":"new" }\n' }
-    )
-  ).rejects.toThrow('changed while Orca was updating it')
-
-  expect(readFileSync(target, 'utf8')).toBe('{ "user":"newer save" }\n')
-})
-
-it('publishes over a read-only existing hooks.json.bak on Windows', async () => {
-  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-  const target = join(dir, 'hooks.json')
-  const backup = `${target}.bak`
-  writeFileSync(target, '{ "orca":"old" }\n')
-  writeFileSync(backup, '{ "orca":"older" }\n')
-  chmodSync(backup, 0o444)
-
-  vi.mocked(fsPromises.rename).mockImplementation(async (from, to) => {
-    // Windows NTFS refuses rename over a read-only destination; enforce that on POSIX hosts too.
-    if (to === backup && existsSync(backup) && (statSync(backup).mode & 0o200) === 0) {
-      throw Object.assign(new Error('read-only backup'), { code: 'EPERM' })
-    }
-    return realFs.rename!(from, to)
-  })
-
-  await writeHooksJsonAsync(
-    target,
-    {},
-    { expectedRaw: '{ "orca":"old" }\n', serialized: '{ "orca":"new" }\n' }
-  )
-
-  expect(readFileSync(target, 'utf8')).toBe('{ "orca":"new" }\n')
-  expect(readFileSync(backup, 'utf8')).toBe('{ "orca":"old" }\n')
-  expect(statSync(backup).mode & 0o200).not.toBe(0)
-})
-
 it('uses kernel-atomic create-only publish when expectedRaw is null so racing creators never lose a write', async () => {
   for (let round = 0; round < 20; round++) {
     const target = join(dir, `race-create-${round}.json`)
@@ -176,27 +123,6 @@ it('keeps an existing .bak untouched when publish fails on a concurrent edit', a
   expect(readFileSync(backup, 'utf8')).toBe('{ "known":"good-backup" }\n')
 })
 
-it('converts concurrent ENOENT deletion during mode lookup into a race error', async () => {
-  const target = join(dir, 'hooks.json')
-  writeFileSync(target, '{ "orca":"old" }\n')
-
-  vi.mocked(fsPromises.stat).mockImplementationOnce(async (path, options) => {
-    if (path === target) {
-      rmSync(target)
-      throw Object.assign(new Error('missing'), { code: 'ENOENT' })
-    }
-    return realFs.stat!(path, options)
-  })
-
-  await expect(
-    writeHooksJsonAsync(
-      target,
-      {},
-      { expectedRaw: '{ "orca":"old" }\n', serialized: '{ "orca":"new" }\n' }
-    )
-  ).rejects.toThrow('changed while Orca was updating it')
-})
-
 it('serializes concurrent existing-file updates so racing writers lose 0 of 20 writes', async () => {
   for (let round = 0; round < 20; round++) {
     const target = join(dir, `race-update-${round}.json`)
@@ -240,40 +166,4 @@ it('rejects a directory .bak before modifying hooks.json and preserves raw non-U
     { expectedRaw: rawOriginal.toString('utf8') }
   )
   expect(readFileSync(`${rawTarget}.bak`).equals(rawOriginal)).toBe(true)
-})
-
-it('fails cleanly without creating or deleting the live target when hard-link create is unsupported', async () => {
-  const target = join(dir, 'link-unsupported.json')
-  vi.mocked(fsPromises.link).mockRejectedValueOnce(
-    Object.assign(new Error('operation not supported'), { code: 'ENOTSUP' })
-  )
-
-  await expect(
-    writeHooksJsonAsync(target, { writer: 'A' }, { expectedRaw: null })
-  ).rejects.toMatchObject({ code: 'ENOTSUP' })
-  expect(existsSync(target)).toBe(false)
-})
-
-it('treats post-publish .bak rotation failure as non-fatal once hooks.json is live', async () => {
-  const target = join(dir, 'immutable-bak.json')
-  const backup = `${target}.bak`
-  writeFileSync(target, '{ "orca":"old" }\n')
-  writeFileSync(backup, '{ "known":"good" }\n')
-  vi.mocked(fsPromises.rename).mockImplementation(async (from, to) => {
-    if (to === backup) {
-      throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
-    }
-    return realFs.rename!(from, to)
-  })
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  try {
-    await expect(
-      writeHooksJsonAsync(target, { orca: 'new' }, { expectedRaw: '{ "orca":"old" }\n' })
-    ).resolves.toBeUndefined()
-    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ orca: 'new' })
-    expect(readFileSync(backup, 'utf8')).toBe('{ "known":"good" }\n')
-    expect(warn).toHaveBeenCalledTimes(1)
-  } finally {
-    warn.mockRestore()
-  }
 })

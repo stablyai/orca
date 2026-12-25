@@ -8,7 +8,7 @@ import { locateForeignSqliteReaderEntry } from '../../../foreign-sqlite-readers/
 import {
   recordLongJournalReadSnapshot,
   type JournalReadSnapshotOwner
-} from '../../../native-chat/agent-session-journal/journal-read-snapshot-span'
+} from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
 import { WorkerThreadRequestQueue } from '../../../worker-threads/worker-thread-request-queue'
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import type { WorkerThreadFactory } from '../../../worker-threads/worker-thread-transport'

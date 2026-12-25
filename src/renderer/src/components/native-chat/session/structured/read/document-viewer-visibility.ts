@@ -1,6 +1,7 @@
 import type { StructuredAgentSessionViewerVisibility } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-coalescer'
 import type { StructuredAgentSessionLiveTextViewer } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-live-text-viewer'
 import type { StructuredAgentSessionReplyTextInterest } from './structured-agent-session-read-owner-contract'
+import { tellChatReadListeners } from './chat-read-listener-guard'
 import {
   getWindowParkVisible,
   subscribeWindowParkVisibility
@@ -102,7 +103,7 @@ export function markDocumentHeldDrawn(sessionId: string): void {
   const listeners = heldDrawnListeners.get(sessionId)
   if (listeners) {
     activeHeldDrawnBySession.set(sessionId, count)
-    listeners.forEach((changed) => changed())
+    tellChatReadListeners('held-drawn', listeners)
   } else {
     retainInactiveHeldDrawn(sessionId, count)
   }

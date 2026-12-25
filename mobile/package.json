@@ -60,6 +60,7 @@
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.6",
     "expo-task-manager": "~58.0.15",
+    "expo-web-browser": "~58.1.0",
     "fflate": "0.8.4",
     "i18next": "26.7.2",
     "katex": "0.18.10",

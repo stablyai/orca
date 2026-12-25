@@ -1,10 +1,10 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { Bot } from '../../../../../shared/bot-types'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 import { groupBotItems } from '../../../../../shared/bots/bot-item-groups'
-import { botGroupFaces } from '../../../../../shared/bots/bot-group-face-layout'
+import { botGroupFaces } from '../../../../../shared/bots/groups/bot-group-face-layout'
 import { BotAvatar } from '../avatars/BotAvatar'
-import { BotGroupFaces } from '../BotGroupFaces'
+import { BotGroupFaces } from '../groups/BotGroupFaces'
 import { renderBotGroupItemsAllClear, BotItemsAllClear } from './BotItemsAllClear'
 import { BotItemsList } from './BotItemsList'
 

@@ -1,4 +1,4 @@
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // `bots.composio.events*`: the card that sends a Composio trigger's events to one of the bot's
 // webhooks. The bot asks for it; only the owner's click sets it up.
 import {

@@ -19,7 +19,7 @@ import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-a
 import { resolveOpenCodeConfigDirectory } from '../../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { readSessionShellStartupEnvVar } from '../../../pty/shell-startup/shell-startup-env'
 import type { PtyHookSelection } from '../../../agent-hooks/installation/agent-hook-host-settings'
-import type { BuildPtyHostEnvOptions } from './types'
+import type { BuildPtyHostEnvOptions } from '../../../pty/host-env/types'
 
 type OpenCodeSourceConfig = {
   inheritedEnv: NodeJS.ProcessEnv

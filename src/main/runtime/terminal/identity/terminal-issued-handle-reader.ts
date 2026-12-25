@@ -1,6 +1,7 @@
 import type { PtyIncarnationHandleRecord, TerminalHandleRecord } from './terminal-handle-records'
 import type { AgentSenderHandleReads } from '../../agent-senders/runtime-agent-sender-associations'
-
+import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
+import { runtimeLeafKey } from '../records/runtime-leaf-record-projection'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -27,13 +28,13 @@ export function readIssuedTerminalHandlesFromIdentity(
     readonly handles: ReadonlyMap<string, TerminalHandleRecord>
     readonly rendererGraphEpoch: number
     readonly revision: number
+    readonly bindingRevision: number
   },
-  getLeafKey: (tabId: string, leafId: string) => string,
   runtimeId: () => string,
-  mainSurfacesRevision?: () => unknown
-): AgentSenderHandleReads {
-  return readIssuedTerminalHandles({
-    leafHandle: (leaf) => getIdentity().leafHandles.get(getLeafKey(leaf.tabId, leaf.leafId)),
+  runtime: object
+): AgentSenderHandleReads & { terminalBindingRevision(): number } {
+  const reads = readIssuedTerminalHandles({
+    leafHandle: (leaf) => getIdentity().leafHandles.get(runtimeLeafKey(leaf.tabId, leaf.leafId)),
     ptyHandles: () => getIdentity().reverse,
     incarnations: () => getIdentity().incarnations,
     ptys: () => getIdentity().ptys,
@@ -41,8 +42,9 @@ export function readIssuedTerminalHandlesFromIdentity(
     runtimeId,
     rendererGraphEpoch: () => getIdentity().rendererGraphEpoch,
     revision: () => getIdentity().revision,
-    mainSurfacesRevision
+    mainSurfacesRevision: () => startedMainTerminalSurfaces(runtime)?.surfaces()
   })
+  return { ...reads, terminalBindingRevision: () => getIdentity().bindingRevision }
 }
 
 /** Display reads existing terminal identities without issuing, adopting or rebinding handles. */

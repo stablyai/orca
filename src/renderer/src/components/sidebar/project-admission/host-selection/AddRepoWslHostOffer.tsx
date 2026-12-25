@@ -7,7 +7,7 @@ import { addOnThisComputerLabel } from '@/lib/workspace/creation/wsl-host-window
 import { useAppStore } from '@/store/index'
 import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { addWslHostDistro } from '../../host-admission/wsl/add-wsl-host-distro'
-import { wslHostAddRefusalMessage } from '../../host-admission/wsl/wsl-host-failure-text'
+import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import {
   acceptWslHostOffer,
   declineWslHostOffer,

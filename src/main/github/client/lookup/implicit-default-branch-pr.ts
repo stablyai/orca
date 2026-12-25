@@ -14,6 +14,7 @@ import {
 } from './../github-exec-scope'
 
 import type { BranchHead } from './branch-review-heads'
+import type { CheckedOutPR } from './checked-out-pull-request'
 import {
   pullRequestHeadRepository,
   pullRequestMatchesHeadRepository,
@@ -28,6 +29,8 @@ export type ImplicitDefaultBranchPRContext = {
   /** Heads beyond origin's same-named branch: the tracked upstream, then the configured push head. */
   secondaryHeads: BranchHead[]
   branchName: string
+  /** Set when the branch records a checked-out PR: only a PR whose commits it holds may be shown. */
+  checkedOut?: CheckedOutPR | null
   linkedPRNumber?: number | null
   repoPath: string
   connectionId?: string | null
@@ -94,37 +97,47 @@ export async function shouldHideSettledBranchPR(input: {
 export function createImplicitDefaultBranchPRPolicy(
   context: ImplicitDefaultBranchPRContext
 ): PullRequestLookupPolicy {
-  const rejected = new Map<string, { data: PullRequestLookupData; prRepo: OwnerRepo }>()
+  type Rejection = { data: PullRequestLookupData; prRepo: OwnerRepo; notHeld?: boolean }
+  const rejected = new Map<string, Rejection>()
   // Tracking can identify a fork after branch discovery rejected it without head evidence.
-  const remainsRejected = (data: PullRequestLookupData, prRepo: OwnerRepo): boolean =>
-    data.headRefName !== context.branchName || isForeignSameNamedHead(context, data, prRepo)
+  const remainsRejected = ({ data, prRepo, notHeld }: Rejection): boolean =>
+    notHeld === true ||
+    data.headRefName !== context.branchName ||
+    isForeignSameNamedHead(context, data, prRepo)
+  const reject = (data: PullRequestLookupData, prRepo: OwnerRepo | null, notHeld: boolean) => {
+    const rejectedRepo = prRepo ?? ownerRepoFromPullRequestUrl(data.url)
+    if (rejectedRepo) {
+      rejected.set(`${githubRepoIdentityKey(rejectedRepo)}#${data.number}`, {
+        data,
+        prRepo: rejectedRepo,
+        notHeld
+      })
+    }
+  }
   return {
     get rejectedPRUrls() {
       return new Set(
         [...rejected.values()]
-          .filter(({ data, prRepo }) => remainsRejected(data, prRepo))
+          .filter(remainsRejected)
           .map(({ data }) => data.url)
           .filter(Boolean)
       )
     },
+    reject: (data, prRepo) => reject(data, prRepo, true),
     async accepts(data, prRepo) {
+      const notHeld = context.checkedOut != null && !(await context.checkedOut.locate(data))
       const hidden =
+        notHeld ||
         isForeignSameNamedHead(context, data, prRepo) ||
         (await shouldHideImplicitDefaultBranchPR({ ...context, data, prRepo }))
       if (hidden) {
-        const rejectedRepo = prRepo ?? ownerRepoFromPullRequestUrl(data.url)
-        if (rejectedRepo) {
-          rejected.set(`${githubRepoIdentityKey(rejectedRepo)}#${data.number}`, {
-            data,
-            prRepo: rejectedRepo
-          })
-        }
+        reject(data, prRepo, notHeld)
       }
       return !hidden
     },
     isRejected(prRepo, number) {
       const entry = rejected.get(`${githubRepoIdentityKey(prRepo)}#${number}`)
-      return Boolean(entry && remainsRejected(entry.data, entry.prRepo))
+      return Boolean(entry && remainsRejected(entry))
     }
   }
 }

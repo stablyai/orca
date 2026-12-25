@@ -5,7 +5,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui/ui-slice-contract-core'
 import type { WorktreeStartupPayload } from '../creation/worktree-startup-payload'
 import type { WorktreeActivationSurfaceSelection } from './worktree-activation-surface-selection'
-import { agentLaunchPaneNoticeText } from '@/components/terminal-pane/launch-outcome/agent-launch-pane-notice-text'
+import { agentLaunchPaneNoticeText } from '@/lib/agent-session/launch/failure/agent-launch-pane-notice-text'
 
 export type ActivateAndRevealResult = {
   primaryTabId: string | null
@@ -29,7 +29,7 @@ export type WorkspaceRevealOptions = WorktreeActivationSurfaceSelection & {
   keepFolds?: boolean
   showWorkspaceList?: boolean
   clearSidebarFilters?: boolean
-  /** Main already routed this activation to the owning window; skip renderer ownership re-routing (F7). */
+  /** Main already routed this activation to the owning window; skip renderer ownership re-routing. */
   fromOwnerRouting?: boolean
 }
 

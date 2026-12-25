@@ -12,13 +12,14 @@ import type {
   OrchestrationMailboxDeliveryFlight,
   OrchestrationMailboxPointerState
 } from './mailbox-pointer-state'
+import type { OrchestrationMailboxPointerHolds } from './mailbox-pointer-holds'
 import type { WriteSettlement } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground'
 import type { DeferredPointerComposerState } from '../../../terminal/input/agent-composer-draft-reader'
 
 const MAX_UNREADABLE_DEFERRED_RESUMES = 15
 
-/** How a typed notice's Enter is confirmed; see armMailNoticeSubmitCheck. */
+/** How a typed notice's Enter is confirmed; see HeldAgentPromptRetries.armMailNoticeSubmitCheck. */
 export type OrchestrationPointerSubmitCheck = {
   armSubmitCheck: (
     handle: string,
@@ -33,6 +34,8 @@ export type OrchestrationPointerSubmitCheck = {
 type PointerSubmitDependencies = {
   mailboxOwner: OrchestrationMailboxOwner
   state: OrchestrationMailboxPointerState
+  holds: OrchestrationMailboxPointerHolds
+  getRunningTurnStart: (ptyId: string) => number | null
   getDb: () => OrchestrationDb | null
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
@@ -79,6 +82,7 @@ export function submitOrchestrationMailboxPointer(
   let finalizeReservation = true
   let preserveAmbiguousDelivery = false
   let deferredUntilIdle = false
+  let queuedInTurn: number | null = null
   let expectedPhase = MAILBOX_POINTER_WRITE_ATTEMPTED
   const messageIds = input.messages.map((message) => message.id)
   const reservationTarget = {
@@ -200,6 +204,7 @@ export function submitOrchestrationMailboxPointer(
             deps.resolveSubmitTarget(input.ptyId)?.processIncarnation ===
               input.expectedTarget.processIncarnation
         )
+        queuedInTurn = deps.getRunningTurnStart(input.ptyId)
         const enterSettlement = await deps.writePty(input.ptyId, '\r')
         submitted = enterSettlement.outcome === 'accepted'
         if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
@@ -257,6 +262,15 @@ export function submitOrchestrationMailboxPointer(
           } catch {
             // A surviving pending row is revalidated against live agent state after restart.
           }
+        }
+        if (submitted && !releaseWithoutRedrive) {
+          deps.holds.take(
+            input.ptyId,
+            input.mailboxHandle,
+            input.messages,
+            input.expectedTarget.processIncarnation,
+            queuedInTurn
+          )
         }
         released =
           submitted || clearAndRedrive || releaseWithoutRedrive

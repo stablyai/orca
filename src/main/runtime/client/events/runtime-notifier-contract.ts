@@ -1,3 +1,4 @@
+import type { EmulatorTabSplit } from '../../../../shared/emulator/emulator-tab-contracts'
 import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { EmulatorSessionInfo } from '../../../emulator/emulator-types'
@@ -81,6 +82,7 @@ export type RuntimeNotifier = {
   peerMailReturned?(): void
   mcpServersChanged?(): void
   workspaceCleanupRunFinished?(run: WorkspaceCleanupRunFinishedEvent['run']): void
+  codexHistorySizeChanged?(): void
   activateWorktree(
     repoId: string,
     worktreeId: string,
@@ -171,7 +173,11 @@ export type RuntimeNotifier = {
   /** `userInitiated` lets a chat tab move the window to another worktree; `inPlace` selects it in its own
    *  worktree without showing that worktree. */
   focusEditorTab?(tabId: string, worktreeId: string, options?: FocusEditorTabOptions): void
-  closeSessionTab?(tabId: string, worktreeId: string): void | Promise<void>
+  closeSessionTab?(
+    tabId: string,
+    worktreeId: string,
+    options?: { force?: boolean }
+  ): void | Promise<void>
   moveSessionTab?(worktreeId: string, move: RuntimeMobileSessionTabMove): void
   /** The window moves a client's pane to a new tab, since it owns the layout; rejects when it cannot answer. */
   movePaneToNewTab?(
@@ -238,7 +244,8 @@ export type RuntimeNotifier = {
   emulatorAutoAttach?(
     worktreeId: string,
     info: EmulatorSessionInfo,
-    openTab?: boolean
+    openTab?: boolean,
+    split?: EmulatorTabSplit
   ): boolean | void
   emulatorPaneFocus?(worktreeId: string): boolean | void
   emulatorSessionEnded?(

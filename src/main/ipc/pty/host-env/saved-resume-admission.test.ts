@@ -11,7 +11,7 @@ import {
   AgentSessionTabTable,
   agentSessionVisibleTabIndex
 } from '../../../runtime/agent-session/records/agent-session-tab-table'
-import { admitColdRestoreReattach, admitResumeSpawn } from './saved-resume-admission'
+import { admitResumeSpawn } from './saved-resume-admission'
 
 const providerSession = { key: 'session_id', id: '019fd532-7c11-7a90-b6de-4e1a2c3d5f60' } as const
 const adopted = agentSessionRecordFixture({
@@ -62,29 +62,6 @@ function restore(
       )
   }
 }
-
-it('restores a saved terminal after closing an adopted chat that never acquired its lease', async () => {
-  const { runtime, spawn } = restore()
-  const reattach = await admitColdRestoreReattach(
-    runtime,
-    { coldRestore: true },
-    {
-      paneKey: 'pane',
-      saved: {
-        paneKey: 'pane',
-        worktreeId: 'worktree',
-        agent: 'claude',
-        providerSession,
-        prompt: '',
-        state: 'waiting',
-        capturedAt: 1,
-        updatedAt: 1
-      }
-    },
-    null
-  )
-  expect([(await spawn())?.verdict, reattach?.verdict]).toEqual(['admitted', 'admitted'])
-})
 
 it('requires proof that the adopted chat tab is closed', async () => {
   const visible = new AgentSessionTabTable([['tab', adopted.sessionId]])

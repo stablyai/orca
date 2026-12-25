@@ -28,7 +28,7 @@ import {
 import { shouldUseSharedControlEnvelope } from '../connections/runtime-environment-shared-control-envelope'
 import { sendEnvelopedOneShotCall } from './runtime-environment-runtime-pinned-send'
 import { resumeAfterIdleStop } from './runtime-environment-idle-stop-resume'
-import { answerSharedHostFirst } from './runtime-environment-shared-hosts'
+import { answerSharedHostFirst } from '../../../bots/shared-with-me/runtime-environment-shared-hosts'
 import { prepareSharedHostOutboundParams } from '../shared-host-folder-scope'
 import { openRelayHostLink } from '../connections/runtime-environment-relay-host-link'
 import {

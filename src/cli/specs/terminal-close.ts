@@ -15,6 +15,7 @@ export const TERMINAL_CLOSE_COMMAND_SPEC: CommandSpec = {
   allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'tab', 'worktree', 'all'],
   notes: [
     'Without --all, closes one terminal pane/session; add --tab to close its whole tab.',
+    'For a terminal that has exited, --tab closes the tab only when every other terminal in it is confirmed ended; otherwise it fails with terminal_tab_live and stops nothing. If none is running, close each terminal without --tab.',
     'With --worktree <selector> --all, stops every terminal process owned by that workspace and durably removes its terminal tabs, layouts, and resume records.',
     'Use workspace Sleep when the terminals and agent sessions should resume later.',
     'If --all cannot confirm that every process stopped, treat them as possibly still running: do not report them stopped or retry against another host.'

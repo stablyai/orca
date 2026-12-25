@@ -1,7 +1,8 @@
 import {
   applyTerminalLaunchResult,
   captureTerminalLaunchContext,
-  type TerminalLaunchContext
+  type TerminalLaunchContext,
+  type TerminalLaunchResultPolicySession
 } from '../startup/terminal-launch-result-policy'
 import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 import type { TerminalAttachmentLaunchResult } from '../../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
@@ -19,6 +20,7 @@ import type {
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import type { PtyPaneStartup } from '../startup/pty-pane-startup'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase, PanePtyIdentity } from '../pane-session-field-groups'
 
 export type TransportOutputCallbacks = {
   captureTransportOutputCallbacks: (
@@ -33,7 +35,35 @@ export type TransportOutputCallbacks = {
   startupTiming?: TerminalStartupTiming
 }
 
-export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySession): void {
+export type TransportOutputCallbacksSession = PaneSessionBase &
+  TransportOutputCallbacks &
+  TerminalLaunchResultPolicySession &
+  PanePtyIdentity &
+  Pick<
+    ConnectPanePtySession,
+    | 'pendingHiddenSnapshotFit'
+    | 'pendingReattachFit'
+    | 'transportStreamGeneration'
+    | 'createProcessExitState'
+    | 'currentProcessExitState'
+    | 'beginReattachLiveDataDeferralIfUnowned'
+    | 'predictiveEcho'
+    | 'reportRemoteRendererSerializerReady'
+    | 'syncHiddenRendererPtyDelivery'
+    | 'catchUpMode2031'
+    | 'markHiddenOutputRestoreNeeded'
+    | 'dataCallback'
+    | 'replayDataCallback'
+    | 'requestRecoveryForUndeliverableInput'
+    | 'handleRemoteOutputPauseChanged'
+    | 'handleRemotePausedOutputDropped'
+    | 'revokeHiddenGraphicsAfterGap'
+    | 'pendingSpawnDeferral'
+  >
+
+export function bindCaptureTransportOutputCallbacks(
+  session: TransportOutputCallbacksSession
+): void {
   const ownerErrors = new Set<string>()
   session.captureTransportOutputCallbacks = (
     onError: (message: string) => void,

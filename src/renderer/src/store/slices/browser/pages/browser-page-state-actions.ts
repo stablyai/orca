@@ -119,12 +119,12 @@ export function createBrowserPageStateActions(
         }
         const nextPages = currentPages.map((entry) => (entry.id === pageId ? nextPage : entry))
         const nextWorkspace = mirrorWorkspaceFromActivePage(workspace, nextPages)
-        const nextState: Partial<AppState> = {
-          browserPagesByWorkspace: {
-            ...s.browserPagesByWorkspace,
-            [workspace.id]: nextPages
-          }
+        const browserPagesByWorkspace = {
+          ...s.browserPagesByWorkspace,
+          [workspace.id]: nextPages
         }
+        const nextState: Partial<AppState> = { browserPagesByWorkspace }
+        linkRecordWrite(browserPagesByWorkspace, s.browserPagesByWorkspace, [workspace.id])
         if (updates.faviconUrl !== undefined && updates.faviconUrl !== page.faviconUrl) {
           const normalizedPageUrl = normalizeBrowserHistoryUrl(page.url)
           const historyIndex = s.browserUrlHistory.findIndex(

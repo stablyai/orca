@@ -1,5 +1,5 @@
 import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
-import { holdNotesForSend, isNoteInFlight } from '@/components/notes/delivery/notes-send-in-flight'
+import { holdNotesForSend, isNoteInFlight } from '@/store/slices/diff-comments/notes-send-in-flight'
 import { clearDeliveredVideoNotes, readVideoTabNotes } from './video-tab-notes'
 
 export function prepareVideoTabSend(

@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent } from 'react'
 import { focusAtEnd, isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import type { BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
+import type { BotItemQuickReply } from '../../../../../shared/bots/items/bot-item-ask'
 
 export function stepQuickReplyOptionFocus({
   event,

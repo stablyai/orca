@@ -9,7 +9,7 @@ import type {
   ProjectGroupHeaderDragItem,
   ProjectGroupHeaderDragRect
 } from './project-group-header-drop'
-import type { SidebarDragPreview } from './worktree-sidebar-pointer-drag-dom'
+import type { SidebarDragPreview } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import { REPO_HEADER_ACTION_SELECTOR } from './project-header-drag-contract'
 
 export type ProjectGroupDragState = {

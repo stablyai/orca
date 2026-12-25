@@ -3,9 +3,11 @@
 import type { JSONContent } from '@tiptap/react'
 import type { PendingPaneEdit } from './native-chat-pane-draft-edits'
 import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+  parseDraftOwner,
+  parseLaunchMoveTarget,
+  type LaunchMoveTarget
+} from './native-chat-draft-scope'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { createIndexedDbNativeChatComposerDraftStorage } from './native-chat-composer-draft-indexeddb'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
@@ -51,6 +53,8 @@ export type NativeChatComposerDraftOwner = {
 export type StoredNativeChatComposerDraft = NativeChatComposerDraft & {
   readonly savedAt: number
   readonly owner?: NativeChatComposerDraftOwner
+  readonly launchMoveTarget?: LaunchMoveTarget
+  readonly launchReceipt?: string
   readonly paneTransferId?: string
   readonly paneTransferSpan?: readonly number[]
 }
@@ -230,22 +234,6 @@ function parseTargetSelection(value: unknown): NativeChatComposerTargetSelection
   }
 }
 
-function parseOwner(value: unknown): NativeChatComposerDraftOwner | undefined {
-  if (!isPlainRecord(value)) {
-    return undefined
-  }
-  const { workspaceId, executionHostId } = value
-  const host = typeof executionHostId === 'string' ? parseExecutionHostId(executionHostId) : null
-  const panePtyId = value.panePtyId
-  return typeof workspaceId === 'string' && host
-    ? {
-        workspaceId,
-        executionHostId: host.id,
-        ...(typeof panePtyId === 'string' && panePtyId ? { panePtyId } : {})
-      }
-    : undefined
-}
-
 /** A stored value as a draft, or null when it isn't one (a newer or damaged record). */
 export function parseStoredNativeChatComposerDraft(
   value: unknown
@@ -269,7 +257,8 @@ export function parseStoredNativeChatComposerDraft(
         )
       )
     : undefined
-  const owner = parseOwner(value.owner)
+  const owner = parseDraftOwner(value.owner)
+  const launchMoveTarget = parseLaunchMoveTarget(value.launchMoveTarget)
   const span = value.paneTransferSpan
   const parsedDocument = isEditorDocument(document) ? document : undefined
   const rawSkillOrigin =
@@ -296,6 +285,10 @@ export function parseStoredNativeChatComposerDraft(
       : {}),
     ...(typeof value.paneTransferId === 'string' ? { paneTransferId: value.paneTransferId } : {}),
     ...(owner ? { owner } : {}),
+    ...(launchMoveTarget ? { launchMoveTarget } : {}),
+    ...(typeof value.launchReceipt === 'string' && value.launchReceipt.startsWith('launch-move-')
+      ? { launchReceipt: value.launchReceipt }
+      : {}),
     ...(targetSelection ? { targetSelection } : {})
   }
 }
@@ -321,6 +314,7 @@ export function removeLegacyLocalStorageNativeChatComposerDrafts(): void {
 }
 
 export type NativeChatComposerDraftChange = {
+  launchReceipt?: string
   text?: string
   pastedTextFiles?: Readonly<Record<string, string>>
   /** Present, even as undefined, to replace the document. */

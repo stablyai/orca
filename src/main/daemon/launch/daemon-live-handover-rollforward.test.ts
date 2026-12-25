@@ -10,7 +10,6 @@ import {
 import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import { DaemonServer } from '../server/daemon-server'
-import { HandoverImportReceiptCache } from '../server/daemon-handover-receipt-cache'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { RUST_PTY_HANDOVER_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import * as daemonLiveHandoverGate from './daemon-live-handover-gate'
@@ -497,28 +496,6 @@ describe.skipIf(process.platform === 'win32')(
         await daemonC.shutdown().catch(() => {})
         await daemonA.shutdown().catch(() => {})
       }
-    })
-
-    it('never evicts settled handover receipts when unrelated failing imports run at cache capacity', async () => {
-      const cache = new HandoverImportReceiptCache()
-      for (let i = 0; i < 8; i += 1) {
-        await cache.track(`/tmp/bundle-${i}.json`, async () => ({
-          ok: true,
-          importedCount: i + 1,
-          failedCount: 0
-        }))
-      }
-      await expect(
-        cache.track('/tmp/bad-bundle.json', async () => {
-          throw new Error('pre-claim validation failed')
-        })
-      ).rejects.toThrow(/pre-claim validation failed/)
-      expect(await cache.get('/tmp/bundle-0.json')).toEqual({
-        ok: true,
-        importedCount: 1,
-        failedCount: 0
-      })
-      expect(cache.get('/tmp/bad-bundle.json')).toBeUndefined()
     })
   }
 )

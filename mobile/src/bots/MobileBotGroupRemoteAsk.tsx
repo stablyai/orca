@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { Text, View } from 'react-native'
 import type { BotGroupRemoteAsk } from '../../../src/shared/bots/bot-group'
-import { botGroupRemoteAskLines } from '../../../src/shared/bots/bot-group-remote-ask-lines'
+import { botGroupRemoteAskLines } from '../../../src/shared/bots/groups/bot-group-remote-ask-lines'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileNativeChatBotIdentityContext } from '../session/native-chat/mobile-native-chat-bot-identity'
 import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcript/message-actions/MobileNativeChatRowOverlaysHost'

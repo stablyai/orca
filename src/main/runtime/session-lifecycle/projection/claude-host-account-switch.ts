@@ -45,6 +45,12 @@ export type ClaudePaneRestart = ClaudePane & {
   keepsUnsentText: boolean
 }
 
+export type RestartedClaudePane = {
+  session: AgentProviderSessionMetadata
+  /** `undefined`: switches kept landing while it restarted, so its account is unknown. */
+  accountId: string | null | undefined
+}
+
 export type AskedClaudeMove = {
   change: ClaudeHostSelectionChange
   askId: string

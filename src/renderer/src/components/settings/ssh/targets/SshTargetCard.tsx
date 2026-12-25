@@ -84,7 +84,7 @@ type SshTargetCardProps = {
   onSelectClick?: (targetId: string, shiftKey: boolean) => void
   onConnect: (targetId: string) => void | Promise<void>
   onDisconnect: (targetId: string) => void | Promise<void>
-  onTest: (targetId: string) => Promise<void>
+  onTest: (target: SshTarget) => Promise<void>
   onEdit: (target: SshTarget) => void
   onRemove: (targetId: string) => void
   onServerChanged?: () => void
@@ -288,7 +288,7 @@ export function SshTargetCard({
                 status === 'connected' ||
                 isConnectingSshStatus(status)
               }
-              onSelect={() => void onTest(target.id)}
+              onSelect={() => void onTest(target)}
             >
               <PlugZap />
               {t('auto.components.settings.SshTargetCard.testConnection', 'Test connection')}

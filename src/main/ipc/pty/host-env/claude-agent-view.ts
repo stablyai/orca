@@ -5,7 +5,7 @@ import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-a
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { getClaudeHookPluginDir } from '../../../claude/hooks/claude-hook-plugin'
 import type { WslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
-import type { BuildPtyHostEnvOptions } from './types'
+import type { BuildPtyHostEnvOptions } from '../../../pty/host-env/types'
 
 /** Drop an inherited Orca plugin path (named by `markerKey`) so a nested Orca's panes don't load another Orca's plugin. */
 export function stripInheritedClaudePluginDir(

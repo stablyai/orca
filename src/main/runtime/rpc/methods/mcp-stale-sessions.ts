@@ -7,5 +7,5 @@ export const MCP_STALE_SESSIONS_METHOD = defineMethod({
   requires: ['unshownPlacement'],
   ...notShared('workspace'),
   params: McpServerSessions,
-  handler: (_params, { runtime }) => runtime.countMcpStaleTerminals()
+  handler: (_params, { runtime }) => runtime.mcpStaleTerminals.count()
 })

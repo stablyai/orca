@@ -9,12 +9,12 @@ import {
 import {
   botChatTreeCursor,
   mergeShownFinished
-} from '../../../../src/shared/bots/bot-chat-tree-model'
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree-model'
 import {
   BotChatSearchResultSchema,
   BotChatTreeReadSchema
-} from '../../../../src/shared/bots/bot-chat-tree-schema'
-import type { BotChatSearchAsk } from '../../../../src/shared/bots/use-bot-chat-search'
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree-schema'
+import type { BotChatSearchAsk } from '../../../../src/shared/bots/chats/use-bot-chat-search'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'

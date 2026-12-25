@@ -169,11 +169,11 @@ export function restartMover(
       db.onClose(() => lock.close())
     }
     runtime['_orchestrationDb'] = null
-    runtime['orchestrationDbServicesStarted'] = false
+    runtime['orchestrationDatabase']['startedServices'] = false
     db.onClose(() => {
       const opened = runtime['_orchestrationDb']
       if (opened && opened !== db) {
-        void runtime['orchestrationCheckpoints']?.stop()
+        void runtime['orchestrationDatabase']['checkpoints']?.stop()
         opened.close()
       }
     })

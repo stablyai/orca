@@ -15,6 +15,7 @@ export type CodexHistoryJournalView = {
   known: ReadonlySet<string>
   terminal?: ReadonlySet<string>
   assistants?: ReadonlySet<string>
+  replySlots?: ReadonlyMap<string, number>
   /** Turns with a tool row still saved as running: a later read may hold its end (a background
    *  command that finished while no app watched), so they are read again. */
   openTools?: ReadonlySet<string>

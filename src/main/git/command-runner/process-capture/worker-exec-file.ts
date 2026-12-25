@@ -235,7 +235,7 @@ export function spawnedExecFile<T extends ChildProcess | WorkerThreadChildProces
         new Error(
           options.errorCommand
             ? `Command failed: ${options.errorCommand}\n${stderrText}`
-            : stderrText.trim() || `${command} exited with ${code}`
+            : stderrText.trim() || `${command} exited with ${code ?? signal ?? 'unknown'}`
         ),
         {
           code,

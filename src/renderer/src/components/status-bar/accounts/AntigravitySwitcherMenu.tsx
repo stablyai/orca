@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import {
   loadAntigravityAccountSwitchSessions,
+  warnRunningAntigravityTerminalsUnchecked,
   readAntigravityRunningSessionsPolicy
 } from '@/lib/provider-accounts/antigravity-account-switch-prompt'
 import {
@@ -240,6 +241,9 @@ function AntigravitySwitcherForOwner({
             }) !== 'handled'
           ) {
             announceAntigravityAccountSwitch(next, accountId, runtimeTarget.runtime === 'host')
+          }
+          if (!sessions) {
+            warnRunningAntigravityTerminalsUnchecked(next)
           }
         } catch (cause) {
           console.error('Failed to switch Antigravity account from status bar:', cause)

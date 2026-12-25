@@ -1,8 +1,8 @@
-import type { BotItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
+import type { BotItemQuestionShape } from '../../../../../shared/bots/items/bot-item-ask'
 import type {
   BotItemHeldAnswer,
   BotItemHeldAnswersLimit
-} from '../../../../../shared/bots/bot-item-held-answers'
+} from '../../../../../shared/bots/items/bot-item-held-answers'
 
 export type StepsOverride = { index: number; words: string | null }
 

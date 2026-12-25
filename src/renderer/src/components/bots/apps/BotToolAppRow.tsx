@@ -8,7 +8,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botAgentLabel } from '../bot-presentation'
-import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/bot-tool-labels'
+import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/tools/bot-tool-labels'
 import { botToolErrorMessage, removeBotTool } from '../tools/bot-tools-client'
 import { useBotToolSignInAction } from '../tools/bot-tool-sign-in-action'
 import { retryBotToolCheck } from '../tools/bot-tools-revision'
@@ -29,11 +29,11 @@ import {
 } from '../connectors/bot-connector-page'
 import type { BotToolApp } from './bot-tool-apps'
 import { BotToolLogo } from './BotToolLogo'
-import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
+import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 import {
   botToolAppEntryKey,
   botToolAppSignsIn
-} from '../../../../../shared/bots/bot-connector-entries'
+} from '../../../../../shared/bots/connectors/bot-connector-entries'
 import { botToolProblemOwnWords, botToolProblemText } from '../../../../../shared/bot-tools'
 
 export function BotToolAppRow({

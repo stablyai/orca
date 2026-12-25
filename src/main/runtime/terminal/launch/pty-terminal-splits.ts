@@ -1,0 +1,263 @@
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { randomUUID } from 'node:crypto'
+import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
+import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placement'
+import { spawnInAdmittedPane, withdrawRuntimePane } from './runtime-pane-admission'
+import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
+import { resolveLaunchCommandPaneAgent } from './runtime-agent-launch-resolution'
+import { recordFreshLaunch } from './launch-evidence'
+import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
+import { windowOwns } from '../../session-tabs/person/person-workspace-target'
+import { ownerSurfacing } from './terminal-presentation'
+import type { TerminalCreateOptions } from './terminal-create-options'
+import type { TerminalPaneSplitSource } from '#shared/feature-education/feature-education-telemetry'
+import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
+import type { ResolveTerminalLaunchScope } from './terminal-workspace-launch-target'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import type { PtyPane } from '../surface/pty-pane-query'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { TerminalStartParts } from './terminal-start-parts'
+import type { TerminalSplitSources } from './terminal-split-sources'
+import type { PairedRendererTerminals } from '../../session-tabs/restoration/paired-renderer-terminals'
+import type { Worktree } from '#shared/worktree/types'
+import type { RuntimeTerminalSplit } from '#shared/terminal/runtime/runtime-terminal-contracts'
+
+// Rejected splits need only a quick teardown verdict before fallback kill; unreachable hosts must not stall rejection.
+const REJECTED_SPLIT_PTY_STOP_TIMEOUT_MS = 2_000
+
+export type TerminalSplitOptions = Pick<TerminalCreateOptions, 'terminalImageViewerSupported'> & {
+  direction?: 'horizontal' | 'vertical'
+  command?: string
+  env?: Record<string, string>
+  envToDelete?: string[]
+  activate?: boolean
+  // Why: same split as createTerminal — adopt the pane without revealing its
+  // workspace, for splits the user never asked to see.
+  surfaceOwner?: false
+  telemetrySource?: TerminalPaneSplitSource
+  /** The user's own act (a CLI or window split); without it a stopped WSL distro holds the start. */
+  wslUserAct?: true
+  /** The new terminal's handle, drawn by a caller that must know it before the process starts. */
+  preAllocatedHandle?: string
+}
+
+export type PtyTerminalSplitsHost = {
+  getPtyController(): RuntimePtyController | null
+  getStore(): RuntimeStore | null
+  getNotifier(): Pick<RuntimeNotifier, 'revealTerminalSession'> | null
+  resolveLaunchScope: ResolveTerminalLaunchScope
+  createHandle(): string
+  paneOfPty(pty: RuntimePtyWorktreeRecord): PtyPane
+  watchLaunchComposer(ptyId: string, agent: TuiAgent | null): void
+}
+
+type PtyTerminalSplitsParts = TerminalStartParts & {
+  splitSources: TerminalSplitSources
+  pairedRendererTerminals: PairedRendererTerminals
+}
+
+/** Splits a running terminal named by its handle, whoever owns its tab; undoes the split if its source moved meanwhile. */
+export class PtyTerminalSplits {
+  constructor(
+    private readonly host: PtyTerminalSplitsHost,
+    private readonly parts: PtyTerminalSplitsParts
+  ) {}
+
+  async split(
+    pty: RuntimePtyWorktreeRecord,
+    opts: TerminalSplitOptions = {},
+    createdWorktree?: Worktree
+  ): Promise<RuntimeTerminalSplit> {
+    if (!this.host.getPtyController()?.spawn) {
+      throw new Error('runtime_unavailable')
+    }
+    if (!pty.connected) {
+      throw new Error('terminal_exited')
+    }
+    const recorded = this.host.paneOfPty(pty)
+    const parsedPaneKey = parsePaneKey(recorded.paneKey ?? '')
+    const parentTabId = recorded.tabId?.trim()
+    if (!parentTabId || !parsedPaneKey) {
+      throw new Error('terminal_handle_stale')
+    }
+    const direction = opts.direction ?? 'horizontal'
+    // A teammate's terminal splits in their own workspace; it runs in the Home, as its source does.
+    const list = pty.worktreeId
+    const workspace = await this.host.resolveLaunchScope(
+      `id:${physicalWorkspaceOf(pty.worktreeId)}`,
+      createdWorktree,
+      { wslUserAct: opts.wslUserAct === true }
+    )
+    await this.parts.launches.checkFreshStart(workspace, workspace.path, parentTabId, {
+      command: opts.command
+    })
+    const sourceAuthority = this.parts.splitSources.resolve(
+      list,
+      parentTabId,
+      parsedPaneKey.leafId,
+      pty.ptyId
+    )
+    if (!sourceAuthority) {
+      throw new Error('terminal_split_source_not_found')
+    }
+    const sourceIncarnationId =
+      sourceAuthority.liveIncarnationId ?? sourceAuthority.persistedIncarnationId
+    const leafId = randomUUID()
+    const preAllocatedHandle = opts.preAllocatedHandle ?? this.host.createHandle()
+    const splitArgs: Parameters<typeof spawnInAdmittedPane>[2] = {
+      // A window-owned split has no size of its own until the window lays it out.
+      ...this.parts.inputs.firstPaneSize({ workspaceId: workspace.id, tabId: parentTabId, leafId }),
+      cwd: workspace.path,
+      command: opts.command,
+      commandDelivery: 'provider',
+      env: this.parts.inputs.splitEnv(workspace, opts.env),
+      envToDelete: opts.envToDelete,
+      connectionId: workspace.connectionId,
+      worktreeId: list,
+      resolvedWorkspace: workspace,
+      ...(opts.wslUserAct ? { wslUserAct: true } : {}),
+      preAllocatedHandle,
+      tabId: parentTabId,
+      leafId,
+      persistHostSessionBinding: true,
+      ...teammateTerminalStart(list),
+      placement: runtimeSplitPlacement(parsedPaneKey.leafId, direction),
+      // Views mounting the pane from main's frame attach, never spawn.
+      ...this.parts.paneStarts.spawnArgs({}),
+      ...(sourceAuthority.persisted
+        ? {
+            expectedSourceBinding: {
+              ...(sourceAuthority.persistedWorktreeId
+                ? { worktreeId: sourceAuthority.persistedWorktreeId }
+                : {}),
+              tabId: parentTabId,
+              leafId: parsedPaneKey.leafId,
+              ptyId: pty.ptyId,
+              // Persisted maps cannot match live-only incarnations; revalidateSourceAuthority fences those separately.
+              ...(sourceAuthority.persistedIncarnationId
+                ? { incarnationId: sourceAuthority.persistedIncarnationId }
+                : {})
+            }
+          }
+        : {})
+    }
+    const controller = this.host.getPtyController()
+    if (!controller?.spawn) {
+      throw new Error('runtime_unavailable')
+    }
+    const result = await spawnInAdmittedPane(this.host.getStore(), controller, splitArgs)
+    this.parts.spawned.bind(result, preAllocatedHandle, list, workspace.connectionId)
+    const createdPty = this.parts.spawned.record(result.id)
+    if (createdPty) {
+      recordPtySurface(this.parts.identity, createdPty)
+      createdPty.runtimeSessionOwned = pty.runtimeSessionOwned
+      createdPty.launchCommandAgent = resolveLaunchCommandPaneAgent(opts.command)
+      if (!result.isReattach) {
+        recordFreshLaunch(createdPty)
+        awaitTerminalLaunchPaint(createdPty, opts.command)
+      }
+      this.host.watchLaunchComposer(result.id, createdPty.launchCommandAgent)
+      this.parts.pairedRendererTerminals.setOwned(
+        createdPty.ptyId,
+        this.parts.pairedRendererTerminals.ptyIds.has(pty.ptyId)
+      )
+    }
+
+    // A teammate's own terminal splits in their workspace alone, which no window shows.
+    const windowShowsSource = windowOwns(pty.worktreeId)
+    const revealSplit = async (): Promise<void> => {
+      if (!windowShowsSource) {
+        return
+      }
+      await this.host.getNotifier()?.revealTerminalSession?.(workspace.id, {
+        ptyId: result.id,
+        title: null,
+        activate: opts.activate !== false,
+        ...(opts.activate === false ? { presentation: 'background' } : {}),
+        ...ownerSurfacing(opts.surfaceOwner !== false),
+        tabId: parentTabId,
+        leafId,
+        splitFromLeafId: parsedPaneKey.leafId,
+        splitDirection: direction,
+        splitTelemetrySource: opts.telemetrySource
+      })
+    }
+
+    try {
+      const revalidateSourceAuthority = (): void => {
+        const current = this.parts.splitSources.resolve(
+          list,
+          parentTabId,
+          parsedPaneKey.leafId,
+          pty.ptyId
+        )
+        if (
+          !current ||
+          (sourceAuthority.persisted && !current.persisted) ||
+          (sourceIncarnationId !== null &&
+            (current.liveIncarnationId ?? current.persistedIncarnationId) !== sourceIncarnationId)
+        ) {
+          throw new Error('terminal_split_source_not_found')
+        }
+      }
+      revalidateSourceAuthority()
+      // No window shows a teammate's own workspace.
+      if (!sourceAuthority.persisted && windowOwns(list)) {
+        await revealSplit()
+        // Retirement emits a non-final pane exit and unmounts only the new pane; closing by tabId would also drop the source sibling.
+        revalidateSourceAuthority()
+      }
+      if (createdPty) {
+        this.parts.sessionTabs.publish(list, createdPty, {
+          tabId: parentTabId,
+          leafId,
+          title: null,
+          activate: opts.activate !== false,
+          split: { splitFromLeafId: parsedPaneKey.leafId, direction }
+        })
+      }
+    } catch (error) {
+      this.parts.pairedRendererTerminals.setOwned(result.id, false)
+      let stopped = false
+      try {
+        stopped =
+          (await this.host.getPtyController()?.stopAndWait?.(result.id, {
+            deadlineMs: Date.now() + REJECTED_SPLIT_PTY_STOP_TIMEOUT_MS
+          })) ?? false
+      } catch {
+        // Best-effort fallback below preserves the original split authority error.
+      }
+      if (!stopped) {
+        try {
+          this.host.getPtyController()?.kill(result.id)
+        } catch {
+          // Best-effort cleanup; retirement below still runs and the original error still throws.
+        }
+      }
+      try {
+        this.host.getPtyController()?.retireRejectedPty?.(result.id, stopped, result.incarnationId)
+      } catch {
+        // Best-effort cleanup; preserve the original split authority error.
+      }
+      await withdrawRuntimePane(this.host.getStore(), splitArgs)
+      throw error
+    }
+    const committedSourceAuthority = sourceAuthority.persisted
+      ? this.parts.splitSources.resolve(workspace.id, parentTabId, parsedPaneKey.leafId, pty.ptyId)
+      : null
+    if (committedSourceAuthority?.persisted && !committedSourceAuthority.rendererRunsOtherPty) {
+      // Reveal only projects an already durable main commit; failure cannot undo it, and lagging window graphs cannot gate it (STA-9417).
+      void revealSplit().catch(() => undefined)
+    }
+
+    return {
+      handle: this.parts.spawned.issueHandle(createdPty ?? pty),
+      tabId: parentTabId,
+      paneRuntimeId: -1,
+      leafId
+    }
+  }
+}

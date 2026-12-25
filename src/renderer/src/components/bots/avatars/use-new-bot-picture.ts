@@ -21,7 +21,10 @@ import { readyForToast } from './avatar-generation-request-apply'
 import { setWaitingPicture } from './avatar-generation-requests'
 import { botErrorMessage } from '../bot-presentation'
 import { useBotMascotLook, type BotOutfitArt } from './bot-mascot-look'
-import { wornBotOutfit, type BotAvatarOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
+import {
+  wornBotOutfit,
+  type BotAvatarOutfit
+} from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import {
   generatedPictureDescription,
   keepSavedPictureDescription

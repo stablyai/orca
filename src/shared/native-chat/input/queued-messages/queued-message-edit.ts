@@ -13,11 +13,7 @@ import {
   MAX_BLOCKS,
   MAX_PROMPT_BYTES
 } from '../../../rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import { withoutImageReference } from '../../attachments/native-chat-image-reference'
-import {
-  imageReferencesToPromptMarkers,
-  promptMarkersToImageReferences
-} from '../../transcript/images/native-chat-sent-image-prompt-markers'
+import { sentImagePromptMarkers } from '../../transcript/images/native-chat-sent-image-prompt-markers'
 
 export type QueuedMessageImageBlock = Extract<
   AgentJournalMessageItem['blocks'][number],
@@ -77,18 +73,53 @@ export function queuedEditKeptImages(
   )
 }
 
+/** Each reference in `text` to an image of `from`, with what it reads as once only `to` is left. */
+function keptImageMarkers(
+  text: string,
+  from: readonly string[],
+  to: readonly string[]
+): { start: number; end: number; written: string }[] {
+  return sentImagePromptMarkers(text).flatMap(({ number, start, end }) => {
+    if (number < 1 || number > from.length) {
+      return []
+    }
+    const at = to.indexOf(from[number - 1])
+    return at === -1
+      ? // A removed reference takes the space after it along.
+        [{ start, end: text[end] === ' ' ? end + 1 : end, written: '' }]
+      : [{ start, end, written: `[Image #${at + 1}]` }]
+  })
+}
+
 /** Markers follow the complete image order; references to removed images go with their chips. */
 export function queuedEditTextForKeptImages(
   text: string,
   from: readonly string[],
   to: readonly string[]
 ): string {
-  let chips = promptMarkersToImageReferences(text, from)
-  const staying = new Set(to)
-  for (const id of from.filter((entry) => !staying.has(entry))) {
-    chips = withoutImageReference(chips, id)
+  let out = ''
+  let last = 0
+  for (const { start, end, written } of keptImageMarkers(text, from, to)) {
+    out += text.slice(last, start) + written
+    last = end
   }
-  return imageReferencesToPromptMarkers(chips, to)
+  return out + text.slice(last)
+}
+
+/** Where `offset` in `text` lands in `queuedEditTextForKeptImages`'s result. */
+export function queuedEditOffsetForKeptImages(
+  text: string,
+  offset: number,
+  from: readonly string[],
+  to: readonly string[]
+): number {
+  let moved = offset
+  for (const { start, end, written } of keptImageMarkers(text, from, to)) {
+    if (start < offset) {
+      moved += Math.min(written.length, offset - start) - (Math.min(end, offset) - start)
+    }
+  }
+  return moved
 }
 
 /** The edited body; sender, kind and send mode stay. Without `images` the text replaces the

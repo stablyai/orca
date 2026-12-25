@@ -21,7 +21,7 @@ import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-s
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
 import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
-import { useWorktreeBot } from '@/components/bots/use-worktree-bot'
+import { useWorktreeBot } from '@/components/bots/workspaces/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
 

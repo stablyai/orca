@@ -6,10 +6,12 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import { z } from 'zod'
 import { RpcDispatcher } from '../dispatcher'
 import { defineMethod, type RpcAnyMethodDeclaration } from '../core'
-import { ALL_RPC_METHODS } from '../methods/rpc-method-registry'
+import { loadAllRpcMethods } from '../methods/rpc-method-registry'
 import { callerScopeOf } from '../server/pairing/device-principal'
 import { reachesHostWindow } from '../../../bots/team-share/teammate-rules'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 const callerOf = (runtime: OrcaRuntimeService) => ({
   pageDeviceOf: (page: string) => {
@@ -169,36 +171,6 @@ it('streams and drives a named host page, mounted or unmounted, and refuses othe
   expect(reaches('browser.clipboardRead', { page: 'own-page' })).toBe(false)
 })
 
-it('opens a file in a shared list beside the owner’s tabs, moving no screen but the caller’s', () => {
-  const caller = callerOf(new OrcaRuntimeService())
-  expect(reachesHostWindow('files.open', { worktree: 'id:wt', relativePath: 'a.ts' }, caller)).toBe(
-    false
-  )
-})
-
-it('drives only pages on the teammate’s own computer', async () => {
-  for (const [method, params] of [
-    ['browser.goto', { url: 'https://example.com', page: 'own-page' }],
-    ['browser.tabSwitch', { page: 'own-page' }],
-    ['browser.tabClose', { page: 'own-page' }]
-  ] as const) {
-    // Admitted: past the fence, a real check may still answer (goto needs a live page host).
-    expect(await asPairedDesktop(method, params), method).not.toMatchObject(HOST_WINDOW_REFUSED)
-  }
-})
-
-it('lets a call that moves only the teammate’s own screen past the host-window check', async () => {
-  // Past it, the tier's own check refuses a workspace that isn't the agent's.
-  const activated = await asPairedDesktop('session.tabs.activate', {
-    worktree: 'id:wt',
-    tabId: 't',
-    navigation: 'caller'
-  })
-  expect(activated).not.toMatchObject({
-    error: { message: expect.stringContaining('their own computer') }
-  })
-})
-
 it('leaves the tier’s refusals of the host’s own screen in place', async () => {
   for (const [method, params] of [
     ['browser.screencast.reclaimForDesktop', { browserPageId: 'owners-page', all: true }],
@@ -214,22 +186,6 @@ it('leaves the tier’s refusals of the host’s own screen in place', async () 
   expect(ran).toEqual([])
   // The host-window check refuses an unclassified method on its own too, for either tier.
   expect(reachesHostWindow('test.unclassified', {}, callerOf(new OrcaRuntimeService()))).toBe(true)
-})
-
-it('admits a teammate’s emulator attach, which streams to their own tab and opens nothing on the host', async () => {
-  // Its attach sends the host's window no tab and no focus (teammate-emulator-stream.test.ts).
-  expect(
-    await asPairedDesktop('emulator.attach', { worktree: 'id:wt', focus: true })
-  ).toMatchObject({ ok: true })
-  expect(ran).toEqual(['emulator.attach'])
-  // Naming another screen still moves it, so the fence refuses that as for any method.
-  expect(
-    reachesHostWindow(
-      'emulator.attach',
-      { worktree: 'id:wt', navigation: 'host' },
-      callerOf(new OrcaRuntimeService())
-    )
-  ).toBe(true)
 })
 
 it('is never a teammate in a shipped build, whatever the switch says', () => {

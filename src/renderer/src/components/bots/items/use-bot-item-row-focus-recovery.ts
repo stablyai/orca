@@ -2,9 +2,9 @@
 // restores the exact control if a live reorder dropped focus to the document, and in plain-list mode
 // moves focus to the next surviving row (or preceding row) when the focused row leaves.
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { revealFocusBelowBotPanelHeader } from '../BotPanelStickyHeader'
-import { focusFellToNothing } from '../use-needs-you-focus'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import { revealFocusBelowBotPanelHeader } from '../panel/BotPanelStickyHeader'
+import { focusFellToNothing } from '../needs-you/use-needs-you-focus'
 import { survivingRow } from './bot-item-row-picks'
 import { focusBotItemRow } from './bot-item-row-tab-stops'
 

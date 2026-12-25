@@ -56,6 +56,8 @@ export type RemoteRuntimeMultiplexedTerminalCallbacks = {
 
 export type RemoteTerminalTransportCloseEvent = {
   recoverable: boolean
+  /** Why it is permanent, for a stream refused before it subscribed (`onError` tells the others). */
+  refusal?: string
   retryWithBackoff?: boolean
   /** This stream stopped answering while the shared connection may be healthy. */
   stalled?: true

@@ -21,7 +21,7 @@ import {
   type ConnectorOffer,
   type ConnectorOfferSource,
   type LinkedOfferSource
-} from '../../../../shared/bots/bot-connector-offer'
+} from '../../../../shared/bots/connectors/bot-connector-offer'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   NativeChatCardActions,
@@ -37,7 +37,7 @@ import {
   BotConnectorsHostNotice,
   useServerNoticeState
 } from '../bots/connectors/BotConnectorsHostNotice'
-import { useBotHostLabel } from '../bots/use-bot-host-label'
+import { useBotHostLabel } from '../bots/hosts/use-bot-host-label'
 import { GhSignedOutLine, useGhSignedOutHost } from '../bots/github/GhSignedOutLine'
 
 type OfferProps = {

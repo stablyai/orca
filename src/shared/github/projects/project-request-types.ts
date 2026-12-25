@@ -2,7 +2,7 @@
 import type { GitHubProjectFieldMutationValue, GitHubProjectOwnerType } from './project-types'
 import type { GitHubIssueUpdate } from '../../work-items/issue-mutation-types'
 
-/** Set by a click: it may start the stopped WSL distro gh lives in (E9). Loads that also run
+/** Set by a click: it may start the stopped WSL distro gh lives in. Loads that also run
  * unprompted (mount effects, restore) leave it unset. Local IPC only. */
 export type WakeWslDistroArg = { wakeWslDistro?: boolean }
 

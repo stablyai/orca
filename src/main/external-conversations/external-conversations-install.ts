@@ -37,11 +37,11 @@ import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 import { endRestartCutTurns, heldTurnEnds } from './external-conversation-restart-cuts'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { threadActsFor } from '../../shared/bots/bot-acts-for'
+import { threadActsFor } from '../../shared/bots/access/bot-acts-for'
 import {
   readBotConversationActsFor,
   type BotConversationActsForSources
-} from '../bots/bot-conversation-acts-for'
+} from '../bots/access/bot-conversation-acts-for'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import {
   CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE,
@@ -91,7 +91,7 @@ export function installExternalConversations(
   current(): ExternalConversationSeam | null
   /** Posts the owner's Orca-typed messages to their bot chats' Slack threads; lives with the seam. */
   slackMirror(): SlackMirror | null
-  /** A bot thread in this chat is no longer new, on every client; a teammate's read leaves it (rule 6). */
+  /** A bot thread in this chat is no longer new, on every client; a teammate's read leaves it (teammate-rules.ts, rule 6). */
   threadSeen(sessionId: string, reader: RpcCallerScope | undefined): void
 } {
   if (!store) {
@@ -220,7 +220,7 @@ export function installExternalConversations(
   }
 }
 
-/** The reply outbox's fill, boot recovery and watch (design item 125), for one enabled seam. */
+/** The reply outbox's fill, boot recovery and watch, for one enabled seam. */
 function connectorReplyOutbox(
   store: ExternalConversationLinkStore,
   runtime: {

@@ -8,9 +8,9 @@ import type { BrowserLoadError } from '../../../../../../shared/browser/workspac
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import { translate } from '@/i18n/i18n'
 import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '../recovery/browser-page-guest-recovery'
-import { releaseBrowserPageMount } from '../retention/browser-page-mount-admission'
+import { releaseBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import { webviewRegistry } from '../webview-registry'
-import { rememberLiveBrowserUrl } from '../../describe-page/live-browser-url-registry'
+import { rememberLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import { resolveBrowserWebviewLoadFailure } from '../../navigate/browser-webview-load-failure'
 import { resolveActiveBrowserLoadFailure } from '../../navigate/browser-load-failure-for-url'
 import {

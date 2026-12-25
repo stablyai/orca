@@ -6,7 +6,7 @@
  * orchestrator, WSL hosts on, automatic moves allowed), and goes off for the run if Stage 2 narrows
  * past it, so a user is never left with the bridge off and no automatic move. A backend core that
  * owns the store runs no orchestrator: it takes main's answer, which stays off there. Deciding it
- * never touches a distro (E9).
+ * never touches a distro.
  */
 // COMPAT(desktop-core-owner): neither this rollout nor Stage 2 runs in backend-owner mode
 // (ORCA_DESKTOP_CORE_OWNER=backend): no process there runs the move orchestrator, so offline stays

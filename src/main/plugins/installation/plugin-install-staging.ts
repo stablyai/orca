@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { mkdir, realpath, rm } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import {
@@ -25,6 +24,7 @@ import type {
 import { validatePluginInstallTree } from '../artifacts/plugin-artifact-validation'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
+import { verifyHashAddressedPluginContent } from '../artifacts/plugin-content-integrity'
 import { publishPluginInstall } from './plugin-install-publication'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { pluginInstallTrustError } from './plugin-install-trust'
@@ -147,8 +147,6 @@ export async function installStagedPluginTree(input: {
   resolvedCommit: string | null
   identity: PluginInstallIdentity
   release?: PluginCatalogRelease
-  /** Trusted bundled bytes may restore an immutable directory damaged on disk. */
-  repairCorruptedVersion?: boolean
   /** Bytes approved at staging; refuse before copying if the source changed. */
   expectedContentHash?: string
   blockedPluginReason?: (pluginKey: string) => string | null
@@ -205,14 +203,11 @@ export async function installStagedPluginTree(input: {
   const pluginKey = sourceInspection.pluginKey
   const pluginDir = join(input.pluginsDir, pluginKey)
   const versionDir = join(pluginDir, sourceInspection.contentHash)
-  if (existsSync(versionDir) && input.repairCorruptedVersion) {
-    const existingHash = await hashPluginTree(versionDir)
-    if (!existingHash.ok || existingHash.hash !== sourceInspection.contentHash) {
-      // Release-index-verified bundled bytes can repair damaged immutable installs.
-      await rm(versionDir, { recursive: true, force: true })
-    }
-  }
-  if (!existsSync(versionDir)) {
+  const existing = await verifyHashAddressedPluginContent({
+    rootDir: versionDir,
+    contentHash: sourceInspection.contentHash
+  })
+  if (!existing.ok) {
     const stagedVersionDir = `${versionDir}.staging`
     try {
       await rm(stagedVersionDir, { recursive: true, force: true })
@@ -250,6 +245,8 @@ export async function installStagedPluginTree(input: {
       if (!copiedArtifacts.ok) {
         return { ok: false, error: `copied artifact validation failed: ${copiedArtifacts.error}` }
       }
+      // A damaged directory goes only once its replacement is proven to be the bytes it is named for.
+      await rm(versionDir, { recursive: true, force: true })
       await renameWithWindowsRetry(stagedVersionDir, versionDir)
     } catch (error) {
       return { ok: false, error: errorMessage(error) }
@@ -257,16 +254,6 @@ export async function installStagedPluginTree(input: {
       await rm(stagedVersionDir, { recursive: true, force: true })
     }
   } else {
-    // Reverify existing hash directories before repointing; partial/tampered installs must not revive.
-    const existingHash = await hashPluginTree(versionDir)
-    if (!existingHash.ok || existingHash.hash !== sourceInspection.contentHash) {
-      return {
-        ok: false,
-        error: existingHash.ok
-          ? 'existing plugin content failed integrity verification'
-          : existingHash.error
-      }
-    }
     const existingManifest = await readInstallManifest(versionDir, input.hostVersion)
     if (!existingManifest.ok) {
       return { ok: false, error: `installed ${existingManifest.error}` }

@@ -3,8 +3,8 @@
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { showBotItem } from '@/components/bots/items/use-bot-items'
-import type { BotItem } from '#shared/bots/bot-items'
-import { botItemsNoticeParts } from '#shared/bots/bot-items-notice-parts'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { botItemsNoticeParts } from '#shared/bots/items/bot-items-notice-parts'
 import { createListenerSet } from '#shared/collections/listener-set'
 
 type LiveItem = {

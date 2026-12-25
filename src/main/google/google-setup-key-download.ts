@@ -14,7 +14,7 @@ import {
 import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 import { errorMessage } from '../../shared/errors/error-message'
 import type { PageTextWithheldTarget } from '../browser/agent-browser/agent-browser-withheld-page-text'
-import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-manager-download-creation'
+import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-download-claims'
 import type { ClientDownloadClaimant } from '../runtime/browser/downloads/client-download-claims'
 import { parseGoogleClientFile } from './google-client-file'
 import { GOOGLE_KEY_FILE_NAME } from './google-key-download-watch'

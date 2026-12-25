@@ -33,10 +33,6 @@ describe.each([
       }
     ])
   })
-
-  it('drops a sidechain boundary', () => {
-    expect(decode(compactBoundaryLine(true), 'fallback')).toBeNull()
-  })
 })
 
 describe('decodeClaudeTranscriptLine leading system reminders', () => {

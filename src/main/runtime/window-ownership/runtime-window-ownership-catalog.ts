@@ -17,7 +17,7 @@ import {
 import { buildCrossStoreLineageViewOfRows } from '../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import { folderLineageEdgeOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
 import type { Worktree } from '../../../shared/worktree/types'
-import type { CachedPairedBotRoster } from '../../bots/paired-bot-rosters'
+import type { CachedPairedBotRoster } from '../../bots/hosts/paired-bot-rosters'
 import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
@@ -89,6 +89,7 @@ export function createRuntimeWindowOwnershipCatalog(
       return {
         rows,
         unavailableWorktrees,
+        listServerWorkspaces: () => deps.getRemoteServerLayouts?.()?.listWorkspaces() ?? [],
         lineageById,
         crossStoreLineage,
         folderRecordOf: (row) => {

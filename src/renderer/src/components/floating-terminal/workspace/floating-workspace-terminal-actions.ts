@@ -4,6 +4,7 @@ import type {
   TabGroup,
   WorkspaceVisibleTabType as TabCycleType
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { pinnedFirst } from '@/components/tab-bar/model/pinned-home-tab'
 import { getGroupVisibleTabOrder } from '@/lib/workspace/tabs/order/group-tab-order'
 import {
   getNextTabAcrossAllTypes,
@@ -17,7 +18,7 @@ import {
   selectEmptyFloatingWorkspacePanelVisible,
   type EmptyFloatingWorkspacePanelState
 } from '@/store/workspaces/floating/floating-workspace-panel-selector'
-import { TOGGLE_FLOATING_TERMINAL_EVENT } from './floating-workspace-open-intent'
+import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { focusTerminalTabSurface } from '../../terminal-pane/input/focus/focus-terminal-tab-surface'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
@@ -65,10 +66,7 @@ function getActiveFloatingWorkspaceGroup(store: FloatingWorkspaceTabSwitchStore)
   return groups.find((group) => group.activeTabId != null) ?? groups[0] ?? null
 }
 
-function getFloatingWorkspaceVisibleTabs(
-  store: FloatingWorkspaceTabSwitchStore,
-  group: TabGroup
-): TypeCyclableTab[] {
+function getFloatingWorkspaceVisibleTabs(store: FloatingWorkspaceTabSwitchStore, group: TabGroup) {
   const groupTabs = (store.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []).filter(
     (tab) => tab.groupId === group.id
   )
@@ -155,7 +153,7 @@ export function isFloatingWorkspacePanelFocused(
   return active instanceof HTMLElement && active.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null
 }
 
-// Use event-target membership when blur/IME churn leaves activeElement transiently body/null (F6/F7).
+// Use event-target membership when blur/IME churn leaves activeElement transiently body/null.
 export function isEventTargetInsideFloatingWorkspacePanel(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null
 }
@@ -227,7 +225,10 @@ export function switchFloatingWorkspaceTab(
   if (!group) {
     return false
   }
-  const visibleTabs = getFloatingWorkspaceVisibleTabs(store, group)
+  const visibleTabs = pinnedFirst(
+    getFloatingWorkspaceVisibleTabs(store, group),
+    (ref) => ref.isPinned === true
+  )
   if (visibleTabs.length <= 1) {
     return false
   }

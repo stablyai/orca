@@ -8,11 +8,12 @@ import {
   unsavedTextViewIds
 } from '@/components/editor/save/flush/removal-unsaved-editor-files'
 import { worktreePurgeClosedFileIds } from './worktree-purge-closed-files'
-import { resolveEditorModelOwner } from '@/components/editor/model-lifetime/identity/editor-model-owner'
+import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 import {
   isRemovedRuntimeEnvironmentId,
   isRemovedRuntimeHostId
 } from '../../../host-catalog/removed-runtime-host-rows'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { findFolderWorkspaceRecord } from '../../../folder-workspaces/folder-workspace-record-index'
 import {
@@ -23,7 +24,13 @@ import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-run
 import type { EditorBufferKeepRequest } from '../../editor/buffers/editor-buffer-kept'
 
 /** Text retained only until the removal notice is dismissed or recovered. */
-export type ClosedUnsavedFile = { fileId: string; filePath: string; content: string }
+export type ClosedUnsavedFile = {
+  fileId: string
+  filePath: string
+  content: string
+  /** Where it reopens; the active workspace when absent. */
+  workspace?: { worktreeId: string; executionHostId: ExecutionHostId }
+}
 
 /** File id -> the exact text a removal dialog listed when the user confirmed discarding it. */
 export type ConfirmedUnsavedDiscards = ReadonlyMap<string, string>

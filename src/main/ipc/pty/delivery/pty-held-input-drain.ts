@@ -8,8 +8,8 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 import { isTerminalInputPaused } from '../../../runtime/terminal/input/terminal-input-admission'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 import type { PtyIpcSession } from '../session'
-import { ptyOwnership } from '../provider/ownership-state'
-import { tryGetProviderForPty } from '../provider/registry'
+import { ptyOwnership } from '../../../providers/pty/ownership-state'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import {
   isPtyWindowSlotLive,
   type HeldInputRefusalReason,

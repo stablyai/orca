@@ -34,6 +34,7 @@ import {
   useTabSummaries,
   type MobileSessionTabSummaryChannel
 } from './use-mobile-session-tab-summaries'
+import { keepReturnedFile } from './pending-session-selection'
 import { SidebarFade } from './MobileSessionSidebarFade'
 import {
   useMobileSessionKeepRunningOnClose,
@@ -52,6 +53,7 @@ export type MobileSessionSidebarController = Pick<
   MobileSessionController,
   | 'hostId'
   | 'worktreeId'
+  | 'pendingSelectionRef'
   | 'worktreeName'
   | 'client'
   | 'activeSessionTabId'
@@ -106,10 +108,20 @@ export function MobileSessionSidebar({
     activeSessionTabId
   )
   const pick = (tab: MobileSessionTabSummary['tab']) => {
+    const pending = controller.pendingSelectionRef.current
     if (tab.id !== activeSessionTabId) {
       // The one tab switch that buzzes: the user picked it. Landing tabs, splits and links stay quiet.
       triggerSelection()
       switchSessionTab(tab, { wakeWslDistro: true })
+    } else if (
+      (tab.type === 'terminal' || tab.type === 'agent-session') &&
+      pending?.kind === 'tab' &&
+      pending.tabId === tab.id &&
+      pending.fallbackTabId
+    ) {
+      switchSessionTab(tab, { wakeWslDistro: true })
+    } else {
+      keepReturnedFile(controller.pendingSelectionRef, tab.id)
     }
     if (!sidebar.docked) {
       sidebar.close()

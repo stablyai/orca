@@ -1,3 +1,4 @@
+import { journalReaderSharesMemory } from './sql-reader/journal-sql-reader-spawn'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -5,11 +6,11 @@ import type {
   JournalInputAnswer,
   JournalInputRead,
   JournalInputReader
-} from './journal-input-reads'
+} from './input-order/journal-input-reads'
 import type { JournalSqlReads } from './journal-sql-reads-types'
 import type { JournalItemKindsSelection } from './journal-reads'
-import { withJournalSqlFindReads } from './journal-find-reads'
-import { collectJournalHistoryItems } from './journal-history-items'
+import { withJournalSqlFindReads } from './find/journal-find-reads'
+import { collectJournalHistoryItems } from './history/journal-history-items'
 
 export type { JournalSqlReads } from './journal-sql-reads-types'
 
@@ -102,6 +103,21 @@ export function journalSqlReads(
         items.push(...(await read({ kind: 'history-source-items', clientMessageIds: chunk })).items)
       }
       return items
+    },
+    codexReplies: async (input, signal) => {
+      // Dispatched reads keep a worker and its admission ticket until the reply arrives.
+      if (!signal || !journalReaderSharesMemory()) {
+        return (await read({ kind: 'codex-replies', input }, { signal })).order
+      }
+      const cancelled = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
+      const stop = () => Atomics.store(cancelled, 0, 1)
+      signal.addEventListener('abort', stop, { once: true })
+      try {
+        return (await read({ kind: 'codex-replies', input: { ...input, cancelled } }, { signal }))
+          .order
+      } finally {
+        signal.removeEventListener('abort', stop)
+      }
     },
     codexHistory: async (input, signal) =>
       (await read({ kind: 'codex-history', ...input }, { signal })).history,

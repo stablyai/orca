@@ -1,12 +1,12 @@
 import type { Bot } from '../../shared/bot-types'
-import { proposalSoul } from '../../shared/bots/bot-proposal'
-import { botTemplate } from '../../shared/bots/bot-templates'
-import { templateBotFolderName } from '../../shared/bots/bot-template-view'
+import { proposalSoul } from '../../shared/bots/create/bot-proposal'
+import { botTemplate } from '../../shared/bots/create/bot-templates'
+import { templateBotFolderName } from '../../shared/bots/create/bot-template-view'
 import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { BotControllerDependencies } from './bot-controller'
 import type { BotAllocationCheckpoint } from './bot-controller-store'
-import { botHomeFolder, isBotsProjectGroup, writeBotHome } from './bot-home'
+import { botHomeFolder, isBotsProjectGroup, writeBotHome } from './workspaces/bot-home'
 
 export type HomeStore = Required<Pick<RuntimeStore, 'getProjectGroups' | 'createProjectGroup'>>
 type HomeRecord = { folder: string; folderWorkspaceId: string }

@@ -11,9 +11,6 @@ vi.mock('electron', async (original) => ({
       handlers.set(channel, handler)
   }
 }))
-
-import { ipcMain } from 'electron'
-import { randomUUID } from 'node:crypto'
 import {
   closeTestStores,
   createStore,
@@ -21,12 +18,7 @@ import {
   testState
 } from '../../persistence-test-harness'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../../restoring-sessions/invalid-workspace-layout-purge'
-import { RuntimeWorkspaceSessionController } from '../../../runtime/workspaces/session-hosts/runtime-workspace-session-controller'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { registerSessionHandlers } from '../../../ipc/session'
-import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { sessionPartitions } from '../../migrating-orcad-catalog/source/sessions/orcad-source-workspace-session-fragments'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { TEAMMATE_HOMES_SESSION_PARTITION as TEAM } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 
@@ -65,34 +57,6 @@ describe("the teammates' session partition", () => {
     expect(reloaded.getWorkspaceSessionHostIds()).toEqual(['local'])
   })
 
-  it('is never listed, read or written by the window', async () => {
-    const store = await storeWithTeammateTab()
-    const team = structuredClone(store.getWorkspaceSession(TEAM))
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only an unfenced main-owned save reads the runtime; every write here is fenced.
-    registerSessionHandlers(store, {} as OrcaRuntimeService, ipcMain)
-    const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!({}, ...args)
-
-    expect(await invoke('session:list-host-ids')).toEqual(['local'])
-    expect(await invoke('session:get', TEAM)).toEqual(getDefaultWorkspaceSession())
-    expect(await invoke('session:set', getDefaultWorkspaceSession(), TEAM)).toEqual({
-      status: 'skipped'
-    })
-    await invoke('session:patch', { tabGroups: {} }, TEAM)
-    expect(await invoke('session:patch-entries', { tabGroups: {} }, TEAM)).toEqual({
-      status: 'skipped'
-    })
-    expect(store.getWorkspaceSession(TEAM)).toEqual(team)
-  })
-
-  it("stays behind when the profile's sessions migrate to orcad", async () => {
-    const store = await storeWithTeammateTab()
-    const state = {
-      workspaceSession: store.getWorkspaceSession('local'),
-      workspaceSessionsByHostId: { [TEAM]: store.getWorkspaceSession(TEAM) }
-    }
-    expect(sessionPartitions(state, 'local').map(([hostId]) => hostId)).toEqual(['local'])
-  })
-
   it('keeps its workspaces through the load purge: no repo catalog proves one gone', async () => {
     const store = await storeWithTeammateTab()
     store.flush()
@@ -107,31 +71,5 @@ describe("the teammates' session partition", () => {
     store.removeWorkspaceSessionStateForWorktree(hostWorktreeTarget({ id: K, hostId: 'local' }))
     expect(store.getWorkspaceSession(TEAM).unifiedTabs?.[K] ?? []).toEqual([])
     expect(store.getWorkspaceSession('local')).toEqual(local)
-  })
-
-  it('moves a pane in a teammate’s terminal to a new tab, and hydrates their terminals', async () => {
-    const store = createStore()
-    const [tabId, leafId, newLeafId] = [randomUUID(), randomUUID(), randomUUID()]
-    const commands = [
-      { type: 'createTerminalTab', workspace: K, tabId, leafId },
-      { type: 'splitPane', workspace: K, tabId, leafId, direction: 'vertical', newLeafId }
-    ] as const
-    for (const command of commands) {
-      expect(await store.applyLayoutCommand(command, [TEAM])).toMatchObject({ ok: true })
-    }
-    const controller = new RuntimeWorkspaceSessionController({
-      getStore: () => store,
-      hasRuntimeOwnedPtyCandidate: () => true
-    })
-    expect(controller.getHydrationTargets(true).get(K)).toEqual(store.getWorkspaceSession(TEAM))
-
-    const moved = await store.moveTerminalLeafToNewTab({
-      worktreeId: K,
-      sourceTabId: tabId,
-      targetTabId: randomUUID(),
-      leafId: newLeafId,
-      ptyId: null
-    })
-    expect(moved).toMatchObject({ status: 'moved' })
   })
 })

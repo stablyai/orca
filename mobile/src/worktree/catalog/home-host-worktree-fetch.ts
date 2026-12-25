@@ -118,7 +118,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
   },
   persist: {
     version: 1,
-    // Agent attention is only ever shown from a live read (K1), so the stored copy keeps none.
+    // Agent attention is only ever shown from a live read, so the stored copy keeps none.
     dataSchema: z.object({
       totalWorktrees: z.number().int().nonnegative(),
       activeCount: z.number().int().nonnegative(),

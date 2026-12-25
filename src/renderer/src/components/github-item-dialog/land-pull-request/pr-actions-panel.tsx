@@ -14,6 +14,7 @@ import {
 } from '@/lib/work-items/github/github-source-runtime-context'
 import { presentGitHubPRMergeState } from '@/components/github/github-pr-merge-state'
 import { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
+import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import type { GitHubPRMergeMethod } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -89,10 +90,21 @@ export function PRActionsPanel({
   const applyStatePatch = useCallback(
     (state: GitHubWorkItem['state']) => {
       onStateChange(state)
-      patchWorkItem(item.id, { state }, item.repoId, { sourceContext })
+      patchWorkItem(item.id, { state }, item.repoId, {
+        sourceContext,
+        ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
+      })
       patchProjectRowIfNeeded(state)
     },
-    [item.id, item.repoId, onStateChange, patchProjectRowIfNeeded, patchWorkItem, sourceContext]
+    [
+      item.id,
+      item.repoId,
+      item.url,
+      onStateChange,
+      patchProjectRowIfNeeded,
+      patchWorkItem,
+      sourceContext
+    ]
   )
 
   const handleStateChange = async (): Promise<void> => {
@@ -128,7 +140,8 @@ export function PRActionsPanel({
       repoId: item.repoId,
       itemId: item.id,
       state: nextState,
-      sourceContext
+      sourceContext,
+      ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
     })
     applyStatePatch(nextState)
     try {
@@ -186,7 +199,7 @@ export function PRActionsPanel({
     try {
       const result =
         mergeTarget.kind === 'environment'
-          ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.mergePR>>>(
+          ? await callRuntimeRpc(
               mergeTarget,
               'github.mergePR',
               {
@@ -219,7 +232,8 @@ export function PRActionsPanel({
         repoId: item.repoId,
         itemId: item.id,
         state: 'merged',
-        sourceContext
+        sourceContext,
+        ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
       })
       applyStatePatch('merged')
       if (mergeTarget.kind === 'environment') {
@@ -257,7 +271,7 @@ export function PRActionsPanel({
     try {
       const result =
         mergeTarget.kind === 'environment'
-          ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.setPRAutoMerge>>>(
+          ? await callRuntimeRpc(
               mergeTarget,
               'github.setPRAutoMerge',
               {

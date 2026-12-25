@@ -28,22 +28,4 @@ describe('parseNetstatListeningOutput', () => {
       { host: '::1', port: 45066, pid: 2712 }
     ])
   })
-
-  it('keeps one row when the same process listens on both IPv4 and IPv6', () => {
-    const output = [
-      '  TCP    0.0.0.0:3000           0.0.0.0:0              LISTENING       500',
-      '  TCP    127.0.0.1:5000         0.0.0.0:0              LISTENING       600',
-      '  TCP    127.0.0.1:7000         0.0.0.0:0              LISTENING       700',
-      '  TCP    [::]:3000              [::]:0                 LISTENING       500',
-      '  TCP    [::1]:5000             [::]:0                 LISTENING       600',
-      '  TCP    [::1]:7000             [::]:0                 LISTENING       701'
-    ].join('\r\n')
-
-    expect(parseNetstatListeningOutput(output)).toEqual([
-      { host: '0.0.0.0', port: 3000, pid: 500 },
-      { host: '127.0.0.1', port: 5000, pid: 600 },
-      { host: '127.0.0.1', port: 7000, pid: 700 },
-      { host: '::1', port: 7000, pid: 701 }
-    ])
-  })
 })

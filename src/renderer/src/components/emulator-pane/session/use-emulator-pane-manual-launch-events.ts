@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
-import type { EmulatorPaneSession } from './emulator-pane-types'
+import type { EmulatorPaneSession } from '@/lib/simulator/runtime/emulator-pane-types'
 import {
   EMULATOR_MANUAL_LAUNCH_FAILED_EVENT,
   EMULATOR_MANUAL_LAUNCH_STARTED_EVENT

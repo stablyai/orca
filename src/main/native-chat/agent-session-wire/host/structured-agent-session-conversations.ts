@@ -2,8 +2,8 @@ import type { AgentJournalCursor } from '../../../../shared/agent-session/journa
 import {
   isDisplayOnlySentRequest,
   type JournalWriterCommit
-} from '../../agent-session-journal/journal-writer-changes'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+} from '../../agent-session-journal/writing/journal-writer-changes'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionHostDeps

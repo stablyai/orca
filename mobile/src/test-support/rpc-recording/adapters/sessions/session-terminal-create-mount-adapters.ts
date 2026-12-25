@@ -82,6 +82,7 @@ export function sessionTerminalCreateMountAdapters(
             activeHandleRef,
             activeSessionTabTypeRef,
             pendingSelectionRef,
+            sessionTabsRef: { current: [] },
             scheduleDelayedAction: (fn: () => void, ms: number) => {
               effect('schedule-delayed-action', { delayMs: ms })
               delayedActionTimers.add(setTimeout(fn, ms))

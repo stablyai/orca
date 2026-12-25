@@ -8,7 +8,7 @@ import {
   hasContextualTourTarget,
   getNextVisibleContextualTourStepIndex,
   getPreviousVisibleContextualTourStepIndex
-} from '../../../components/contextual-tours/contextual-tour-gate'
+} from '@/lib/contextual-tours/contextual-tour-gate'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { UISlice } from './ui-slice-contract'

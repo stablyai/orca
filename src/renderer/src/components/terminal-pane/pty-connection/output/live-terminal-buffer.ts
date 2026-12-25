@@ -9,7 +9,9 @@ export type LiveTerminalBuffer = {
   isPaneOnAlternateScreen: () => boolean
 }
 
-export function bindLiveTerminalBuffer(session: ConnectPanePtySession): void {
+export function bindLiveTerminalBuffer(
+  session: LiveTerminalBuffer & Pick<ConnectPanePtySession, 'pane'>
+): void {
   // Observe CSI 3 J inside xterm parse so split redraws report once with current rows already applied.
   session.liveScrollbackRestore?.dispose()
   session.liveScrollbackRestore = installTerminalLiveScrollbackRestore(session.pane.terminal)

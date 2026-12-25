@@ -3,15 +3,20 @@ import type {
   AgentJournalRenderItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { journalItemLifecycleState } from '../journal-item-status-metadata'
+import { journalItemLifecycleState } from '../items/journal-item-status-metadata'
 import { lostLiveWorkJournalBody } from '../item-lifecycle/journal-subagent-liveness'
 import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { spelledProviderTimelineItemKey } from '../../../../shared/agent-session/journal/provider-timeline-item-key'
 
 /** Named selections a timeline resolution reads at its write position; never the whole chat. */
 export type JournalTimelineView = {
-  item(itemId: string): AgentJournalRenderItem | null
+  /** Stored form includes the output marker without loading blobs or text tails. */
+  item(itemId: string, output?: 'stored'): AgentJournalRenderItem | null
+  storedTextJsonBytes?(row: AgentJournalRenderItem): number
+  storedOutputTruncated?(row: AgentJournalRenderItem): boolean | undefined
   itemBody(itemId: string): AgentJournalItemBody | null
+  /** The suffix recorded under an immutable, single-value settlement key. */
+  settlementValue?(key: string): string | undefined
   hasVisibleProviderItemKey(key: string): boolean
   /** The most recently written turn row. */
   newestTurn(): AgentJournalRenderItem | null

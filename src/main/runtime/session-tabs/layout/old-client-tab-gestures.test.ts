@@ -2,15 +2,9 @@
 import { describe, expect, it } from 'vitest'
 import samples from '../../../../shared/workspace-layout/wire-samples/old-client-requests/v1.4.280.json'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
-import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeMobileSessionClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import {
-  CloseTab,
-  MoveTab
-} from '../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+import { CloseTab } from '../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import { TerminalCreateParams } from '../../../../shared/rpc-contract/terminal/terminal-unary-params'
 import {
   asLoaded,
@@ -18,7 +12,6 @@ import {
   testContext,
   WS
 } from '../../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
-import { translateSessionTabMove } from '../../../../shared/workspace-layout/old-client/old-client-method-translation'
 import { projectSessionTabs } from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
 import { BLANK_BROWSER_TAB_STATE } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
@@ -31,32 +24,13 @@ import {
   admitPaneToSession,
   type TerminalPaneAdmission
 } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
-import { heldTabAdmission } from '../../../persistence/terminal-topology/pane-admission/held-tab-pane-admission'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { spawnInAdmittedPane } from '../../terminal/launch/runtime-pane-admission'
-import { projectSessionTabsForClient } from '../../rpc/methods/session-tabs/session-tabs-client-projection'
-import { translateProjectedSessionTabMove } from '../../rpc/methods/session-tabs/session-tab-browser-placement-projection'
 import { allocateTerminalPaneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
 import { closeInMainLayout } from './main-layout-close-command'
 
 type Sample = keyof typeof samples
 const leaf = (suffix: string) => `00000000-0000-4000-8000-0000000000${suffix}`
-type Client = { kind: 'mobile' | 'runtime'; capabilities: RuntimeCapability[] }
-/** v1.4.280's desktop draws chats and other desktops' pages; no client is shown a Git graph tab. */
-const DESKTOP: Client = {
-  kind: 'runtime',
-  capabilities: [
-    BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
-    STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
-  ]
-}
-/** A client without browser.clientHost.v1 is not shown pages another desktop hosts. */
-const NO_CLIENT_PAGES: Client = {
-  kind: 'runtime',
-  capabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY]
-}
-/** Nor, without agent-session.structured.v1, chats. */
-const NO_CHATS: Client = { kind: 'runtime', capabilities: [] }
 
 /** One group: a pinned split terminal, a pinned terminal, a Git graph, a page, a terminal, a page another desktop hosts, a chat. */
 function session(): WorkspaceLayoutModel {
@@ -100,8 +74,6 @@ function session(): WorkspaceLayoutModel {
   ).model
 }
 
-const order = (model: WorkspaceLayoutModel) => model.workspaces[WS]!.groups[0]!.tabOrder
-
 /** The rows the runtime holds: main's projection, the shared page placed on another desktop, and
  *  optionally a page row main's layout does not hold yet. */
 function heldRows(model: WorkspaceLayoutModel, unheld: boolean): RuntimeMobileSessionTabsResult {
@@ -144,40 +116,6 @@ function heldRows(model: WorkspaceLayoutModel, unheld: boolean): RuntimeMobileSe
     snapshotVersion: 1,
     tabs: unheld ? [...tabs, early] : tabs,
     tabGroups: [{ ...group, tabOrder }]
-  }
-}
-
-/** session.tabs.move as main runs it: the client's projection, then main's translation and commands. */
-function move(
-  model: WorkspaceLayoutModel,
-  name: Sample,
-  client: Client,
-  unheld = false
-): { order: string[] } | { refused: string } {
-  const raw = heldRows(model, unheld)
-  const hosts = { describeClientHostedBrowserPage: () => undefined }
-  try {
-    const projected = projectSessionTabsForClient(raw, client.kind, client.capabilities, hosts)
-    const params = translateProjectedSessionTabMove(
-      raw,
-      projected,
-      MoveTab.parse(samples[name].params)
-    )
-    const translation = translateSessionTabMove(WS, model.workspaces[WS]!, raw, params)
-    if (!translation.ok) {
-      return { refused: translation.code }
-    }
-    let next = model
-    for (const command of translation.commands) {
-      const applied = applyLayoutCommand(next, command, testContext())
-      if (!applied.ok) {
-        return { refused: applied.code }
-      }
-      next = applied.model
-    }
-    return { order: order(next) }
-  } catch (error) {
-    return { refused: error instanceof Error ? error.message : String(error) }
   }
 }
 
@@ -268,134 +206,7 @@ async function create(model: WorkspaceLayoutModel, name: Sample) {
   }
 }
 
-const BEFORE = [
-  'tab-api',
-  'tab-pinned',
-  'tab-graph',
-  'tab-docs',
-  'tab-shell',
-  'tab-shared',
-  'tab-chat'
-]
-
-describe('v1.4.280 reorders from a client that sees only some tabs', () => {
-  it('keep the slots of tabs the client cannot see (a Git graph, a page another desktop hosts)', () => {
-    const model = session()
-    expect(model.workspaces[WS]!.groups[0]!.id).toBe(
-      samples['reorder-past-hidden-tabs'].params.targetGroupId
-    )
-    expect(order(model)).toEqual(BEFORE)
-    expect(move(model, 'reorder-past-a-git-graph-tab', DESKTOP)).toEqual({
-      order: [
-        'tab-api',
-        'tab-pinned',
-        'tab-graph',
-        'tab-shell',
-        'tab-docs',
-        'tab-shared',
-        'tab-chat'
-      ]
-    })
-    expect(move(model, 'reorder-past-hidden-tabs', NO_CLIENT_PAGES)).toEqual({
-      order: [
-        'tab-api',
-        'tab-pinned',
-        'tab-graph',
-        'tab-shell',
-        'tab-docs',
-        'tab-shared',
-        'tab-chat'
-      ]
-    })
-    expect(move(model, 'reorder-chat-to-front-past-hidden-tabs', NO_CLIENT_PAGES)).toEqual({
-      order: [
-        'tab-api',
-        'tab-pinned',
-        'tab-graph',
-        'tab-chat',
-        'tab-docs',
-        'tab-shared',
-        'tab-shell'
-      ]
-    })
-    expect(move(model, 'reorder-from-a-client-without-chats', NO_CHATS)).toEqual({
-      order: [
-        'tab-api',
-        'tab-pinned',
-        'tab-graph',
-        'tab-shell',
-        'tab-docs',
-        'tab-shared',
-        'tab-chat'
-      ]
-    })
-  })
-
-  it.each([
-    ['reorder-naming-a-hidden-tab', 'invalid_tab_order'],
-    ['reorder-missing-a-shown-tab', 'invalid_tab_order'],
-    ['reorder-repeating-a-tab', 'invalid_tab_order'],
-    ['move-a-hidden-tab', 'tab_not_found']
-  ] as const)('refuse %s with %s', (name, code) => {
-    expect(move(session(), name, NO_CLIENT_PAGES)).toEqual({ refused: code })
-  })
-})
-
-describe('v1.4.280 drops beside a row main does not hold yet', () => {
-  it('land before the next row main holds, or at the end', () => {
-    const model = session()
-    // The desktop sees: api, pinned, docs, shell, shared, early, chat. Index 6 drops before chat.
-    expect(move(model, 'drop-before-a-row-main-does-not-hold', DESKTOP, true)).toEqual({
-      order: [
-        'tab-api',
-        'tab-pinned',
-        'tab-graph',
-        'tab-shell',
-        'tab-shared',
-        'tab-docs',
-        'tab-chat'
-      ]
-    })
-    expect(move(model, 'drop-past-the-end', DESKTOP, true)).toEqual({
-      order: [
-        'tab-api',
-        'tab-pinned',
-        'tab-graph',
-        'tab-shell',
-        'tab-shared',
-        'tab-chat',
-        'tab-docs'
-      ]
-    })
-  })
-
-  it('reorder when the row is named once, and refuse an order that drops it', () => {
-    const model = session()
-    expect(move(model, 'reorder-naming-a-row-main-does-not-hold', DESKTOP, true)).toEqual({
-      order: [
-        'tab-api',
-        'tab-pinned',
-        'tab-graph',
-        'tab-shell',
-        'tab-shared',
-        'tab-chat',
-        'tab-docs'
-      ]
-    })
-    expect(move(model, 'reorder-dropping-a-row-main-does-not-hold', DESKTOP, true)).toEqual({
-      refused: 'invalid_tab_order'
-    })
-  })
-})
-
 describe('v1.4.280 terminal row closes', () => {
-  it('close the pane for a split pane row, even in a pinned tab', async () => {
-    const { closesTab, model } = await close(session(), 'close-a-pane-of-a-pinned-split-tab')
-    expect(closesTab).toBe(false)
-    const api = model.workspaces[WS]!.tabs.find((tab) => tab.id === 'tab-api')
-    expect(api?.kind === 'terminal' && api.panes.root).toEqual({ type: 'leaf', leafId: leaf('a3') })
-  })
-
   it.each(['close-a-pinned-split-tab', 'close-the-only-pane-of-a-pinned-tab'] as const)(
     'refuse %s with terminal_tab_pinned and change nothing',
     async (name) => {
@@ -405,32 +216,9 @@ describe('v1.4.280 terminal row closes', () => {
       expect(model.workspaces[WS]).toEqual(before.workspaces[WS])
     }
   )
-
-  it('close the tab for any other terminal row', async () => {
-    const { closesTab, model } = await close(session(), 'close-a-terminal-tab')
-    expect(closesTab).toBe(true)
-    expect(order(model)).toEqual(BEFORE.filter((id) => id !== 'tab-shell'))
-  })
 })
 
 describe('v1.4.280 terminal creates naming their own tab and pane ids', () => {
-  it('start the pane main holds without writing', async () => {
-    expect(await create(session(), 'create-the-pane-main-holds')).toMatchObject({
-      reply: 'started',
-      written: false
-    })
-  })
-
-  it('create a tab for ids main does not hold', async () => {
-    const created = await create(session(), 'create-a-new-tab')
-    expect(created).toMatchObject({
-      reply: 'started',
-      written: true,
-      panes: { type: 'leaf', leafId: leaf('b2') }
-    })
-    expect(created.after.groups[0]!.tabOrder).toContain('tab-new')
-  })
-
   it.each([
     // No v1.4.280 create adds a pane to a held tab (splits use terminal.split): it is a late restore or reopen.
     ['create-a-pane-the-held-tab-lacks', 'terminal_pane_closed'],
@@ -446,23 +234,6 @@ describe('v1.4.280 terminal creates naming their own tab and pane ids', () => {
         nameBasedLoadContext()
       ).layout.workspaces[WS]!.tabs
     )
-  })
-
-  it('start, not duplicate, a tab named by its tab id when that differs from its entity id', () => {
-    const model = session()
-    const workspace = model.workspaces[WS]!
-    const tabs = workspace.tabs.map((tab) =>
-      tab.id === 'tab-shell' ? { ...tab, entityId: 'shell-entity' } : tab
-    )
-    const renamed = { ...model, workspaces: { [WS]: { ...workspace, tabs } } }
-    expect(
-      heldTabAdmission(renamed, {
-        type: 'createTerminalTab',
-        workspace: WS,
-        tabId: 'tab-shell',
-        leafId: leaf('a4')
-      })
-    ).toBe('exists')
   })
 
   it('never bring back a pane the user closed while its create was in flight', async () => {

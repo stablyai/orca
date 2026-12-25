@@ -7,9 +7,9 @@ import {
 } from './bot-chat-tree'
 import { shownRowCount } from '../list-overflow'
 import { CONNECTOR_SOURCE_NAMES } from '../connectors/external-conversation-link'
-import type { BotChatSearchResult } from './bot-chat-search'
+import type { BotChatSearchResult } from './chats/bot-chat-search'
 import { isBotGroupMemberSession } from './bot-group'
-import { botChatOfPick, type BotChatPersonPick } from './bot-chat-people'
+import { botChatOfPick, type BotChatPersonPick } from './chats/bot-chat-people'
 
 /** A chat a search found; `matches` lists only the workers that hit when the chat itself didn't. */
 export type BotChatSearchHit = {

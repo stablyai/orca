@@ -24,7 +24,7 @@ import {
 import { MobileNativeChatDeliveryNotice } from '../../session/native-chat/transcript/notices/MobileNativeChatDeliveryNotice'
 import { sharedAgentChatHeld, sharedAgentChats } from './shared-agent-chat-held'
 import { useSharedAgentPage } from './use-shared-agent-page'
-import type { BotChatSearchAsk } from '../../../../src/shared/bots/use-bot-chat-search'
+import type { BotChatSearchAsk } from '../../../../src/shared/bots/chats/use-bot-chat-search'
 
 export function sharedAgentChatHref(
   hostId: string,

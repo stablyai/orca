@@ -3,7 +3,7 @@ import {
   notifyAiVaultSessionPreparationFailure,
   resolveAiVaultSessionLaunchTargetOrNotify
 } from './ai-vault-session-launch-feedback'
-import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useCallback, useContext, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
@@ -15,14 +15,14 @@ import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/histor
 import { useAppStore } from '@/store/index'
 import {
   dropDeletedRemoteResumeCwd,
-  prepareAiVaultSessionForResume,
+  prepareAiVaultSessionForCopy,
   prepareAiVaultSessionForTerminalResume
 } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { translate } from '@/i18n/i18n'
 import { describeAiVaultCliForkFailure, launchAiVaultCliFork } from './ai-vault-session-cli-fork'
-import { loadDatabaseAiVaultSessionContinuation } from './ai-vault-session-continuation'
+import { loadHostPreparedAiVaultContinuation } from './ai-vault-session-continuation'
 import { prepareAiVaultSessionContinuation } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
-import { isAiVaultDatabaseSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
+import { isHostPreparedAiVaultHandoff } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { adoptsCliConversations } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 
@@ -91,12 +91,21 @@ export function useAiVaultSessionLaunchActions({
       if (session.structuredSession) {
         return
       }
+      const isCurrent = beginAsyncClipboardCopy()
       let command: string
       try {
-        const preparedSession = await prepareAiVaultSessionForResume(session)
+        const preparedSession = await prepareAiVaultSessionForCopy(
+          session,
+          agentCmdOverrides?.[session.agent]
+        )
+        if (!isCurrent()) {
+          return
+        }
         command = buildResumeCommand(preparedSession, worktreeId)
       } catch (error) {
-        notifyAiVaultSessionPreparationFailure(error, session.agent)
+        if (isCurrent()) {
+          notifyAiVaultSessionPreparationFailure(error, session.agent)
+        }
         return
       }
       await copyClipboardText({
@@ -111,7 +120,7 @@ export function useAiVaultSessionLaunchActions({
         )
       })
     },
-    [buildResumeCommand]
+    [agentCmdOverrides, buildResumeCommand]
   )
 
   const pendingResumes = useRef(new Set<string>())
@@ -263,12 +272,12 @@ export function useAiVaultSessionLaunchActions({
       const target = { session, targetWorktreeId: targetId.worktreeId, targetWorkspacePath }
       const attempt = {}
       continuationAttempt.current = attempt
-      if (!isAiVaultDatabaseSession(session)) {
+      if (!isHostPreparedAiVaultHandoff(session)) {
         setContinuation({ request: prepareAiVaultSessionContinuation(target) })
         return
       }
       setContinuation({ request: null })
-      void loadDatabaseAiVaultSessionContinuation(target).then((request) => {
+      void loadHostPreparedAiVaultContinuation(target).then((request) => {
         if (continuationAttempt.current !== attempt) {
           return
         }

@@ -4,6 +4,7 @@ import type {
   AgentHookInstallStatus
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 
 import {
   readHooksJson,
@@ -23,8 +24,11 @@ import {
   buildCodexManagedHook,
   CODEX_EVENTS,
   CODEX_EVENT_LABEL,
+  computeOrcaCodexHookHashes,
   getManagedScriptPath
 } from '../definitions/codex-hook-definition'
+import { createCodexHookTrustEntry } from '../definitions/codex-hook-identity'
+import { computeCodexTrustedHash } from '../../trust/identity/codex-trust-identity'
 import { buildCodexHookCommand as getManagedCommand } from '../definitions/codex-hook-command-form'
 import {
   approvalsAtOrcaEntries,
@@ -96,6 +100,29 @@ function readRealHomeCodexHookStatus(answer: CodexHookAnswer | null): AgentHookI
   return inline ? { ...status, detail: inline } : status
 }
 
+const describeChangedEvents = (events: readonly string[]): string =>
+  `Managed hook differs from Orca's for events: ${events.join(', ')}`
+
+/** Events whose hook on disk Codex would hash differently from the one Orca writes. */
+function findChangedOrcaEvents(
+  hooks: HooksConfig['hooks'],
+  slots: ReturnType<typeof findOrcaEntrySlots>,
+  command: string
+): string[] {
+  const orcaHashes = computeOrcaCodexHookHashes(command)
+  return [...slots].flatMap(([eventName, { groupIndex, handlerIndex }]) => {
+    const definition = hooks?.[eventName]?.[groupIndex]
+    const hook = definition?.hooks?.[handlerIndex]
+    const entry =
+      definition &&
+      hook &&
+      createCodexHookTrustEntry('', eventName, groupIndex, handlerIndex, definition, hook)
+    return entry && computeCodexTrustedHash(entry) === orcaHashes[CODEX_EVENT_LABEL[eventName]]
+      ? []
+      : [eventName]
+  })
+}
+
 function readHomeStatus(
   home: CodexHookHome,
   answer: CodexHookAnswer | null
@@ -112,6 +139,7 @@ function readHomeStatus(
     return hooksJsonErrorStatus('codex', configPath, 'Could not parse Codex hooks.json', unparsable)
   }
   const slots = findOrcaEntrySlots(config.hooks, command)
+  const changed = findChangedOrcaEvents(config.hooks, slots, command)
   // Distinguish unreadable config from absence, which reads as an empty map.
   let trustStates: ReadonlyMap<string, CodexHookTrustState>
   let spelled: (key: string) => boolean = () => false
@@ -140,6 +168,9 @@ function readHomeStatus(
     }
     if (slots.size === 0) {
       return status('not_installed', false, reason)
+    }
+    if (changed.length > 0) {
+      return status('partial', true, `${describeChangedEvents(changed)} (${reason})`)
     }
     // Known or local approvals may stand until Codex answers.
     const known = readKnownOrcaHashes(home, command)
@@ -185,8 +216,10 @@ function readHomeStatus(
       trustReadError && `Trust entries unverifiable: ${trustReadError}`
     )
   }
+  const changedListed = listedEvents.filter((eventName) => changed.includes(eventName))
   const parts = [
     missing.length > 0 ? `Managed hook missing for events: ${missing.join(', ')}` : null,
+    changedListed.length > 0 ? describeChangedEvents(changedListed) : null,
     trustReadError !== null
       ? `Trust entries unverifiable: ${trustReadError}`
       : unapproved.length > 0

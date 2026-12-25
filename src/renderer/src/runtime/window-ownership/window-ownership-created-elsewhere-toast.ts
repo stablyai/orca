@@ -292,7 +292,7 @@ export async function dispatchCreatedWorkspaceAgentLaunch(params: {
   }
 }
 
-/** Notify the creator window (or main, for CLI/agents) when a newly created workspace joins another window (N6, W7). */
+/** Notify the creator window (or main, for CLI/agents) when a newly created workspace joins another window. */
 export function installWindowOwnershipCreatedElsewhereToast(unsubs: (() => void)[]): void {
   const onCreatedElsewhere =
     typeof window !== 'undefined' ? window.api?.ownership?.onCreatedElsewhere : undefined

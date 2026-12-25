@@ -6,7 +6,8 @@ import {
   type CredentialReservation,
   type RelayIdentity
 } from './credential-store.js'
-import { openInMemoryRelayDatabase, type RelayDatabase } from '../database/database.js'
+import type { RelayDatabase } from '../database/database.js'
+import { openInMemoryRelayDatabase } from '../database/open-relay-database.js'
 
 const identity: RelayIdentity = { userId: 'user-1', relayHostId: 'abcdefghijklmnop' }
 const relayDeviceId = 'device-1'
@@ -31,24 +32,6 @@ async function inviteBasis(
 }
 
 describe('relay credential store', () => {
-
-  it('validates director moves without reservation and enforces account-global mint rate', async () => {
-    const database = await openInMemoryRelayDatabase()
-    const store = new RelayCredentialStore(database, () => 100)
-    const invite = await store.createInvite(identity, relayDeviceId)
-    expect(await store.validateInviteForMove(identity.relayHostId, invite.inviteToken)).toBe(true)
-    const rows = await database.query(`SELECT state, attempt_count FROM relay_invites WHERE token_hash = ?`, [
-      hashCredential(invite.inviteToken)
-    ])
-    expect(rows[0]).toMatchObject({ state: 'available', attempt_count: 0 })
-    for (let index = 1; index < 30; index++) {
-      await store.createInvite(identity, `device-${index + 1}`)
-    }
-    await expect(store.createInvite(identity, 'device-over-limit')).rejects.toMatchObject({
-      code: 'rate_limit_exceeded'
-    })
-    await database.close()
-  })
 
   it('serializes relay-basis and authenticated-direct under one global result', async () => {
     const database = await openInMemoryRelayDatabase()

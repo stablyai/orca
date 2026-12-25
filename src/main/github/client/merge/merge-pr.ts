@@ -156,7 +156,8 @@ export async function getPRMergeBlocker(
       pr.baseRefName,
       pr.baseRefOid,
       pr.headRefOid,
-      localGitOptions
+      localGitOptions,
+      ownerRepo
     )
     return formatMergeConflictBlocker(pr.baseRefName, summary)
   } catch {

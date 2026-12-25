@@ -22,6 +22,7 @@ type RetiredCursor = {
   stepCursor: number
   tokens: number
   label: string
+  lastNoticeAt?: number
 }
 
 export class AntigravityChildRoster {
@@ -77,6 +78,7 @@ export class AntigravityChildRoster {
       needsFinalDrain: false,
       finalDrainFailures: 0,
       pendingForceStarted: false,
+      lastNoticeAt: retired?.lastNoticeAt,
       tail: retired?.tail ?? emptyFileTail(),
       stepCursor: retired?.stepCursor ?? 0
     }
@@ -208,9 +210,9 @@ export class AntigravityChildRoster {
     return false
   }
 
-  hasIdleSwarm(): boolean {
+  hasChildInState(kind: TrackedAntigravityChild['kind'], state: NativeChatSubagentState): boolean {
     for (const child of this.children.values()) {
-      if (child.kind === 'swarm' && child.state === 'idle') {
+      if (child.kind === kind && child.state === state) {
         return true
       }
     }
@@ -227,17 +229,20 @@ export class AntigravityChildRoster {
   // manage_subagents kill targets any subagent conversation, Swarm members included.
   stopWorkingSubagents(
     onlyIds?: ReadonlySet<string>,
-    stopAllOffset?: number
+    stopAllOffset?: number,
+    noticeTime?: number
   ): TrackedAntigravityChild[] {
     return this.stopMatching(
       (child) =>
         (!onlyIds || onlyIds.has(child.id)) &&
         (child.kind === 'swarm'
-          ? !isTerminalChildState(child.state) &&
+          ? noticeTime === undefined &&
+            !isTerminalChildState(child.state) &&
             (onlyIds !== undefined ||
               child.stopAllFenceOffset === undefined ||
               (stopAllOffset !== undefined && stopAllOffset > child.stopAllFenceOffset))
-          : child.state === 'working')
+          : child.state === 'working' &&
+            (noticeTime === undefined || (child.workStartedAt ?? 0) <= noticeTime))
     )
   }
 
@@ -303,7 +308,8 @@ export class AntigravityChildRoster {
         tail: candidate.tail,
         stepCursor: candidate.stepCursor,
         tokens: candidate.tokens,
-        label: candidate.label
+        label: candidate.label,
+        lastNoticeAt: candidate.lastNoticeAt
       })
       return true
     }

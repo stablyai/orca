@@ -1,7 +1,7 @@
 import { scheduleMailRecheck, type MailDatabaseOwner } from './structured-mail-recheck'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
-import { restoredMailNeedsRunningAgent } from '../structured-pointer/restored-mail-admission'
+import { restoredMailHeld } from '../structured-pointer/restored-mail-admission'
 import { StructuredMailAgentCameUp } from './structured-mail-agent-came-up'
 
 /** Bounded exponential backoff for transient start/transport rejections (0 steady-idle wakeups once settled or capped). */
@@ -34,7 +34,10 @@ export class StructuredMailStartRetry {
   constructor(
     private readonly recheck: (mailboxHandle: string) => void,
     delaysMs: readonly number[] = DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS,
-    private readonly host?: Pick<StructuredMailboxPointerHost, 'mailHeld' | 'agentReady'>,
+    private readonly host?: Pick<
+      StructuredMailboxPointerHost,
+      'mailHeld' | 'agentReady' | 'takesRestoredMail'
+    >,
     private readonly getDb?: MailDatabaseOwner
   ) {
     this.delays = delaysMs
@@ -224,7 +227,7 @@ export class StructuredMailStartRetry {
 
   /** Settlement hooks bound to one mailbox pass; returns undefined for restored mailboxes that must not auto-start. */
   forMailbox(mailboxHandle: string, owner: string | null) {
-    if (restoredMailNeedsRunningAgent(mailboxHandle)) {
+    if (restoredMailHeld(this.host, owner, mailboxHandle)) {
       return undefined
     }
     const mailHeld = this.host?.mailHeld

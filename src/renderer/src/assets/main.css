@@ -736,6 +736,9 @@
   --status-warning-foreground: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
   /* GitHub's own hues for the two callout kinds no status token covers. */
   --callout-note: #0969da;
+  /* Sent bot mention chip: polarity-matched accent blue clearing AA across all bundled terminal palettes. */
+  --chat-mention-foreground: #054a9e;
+  --chat-mention-surface: color-mix(in srgb, #0969da 11%, transparent);
   /* Keep in step with accentInkHex (src/shared/color/accent-ink.ts): white reads better on this accent. */
   --theme-accent-foreground: #fafafa;
   --callout-important: #8250df;
@@ -776,6 +779,8 @@
   /* Warning text on a plain surface; the bare hue is ~3:1 on light backgrounds. */
   --status-warning-foreground: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
   --callout-note: #4493f8;
+  --chat-mention-foreground: #85c7ff;
+  --chat-mention-surface: color-mix(in srgb, #4493f8 13%, transparent);
   /* Keep in step with accentInkHex (src/shared/color/accent-ink.ts): near-black reads better on this accent. */
   --theme-accent-foreground: #171717;
   --callout-important: #ab7df8;
@@ -3544,6 +3549,13 @@ html.native-shell body > .status-bar-change-notice-card {
   --worktree-lineage-title-center: 12px;
 }
 
+/* Without a logo among siblings there is nothing for their names to line up with. */
+[data-line-children]:not(:has(> [data-bot-sidebar-line] [data-worktree-card-line-agent='logo']))
+  > [data-bot-sidebar-line]
+  :is([data-worktree-card-line-agent=''], [data-worktree-card-line-agent-space]) {
+  display: none;
+}
+
 /* Why: title-only cards use py-2 instead of pt-1.25, which drops the title center by 3px. */
 [data-worktree-lineage-row]:not([data-worktree-lineage-compact]):has(
     > * [data-worktree-card-single-line]
@@ -4052,6 +4064,11 @@ html.native-shell body > .status-bar-change-notice-card {
   animation: agent-working-pulse 100s steps(6, end) infinite;
 }
 
+/* Text shows 6 Hz steps; 12 Hz halves each jump and still lands on the spinner rings' frames. */
+.agent-working-pulse.agent-working-pulse-label {
+  animation-timing-function: steps(12, end);
+}
+
 /* Offscreen subtrees pause their loops; spinners drop their animation instead so reveal re-anchors phase. */
 [data-animation-offscreen],
 [data-animation-offscreen] * {
@@ -4532,7 +4549,7 @@ svg.stale-review-shimmer {
 }
 
 .collapsible-height-content[data-state='closed'] {
-  animation: collapsible-up 180ms ease-out;
+  animation: collapsible-up 180ms ease-out forwards;
 }
 
 /* Kept-mounted vertical collapse: animates grid-rows + opacity, applies [hidden] once settled closed. */
@@ -6384,4 +6401,18 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 }
 [data-bot-folder-drop='after'] {
   box-shadow: inset 0 -2px var(--ring);
+}
+[data-bot-sidebar-list][data-bot-folder-drop='after'] {
+  box-shadow: none;
+}
+[data-bot-sidebar-list][data-bot-folder-drop='after']::after {
+  content: '';
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  flex-shrink: 0;
+  height: 2px;
+  margin-top: -2px;
+  background: var(--ring);
+  pointer-events: none;
 }

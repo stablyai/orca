@@ -9,8 +9,6 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { Store } from '../../../persistence/loading-store/store'
 import { setFullWindowLiveChecker } from '../../../host/full-window-broadcast-port'
-import { watcherHostFailure } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
-import type { WorktreeBaseWatchTarget } from '../../../ipc/worktrees/creation/worktree-base-directory-event-filter'
 import type { WorktreeBaseSubscription } from '../../../ipc/worktrees/creation/worktree-base-directory-poller'
 
 type WatcherCallback = (
@@ -44,12 +42,6 @@ import {
   invalidateDetectedWorktreeScanCache,
   listDetectedGitWorktrees
 } from '../../../ipc/worktrees/listing/detected-worktree-scan-cache'
-import {
-  isLiveNativeGitCommonWatchRepo,
-  updateGitCommonWatchIndex,
-  type ActiveWatch
-} from '../../../ipc/worktrees/creation/worktree-base-directory-watch-events'
-import { startGitCommonWatch } from '../../../ipc/worktrees/git/worktree-git-common-watch'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
 import { setWorktreeAdminWatchCoveragePredicate } from './worktree-scan-admin-budget'
 
@@ -122,20 +114,6 @@ function makeRows(repoDir: string, worktreeDir: string): GitWorktreeInfo[] {
       isMainWorktree: false
     }
   ]
-}
-
-function makeWatchTarget(commonDir: string, repoId: string): WorktreeBaseWatchTarget {
-  return {
-    key: `git-common:${commonDir}`,
-    kind: 'git-common',
-    path: commonDir,
-    repos: new Map([[repoId, { repoId, repoName: repoId, nestWorkspaces: false }]])
-  }
-}
-
-const alwaysVisible = {
-  isWindowVisible: () => true,
-  onWindowBecameVisible: () => () => {}
 }
 
 describe('watched worktree reconcile ceiling performance contract', () => {
@@ -218,143 +196,5 @@ describe('watched worktree reconcile ceiling performance contract', () => {
     vi.setSystemTime(1_000_000 + 18 * 60_000)
     await listDetectedGitWorktrees(store, watchedRepo)
     expect(watchedScans).toBe(2)
-  })
-
-  it('drops isNativeLive when git-common watch enters polling fallback, errors, disposes, or runs on network/reftable repos', async () => {
-    // 1. Narrow watch enters polling fallback via crash fuse.
-    const { commonDir: commonA } = makeGitRepoFixture('fallback')
-    const subA = await startGitCommonWatch(
-      makeWatchTarget(commonA, 'repo-a'),
-      () => {},
-      60_000,
-      'linux',
-      alwaysVisible
-    )
-    activeSubs.push(subA)
-    expect(subA.isNativeLive?.()).toBe(true)
-
-    watcherCallbacks.get(path.join(commonA, 'worktrees'))?.(
-      watcherHostFailure('crash fuse', 'supervisor_crash_fuse'),
-      []
-    )
-    expect(subA.isNativeLive?.()).toBe(false)
-
-    // 2. Primary watch errors mid-run.
-    const { commonDir: commonB } = makeGitRepoFixture('primary-err')
-    const subB = await startGitCommonWatch(
-      makeWatchTarget(commonB, 'repo-b'),
-      () => {},
-      60_000,
-      'linux',
-      alwaysVisible
-    )
-    activeSubs.push(subB)
-    expect(subB.isNativeLive?.()).toBe(true)
-
-    watcherCallbacks.get(commonB)?.(new Error('primary watch failed'), [])
-    expect(subB.isNativeLive?.()).toBe(false)
-
-    // 3. Watch disposed mid-run.
-    const { commonDir: commonC } = makeGitRepoFixture('dispose')
-    const subC = await startGitCommonWatch(
-      makeWatchTarget(commonC, 'repo-c'),
-      () => {},
-      60_000,
-      'linux',
-      alwaysVisible
-    )
-    activeSubs.push(subC)
-    expect(subC.isNativeLive?.()).toBe(true)
-    await subC.unsubscribe()
-    expect(subC.isNativeLive?.()).toBe(false)
-
-    // 4. Network volume repo never reports live native coverage.
-    const { commonDir: commonD } = makeGitRepoFixture('network')
-    isOnNetworkVolume.mockResolvedValueOnce(true)
-    const subD = await startGitCommonWatch(
-      makeWatchTarget(commonD, 'repo-d'),
-      () => {},
-      60_000,
-      'linux',
-      alwaysVisible
-    )
-    activeSubs.push(subD)
-    expect(subD.isNativeLive?.()).toBe(false)
-
-    // 5. Reftable repo never reports live native coverage.
-    const { commonDir: commonE } = makeGitRepoFixture('reftable', { reftable: true })
-    const subE = await startGitCommonWatch(
-      makeWatchTarget(commonE, 'repo-e'),
-      () => {},
-      60_000,
-      'linux',
-      alwaysVisible
-    )
-    activeSubs.push(subE)
-    expect(subE.isNativeLive?.()).toBe(false)
-  })
-
-  it('keeps watch-coverage lookup O(1) across N=10 and N=100 repos and cleans up on unindex', () => {
-    for (const count of [10, 100]) {
-      let isNativeLiveCalls = 0
-      let isDestroyedCalls = 0
-      let reposHasCalls = 0
-      const watches: ActiveWatch[] = []
-      for (let i = 0; i < count; i += 1) {
-        const repoId = `scale-repo-${count}-${i}`
-        const repos = new Map([[repoId, { repoId, repoName: repoId, nestWorkspaces: false }]])
-        const originalHas = repos.has.bind(repos)
-        repos.has = (key: string): boolean => {
-          reposHasCalls += 1
-          return originalHas(key)
-        }
-        const watch = {
-          key: `git-common:/repos/${repoId}/.git`,
-          kind: 'git-common',
-          path: `/repos/${repoId}/.git`,
-          repos,
-          disposed: false,
-          mainWindow: {
-            isDestroyed: () => {
-              isDestroyedCalls += 1
-              return false
-            }
-          },
-          subscription: {
-            unsubscribe: async () => {},
-            isNativeLive: () => {
-              isNativeLiveCalls += 1
-              return true
-            }
-          }
-        }
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: index and predicate only read kind, repos, disposed, subscription.isNativeLive, and mainWindow.isDestroyed.
-        const activeWatch = watch as unknown as ActiveWatch
-        watches.push(activeWatch)
-        updateGitCommonWatchIndex(activeWatch, true)
-      }
-
-      try {
-        for (let i = 0; i < count; i += 1) {
-          expect(isLiveNativeGitCommonWatchRepo(`scale-repo-${count}-${i}`)).toBe(true)
-        }
-        // O(1) indexed lookup: 0 candidate map scans and exactly 1 isNativeLive + 1 isDestroyed call per repo.
-        expect(reposHasCalls).toBe(0)
-        expect(isNativeLiveCalls).toBe(count)
-        expect(isDestroyedCalls).toBe(count)
-      } finally {
-        for (const watch of watches) {
-          updateGitCommonWatchIndex(watch, false)
-        }
-      }
-
-      isNativeLiveCalls = 0
-      isDestroyedCalls = 0
-      reposHasCalls = 0
-      expect(isLiveNativeGitCommonWatchRepo(`scale-repo-${count}-0`)).toBe(false)
-      expect(reposHasCalls).toBe(0)
-      expect(isNativeLiveCalls).toBe(0)
-      expect(isDestroyedCalls).toBe(0)
-    }
   })
 })

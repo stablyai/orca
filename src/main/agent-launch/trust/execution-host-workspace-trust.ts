@@ -1,3 +1,4 @@
+import { readTrustDirectoryId } from './workspace-trust-directory'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -30,7 +31,7 @@ export type WorkspaceTrustHost = {
   agentHome: string
   /** The config Claude reads on this host, or null when this host cannot tell. */
   claudeConfig: () => ClaudeTrustConfigTarget | null | Promise<ClaudeTrustConfigTarget | null>
-  /** Every config.toml the launched Codex may read, in the hook installer's lock order. */
+  /** The config.toml the launched Codex reads, then the ~/.codex one it mirrors. */
   codexConfigFiles: () => readonly string[]
   /** The workspace as a WSL agent sees it, when it differs from the host path. */
   guestWorkspacePath?: string
@@ -124,8 +125,13 @@ async function writePreset(
       }
       return
     }
-    case 'codex':
-      return markCodexProjectTrusted(storedPath, host.codexConfigFiles())
+    case 'codex': {
+      const directoryId = await readTrustDirectoryId(storedPath)
+      if (directoryId) {
+        await markCodexProjectTrusted(storedPath, host.codexConfigFiles(), directoryId)
+      }
+      return
+    }
     case 'cursor':
       return markCursorWorkspaceTrusted(storedPath, host.agentHome)
     case 'copilot':
@@ -136,8 +142,17 @@ async function writePreset(
       return markQoderWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome, '.qoder')
     case 'qwen-code':
       return markQwenWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome)
-    case 'antigravity':
-      return markAntigravityWorkspaceTrusted(storedPath, host.agentHome, host.guestWorkspacePath)
+    case 'antigravity': {
+      const directoryId = await readTrustDirectoryId(storedPath)
+      if (!directoryId) {
+        return
+      }
+      return runExclusivelyForCodexTrustConfig(getAntigravityTrustLedgerPath(), async () => {
+        if ((await readTrustDirectoryId(storedPath)) === directoryId) {
+          markAntigravityWorkspaceTrusted(storedPath, host.agentHome, host.guestWorkspacePath)
+        }
+      })
+    }
     case 'kimi':
       return markKimiWorkspaceTrusted(
         storedPath,
@@ -161,15 +176,11 @@ export async function applyWorkspaceTrustOnThisHost(
     ) {
       return
     }
-    // Why: removals edit the same Antigravity files on the worker; the deadline bounds the wait
-    // behind them, and a late grant still runs in queue order.
-    const write = (): Promise<void> => writePreset(preset, workspacePath, host, homes)
-    await awaitAgentTrustWriteWithinDeadline(
-      preset === 'antigravity'
-        ? runExclusivelyForCodexTrustConfig(getAntigravityTrustLedgerPath(), write)
-        : write(),
-      { preset, workspacePath, deadlineMs: host.deadlineMs }
-    )
+    await awaitAgentTrustWriteWithinDeadline(writePreset(preset, workspacePath, host, homes), {
+      preset,
+      workspacePath,
+      deadlineMs: host.deadlineMs
+    })
   } catch (error) {
     console.warn(
       `[agent-trust] ${preset} trust for ${workspacePath} failed; the agent will ask`,

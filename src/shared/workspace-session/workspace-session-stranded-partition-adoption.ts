@@ -11,6 +11,7 @@ import {
   worktreeIdForPaneKey
 } from './workspace-session-host-records'
 import { keepUnsavedDrafts } from './workspace-session-draft-retention'
+import { isPlainRecord } from '../validation/plain-record'
 
 /** Repair sessions split between local and SSH partitions by older writers (#12723). Walk the ownership table exhaustively so terminal-less editor/browser state and future field kinds cannot be stranded; host terminal snapshots cannot recover them.
  * Caller-supplied contested keys permit gap-filling only; foreign keys are never adopted. Report uncontested adopted IDs so writes return rows to their source even before catalog hydration.
@@ -23,12 +24,8 @@ const SESSION_FIELDS = Object.keys(
   WORKSPACE_SESSION_FIELD_OWNERSHIP
 ) as (keyof WorkspaceSessionState)[]
 
-function isRecord(value: unknown): value is KeyedRecord {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
-
 function asRecord(value: unknown): KeyedRecord | null {
-  return isRecord(value) ? value : null
+  return isPlainRecord(value) ? value : null
 }
 
 function recordWorkspaceId(entry: unknown): string | null {
@@ -103,7 +100,7 @@ function hostHasNothingFor(entry: unknown): boolean {
   if (Array.isArray(entry)) {
     return entry.length === 0
   }
-  return isRecord(entry) && Object.keys(entry).length === 0
+  return isPlainRecord(entry) && Object.keys(entry).length === 0
 }
 
 function adoptRecord(

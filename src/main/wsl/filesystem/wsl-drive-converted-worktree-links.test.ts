@@ -11,7 +11,7 @@ const B_GIT = 'C:\\src\\b\\.git'
 
 function drive(): Map<string, string> {
   return new Map([
-    // A: converted by D1c, a relative `.git` WSL Git still follows.
+    // A: converted to its drive path, a relative `.git` WSL Git still follows.
     [A_RECORD, 'C:/src/a/.git\n'],
     [A_GIT, 'gitdir: ../app/.git/worktrees/a\n'],
     // B: made later by WSL Git.

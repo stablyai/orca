@@ -105,7 +105,6 @@ type PaneSessionCore = {
   deps: PtyConnectionDeps
   transport: PtyTransport
   interruptedLine: InterruptedLineGuard
-  hiddenOutputRestoreUnhideSeq: number | null
   idleCursorReset: TerminalIdleCursorReset
   streamPosition: TerminalStreamPosition
   /** A partial query split across consecutive skipped deliveries, and the seq it continues at. */
@@ -154,7 +153,7 @@ type PaneSessionCore = {
   transportStreamGeneration: number
 }
 
-// Extracted installers share the closure’s mutable bindings through this bag without changing call order.
+// Only the code that builds, installs or tears down a session takes this whole bag; others name their fields.
 export type ConnectPanePtySession = PaneSessionCore &
   CommandCodeOutputStatus &
   CommandCodePaneStatus &

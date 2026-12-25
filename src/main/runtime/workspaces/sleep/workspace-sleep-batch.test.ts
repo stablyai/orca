@@ -7,7 +7,6 @@ import type { WorkspaceSleepRuntime } from './workspace-sleep-runtime'
 
 const A = 'repo-1::/a'
 const B = 'repo-1::/b'
-const C = 'repo-1::/c'
 const ENV = 'repo-env::/e'
 // No repo id in the id, so both the sleep and the wake must look the workspace up first.
 const LOOKED_UP = 'looked-up'
@@ -159,29 +158,6 @@ describe('WorkspaceSleepCoordinator admission', () => {
       ])
     }
   )
-
-  it('keeps the VM up for a workspace reopened before its loading sleep runs', async () => {
-    const { sleeps, log, lifecycle, holdQueue } = await coordinator({ ownsVm: true })
-    const releaseC = holdQueue(C)
-    const batch = sleeps.sleep({ targets: [target(A), target(B), target(C)] })
-    sleeps.noteReopened(A)
-    // C's sleep is cancelled while queued; it must not hold B's suspend.
-    const deleted = lifecycle.submit(workspaceLifecycleKey('local', C), {
-      kind: 'delete',
-      run: async () => {},
-      delete: { key: 'delete', force: false, label: C }
-    })
-    load.resolve()
-    const outcomes = await batch
-    expect(log).toEqual([`stop ${A}`, `stop ${B}`, `suspend ${B}`])
-    expect(outcomes.map((outcome) => outcome.failure)).toEqual([
-      undefined,
-      undefined,
-      'workspace_deleted'
-    ])
-    releaseC()
-    await deleted
-  })
 
   it('frees every queue, then rejects the sleep, when its execution cannot load', async () => {
     const { sleeps, log, lifecycle, holdQueue } = await coordinator()

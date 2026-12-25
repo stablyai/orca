@@ -20,9 +20,9 @@ import {
   botItemAssignee,
   isOpenBotItemStatus,
   type BotItem
-} from '../../../../../shared/bots/bot-items'
+} from '../../../../../shared/bots/items/bot-items'
 import { BotAvatar } from '../avatars/BotAvatar'
-import { botHostTakes } from '../bot-host-capability'
+import { botHostTakes } from '../hosts/bot-host-capability'
 import { botErrorMessage } from '../bot-presentation'
 import { useBotItemOffline } from './bot-item-offline-context'
 import { rereadBotItemView } from './use-bot-item-view'

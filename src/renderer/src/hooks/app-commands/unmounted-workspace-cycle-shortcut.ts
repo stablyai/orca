@@ -78,7 +78,7 @@ function resolveCycledPublishedShortcutTarget(args: {
   return nextIndex !== -1 ? (args.targets[nextIndex] ?? null) : null
 }
 
-/** W26: In windows without a mounted worktree viewport handler (bot windows or closed sidebars), prev/next workspace cycles published targets or unmounted rows. */
+/** In windows without a mounted worktree viewport handler (bot windows or closed sidebars), prev/next workspace cycles published targets or unmounted rows. */
 export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || textInputOwnsComposition(event)) {

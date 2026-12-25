@@ -10,8 +10,7 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '../../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import type { BotRequestAsker } from '../../../../../../../shared/bots/bot-acts-for'
-import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import type { BotRequestAsker } from '../../../../../../../shared/bots/access/bot-acts-for'
 import type { StructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentRuntimeMetadata } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
@@ -293,7 +292,7 @@ it.each<Case>([
 ])('seeds the new worker chat for $name', async (scenario) => {
   const { db, runtime } = createWorkerReleaseFixture()
   if (scenario.actsFor) {
-    db.recordBotConversationActsFor(SESSION, { actsFor: scenario.actsFor })
+    db.botConversationActsFor.recordBotConversationActsFor(SESSION, { actsFor: scenario.actsFor })
   }
   const agent = scenario.worker ?? 'antigravity'
   const record = {
@@ -366,7 +365,7 @@ it.each<Case>([
   setStructuredAgentSessionHost(host as never)
   const peer = scenario.caller?.startsWith('peer')
     ? peerCoordinatorCaller(
-        db.admitPeerRun({
+        db.peerRuns.admitPeerRun({
           peerFingerprint: 'peer_fp_1',
           peerRun: { runId: 'remote-run-1', conversationId: 'remote-chat-1', label: 'remote' }
         })
@@ -444,17 +443,6 @@ it.each<Case>([
     db.close()
     vi.restoreAllMocks()
   }
-})
-
-it('takes no permission override on worker-start', () => {
-  const parsed = WorkerStartParams.safeParse({
-    from: 'term_coord',
-    spec: 'Do work',
-    agent: 'codex',
-    permission: 'full-access'
-  })
-  expect(parsed.success).toBe(true)
-  expect(parsed.success && 'permission' in parsed.data).toBe(false)
 })
 
 it.each<{

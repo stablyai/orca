@@ -43,6 +43,8 @@ const ESCAPE = '\x1b'
 const DIALOG_RULE_RE = /^\u2500+$/
 const TRUST_DIALOG_CHOICE_RE =
   /^(?:[\u276f\u203a]\s*)?(?:\d+\.\s*)?(?:yes, i trust this folder|trust and continue)$/
+// Codex's folder already marked untrusted: neither choice changes the saved trust.
+const RESTRICTED_FOLDER_CHOICE_RE = /^(?:\u203a\s*)?1\. open (?:restricted|existing task)$/
 const TRUST_DIALOG_CHOICE_ROWS = 6
 const TRUST_DIALOG_CURSOR_RE = /^[\u276f\u203a]/
 
@@ -57,6 +59,10 @@ export function startupDialogReason(
   return dialogReason(normalizedLines(emulator.getVisibleLines()))
 }
 
+function offersChoice(lines: string[], choice: RegExp): boolean {
+  return lines.slice(-TRUST_DIALOG_CHOICE_ROWS, -1).some((line) => choice.test(line))
+}
+
 function dialogReason(lines: string[]): RuntimeTerminalWaitBlockedReason | null {
   if (!TRUST_DIALOG_FOOTER_RE.test(lines.at(-1) ?? '')) {
     return null
@@ -64,8 +70,10 @@ function dialogReason(lines: string[]): RuntimeTerminalWaitBlockedReason | null 
   // The live footer is the last line, so the whole grid can be read; a tall dialog's heading sits above the tail window.
   const reason = findTerminalWaitBlockedSignal(lines.join('\n'), { wholeText: true })?.reason
   if (reason && TRUST_REASONS.has(reason)) {
-    const choices = lines.slice(-TRUST_DIALOG_CHOICE_ROWS, -1)
-    return choices.some((line) => TRUST_DIALOG_CHOICE_RE.test(line)) ? reason : null
+    return offersChoice(lines, TRUST_DIALOG_CHOICE_RE) ||
+      offersChoice(lines, RESTRICTED_FOLDER_CHOICE_RE)
+      ? reason
+      : null
   }
   return reason && STARTUP_MENU_REASONS.has(reason) ? reason : null
 }
@@ -186,7 +194,7 @@ export function startupDialogPrompt(
   if (!reason) {
     return null
   }
-  if (TRUST_REASONS.has(reason)) {
+  if (TRUST_REASONS.has(reason) && offersChoice(lines, TRUST_DIALOG_CHOICE_RE)) {
     const keys = trustChoiceKeys(lines)
     const escBack = TRUST_DIALOG_FOOTER_RE.exec(lines.at(-1) ?? '')?.groups?.escBack !== undefined
     return { prompt: buildNativeChatFolderTrustPrompt(keys, escBack), aimed: keys !== null }

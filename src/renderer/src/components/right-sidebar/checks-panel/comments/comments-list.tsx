@@ -46,6 +46,7 @@ export function PRCommentsList(
     onOpenLocation
   } = props
   const {
+    reviewKey,
     presentation,
     commentFilter,
     setCommentFilter,
@@ -188,6 +189,7 @@ export function PRCommentsList(
               ) : null}
               {triageGroups.conversation.map(renderCommentGroup)}
               <ResolvedCommentGroupsSection
+                reviewKey={reviewKey}
                 imageUploadAddress={props.imageUploadAddress}
                 editImageUploadAddress={props.editImageUploadAddress}
                 groups={triageGroups.resolved}

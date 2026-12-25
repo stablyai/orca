@@ -23,6 +23,7 @@ import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { structuredChatTabForWorktreeActivation } from './structured-chat-activation-surface'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { beginWorkspaceOpen } from '@/diagnostics/telemetry/open-timing'
 import type {
   FolderWorkspaceActivationOptions,
   WorkspaceActivationOutcome
@@ -34,6 +35,20 @@ const canInspectAgentActivationInventory = (): boolean =>
   typeof window.api?.pty?.listSessions === 'function'
 
 export function activateAndRevealFolderWorkspaceWithOutcome(
+  folderWorkspaceId: string,
+  opts?: FolderWorkspaceActivationOptions
+): WorkspaceActivationOutcome {
+  const finishTiming = beginWorkspaceOpen(
+    folderWorkspaceKey(folderWorkspaceId),
+    opts?.executionHostId,
+    opts?.navigationIntent
+  )
+  const outcome = activateAndRevealFolderWorkspaceInternal(folderWorkspaceId, opts)
+  finishTiming?.(outcome)
+  return outcome
+}
+
+function activateAndRevealFolderWorkspaceInternal(
   folderWorkspaceId: string,
   opts?: FolderWorkspaceActivationOptions
 ): WorkspaceActivationOutcome {

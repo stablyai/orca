@@ -1,7 +1,7 @@
 import { readHostBots } from '@/lib/bot-catalog'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { BotOwnTool, BotToolProblem, BotTools } from '../../../../../shared/bot-tools'
-import { isBotAppTool } from '../../../../../shared/bots/bot-connector-entries'
+import { isBotAppTool } from '../../../../../shared/bots/connectors/bot-connector-entries'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {

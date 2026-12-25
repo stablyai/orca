@@ -1,4 +1,4 @@
-import { isRelayDatabaseTransientError } from './database.js'
+import { isRelayDatabaseTransientError } from './relay-database-transient-error.js'
 
 export type DatabaseStartupRetryPolicy = {
   attempts: number

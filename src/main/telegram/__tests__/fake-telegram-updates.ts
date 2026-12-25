@@ -81,6 +81,7 @@ export type FakeGetUpdatesBot = {
   webhookUrl: string
   queue: TelegramUpdate[]
   waiters: (() => void)[]
+  lastUpdateId?: number
   lastPoll?: { offset: number; at: number }
 }
 
@@ -101,9 +102,13 @@ export async function handleFakeGetUpdates(
   const at = performance.now()
   const limit = bot.lastPoll?.offset === offset && at < bot.lastPoll.at + 500 ? 1 : 100
   bot.lastPoll = { offset, at }
-  if (offset > 0) {
-    bot.queue = bot.queue.filter((u) => u.update_id >= offset)
+  // Like Telegram's own server: an offset far past the newest ID confirms nothing.
+  const confirm = () => {
+    if (offset > 0 && offset <= (bot.lastUpdateId ?? 0) + 11) {
+      bot.queue = bot.queue.filter((u) => u.update_id >= offset)
+    }
   }
+  confirm()
   const timeoutMs = Math.min(
     2000,
     Math.max(0, (typeof body.timeout === 'number' ? body.timeout : 0) * 1000)
@@ -120,6 +125,7 @@ export async function handleFakeGetUpdates(
       res.on('close', done)
       bot.waiters.push(done)
     })
+    confirm()
   }
   if (res.writableEnded || res.destroyed) {
     return

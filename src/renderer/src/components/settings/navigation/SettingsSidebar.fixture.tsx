@@ -38,6 +38,7 @@ const MOCK_GROUPS = [
     title: null,
     sections: [
       { id: 'general', title: 'General', icon: Settings },
+      { id: 'appearance', title: 'Appearance', icon: Palette },
       { id: 'plugins', title: 'Plugins', icon: Puzzle, badge: 'Alpha' }
     ]
   },
@@ -78,7 +79,6 @@ const MOCK_GROUPS = [
     id: 'app',
     title: 'App',
     sections: [
-      { id: 'appearance', title: 'Appearance', icon: Palette },
       { id: 'notifications', title: 'Notifications', icon: Bell },
       { id: 'shortcuts', title: 'Keyboard shortcuts', icon: Keyboard },
       { id: 'privacy', title: 'Privacy & security', icon: Shield }

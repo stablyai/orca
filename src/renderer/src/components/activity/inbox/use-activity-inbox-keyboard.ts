@@ -1,8 +1,9 @@
 // Keys on a focused inbox row: J/K or arrows move, Enter opens (the row is a button), U toggles read, E or
 // Backspace clears, X picks, Esc drops the picks, Shift+Esc marks all read. Only for focus inside the list
 // itself: a bot item's quick-reply popover is portaled but still bubbles React events through the row.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
+import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { layoutLetterFromKeyEvent } from '../../../../../shared/keybindings/layout-letter'
 
 const ROW_ATTRIBUTE = 'data-activity-inbox-key'
@@ -21,6 +22,9 @@ export function useActivityInboxKeyboard({
   listRef,
   fallbackFocusRef,
   orderedKeys,
+  openedKey,
+  unreadsOnly,
+  openEntry,
   onToggleRead,
   onClear,
   onPick,
@@ -31,6 +35,9 @@ export function useActivityInboxKeyboard({
   /** Takes focus when a key clears the last row, so focus stays in Activity. */
   fallbackFocusRef: React.RefObject<HTMLElement | null>
   orderedKeys: readonly string[]
+  openedKey: string | null
+  unreadsOnly: boolean
+  openEntry: (entry: ActivityInboxEntry) => boolean
   /** Toggles read; returns whether the row left the list, so focus moves on. */
   onToggleRead: (key: string) => boolean
   /** Clears the row; returns whether it left the list, so focus moves on. */
@@ -41,6 +48,9 @@ export function useActivityInboxKeyboard({
   onMarkAllRead: () => void
 }): {
   focusedKey: string | null
+  restoreAfterDismiss: (key: string) => void
+  onOpened: (entry: ActivityInboxEntry) => void
+  onClickCapture: (event: React.MouseEvent<HTMLElement>) => void
   onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
   onFocus: (event: React.FocusEvent<HTMLElement>) => void
 } {
@@ -58,12 +68,46 @@ export function useActivityInboxKeyboard({
     rowButton(list, pending)?.focus({ preventScroll: false })
   }, [listRef, focusedKey])
 
+  const lastOpenedKeyRef = useRef<string | null>(null)
+  // The row opened before this one can leave from above: correct before paint, so no later scroll is overridden.
+  useLayoutEffect(() => {
+    const lastOpenedKey = lastOpenedKeyRef.current
+    lastOpenedKeyRef.current = openedKey
+    if (!unreadsOnly || !openedKey || !lastOpenedKey || lastOpenedKey === openedKey) {
+      return
+    }
+    const scroller = fallbackFocusRef.current
+    const row =
+      listRef.current && rowButton(listRef.current, openedKey)?.closest(`[${ROW_ATTRIBUTE}]`)
+    if (scroller && row) {
+      const hidden = scroller.getBoundingClientRect().top - row.getBoundingClientRect().top
+      if (hidden > 0) {
+        scroller.scrollTop -= hidden
+      }
+    }
+  }, [listRef, fallbackFocusRef, openedKey, unreadsOnly])
+
   const moveTo = useCallback((key: string | undefined) => {
     if (key !== undefined) {
       pendingFocusRef.current = key
       setFocusedKey(key)
     }
   }, [])
+
+  // Closing a reply can remount its row, or unmount one scrolled out of the virtual window.
+  const restoreAfterDismiss = (key: string): void => {
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) {
+        return
+      }
+      const button = listRef.current && rowButton(listRef.current, key)
+      if (button) {
+        button.focus()
+      } else {
+        moveTo(key)
+      }
+    })
+  }
 
   const onFocus = useCallback((event: React.FocusEvent<HTMLElement>) => {
     const target = event.target
@@ -97,7 +141,7 @@ export function useActivityInboxKeyboard({
         if (event.shiftKey) {
           event.preventDefault()
           onMarkAllRead()
-          // Under Unreads the focused row leaves with the rest: keep focus in Activity.
+          // Under Unreads the focused row can leave with the rest: keep focus in Activity.
           requestAnimationFrame(() => {
             if (document.activeElement === document.body) {
               fallbackFocusRef.current?.focus({ preventScroll: true })
@@ -163,5 +207,33 @@ export function useActivityInboxKeyboard({
     ]
   )
 
-  return { focusedKey, onKeyDown, onFocus }
+  const suppressRepeat = useRef(false)
+  const onOpened = useCallback(
+    (entry: ActivityInboxEntry) => {
+      if (openEntry(entry)) {
+        pendingFocusRef.current = null
+        setFocusedKey(null)
+        suppressRepeat.current = true
+      }
+    },
+    [openEntry]
+  )
+
+  // Opening a row can drop the one opened before it, so a repeated press can land on a different row.
+  const onClickCapture = (event: React.MouseEvent<HTMLElement>): void => {
+    if (event.button !== 0) {
+      return
+    }
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
+      return
+    }
+    if (event.detail <= 1) {
+      suppressRepeat.current = false
+    } else if (suppressRepeat.current) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }
+
+  return { focusedKey, restoreAfterDismiss, onKeyDown, onFocus, onOpened, onClickCapture }
 }

@@ -2,10 +2,10 @@
 // Activity page with older pages on demand, and each change after appended, never re-read whole. Re-read
 // with the route's other reads.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
 import type { BotItemShowRead } from '../../../../src/shared/bots/bot-item-schema'
-import { mergeBotItemEvents } from '../../../../src/shared/bots/bot-item-merge'
-import { addBotItemViewReread } from '../../../../src/shared/bots/bot-item-view-rereads'
+import { mergeBotItemEvents } from '../../../../src/shared/bots/items/bot-item-merge'
+import { addBotItemViewReread } from '../../../../src/shared/bots/items/bot-item-view-rereads'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { readBotItem } from './bot-item-operations'
 

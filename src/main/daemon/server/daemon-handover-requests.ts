@@ -15,6 +15,7 @@ import {
   removeExportedBundle
 } from '../terminal-host/terminal-host-handover'
 import { DaemonHandoverRetirement } from './daemon-server-disposal'
+import { holdSelfKillForHandover } from '../launch/daemon-process-exit'
 import {
   HandoverImportReceiptCache,
   type DaemonHandoverContext as Context,
@@ -174,6 +175,8 @@ export class DaemonHandoverController {
     const lease = { clientId, ctx, allowActiveRelays, client: getActiveRustPtyHostClient() }
     this.preparingExport = true
     this.lease = lease
+    // Never released: a retiring daemon must not end terminals its successor already runs.
+    holdSelfKillForHandover()
     try {
       const result = await exportTerminalHostHandover(
         ctx.hostHandover(),
@@ -267,6 +270,7 @@ export class DaemonHandoverController {
       return Promise.reject(new Error('Handover import already in progress'))
     }
     this.inFlightImports += 1
+    const releaseSelfKill = holdSelfKillForHandover()
     return this.importReceipts.track(payload.bundlePath, async () => {
       try {
         const result = await importTerminalHostHandover(ctx.hostHandover(), {
@@ -281,6 +285,7 @@ export class DaemonHandoverController {
         return { ok: true as const, ...result }
       } finally {
         this.inFlightImports -= 1
+        releaseSelfKill()
         ctx.lifecycle().reevaluateIdleShutdown()
       }
     })

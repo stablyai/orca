@@ -72,6 +72,11 @@ export async function resolveLocalGitCommonDir(cwd: string): Promise<string | nu
   }
 }
 
+/** Detect a `git worktree add` checkout, which shares its repository's refs, without spawning Git. */
+export async function isLocalLinkedWorktree(cwd: string): Promise<boolean> {
+  return (await resolveLocalGitDir(cwd)) !== (await resolveLocalGitCommonDir(cwd))
+}
+
 /** Resolve gitCommonDir for local or WSL targets before publishing any checkpoint ref. */
 export async function resolveCheckpointGitCommonDir(
   target: CheckpointGitTarget

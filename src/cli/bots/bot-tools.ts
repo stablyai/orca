@@ -111,7 +111,7 @@ function hostSignIn(view: BotToolSignInAttemptView, host: string): HostSignIn {
     flowId: view.flowId,
     revision: view.revision,
     phase,
-    ...(view.state === 'failed' ? { error: botToolSignInFailureWords(view.code, host) } : {}),
+    ...(view.state === 'failed' ? { error: botToolSignInFailureWords(view, host) } : {}),
     view
   }
 }

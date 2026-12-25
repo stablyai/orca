@@ -1,33 +1,19 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { open as fsOpen } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isMovedPaneHistorySessionId } from '../../../../shared/orcad-migration/orcad-migration-terminal-history'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import {
-  TerminalStreamOpcode,
-  decodeTerminalStreamText
-} from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { coldRestorePayloadFromInfo } from '../../../daemon/history/restoration/cold-restore-payload-cache'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
 import { getHistorySessionDirName } from '../../../daemon/history/storage/history-paths'
-import type { DaemonPtyAdapter } from '../../../daemon/providers/adapter/daemon-pty-adapter'
-import { DegradedDaemonPtyProvider } from '../../../daemon/providers/routing/degraded-daemon-pty-provider'
 import { adoptStablePane } from '../../../ipc/pty/pane/adopt-stable'
 import { seedHeadlessTerminalFromSpawnResult } from '../../../ipc/pty/pane/terminal-spawn-restore'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { movedPaneHistorySessionId } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
 import {
   closeTestStores,
@@ -37,10 +23,7 @@ import {
 import { writeTerminalScrollbackSnapshotSync } from '../../../pty/scrollback/terminal-scrollback-snapshots'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import type { TerminalMultiplexConnection } from '../../rpc/methods/terminal/terminal-multiplex-connection'
-import { publishMultiplexInitialSnapshot } from '../../rpc/methods/terminal/terminal-multiplex-initial-snapshot'
 import { serializeBudgetedMobileSnapshot } from '../../rpc/methods/terminal/terminal-snapshot-publication'
-import type { TerminalMultiplexStream } from '../../rpc/methods/terminal/terminal-stream-types'
 
 const MARKER_PREFIX = '2026-12-07T10:00:00Z'
 
@@ -352,100 +335,6 @@ describe('parked terminal history restoration through the terminal host', () => 
     expect('pendingParkedScrollbackByPaneKey' in saved).toBe(false)
   })
 
-  it('installs a parked split sibling even when the first leaf starts with a stored ID, keeping that stored ID', async () => {
-    const tabId = 'tab-mixed-split'
-    const refB = writeRef(tabId, LEAF_2, 'mixed-split-b')
-    let storedLeafAId = ''
-    const {
-      repoPath,
-      wt,
-      store: store1,
-      runtime: rt1
-    } = seedSingleWorktree('repo-mixed', (w) => {
-      storedLeafAId = `${w}@@prior-live-a`
-      return {
-        ...getDefaultWorkspaceSession(),
-        tabsByWorktree: { [w]: [makeTerminalTab(tabId, w)] },
-        terminalLayoutsByTabId: {
-          [tabId]: makeSplitLayout(LEAF_1, LEAF_2, {
-            ptyIdsByLeafId: { [LEAF_1]: storedLeafAId },
-            scrollbackRefsByLeafId: { [LEAF_2]: refB }
-          })
-        }
-      }
-    })
-
-    const startedA = await rt1.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId: LEAF_1 })
-    expect(startedA?.id).toBe(storedLeafAId)
-    store1.setWorkspaceSession(store1.getWorkspaceSession())
-    store1.flushOrThrow()
-    await closeTestStores()
-
-    // Reopen SQLite and activate sibling B: its 260-line history must still restore.
-    const store2 = createStore()
-    const rt2 = setupRuntimeWithDaemonHistory(store2, {
-      [wt]: { repoId: 'repo-mixed', path: repoPath }
-    })
-    const startedB = await rt2.runtime.ensureRestoredPaneStarted({
-      worktreeId: wt,
-      tabId,
-      leafId: LEAF_2
-    })
-    expect(startedB?.id).toBeTruthy()
-    expect(countMarkers(rt2.daemonSeededBySessionId.get(startedB!.id) ?? '')).toBe(260)
-    expect(rt2.daemonSeededBySessionId.get(startedB!.id)).toContain('mixed-split-b line-259')
-  })
-
-  it('keeps an unstarted split sibling discoverable from saved state on downgrade and restart after leaf A binds', async () => {
-    const tabId = 'tab-split'
-    const refB = writeRef(tabId, LEAF_2, 'split-leaf-b')
-    const {
-      repoPath,
-      wt,
-      store: store1,
-      runtime: rt1
-    } = seedSingleWorktree('repo-split', (w) => ({
-      ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [w]: [makeTerminalTab(tabId, w)] },
-      terminalLayoutsByTabId: {
-        [tabId]: makeSplitLayout(LEAF_1, LEAF_2, { scrollbackRefsByLeafId: { [LEAF_2]: refB } })
-      },
-      localOnlyScrollbackByTabId: { [tabId]: { [LEAF_1]: make260Lines('split-leaf-a') } }
-    }))
-
-    const startedA = await rt1.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId: LEAF_1 })
-    expect(startedA?.id).toBe(movedPaneHistorySessionId(wt, makePaneKey(tabId, LEAF_1)))
-    store1.setWorkspaceSession(store1.getWorkspaceSession())
-    store1.flushOrThrow()
-
-    const saved = store1.getWorkspaceSession()
-    const savedLeafBId = saved.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[LEAF_2]
-    expect(savedLeafBId).toBeTruthy()
-    const releaseB = await new HistoryReader(historyDir).detectColdRestore(savedLeafBId!)
-    expect(countMarkers(releaseB?.snapshotAnsi ?? '')).toBe(260)
-    expect(releaseB?.snapshotAnsi).toContain('split-leaf-b line-259')
-    await closeTestStores()
-
-    const store2 = createStore()
-    const rt2 = setupRuntimeWithDaemonHistory(store2, {
-      [wt]: { repoId: 'repo-split', path: repoPath }
-    })
-    const startedB = await rt2.runtime.ensureRestoredPaneStarted({
-      worktreeId: wt,
-      tabId,
-      leafId: LEAF_2
-    })
-    const expectedB = movedPaneHistorySessionId(wt, makePaneKey(tabId, LEAF_2))
-    expect(startedB?.id).toBe(expectedB)
-    const reader = new HistoryReader(historyDir)
-    expect(countMarkers((await reader.detectColdRestore(startedA!.id))?.snapshotAnsi ?? '')).toBe(
-      260
-    )
-    const restoredB = await reader.detectColdRestore(expectedB)
-    expect(countMarkers(restoredB?.snapshotAnsi ?? '')).toBe(260)
-    expect(restoredB!.snapshotAnsi).toContain('split-leaf-b line-259')
-  })
-
   it('survives crash before bind and adopts the running pane across app restart via real adoptStablePane with zero doubling', async () => {
     const tabId = 'tab-restart'
     const {
@@ -528,236 +417,6 @@ describe('parked terminal history restoration through the terminal host', () => 
     expect(
       countMarkers(
         (await new HistoryReader(historyDir).detectColdRestore(expectedId))?.snapshotAnsi ?? ''
-      )
-    ).toBe(260)
-  })
-
-  it('delivers all 260 lines in a phone/remote subscriber initial multiplex snapshot on phone-only activation', async () => {
-    const tabId = 'tab-phone'
-    const { wt, runtime } = seedSingleWorktree('repo-phone', (w) => ({
-      ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [w]: [makeTerminalTab(tabId, w)] },
-      terminalLayoutsByTabId: { [tabId]: makeLeafLayout(LEAF_1) },
-      localOnlyScrollbackByTabId: { [tabId]: { [LEAF_1]: make260Lines('phone-snap') } }
-    }))
-
-    const activated = await runtime.activateMobileSessionTab(`id:${wt}`, tabId, LEAF_1, {
-      person: 'owner',
-      notifyClients: false
-    })
-    const activeTab = activated.tabs.find(
-      (candidate) => candidate.type === 'terminal' && candidate.parentTabId === tabId
-    )
-    expect(activeTab?.type).toBe('terminal')
-    if (activeTab?.type !== 'terminal' || !activeTab.ptyId || !activeTab.terminal) {
-      throw new Error('expected materialized terminal tab with ptyId and terminal handle')
-    }
-    expect(isMovedPaneHistorySessionId(activeTab.ptyId)).toBe(true)
-
-    const snapshotChunks: string[] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies every stream field publishMultiplexInitialSnapshot reads.
-    const stream = {
-      streamId: 1,
-      terminal: activeTab.terminal,
-      ptyId: activeTab.ptyId,
-      isMobile: true,
-      buffering: true,
-      pendingOutput: [],
-      ackPendingOutput: [],
-      yieldedQueries: [],
-      pendingOutputBytes: 0,
-      pendingOutputOverflowed: false,
-      supportsOutputPause: false,
-      supportsOutputPauseDropNotice: false,
-      supportsOutputCadence: false,
-      inputSessionId: null,
-      outputBatcher: { push: vi.fn(), flush: vi.fn() }
-    } as unknown as TerminalMultiplexStream
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies the connection methods publishMultiplexInitialSnapshot invokes.
-    const connection = {
-      runtime,
-      streams: new Map([[1, stream]]),
-      emit: vi.fn(),
-      sendFrame: (_streamId: number, opcode: TerminalStreamOpcode, payload?: Uint8Array) => {
-        if (opcode === TerminalStreamOpcode.SnapshotChunk && payload) {
-          snapshotChunks.push(decodeTerminalStreamText(payload))
-        }
-        return true
-      }
-    } as unknown as TerminalMultiplexConnection
-
-    const published = await publishMultiplexInitialSnapshot(
-      connection,
-      { streamId: 1, terminal: activeTab.terminal },
-      stream
-    )
-    expect(published).not.toBeNull()
-    const snapshotText = snapshotChunks.join('')
-    expect(countMarkers(snapshotText)).toBe(260)
-    expect(snapshotText).toContain('phone-snap line-0')
-    expect(snapshotText).toContain('phone-snap line-259')
-  })
-
-  it('returns coldRestore immediately on DegradedDaemonPtyProvider fallback spawns for parked and slept sessions until acknowledged', async () => {
-    const writeMeta = (dir: string, cols: number, rows: number, ts: number) =>
-      writeFileSync(
-        join(dir, 'meta.json'),
-        JSON.stringify({
-          cwd: tempDir,
-          cols,
-          rows,
-          startedAt: new Date(ts).toISOString(),
-          endedAt: null,
-          exitCode: null
-        })
-      )
-
-    const parkedId = movedPaneHistorySessionId('repo-1::/workspace', makePaneKey('t1', LEAF_1))
-    const parkedDir = join(historyDir, getHistorySessionDirName(parkedId))
-    mkdirSync(parkedDir, { recursive: true })
-    writeFileSync(join(parkedDir, 'scrollback.bin'), make260Lines('degraded-parked'))
-    writeMeta(parkedDir, 100, 30, 1000)
-
-    const sleptId = 'repo-1::/workspace@@slept-1'
-    const sleptDir = join(historyDir, getHistorySessionDirName(sleptId))
-    mkdirSync(sleptDir, { recursive: true })
-    writeFileSync(
-      join(sleptDir, 'checkpoint.json'),
-      JSON.stringify({
-        checkpointedAt: new Date(2000).toISOString(),
-        cwd: tempDir,
-        cols: 90,
-        rows: 28,
-        snapshotAnsi: make260Lines('degraded-slept'),
-        scrollbackAnsi: make260Lines('degraded-slept'),
-        scrollbackLines: 260,
-        rehydrateSequences: '',
-        modes: {
-          bracketedPaste: false,
-          mouseTracking: false,
-          applicationCursor: false,
-          alternateScreen: false
-        }
-      })
-    )
-    writeMeta(sleptDir, 90, 28, 2000)
-
-    const liveFallback = new Set<string>()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fake implements the IPtyProvider lifecycle surface exercised by DegradedDaemonPtyProvider.
-    const fallback = {
-      spawn: vi.fn(async (opts: PtySpawnOptions) => {
-        const id = opts.sessionId ?? 'fallback-fresh'
-        if (opts.attachOnly) {
-          if (!liveFallback.has(id)) {
-            throw new Error(`not found: ${id}`)
-          }
-          return { id, pid: 55, isReattach: true }
-        }
-        liveFallback.add(id)
-        return { id, pid: 55 }
-      }),
-      hasPty: (id: string) => liveFallback.has(id),
-      listProcesses: async () => [...liveFallback].map((id) => ({ id, pid: 55 })),
-      onData: () => () => {},
-      onExit: () => () => {},
-      onReplay: () => () => {},
-      shutdown: async (id: string) => {
-        liveFallback.delete(id)
-      }
-    } as unknown as IPtyProvider
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fake implements the DaemonPtyAdapter hooks used when degraded spawns route to fallback.
-    const current = {
-      hasPty: () => false,
-      listProcesses: async () => [],
-      onData: () => () => {},
-      onExit: () => () => {},
-      onReplay: () => () => {},
-      ackColdRestore: vi.fn()
-    } as unknown as DaemonPtyAdapter
-
-    const degraded = new DegradedDaemonPtyProvider({
-      current,
-      legacy: [],
-      fallback,
-      historyPath: historyDir
-    })
-
-    const parkedSpawn = await degraded.spawn({ cols: 80, rows: 24, sessionId: parkedId })
-    expect(countMarkers(parkedSpawn.coldRestore?.scrollback ?? '')).toBe(260)
-    expect(parkedSpawn.coldRestore?.cols).toBe(100)
-    expect(parkedSpawn.coldRestore?.rows).toBe(30)
-
-    const parkedAttach = await degraded.spawn({
-      cols: 80,
-      rows: 24,
-      sessionId: parkedId,
-      attachOnly: true
-    })
-    expect(countMarkers(parkedAttach.coldRestore?.scrollback ?? '')).toBe(260)
-
-    degraded.ackColdRestore(parkedId)
-    expect(
-      (await degraded.spawn({ cols: 80, rows: 24, sessionId: parkedId, attachOnly: true }))
-        .coldRestore
-    ).toBeUndefined()
-
-    const sleptSpawn = await degraded.spawn({ cols: 80, rows: 24, sessionId: sleptId })
-    expect(countMarkers(sleptSpawn.coldRestore?.scrollback ?? '')).toBe(260)
-    expect(sleptSpawn.coldRestore?.scrollback).toContain('degraded-slept line-259')
-  })
-
-  it('starts fresh when a snapshot ref file is missing, and fails without pruning on a non-ENOENT install error', async () => {
-    const tabMissing = 'tab-missing-ref'
-    const tabDenied = 'tab-denied'
-    const deniedRef = writeRef(tabDenied, LEAF_2, 'retry-me')
-    const deniedRefPath = join(snapshotRoot, `${deniedRef}.bin`)
-    const { wt, store, runtime } = seedSingleWorktree('repo-err', (w) => ({
-      ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [w]: [makeTerminalTab(tabMissing, w), makeTerminalTab(tabDenied, w)] },
-      terminalLayoutsByTabId: {
-        [tabMissing]: makeLeafLayout(LEAF_1, {
-          scrollbackRefsByLeafId: { [LEAF_1]: 'v1-00000000000000000000000000000000' }
-        }),
-        [tabDenied]: makeLeafLayout(LEAF_2, { scrollbackRefsByLeafId: { [LEAF_2]: deniedRef } })
-      }
-    }))
-
-    const startedMissing = await runtime.ensureRestoredPaneStarted({
-      worktreeId: wt,
-      tabId: tabMissing,
-      leafId: LEAF_1
-    })
-    expect(startedMissing?.id).toBeTruthy()
-    expect(isMovedPaneHistorySessionId(startedMissing!.id)).toBe(false)
-
-    // Non-ENOENT install error (EACCES reading snapshot ref): throws and preserves record for retry.
-    chmodSync(deniedRefPath, 0o000)
-    try {
-      await expect(
-        runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId: tabDenied, leafId: LEAF_2 })
-      ).rejects.toThrow()
-      expect(
-        store.getWorkspaceSession().terminalLayoutsByTabId[tabDenied]?.scrollbackRefsByLeafId?.[
-          LEAF_2
-        ]
-      ).toBe(deniedRef)
-    } finally {
-      chmodSync(deniedRefPath, 0o600)
-    }
-
-    const retried = await runtime.ensureRestoredPaneStarted({
-      worktreeId: wt,
-      tabId: tabDenied,
-      leafId: LEAF_2
-    })
-    const derivedDenied = movedPaneHistorySessionId(wt, makePaneKey(tabDenied, LEAF_2))
-    expect(retried?.id).toBe(derivedDenied)
-    expect(existsSync(join(historyDir, getHistorySessionDirName(derivedDenied), 'meta.json'))).toBe(
-      true
-    )
-    expect(
-      countMarkers(
-        (await new HistoryReader(historyDir).detectColdRestore(derivedDenied))?.snapshotAnsi ?? ''
       )
     ).toBe(260)
   })

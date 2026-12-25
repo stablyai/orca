@@ -1,8 +1,8 @@
 // An agent's sessions are native chats in its home folder; each person it works with has one ongoing
 // Home Chat: the owner's, shared with its direct messages, and one per teammate it is shared with.
-import { opensHostTab } from '../../shared/bots/bot-acts-for'
+import { opensHostTab } from '../../shared/bots/access/bot-acts-for'
 import { actsForTabPerson } from './team-share/teammate-rules'
-import type { BotSessionStart } from './bot-session-start'
+import type { BotSessionStart } from './chats/bot-session-start'
 import { randomUUID } from 'node:crypto'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
@@ -10,21 +10,22 @@ import {
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
-import { botHomeOfChat } from './bot-conversation-acts-for'
+import { botHomeRootOf, type BotHomeHost } from './workspaces/bot-home-chat-name'
+import { botHomeOfChat } from './access/bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import { botHomeLifecycle, type BotHomeHandover } from './bot-home-lifecycle'
-import type { ChatStatusLineHost } from './bot-chat-status-line'
-import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
-export { requireStructuredHost } from './bot-structured-host'
+import { botHomeLifecycle, type BotHomeHandover } from './workspaces/bot-home-lifecycle'
+import { botHomePlace } from './workspaces/bot-home-place'
+import type { ChatStatusLineHost } from './chats/bot-chat-status-line'
+import { botStructuredHost, requireStructuredHost } from './hosts/bot-structured-host'
+export { requireStructuredHost } from './hosts/bot-structured-host'
 import {
   botMessageBody,
   deliver,
   type BotChatSender,
   type BotRunFields,
   type Delivered
-} from './bot-chat-delivery'
-export { botMessageBody, type BotChatSender, type BotRunFields } from './bot-chat-delivery'
+} from './chats/bot-chat-delivery'
+export { botMessageBody, type BotChatSender, type BotRunFields } from './chats/bot-chat-delivery'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { StructuredAgentTurnHost } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
@@ -39,16 +40,16 @@ import {
   dropReplacedChatMail,
   handOverReplacedBotChatRuns,
   isBotSessionThreadLinked
-} from './bot-chat-replacement'
-export { botOnAgent, botWorkspaceSelector, closeBotSession } from './bot-chat-replacement'
-import type { QueuedCarryHost } from './bot-chat-queued-carry'
-import { botStartOptions } from './bot-start-options'
-import { BotSessionRefusedError } from './bot-session-refused-error'
+} from './chats/bot-chat-replacement'
+export { botOnAgent, botWorkspaceSelector, closeBotSession } from './chats/bot-chat-replacement'
+import type { QueuedCarryHost } from './chats/bot-chat-queued-carry'
+import { botStartOptions } from './chats/bot-start-options'
+import { BotSessionRefusedError } from './chats/bot-session-refused-error'
 import {
   showBotSessionTab,
   syncBotSessionTabSnapshot,
   type BotSessionTabHost
-} from './bot-session-tab-show'
+} from './chats/bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 export type BotChatHost = StructuredAgentTurnHost &
@@ -148,17 +149,19 @@ export function botChatSessions(deps: BotChatDependencies) {
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
-      const replaceHome = () => replace(host, bot, of, requestedBy)
-      return shown(host, bot, of, await runKeyedSerializedOperation(queues, key, replaceHome))
+      const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
+      const replaceHome = () => replace(host, bot, of, requestedBy, place)
+      return place.show(bot, await runKeyedSerializedOperation(queues, key, replaceHome))
     })
 
   const adoptContinuedHome = (botId: string, of: BotHomeOf, replaced: string, next: string) =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const key = sessionLockKey(botId, botHomeRootOf(host)(replaced))
-      const adoptHome = () => adopt(host, bot, of, replaced, next)
+      const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
+      const adoptHome = () => adopt(host, bot, of, replaced, next, place)
       const saved = await runKeyedSerializedOperation(queues, key, adoptHome)
       if (saved) {
-        await shown(host, saved, of, next)
+        await place.show(saved, next)
       }
       return saved !== null
     })
@@ -256,7 +259,8 @@ export async function startBotSession(
 ): Promise<string> {
   const sessionId = input.sessionId ?? randomUUID()
   if (input.actsFor) {
-    runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
+    const { botConversationActsFor } = runtime.getOrchestrationDb()
+    botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
   }
   const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
@@ -346,6 +350,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
         inPlace: true
       })
     },
+    holdTabPlace: (sessionId) => runtime.holdChatTabPlace(sessionId),
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),

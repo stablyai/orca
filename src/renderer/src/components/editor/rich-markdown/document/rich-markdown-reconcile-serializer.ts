@@ -31,6 +31,7 @@ export function serializeRichMarkdownForReconcile(
       element: null,
       extensions: createRichMarkdownExtensions({
         codec,
+        hidesIndentation: true,
         htmlSuperscriptLinks: true,
         htmlSuperscriptLinkContext: context
       }),

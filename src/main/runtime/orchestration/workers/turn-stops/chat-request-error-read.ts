@@ -1,7 +1,7 @@
 // Why a chat's request failed, read once from its saved journal rows: worker escalations and bot senders say the same.
 
 import { performance } from 'node:perf_hooks'
-import type { JournalRequestFailureSnapshot } from '../../../../native-chat/agent-session-journal/journal-sql-request-failure-read'
+import type { JournalRequestFailureSnapshot } from '../../../../native-chat/agent-session-journal/request-failures/journal-sql-request-failure-read'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import {

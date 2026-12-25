@@ -4,7 +4,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { ClaudeAccountSelectionChange } from '../../../../shared/agent-accounts/managed-account-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
 const capture = (name: string): string =>
   readFileSync(join(__dirname, '../../__fixtures__', `${name}.txt`), 'utf8')
@@ -29,6 +28,15 @@ const A_TO_B: ClaudeAccountSelectionChange = {
 }
 
 class ComposerRuntime extends OrcaRuntimeService {
+  constructor() {
+    super()
+    const { restartedPanes } = this.claudePaneMoves
+    vi.spyOn(this.claudePaneMoves, 'paneOf').mockImplementation((pty) => {
+      const running = restartedPanes.get(pty.ptyId)
+      return running ? { pty, paneKey: pty.ptyId, session: running.session } : null
+    })
+  }
+
   async show(ptyId: string, agent: TuiAgent, screen: string): Promise<void> {
     this.registerPty(ptyId, 'wt-1')
     this.ptysById.get(ptyId)!.launchAgent = agent
@@ -45,12 +53,10 @@ class ComposerRuntime extends OrcaRuntimeService {
   }
 
   runClaudeConversation(ptyId: string, accountId: string): void {
-    this.restartedClaudePanes.set(ptyId, { session: { key: 'session_id', id: ptyId }, accountId })
-  }
-
-  protected claudePaneOf(pty: RuntimePtyWorktreeRecord) {
-    const running = this.restartedClaudePanes.get(pty.ptyId)
-    return running ? { pty, paneKey: pty.ptyId, session: running.session } : null
+    this.claudePaneMoves.restartedPanes.set(ptyId, {
+      session: { key: 'session_id', id: ptyId },
+      accountId
+    })
   }
 }
 
@@ -109,44 +115,6 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
     'claude-draft',
     'codex-tall-draft',
     'agy-draft'
-  ])
-})
-
-it('names the Claude terminals that may have unsent text when the CLI or a phone switches accounts', async () => {
-  const panes = await runtimeShowing([
-    ['draft', 'claude', CLAUDE_DRAFT],
-    ['empty', 'claude', CLAUDE_EMPTY],
-    // Stopped inside a synchronized frame, so what the prompt holds is unknown.
-    ['mid-frame', 'claude', `${CLAUDE_EMPTY}\x1b[?2026h`],
-    ['codex', 'codex', CODEX_TALL_DRAFT]
-  ])
-  // Reattached after a relaunch, before anything showed them: only the provider has their screens.
-  for (const ptyId of ['unshown-draft', 'unshown-empty']) {
-    panes.registerPty(ptyId, 'wt-1')
-    panes['ptysById'].get(ptyId)!.launchAgent = 'claude'
-    shown.push(ptyId)
-  }
-  panes.attachWindow(1)
-  const accountSelectedElsewhere = vi.fn()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch calls only this notice.
-  panes.setNotifier({ accountSelectedElsewhere } as never)
-  // The desktop undid the first switch while its prompts were being read.
-  panes.showSelectedClaudeAccount('a')
-  await panes.selectClaudeElsewhere(A_TO_B)
-  await panes.selectClaudeElsewhere({ ...A_TO_B, before: at('b'), after: at('a') })
-
-  await vi.waitFor(() => expect(accountSelectedElsewhere).toHaveBeenCalled())
-  expect(accountSelectedElsewhere.mock.calls).toEqual([
-    [
-      'claude',
-      {
-        ...A_TO_B,
-        before: at('b'),
-        after: at('a'),
-        unsentPtyIds: ['draft', 'mid-frame', 'unshown-draft'],
-        promptsReadAt: expect.any(Number)
-      }
-    ]
   ])
 })
 

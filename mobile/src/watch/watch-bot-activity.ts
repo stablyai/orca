@@ -1,5 +1,5 @@
 import { botHasConnector } from '../../../src/shared/bot-types'
-import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
+import { accessRequestPerson } from '../../../src/shared/bots/access/bot-access-request'
 import type { BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
 import {
   botItemGroupOf,

@@ -27,18 +27,27 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { sortBotsBySidebarOrder } from '../../../../../shared/bots/bot-homes'
-import { BOT_TAKE_OVER_GOAL_MAX, type BotTakeOver } from '../../../../../shared/bots/bot-take-over'
+import { sortBotsBySidebarOrder } from '../../../../../shared/bots/workspaces/bot-homes'
+import {
+  BOT_TAKE_OVER_GOAL_MAX,
+  type BotTakeOver
+} from '../../../../../shared/bots/work/bot-take-over'
 import type { Bot } from '../../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { BotCreateButton } from '../create/BotCreateButton'
-import { BotPickFilter, BotPickRow, BotPickRows, FILTER_FROM, filterByName } from '../BotPickList'
+import {
+  BotPickFilter,
+  BotPickRow,
+  BotPickRows,
+  FILTER_FROM,
+  filterByName
+} from '../groups/BotPickList'
 import { NewBotDialog } from '../create/NewBotDialog'
 import { openBotSession } from '../bot-session-open'
 import { botErrorMessage } from '../bot-presentation'
-import { botOfFolders, selectFolderAncestors } from '../use-worktree-bot'
+import { botOfFolders, selectFolderAncestors } from '../workspaces/use-worktree-bot'
 import { useBotPurposes } from '../create/use-bot-purposes'
 import { closeHandToBot, type HandToBotRequest } from './hand-to-bot-open'
 import {
@@ -52,7 +61,7 @@ import {
   suggestedBotAgent,
   suggestedBotName,
   suggestedBotPurpose
-} from '../../../../../shared/bots/hand-over-workspace'
+} from '../../../../../shared/bots/work/hand-over-workspace'
 
 const NEW_BOT_TILE =
   'flex size-7 items-center justify-center rounded-lg border border-dashed border-input text-muted-foreground'

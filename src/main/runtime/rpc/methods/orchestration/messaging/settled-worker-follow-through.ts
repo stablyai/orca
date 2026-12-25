@@ -31,6 +31,7 @@ import {
 import { captureReportedWorkerResumeSession } from '../worker/follow-up/worker-resume-session-capture'
 import { reportedWorkerOutcome } from '../worker/start/worker-start-receipt'
 import { afterWorkerStartWait } from '../worker/start/readiness/worker-start-waits'
+import { isEndedByStop } from '../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
 import { failedWorkerChatAttachment } from '../../../../orchestration/db/worker-dispatch/restart-cut-worker-start'
 
 /** After a report settles (or replays): save the worker's conversation, then continue mail it never read. */
@@ -81,7 +82,7 @@ async function continueUnreadMail(
     return
   }
   const worker = db.getWorkerDispatch(dispatchId)
-  if (worker?.state === 'stopped') {
+  if (worker && isEndedByStop(worker)) {
     bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
     return
   }
@@ -316,7 +317,7 @@ function senderCaller(
   db: OrchestrationDb,
   message: { from_handle: string; run_id: string }
 ): OrchestrationEntryCaller | undefined {
-  const peerRun = db.getPeerRun(message.run_id)
+  const peerRun = db.peerRuns.getPeerRun(message.run_id)
   if (peerRun && message.from_handle === peerCoordinatorAddress(peerRun.conversation_id)) {
     return peerCoordinatorCaller(peerRun)
   }
