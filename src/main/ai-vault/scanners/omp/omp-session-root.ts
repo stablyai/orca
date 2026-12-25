@@ -4,6 +4,7 @@ import { join, normalize, parse, resolve, win32 } from 'node:path'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { normalizeAgentSessionsDir } from '../../discovery/agent-session-directories'
 import { normalizedOmpProfile } from '../../../../shared/agent-launch/startup/omp-profile'
+import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
 
 function safeRoot(value: string): string {
   const trimmed = value.trim()
@@ -35,7 +36,7 @@ export function resolveOmpSessionsDir(
   // Orca's legacy override accepts a sessions root, agent root, or .omp root.
   const ompCodingAgentDir = readEnvironmentVariable(env, 'OMP_CODING_AGENT_DIR', platform)
   if (ompCodingAgentDir?.trim()) {
-    return safeRoot(normalizeAgentSessionsDir(ompCodingAgentDir, '.omp'))
+    return safeRoot(normalizeAgentSessionsDir(ompCodingAgentDir, '.omp', home))
   }
   const ompProfile = readEnvironmentVariable(env, 'OMP_PROFILE', platform)
   const piProfile = readEnvironmentVariable(env, 'PI_PROFILE', platform)
@@ -49,11 +50,14 @@ export function resolveOmpSessionsDir(
   const defaultAgent = join(configRoot, 'agent')
   const inheritedProfile = normalizedOmpProfile(piProfile)
   const inheritedAgent = inheritedProfile
-    ? join(baseConfig, 'profiles', inheritedProfile, 'agent')
+    ? resolve(baseConfig, 'profiles', inheritedProfile, 'agent')
     : undefined
-  const piCodingAgentDir = readEnvironmentVariable(env, 'PI_CODING_AGENT_DIR', platform)
-  const override = !profile && piCodingAgentDir !== inheritedAgent ? piCodingAgentDir : undefined
-  const agentDir = override ? resolve(override) : defaultAgent
+  const rawAgentDir = readEnvironmentVariable(env, 'PI_CODING_AGENT_DIR', platform)?.trim()
+  const expandedAgentDir = rawAgentDir
+    ? resolve(expandLeadingHomePath(rawAgentDir, home))
+    : undefined
+  const override = !profile && expandedAgentDir !== inheritedAgent ? expandedAgentDir : undefined
+  const agentDir = override ?? defaultAgent
   if (!safeRoot(agentDir)) {
     return ''
   }
