@@ -132,6 +132,7 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** The agent this session names, whether this build can run it or not. */
   provider: string
   providerHandleChain: AgentSessionProviderHandleLink[]
+  pastConversations?: { provider: string; nativeId: string }[]
   providerContextBoundary?: AgentSessionProviderContextBoundary
   accountHome: AgentSessionAccountHome
   /** Where the latest proven runtime actually launched; absent before any or from older hosts. */

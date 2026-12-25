@@ -14,15 +14,15 @@ import type { BotGroupReplyIntent } from '../runtime/orchestration/db/bot-groups
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { botGroupAnsweredOperation } from '../../shared/bots/bot-group-turn-operations'
 import { requireStructuredHost } from './bot-chat-session'
-import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
+import { runtimeBotGroups, type BotGroupRuntime } from './groups/bot-group-runtime'
 import {
   isGroupStorageBusy,
   reserveLiveReply,
   type ReplyOwnerVerified
-} from './bot-group-write-retry'
-import { handOffGroupMentions } from './bot-group-mention-handoffs'
-import { settleContinuedGroupTurns } from './bot-group-continued-turns'
-import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
+} from './groups/bot-group-write-retry'
+import { handOffGroupMentions } from './groups/bot-group-mention-handoffs'
+import { settleContinuedGroupTurns } from './groups/bot-group-continued-turns'
+import { botGroupRoomTakesOver } from './groups/bot-group-follow-up-delivery'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
 const drains = new WeakMap<BotGroupRuntime, { retry: boolean; wakes: boolean }>()

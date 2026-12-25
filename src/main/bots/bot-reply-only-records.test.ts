@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { mkdtemp, rm, mkdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { BotLookAroundStore, lookAroundFileIo } from './bot-look-around-store'
+import { BotLookAroundStore, lookAroundFileIo } from './look-around/bot-look-around-store'
 import { withBackgroundRun } from './automations/bot-background-run-history'
 import { assertLookAroundMayCall } from '../runtime/rpc/look-around-rpc-guard'
 

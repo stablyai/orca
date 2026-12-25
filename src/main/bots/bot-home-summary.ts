@@ -15,8 +15,8 @@ import { nativeChatProseToMarkdown } from '../../shared/native-chat/transcript/r
 import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
 import { botMemoryChange } from '../../shared/bot-memory-lines'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
-import type { BotMemoryRecord } from './bot-memory-record'
-import type { BotHomeFilesystem } from './bot-home'
+import type { BotMemoryRecord } from './soul-memory/bot-memory-record'
+import type { BotHomeFilesystem } from './workspaces/bot-home'
 
 export const HOME_SUMMARY_INPUT_BYTES = 40_000
 export const HOME_SUMMARY_OUTPUT_CHARS = 6_000

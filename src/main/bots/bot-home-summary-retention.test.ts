@@ -2,8 +2,8 @@ import { expect, it } from 'vitest'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { BotLookAroundStore, lookAroundFileIo } from './bot-look-around-store'
-import { isProtectedBackgroundRun } from './bot-finished-chat-eligibility'
+import { BotLookAroundStore, lookAroundFileIo } from './look-around/bot-look-around-store'
+import { isProtectedBackgroundRun } from './chats/bot-finished-chat-eligibility'
 
 it('keeps the latest Home summary independently of finished Tidy-up history while older summaries can close', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'orca-summary-retention-'))

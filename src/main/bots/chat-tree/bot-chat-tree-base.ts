@@ -34,10 +34,10 @@ import {
   type SessionPartyReader
 } from '../../runtime/orchestration/addressing/session-party-reader'
 import { botChatRecordEmpty, botChatRecordRow } from '../../runtime/rpc/methods/bots-chats'
-import { automationRuns, type BotActivityHost } from '../bot-activity-host'
+import { automationRuns, type BotActivityHost } from '../work/bot-activity-host'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import type { BotBackgroundRuns } from '../automations/bot-background-run-records'
-import { BotDispatchPlacement } from '../bot-chat-dispatches'
+import { BotDispatchPlacement } from '../work/bot-chat-dispatches'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { terminalRunChatId } from './bot-chat-tree-rows'
 import {

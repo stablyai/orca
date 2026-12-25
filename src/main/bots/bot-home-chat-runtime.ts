@@ -6,14 +6,14 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botChatSessions, startBotSession } from './bot-chat-session'
 import { botHomeActsFor } from '../../shared/bots/bot-home-of'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { showBotSessionTab, syncBotSessionTabSnapshot } from './bot-session-tab-show'
+import { showBotSessionTab, syncBotSessionTabSnapshot } from './chats/bot-session-tab-show'
 import { structuredSessionCloseSettled } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import {
   closeReplacedBotChat,
   dropReplacedChatMail,
   handOverReplacedBotChatRuns,
   isBotSessionThreadLinked
-} from './bot-chat-replacement'
+} from './chats/bot-chat-replacement'
 
 export function runtimeBotChats(
   runtime: OrcaRuntimeService,

@@ -17,13 +17,13 @@ import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from '../../../../shared/rpc-contract/bot-avatar-params'
-import { readSharedBotActivity } from '../../../bots/bot-activity-host'
+import { readSharedBotActivity } from '../../../bots/work/bot-activity-host'
 import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/bot-chat-session'
-import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
+import { showBotSessionTab } from '../../../bots/chats/bot-session-tab-show'
 import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/hosts/paired-bot-rosters'
 import { connectedClientRosters } from '../../orchestration/federation/client-asks/client-ask-listeners'
 import { clientAskCallerBotId } from '../../orchestration/federation/client-asks/client-ask-root-session'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import {
   openEmptyBotChat,
   runtimeBotChatTreeHost
@@ -44,9 +44,9 @@ import { namedOrCallerBot } from './bots-caller-bot'
 import { ownerOnly } from './bots-caller-gates'
 import { deleteBotHandler } from './bots-delete-cleanup'
 import { defineMethod, type RpcContext, notShared } from '../core'
-import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
-import { botOwnSkillsView } from '../../../bots/bot-own-skills'
-import { botHomeFolder } from '../../../bots/bot-home'
+import { botSkillProjectViews } from '../../../bots/skills/bot-skill-projects'
+import { botOwnSkillsView } from '../../../bots/skills/bot-own-skills'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/access/bot-acts-for'
 import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'

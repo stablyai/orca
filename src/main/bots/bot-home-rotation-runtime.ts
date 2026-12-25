@@ -21,7 +21,7 @@ import {
 import { systemBackgroundRunPower } from './automations/bot-background-run-power'
 import { requireStructuredHostUnlessShuttingDown } from './hosts/bot-structured-host'
 import { runtimeBotChats } from './bot-chat-session'
-import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
+import { botHomeFolder, localBotHomeFilesystem } from './workspaces/bot-home'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 
 const ticking = new WeakSet<OrcaRuntimeService>()

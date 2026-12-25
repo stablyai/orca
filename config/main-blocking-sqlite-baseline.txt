@@ -7,14 +7,14 @@
 14 src/main/ai-vault/parse-cache/session-resume-points-table.ts # scanner child only: resume_points side table created at database open, read on a restart restore, written per grown >=8 MB Codex rollout, deleted with its row; not Electron main
 13 src/main/ai-vault/parse-cache/session-scope-cwds-table.ts
 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
-8 src/main/bots/bot-items-edits.ts
-2 src/main/bots/bot-items-linked-worker-print-reads.ts
-2 src/main/bots/bot-items-linked-worker-prints.ts
 26 src/main/bots/bot-items-reads.ts
-2 src/main/bots/bot-launch-sync.ts
-17 src/main/bots/bot-replaced-home-requests.ts
-13 src/main/bots/bot-side-chat-active-runs.ts
-2 src/main/bots/bot-work-server-owned-worker-rows.ts
+2 src/main/bots/chats/bot-launch-sync.ts
+8 src/main/bots/items/bot-items-edits.ts
+2 src/main/bots/items/bot-items-linked-worker-print-reads.ts
+2 src/main/bots/items/bot-items-linked-worker-prints.ts
+17 src/main/bots/requests/bot-replaced-home-requests.ts
+13 src/main/bots/runs/bot-side-chat-active-runs.ts
+2 src/main/bots/work/bot-work-server-owned-worker-rows.ts
 5 src/main/browser-passwords/browser-password-chromium-import.ts
 1 src/main/browser/cookies/chromium/prepare-import.ts
 5 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts

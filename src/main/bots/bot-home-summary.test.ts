@@ -2,8 +2,8 @@ import { expect, it } from 'vitest'
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createBotMemoryRecord } from './bot-memory-record'
-import { localBotHomeFilesystem } from './bot-home'
+import { createBotMemoryRecord } from './soul-memory/bot-memory-record'
+import { localBotHomeFilesystem } from './workspaces/bot-home'
 import { homeSummaryText, saveHomeSummary } from './bot-home-summary'
 
 it('publishes validated snapshots without overwriting edits or changing the memory index for stale context', async () => {
