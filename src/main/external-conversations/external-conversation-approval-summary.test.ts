@@ -43,6 +43,37 @@ function projectApproval(
   })
 }
 
+it.each([
+  ['claude', ['allow', 'deny']],
+  ['grok', [undefined, undefined]]
+])('marks only options Orca worded itself (%s)', (provider, expected) => {
+  const body = {
+    kind: 'approval',
+    title: 'Run a command?',
+    detail: null,
+    options: [
+      { id: 'allow', label: 'Allow', intent: 'allow_once' },
+      { id: 'deny', label: 'Deny', intent: 'reject_once' }
+    ]
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal ConversationChat stub with only what pendingChatPrompt reads.
+  const chat = {
+    deps: { store: { getConversation: () => ({ currentFence: 1, provider }) } },
+    publishedWork: () => ({
+      actionablePrompts: [{ itemId: 'item_1', revision: 1, observedAt: 1, body }]
+    })
+  } as unknown as ConversationChat
+  const prompt = pendingChatPrompt(chat, {
+    source: 'lark',
+    externalId: 'ext:1',
+    sessionId: 'sess-1',
+    agent: 'claude',
+    paneKey: 'pane:1',
+    createdAt: 1_700_000_000_000
+  })
+  expect(prompt?.kind === 'approval' && prompt.options.map(({ own }) => own)).toEqual(expected)
+})
+
 describe('pendingChatPrompt approvalSummary', () => {
   it('fences shell commands on markdown connectors and keeps Telegram and iMessage plain', () => {
     const command = 'echo `date` *a* **b** && echo ```tri```'

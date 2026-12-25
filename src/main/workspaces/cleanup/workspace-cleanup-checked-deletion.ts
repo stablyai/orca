@@ -32,7 +32,7 @@ import {
   evaluateWithCleanupBlocker,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
-import { readCleanupSessions } from './workspace-cleanup-session-evidence'
+import { readCleanupSession } from './workspace-cleanup-session-evidence'
 
 export function describeRemovalError(error: unknown): string {
   return errorMessage(error).split(/\r?\n/)[0] || 'Removal failed.'
@@ -183,7 +183,7 @@ export async function deleteCheckedWorkspace(args: {
         withCleanupHostBlockers(
           workspace.input,
           evidence.summary,
-          readCleanupSessions(store, runtime)(worktreeId)
+          readCleanupSession(store, runtime, worktreeId)
         ),
         evidence.terminalBlocker,
         workspace.policy,

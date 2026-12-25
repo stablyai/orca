@@ -26,7 +26,10 @@ export type SlackDrainLinkLookup = SlackDrainLiveLink | null | 'unavailable'
 export type BotItemSlackDrainDeps = {
   enabled?: () => boolean
   existingStore: () => Promise<BotItemsRemote | null>
+  /** Read fresh from the profile: checked before each send. */
   accountId: () => string | null
+  /** From memory, so an item write with nothing to send reads no profile. */
+  knownAccountId: () => string | null
   hostId: () => Promise<string | null> | string | null
   cloudFeatures: () => ReadonlySet<string> | null
   hasActiveHello?: () => boolean

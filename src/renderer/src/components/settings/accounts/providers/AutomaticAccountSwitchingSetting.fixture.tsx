@@ -169,7 +169,7 @@ export const switchOff720 = defineFixture({
 
 export const switchOn720 = defineFixture({
   width: 720,
-  render: () => <AccountsSwitchFixture initialEnabled={true} />
+  render: () => <AccountsSwitchFixture initialEnabled />
 })
 
 export const switchOff1024 = defineFixture({
@@ -179,5 +179,5 @@ export const switchOff1024 = defineFixture({
 
 export const switchOn1024 = defineFixture({
   width: 1024,
-  render: () => <AccountsSwitchFixture initialEnabled={true} />
+  render: () => <AccountsSwitchFixture initialEnabled />
 })

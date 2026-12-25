@@ -198,7 +198,7 @@ describe('useMobileTasksWorkspaceCreateActions agent.launch routing', () => {
     })
 
     await act(async () => {
-      await actions.createWorkspace(taskItem, undefined, undefined, 'pi')
+      await actions.createWorkspace({ item: taskItem, agentOverride: 'pi' })
     })
 
     const launchCall = calls.find((call) => call.method === 'agent.launchReplay')
@@ -285,7 +285,7 @@ describe('useMobileTasksWorkspaceCreateActions agent.launch routing', () => {
     })
 
     await act(async () => {
-      await actions.createWorkspace(taskItem, undefined, undefined, 'pi')
+      await actions.createWorkspace({ item: taskItem, agentOverride: 'pi' })
     })
 
     expect(
@@ -346,16 +346,11 @@ describe('useMobileTasksWorkspaceCreateActions agent.launch routing', () => {
     })
 
     await act(async () => {
-      await actions.createWorkspace(
-        taskItem,
-        undefined,
-        undefined,
-        'pi',
-        undefined,
-        undefined,
-        undefined,
-        'feature/fixed'
-      )
+      await actions.createWorkspace({
+        item: taskItem,
+        agentOverride: 'pi',
+        branchNameOverride: 'feature/fixed'
+      })
     })
 
     expect(createCalls).toBe(1)
@@ -466,7 +461,7 @@ describe('useMobileTasksWorkspaceCreateActions hosted review start point', () =>
 
       const actions = mountCreateActions({ client, hostCapabilities: [], onPush: () => {} })
       await act(async () => {
-        await actions.createWorkspace(item, undefined, undefined, 'blank')
+        await actions.createWorkspace({ item, agentOverride: 'blank' })
       })
 
       expect(calls.find((call) => call.method === resolveMethod)?.params).toEqual(resolveParams)
@@ -511,7 +506,7 @@ describe('useMobileTasksWorkspaceCreateActions hosted review start point', () =>
 
     const actions = mountCreateActions({ client, hostCapabilities: [], onPush: () => {} })
     await act(async () => {
-      await actions.createWorkspace(githubCase.item, undefined, undefined, 'blank')
+      await actions.createWorkspace({ item: githubCase.item, agentOverride: 'blank' })
     })
 
     expect(createCalls).toBe(1)
