@@ -1,4 +1,4 @@
-import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { canShowRightSidebarForView } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { readSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
 import type { AppState } from '@/store/types'

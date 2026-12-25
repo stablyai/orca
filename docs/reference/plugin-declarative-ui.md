@@ -369,6 +369,9 @@ vocabulary, `tone`: `neutral` `accent` `success` `warning` `danger`.
 `Button` and `IconButton` also take `tooltip` (since 1.4.247). A tooltip only names a control: an
 `IconButton`'s defaults to its `label`; on a `Button`, use it for a short hint its text leaves out.
 
+`tone` colours a `Button` or `IconButton`: `danger`, `warning` and `success` tint solid, outline and
+ghost variants; `accent` tints a solid one. `neutral` keeps the variant's own styling.
+
 ### Added in Orca 1.4.247 (`ui.catalog` 2)
 
 Check `ui.has('Table')` (or `ui.catalog >= 2`) when your `engines.orca` minimum is older; see

@@ -113,7 +113,9 @@ describe('snapshot-covered terminal queries', () => {
       rawLength: 9
     })
     expect(result).toEqual({ action: 'write', data: 'new', meta: { seq: 103, rawLength: 3 } })
-    session.writePtyOutputToXterm(result.data, true)
+    if (result.action === 'write') {
+      session.writePtyOutputToXterm(result.data, true)
+    }
     await settle()
 
     expect(replies).toEqual(['\x1b[?1;2c'])
@@ -200,7 +202,7 @@ describe('snapshot-covered terminal queries', () => {
   it('answers a pixel-size query in the covered prefix an abandoned restore drops', async () => {
     const { session, replies, writes, settle } = createRestoreSession()
     session.queueLiveChunkDuringRestore('\x1b[14tnew', { seq: 103 })
-    session.hiddenOutputRestoreReplayingSnapshot = { seq: 100 }
+    session.hiddenOutputRestoreReplayingSnapshot = { seq: 100, paintsContent: false }
     session.abandonHiddenOutputRestoreAndDrainPendingForeground('remote-pty', {
       quiet: true,
       preserveReplayState: true
