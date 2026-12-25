@@ -20,7 +20,6 @@ export function cancelledAcpPromptRefusal(result: PromptResponse): AcpAgentError
 export type AcpPromptBusyWait = {
   error: AcpAgentError
   delayMs: number
-  attempt: number
 }
 
 export type AcpPromptRequestObserver = {
@@ -107,7 +106,6 @@ export class AcpPromptRequest {
     }
     try {
       let delayMs = 1_000
-      let attempt = 0
       let refusal: AcpAgentError | undefined
       for (;;) {
         if (this.closedWith) {
@@ -133,14 +131,13 @@ export class AcpPromptRequest {
           }
           this.unansweredRetries.delete(clearBusyWait)
           refusal = busy
-          attempt += 1
         }
         if (active.signal.aborted) {
           continue
         }
         setWaiting(true)
         heldByBusy = true
-        observer?.onBusyWait?.({ error: refusal, delayMs, attempt })
+        observer?.onBusyWait?.({ error: refusal, delayMs })
         await delayUnlessAborted(delayMs, active.signal)
         delayMs = Math.min(delayMs * 2, 5_000)
       }
