@@ -188,9 +188,7 @@ export function createSavedStructuredStatusGroup(
         isBotGroupMemberSession(record.sessionId)
     )
     published.set(record.sessionId, { summary, firstInputSubmissionKey: null })
-    if (summary.status !== null) {
-      sink(summary, record.location, publisher)
-    }
+    sink(summary, record.location, publisher)
     broadcast({ type: 'status', session: summary })
   }
   return (visit) => {

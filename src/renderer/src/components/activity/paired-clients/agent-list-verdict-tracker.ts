@@ -212,7 +212,9 @@ export function createAgentListVerdictTracker() {
       return undefined
     }
     // Read as the desktop's bot chat rows read it, so a closed chat's row on the phone agrees.
-    return entry.state === 'done' && (sources.acknowledgedAt[paneKey] ?? 0) < entry.stateStartedAt
+    return entry.state === 'done' &&
+      entry.sessionBoundary !== true &&
+      (sources.acknowledgedAt[paneKey] ?? 0) < entry.stateStartedAt
       ? { listed: false, unread: true }
       : { listed: false }
   }
