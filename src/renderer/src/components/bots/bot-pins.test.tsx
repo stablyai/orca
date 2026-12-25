@@ -36,12 +36,9 @@ import { useBotSidebarSelection, type BotSidebarSelectionEntry } from './use-bot
 
 const KEY = 'orca.botSidebarPins.v1'
 type BotUpdate = { botId: string; updates: { sidebarOrder: number } }
-const mocks = vi.hoisted(() => ({
-  undo: [] as (() => void)[],
-  errors: [] as string[],
-  calls: [] as { method: string; params: BotUpdate }[],
-  bots: [] as Bot[]
-}))
+type Call = { method: string; params: BotUpdate }
+type Mocks = { undo: (() => void)[]; errors: string[]; calls: Call[]; bots: Bot[] }
+const mocks = vi.hoisted((): Mocks => ({ undo: [], errors: [], calls: [], bots: [] }))
 vi.mock('sonner', () => {
   const toast = (_text: string, options: { action: { onClick: () => void } }) =>
     mocks.undo.push(options.action.onClick)
