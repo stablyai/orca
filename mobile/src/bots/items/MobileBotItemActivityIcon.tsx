@@ -13,8 +13,8 @@ import {
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { agentTypeToIconAgent } from '../../../../src/shared/agent-status/presentation/agent-type-icon-agent'
 import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
-import type { BotItemActivityEntry } from '../../../../src/shared/bots/bot-item-activity'
-import { BOT_ITEM_STATUSES } from '../../../../src/shared/bots/bot-items'
+import type { BotItemActivityEntry } from '../../../../src/shared/bots/items/bot-item-activity'
+import { BOT_ITEM_STATUSES } from '../../../../src/shared/bots/items/bot-items'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 

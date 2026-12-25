@@ -2,7 +2,7 @@ import {
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
   type AgentSessionAttachmentPathUploadResult
 } from '../../../../../shared/agent-session/agent-session-attachments'
-import type { BotItemStatus } from '../../../../../shared/bots/bot-items'
+import type { BotItemStatus } from '../../../../../shared/bots/items/bot-items'
 import type {
   DiffComment,
   DiffReviewScope

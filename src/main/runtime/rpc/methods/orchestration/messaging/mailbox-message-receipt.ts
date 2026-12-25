@@ -7,7 +7,7 @@ import type { OrchestrationSessionCaller } from '../../../../orchestration/addre
 import { getMessagesByIds } from '../../../../orchestration/db/messages/messages-by-id'
 import { replyFollowUp } from './reply-follow-up'
 import { botItemOfReport } from '../../../../../bots/bot-item-report-fact'
-import type { BotItemReportFact } from '../../../../../../shared/bots/bot-item-report-hint'
+import type { BotItemReportFact } from '../../../../../../shared/bots/items/bot-item-report-hint'
 import type { ReportFollowUpAction } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 
 // Hide read/sequence, pointer_* and sender_pane_key: they are runtime delivery plumbing, not caller mailbox truth.

@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
-import { formatBotItemNumber } from '../../../../../shared/bots/bot-items'
+import { formatBotItemNumber } from '../../../../../shared/bots/items/bot-items'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -8,9 +8,9 @@ import { formatAgentTypeLabel } from '../../../../../shared/agent-status/present
 import { AgentStateDot, agentStateLabel } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
-import { useBotOwnChatTree } from '@/components/bots/use-bot-chat-tree'
+import { useBotOwnChatTree } from '@/components/bots/chat-tree/use-bot-chat-tree'
 import { useBotItems } from '@/components/bots/items/use-bot-items'
-import { useBotWorkerWorkspaces } from '@/components/bots/use-bot-worker-statuses'
+import { useBotWorkerWorkspaces } from '@/components/bots/work/use-bot-worker-statuses'
 import {
   DropdownMenuItem,
   DropdownMenuLabel,
