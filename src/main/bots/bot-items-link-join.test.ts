@@ -149,11 +149,15 @@ describe('item worker links', () => {
     expect((await itemLink(first, join)).latest).toBe(next.id)
   })
 
-  it.each([true, false])(
-    'keeps compact subjects warm and full CLI reports after guard=%s',
-    async (guard) => {
+  it.each([
+    [true, 65_536, true],
+    [false, 999_996, true],
+    [false, 999_997, false]
+  ] as const)(
+    'keeps compact subjects and caches full reports within budget (guard=%s, body=%i)',
+    async (guard, size, fits) => {
       const id = failedWorker('exit')
-      const body = 'x'.repeat(65_536)
+      const body = 'x'.repeat(size)
       db.updateTaskStatus(
         db.getDispatchContextById(id)!.task_id,
         'failed',
@@ -173,11 +177,19 @@ describe('item worker links', () => {
         await new Promise((resolve) => setImmediate(resolve))
       }
       const reads = vi.spyOn(orchestrationReader(), 'read')
+      const reportReads = () =>
+        reads.mock.calls.filter(([, name]) => name === 'linkedWorkerReportsAndReasons').length
       expect(await compact()).toEqual({ subject: 'Done', body: null })
-      expect(reads.mock.calls.some(([, name]) => name === 'linkedWorkerReportsAndReasons')).toBe(
-        false
-      )
+      expect(reportReads()).toBe(0)
       expect((await itemLink(id, join)).report).toEqual({ subject: 'Done', body })
+      expect(reportReads()).toBe(1)
+      reads.mockClear()
+      expect((await itemLink(id, join)).report).toEqual({ subject: 'Done', body })
+      expect(reportReads()).toBe(fits ? 0 : 1)
+      reads.mockClear()
+      expect(await compact()).toEqual({ subject: 'Done', body: null })
+      expect(reportReads()).toBe(0)
+      expect(join['states']['keptChars']).toBe(fits ? size + 4 : 4)
     }
   )
 
