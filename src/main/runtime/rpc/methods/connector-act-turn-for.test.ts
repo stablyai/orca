@@ -12,7 +12,7 @@ const { postConnectorAction, journal } = vi.hoisted(() => {
   }
   return { postConnectorAction: vi.fn(), journal }
 })
-vi.mock('../../../bots/bot-session-tabs', () => ({
+vi.mock('../../../bots/chats/bot-session-tabs', () => ({
   botOfSession: () => ({ id: 'bot-1', name: 'Scout' })
 }))
 // The chat's journal as Orca stored it; whom the turn acts for is read from it by the real reader.
@@ -96,9 +96,11 @@ function runningTurn(opener: unknown, sent: boolean, steered: unknown[] = []) {
 
 function context(callerSessionId?: string) {
   const actsForDb = {
-    listBotConversationActsFor: (roots: readonly string[]) =>
-      new Map(roots.map((root) => [root, { actsFor: journal.actsFor }])),
-    getBotRequest: () => undefined
+    botConversationActsFor: {
+      listBotConversationActsFor: (roots: readonly string[]) =>
+        new Map(roots.map((root) => [root, { actsFor: journal.actsFor }]))
+    },
+    botRequests: { getBotRequest: () => undefined }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an action reaches the cloud reading only these runtime fields.
   return {

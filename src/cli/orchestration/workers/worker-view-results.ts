@@ -16,7 +16,7 @@ export type WorkerProjection = {
   liveness: { verdict: string; detail?: string }
   evidence?: { lastObservedAt: number | null }
   nextAction: { argv: string[] }
-  attention?: { categories: string[] }
+  attention?: { categories: string[]; requiresAction?: boolean }
   // An absent resource carries only its state.
   resource?: { state?: string; terminalState?: string | null } | null
   autoReleaseAt?: string

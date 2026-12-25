@@ -35,8 +35,10 @@ export type WorkerListPageParams = {
 }
 
 export function projectWorkerFleet(args: {
-  rows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>
-  attentionFacts: ReturnType<OrchestrationDb['getWorkerAttentionFactsForDispatches']>
+  rows: ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>
+  attentionFacts: ReturnType<
+    OrchestrationDb['terminalListing']['getWorkerAttentionFactsForDispatches']
+  >
   statuses: Parameters<typeof projectOrchestrationFleet>[0]['statuses']
   limit: number
   now: number
@@ -45,10 +47,12 @@ export function projectWorkerFleet(args: {
   observeSession?: Parameters<typeof projectOrchestrationFleet>[0]['observeSession']
 }) {
   const workers: FleetDurableWorker[] = args.rows.map((row) => {
+    const facts = args.attentionFacts.get(row.dispatchId)
     return {
       ...row,
+      neverAttached: facts?.neverAttached,
       outcome: resolveFleetWorkerOutcome({
-        attemptOutcome: args.attentionFacts.get(row.dispatchId)?.outcome ?? 'outcome_unknown',
+        attemptOutcome: facts?.outcome ?? 'outcome_unknown',
         workerState: row.workerState,
         dispatchStatus: row.dispatchStatus
       }),
@@ -119,7 +123,7 @@ export function projectWorkerFleet(args: {
 /** worker-list's projection of these rows; includeRemote layers on execution-host verdicts. */
 export async function projectWorkerListFleet(
   runtime: OrcaRuntimeService,
-  rows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>,
+  rows: ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>,
   options: {
     limit: number
     completeProjection?: boolean

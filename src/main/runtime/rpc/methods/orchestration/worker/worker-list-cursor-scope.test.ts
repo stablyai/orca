@@ -6,8 +6,8 @@ import { ORCHESTRATION_WORKER_LIST_METHOD } from './worker-list-method'
 let db: OrchestrationDb
 
 function addActiveWorker(handle: string, worktreeId: string): string {
-  const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'work' })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,

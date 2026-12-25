@@ -6,9 +6,9 @@ import {
   BOT_PURPOSE_MAX_LENGTH,
   proposalIdentity,
   type BotProposal
-} from '../../../../../shared/bots/bot-proposal'
-import { botTemplate, type BotTemplateSkill } from '../../../../../shared/bots/bot-templates'
-import { botTemplateText } from '../../../../../shared/bots/bot-template-text'
+} from '../../../../../shared/bots/create/bot-proposal'
+import { botTemplate, type BotTemplateSkill } from '../../../../../shared/bots/create/bot-templates'
+import { botTemplateText } from '../../../../../shared/bots/create/bot-template-text'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { finalSentenceStop, joinSentences } from '../../../../../shared/text/sentence-joining'
 import type { NewBotProposalDraft } from './NewBotProposalFields'

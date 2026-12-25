@@ -1,11 +1,22 @@
 import type { WorkerTerminalListState } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDbConnection } from '../orchestration-db'
-import {
-  WORKER_LIST_WORKSPACE_ID_SQL,
-  type WorkerTerminalListingSnapshot
-} from './worker-terminal-listing'
+import type { WorkerTerminalListingSnapshot } from './worker-terminal-listing'
 
-type WorkerTerminalInventoryParams = {
+export const WORKER_LIST_WORKSPACE_ID_SQL = 'COALESCE(w.worktree_id, r.worktree_id)'
+
+export function appendWorkerListWorktreeFilter(
+  where: string[],
+  values: (string | number)[],
+  worktreeId: string | undefined
+): void {
+  if (!worktreeId) {
+    return
+  }
+  where.push(`${WORKER_LIST_WORKSPACE_ID_SQL} = ?`)
+  values.push(worktreeId)
+}
+
+export type WorkerTerminalInventoryParams = {
   runId?: string
   worktreeId?: string
   snapshot?: WorkerTerminalListingSnapshot
@@ -23,10 +34,7 @@ function buildInventoryScope(params: WorkerTerminalInventoryParams): {
     where.push('d.run_id = ?')
     values.push(params.runId)
   }
-  if (params.worktreeId) {
-    where.push(`${WORKER_LIST_WORKSPACE_ID_SQL} = ?`)
-    values.push(params.worktreeId)
-  }
+  appendWorkerListWorktreeFilter(where, values, params.worktreeId)
   if (params.snapshot) {
     if ('databaseId' in params.snapshot) {
       where.push('d.rowid <= ?')
@@ -95,7 +103,7 @@ const RETAINED_STATE_PREDICATE = `(
  * `dispatch_contexts` rows into JS. Resource-backed states drive from `idx_worker_terminal_resources_release`.
  */
 export function selectMatchingTerminalStateRowIds(
-  this: OrchestrationDbConnection,
+  connection: OrchestrationDbConnection,
   where: string[],
   values: (string | number)[],
   terminalState: WorkerTerminalListState,
@@ -106,7 +114,7 @@ export function selectMatchingTerminalStateRowIds(
   if (terminalState !== 'retained') {
     const conditions = [RESOURCE_BACKED_STATE_PREDICATE[terminalState], ...where]
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: d.rowid is an INTEGER primary rowid.
-    const rows = this.db
+    const rows = connection.db
       .prepare(
         `SELECT d.rowid AS database_id
            FROM worker_terminal_resources r
@@ -120,7 +128,7 @@ export function selectMatchingTerminalStateRowIds(
   }
   const conditions = [RETAINED_STATE_PREDICATE, ...where]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: d.rowid is an INTEGER primary rowid.
-  const rows = this.db
+  const rows = connection.db
     .prepare(
       `SELECT d.rowid AS database_id
          FROM dispatch_contexts d
@@ -134,7 +142,7 @@ export function selectMatchingTerminalStateRowIds(
 }
 
 export function countWorkerTerminalInventory(
-  this: OrchestrationDbConnection,
+  connection: OrchestrationDbConnection,
   params: WorkerTerminalInventoryParams = {}
 ): {
   total: number
@@ -143,7 +151,7 @@ export function countWorkerTerminalInventory(
   const { where, values } = buildInventoryScope(params)
   // Aggregate directly in SQL (<= 7 grouped rows, no ORDER BY) instead of materializing 20k+ JS rows.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DERIVED_TERMINAL_STATE_SQL emits only WorkerTerminalListState literals or NULL, and COUNT(*) is an integer.
-  const grouped = this.db
+  const grouped = connection.db
     .prepare(
       `SELECT ${DERIVED_TERMINAL_STATE_SQL} AS terminal_state, COUNT(*) AS row_count
          FROM dispatch_contexts d

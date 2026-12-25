@@ -4,13 +4,15 @@ import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { countWorkerTerminalInventory } from './worker-terminal-inventory-counts'
 import {
-  getWorkerTerminalListingSnapshot,
-  getWorkerTerminalOrderingKey,
   listWorkerTerminalResources,
   WORKER_LIST_CURSOR_EXPIRED_MESSAGE,
   type WorkerTerminalListingSnapshot,
   type WorkerTerminalOrderingKey
 } from './worker-terminal-listing'
+import {
+  getWorkerTerminalListingSnapshot,
+  getWorkerTerminalOrderingKey
+} from './worker-terminal-listing-resources'
 
 export type WorkerTerminalListRow = ReturnType<typeof listWorkerTerminalResources>[number]
 export type WorkerTerminalInventorySummary = {
@@ -73,7 +75,7 @@ export function readWorkerTerminalListPage(
   args: WorkerTerminalListPageReadArgs
 ): WorkerTerminalListPageReadResult {
   if (args.mode === 'unpaged') {
-    const rows = listWorkerTerminalResources.call(connection, {
+    const rows = listWorkerTerminalResources(connection, {
       runId: args.runId,
       worktreeId: args.worktreeId,
       terminalState: args.terminalState,
@@ -87,7 +89,7 @@ export function readWorkerTerminalListPage(
       }
     }
     const inventory = args.terminalState
-      ? countWorkerTerminalInventory.call(connection, {
+      ? countWorkerTerminalInventory(connection, {
           runId: args.runId,
           worktreeId: args.worktreeId,
           terminalState: args.terminalState
@@ -97,7 +99,7 @@ export function readWorkerTerminalListPage(
   }
 
   if (args.mode === 'v3_snapshot') {
-    const rows = listWorkerTerminalResources.call(connection, { dispatchIds: args.dispatchIds })
+    const rows = listWorkerTerminalResources(connection, { dispatchIds: args.dispatchIds })
     if (
       rows.length !== args.dispatchIds.length ||
       rows.some((row, index) => row.dispatchId !== args.dispatchIds[index])
@@ -115,7 +117,7 @@ export function readWorkerTerminalListPage(
   let after = args.after
   let resolvedLegacyAfter: WorkerTerminalOrderingKey | undefined
   if (args.legacyCursor) {
-    const legacyKey = getWorkerTerminalOrderingKey.call(connection, args.legacyCursor)
+    const legacyKey = getWorkerTerminalOrderingKey(connection, args.legacyCursor)
     if (!legacyKey) {
       return {
         kind: 'error',
@@ -123,7 +125,7 @@ export function readWorkerTerminalListPage(
         message: `Unknown worker-list cursor ${args.legacyCursor}.`
       }
     }
-    const liveSnapshot = getWorkerTerminalListingSnapshot.call(connection, args.runId)
+    const liveSnapshot = getWorkerTerminalListingSnapshot(connection, args.runId)
     if (!liveSnapshot) {
       return { kind: 'empty' }
     }
@@ -131,7 +133,7 @@ export function readWorkerTerminalListPage(
     after = legacyKey
     resolvedLegacyAfter = legacyKey
   } else if (!snapshot) {
-    const liveSnapshot = getWorkerTerminalListingSnapshot.call(connection, args.runId)
+    const liveSnapshot = getWorkerTerminalListingSnapshot(connection, args.runId)
     if (!liveSnapshot) {
       return { kind: 'empty' }
     }
@@ -144,7 +146,7 @@ export function readWorkerTerminalListPage(
       : args.limit + 1
   let rows: WorkerTerminalListRow[]
   try {
-    rows = listWorkerTerminalResources.call(connection, {
+    rows = listWorkerTerminalResources(connection, {
       runId: args.runId,
       worktreeId: args.worktreeId,
       terminalState: args.terminalState,
@@ -174,7 +176,7 @@ export function readWorkerTerminalListPage(
     inventory =
       !args.hasCursor && !args.terminalState && rows.length <= args.limit
         ? summarizeRowsInventory(rows)
-        : countWorkerTerminalInventory.call(connection, {
+        : countWorkerTerminalInventory(connection, {
             runId: args.runId,
             worktreeId: args.worktreeId,
             terminalState: args.terminalState,

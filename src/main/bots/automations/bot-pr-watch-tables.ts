@@ -1,7 +1,7 @@
 // Row-updated SQLite storage for persistent bot PR watches in bot-items.sqlite.
 import type SyncDatabase from '../../sqlite/sync-database'
-import { isOpenBotItemStatus } from '../../../shared/bots/bot-items'
-import { statusOf } from '../bot-items-rows'
+import { isOpenBotItemStatus } from '../../../shared/bots/items/bot-items'
+import { statusOf } from '../items/bot-items-rows'
 import {
   isSafetyPause,
   isWatchActive,

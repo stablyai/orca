@@ -6,6 +6,7 @@
  * refuses instead of dropping a row. Deterministic for one store state and request, so the driver can
  * re-export under the fence and compare digests.
  */
+import type { StorePartsPick } from '../../loading-store/store-parts'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -24,7 +25,6 @@ import {
 import { withoutOrcadRetainedMarker } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { computeOrcadMigrationManifestSha256 } from '../../../orcad/migration/orcad-migration-manifest-digest'
 import { hasDormantState } from '../../migrating-orcad-catalog/source/dormancy/orcad-migration-dormant-state'
 import {
@@ -32,6 +32,7 @@ import {
   rewriteOrcadMigrationWorktreeId
 } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
 import type { Store } from '../../loading-store/store'
+import type { OrcadMigrationScrollbackDigests } from '../../migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state'
 import { compareKeys } from '../../migrating-orcad-catalog/source/catalog/orcad-source-key-order'
 import {
   wslMoveSourcePathToLinux,
@@ -41,6 +42,7 @@ import {
 import { differingPaths } from './wsl-move-manifest-difference'
 import { withOneEntryPerOpenFile } from './wsl-move-open-file-entries'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
+import { withoutWindowsWorktreeLocation } from '../../../../shared/wsl-move/wsl-move-worktree-location'
 import { foldWslMoveWorktreeSpellings } from './wsl-move-worktree-spellings'
 import { scopedWslMoveWorktreeIds } from './wsl-move-scoped-worktree-ids'
 import { isWslMoveWorktreeAt, withoutWslMoveWorkspacesAt } from './wsl-move-unmoved-workspaces'
@@ -51,6 +53,8 @@ import {
   withoutPtyBindings
 } from '../terminal-state/wsl-move-session-rewrite'
 import { wslMoveChatCount } from './wsl-move-scope-counts'
+import type { WslMoveStayingFolder } from './wsl-move-drive-workspaces'
+import { withWslMoveWorktreeVisibility } from './wsl-move-worktree-visibility'
 
 export type WslMoveManifestExportRequest = {
   migrationId: string
@@ -67,12 +71,15 @@ export type WslMoveManifestExportRequest = {
   folderWorkspaceIds: readonly string[]
   /** Slept panes' daemon history: their only copy of the scrollback. */
   daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
+  /** Only for the exports of one check, never one that is journaled or sent. */
+  scrollbackDigests?: OrcadMigrationScrollbackDigests
   /** The plan's drives mapped into the distro; their paths export as the share's. */
   mappedDrives?: readonly WslMappedDrive[]
   /** The moving workspaces on a Windows drive. */
   driveFolders?: readonly WslMoveDriveFolder[]
   /** Workspace folders the host doesn't list; their rows stay here. */
   unmovedPaths?: readonly string[]
+  stayingFolders?: readonly WslMoveStayingFolder[]
 }
 
 export type WslMoveManifestExport = {
@@ -108,11 +115,9 @@ const UNSIGNED_DIGEST = '0'.repeat(64)
 
 export type WslMoveManifestExportStore = Pick<
   Store,
-  | 'getRepos'
-  | 'getFolderWorkspaces'
-  | 'getProjectGroups'
-  | 'inspectOrcadMigrationSourceDormantState'
->
+  'getRepos' | 'getSettings' | 'getFolderWorkspaces' | 'getProjectGroups'
+> &
+  StorePartsPick<{ orcadSourceExport: 'inspectOrcadMigrationSourceDormantState' }>
 
 const DORMANT_KIND_WORDS: Record<string, string> = {
   'worktree-metadata': 'saved workspace details',
@@ -137,7 +142,13 @@ export function exportWslMoveManifest(
   // The retained mark is this desktop's record; the host must never receive it.
   const repos = pickLocalRows(store.getRepos(), request.repoIds, isLocalRepo, (id) =>
     missing.push(id)
-  ).map(withoutOrcadRetainedMarker)
+  ).map((repo) =>
+    withoutWindowsWorktreeLocation(
+      withoutOrcadRetainedMarker(repo),
+      request.distro,
+      request.mappedDrives
+    )
+  )
   const allGroups = store.getProjectGroups()
   const allFolders = store.getFolderWorkspaces()
   const folderWorkspaces = pickLocalRows(
@@ -170,11 +181,11 @@ export function exportWslMoveManifest(
   let foldedIds: string[] = []
   const usedLetters = new Set<string>()
   const onMappedDrive = (letter: string): void => void usedLetters.add(letter)
-  const inspection = store.inspectOrcadMigrationSourceDormantState(
+  const inspection = store.parts.orcadSourceExport.inspectOrcadMigrationSourceDormantState(
     source,
     catalog,
     request.destinationEnvironmentId,
-    request.daemonHistoryLeaf,
+    { daemonHistoryLeaf: request.daemonHistoryLeaf, digests: request.scrollbackDigests },
     (state) => {
       const view = foldWslMoveWorktreeSpellings(state, request, onMappedDrive)
       foldedIds = view.folded
@@ -195,23 +206,28 @@ export function exportWslMoveManifest(
       )
     }
   }
+  const unmoved = new Set(request.unmovedPaths)
+  catalog.repositories = withWslMoveWorktreeVisibility(
+    repos,
+    store.getSettings(),
+    {
+      worktreeMeta: inspection.payload.worktreeMeta,
+      workspaceSession: withoutWslMoveWorkspacesAt(inspection.payload, unmoved).workspaceSession
+    },
+    request.stayingFolders
+  )
   // Desktop PTY ids name no host terminal: a moved pane bound to one never reads its history.
-  // Chats stay here with their records, so a tab for one on the host could never open. A folder
-  // keeps its tab: both sides share its key, so the host's tabs replace this computer's.
+  // Chats stay here with their records, so a tab for one on the host could never open.
   const workspaceSession =
     inspection.payload.workspaceSession &&
     withoutDesktopFocus(
       withoutWindowsShellChoices(
-        withoutChatTabs(
-          withoutPtyBindings(inspection.payload.workspaceSession),
-          (owner) => parseWorkspaceKey(owner)?.type === 'folder'
-        )
+        withoutChatTabs(withoutPtyBindings(inspection.payload.workspaceSession))
       )
     )
   const dormantState = workspaceSession
     ? { ...inspection.payload, workspaceSession }
     : inspection.payload
-  const unmoved = new Set(request.unmovedPaths)
   const movingState = withoutWslMoveWorkspacesAt(dormantState, unmoved)
   const rewriter = createUncToLinuxPathRewriter(
     request.distro,

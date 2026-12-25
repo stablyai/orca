@@ -145,7 +145,7 @@ async function listLocalWorkerPage(
     const pinnedInventory =
       read.inventory ??
       (params.worktreeId && !params.terminalState
-        ? db.countWorkerTerminalInventory({
+        ? db.terminalListing.countWorkerTerminalInventory({
             runId: params.run,
             worktreeId: params.worktreeId,
             terminalState: params.terminalState,
