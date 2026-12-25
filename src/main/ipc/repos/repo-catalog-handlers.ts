@@ -76,7 +76,7 @@ export function registerRepoCatalogHandlers(
   // Desktop-only reads (environment registry and saved state): never wakes a stopped distro.
   ipc.handle('repos:listHostCatalogSnapshots', async () =>
     listHostRepoCatalogSeeds(
-      store,
+      store.parts.hostRepoCatalogSnapshots,
       (await listEnvironments(getAppEnvironment().getPath('userData'))).filter(
         (environment) => !isGatedOffWslHost(environment)
       )
@@ -135,7 +135,7 @@ export function registerRepoCatalogHandlers(
         return { status: 'rejected' }
       }
       const ids = Array.isArray(args?.orderedIds) ? args.orderedIds : []
-      const applied = store.reorderReposForHost(ids, hostId)
+      const applied = store.parts.repos.reorderReposForHost(ids, hostId)
       if (applied) {
         notifyReposChanged(mainWindow)
         return { status: 'applied' }
@@ -165,7 +165,11 @@ export function registerRepoCatalogHandlers(
     }
     store.removeProjectForHost({ id: args.repoId, executionHostId: hostId })
     if (host?.kind === 'runtime') {
-      forgetHostRepoCatalogRepo(store, host.environmentId, args.repoId)
+      forgetHostRepoCatalogRepo(
+        store.parts.hostRepoCatalogSnapshots,
+        host.environmentId,
+        args.repoId
+      )
     }
     invalidateAuthorizedRootsCache()
     notifyReposChanged(mainWindow)

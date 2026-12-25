@@ -46,7 +46,7 @@ export async function runDueAutomations(input: {
       !automation.enabled ||
       (!retryDue &&
         !automationIsDue(automation, now, (occurrence) =>
-          ctx.store.getAutomationScheduleSpreadMs(automation, occurrence)
+          ctx.store.parts.automations.getAutomationScheduleSpreadMs(automation, occurrence)
         ))
     ) {
       continue
