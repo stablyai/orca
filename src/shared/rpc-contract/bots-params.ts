@@ -1,3 +1,4 @@
+import { BOT_ASK_MAX_TIMEOUT_MS } from '../bots/bot-ask-result'
 import { botTidyUp, patchTidyUp } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -142,6 +143,22 @@ export const BotChatsClose = lazyZodSchema(() =>
     bot: OptionalString,
     callerSessionId: OptionalString,
     chatIds: z.array(z.string().min(1)).min(1).max(100)
+  })
+)
+
+/** Runs one synchronous prompt against a bot in an isolated background session. */
+export const BotAsk = lazyZodSchema(() =>
+  z.object({
+    /** The bot by id or name, resolved by the host from its roster alone. */
+    bot: OptionalString,
+    botId: OptionalString,
+    callerSessionId: OptionalString,
+    prompt: requiredString('Missing prompt').refine(
+      (value) => value.trim().length > 0,
+      'Missing prompt'
+    ),
+    ephemeral: OptionalBoolean,
+    timeoutMs: z.number().int().positive().max(BOT_ASK_MAX_TIMEOUT_MS).optional()
   })
 )
 

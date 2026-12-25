@@ -35,6 +35,12 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item cancel': { force: BOT_ITEM_FORCE_HELP },
   'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
   'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
+  'bot ask': {
+    bot: '--bot <name>           Target bot name or ID (defaults to calling bot session)',
+    prompt: '--prompt <text>        Prompt text to send; also accepted positionally',
+    ephemeral: '--ephemeral            Delete the disposable session after returning',
+    timeout: '--timeout <seconds>    How long to wait (default 60, at most 600)'
+  },
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
   },

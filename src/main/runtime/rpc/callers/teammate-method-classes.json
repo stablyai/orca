@@ -477,6 +477,7 @@
     "bots.access.decide",
     "bots.access.list",
     "bots.access.redeem",
+    "bots.ask",
     "bots.asks",
     "bots.avatar.slackIcon.upload",
     "bots.avatar.slackIcon.wanted",
