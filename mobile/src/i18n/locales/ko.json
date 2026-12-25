@@ -1670,6 +1670,7 @@
       "workerCount_one": "워커 {{count}}개",
       "workerCount_other": "워커 {{count}}개",
       "workflow": "워크플로",
+      "doneCount": "{{count}}개 완료",
       "endedTitle": "완료됨",
       "workflowsSection": "워크플로",
       "workflowFailed": "실패",
