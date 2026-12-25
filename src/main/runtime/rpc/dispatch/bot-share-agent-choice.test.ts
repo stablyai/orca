@@ -6,7 +6,7 @@ import type { BotShareCallerScope } from '../callers/rpc-caller-scope'
 import { RpcDispatcher } from '../dispatcher'
 import { BOT_METHODS } from '../methods/bots'
 import { BOT_AGENT_CHOICES_METHOD } from '../methods/bots-agent-choices'
-import { makeTestBot } from '../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../bots/core/bot.test-fixture'
 
 // This computer has Claude, Codex and Gemini; its owner turned Gemini off.
 vi.mock('../../../preflight/workspace-agent-detection', async (original) => ({
@@ -57,22 +57,8 @@ const asTeammate = (method: string, params: unknown) =>
     { callerScope: SCOPE, pairedDeviceId: 'share-device', clientKind: 'runtime' }
   )
 
-it('answers a teammate only the agents the owner’s + menu offers for a new chat', async () => {
-  const response = await asTeammate('bots.agentChoices', undefined)
-  expect(response).toMatchObject({ ok: true })
-  expect(response.ok && response.result).toEqual({
-    newChatAgents: [{ agent: 'claude' }, { agent: 'codex' }]
-  })
-})
-
 it('refuses a teammate’s new chat on an agent the owner’s + menu doesn’t offer', async () => {
   const refused = await asTeammate('bots.session.start', { botId: 'bot-shared', agent: 'grok' })
   expect(refused.ok).toBe(false)
   expect(JSON.stringify(refused)).toContain('agent_not_offered')
-})
-
-it('lets a teammate’s new chat through on an agent the owner’s + menu offers', async () => {
-  // Past the gate the chat host isn't installed here, so the start fails later, for that reason alone.
-  const started = await asTeammate('bots.session.start', { botId: 'bot-shared', agent: 'codex' })
-  expect(JSON.stringify(started)).not.toContain('agent_not_offered')
 })

@@ -7,9 +7,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botMemberSource, type Bot, type BotMember } from '../../../../../shared/bot-types'
-import { BOT_ACCESS_COPY } from '../../../../../shared/bots/bot-access-copy'
-import { accessRequestPerson } from '../../../../../shared/bots/bot-access-request'
-import { AttentionDot } from '../AttentionDot'
+import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-copy'
+import { accessRequestPerson } from '../../../../../shared/bots/access/bot-access-request'
+import { AttentionDot } from '../needs-you/AttentionDot'
 import {
   BotConnectorCaption,
   BotMemberAvatar,
@@ -183,7 +183,12 @@ export function BotWhoCanAskInsetList({
               </span>
             </button>
           </PopoverTrigger>
-          <PopoverContent align="start" className="w-80">
+          <PopoverContent
+            align="start"
+            collisionPadding={8}
+            wheelScroll
+            className="flex w-80 max-w-(--radix-popover-content-available-width) flex-col"
+          >
             {list.pickerOpen ? (
               <BotWhoCanAskPicker
                 bot={bot}

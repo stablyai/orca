@@ -37,7 +37,7 @@ export class BotToolPasteRefused extends Error {}
 // A dropped connection retries the wait this often; the attempt lives on the host until it expires.
 const HOST_RETRY_MS = 2_000
 
-export { useBotToolHostSignIn, type BotToolHostSignInView } from './bot-tool-sign-in-state'
+export { useBotToolHostSignIn } from './bot-tool-sign-in-state'
 
 /** The name of each bot host's computer as it last said it, for "Update Orca on …". */
 const hostNames = new Map<ExecutionHostId, string>()
@@ -77,7 +77,7 @@ export async function signInOnHost(
   let loopback: OwnedRemoteLoopbackHandle | null = null
   try {
     if (!(await hostSignsInForDevices(bot.hostId))) {
-      end(key, 'failed', 'needs-update')
+      end(key, 'failed', { code: 'needs-update' })
       return null
     }
     if (mode === 'paste' && !isPairedWebClientWindow() && window.api?.oauthLoopback) {
@@ -98,7 +98,7 @@ export async function signInOnHost(
       if (newestStart.get(key) !== start) {
         cancelOnHost(bot, view)
       } else {
-        end(key, 'failed', view.state === 'failed' ? view.code : undefined)
+        end(key, 'failed', view.state === 'failed' ? view : undefined)
       }
       return null
     }
@@ -254,7 +254,7 @@ function take(key: string, view: BotToolSignInAttemptView): void {
     end(key, 'done', undefined)
   } else if (view.state === 'failed') {
     hostLoopbacks.cancel(key)
-    end(key, 'failed', view.code)
+    end(key, 'failed', view)
   } else if (view.state !== attempt.view.state || view.revision !== attempt.view.revision) {
     // A new record per change, so readers see it.
     hostAttempts.set(key, { ...attempt, view })

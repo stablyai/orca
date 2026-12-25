@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Folder, Plus, Unlink } from 'lucide-react-native'
 import { BOT_MAX_SKILL_PROJECTS } from '../../../../src/shared/bot-types'
-import { BOT_AGENTS_LISTING_LINKED_SKILLS } from '../../../../src/shared/bots/bot-skill-projects'
+import { BOT_AGENTS_LISTING_LINKED_SKILLS } from '../../../../src/shared/bots/skills/bot-skill-projects'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -321,7 +321,7 @@ function LinkProjectPage(
     }
     let live = true
     botSkillHostRepos
-      .request(hostReadClient(client), {})
+      .request(hostReadClient(client), { deferInlineIcons: true })
       .then((reply) => botSkillHostRepos.interpret(reply))
       .then(
         (read) => live && setRepos(read),

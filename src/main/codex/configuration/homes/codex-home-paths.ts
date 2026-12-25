@@ -6,42 +6,41 @@ import {
   readFileSync,
   readlinkSync,
   realpathSync,
+  renameSync,
   rmdirSync,
   rmSync,
   symlinkSync,
   unlinkSync
 } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join } from 'node:path'
+import {
+  clearCopiedResourceMarker,
+  isSameCopySource,
+  markCopiedResource,
+  mayHoldUserEdits,
+  readCopiedResourceMarker,
+  readFallbackCopyMarker,
+  type CopiedResourceMarker
+} from './codex-managed-home-resource-copy-marker'
+import { linkTargetsMatch } from './codex-home-link-target'
+import { syncSystemCodexRulesIntoManagedHome } from './codex-managed-home-rules'
+import { observe, observeAgentStateFile, observeResolvedPathEntry } from '../codex-path-observation'
+import {
+  LINKED_MANAGED_HOME_MARKER,
+  MANAGED_HOME_MARKER
+} from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 import {
   CODEX_GLOBAL_INSTRUCTIONS_ENTRY,
   CODEX_SKILLS_ENTRY,
-  CODEX_SYSTEM_SKILLS_DIR,
   CODEX_SYSTEM_RESOURCE_ENTRIES,
-  getOrcaUserDataPath,
+  CODEX_SYSTEM_SKILLS_DIR,
   getSystemCodexHomePath,
-  linkTargetsMatch,
+  getUserCodexHomeOverride,
+  isOrcaCodexHome,
   resolveOrcaManagedCodexHomePath
 } from './codex-home-path-resolution'
-import {
-  clearCopiedResourceMarker,
-  markCopiedResource,
-  readCopiedResourceSourcePath,
-  targetIsOwnedFallbackCopy
-} from './codex-managed-home-resource-copy-marker'
-import { syncSystemCodexRulesIntoManagedHome } from './codex-managed-home-rules'
-import { matchesManagedCodexHomePath } from './codex-managed-home-path-matcher'
-import { observe, observeResolvedPathEntry } from '../codex-path-observation'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
 
-export {
-  CODEX_BUNDLED_MARKETPLACES_ENTRY,
-  CODEX_BUNDLED_MARKETPLACE_NAMES,
-  getCodexSessionBackfillStateDirPath,
-  getOrcaUserDataPath,
-  getSystemCodexHomePath,
-  resolveOrcaManagedCodexHomePath
-} from './codex-home-path-resolution'
+export * from './codex-home-path-resolution'
 
 export function getOrcaManagedCodexHomePath(): string {
   const managedHomePath = resolveOrcaManagedCodexHomePath()
@@ -49,53 +48,45 @@ export function getOrcaManagedCodexHomePath(): string {
   return managedHomePath
 }
 
-/**
- * The config an Orca-launched local Codex reads trust from, then the ~/.codex one it is mirrored
- * from, in the hook installer's lock order.
- */
-export function getLocalCodexTrustConfigFiles(
-  agentHome: string,
-  launchCodexHome?: string | null
-): string[] {
-  const systemHome = join(agentHome, '.codex')
-  // A launch without an Orca-selected home runs on ~/.codex, never on the shared managed home.
-  return [...new Set([launchCodexHome || systemHome, systemHome])].map((home) =>
-    join(home, 'config.toml')
-  )
-}
-
-/** Keep other resources on the system home while global instructions follow the user's override. */
 export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string): void {
   const targetHome = managedHomePath ?? getOrcaManagedCodexHomePath()
   const systemHomePath = getSystemCodexHomePath()
-  const configuredHome = resolve(resolveAbsoluteDirOverride(process.env.CODEX_HOME, systemHomePath))
-  const accountsRoot = join(getOrcaUserDataPath(), 'codex-accounts')
-  // WSL may omit ORCA_CODEX_HOME, so inherited account homes also need an on-disk ownership check.
-  const instructionsHome =
-    configuredHome !== systemHomePath &&
-    !matchesManagedCodexHomePath(configuredHome, targetHome, accountsRoot, (path) =>
-      observe(() => realpathSync.native(path))
-    ) &&
-    observe(() => lstatSync(join(configuredHome, '.orca-managed-home'))).kind === 'absent'
-      ? configuredHome
-      : systemHomePath
+  const instructionsHome = resolveGlobalInstructionsHome(systemHomePath)
   for (const entryName of CODEX_SYSTEM_RESOURCE_ENTRIES) {
     const isInstructions = entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
-    linkSystemCodexResource(
-      isInstructions ? instructionsHome : systemHomePath,
-      targetHome,
-      entryName,
-      isInstructions
-        ? {
-            // Copies keep their source recorded, so a changed CODEX_HOME can retire the old one.
-            preferCopy: instructionsHome !== systemHomePath,
-            ownedSourcePath:
-              readCopiedResourceSourcePath(targetHome, entryName) ?? join(systemHomePath, entryName)
-          }
-        : undefined
-    )
+    const sourceHome = isInstructions ? instructionsHome : systemHomePath
+    if (sourceHome) {
+      linkSystemCodexResource(sourceHome, targetHome, entryName, {
+        // Only copies record their source, which a later CODEX_HOME change needs to retire them.
+        preferCopy: sourceHome !== systemHomePath,
+        mirroredSource: isInstructions
+          ? (readCopiedResourceMarker(targetHome, entryName)?.sourcePath ??
+            join(systemHomePath, entryName))
+          : undefined
+      })
+    }
   }
   syncSystemCodexRulesIntoManagedHome(systemHomePath, targetHome)
+}
+
+/** Where the user keeps AGENTS.md; null when it cannot be told apart from an Orca home. */
+function resolveGlobalInstructionsHome(systemHomePath: string): string | null {
+  const userHome = getUserCodexHomeOverride()
+  if (!userHome) {
+    return systemHomePath
+  }
+  const realHome = observe(() => realpathSync.native(userHome))
+  const markers = [MANAGED_HOME_MARKER, LINKED_MANAGED_HOME_MARKER].map(
+    (name) => observe(() => lstatSync(join(userHome, name))).kind
+  )
+  if (
+    realHome.kind === 'absent' ||
+    (realHome.kind === 'present' && isOrcaCodexHome(realHome.value)) ||
+    markers.includes('present')
+  ) {
+    return systemHomePath
+  }
+  return realHome.kind === 'indeterminate' || markers.includes('indeterminate') ? null : userHome
 }
 
 export function syncCodexGlobalInstructionsIntoManagedHome({
@@ -116,7 +107,10 @@ function linkSystemCodexResource(
   systemHomePath: string,
   managedHomePath: string,
   entryName: string,
-  { preferCopy = false, ownedSourcePath }: { preferCopy?: boolean; ownedSourcePath?: string } = {}
+  {
+    preferCopy = false,
+    mirroredSource = join(systemHomePath, entryName)
+  }: { preferCopy?: boolean; mirroredSource?: string } = {}
 ): void {
   const sourcePath = join(systemHomePath, entryName)
   const targetPath = join(managedHomePath, entryName)
@@ -125,65 +119,50 @@ function linkSystemCodexResource(
   if (sourceObservation.kind === 'indeterminate') {
     return
   }
-  const sourceIsUsable =
+  const isUsable =
     sourceObservation.kind === 'present' &&
     (entryName !== CODEX_GLOBAL_INSTRUCTIONS_ENTRY || sourceObservation.value.isFile())
-  if (!sourceIsUsable && sourceObservation.kind === 'present') {
-    console.warn('[codex-home] Ignoring non-file system Codex resource:', entryName)
+  if (!isUsable || !isSameCopySource(mirroredSource, sourcePath)) {
+    // An unreadable new source must not cost the account the instructions it already has.
+    if (isUsable && observeAgentStateFile(sourcePath).kind !== 'present') {
+      return
+    }
+    removeCopiedResourceIfOwned(managedHomePath, entryName, mirroredSource)
   }
-  const target = observe(() => lstatSync(targetPath))
-  if (target.kind === 'indeterminate') {
+  if (!isUsable) {
+    if (sourceObservation.kind === 'present') {
+      console.warn('[codex-home] Ignoring non-file system Codex resource:', entryName)
+    }
     return
   }
-  if (target.kind === 'present') {
-    const previousSource = ownedSourcePath ?? sourcePath
-    const isLink = target.value.isSymbolicLink()
-    const owned = isLink
-      ? targetLinkPointsToSource(targetPath, previousSource)
-      : targetIsOwnedFallbackCopy(targetPath, managedHomePath, entryName, previousSource)
-    if (!sourceIsUsable) {
-      if (!owned || (isLink && !removeSymlinkEntry(targetPath))) {
-        return
-      }
-      if (!isLink) {
-        rmSync(targetPath, { recursive: true, force: true })
-      }
-      clearCopiedResourceMarker(managedHomePath, entryName)
+
+  if (targetAlreadyPointsToSource(targetPath, sourcePath)) {
+    clearCopiedResourceMarker(managedHomePath, entryName)
+    if (!preferCopy || !removeSymlinkEntry(targetPath)) {
       return
     }
-    if (owned && isLink && !preferCopy && previousSource === sourcePath) {
-      clearCopiedResourceMarker(managedHomePath, entryName)
-      return
-    }
-    if (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
-      if (!owned || (!isLink && !target.value.isFile())) {
-        return
-      }
-      try {
-        const contents = readFileSync(sourcePath)
-        // Avoid rewriting unchanged instructions across UNC on every WSL launch.
-        if (isLink || !contents.equals(readFileSync(targetPath))) {
-          writeFileAtomically(targetPath, contents, { mode: 0o600 })
-        }
-        if (isLink || previousSource !== sourcePath) {
-          markCopiedResource(managedHomePath, entryName, sourcePath)
-        }
-      } catch (error) {
-        console.warn('[codex-home] Failed to refresh global instructions:', error)
-      }
-      return
-    }
-    const systemSkillsOnly =
-      entryName === CODEX_SKILLS_ENTRY &&
-      target.value.isDirectory() &&
-      holdsOnlyCodexSystemSkills(targetPath)
-    if (!owned && !systemSkillsOnly) {
+  }
+  // Unreadable targets must not enter the copier's removal path.
+  const targetObservation = observe(() => lstatSync(targetPath))
+  if (targetObservation.kind === 'indeterminate') {
+    return
+  }
+  if (targetObservation.kind === 'present') {
+    const ownedCopy = readFallbackCopyMarker(targetPath, managedHomePath, entryName, sourcePath)
+    const isReplaceable =
+      ownedCopy !== null ||
+      (entryName === CODEX_SKILLS_ENTRY &&
+        targetObservation.value.isDirectory() &&
+        holdsOnlyCodexSystemSkills(targetPath))
+    if (!isReplaceable) {
       return
     }
     try {
-      rmSync(targetPath, { recursive: true, force: true })
+      if (!discardResourceCopy(targetPath, ownedCopy, sourcePath)) {
+        return
+      }
     } catch (error) {
-      if (owned) {
+      if (ownedCopy) {
         throw error
       }
       // Best-effort: a locked or concurrently rewritten .system must not block the Codex launch.
@@ -192,33 +171,30 @@ function linkSystemCodexResource(
     }
   }
 
-  if (!sourceIsUsable) {
-    return
-  }
   mkdirSync(dirname(targetPath), { recursive: true })
-  if (preferCopy) {
-    copySystemCodexResourceAsOwnedFallback(sourcePath, targetPath, managedHomePath, entryName)
-    return
+  let symlinkError: unknown
+  if (!preferCopy) {
+    try {
+      const sourceStat = lstatSync(sourcePath)
+      symlinkSync(
+        sourcePath,
+        targetPath,
+        sourceStat.isDirectory() && process.platform === 'win32' ? 'junction' : undefined
+      )
+      clearCopiedResourceMarker(managedHomePath, entryName)
+      return
+    } catch (error) {
+      symlinkError = error
+    }
   }
-
-  try {
-    const sourceStat = lstatSync(sourcePath)
-    symlinkSync(
-      sourcePath,
-      targetPath,
-      sourceStat.isDirectory() && process.platform === 'win32' ? 'junction' : undefined
-    )
-    clearCopiedResourceMarker(managedHomePath, entryName)
-  } catch (error) {
-    // Windows may reject file symlinks; mark fallback copies so sync never replaces user-owned resources.
-    copySystemCodexResourceAsOwnedFallback(
-      sourcePath,
-      targetPath,
-      managedHomePath,
-      entryName,
-      error
-    )
-  }
+  // Windows may reject file symlinks; mark fallback copies so sync never replaces user-owned resources.
+  copySystemCodexResourceAsOwnedFallback(
+    sourcePath,
+    targetPath,
+    managedHomePath,
+    entryName,
+    symlinkError
+  )
 }
 
 // `codex login` installs its regenerable skills/.system into a new home before Orca links the user's skills.
@@ -248,7 +224,9 @@ function copySystemCodexResourceAsOwnedFallback(
       // Materialize symlinked instructions: WSL cannot use a copied host-side link.
       dereference: entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
     })
-    markCopiedResource(managedHomePath, entryName, sourcePath)
+    const copy =
+      entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY ? readFileSync(targetPath) : undefined
+    markCopiedResource(managedHomePath, entryName, sourcePath, copy)
   } catch (copyError) {
     // Roll back unmarked copies; later sync cannot safely refresh or remove them.
     try {
@@ -268,9 +246,66 @@ function copySystemCodexResourceAsOwnedFallback(
   }
 }
 
-function targetLinkPointsToSource(targetPath: string, sourcePath: string): boolean {
-  const targetLink = observe(() => readlinkSync(targetPath))
-  return targetLink.kind === 'present' && linkTargetsMatch(targetLink.value, sourcePath)
+/** Returns false when the copy stays: it matches `replacementPath` or cannot be read. */
+function discardResourceCopy(
+  targetPath: string,
+  ownedCopy: CopiedResourceMarker | null,
+  replacementPath: string | null
+): boolean {
+  // Read regular files only; synchronous FIFO/device reads can block launch.
+  const isInstructions = basename(targetPath) === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
+  if (ownedCopy && isInstructions && lstatSync(targetPath).isFile()) {
+    const contents = observe(() => ({
+      copy: readFileSync(targetPath),
+      replacement: replacementPath && readFileSync(replacementPath)
+    }))
+    if (contents.kind !== 'present') {
+      return false
+    }
+    const { copy, replacement } = contents.value
+    // Avoid rewriting unchanged instructions across UNC on every WSL launch.
+    if (replacement && copy.equals(replacement)) {
+      return false
+    }
+    if (mayHoldUserEdits(ownedCopy, copy)) {
+      const backupPath = `${targetPath}.orca-backup`
+      renameSync(targetPath, backupPath)
+      console.warn('[codex-home] Backed up edited Codex instructions:', backupPath)
+      return true
+    }
+  }
+  rmSync(targetPath, { recursive: true, force: true })
+  return true
+}
+
+function targetAlreadyPointsToSource(targetPath: string, sourcePath: string): boolean {
+  try {
+    return (
+      lstatSync(targetPath).isSymbolicLink() &&
+      linkTargetsMatch(readlinkSync(targetPath), sourcePath)
+    )
+  } catch {
+    return false
+  }
+}
+
+function removeCopiedResourceIfOwned(
+  managedHomePath: string,
+  entryName: string,
+  sourcePath: string
+): void {
+  const targetPath = join(managedHomePath, entryName)
+  if (targetAlreadyPointsToSource(targetPath, sourcePath)) {
+    if (!removeSymlinkEntry(targetPath)) {
+      return
+    }
+  } else {
+    const ownedCopy = readFallbackCopyMarker(targetPath, managedHomePath, entryName, sourcePath)
+    if (!ownedCopy || !discardResourceCopy(targetPath, ownedCopy, null)) {
+      return
+    }
+  }
+  clearCopiedResourceMarker(managedHomePath, entryName)
 }
 
 function removeSymlinkEntry(targetPath: string): boolean {

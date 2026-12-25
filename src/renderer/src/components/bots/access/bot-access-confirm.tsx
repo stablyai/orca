@@ -24,13 +24,13 @@ import {
   botSharedApproves,
   type BotAccessApproval,
   type BotAccessGrant
-} from '../../../../../shared/bots/bot-access-grant'
-import { BOT_ACCESS_COPY } from '../../../../../shared/bots/bot-access-copy'
+} from '../../../../../shared/bots/access/bot-access-grant'
+import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-copy'
 import {
   botAccessConfirm,
   type BotAccessConfirmRow,
   type BotAccessConnector
-} from '../../../../../shared/bots/bot-access-reach'
+} from '../../../../../shared/bots/access/bot-access-reach'
 import { useBotAccessSignals } from './BotAccessReach'
 import { useBotAccessPlace } from './use-bot-access-place'
 

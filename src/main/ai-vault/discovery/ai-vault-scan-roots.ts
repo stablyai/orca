@@ -12,8 +12,8 @@ import { filterPathsToRunningWslDistrosAsync } from '../../wsl/filesystem/wsl-ru
 import type { AiVaultScanOptions } from '../session-scanner-types'
 import { getManagedDataAccountService } from '../../managed-data-accounts/service'
 import { managedOpenCodeAccountDataDirs } from '../../opencode/accounts/opencode-managed-account-data-dirs'
-import { antigravityChatBrainDir } from '../../antigravity/antigravity-chat-home'
-import { antigravitySessionSlotRoots } from '../../antigravity/antigravity-session-slot-lookup'
+import { antigravityChatBrainDir } from '../../antigravity/chat/antigravity-chat-home'
+import { antigravitySessionSlotRoots } from '../../antigravity/sessions/antigravity-session-slot-lookup'
 import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devin-sources'
@@ -128,7 +128,7 @@ export function configuredAdditionalCodexHomePaths(): readonly string[] {
   return getAiVaultSessionSources().getAdditionalCodexHomePaths?.() ?? []
 }
 
-/** Trust cached absence of any distro; otherwise a confirmed running list (E9). */
+/** Trust cached absence of any distro; otherwise a confirmed running list. */
 async function scanWslHomeDirs(): Promise<{ homes: string[]; confirmed: boolean }> {
   if (
     process.platform !== 'win32' ||

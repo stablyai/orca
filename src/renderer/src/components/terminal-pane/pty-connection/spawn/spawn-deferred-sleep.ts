@@ -9,7 +9,7 @@ import {
   clearPaneSpawnDeferral,
   getPaneSpawnDeferral,
   setPaneSpawnDeferral
-} from '@/components/terminal-pane/session-restore/spawn-deferral/pane-spawn-deferral-registry'
+} from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 import {
   cancelDeferredRestoreRetry,
   queueDeferredRestoreRetry
@@ -19,7 +19,11 @@ import {
   resumeHostAutomaticRestores
 } from '@/runtime/hosts/connections/resume-host-automatic-restores'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import { releaseHiddenAgentResumeHold } from './hidden-agent-resume-deferral'
+import type { MainPaneStartThenAttachSession } from './main-pane-start-request-session'
+import {
+  releaseHiddenAgentResumeHold,
+  type HiddenAgentResumeDeferral
+} from './hidden-agent-resume-deferral'
 import { startPaneThroughMainThenAttach } from './main-pane-start-request'
 import type { FreshSpawnOptions, PendingStartupCommand } from '../startup/fresh-spawn-types'
 
@@ -34,7 +38,7 @@ type DeferredSpawn = {
 
 /** Adds "Resume automatic restores" once the pane's host proves it can clear the pause. */
 function offerHostResume(
-  session: ConnectPanePtySession,
+  session: Pick<ConnectPanePtySession, 'runtimeEnvironmentId' | 'cacheKey'>,
   deferral: { reason: SpawnDeferralReason; resume: () => void }
 ): void {
   const environmentId: string | null = session.runtimeEnvironmentId ?? null
@@ -73,8 +77,13 @@ export type SpawnDeferredSleep = {
   disposeSpawnDeferral: () => void
 }
 
+type SpawnDeferredSleepSession = MainPaneStartThenAttachSession &
+  SpawnDeferredSleep &
+  HiddenAgentResumeDeferral &
+  Pick<ConnectPanePtySession, 'spawnColdRestoreAgentResume' | 'tabGeneration'>
+
 /** A restore the host kept asleep: the pane shows a sleeping overlay and retries when opened. */
-export function installSpawnDeferredSleep(session: ConnectPanePtySession): void {
+export function installSpawnDeferredSleep(session: SpawnDeferredSleepSession): void {
   session.requestedPaneWake = null
   // Set by the transport for the spawn in flight; read when that spawn settles without a PTY.
   session.pendingSpawnDeferral = null

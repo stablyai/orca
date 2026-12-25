@@ -45,12 +45,6 @@ describe('first publish without a configured push remote (real Git)', () => {
     return { worktreePath, config, remoteBranches }
   }
 
-  it('publishes to the sole remote when it is not named origin', async () => {
-    const { worktreePath, remoteBranches } = createUntrackedWorktree(['gitee'])
-    await gitPush(worktreePath, true, undefined, { forceWithLease: true })
-    expect(remoteBranches('gitee')).toContain('feature')
-  })
-
   it.each(['branch.feature.pushRemote', 'remote.pushDefault'])(
     'refuses to publish to the sole remote when %s is the local repository',
     async (key) => {

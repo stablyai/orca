@@ -2,7 +2,7 @@
 import React, { useState } from 'react'
 import { Webhook } from 'lucide-react'
 import { ConnectorStatus } from '@/components/bots/connectors/BotConnectorRow'
-import { useBotForChat } from '@/components/bots/bot-workspace'
+import { useBotForChat } from '@/components/bots/workspaces/bot-workspace'
 import { useWebhookActions } from '@/components/bots/webhooks/use-webhook-actions'
 import { useWebhookSummary, WEBHOOK_AGO_TICK_MS } from '@/components/bots/webhooks/use-webhook-data'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -31,7 +31,7 @@ import {
   webhookCardBodyView,
   webhookCardShows,
   type WebhookCardSay
-} from '../../../../shared/bots/webhook-card-view'
+} from '../../../../shared/bots/connectors/webhook-card-view'
 
 const PIECES: Record<keyof typeof COPY, (t: Translate, values?: BotCardCopyValues) => string> = {
   title: (t) => t('bots.webhooks.card.title', COPY.title),

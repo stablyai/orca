@@ -59,6 +59,7 @@ describe.skipIf(process.platform === 'win32')('installDaemonJitRuntime', () => {
   const good = program(VERSION)
   const packed = zstdCompressSync(good)
   const older = program('1.4.321')
+  const packedPastLimit = zstdCompressSync(Buffer.alloc(201 * 1024 * 1024))
 
   it.each([
     ['no checksum file', packed, undefined, 'checksum_missing'],
@@ -74,8 +75,8 @@ describe.skipIf(process.platform === 'win32')('installDaemonJitRuntime', () => {
     ],
     [
       'a file that unpacks past the limit',
-      zstdCompressSync(Buffer.alloc(201 * 1024 * 1024)),
-      checksums(zstdCompressSync(Buffer.alloc(201 * 1024 * 1024)), good),
+      packedPastLimit,
+      checksums(packedPastLimit, good),
       'too_large'
     ]
   ])('installs nothing and leaves nothing behind for %s', async (_name, body, sums, code) => {

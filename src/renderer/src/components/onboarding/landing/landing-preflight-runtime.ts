@@ -59,7 +59,7 @@ export function useLandingPreflightRuntime(): { preflightIssues: PreflightIssue[
           return
         }
         lastActiveRefreshAt = now
-        // Focus is not a start: a stopped WSL distro refuses this and is re-checked once it runs (E9).
+        // Focus is not a start: a stopped WSL distro refuses this and is re-checked once it runs.
         void refreshPreflightStatus({
           force: true,
           reuseWslHostedCli: activeRuntimeState === 'local' && isWindowsDesktopClient()

@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botSharePersonName } from '../../../../../shared/bots/bot-home-of'
+import { botSharePersonName } from '../../../../../shared/bots/chats/bot-home-of'
 import {
   BOTS_ITEM_COMMENT_PLAIN_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
@@ -11,18 +11,18 @@ import {
   BOTS_ITEM_COMMENT_SKILLS_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY
 } from '../../../../../shared/bot-runtime-capabilities'
-import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
+import type { BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemPendingCommentText,
   createBotItemPendingCommentsHook,
   type BotItemPendingComments
-} from '../../../../../shared/bots/bot-item-pending-comments'
-import { botItemRefusedReplyText } from '../../../../../shared/bots/bot-item-refused-reply'
+} from '../../../../../shared/bots/items/bot-item-pending-comments'
+import { botItemRefusedReplyText } from '../../../../../shared/bots/items/bot-item-refused-reply'
 import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
 import { useTranslate } from '@/i18n/use-translate'
-import { botErrorMessage } from '../bot-presentation'
-import { botHostTakes } from '../bot-host-capability'
+import { botErrorMessage } from '../core/bot-presentation'
+import { botHostTakes } from '../hosts/bot-host-capability'
 import { commentOnBotItem } from './use-bot-items'
 import { botItemCommentDraftScope, returnBotItemCommentDraft } from './bot-item-comment-draft'
 import {

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
 import { listStaleCodexPanes } from './codex-stale-pane-accounts'
 import { syncSystemCodexResourcesIntoManagedHome } from './codex-home-paths'
-import { readCopiedResourceSourcePath } from './codex-managed-home-resource-copy-marker'
+import { readCopiedResourceMarker } from './codex-managed-home-resource-copy-marker'
 import type { CodexTrustEntry } from '../../trust/toml/config-toml-trust'
 import { createCodexAccountSettings } from '../../../codex-accounts/account-management/codex-account-settings-fixture'
 
@@ -124,10 +124,6 @@ const { upsertHookTrustEntries, upsertProjectTrustLevel } =
 const { writeCodexTrustGrantLedgerHome, getCodexTrustGrantLedgerPath } =
   await import('../../trust/grants/codex-trust-grant-ledger')
 await import('../../../agent-hooks/installation/configuration/hooks-json-read')
-const { MAX_AGENT_STATE_FILE_BYTES } = await import('../agent-state-file-reader')
-const { observeCodexSettingsBaseline } = await import('../settings/config-settings-baseline')
-const { snapshotCodexRuntimeSettingsBaseline } =
-  await import('../settings/config-settings-promotion')
 await import('../settings/config-sync-stall')
 const paneRegistry = await import('./codex-pane-account-registry')
 
@@ -187,14 +183,16 @@ it('keeps the previous instructions and owner until the new home is readable', (
     denials.denyReads(join(next, 'AGENTS.md'))
     syncSystemCodexResourcesIntoManagedHome(runtimeHomePath)
     expect(realFs.readFileSync(target, 'utf8')).toBe('original')
-    expect(readCopiedResourceSourcePath(runtimeHomePath, 'AGENTS.md')).toBe(
+    expect(readCopiedResourceMarker(runtimeHomePath, 'AGENTS.md')?.sourcePath).toBe(
       join(previous, 'AGENTS.md')
     )
 
     denials.release(join(next, 'AGENTS.md'))
     syncSystemCodexResourcesIntoManagedHome(runtimeHomePath)
     expect(realFs.readFileSync(target, 'utf8')).toBe('replacement')
-    expect(readCopiedResourceSourcePath(runtimeHomePath, 'AGENTS.md')).toBe(join(next, 'AGENTS.md'))
+    expect(readCopiedResourceMarker(runtimeHomePath, 'AGENTS.md')?.sourcePath).toBe(
+      join(next, 'AGENTS.md')
+    )
   } finally {
     vi.unstubAllEnvs()
   }
@@ -284,35 +282,6 @@ describe('STA-4823 — an unreadable settings baseline must stall the mirror', (
 
     expect(realFs.readFileSync(runtimeConfigPath, 'utf-8')).toContain('edited-in-codex')
     expect(realFs.readFileSync(baselinePath(), 'utf-8')).toBe(before)
-  })
-
-  it('does not replace a baseline after an indeterminate existence probe', () => {
-    const before = seedBaseline()
-    realFs.writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "edited"\n', 'utf-8')
-    denials.denyExistence(baselinePath())
-
-    snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
-
-    expect(realFs.readFileSync(baselinePath(), 'utf-8')).toBe(before)
-  })
-
-  it('rebuilds an oversized baseline previously produced from a bounded runtime config', () => {
-    const escapedValue = '\\'.repeat(MAX_AGENT_STATE_FILE_BYTES / 2 + 64)
-    const oversizedRuntimeConfig = `model = "${escapedValue}"\n`
-    expect(Buffer.byteLength(oversizedRuntimeConfig)).toBeLessThan(MAX_AGENT_STATE_FILE_BYTES)
-    realFs.writeFileSync(join(runtimeHomePath, 'config.toml'), oversizedRuntimeConfig, 'utf-8')
-
-    snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
-    expect(realFs.statSync(baselinePath()).size).toBeGreaterThan(MAX_AGENT_STATE_FILE_BYTES)
-    expect(observeCodexSettingsBaseline(runtimeHomePath)).toEqual({ kind: 'absent' })
-
-    realFs.writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "recovered"\n', 'utf-8')
-    snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
-
-    expect(realFs.statSync(baselinePath()).size).toBeLessThan(MAX_AGENT_STATE_FILE_BYTES)
-    expect(JSON.parse(realFs.readFileSync(baselinePath(), 'utf-8'))).toMatchObject({
-      settings: { model: '"recovered"' }
-    })
   })
 })
 

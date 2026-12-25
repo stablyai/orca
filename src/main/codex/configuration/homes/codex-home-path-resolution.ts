@@ -1,5 +1,10 @@
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
+import {
+  isLegacySharedCodexHome,
+  isPerAccountManagedCodexHome
+} from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 
 export const CODEX_GLOBAL_INSTRUCTIONS_ENTRY = 'AGENTS.md'
 
@@ -31,6 +36,21 @@ export function resolveOrcaManagedCodexHomePath(): string {
   return join(getOrcaUserDataPath(), 'codex-runtime-home', 'home')
 }
 
+/**
+ * The config an Orca-launched local Codex reads trust from, then the ~/.codex one it is mirrored
+ * from, in the hook installer's lock order.
+ */
+export function getLocalCodexTrustConfigFiles(
+  agentHome: string,
+  launchCodexHome?: string | null
+): string[] {
+  const systemHome = join(agentHome, '.codex')
+  // A launch without an Orca-selected home runs on ~/.codex, never on the shared managed home.
+  return [...new Set([launchCodexHome || systemHome, systemHome])].map((home) =>
+    join(home, 'config.toml')
+  )
+}
+
 export function getCodexSessionBackfillStateDirPath(): string {
   return join(getOrcaUserDataPath(), 'codex-session-backfill')
 }
@@ -50,13 +70,16 @@ export function getOrcaUserDataPath(): string {
   return join(xdgConfigHome?.trim() ? xdgConfigHome : join(homedir(), '.config'), 'orca')
 }
 
-export function linkTargetsMatch(actualTarget: string, expectedTarget: string): boolean {
-  if (process.platform !== 'win32') {
-    return actualTarget === expectedTarget
-  }
-  return normalizeWindowsLinkTarget(actualTarget) === normalizeWindowsLinkTarget(expectedTarget)
+export function isOrcaCodexHome(homePath: string): boolean {
+  return isPerAccountManagedCodexHome(homePath) || isLegacySharedCodexHome(homePath)
 }
 
-function normalizeWindowsLinkTarget(linkTarget: string): string {
-  return linkTarget.replace(/^\\\\\?\\/, '').toLowerCase()
+/** The CODEX_HOME Orca inherited from the user; null when unset, the default, or injected by Orca. */
+export function getUserCodexHomeOverride(): string | null {
+  const { CODEX_HOME: inherited, ORCA_CODEX_HOME: injected } = process.env
+  const systemHomePath = getSystemCodexHomePath()
+  const homePath = resolve(resolveAbsoluteDirOverride(inherited, systemHomePath))
+  return homePath === systemHomePath || inherited === injected || isOrcaCodexHome(homePath)
+    ? null
+    : homePath
 }

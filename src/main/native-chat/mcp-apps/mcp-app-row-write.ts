@@ -18,7 +18,10 @@ export function writeMcpAppRow(
   retainedOutput?: JournalRetainedOutput
 ): void | (() => void) {
   if (sink.tryReviseResolvedItemAndPublish) {
-    const bytes = estimateStructuredAgentSessionItemBytes(identity, body)
+    // Resolving a kept attachment can restore the saved snapshot marker.
+    const bytes =
+      estimateStructuredAgentSessionItemBytes(identity, body) +
+      (kind === 'codex-kept-tool' ? 32 : 0)
     sink.tryReviseResolvedItemAndPublish(
       bytes + (retainedOutput?.bytes ?? 0),
       {

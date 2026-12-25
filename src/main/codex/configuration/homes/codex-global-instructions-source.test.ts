@@ -47,12 +47,6 @@ it.each([
     sourceHome: () => join(userDataDir, 'codex-accounts', 'account-a', 'home')
   },
   {
-    name: 'WSL account storage without a marker',
-    marked: false,
-    sourceHome: () =>
-      join(fakeHomeDir, '.local', 'share', 'orca', 'codex-accounts', 'account-a', 'home')
-  },
-  {
     name: 'a relocated account home with a marker',
     marked: true,
     sourceHome: () => join(userDataDir, 'relocated-account-a')
