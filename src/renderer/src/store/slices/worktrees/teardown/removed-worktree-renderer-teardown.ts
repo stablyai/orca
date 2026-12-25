@@ -22,6 +22,7 @@ import {
   type ConfirmedUnsavedDiscards
 } from './removed-workspace-unsaved-files'
 import { forgetDesktopCreatedServerTabsOf } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
+import { withoutShownSurfaceIds } from './removed-worktree-surface-ids'
 import type { WorktreeStateBeforeRemoval } from './worktree-state-before-removal'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -144,7 +145,9 @@ export async function tearDownRemovedWorktreeRendererState(args: {
     return purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
   }
   const tabs = get().tabsByWorktree[worktreeId] ?? []
-  const tabIds = new Set(tabs.map((t) => t.id))
+  // Main's frame can drop the lists before this runs, so records of tabs it dropped go by captured id.
+  const dropped = withoutShownSurfaceIds(get(), beforeRemoval.surfaceIds)
+  const tabIds = new Set([...tabs.map((t) => t.id), ...dropped.tabIds])
 
   // Why: this path deletes tabsByWorktree wholesale (not via closeTab), so purge the module-level tab maps here too.
   detachedHeadAutoDerivedDisplayNames.delete(worktreeId)
@@ -162,7 +165,8 @@ export async function tearDownRemovedWorktreeRendererState(args: {
     worktreeId,
     tabIds,
     requiredExecutionHostId ?? hostId,
-    args.confirmedDiscards
+    args.confirmedDiscards,
+    dropped
   )
   // Purge destroyed-target projects after row removal so selection clears with the row, not earlier.
   await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
