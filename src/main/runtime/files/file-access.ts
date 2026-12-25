@@ -24,7 +24,10 @@ import type { RuntimeFileCommandHost } from './file-command-host'
 import { hasDiffAtPath, readTrackedDiffPath } from './tracked-diff-path'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
-import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import {
+  isENOENT,
+  isPathAbsentError
+} from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   requireRuntimeFileProvider,
   requireRuntimeReadFileProvider,
@@ -171,7 +174,7 @@ export class RuntimeFileAccess {
       await requireRuntimeFileProvider(target, this.host).stat(filePath)
     } catch (error) {
       if (
-        isENOENT(error) &&
+        isPathAbsentError(error) &&
         !(await hasDiffAtPath(this.host, worktreeSelector, filePath, relativePath))
       ) {
         throw new Error(`ENOENT: no such file or directory, open '${filePath}'`)
