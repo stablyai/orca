@@ -12,7 +12,7 @@ import { canProveUnchangedByStamp, readHostFilesStamp } from '../input-stamps/wo
 const configuredFiles = new WeakMap<StampedGitConfig, Promise<readonly string[] | null>>()
 const ignoreFileProbes: StampProbes = new Map()
 
-/** Empty means no ignored revisions; null means this host cannot see the inputs (always so for WSL). */
+/** Empty: no ignore file is configured. Null: unverifiable (WSL, or a missing `:(optional)` file). */
 export async function readBlameIgnoreRevisionsIdentity(
   repoRoot: string,
   options: GitRuntimeOptions
@@ -40,7 +40,7 @@ export async function readBlameIgnoreRevisionsIdentity(
   }
   const nonemptyFiles = files.filter((file) => file !== '')
   if (nonemptyFiles.length === 0) {
-    return ''
+    return null
   }
   // Git's setup resolves these relative to the repository root even when blame starts in a subdir.
   // Include every named input even around empty overrides; Git owns their interpretation.
