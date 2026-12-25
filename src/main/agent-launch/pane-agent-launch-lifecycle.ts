@@ -1,9 +1,7 @@
 // A pane's own agent launch (pty:spawn, or a window tab main starts): tracked, closable, one verdict.
 import { AgentLaunch } from '../../shared/rpc-contract/agent-launch/agent-launch-params'
-import {
-  toAgentLaunchPreferences,
-  toTerminalSessionOptionValues
-} from '../../shared/agent-launch/choices/agent-launch-preferences'
+import { toAgentLaunchPreferences } from '../../shared/agent-launch/choices/agent-launch-preferences'
+import { agentPermissionHasTerminalChoice } from '../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { hasClosedTerminalTabRecord } from '../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import { AgentLaunchTabClosedError } from '../../shared/agent-launch/contracts/agent-launch-tab-closed'
@@ -126,9 +124,17 @@ export async function beginPaneAgentLaunch(args: {
   if (intent.target.kind !== 'existing') {
     throw new Error('agent_launch_request_invalid')
   }
-  const options = intent.sessionOptions ?? intent.chatOptions
-  const launchPreferences = toAgentLaunchPreferences(options, intent.agent)
-  const sessionOptions = toTerminalSessionOptionValues(options, intent.agent)
+  const launchPreferences = toAgentLaunchPreferences(intent.sessionOptions, intent.agent)
+  // Only agents without a terminal permission: elsewhere a saved Ask must still beat Settings.
+  const sessionOptions =
+    intent.sessionOptions &&
+    Object.fromEntries(
+      Object.entries(intent.sessionOptions).filter(
+        ([key]) =>
+          (key !== 'permissionMode' && key !== 'mode') ||
+          agentPermissionHasTerminalChoice(intent.agent, 'own')
+      )
+    )
   return {
     launch: tracked,
     worktree: intent.target.worktree,
