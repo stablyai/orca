@@ -77,6 +77,8 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
     )
   }, [openedAt, placesViews, tab.url])
   const mode = drawable ? (picked ?? (localPossible ? drawing : null)) : 'stream'
+  // A drawn tab opens only web pages: a host-only address recorded while streamed reopens at the tab's own page.
+  const resumeUrl = isPhoneDrawableBrowserUrl(resume.url) ? resume.url : tab.url
   // The host serves one tunnel per connection, so it outlives the drawn tab moving in and out of full screen.
   const tunnel = useMobileBrowserLocalTunnel(client, hostId, worktreeId, mode === 'host')
   // The streamed pane and the drawn tab share the page's desktop or mobile layout.
@@ -151,7 +153,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
         client={client}
         hostId={hostId}
         worktreeId={worktreeId}
-        initialUrl={resume.url}
+        initialUrl={resumeUrl}
         browserPageId={tab.browserPageId}
         initialNetwork={mode}
         tunnel={tunnel}
@@ -199,7 +201,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
           key={resume.generation}
           placed={placed}
           worktreeId={worktreeId}
-          url={resume.url}
+          url={resumeUrl}
           viewMode={viewMode()}
           network={picked ?? undefined}
           fullScreen={shellFullScreen}

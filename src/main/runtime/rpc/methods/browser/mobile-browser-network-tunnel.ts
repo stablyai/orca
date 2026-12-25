@@ -138,13 +138,19 @@ export function createMobileBrowserTunnelMethods(
           runtime.registerSubscriptionCleanup(subscriptionId, cleanup, connectionId)
           signal?.addEventListener('abort', cleanup, { once: true })
           void route.whenInvalidated?.then(cleanup)
-          if (signal?.aborted || !route.isValid()) {
+          if (signal?.aborted) {
             return
+          }
+          // Returning would leave the phone waiting for a ready that never comes.
+          if (!route.isValid()) {
+            throw new Error('browser_tunnel_execution_host_stale')
           }
           emit({ type: 'ready', tunnelGeneration, subscriptionId })
           await closed
         } finally {
           signal?.removeEventListener('abort', cleanup)
+          // Retires the registration too, so a host-closed tunnel does not hold its entry until the connection ends.
+          runtime.cleanupSubscription(subscriptionId)
           cleanup()
         }
       }
