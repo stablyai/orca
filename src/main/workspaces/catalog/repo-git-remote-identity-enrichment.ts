@@ -51,7 +51,6 @@ const probeRetryAfterByLocation = new Map<string, number>()
 const pendingChangeListeners = new Set<() => void>()
 let sweepInFlight: Promise<void> | null = null
 let rerunRequested = false
-let noRemoteRetryTimer: ReturnType<typeof setTimeout> | undefined
 
 function getRepoLocationKey(repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>): string {
   return `${getRepoExecutionHostId(repo)}\0${repo.path}`
@@ -290,19 +289,6 @@ async function enrichMissingRepoGitRemoteIdentitiesInBackground(
   }
 }
 
-// Servers without a window and WSL paths have no Git config watch, and nobody may list again.
-function scheduleNoRemoteRetry(store: RepoIdentityStore, listeners: (() => void)[]): void {
-  clearTimeout(noRemoteRetryTimer)
-  if (!store.getRepos().some((repo) => repo.kind !== 'folder' && repo.gitRemoteIdentity === null)) {
-    return
-  }
-  noRemoteRetryTimer = setTimeout(() => {
-    listeners.forEach((listener) => pendingChangeListeners.add(listener))
-    enrichMissingRepoGitRemoteIdentities(store)
-  }, NO_IDENTITY_RETRY_TTL_MS)
-  noRemoteRetryTimer.unref()
-}
-
 export function enrichMissingRepoGitRemoteIdentities(
   store: RepoIdentityStore,
   options: EnrichmentOptions = {}
@@ -338,9 +324,7 @@ export function enrichMissingRepoGitRemoteIdentities(
         enrichMissingRepoGitRemoteIdentities(store)
       } else {
         // Coalesced callers still need notifications from queued reruns.
-        const listeners = [...pendingChangeListeners]
         pendingChangeListeners.clear()
-        scheduleNoRemoteRetry(store, listeners)
       }
     })
 }
