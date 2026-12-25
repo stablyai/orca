@@ -86,8 +86,12 @@ export function resolveMultiplexSubscribePty(
         return null
       }
       // Mount the exact never-viewed tab to create its graph leaf and PTY without activating its workspace.
-      runtime.requestRendererTerminalTabMount(request.terminal)
-      const ptyId = await runtime.waitForLeafPtyId(request.terminal, 10_000, waitController.signal)
+      runtime.rendererTerminalSerializer.requestTabMount(request.terminal)
+      const ptyId = await runtime.paneWaits.waitForPtyId(
+        request.terminal,
+        10_000,
+        waitController.signal
+      )
       leaf = { ptyId }
     } catch {
       if (state.closed || signal?.aborted || waitController.signal.aborted) {

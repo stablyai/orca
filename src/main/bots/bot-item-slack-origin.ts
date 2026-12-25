@@ -8,7 +8,7 @@ import type { ConnectorItemAskTerminalReason } from '../../shared/connector-item
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { slackThreadUrl } from '../../shared/connectors/slack-mirror-state'
-import type { BotActingTurn } from './bot-request-asker'
+import type { BotActingTurn, BotActingTurnLookups } from './access/bot-request-asker'
 import { botRequestIdsOf } from './bot-turn-window'
 
 const SLACK_ID = /^[A-Z0-9]+$/
@@ -194,9 +194,9 @@ export function isSuppressedSlackAskTurn(input: {
   origin: BotItemSlackOrigin
   turn: TurnShape
   newestWindow: readonly AgentJournalRenderItem[]
-  isBotRequest: (messageId: string) => boolean
+  requestIdsOf: BotActingTurnLookups['requestIdsOf']
 }): boolean {
-  const { origin, turn, newestWindow, isBotRequest } = input
+  const { origin, turn, newestWindow, requestIdsOf } = input
   const p = parseCanonicalSlackExternalId(origin.externalId)
   const url = p ? canonicalSlackConversationUrl(p) : null
   const op = turn.originPlace
@@ -214,7 +214,7 @@ export function isSuppressedSlackAskTurn(input: {
       continue
     }
     if (body.from) {
-      if (botRequestIdsOf(body, isBotRequest).length > 0) {
+      if (botRequestIdsOf(body, requestIdsOf).length > 0) {
         return true
       }
       continue

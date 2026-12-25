@@ -10,7 +10,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-h
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
 import { journalDomainDatabasePath } from '../native-chat/agent-session-journal/database/journal-host-database'
-import { SqlAgentSessionJournal } from '../native-chat/agent-session-journal/journal-sql-store'
+import { SqlAgentSessionJournal } from '../native-chat/agent-session-journal/store/journal-sql-store'
 import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase

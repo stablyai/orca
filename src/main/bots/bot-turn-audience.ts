@@ -8,7 +8,7 @@ import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/sess
 import {
   readBotConversationActsFor,
   type BotConversationActsForSources
-} from './bot-conversation-acts-for'
+} from './access/bot-conversation-acts-for'
 import type { BotLookAroundStore } from './bot-look-around-store'
 
 export type BotTurnTeammate = { accountId: string; name: string }

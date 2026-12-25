@@ -24,6 +24,7 @@ import {
 import { findRestoredEditorWorkspaceRuntimeOwner } from '../../file-ownership/restored-editor-workspace-runtime-owner'
 import {
   getLatestMarkdownMembershipChangeAt,
+  PAUSED_WATCH_RELIST_MS,
   useMarkdownDocumentWatchRefresh
 } from './use-markdown-document-watch-refresh'
 import { appStoreActions } from '@/store/actions'
@@ -84,6 +85,7 @@ export function useMarkdownDocuments(
     null
   )
   const requestRef = useRef(0)
+  const lastListingAtRef = useRef(-Infinity)
   // Only the latest listing, once settled, proves membership: an in-flight one may predate a delete.
   const settledListingRef = useRef<{
     requestId: number
@@ -131,6 +133,7 @@ export function useMarkdownDocuments(
 
       const requestId = requestRef.current + 1
       requestRef.current = requestId
+      lastListingAtRef.current = performance.now()
       try {
         const documents = await requestSharedMarkdownDocumentList(
           {
@@ -257,6 +260,7 @@ export function useMarkdownDocuments(
     return () => {
       requestRef.current += 1
       settledListingRef.current = null
+      lastListingAtRef.current = -Infinity
     }
   }, [
     activeFile.id,
@@ -267,12 +271,18 @@ export function useMarkdownDocuments(
     refreshMarkdownDocuments
   ])
 
+  const canSkipPausedWatchPoll = useCallback(
+    () => performance.now() - lastListingAtRef.current < PAUSED_WATCH_RELIST_MS,
+    []
+  )
+
   useMarkdownDocumentWatchRefresh({
     enabled: isMarkdown && !!worktreeId,
     worktreePath,
     runtimeEnvironmentId: activeFile.runtimeEnvironmentId,
     refresh: refreshMarkdownDocuments,
-    isListed
+    isListed,
+    canSkipPausedWatchPoll
   })
 
   const markdownDocuments = useMemo(
