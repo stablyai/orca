@@ -83,30 +83,19 @@ export function SkillShareDialog({
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
 
-  const resetTransientState = (): void => {
-    cancellationRequested.current = false
-    setPreview(null)
-    setHasCloudAccount(false)
-    setReleaseNotes('')
-    setProgress(null)
-    setShareUrl(null)
-    setError(null)
-    setPreparing(false)
-    setPublishing(false)
-    setCancelling(false)
-    setPublishingNewVersion(false)
-  }
-
   useEffect(() => {
     if (!open || selectedSkills.length === 0) {
-      resetTransientState()
       return
     }
     const current = ++generation.current
     let disposed = false
     let retainedPreparationId: string | null = null
-    const isStale = (): boolean => disposed || generation.current !== current
-    resetTransientState()
+    setPreview(null)
+    setReleaseNotes('')
+    setShareUrl(null)
+    setProgress(null)
+    setError(null)
+    setPublishingNewVersion(false)
     setPreparing(true)
     const bundleName = derivedBundleName(selectedSkills)
     void (async () => {
@@ -119,7 +108,7 @@ export function SkillShareDialog({
       } catch (cause) {
         console.warn('[skills] managed install lookup failed during share:', cause)
       }
-      if (isStale()) {
+      if (disposed) {
         return null
       }
       const nextPreview = await window.api.skills.prepareShare({
@@ -129,21 +118,8 @@ export function SkillShareDialog({
         bundleName,
         ...(managedInstall ? { packageId: managedInstall.packageId } : {})
       })
-      if (isStale()) {
-        await window.api.skills.releaseShare(nextPreview.preparationId).catch((releaseCause) => {
-          console.warn('[skills] share preparation cleanup failed:', releaseCause)
-        })
-        return null
-      }
       retainedPreparationId = nextPreview.preparationId
       const auth = await window.api.orcaProfiles.authStatus()
-      if (isStale()) {
-        retainedPreparationId = null
-        await window.api.skills.releaseShare(nextPreview.preparationId).catch((releaseCause) => {
-          console.warn('[skills] share preparation cleanup failed:', releaseCause)
-        })
-        return null
-      }
       return { nextPreview, auth, managedInstall }
     })()
       .then(async (prepared) => {
@@ -151,7 +127,7 @@ export function SkillShareDialog({
           return
         }
         const { nextPreview, auth, managedInstall } = prepared
-        if (isStale()) {
+        if (disposed || generation.current !== current) {
           await window.api.skills.releaseShare(nextPreview.preparationId)
           return
         }
@@ -170,7 +146,7 @@ export function SkillShareDialog({
           })
         }
         console.warn('[skills] share preparation failed:', cause)
-        if (!isStale()) {
+        if (generation.current === current) {
           setError(
             nameTakenError(cause, bundleName) ??
               translate(
@@ -181,7 +157,7 @@ export function SkillShareDialog({
         }
       })
       .finally(() => {
-        if (!isStale()) {
+        if (!disposed && generation.current === current) {
           setPreparing(false)
         }
       })
@@ -220,13 +196,11 @@ export function SkillShareDialog({
 
   const close = async (): Promise<void> => {
     generation.current += 1
-    const preparationId = !shareUrl ? preview?.preparationId : null
-    resetTransientState()
     onOpenChange(false)
-    if (!preparationId) {
+    if (!preview || shareUrl) {
       return
     }
-    await window.api.skills.releaseShare(preparationId).catch((cause) => {
+    await window.api.skills.releaseShare(preview.preparationId).catch((cause) => {
       console.warn('[skills] share preparation cleanup failed:', cause)
     })
   }

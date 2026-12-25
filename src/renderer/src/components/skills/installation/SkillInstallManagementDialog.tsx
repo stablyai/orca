@@ -18,7 +18,6 @@ import {
 } from './skill-managed-install-groups'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { SkillInstallManagementDialogContent } from './SkillInstallManagementDialogContent'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
@@ -54,56 +53,46 @@ export function SkillInstallManagementDialog({
   )
   const selectedInstall = selected?.installs[0] ?? null
 
-  const load = useCallback(
-    async (preserveFeedback = false): Promise<void> => {
-      const generation = ++loadGeneration.current
-      detailGeneration.current += 1
-      setSelectedKey('')
-      setDetails(null)
-      setVersionId('')
-      setConfirmRemove(false)
-      if (!preserveFeedback) {
-        setResult(null)
-        setBundleResult(null)
-        setNotice(null)
-        setError(null)
-      }
-      if (!open) {
-        setBusy(false)
+  const load = useCallback(async (): Promise<void> => {
+    const generation = ++loadGeneration.current
+    detailGeneration.current += 1
+    if (!open) {
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const operation = await window.api.skills.listManagedInstalls(
+        environmentId === 'local' ? undefined : environmentId
+      )
+      if (generation !== loadGeneration.current) {
         return
       }
-      setBusy(true)
-      try {
-        const operation = await window.api.skills.listManagedInstalls(
-          environmentId === 'local' ? undefined : environmentId
-        )
-        if (generation !== loadGeneration.current) {
-          return
-        }
-        if (operation.status !== 'ok') {
-          setError(operation.message)
-          return
-        }
-        setInstalls(operation.value)
-      } catch (cause) {
-        if (generation !== loadGeneration.current) {
-          return
-        }
-        console.warn('[skills] managed install listing failed:', cause)
-        setError(
-          translate(
-            'auto.components.skills.install.inspectManagedFailed',
-            'Orca could not inspect managed installs on this machine.'
-          )
-        )
-      } finally {
-        if (generation === loadGeneration.current) {
-          setBusy(false)
-        }
+      if (operation.status !== 'ok') {
+        setError(operation.message)
+        return
       }
-    },
-    [environmentId, open]
-  )
+      setInstalls(operation.value)
+      setSelectedKey('')
+      setDetails(null)
+      setNotice(null)
+    } catch (cause) {
+      if (generation !== loadGeneration.current) {
+        return
+      }
+      console.warn('[skills] managed install listing failed:', cause)
+      setError(
+        translate(
+          'auto.components.skills.install.inspectManagedFailed',
+          'Orca could not inspect managed installs on this machine.'
+        )
+      )
+    } finally {
+      if (generation === loadGeneration.current) {
+        setBusy(false)
+      }
+    }
+  }, [environmentId, open])
 
   useEffect(() => {
     void load()
@@ -223,7 +212,7 @@ export function SkillInstallManagementDialog({
         if (!['failed', 'cancelled'].includes(operation.value.status)) {
           notifyInstalledAgentSkillsChanged()
           if (operation.value.status === 'complete') {
-            await load(true)
+            await load()
           }
         }
         return
@@ -252,7 +241,7 @@ export function SkillInstallManagementDialog({
       if (!['conflict', 'failed', 'cancelled'].includes(operation.value.status)) {
         notifyInstalledAgentSkillsChanged()
         if (operation.value.status !== 'partial') {
-          await load(true)
+          await load()
         }
       }
     } catch (cause) {
@@ -273,27 +262,16 @@ export function SkillInstallManagementDialog({
     if (!installProgress.activeOperationId) {
       return
     }
-    try {
-      const cancelled = await window.api.skills.cancelInstall({
-        operationId: installProgress.activeOperationId,
-        ...(environmentId === 'local' ? {} : { environmentId })
-      })
-      if (!cancelled.cancelled) {
-        setError(
-          t(
-            'auto.components.skills.install.destinationAlreadyFinished',
-            'The destination had already finished this installation.'
-          )
-        )
-      }
-    } catch (cause) {
-      console.warn('[skills] cancel managed install failed:', cause)
+    const cancelled = await window.api.skills.cancelInstall({
+      operationId: installProgress.activeOperationId,
+      ...(environmentId === 'local' ? {} : { environmentId })
+    })
+    if (!cancelled.cancelled) {
       setError(
-        readIpcErrorDetail(cause) ??
-          t(
-            'auto.components.skills.install.cancelFailed',
-            'Could not cancel the installation. It may still finish.'
-          )
+        t(
+          'auto.components.skills.install.destinationAlreadyFinished',
+          'The destination had already finished this installation.'
+        )
       )
     }
   }
@@ -333,7 +311,7 @@ export function SkillInstallManagementDialog({
         notifyInstalledAgentSkillsChanged()
       }
       if (summary.complete) {
-        await load(true)
+        await load()
       }
     } catch (cause) {
       console.warn('[skills] managed removal failed:', cause)
@@ -345,8 +323,7 @@ export function SkillInstallManagementDialog({
     }
   }
 
-  const close = (): void => {
-    loadGeneration.current += 1
+  const resetSelection = (): void => {
     detailGeneration.current += 1
     setSelectedKey('')
     setDetails(null)
@@ -356,6 +333,20 @@ export function SkillInstallManagementDialog({
     setNotice(null)
     setResult(null)
     setBundleResult(null)
+  }
+
+  const changeEnvironment = (nextEnvironmentId: string): void => {
+    if (nextEnvironmentId === environmentId) {
+      return
+    }
+    resetSelection()
+    setInstalls([])
+    setEnvironmentId(nextEnvironmentId)
+  }
+
+  const close = (): void => {
+    loadGeneration.current += 1
+    resetSelection()
     onOpenChange(false)
   }
 
@@ -380,7 +371,7 @@ export function SkillInstallManagementDialog({
         versionId={versionId}
         onCancelInstall={() => void cancelInstall()}
         onClose={close}
-        onEnvironmentChange={setEnvironmentId}
+        onEnvironmentChange={changeEnvironment}
         onInstall={(discardLocal) => void installVersion(discardLocal)}
         onOpenChange={(group, next) => (next ? void selectInstall(group) : collapse())}
         onRemove={(discardLocal) => void remove(discardLocal)}

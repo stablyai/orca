@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type {
   SkillDeletePlan,
@@ -28,7 +29,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 export type SkillDeleteFlow = {
   /** False while the target is unresolved or the host predates the capability. */
   supported: boolean
-  /** Distinguish unresolved-target and missing-capability causes; null means deletion is available. */
+  /** Distinguish unresolved-target and missing-capability causes; null while checking or when deletion is available. */
   unsupportedReason: string | null
   running: boolean
   result: SkillDeleteResult | null
@@ -62,15 +63,13 @@ export function useSkillDeleteFlow(
     'checking' | 'supported' | 'unsupported' | 'unavailable'
   >('checking')
   const [running, setRunning] = useState(false)
-  const [resultState, setResultState] = useState<{
+  const [targetResult, setTargetResult] = useState<{
     runtimeTarget: RuntimeClientTarget
     result: SkillDeleteResult
   } | null>(null)
-  const runtimeTargetRef = useRef(runtimeTarget)
-  useLayoutEffect(() => {
-    runtimeTargetRef.current = runtimeTarget
-  }, [runtimeTarget])
-  const result = resultState?.runtimeTarget === runtimeTarget ? resultState.result : null
+  const isSelectedTarget = useLatestHandler(
+    (target: RuntimeClientTarget) => target === runtimeTarget
+  )
 
   useEffect(() => {
     let current = true
@@ -101,23 +100,20 @@ export function useSkillDeleteFlow(
 
   const requestDelete = useCallback(
     async (skills: readonly DiscoveredSkill[]): Promise<boolean> => {
-      const target = runtimeTarget
-      if (!target || skills.length === 0) {
+      if (!runtimeTarget || skills.length === 0) {
         return false
       }
-      const isCurrentTarget = (): boolean =>
-        mountedRef.current && runtimeTargetRef.current === target
       const request = toRequest(skills)
       setRunning(true)
       try {
-        const plan = await previewSkillDeletionOnRuntimeTarget(target, request)
-        if (!isCurrentTarget()) {
+        const plan = await previewSkillDeletionOnRuntimeTarget(runtimeTarget, request)
+        if (!isSelectedTarget(runtimeTarget)) {
           return false
         }
         const actionable = plan.skills.filter((skill) => !skill.blocked)
         if (actionable.length === 0) {
           // Persist blocked reasons instead of offering destructive confirmation for a plan that removes nothing.
-          setResultState({ runtimeTarget: target, result: blockedOnlyResult(plan) })
+          setTargetResult({ runtimeTarget, result: blockedOnlyResult(plan) })
           toast.error(skillDeleteNothingToDoLabel(plan.skills.length))
           return false
         }
@@ -147,10 +143,10 @@ export function useSkillDeleteFlow(
           confirmLabel: translate('common.delete', 'Delete'),
           confirmVariant: 'destructive'
         })
-        if (!confirmed || !isCurrentTarget()) {
+        if (!confirmed || !isSelectedTarget(runtimeTarget)) {
           return false
         }
-        const outcome = await deleteSkillsOnRuntimeTarget(target, request)
+        const outcome = await deleteSkillsOnRuntimeTarget(runtimeTarget, request)
         if (!mountedRef.current) {
           return true
         }
@@ -158,18 +154,16 @@ export function useSkillDeleteFlow(
         if (deleted > 0) {
           toast.success(skillDeletedToast(deleted))
         }
-        if (runtimeTargetRef.current === target) {
-          setResultState({ runtimeTarget: target, result: outcome })
+        if (isSelectedTarget(runtimeTarget)) {
+          setTargetResult({ runtimeTarget, result: outcome })
           onDeleted(outcome)
         }
         return true
       } catch (error) {
-        if (isCurrentTarget()) {
-          toast.error(
-            readIpcErrorDetail(error) ??
-              translate('auto.components.skills.SkillDelete.failed', 'Could not delete skills')
-          )
-        }
+        toast.error(
+          readIpcErrorDetail(error) ??
+            translate('auto.components.skills.SkillDelete.failed', 'Could not delete skills')
+        )
         return false
       } finally {
         if (mountedRef.current) {
@@ -177,16 +171,18 @@ export function useSkillDeleteFlow(
         }
       }
     },
-    [confirm, hostLabel, mountedRef, onDeleted, runtimeTarget]
+    [confirm, hostLabel, isSelectedTarget, mountedRef, onDeleted, runtimeTarget]
   )
 
   return {
     supported: capability === 'supported',
     unsupportedReason:
-      capability === 'supported' ? null : unsupportedReason(runtimeTarget, capability),
+      capability === 'supported' || capability === 'checking'
+        ? null
+        : unsupportedReason(runtimeTarget, capability),
     running,
-    result,
-    dismissResult: useCallback(() => setResultState(null), []),
+    result: targetResult?.runtimeTarget === runtimeTarget ? targetResult.result : null,
+    dismissResult: useCallback(() => setTargetResult(null), []),
     reprobe: useCallback(() => setProbeGeneration((generation) => generation + 1), []),
     requestDelete
   }
@@ -208,15 +204,9 @@ function blockedOnlyResult(plan: SkillDeletePlan): SkillDeleteResult {
 
 function unsupportedReason(
   runtimeTarget: RuntimeClientTarget | null,
-  capability: 'checking' | 'supported' | 'unsupported' | 'unavailable'
+  capability: 'unsupported' | 'unavailable'
 ): string {
   // Keep wire error constants separate from the translated explanation shown in this panel.
-  if (capability === 'checking') {
-    return translate(
-      'auto.components.skills.SkillDelete.hostChecking',
-      'Checking whether the selected machine can delete skills.'
-    )
-  }
   if (capability === 'unavailable') {
     return translate(
       'auto.components.skills.SkillDelete.hostUnavailable',
