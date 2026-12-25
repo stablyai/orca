@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const membership = vi.hoisted(() => ({ current: true }))
-vi.mock('../../../../../bots/bot-group-session-access', async (original) => ({
+vi.mock('../../../../../bots/groups/bot-group-session-access', async (original) => ({
   ...(await original<object>()),
   assertBotGroupSessionAccess: () => {
     if (!membership.current) {

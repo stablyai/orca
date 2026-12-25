@@ -52,7 +52,7 @@ function sleepingMailOwnerMailboxes(
     const rows = db.db
       .prepare(`SELECT '${prefix}' || ${branch.id} AS mailbox, ${branch.owner} AS owner
       FROM ${branch.table} INDEXED BY ${branch.index} WHERE ${branch.key} = ? AND ${branch.live}
-        AND EXISTS (SELECT 1 FROM messages INDEXED BY idx_messages_mail_wake_candidate
+        AND EXISTS (SELECT 1 FROM messages INDEXED BY idx_messages_undelivered_priority
           WHERE to_handle = '${prefix}' || ${branch.table}.${branch.id} AND read = 0
             AND delivered_at IS NULL AND pointer_enter_pending = 0
             AND delivery_contract = 'current_delivery')`)

@@ -86,7 +86,7 @@ const type = (data: string) => {
   vi.advanceTimersByTime(2_000)
 }
 const stop = () => fixture.call('orchestration.workerStop', { dispatch: dispatchId })
-const workerState = () => fixture.db.getWorkerDispatch(dispatchId)?.state
+const workerState = () => fixture.db.workerDispatches.getWorkerDispatch(dispatchId)?.state
 const agentExits = (processExited: boolean) =>
   observeTerminalWorkerExit(
     fixture.db,
@@ -120,7 +120,7 @@ const bindDevTerminal = () => {
   )
 }
 const leaveUnreadMail = () =>
-  fixture.db.insertMessage({
+  fixture.db.messages.insertMessage({
     from: 'term_coord',
     to: `dispatch:${dispatchId}`,
     subject: 'never read',
@@ -186,12 +186,15 @@ it.each(['working', 'waiting', null] as const)(
 
 it('still knows a worker was stopped when its pane is missing after a restart', async () => {
   await stopWithoutKillingPane()
-  fixture.db.reconcileMissingWorkerTerminal(dispatchId, 'The worker terminal is gone.')
-  expect(fixture.db.getWorkerDispatch(dispatchId)).toMatchObject({
+  fixture.db.terminalRecovery.reconcileMissingWorkerTerminal(
+    dispatchId,
+    'The worker terminal is gone.'
+  )
+  expect(fixture.db.workerDispatches.getWorkerDispatch(dispatchId)).toMatchObject({
     state: 'abandoned',
     stage: 'agent_turn_unproven'
   })
-  expect(fixture.db.isWorkerStopRequested(dispatchId)).toBe(true)
+  expect(fixture.db.workerStops.isWorkerStopRequested(dispatchId)).toBe(true)
 })
 
 it.each([
@@ -263,7 +266,7 @@ it.each([true, false])(
     leaveUnreadMail()
     runtime.deliverPendingMessagesForHandle(`dispatch:${dispatchId}`)
     if (keptOpen) {
-      db.keepWorkerTerminalOpen(workerPaneKey)
+      db.terminalListing.keepWorkerTerminalOpen(workerPaneKey)
     }
     // The turn Ctrl+C ended, then the next one the gateway took from its queue.
     runtime.onPtyData(ptyId, '\x1b]0;Hermes ready\x07', 2)
@@ -287,7 +290,7 @@ it.each([
   async ({ ending, state }) => {
     const { db, runtime } = fixture
     const remoteId = 'ctx_remote000001'
-    db.createRemoteDispatchAttachment({
+    db.remoteAttachments.createRemoteDispatchAttachment({
       dispatchId: remoteId,
       runId: 'run_remote',
       taskId: 'task_remote',
@@ -301,7 +304,7 @@ it.each([
         payloadHash: 'hash'
       }
     })
-    db.prepareRemoteAttachmentAuthority({
+    db.remoteAuthority.prepareRemoteAttachmentAuthority({
       dispatchId: remoteId,
       paneKey: workerPaneKey,
       processIncarnation: workerIncarnation,
@@ -312,7 +315,7 @@ it.each([
       hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
       terminalOwnership: 'external'
     })
-    db.markRemoteAttachmentReady(remoteId)
+    db.remoteAuthority.markRemoteAttachmentReady(remoteId)
 
     const stopping = stopRemoteAttachment(runtime, { dispatchId: remoteId })
     await vi.advanceTimersByTimeAsync(0)
@@ -349,14 +352,14 @@ it.each(['during the interrupt', 'during the close'])(
 it('leaves the pane alone when the user keeps it open during the interrupt', async () => {
   const stopping = stop()
   await vi.advanceTimersByTimeAsync(2_000)
-  expect(fixture.db.keepWorkerTerminalOpen(workerPaneKey)).toBe(1)
+  expect(fixture.db.terminalListing.keepWorkerTerminalOpen(workerPaneKey)).toBe(1)
   await vi.advanceTimersByTimeAsync(8_000)
 
   await expect(stopping).resolves.toMatchObject({ state: 'stop_unknown', processAction: 'none' })
   agentExits(false)
   expect(workerState()).toBe('abandoned')
   expect(fixture.runtime.closeTerminal).not.toHaveBeenCalled()
-  expect(fixture.db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+  expect(fixture.db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
     ownership_state: 'owned',
     release_state: 'retained',
     retained_reason: 'user_kept'
@@ -381,21 +384,23 @@ it.each(['during', 'after'])(
       paneExits()
     }
 
-    expect(db.getWorkerDispatch(dispatchId)).toMatchObject({
+    expect(db.workerDispatches.getWorkerDispatch(dispatchId)).toMatchObject({
       state: 'abandoned',
       stage: 'agent_turn_unproven'
     })
-    expect(db.getDispatchContextById(dispatchId)).toMatchObject({
+    expect(db.dispatches.getDispatchContextById(dispatchId)).toMatchObject({
       status: 'failed',
       last_failure: 'stopped',
       failure_count: 0,
       completed_at: expect.any(String)
     })
-    expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('released')
+    expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
+      'released'
+    )
     expect(bouncedMail()).toHaveLength(1)
     expect(runtime.closeTerminal).toHaveBeenCalledWith('term_dev')
     // A helper this worker was still starting must stop with it.
-    expect(db.isWorkerStopRequested(dispatchId)).toBe(true)
+    expect(db.workerStops.isWorkerStopRequested(dispatchId)).toBe(true)
     // A restart must not continue a worker the coordinator stopped.
     continueAllUnreadWorkerMail(runtime, db)
     await vi.advanceTimersByTimeAsync(0)
@@ -411,23 +416,25 @@ it('settles an unproven stop when the agent later quits in its open pane', async
   await stopWithoutKillingPane()
   agentExits(false)
 
-  expect(db.getWorkerDispatch(dispatchId)).toMatchObject({
+  expect(db.workerDispatches.getWorkerDispatch(dispatchId)).toMatchObject({
     state: 'abandoned',
     stage: 'agent_turn_unproven'
   })
-  expect(db.getDispatchContextById(dispatchId)).toMatchObject({
+  expect(db.dispatches.getDispatchContextById(dispatchId)).toMatchObject({
     status: 'failed',
     last_failure: 'stopped',
     failure_count: 0
   })
-  expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+  expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
     ownership_state: 'owned',
     release_state: 'not_requested'
   })
   expect(bouncedMail()).toHaveLength(1)
 
   paneExits()
-  expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('released')
+  expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
+    'released'
+  )
   await expect(retry()).resolves.toMatchObject({ state: 'ready' })
 })
 
@@ -446,7 +453,7 @@ it.each([true, false])(
         body: 'Continue.'
       })
       const followUp = getFollowUpDispatch(db, dispatchId)
-      expect(followUp && db.getWorkerDispatch(followUp.id)?.state).toBe('ready')
+      expect(followUp && db.workerDispatches.getWorkerDispatch(followUp.id)?.state).toBe('ready')
     }
 
     await expect(

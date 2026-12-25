@@ -63,6 +63,7 @@ import type {
   WslDriveLegacyGitSetting,
   WslRuntimeRetiredNoticeSetting
 } from '../remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { WslMoveKeptEditsSetting } from '../wsl-move/wsl-move-kept-edit'
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
@@ -155,7 +156,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalSlackQuestionCards?: boolean
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
-  WslRuntimeRetiredNoticeSetting & {
+  WslRuntimeRetiredNoticeSetting &
+  WslMoveKeptEditsSetting & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     /** Off by default: prepare context summaries while an agent works where supported. */

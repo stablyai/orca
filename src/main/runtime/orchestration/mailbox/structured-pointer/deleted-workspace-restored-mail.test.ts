@@ -17,7 +17,7 @@ afterEach(() => {
 function goneChatMailbox({ rejectStart = false } = {}) {
   const db = new OrchestrationDb(':memory:')
   dbs.push(db)
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'gone',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
@@ -25,7 +25,14 @@ function goneChatMailbox({ rejectStart = false } = {}) {
   })
   const mailbox = `run:${run.id}`
   const send = (type?: 'escalation') =>
-    db.insertMessage({ runId: run.id, from: 'w', to: mailbox, subject: 's', body: 'b', type })
+    db.messages.insertMessage({
+      runId: run.id,
+      from: 'w',
+      to: mailbox,
+      subject: 's',
+      body: 'b',
+      type
+    })
   const offered: string[] = []
   const state = { sends: 0, gone: false, escalations: vi.fn(), offered }
   const observation = {
@@ -42,7 +49,7 @@ function goneChatMailbox({ rejectStart = false } = {}) {
       getDb: () => db,
       getMessageWaiters: () => undefined,
       resolveStructuredTarget: (handle) => {
-        const owner = currentRunCoordinatorOrcaSessionId(db.getRun(handle.slice(4))!)
+        const owner = currentRunCoordinatorOrcaSessionId(db.runs.getRun(handle.slice(4))!)
         return owner ? { sessionId: owner, dispatchId: null } : null
       },
       getCliCommand: () => 'orca',
@@ -88,5 +95,5 @@ it('a send rejected for a removed workspace is not retried, nor sent again after
   await pass(first)
   await pass()
   expect(state.sends).toBe(1)
-  expect(db.getMessageById(message.id)!.read).toBe(0)
+  expect(db.inbox.getMessageById(message.id)!.read).toBe(0)
 })

@@ -13,7 +13,7 @@ import { batchRequest, openBatchTurn } from './structured-agent-session-queue-ba
 import { withTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { typedOnAnotherDevice } from '../../../../bots/bot-typed-in-orca'
+import { typedOnAnotherDevice } from '../../../../bots/turns/bot-typed-in-orca'
 import {
   QUEUE_BATCH_BLOCK_COPY,
   type AgentSessionQueueBatch

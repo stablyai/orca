@@ -1,6 +1,14 @@
+import { createHash } from 'node:crypto'
 import type { AgentJournalPosition } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { compareAgentJournalPositions } from '../../../../shared/agent-session/journal/agent-session-journal-position'
 import type { CodexHistoryJournalView } from './codex-history-journal-view'
+
+export function codexHelperSettlement(
+  threadId: string,
+  kind: 'finished' | 'limit' | 'progress' | 'live' | 'queue' | 'ancestry' | 'snapshot' = 'finished'
+): string {
+  return `codex-helper-${kind}:${createHash('sha256').update(threadId).digest('hex')}`
+}
 
 /**
  * A helper has no turn rows: its turns read settled are those before its latest, except around
@@ -9,6 +17,10 @@ import type { CodexHistoryJournalView } from './codex-history-journal-view'
  */
 export function helperView(input: {
   epoch: string
+  limited?: string
+  runningTools?: Set<string>
+  snapshots?: string[]
+  retryAfter?: number
   known: ReadonlySet<string>
   assistants: ReadonlySet<string>
   replySlots?: ReadonlyMap<string, number>
@@ -20,7 +32,12 @@ export function helperView(input: {
 }): CodexHistoryJournalView {
   const { known, latest, running, starts, ...rest } = input
   const ordered = [...starts].sort(([, a], [, b]) => compareAgentJournalPositions(a, b))
-  const open = new Set<string>()
+  // A late fallback after a failed snapshot can supply a reply without its earlier commands.
+  const open = new Set(input.snapshots)
+  const after = input.retryAfter
+  if (after !== undefined) {
+    starts.forEach(({ sequence }, id) => sequence > after && open.add(id))
+  }
   for (const position of running) {
     // The first turn starting after it, by binary search: each row costs log T.
     let low = 0,
