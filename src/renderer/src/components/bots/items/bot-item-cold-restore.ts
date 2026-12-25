@@ -7,7 +7,7 @@ import {
   readBotHostState,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
-import { onBotHostCameBack } from '@/lib/bot-host-link-read'
+import { onBotHostCameBack, useBotHostLinkReadFailed } from '@/lib/bot-host-link-read'
 import { isBotHostAway } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -172,15 +172,21 @@ export function useGroupOpenItemOwner(
   }, [openUid, openBotKey, setOwnerKey])
   const missingCold = coldPhase === 'cold_pending' && openUid !== null && openBot === null
   const hostId = missingCold ? (walkOwner?.hostId ?? null) : null
-  const hostResult = useSyncExternalStore(
+  const catalogResult = useSyncExternalStore(
     hostId === null ? subscribeToNothing : subscribeToBotChanges,
     () => readMissingColdHostResult(hostId)
   )
+  // A paired host with a kept list stays unlisted even if its first refresh fails.
+  const failed = useBotHostLinkReadFailed(catalogResult === null ? hostId : null)
+  const hostResult = failed ? 'read_failed' : catalogResult
   const configured = Boolean(missingCold && ownerKey && memberKeys?.includes(ownerKey))
   const waitingForRows =
     missingCold &&
     !configured &&
-    (reads.length < members.length ||
+    ((hostResult === null &&
+      hostId !== null &&
+      memberKeys?.some((key) => parseBotRefKey(key)?.hostId === hostId)) ||
+      reads.length < members.length ||
       reads.some((read) => read.state === 'loading' && !read.offline))
   useEffect(() => {
     const result = configured ? hostResult : waitingForRows ? null : 'member_removed'

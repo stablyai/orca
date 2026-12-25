@@ -1,9 +1,14 @@
 // @vitest-environment happy-dom
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import type { GroupItemOwner } from '../groups/bot-group-items-scope'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import {
+  publishBots,
+  readBots,
+  setBotHostListing,
+  subscribeToBotChanges
+} from '@/lib/bot-catalog-snapshot'
 import { noteBotHostCameBack } from '@/lib/bot-host-link-read'
 import { botHostKey } from '../../../../../shared/bots/hosts/bot-host-key'
 import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
@@ -291,8 +296,28 @@ function mountGroup(
   )
 }
 
+const catalogAnswer = { threadReplies: false, webhooks: undefined }
+
+it('keeps a departed owner’s item until the group member catalog arrives', () => {
+  const key = 'group:before-catalog'
+  seed(key, 'old', ownerA)
+  const onlyB = groupOf([members[1]])
+  const panel = renderHook(() => {
+    const bots = useSyncExternalStore(subscribeToBotChanges, readBots)
+    const walk = useBotItemWalk(pagedList().list, key)
+    const [owner, setOwner] = useState<GroupItemOwner | null>(null)
+    useGroupOpenItemOwner(onlyB, walk, bots, bots[0] ?? null, owner, setOwner, [])
+    return walk
+  })
+  expect(saved()[key]).toEqual({ uid: 'old', ownerKey: ownerA })
+  act(() => publishBots([members[1]], catalogAnswer))
+  expect(panel.result.current.ownerKey).toBe(ownerB)
+  expect(saved()[key]).toEqual({ uid: 'old', ownerKey: ownerB })
+})
+
 it('restores under a current member when the saved owner left, while preferring active owners and rejecting removed ones', () => {
   const onlyB = [members[1]]
+  publishBots(onlyB, catalogAnswer)
   const removed = { ...fixtureCos, id: 'c' }
 
   seed('group:keep-a', 'old', ownerA)
