@@ -693,4 +693,84 @@ describe('OpenCode background shell tasks', () => {
     ).toEqual([])
     expect(unprobed.translator.backgroundTasks.runningIds).toEqual(['sh_u'])
   })
+
+  it('settles a wake-pinned shell from an opencode/shell completion notice with its real outcome', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    launchShell(h, 100, 'call_bg', 'sh_1', 'sleep 150 && echo done')
+    h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 200), 200)
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_1'])
+
+    // The notice alone settles the row without waiting for the next reactive wake.
+    const notice = (payload: Record<string, unknown>, at: number) =>
+      h.update({ sessionUpdate: 'session_info_update', _meta: { 'opencode/shell': payload } }, at)
+    notice({ shellID: 'sh_1', state: 'completed', exit: 0 }, 300)
+    expect(h.translator.backgroundTasks.runningIds).toEqual([])
+
+    // A notice arriving after the wake already settled the pin upgrades unverifiable to the real outcome.
+    const late = createHarness()
+    late.translator.openPrompt('msg-1', 10)
+    launchShell(late, 100, 'call_bg', 'sh_late')
+    late.apply(late.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 200), 200)
+    late.update(chunk('msg_wake', 'Continuing.'), 1_000)
+    late.apply(late.translator.endAgentTurn(1_100), 1_100)
+    expect(late.translator.backgroundTasks.runningIds).toEqual([])
+    const upgraded = late.update(
+      {
+        sessionUpdate: 'session_info_update',
+        _meta: { 'opencode/shell': { shellID: 'sh_late', state: 'completed', exit: 0 } }
+      },
+      1_200
+    )
+    expect(late.blocks(upgraded)).toMatchObject([
+      { taskId: 'sh_late', state: 'done', settledAt: 1_200 }
+    ])
+  })
+
+  it('maps notice outcomes to blocked and idle and ignores unknown shells, non-notices, and malformed payloads', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    launchShell(h, 20, 'call_a', 'sh_ok')
+    launchShell(h, 30, 'call_b', 'sh_fail')
+    launchShell(h, 40, 'call_c', 'sh_kill')
+    h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 50), 50)
+
+    const notice = (payload: Record<string, unknown>, at: number) =>
+      h.blocks(
+        h.update({ sessionUpdate: 'session_info_update', _meta: { 'opencode/shell': payload } }, at)
+      )
+    notice({ shellID: 'sh_fail', state: 'failed', exit: 2 }, 60)
+    notice({ shellID: 'sh_kill', killed: true }, 70)
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_ok'])
+    notice({ shellID: 'sh_ok', state: 'completed', exit: 0 }, 80)
+    expect(h.translator.backgroundTasks.runningIds).toEqual([])
+
+    // Untracked shell ids and non-notice updates never mint rows.
+    expect(notice({ shellID: 'sh_unknown', state: 'completed', exit: 0 }, 90)).toEqual([])
+    expect(
+      h.update({ sessionUpdate: 'session_info_update', _meta: { 'unrelated/meta': true } }, 95)
+    ).toEqual([])
+    expect(
+      h.blocks(
+        h.update(
+          {
+            sessionUpdate: 'agent_message_chunk',
+            messageId: 'm',
+            content: { type: 'text', text: 'noise' }
+          },
+          97
+        )
+      )
+    ).toEqual([])
+    // Malformed notice payloads are swallowed without touching tracked tasks.
+    expect(
+      h.update(
+        {
+          sessionUpdate: 'session_info_update',
+          _meta: { 'opencode/shell': { state: 'completed' } }
+        },
+        99
+      )
+    ).toEqual([])
+  })
 })

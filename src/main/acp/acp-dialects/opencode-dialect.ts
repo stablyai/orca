@@ -13,6 +13,7 @@ import type {
 } from '../generated/acp-protocol.generated'
 import type { AcpDialect } from './acp-dialect'
 import {
+  openCodeShellNotification,
   opencodeToolBackgroundTasks,
   opencodeToolReceiptRunning
 } from './opencode-background-shells'
@@ -225,6 +226,10 @@ export const OPENCODE_REACTIVE_ACP_DIALECT: AcpDialect = {
   reactiveWakeups: true,
   // Settle pinned shells on reactive wake until upstream adds completion notices (anomalyco/opencode#67647).
   wakeSettlesBackgroundTasks: true,
+  notification: (method, params, at) =>
+    openCodeShellNotification(method, params, at) ??
+    openCodeChildUpdate(method, params) ??
+    openCodeGoalNotification(method, params),
   toolBackgroundTasks: opencodeToolBackgroundTasks,
   toolReceiptRunning: opencodeToolReceiptRunning
 }
