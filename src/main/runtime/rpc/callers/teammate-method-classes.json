@@ -910,6 +910,7 @@
     "browser.profileRefreshCookies",
     "browser.profileSetDefault",
     "browser.screencast.reclaimForDesktop",
+    "chat.moveSelf",
     "clientWrite.answer",
     "computer.capabilities",
     "computer.click",

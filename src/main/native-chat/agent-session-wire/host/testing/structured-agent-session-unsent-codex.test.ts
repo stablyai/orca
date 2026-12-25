@@ -93,6 +93,10 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
     onEvent: () => () => {},
     onDisconnected: () => () => {},
     request: async (type: string, payload: { spec: ProviderRelaySpawnSpec; chatKey: string }) => {
+      // macOS probes the temporary directory before the simulated spawn.
+      if (type === 'probeProviderCwd') {
+        return { outcome: 'ok' }
+      }
       if (type === 'relayList') {
         return { relays: [], daemonInstance: 'same-start' }
       }

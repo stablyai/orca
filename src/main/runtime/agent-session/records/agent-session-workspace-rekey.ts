@@ -2,9 +2,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type {
-  AgentSessionRecord,
-  AgentSessionWorkspaceKind
+import { acquiredAgentSessionAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import { agentSessionLeaseIsReleased } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import {
+  agentSessionScopeKey,
+  type AgentSessionRecord,
+  type AgentSessionWorkspaceKind
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   type AgentSessionConversationKeyIndexes,
@@ -18,6 +21,7 @@ export type AgentSessionWorkspaceRekey = {
   toWorkspaceKind: AgentSessionWorkspaceKind
   executionHostId?: ExecutionHostId
   toWslDistro?: string | null
+  selfMove?: { sessionId: string; fence: number; at: number }
 }
 
 export type AgentSessionWorkspaceRekeyApplied = {
@@ -27,10 +31,14 @@ export type AgentSessionWorkspaceRekeyApplied = {
 }
 
 export function matchesAgentSessionWorkspaceRekey(
-  record: Pick<AgentSessionRecord, 'location'>,
+  record: Pick<AgentSessionRecord, 'location' | 'sessionId' | 'lease'>,
   entry: AgentSessionWorkspaceRekey
 ): boolean {
   return (
+    (!entry.selfMove ||
+      (entry.selfMove.sessionId === record.sessionId &&
+        entry.selfMove.fence === record.lease.runtimeFence &&
+        agentSessionLeaseIsReleased(record.lease))) &&
     entry.fromWorkspaceId !== entry.toWorkspaceId &&
     record.location.workspaceId === entry.fromWorkspaceId &&
     (entry.executionHostId === undefined ||
@@ -107,15 +115,22 @@ export function rekeyAgentSessionRecordWorkspaces(
     if (!target) {
       continue
     }
-    records.set(sessionId, {
-      ...record,
-      location: {
-        ...record.location,
-        workspaceId: target.toWorkspaceId,
-        workspaceKind: target.toWorkspaceKind,
-        ...(target.toWslDistro !== undefined ? { wslDistro: target.toWslDistro } : {})
+    const location = {
+      ...record.location,
+      workspaceId: target.toWorkspaceId,
+      workspaceKind: target.toWorkspaceKind,
+      ...(target.toWslDistro !== undefined ? { wslDistro: target.toWslDistro } : {})
+    }
+    const next = { ...record, location }
+    if (target.selfMove) {
+      delete next.launchDirectory
+      next.updatedAt = target.selfMove.at
+      const account = acquiredAgentSessionAccount(record)
+      if (account) {
+        next.acquiredAccount = { ...account, scope: agentSessionScopeKey(location) }
       }
-    })
+    }
+    records.set(sessionId, next)
     applied.push({
       sessionId,
       fromWorkspaceId: target.fromWorkspaceId,

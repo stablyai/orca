@@ -1,3 +1,4 @@
+import { runPendingChatMove } from './pending-chat-move'
 import {
   sameProviderChild,
   heldProviderChildReader
@@ -14,7 +15,7 @@ import {
   type StructuredAgentSessionSinkBarrier
 } from '../journal-ingress/structured-agent-session-event-sink'
 import type {
-  StructuredAgentSessionHostSession,
+  StructuredAgentSessionHostSession as HostSession,
   StructuredAgentSessionHostDeps
 } from './structured-agent-session-host-types'
 import { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
@@ -43,7 +44,7 @@ export class StructuredAgentSessionHostRuntimeState {
   constructor(
     private readonly deps: StructuredAgentSessionHostDeps,
     /** Held children renew without PID probes. */
-    private readonly sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
+    private readonly sessions: ReadonlyMap<string, HostSession>,
     private readonly onEventSinkFailure?: (sessionId: string, error: unknown) => void,
     /** Expire published starts; still-acquiring attempts abort here. */
     onStartupExpired?: (expired: StructuredAgentSessionExpiredStartup) => void,
@@ -142,14 +143,12 @@ export class StructuredAgentSessionHostRuntimeState {
     this.deps.journalDatabase.setSessionActive(sessionId, active)
     // Quit ends every agent, but its unfinished chats may continue after the restart.
     if (!active && !this.acquireAborts.quitting) {
+      runPendingChatMove(this.deps.store, sessionId)
       this.deps.onSessionAtRest?.(sessionId)
     }
   }
 
-  private async readActivity(
-    sessionId: string,
-    session: StructuredAgentSessionHostSession
-  ): Promise<void> {
+  private async readActivity(sessionId: string, session: HostSession): Promise<void> {
     const database = this.deps.journalDatabase
     try {
       while (this.sessions.get(sessionId) === session) {
