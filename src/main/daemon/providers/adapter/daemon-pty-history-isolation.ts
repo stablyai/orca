@@ -31,15 +31,13 @@ export function withHistoryIsolation(opts: PtySpawnOptions): PtySpawnOptions {
     ? 'bash'
     : opts.shellOverride || env.SHELL || process.env.SHELL || '/bin/zsh'
   const shellPath = resolveUnixShellPath(preferredShell)
-  const historyArgs = [
+  const result = injectHistoryEnv(
     env,
     opts.worktreeId,
     shellPath,
-    opts.cwd ?? resolveSafePtyDefaultCwd()
-  ] as const
-  const result = wslContext
-    ? injectHistoryEnv(...historyArgs, { wslDistro: wslContext.distro })
-    : injectHistoryEnv(...historyArgs)
+    opts.cwd ?? resolveSafePtyDefaultCwd(),
+    wslContext ? { wslDistro: wslContext.distro } : undefined
+  )
   if (wslContext) {
     injectWslFishHistoryEnv(env, opts.worktreeId, wslContext.distro)
     addWslEnvKeys(env, ['HISTFILE', 'fish_history'])

@@ -4,7 +4,7 @@ import { CheckpointSessionQueue } from '../checkpointing/daemon-checkpoint-sessi
 import { DaemonPtyBufferSnapshots } from '../checkpointing/daemon-pty-buffer-snapshots'
 import { DaemonPtyCheckpointPersistence } from '../checkpointing/daemon-pty-checkpoint-persistence'
 import { DaemonPtyCheckpointScheduler } from '../checkpointing/daemon-pty-checkpoint-scheduler'
-import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-incarnation'
+import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { HistoryManager } from '../../history/storage/history-manager'
 import { meterDaemonBusyReply } from '../../observability/daemon-busy-reply'
@@ -42,10 +42,12 @@ import { DaemonPtySpawnResult } from './daemon-pty-spawn-result'
 import { DaemonPtyTeardown } from './daemon-pty-teardown'
 
 /** Builds one adapter's collaborators and hands each only what it needs. */
-export function createDaemonPtyAdapterParts(opts: DaemonPtyAdapterOptions) {
+export function createDaemonPtyAdapterParts(
+  opts: DaemonPtyAdapterOptions,
+  pidRecord: ParsedDaemonPid | null
+) {
   const pidPath = opts.pidPath ?? null
   const runtimeDir = opts.runtimeDir ?? opts.profileScope ?? null
-  const pidRecord = readDaemonPidRecord(pidPath)
   const client = new DaemonClient({
     socketPath: opts.socketPath,
     tokenPath: opts.tokenPath,
