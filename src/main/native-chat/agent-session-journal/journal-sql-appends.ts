@@ -34,6 +34,7 @@ import type { JournalStopEvent } from './durable-rows/journal-row-schema'
 import type { JournalSqlReads } from './journal-sql-reads'
 import type { JournalSqlStoreOperation, JournalSqlStorePrepare } from './journal-sql-store'
 import type { JournalWriterCommit } from './journal-writer-changes'
+import { isAssistantOutputWrite } from './journal-writer-command'
 import type { JournalOperationReceipt } from './writing/journal-row-writer'
 import type { JournalWriterStep, JournalStepsResult } from './writing/journal-writer-step'
 import type { StoppedHistoryDelivery } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
@@ -58,8 +59,25 @@ import type { JournalCurrentWorkAuthority } from './journal-observer-read'
 export abstract class SqlJournalAppends {
   abstract readonly reads: JournalSqlReads
   abstract reopenFloor(): JournalReopenFloor | null
+  private outputOnly?: symbol
 
-  abstract write(
+  /** A restart can tolerate more text on the same turn, even while it waits for COMMIT. */
+  watchAssistantOutput(): () => boolean {
+    const token = (this.outputOnly ??= Symbol())
+    return () => this.outputOnly === token
+  }
+
+  write(
+    operation: JournalSqlStoreOperation,
+    prepare?: JournalSqlStorePrepare
+  ): Promise<JournalWriterCommit> {
+    if (this.outputOnly && !isAssistantOutputWrite(operation)) {
+      this.outputOnly = undefined
+    }
+    return this.writeCommand(operation, prepare)
+  }
+
+  protected abstract writeCommand(
     operation: JournalSqlStoreOperation,
     prepare?: JournalSqlStorePrepare
   ): Promise<JournalWriterCommit>
@@ -165,7 +183,8 @@ export abstract class SqlJournalAppends {
   appendSubmission(
     input: JournalSubmissionInput,
     consume?: JournalSubmissionConsume,
-    receipt?: JournalOperationReceipt
+    receipt?: JournalOperationReceipt,
+    admitting?: () => void
   ): Promise<AgentJournalCursor> {
     const owed = consume?.owed
     let selection: (Omit<JournalSubmissionConsume, 'owed'> & { owed?: true }) | undefined
@@ -176,10 +195,13 @@ export abstract class SqlJournalAppends {
     return this.answerOf(
       this.write(
         { kind: 'submission', input, ...(selection ? { consume: selection } : {}) },
-        () => ({
-          ...(owed ? { facts: { owed: owed() } } : {}),
-          ...(receipt ? { receipt } : {})
-        })
+        () => {
+          admitting?.()
+          return {
+            ...(owed ? { facts: { owed: owed() } } : {}),
+            ...(receipt ? { receipt } : {})
+          }
+        }
       )
     )
   }

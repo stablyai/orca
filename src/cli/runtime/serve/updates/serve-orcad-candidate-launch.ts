@@ -16,6 +16,7 @@ import {
   trackServeChild,
   untrackServeChild
 } from '../supervision/serve-supervised-stop'
+import { isPaused } from './serve-orcad-bun-watch'
 
 /** Signal delivery and exit reporting take time; escalate only after the server's own deadline has passed. */
 const STOP_DELIVERY_MARGIN_MS = 5_000
@@ -60,7 +61,8 @@ export type ForegroundCandidateResult =
       bound: OrcadCandidateBound
       handoff: CandidateSupervisionHandoff
     }
-  | { outcome: 'rejected'; reason: string }
+  /** `excused`: it was paused, or the supervisor's own step failed, so the build is not to blame. */
+  | { outcome: 'rejected'; reason: string; exit?: ChildExit; excused?: boolean }
   | { outcome: 'interrupted' }
   /** The child is stopped but the commit step is still running; the journal decides once `committed` settles. */
   | { outcome: 'commit-pending'; committed: Promise<void> }
@@ -110,6 +112,7 @@ export async function launchForegroundCandidate(options: {
     untrackServeChild(tracked)
   }
   let over = false
+  let mayStart = false
   const fail = async (result: ForegroundCandidateResult): Promise<ForegroundCandidateResult> => {
     over = true
     await stopChild()
@@ -147,6 +150,7 @@ export async function launchForegroundCandidate(options: {
     // The deadline, a stop and the child's exit all bound the pre-arm step too.
     const armed = Promise.resolve(options.beforeArm?.(child)).then(() => {
       if (!over && !stopping) {
+        mayStart = true
         send('arm')
       }
       return bound
@@ -157,11 +161,19 @@ export async function launchForegroundCandidate(options: {
       return await fail({ outcome: 'interrupted' })
     }
     if (waited.kind !== 'bound') {
+      const excused =
+        waited.kind === 'timeout' &&
+        (!mayStart || (child.pid !== undefined && (await isPaused(child.pid))))
       const why =
         waited.kind === 'timeout'
           ? `did not report within ${options.timeoutMs}ms`
           : `exited first (code ${String(waited.exit.code)}, signal ${String(waited.exit.signal)})`
-      return await fail({ outcome: 'rejected', reason: `The candidate server ${why}.` })
+      return await fail({
+        outcome: 'rejected',
+        reason: `The candidate server ${why}.`,
+        excused,
+        ...(waited.kind === 'exit' ? { exit: waited.exit } : {})
+      })
     }
     const verdict = evaluateOrcadActivation(waited.bound, options.expected)
     if (verdict.decision === 'reject') {
@@ -171,7 +183,11 @@ export async function launchForegroundCandidate(options: {
       return await fail(
         stopping
           ? { outcome: 'interrupted' }
-          : { outcome: 'rejected', reason: 'The candidate server exited before the commit.' }
+          : {
+              outcome: 'rejected',
+              reason: 'The candidate server exited before the commit.',
+              ...(exited ? { exit: exited } : {})
+            }
       )
     }
     // The commit step cannot be abandoned, but a stop, the child's exit and the deadline still end the wait.
@@ -198,6 +214,8 @@ export async function launchForegroundCandidate(options: {
   } catch (error) {
     return await fail({
       outcome: 'rejected',
+      // Without a pid the build itself could not be started.
+      excused: child.pid !== undefined,
       reason: `The cutover could not be completed: ${error instanceof Error ? error.message : String(error)}`
     })
   } finally {

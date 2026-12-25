@@ -2,7 +2,11 @@ import { translate } from '../../i18n/mobile-i18n'
 import { refusedRpcMessageOrFallback } from '../../transport/rpc/rpc-refusal-message'
 import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
 import { isMobileGitUnavailableReply } from '../changes/mobile-git-status'
-import { repoBaseRefListRead, repoDefaultBaseRefRead } from './mobile-repo-base-ref-operations'
+import {
+  repoBaseRefListRead,
+  repoDefaultBaseRefRead,
+  type MobileDefaultBaseRef
+} from './mobile-repo-base-ref-operations'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { worktreeSummaryRead } from './mobile-worktree-metadata-operations'
@@ -30,6 +34,8 @@ export async function resolveMobileBranchCompareBaseRef(
 
 export type MobileBranchBaseRefs = {
   compareBaseRef: string | null
+  // The host's stopped WSL distro hid the repo default; asking again once it runs may find one.
+  defaultBaseRefused?: boolean
   // Never rejects; reads the repo default only when an upstream compare skipped it.
   readEffectiveBaseRef: () => Promise<string | null>
 }
@@ -76,21 +82,29 @@ export async function resolveMobileBranchBaseRefs(
   if (upstreamCompareBaseRef) {
     return {
       compareBaseRef: upstreamCompareBaseRef,
-      readEffectiveBaseRef: () => readDefaultBaseRef(client, repoId).catch(() => null)
+      readEffectiveBaseRef: () =>
+        readDefaultBaseRef(client, repoId).then(
+          ({ baseRef }) => baseRef,
+          () => null
+        )
     }
   }
-  const defaultBaseRef = await readDefaultBaseRef(client, repoId)
-  return { compareBaseRef: defaultBaseRef, readEffectiveBaseRef: async () => defaultBaseRef }
+  const { baseRef, refused } = await readDefaultBaseRef(client, repoId)
+  return {
+    compareBaseRef: baseRef,
+    defaultBaseRefused: refused,
+    readEffectiveBaseRef: async () => baseRef
+  }
 }
 
 async function readDefaultBaseRef(
   client: UnvalidatedRpcRequestPort,
   repoId: string
-): Promise<string | null> {
+): Promise<MobileDefaultBaseRef> {
   const defaultReply = await repoDefaultBaseRefRead.request(client, { repo: `id:${repoId}` })
   // Inspect the raw refusal to distinguish a missing git capability from an actionable error.
   if (isMobileGitUnavailableReply(defaultReply)) {
-    return null
+    return { baseRef: null, refused: false }
   }
   try {
     return repoDefaultBaseRefRead.interpret(defaultReply)

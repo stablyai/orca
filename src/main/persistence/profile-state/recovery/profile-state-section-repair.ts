@@ -19,7 +19,6 @@ import { quarantineProfileStateDatabase } from './profile-state-database-quarant
 import { importProfileStateJson } from '../documents/profile-state-documents'
 import {
   ProfileStateDocumentCorruptionError,
-  isRecord,
   validateProfileStateDocumentRow,
   type ProfileStateParsedDocument
 } from '../documents/profile-state-document-validation'
@@ -30,6 +29,7 @@ import {
   assertProfileStateRepairRevision,
   readProfileStateRevision
 } from '../database/profile-state-revision'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type ProfileStateRepairSection = ProfileStateRecoveryRepairSection & {
   backupCreatedAtMs?: number
@@ -236,7 +236,7 @@ function scanProfileStateSections(db: Database.Database): SectionScan | undefine
     )
     .iterate()
   for (const row of rows) {
-    const domain = isRecord(row) && typeof row.domain === 'string' ? row.domain : undefined
+    const domain = isPlainRecord(row) && typeof row.domain === 'string' ? row.domain : undefined
     let document: ReturnType<typeof validateProfileStateDocumentRow>
     try {
       document =

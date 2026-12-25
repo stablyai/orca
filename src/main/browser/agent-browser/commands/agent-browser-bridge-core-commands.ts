@@ -30,8 +30,8 @@ import { withSnapshotAuthGuard } from '../observation/browser-auth-notice'
 import { isPageTextWithheld } from '../agent-browser-withheld-page-text'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
 import { whenBrowserExtensionsReadyForPage } from '../../extensions/profile-sessions/browser-extension-page-start'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { claimBrowserPageFirstLoad } from '../../guest-lifecycle/browser-page-memory'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQueue {
   async snapshot(
@@ -213,7 +213,7 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
             (navigationState.preventUnloadEvent !== null &&
               !navigationState.preventUnloadEvent.defaultPrevented)
           ) {
-            const failedUrl = isRecord(error) && typeof error.url === 'string' ? error.url : ''
+            const failedUrl = isPlainRecord(error) && typeof error.url === 'string' ? error.url : ''
             const privateFailure = [navigationUrl, failedUrl].some(
               (url) => redactKagiSessionToken(url) !== url
             )

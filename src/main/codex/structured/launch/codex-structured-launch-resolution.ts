@@ -1,3 +1,5 @@
+import { allowedAgentPermission } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { withoutBlockedFullAccessWords } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
 import { checkNamedEnvironment } from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 
@@ -170,7 +172,11 @@ export function codexStructuredLaunchPart(
   return async (basis) => {
     const { record } = basis
     const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome)
-    const { command, prefixArgs, configuredProgram } = await resolveCodexStructuredInvocation({
+    const {
+      command,
+      prefixArgs: resolvedPrefixArgs,
+      configuredProgram
+    } = await resolveCodexStructuredInvocation({
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: basis.launchDirectory,
@@ -271,6 +277,8 @@ export function codexStructuredLaunchPart(
           resumeThreadId,
           head.mintedAtFence
         )))
+    // Again after the waits: a team rule can arrive while the launch resolves.
+    const prefixArgs = withoutBlockedFullAccessWords('codex', resolvedPrefixArgs, configuredProgram)
     return {
       launch: {
         command,
@@ -289,7 +297,11 @@ export function codexStructuredLaunchPart(
         // Own settings leaves a new thread to config and a resumed thread to its saved policy.
         ...(basis.permissionMode === 'own'
           ? {}
-          : { permissionPolicy: codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask') }),
+          : {
+              permissionPolicy: codexStructuredPermissionPolicy(
+                allowedAgentPermission(basis.permissionMode ?? 'ask')
+              )
+            }),
         ...(model ? { model } : {}),
         ...(developerInstructions ? { developerInstructions } : {}),
         ...(visuals ? { visuals } : {}),

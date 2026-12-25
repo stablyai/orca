@@ -3,6 +3,10 @@ import type { WslMoveLiveTerminal } from '../../../persistence/moving-wsl-projec
 
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../../terminal/lifecycle/pty-controller-inventory-budget'
 
+// Longer than the 5 s a distro goes unconfirmed after one of its panes exits (WSL_STOP_CONFIRM_MS).
+const AFTER_SLEEP_CENSUS_WAIT_MS = 10_000
+const AFTER_SLEEP_CENSUS_RETRY_MS = 250
+
 export abstract class OrcaRuntimeWithWslMoveTerminalFacts extends OrcaRuntimeWithClientTerminalScrollback {
   /** The pane a live terminal shows, including one the window has not reopened since a relaunch. */
   wslMovePaneKeyForPty(ptyId: string): string | null {
@@ -33,6 +37,21 @@ export abstract class OrcaRuntimeWithWslMoveTerminalFacts extends OrcaRuntimeWit
     } finally {
       clearTimeout(timer)
     }
+  }
+
+  /**
+   * The census right after a Sleep. A WSL pane that just exited holds up its projects' worktree
+   * read, and an exit landing mid-listing voids it, so a failed one is read again for a while.
+   */
+  async refreshWslMoveLiveTerminalsAfterSleep(): Promise<boolean> {
+    const giveUpAt = Date.now() + AFTER_SLEEP_CENSUS_WAIT_MS
+    while (!(await this.refreshWslMoveLiveTerminals())) {
+      if (Date.now() >= giveUpAt) {
+        return false
+      }
+      await new Promise((resolve) => setTimeout(resolve, AFTER_SLEEP_CENSUS_RETRY_MS))
+    }
+    return true
   }
 
   /** This desktop's live terminals in the workspaces, for a WSL move's gate and pause. */

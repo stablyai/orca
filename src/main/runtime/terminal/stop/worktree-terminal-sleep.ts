@@ -100,6 +100,10 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
       if (soleLivePtyId && [...livePtyIds].some((ptyId) => ptyId !== soleLivePtyId)) {
         return sleptNothing(livePtyIds)
       }
+      // The release found no terminal here, so a live one was opened since. A throw keeps the workspace awake.
+      if (workerRelease && livePtyIds.size > 0) {
+        throw new Error('terminal_worktree_sleep_terminal_opened')
+      }
       generation = ++this.terminalSleepGeneration
       for (const ptyId of livePtyIds) {
         pendingPtyIds.add(ptyId)

@@ -8,6 +8,7 @@ import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hoo
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getHookRuntimeTarget, getHookWslContext } from './hook-runtime-target'
 import { getSetupEnvVars, type HookWorkspaceIdentity } from './setup-hook-env-vars'
+import { devcontainerSetup } from './devcontainer-setup'
 import { buildPosixRunnerScript } from './setup-runner-script-text'
 import { resolveHookCommand } from './windows-hook-command'
 import { applyHostHookOrcaCliEnv, wslHookOrcaCliEnv } from './hook-orca-cli-env'
@@ -179,16 +180,12 @@ export async function runHook(
     return { success: true, output: '' }
   }
 
+  const steps = hookName === 'setup' ? devcontainerSetup(repo, script) : undefined
   const runtimeTarget = getHookRuntimeTarget(projectRuntime)
   const wslInfo = getHookWslContext(cwd, runtimeTarget)
 
   if (wslInfo) {
-    // WSL hooks need Linux paths for ORCA_* values, including Windows UNC paths.
-    const envVars = getSetupEnvVars(repo, cwd, options.identity)
-    const wslEnv: Record<string, string> = {}
-    for (const [key, value] of Object.entries(envVars)) {
-      wslEnv[key] = toLinuxPath(value)
-    }
+    const wslEnv = getSetupEnvVars(repo, cwd, options.identity, toLinuxPath)
     // Forward unattended Git flags to WSL; keep host askpass out of the guest.
     const guardedEnv = promptGuardShellEnv(wslEnv)
     const wslCli = wslHookOrcaCliEnv()
@@ -207,7 +204,7 @@ export async function runHook(
     return runWslProcess({
       distro: wslInfo.distro ?? undefined,
       loginPath: 'preferred',
-      script: `${wslCli.scriptPrefix}${buildPosixRunnerScript(script)}`,
+      script: `${wslCli.scriptPrefix}${buildPosixRunnerScript(script, steps)}`,
       // Match native Bash hook semantics; sh would reject Bash-only scripts inside WSL.
       shell: 'bash',
       cwd: wslInfo.linuxPath,
@@ -232,7 +229,7 @@ export async function runHook(
   Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
   dropIncoherentCondaActivationEnv(shellHookEnv)
 
-  return Promise.all([getHookShell(), resolveHookCommand(script)]).then(
+  return Promise.all([getHookShell(), resolveHookCommand(script, { failFast: true, steps })]).then(
     async ([shell, hookCommand]) => {
       try {
         await options.verifyCheckout?.()

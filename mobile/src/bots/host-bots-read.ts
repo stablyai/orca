@@ -9,7 +9,6 @@ import {
   BOTS_TEMPLATES_RUNTIME_CAPABILITY
 } from '../../../src/shared/bot-runtime-capabilities'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
-import { readProbedHostCapabilities } from '../transport/connection/host-status-probe-operations'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RelayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
 import { readViewBase } from '../query/host-read-client'
@@ -86,6 +85,12 @@ export function pairedHostIdOfBotsKey(key: string): string | undefined {
   return newline === -1 ? undefined : key.slice(0, newline)
 }
 
+/** The execution host a `hostBotsKey` names; undefined for a bare id or empty key. */
+export function executionHostOfBotsKey(key: string): string | undefined {
+  const newline = key.indexOf('\n')
+  return newline === -1 ? undefined : key.slice(newline + 1) || undefined
+}
+
 const clientIds = new WeakMap<RpcClient, number>()
 let nextClientId = 0
 
@@ -152,7 +157,8 @@ export async function readHostBots(
   client: RpcClient,
   key: string,
   options?: SendRequestOptions,
-  wanted?: () => boolean
+  wanted?: () => boolean,
+  relay?: { installationId?: string; bindPeer: boolean }
 ): Promise<HostBotsRead> {
   const source = botListSource(client)
   let owner = pendingHostBotReads.get(key)
@@ -173,7 +179,9 @@ export async function readHostBots(
     }
     const initial = client.getState?.() === 'connected' ? generation() : null
     const statusReply = await readHostStatusReply(client, options)
-    const capabilities = readProbedHostCapabilities(statusReply)
+    const probe = decodeHostStatusReply(statusReply)
+    const status = probe?.status
+    const capabilities = probe ? (status?.capabilities ?? []) : null
     if (!current()) {
       return { kind: 'unreadable' }
     }
@@ -186,12 +194,25 @@ export async function readHostBots(
     if (!capabilities.includes(BOTS_MOBILE_RUNTIME_CAPABILITY)) {
       return { kind: 'no-capability' }
     }
-    const reply = botsListRead.interpret(
-      await (options && Object.keys(options).some((field) => field !== 'beforeSend')
-        ? botsListRead.request(client, undefined, options)
-        : joinBotsList(client, owner, epoch))
-    )
-    if (!reply.accepted || epoch !== generation()) {
+    const installation = status?.hostDescriptor?.installationId
+    if (relay?.installationId && installation && relay.installationId !== installation) {
+      return { kind: 'unreadable' }
+    }
+    const peer = status?.peerFingerprint
+    if (relay?.bindPeer && typeof peer === 'string') {
+      options = { ...options, envelope: { ...options?.envelope, expectedPeerFingerprint: peer } }
+    }
+    const response = await (options && Object.keys(options).some((field) => field !== 'beforeSend')
+      ? botsListRead.request(client, undefined, options)
+      : joinBotsList(client, owner, epoch))
+    const reply = botsListRead.interpret(response)
+    const statusRuntime = statusReply._meta?.runtimeId ?? status?.runtimeId
+    const listRuntime = response._meta?.runtimeId
+    if (
+      !reply.accepted ||
+      epoch !== generation() ||
+      ((relay || options?.signal) && statusRuntime && listRuntime && statusRuntime !== listRuntime)
+    ) {
       return { kind: 'unreadable' }
     }
     const read: HostBotsRead = {
@@ -211,10 +232,7 @@ export async function readHostBots(
     }
     options?.beforeSend?.()
     const feed = botRelayFeeds.get(client) ?? botRelayFeeds.get(readViewBase(client))
-    const verifiedInstall =
-      decodeHostStatusReply(statusReply)?.status?.hostDescriptor?.installationId ??
-      relayInstall(feed, exec) ??
-      null
+    const verifiedInstall = installation ?? relayInstall(feed, exec) ?? null
     publishHostBots(key, read, source, verifiedInstall, botListEpoch(client, exec, feed))
     noteListedBots(client, key, read.bots)
     return read

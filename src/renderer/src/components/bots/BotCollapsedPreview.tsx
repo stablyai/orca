@@ -46,18 +46,24 @@ import {
 
 const EMPTY_WORKER_STATUSES: readonly WorktreeStatus[] = []
 
+const HOST_DOWN_MARKS = { offline: 'o', connecting: 'c', full: 'f' } as const
+
+function botHostDownOfMark(mark: string | undefined): BotHostDown {
+  return mark === 'o' ? 'offline' : mark === 'c' ? 'connecting' : mark === 'f' ? 'full' : null
+}
+
 export function useBotPreviewFacts(
   rows: { bot: Bot; home: FolderWorkspace }[],
   homeWorkersByHostIdentity: ReadonlyMap<string, BotHomeWorkersEntry>
 ) {
   // Per row: 'a' for a live, unpaused bot with Needs you items, 'p' for one whose paired server asks,
-  // 'o'/'c' for an offline/connecting host. Only 'a' marks the folded faces; the others rank the list.
+  // 'o'/'c'/'f' for an offline/connecting/full host. Only 'a' marks the folded faces; the others rank the list.
   const readHostMarks = (): string =>
     rows
       .map(({ bot }) => {
         const down = readBotHostDown(bot.hostId)
         if (down) {
-          return down === 'connecting' ? 'c' : 'o'
+          return HOST_DOWN_MARKS[down]
         }
         if (bot.paused || readBotHostState(bot.hostId) !== 'live') {
           return '-'
@@ -83,7 +89,7 @@ export function useBotPreviewFacts(
         })
         const attention = facts.attention || mark === 'a'
         // Agent Activity ranks what the row shows: a down host's cached marks rank as quiet.
-        const hostDown: BotHostDown = mark === 'o' ? 'offline' : mark === 'c' ? 'connecting' : null
+        const hostDown = botHostDownOfMark(mark)
         const sortSignal: BotPreviewSignal = hostDown
           ? null
           : mark === 'p'

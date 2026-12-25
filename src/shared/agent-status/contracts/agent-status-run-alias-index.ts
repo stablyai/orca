@@ -10,6 +10,7 @@ import {
 } from './agent-status-subject'
 import { assertJsonTextStructureWithinLimits } from '../../json-stream/json-text-structure-limit'
 import { measureUtf8ByteLength } from '../../text/utf8-byte-limits'
+import { isPlainRecord } from '../../validation/plain-record'
 
 const PROVIDER_ALIAS_KEY_PREFIX = 'agent-status-provider-alias-v1:'
 const MAX_ALIAS_INDEX_ENTRIES = 4096
@@ -41,10 +42,6 @@ type SerializedAliasIndexEntry = {
   runIds: AgentStatusRunId[]
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function hasExactKeys(record: Record<string, unknown>, keys: readonly string[]): boolean {
   const actualKeys = Object.keys(record)
   return actualKeys.length === keys.length && actualKeys.every((key) => keys.includes(key))
@@ -54,7 +51,7 @@ export function parseAgentStatusScopedProviderAlias(
   value: unknown
 ): AgentStatusScopedProviderAlias | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasExactKeys(value, [
       'executionHostId',
       'wslDistro',
@@ -195,7 +192,7 @@ export function deserializeAgentStatusRunAliasIndex(
   let runReferenceCount = 0
   for (const entry of parsed) {
     if (
-      !isRecord(entry) ||
+      !isPlainRecord(entry) ||
       !hasExactKeys(entry, ['alias', 'runIds']) ||
       typeof entry.alias !== 'string' ||
       !deserializeAgentStatusProviderAliasKey(entry.alias) ||

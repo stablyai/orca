@@ -12,6 +12,7 @@ import { sameJson } from '../../../../../shared/workspace-layout/persistence/wor
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
 import type { AppState } from '../../types'
+import { frameFocusedGroupId } from './workspace-layout-frame-focused-group'
 import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
 import {
   NO_HELD_TABS,
@@ -131,7 +132,7 @@ export function buildLayoutFrameStorePatch(
     fallback: HeldTabSelection[K]
   ) => (heldSelections.has(key) ? heldSelections.get(key)![field] : fallback)
   keyed('layoutByWorktree', (key) => built.layoutByWorktree[key])
-  keyed('activeGroupIdByWorktree', (key) => built.activeGroupIdByWorktree[key])
+  keyed('activeGroupIdByWorktree', (key) => frameFocusedGroupId(state, built, key))
   keyed('activeTabIdByWorktree', (key) => heldOr(key, 'terminal', built.activeTabIdByWorktree[key]))
   const pendingEntities = withoutSupersededOpens(state, built, keys, pendingEditorEntityIds())
   // A file the window selected on open stays selected until main's frame draws its tab, unless main

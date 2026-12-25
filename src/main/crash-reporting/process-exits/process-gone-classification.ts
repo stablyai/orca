@@ -6,6 +6,20 @@ import { HEAVY_WORKER_HOST_NAME } from '../../utility-worker-host/heavy-worker-h
 export type ProcessGoneSource = 'renderer' | 'child'
 export type ExpectedTeardownScope = 'none' | 'renderer-reload' | 'app-shutdown'
 
+export const MAIN_PROCESS_SURVIVAL_MS = 10_000
+
+export function isWindowsRendererKill(
+  platform: NodeJS.Platform,
+  event: { source: string; reason: string; exitCode: number | null }
+): boolean {
+  return (
+    platform === 'win32' &&
+    event.source === 'renderer' &&
+    event.reason === 'killed' &&
+    event.exitCode === 1
+  )
+}
+
 const WINDOWS_CONTROL_TERMINATION_EXIT_CODES = new Set([0xc000013a, 0x40010004])
 // Chromium's PID-namespace SIGTERM handler exits 241; waitpid reports 241 << 8.
 const LINUX_NAMESPACE_SIGTERM_WAIT_STATUS = 0xf100

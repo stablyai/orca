@@ -378,6 +378,35 @@ describe('staged target selection for non-composer wakes', () => {
     expect(await listDividers(current)).toHaveLength(0)
   })
 
+  it('refuses a send that would inherit an agent the caller cannot use, but replays one already accepted', async () => {
+    const current = await createIdleRig()
+    const limited = { ...QUEUED_RIG_CALLER, readsAgent: (agent: string) => agent !== 'antigravity' }
+    const messageParams = (text: string) => {
+      const fields = { body: hostTestMessage(text) }
+      return {
+        envelope: {
+          ...current.envelope(fields, 'agentSession.send', hostTestOperationId()),
+          expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence
+        },
+        ...fields,
+        userSend: true as const
+      }
+    }
+    const accepted = messageParams('Sent before the pick')
+    expect(await current.host.send(limited, accepted)).toMatchObject({ ok: true, replayed: false })
+    expect(await stageTarget(current, AGY_PICK)).toMatchObject({ ok: true })
+
+    expect(await current.host.send(limited, accepted)).toMatchObject({ ok: true, replayed: true })
+
+    const refused = messageParams('Sent after the pick')
+    expect(await current.host.send(limited, refused)).toMatchObject({
+      ok: false,
+      refusal: { code: 'agent_session_operation_invalid' }
+    })
+    expect(await stageTarget(current, null)).toMatchObject({ ok: true })
+    expect(await current.host.send(limited, refused)).toMatchObject({ ok: true, replayed: false })
+  })
+
   it('9. savedStructuredAgentSessionStatus preserves stagedTargetSelection for cold-boot seeded status summaries', async () => {
     const current = await createRig()
     expect(await stageTarget(current, AGY_PICK)).toMatchObject({ ok: true })

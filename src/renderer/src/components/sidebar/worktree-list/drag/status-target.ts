@@ -7,7 +7,12 @@ import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspa
 import { getDragGroupSectionKey } from './groups'
 import { getWorktreeLineageDropTargetIdentity } from './worktree-lineage-drag-drop'
 import type { WorktreeSidebarStatusDropTarget } from './worktree-sidebar-drop-preview'
-import { NO_WORKTREE_SIDEBAR_DROP_TARGET, type WorktreeSidebarLineageDropTarget } from './row-state'
+import type { WorktreeDropCommitContext } from './drop-commit-context'
+import {
+  NO_WORKTREE_SIDEBAR_DROP_TARGET,
+  type WorktreePointerDrag,
+  type WorktreeSidebarLineageDropTarget
+} from './row-state'
 
 export function getPointerDropStatusTarget(args: {
   container: HTMLElement
@@ -36,6 +41,31 @@ export function getPointerDropStatusTarget(args: {
     isPinDrop: false,
     lineageParentIdentity
   }
+}
+
+export function isMultiCardDrag(drag: WorktreePointerDrag): boolean {
+  return drag.pickedCopies.length > 1
+}
+
+/** The card, status or pin under the pointer. Cards leaving the list under it don't change the answer. */
+export function getPointerDragTarget(
+  drag: WorktreePointerDrag,
+  ctx: Pick<WorktreeDropCommitContext, 'scrollRef' | 'getEligibleLineageDropTarget'>,
+  x: number,
+  y: number
+): WorktreeSidebarLineageDropTarget {
+  const container = ctx.scrollRef.current
+  if (container && drag.heldTarget?.scrollTop === container.scrollTop) {
+    return drag.heldTarget.target
+  }
+  const target = ctx.getEligibleLineageDropTarget(
+    container ? getPointerDropStatusTarget({ container, x, y }) : NO_WORKTREE_SIDEBAR_DROP_TARGET,
+    drag.pickedCopies
+  )
+  if (container && isMultiCardDrag(drag)) {
+    drag.heldTarget = { target, scrollTop: container.scrollTop }
+  }
+  return target
 }
 
 export function shouldPreferSidebarStatusDropTarget(args: {

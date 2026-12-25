@@ -88,20 +88,29 @@ export function createRemoteServerUpdateRuns(
               checkOptions
             )
             const previousEntry = previous.get(environment.id)
-            // Only an explicit check or a changed offer/runtime retires a failed update and its error.
-            const keepFailure =
+            // A passive check keeps the chat warning but cannot renew any confirmation.
+            const keepOutcome =
               !checkOptions &&
               entry.phase === 'available' &&
-              previousEntry?.phase === 'failed' &&
+              (previousEntry?.phase === 'failed' ||
+                (previousEntry?.phase === 'available' &&
+                  previousEntry.managedOverSsh &&
+                  entry.managedOverSsh &&
+                  previousEntry.error &&
+                  (!previousEntry.updateAnyway || previousEntry.updateAnyway.legacyChatHandoff))) &&
               previousEntry.targetVersion === entry.targetVersion &&
               previousEntry.runtimeId === entry.runtimeId
             replaceOwnEntry(
               get,
               set,
               own,
-              keepFailure
-                ? // Retry never carries a hold's consent past live terminals.
-                  { ...entry, phase: 'failed', error: previousEntry.error, updateAnyway: undefined }
+              keepOutcome
+                ? {
+                    ...entry,
+                    phase: previousEntry.phase,
+                    error: previousEntry.error,
+                    updateAnyway: undefined
+                  }
                 : entry
             )
           })

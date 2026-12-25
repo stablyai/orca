@@ -3,11 +3,11 @@ import { AGENT_PROMPT_BRACKETED_PASTE_END } from '../../../../shared/agent-launc
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 
 type HeldPromptPaneOptions = {
-  agent: 'pi' | 'omp'
+  agent: 'pi' | 'omp' | 'cursor'
   /** The screen the agent shows before the send. */
   idleScreen: string
-  /** The screen the agent paints once a paste lands, whether or not Enter came with it. */
-  afterPaste: string
+  /** The screen the agent paints once a paste lands, whether or not Enter came with it; absent when it has yet to read the paste. */
+  afterPaste?: string
   /** The agent's reaction to each bare Enter, by its 1-based count: the screen it paints, if any. */
   onEnter?: (bareEnters: number) => string | undefined
 }
@@ -39,7 +39,8 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
           ? options.onEnter?.(bareEnters())
           : undefined
       if (screen !== undefined) {
-        feed(screen)
+        // A PTY answers a write only in a later event-loop turn, never inside it.
+        setImmediate(feed, screen)
       }
       return true
     },

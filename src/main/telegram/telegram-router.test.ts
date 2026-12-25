@@ -234,6 +234,65 @@ describe('TelegramRouter', () => {
     }
   })
 
+  it('shows the address each link hides, in a request, the message it replies to and those before it', async () => {
+    const { router, nowRef } = createRouter([makeBot('bot-scout', 'Scout')])
+    const chat = { id: -500, type: 'group' as const, title: 'Ops' }
+    const date = Math.floor(nowRef.value / 1000)
+    const link = (offset: number, length: number, url: string) => ({
+      type: 'text_link',
+      offset,
+      length,
+      url
+    })
+    await router.routeUpdate(SCOUT_CRED, {
+      update_id: 1,
+      message: {
+        message_id: 1,
+        chat,
+        from: { id: 700001, is_bot: false, first_name: 'Priya' },
+        date,
+        photo: [{ file_id: 'p', file_unique_id: 'p', width: 1, height: 1 }],
+        caption: 'Post-mortem is up',
+        caption_entities: [link(0, 11, 'https://docs.acme.example/pm/9')]
+      }
+    })
+    const routed = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 2,
+      message: {
+        message_id: 2,
+        chat,
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date,
+        text: '@scout_a8f29c10fe_bot 🚀 does this release match the guide? See https://acme.example/faq',
+        entities: [
+          { type: 'mention', offset: 0, length: 21 },
+          { type: 'bold', offset: 30, length: 12 },
+          link(30, 12, 'https://github.com/acme/app/releases/tag/v2.4.0'),
+          link(49, 9, 'https://docs.acme.example/migrate_(2.4)'),
+          link(63, 25, 'https://acme.example/faq')
+        ],
+        reply_to_message: {
+          message_id: 9,
+          chat,
+          from: { id: 500001, is_bot: false, first_name: 'Maya' },
+          date,
+          text: 'Old notes',
+          entities: [link(0, 9, 'https://acme.example/old')]
+        }
+      }
+    })
+    expect(routed).toMatchObject({
+      text: '🚀 does this release (https://github.com/acme/app/releases/tag/v2.4.0) match the guide (https://docs.acme.example/migrate_(2.4))? See https://acme.example/faq',
+      context: [
+        {
+          kind: 'no_access',
+          text: 'Post-mortem (https://docs.acme.example/pm/9) is up\n\n[image: photo-1.jpg, image/jpeg]'
+        },
+        { kind: 'quoted', text: 'Old notes (https://acme.example/old)' }
+      ]
+    })
+  })
+
   it('handles forum supergroup topics, filters topic-root anchor replies, and buffers teammate chatter', async () => {
     const scout = makeBot('bot-scout', 'Scout')
     const { router, nowRef } = createRouter([scout])

@@ -13,6 +13,7 @@ import {
   detectOpenCodeCredentialBackend,
   type OpenCodeCredentialBackend
 } from '../../../opencode/accounts/opencode-credential-backend'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const OPENCODE_GO_INTEGRATION_ID = 'opencode-go'
 // models.dev shares this variable between OpenCode and Go.
@@ -50,12 +51,8 @@ export function getOpenCodeAuthFilePath(
   return join(resolveOpenCodeDataDirectory(environment, homeDirectory), AUTH_FILE_NAME)
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function keyFromCredentialRecord(value: unknown): string | null {
-  if (!isRecord(value) || value.type !== 'api') {
+  if (!isPlainRecord(value) || value.type !== 'api') {
     return null
   }
   return trimmedKey(value.key)
@@ -79,7 +76,9 @@ function readOpenCodeInlineGoKey(environment: NodeJS.ProcessEnv): {
       const parsed: unknown = JSON.parse(content)
       return {
         configured: true,
-        key: isRecord(parsed) ? keyFromCredentialRecord(parsed[OPENCODE_GO_INTEGRATION_ID]) : null
+        key: isPlainRecord(parsed)
+          ? keyFromCredentialRecord(parsed[OPENCODE_GO_INTEGRATION_ID])
+          : null
       }
     } catch {
       // V1 ignores invalid inline JSON and then reads auth.json.
@@ -103,7 +102,7 @@ export function readOpenCodeAuthFileGoKey(
       return null
     }
     const parsed: unknown = JSON.parse(raw)
-    if (!isRecord(parsed)) {
+    if (!isPlainRecord(parsed)) {
       return null
     }
     return keyFromCredentialRecord(parsed[OPENCODE_GO_INTEGRATION_ID])

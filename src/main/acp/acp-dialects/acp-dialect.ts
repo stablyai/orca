@@ -284,7 +284,7 @@ export type AcpDialect = AcpDialectBase & {
   /** The used count omits the system prompt until the session's first model response, so it is
    *  held back until one completes. */
   usageAwaitsResponse?: true
-  /** An `in_progress` execute call still open when later planner output arrives in the same turn
+  /** An `in_progress` execute call still open when a later model step starts in the same turn
    *  was handed off to a background task while `session/prompt` remains open. */
   inTurnBackgroundExecute?: true
   /** Open calls that start asynchronously and can keep running after a non-cancel turn failure. */
@@ -398,6 +398,9 @@ export type AcpDialect = AcpDialectBase & {
   compactionUsageIsStale?: true
   /** The agent's own compaction report, read as the standard `compaction_update`. */
   compactionUpdate?(update: SessionUpdate): CompactionUpdate | undefined
+  /** An agent may lack /compact and pass it to the model: a reported command list must name it, and
+   *  a text reply without a completion report leaves the compaction unconfirmed. */
+  compactCommandIsOptional?: true
   /** The agent's own command for /compact. */
   compactCommand?: string
   /** Orca's catalog ids (the agent CLI's) its chat server names differently, as the server's ids. */

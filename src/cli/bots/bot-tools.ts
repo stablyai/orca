@@ -1,5 +1,7 @@
 // `orca bot tools`: a bot's own tools (MCP servers) beside the ones it gets from its owner's agent.
 import { createInterface } from 'node:readline'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import type { BotOwnTool, BotToolProblem, BotTools } from '../../shared/bot-tools'
 import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
@@ -52,6 +54,10 @@ const problemText = (problem: BotToolProblem): string =>
       ? 'native connection not confirmed'
       : `won't start${problem.detail ? `: ${problem.detail}` : ''}`
 
+// Bots name their agent as the product does.
+const botAgentName = (agent: BotTools['agent']): string =>
+  agent === 'claude' ? 'Claude Code' : formatAgentTypeLabel(agent)
+
 export function formatBotTools(
   tools: BotTools,
   problems: Readonly<Record<string, BotToolProblem>> = {}
@@ -60,14 +66,13 @@ export function formatBotTools(
     const problem = problems[tool.name]
     return `${tool.name}  ${tool.detail}${problem ? `  (${problemText(problem)})` : ''}`
   })
-  // Bots name their agent as the product does; show the inherited line whenever Orca reads it.
+  // Show the inherited line whenever Orca reads it.
   const showInherited = tools.inherited.length > 0 || INHERITED_CONFIG_AGENTS.has(tools.agent)
-  const agent = tools.agent === 'claude' ? 'Claude Code' : formatAgentTypeLabel(tools.agent)
   return [
     ...(own.length > 0 ? own : ['No tools of its own yet.']),
     ...(showInherited
       ? [
-          `${tools.inherited.length} more from your ${agent}${
+          `${tools.inherited.length} more from your ${botAgentName(tools.agent)}${
             tools.inherited.length > 0
               ? `: ${tools.inherited.map((tool) => tool.name).join(', ')}`
               : ''
@@ -242,9 +247,22 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'bot tools rm': async ({ flags, client, json }) => {
+    const params = await target({ flags, client })
+    const name = getRequiredStringFlag(flags, 'name')
+    // The host's remove reports any name as removed, so a typo or inherited tool would "succeed".
+    const { result: tools } = await callBots<BotTools>(client, 'bots.tools.list', params)
+    if (!tools.own.some((tool) => tool.name === name)) {
+      const inherited = tools.inherited.some((tool) => tool.name === name)
+      throw new RuntimeClientError(
+        'not_found',
+        inherited
+          ? `${name} comes from your ${botAgentName(tools.agent)}'s own config, not this bot's tools; remove it there.`
+          : `This bot has no tool named ${name}. Run \`orca bot tools\` to see its tools.`
+      )
+    }
     const result = await callBots<{ removed: string }>(client, 'bots.tools.remove', {
-      ...(await target({ flags, client })),
-      name: getRequiredStringFlag(flags, 'name')
+      ...params,
+      name
     })
     printResult(result, json, ({ removed }) => `Removed ${removed}.`)
   },
@@ -257,9 +275,17 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
       const bot = await target({ flags, client })
       if (await signsInItself(ctx, bot, name)) {
         if (finish) {
+          const selector = getPresentStringFlag(flags, 'bot')
+          const again = [
+            `orca bot tools connect ${quoteCliCommandArgument(name)}`,
+            followUpServerFlag(flags),
+            selector && `--bot ${quoteCliCommandArgument(selector)}`
+          ]
+            .filter(Boolean)
+            .join(' ')
           throw new RuntimeClientError(
             'invalid_argument',
-            `Run \`orca bot tools connect ${name}\` and paste the address when it asks.`
+            `Run \`${again}\` and paste the address when it asks.`
           )
         }
         await runRemoteBotToolSignIn(ctx, bot, name)

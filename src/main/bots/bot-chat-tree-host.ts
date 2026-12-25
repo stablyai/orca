@@ -1,6 +1,4 @@
 // `bots.chatTree`: a bot's chats with the workers each started, built on the bot's host from its own records.
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentListVerdict } from '../../shared/agent-status/presentation/agent-list-status'
 import type { handedAgentRows } from '../../shared/bots/bot-activity-handed-agents'
 import type { BotChatTreeWorker } from '../../shared/bots/bot-chat-tree'
 import {
@@ -24,8 +22,10 @@ import type { BotBackgroundRuns } from './bot-background-run-records'
 import { buildBotChatBase, orderedBaseChats, readBotChatInputs } from './bot-chat-tree-base'
 import { workerRecordDispatchIds } from './bot-chat-dispatches'
 import { createBotChatTreeIndex, type BotChatTreeIndex } from './bot-chat-tree-index'
+import { withFoldableRuns } from './bot-chat-foldable-runs'
 import { overlayBotChats } from './bot-chat-tree-overlay'
-import type { BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
+import { botChatUnreadForTree, type BotChatUnread } from './bot-chat-tree-rows'
+import { workerStatusEvidence, type BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
 import { createSharedBotBuilds } from './shared-bot-builds'
 import {
   botStatusRowsByPaneKey,
@@ -53,8 +53,7 @@ export type BotChatTreeHost = BotActivityHost & {
   db: () => OrchestrationDb
   dispatchWorkers: (dispatchIds: readonly string[]) => Promise<OrchestrationSessionWorker[]>
   backgroundRuns: BotBackgroundRuns
-  /** The desktop window's Agents-list verdicts by pane, read state included; none on a host without a window. */
-  agentListVerdicts?: () => Readonly<Record<string, AgentListVerdict>> | undefined
+  unreadForTree?: () => BotChatUnread
   /** Keeps each bot's base between reads; without it, every read scans every record on the host. */
   index?: Pick<BotChatTreeIndex, 'base'>
   /** Keeps settled workers between reads; without it, every read re-reads every shown worker. */
@@ -81,27 +80,6 @@ function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatT
     note: 'handed-over',
     ...(row.hostId ? { hostId: row.hostId } : {})
   }
-}
-
-/** The status row a worker's agent and host are read from, as a key that changes when that row does. */
-function workerStatusEvidence(
-  rows: readonly AgentStatusIpcPayload[]
-): (worker: OrchestrationSessionWorker) => string {
-  const byPane = new Map<string, AgentStatusIpcPayload>()
-  const byHandle = new Map<string, AgentStatusIpcPayload>()
-  for (const row of rows) {
-    byPane.set(row.paneKey, row)
-    if (row.terminalHandle) {
-      byHandle.set(row.terminalHandle, row)
-    }
-  }
-  const key = (row: AgentStatusIpcPayload | undefined): string =>
-    row ? `${row.agentType ?? ''}|${row.connectionId ?? ''}` : ''
-  // A worker's row is matched by its pane, else by its terminal handle.
-  return (worker) =>
-    `${key(worker.paneKey ? byPane.get(worker.paneKey) : undefined)}/${key(
-      worker.address ? byHandle.get(worker.address) : undefined
-    )}`
 }
 
 async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
@@ -159,7 +137,7 @@ export async function readBotChatTreeParts(
   if (!bot) {
     throw new Error('bot_not_found')
   }
-  const { inputs, build } = await readBotChatBase(host, bot)
+  const { store, inputs, build } = await readBotChatBase(host, bot)
   const { rootOf } = build
   const tabs = await host.chatTabs(inputs.workspaceId).catch(() => [])
   const handedWorkspaces =
@@ -171,7 +149,7 @@ export async function readBotChatTreeParts(
   // the same rule as the bot row's count, so the count and what its click opens agree.
   const chats = overlayBotChats(orderedBaseChats(build.chats.values()), inputs, {
     rowByPaneKey,
-    readVerdicts: host.agentListVerdicts?.(),
+    isUnread: host.unreadForTree?.(),
     tabTitles: new Map(
       tabs.flatMap((tab) => (tab.title ? [[rootOf(tab.sessionId), tab.title] as const] : []))
     ),
@@ -277,7 +255,11 @@ export async function readBotChatTreeParts(
     // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
     tree: page
       ? tree
-      : { ...tree, workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists) },
+      : {
+          ...tree,
+          chats: await withFoldableRuns(tree.chats, inputs, build, store),
+          workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists)
+        },
     placed,
     workerChats,
     rootOf,
@@ -314,7 +296,7 @@ export function runtimeBotChatTreeHost(
       return readDispatchWorkers(runtime, dispatchIds, { lostTerminalsEnded: true })
     },
     backgroundRuns: runtime.lookAround,
-    agentListVerdicts: () => runtime.readAgentListPublication()?.verdicts,
+    unreadForTree: () => botChatUnreadForTree(runtime),
     ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
     workerCache: runtime.botChatTreeWorkers,
     pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),

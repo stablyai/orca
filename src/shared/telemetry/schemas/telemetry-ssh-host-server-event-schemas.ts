@@ -14,6 +14,7 @@ const UNAVAILABLE_REASONS = [
   'artifacts_unavailable',
   'libc_unidentified',
   'runtime_self_test',
+  'runtime_missing_library',
   'runtime_noexec',
   'windows_build_unsupported',
   'windows_no_extractor',

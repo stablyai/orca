@@ -36,6 +36,8 @@ export type WslHostConnector = {
   isReachable(distro: string, environmentId: string): Promise<boolean>
   /** The same check, telling a confirmed-stopped distro from an unconfirmed one. */
   reachability(distro: string, environmentId: string): Promise<WslHostReachability>
+  /** A connect, Update or Force runs for the distro, perhaps before any status shows it. */
+  isConnecting(distro: string): boolean
   /** Liveness is deciding whether the distro stopped; its running list may be stale. */
   isSettling(distro: string): boolean
   disconnect(distro: string): Promise<void>

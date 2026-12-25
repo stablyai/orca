@@ -31,7 +31,7 @@ export function useHomeBotRowLimit(row: HomeBotRow): {
     ? mobileBotRowLimitAndPane(
         stop,
         row.line,
-        { dot: row.dot, chatSessionId: row.bot.chatSessionId },
+        { dot: row.dot, chatSessionId: row.bot.chatSessionId, chats: row.chats },
         stop?.now ?? 0,
         t,
         // Both of Home's rows say this line, never a count, so a tap opens the chat it comes from.

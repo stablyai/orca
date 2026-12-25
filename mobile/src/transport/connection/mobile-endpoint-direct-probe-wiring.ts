@@ -4,7 +4,7 @@ import { sampleRoundTripMs } from '../relay/mobile-direct-path-latency'
 import type { MobileEndpointSupervisorDependencies } from './mobile-endpoint-supervisor-contract'
 import type { MobileEndpointHysteresis } from './mobile-endpoint-hysteresis'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
-import type { MobileRelayBackgroundGrace } from '../relay/mobile-relay-background-grace'
+import type { MobileRelayBackgroundGrace, RelayHedge } from '../relay/mobile-relay-background-grace'
 import type { MobileRelayDirectGraceTimer } from '../relay/mobile-relay-direct-grace-timer'
 import type { RelayReconnectController } from '../relay/mobile-relay-reconnect-controller'
 import type { MobileEndpointCredentialRotator } from './mobile-endpoint-credential-rotator'
@@ -26,6 +26,7 @@ export function createSupervisorDirectReturnProbe(args: {
   onBeginOperation: () => void
   onEndOperation: () => void
   onDirectMigrated: () => Promise<void>
+  logRelay: RelayRecoveryLog
 }): DirectReturnProbe {
   return new DirectReturnProbe(args.dependencies, {
     hysteresis: args.hysteresis,
@@ -41,7 +42,10 @@ export function createSupervisorDirectReturnProbe(args: {
     onProbeResult: (reachable) => args.directGrace().recordDirectProbe(reachable),
     beginOperation: args.onBeginOperation,
     migrate: (client, path, abort) => args.logical.migrateTo(client, path, undefined, abort),
-    onDirectMigrated: args.onDirectMigrated,
+    onDirectMigrated: () => {
+      relayDiagnosticLog.logDirectAdopted(args.logRelay, args.dependencies.directPath)
+      return args.onDirectMigrated()
+    },
     afterProbe: args.onEndOperation
   })
 }
@@ -52,6 +56,7 @@ export function createSupervisorNudgeRouter(args: {
   isStopped: () => boolean
   isForeground: () => boolean
   setForeground: (foreground: boolean, fromBackground?: boolean) => void
+  hedgeNetworkChange: () => void
   directProbe: () => DirectReturnProbe
   directGrace: () => MobileRelayDirectGraceTimer
   dependencies: Pick<MobileEndpointSupervisorDependencies, 'readLocalNetwork' | 'onNetworkMoved'>
@@ -62,6 +67,7 @@ export function createSupervisorNudgeRouter(args: {
     isStopped: args.isStopped,
     isForeground: args.isForeground,
     setForeground: args.setForeground,
+    hedgeNetworkChange: args.hedgeNetworkChange,
     scheduleDirectProbe: () => args.directProbe().schedule(0),
     readLocalNetwork: args.dependencies.readLocalNetwork,
     onNetworkChange: () => void args.directGrace().refreshLastGoodPath(),
@@ -92,8 +98,7 @@ export function createDialAbortController(): {
 
 export function isForegroundHedgeSuperseded(
   logical: StableLogicalRpcClient,
-  inboundBefore: number,
-  resumeGeneration: number
+  { inboundBefore, resumeGeneration }: RelayHedge
 ): boolean {
   const latestInbound = logical.getLastInboundAt?.()
   return (
@@ -109,15 +114,14 @@ export function isForegroundHedgeSuperseded(
 // and its abort once the retained session answers or the direct path cut over.
 export function trackForegroundHedge(
   logical: StableLogicalRpcClient,
-  inboundBefore: number,
-  resumeGeneration: number,
+  hedge: RelayHedge,
   log: RelayRecoveryLog
 ): { superseded: () => boolean; finish: () => void } {
   let fired = false
   let superseded = false
   return {
     superseded: () => {
-      superseded ||= isForegroundHedgeSuperseded(logical, inboundBefore, resumeGeneration)
+      superseded ||= isForegroundHedgeSuperseded(logical, hedge)
       if (!fired && !superseded) {
         fired = true
         relayDiagnosticLog.logRelayForegroundHedge(log, 'fired')
@@ -130,7 +134,10 @@ export function trackForegroundHedge(
       }
       if (logical.getActivePath() !== 'relay') {
         relayDiagnosticLog.logRelayForegroundHedge(log, 'direct-won')
-      } else if (logical.getGeneration() === resumeGeneration) {
+      } else if (
+        logical.getGeneration() === hedge.resumeGeneration &&
+        logical.getState() === 'connected'
+      ) {
         // A new relay generation is the hedge itself winning, not an abort.
         relayDiagnosticLog.logRelayForegroundHedge(log, 'relay-answered')
       }

@@ -29,6 +29,7 @@ import {
   sshPartitionCatalogAttribution,
   workspacesHeldByManagedServers
 } from './workspace-session-ssh-partition-attribution'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 type SessionReadApi = {
   get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
@@ -64,10 +65,6 @@ const WORKSPACE_SESSION_KEYED_FIELDS = [
   'lastVisitedAtByWorktreeId',
   'defaultTerminalTabsAppliedByWorktreeId'
 ] as const satisfies readonly (keyof WorkspaceSessionState)[]
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
 
 function addWorkspaceSessionKeyForOwnerMap(ids: Set<string>, value: unknown): void {
   if (typeof value === 'string') {

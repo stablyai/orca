@@ -468,5 +468,12 @@
     "dynamic": false,
     "count": 1,
     "reason": "Shape of a Telegram bot token, not prose."
+  },
+  {
+    "filePath": "src/renderer/src/components/task-page/linear/issue-workspace/LinearIssueLinkPopover.tsx",
+    "kind": "jsx-attribute:placeholder",
+    "text": "https://",
+    "dynamic": false,
+    "count": 1
   }
 ]

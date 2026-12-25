@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
+import { setAgentFullAccessPolicy } from '../../shared/agent-launch/permissions/agent-full-access-policy'
 import { applyBotUpdates, type BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -347,6 +348,57 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       expect(records.get('home-a')?.permissionMode).toBe('ask')
       expect(bots[0]?.homePermissionFollowed).toEqual({ 'home-a': 'ask' })
     } finally {
+      setStructuredAgentSessionHost(null)
+    }
+  })
+
+  it('leaves followed chats as they were while a team blocks full access, and moves them after', async () => {
+    const { records } = heldHomeHost({ 'home-full': 'full-access', 'home-ask': 'ask' })
+    const homeBot = (id: string, chatSessionId: string, followed: 'full-access' | 'ask'): Bot => {
+      const { permissionMode: _pinned, ...bot } = makeTestBot({
+        id,
+        agent: 'claude',
+        chatSessionId
+      })
+      return { ...bot, homePermissionFollowed: { [chatSessionId]: followed } }
+    }
+    let bots = [
+      homeBot('bot-full', 'home-full', 'full-access'),
+      homeBot('bot-ask', 'home-ask', 'ask')
+    ]
+    const runtime = {
+      bots: {
+        list: () => bots,
+        setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+          bots = bots.map((bot) => {
+            const changes = byBot.get(bot.id)
+            return changes ? { ...bot, homePermissionFollowed: homesFollowed(bot, changes) } : bot
+          })
+        }
+      },
+      ensureStructuredAgentSessionHost: async () => undefined,
+      requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'full-access' }) })
+    }
+    const pass = () =>
+      syncDefaultBotHomePermissions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+        runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
+      )
+    setAgentFullAccessPolicy(() => true)
+    try {
+      await pass()
+      expect(records.get('home-full')?.permissionMode).toBe('full-access')
+      expect(records.get('home-ask')?.permissionMode).toBe('ask')
+      expect(bots.map((bot) => bot.homePermissionFollowed)).toEqual([
+        { 'home-full': 'full-access' },
+        { 'home-ask': 'ask' }
+      ])
+      setAgentFullAccessPolicy(() => false)
+      await pass()
+      expect(records.get('home-ask')?.permissionMode).toBe('full-access')
+      expect(bots[1]?.homePermissionFollowed).toEqual({ 'home-ask': 'full-access' })
+    } finally {
+      setAgentFullAccessPolicy(() => false)
       setStructuredAgentSessionHost(null)
     }
   })

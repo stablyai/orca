@@ -6,6 +6,7 @@ import type {
   AgentSessionStatusSummary
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
 import type { JournalObserverResult } from '../../agent-session-journal/journal-observer-read'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type {
@@ -21,6 +22,7 @@ import type { StructuredAgentSessionStatusSink } from './structured-agent-sessio
 import { structuredSummaryConversationNaming } from './structured-agent-session-status-summary'
 
 export type StatusFeedSession = {
+  lastPlanWrite?: JournalWriterCommit['planWrite']
   journal: AgentSessionJournal | SqlAgentSessionJournal
   params: {
     location: AgentSessionConversationView['location']

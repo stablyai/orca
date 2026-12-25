@@ -1,9 +1,18 @@
 /** Who hears an edge: everyone; only clients that don't take prompts (`legacy`) or only those
- *  that do; or only those that hear held ends. */
-export type TurnCompletionAudience = 'all' | 'legacy' | 'prompt-aware' | 'held-aware'
+ *  that do; or only those that hear held ends, or every reply. */
+export type TurnCompletionAudience =
+  | 'all'
+  | 'legacy'
+  | 'prompt-aware'
+  | 'held-aware'
+  | 'every-reply'
 
 export function hearsTurnCompletionEdge(
-  subscriber: { includePrompts?: boolean; includeHeld?: boolean },
+  subscriber: {
+    includePrompts?: boolean
+    includeHeld?: boolean
+    onReplyWaits?: unknown
+  },
   audience: TurnCompletionAudience
 ): boolean {
   switch (audience) {
@@ -15,5 +24,7 @@ export function hearsTurnCompletionEdge(
       return subscriber.includePrompts === true
     case 'held-aware':
       return subscriber.includeHeld === true
+    case 'every-reply':
+      return subscriber.onReplyWaits !== undefined
   }
 }

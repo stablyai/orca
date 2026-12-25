@@ -6,6 +6,8 @@ const HOST_NOTE =
 const RULES_UNCHANGED_NOTE =
   'Rules are changed in Orca settings or `orca workspace cleanup rules set`; this command never changes them.'
 
+const USER_ASKED_NOTE = 'Agents: run this only when the user explicitly asks for it.'
+
 export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['workspace', 'cleanup', 'rules'],
@@ -27,6 +29,7 @@ export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'rule', 'on', 'off'],
     booleanFlags: ['on', 'off'],
     notes: [
+      USER_ASKED_NOTE,
       HOST_NOTE,
       'Rules: bot-workspaces, merged, unchanged, inactive, automation-runs, orchestration-workers. Pass exactly one bare --on or --off.',
       'Changes only the selected enabled flag; keeps age thresholds, actions, keep-when protections and project overrides. The host requires settings-write permission.',
@@ -57,6 +60,7 @@ export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca workspace cleanup run [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
+      USER_ASKED_NOTE,
       HOST_NOTE,
       RULES_UNCHANGED_NOTE,
       'Each workspace is checked again right before it is removed, and nothing is forced. If a run is already going, this waits for it and prints its result.',

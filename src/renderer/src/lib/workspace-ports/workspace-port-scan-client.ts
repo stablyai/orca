@@ -77,6 +77,7 @@ function isWorkspacePort(value: unknown): value is WorkspacePort {
     typeof value.port !== 'number' ||
     !Number.isFinite(value.port) ||
     !isOptionalFiniteNumber(value.pid) ||
+    !isOptionalString(value.socketId) ||
     !isOptionalString(value.processName) ||
     !WORKSPACE_PORT_PROTOCOLS.has(value.protocol as WorkspacePort['protocol'])
   ) {

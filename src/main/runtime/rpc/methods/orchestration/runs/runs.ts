@@ -24,7 +24,8 @@ function cancelBoundDispatchWaiters(
   const db = runtime.getOrchestrationDb()
   const dispatch = db.getActiveDispatchForIdentity(caller.address, caller.paneKey ?? undefined)
   if (dispatch && currentDispatchAssigneeRun(runtime, db, dispatch)?.id === runId) {
-    runtime.cancelMessageWaiters(`dispatch:${dispatch.id}`)
+    // Only the default inbox moved to the Run; a check that named the Dispatch still reads it.
+    runtime.cancelMessageWaiters(`dispatch:${dispatch.id}`, { keepNamed: true })
   }
 }
 

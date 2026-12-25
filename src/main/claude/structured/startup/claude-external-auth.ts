@@ -8,6 +8,7 @@ import {
   readClaudeFrameString,
   type ClaudeInitObservation
 } from './claude-structured-init-proof'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type ClaudeExternalAuthFlag =
   | 'customBaseUrl'
@@ -25,8 +26,6 @@ export type ClaudeExternalAuthFlag =
 export type ClaudeLaunchExternalAuth = Partial<Record<ClaudeExternalAuthFlag, boolean>>
 export type ClaudeExternalAuthSettingsSnapshot = ClaudeLaunchExternalAuth
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
 const hasNonEmptyString = (v: unknown): boolean => typeof v === 'string' && v.trim().length > 0
 const isTruthyEnvFlag = (v: unknown): boolean =>
   typeof v === 'string' && !['', '0', 'false'].includes(v.trim().toLowerCase())
@@ -85,11 +84,13 @@ export function claudeLaunchExternalAuth(
 export function claudeSettingsExternalAuthSnapshot(
   settings: unknown
 ): ClaudeExternalAuthSettingsSnapshot | null {
-  if (!isRecord(settings)) {
+  if (!isPlainRecord(settings)) {
     return null
   }
   const settingsEnv =
-    isRecord(settings.effective) && isRecord(settings.effective.env) ? settings.effective.env : null
+    isPlainRecord(settings.effective) && isPlainRecord(settings.effective.env)
+      ? settings.effective.env
+      : null
   const snapshot: ClaudeExternalAuthSettingsSnapshot = {}
   for (const [envKey, [flag, test]] of EXTERNAL_AUTH_ENV_RULES) {
     const raw = settingsEnv?.[envKey]
@@ -116,7 +117,7 @@ export function claudeUsesExternalAuth(input: {
   const flag = (key: keyof ClaudeLaunchExternalAuth): boolean =>
     snapshot?.[key] ?? input.launch?.[key] ?? false
   const account =
-    isRecord(input.initialization) && isRecord(input.initialization.account)
+    isPlainRecord(input.initialization) && isPlainRecord(input.initialization.account)
       ? input.initialization.account
       : null
   const apiProvider = account ? readClaudeFrameString(account, 'apiProvider') : null
@@ -161,10 +162,10 @@ export function claudeStartupAccountOverridden(
   init: ClaudeInitObservation | null
 ): boolean {
   if (
-    !isRecord(initialization) ||
-    !isRecord(initialization.account) ||
-    !isRecord(settings) ||
-    !isRecord(settings.effective)
+    !isPlainRecord(initialization) ||
+    !isPlainRecord(initialization.account) ||
+    !isPlainRecord(settings) ||
+    !isPlainRecord(settings.effective)
   ) {
     return true
   }
@@ -173,7 +174,7 @@ export function claudeStartupAccountOverridden(
     claudeUsesExternalAuth({ initialization, settings, init }) ||
     initialization.account.tokenSource === 'none' ||
     hasNonEmptyString(apiKeyHelper) ||
-    (isRecord(env) &&
+    (isPlainRecord(env) &&
       claudeAccountAuthOverridden(
         Object.fromEntries(
           Object.entries(env).filter(

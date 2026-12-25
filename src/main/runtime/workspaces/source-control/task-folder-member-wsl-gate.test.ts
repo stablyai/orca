@@ -58,7 +58,7 @@ vi.mock('@orca/process-host', async (importOriginal) => ({
 vi.mock('../task-folder/reviewed-member-action', () => ({
   prepareReviewedCommit: async () => false,
   assertMemberIdentity: async () => {},
-  reviewedStatus: async () => ({ branch: 'main' })
+  reviewedStatus: async () => ({ branch: 'main', headOid: 'a'.repeat(40) })
 }))
 vi.mock('../task-folder/task-folder-git', async (importOriginal) => ({
   ...(await importOriginal<object>()),

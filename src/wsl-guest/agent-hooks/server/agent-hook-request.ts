@@ -3,7 +3,10 @@ import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { HOOK_REQUEST_SLOWLORIS_MS } from '../../../shared/agent-hook-listener/listener-limits'
 import { mergeAgentHookRequestHeaders } from '../../../shared/agent-hook-listener/hook-envelope'
-import { readRequestBody } from '../../../shared/agent-hook-listener/request-body'
+import {
+  isHookRequestPayloadTooLargeError,
+  readRequestBody
+} from '../../../shared/agent-hook-listener/request-body'
 import { resolveHookSource } from '../../../shared/agent-hook-listener/source-routing'
 import { isMatchingAgentHookToken } from '../../../shared/agent-hook-listener/transport/agent-hook-token-check'
 import type { createHookTransportInterferenceTracker } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
@@ -177,6 +180,12 @@ export async function handleRelayHookRequest(
     res.writeHead(204)
     res.end()
   } catch (err) {
+    if (isHookRequestPayloadTooLargeError(err)) {
+      // Reset, not 413: POSIX hook scripts spool an event for replay only when curl fails (#15791).
+      process.stderr.write(`[relay-hook-server] refused ${req.url}: ${err.message}\n`)
+      req.destroy()
+      return
+    }
     // Count remote truncations too so a blocked relay names the cause rather than an anonymous request failure (#11217).
     if (isHookRequestTruncatedError(err) && !destroyedBySlowlorisCap) {
       options.transportInterference.record({ source: null, error: err })

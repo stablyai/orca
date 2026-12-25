@@ -114,6 +114,7 @@ const COPILOT_PASTED_LINES_PLACEHOLDER = /^\[Paste #1 - (\d+) lines?\]$/
 const ANTIGRAVITY_PASTED_CHARS_PLACEHOLDER = /^\[Pasted text #\d+ (\d+) chars?\]$/
 const OPENCODE_PASTE_COLLAPSE_MIN_LINES = 3
 const OPENCODE_PASTE_COLLAPSE_OVER_CHARS = 150
+const CURSOR_PASTE_COLLAPSE_OVER_CHARS = 800
 // dsh-tui 0.20 folds a paste of 6+ lines or 600+ chars into `▸ N lines・M chars・<first line>・hover
 // to peek` (zh `N 行・M 字`); String.raw keeps the orcad bundle ASCII.
 const DSH_PASTE_FOLD_CHIP = new RegExp(
@@ -131,6 +132,17 @@ export function openCodeCollapsesPaste(prompt: string): boolean {
   return (
     pasted.length > OPENCODE_PASTE_COLLAPSE_OVER_CHARS ||
     countAgentTuiInputLines(pasted) >= OPENCODE_PASTE_COLLAPSE_MIN_LINES
+  )
+}
+
+/** Whether Cursor Agent shows `prompt` as `[Pasted text #N +M lines]`: it measures a paste with LF
+ *  line endings and each tab as 2 spaces. */
+export function cursorCollapsesPaste(prompt: string): boolean {
+  // Why a prefix: CRLF at most halves the length, so this much of a huge prompt decides it.
+  const measured = prompt.slice(0, 2 * (CURSOR_PASTE_COLLAPSE_OVER_CHARS + 1))
+  return (
+    sanitizeAgentPromptText(measured).replace(/\r\n?/g, '\n').replace(/\t/g, '  ').length >
+    CURSOR_PASTE_COLLAPSE_OVER_CHARS
   )
 }
 

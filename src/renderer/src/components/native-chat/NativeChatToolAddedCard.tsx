@@ -55,7 +55,8 @@ export function NativeChatToolAddedCard({
   const signIn = useBotToolSignInAction(
     { ...bot, agent },
     live ?? tool,
-    view.status === 'ready' ? view.problems[tool.name] : undefined
+    view.status === 'ready' ? view.problems[tool.name] : undefined,
+    view.status === 'error'
   )
   const run = (action: () => Promise<void>) => {
     setBusy(true)

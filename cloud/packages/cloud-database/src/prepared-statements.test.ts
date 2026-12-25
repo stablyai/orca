@@ -39,6 +39,14 @@ describe('which statements are prepared', () => {
     expect(nameAfterManyUses(text)).toMatch(/^orca_[0-9a-f]{40}$/)
   })
 
+  it('never one its service plans with values', () => {
+    const statements = new PreparedStatements((text) => text.includes('LIKE'))
+    const names = (text: string) =>
+      Array.from({ length: 30 }, () => statements.nameFor(text, ['a%'])).at(-1)
+    expect(names('SELECT id FROM fruit WHERE note LIKE $1')).toBeUndefined()
+    expect(names('SELECT id FROM fruit WHERE note = $1')).toMatch(/^orca_/)
+  })
+
   it('never more than the limit, and not a text seen once', () => {
     const statements = new PreparedStatements()
     const names = new Set<string | undefined>()

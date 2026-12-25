@@ -41,6 +41,8 @@ export type SshTarget = {
   username: string
   /** Path to private key file, if using key-based auth. */
   identityFile?: string
+  /** Every ssh_config key in order when there are several; read it through targetIdentityFiles. */
+  identityFiles?: string[]
   /** True when ssh_config set IdentityFile none with no explicit key path. */
   identityFileNone?: boolean
   /** SSH agent socket path from IdentityAgent, if configured. */
@@ -434,7 +436,5 @@ export type DetectedPort = {
 }
 
 /** Main maps terminal-advertised URLs onto relay scan rows for IPC/UI. */
-export type EnrichedDetectedPort = DetectedPort & {
-  advertisedUrl?: string
-  advertisedProtocol?: 'http' | 'https'
-}
+export type EnrichedDetectedPort = DetectedPort &
+  Pick<PortForwardEntry, 'advertisedUrl' | 'advertisedProtocol'>

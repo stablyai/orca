@@ -16,7 +16,7 @@ export function botDiscordErrorMessage(code: string, hostName: string | null): s
     case 'discord_not_allowed':
       return translate(
         'bots.discord.errors.notAllowed',
-        'Discord isn’t enabled for this Orca account yet.'
+        'Discord isn’t available for this account.'
       )
     case 'discord_capacity_reached':
       return translate(

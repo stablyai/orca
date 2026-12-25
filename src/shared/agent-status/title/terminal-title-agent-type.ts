@@ -162,6 +162,9 @@ function computeAgentLabel(title: string): string | null {
   if (titleHasAgentName(title, 'devin')) {
     return 'Devin'
   }
+  if (titleHasAgentName(title, 'zcode')) {
+    return 'ZCode'
+  }
   if (titleHasAgentName(title, 'jcode') || isJcodeIdentityTerminalTitle(title)) {
     return 'Jcode'
   }
@@ -218,6 +221,7 @@ const TITLE_LABEL_TO_AGENT: Partial<Record<string, TerminalAgent>> = {
   'GitHub Copilot': 'copilot',
   Grok: 'grok',
   Devin: 'devin',
+  ZCode: 'zcode',
   Jcode: 'jcode',
   Antigravity: 'antigravity',
   OpenCode: 'opencode',

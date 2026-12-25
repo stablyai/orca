@@ -7,7 +7,8 @@ import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { larkChatActions } from './lark-actions'
 import { replyPreferringThread } from './lark-bridge-delivery'
 import { LarkApiError } from './lark-http-transport'
-import type { LarkListedMessage } from './lark-rest-client'
+import { sendLarkFiles } from './lark-outbound-files'
+import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import { invalidateLarkDirectory } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { recordLarkSentReply } from './lark-topic-history'
@@ -315,6 +316,62 @@ describe('lark action review guards', () => {
       }
     })
   })
+
+  it.each(['post', 'attach', 'files'] as const)(
+    "still tries a plain reply when an empty 403 meets the assistant's own %s in a thread",
+    async (way) => {
+      const { client, host, context } = makeRig()
+      const disabled = new Set<string>()
+      Object.assign(host, { bridge: { replyInThreadDisabled: disabled } })
+      client.listMessages.mockImplementation(async () => ({
+        items: [
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the ids are read.
+          { messageId: 'om_root_woke', chatId: CHAT_ID, msgType: 'text' } as LarkListedMessage
+        ],
+        hasMore: false
+      }))
+      const inThread: boolean[] = []
+      const reply = async (input: { replyInThread?: boolean }) => {
+        inThread.push(input.replyInThread === true)
+        if (input.replyInThread) {
+          throw new LarkApiError({
+            httpStatus: 403,
+            code: null,
+            apiMessage: 'empty response',
+            path: '/open-apis/im/v1/messages/om_root_woke/reply'
+          })
+        }
+        return { messageId: 'om_plain', chatId: CHAT_ID, threadId: 'omt_woke' }
+      }
+      Object.assign(client, { replyMessage: reply })
+      const dir = mkdtempSync(join(tmpdir(), 'lark-own-file-'))
+      onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+      const path = join(dir, 'notes.txt')
+      writeFileSync(path, 'notes')
+      if (way === 'files') {
+        const sent = await sendLarkFiles({
+          stateStore: host.stateStore,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub with the calls it makes.
+          getClient: () => client as unknown as LarkRestClient,
+          getBotNameForApp: () => 'Scout',
+          replyInThreadDisabled: disabled,
+          drainReplies: async () => undefined,
+          externalId: `${APP_ID}:omt_woke`,
+          replyId: 'r1',
+          files: [{ path, name: 'notes.txt', isImage: false }]
+        })
+        expect(sent).toEqual({ sent: 1 })
+      } else {
+        const args = way === 'post' ? { text: 'Wait with `sleep 70`' } : { filePath: path }
+        const ref = `lark:${APP_ID}:${CHAT_ID}:omt_woke`
+        expect(await larkChatActions.act({ verb: way, ref, args }, context)).toMatchObject({
+          ok: true
+        })
+      }
+      expect(inThread).toEqual([true, false])
+      expect(disabled.size).toBe(1)
+    }
+  )
 
   it('propagates HTTP 408 from replyPreferringThread without retrying plain reply or disabling threads', async () => {
     const disabled = new Set<string>()

@@ -8,6 +8,7 @@ import {
   parseAgentStatusStoreSnapshot
 } from '../store/agent-status-store-codec'
 import { assertJsonTextStructureWithinLimits } from '../../json-stream/json-text-structure-limit'
+import { isPlainRecord } from '../../validation/plain-record'
 
 // Why: the store has no size limit, so only nesting is bounded; any envelope it can serialize must parse.
 const ENVELOPE_STRUCTURE_LIMITS = {
@@ -30,10 +31,6 @@ export type AgentStatusMutationEnvelope = {
 
 export type AgentStatusTransportEnvelope = AgentStatusSnapshotEnvelope | AgentStatusMutationEnvelope
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function hasExactKeys(record: Record<string, unknown>, expected: readonly string[]): boolean {
   const keys = Object.keys(record)
   return keys.length === expected.length && keys.every((key) => expected.includes(key))
@@ -46,7 +43,7 @@ function isRevision(value: unknown): value is number {
 export function parseAgentStatusTransportEnvelope(
   value: unknown
 ): AgentStatusTransportEnvelope | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   if (value.type === 'snapshot' && hasExactKeys(value, ['type', 'snapshot'])) {

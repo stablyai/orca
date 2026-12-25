@@ -4,6 +4,7 @@ import { BotGroupPeerScopeSchema, type BotGroupPeerScope } from '../../shared/bo
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import { readMessageSenderDispatch } from '../runtime/orchestration/db/messages/message-sender-dispatch'
+import { isBotAnswer } from './bot-group-remote-answers'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { lineageAncestors } from './bot-item-dispatch-facts'
 
@@ -89,6 +90,14 @@ function operationRoot(
       }
 }
 
+function requestScope(request: { record: string }): BotGroupPeerScope | null {
+  const parsed: unknown = JSON.parse(request.record)
+  const scope = BotGroupPeerScopeSchema.safeParse(
+    typeof parsed === 'object' && parsed !== null && 'group' in parsed ? parsed.group : null
+  )
+  return scope.success ? scope.data : null
+}
+
 /** The group request a mail to this member continues: a member's peer request, a reply to mail
  *  this member sent from a room turn, a report from a worker one of this member's turns started,
  *  or a new request (a change to its items, or a late reply/report after Stop). */
@@ -105,11 +114,7 @@ export function mailRoot(
   const request =
     db.getBotRequest(mail.id) ?? (mail.thread_id ? db.getBotRequest(mail.thread_id) : undefined)
   if (request) {
-    const parsed: unknown = JSON.parse(request.record)
-    const scope = BotGroupPeerScopeSchema.safeParse(
-      typeof parsed === 'object' && parsed !== null && 'group' in parsed ? parsed.group : null
-    )
-    return scope.success ? scope.data : null
+    return requestScope(request)
   }
   const peerOperationId = peerAskTurn(groups, mail)
   if (peerOperationId) {
@@ -131,6 +136,21 @@ export function mailRoot(
     warnUnboundMail(mail.id, dispatch)
   }
   return operationRoot(groups, groupId, member, mail.id, operationId)
+}
+
+/** The member session whose reply this mail is, or null for Orca's own notice about a request. */
+export function mailAnswererSession(
+  groups: BotGroupRuntime,
+  mail: Pick<MessageRow, 'thread_id' | 'reply_to' | 'payload'>,
+  root: BotGroupPeerScope
+): string | null {
+  // A question sent inside an older thread keeps that thread, so only `reply_to` names it.
+  const repliedTo = mail.reply_to ?? mail.thread_id
+  const request = repliedTo ? groups.runtime.getOrchestrationDb().getBotRequest(repliedTo) : null
+  if (!repliedTo || !request) {
+    return root.targetSessionId
+  }
+  return isBotAnswer(mail, repliedTo) ? (requestScope(request)?.targetSessionId ?? null) : null
 }
 
 /** The room turn whose sent mail this mail answers: its reply, or the unpair notice on its

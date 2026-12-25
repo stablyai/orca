@@ -33,22 +33,19 @@ import { hostSupportsTargetAgent } from './structured-agent-session-provider-swi
 
 type StageOpts = { now?: () => number; publish?: () => void; botSync?: true }
 
+type StagedTarget = ps.StructuredAgentSessionStagedTargetSelection
+
 export function resolveAdmittedTargetSelection(
   params: {
     targetSelection?: StructuredAgentSessionTargetSelection
+    body?: { command?: unknown; connectorClaim?: unknown }
     continuation?: true
     usageLimitContinuation?: unknown
     usageLimitContinuationOfTurnItemId?: string
     failedTurnContinuationOfTurnItemId?: string
   },
-  record:
-    | { stagedTargetSelection?: ps.StructuredAgentSessionStagedTargetSelection }
-    | null
-    | undefined
-): {
-  targetSelection: ps.StructuredAgentSessionStagedTargetSelection | undefined
-  inheritedFromStaged: boolean
-} {
+  record: { stagedTargetSelection?: StagedTarget } | null | undefined
+): { targetSelection: StagedTarget | undefined; inheritedFromStaged: boolean } {
   const incoming = params.targetSelection
     ? origin.stripTargetMeta(params.targetSelection)
     : undefined
@@ -60,6 +57,8 @@ export function resolveAdmittedTargetSelection(
     !params.usageLimitContinuation &&
     params.usageLimitContinuationOfTurnItemId === undefined &&
     params.failedTurnContinuationOfTurnItemId === undefined &&
+    params.body?.command === undefined &&
+    params.body?.connectorClaim === undefined &&
     staged !== undefined
   const base =
     incoming ?? (inheritedFromStaged && staged ? origin.stripTargetMeta(staged) : undefined)

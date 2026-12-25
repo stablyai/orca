@@ -11,7 +11,7 @@ import {
   isConfirmedStaleFolderPathStatus
 } from '../../../../../../shared/folder-workspaces/folder-workspace-path-status'
 import {
-  folderWorkspaceToWorktree,
+  getFolderWorkspaceWorktree,
   getFolderWorkspaceHostIdentity
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
@@ -100,7 +100,7 @@ export function renderFolderWorkspaceOption(args: {
   lineage?: FolderRowLineage
 }): React.JSX.Element {
   const { ctx, row, vItem, lineage, frame } = args
-  const folderWorktree = folderWorkspaceToWorktree(row.folderWorkspace)
+  const folderWorktree = getFolderWorkspaceWorktree(row.folderWorkspace)
   const folderWorktreeIdentity = getWorktreeHostIdentity(folderWorktree)
   const rowKey = workspaceRowKey(row)
   const pinned = isPinnedWorktreeRow(row)
@@ -191,7 +191,7 @@ export function renderFolderWorkspaceOption(args: {
           inPinnedSection={pinned}
           pinnedFolderGroupName={pinned ? row.projectGroup.name : undefined}
           activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(row) : 'primary'}
-          onSelectionGesture={(event) => ctx.onSelectionGesture(event, folderWorktree)}
+          onSelectionGesture={ctx.onSelectionGesture}
           onContextMenuSelect={ctx.onContextMenuSelect}
           statusPrDisplay={folderPrDisplay}
           hostContextLabel={row.hostContextLabel}

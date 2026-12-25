@@ -1,28 +1,14 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
-import { GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY } from '../../../../src/shared/source-control/runtime/source-control-runtime-capabilities'
 import type * as HostQueryPersistence from '../../query/host-query-persistence'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import { useMobileTasksSelection } from '../item-detail/github-task-identity'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
-import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
-import { useMobileTasksProjectFileMergeActions } from '../project-board/use-mobile-tasks-project-file-merge-actions'
-import { useMobileTasksProjectMetadataActions } from '../project-board/use-mobile-tasks-project-metadata-actions'
-import { useMobileTasksProjectReviewCheckActions } from '../project-board/use-mobile-tasks-project-review-check-actions'
-import { useMobileTasksProjectThreadReplyActions } from '../project-board/use-mobile-tasks-project-thread-reply-actions'
-import { useMobileTasksProjectWorkspaceCommentActions } from '../project-board/use-mobile-tasks-project-workspace-comment-actions'
-import { useMobileTasksWorkspaceAndProjectState } from '../project-board/use-mobile-tasks-workspace-and-project-state'
-import { useMobileTasksLinearItemActions } from '../providers/linear/use-mobile-tasks-linear-item-actions'
-import { forYouSections } from './task-entries'
-import type { TaskState, TasksView } from './task-view'
-import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
-import { useMobileTasksTaskListLoading } from './use-mobile-tasks-task-list-loading'
-import { useTaskStreams } from './use-task-streams'
+import { taskListKey } from '../screen-state/task-query-storage'
+import { GITHUB_REPO } from './task-stream-project-edit-sync.test-fixture'
+import {
+  projectRow,
+  withProjectEditSyncHarness as withHarness
+} from './task-stream-project-edit-sync.test-harness'
 
 vi.mock('react-native', () => ({}))
 vi.mock('../../platform/haptics/haptics', () => ({
@@ -36,542 +22,6 @@ vi.mock('../../query/host-query-persistence', async (importOriginal) => {
     restoreStoredHostQueries: async () => {}
   }
 })
-
-type RecordedCall = {
-  method: string
-  params: Record<string, unknown> | undefined
-}
-
-const NOOP = () => {}
-const NOOP_SETTERS = {
-  setDetailPayload: NOOP,
-  setExpandedPrFilePath: NOOP,
-  setGithubCountedTotalPages: NOOP,
-  setGithubPages: NOOP,
-  setGithubProjectTable: NOOP,
-  setGithubRepoSources: NOOP,
-  setGithubSourceErrors: NOOP,
-  setGithubSourceFallbacks: NOOP,
-  setItemReplyDrafts: NOOP,
-  setJiraConnection: NOOP,
-  setLinearCommentDraft: NOOP,
-  setLinearConnected: NOOP,
-  setLinearTeams: NOOP,
-  setLinearWorkspaces: NOOP,
-  setPrFileCommentDrafts: NOOP,
-  setPrFileContents: NOOP,
-  setProjectRepoNotInOrca: NOOP,
-  setSelectedLinearTeamIds: NOOP,
-  setSelectedLinearWorkspaceId: NOOP,
-  setTaskListSettled: NOOP
-}
-const DISCONNECTED_JIRA = { connected: false, sites: [], selection: null, credentialError: null }
-const GITHUB_REPO: RepoSummary = {
-  id: 'repo-1',
-  displayName: 'app',
-  path: '/work/app',
-  kind: 'git'
-}
-
-type GitHubTestRecord = {
-  id: string
-  type: 'issue' | 'pr'
-  number: number
-  title: string
-  state: 'open' | 'closed' | 'merged'
-  url: string
-  labels: string[]
-  updatedAt: string
-  author: string
-  assignedToMe: boolean
-  reviewRequested?: boolean
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function projectRow(
-  id: string,
-  number: number,
-  itemType: 'ISSUE' | 'PULL_REQUEST' = 'ISSUE'
-): GitHubProjectRow {
-  return {
-    id,
-    itemType,
-    content: {
-      number,
-      title: itemType === 'ISSUE' ? 'Board issue #42' : 'Board PR #7',
-      body: '',
-      url:
-        itemType === 'ISSUE'
-          ? `https://github.com/acme/app/issues/${number}`
-          : `https://github.com/acme/app/pull/${number}`,
-      state: 'OPEN',
-      isDraft: itemType === 'PULL_REQUEST' ? false : null,
-      repository: 'acme/app',
-      labels: [],
-      assignees: [{ login: 'alice', name: null }]
-    },
-    updatedAt: '2026-12-20T00:00:00Z'
-  }
-}
-
-function createProjectEditSyncHarness(options?: {
-  initialView?: TasksView
-  visibleProviders?: TaskProvider[]
-  deferProjectUpdate?: boolean
-  deferLinearCreate?: boolean
-}) {
-  const sent: RecordedCall[] = []
-  let connectionGeneration = 1
-  let holdGitHubBatch = false
-  let pendingGitHubBatch: (() => void)[] = []
-  let holdLinearList = false
-  let pendingLinearList: (() => void)[] = []
-  let pendingProjectUpdate: (() => void) | null = null
-  let pendingLinearCreate: (() => void) | null = null
-
-  const githubRecords: GitHubTestRecord[] = [
-    {
-      id: 'issue:42',
-      type: 'issue',
-      number: 42,
-      title: 'Board issue #42',
-      state: 'open',
-      url: 'https://github.com/acme/app/issues/42',
-      labels: [],
-      updatedAt: '2026-12-20T00:00:00Z',
-      author: 'alice',
-      assignedToMe: true
-    },
-    {
-      id: 'pr:7',
-      type: 'pr',
-      number: 7,
-      title: 'Board PR #7',
-      state: 'open',
-      url: 'https://github.com/acme/app/pull/7',
-      labels: [],
-      updatedAt: '2026-12-20T01:00:00Z',
-      author: 'alice',
-      assignedToMe: false,
-      reviewRequested: true
-    }
-  ]
-
-  const linearIssues = [
-    {
-      id: 'ws-a:ENG-1',
-      identifier: 'ENG-1',
-      title: 'Linear task',
-      url: 'https://linear.app/ws-a/issue/ENG-1',
-      updatedAt: '2026-12-20T00:00:00Z',
-      priority: 2,
-      labels: [],
-      state: { name: 'In Progress', type: 'started', color: '#f2c94c' },
-      team: { id: 'team-a', name: 'team-a', key: 'ENG' },
-      workspaceId: 'ws-a',
-      workspaceName: 'ws-a'
-    }
-  ]
-
-  const queryGitHub = (query: string) =>
-    githubRecords.filter(
-      (r) =>
-        (!query.includes('is:issue') || r.type === 'issue') &&
-        (!query.includes('is:pr') || r.type === 'pr') &&
-        (!query.includes('is:open') || r.state === 'open') &&
-        (!query.includes('is:closed') || r.state === 'closed') &&
-        (!query.includes('assignee:@me') || r.assignedToMe) &&
-        (!query.includes('review-requested:@me') || Boolean(r.reviewRequested)) &&
-        (!query.includes('author:@me') || r.type === 'pr')
-    )
-
-  const client: RpcClient = {
-    sendRequest: async (method, params): Promise<RpcResponse> => {
-      const record = isRecord(params) ? params : undefined
-      sent.push({ method, params: record })
-      const ok = (result: unknown): RpcResponse => ({ id: String(sent.length), ok: true, result })
-      if (method === 'status.get') {
-        return ok({
-          runtimeId: 'runtime-1',
-          hostDescriptor: { installationId: 'install-1' },
-          capabilities: [GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY]
-        })
-      }
-      if (method === 'github.listWorkItemsBatch') {
-        if (holdGitHubBatch) {
-          await new Promise<void>((resolve) => {
-            pendingGitHubBatch.push(resolve)
-          })
-        }
-        const queries = Array.isArray(record?.queries)
-          ? record.queries.filter((q): q is string => typeof q === 'string')
-          : []
-        return ok({ results: queries.map((query) => ({ items: queryGitHub(query) })) })
-      }
-      if (method === 'github.listWorkItems') {
-        return ok({ items: queryGitHub(typeof record?.query === 'string' ? record.query : '') })
-      }
-      if (method === 'github.countWorkItems') {
-        return ok(1)
-      }
-      if (method === 'github.project.updateIssueBySlug') {
-        if (options?.deferProjectUpdate) {
-          await new Promise<void>((resolve) => {
-            pendingProjectUpdate = resolve
-          })
-        }
-        const number = typeof record?.number === 'number' ? record.number : -1
-        const updates = isRecord(record?.updates) ? record.updates : {}
-        const target = githubRecords.find((item) => item.type === 'issue' && item.number === number)
-        if (target) {
-          if (updates.state === 'closed' || updates.state === 'open') {
-            target.state = updates.state
-          }
-          if (typeof updates.title === 'string') {
-            target.title = updates.title
-          }
-          if (Array.isArray(updates.removeAssignees) && updates.removeAssignees.includes('alice')) {
-            target.assignedToMe = false
-          }
-        }
-        return ok({ ok: true })
-      }
-      if (method === 'github.mergePR') {
-        const prNumber = typeof record?.prNumber === 'number' ? record.prNumber : -1
-        const target = githubRecords.find((item) => item.type === 'pr' && item.number === prNumber)
-        if (target) {
-          target.state = 'merged'
-        }
-        return ok({ ok: true })
-      }
-      if (method === 'linear.listIssues') {
-        if (holdLinearList) {
-          await new Promise<void>((resolve) => {
-            pendingLinearList.push(resolve)
-          })
-        }
-        return ok({ items: linearIssues })
-      }
-      if (method === 'linear.createIssue') {
-        if (options?.deferLinearCreate) {
-          await new Promise<void>((resolve) => {
-            pendingLinearCreate = resolve
-          })
-        }
-        const title = typeof record?.title === 'string' ? record.title : 'Sub-issue'
-        const num = linearIssues.length + 1
-        const identifier = `ENG-${num}`
-        const id = `ws-a:${identifier}`
-        linearIssues.push({
-          ...linearIssues[0],
-          id,
-          identifier,
-          title,
-          url: `https://linear.app/ws-a/issue/${identifier}`
-        })
-        return ok({ ok: true, id, identifier, title })
-      }
-      return ok(null)
-    },
-    subscribe: () => NOOP,
-    updateTerminalSubscriptionViewport: NOOP,
-    getState: () => 'connected',
-    getGeneration: () => connectionGeneration,
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => 0,
-    onStateChange: () => NOOP,
-    notifyForeground: NOOP,
-    close: NOOP
-  }
-
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const repos = [GITHUB_REPO]
-  const selectedRepoIds = new Set([GITHUB_REPO.id])
-  const selectedLinearTeamIds = new Set<string>()
-  const repoListEnsureLoaded = async () => repos
-  const visibleProviders = options?.visibleProviders ?? ['github']
-  const loadingTransitions: boolean[] = []
-  let latest!: ReturnType<typeof useHarness>
-  let setViewState!: (view: TasksView, state?: TaskState, provider?: TaskProvider) => void
-
-  function useHarness() {
-    const [tasksView, setTasksView] = useState<TasksView>(options?.initialView ?? 'board')
-    const [taskState, setTaskState] = useState<TaskState>('open')
-    const [provider, setProvider] = useState<TaskProvider>('github')
-    const [items, setItems] = useState<TaskItem[]>([])
-    const [error, setError] = useState('')
-    const [loading, setLoadingState] = useState(false)
-    const [refreshing, setRefreshing] = useState(false)
-    const [linearSubIssueTitle, setLinearSubIssueTitle] = useState('')
-    const clientRef = useRef<RpcClient | null>(client)
-    const loadGenerationRef = useRef(0)
-    const defaultLinearTeamSelectionRef = useRef<string[] | null>(null)
-    const jiraAccountBindingRef = useRef(null)
-    const jiraStatusRequestIdRef = useRef(0)
-    const setLoading = useCallback((next: boolean) => {
-      loadingTransitions.push(next)
-      setLoadingState(next)
-    }, [])
-    const selection = useMobileTasksSelection(client, () => null, NOOP)
-    setViewState = (view, state = 'open', nextProvider: TaskProvider = 'github') => {
-      setTasksView(view)
-      setTaskState(state)
-      setProvider(nextProvider)
-    }
-
-    const githubMode: 'items' | 'project' =
-      tasksView === 'board' && provider === 'github' ? 'project' : 'items'
-    const githubKind = tasksView === 'prs' ? ('prs' as const) : ('issues' as const)
-    const appliedQuery =
-      tasksView === 'for-you' || tasksView === 'board'
-        ? ''
-        : `is:${githubKind === 'prs' ? 'pr' : 'issue'} is:${taskState}`
-
-    const baseRoute = {
-      ...selection,
-      actionItem: selection.actionItem,
-      client,
-      error,
-      setError
-    }
-    const workspaceAndProject = useMobileTasksWorkspaceAndProjectState(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests wire real workspace/project state with minimal route fields.
-      baseRoute as unknown as Parameters<typeof useMobileTasksWorkspaceAndProjectState>[0]
-    )
-
-    const baseInput = {
-      ...workspaceAndProject,
-      ...selection,
-      activeGitHubProjectHost: 'github.com',
-      appliedQuery,
-      beginFileLoad: () => ({ canPublish: () => false, finish: NOOP }),
-      client,
-      clientRef,
-      commentSendNotice: null,
-      connState: 'connected' as const,
-      defaultLinearTeamSelectionRef,
-      detailPayload: null,
-      effectiveRepoIds: selectedRepoIds,
-      expandedPrFilePath: null,
-      findProjectRowRepo: () => GITHUB_REPO,
-      githubKind,
-      githubMode,
-      hiddenSources: [] as const,
-      hostCapabilities: null,
-      hostId: 'host-1',
-      itemReplyDrafts: {},
-      items,
-      jiraAccountBindingRef,
-      jiraConnection: DISCONNECTED_JIRA,
-      jiraStatusRequestIdRef,
-      keepSettings: NOOP,
-      linearCommentDraft: '',
-      linearConnected: visibleProviders.includes('linear'),
-      linearFilter: 'all' as const,
-      linearOrderBy: 'updated' as const,
-      linearSubIssueTitle,
-      loadGenerationRef,
-      loading,
-      openWorkspaceCreate: NOOP,
-      prFileCommentDrafts: {},
-      prFileContents: {},
-      provider,
-      refreshing,
-      repoListEnsureLoaded,
-      requestDetailRefresh: NOOP,
-      resetGitHubItemsState: NOOP,
-      selectedGitLabTodoRepoId: null,
-      selectedLinearTeamIds,
-      selectedLinearWorkspaceId: 'ws-a',
-      selectedRepoIds,
-      serverRepoList: repos,
-      ...NOOP_SETTERS,
-      setError,
-      setItems,
-      setLinearSubIssueTitle,
-      setLoading,
-      setRefreshing,
-      taskState,
-      taskStateHydrated: true,
-      taskUiReady: true,
-      tasksSupported: true,
-      tasksView,
-      visibleProviders,
-      gitlabMissing: false
-    }
-
-    const providerActions = useMobileTasksProviderLoadActions(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests wire real task-stream, list-loading, and project-board stages.
-      baseInput as unknown as Parameters<typeof useTaskStreams>[0]
-    )
-    const taskStreams = useTaskStreams(providerActions)
-    const listLoading = useMobileTasksTaskListLoading(taskStreams)
-    const { loadTasks } = listLoading
-    useEffect(() => {
-      void loadTasks()
-    }, [loadTasks])
-    const withPatchedItems = { ...listLoading, setItems: taskStreams.patchTaskItems }
-    const commentActions = useMobileTasksProjectWorkspaceCommentActions(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests supply the slice read by project workspace/comment actions.
-      withPatchedItems as unknown as Parameters<
-        typeof useMobileTasksProjectWorkspaceCommentActions
-      >[0]
-    )
-    const threadReply = useMobileTasksProjectThreadReplyActions(commentActions)
-    const metadataActions = useMobileTasksProjectMetadataActions(threadReply)
-    const reviewChecks = useMobileTasksProjectReviewCheckActions(metadataActions)
-    const fileMerge = useMobileTasksProjectFileMergeActions(reviewChecks)
-    const linearActions = useMobileTasksLinearItemActions(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests supply the slice read by linear item actions.
-      fileMerge as unknown as Parameters<typeof useMobileTasksLinearItemActions>[0]
-    )
-    return { ...fileMerge, ...linearActions, error }
-  }
-
-  function Harness() {
-    latest = useHarness()
-    return null
-  }
-
-  let root: ReactTestRenderer | null = null
-  const tick = async (times = 2) => {
-    for (let i = 0; i < times; i += 1) {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0))
-      })
-    }
-  }
-  const flush = async (): Promise<void> => {
-    for (let step = 0; step < 50; step += 1) {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0))
-      })
-      if (
-        latest.taskStateHydrated &&
-        latest.streamsSettled &&
-        !latest.streamsReading &&
-        !latest.loading &&
-        !latest.refreshing
-      ) {
-        return
-      }
-    }
-    throw new Error(
-      `Timed out waiting to settle (streamsSettled=${String(latest.streamsSettled)}, streamsReading=${String(latest.streamsReading)})`
-    )
-  }
-  const release = async (queue: (() => void)[]) => {
-    await act(async () => {
-      for (const resolve of queue.splice(0)) {
-        resolve()
-      }
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-  }
-  const linearTask: Extract<TaskItem, { provider: 'linear' }> = {
-    key: 'linear:ws-a:ENG-1',
-    provider: 'linear',
-    title: 'Linear task',
-    subtitle: 'ENG-1',
-    status: 'In Progress',
-    updatedAt: '2026-12-20T00:00:00Z',
-    source: linearIssues[0]
-  }
-  return {
-    sent,
-    queryClient,
-    loadingTransitions,
-    linearTask,
-    model: () => latest,
-    tick,
-    flush,
-    forYouTitles: () => {
-      const sections = forYouSections(latest.streamRows, '')
-      return [...sections.review, ...sections.mine, ...sections.assigned].map((item) => item.title)
-    },
-    setHoldGitHubBatch: (hold: boolean) => {
-      holdGitHubBatch = hold
-    },
-    releaseGitHubBatch: async () => {
-      holdGitHubBatch = false
-      await release(pendingGitHubBatch)
-    },
-    setHoldLinearList: (hold: boolean) => {
-      holdLinearList = hold
-    },
-    releaseLinearList: async () => {
-      holdLinearList = false
-      await release(pendingLinearList)
-    },
-    resolveDeferredProjectUpdate: async () => {
-      const next = pendingProjectUpdate
-      pendingProjectUpdate = null
-      if (next) {
-        await release([next])
-      }
-    },
-    resolveDeferredLinearCreate: async () => {
-      const next = pendingLinearCreate
-      pendingLinearCreate = null
-      if (next) {
-        await release([next])
-      }
-    },
-    bumpConnectionGeneration: () => {
-      connectionGeneration += 1
-    },
-    addOpenGitHubIssue: (number: number, title: string) => {
-      githubRecords.push({
-        id: `issue:${number}`,
-        type: 'issue',
-        number,
-        title,
-        state: 'open',
-        url: `https://github.com/acme/app/issues/${number}`,
-        labels: [],
-        updatedAt: '2026-12-20T02:00:00Z',
-        author: 'alice',
-        assignedToMe: true
-      })
-    },
-    setViewOnly: (view: TasksView, state: TaskState = 'open', nextProvider?: TaskProvider) =>
-      act(() => setViewState(view, state, nextProvider)),
-    switchView: async (view: TasksView, state: TaskState = 'open', nextProvider?: TaskProvider) => {
-      act(() => setViewState(view, state, nextProvider))
-      await flush()
-    },
-    mount: () =>
-      act(() => {
-        root = create(
-          <QueryClientProvider client={queryClient}>
-            <Harness />
-          </QueryClientProvider>
-        )
-      }),
-    unmount: () => {
-      act(() => root?.unmount())
-      root = null
-    }
-  }
-}
-
-async function withHarness(
-  options: Parameters<typeof createProjectEditSyncHarness>[0],
-  run: (harness: ReturnType<typeof createProjectEditSyncHarness>) => Promise<void>
-): Promise<void> {
-  const harness = createProjectEditSyncHarness(options)
-  try {
-    harness.mount()
-    await harness.flush()
-    await run(harness)
-  } finally {
-    harness.unmount()
-    harness.queryClient.clear()
-  }
-}
 
 describe('GitHub Projects board edit stream sync (STA-32887)', () => {
   it('restarts For you GitHub read instead of staying on Loading tasks when a board close succeeds mid-read', () =>
@@ -854,4 +304,340 @@ describe('GitHub Projects board edit stream sync (STA-32887)', () => {
         expect(harness.model().items.map((item) => item.title)).toContain('Board sub-issue')
       }
     ))
+
+  it('keeps a queued stacked PR visible in saved open lists and board state when merged from Projects board (STA-33008)', () =>
+    withHarness(
+      {
+        initialView: 'for-you',
+        visibleProviders: ['github'],
+        mergeResponse: { ok: true, queued: true }
+      },
+      async (harness) => {
+        expect(harness.forYouTitles()).toContain('Board PR #7')
+        await harness.switchView('prs', 'open')
+        expect(harness.model().items.map((item) => item.title)).toContain('Board PR #7')
+
+        await harness.switchView('board')
+        const prRow = projectRow('item-7', 7, 'PULL_REQUEST')
+        act(() => {
+          harness.model().setProjectRowItem(prRow)
+        })
+        await act(async () => {
+          await harness.model().mergeProjectGitHubPullRequest(prRow, 'squash')
+        })
+        await harness.tick()
+
+        // Queued stacked PR is still open on GitHub: keep board row OPEN and keep it in saved open lists.
+        expect(harness.model().projectRowItem?.content.state).toBe('OPEN')
+        const savedOpenPrs = harness.queryClient.getQueryData<{ items: TaskItem[] }>(
+          taskListKey('host-1', {
+            provider: 'github',
+            kind: 'prs',
+            query: 'is:pr is:open',
+            repos: GITHUB_REPO.id
+          })
+        )?.items
+        expect(savedOpenPrs?.map((item) => item.title)).toContain('Board PR #7')
+
+        // Hold For you refresh so we inspect the saved open cache before a new read completes.
+        harness.setHoldGitHubBatch(true)
+        harness.setViewOnly('for-you')
+        await harness.tick()
+        expect(harness.forYouTitles()).toContain('Board PR #7')
+        await harness.releaseGitHubBatch()
+        await harness.flush()
+      }
+    ))
+
+  it('skips reloading an unrelated paged list when a board edit settles after its server disconnected (STA-33007)', () => {
+    const localRepo: RepoSummary = {
+      id: 'repo-local',
+      displayName: 'local-app',
+      path: '/work/local-app',
+      kind: 'git',
+      upstream: { owner: 'acme', repo: 'local-app' }
+    }
+    return withHarness(
+      {
+        initialView: 'board',
+        visibleProviders: ['github'],
+        deferProjectUpdate: true,
+        repos: [localRepo],
+        githubRecords: [
+          {
+            id: 'issue:101',
+            type: 'issue',
+            number: 101,
+            title: 'Local page 1 issue',
+            state: 'open',
+            url: 'https://github.com/acme/local-app/issues/101',
+            labels: [],
+            updatedAt: '2026-12-20T02:00:00Z',
+            author: 'alice',
+            assignedToMe: true
+          }
+        ],
+        // Server hosting acme/server2-app disconnected while drawer was open.
+        findProjectRowRepo: () => null
+      },
+      async (harness) => {
+        const disconnectedRow = projectRow('item-42', 42, 'ISSUE', 'acme/server2-app')
+        let editPromise!: Promise<void>
+        act(() => {
+          editPromise = harness
+            .model()
+            .mutateProjectRowIssueOrPr(disconnectedRow, { state: 'closed' })
+        })
+        await harness.tick()
+
+        // Switch to unrelated local-app Issues and page down to page 2 before save finishes.
+        await harness.switchView('issues', 'open')
+        const page1 = harness.model().items.filter((item) => item.provider === 'github')
+        const page2Item: Extract<TaskItem, { provider: 'github' }> = {
+          key: 'github:repo-local:issue:102',
+          provider: 'github',
+          title: 'Local page 2 issue',
+          subtitle: 'local-app #102',
+          status: 'Open',
+          updatedAt: '2026-12-20T01:00:00Z',
+          source: {
+            id: 'issue:102',
+            type: 'issue',
+            number: 102,
+            title: 'Local page 2 issue',
+            state: 'open',
+            url: 'https://github.com/acme/local-app/issues/102',
+            labels: [],
+            updatedAt: '2026-12-20T01:00:00Z',
+            author: 'alice',
+            repoId: localRepo.id,
+            repoName: localRepo.displayName
+          }
+        }
+        act(() => {
+          harness.model().setGithubPages([page1, [page2Item]])
+          harness.model().setItems([...page1, page2Item])
+        })
+        expect(harness.model().githubPages).toHaveLength(2)
+
+        harness.sent.length = 0
+        await harness.resolveDeferredProjectUpdate()
+        await act(async () => {
+          await editPromise
+        })
+        await harness.flush()
+
+        expect(harness.sent.some((call) => call.method === 'github.listWorkItems')).toBe(false)
+        expect(harness.sent.some((call) => call.method === 'github.countWorkItems')).toBe(false)
+        expect(harness.model().githubPages).toHaveLength(2)
+        expect(harness.model().items.map((item) => item.title)).toContain('Local page 2 issue')
+
+        // Non-state metadata edits on the disconnected server row also skip reloading unrelated local-app.
+        await harness.switchView('board')
+        let metaPromise!: Promise<void>
+        act(() => {
+          metaPromise = harness
+            .model()
+            .mutateProjectRowMetadata(disconnectedRow, { addLabels: ['triage'] })
+        })
+        await harness.tick()
+        await harness.switchView('issues', 'open')
+        act(() => {
+          harness.model().setGithubPages([page1, [page2Item]])
+          harness.model().setItems([...page1, page2Item])
+        })
+        harness.sent.length = 0
+        await harness.resolveDeferredProjectUpdate()
+        await act(async () => {
+          await metaPromise
+        })
+        await harness.flush()
+        expect(harness.sent.some((call) => call.method === 'github.listWorkItems')).toBe(false)
+        expect(harness.model().githubPages).toHaveLength(2)
+      }
+    )
+  })
+
+  it('keeps fork issue #42 visible and preserves fork pages when closing parent issue #42 on Projects board (STA-33006)', () => {
+    const forkRepo: RepoSummary = {
+      id: 'repo-fork',
+      displayName: 'core',
+      path: '/work/core',
+      kind: 'git',
+      issueSourcePreference: 'origin',
+      upstream: { owner: 'acme', repo: 'core' }
+    }
+    return withHarness(
+      {
+        initialView: 'for-you',
+        visibleProviders: ['github'],
+        deferProjectUpdate: true,
+        repos: [forkRepo],
+        githubRecords: [
+          {
+            id: 'issue:42',
+            type: 'issue',
+            number: 42,
+            title: 'Fork own issue #42',
+            state: 'open',
+            url: 'https://github.com/alice/core/issues/42',
+            labels: [],
+            updatedAt: '2026-12-20T02:00:00Z',
+            author: 'alice',
+            assignedToMe: true
+          }
+        ],
+        sourcesByRepoId: {
+          [forkRepo.id]: {
+            issues: { owner: 'alice', repo: 'core' },
+            prs: { owner: 'acme', repo: 'core' },
+            upstreamCandidate: { owner: 'acme', repo: 'core' }
+          }
+        },
+        // Mirrors real upstream fallback in findRepoForGitHubProjectRepository when only fork is in Orca.
+        findProjectRowRepo: () => forkRepo
+      },
+      async (harness) => {
+        expect(harness.forYouTitles()).toContain('Fork own issue #42')
+        await harness.switchView('issues', 'open')
+        expect(harness.model().items.map((item) => item.title)).toContain('Fork own issue #42')
+
+        await harness.switchView('board')
+        const parentRow = projectRow('item-parent-42', 42, 'ISSUE', 'acme/core')
+        let editPromise!: Promise<void>
+        act(() => {
+          editPromise = harness.model().mutateProjectRowIssueOrPr(parentRow, { state: 'closed' })
+        })
+        await harness.tick()
+
+        // Switch to fork's Issues list and page down before parent #42 save finishes.
+        await harness.switchView('issues', 'open')
+        const page1 = harness.model().items.filter((item) => item.provider === 'github')
+        const page2Item: Extract<TaskItem, { provider: 'github' }> = {
+          key: 'github:repo-fork:issue:99',
+          provider: 'github',
+          title: 'Fork page 2 issue',
+          subtitle: 'core #99',
+          status: 'Open',
+          updatedAt: '2026-12-20T01:00:00Z',
+          source: {
+            id: 'issue:99',
+            type: 'issue',
+            number: 99,
+            title: 'Fork page 2 issue',
+            state: 'open',
+            url: 'https://github.com/alice/core/issues/99',
+            labels: [],
+            updatedAt: '2026-12-20T01:00:00Z',
+            author: 'alice',
+            repoId: forkRepo.id,
+            repoName: forkRepo.displayName
+          }
+        }
+        act(() => {
+          harness.model().setGithubPages([page1, [page2Item]])
+          harness.model().setItems([...page1, page2Item])
+        })
+
+        harness.sent.length = 0
+        await harness.resolveDeferredProjectUpdate()
+        await act(async () => {
+          await editPromise
+        })
+        await harness.flush()
+
+        // 0 RPCs on fork's Issues list, page 2 preserved, and fork's own #42 stays visible everywhere.
+        expect(harness.sent.some((call) => call.method === 'github.listWorkItems')).toBe(false)
+        expect(harness.model().githubPages).toHaveLength(2)
+        expect(harness.model().items.map((item) => item.title)).toContain('Fork own issue #42')
+        expect(harness.model().items.map((item) => item.title)).toContain('Fork page 2 issue')
+        const savedOpenIssues = harness.queryClient.getQueryData<{ items: TaskItem[] }>(
+          taskListKey('host-1', {
+            provider: 'github',
+            kind: 'issues',
+            query: 'is:issue is:open',
+            repos: forkRepo.id
+          })
+        )?.items
+        expect(savedOpenIssues?.map((item) => item.title)).toContain('Fork own issue #42')
+
+        // Hold For you refresh to verify saved For you cache did not lose fork's own #42.
+        harness.setHoldGitHubBatch(true)
+        harness.setViewOnly('for-you')
+        await harness.tick()
+        expect(harness.forYouTitles()).toContain('Fork own issue #42')
+        await harness.releaseGitHubBatch()
+        await harness.flush()
+      }
+    )
+  })
+
+  it('still removes and reloads parent issue #42 when the fork reads upstream issues (STA-32937 + STA-33006)', () => {
+    const forkRepo: RepoSummary = {
+      id: 'repo-fork',
+      displayName: 'core',
+      path: '/work/core',
+      kind: 'git',
+      issueSourcePreference: 'upstream',
+      upstream: { owner: 'acme', repo: 'core' }
+    }
+    return withHarness(
+      {
+        initialView: 'for-you',
+        visibleProviders: ['github'],
+        deferProjectUpdate: true,
+        repos: [forkRepo],
+        githubRecords: [
+          {
+            id: 'issue:42',
+            type: 'issue',
+            number: 42,
+            title: 'Parent upstream issue #42',
+            state: 'open',
+            url: 'https://github.com/acme/core/issues/42',
+            labels: [],
+            updatedAt: '2026-12-20T02:00:00Z',
+            author: 'alice',
+            assignedToMe: true
+          }
+        ],
+        sourcesByRepoId: {
+          [forkRepo.id]: {
+            issues: { owner: 'acme', repo: 'core' },
+            prs: { owner: 'acme', repo: 'core' },
+            upstreamCandidate: { owner: 'acme', repo: 'core' }
+          }
+        },
+        findProjectRowRepo: () => forkRepo
+      },
+      async (harness) => {
+        expect(harness.forYouTitles()).toContain('Parent upstream issue #42')
+        await harness.switchView('issues', 'open')
+        expect(harness.model().items.map((item) => item.title)).toContain(
+          'Parent upstream issue #42'
+        )
+
+        await harness.switchView('board')
+        const parentRow = projectRow('item-parent-42', 42, 'ISSUE', 'acme/core')
+        let editPromise!: Promise<void>
+        act(() => {
+          editPromise = harness.model().mutateProjectRowIssueOrPr(parentRow, { state: 'closed' })
+        })
+        await harness.tick()
+
+        await harness.switchView('issues', 'open')
+        harness.sent.length = 0
+        await harness.resolveDeferredProjectUpdate()
+        await act(async () => {
+          await editPromise
+        })
+        await harness.flush()
+
+        expect(harness.sent.some((call) => call.method === 'github.listWorkItems')).toBe(true)
+        expect(harness.model().items.map((item) => item.title)).not.toContain(
+          'Parent upstream issue #42'
+        )
+      }
+    )
+  })
 })

@@ -1,7 +1,8 @@
 // Where a bot's picture loads from: a bundled mascot, or its uploaded PNG read once per version.
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
-import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
-import { useBotHostGeneration } from '@/lib/bot-host-link-read'
+import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { isBotHostAway } from '@/lib/bot-host-views'
+import { botHostGeneration, onBotHostCameBack } from '@/lib/bot-host-link-read'
 import { botRefKey, type BotOnHost } from '@/lib/bot-hosts'
 import { parseBotAvatar } from '../../../../shared/bot-avatar'
 import type { Bot } from '../../../../shared/bot-types'
@@ -60,10 +61,21 @@ export function shareGroupAvatarUploads(pictures: BotGroupFacePictures): BotGrou
   }
 }
 
-/** Only an away paired server is offline; this computer, or a host not listed, is tried. */
-function useBotHostAway(hostId: ExecutionHostId): boolean {
-  const read = (): boolean => readBotHostState(hostId) === 'offline'
-  return useSyncExternalStore(subscribeToBotChanges, read, read)
+const subscribeToNothing = (): (() => void) => () => {}
+
+function subscribeToUploadHost(listener: () => void): () => void {
+  const stopListing = subscribeToBotChanges(listener)
+  const stopRetry = onBotHostCameBack(listener)
+  return () => {
+    stopListing()
+    stopRetry()
+  }
+}
+
+/** Only pending pictures follow the host. A reconnect retries a failed or empty read. */
+function useUploadGeneration(hostId: ExecutionHostId, pending: boolean): number | null {
+  const read = () => (pending && !isBotHostAway(hostId) ? botHostGeneration(hostId) : null)
+  return useSyncExternalStore(pending ? subscribeToUploadHost : subscribeToNothing, read, read)
 }
 
 type AvatarBot = Pick<Bot, 'id' | 'avatar' | 'avatarColor' | 'avatarOutfit'> & BotOnHost
@@ -115,10 +127,7 @@ function useUploadSrc(bot: AvatarBot): { src: string | null; held: boolean } {
   } else if (upload && upload.holds !== holds) {
     setUpload({ ...upload, holds })
   }
-  const away = useBotHostAway(hostId)
-  // A paired server's picture read while it was away (as at launch, from its kept list) failed;
-  // its coming back reads it again, so the row never stays on the initial.
-  const generation = useBotHostGeneration(hostId)
+  const generation = useUploadGeneration(hostId, Boolean(version) && !alreadyLoaded)
   const displayed = holds ? own : null
   useLayoutEffect(() => {
     if (!displayed?.src) {
@@ -168,7 +177,7 @@ function useUploadSrc(bot: AvatarBot): { src: string | null; held: boolean } {
       }
     })
     // An away server can't answer, but a picture already loaded from it still shows.
-    if (away) {
+    if (generation === null) {
       if (!showLoaded()) {
         release()
       }
@@ -185,7 +194,7 @@ function useUploadSrc(bot: AvatarBot): { src: string | null; held: boolean } {
       live = false
       stopLoads()
     }
-  }, [hostId, id, key, version, away, generation, alreadyLoaded])
+  }, [hostId, id, key, version, generation, alreadyLoaded])
   const src = displayed?.src ?? null
   return { src, held: src !== null && !exact }
 }

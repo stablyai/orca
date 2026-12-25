@@ -68,11 +68,14 @@ function CalloutIcon({
 /** A GitHub alert (`> [!NOTE]`): its kind's colour, icon and title over ordinary body text. */
 export function MobileMarkdownCallout({
   kind,
+  title,
   styles,
   textScale,
   children
 }: {
   kind: GitHubCalloutKind
+  /** Replaces the kind's own label (Note, Tip, ...). */
+  title?: string
   /** The ramp's styles, for the title's size and the mark's. */
   styles: MarkdownStyles
   textScale: number
@@ -92,7 +95,7 @@ export function MobileMarkdownCallout({
             { color: color, fontSize: styles.calloutTitleText.fontSize * textScale }
           ]}
         >
-          {callout.label(t)}
+          {title ?? callout.label(t)}
         </Text>
       </View>
       {children}

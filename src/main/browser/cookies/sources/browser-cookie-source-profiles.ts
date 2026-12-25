@@ -8,6 +8,7 @@ import {
 import { firefoxInstallLocations } from './firefox-profiles-ini'
 import { resolveLinuxBrowserRoot } from './linux-browser-root'
 import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type BrowserProfile = {
   name: string
@@ -214,8 +215,8 @@ export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiu
     const raw = readFileSync(localStatePath, 'utf-8')
     const localState: unknown = JSON.parse(raw)
     const profileSection =
-      isRecord(localState) && isRecord(localState.profile) ? localState.profile : null
-    if (!profileSection || !isRecord(profileSection.info_cache)) {
+      isPlainRecord(localState) && isPlainRecord(localState.profile) ? localState.profile : null
+    if (!profileSection || !isPlainRecord(profileSection.info_cache)) {
       return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
     }
     const profiles: BrowserProfile[] = []
@@ -224,7 +225,7 @@ export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiu
       if (!isSafeBrowserProfileDirectory(dir)) {
         continue
       }
-      const meta = isRecord(info) ? info : null
+      const meta = isPlainRecord(info) ? info : null
       const profileName =
         typeof meta?.name === 'string' && meta.name.trim() ? meta.name.trim() : dir
       const account =
@@ -247,10 +248,6 @@ export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiu
   } catch {
     return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 export type FirefoxProfileFolder = DiscoveredFirefoxProfile

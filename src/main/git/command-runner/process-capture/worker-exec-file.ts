@@ -37,6 +37,7 @@ export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> &
     ownedPosixGroup?: boolean
     /** Rechecked synchronously at the spawn call, after any async executable resolution (so it keeps POSIX launches on main). */
     canStart?: () => boolean
+    canDispatch?: () => boolean
     /** Applied on the worker's live SHARE_ENV process.env when `env` is omitted; resolved on main only on fallback. */
     gitEnvRecipe?: GitEnvRecipe
   }

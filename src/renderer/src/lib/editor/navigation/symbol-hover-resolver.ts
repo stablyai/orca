@@ -1,6 +1,8 @@
 import { areSameFilePaths } from './definition-candidate-ranking'
+import { extractPrecedingDocComment } from './hover-doc-comment'
+import { countOpenParens } from './hover-signature-parens'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
-import { resolveGrammarForFile } from './language-grammar-registry'
+import { resolveGrammarForFile, type LanguageFamilyId } from './language-grammar-registry'
 import {
   resolveSymbolDefinitions,
   type DefinitionSearchHost,
@@ -22,20 +24,17 @@ export type SymbolHoverPreview = {
 }
 
 const MAX_SIGNATURE_LINES = 6
-const MAX_DOC_COMMENT_LINES = 12
 const MAX_SIGNATURE_CHARS = 600
-const MAX_DOC_COMMENT_CHARS = 1200
-const MAX_LINE_WINDOW_BEFORE = MAX_DOC_COMMENT_LINES + 6
+// Why: in C-family and JS/TS files `#` starts a directive or a private field, never a comment.
+const HASH_COMMENT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
+  'python',
+  'ruby',
+  'bash',
+  'php'
+])
 
-/** Slices only the small window of lines around `line` (1-based) without splitting the entire file. */
-function extractLineWindow(
-  sourceText: string,
-  targetLine: number
-): { lines: string[]; targetIdx: number } | null {
-  if (targetLine < 1) {
-    return null
-  }
-  const startLine = Math.max(1, targetLine - MAX_LINE_WINDOW_BEFORE)
+/** Reads line 1 through the signature at `targetLine` (1-based): a block comment can open any distance above. */
+function readLinesThroughSignature(sourceText: string, targetLine: number): string[] {
   const endLine = targetLine + MAX_SIGNATURE_LINES - 1
   const lines: string[] = []
   let currentLine = 1
@@ -44,39 +43,31 @@ function extractLineWindow(
   while (pos <= sourceText.length && currentLine <= endLine) {
     const nextLf = sourceText.indexOf('\n', pos)
     const lineEnd = nextLf === -1 ? sourceText.length : nextLf
-    if (currentLine >= startLine) {
-      const raw = sourceText.slice(pos, lineEnd)
-      lines.push(raw.endsWith('\r') ? raw.slice(0, -1) : raw)
-    }
+    const raw = sourceText.slice(pos, lineEnd)
+    lines.push(raw.endsWith('\r') ? raw.slice(0, -1) : raw)
     if (nextLf === -1) {
       break
     }
     pos = nextLf + 1
     currentLine += 1
   }
-
-  const targetIdx = targetLine - startLine
-  if (targetIdx < 0 || targetIdx >= lines.length) {
-    return null
-  }
-  return { lines, targetIdx }
+  return lines
 }
 
 /** Extracts a concise, bounded declaration signature + preceding doc comment at `line` (1-based). */
 export function extractDeclarationSnippet(
   sourceText: string,
-  line: number
+  line: number,
+  family: LanguageFamilyId = 'ecmascript'
 ): { signature: string; docComment: string | null } | null {
-  const windowData = extractLineWindow(sourceText, line)
-  if (!windowData) {
+  const lines = readLinesThroughSignature(sourceText, line)
+  const startIdx = line - 1
+  if (startIdx < 0 || startIdx >= lines.length) {
     return null
   }
-  const { lines, targetIdx: startIdx } = windowData
 
   // Collect declaration signature lines up to the body opening (`{`, `=>`, or balanced `)`).
   const sigLines: string[] = []
-  let openParens = 0
-  let seenParen = false
   let totalChars = 0
 
   for (let i = startIdx; i < Math.min(lines.length, startIdx + MAX_SIGNATURE_LINES); i += 1) {
@@ -92,22 +83,13 @@ export function extractDeclarationSnippet(
     sigLines.push(bounded)
     totalChars += bounded.length
 
-    for (const ch of bounded) {
-      if (ch === '(') {
-        openParens += 1
-        seenParen = true
-      } else if (ch === ')') {
-        openParens = Math.max(0, openParens - 1)
-      }
-    }
-
     const continuesNextLine =
       bounded.endsWith('(') ||
       bounded.endsWith(',') ||
       bounded.endsWith('=') ||
       bounded.endsWith('|')
     const closesHeader =
-      (!seenParen || openParens === 0) &&
+      countOpenParens(sigLines.join('\n'), family) === 0 &&
       (bounded.endsWith('{') ||
         bounded.endsWith(';') ||
         bounded.endsWith(':') ||
@@ -127,71 +109,8 @@ export function extractDeclarationSnippet(
     return null
   }
 
-  const docComment = extractPrecedingDocComment(lines, startIdx)
+  const docComment = extractPrecedingDocComment(lines, startIdx, HASH_COMMENT_FAMILIES.has(family))
   return { signature: dedentedSig, docComment }
-}
-
-function extractPrecedingDocComment(lines: readonly string[], declIdx: number): string | null {
-  let end = declIdx - 1
-  // Skip decorator / attribute lines (`@foo`, `#[derive(...)]`) directly above the declaration.
-  while (end >= 0 && /^\s*(?:@[\w.]+|#\[)/.test(lines[end])) {
-    end -= 1
-  }
-  if (end < 0) {
-    return null
-  }
-
-  const last = lines[end].trim()
-  if (!last) {
-    return null
-  }
-
-  // Block doc comment (`/** ... */` or `/* ... */`).
-  if (last.endsWith('*/')) {
-    const block: string[] = []
-    for (let i = end; i >= Math.max(0, end - MAX_DOC_COMMENT_LINES + 1); i -= 1) {
-      const text = lines[i].trim()
-      block.unshift(text)
-      if (text.startsWith('/*')) {
-        return cleanDocComment(block)
-      }
-    }
-    return null
-  }
-
-  // Contiguous line comments (`///`, `//`, `#`).
-  if (/^(?:\/\/\/?|#)/.test(last)) {
-    const block: string[] = []
-    for (let i = end; i >= Math.max(0, end - MAX_DOC_COMMENT_LINES + 1); i -= 1) {
-      const text = lines[i].trim()
-      if (!/^(?:\/\/\/?|#)/.test(text)) {
-        break
-      }
-      block.unshift(text)
-    }
-    return cleanDocComment(block)
-  }
-
-  return null
-}
-
-function cleanDocComment(lines: readonly string[]): string | null {
-  const cleaned = lines
-    .map((line) =>
-      line
-        .replace(/^\/\*\*?/, '')
-        .replace(/\*\/$/, '')
-        .replace(/^\s*\*\s?/, '')
-        .replace(/^(?:\/\/\/?|#)\s?/, '')
-        .trimEnd()
-    )
-    .filter((line, idx, arr) => !(line.trim() === '' && (idx === 0 || idx === arr.length - 1)))
-    .join('\n')
-    .trim()
-  if (!cleaned) {
-    return null
-  }
-  return ellipsizeCodeUnits(cleaned, MAX_DOC_COMMENT_CHARS)
 }
 
 function dedentLines(lines: readonly string[]): string[] {
@@ -297,7 +216,8 @@ export async function resolveSymbolHoverPreview(
     return null
   }
 
-  const snippet = extractDeclarationSnippet(targetText, primary.line)
+  const targetFamily = (resolveGrammarForFile(primary.relativePath) ?? grammar).family
+  const snippet = extractDeclarationSnippet(targetText, primary.line, targetFamily)
   if (!snippet) {
     return null
   }

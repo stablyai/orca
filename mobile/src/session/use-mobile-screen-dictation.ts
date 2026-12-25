@@ -63,7 +63,9 @@ export function useMobileScreenDictation(
   const sessionKey = route.key
   const routeName = route.name
   const [instance] = useState(() => ({}))
-  const [inFront, setInFront] = useState(true)
+  // The screen's own navigation: bringing it back pops what was pushed over it, never another session's screen.
+  const navigation = useNavigation()
+  const [inFront, setInFront] = useState(() => navigation.isFocused())
   useFocusEffect(
     useCallback(() => {
       setInFront(true)
@@ -80,9 +82,6 @@ export function useMobileScreenDictation(
     shown ? host.getDictation : host.getIdleDictation
   )
   const busyElsewhere = useSyncExternalStore(host.subscribe, host.getUnderway) && !shown
-  // The screen's own navigation: bringing it back pops what was pushed over it, never another session's screen.
-  const navigation = useNavigation()
-
   // A refusal only a newer Orca fixes names this screen's computer, or the server it runs on.
   const hostUpdate = useHostUpdateToast(hostId)
   // Share dictation error handling for start rejection and live errors so disabled host setup always opens the setup sheet.
@@ -206,9 +205,8 @@ export function useMobileScreenDictation(
     dictationTerms,
     silenceSeconds,
     dictationNeedsSetupRef,
-    closeDictationSetup,
-    refreshDictationMode
-  } = useMobileSessionDictationSetup(scope)
+    closeDictationSetup
+  } = useMobileSessionDictationSetup(scope, inFront || ownPageInFront)
   // Starting needs the host (unless the phone hears chat itself), but a reconnect must not end a recording: the host keeps the session through it.
   const dictationCanStart = showNativeChat
     ? connState === 'connected' || phoneDictation.ready
@@ -245,7 +243,7 @@ export function useMobileScreenDictation(
         target?.field === 'chat'
           ? target.scope === null
             ? null
-            : { field: 'chat', scope: target.scope }
+            : { field: 'chat', scope: target.scope, question: target.question }
           : target,
       title: route.title,
       paneKey: route.paneKey,
@@ -320,7 +318,6 @@ export function useMobileScreenDictation(
     handleDictationToggle,
     handleDictationPressIn,
     handleDictationPressOut,
-    closeDictationSetup,
-    refreshDictationMode
+    closeDictationSetup
   }
 }

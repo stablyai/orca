@@ -148,6 +148,7 @@ export function resolveCheckedReplyRecipient(
     db,
     originalFrom: original.from_handle,
     originalRunId: original.run_id,
+    senderCoordinates: (runId) => db.getCoordinatedRun(identity, runId) !== undefined,
     terminalRecipient: replying.terminalRecipient
   })
 }

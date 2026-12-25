@@ -4,6 +4,7 @@ import '@/store/slices/linear/linear-issue-read'
 import { observeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { useLinearIssuePublication } from '@/lib/work-items/linear/useLinearIssuePublication'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -99,9 +100,8 @@ export function useLinearIssueWorkspaceDetail({
             setCommentsError((previous) =>
               // react-doctor-disable-next-line react-doctor/no-impure-state-updater -- Read-only lifetime predicate must run at consumption; it mutates no state or token.
               current()
-                ? error instanceof Error
-                  ? taskProviderErrorText(error.message)
-                  : translate('taskProviders.linear.commentsLoadFailed', 'Failed to load comments.')
+                ? taskProviderErrorText(readIpcErrorDetail(error)) ||
+                  translate('taskProviders.linear.commentsLoadFailed', 'Failed to load comments.')
                 : previous
             )
           }

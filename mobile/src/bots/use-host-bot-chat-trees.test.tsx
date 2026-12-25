@@ -13,13 +13,23 @@ import { useHostBotChatTrees } from './use-host-bot-chat-trees'
 const request = vi.hoisted(() =>
   vi.fn((_client: unknown, _params: { botId: string }) => new Promise(() => {}))
 )
+const emitClientEvent = vi.hoisted((): { current: ((event: unknown) => void) | null } => ({
+  current: null
+}))
 
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }
 }))
 vi.mock('./use-phone-bot-chat-tree', () => ({ botChatTreeRead: { request } }))
 vi.mock('../transport/connection/shared-client-events', () => ({
-  subscribeSharedClientEvents: () => () => {}
+  subscribeSharedClientEvents: (_client: unknown, listener: (event: unknown) => void) => {
+    emitClientEvent.current = listener
+    return () => {
+      if (emitClientEvent.current === listener) {
+        emitClientEvent.current = null
+      }
+    }
+  }
 }))
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only passed through to the mocked read
@@ -68,6 +78,7 @@ afterEach(() => {
   act(() => renderer?.unmount())
   renderer = undefined
   request.mockClear()
+  vi.useRealTimers()
 })
 
 it('reads no folded bot, however many are listed', () => {
@@ -89,4 +100,24 @@ it('reads an opened paused bot only while the Paused section is open', () => {
   expect(readBots()).toEqual([])
   render({ listings, opens: opened('p'), pausedOpen: true })
   expect(readBots()).toEqual(['p'])
+})
+
+it('falls back to reading every opened bot on an unscoped agentListChanged from an older host', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(10_000)
+  request.mockImplementation(() =>
+    Promise.resolve({ ok: true, result: { chats: [], workspaceChats: {} } })
+  )
+  const listings = [listing([{ id: 'a' }, { id: 'b' }])]
+  render({ listings, opens: opened('a', 'b'), pausedOpen: false })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1100)
+  })
+  request.mockClear()
+
+  await act(async () => {
+    emitClientEvent.current?.({ type: 'agentListChanged' })
+    await vi.advanceTimersByTimeAsync(1100)
+  })
+  expect(readBots()).toEqual(['a', 'b'])
 })

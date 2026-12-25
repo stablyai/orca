@@ -4,6 +4,7 @@ import { createPosixGroupTermination } from '@orca/process-host/posix-group-term
 import { resolveSpawnExecutableAsync } from '@orca/process-host/spawn-resolution'
 import { spawnProcess } from '@orca/process-host'
 import { boundWorkerChildOutputAfterExit } from './worker-thread-bounded-output-drain'
+import { assertTreeRootUnchanged } from './worker-thread-tree-root-identity'
 import { applyWorkerGitEnvRecipe } from './worker-thread-git-env'
 import type {
   WorkerThreadChildErrorPayload,
@@ -62,20 +63,8 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     try {
       const target = spec.treeRoot
       if (target) {
-        const { id: owner, pid, creationTimeMs, createdBefore } = target
-        const root = owner === undefined ? undefined : children.get(owner)?.child
-        const born = table?.readWindowsProcessCreationTime(pid)
-        if (
-          (owner !== undefined &&
-            (!root || root.pid !== pid || root.exitCode !== null || root.signalCode !== null)) ||
-          (createdBefore !== undefined
-            ? born == null || born >= createdBefore
-            : creationTimeMs == null
-              ? !root
-              : born !== creationTimeMs)
-        ) {
-          throw new Error('Tree root identity changed')
-        }
+        const root = target.id === undefined ? undefined : children.get(target.id)?.child
+        assertTreeRootUnchanged(target, root, table)
       }
       const env =
         spec.env !== undefined

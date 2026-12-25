@@ -29,6 +29,7 @@ import {
   closeFileExplorerWatcherInWatcherProcess,
   watchFileExplorerInWatcherProcess
 } from './file-watcher-host'
+import { createRootPathRewriter } from '../../../ipc/filesystem/watcher-process/root-paths/watcher-event-root-path-rewrite'
 import { findWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
 type RuntimeFileWatchHost = Pick<
@@ -81,14 +82,26 @@ export class RuntimeFileWatches {
         if (await findWslHostWindowsDrivePath(rootPath)) {
           return { unsubscribe: async () => undefined, rootPaths: [target.path, rootPath] }
         }
+        // Clients drop events outside the workspace's own spelling of its path.
+        const toTargetPath = createRootPathRewriter(target.path, rootPath)
+        const onEvents =
+          rootPath === target.path
+            ? callback
+            : (events: FsChangeEvent[]): void =>
+                callback(
+                  events.map((event) => ({
+                    ...event,
+                    absolutePath: toTargetPath(event.absolutePath)
+                  }))
+                )
         if (process.platform === 'win32') {
-          const close = await this.windowsWatches.watch(rootPath, callback, onTerminalError, signal)
+          const close = await this.windowsWatches.watch(rootPath, onEvents, onTerminalError, signal)
           return { unsubscribe: close, rootPaths: [target.path, rootPath] }
         }
         // #5308/#8212: isolate native faults and blocking crawls from main/serve.
         const dispose = await watchFileExplorerInWatcherProcess(
           rootPath,
-          callback,
+          onEvents,
           onTerminalError,
           signal
         )

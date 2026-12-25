@@ -15,7 +15,7 @@ export const BotItemOpenContext = createContext<((itemUid: string) => void) | nu
 export const BotItemNumberOpenContext = createContext<((number: number) => void) | null>(null)
 
 /** Opens one of the chat's bot's chats by its chat id, Home Chat by its live tab (MobileSessionSurface
- *  provides it); null where nothing can open one, so a chat chip stays plain text. */
+ *  provides it); null where nothing can open one. */
 export const BotChatOpenContext = createContext<
   ((chat: { chatId: string; home?: true }) => void) | null
 >(null)

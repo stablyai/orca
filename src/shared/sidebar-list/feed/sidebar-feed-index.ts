@@ -205,10 +205,10 @@ export function rankSidebarFeedWorktrees(
 }
 
 /** Keep prior Recent stamps for existing rows during project recency hold; new rows retain live stamps. */
-export function withHeldProjectRecency(
-  live: SidebarFeedIndex,
-  heldFrom: SidebarFeedIndex
-): SidebarFeedIndex {
+export function withHeldProjectRecency<T extends Pick<SidebarFeedIndex, 'worktrees'>>(
+  live: T,
+  heldFrom: T
+): T {
   const heldAt = new Map(
     heldFrom.worktrees.map((worktree) => [
       getWorktreeHostIdentity(worktree),

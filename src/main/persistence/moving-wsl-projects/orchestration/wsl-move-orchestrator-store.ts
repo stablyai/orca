@@ -33,7 +33,12 @@ const blockerSchema = lazyZodSchema(() =>
       'scrollback-too-large'
     ]),
     ids: z.array(z.string()),
-    actions: z.array(z.enum(['wait', 'end', 'skip-project', 'clear-scrollback']))
+    actions: z.array(z.enum(['wait', 'end', 'skip-project', 'clear-scrollback'])),
+    chats: z
+      .array(
+        z.object({ sessionId: z.string(), workspaceId: z.string(), title: z.string().nullable() })
+      )
+      .optional()
   })
 )
 

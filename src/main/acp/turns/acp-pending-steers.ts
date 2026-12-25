@@ -108,6 +108,13 @@ export class AcpPendingSteers {
     }
   }
 
+  /** The opened turn may be the one a held steer waited to join. */
+  turnOpened(): void {
+    if (this.deps.steering && this.held && this.turns.joinableTurn()) {
+      this.advance()
+    }
+  }
+
   advance(): void {
     while (this.queue.length > 0 && !this.inFlight && !this.ended) {
       const next = this.queue[0]!
@@ -269,8 +276,8 @@ export class AcpPendingSteers {
         agentSessionFailureFact('cancelled', { neverReachedAgent: true })
       )
     } else {
-      // Keep the same submission ahead of newer steers. Mail waits uncancelled; a refused Steer
-      // cancels immediately; promptRequired waits out a short settle grace before cancelling.
+      // Keep the same submission ahead of newer steers. Mail and turnEndRequired wait uncancelled; a
+      // refused Steer cancels immediately; promptRequired waits out a short settle grace first.
       const entry: Steer = {
         send,
         mode: mode === 'steer' && outcome === 'failed' ? 'cancel' : 'wait'

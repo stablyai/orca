@@ -25,6 +25,9 @@ import { resolveWslHostAgentResumeInputs } from '../../terminal/launch/wsl-host-
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { resolveSavedRestoreLaunchRecipe } from './saved-restore-launch-recipe'
+import { hasExplicitTuiLaunchCommand } from '../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
+import { installedOpenCode2Command } from '../../../opencode2/installed-opencode2-command'
+import { resolveLocalLaunchRuntime } from '../../terminal/launch/agent-launch-scope-runtime'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import {
   resolveTuiAgentLaunchRawArgs,
@@ -171,11 +174,22 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     const isRemote = Boolean(workspace.connectionId)
     const restored =
       request.resumeOrigin === 'saved' ? this.savedRestoreRecipe(workspace.id, request) : undefined
+    const installedCommand =
+      request.agent === 'opencode2' &&
+      !restored?.agentCommand?.trim() &&
+      !hasExplicitTuiLaunchCommand(settings, request.agent)
+        ? await installedOpenCode2Command(
+            resolveLocalLaunchRuntime({ launchRuntime }, workspace, this.store).wsl?.distro ?? null
+          )
+        : undefined
     const startup = buildAgentResumeStartupPlan(
       resolveWslHostAgentResumeInputs({
         agent: request.agent,
         providerSession: identity.providerSession,
-        cmdOverrides: settings.agentCmdOverrides ?? {},
+        cmdOverrides: {
+          ...settings.agentCmdOverrides,
+          ...(installedCommand ? { [request.agent]: installedCommand } : {})
+        },
         ...(restored ?? {
           agentArgs:
             request.agentArgs !== undefined

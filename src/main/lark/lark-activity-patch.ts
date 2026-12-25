@@ -20,13 +20,17 @@ export function clearTrailingPatchTimer(turn: LarkTurnActivityState): void {
   }
 }
 
-function liveActivityRenderState(turn: LarkTurnActivityState): { statusText: string; key: string } {
+export function liveActivityRenderState(turn: LarkTurnActivityState): {
+  statusText: string
+  key: string
+} {
   const statusText = turn.currentActivity || LARK_WORKING_STATUS_TEXT
   const planMarkdown = turn.planSteps?.length ? formatPlanStepsMarkdown(turn.planSteps) : ''
-  return { statusText, key: `${statusText}\0${planMarkdown}` }
+  const commandKey = turn.currentIsCommand ? '\0command' : ''
+  return { statusText, key: `${statusText}\0${planMarkdown}${commandKey}` }
 }
 
-function buildLiveActivityCard(
+export function buildLiveActivityCard(
   turn: LarkTurnActivityState,
   externalId: string,
   statusText: string,
@@ -56,6 +60,8 @@ export async function dispatchLarkActivityPatch<
 >(params: {
   turns: Map<string, ActiveTurnSlot<TMeta, string>[]>
   externalId: string
+  /** The event's own card; without it, the conversation's newest. */
+  slot?: ActiveTurnSlot<TMeta, string>
   event: {
     text?: string
     command?: true
@@ -74,7 +80,7 @@ export async function dispatchLarkActivityPatch<
   ) => Promise<LarkLivePatchOutcome>
 }): Promise<void> {
   const { turns, externalId, event, now, patchThrottleMs, getClient, patchCard } = params
-  const slot = turns.get(externalId)?.at(-1)
+  const slot = params.slot ?? turns.get(externalId)?.at(-1)
   if (!slot) {
     return
   }

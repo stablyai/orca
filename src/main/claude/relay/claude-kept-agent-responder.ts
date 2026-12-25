@@ -6,6 +6,7 @@ import type {
   Options as ClaudeAgentSdkOptions
 } from '@anthropic-ai/claude-agent-sdk'
 import { CLAUDE_AGENT_ENDED_ABORT } from '../claude-agent-ended-abort'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 type ControlRequest = { request_id: string; request: Record<string, unknown> }
 
@@ -24,10 +25,6 @@ export type ClaudeKeptAgentHandlers = {
   canUseTool?: CanUseTool
   onUserDialog?: OnUserDialog
   onElicitation?: OnElicitation
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function optionalString(value: unknown): string | undefined {
@@ -67,9 +64,9 @@ function canUseToolOptions(
   signal: AbortSignal
 ): Parameters<CanUseTool>[2] {
   const { request } = message
-  const mcpServer = isRecord(request.mcp_server) ? request.mcp_server : null
-  const folder = isRecord(request.computer_folder) ? request.computer_folder : null
-  const rule = isRecord(request.matched_ask_rule) ? request.matched_ask_rule : null
+  const mcpServer = isPlainRecord(request.mcp_server) ? request.mcp_server : null
+  const folder = isPlainRecord(request.computer_folder) ? request.computer_folder : null
+  const rule = isPlainRecord(request.matched_ask_rule) ? request.matched_ask_rule : null
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SDK's own field mapping, including fields its declaration omits.
   return {
     signal,
@@ -143,7 +140,7 @@ export class ClaudeKeptAgentResponder {
     if (
       message.type !== 'control_request' ||
       typeof message.request_id !== 'string' ||
-      !isRecord(message.request)
+      !isPlainRecord(message.request)
     ) {
       return false
     }
@@ -205,7 +202,7 @@ export class ClaudeKeptAgentResponder {
       if (!this.handlers.canUseTool) {
         throw new Error('canUseTool callback is not provided.')
       }
-      const input = isRecord(request.input) ? request.input : {}
+      const input = isPlainRecord(request.input) ? request.input : {}
       const result = await this.handlers.canUseTool(
         String(request.tool_name ?? ''),
         input,
@@ -247,7 +244,7 @@ export class ClaudeKeptAgentResponder {
       }
       if (
         (request.mode !== undefined && request.mode !== 'form' && request.mode !== 'url') ||
-        (request.requested_schema !== undefined && !isRecord(request.requested_schema))
+        (request.requested_schema !== undefined && !isPlainRecord(request.requested_schema))
       ) {
         return { action: 'decline' }
       }

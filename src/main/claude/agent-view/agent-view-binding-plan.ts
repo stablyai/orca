@@ -1,17 +1,17 @@
 import type { HooksConfig } from '../../agent-hooks/installation/configuration/hook-config-schema'
-import { isPlainObject } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import { claudeAgentViewChord, serializeClaudeAgentViewBindings } from './agent-view-keybindings'
 import {
   CLAUDE_AGENT_VIEW_COMMAND,
   CLAUDE_AGENT_VIEW_SHORTCUTS,
   normalizeClaudeAgentViewChord
 } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export function withClaudeAgentViewShortcut(config: HooksConfig): HooksConfig | null {
   const bindings = config.bindings ?? []
   if (
     !Array.isArray(bindings) ||
-    bindings.some((block) => !isPlainObject(block) || !isPlainObject(block.bindings))
+    bindings.some((block) => !isPlainRecord(block) || !isPlainRecord(block.bindings))
   ) {
     return null
   }
@@ -53,7 +53,7 @@ export const markerName = 'orca-agent-view.json'
 function shortcutOwnership(config: HooksConfig, next: HooksConfig): HooksConfig {
   const block = config !== next && Array.isArray(next.bindings) ? next.bindings.at(-1) : undefined
   const chord =
-    isPlainObject(block) && isPlainObject(block.bindings)
+    isPlainRecord(block) && isPlainRecord(block.bindings)
       ? Object.keys(block.bindings)[0]
       : undefined
   return {
@@ -72,7 +72,7 @@ export function planOwnedBindingRemoval(
   config: HooksConfig,
   marker: HooksConfig
 ): { config: HooksConfig; removals: OwnedBindingRemoval[] } {
-  const binding = isPlainObject(marker.binding) ? marker.binding : undefined
+  const binding = isPlainRecord(marker.binding) ? marker.binding : undefined
   const ownedChord = typeof binding?.chord === 'string' ? binding.chord : undefined
   if (
     marker.owner !== ownership.owner ||
@@ -84,7 +84,7 @@ export function planOwnedBindingRemoval(
   }
   const removals: OwnedBindingRemoval[] = []
   const bindings = config.bindings.flatMap((block, index) => {
-    if (!isPlainObject(block) || !isPlainObject(block.bindings)) {
+    if (!isPlainRecord(block) || !isPlainRecord(block.bindings)) {
       return [block]
     }
     const remaining = Object.fromEntries(

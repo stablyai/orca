@@ -9,7 +9,8 @@ import {
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateIdentity,
-  getWorkspaceCleanupHostIdentity
+  getWorkspaceCleanupHostIdentity,
+  getWorkspaceCleanupIdentityWorktreeId
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import type { PreservedBranchCleanup } from '../../../../../shared/git/branches/preserved-branch-cleanup'
 import { keptCheckoutCertainty } from '../../../../../shared/worktree/create-types'
@@ -21,6 +22,7 @@ import {
 import { enrichWorkspaceCleanupCandidates } from './workspace-cleanup-candidate-enrichment'
 import { translate } from '@/i18n/i18n'
 import { invalidateWorkspaceCleanupScanProgress } from './workspace-cleanup-scan-progress'
+import { indexCleanupCandidateHosts } from './workspace-cleanup-host-local-context'
 import { assertWorkspaceCleanupAgentStopApproved } from './workspace-cleanup-agent-evidence'
 
 export type WorkspaceCleanupFailureReasonCode =
@@ -33,6 +35,7 @@ export type WorkspaceCleanupFailureReasonCode =
   | 'workspace-missing'
   | 'force-needs-approval'
   | 'host-owner-unclear'
+  | 'paired-server-update-required'
   | 'removal-failed'
 
 export type WorkspaceCleanupFailure = {
@@ -77,7 +80,7 @@ export async function removeWorkspaceCleanupCandidates(
   options?: WorkspaceCleanupRemoveOptions
 ): Promise<WorkspaceCleanupRemoveResult> {
   const removedIds: string[] = []
-  const removedIdentities = new Set<string>()
+  const removed = new Map<string, (() => boolean) | undefined>()
   const failures: WorkspaceCleanupFailure[] = []
   const keptReplacementFolders: WorkspaceCleanupKeptReplacementFolder[] = []
   const preservedBranches: PreservedBranchCleanup[] = []
@@ -97,11 +100,15 @@ export async function removeWorkspaceCleanupCandidates(
     removableTargets.push(target)
   }
 
+  // A scan can see an unlisted twin that the catalog alone cannot resolve at dispatch.
+  const scannedHosts = new Map<string, Set<ExecutionHostId>>()
   const preflights = await preflightWorkspaceCleanupCandidates(
     removableTargets,
     get,
-    (candidates, state) =>
-      enrichWorkspaceCleanupCandidates(candidates, state, { applyDismissals: false }),
+    (candidates, state) => {
+      indexCleanupCandidateHosts(candidates, scannedHosts)
+      return enrichWorkspaceCleanupCandidates(candidates, state, { applyDismissals: false })
+    },
     {
       unverifiedRemovalConsent: options?.unverifiedRemovalConsent,
       getConsentAttemptId: options?.getConsentAttemptId
@@ -158,7 +165,12 @@ export async function removeWorkspaceCleanupCandidates(
       {
         suppressPreservedBranchToast: true,
         assertBeforeDispatch: () =>
-          assertWorkspaceCleanupAgentStopApproved(get(), candidate, target.approvedCandidate),
+          assertWorkspaceCleanupAgentStopApproved(
+            get(),
+            candidate,
+            target.approvedCandidate,
+            scannedHosts.get(candidate.worktreeId)
+          ),
         ...(sameIdSurvivingHostId ? { sameIdSurvivingHostId } : {}),
         ...(ignoreWorkspaceCleanupScanSurvivors
           ? { ignoreWorkspaceCleanupScanSurvivors: true }
@@ -171,17 +183,9 @@ export async function removeWorkspaceCleanupCandidates(
     )
     if (result.ok && !result.replacementCheckoutAtPath) {
       removedIds.push(candidate.worktreeId)
-      removedIdentities.add(getWorkspaceCleanupCandidateIdentity(candidate))
+      removed.set(getWorkspaceCleanupCandidateIdentity(candidate), result.canPruneScan)
       if (result.preservedBranch) {
-        preservedBranches.push({
-          worktreeId: candidate.worktreeId,
-          branchName: result.preservedBranch.branchName,
-          expectedHead: result.preservedBranch.head,
-          ...(result.preservedBranch.hostId ? { hostId: result.preservedBranch.hostId } : {}),
-          ...(result.preservedBranch.runtimeEnvironmentId
-            ? { runtimeEnvironmentId: result.preservedBranch.runtimeEnvironmentId }
-            : {})
-        })
+        preservedBranches.push(result.preservedBranch.cleanup)
       }
     } else if (
       result.ok &&
@@ -203,6 +207,7 @@ export async function removeWorkspaceCleanupCandidates(
         ...(candidate.branch ? { branch: candidate.branch } : {}),
         ...(!result.ok
           ? {
+              ...(result.reasonCode ? { reasonCode: result.reasonCode } : {}),
               message: result.error,
               rawError: result.error
             }
@@ -217,7 +222,17 @@ export async function removeWorkspaceCleanupCandidates(
     }
   }
 
-  if (removedIds.length > 0) {
+  // A replacement can republish the same IDs while another row is still deleting.
+  const removedIdentities = new Set<string>()
+  const survivingWorktreeIds = new Set<string>()
+  for (const [identity, canPruneScan] of removed) {
+    if (canPruneScan?.() === false) {
+      survivingWorktreeIds.add(getWorkspaceCleanupIdentityWorktreeId(identity))
+    } else {
+      removedIdentities.add(identity)
+    }
+  }
+  if (removedIdentities.size > 0) {
     invalidateWorkspaceCleanupScanProgress()
     let prunableWorktreeIds = new Set(removedIds)
     set((state) => {
@@ -225,9 +240,9 @@ export async function removeWorkspaceCleanupCandidates(
         (candidate) => !removedIdentities.has(getWorkspaceCleanupCandidateIdentity(candidate))
       )
       // Same-ID survivors share dismissal/viewed keys; retain their marks or ignored rows reappear.
-      const survivingWorktreeIds = new Set(
-        (remainingCandidates ?? []).map((candidate) => candidate.worktreeId)
-      )
+      for (const candidate of remainingCandidates ?? []) {
+        survivingWorktreeIds.add(candidate.worktreeId)
+      }
       prunableWorktreeIds = new Set(
         removedIds.filter((worktreeId) => !survivingWorktreeIds.has(worktreeId))
       )
@@ -270,7 +285,7 @@ export async function removeWorkspaceCleanupCandidates(
 
   return {
     removedIds,
-    removedIdentities: [...removedIdentities],
+    removedIdentities: [...removed.keys()],
     failures,
     ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {}),
     ...(preservedBranches.length > 0 ? { preservedBranches } : {})

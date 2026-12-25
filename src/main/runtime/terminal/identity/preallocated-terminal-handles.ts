@@ -121,6 +121,21 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
     next.linesContinuedFrom = record.ptyId
   }
 
+  /** A pane's first terminal continues the line count its saved output was read under, so a cursor
+   *  issued before the start still reads everything the terminal prints. Returns that count. */
+  continueSavedPaneLineCursors(ptyId: string, tabId: string, leafId: string): number {
+    const leaf = this.leaves.get(this.getLeafKey(tabId, leafId))
+    const pty = this.ptysById.get(ptyId)
+    const linesTotal = Math.max(
+      pty?.tailLinesTotal ?? 0,
+      leaf?.ptyId === null ? leaf.tailLinesTotal : 0
+    )
+    if (pty) {
+      pty.tailLinesTotal = linesTotal
+    }
+    return linesTotal
+  }
+
   /** Mail waits for a PTY's handle, so every new one is that PTY's delivery edge. */
   protected wakeMailForNewPtyHandle(ptyId: string): void {
     // Deferred so issuance inside a read (a terminal list) never types mid-read.

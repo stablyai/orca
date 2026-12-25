@@ -25,11 +25,12 @@ import { supportsClaudeStructuredLocation } from '../structured/launch/claude-st
 import { isPermanentJournalFailure } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-recovery-retry'
 import type * as pending from '../../native-chat/agent-session-wire/delivery/structured-agent-session-pending-gone-run-commit'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
+import { claudeTurnPromptUuid } from './claude-turn-prompt-uuid'
 import { scanClaudeUsageLimitProof } from './claude-usage-limit-proof'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { claudeTranscriptPromptUuids } from './claude-transcript-item-reader'
-import { readClaudeTranscriptTail } from './claude-transcript-tail'
+import { readClaudeTranscriptTail, type ClaudeTranscriptTail } from './claude-transcript-tail'
 
 /** Startup opens many chats at once; each reads at most one transcript tail. */
 const CATCH_UPS = new PrioritySemaphore(4)
@@ -50,7 +51,7 @@ function claudeGoneRunHead(r: StructuredAgentSessionGoneRun['record']) {
     isLegacyAgentSessionAccountHome(r.accountHome) &&
     h &&
     isAgentSessionProviderHandleInNamespace(h, CLAUDE_STRUCTURED_HANDLE_NAMESPACE)
-  return ok && leafUuid ? { providerSessionId: h.nativeId, leafUuid } : null
+  return ok ? { providerSessionId: h.nativeId, leafUuid } : null
 }
 
 export async function proveClaudeGoneRunUsageLimit(
@@ -58,7 +59,7 @@ export async function proveClaudeGoneRunUsageLimit(
 ): Promise<pending.GoneRunUsageLimitProof> {
   const { record: rec, signal, assertCurrent: check, userItemId: uid, rootItemId: rid } = input
   const head = claudeGoneRunHead(rec)
-  if (!head || !uid || isStructuredAgentSessionCommandTurnId(input.turnId)) {
+  if (!head?.leafUuid || !uid || isStructuredAgentSessionCommandTurnId(input.turnId)) {
     return { kind: 'no-match' }
   }
   const release = await acquireSlot(signal)
@@ -128,10 +129,17 @@ export async function catchUpClaudeGoneRun(
   if (!head) {
     return
   }
-  const { providerSessionId, leafUuid } = head
+  const { providerSessionId } = head
   const runningItem = input.runningItem ?? (await journal.reads.runningTurn({ root: true }))?.item
   const running = readAgentJournalTurn(runningItem?.body)
   if (running && isStructuredAgentSessionCommandTurnId(running.turnId)) {
+    return
+  }
+  // No turn end was saved yet (such as a first turn): read on from the running turn's own prompt.
+  const fromPrompt = !head.leafUuid
+  const leafUuid =
+    head.leafUuid ?? claudeTurnPromptUuid(record.sessionId, providerSessionId, running?.userItemId)
+  if (!leafUuid) {
     return
   }
   const release = await acquireSlot(signal)
@@ -163,6 +171,10 @@ export async function catchUpClaudeGoneRun(
       assertCurrent,
       signal,
       rethrowError: assertCurrent && isPermanentJournalFailure,
+      // Rows on a branch that left the prompt say nothing about its turn.
+      ...(fromPrompt
+        ? { allowFullRecovery: false, validateTail: (tail: ClaudeTranscriptTail) => !tail.rewound }
+        : {}),
       onDeterministicDecline: () => {
         declined = true
       },
@@ -172,6 +184,7 @@ export async function catchUpClaudeGoneRun(
             runningTurn: {
               itemId: runningItem.itemId,
               ...(running.userItemId ? { userItemId: running.userItemId } : {}),
+              prompted: fromPrompt,
               ended: (end: ClaudeTranscriptTurnEnd) => {
                 read.end = end
               }

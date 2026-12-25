@@ -9,7 +9,7 @@ export function getBrowserLinkRoutingShortcutLabel(
 ): string {
   return platform.isMac
     ? t('auto.components.settings.BrowserLinkRoutingSetting.shortcutMac', '⇧⌘-click')
-    : t('auto.components.settings.BrowserLinkRoutingSetting.shortcutOther', 'Shift+Ctrl+click')
+    : t('auto.components.settings.BrowserLinkRoutingSetting.shortcutOther', '⇧+Ctrl+click')
 }
 
 // Modifier inversion changes always-copy; use complete localized variants because sentence suffixes cannot be safely stitched across locales.
@@ -58,7 +58,7 @@ export function getLinkRoutingModifierDescription(
   },
   t: Translate = translate
 ): string {
-  const chord = isMac ? '⇧⌘' : 'Shift+Ctrl'
+  const chord = isMac ? '⇧⌘' : '⇧+Ctrl'
   return openLinksInApp
     ? t(
         'auto.components.settings.BrowserLinkRoutingModifierSetting.descriptionSystem',

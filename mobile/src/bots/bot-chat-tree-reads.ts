@@ -33,7 +33,7 @@ export function startBotChatTreeReads(
   const wanted = new Map<string, WantedBotChatTree>()
   const lastAt = new Map<string, number>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
-  const asked = new Map<string, number>()
+  const inFlight = new Map<string, { again: boolean }>()
 
   const fire = (key: string): void => {
     const bot = wanted.get(key)
@@ -41,9 +41,9 @@ export function startBotChatTreeReads(
       return
     }
     lastAt.set(key, now())
-    const ask = (asked.get(key) ?? 0) + 1
-    asked.set(key, ask)
-    const current = () => asked.get(key) === ask && wanted.has(key)
+    const request = { again: false }
+    inFlight.set(key, request)
+    const current = () => inFlight.get(key) === request
     void botChatTreeRead
       .request(bot.client, { botId: bot.botId })
       .then((reply) => {
@@ -61,10 +61,24 @@ export function startBotChatTreeReads(
           update((previous) => withoutLoading(previous, key))
         }
       })
+      .finally(() => {
+        if (current()) {
+          inFlight.delete(key)
+          if (request.again) {
+            read(key)
+          }
+        }
+      })
   }
 
   const read = (key: string): void => {
     if (!wanted.has(key) || timers.has(key)) {
+      return
+    }
+    // Keep one follow-up so frequent notices never discard every slow reply.
+    const pending = inFlight.get(key)
+    if (pending) {
+      pending.again = true
       return
     }
     const wait = (lastAt.get(key) ?? -Infinity) + BOT_CHAT_TREE_READ_GAP_MS - now()
@@ -83,6 +97,7 @@ export function startBotChatTreeReads(
 
   const unwant = (key: string): void => {
     wanted.delete(key)
+    inFlight.delete(key)
     clearTimeout(timers.get(key))
     timers.delete(key)
   }
@@ -91,8 +106,8 @@ export function startBotChatTreeReads(
     /** Sets the bots to read; a newly wanted one reads now, holding a loading row if none was read. */
     want(next: ReadonlyMap<string, WantedBotChatTree>): void {
       const added: string[] = []
-      for (const key of wanted.keys()) {
-        if (!next.has(key)) {
+      for (const [key, bot] of wanted) {
+        if (next.get(key)?.client !== bot.client) {
           unwant(key)
         }
       }

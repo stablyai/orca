@@ -8,6 +8,8 @@ import {
 
 const tokenizer = Table.config.markdownTokenizer
 
+// NUL is the placeholder itself; Tiptap would collapse the non-ASCII spaces.
+const SAVED_IN_CELL = /\0|[^\S\t\n\v\f\r ]/g
 const CELL_PIPE = /(?<!\\)((?:\\\\)*)\|/g
 
 function escapePlainCellPipes(markdown: string): string {
@@ -33,7 +35,7 @@ function renderCell(
         i = skipMarkdownBacktickRun(markdown, i) - 1
         continue
       }
-      result += escapePlainCellPipes(markdown.slice(plainStart, i)).replace(/\0/g, save)
+      result += escapePlainCellPipes(markdown.slice(plainStart, i)).replace(SAVED_IN_CELL, save)
       result += escapePlainCellPipes(markdown.slice(i, end)).replace(/\0| {2,}|[^\S \r\n]/g, save)
       plainStart = end
       i = end - 1
@@ -43,12 +45,12 @@ function renderCell(
     if (atom) {
       result += (
         escapePlainCellPipes(markdown.slice(plainStart, i)) + markdown.slice(i, atom.end)
-      ).replace(/\0/g, save)
+      ).replace(SAVED_IN_CELL, save)
       plainStart = atom.end
       i = atom.end - 1
     }
   }
-  return result + escapePlainCellPipes(markdown.slice(plainStart)).replace(/\0/g, save)
+  return result + escapePlainCellPipes(markdown.slice(plainStart)).replace(SAVED_IN_CELL, save)
 }
 
 const RichMarkdownTable = Table.extend({
@@ -87,7 +89,7 @@ export function createRichMarkdownTable(htmlSuperscriptLinks: boolean) {
           return markdown.includes('|') ||
             (markdown.includes('`') && /  |[^\S \r\n]/.test(markdown))
             ? renderCell(markdown, htmlSuperscriptLinks, save)
-            : markdown.replace(/\0/g, save)
+            : markdown.replace(SAVED_IN_CELL, save)
         }
       })
       let index = 0

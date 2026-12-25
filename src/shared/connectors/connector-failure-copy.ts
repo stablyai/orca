@@ -11,7 +11,7 @@ const machineWord = (platform: string | undefined) =>
   platform === 'darwin' ? 'Mac' : platform === 'win32' ? 'PC' : 'computer'
 
 /** A reset time in the machine's zone ("6:39 PM EDT", with its day when far); UTC when unreadable. */
-function zonedResetTime(resetsAt: number, at: number, timeZone: string | undefined): string {
+export function zonedResetTime(resetsAt: number, at: number, timeZone: string | undefined): string {
   const options: Intl.DateTimeFormatOptions = {
     hour: 'numeric',
     minute: '2-digit',

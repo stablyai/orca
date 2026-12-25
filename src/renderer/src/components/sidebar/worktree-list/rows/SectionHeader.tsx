@@ -109,26 +109,25 @@ export function renderWorktreeSectionHeaderRow(
       ))
     : undefined
   const isDraggableRepoHeader = Boolean(
-    headerDrag.canReorderRepoHeaders &&
     projectIdForHeader &&
     repoHeaderBucketKey &&
     (window.api?.ownership?.dropTarget ||
-      (rootProjectHeaderCount !== undefined
-        ? rootProjectHeaderCount > 1
-        : (headerDrag.sidebarRepoHeaderIdsByBucket.get(repoHeaderBucketKey)?.length ?? 0) > 1))
+      (headerDrag.canReorderRepoHeaders &&
+        (rootProjectHeaderCount !== undefined
+          ? rootProjectHeaderCount > 1
+          : (headerDrag.sidebarRepoHeaderIdsByBucket.get(repoHeaderBucketKey)?.length ?? 0) > 1)))
   )
   const isDraggableProjectGroupHeader = Boolean(
     headerDrag.canReorderProjectGroupHeaders &&
     projectGroupDragIdForHeader &&
     projectGroupHeaderBucketKey &&
-    (rootProjectHeaderCount !== undefined
-      ? rootProjectHeaderCount > 1
-      : (headerDrag.sidebarProjectGroupHeaderIdsByBucket.get(projectGroupHeaderBucketKey)?.length ??
-          0) > 1)
+    (window.api?.ownership?.dropTarget ||
+      (rootProjectHeaderCount !== undefined
+        ? rootProjectHeaderCount > 1
+        : (headerDrag.sidebarProjectGroupHeaderIdsByBucket.get(projectGroupHeaderBucketKey)
+            ?.length ?? 0) > 1))
   )
-  const isDraggingThis =
-    headerDrag.canReorderRepoHeaders &&
-    headerDrag.repoDrag.state.draggingRepoId === projectIdForHeader
+  const isDraggingThis = headerDrag.repoDrag.state.draggingRepoId === projectIdForHeader
   const isDraggingThisProjectGroup =
     headerDrag.canReorderProjectGroupHeaders &&
     headerDrag.projectGroupDrag.state.draggingGroupId === projectGroupDragIdForHeader
@@ -248,8 +247,7 @@ export function renderWorktreeSectionHeaderRow(
                 'cursor-pointer',
               ctx.highlightedRevealRowKey === row.key &&
                 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/50',
-              (isDraggingThis || isDraggingThisProjectGroup) &&
-                'bg-accent/80 ring-1 ring-ring/40 shadow-md rounded-md scale-[1.01]',
+              (isDraggingThis || isDraggingThisProjectGroup) && 'opacity-50',
               headerWorkspaceStatus &&
                 ctx.dragOverStatus === headerWorkspaceStatus &&
                 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
@@ -317,7 +315,9 @@ export function renderWorktreeSectionHeaderRow(
               data-project-group-header-drag-handle={isDraggableProjectGroupHeader ? '' : undefined}
               className={cn(
                 'flex min-w-0 flex-1 items-center gap-1.5 self-stretch',
-                hostContext && 'can-hover:pr-18',
+                // Reserve the actions' width only while they overlay the host label.
+                hostContext &&
+                  'can-hover:group-hover:pr-18 can-hover:group-has-[:focus-visible]:pr-18 can-hover:group-has-[button[aria-expanded=true]]:pr-18',
                 (isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
                   'cursor-grab active:cursor-grabbing'
               )}

@@ -74,10 +74,11 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
     const idle = card.sessionId === sessionId ? await this.idle(sessionId) : undefined
     const { host } = this.admission().deps
     if (idle === false && (await host.waitingCard?.(sessionId, card.operationId))) {
-      for (const message of selectOwnedMail(this.admission().deps, {
+      const escalations = await selectOwnedMail(this.admission().deps, {
         ...selection,
         types: ['escalation']
-      })) {
+      })
+      for (const message of escalations ?? []) {
         offered.add(`${message.id}:${sessionId}`)
         const step = await admitStructuredMailCard(
           this.admission(),

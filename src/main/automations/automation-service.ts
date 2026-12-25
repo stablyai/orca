@@ -3,7 +3,6 @@ import type { Store } from '../persistence/loading-store/store'
 import {
   isFinalAutomationRunStatus,
   type AutomationDispatchResult,
-  type AutomationPrecheckResult,
   type AutomationRun,
   type AutomationRunStarter
 } from '../../shared/automations/history/automation-run'
@@ -196,15 +195,6 @@ export class AutomationService {
     }
   }
 
-  async runPrecheck(
-    automationId: string,
-    runId: string,
-    signal: AbortSignal
-  ): Promise<AutomationPrecheckResult | null> {
-    const { runAutomationRequestPrecheck } = await import('./dispatch/automation-dispatch-request')
-    return runAutomationRequestPrecheck(this.store, automationId, runId, this.resolveTarget, signal)
-  }
-
   async markDispatchResult(
     result: AutomationDispatchResult,
     onAccepted?: (run: AutomationRun) => void
@@ -309,7 +299,8 @@ export class AutomationService {
     generation: number
   ): Promise<AutomationRun> {
     return this.runInAutomationLane(automation.id, async () => {
-      const { requestAutomationDispatch } = await import('./dispatch/automation-dispatch-request')
+      const { requestAutomationDispatch, runAutomationRequestPrecheck } =
+        await import('./dispatch/automation-dispatch-request')
       return requestAutomationDispatch(
         {
           store: this.store,
@@ -324,7 +315,15 @@ export class AutomationService {
           resolveTarget: this.resolveTarget,
           ...(this.opts.onRunRefused ? { onRunRefused: this.opts.onRunRefused } : {}),
           onLaunchTimedOut: () => this.opts.onRunNotLaunched?.(automation),
-          runPrecheck: (signal) => this.runPrecheck(automation.id, run.id, signal),
+          runPrecheck: (signal) =>
+            runAutomationRequestPrecheck(
+              this.store,
+              automation.id,
+              run.id,
+              this.resolveTarget,
+              signal,
+              this.opts.botPrecheckHomeOf
+            ),
           markDispatchResult: (result) => this.markDispatchResult(result),
           watchRun: (dispatched) => this.completionWatcher?.watch(dispatched)
         },

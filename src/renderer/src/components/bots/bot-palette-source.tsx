@@ -17,8 +17,15 @@ import {
 import { preparePaletteQuery } from '../../../../shared/palette-match/palette-query'
 import { openBotWorkspace, useBotHomeWorkspaces, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { readBotWaits, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
-import { openBotGroup, roomTab, roomTabIsElsewhere } from '@/lib/bot-group-catalog'
+import {
+  BotGroupRoomUnavailableError,
+  openBotGroup,
+  roomTab,
+  roomTabIsElsewhere
+} from '@/lib/bot-group-catalog'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectWorkspaceLastActivityAt } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { useBotGroups } from '@/lib/bot-group-list'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -74,6 +81,7 @@ export function useBotPaletteSource({
   const bots = useBots()
   const groups = useBotGroups()
   const folderWorkspaces = useBotHomeWorkspaces(bots, groups)
+  const folderActivityStamps = useAppStoreKey('folderActivityStamps')
   const ownershipIndex = useWindowOwnershipIndex()
   const purposes = useBotPurposes(shown && visible)
   // Which bot servers are unreachable, as one string so the catalog rebuilds only when that changes.
@@ -107,13 +115,19 @@ export function useBotPaletteSource({
     if (!shown) {
       return []
     }
+    const homeActivityAt = (home: FolderWorkspace): number =>
+      selectWorkspaceLastActivityAt(
+        folderActivityStamps,
+        home,
+        getFolderWorkspaceHostIdentity(home)
+      )
     const activityOf = (entry: (typeof entries)[number]): BotSidebarEntryActivity => ({
       asleep: false,
       signal: entry.kind === 'bot' && readBotWaits(entry.bot).length > 0 ? 'attention' : null,
       activityAt:
         entry.kind === 'bot'
-          ? entry.home.lastActivityAt
-          : (entry.group.latest?.at ?? entry.home.lastActivityAt)
+          ? homeActivityAt(entry.home)
+          : (entry.group.latest?.at ?? homeActivityAt(entry.home))
     })
     // Waiting on you first, then newest activity, as the section reads with no query.
     return arrangeBotSidebarEntries(entries, PALETTE_BOT_VIEW, activityOf).map((entry) => {
@@ -122,14 +136,11 @@ export function useBotPaletteSource({
       const id = `${entry.kind}:${entry.id}`
       const hostId = entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId
       const hostLabel = hostLabels.get(hostId) ?? null
-      const markerWindowKey =
-        entry.kind === 'bot'
-          ? getWorkspaceMarkerWindowKey(
-              folderWorkspaceKey(entry.home.id),
-              entry.bot.hostId,
-              ownershipIndex
-            )
-          : null
+      const markerWindowKey = getWorkspaceMarkerWindowKey(
+        folderWorkspaceKey(entry.home.id),
+        hostId,
+        ownershipIndex
+      )
       let row: BotPaletteRow | null = null
       const offline = offlineHosts.split('\n').includes(hostId)
       return {
@@ -146,14 +157,24 @@ export function useBotPaletteSource({
                     entry.group,
                     entry.home,
                     botGroupMemberBots(entry.group, bots),
-                    hostLabel
+                    hostLabel,
+                    markerWindowKey
                   )
           }
           return row
         }
       }
     })
-  }, [bots, entries, hostLabels, offlineHosts, ownershipIndex, purposes, shown])
+  }, [
+    bots,
+    entries,
+    folderActivityStamps,
+    hostLabels,
+    offlineHosts,
+    ownershipIndex,
+    purposes,
+    shown
+  ])
   const results = useMemo(() => {
     const prepared = preparePaletteQuery(query)
     if (prepared.state === 'empty') {
@@ -294,10 +315,13 @@ function botRow(
     ),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
-      openBotWorkspace(bot)
+      let quiet = false
+      openBotWorkspace(bot, { onQuietStop: () => (quiet = true) })
         .then((opened) => {
           if (!opened) {
-            toast.error(botErrorMessage(undefined))
+            if (!quiet) {
+              toast.error(botErrorMessage(undefined))
+            }
             return
           }
           // Routed to another window: never mutate main's focus or sidebar selection.
@@ -333,7 +357,8 @@ function groupRow(
   group: BotGroup,
   home: FolderWorkspace,
   members: readonly Bot[],
-  hostLabel: string | null
+  hostLabel: string | null,
+  markerWindowKey: string | null
 ): BotPaletteRow {
   return {
     id,
@@ -341,7 +366,12 @@ function groupRow(
     leading: <BotGroupPaletteAvatar group={group} members={members} />,
     line: <BotGroupPaletteLine group={group} home={home} members={members} />,
     trailing: (
-      <PaletteHostBadgeChip badge={hostLabel ? { hostId: group.hostId, label: hostLabel } : null} />
+      <>
+        {markerWindowKey ? <WindowMarkerBadge windowKey={markerWindowKey} /> : null}
+        <PaletteHostBadgeChip
+          badge={hostLabel ? { hostId: group.hostId, label: hostLabel } : null}
+        />
+      </>
     ),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
@@ -367,7 +397,13 @@ function groupRow(
             destinationTabId: tabId
           })
         },
-        (error: unknown) => toast.error(botErrorMessage(error))
+        (error: unknown) => {
+          // Routed to the window that owns the group (or already reported): nothing to add here.
+          if (error instanceof BotGroupRoomUnavailableError && error.userNotified) {
+            return
+          }
+          toast.error(botErrorMessage(error))
+        }
       )
     }
   }

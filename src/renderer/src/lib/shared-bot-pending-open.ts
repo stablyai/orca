@@ -9,6 +9,7 @@ import { useAppStore } from '@/store'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
 import { onWorkspaceActivation } from './workspace/activation/workspace-activation-signal'
+import { isBotHostAway } from './bot-host-views'
 import {
   readBotHostListed,
   readBotHostListFailed,
@@ -22,6 +23,8 @@ import {
 export type BotHomeOpenOptions = {
   draft?: string
   current?: () => boolean
+  /** Runs before a false result that needs no message: one was shown, or the user has moved on. */
+  onQuietStop?: () => void
   rpc?: Parameters<typeof callRuntimeRpc>[3]
 }
 
@@ -62,7 +65,7 @@ function settledUnlisted(open: SharedBotPendingOpen): boolean {
   const state = readBotHostState(open.hostId)
   return (
     state === null ||
-    state === 'offline' ||
+    isBotHostAway(open.hostId) ||
     (state === 'live' && readBotHostListFailed(open.hostId))
   )
 }

@@ -41,6 +41,18 @@ export abstract class OrcaRuntimeWithWindowlessReadMarks extends OrcaRuntimeWith
     return this.getUIState()
   }
 
+  protected emitAgentListChanged(paneKeys: ReadonlySet<string> | null): void {
+    const botIds = this.agentListChangedBotIds(paneKeys)
+    this.emitClientEvent(
+      botIds ? { type: 'agentListChanged', botIds } : { type: 'agentListChanged' }
+    )
+  }
+
+  /** Bots whose chats' unread marks these panes may move; undefined when any bot's may have moved. */
+  protected agentListChangedBotIds(_paneKeys: ReadonlySet<string> | null): string[] | undefined {
+    return undefined
+  }
+
   protected wireActivityMarkChanges(): void {
     publishEveryonesActivityMarkChanges(this.store, (event, paneKeys) => {
       this.emitClientEvent(event)

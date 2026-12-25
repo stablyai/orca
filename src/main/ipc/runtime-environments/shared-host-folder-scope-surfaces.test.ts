@@ -231,6 +231,7 @@ describe('shared-host folder scope surfaces (views, notifications, browser strea
       readNotificationSettings: () => TEST_NOTIFICATION_SETTINGS,
       findActiveWindow: () => null,
       isWindowVisible: () => false,
+      isAppFocused: () => false,
       setTrayAttention: vi.fn(),
       isNotificationSupported: () => false,
       dispatchMobileNotification: (payload) => {

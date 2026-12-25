@@ -81,6 +81,7 @@ export const CATALOG_BROADCASTS = [
   'worktrees:gitStatusMetadataChanged',
   'worktrees:headIdentitiesChanged',
   'worktrees:metadataSet',
+  'worktrees:unreadChanged',
   'worktrees:branchAutoRenameAttempt',
   'createWorktree:progress',
   'workspaceCleanup:runFinished'

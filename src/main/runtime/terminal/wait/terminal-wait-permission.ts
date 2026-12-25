@@ -27,7 +27,7 @@ import {
   retainedTailIncludes,
   type TuiIdleHookTurn
 } from './tui-idle-hook-lane'
-import { isPtyActivelyTyping, type PtyDeliveryHold } from './terminal-delivery-hold'
+import { isPtyActivelyTyping, type PtyInputHold } from './terminal-delivery-hold'
 import { isHeadlessScreenLagging } from './blocked-tail-screen-clear'
 import { isShellInFront } from '../input/terminal-command-paint-record'
 
@@ -188,27 +188,28 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
   }
 
   protected isPtyAwaitingUserInput(ptyId: string): boolean {
+    const agent = this.getMailRecipientAgent(ptyId)
     return (
       this.hasOpenApprovalForPty(ptyId) ||
-      this.isClaudeDialogHoldingPty(ptyId) ||
-      this.isAntigravityAwaitingUserInput(ptyId)
+      this.isClaudeDialogHoldingPty(ptyId, agent) ||
+      this.isAntigravityAwaitingUserInput(ptyId, agent)
     )
   }
 
   /** Single-pass delivery input hold: O(1) approval hold, Claude dialog, Claude subagent view,
    *  or fail-closed agy signal/screen. */
-  protected readPtyDeliveryInputHold(ptyId: string): Exclude<PtyDeliveryHold, 'draft'> {
-    if (this.hasOpenApprovalForPty(ptyId) || this.isClaudeDialogHoldingPty(ptyId)) {
+  protected readPtyDeliveryInputHold(ptyId: string, agent: TerminalAgent | null): PtyInputHold {
+    if (this.hasOpenApprovalForPty(ptyId) || this.isClaudeDialogHoldingPty(ptyId, agent)) {
       return 'prompt'
     }
-    if (this.isClaudeOpenSubagentHoldingPty(ptyId)) {
+    if (this.isClaudeOpenSubagentHoldingPty(ptyId, agent)) {
       return 'open-subagent'
     }
-    return this.readAntigravityDeliveryScreenHold(ptyId)
+    return this.readAntigravityDeliveryScreenHold(ptyId, agent)
   }
 
   protected isPtyBlockedForMailDelivery(ptyId: string): boolean {
-    return this.readPtyDeliveryInputHold(ptyId) !== null
+    return this.readPtyDeliveryInputHold(ptyId, this.getMailRecipientAgent(ptyId)) !== null
   }
 
   protected canResumeDeferredMailEnter(ptyId: string): boolean {
@@ -225,7 +226,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
       !this.isPtyAwaitingUserInput(ptyId) &&
       (options?.deferred === true ||
         this.isAntigravityMailGuardTarget(ptyId) ||
-        this.getPaneAgentForTuiIdle(ptyId) === 'claude')
+        this.getMailRecipientAgent(ptyId) === 'claude')
     ) {
       await this.catchUpTrustedScreen(ptyId)
     }

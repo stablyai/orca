@@ -37,7 +37,6 @@ import {
   MobileNativeChatNotificationRow,
   NOTIFICATION_MARK
 } from '../kit/MobileNativeChatNotificationRow'
-import { MobileNativeChatStatusCard } from '../kit/MobileNativeChatStatusCard'
 import { mobileBotRequestSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { botRequestOutcomeRead } from './mobile-bot-card-operations'
@@ -120,7 +119,7 @@ type RequestFace = {
   /** Spoken alongside the row when it isn't already the preview (e.g. the question once answered). */
   subject?: string | null
   dimmed?: boolean
-  /** Didn't go: a red card naming why, in place of the row. */
+  /** Didn't go, and why: the line's mark turns red. */
   failure?: string | null
   /** The recipient, for the failure's title. */
   recipient: string
@@ -132,7 +131,7 @@ type RequestFace = {
   testID?: string
 }
 
-/** A request as a notification row, or a status card when it didn't go; either opens its details. */
+/** A request on one line, with why when it didn't go; it opens its details. */
 function MobileBotRequestFace({
   leading,
   title,
@@ -148,7 +147,9 @@ function MobileBotRequestFace({
   fontScale,
   testID
 }: RequestFace): React.JSX.Element {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
+  const failed = failure !== undefined && failure !== null
   const sheet = useMobileNativeChatDetailsSheet()
   const time = useMobileNativeChatMessageTimeLabel(timestamp, true)
   const opens = details !== undefined && details !== null
@@ -157,33 +158,34 @@ function MobileBotRequestFace({
   const accessibilityLabel = [title, spokenSubject, preview, time?.full].filter(Boolean).join(', ')
   return (
     <>
-      {failure !== undefined && failure !== null ? (
-        <MobileNativeChatStatusCard
-          icon={Send}
-          tone="red"
-          title={t('chat.botCards.request.couldNotReach', 'Couldn’t reach {{name}}', {
-            name: recipient
-          })}
-          meta={failure}
-          onPress={opens ? sheet.show : undefined}
-          fontScale={fontScale}
-          testID={testID}
-        />
-      ) : (
-        <MobileNativeChatNotificationRow
-          leading={leading}
-          title={title}
-          preview={preview}
-          trailing={time?.short}
-          dimmed={dimmed}
-          onPress={opens ? sheet.show : undefined}
-          accessibilityLabel={accessibilityLabel}
-          fontScale={fontScale}
-          testID={testID}
-        />
-      )}
+      <MobileNativeChatNotificationRow
+        leading={
+          failed ? (
+            <Send size={NOTIFICATION_MARK - 2} color={colors.statusRed} strokeWidth={2} />
+          ) : (
+            leading
+          )
+        }
+        title={
+          failed
+            ? t('chat.botCards.request.couldNotReach', 'Couldn’t reach {{name}}', {
+                name: recipient
+              })
+            : title
+        }
+        preview={failed ? failure : preview}
+        dimmed={dimmed && !failed}
+        onPress={opens ? sheet.show : undefined}
+        accessibilityLabel={failed ? undefined : accessibilityLabel}
+        fontScale={fontScale}
+        testID={testID}
+      />
       {opens ? (
-        <MobileNativeChatDetailsSheet sheet={sheet} title={sheetTitle} subtitle={sheetSubtitle}>
+        <MobileNativeChatDetailsSheet
+          sheet={sheet}
+          title={sheetTitle}
+          subtitle={[sheetSubtitle, time?.short].filter(Boolean).join(' · ')}
+        >
           {typeof details === 'function' ? details(sheet.close) : details}
         </MobileNativeChatDetailsSheet>
       ) : null}
@@ -286,10 +288,15 @@ function ClientAskRequestRow({
       sheetSubtitle={computer}
       fontScale={fontScale}
       details={
-        view.answer || subject ? (
+        view.answer || subject || failure ? (
           <>
+            {/* In full: a long name can push it out of the row. */}
+            {failure ? <Text style={[styles.answer, text]}>{failure}</Text> : null}
             {subject ? (
-              <Text selectable style={[view.answer ? styles.subject : styles.answer, text]}>
+              <Text
+                selectable
+                style={[view.answer || failure ? styles.subject : styles.answer, text]}
+              >
                 {subject}
               </Text>
             ) : null}

@@ -249,14 +249,14 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     JSON.stringify([linearResultScope, query]),
     [],
     recomputeOn([providerRuntimeSessionGeneration], () => getLinearSourceScope(source)),
-    (previousData, previousTarget) => {
-      const previous: unknown = JSON.parse(previousTarget)
+    ({ target, value: previousValue }) => {
+      const previous: unknown = JSON.parse(target)
       return ordinaryLinearQuery &&
         query.trim() !== '' &&
         Array.isArray(previous) &&
         previous[0] === linearResultScope
-        ? previousData
-        : []
+        ? { data: previousValue.data }
+        : {}
     }
   )
 

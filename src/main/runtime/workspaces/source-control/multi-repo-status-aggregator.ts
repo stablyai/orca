@@ -31,12 +31,14 @@ const MAX_STATUS_CONCURRENCY = 4
 
 function parsePorcelainV2Status(stdout: string): {
   branch: string | null
+  headOid?: string
   upstream: string | null
   ahead: number
   behind: number
   changes: MultiRepoFileChange[]
 } {
   let branch: string | null = null
+  let headOid: string | undefined
   let upstream: string | null = null
   let ahead = 0
   let behind = 0
@@ -46,6 +48,13 @@ function parsePorcelainV2Status(stdout: string): {
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]
     if (!token) {
+      continue
+    }
+    if (token.startsWith('# branch.oid ')) {
+      const oid = token.slice('# branch.oid '.length)
+      if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid)) {
+        headOid = oid
+      }
       continue
     }
     if (token.startsWith('# branch.head ')) {
@@ -103,7 +112,7 @@ function parsePorcelainV2Status(stdout: string): {
     }
   }
 
-  return { branch, upstream, ahead, behind, changes }
+  return { branch, headOid, upstream, ahead, behind, changes }
 }
 
 async function statusToken(

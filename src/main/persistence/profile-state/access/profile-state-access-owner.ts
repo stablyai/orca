@@ -19,6 +19,7 @@ import {
 } from '../../../../shared/secure-storage/secure-file'
 import '../../../filesystem/atomic-file-publication'
 import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
+import { inspectProcessSignal } from '../../../daemon/endpoint/identity/daemon-process-inspection'
 import {
   START_TIME_TOLERANCE_MS,
   startTimesWithinTolerance
@@ -134,11 +135,12 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
   const currentMachine = profileStateAccessMachineIdentity()
   const sameBoot = Boolean(owner.bootIdentity && owner.bootIdentity === currentBoot)
   const sameMachine = Boolean(owner.machineIdentity && owner.machineIdentity === currentMachine)
-  const sameHost = owner.host === hostname()
+  const win32 = process.platform === 'win32'
+  const host = hostname()
+  const sameHost = win32 ? owner.host.toLowerCase() === host.toLowerCase() : owner.host === host
   // Windows has no boot UUID to verify a renamed host.
   if (
-    (process.platform === 'win32' && !sameHost) ||
-    (!sameBoot && !sameHost) ||
+    (!sameHost && (win32 || !sameBoot)) ||
     owner.platform !== process.platform ||
     (!sameBoot && owner.machineIdentity && currentMachine && !sameMachine)
   ) {
@@ -155,19 +157,15 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
   ) {
     return false
   }
-  try {
-    process.kill(owner.pid, 0)
-  } catch (error) {
-    // EPERM is a live process this one may not signal; its start time can still prove PID reuse.
-    if (!hasCode(error, 'EPERM')) {
-      return hasCode(error, 'ESRCH')
-    }
+  // EPERM is a live process this one may not signal; its start time can still prove PID reuse.
+  const signal = inspectProcessSignal(owner.pid)
+  if (signal !== 'occupied' && signal !== 'permission_denied') {
+    return signal === 'missing'
   }
   const recordedStart = owner.processStartIdentity
   // Absolute Windows creation times also detect PID reuse across reboots, including legacy null-machineIdentity records.
   const canCompareStart =
-    sameBoot ||
-    (process.platform === 'win32' && sameHost && (sameMachine || owner.machineIdentity == null))
+    sameBoot || (win32 && sameHost && (sameMachine || owner.machineIdentity == null))
   const actualStart =
     !canCompareStart || recordedStart == null ? null : profileStateAccessProcessIdentity(owner.pid)
   return (

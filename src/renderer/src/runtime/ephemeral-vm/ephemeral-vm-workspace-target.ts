@@ -18,6 +18,7 @@ import {
 } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { translate } from '@/i18n/i18n'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 
 export type PrepareEphemeralVmWorkspaceTargetArgs = {
@@ -102,7 +103,7 @@ export async function prepareEphemeralVmWorkspaceTarget(
       await cleanupProvisionedRuntime(provisioned.runtime.id)
       return {
         ok: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: readIpcErrorDetail(error) ?? String(error),
         stderr: provisioned.stderr
       }
     }

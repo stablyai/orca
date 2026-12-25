@@ -1,16 +1,15 @@
 import { useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
 
 // Each listed bot row's purpose line (its SOUL.md description), as the row last showed it.
 // The row's own reader keeps it current; the Bots search reads it so it never reads SOUL.md itself.
 const purposes = new Map<string, string>()
 let reader = getBotPurpose
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function publish(): void {
   reader = (key) => getBotPurpose(key)
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 /** Sets or clears a row's purpose, keyed by `botSidebarEntryKey`. */
@@ -26,11 +25,6 @@ export function setBotPurpose(key: string, purpose: string | null): void {
   publish()
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 function read(): typeof getBotPurpose {
   return reader
 }
@@ -41,5 +35,5 @@ export function getBotPurpose(key: string): string | null {
 
 /** A consistent render revision without copying the rows' text on each arrival or removal. */
 export function useBotPurposeReader(): typeof getBotPurpose {
-  return useSyncExternalStore(subscribe, read)
+  return useSyncExternalStore(listeners.subscribe, read)
 }

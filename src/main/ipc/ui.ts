@@ -1,5 +1,9 @@
 import { ipcMain, type WebContents } from 'electron'
 import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
+import {
+  APP_MENU_SELECTION_ACTION_METHODS,
+  isAppMenuSelectionAction
+} from '../../shared/ui-chrome/app-menu-selection-action'
 import { persistedUIValuesEqual } from '../../shared/collections/persisted-ui-equality'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import {
@@ -220,7 +224,7 @@ export function registerNativeUIHandlers(): () => void {
   ipcMain.handle('ui:performNativeSelectionAction', (event, action: unknown): boolean => {
     try {
       if (
-        (action !== 'copy' && action !== 'select-all') ||
+        !isAppMenuSelectionAction(action) ||
         event.sender.isDestroyed() ||
         (!isFullTrustUIRenderer(event.sender) && !senderIs(event.sender, 'dashboard'))
       ) {
@@ -230,11 +234,7 @@ export function registerNativeUIHandlers(): () => void {
       if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
         return false
       }
-      if (action === 'copy') {
-        window.webContents.copy()
-      } else {
-        window.webContents.selectAll()
-      }
+      window.webContents[APP_MENU_SELECTION_ACTION_METHODS[action]]()
       return true
     } catch {
       return false

@@ -196,6 +196,7 @@ function isHttpUrlTrailingPunctuation(code: number): boolean {
     code === 0x22 ||
     code === 0x27 ||
     code === 0x3a ||
+    code === 0x3b ||
     code === 0x2c ||
     code === 0x2e ||
     code === 0x21 ||

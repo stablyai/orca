@@ -1,5 +1,5 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { useMobileNativeChatVisualRenderer } from '../session/native-chat/visual/MobileNativeChatVisual'
@@ -57,21 +57,7 @@ import { useThemedStyles } from '../theme/themed-styles'
 
 const transcript = createStructuredQuestionProjection(projectStructuredAgentStartItem)
 
-export function MobileBotGroupTurn({
-  groupId,
-  threadId,
-  turn: savedTurn,
-  line,
-  detached,
-  session,
-  fontScale,
-  onStop,
-  onReply,
-  client,
-  hostKey,
-  visible = true,
-  folderId
-}: {
+type MobileBotGroupTurnProps = {
   groupId?: string
   threadId?: string
   turn: BotGroupTurn
@@ -86,14 +72,41 @@ export function MobileBotGroupTurn({
     queued: Pick<MobileBotGroupSession['queued'], 'holds'>
   }
   fontScale: number
-  onStop: () => void
-  onReply: () => void
-}) {
+  onStop: (botId: string) => void
+  onReply: (botId: string) => void
+}
+
+export const MobileBotGroupTurn = memo(function MobileBotGroupTurn({
+  turn: savedTurn,
+  session,
+  ...props
+}: MobileBotGroupTurnProps) {
   const readTurn = session?.groupTurnItems
-  const { turn, journalItems, openerKeepsTurn } = useMemo(
-    () => readBotGroupDisplayTurn(savedTurn, readTurn),
-    [savedTurn, readTurn]
-  )
+  const display = useMemo(() => readBotGroupDisplayTurn(savedTurn, readTurn), [savedTurn, readTurn])
+  const queued = session?.queued.holds(display.turn.operationId)
+  return <MobileBotGroupTurnBody {...props} {...display} queued={queued} />
+})
+
+// The journal index keeps an unchanged turn's rows stable while its session streams other replies.
+const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
+  groupId,
+  threadId,
+  turn,
+  journalItems,
+  openerKeepsTurn,
+  workingElsewhere,
+  line,
+  detached,
+  queued,
+  fontScale,
+  onStop,
+  onReply,
+  client,
+  hostKey,
+  visible = true,
+  folderId
+}: Omit<MobileBotGroupTurnProps, 'turn' | 'session'> &
+  ReturnType<typeof readBotGroupDisplayTurn> & { queued: boolean | undefined }) {
   const styles = useThemedStyles(groupStylesSheet)
   const messageStyles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -114,7 +127,6 @@ export function MobileBotGroupTurn({
   )
   const lifecycle = items.find((item) => item.body.kind === 'turn')?.body
   const clock = lifecycle?.kind === 'turn' ? lifecycle : null
-  const queued = session?.queued.holds(turn.operationId)
   const header = deriveMobileBotGroupTurnHeader({ turn, clock, queued, t })
   const { working, settled } = header
   const limit = botGroupLimitTurn(items)
@@ -204,8 +216,7 @@ export function MobileBotGroupTurn({
   if (quiet) {
     return null
   }
-  // The post that opened this turn shows its end and reply.
-  if (openerKeepsTurn && !working) {
+  if (openerKeepsTurn && (!working || workingElsewhere)) {
     return line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null
   }
   return (
@@ -237,7 +248,7 @@ export function MobileBotGroupTurn({
                         value0: turn.botName
                       })}
                       hitSlop={10}
-                      onPress={onStop}
+                      onPress={() => onStop(turn.botId)}
                       style={({ pressed }) => [styles.metaButton, pressed && styles.metaPressed]}
                     >
                       <Square
@@ -311,7 +322,7 @@ export function MobileBotGroupTurn({
                       value0: turn.botName
                     })}
                     hitSlop={10}
-                    onPress={onReply}
+                    onPress={() => onReply(turn.botId)}
                     style={({ pressed }) => [styles.metaButton, pressed && styles.metaPressed]}
                   >
                     <Reply size={14} color={colors.textMuted} />
@@ -324,4 +335,4 @@ export function MobileBotGroupTurn({
       </MobileNativeChatVisualContext.Provider>
     </MobileNativeChatRowOverlaysHost>
   )
-}
+})

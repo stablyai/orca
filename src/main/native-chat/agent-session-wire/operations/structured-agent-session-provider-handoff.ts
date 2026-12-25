@@ -31,6 +31,7 @@ import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/per
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import {
   agentChatPermissionModes,
+  savableChatPermissionModes,
   savedChatPermissionMode
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
@@ -131,7 +132,7 @@ export function resolveCompatiblePermissionMode(
   explicitMode: string | undefined,
   currentMode: string | undefined
 ): string | undefined {
-  const supported = agentChatPermissionModes(provider)
+  const supported = savableChatPermissionModes(provider)
   if (!supported) {
     return undefined
   }

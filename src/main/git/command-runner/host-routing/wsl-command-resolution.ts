@@ -27,7 +27,11 @@ import { translateUncArgForWsl } from './wsl-path-translation'
 import { wslGuestShellPaths } from '../../../wsl/filesystem/wsl-guest-drive-path'
 import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
 import { noteWslDistroLaunched } from '../../../wsl/discovery/wsl-background-distro-gate'
-import { OFFLINE_GIT_ENV, PATHSPEC_MODE_RESET_GIT_ENV } from '../git-environment/git-process-env'
+import {
+  CHECKPOINT_IDENTITY_GIT_ENV,
+  OFFLINE_GIT_ENV,
+  PATHSPEC_MODE_RESET_GIT_ENV
+} from '../git-environment/git-process-env'
 import { wslGitObjectStorePrefix } from './wsl-command-env-prefix'
 
 const WSL_GIT_ZERO_RESET_ENV_KEYS = [
@@ -39,10 +43,7 @@ const WSL_GIT_ZERO_RESET_ENV_KEY_SET: ReadonlySet<string> = new Set(WSL_GIT_ZERO
 const WSL_CHECKPOINT_ENV_KEYS = [
   ...WSL_GIT_ZERO_RESET_ENV_KEYS,
   'GIT_INDEX_FILE',
-  'GIT_AUTHOR_NAME',
-  'GIT_AUTHOR_EMAIL',
-  'GIT_COMMITTER_NAME',
-  'GIT_COMMITTER_EMAIL'
+  ...Object.keys(CHECKPOINT_IDENTITY_GIT_ENV)
 ] as const
 
 /** Git settings direct WSL reads pass on the command line, so they need no login shell to reach the distro. */
@@ -62,7 +63,9 @@ function wslGitForwardedEnvValue(key: string, env: NodeJS.ProcessEnv | undefined
     value !== process.env[key] ||
     // Forward explicit `'0'` resets even when the host matches so WSL guest profiles cannot override them.
     (value === '0' && WSL_GIT_ZERO_RESET_ENV_KEY_SET.has(key)) ||
-    (Object.hasOwn(OFFLINE_GIT_ENV_VALUES, key) && value === OFFLINE_GIT_ENV_VALUES[key])
+    (Object.hasOwn(OFFLINE_GIT_ENV_VALUES, key) && value === OFFLINE_GIT_ENV_VALUES[key]) ||
+    // Checkpoint identity is an explicit override, not a host default; it must reach the guest verbatim.
+    (Object.hasOwn(CHECKPOINT_IDENTITY_GIT_ENV, key) && value === CHECKPOINT_IDENTITY_GIT_ENV[key])
   ) {
     return value
   }

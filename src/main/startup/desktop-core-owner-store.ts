@@ -12,6 +12,7 @@ import {
   type DesktopCoreOwner
 } from '../../shared/backend/desktop-core-owner-switch'
 import { durableWriteTempPath, writeFileDurableSync } from '../filesystem/durable-file-write'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export const DESKTOP_CORE_OWNER_FILE = 'desktop-core-owner.json'
 export const DESKTOP_CORE_OWNER_VERSION = 1
@@ -52,12 +53,8 @@ function recordPath(userDataPath: string): string {
   return join(userDataPath, DESKTOP_CORE_OWNER_FILE)
 }
 
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function parsePendingBoot(value: unknown): PendingBootRecord | undefined {
-  if (!isObjectRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const { appVersion, attempts } = value
@@ -76,7 +73,7 @@ function parsePendingBoot(value: unknown): PendingBootRecord | undefined {
 function parseDisabledAfterFailure(
   value: unknown
 ): DesktopCoreOwnerDisabledAfterFailure | undefined {
-  if (!isObjectRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const { appVersion, reason, at } = value
@@ -100,7 +97,7 @@ function readRecord(userDataPath: string): DesktopCoreOwnerRecord {
   try {
     const parsed: unknown = JSON.parse(readFileSync(recordPath(userDataPath), 'utf-8'))
     if (
-      !isObjectRecord(parsed) ||
+      !isPlainRecord(parsed) ||
       parsed.version !== DESKTOP_CORE_OWNER_VERSION ||
       typeof parsed.enabled !== 'boolean'
     ) {

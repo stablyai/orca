@@ -42,12 +42,14 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
       }
       // New profiles never get this section, so a link to it falls back to the default section.
       if (target.pane === 'floating-workspace' && !isFloatingWorkspaceInSettings(get().settings)) {
-        set({ settingsNavigationTarget: null })
+        set({ settingsNavigationTarget: { pane: 'general', repoId: null } })
         return
       }
       set({ settingsNavigationTarget: target })
     },
     clearSettingsTarget: () => set({ settingsNavigationTarget: null }),
+    lastSettingsSectionId: 'general',
+    setLastSettingsSectionId: (sectionId) => set({ lastSettingsSectionId: sectionId }),
     settingsProjectHostSelection: {},
     settingsProjectSetupSelection: {},
     // Keep project host selection renderer-only; neither direct nor debounced persistence includes it.

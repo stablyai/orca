@@ -14,7 +14,6 @@ import {
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import {
-  isPlainObject,
   parseHooksJsonText,
   hooksJsonErrorStatus,
   readHooksJsonWithRaw
@@ -45,6 +44,7 @@ import {
   isCursorManagedCommand,
   stripManagedCursorHookEntries
 } from './hook-script'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 function getConfigPath(): string {
   return join(homedir(), '.cursor', 'hooks.json')
@@ -132,12 +132,12 @@ export class CursorHookService {
       // Accept both Cursor's direct command and legacy nested Claude-shaped definitions.
       const hasCommand = definitions.some(
         (definition) =>
-          isPlainObject(definition) &&
+          isPlainRecord(definition) &&
           ((!hasNonEmptySiblingArgs(definition) && definition.command === command) ||
             (Array.isArray(definition.hooks) &&
               definition.hooks.some(
                 (hook) =>
-                  isPlainObject(hook) && !hasNonEmptySiblingArgs(hook) && hook.command === command
+                  isPlainRecord(hook) && !hasNonEmptySiblingArgs(hook) && hook.command === command
               )))
       )
       if (hasCommand) {

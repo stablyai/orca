@@ -5,7 +5,6 @@ import {
   SEAM_SCOPED_TAB_RECORD_FIELDS
 } from '@/store/workspace-layout/seam-record-fields'
 import { resolveQualifiedWorktreeExecutionOwner } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
-import { isExecutionHostAliasForWorktree } from '@/lib/workspace/ownership/worktree-execution-host-alias'
 import { structuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
@@ -58,17 +57,7 @@ function rowBelongsToHost(
   )
   return (
     paneHost === hostId ||
-    Boolean(
-      paneHost &&
-      paneHost !== 'foreign' &&
-      owner &&
-      isExecutionHostAliasForWorktree(paneHost, {
-        ...owner.worktree,
-        hostId:
-          owner.worktree.hostId ??
-          (owner.worktree.runtimeOwnerEnvironmentId?.trim() ? undefined : owner.hostId)
-      })
-    )
+    Boolean(paneHost && paneHost !== 'foreign' && owner?.ownHostIds.includes(paneHost))
   )
 }
 
@@ -84,9 +73,7 @@ export function createWorktreeAgentHostOwnership(worktreeId: string, hostId: Exe
   let workspaceOwner: ReturnType<typeof resolveQualifiedWorktreeExecutionOwner> = null
   let recorded = false
   let prevUnifiedTabs: AppState['unifiedTabsByWorktree'][string] | undefined
-  let prevOwnerHostId: ExecutionHostId | undefined
-  let prevOwnerEnvId: string | undefined
-  let prevOwnerWorktreeHostId: ExecutionHostId | undefined
+  let prevOwnHosts: string | undefined
   let prevSessionOwnerInputs: readonly unknown[] | null = null
   let layouts: AppState['terminalLayoutsByTabId'] | undefined
   let ptys: AppState['ptyIdsByTabId'] | undefined
@@ -115,9 +102,7 @@ export function createWorktreeAgentHostOwnership(worktreeId: string, hostId: Exe
       syncWorkspaceOwner(state)
       if (
         prevUnifiedTabs !== state.unifiedTabsByWorktree[worktreeId] ||
-        prevOwnerHostId !== workspaceOwner?.hostId ||
-        prevOwnerEnvId !== workspaceOwner?.worktree.runtimeOwnerEnvironmentId ||
-        prevOwnerWorktreeHostId !== workspaceOwner?.worktree.hostId
+        prevOwnHosts !== workspaceOwner?.ownHostIds.join()
       ) {
         return true
       }
@@ -156,9 +141,7 @@ export function createWorktreeAgentHostOwnership(worktreeId: string, hostId: Exe
           }
         }
       }
-      prevOwnerHostId = workspaceOwner?.hostId
-      prevOwnerEnvId = workspaceOwner?.worktree.runtimeOwnerEnvironmentId
-      prevOwnerWorktreeHostId = workspaceOwner?.worktree.hostId
+      prevOwnHosts = workspaceOwner?.ownHostIds.join()
       prevSessionOwnerInputs = needsWorkspaceOwner
         ? structuredAgentSessionOwnerInputs(state, prevWorktreeOwners)
         : null

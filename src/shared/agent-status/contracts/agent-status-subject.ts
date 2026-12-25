@@ -4,6 +4,7 @@ import {
 } from '../../agent-session/lifecycle/agent-session-record'
 import { isAgentStatusRunId, type AgentStatusRunId } from './agent-status-run'
 import { canonicalExecutionHostId, parseExecutionHostId } from '../../execution-host/execution-host'
+import { isPlainRecord } from '../../validation/plain-record'
 
 const SUBJECT_KEY_PREFIX = 'agent-status-subject-v1:'
 const MAX_SCOPE_PART_LENGTH = 512
@@ -39,10 +40,6 @@ type AgentStatusSubjectKeyTuple = readonly [
   workspaceKind: AgentStatusExecutionScope['workspaceKind'],
   identity: string
 ]
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function hasExactKeys(record: Record<string, unknown>, keys: readonly string[]): boolean {
   const actualKeys = Object.keys(record)
@@ -84,7 +81,7 @@ function parseExecutionScope(record: Record<string, unknown>): AgentStatusExecut
 
 export function parseAgentStatusExecutionScope(value: unknown): AgentStatusExecutionScope | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasExactKeys(value, ['executionHostId', 'wslDistro', 'workspaceId', 'workspaceKind'])
   ) {
     return null
@@ -94,7 +91,7 @@ export function parseAgentStatusExecutionScope(value: unknown): AgentStatusExecu
 
 /** Strictly decode an untrusted subject without trimming or dropping unknown fields. */
 export function parseAgentStatusSubject(value: unknown): AgentStatusSubject | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const scope = parseExecutionScope(value)

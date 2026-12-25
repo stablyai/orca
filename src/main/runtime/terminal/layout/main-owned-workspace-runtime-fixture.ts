@@ -121,7 +121,7 @@ export async function setupMainOwnedWorkspace(
           })
           .then((change) => {
             if (change.value.ok && change.effects) {
-              run.onEffects?.(change.effects)
+              run.onEffects?.(change.effects, change.value.result)
             }
             return change.value
           }),
