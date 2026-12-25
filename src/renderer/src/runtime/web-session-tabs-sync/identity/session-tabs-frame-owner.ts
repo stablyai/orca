@@ -8,6 +8,13 @@ import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-works
 import { someWorktreeCopy } from '@/lib/workspace/ownership/resolve-owner'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import type { AppState } from '@/store/types'
+
+type SessionTabsFrameOwnerState = WorktreeRuntimeOwnerState &
+  Pick<
+    AppState,
+    'browserTabsByWorktree' | 'browserPagesByWorkspace' | 'remoteBrowserPageHandlesByPageId'
+  >
 
 const SKIP_LOG_INTERVAL_MS = 60_000
 const lastSkipLogAt = new Map<string, number>()
@@ -26,7 +33,7 @@ export function otherRuntimeOwningWorktree(
 }
 
 /** The runtime lists its own copy of this workspace id, so its frame is about that copy. */
-function listsOwnCopy(
+export function listsOwnCopy(
   state: WorktreeRuntimeOwnerState,
   environmentId: string,
   worktreeId: string
@@ -42,11 +49,29 @@ function listsOwnCopy(
       )
 }
 
+/** Pages this window drew from a paired desktop, by their id there. One drawn before that desktop
+ *  listed its own copy stays that desktop's to close. */
+export function drawnPairedDesktopPageIds(
+  state: SessionTabsFrameOwnerState,
+  environmentId: string,
+  worktreeId: string
+): ReadonlySet<string> {
+  return new Set(
+    (state.browserTabsByWorktree[worktreeId] ?? [])
+      .filter((tab) => tab.isPairedDesktopPage)
+      .flatMap((tab) => state.browserPagesByWorkspace[tab.id] ?? [])
+      .flatMap((page) => {
+        const handle = state.remoteBrowserPageHandlesByPageId[page.id]
+        return handle?.environmentId === environmentId ? [handle.remotePageId] : []
+      })
+  )
+}
+
 /** The owner whose frames alone draw this worktree: a relayed WSL host, whose paired machine
  *  republishes a partial copy, or the selected one of two copies. Null otherwise: any other owner
  *  lacks a paired desktop's own pages, so that desktop's frame applies (#77165). */
 export function sessionTabsFrameOtherOwner(
-  state: WorktreeRuntimeOwnerState,
+  state: SessionTabsFrameOwnerState,
   environmentId: string,
   worktreeId: string,
   now = Date.now()
@@ -54,7 +79,9 @@ export function sessionTabsFrameOtherOwner(
   const owner = otherRuntimeOwningWorktree(state, environmentId, worktreeId)
   if (
     !owner ||
-    (!parseRelayedWslHostEnvironmentId(owner) && !listsOwnCopy(state, environmentId, worktreeId))
+    (!parseRelayedWslHostEnvironmentId(owner) &&
+      (!listsOwnCopy(state, environmentId, worktreeId) ||
+        drawnPairedDesktopPageIds(state, environmentId, worktreeId).size > 0))
   ) {
     return null
   }

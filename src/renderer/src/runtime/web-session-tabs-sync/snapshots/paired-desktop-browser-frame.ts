@@ -4,7 +4,11 @@ import { browserPagesOnlySessionTabs } from '../../../../../shared/remote-runtim
 import { useAppStore } from '@/store/index'
 import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
 import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
-import { otherRuntimeOwningWorktree } from '../identity/session-tabs-frame-owner'
+import {
+  drawnPairedDesktopPageIds,
+  listsOwnCopy,
+  otherRuntimeOwningWorktree
+} from '../identity/session-tabs-frame-owner'
 import {
   latestSessionTabsSnapshotByWorktree,
   sessionTabsFreshnessKey,
@@ -26,10 +30,11 @@ export function scopeSessionTabsFrame(
   environmentId: string,
   options: WebSessionTabsSnapshotApplyOptions | undefined
 ): ScopedSessionTabsFrame {
+  const state = useAppStore.getState()
   const server =
     options?.contentScope === 'agent-session'
       ? null
-      : otherRuntimeOwningWorktree(useAppStore.getState(), environmentId, snapshot.worktree)
+      : otherRuntimeOwningWorktree(state, environmentId, snapshot.worktree)
   if (!server) {
     return {
       snapshot,
@@ -53,9 +58,16 @@ export function scopeSessionTabsFrame(
       ?.serverLayout?.()
       ?.browserTabs.flatMap((tab) => (tab.clientHost?.desktopOnly ? [] : [tab.id]))
   )
+  // A desktop with its own copy adds no page here, only updates or closes what it already drew.
+  const drawnPageIds = listsOwnCopy(state, environmentId, snapshot.worktree)
+    ? drawnPairedDesktopPageIds(state, environmentId, snapshot.worktree)
+    : null
   const pages = browserPagesOnlySessionTabs(
     snapshot,
-    (tab) => tab.placement?.kind !== 'client' && !serverTabIds.has(tab.browserWorkspaceId)
+    (tab) =>
+      tab.placement?.kind !== 'client' &&
+      !serverTabIds.has(tab.browserWorkspaceId) &&
+      (!drawnPageIds || (tab.browserPageId !== null && drawnPageIds.has(tab.browserPageId)))
   )
   carryBrowserInitializationReceipt(snapshot, pages)
   return {

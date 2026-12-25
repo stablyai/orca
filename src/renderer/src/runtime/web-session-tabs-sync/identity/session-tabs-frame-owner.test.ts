@@ -191,6 +191,44 @@ describe('session tab frames from a workspace’s non-owner', () => {
     ).toEqual(['selected-copy'])
   })
 
+  it('drops a page drawn before its desktop listed its own copy once that desktop closes it', () => {
+    const selection = {
+      activeWorktreeId: SSH_WT,
+      activeWorkspaceExecutionHostId: toRuntimeExecutionHostId(SSH_HOST)
+    }
+    const listedBy = (...hosts: string[]) => ({
+      'ssh-repo': hosts.map((host) => ownedBy('ssh-repo', SSH_WT, host))
+    })
+    useAppStore.setState({ repos: [], worktreesByRepo: listedBy(SSH_HOST), ...selection })
+    let state: WebSessionTabsSyncState = { ...makeState(), ...selection }
+    const receive = (environmentId: string, pages: string[], version: number) => {
+      state = {
+        ...state,
+        ...applyFreshWebSessionTabsSnapshots(
+          state,
+          [frame(SSH_WT, pages.map(browserTab), version)],
+          environmentId,
+          NOW
+        )
+      }
+      const { browserTabsByWorktree, browserPagesByWorkspace, remoteBrowserPageHandlesByPageId } =
+        state
+      useAppStore.setState({
+        browserTabsByWorktree,
+        browserPagesByWorkspace,
+        remoteBrowserPageHandlesByPageId
+      })
+      return pagesOf(state, SSH_WT)
+    }
+    expect(receive(MACHINE, ['early-page'], 1)).toEqual(['early-page'])
+
+    useAppStore.setState({ worktreesByRepo: listedBy(SSH_HOST, MACHINE) })
+    expect(receive(MACHINE, ['early-page', 'other-copy'], 2)).toEqual(['early-page'])
+    expect(receive(SSH_HOST, [], 1)).toEqual(['early-page'])
+    expect(receive(MACHINE, ['other-copy'], 3)).toEqual([])
+    expect(receive(MACHINE, ['other-copy'], 4)).toEqual([])
+  })
+
   it('takes the new owner’s first frame once a workspace moves hosts, and applies when no owner is known', () => {
     setOwners(ownedBy(WSL_REPO, WSL_WT, MACHINE))
     expect(
