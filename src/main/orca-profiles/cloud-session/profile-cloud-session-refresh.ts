@@ -72,8 +72,8 @@ function refreshAttemptKey(
   return `${orcaCloudSessionKey(profileId, userDataPath)}\0${session.refreshToken}`
 }
 
-// A joiner still needs the current token, but the leading caller has already
-// retried any failed save. A replacement token and the quit flush retry normally.
+// Only for forced refreshes: joining one must not add a save retry. Other callers read
+// normally, so a save that works again reaches disk before the pending reply.
 function readForRefresh(profileId: string, userDataPath: string): OrcaCloudSessionReadResult {
   return readCloudSession(profileId, userDataPath, (session) =>
     inflightCloudSessionRefreshes.has(refreshAttemptKey(profileId, userDataPath, session))
@@ -224,7 +224,7 @@ export async function readFreshOrcaCloudSession(
   active: ActiveOrcaProfileState,
   userDataPath: string
 ): Promise<FreshCloudSessionResult> {
-  const session = readForRefresh(active.profile.id, userDataPath)
+  const session = readCloudSession(active.profile.id, userDataPath)
   if (
     session.status !== 'found' ||
     !sessionBelongsToProfile(session.session, active.profile.cloud)
@@ -322,7 +322,7 @@ export async function refreshAfterRejectedAccessToken(
   session: OrcaCloudSession
 ): Promise<FreshCloudSessionResult | { status: 'skipped' }> {
   const profileId = active.profile.id
-  const stored = readForRefresh(profileId, userDataPath)
+  const stored = readCloudSession(profileId, userDataPath)
   if (stored.status !== 'found') {
     return { status: 'reconnect-required' }
   }

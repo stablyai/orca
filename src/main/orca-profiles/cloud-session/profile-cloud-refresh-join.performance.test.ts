@@ -17,8 +17,8 @@ import {
   refreshAfterRejectedAccessToken
 } from './profile-cloud-session-refresh'
 
-// #78912: joining a pending refresh used to retry synchronous writes for every caller.
-it('shares the refresh without retrying a failed save for each joiner', async () => {
+// #78912: joining a pending refresh retried a failed save twice per caller, and once when forced.
+it('retries a failed save at most once for each caller that joins a refresh', async () => {
   const path = mkdtempSync(join(tmpdir(), 'orca-refresh-join-'))
   const id = ensureActiveOrcaProfile(path).profile.id
   onTestFinished(() => {
@@ -71,10 +71,16 @@ it('shares the refresh without retrying a failed save for each joiner', async ()
     await expectIoAtScale(
       () => null,
       (_, size) => {
-        for (let i = 0; i < size; i++) {
-          pending.push(readFreshOrcaCloudSession(auth.config, active, path))
-          pending.push(forceRefreshOrcaCloudSession(auth.config, active, path, session))
-          pending.push(
+        const retriesFor = (join: () => typeof first): number => {
+          const before = seals
+          for (let i = 0; i < size; i++) {
+            pending.push(join())
+          }
+          return seals - before
+        }
+        expect(retriesFor(() => readFreshOrcaCloudSession(auth.config, active, path))).toBe(size)
+        expect(
+          retriesFor(() =>
             refreshAfterRejectedAccessToken(auth.config, active, path, session).then((result) => {
               if (result.status === 'skipped') {
                 throw new Error('did not join refresh')
@@ -82,8 +88,10 @@ it('shares the refresh without retrying a failed save for each joiner', async ()
               return result
             })
           )
-        }
-        expect(seals).toBe(1)
+        ).toBe(size)
+        expect(
+          retriesFor(() => forceRefreshOrcaCloudSession(auth.config, active, path, session))
+        ).toBe(0)
       },
       { n: 1, ceiling: { fs: 0, rpc: 0, sql: 0 }, io }
     )

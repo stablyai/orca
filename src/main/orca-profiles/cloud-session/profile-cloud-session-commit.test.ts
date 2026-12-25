@@ -78,7 +78,7 @@ import {
   refreshAfterRejectedAccessToken
 } from './profile-cloud-session-refresh'
 import { onOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
-import { saveOrcaCloudSession } from './profile-cloud-session-store'
+import { readStoredTeamPolicySession, saveOrcaCloudSession } from './profile-cloud-session-store'
 import { getOrcaProfileIndexPath } from '../profile-storage-paths'
 import { ensureActiveOrcaProfile, readProfileIndex } from '../profile-index-store'
 import {
@@ -101,10 +101,14 @@ function exchangeFor(userId: string, refreshToken: string): OrcaCloudSessionExch
   }
 }
 
-function installSealing(sealing: SecretSealing, available = sealing.kind !== 'none'): void {
+function installSealing(
+  sealing: SecretSealing,
+  available = sealing.kind !== 'none',
+  encryptString = (value: string) => Buffer.from(`sealed:${value}`)
+): void {
   setSecretStore({
     isEncryptionAvailable: () => available,
-    encryptString: (value) => Buffer.from(`sealed:${value}`),
+    encryptString,
     decryptString: (cipher) => cipher.toString().slice('sealed:'.length),
     describeProtectionGap: () => null,
     describeSealing: () => sealing
@@ -571,6 +575,47 @@ describe('commitExchangedCloudSession', () => {
     ).toBeUndefined()
     expect(results.map((result) => result.status)).toEqual(['found', 'found'])
   })
+
+  it.each(['fresh', 'rejected-access'] as const)(
+    'saves an unsaved session for a %s caller once storage recovers, before the pending refresh answers',
+    async (caller) => {
+      const auth = { ...config, refreshEndpoint: 'https://auth.example.test/refresh' }
+      const reply = Promise.withResolvers<Response>()
+      const fetchRefresh = vi.fn<typeof fetch>(() => reply.promise)
+      vi.stubGlobal('fetch', fetchRefresh)
+      const unsaved = {
+        ...sessionFromExchange(exchangeFor('user-a', 'unsaved')),
+        expiresAt: 1,
+        capabilities: { flags: { team_settings: true }, refreshedAt: 1 }
+      }
+      const active = ensureActiveOrcaProfile(userDataPath)
+      const refresh = () =>
+        caller === 'fresh'
+          ? readFreshOrcaCloudSession(auth, active, userDataPath)
+          : refreshAfterRejectedAccessToken(auth, active, userDataPath, unsaved)
+      const readAfterRestart = () => readStoredTeamPolicySession(profileId, userDataPath)
+
+      installSealing({ kind: 'os-keychain' }, true, () => {
+        throw new Error('sealing failed')
+      })
+      saveOrcaCloudSession(profileId, userDataPath, unsaved, { spentOnFailure: true })
+      const first = refresh()
+      await expect(readAfterRestart()).resolves.toBeUndefined()
+
+      installSealing({ kind: 'os-keychain' })
+      const joined = refresh()
+      await expect(readAfterRestart()).resolves.toMatchObject({
+        refreshToken: 'unsaved',
+        capabilities: { flags: { team_settings: true } }
+      })
+
+      reply.resolve(Response.json(exchangeFor('user-a', 'rotated')))
+      const results = await Promise.all([first, joined])
+      expect(results.map((result) => result.status)).toEqual(['found', 'found'])
+      expect(fetchRefresh).toHaveBeenCalledTimes(1)
+      expect(storedRefreshToken()).toBe('rotated')
+    }
+  )
 
   it('does not retry an old operation under a different cloud profile of the same user', async () => {
     const active = ensureActiveOrcaProfile(userDataPath)
