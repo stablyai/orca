@@ -2420,10 +2420,10 @@ index 0000000000000000000000000000000000000000..e5d226737e9edf394f39711bdbca8791
 +}
 diff --git a/source/src/common/InputHandler.ts b/source/src/common/InputHandler.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2fe9c7bb8f26f69dedfd93edf582ac2ce2a16931
+index 0000000000000000000000000000000000000000..bfac091d224e00889262333e2f60dfbd27e8f669
 --- /dev/null
 +++ b/source/src/common/InputHandler.ts
-@@ -0,0 +1,4186 @@
+@@ -0,0 +1,4190 @@
 +/**
 + * Copyright (c) 2014 The xterm.js authors. All rights reserved.
 + * Copyright (c) 2012-2013, Christopher Jeffrey (MIT License)
@@ -2553,6 +2553,13 @@ index 0000000000000000000000000000000000000000..2fe9c7bb8f26f69dedfd93edf582ac2c
 +    at += 3;
 +  }
 +  return i > start ? i - start : 0;
++}
++
++/** Blanks the right half of a wide character that text ended on. */
++function clearSplitCell(cells: Uint32Array, x: number, fg: number, bg: number): void {
++  cells[x * 3] = 0x400000;
++  cells[x * 3 + 1] = fg;
++  cells[x * 3 + 2] = bg;
 +}
 +
 +const $charsetTables = new Map<ICharset, Uint16Array>();
@@ -3103,7 +3110,7 @@ index 0000000000000000000000000000000000000000..2fe9c7bb8f26f69dedfd93edf582ac2c
 +        i += written;
 +        continue;
 +      }
-+      const narrow = writeNarrowCells(cells, x, cols, data, i, length, widths, fg, bg);
++      const narrow = code < 0xa0 ? 0 : writeNarrowCells(cells, x, cols, data, i, length, widths, fg, bg);
 +      if (narrow > 0) {
 +        x += narrow;
 +        i += narrow;
@@ -3148,7 +3155,9 @@ index 0000000000000000000000000000000000000000..2fe9c7bb8f26f69dedfd93edf582ac2c
 +      if (code === 0x0a || code === 0x0d || (code === 0x09 && x < cols)) {
 +        if (i > segment) {
 +          line!._cacheValid = false;
-+          this._clearSplitCell(cells, x, cols, fg, bg);
++          if (x < cols && cells[x * 3] === 0) {
++            clearSplitCell(cells, x, fg, bg);
++          }
 +        }
 +        this._dirtyRowTracker.markDirty(buffer.y);
 +        buffer.x = x;
@@ -3171,7 +3180,9 @@ index 0000000000000000000000000000000000000000..2fe9c7bb8f26f69dedfd93edf582ac2c
 +      if (data[i + 1] === 0x28 && i + 2 < length && (data[i + 2] === 0x30 || data[i + 2] === 0x42)) {
 +        if (i > segment) {
 +          line!._cacheValid = false;
-+          this._clearSplitCell(cells, x, cols, fg, bg);
++          if (x < cols && cells[x * 3] === 0) {
++            clearSplitCell(cells, x, fg, bg);
++          }
 +        }
 +        this._charsetService.setgCharset(0, data[i + 2] === 0x30 ? CHARSETS['0'] : DEFAULT_CHARSET);
 +        table = charsetTable(this._charsetService.charset);
@@ -3185,7 +3196,9 @@ index 0000000000000000000000000000000000000000..2fe9c7bb8f26f69dedfd93edf582ac2c
 +      }
 +      if (i > segment) {
 +        line!._cacheValid = false;
-+        this._clearSplitCell(cells, x, cols, fg, bg);
++        if (x < cols && cells[x * 3] === 0) {
++          clearSplitCell(cells, x, fg, bg);
++        }
 +      }
 +      i = next;
 +      segment = i;
@@ -3234,15 +3247,6 @@ index 0000000000000000000000000000000000000000..2fe9c7bb8f26f69dedfd93edf582ac2c
 +      }
 +    }
 +    return i;
-+  }
-+
-+  /** Blanks the right half of a wide character that text ended on. */
-+  private _clearSplitCell(cells: Uint32Array, x: number, cols: number, fg: number, bg: number): void {
-+    if (x < cols && cells[x * 3] === 0) {
-+      cells[x * 3] = 0x400000;
-+      cells[x * 3 + 1] = fg;
-+      cells[x * 3 + 2] = bg;
-+    }
 +  }
 +
 +  /** Moves to the start of the next line as print() does at the right edge. */
@@ -8414,10 +8418,10 @@ index 0000000000000000000000000000000000000000..44f703123a2bd7d96815a03135573413
 +}
 diff --git a/source/src/common/buffer/BufferLine.ts b/source/src/common/buffer/BufferLine.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d532372552d601795e3b8b051003d4bb4d2b7e75
+index 0000000000000000000000000000000000000000..24bed98a9dc96d6fbead6560c5c0657c8151ed9d
 --- /dev/null
 +++ b/source/src/common/buffer/BufferLine.ts
-@@ -0,0 +1,1322 @@
+@@ -0,0 +1,1336 @@
 +/**
 + * Copyright (c) 2018 The xterm.js authors. All rights reserved.
 + * @license MIT
@@ -8534,6 +8538,18 @@ index 0000000000000000000000000000000000000000..d532372552d601795e3b8b051003d4bb
 +    codes[i] = data[at] & 0xFFFF;
 +  }
 +  return codes;
++}
++
++// The typed source only runs in Bun; its Buffer turns bytes into a string in one native call.
++declare const Buffer: { allocUnsafeSlow(size: number): Uint8Array & { latin1Slice(start: number, end: number): string } };
++const $latin1 = Buffer.allocUnsafeSlow(1024);
++
++function readLatin1Cells(data: Uint32Array, cols: number): string {
++  const bytes = $latin1;
++  for (let i = 0, at = 0; i < cols; i++, at += 3) {
++    bytes[i] = data[at];
++  }
++  return bytes.latin1Slice(0, cols);
 +}
 +
 +/** Bits set in any code of the last run sameStyleEnd() walked. */
@@ -8767,7 +8783,9 @@ index 0000000000000000000000000000000000000000..d532372552d601795e3b8b051003d4bb
 +    this._compactBg = bg;
 +    this._compactAttrIdx = null;
 +    this._compactPalette = null;
-+    this._compactChars = compactText(readCellCodes(cells, usedCols));
++    this._compactChars = ($runBits & 0xFF00) === 0 && usedCols <= $latin1.length
++      ? readLatin1Cells(cells, usedCols)
++      : compactText(readCellCodes(cells, usedCols));
 +    this._data = EMPTY_LINE_DATA;
 +    this._combined = EMPTY_COMBINED;
 +    this._extendedAttrs = EMPTY_EXTENDED;
