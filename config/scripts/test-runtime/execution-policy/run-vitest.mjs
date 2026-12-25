@@ -43,8 +43,11 @@ function waitForVitest(spec) {
       }
     }
     child.on('error', (error) => {
-      settle()
-      reject(error)
+      // A failed kill also lands here, with Vitest still using the run directory.
+      if (child.pid === undefined) {
+        settle()
+        reject(error)
+      }
     })
     child.on('close', (code, signal) => {
       settle()
@@ -75,7 +78,7 @@ async function runVitest() {
       cwd: root,
       env: {
         ...process.env,
-        ...runTemp?.env,
+        ...runTemp.env,
         ...moduleCacheEnv,
         ORCA_BACKGROUND_LAUNCH: '1',
         ORCA_TEST_NODE_EXECUTABLE: process.execPath,
@@ -91,7 +94,10 @@ async function runVitest() {
     console.error('Could not prepare or start Vitest:', error)
     return 1
   } finally {
-    runTemp?.remove()
+    const cleanupProblem = runTemp?.remove()
+    if (cleanupProblem) {
+      console.error(cleanupProblem)
+    }
   }
 }
 
