@@ -1,4 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
+import {
+  discardStagedStartupCommand,
+  stageStartupCommand,
+  takeStartupCommandForUnreadyShell
+} from '../../../shared/shell/launch/startup-command-staging'
 import { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { HeadlessEmulator } from '../emulation/headless-emulator'
@@ -92,4 +97,34 @@ describe('SessionShellReadyBarrier typeahead clear invariants', () => {
       vi.useRealTimers()
     }
   })
+})
+
+it('runs the script in a ready shell and types the joined lines when no shell reports ready', () => {
+  vi.useFakeTimers()
+  const launch = () => {
+    const session = createBarrier(5_000)
+    const staged = stageStartupCommand({
+      command: 'cd /usr\necho AAA',
+      shellPath: '/bin/zsh',
+      startupCommandDelivery: 'shell-ready',
+      bracketedPasteSafe: true,
+      platform: 'linux'
+    })
+    session.barrier.tryEnqueue(staged.command, () => takeStartupCommandForUnreadyShell(staged))
+    return { ...session, staged }
+  }
+  const ready = launch()
+  const replaced = launch()
+  try {
+    ready.barrier.ingestSubprocessData('\x1b]777;orca-shell-ready\x07')
+    vi.advanceTimersByTime(5_000)
+    expect(ready.writes).toEqual([`. '${ready.staged.scriptPath}'`])
+    expect(replaced.writes).toEqual(['cd /usr; echo AAA'])
+  } finally {
+    for (const session of [ready, replaced]) {
+      session.dispose()
+      discardStagedStartupCommand(session.staged)
+    }
+    vi.useRealTimers()
+  }
 })

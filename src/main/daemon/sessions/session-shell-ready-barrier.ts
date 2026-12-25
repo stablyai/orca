@@ -60,7 +60,7 @@ export class SessionShellReadyBarrier {
   private scanState: ShellStartupOutputScanState | null = null
   private readyTimer: ReturnType<typeof setTimeout> | null = null
   private releaseDeviceAttributesResponder: (() => void) | null = null
-  private preReadyStdinQueue: string[] = []
+  private preReadyStdinQueue: { data: string; dataAfterTimeout?: () => string }[] = []
   private readonly promptMarks = new LaunchPromptCommandMarks()
   private readonly markerFromLineEditor: boolean
   private typedAhead = false
@@ -110,11 +110,11 @@ export class SessionShellReadyBarrier {
   }
 
   /** Queues `data` when the gate is closed; false means the caller must write it through. */
-  tryEnqueue(data: string): boolean {
+  tryEnqueue(data: string, dataAfterTimeout?: () => string): boolean {
     if (!this.isGatingWrites) {
       return false
     }
-    this.preReadyStdinQueue.push(data)
+    this.preReadyStdinQueue.push({ data, dataAfterTimeout })
     this.promptMarks.launchQueued()
     return true
   }
@@ -205,7 +205,7 @@ export class SessionShellReadyBarrier {
   } {
     return {
       state: this._state,
-      pendingWrites: [...this.preReadyStdinQueue],
+      pendingWrites: this.preReadyStdinQueue.map(({ data }) => data),
       typedAhead: this.typedAhead
     }
   }
@@ -265,9 +265,11 @@ export class SessionShellReadyBarrier {
     }
     this.typedAhead = false
     this.promptMarks.launchTyped(this._state === 'ready' && this.markerFromLineEditor)
-    for (const data of queued) {
+    for (const { data, dataAfterTimeout } of queued) {
       this.deps.noteQueuedInputWritten?.()
-      this.deps.subprocess.write(data)
+      this.deps.subprocess.write(
+        this._state === 'timed_out' && dataAfterTimeout ? dataAfterTimeout() : data
+      )
     }
   }
 }

@@ -45,6 +45,17 @@ it('records the command in shell history as the same text it runs', () => {
   )
 })
 
+it('keeps a command that starts with a space out of history as the shell would', () => {
+  const command = ' export TOKEN=s3cret\necho b'
+  const script = (shellPath: string) =>
+    readFileSync(deliver(command, shellPath).scriptPath ?? '', 'utf8')
+
+  expect(script('/bin/zsh')).toContain(
+    `\ntest -n "$ZSH_VERSION" && eval '[[ -o hist_ignore_space ]] || builtin print -rs -- '"'"' export TOKEN=s3cret\necho b'"'"\n export TOKEN=s3cret\necho b\n`
+  )
+  expect(script('/usr/bin/fish')).not.toContain('history')
+})
+
 // A typed line break would let the first command read the later lines as its input.
 it('never types a line break into a shell that cannot take the lines as one unit', () => {
   expect(deliver('npm install\nnpm test', '/bin/tcsh', { bracketedPasteSafe: false }).command).toBe(

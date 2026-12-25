@@ -2,6 +2,7 @@
  * (1024 bytes on macOS), and raw newlines submit early in bash 3.2. Self-delete scripts before starting the agent. */
 import { randomBytes } from 'node:crypto'
 import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -27,6 +28,8 @@ export type StartupCommandStaging = {
   delivery: StartupLineDelivery
   /** Present while the script exists; the host unlinks it if the PTY exits before sourcing it. */
   scriptPath?: string
+  /** The lines joined for a shell that never reported ready: an rc file may have exec'd one that cannot run the script. */
+  joinedCommand?: string
   /** Why staging failed, for the host's log. */
   failure?: string
 }
@@ -84,13 +87,16 @@ function stagedScriptLine(shellName: string | null, quotedPath: string): string 
 function recordHistoryLine(shellName: string | null, command: string): string {
   const text = quoteStartupArg(command, 'posix')
   if (shellName === 'zsh') {
+    // print -s skips the leading-space rule that typed lines follow.
+    const ignoresSpace = command.startsWith(' ') ? '[[ -o hist_ignore_space ]] || ' : ''
     // An rc file may have exec'd fish, which rejects the whole script over an unknown builtin name.
-    return `test -n "$ZSH_VERSION" && eval ${quoteStartupArg(`builtin print -rs -- ${text}`, 'posix')}\n`
+    return `test -n "$ZSH_VERSION" && eval ${quoteStartupArg(`${ignoresSpace}builtin print -rs -- ${text}`, 'posix')}\n`
   }
   if (shellName === 'bash' || shellName === 'sh') {
     return `builtin history -s -- ${text} 2>/dev/null || true\n`
   }
-  if (shellName === 'fish') {
+  // fish never saves a typed line that starts with a space.
+  if (shellName === 'fish' && !command.startsWith(' ')) {
     // A fish without `append` searches instead and prints the matches.
     return `builtin history append -- ${text} >/dev/null 2>&1\n`
   }
@@ -111,12 +117,10 @@ export function stageStartupCommand(args: {
 }): StartupCommandStaging {
   const platform = args.platform ?? process.platform
   // Without a script or a paste (ksh, tcsh, nu) the lines cannot arrive as one unit.
-  const joinsLines =
-    platform !== 'win32' &&
-    !args.bracketedPasteSafe &&
-    !args.orcaBuiltLine &&
-    args.startupCommandDelivery === 'shell-ready'
-  const typedCommand = joinsLines ? joinStartupCommandLines(args.command) : args.command
+  const mayJoinLines =
+    platform !== 'win32' && !args.orcaBuiltLine && args.startupCommandDelivery === 'shell-ready'
+  const joinedCommand = mayJoinLines ? joinStartupCommandLines(args.command) : args.command
+  const typedCommand = args.bracketedPasteSafe ? args.command : joinedCommand
   if (!shouldStageStartupCommand({ ...args, platform })) {
     return { command: typedCommand, delivery: 'typed' }
   }
@@ -150,8 +154,21 @@ export function stageStartupCommand(args: {
   return {
     command: stagedScriptLine(shellName, quotedPath),
     delivery: 'staged',
-    scriptPath
+    scriptPath,
+    ...(shouldStageStartupCommand({ ...args, platform, command: joinedCommand })
+      ? {}
+      : { joinedCommand })
   }
+}
+
+/** The line to type once a shell has failed to report ready. */
+export function takeStartupCommandForUnreadyShell(staging: StartupCommandStaging): string {
+  if (staging.joinedCommand === undefined || !staging.scriptPath) {
+    return staging.command
+  }
+  // The age-gated sweep is the fallback.
+  void rm(staging.scriptPath, { force: true }).catch(() => {})
+  return staging.joinedCommand
 }
 
 /** Explain fallback because the full typed line may leave the shell awaiting more input. */
