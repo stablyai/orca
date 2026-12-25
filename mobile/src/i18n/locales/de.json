@@ -619,6 +619,7 @@
       "signIn": "Anmelden",
       "signInHint": "Öffnet ein Terminal auf dem Computer, auf dem dieser Chat läuft",
       "forkedFrom": "Abgezweigt von",
+      "forkedFromSchedules": "Geplante Aufgaben sind beim ursprünglichen Chat geblieben.",
       "notSignedIn": "{{agent}} ist nicht angemeldet.",
       "signInAccountHint": "Meldet dieses Konto auf dem Computer, auf dem dieser Chat läuft, erneut an",
       "signedInSendAgain": "Angemeldet. Erneut senden.",
