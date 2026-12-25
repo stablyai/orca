@@ -19,11 +19,14 @@ export function canContinueAiVaultSessionInNewSession(
   )
 }
 
-/** The History row fields a hand-off reads; a phone sends exactly these to its host. */
+/** The History row fields a hand-off reads; a phone sends the required ones to its host. */
 export type AiVaultContinuationSession = Pick<
   AiVaultSession,
   'agent' | 'title' | 'cwd' | 'filePath' | 'lastUserPrompt'
-> & { previewMessages: readonly Pick<AiVaultSessionPreviewMessage, 'role' | 'text'>[] }
+> &
+  Partial<Pick<AiVaultSession, 'messageCount' | 'previewMessagesUnread'>> & {
+    previewMessages: readonly Pick<AiVaultSessionPreviewMessage, 'role' | 'text'>[]
+  }
 
 export type AiVaultSessionContinuationTarget = {
   session: AiVaultContinuationSession
@@ -68,14 +71,15 @@ function previewTranscript(session: AiVaultContinuationSession): string {
     .join('\n\n')
 }
 
-function vaultTranscriptPath(
-  session: Pick<AiVaultContinuationSession, 'agent' | 'filePath' | 'previewMessages'>
-): string | null {
+function vaultTranscriptPath(session: AiVaultContinuationSession): string | null {
   // Database rows name an account-wide file; handing that over would expose every conversation in it.
   if (isHostPreparedAiVaultHandoff(session) || isCursorAcpSessionRow(session)) {
     return null
   }
   const logPath = aiVaultSessionLogFilePath(session)
-  // A log beside its metadata is known to exist only once the scan read messages from it.
-  return logPath === session.filePath.trim() || session.previewMessages.length > 0 ? logPath : null
+  // A log beside its metadata may be missing: read messages prove it, or a search hit's count.
+  const hasMessages = session.previewMessagesUnread
+    ? (session.messageCount ?? 0) > 0
+    : session.previewMessages.length > 0
+  return logPath === session.filePath.trim() || hasMessages ? logPath : null
 }
