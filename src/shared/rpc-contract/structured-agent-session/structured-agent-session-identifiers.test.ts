@@ -17,6 +17,13 @@ it('accepts a trailing-space folder path on structured worktree selectors', () =
   expect(ModelCatalogParams.safeParse({ agent: 'codex', worktree: cleanPath }).success).toBe(true)
   expect(ModelCatalogParams.safeParse({ agent: 'codex', worktree: trailingId }).success).toBe(true)
   expect(
+    ModelCatalogParams.safeParse({
+      agent: 'codex',
+      worktree: 'repo::/tmp/orca-model-picker-trailing ',
+      waitForListing: true
+    }).success
+  ).toBe(true)
+  expect(
     ContinuationContextParams.safeParse({
       sessionId: 'sess_81515',
       workspaceId: 'repo::/tmp/orca-model-picker-trailing ',

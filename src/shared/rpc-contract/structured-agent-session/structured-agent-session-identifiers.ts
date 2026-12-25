@@ -38,10 +38,11 @@ function isPathBearingWorktreeSelector(value: string): boolean {
   if (withoutTrailingSpaces.startsWith('path:')) {
     return withoutTrailingSpaces.length > 'path:'.length
   }
-  return (
-    withoutTrailingSpaces.startsWith('id:') &&
-    hasNonemptyPathAfterSeparator(withoutTrailingSpaces.slice('id:'.length))
-  )
+  if (withoutTrailingSpaces.startsWith('id:')) {
+    return hasNonemptyPathAfterSeparator(withoutTrailingSpaces.slice('id:'.length))
+  }
+  // Pending chat catalog reads send the raw repo::path id.
+  return hasNonemptyPathAfterSeparator(withoutTrailingSpaces)
 }
 
 function isPathBearingWorkspaceId(value: string): boolean {
