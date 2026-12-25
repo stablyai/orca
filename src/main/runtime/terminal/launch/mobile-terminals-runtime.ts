@@ -34,11 +34,11 @@ export abstract class OrcaRuntimeWithMobileTerminals extends OrcaRuntimeWithTerm
     getStore: () => this.store,
     ensureStructuredAgentSessionHost: () => this.ensureStructuredAgentSessionHost(),
     prepareSessionResume: (args) => this.aiVault.prepare(args),
-    assertStableReadyGraph: (graphEpoch) => this.assertStableReadyGraph(graphEpoch),
+    assertStableReadyGraph: (graphEpoch) => this.graphAuthority.assertStableReady(graphEpoch),
     readMobileTabs: (list) => this.mobileSessionTabsByWorktree.get(list),
     resolveAgentLaunchRuntime: (workspace, agent) =>
       this.resolveAgentLaunchRuntime(workspace, agent),
-    getAvailableAuthoritativeWindowId: () => this.getAvailableAuthoritativeWindowId(),
+    getAvailableAuthoritativeWindowId: () => this.graphAuthority.liveWindowId(),
     getWorkspaceSession: (list) => this.getWorkspaceSessionForWorktree(list),
     createOwnedTerminal: (...args) => this.createRuntimeOwnedMobileSessionTerminal(...args),
     getLivePty: (handle) => this.getLivePtyForHandle(handle)?.pty,
@@ -57,7 +57,7 @@ export abstract class OrcaRuntimeWithMobileTerminals extends OrcaRuntimeWithTerm
   readonly rendererTerminalSerializer = new RendererTerminalSerializer({
     getHandleRecord: (handle) => this.handles.get(handle),
     getPty: (ptyId) => this.ptysById.get(ptyId),
-    getAvailableAuthoritativeWindowId: () => this.getAvailableAuthoritativeWindowId(),
+    getAvailableAuthoritativeWindowId: () => this.graphAuthority.liveWindowId(),
     getPtyController: () => this.ptyController
   })
 
@@ -151,7 +151,10 @@ export abstract class OrcaRuntimeWithMobileTerminals extends OrcaRuntimeWithTerm
         this.storeMobileSessionSnapshot(worktreeId, snapshot),
       publish: (stored) => {
         const result = this.toMobileSessionTabsResult(stored)
-        this.createMobileSessionTabsDelivery()(result, ++this.mobileSessionTabsChangeSequence)
+        this.sessionTabsPublication.createDelivery()(
+          result,
+          this.sessionTabsPublication.nextSequence()
+        )
         return result
       },
       getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId)
@@ -164,13 +167,13 @@ export abstract class OrcaRuntimeWithMobileTerminals extends OrcaRuntimeWithTerm
     {
       getStore: () => this.store,
       getNotifier: () => this.notifier,
-      captureReadyGraphEpoch: () => this.captureReadyGraphEpoch(),
-      assertStableReadyGraph: (graphEpoch) => this.assertStableReadyGraph(graphEpoch),
+      captureReadyGraphEpoch: () => this.graphAuthority.captureReadyEpoch(),
+      assertStableReadyGraph: (graphEpoch) => this.graphAuthority.assertStableReady(graphEpoch),
       resolveLaunchScope: (...args) => this.resolveTerminalWorkspaceLaunchScope(...args),
       hydrateTabList: (worktreeId) =>
         this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId),
       getSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
-      getAvailableWindowId: () => this.getAvailableAuthoritativeWindowId()
+      getAvailableWindowId: () => this.graphAuthority.liveWindowId()
     },
     {
       commands: this.mobileTerminalCommands,

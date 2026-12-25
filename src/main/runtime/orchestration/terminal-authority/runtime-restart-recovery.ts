@@ -7,7 +7,6 @@ import {
   LegacyWorkerTerminalAdoption,
   LegacyWorkerTerminalRollback
 } from './legacy-worker-terminal-surface'
-import type { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport as StructuredSessionStartup } from '../../session-tabs/chat/structured-session-create-support'
 import {
   StructuredAgentSessionLaunchContinuationOnce,
   structuredAgentSessionLaunchContinuationDeps
@@ -34,9 +33,7 @@ import { RuntimeOrchestrationDatabaseAccess } from '../db/runtime-orchestration-
 
 /** What a start does with what the last run left: its terminals, workers and chats. */
 export abstract class RuntimeRestartRecovery extends RuntimeOrchestrationDatabaseAccess {
-  abstract prepareStructuredAgentSessionStartupRestoration(
-    ...args: Parameters<StructuredSessionStartup['prepareStructuredAgentSessionStartupRestoration']>
-  ): ReturnType<StructuredSessionStartup['prepareStructuredAgentSessionStartupRestoration']>
+  abstract prepareStructuredAgentSessionStartupRestoration(): Promise<void>
   abstract projectVisibleStructuredAgentSessionTabs(sessionIds: Iterable<string>): void
   abstract readTerminalAgentPromptAftermath(
     ...args: Parameters<AgentPromptReceipts['readAftermath']>

@@ -1,5 +1,11 @@
 import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
 import type { MobileBrowserTabOwnership } from '../session-tabs/restoration/mobile-browser-tab-ownership'
+import { BrowserRpcRouting } from '../browser/client-pages/browser-rpc-routing'
+import {
+  ownsBrowserTabBarWorkspace,
+  resolveBrowserHostWorkspaceSelector
+} from '../browser/tabs/browser-host-workspaces'
+import { readBrowserTabBar } from '../browser/tabs/browser-tab-listing'
 import { getRuntimeBrowserPageRegistry } from '../browser/client-pages/runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
 import { buildRuntimeClientBrowserTabs } from '../session-lifecycle/projection/build-runtime-client-browser-tabs'
@@ -8,7 +14,6 @@ import { HeadlessBrowserTabReconciliation } from '../session-lifecycle/projectio
 import { SshRelayRecovery } from './ssh-relay-recovery'
 import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree } from '../session-tabs/restoration/mobile-session-membership'
 import type { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs } from '../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../session-tabs/publication/session-tabs-change-publication'
 import type { SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { getPublicSshState } from '../hosts/platform-probe/public-ssh-state'
 import type { AgentBrowserBridge } from '../../browser/agent-browser/agent-browser-bridge'
@@ -33,14 +38,6 @@ export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeWorksp
     OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs['refreshMobileSessionPtyRecords']
   >
 
-  protected abstract notifyMobileSessionTabsChangedNow(
-    ...args: Parameters<
-      OrcaRuntimeWithScheduleMobileSessionTabsChanged['notifyMobileSessionTabsChangedNow']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithScheduleMobileSessionTabsChanged['notifyMobileSessionTabsChangedNow']
-  >
-
   protected abstract readonly mobileBrowserTabs: MobileBrowserTabOwnership
 
   private readonly sshRelayRecovery = new SshRelayRecovery({
@@ -55,8 +52,7 @@ export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeWorksp
         onlyRuntimeOwnedTerminals: true
       }),
     refreshPtyRecords: () => this.refreshMobileSessionPtyRecords(),
-    publishTabs: (worktreeId) =>
-      this.notifyMobileSessionTabsChangedNow(worktreeId, ++this.mobileSessionTabsChangeSequence),
+    publishTabs: (worktreeId) => this.sessionTabsPublication.publishNow(worktreeId),
     refreshRestoredOrchestrationAuthority: (targetId) =>
       this.refreshRestoredOrchestrationAuthority(targetId),
     reconcileLegacyWorkerTerminals: (connectionId) =>
@@ -92,6 +88,28 @@ export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeWorksp
       storeSnapshot: (worktreeId, snapshot) => this.storeMobileSessionSnapshot(worktreeId, snapshot)
     }
   )
+
+  readonly browserRpcRouting = new BrowserRpcRouting({
+    registryOwner: this,
+    pageAliases: {
+      getAgentBrowserBridge: () => this.agentBrowserBridge,
+      getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(this),
+      resolveWorkspaceSelector: (selector) =>
+        resolveBrowserHostWorkspaceSelector(
+          selector,
+          (s) => this.resolveWorkspaceSelector(s),
+          this.mobileSessionTabsByWorktree
+        ),
+      readBrowserTabBar: (worktreeId) =>
+        readBrowserTabBar(this.mobileSessionTabsByWorktree, worktreeId, (id) =>
+          ownsBrowserTabBarWorkspace(this.store, id)
+        )
+    },
+    resolveWorkspace: (selector) => this.workspaceSelection.resolveForBrowser(selector),
+    resolveExecutionHost: (worktree) =>
+      this.resolveBrowserNetworkExecutionHostForWorktree(worktree),
+    showsPagesHere: () => this.hasAuthoritativeWindow() || Boolean(this.offscreenBrowserBackend)
+  })
 
   protected get agentBrowserBridge(): AgentBrowserBridge | null {
     return this.browserHostBindings.agentBridge

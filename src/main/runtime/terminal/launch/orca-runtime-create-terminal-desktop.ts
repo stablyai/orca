@@ -17,8 +17,7 @@ const NO_WORKSPACE_OR_WINDOW_MESSAGE =
 export async function createDesktopTerminal(
   runtime: Pick<
     OrcaRuntimeWithTerminalCreation,
-    | 'assertGraphReady'
-    | 'getAuthoritativeWindowId'
+    | 'graphAuthority'
     | 'resolveTerminalWorkspaceLaunchScope'
     | 'checkFreshTerminalStart'
     | 'getPtyExecutionHostMetadata'
@@ -35,8 +34,8 @@ export async function createDesktopTerminal(
     )
   }
   opts = applyRemoteViewerLaunchEnv(opts, opts.terminalImageViewerSupported)
-  runtime.assertGraphReady()
-  const windowId = runtime.getAuthoritativeWindowId(NO_WORKSPACE_OR_WINDOW_MESSAGE)
+  runtime.graphAuthority.assertReady()
+  const windowId = runtime.graphAuthority.requireLiveWindowId(NO_WORKSPACE_OR_WINDOW_MESSAGE)
   const request = (payload: object) =>
     getRuntimeDesktopSurface().requestRenderer<TerminalTabCreateReply>(windowId, {
       channel: 'terminal:requestTabCreate',

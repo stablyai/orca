@@ -77,7 +77,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspac
     listMobileSnapshots: () => this.mobileSessionTabsByWorktree,
     setMobileSnapshot: (worktreeId, snapshot) =>
       this.storeMobileSessionSnapshot(worktreeId, snapshot),
-    scheduleMobileSnapshot: (worktreeId) => this.scheduleMobileSessionTabsChanged(worktreeId),
+    scheduleMobileSnapshot: (worktreeId) => this.sessionTabsPublication.schedule(worktreeId),
     notifyResolved: (owner, resolution, event) => {
       this.notifier?.nativeChatLaunchDraftResolved?.(owner.tabId, resolution, owner.worktreeId)
       this.emitClientEvent(event)
@@ -108,7 +108,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspac
 
   protected readonly terminalList = new LazyTerminalIo.LazyRuntimeTerminalList({
     getGraphEpoch: () => (this.graphStatus === 'ready' ? this.rendererGraphEpoch : null),
-    assertGraphEpoch: (epoch) => this.assertStableReadyGraph(epoch),
+    assertGraphEpoch: (epoch) => this.graphAuthority.assertStableReady(epoch),
     getExplicitWorktreeId: (selector) => this.getExplicitSessionWorktreeIdSelector(selector),
     getResolvedCache: () => this.resolvedWorktrees.peek(),
     buildWorktreeFromId: (worktreeId) => this.worktreeCatalog.fromId(worktreeId),

@@ -23,7 +23,6 @@ const LATE_PTY_ID = 'pty-split-late'
 type RuntimeInternals = {
   store: { setWorkspaceSession: (next: unknown) => void }
   mobileSessionTabsByWorktree: MobileSessionSnapshotsByWorktree
-  notifyMobileSessionTabsChangedNow: (worktreeId: string, changeSequence: number) => void
   toMobileSessionTabsResult: (
     snapshot: RuntimeMobileSessionTabsSnapshot
   ) => RuntimeMobileSessionTabsResult

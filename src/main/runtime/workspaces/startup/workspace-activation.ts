@@ -67,7 +67,7 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
 
   private readonly activation = new ManagedWorktreeActivation(
     {
-      assertGraphReady: () => this.assertGraphReady(),
+      assertGraphReady: () => this.graphAuthority.assertReady(),
       getStore: () => this.store,
       resolveWorktree: (selector) => this.resolveGitWorktreeSelector(selector),
       wakeWorkspaceVm: (worktreeId) => this.wakeWorkspaceVm(worktreeId),

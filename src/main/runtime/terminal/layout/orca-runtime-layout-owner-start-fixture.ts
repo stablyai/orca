@@ -34,7 +34,7 @@ export class ProvisioningRuntime extends OrcaRuntimeService {
   }
   /** The host window closed and the runtime fell back to serving without one. */
   closeHostWindow() {
-    this.restoreHeadlessGraphAuthority()
+    this.graphLifecycle.headlessFallback.restore()
   }
   writesMainRowsOf(worktreeId: string) {
     return this.mainWritesSessionRows(worktreeId)

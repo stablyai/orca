@@ -1,44 +1,44 @@
-import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentSessionStoreOnDisk } from '../../agent-session/records/agent-session-record-store-slot'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
+import { hasPersistedStructuredAgentSessionStore } from '../../agent-session/records/agent-session-record-store-slot'
+import type { StructuredSessionRawPublicationInput } from './structured-session-tab-publication'
 import { OrcaRuntimeWithGetWorktreePs } from '../../workspaces/process-listing/workspace-process-listing'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { resolveStructuredAgentSessionForkIntent } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-intent'
-import {
-  captureStructuredAgentCliSource,
-  structuredAgentCliSourceFromEvidence
-} from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { ChatTabPublisher, type ChatTabPublisherHost } from './chat-tab-publisher'
+import { RestoredChatTabs } from './restored-chat-tabs'
+import { StructuredSessionCreates } from './structured-session-creates'
 import { StructuredSessionResumeCheck } from './structured-session-resume-check'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { StructuredSessionStartup } from './structured-session-startup'
+import { VisibleChatTabs, type VisibleChatTabsHost } from './visible-chat-tabs'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { PersonChatTabPublication } from '../person/person-session-tab-writes'
+import type { RuntimeRepoSearchRefs } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { RepoSearchRefSelectorForm } from '../../../git/refs/resolution/legacy-ref-selectors'
+import { REPO_SEARCH_REFS_DEFAULT_LIMIT as DEFAULT_REPO_SEARCH_REFS_LIMIT } from '#shared/git/refs/repo-search-limits'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import {
-  resolveCommittedStructuredAgentSessionAdoptionIntent,
-  requireUnownedStructuredAgentSessionAdoption,
-  resolveStructuredAgentSessionAdoptionForCreate,
-  structuredAgentSessionAdoptAttach,
-  type StructuredAgentSessionCreateIntentInput
-} from '../../agent-session/ownership/structured-agent-session-create-adoption'
-import type { AgentSessionAttachParams } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
-import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
-import { structuredAgentCreateSupportAt } from '../../agent-session/launch/structured-agent-create-support-at'
-import type { StructuredAgentCreateSupportOptions } from '../../agent-session/launch/structured-agent-create-support-at'
+  getLocalProjectGhExecOptions,
+  type LocalProjectGhExecOptions
+} from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
-  requireRegisteredStructuredAgent,
-  structuredAgentRuntimeMetadata
-} from '../../agent-session/installation/structured-agent-runtime-metadata'
-import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import { ensureStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
-import { ensureStructuredAgentSessionHostAfterStartupOpen } from '../../agent-session/installation/structured-agent-session-runtime'
-import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
-import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
-import {
-  isLocalBotHomeDirectory,
-  lookupFolderWorkspace
-} from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+  agentLaunchPlatformForScope,
+  newWorktreeLaunchScope,
+  resolveAgentLaunchRuntime,
+  resolveStartupAgentLaunchRuntime
+} from '../../terminal/launch/agent-launch-scope-runtime'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchRuntime } from '#shared/agent-launch/startup/agent-launch-runtime'
+import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import type { TerminalProcessInspection as PtyProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 
-export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport extends OrcaRuntimeWithGetWorktreePs {
-  protected abstract restoreStructuredAgentSessionTabsOnce(): Promise<void>
+export type AgentLaunchScope = Parameters<
+  RuntimeStructuredSessionTabs['getAgentLaunchPlatformForWorkspace']
+>[0]
+
+/** Creates, restores and shows this host's chats, and resolves what an agent launch runs on. */
+export abstract class RuntimeStructuredSessionTabs extends OrcaRuntimeWithGetWorktreePs {
+  abstract resolveLocalStructuredSessionSnapshotWorktreeId(worktreeId: string): string
+  abstract resolveLocalStructuredSessionSnapshotDestination(worktreeId: string): string | null
 
   readonly structuredResumeCheck = new StructuredSessionResumeCheck({
     requireStore: () => this.requireStore(),
@@ -50,264 +50,240 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     getAccountHomeResolver: (...args) => this.structuredAccountHomes.resolverFor(...args)
   })
 
-  /** A workspace, or a repo a workspace is about to be created in, which runs where the repo does. */
-  async getStructuredAgentSessionCreateSupport(
-    place: string | { repo: string },
-    agent: StructuredAgentId,
-    options?: StructuredAgentCreateSupportOptions
-  ): ReturnType<typeof structuredAgentCreateSupportAt> {
-    const accountHome = () => this.resolveStructuredAgentAccountHome(agent, 'read')
-    const at = { ...options, agent, runtime: this, accountHome }
-    if (typeof place === 'string') {
-      const target = () => this.resolveRuntimeFileTarget(place)
-      const location = await this.structuredSessionLocations.resolve(place)
-      return structuredAgentCreateSupportAt({
-        ...at,
-        location,
-        workspacePath: async () => (await target()).worktree.path
-      })
+  readonly structuredSessionCreates = new StructuredSessionCreates({
+    workspaces: {
+      locations: this.structuredSessionLocations,
+      requireStore: () => this.requireStore(),
+      resolveFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
+      resolveRepo: (selector) => this.resolveRepoSelector(selector)
+    },
+    accounts: {
+      homes: this.structuredAccountHomes,
+      prepareLaunch: (agent) => this.accounts.prepareHostAgentLaunch(agent),
+      launchEnv: (...args) => this.structuredAgentLaunchEnv(...args)
+    },
+    cliWriterGuard: this.cliWriterGuard,
+    cliSources: {
+      rows: () => this.getAgentProviderSessionRows(),
+      routeOf: (source) => this.getStructuredAgentCliSourceRoute(source)
+    },
+    getCodexResumePreparer: () => this.prepareAiVaultSessionResumeFn
+  })
+
+  protected readonly structuredSessionStartup = new StructuredSessionStartup({
+    hasSavedRecords: () => hasPersistedStructuredAgentSessionStore(getProfileUserDataPath()),
+    ensureSessionHost: (request) => this.ensureStructuredAgentSessionHost(request),
+    refreshPtyRecords: () => this.refreshMobileSessionPtyRecords(),
+    continueAfterRestoration: (restoration) => this.continueAfterStartupRestoration(restoration),
+    restoreTabs: () => this.restoredChatTabs.restore()
+  })
+
+  private readonly chatTabSurfaces: VisibleChatTabsHost['surfaces'] &
+    ChatTabPublisherHost['surfaces'] = {
+    mobileSessionTabsByWorktree: this.mobileSessionTabsByWorktree,
+    storeMobileSessionSnapshot: (...stored) => this.storeMobileSessionSnapshot(...stored),
+    reopenClosedMobileSessionTab: (...tab) => this.reopenClosedMobileSessionTab(...tab),
+    resolveLocalStructuredSessionSnapshotWorktreeId: (id) =>
+      this.resolveLocalStructuredSessionSnapshotWorktreeId(id),
+    resolveLocalStructuredSessionSnapshotDestination: (id) =>
+      this.resolveLocalStructuredSessionSnapshotDestination(id),
+    hydrateHeadlessMobileSessionTabsFromWorkspaceSession: (...list) =>
+      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(...list)
+  }
+
+  private readonly visibleChatTabs = new VisibleChatTabs({
+    surfaces: this.chatTabSurfaces,
+    listeners: this.mobileSessionTabListeners,
+    getPublication: () => this.sessionTabsPublication,
+    getLocalSession: () => this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID),
+    savedOrderOf: (id) => this.savedStructuredSessionTabOrder(id),
+    reopenForAllClients: (ids) => this.clientSessionTabSelections.reopenManyForAllClients(ids),
+    hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
+    windowMissesTab: (id, tabIds) => {
+      const keys = this.acceptedRendererMobileSnapshotByWorktree.get(id)?.rendererTabIdentityKeys
+      return tabIds.some((tabId) => !keys?.has(tabId))
     }
-    const repo = await this.resolveRepoSelector(place.repo)
-    const location = this.structuredSessionLocations.ofRepo(repo)
-    return structuredAgentCreateSupportAt({ ...at, location, workspacePath: async () => repo.path })
-  }
+  })
 
-  /** Share new-chat selection between create and createSupport so client pickers show what create will run. */
-  structuredAgentSessionLaunchSeedOptions(
-    agent: StructuredAgentId,
-    source: 'chat' | 'configured' = 'configured'
-  ): Record<string, string> | undefined {
-    return structuredLaunchSeedOptions(this.requireStore().getSettings(), agent, source)
-  }
-
-  async resolveStructuredAgentSessionCreateIntent(
-    input: StructuredAgentSessionCreateIntentInput
-  ): Promise<AgentSessionAttachParams & { hostLaunchDirectory?: string }> {
-    if (input.resumeFrom) {
-      const { providerSessionId } = input.resumeFrom
-      try {
-        requireUnownedStructuredAgentSessionAdoption({
-          host: getStructuredAgentSessionHost(),
-          agent: input.agent,
-          providerSessionId,
-          selfSessionId: input.envelope.sessionId
+  private readonly restoredChatTabs = new RestoredChatTabs({
+    startup: this.structuredSessionStartup,
+    workspaceChatRecords: this.workspaceChatRecords,
+    visibleTabs: this.visibleChatTabs,
+    localChatTabs: this.localChatTabs,
+    getPublication: () => this.sessionTabsPublication,
+    getStore: () => this.store,
+    hydrateSavedTabs: () => {
+      for (const worktreeId of this.getKnownWorkspaceSessionWorktreeIds()) {
+        this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
+          allowAttachedWindow: true,
+          onlyRuntimeOwnedTerminals: true
         })
-      } catch (ownerConflict) {
-        // Refuse transfer from a live terminal or the chat's first send starts a second writer.
-        await this.cliWriterGuard.assertResumeWritersExited(input.agent, input.resumeFrom)
-        throw ownerConflict
       }
-    }
-    const structuredAgentCliSourceEvidence =
-      input.structuredAgentCliSourceEvidence ??
-      (input.resumeFrom?.cliSource
-        ? captureStructuredAgentCliSource(
-            () => this.getAgentProviderSessionRows(),
-            input.resumeFrom.cliSource,
-            (source) => this.getStructuredAgentCliSourceRoute(source)
-          )
-        : undefined)
-    const botFolderId = folderIdOfSelector(input.worktree)
-    const botFolder = botFolderId
-      ? lookupFolderWorkspace(this.requireStore(), botFolderId)
-      : undefined
-    const botHomeFolder = botFolder && !botFolder.connectionId ? botFolder.folderPath : undefined
-    const hostLaunchDirectory = isFloatingWorkspaceSelector(input.worktree)
-      ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
-      : isLocalBotHomeDirectory(botHomeFolder)
-        ? botHomeFolder
-        : undefined
-    // A fork runs where its source runs, and an adopted conversation where it was saved.
-    const resolved = input.forkFrom
-      ? await resolveStructuredAgentSessionForkIntent({
-          ...input,
-          forkFrom: input.forkFrom,
-          host: getStructuredAgentSessionHost(),
-          location: await this.structuredSessionLocations.resolve(input.worktree)
-        })
-      : await this.resolveStructuredAgentSessionIntent(
-          { ...input, structuredAgentCliSourceEvidence },
-          this.structuredAccountHomes.resolverFor(
-            input.agent,
-            input.worktree,
-            'launch',
-            hostLaunchDirectory
-          )
-        )
-    return !resolved.hostLaunchDirectory && hostLaunchDirectory
-      ? { ...resolved, hostLaunchDirectory }
-      : resolved
+      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession()
+    },
+    changeSavedTabs: (...changes) => this.changeWindowlessChatTabsBatch(...changes),
+    restorePersonTabs: () => this.personChatTabs.restore()
+  })
+
+  private readonly chatTabPublisher = new ChatTabPublisher({
+    surfaces: this.chatTabSurfaces,
+    publishToPerson: (input) => this.publishPersonChatTab(input),
+    prepareStartup: () => this.prepareStructuredAgentSessionStartupRestoration(),
+    restoreTabs: () => this.restoreStructuredAgentSessionTabs(),
+    saveTab: (...tab) => this.saveWindowlessAgentSessionTab(...tab),
+    savedOrderOf: (id) => this.savedStructuredSessionTabOrder(id),
+    presentationOf: (sessionId) => this.currentLocalStructuredSessionPresentation(sessionId),
+    emit: (snapshot) => this.emitMobileSessionTabsSnapshot(snapshot)
+  })
+
+  getStructuredAgentSessionCreateSupport(
+    ...args: Parameters<StructuredSessionCreates['support']>
+  ): ReturnType<StructuredSessionCreates['support']> {
+    return this.structuredSessionCreates.support(...args)
   }
 
-  protected async resolveStructuredAgentSessionIntent(
-    input: StructuredAgentSessionCreateIntentInput,
-    resolveAccountHome:
-      | ((
-          context: {
-            launchEnv: NodeJS.ProcessEnv
-            location: {
-              executionHostId: string
-              wslDistro: string | null
-              workspaceId: string
-              workspaceKind: 'folder' | 'git-worktree'
-            }
-          },
-          permissionMode?: string
-        ) => AgentSessionAccountHome | Promise<AgentSessionAccountHome>)
-      | null
-  ): Promise<AgentSessionAttachParams & { hostLaunchDirectory?: string }> {
-    const support = await this.getStructuredAgentSessionCreateSupport(input.worktree, input.agent, {
-      resumesConversation: input.resumeFrom !== undefined
-    })
-    // Adopting a conversation reads the agent's own transcript, so only an agent registered with an
-    // importer adopts.
-    const transcriptImport = structuredAgentRuntimeMetadata(input.agent)?.transcriptImport
-    if (!resolveAccountHome || !support.supported || (input.resumeFrom && !transcriptImport)) {
-      throw agentSessionRefusalError('structured_agent_session_unsupported', {
-        reason: 'hostUnsupported',
-        ...(support.installation ? { agentInstallation: support.installation } : {})
-      })
-    }
-    await this.accounts.prepareHostAgentLaunch(input.agent)
-    const settings = this.requireStore().getSettings()
-    const launchEnv = this.structuredAgentLaunchEnv(input.agent, settings)
-    const options = structuredLaunchSeedOptions(
-      input.resumeFrom ? { ...settings, agentLaunchChoices: undefined } : settings,
-      input.agent,
-      input.seedSource ?? 'configured'
-    )
-    const location = await this.structuredSessionLocations.resolve(input.worktree)
-    const definition = requireRegisteredStructuredAgent(input.agent)
-    const host = getStructuredAgentSessionHost()
-    const committedReplay = resolveCommittedStructuredAgentSessionAdoptionIntent({
-      host,
-      ...input,
-      location,
-      ...(options ? { options } : {})
-    })
-    if (committedReplay) {
-      return committedReplay
-    }
-    const resumeFrom = input.resumeFrom
-    if (resumeFrom) {
-      await this.cliWriterGuard.assertResumeWritersExited(input.agent, resumeFrom)
-    }
-    const workspaceCwd = resumeFrom
-      ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
-      : ''
-    const permissionMode = options?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
-    const selectedAccountHome = await resolveAccountHome({ launchEnv, location }, permissionMode)
-    // Adoption pins the transcript's actual account home; fresh-create defaults may open a blank conversation under the old name.
-    const adoption =
-      resumeFrom && transcriptImport
-        ? await resolveStructuredAgentSessionAdoptionForCreate({
-            settings,
-            agent: input.agent,
-            transcriptImport,
-            providerSessionId: resumeFrom.providerSessionId,
-            resolveTranscriptSource: () =>
-              structuredAgentCliSourceFromEvidence({
-                agent: input.agent,
-                resumeFrom,
-                workspaceId: location.workspaceId,
-                evidence: input.structuredAgentCliSourceEvidence
-              }),
-            prepareCodexResume: this.prepareAiVaultSessionResumeFn ?? undefined,
-            selectedAccountHome,
-            launchEnv: await resolveHostStructuredAgentLaunchEnvironment(input.agent, settings),
-            workspaceCwd
-          })
-        : null
-    return {
-      envelope: {
-        sessionId: input.envelope.sessionId,
-        clientOperationId: input.envelope.clientOperationId,
-        expectedRuntimeFence: null,
-        payloadFingerprint: ''
-      },
-      location,
-      provider: input.agent,
-      agent: input.agent,
-      accountHome: adoption ? adoption.accountHome : selectedAccountHome,
-      ...(options ? { options } : {}),
-      ...(input.resumeFrom && adoption
-        ? {
-            adopt: structuredAgentSessionAdoptAttach({
-              definition,
-              handleNamesTranscript: transcriptImport!.handleNamesTranscript,
-              ...(input.agent === 'codex'
-                ? {
-                    conversationStore:
-                      transcriptImport!.conversationStore({
-                        accountHome: adoption.accountHome,
-                        launchEnv
-                      }) ?? undefined
-                  }
-                : {}),
-              transcriptPath: adoption.transcriptPath,
-              providerSessionId: input.resumeFrom.providerSessionId,
-              workspaceCwd: adoption.folder,
-              conversationName: adoption.conversationName
-            })
-          }
-        : {}),
-      ...(adoption && adoption.folder !== workspaceCwd
-        ? { hostLaunchDirectory: adoption.folder }
-        : {}),
-      runtimeKind: 'native'
-    }
+  structuredAgentSessionLaunchSeedOptions(
+    ...args: Parameters<StructuredSessionCreates['launchSeedOptions']>
+  ): Record<string, string> | undefined {
+    return this.structuredSessionCreates.launchSeedOptions(...args)
+  }
+
+  resolveStructuredAgentSessionCreateIntent(
+    ...args: Parameters<StructuredSessionCreates['resolveIntent']>
+  ): ReturnType<StructuredSessionCreates['resolveIntent']> {
+    return this.structuredSessionCreates.resolveIntent(...args)
   }
 
   restoreStructuredAgentSessionTabs(): Promise<void> {
-    this.structuredAgentSessionTabRestorePromise ??=
-      this.restoreStructuredAgentSessionTabsOnce().then(
-        () => {
-          // Only host answers finalize restoration; without one, retry so journals opened later can publish.
-          if (
-            this.structuredAgentSessionInventoryUnverifiable ||
-            !getStructuredAgentSessionHost()
-          ) {
-            this.structuredAgentSessionTabRestorePromise = null
-          }
-        },
-        (error) => {
-          this.structuredAgentSessionTabRestorePromise = null
-          throw error
-        }
-      )
-    return this.structuredAgentSessionTabRestorePromise
+    return this.structuredSessionStartup.restoreTabs()
   }
 
   prepareStructuredAgentSessionStartupRestoration(): Promise<void> {
-    this.structuredAgentSessionStartupRestorePromise ??= this.continueAfterStartupRestoration(
-      this.prepareStructuredAgentSessionStartupRestorationOnce()
-    ).catch((error) => {
-      this.structuredAgentSessionStartupRestorePromise = null
-      throw error
-    })
-    return this.structuredAgentSessionStartupRestorePromise
+    return this.structuredSessionStartup.prepare()
   }
 
-  protected async prepareStructuredAgentSessionStartupRestorationOnce(): Promise<void> {
-    const startup = this.structuredAgentSessionStartupOpen
-    this.structuredAgentSessionStartupOpen = undefined
-    if (!startup && !this.hasPersistedStructuredAgentSessionStore()) {
-      return
+  projectVisibleStructuredAgentSessionTabs(sessionIds: Iterable<string>): void {
+    this.visibleChatTabs.publish(sessionIds)
+  }
+
+  publishStructuredAgentSessionTab(input: PersonChatTabPublication): Promise<void> {
+    return this.chatTabPublisher.publish(input)
+  }
+
+  projectStructuredAgentSessionTab(input: StructuredSessionRawPublicationInput): void {
+    this.chatTabPublisher.project(input)
+  }
+
+  async inspectTerminalProcess(
+    terminalSelector: string,
+    options?: {
+      expectedIncarnationId?: string
+      scanChildProcesses?: boolean
+      includeForegroundCommandLines?: boolean
     }
-    // Load durable agent records before reconciling daemon inventory; refused hosts block only structured requests, not app startup.
-    // This startup's refused open is its answer; a later chat request retries the install.
-    const restored = await ensureStructuredAgentSessionHostUnlessRefused(() =>
-      ensureStructuredAgentSessionHostAfterStartupOpen(startup?.opened, (request) =>
-        this.ensureStructuredAgentSessionHost(request)
-      )
+  ): Promise<PtyProcessInspection> {
+    const leaf = this.resolveLiveLeafForHandle(terminalSelector)
+    if (!leaf?.ptyId || !this.ptyController) {
+      throw new Error('terminal_gone')
+    }
+    if (this.ptyController.inspectProcess) {
+      // Preserve one-argument unfenced calls; providers may use arity to select legacy versus fenced inspection.
+      const inspection =
+        options === undefined
+          ? await this.ptyController.inspectProcess(leaf.ptyId)
+          : await this.ptyController.inspectProcess(leaf.ptyId, options)
+      const evidence = inspection.foregroundProcessEvidence
+      // The runtime handle is the request identity on this wire; keep the
+      // host-owned leaf PTY id out of the client-facing comparison.
+      const relayPtyId = parseAppSshPtyId(leaf.ptyId)?.relayPtyId
+      const evidenceBelongsToLeaf =
+        evidence !== undefined && (evidence.ptyId === leaf.ptyId || evidence.ptyId === relayPtyId)
+      return evidenceBelongsToLeaf
+        ? { ...inspection, foregroundProcessEvidence: { ...evidence, ptyId: terminalSelector } }
+        : inspection
+    }
+    const foregroundProcess = await this.ptyController.getForegroundProcess(leaf.ptyId)
+    const hasChildProcesses = (await this.ptyController.hasChildProcesses?.(leaf.ptyId)) ?? false
+    return { foregroundProcess, hasChildProcesses }
+  }
+
+  async searchRepoRefs(
+    repoSelector: string,
+    query: string,
+    limit = DEFAULT_REPO_SEARCH_REFS_LIMIT,
+    selectorForm: RepoSearchRefSelectorForm = 'canonical',
+    namespace?: 'remote',
+    signal?: AbortSignal
+  ): Promise<RuntimeRepoSearchRefs> {
+    return this.repositoryRefQueries.search(
+      repoSelector,
+      query,
+      limit,
+      selectorForm,
+      namespace,
+      signal
     )
-    if (restored !== false) {
-      await this.refreshMobileSessionPtyRecords()
-      await getStructuredAgentSessionHost()?.reconcileRestartLeases()
-    }
   }
 
-  protected hasPersistedStructuredAgentSessionStore(): boolean {
-    return hasPersistedStructuredAgentSessionStoreOnDisk(getProfileUserDataPath())
+  protected async resolveHostedReviewTarget(args: {
+    repoSelector: string
+    worktreeSelector?: string
+  }): Promise<{ repo: Repo; repoPath: string }> {
+    const repo = await this.resolveRepoSelector(args.repoSelector)
+    if (!args.worktreeSelector) {
+      return { repo, repoPath: repo.path }
+    }
+
+    const worktree = await this.resolveGitWorktreeSelector(args.worktreeSelector)
+    if (worktree.repoId !== repo.id) {
+      throw new Error('Access denied: worktree does not belong to repository')
+    }
+    return { repo, repoPath: worktree.path }
+  }
+
+  protected getHostedReviewExecutionOptions(repo: Repo, admissionTier?: GitAdmissionTier) {
+    const localGitOptions = {
+      ...this.getLocalGitExecutionOptionArgs(repo)[0],
+      ...(admissionTier && { admissionTier })
+    }
+    return Object.keys(localGitOptions).length > 0
+      ? { localGitExecOptions: localGitOptions }
+      : undefined
+  }
+
+  protected getLocalGitExecutionOptionArgs(repo: Repo): [] | [LocalProjectGhExecOptions] {
+    const localGitOptions = getLocalProjectGhExecOptions(this.requireStore(), repo)
+    return Object.keys(localGitOptions).length > 0 ? [localGitOptions] : []
+  }
+
+  protected getAgentLaunchPlatformForWorkspace(
+    scope: Pick<TerminalWorkspaceLaunchScope, 'repo' | 'path'> & { connectionId?: string | null }
+  ): NodeJS.Platform {
+    // Orchestration passes a repo-only scope; the platform never reads its id or folder.
+    return agentLaunchPlatformForScope(this.requireStore(), {
+      id: '',
+      folderWorkspace: null,
+      ...scope,
+      connectionId: scope.connectionId ?? null
+    })
+  }
+
+  protected resolveAgentLaunchRuntime = (
+    scope: TerminalWorkspaceLaunchScope,
+    agent: TuiAgent | undefined
+  ): AgentLaunchRuntime => resolveAgentLaunchRuntime(this.requireStore(), scope, undefined, agent)
+
+  /** A startup's fact: the workspace it starts in, else the new worktree a create is making. */
+  protected resolveStartupAgentLaunchRuntime(
+    repo: Repo,
+    agent: TuiAgent,
+    scope?: TerminalWorkspaceLaunchScope
+  ) {
+    const store = this.requireStore()
+    return resolveStartupAgentLaunchRuntime(
+      store,
+      scope ?? newWorktreeLaunchScope(repo, store.getSettings()),
+      agent
+    )
   }
 }

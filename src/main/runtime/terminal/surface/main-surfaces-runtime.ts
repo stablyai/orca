@@ -67,9 +67,11 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       const generation =
         'rendererGeneration' in graph && typeof graph.rendererGeneration === 'string'
           ? graph.rendererGeneration
-          : (this.windowPublishers.get(windowId)?.rendererGeneration ??
-            (windowId === this.authoritativeWindowId ? this.rendererGeneration : null))
-      const { reset, changedWorkspaces } = this.windowPublishers.views.recordWindow(
+          : (this.graphAuthority.publishers.get(windowId)?.rendererGeneration ??
+            (windowId === this.authoritativeWindowId
+              ? this.graphAuthority.rendererGeneration
+              : null))
+      const { reset, changedWorkspaces } = this.graphAuthority.publishers.views.recordWindow(
         windowId,
         generation,
         graph.viewByWorkspace
@@ -115,9 +117,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   private externalRowChanges(since: unknown) {
     this.readExternalRowChanges ??= createMainRowExternalChangeReader({
       store: () => this.store,
-      viewReports: this.windowPublishers.views,
+      viewReports: this.graphAuthority.publishers.views,
       heldRows: this.mobileSessionTabsByWorktree,
-      hasHostWindow: () => this.hasHostWindow(),
+      hasHostWindow: () => this.graphAuthority.hasHostWindow(),
       rendererGeneration: () => this.authoritativeRendererGeneration()
     })
     return this.readExternalRowChanges(since)
@@ -152,8 +154,8 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
 
   private authoritativeRendererGeneration(): string | null {
     return (
-      this.windowPublishers.views.generationOf(this.authoritativeWindowId) ??
-      this.rendererGeneration
+      this.graphAuthority.publishers.views.generationOf(this.authoritativeWindowId) ??
+      this.graphAuthority.rendererGeneration
     )
   }
 
@@ -161,7 +163,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
    *  (headless activation reads that prefix), kept stable across N windows while authority stays the same. */
   private mainRowsEpoch(previous: string | undefined): string {
     return (
-      (this.hasHostWindow() && this.authoritativeRendererGeneration()) ||
+      (this.graphAuthority.hasHostWindow() && this.authoritativeRendererGeneration()) ||
       (previous && isHeadlessBuiltPublication(previous)
         ? previous
         : `headless:${Date.now().toString(36)}`)
@@ -230,7 +232,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
         // A store that keeps the rows it holds has nothing new for clients.
         const changed = this.storeMobileSessionSnapshot(worktreeId, next, projectedOrder) !== before
         if (changed) {
-          this.scheduleMobileSessionTabsChanged(worktreeId)
+          this.sessionTabsPublication.schedule(worktreeId)
         }
         return changed
       },
@@ -244,7 +246,11 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
         this.sessionSurfaceMembership.fenceSnapshot(
           this.nativeChatDraftResolutions.applyFence(rows)
         ),
-      viewOf: (worktreeId) => this.windowPublishers.views.viewOf(worktreeId, this.hasHostWindow()),
+      viewOf: (worktreeId) =>
+        this.graphAuthority.publishers.views.viewOf(
+          worktreeId,
+          this.graphAuthority.hasHostWindow()
+        ),
       publicationEpoch: (previous) => this.mainRowsEpoch(previous),
       worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId,
       keepsRuntimePage: (held, row) => this.headlessTabPreservation.keeps(held, row),

@@ -5,7 +5,7 @@ import type {
 import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
 import { SleptLeafHandles } from '../../session-graph/slept-leaf-handles'
 import type { SleptMailRecord } from '../../orchestration/mailbox/routing/mail-wake-obligation'
-import { RuntimeMobileSessionTabSubscriptions } from '../../session-tabs/publication/mobile-session-tab-subscriptions'
+import { RuntimeHeadlessTabProperties } from '../../session-tabs/layout/headless-tab-properties'
 import { DaemonLaunchNotes } from './daemon-launch-note'
 import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
@@ -23,7 +23,7 @@ import { RegisteredLaunches } from './registered-launches'
 import { PtyExecutionContexts } from '../launch/pty-execution-contexts'
 
 /** Binds a spawned or reattached process to its pane, workspace, handles and launch. */
-export abstract class OrcaRuntimeWithRegisterPty extends RuntimeMobileSessionTabSubscriptions {
+export abstract class OrcaRuntimeWithRegisterPty extends RuntimeHeadlessTabProperties {
   protected abstract ensurePtyBackedMobileSurfaceForRendererTab(
     worktreeId: string,
     tabId: string

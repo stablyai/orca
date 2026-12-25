@@ -76,8 +76,9 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
     maintenanceAfter: Promise<void>,
     open?: AgentSessionRecordStoreStartupOpen
   ): void {
-    this.structuredAgentSessionStartupOpen =
+    this.structuredSessionStartup.useOpen(
       open ?? startLocalAgentSessionRecordStoreOpen(this.recordStoreLocation(), maintenanceAfter)
+    )
   }
 
   /** Apply the host-owning desktop's account overlay to configured agent environment. */
@@ -164,7 +165,7 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
       isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
       continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
       phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
-      restartRefusalBeforeStop: (pty) => this.restartRefusalBeforeStop(pty),
+      restartRefusalBeforeStop: (pty) => this.paneRestartAdmission.refusalBeforeStop(pty),
       restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
     })
     this.requireStore().onSettingsChanged?.((updates) => {

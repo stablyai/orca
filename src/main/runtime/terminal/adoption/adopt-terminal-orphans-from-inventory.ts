@@ -28,8 +28,6 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     context?: TerminalIdentityReadContext
   ): string | null
 
-  abstract assertGraphReady(): void
-
   private readonly activeTerminal = new ActiveTerminalLookup(
     {
       snapshots: this.mobileSessionTabsByWorktree,
@@ -37,7 +35,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
       readHostSession: () => this.store?.getWorkspaceSession?.(),
       resolveWorkspace: (selector) => this.resolveWorkspaceSelector(selector),
       isGraphReady: () => this.graphStatus === 'ready',
-      assertGraphReady: () => this.assertGraphReady(),
+      assertGraphReady: () => this.graphAuthority.assertReady(),
       readSessionTabs: async (worktreeId) => {
         const options = { includeAgentSenders: false }
         return worktreeId

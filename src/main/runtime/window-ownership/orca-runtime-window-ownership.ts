@@ -45,7 +45,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     {
       onQuitAborted: () =>
         resumeQuitAbortedRuntimeProjection(this, this.getOwnershipLayoutStream(), () =>
-          this.restoreHeadlessGraphIfDetached()
+          this.graphLifecycle.headlessFallback.restoreIfDetached()
         )
     }
   )
@@ -100,7 +100,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
           this.getOwnershipLayoutStream().publishOwnerChange(workspaces)
           this.remoteServerLayouts.publishOwnerChange(workspaces)
         },
-        reportedEditorFiles: (key, id) => this.windowPublishers.views.editorFilesForWindow(key, id),
+        reportedEditorFiles: (key, id) =>
+          this.graphAuthority.publishers.views.editorFilesForWindow(key, id),
         isOutdatedHost: this.remoteServerLayouts.isOutdatedHost,
         ...this.splitWorkspaces.layoutPort()
       },

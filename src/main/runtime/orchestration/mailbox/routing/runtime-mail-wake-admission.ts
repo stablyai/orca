@@ -8,7 +8,6 @@ import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime
 import type { MailWakeInvocations } from './mail-wake-invocations'
 import type { MailWakeAttempts } from './mail-wake-attempts'
 import type { SleepingMailRecordIndex } from './sleeping-mail-record-index'
-import type { RuntimeRendererReloadFence } from '../../../session-graph/renderer-reload-fence'
 import { normalizeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 export abstract class RuntimeMailWakeAdmission extends OrcaRuntimeWithPruneMobileSessionTabGroupLayout {
@@ -184,26 +183,19 @@ export abstract class RuntimeMailWakeAdmission extends OrcaRuntimeWithPruneMobil
   }
 
   /** Mail that waited on a restoring window can wake its slept pane once the window is ready. */
-  override markGraphReady(windowId: number): void {
-    const wasReady = this.graphStatus === 'ready'
-    super.markGraphReady(windowId)
-    if (!wasReady && this.graphStatus === 'ready') {
+  protected windowGraphReady(wasReady: boolean): void {
+    const isReady = this.graphStatus === 'ready'
+    if (!wasReady && isReady) {
       queueMicrotask(() => this.retrySleptMailboxWakes())
     }
-    this.sleptAgentWakes.graphSettled(wasReady, this.graphStatus === 'ready')
+    this.sleptAgentWakes.graphSettled(wasReady, isReady)
   }
 
-  override markRendererReloadCancelled(
-    windowId: number,
-    fence: RuntimeRendererReloadFence
-  ): boolean {
-    const wasReady = this.graphStatus === 'ready'
-    const restored = super.markRendererReloadCancelled(windowId, fence)
+  protected windowReloadCancelled(wasReady: boolean, restored: boolean): void {
     this.sleptAgentWakes.graphSettled(wasReady, this.graphStatus === 'ready')
     if (restored) {
       // Changes sent while the reload held notifications were dropped; the kept window needs the whole set.
       this.resendSleepingMailWorktrees()
     }
-    return restored
   }
 }

@@ -84,7 +84,7 @@ describe('multi-window graph merge', () => {
     })
 
     // Window 2 reloads: global graph stays ready for window 1, while window 2's old generation is fenced.
-    const fence = runtime.markRendererReloading(2)
+    const fence = runtime.graphLifecycle.markRendererReloading(2)
     expect(fence).not.toBeNull()
     expect(runtime.getStatus().graphStatus).toBe('ready')
     await expect(
@@ -106,7 +106,7 @@ describe('multi-window graph merge', () => {
     })
 
     // Window 2 closes: leaf B parks and group-b1 drops, while window 1 stays ready and mounted.
-    runtime.markGraphUnavailable(2)
+    runtime.graphLifecycle.markGraphUnavailable(2)
     expect(runtime.getStatus().graphStatus).toBe('ready')
     expect(runtime.getStatus().authoritativeWindowId).toBe(1)
     expect(readLeaf(runtime, TAB_A, LEAF_A)?.parked).toBeUndefined()

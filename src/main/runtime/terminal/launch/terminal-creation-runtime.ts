@@ -86,7 +86,7 @@ export abstract class OrcaRuntimeWithTerminalCreation extends OrcaRuntimeWithRes
       readAgentHookEnv: () => this.buildAgentHookPtyEnv?.(),
       readHostAccountEnv: () => this.accounts.hostLaunchEnvFor(null)
     },
-    this.windowPublishers
+    this.graphAuthority.publishers
   )
 
   private readonly spawnedTerminals = new SpawnedTerminals({

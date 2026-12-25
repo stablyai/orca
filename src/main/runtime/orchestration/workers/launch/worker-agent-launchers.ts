@@ -13,7 +13,7 @@ import { resolveLocalWindowsAgentStartupShell } from '../../../../../shared/shel
 import { resolveOpenCodeModelLaunchRoute } from '../../../../opencode/model-launch/opencode-model-startup-plan'
 import { resolveEffectiveWindowsTerminalShellAsync } from '../../../../pty/shell-startup/git-bash'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
-import type { AgentLaunchScope } from '../../../session-tabs/chat/structured-session-tab-restoration'
+import type { AgentLaunchScope } from '../../../session-tabs/chat/structured-session-create-support'
 import { resolveAgentLaunchRuntime } from '../../../terminal/launch/agent-launch-scope-runtime'
 import { OrchestrationError } from '../../orchestration-error'
 import type { TerminalWorkspaceLaunchScope } from '../../terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'

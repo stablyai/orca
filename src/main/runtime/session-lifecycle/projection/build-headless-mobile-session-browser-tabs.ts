@@ -4,7 +4,6 @@ import type { SessionRowTerminals } from '../../session-tabs/terminal-retirement
 import type { CoordinatorPaneRetirement } from '../../terminal/lifecycle/coordinator-pane-retirement'
 import type { OrcaRuntimeWithMobileTerminals as MobileTerminals } from '../../terminal/launch/mobile-terminals-runtime'
 import type { OrcaRuntimeWithCloseStructuredAgentSessionTab as StructuredSessionClose } from '../../session-tabs/chat/structured-session-tab-close'
-import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState as SessionGraphAuthority } from '../../session-graph/session-graph-authority'
 import type { OrcaRuntimeWithCloseHeadlessMobileTerminalTab as HeadlessTerminalClose } from '../../session-tabs/terminal-retirement/headless-terminal-tab-close'
 import { OrcaRuntimeWithTouchMobileSessionTabsForWorktree } from '../../session-tabs/restoration/mobile-session-membership'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -36,18 +35,6 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
   protected abstract republishMobileSessionTabsSnapshot(
     ...args: Parameters<StructuredSessionClose['republishMobileSessionTabsSnapshot']>
   ): ReturnType<StructuredSessionClose['republishMobileSessionTabsSnapshot']>
-
-  protected abstract captureReadyGraphEpoch(
-    ...args: Parameters<SessionGraphAuthority['captureReadyGraphEpoch']>
-  ): ReturnType<SessionGraphAuthority['captureReadyGraphEpoch']>
-
-  protected abstract captureRendererGraphFence(
-    ...args: Parameters<SessionGraphAuthority['captureRendererGraphFence']>
-  ): ReturnType<SessionGraphAuthority['captureRendererGraphFence']>
-
-  protected abstract assertRendererGraphFence(
-    ...args: Parameters<SessionGraphAuthority['assertRendererGraphFence']>
-  ): ReturnType<SessionGraphAuthority['assertRendererGraphFence']>
 
   protected abstract resolvePtyTabCloseSurfaceAuthority(
     ...args: Parameters<MobileTerminals['resolvePtyTabCloseSurfaceAuthority']>
@@ -242,9 +229,9 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     if (this.mobileSessionTabListeners.size === 0) {
       return
     }
-    this.createMobileSessionTabsDelivery()(
+    this.sessionTabsPublication.createDelivery()(
       this.toMobileSessionTabsResult(snapshot),
-      ++this.mobileSessionTabsChangeSequence
+      this.sessionTabsPublication.nextSequence()
     )
   }
 
@@ -261,7 +248,7 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
 
   protected withSessionTabsHolds(result: RuntimeMobileSessionTabsResult, navigationId?: string) {
     const held = this.clientHostedPageReconciliation.holdFor(result, navigationId, Date.now())
-    return holdAgentSessionInventory(held, this.structuredAgentSessionInventoryUnverifiable)
+    return holdAgentSessionInventory(held, this.structuredSessionStartup.inventoryUnverifiable)
   }
 
   protected readonly sessionPtyRecordsRefresh = new SessionPtyRecordsRefresh({
