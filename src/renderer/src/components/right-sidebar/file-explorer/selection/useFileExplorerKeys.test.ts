@@ -5,6 +5,11 @@ import { useAppStore } from '@/store/index'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { TreeNode } from '../tree/file-explorer-types'
+import { applyFileExplorerNavigation } from './file-explorer-keyboard-navigation'
+import {
+  createEmptyFileExplorerSelection,
+  updateFileExplorerSelection
+} from './file-explorer-selection'
 import { useFileExplorerKeys } from './useFileExplorerKeys'
 
 const initialStoreState = useAppStore.getState()
@@ -101,6 +106,52 @@ function dispatchKey(target: EventTarget, init: KeyboardEventInit): KeyboardEven
   target.dispatchEvent(event)
   return event
 }
+
+describe('file explorer navigation without a current row', () => {
+  it.each([
+    { chord: 'Home', key: 'Home', shiftKey: false, expected: '/repo/first' },
+    { chord: 'End', key: 'End', shiftKey: false, expected: '/repo/last' },
+    { chord: 'Shift+Home', key: 'Home', shiftKey: true, expected: '/repo/first' },
+    { chord: 'Shift+End', key: 'End', shiftKey: true, expected: '/repo/last' }
+  ])('$chord selects only $expected', ({ key, shiftKey, expected }) => {
+    const projection = createFileExplorerRowProjection(
+      ['first', 'middle', 'last'].map((name) => ({
+        name,
+        path: `/repo/${name}`,
+        relativePath: name,
+        isDirectory: false,
+        depth: 0
+      }))
+    )
+    let selection = createEmptyFileExplorerSelection()
+
+    applyFileExplorerNavigation(
+      {
+        rowProjection: projection,
+        activeWorktreeId: 'wt-1',
+        selectedNode: null,
+        isExpanded: () => false,
+        findFocusedIndex: () => null,
+        handlers: {
+          moveSelection: (path, mode) => {
+            selection = updateFileExplorerSelection(
+              selection,
+              projection.getOrderedPaths(),
+              path,
+              mode
+            )
+          },
+          toggleDir: () => {},
+          scrollToIndex: () => {},
+          focusRowAtIndex: () => {}
+        }
+      },
+      new KeyboardEvent('keydown', { key, shiftKey })
+    )
+
+    expect([...selection.selectedPaths]).toEqual([expected])
+  })
+})
 
 describe('useFileExplorerKeys dotfiles shortcut', () => {
   beforeEach(() => {
