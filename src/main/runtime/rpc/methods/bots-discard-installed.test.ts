@@ -42,5 +42,5 @@ it('signs a failed install’s tools out before removing the bot, even when the 
   await botShareCreateDeps(runtime).bots.discardUnfinished('bot-1')
 
   expect(steps).toEqual(['tools', 'removed', 'composio'])
-  expect(cleanup.pending()).toEqual([{ botId: 'bot-1', project: null }])
+  expect(await cleanup.pending()).toEqual([{ botId: 'bot-1', project: null }])
 })
