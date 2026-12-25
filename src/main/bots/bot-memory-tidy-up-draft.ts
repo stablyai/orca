@@ -13,7 +13,7 @@ import {
   mergeBotMemoryChanges,
   parseBotMemoryFacts
 } from '../../shared/bot-memory-lines'
-import type { BotTidyUpSummary } from '../../shared/bots/bot-tidy-up'
+import type { BotTidyUpSummary } from '../../shared/bots/soul-memory/bot-tidy-up'
 import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
 import { liveGroupsMatch } from './bot-memory-tidy-up-groups'
 import {

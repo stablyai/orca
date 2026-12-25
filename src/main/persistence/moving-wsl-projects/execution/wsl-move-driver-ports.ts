@@ -10,6 +10,7 @@ import type {
   OrcadMigrationManifest
 } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { ProjectMoveResumeWhen } from '../../../../shared/project/move/project-move-pause'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
@@ -58,7 +59,7 @@ export type WslMoveHost = {
   capabilities: readonly string[]
   /**
    * What a missing WSL capability means: `update-pending`, it waits on an update; `restart-offered`,
-   * it was not started as a WSL host and its row offers Restart as WSL host; `current`, it waits on
+   * it was not started as this distro's WSL host and its row offers Restart as WSL host; `current`, it waits on
    * no update and offers no restart. Absent when the host is not ready.
    */
   serverState?: WslMoveHostServerState
@@ -143,7 +144,12 @@ export type WslMoveDriverDeps = {
   holdsUnsavedText?: (file: WslMoveUnsavedFile) => boolean
   quiesce: Pick<
     WslMoveQuiesceDeps,
-    'sleepWorkspaces' | 'livePtyIds' | 'captureRestoreHints' | 'proveExited' | 'wait'
+    | 'sleepWorkspaces'
+    | 'livePtyIds'
+    | 'terminalName'
+    | 'captureRestoreHints'
+    | 'proveExited'
+    | 'wait'
   >
   snapshots: OrcadMigrationSnapshotSource
   /**
@@ -173,6 +179,8 @@ export type WslMoveDriverDeps = {
   /** After commit: rewrite this desktop's main-process stores; the renderer then reloads. */
   finishOnDesktop: () => Promise<void>
   progress: (event: WslMoveProgressEvent) => void
+  /** The run ended without a commit: every window may show, and so wake, what the pause slept. */
+  resumePausedWorkspaces: (when: ProjectMoveResumeWhen) => void
   newMigrationId: () => string
   now: () => Date
   /** Journaled with the move, for telemetry on its later undo or host failure; absent reads `unknown`. */
