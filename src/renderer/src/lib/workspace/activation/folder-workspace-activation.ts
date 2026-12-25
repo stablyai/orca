@@ -182,7 +182,8 @@ function activateAndRevealFolderWorkspaceInternal(
     ensureWebRuntimeWorktreeTerminalAfterWake(workspaceKey, {
       runtimeEnvironmentId,
       startup: opts?.startup,
-      agent: opts?.agent
+      agent: opts?.agent,
+      seedUserDefaultSurface
     })
   }
   recordShownTabFocus(useAppStore.getState(), workspaceKey, isPlainAlreadyActiveFolder)
