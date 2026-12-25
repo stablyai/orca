@@ -10,6 +10,8 @@ import {
   type WslMoveTypingLockRequest,
   type WslMoveUnsavedFile
 } from '../../../../shared/wsl-move/wsl-move-typing-lock'
+import { ORCAD_MIGRATION_DORMANT_STATE_VERSION } from '../../../../shared/orcad-migration/orcad-migration-dormant-state-validation'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import { wslMoveReloadableWindow } from '../../../ipc/wsl/wsl-move-reloadable-window'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
@@ -154,12 +156,12 @@ it.each([
     phase: 'destination-committed',
     rewrittenStores: ['local-automations']
   })
-  expect(seen()).toEqual(both({ locked: false, reloads: 1 }))
+  expect(seen()).toEqual(both({ locked: false, reloads: 0 }))
   const { locks: before } = second.state
 
   Object.assign(second.state, problem)
   await pass()
-  expect(seen()).toEqual(both({ locked: false, reloads: 1 }))
+  expect(seen()).toEqual(both({ locked: false, reloads: 0 }))
   expect(second.state.locks - before).toBe(locks)
   expect(journal()).toEqual({
     phase: 'destination-committed',
@@ -168,11 +170,43 @@ it.each([
 
   Object.assign(second.state, { saves: true, unsaved: [], loading: false })
   await pass()
-  expect(seen()).toEqual(both({ locked: false, reloads: 2 }))
+  expect(seen()).toEqual(both({ locked: false, reloads: 1 }))
   expect(journal()).toEqual({
     phase: 'client-rewritten',
     rewrittenStores: ['local-automations', ...WINDOW_STEPS]
   })
+})
+
+it('records no seeded tabs while the profile cannot be written', async () => {
+  const worktreeId = 'repo-1::/home/dev/repo-1'
+  const file = { filePath: '/home/dev/repo-1/a.ts', relativePath: 'a.ts', language: 'typescript' }
+  const workspaceSession = {
+    ...getDefaultWorkspaceSession(),
+    openFilesByWorktree: { [worktreeId]: [{ ...file, worktreeId }] }
+  }
+  const scope = { repoIds: ['repo-1'] }
+  const dormantState = {
+    version: ORCAD_MIGRATION_DORMANT_STATE_VERSION,
+    worktreeMeta: [],
+    worktreeLineage: [],
+    workspaceLineage: [],
+    sparsePresets: [],
+    retiredWorktreeNames: [],
+    retiredWorktreeNamespaces: [],
+    workspaceSession
+  }
+  seedWslMoveCutover(
+    root,
+    wslMoveCutoverFixture('m2', 'destination-committed', {}, scope, dormantState, 'Debian')
+  )
+  const seeded = () =>
+    listWslMoveCutovers(root).find(({ migrationId }) => migrationId === 'm2')
+      ?.seededHostWorkspaceIds ?? []
+  await pass()
+  expect(seeded()).toEqual([])
+  expect(seen()).toEqual(both({ locked: false, reloads: 0 }))
+  await pass()
+  expect(seeded()).toEqual([worktreeId])
 })
 
 it('leaves windows locked for another commit alone, and goes on in the pass of its own', async () => {
@@ -180,7 +214,7 @@ it('leaves windows locked for another commit alone, and goes on in the pass of i
   await lockWslMoveWindowsForCommit('m2')
   await runWslMoveDesktopRewritePass({ userDataPath: root })
   expect(journal().rewrittenStores).toEqual(['local-automations'])
-  expect(seen()).toEqual(both({ locked: true, reloads: 1 }))
+  expect(seen()).toEqual(both({ locked: true, reloads: 0 }))
   settleWslMoveWindowWriteHoldForCommit('m2', false)
 
   await lockWslMoveWindowsForCommit('m1')
@@ -189,18 +223,22 @@ it('leaves windows locked for another commit alone, and goes on in the pass of i
   settleWslMoveWindowWriteHoldForCommit('m1', true)
   await expect.poll(isWslMoveWindowWriteHeld).toBe(false)
   expect(journal().phase).toBe('client-rewritten')
-  expect(seen()).toEqual(both({ locked: false, reloads: 2 }))
+  expect(seen()).toEqual(both({ locked: false, reloads: 1 }))
 })
 
 it('reloads only pages it locked: not one opened or replaced since the rewrite', async () => {
   const opened = fakeWindow()
-  onFlush = async () => {
+  const afterRewrite = async () => {
     onFlush = async () => {}
     open.push(opened)
     second.load()
     // What a give-back that stops here does.
     unlockWslMoveWindows()
     expect(main.state.locked).toBe(true)
+  }
+  // The first flush comes before the rewrite.
+  onFlush = async () => {
+    onFlush = afterRewrite
   }
   await pass()
   expect(open.map(({ state }) => state.reloads)).toEqual([1, 0, 0])

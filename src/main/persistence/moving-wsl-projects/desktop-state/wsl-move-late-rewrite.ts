@@ -43,6 +43,8 @@ export async function rewriteWindowStateLate(
   if (!first) {
     return
   }
+  // The seed is recorded before its flush, so a profile that cannot be written must stop it first.
+  await withStoreTimeout(() => first.flush(), storeTimeoutOf(options), 'profile flush')
   const written: { migrationId: string; store: WslMoveWindowStateStore }[] = []
   const rewrote = await rewriteWithWslMoveWindowsLocked(
     (files) => unsavedFilesReloadLoses(files, first.windowState()).length === 0,
