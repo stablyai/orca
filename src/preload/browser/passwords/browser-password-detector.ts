@@ -66,6 +66,10 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     field ? trackedValues.get(field.element) || null : null
   const captureOf = (form: ScannedPasswordForm): BrowserPasswordGuestCapture => ({
     ...scanner.summaryOf(form),
+    documentAction:
+      form.root instanceof HTMLFormElement && !form.root.getAttribute('action')?.trim()
+        ? location.origin + location.pathname
+        : undefined,
     username: trackedValueOf(form.parsed.username),
     password: trackedValueOf(form.parsed.password),
     newPassword: trackedValueOf(form.parsed.newPassword)
@@ -91,6 +95,9 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
       return
     }
     observeShadowRoots(input)
+    if (trackedValues.get(input) !== input.value) {
+      submits.onEdit(input)
+    }
     trackedValues.set(input, input.value)
     if (typedInput && typedInput !== input && formRootOf(typedInput) !== formRootOf(input)) {
       flushTyped()
@@ -222,6 +229,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
   scanner.notePasswordInputs(document.querySelectorAll('input'))
   observer.observe(document, OBSERVER_OPTIONS)
   observeShadowRoots(document)
+  window.navigation?.addEventListener('navigate', submits.onNavigate)
   // Why capture: page handlers must not be able to stop these before we see them.
   document.addEventListener('input', onInput, true)
   document.addEventListener('submit', submits.onSubmit, true)

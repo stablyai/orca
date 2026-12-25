@@ -26,6 +26,7 @@ export const BROWSER_PASSWORDS_GUEST_CHANNELS = {
   formGone: 'browserPasswords:guest:formGone',
   /** A submitted form that left the screen reappeared (e.g. after a loading spinner rejected). */
   formReturned: 'browserPasswords:guest:formReturned',
+  formEdited: 'browserPasswords:guest:formEdited',
   fieldFocused: 'browserPasswords:guest:fieldFocused',
   fieldBlurred: 'browserPasswords:guest:fieldBlurred',
   fillResult: 'browserPasswords:guest:fillResult'
@@ -65,6 +66,8 @@ export type BrowserPasswordGuestEnable = {
 
 /** Values the user typed (trusted input only), keyed to the form they came from. */
 export type BrowserPasswordGuestCapture = BrowserPasswordFormSummary & {
+  /** Implicit HTML action, kept separate so unrelated forms on the same page still differ. */
+  documentAction?: string
   username: string | null
   /** Current password for login forms; null for username-only steps. */
   password: string | null
@@ -72,7 +75,7 @@ export type BrowserPasswordGuestCapture = BrowserPasswordFormSummary & {
   newPassword: string | null
 }
 
-export type BrowserPasswordSubmitSource = 'submit' | 'enter' | 'button'
+export type BrowserPasswordSubmitSource = 'submit' | 'enter' | 'button' | 'navigate'
 
 export type BrowserPasswordGuestSubmitted = BrowserPasswordGuestCapture & {
   source: BrowserPasswordSubmitSource
