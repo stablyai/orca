@@ -79,6 +79,9 @@ export function createNativeChatRestartOccurrence(
     const next = withUnsentResumes(restartOfferOnTarget(answer, target))
     if (next.candidates.length + next.failed.length === 0) {
       createdHere = null
+      if (run?.entries.length === 0) {
+        setRun(null)
+      }
     }
     publish(next)
     if (next.candidates.length === 0 && next.failed.length === 0 && run === null) {
