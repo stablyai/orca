@@ -9,8 +9,9 @@ type Orientation = ServeSimConfig['orientation']
 
 export function createRotationSession() {
   let orientation: Orientation = 'portrait'
-  let turned = false
+  let hasConfirmedDuoOrientation = false
   let latest: ServeSimConfig | undefined
+  let displayed: ServeSimConfig | null = null
   let queue = Promise.resolve()
 
   function report(config: ServeSimConfig): ServeSimConfig {
@@ -18,10 +19,12 @@ export function createRotationSession() {
     const view = config.hingeDegrees !== undefined ? config.duoViewOrientation : undefined
     // serve-sim initially reports portrait without reading the device.
     if (view && view !== 'portrait') {
-      turned = true
+      hasConfirmedDuoOrientation = true
     }
-    orientation = (turned && view) || config.orientation
-    return view && !turned ? { ...config, duoViewOrientation: undefined } : config
+    orientation = (hasConfirmedDuoOrientation && view) || config.orientation
+    displayed =
+      view && !hasConfirmedDuoOrientation ? { ...config, duoViewOrientation: undefined } : config
+    return displayed
   }
 
   function rotate(
@@ -31,14 +34,15 @@ export function createRotationSession() {
   ) {
     // Serialize clicks so a failed request never advances the next turn.
     const request = queue.then(async () => {
-      const previous = latest
       const target = nextEmulatorOrientation(orientation, platform, direction)
       await send(target)
-      if (previous?.hingeDegrees !== undefined) {
-        turned = true
-      }
-      if (latest === previous || (turned && latest?.duoViewOrientation === target)) {
-        orientation = target
+      // A report from the preceding turn may have arrived while this request was in flight.
+      orientation = target
+      if (latest?.hingeDegrees !== undefined) {
+        hasConfirmedDuoOrientation = true
+        if (latest.duoViewOrientation === target) {
+          displayed = latest
+        }
       }
       return target
     })
@@ -49,5 +53,5 @@ export function createRotationSession() {
     return request
   }
 
-  return { report, rotate }
+  return { report, rotate, getDisplayConfig: () => displayed }
 }

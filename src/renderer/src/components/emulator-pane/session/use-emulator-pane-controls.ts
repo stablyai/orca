@@ -12,8 +12,12 @@ import {
 } from './emulator-rotation'
 
 export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: () => void) {
-  const rotation = useRef(createRotationSession())
-  const reportConfig = useCallback((config: ServeSimConfig) => rotation.current.report(config), [])
+  const [initialSession] = useState(createRotationSession)
+  const rotation = useRef(initialSession)
+  const [config, setConfig] = useState<ServeSimConfig | null>(null)
+  const reportConfig = useCallback((report: ServeSimConfig) => {
+    setConfig(rotation.current.report(report))
+  }, [])
   const visualOrientationEpochRef = useRef(0)
   const [visualOrientation, setVisualOrientation] =
     useState<EmulatorDeviceVisualOrientation>('portrait')
@@ -69,6 +73,7 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
       if (visualOrientationEpochRef.current !== epoch) {
         return null
       }
+      setConfig(rotation.current.getDisplayConfig())
       const nextVisualOrientation = isLandscapeOrientation(orientation) ? 'landscape' : 'portrait'
       setVisualOrientation(nextVisualOrientation)
       onRotateSettled?.()
@@ -80,10 +85,12 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
   const resetVisualOrientation = useCallback(() => {
     visualOrientationEpochRef.current += 1
     rotation.current = createRotationSession()
+    setConfig(null)
     setVisualOrientation('portrait')
   }, [])
 
   return {
+    config,
     reportConfig,
     sendTap,
     sendButton,

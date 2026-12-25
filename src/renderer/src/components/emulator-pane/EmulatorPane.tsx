@@ -42,6 +42,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     sendTap,
     sendButton,
     sendGesture,
+    config,
     reportConfig,
     sendRotate,
     displayName,
@@ -183,6 +184,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             loading={loading}
             isLive={isLive}
             visualOrientation={visualOrientation}
+            config={config}
             reportConfig={reportConfig}
             keyboardCaptureRef={keyboardCaptureRef}
             frameStyle={frame === 'match' ? platform : frame}

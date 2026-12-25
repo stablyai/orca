@@ -42,7 +42,6 @@ export type EmulatorControlStream = {
   connected: boolean
   /** Android keys and text for main's scrcpy control socket; null for serve-sim sessions. */
   scrcpyKeyboard: ScrcpyKeyboard | null
-  config: ServeSimConfig | null
   sendKeyboardFrames: (frames: ServeSimKeyboardFrame[]) => boolean
   sendTouch: (touch: ServeSimTouchFrame) => boolean
 }
@@ -52,19 +51,13 @@ export function useEmulatorControlStream(
   wsUrl: string | undefined,
   enabled: boolean,
   scrcpyDeviceId: string | null,
-  reportConfig: (config: ServeSimConfig) => ServeSimConfig
+  reportConfig: (config: ServeSimConfig) => void
 ): EmulatorControlStream {
   const wsRef = useRef<WebSocket | null>(null)
   const lastTouchRef = useRef<ServeSimTouchFrame | null>(null)
   const keyboardTimerIdsRef = useRef<Set<number>>(new Set())
   const pressedKeyboardUsagesRef = useRef<Set<number>>(new Set())
   const [connected, setConnected] = useState(false)
-  // Keyed by socket URL so a paused socket keeps the last orientation instead of dropping the picture's turn.
-  const [reportedConfig, setReportedConfig] = useState<{
-    wsUrl: string
-    config: ServeSimConfig
-  } | null>(null)
-
   const clearKeyboardTimers = useCallback((): void => {
     for (const timerId of keyboardTimerIdsRef.current) {
       window.clearTimeout(timerId)
@@ -149,7 +142,7 @@ export function useEmulatorControlStream(
       ws.onmessage = (event) => {
         const config = decodeServeSimConfig(event.data)
         if (config && !disposed && wsRef.current === ws) {
-          setReportedConfig({ wsUrl, config: reportConfig(config) })
+          reportConfig(config)
         }
       }
 
@@ -285,11 +278,9 @@ export function useEmulatorControlStream(
     [scrcpyDeviceId]
   )
 
-  const config = reportedConfig && reportedConfig.wsUrl === wsUrl ? reportedConfig.config : null
   return {
     cancelKeyboardFrames,
     connected,
-    config,
     scrcpyKeyboard,
     sendKeyboardFrames,
     sendTouch

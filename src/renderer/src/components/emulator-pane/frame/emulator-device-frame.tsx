@@ -50,7 +50,8 @@ type EmulatorDeviceFrameProps = {
   loading: boolean
   isLive: boolean
   visualOrientation: EmulatorDeviceVisualOrientation
-  reportConfig: (config: ServeSimConfig) => ServeSimConfig
+  config: ServeSimConfig | null
+  reportConfig: (config: ServeSimConfig) => void
   keyboardCaptureRef: RefObject<EmulatorKeyboardCapture | null>
   frameStyle: DeviceFrameStyle
   /** False when backgrounded; parks the stream with the pane's visibility. */
@@ -77,6 +78,7 @@ export function EmulatorDeviceFrame({
   loading,
   isLive,
   visualOrientation,
+  config,
   reportConfig,
   keyboardCaptureRef,
   frameStyle,
@@ -102,7 +104,7 @@ export function EmulatorDeviceFrame({
   const canInteract = isLive && !loading && !streamError
   const scrcpyDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)
   const controlStream = useEmulatorControlStream(wsUrl, canInteract, scrcpyDeviceId, reportConfig)
-  const { connected, config, sendTouch } = controlStream
+  const { connected, sendTouch } = controlStream
   const visualStreamGeometry = useMemo(
     () =>
       scrcpyDeviceId
