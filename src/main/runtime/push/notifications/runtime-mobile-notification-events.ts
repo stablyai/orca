@@ -23,6 +23,7 @@ export type MobileNotificationDispatchEvent = {
   notificationEpoch?: string
   // Additive state distinguishes input-needed from finished in push; old clients ignore it.
   agentState?: AgentStatusState
+  agentTurnId?: string
   /** See `NotificationDispatchRequest.attentionKey`: cooldowns key on it instead of the workspace. */
   attentionKey?: string
   structuredOrigin?: StructuredAttentionOrigin

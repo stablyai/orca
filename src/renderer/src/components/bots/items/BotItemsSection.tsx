@@ -3,8 +3,9 @@
 import { ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   BOT_ITEM_NO_FILTER,
   isBotItemFilterOn,
@@ -15,10 +16,10 @@ import { BotItemsAllClear } from './BotItemsAllClear'
 import { BotItemsList } from './BotItemsList'
 import { BotItemsLoading } from './BotItemsLoading'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
-import type { BotItemsSearchResult } from '../../../../../shared/bots/bot-items-search'
+import type { BotItemsSearchResult } from '../../../../../shared/bots/items/bot-items-search'
 import type { BotItemsShownList } from './use-bot-items-shown-list'
-import type { BotNeedsYouAsks } from '../BotNeedsYouSection'
-import type { BotHostReadState } from '../use-bot-host-read'
+import type { BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
+import type { BotHostReadState } from '../hosts/use-bot-host-read'
 
 const NO_GROUPS: BotItemGroups = {
   needs_you: [],
@@ -71,7 +72,12 @@ export function BotItemsSection({
   /** The teammate whose items the list shows, by name. */
   teammate?: string | null
   /** Active search state when filtering loaded items by title or number. */
-  search?: { query: string; result: BotItemsSearchResult | null; onClear: () => void } | null
+  search?: {
+    query: string
+    result: BotItemsSearchResult | null
+    enterTargetUid?: string | null
+    onClear: () => void
+  } | null
 }): React.JSX.Element {
   const t = useTranslate()
   const { items, shown, staleDays } = list
@@ -82,6 +88,8 @@ export function BotItemsSection({
   const groups = read ? (searchResult?.groups ?? list.groups) : NO_GROUPS
   const filtered = isBotItemFilterOn(filter)
   const asking = asks.needs.length + asks.stoppedForSignIn.length > 0
+  const activeAsks = asking ? asks : undefined
+  const openItem = useLatestHandler(onOpen)
   // Every message here speaks for items only; the asks above it stand on their own.
   const itemsNote = (): React.ReactNode => {
     if (!read) {
@@ -174,13 +182,14 @@ export function BotItemsSection({
         staleDays={staleDays}
         now={now}
         focusUid={focusUid}
-        onOpen={onOpen}
-        asks={asks}
+        onOpen={openItem}
+        asks={activeAsks}
         offline={offline}
         focusFallback={focusFallback}
         scroller={scroller}
         personMark={personMark}
         searchMatches={searchResult?.matches ?? null}
+        enterTargetUid={search?.enterTargetUid ?? null}
         numberItems={shown}
       />
       {itemsNote()}

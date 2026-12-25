@@ -1,10 +1,11 @@
+import type { PtyHookSelection } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { delimiter } from 'node:path'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { getClaudeHookPluginDir } from '../../../claude/hooks/claude-hook-plugin'
 import type { WslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
-import type { BuildPtyHostEnvOptions } from './types'
+import type { BuildPtyHostEnvOptions } from '../../../pty/host-env/types'
 
 /** Drop an inherited Orca plugin path (named by `markerKey`) so a nested Orca's panes don't load another Orca's plugin. */
 export function stripInheritedClaudePluginDir(
@@ -24,13 +25,13 @@ export function stripInheritedClaudePluginDir(
 
 export function applyClaudeAgentViewEnv(
   env: Record<string, string>,
-  opts: BuildPtyHostEnvOptions
+  opts: BuildPtyHostEnvOptions & PtyHookSelection
 ): void {
   stripInheritedClaudePluginDir(env, 'ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR')
   delete env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
   delete env.ORCA_CLAUDE_CONFIG_DIR
   if (
-    !opts.agentStatusHooksEnabled ||
+    (!opts.agentStatusHooksEnabled && !opts.awaitingHookDecision) ||
     opts.claudeSubagentNavigationEnabled === false ||
     opts.claudeSideloadRefused === true ||
     !isTuiAgentEnabled('claude', opts.disabledTuiAgents) ||
@@ -38,7 +39,10 @@ export function applyClaudeAgentViewEnv(
   ) {
     return
   }
-  const cached = getClaudeAgentViewService(opts.userDataPath).read(env.CLAUDE_CONFIG_DIR)
+  const cached = getClaudeAgentViewService(opts.userDataPath).read(
+    env.CLAUDE_CONFIG_DIR,
+    opts.awaitingHookDecision
+  )
   if (!cached) {
     return
   }

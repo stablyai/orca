@@ -1,15 +1,19 @@
 import * as z from 'zod'
 import { BOT_AGENTS } from '../bot-types'
 import { AGENT_TURN_OUTCOMES } from '../agent-status/lifecycle/agent-turn-outcome'
-import { BotAvatarColorSchema } from './bot-avatar-color'
-import { BotStoredOutfitSchema } from './bot-avatar-outfit'
+import { BotAvatarColorSchema } from './avatars/bot-avatar-color'
+import { BotStoredOutfitSchema } from './avatars/bot-avatar-outfit'
+import { AgentJournalMessageCommandSchema } from '../agent-session/conversation-context/agent-session-compaction'
 import { isAdmissibleAgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-schemas'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock, NativeChatMessage } from '../native-chat/native-chat-types'
 import { isBotProseBlock, isQuietBotResult, quietBotResultText } from '../bot-quiet-result'
 import { AutomationRunMessageSchema } from '../automations/automation-run-message'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { BotGroupRemoteMemberSchema, StoredBotFailureSchema } from './bot-group-record-schema'
+import {
+  BotGroupRemoteMemberSchema,
+  StoredBotFailureSchema
+} from './groups/bot-group-record-schema'
 
 export {
   cutBotGroupThreadTitle,
@@ -28,7 +32,7 @@ export {
   type BotGroupRemoteMember,
   type BotGroupThread,
   type LegacyBotGroup
-} from './bot-group-record-schema'
+} from './groups/bot-group-record-schema'
 
 /** One native operation a post started; the bot's name, avatar and agent as they were then. */
 export const BotGroupTurnSchema = lazyZodSchema(() =>
@@ -134,6 +138,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     /** Keep the sender's choice across remote delivery and pending-send recovery. */
     followUps: z.enum(['steer', 'queue']).optional().catch(undefined),
     images: z.array(BotGroupMessageImageSchema).optional(),
+    /** The post is this command, which each turn runs instead of reading the room. */
+    command: AgentJournalMessageCommandSchema.optional().catch(undefined),
     createdAt: z.number(),
     rootRequestId: z.string().optional(),
     rootSequence: z.number().optional(),
@@ -155,6 +161,9 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     /** A member's line for a worker report that landed after the request it served was stopped: a
      *  request of its own, as `fromItems` is. */
     fromReports: z.literal(true).optional(),
+    /** A member's line for its own bot's request from another of its chats (its Home Chat, a run):
+     *  a request of its own, as `fromItems` is, authored by the bot, never the owner. */
+    fromChat: z.literal(true).optional(),
     /** This mail wake can post its finished reply separately from the wake line. */
     mailFollowUp: z.literal(true).optional(),
     /** On a post an automation's run made, served as its owner's: the run, shown as its run row. */
@@ -186,12 +195,15 @@ export type BotGroupMessageImage = z.infer<typeof BotGroupMessageImageSchema>
 export type BotGroupMessage = z.infer<typeof BotGroupMessageSchema>
 
 /** Whether a line starts a request of its own: a person's post, an item change made outside the
- *  room, or a worker report that landed after a Stop. */
+ *  room, a worker report that landed after a Stop, or a member's request from its other chats. */
 export function startsBotGroupRequest(
-  message: Pick<BotGroupMessage, 'author' | 'fromItems' | 'fromReports'>
+  message: Pick<BotGroupMessage, 'author' | 'fromItems' | 'fromReports' | 'fromChat'>
 ): boolean {
   return (
-    message.author.kind === 'owner' || message.fromItems === true || message.fromReports === true
+    message.author.kind === 'owner' ||
+    message.fromItems === true ||
+    message.fromReports === true ||
+    message.fromChat === true
   )
 }
 

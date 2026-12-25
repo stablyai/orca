@@ -1,4 +1,4 @@
-import { MOBILE_LIVE_ACTIVITY_METHODS } from './runtime-rpc-mobile-live-activity-methods'
+import { STAGED_FILE_SAVE_METHODS } from '../../../../shared/file-write/staged-file-save'
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 import { MOBILE_BOT_RPC_METHODS } from './runtime-rpc-mobile-bot-methods'
@@ -25,11 +25,10 @@ const taskFileMethods = [
   'files.resolveTerminalPath',
   'files.search',
   'files.searchPaths',
-  // Upload into a workspace folder (files.upload.staged.v1): bytes stage outside the worktree, the commit never replaces a file.
+  // Upload into a workspace folder (files.upload.staged.v1) and oversized text saves (files.mobile-write-staged.v1).
   'files.uploadBegin',
-  'files.saveChunk',
   'files.uploadCommit',
-  'files.saveAbort',
+  ...Object.values(STAGED_FILE_SAVE_METHODS),
   'files.stat',
   'files.writeIfUnchanged',
   // The Files browser's New Folder, Rename, Duplicate and Delete on the workspace's host; no-clobber, and
@@ -42,7 +41,6 @@ const taskFileMethods = [
 export const MOBILE_TASK_FILE_METHODS: ReadonlySet<string> = new Set(taskFileMethods)
 
 export const EXECUTION_HOST_METHODS = [
-  ...MOBILE_LIVE_ACTIVITY_METHODS,
   ...MOBILE_ORCA_ACCOUNT_RPC_METHODS,
   // A relayed phone asks the server itself for its own pairing; the server refuses any other caller.
   'pairing.delegatedMobileDevice.createOffer',
@@ -60,6 +58,7 @@ export const EXECUTION_HOST_METHODS = [
   'agent.read',
   'agent.send',
   'agent.show',
+  'clientWrite.answer',
   'agent.wait',
   // Read state lives with the host whose worktree.ps reports it.
   'agentActivity.clear',
@@ -177,6 +176,7 @@ export const EXECUTION_HOST_METHODS = [
   'github.listAssignableUsers',
   'github.listLabels',
   'github.listWorkItems',
+  'github.listWorkItemsBatch',
   'github.markPRDraft',
   'github.markPRReadyForReview',
   'github.mergePR',

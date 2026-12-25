@@ -23,12 +23,13 @@ import {
   AGENT_JOURNAL_PROMPT_INTENTS,
   type AgentJournalItemBody,
   type AgentJournalMessageItem,
-  type AgentJournalResolution,
   type AgentJournalRenderItem
 } from './agent-session-journal-types'
+import { AgentJournalResolutionSchema } from './agent-session-journal-resolution-schema'
+import { unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import { FreeTextInput } from './agent-session-journal-free-text-input-schema'
 import { BlockMcpApp, JournalMcpApp } from './agent-session-journal-mcp-app-schema'
-import { toolMetadataFields } from './agent-session-journal-tool-metadata-schema'
+import { EditPatch, toolMetadataFields } from './agent-session-journal-tool-metadata-schema'
 
 /** Provider IDs are opaque; reject all-whitespace values without rewriting valid IDs. */
 const ProviderCallId = z
@@ -117,32 +118,7 @@ const Question = z.object({
   skippable: z.literal(true).optional()
 })
 
-const Resolution = z.object({
-  state: z.string().min(1),
-  selectedOptionId: z.string().nullable(),
-  answers: z
-    .array(
-      z.object({
-        questionId: z.string(),
-        optionIds: z.array(z.string()),
-        other: z.string().optional(),
-        attachments: z.array(z.string()).optional()
-      })
-    )
-    .optional(),
-  feedback: z.string().optional(),
-  resolvedBy: z.string().nullable(),
-  resolvedByDevice: z
-    .discriminatedUnion('kind', [
-      z.object({ kind: z.literal('current') }),
-      z.object({ kind: z.literal('named'), name: z.string() })
-    ])
-    .optional(),
-  resolvedAt: z.number().nullable(),
-  // Open like `state`: a cause a newer host writes must not turn the row malformed.
-  cancelCause: z.string().min(1).optional(),
-  delivered: z.boolean().optional()
-})
+const Resolution = unwrapLazyZodSchema(AgentJournalResolutionSchema)
 
 const MessageBody = z.object({
   kind: z.literal('message'),
@@ -191,11 +167,15 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     // See the tool-call block: the key itself is lost when `input` is undefined.
     input: z.unknown().optional(),
     callId: ProviderCallId.optional(),
+    codexHelperTurnId: z.string().nullish(),
+    codexHelperPreview: z.literal(true).optional(),
+    codexHelperSnapshot: z.literal(true).optional(),
     state: z.string().min(1),
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: z.string().min(1).optional(),
     output: BoundedPayload.optional(),
-    mcpApp: JournalMcpApp.optional()
+    mcpApp: JournalMcpApp.optional(),
+    editPatch: EditPatch.optional()
   }),
   z.object({
     kind: z.literal('diff'),
@@ -249,7 +229,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
       .object({
         sessionId: z.string().min(1),
         sourceForked: z.literal(true).optional(),
-        sourceMissing: z.literal(true).optional()
+        sourceMissing: z.literal(true).optional(),
+        sourceKeepsSchedules: z.literal(true).optional()
       })
       .optional(),
     harnessSwitch: StatusRowSchemas.AgentJournalHarnessSwitchSchema.optional(),
@@ -301,10 +282,6 @@ export const AgentJournalRenderItemSchema = z.object({
   shortened: z.literal(true).optional(),
   ...AgentJournalProducerLinkageFields
 })
-
-export function isAgentJournalResolution(value: unknown): value is AgentJournalResolution {
-  return Resolution.safeParse(value).success
-}
 
 export function isAdmissibleAgentJournalItemBody(value: unknown): value is AgentJournalItemBody {
   return AgentJournalItemBodySchema.safeParse(value).success
