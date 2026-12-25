@@ -3,7 +3,7 @@
 import { lstat, mkdir, open, readdir, realpath, rm, symlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotSkillProjectView } from '../../../shared/bots/bot-skill-projects'
+import type { BotSkillProjectView } from '../../../shared/bots/skills/bot-skill-projects'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
