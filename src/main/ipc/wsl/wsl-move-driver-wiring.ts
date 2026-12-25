@@ -116,8 +116,8 @@ export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService)
     store,
     (senderId) => mainWindowWebContents()?.id === senderId
   )
-  registerWslMoveOrchestrator(store, () =>
-    createWslMoveDriverDeps(store, runtime, 'automatic', 'move')
+  registerWslMoveOrchestrator(store, (hostConnect) =>
+    createWslMoveDriverDeps(store, runtime, hostConnect, 'move')
   )
 }
 
