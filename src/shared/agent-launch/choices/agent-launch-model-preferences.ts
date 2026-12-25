@@ -9,6 +9,7 @@ import {
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { launchAcceptsChoice } from '../../agent-session/options/launch/agent-session-option-launch-values'
 import { resolveAgentSessionOptionLaunch } from '../../agent-session/options/launch/agent-session-option-launch'
+import { codexModelIdRefusal } from '../../agent-session/options/model-catalog/codex-provider-model'
 import type { AgentLaunchSurface } from '../contracts/agent-launch-surface'
 import type { TuiAgent } from '../catalog/tui-agent'
 
@@ -80,9 +81,14 @@ export function checkAgentLaunchModelPreferences(args: {
     return refuse('invalid_argument', structuredOnlyModelLaunchRefusal(args.agent))
   }
 
-  const piRefusal = args.agent === 'pi' ? piModelOptionIdRefusal(args.model) : undefined
-  if (piRefusal) {
-    return refuse('invalid_argument', piRefusal)
+  const modelIdRefusal =
+    args.agent === 'pi'
+      ? piModelOptionIdRefusal(args.model)
+      : args.agent === 'codex'
+        ? codexModelIdRefusal(args.model)
+        : undefined
+  if (modelIdRefusal) {
+    return refuse('invalid_argument', modelIdRefusal)
   }
 
   if (args.effort) {

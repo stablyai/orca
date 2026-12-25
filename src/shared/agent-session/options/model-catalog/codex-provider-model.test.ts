@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { resolveAgentSessionOptionLaunch } from '../launch/agent-session-option-launch'
 import { codexProviderModelId, parseCodexModelId } from './codex-provider-model'
 
 describe('configured Codex model ids', () => {
@@ -14,6 +15,24 @@ describe('configured Codex model ids', () => {
       model: 'openai/gpt-5'
     })
     expect(parseCodexModelId('openai/gpt-5')).toEqual({ model: 'openai/gpt-5' })
+  })
+
+  it('launches a terminal on the provider, quoted where TOML would misread its id', () => {
+    const args = (model: string) =>
+      resolveAgentSessionOptionLaunch('codex', { model }, [], false).args
+    expect(args('codex-provider:azure/gpt-5')).toEqual([
+      '-m',
+      'gpt-5',
+      '-c',
+      'model_provider=azure'
+    ])
+    expect(args('codex-provider:team%2Feu%20west/gpt-5')).toEqual([
+      '-m',
+      'gpt-5',
+      '-c',
+      'model_provider="team/eu west"'
+    ])
+    expect(args('gpt-5')).toEqual(['-m', 'gpt-5'])
   })
 
   it('refuses a provider id in any spelling the catalog would not list', () => {
