@@ -15,8 +15,11 @@ export function resolveWorkspaceSelector(
   const byId = selectors.workspaceId
     ? workspaces.find((workspace) => workspace.id === selectors.workspaceId)
     : null
-  const byOrg = selectors.organizationUrlKey
-    ? workspaces.find((workspace) => workspace.organizationUrlKey === selectors.organizationUrlKey)
+  const normalizedOrgKey = selectors.organizationUrlKey?.toLowerCase()
+  const byOrg = normalizedOrgKey
+    ? workspaces.find(
+        (workspace) => workspace.organizationUrlKey?.toLowerCase() === normalizedOrgKey
+      )
     : null
 
   if (selectors.workspaceId && !byId) {

@@ -9,9 +9,9 @@ import {
   botItemHasLiveWake,
   botItemStaleAgeDays,
   isBotItemSnoozed
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-items'
 import type { BotAgent } from '../../shared/bot-types'
-import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
+import type { BotWorkerSummary } from '../../shared/bots/work/bot-work-list'
 import { fenceQuotedText, quotedFor } from '../../shared/quoted-text-fence'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { BOT_ORCA_CLI } from './bot-orca-cli-command'

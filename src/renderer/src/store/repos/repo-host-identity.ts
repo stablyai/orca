@@ -1,6 +1,7 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { getRepoKind } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../shared/worktree/types'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
@@ -61,6 +62,14 @@ export function repoOwnsWorktreeHost(
     (!hostId.startsWith('runtime:') ||
       getRepoSshConnectionId(repo) === getSshTargetIdForExecutionHost(worktree.hostId))
   )
+}
+
+/** The worktree's project on its own computer; another computer may register the same id. */
+export function findRepoOfWorktree(
+  repos: readonly Repo[],
+  worktree: Pick<Worktree, 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+): Repo | undefined {
+  return repos.find((repo) => repo.id === worktree.repoId && repoOwnsWorktreeHost(repo, worktree))
 }
 
 export function findRepoForHost<T extends RepoIdentityParts>(

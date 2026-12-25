@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import type { MobileSessionController } from '../../session/use-mobile-session-controller'
 
+export type OpenUrlInOrca = (url: string, onBusy?: (ready: Promise<boolean>) => void) => void
+
 export type OpenUrlInOrcaController = Pick<
   MobileSessionController,
   | 'client'
@@ -16,17 +18,15 @@ export type OpenUrlInOrcaController = Pick<
  * A browser tab needs a connected host known to stream it in this workspace, so the sheet never
  * shows a choice that would refuse.
  */
-export function useOpenUrlInOrca(
-  controller: OpenUrlInOrcaController
-): ((url: string) => void) | undefined {
+export function useOpenUrlInOrca(controller: OpenUrlInOrcaController): OpenUrlInOrca | undefined {
   const { handleCreateBrowserRef } = controller
   const canOpen =
     controller.client !== null &&
     controller.presentedConnState === 'connected' &&
     (!controller.isFloatingWorkspaceRoute || controller.browserHostSupport.floatingWorkspace) &&
     controller.browserScreencastSupported === true
-  return useMemo(
-    () => (canOpen ? (url: string) => void handleCreateBrowserRef.current?.(url) : undefined),
+  return useMemo<OpenUrlInOrca | undefined>(
+    () => (canOpen ? (...args) => void handleCreateBrowserRef.current?.(...args) : undefined),
     [canOpen, handleCreateBrowserRef]
   )
 }

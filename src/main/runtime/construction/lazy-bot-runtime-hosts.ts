@@ -110,7 +110,7 @@ export function takeBotGroupRoomMail(
       return
     }
     try {
-      if (db.retireDeletedBotGroupMail(groupId)) {
+      if (db.botGroups.retireDeletedBotGroupMail(db, groupId)) {
         return
       }
     } catch (error) {

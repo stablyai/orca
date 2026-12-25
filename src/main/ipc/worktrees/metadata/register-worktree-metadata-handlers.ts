@@ -13,7 +13,7 @@ import {
 import { broadcastToFullWindowsOrFallback } from '../../../host/full-window-broadcast-port'
 import type { WorktreeUnreadChange } from '../../../../shared/worktree/metadata/worktree-unread-change'
 import { notifyWorktreesChanged } from '../worktree-change-notifications'
-import { parseWorktreeId } from '../paths/worktree-logic'
+import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
 import {
   writeWorktreeSortOrder,
   type WorktreeSortOrderRequest

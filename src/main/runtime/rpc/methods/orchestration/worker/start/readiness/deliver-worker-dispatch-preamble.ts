@@ -79,7 +79,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     dispatchId: args.dispatchId,
     taskSpec: args.taskSpec,
     coordinatorHandle: orcaSessionIdOrHandle(args.coordinatorHandle, args.db),
-    coordinatedFrom: args.db.getPeerRun(args.runId)?.home_label,
+    coordinatedFrom: args.db.peerRuns.getPeerRun(args.runId)?.home_label,
     // Its mailbox stays keyed by the handle; its commands name its Orca session ID, which binds to it.
     workerHandle:
       structuredSession && isOrcaSessionId(structuredSession.identity.sessionId)
@@ -207,8 +207,7 @@ function chatTaskTurnStart(delivery: ChatTaskDelivery): WorkerTurnStartObservati
         queued: true,
         reason:
           "The task is waiting as a card in the chat's queue and is sent when the queue reaches " +
-          'it. If the worker then reports, this Dispatch settles normally. worker-abandon ' +
-          'settles the Dispatch but does not remove the card from the chat.'
+          'it. If the worker then reports, this Dispatch settles normally.'
       }
   }
 }

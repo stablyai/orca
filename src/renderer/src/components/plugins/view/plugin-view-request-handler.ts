@@ -10,7 +10,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
-import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { canShowRightSidebarForView } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { useAppStore } from '@/store/index'
 import {
   selectFolderWorkspaces,

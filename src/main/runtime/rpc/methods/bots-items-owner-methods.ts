@@ -5,7 +5,7 @@ import {
   BOT_ITEM_LIMITS,
   botItemEventId,
   parseBotItemEventId
-} from '../../../../shared/bots/bot-items'
+} from '../../../../shared/bots/items/bot-items'
 import {
   BotItemsOwnerList,
   BotItemsOwnerMark,
@@ -21,7 +21,7 @@ import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
 import {
   BOT_ITEM_ACTIVITY_MARKS_PER_BOT,
   mergeBotItemActivityMarks
-} from '../../../../shared/bots/bot-item-activity-marks'
+} from '../../../../shared/bots/items/bot-item-activity-marks'
 import { defineMethod } from '../core'
 import {
   currentBotItemMarkFacts,
@@ -30,7 +30,7 @@ import {
   withBotItemMarkWrites
 } from './bots-items-owner-mark-prune'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import {
   assertItemsOfBot,
   itemsSeenOf,
