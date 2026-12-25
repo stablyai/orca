@@ -12,6 +12,7 @@ import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-ide
 import { ownerWindowKeyOfAgentSession } from '@/lib/workspace/ownership/window-ownership-client'
 import { cancelNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import type { Bot } from '#shared/bot-types'
@@ -85,12 +86,12 @@ async function withItemChatTarget(
 }
 
 /** The workspace is already open. Reveal the conversation locally, leaving focus in the item. */
-export async function openBotItemWithChat(
+export function openBotItemWithChat(
   bot: Bot,
   uid: string,
   item: BotItem | undefined,
   current: () => boolean
-): Promise<void> {
+): void {
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
   cancelNativeChatComposerFocus()
@@ -103,35 +104,47 @@ export async function openBotItemWithChat(
     return
   }
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
-  return withItemChatTarget(bot, item, chat.sessionId, async (sessionId) => {
+  void withItemChatTarget(bot, item, chat.sessionId, async (sessionId) => {
     if (!sessionId || !current()) {
       return
     }
     const intent = watchChatOpenIntent()
-    try {
-      // Restore like openBotChatTab, but never route away from the item's workspace or window.
+    const wanted = () => current() && !intent.moved()
+    // Restore like openBotChatTab, but never route away from the item's workspace or window.
+    const restore = async (id: string) => {
       const outcome = await openExistingStructuredSession(
-        { workspaceId, sessionId },
+        { workspaceId, sessionId: id },
         {
           target: botTarget(bot),
           current: () =>
-            current() &&
-            !intent.moved() &&
-            ownerWindowKeyOfAgentSession(workspaceId, sessionId, bot.hostId) === currentWindowKey(),
+            wanted() &&
+            ownerWindowKeyOfAgentSession(workspaceId, id, bot.hostId) === currentWindowKey(),
           deps: {
             ...defaultDeps,
             activate: (target) =>
               target.worktreeId === workspaceId &&
-              defaultDeps.activate({ ...target, focusComposer: false })
+              intent.navigate(() => defaultDeps.activate({ ...target, focusComposer: false }))
           },
           present: () => {}
         }
       )
       if (outcome === 'activated') {
-        void markSeen(bot, [sessionId])
+        void markSeen(bot, [id])
+      }
+      return outcome
+    }
+    try {
+      if ((await restore(sessionId)) === 'gone' && wanted()) {
+        const latest = readHostBots(bot.hostId).find((entry) => entry.id === bot.id) ?? bot
+        const home = latest.chatSessionId
+        if (home && home !== sessionId) {
+          await restore(home)
+        }
       }
     } finally {
       intent.stop()
     }
+  }).catch(() => {
+    // The item stays usable even if its chat could not be restored.
   })
 }

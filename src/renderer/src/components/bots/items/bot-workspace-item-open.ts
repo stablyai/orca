@@ -23,7 +23,7 @@ import { useAppStore } from '@/store'
 export function openBotItemFromActivity(bot: Bot, item: BotItem): void {
   const current = beginLinkOpenRequest()
   if (!routeBotOpen(bot, { kind: 'item', uid: item.uid })) {
-    openBotFromSidebar(bot, () => void openBotItemWithChat(bot, item.uid, item, current), current)
+    openBotFromSidebar(bot, () => openBotItemWithChat(bot, item.uid, item, current), current)
   }
 }
 
@@ -38,12 +38,27 @@ export async function openRoutedBotItem(
   if (!latest()) {
     return
   }
-  const open = (signal?: AbortSignal) =>
-    withBotItemOpenIntent(async (wanted) => {
-      const current = () => latest() && !signal?.aborted
-      const stale = () => !current() || !wanted()
-      await waitForWorkspaceSessionReady()
-      const bot = stale() ? null : await resolveBot()
+  const open = async (signal?: AbortSignal) => {
+    // Startup restores the selected workspace. Only user input can supersede it during hydration.
+    const input = new AbortController()
+    const cancel = () => input.abort()
+    window.addEventListener('pointerdown', cancel, { capture: true, signal: input.signal })
+    window.addEventListener('keydown', cancel, { capture: true, signal: input.signal })
+    try {
+      if (
+        !(await waitForWorkspaceSessionReady()) ||
+        input.signal.aborted ||
+        !latest() ||
+        signal?.aborted
+      ) {
+        return false
+      }
+    } finally {
+      input.abort()
+    }
+    return withBotItemOpenIntent(async (wanted) => {
+      const stale = () => !latest() || signal?.aborted || !wanted()
+      const bot = await resolveBot()
       const home = request.homeWorkspaceKey
       if (!bot || stale() || folderWorkspaceKey(bot.folderWorkspaceId) !== home) {
         return false
@@ -68,9 +83,11 @@ export async function openRoutedBotItem(
       if (shown) {
         seedBotItemView(bot, shown)
       }
-      await runFromOwnerRouting(() => openBotItemWithChat(bot, uid, cached ?? shown?.item, current))
+      // Review acknowledges the pane immediately and aborts its handshake on success.
+      runFromOwnerRouting(() => openBotItemWithChat(bot, uid, cached ?? shown?.item, latest))
       return true
     })
+  }
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, open)
   }
