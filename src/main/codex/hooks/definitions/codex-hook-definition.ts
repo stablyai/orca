@@ -46,10 +46,16 @@ export function getConfigPath(runtimeHomePath: string = getOrcaManagedCodexHomeP
 
 export function writeCodexHooksJson(
   configPath: string,
-  hooks: Record<string, HookDefinition[]>
+  hooks: Record<string, HookDefinition[]>,
+  options?: { managedHome?: boolean }
 ): void {
   // Codex rejects unknown top-level fields such as plugin bookkeeping's _managed.
-  writeHooksJson(configPath, { hooks })
+  writeHooksJson(
+    configPath,
+    { hooks },
+    // A managed home's linked hooks.json is the user's own file: replace the link, keep their file.
+    { replaceLink: options?.managedHome && configPath !== getSystemConfigPath() }
+  )
 }
 
 export function getCodexConfigTomlPath(
