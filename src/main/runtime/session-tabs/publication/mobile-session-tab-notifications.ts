@@ -130,6 +130,7 @@ export abstract class RuntimeMobileSessionTabNotifications extends OrcaRuntimeWi
     this.clientHostedBrowserRows.row(browserPageId)
 
   protected notifyMobileSessionTabsRemoved(worktreeId: string): void {
+    this.cancelBrowserMetadataChanges(worktreeId)
     this.savedConversationTitles.forgetWorkspace(worktreeId)
     this.agentProjections.senders.retireScope(worktreeId)
     const removed: RuntimeMobileSessionTabsRemovedResult = {
@@ -214,16 +215,24 @@ export abstract class RuntimeMobileSessionTabNotifications extends OrcaRuntimeWi
     )
   }
 
-  notifyMobileSessionTabsChanged(worktreeId?: string): void {
+  notifyMobileSessionTabsChanged(worktreeId?: string, change?: 'metadata'): void {
     if (!worktreeId) {
+      this.pendingBrowserMetadata.clear()
+      this.browserMetadataChanges.dispose()
       this.clientHostedBrowserRows.publishAll()
       this.clientBrowserPageSaves.saveAll()
       this.notifyMobileSessionTabSnapshots()
       return
     }
     // Derive host rows from the page registry's single announcement for every mutation, including quit/recovery.
-    this.clientHostedBrowserRows.publish(worktreeId)
-    this.clientBrowserPageSaves.save(worktreeId)
+    if (change === 'metadata') {
+      this.clientBrowserPageSaves.saveList(worktreeId)
+      this.clientHostedBrowserRows.publish(worktreeId)
+    } else {
+      this.clientHostedBrowserRows.publish(worktreeId)
+      this.clientBrowserPageSaves.save(worktreeId)
+      this.cancelBrowserMetadataChanges(worktreeId)
+    }
     syncRuntimeBrowserTabsForWorktree({
       worktreeId,
       hasOffscreenBackend: Boolean(this.offscreenBrowserBackend),

@@ -116,7 +116,6 @@ export function installPanePredictiveEcho(
       overlay?.render(next)
     }
     overlay?.hide()
-    overlay?.invalidateMetrics()
   }
 
   const onImeStart = (): void => {

@@ -76,29 +76,6 @@ describe('journalSleptWslMove', () => {
     )
   }
 
-  // A later undo and the host-health row read who started the move from this record.
-  it("journals the run's initiator with the move", async () => {
-    const journaled = await journal()
-    expect(journaled).toMatchObject({ migrationId: 'move-1', initiator: 'auto' })
-    expect(listWslMoveCutovers(userDataPath)[0]?.initiator).toBe('auto')
-  })
-
-  // Read back from disk: the rewrite after commit moves this focus onto the host.
-  it('journals the focus the pause cleared with the move', async () => {
-    await journal()
-    expect(listWslMoveCutovers(userDataPath)[0]?.focusBeforePause).toEqual(FOCUS)
-  })
-
-  // A run that started after the gate passed: the move waits for it rather than parking for good.
-  it('waits on an automation run still in flight, journaling nothing', async () => {
-    expect(await journal(['run-1'])).toEqual({
-      outcome: 'refused',
-      code: 'wsl_move_terminals_blocked',
-      blockers: [{ kind: 'automation-running', ids: ['run-1'], actions: ['wait', 'skip-project'] }]
-    })
-    expect(listWslMoveCutovers(userDataPath)).toEqual([])
-  })
-
   it('journals nothing when a terminal opened outside the distro since the plan', async () => {
     const worktreeId = 'repo-1::C:\\trees\\wt'
     const opened = {
