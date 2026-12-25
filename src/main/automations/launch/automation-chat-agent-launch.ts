@@ -25,8 +25,13 @@ import {
   accessRank,
   isAgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-values'
-import { agentArgsSetPermission } from '../../../shared/agent-launch/permissions/agent-permission-args'
+import {
+  agentArgsSetPermission,
+  PERMISSION_LAUNCH_GRAMMARS
+} from '../../../shared/agent-launch/permissions/agent-permission-args'
+import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { allowedAgentPermission } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
 import {
   resolveAgentPermission,
@@ -74,10 +79,16 @@ export async function launchAutomationChatAgent(
 function terminalFallbackOptions(
   agent: TuiAgent,
   askedPermission: AgentPermissionChoice | undefined,
-  settings: AgentLaunchProfileSettings
+  settings: AgentLaunchProfileSettings & Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
 ): Record<string, string> {
   const asked = allowedAgentPermission(askedPermission)
-  if (!asked) {
+  const command = settings.agentCmdOverrides?.[agent] ?? ''
+  // A command that sets its own permission, or cannot be read, would refuse the launch.
+  if (
+    !asked ||
+    agentArgsSetPermission(agent, command) ||
+    !PERMISSION_LAUNCH_GRAMMARS.every((shell) => tokenizeStartupCommand(command, shell).ok)
+  ) {
     return {}
   }
   const configured = allowedAgentPermission(resolveAgentPermission(agent, settings).choice)
