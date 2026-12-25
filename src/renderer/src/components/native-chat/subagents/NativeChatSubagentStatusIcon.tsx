@@ -27,7 +27,11 @@ export function NativeChatSubagentStatusIcon({
   const glyph = still ? STILL_GLYPH[state] : undefined
   if (glyph) {
     return (
-      <span role="img" aria-label={agentStateLabel(DOT_STATE[state], t)} className="inline-flex">
+      <span
+        role="img"
+        aria-label={agentStateLabel(nativeChatSubagentDotState(state), t)}
+        className="inline-flex"
+      >
         <WorkerDockGlyph glyph={glyph} />
       </span>
     )
