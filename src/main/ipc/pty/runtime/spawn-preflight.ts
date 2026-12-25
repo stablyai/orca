@@ -109,14 +109,10 @@ export async function prepareRuntimePtySpawn(
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
   ctx.codexSelectionTarget = target.codexSelectionTarget
   // A project bound to a Claude account opens its terminals on it, whatever is selected.
-  const bound = claudeBoundTerminalRoute(
-    args.worktreeId,
-    ctx.codexSelectionTarget,
-    ctx.expectedWslDistro
-  )
+  const bound = claudeBoundTerminalRoute(args.worktreeId, target.claudeSelectionTarget)
   args.env = bound
     ? { ...args.env, ...bound.envPatch }
-    : withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
+    : withClaudeProfileTerminalEnv(args.env, target.claudeSelectionTarget)
   if (bound && ctx.isClaudeLaunch) {
     // A refused setup fails this launch like the selection's would, never runs on shared history.
     await bound.ready
@@ -125,7 +121,7 @@ export async function prepareRuntimePtySpawn(
     ? null
     : (bound?.preparation ??
       (ctx.deps.prepareClaudeAuth
-        ? await ctx.deps.prepareClaudeAuth(ctx.codexSelectionTarget)
+        ? await ctx.deps.prepareClaudeAuth(target.claudeSelectionTarget)
         : null))
 
   ctx.shouldPersistHostSessionBinding = args.persistHostSessionBinding === true

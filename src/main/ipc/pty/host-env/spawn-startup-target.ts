@@ -12,6 +12,7 @@ import {
 import type { TerminalWorkspaceLaunchScope } from '../../../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { isWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import type { ClaudeAccountSelectionTarget } from '../../../claude-accounts/selection/runtime-selection'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import {
   resolvePlainTerminalWorkspace,
@@ -54,6 +55,8 @@ export type PtySpawnStartupTarget = {
   terminalRuntimeOptions: LocalWindowsTerminalRuntimeOptions
   expectedWslDistro: string | null
   codexSelectionTarget: CodexAccountSelectionTarget
+  /** WSL whenever the session runs there, even with a POSIX cwd and a Windows shell. */
+  claudeSelectionTarget: ClaudeAccountSelectionTarget
   /** Resolved once for local Windows Git Bash spawns so later spawn steps reuse it. */
   gitBashAvailable?: boolean
   /** Set when this hold read the running list: the provider hold reuses that read, not another spawn's. */
@@ -186,7 +189,10 @@ export async function resolvePtySpawnStartupTarget(
     expectedWslDistro,
     ...(gitBashAvailable === undefined ? {} : { gitBashAvailable }),
     ...(wslHoldReadAnchor === undefined ? {} : { wslHoldReadAnchor }),
-    codexSelectionTarget
+    codexSelectionTarget,
+    claudeSelectionTarget: expectedWslDistro
+      ? { runtime: 'wsl', wslDistro: expectedWslDistro }
+      : codexSelectionTarget
   }
 }
 

@@ -197,6 +197,35 @@ describe('Windows missing Git Bash fallback during spawn preparation', () => {
   })
 })
 
+describe('Claude account lane of a WSL session', () => {
+  it('stays on the WSL lane when only the session names the distro', async () => {
+    stubPlatform('win32')
+    const worktreePath = '\\\\wsl$\\Ubuntu\\home\\dev\\repo'
+    const args = {
+      worktreeId: undefined,
+      cwd: '/home/dev/repo',
+      shellOverride: 'powershell.exe',
+      preAdopted: true,
+      projectRuntimeSource: { kind: 'sent' as const, projectRuntime: undefined },
+      getSettings: undefined,
+      resolveStartupCwd: (_id: string | undefined, cwd: string | undefined) => cwd
+    }
+
+    const wslSession = await resolvePtySpawnStartupTarget({
+      ...args,
+      sessionId: `repo-1::${worktreePath}@@a1b2c3d4`
+    })
+    expect(wslSession.claudeSelectionTarget).toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+
+    const hostSession = await resolvePtySpawnStartupTarget({
+      ...args,
+      cwd: 'C:\\repo',
+      sessionId: 'repo-1::C:\\repo@@a1b2c3d4'
+    })
+    expect(hostSession.claudeSelectionTarget).toEqual({ runtime: 'host' })
+  })
+})
+
 describe('Claude agent-view plugin launch arg ordering', () => {
   it('places --plugin-dir after permission and resume flags during Claude spawn assembly (#69344)', async () => {
     stubPlatform('darwin')

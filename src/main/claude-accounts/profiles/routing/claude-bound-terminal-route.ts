@@ -41,12 +41,11 @@ function readBoundPointer(pointer: string): string | null {
  *  terminal opening, and Claude asks to sign in there instead of running another account. */
 export function claudeBoundTerminalRoute(
   worktreeId: string | undefined,
-  target: ClaudeAccountSelectionTarget | undefined,
-  wslDistro: string | null
+  target: ClaudeAccountSelectionTarget | undefined
 ): ClaudeBoundTerminalRoute | null {
   const binding = installedClaudeAccountBinding(worktreeId)
   const router = getClaudeProfileRouter()
-  if (!binding || !router || target?.runtime === 'wsl' || wslDistro) {
+  if (!binding || !router || target?.runtime === 'wsl') {
     return null
   }
   const { accountId } = binding
