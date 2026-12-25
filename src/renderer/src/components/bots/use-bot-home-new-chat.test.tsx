@@ -2,22 +2,27 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../shared/bot-types'
-import { queuedMessageEditAcceptsText } from '../../../../shared/native-chat/input/queued-messages/queued-message-edit-command'
+import type { Bot } from '#shared/bot-types'
+import { queuedMessageEditAcceptsText } from '#shared/native-chat/input/queued-messages/queued-message-edit-command'
 import { useNativeChatResumeCommand } from '../native-chat/composer/pickers/use-native-chat-resume-command'
+import { useNativeChatComposerEditSession } from '../native-chat/queue/editing/use-native-chat-composer-edit-session'
+import { updateNativeChatComposerDraft } from '../native-chat/drafts/native-chat-composer-draft-store'
 
 const mocks = vi.hoisted(() => ({
   bot: null as Bot | null,
+  hostBots: [] as Bot[],
   callBotRpc: vi.fn(),
   refreshBotHost: vi.fn(),
   openBotChatTab: vi.fn(),
   openBotHomeTab: vi.fn(),
   sharedBotHostOf: vi.fn((..._args: unknown[]) => null as unknown),
+  intentStop: vi.fn(),
+  intentMoved: false,
   watchChatOpenIntent: vi.fn(() => ({
-    moved: () => false,
+    moved: () => mocks.intentMoved,
     linkOpened: () => false,
     navigate: <T,>(fn: () => T) => fn(),
-    stop: vi.fn()
+    stop: mocks.intentStop
   }))
 }))
 
@@ -30,6 +35,9 @@ vi.mock('@/lib/bot-hosts', () => ({
 vi.mock('@/lib/bot-catalog', () => ({
   refreshBotHost: (...args: unknown[]) => mocks.refreshBotHost(...args),
   openBotHomeTab: (...args: unknown[]) => mocks.openBotHomeTab(...args)
+}))
+vi.mock('@/lib/bot-catalog-snapshot', () => ({
+  readHostBots: () => mocks.hostBots
 }))
 vi.mock('./bot-session-open', () => ({
   openBotChatTab: (...args: unknown[]) => mocks.openBotChatTab(...args)
@@ -60,6 +68,9 @@ describe('useBotHomeNewChat', () => {
 
   beforeEach(() => {
     mocks.bot = null
+    mocks.hostBots = []
+    mocks.intentMoved = false
+    mocks.intentStop.mockReset()
     mocks.callBotRpc.mockReset()
     mocks.refreshBotHost.mockReset().mockResolvedValue(undefined)
     mocks.openBotChatTab.mockReset().mockResolvedValue(true)
@@ -139,6 +150,90 @@ describe('useBotHomeNewChat', () => {
     } finally {
       consoleError.mockRestore()
     }
+  })
+
+  it('reconciles and opens an already-committed replacement Home when bots.chat.reset fails late', async () => {
+    const onError = vi.fn()
+    mocks.bot = HOME_BOT
+    mocks.callBotRpc.mockRejectedValue(new Error('post-commit naming failed'))
+    mocks.hostBots = [{ ...HOME_BOT, chatSessionId: 'home-session-2' } as Bot]
+
+    const { result } = renderHook(() =>
+      useBotHomeNewChat('folder:folder-1', 'home-session-1', { kind: 'local' }, onError)
+    )
+    act(() => {
+      expect(result.current!.run()).toBeNull()
+    })
+    await vi.waitFor(() => {
+      expect(mocks.openBotChatTab).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'bot-1', chatSessionId: 'home-session-2' }),
+        'home-session-2',
+        expect.anything()
+      )
+    })
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('stops the pre-reset watcher before calling openBotHomeTab on shared hosts', async () => {
+    const onError = vi.fn()
+    mocks.bot = HOME_BOT
+    mocks.sharedBotHostOf.mockReturnValue({ hostId: 'shared-1' })
+    mocks.callBotRpc.mockResolvedValue({ sessionId: 'home-session-2' })
+
+    const { result } = renderHook(() =>
+      useBotHomeNewChat('folder:folder-1', 'home-session-1', { kind: 'local' }, onError)
+    )
+    act(() => {
+      expect(result.current!.run()).toBeNull()
+    })
+    await vi.waitFor(() => {
+      expect(mocks.openBotHomeTab).toHaveBeenCalledWith(HOME_BOT)
+    })
+    expect(mocks.intentStop).toHaveBeenCalled()
+    expect(mocks.openBotChatTab).not.toHaveBeenCalled()
+  })
+
+  it('blocks typed /new-chat at the queued-message Save boundary when active', () => {
+    const save = vi.fn()
+    const setNotice = vi.fn()
+    const draftScopeKey = 'test-edit-new-chat-scope'
+    updateNativeChatComposerDraft(draftScopeKey, { text: '/new-chat' }, 'immediate')
+
+    const { result } = renderHook(() => {
+      const root = useRef<HTMLDivElement | null>(null)
+      const handle = useRef(null)
+      return useNativeChatComposerEditSession({
+        editSession: {
+          canSave: true,
+          save,
+          cancel: vi.fn()
+        },
+        root,
+        handle,
+        ref: null,
+        draftScopeKey,
+        agent: 'claude',
+        structuredTransport: {
+          optionSnapshot: [],
+          newChat: { run: vi.fn(() => null) }
+        } as never,
+        sendStructured: vi.fn(),
+        ptyCommandRouting: {} as never,
+        setNotice,
+        disabled: false,
+        sendHeld: false,
+        submission: { send: vi.fn(), messageDelivery: true },
+        peekSendClassification: () => 'chat',
+        completeItem: vi.fn()
+      })
+    })
+
+    act(() => {
+      result.current.send()
+      result.current.fieldOverrides.editSession?.save()
+    })
+    expect(save).not.toHaveBeenCalled()
+    expect(setNotice).toHaveBeenCalledWith(expect.stringContaining('Commands'))
   })
 
   it('prevents saving /new-chat into a queued message edit when active', () => {

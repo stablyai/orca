@@ -140,6 +140,15 @@ export function useNativeChatComposerEditSession({
     },
     [editSession, setNotice, acceptsText]
   )
+  const saveEdit = useCallback(() => {
+    if (!editSession) {
+      return
+    }
+    if (refuseEditCommand(readNativeChatComposerDraft(draftScopeKey).text)) {
+      return
+    }
+    editSession.save()
+  }, [draftScopeKey, editSession, refuseEditCommand])
   const sendOrQueue = useSendAfterDictation(root, submission.send, draftScopeKey)
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
@@ -148,10 +157,10 @@ export function useNativeChatComposerEditSession({
         return
       }
       if (!disabled && !sendHeld && editSession.canSave) {
-        editSession.save()
+        saveEdit()
       }
     },
-    [disabled, editSession, sendHeld, sendOrQueue]
+    [disabled, editSession, saveEdit, sendHeld, sendOrQueue]
   )
   const submit = useLatestHandler(() => send())
   // Notes may send with the draft only when Enter would deliver it as a message, never run it as a command.
@@ -197,7 +206,7 @@ export function useNativeChatComposerEditSession({
   )
   const fieldOverrides = editSession
     ? {
-        editSession,
+        editSession: { ...editSession, save: saveEdit },
         isWorking: false,
         goalMode: undefined,
         sessionOptionsSurface: null,
