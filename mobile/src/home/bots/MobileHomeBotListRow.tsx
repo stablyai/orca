@@ -112,16 +112,9 @@ function HomeBotListRowComponent(props: {
             <Text numberOfLines={1} style={styles.sub}>
               {line}
             </Text>
-            {more ? (
-              <Text numberOfLines={1} style={styles.more}>
-                {more}
-              </Text>
-            ) : null}
-            {age ? (
-              <Text numberOfLines={1} style={styles.age}>
-                {age}
-              </Text>
-            ) : null}
+            {more ? <Text style={styles.more}>{more}</Text> : null}
+            <View style={styles.fill} />
+            {age ? <Text style={styles.age}>{age}</Text> : null}
           </View>
         </View>
       </Pressable>
@@ -154,22 +147,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: spacing.sm,
-    marginTop: spacing.xxs,
-    minWidth: 0
+    marginTop: spacing.xxs
   },
-  sub: {
-    ...type.rowSubtitle,
-    flexShrink: 1,
-    minWidth: 0,
-    maxWidth: '80%',
-    color: colors.textMuted
-  },
+  sub: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '80%', color: colors.textMuted },
   more: { ...type.rowSubtitle, flexShrink: 0, color: colors.textMuted },
-  age: {
-    ...type.meta,
-    flexShrink: 0,
-    marginLeft: 'auto',
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums']
-  }
+  fill: { flex: 1 },
+  age: { ...type.meta, flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] }
 }))

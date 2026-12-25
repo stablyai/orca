@@ -100,14 +100,8 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
                   <Text style={styles.ask} numberOfLines={1}>
                     {props.ask}
                   </Text>
-                  {more ? (
-                    <Text style={styles.more} numberOfLines={1}>
-                      {more}
-                    </Text>
-                  ) : null}
-                  <Text style={styles.age} numberOfLines={1}>
-                    {props.age}
-                  </Text>
+                  {more ? <Text style={styles.more}>{more}</Text> : null}
+                  <Text style={styles.age}>{props.age}</Text>
                 </View>
               </View>
             </>
@@ -130,14 +124,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: 1
   },
   title: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary },
-  askLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm, minWidth: 0 },
-  ask: {
-    ...type.rowSubtitle,
-    flexShrink: 1,
-    minWidth: 0,
-    maxWidth: '80%',
-    color: colors.textMuted
-  },
+  askLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
+  ask: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '80%', color: colors.textMuted },
   more: { ...type.rowSubtitle, flexShrink: 0, color: colors.textMuted },
   age: { ...type.meta, flexShrink: 0, marginLeft: 'auto', color: colors.textMuted }
 }))
