@@ -628,6 +628,7 @@
       "signIn": "Se connecter",
       "signInHint": "Ouvre un terminal sur l’ordinateur qui exécute ce chat",
       "forkedFrom": "Branche créée à partir de",
+      "forkedFromSchedules": "Les tâches planifiées sont restées dans la conversation d’origine.",
       "notSignedIn": "{{agent}} n’est pas connecté.",
       "signInAccountHint": "Reconnecte ce compte sur l’ordinateur qui exécute ce chat",
       "signedInSendAgain": "Connecté. Renvoyez votre message.",
@@ -10678,5 +10679,17 @@
       "app": "Faire planter l’application"
     },
     "dontSend": "Ne pas envoyer"
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Commentaire de {{author}} marqué comme abusif",
+      "duplicate": "Commentaire de {{author}} marqué comme doublon",
+      "lowQuality": "Commentaire de {{author}} marqué comme de faible qualité",
+      "offTopic": "Commentaire de {{author}} marqué comme hors sujet",
+      "outdated": "Commentaire de {{author}} marqué comme obsolète",
+      "resolved": "Commentaire de {{author}} marqué comme résolu",
+      "spam": "Commentaire de {{author}} marqué comme spam",
+      "hidden": "Commentaire masqué de {{author}}"
+    }
   }
 }
