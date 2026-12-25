@@ -1,6 +1,7 @@
 import { spawnProcess } from '@orca/process-host'
 import { forkProcess } from '@orca/process-host/fork-process'
 import type { ChildProcess } from 'node:child_process'
+import { dirname } from 'node:path'
 import { isBunAotExecutable } from '../../../../shared/runtime/bun-compiled-executable'
 import {
   installSiblingRequire,
@@ -25,8 +26,9 @@ const forkConsoleListAgent: ForkConsoleListAgent = (modulePath, args) =>
         program: process.execPath,
         // The AOT runtime has no Bun CLI, so a plain fork exits 70 before the script loads (#82871).
         args: buildOrcaInternalChildArgs('run-script', [modulePath, ...args]),
+        cwd: dirname(process.execPath),
         stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
-        env: nodeModeEnv()
+        env: nodeModeEnv(process.env)
       })
     : forkProcess({ modulePath, args, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] })
 
