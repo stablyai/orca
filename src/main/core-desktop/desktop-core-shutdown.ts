@@ -146,6 +146,7 @@ export function beginDesktopCoreShutdown(
   native: DesktopCoreShutdownNative
 ): NamedQuitTeardown[] {
   const runtime = core.runtime
+  runtime?.flushBrowserMetadataChanges()
   // Include pane grids still inside their write burst in final save.
   const paneGridFlush = runtime?.flushPaneGrids() ?? null
   // Before the daemon detaches: the next run reads quiet agents' retained frames from it.

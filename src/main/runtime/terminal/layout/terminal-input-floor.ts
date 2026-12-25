@@ -7,7 +7,6 @@ import {
   type TerminalInputKind
 } from '../../../../shared/terminal/input/terminal-input-kind'
 import { isUntypedTerminalInput } from '../../../../shared/terminal/input/terminal-untyped-input'
-import { clampTerminalViewport } from '../../../../shared/terminal/viewport/terminal-viewport'
 import { getPtyTerminalState, getTerminalState } from '../wait/terminal-wait-results'
 
 // Orphaned verdicts are bounded; active PTYs retain theirs until new evidence resolves them.
@@ -15,9 +14,6 @@ const MAX_TRACKED_PTY_LIVENESS_VERDICTS = 256
 
 export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRuntimeWithOnPtyExit {
   protected abstract leafExistsForPty(ptyId: string): boolean
-  abstract recordRendererGeometry(ptyId: string, cols: number, rows: number): void
-  abstract isResizeSuppressed(): boolean
-  protected abstract refreshRendererGeometry(ptyId: string, cols: number, rows: number): void
 
   /** Lost host contact never proves exit; detached relay PTYs outlive their provider. */
   markPtyLivenessUnverifiable(ptyId: string, reason: string): void {
@@ -126,24 +122,8 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     return shouldHostPaneAnswerPtyQueries(ptyId, this.getDriver(ptyId).kind === 'mobile')
   }
 
-  protected setDriver(ptyId: string, next: RuntimeTerminalDriverState): void {
-    this.terminalDrivers.set(ptyId, next)
-  }
-
-  // Phones and remote desktop viewers suppress host resize. Desktop viewers still share input and use a separate registry from mobile locks.
-  isPtyResizeDrivenRemotely(ptyId: string): boolean {
-    if (this.getDriver(ptyId).kind === 'mobile') {
-      return true
-    }
-    return this.isRemoteDesktopResizeDriven(ptyId)
-  }
-
   isRemoteDesktopResizeDriven(ptyId: string): boolean {
     return this.remoteDesktopFloor.isResizeDriven(ptyId)
-  }
-
-  isRemoteDesktopViewerOwner(ptyId: string, subscriptionKey: string): boolean {
-    return this.remoteDesktopFloor.isViewerOwner(ptyId, subscriptionKey)
   }
 
   getRemoteDesktopFitHold(
@@ -157,11 +137,6 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     this.remoteDesktopFloor.recordHostReclaimTarget(ptyId, cols, rows)
   }
 
-  // Passive callers (takeBack false) leave a held phone fit in place.
-  async applyRemoteDesktopLayout(ptyId: string, takeBack = true): Promise<boolean> {
-    return this.remoteDesktopFloor.applyLayout(ptyId, takeBack)
-  }
-
   // Why: attachment only records geometry. Passive hydration/reconnect must not
   // steal the shared PTY from the desktop where the user is actively working.
   async updateRemoteDesktopViewer(
@@ -173,10 +148,6 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     claim = true
   ): Promise<boolean> {
     return this.remoteDesktopFloor.updateViewer(ptyId, subscriptionKey, clientId, cols, rows, claim)
-  }
-
-  claimRemoteDesktopViewer(ptyId: string, subscriptionKey: string): Promise<boolean> {
-    return this.remoteDesktopFloor.claimViewer(ptyId, subscriptionKey)
   }
 
   claimRemoteDesktopHost(ptyId: string, cols: number, rows: number): Promise<boolean> {
@@ -209,39 +180,6 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     claim = false
   ): Promise<boolean> {
     return this.remoteDesktopFloor.refreshViewer(ptyId, clientId, cols, rows, claim)
-  }
-
-  async updateDesktopViewport(
-    ptyId: string,
-    viewport: { cols: number; rows: number }
-  ): Promise<boolean> {
-    const { cols, rows } = clampTerminalViewport(viewport.cols, viewport.rows)
-    if (this.terminalFitOverrides.has(ptyId) || this.getDriver(ptyId).kind === 'mobile') {
-      this.recordRendererGeometry(ptyId, cols, rows)
-      return true
-    }
-    if (this.isResizeSuppressed()) {
-      return false
-    }
-    const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
-    try {
-      const result = await this.enqueueLayout(ptyId, { kind: 'desktop', cols, rows })
-      if (result.ok) {
-        this.refreshRendererGeometry(ptyId, cols, rows)
-      }
-      return result.ok
-    } finally {
-      releaseFreshLayout()
-    }
-  }
-
-  markMobileActor(ptyId: string, clientId: string): void {
-    const inner = this.mobileSubscribers.get(ptyId)
-    const sub = inner?.get(clientId)
-    if (sub) {
-      sub.lastActedAt = Date.now()
-    }
-    this.setDriver(ptyId, { kind: 'mobile', clientId })
   }
 
   beginMobileInputFloor(

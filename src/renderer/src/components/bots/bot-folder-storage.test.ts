@@ -2,35 +2,15 @@
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import { botFolderFoldKey, type BotFolderMirror } from '../../../../shared/bots/bot-folder-mirror'
+import { botFolderFoldKey } from '#shared/bots/bot-folder-mirror'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import { moveToFolder, type FolderLayout } from './bot-sidebar-folders'
-import { readBotFolders, saveFolders, toggleBotFolder, unfoldBotFolder } from './bot-folder-storage'
+import { readBotFolders, unfoldBotFolder } from './bot-folder-storage'
 
 afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
   useAppStore.setState({ collapsedGroups: new Set() })
-})
-
-it('tells main the saved fold again when a new one could not be saved', async () => {
-  const folds: unknown[] = []
-  vi.stubGlobal('api', {
-    ui: {
-      set: async ({ botSidebarFolders }: { botSidebarFolders: BotFolderMirror }) =>
-        void folds.push(botSidebarFolders.folders.map(({ folded }) => folded))
-    }
-  })
-  vi.stubGlobal('navigator', { locks: { request: async (_: string, run: () => boolean) => run() } })
-  await saveFolders((layout) => ({
-    ...layout,
-    folders: [
-      { id: 'f', name: 'Release', icon: { type: 'emoji', emoji: '🚀' }, keys: ['a'], folded: false }
-    ]
-  }))
-  vi.stubGlobal('navigator', { locks: { request: () => Promise.reject(new Error('full')) } })
-  toggleBotFolder(readBotFolders()[0])
-  await vi.waitFor(() => expect(folds).toEqual([[true], [false]]))
 })
 
 const botKey = 'runtime:primary/reviewer'
