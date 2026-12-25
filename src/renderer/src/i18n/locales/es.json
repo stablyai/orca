@@ -25081,6 +25081,7 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
+        "copyId": "Copiar ID",
         "copySessionId": "Copiar ID de sesión",
         "copySessionIdSuccess": "ID de sesión copiado",
         "copySessionIdError": "No se pudo copiar el ID de sesión",
