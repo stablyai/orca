@@ -595,3 +595,12 @@ it.each<[string, ReturnType<typeof sentJournal>, Record<string, string[]>]>([
   }
   expect(new Map(posts.map((id) => [id, live.stretch(id)]))).toEqual(expected)
 })
+
+it('answers the post when Orca goes on past a woken turn that only took in notices', () => {
+  const journal = sentJournal([
+    post('a', { failed: true }),
+    post('w', { woken: true, quiet: true }),
+    goesOn('c1')
+  ])
+  expect(botGroupAnsweredOperation(journal, 'turn-2')).toBe('a')
+})
