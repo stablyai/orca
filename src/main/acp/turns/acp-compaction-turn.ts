@@ -1,9 +1,9 @@
 // Consume /compact output; select its one result: an ordinary provider failure or the command's own row.
 
 import { agentSessionCompactCommandText } from '../../../shared/agent-session/conversation-context/agent-session-conversation-command'
-import type {
-  AgentSessionContextUsage,
-  AgentSessionContextUsed
+import {
+  contextUsageReset,
+  type AgentSessionContextUsage
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { providerDiagnostic } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
@@ -294,17 +294,18 @@ export function acpCompactionEnd(
           tone: 'error' as const
         }
   // The pre-compaction count is stale; it stays unknown until the agent restates it.
-  const used =
+  const usage =
     verdict.outcome === 'success' && !compaction.usageReported
       ? compactedUsage(tokens?.tokensAfter, input.at)
       : undefined
   return [
     { type: 'item.close', item: `compaction:${turn}`, body, join },
-    ...(used ? [{ type: 'context.usage' as const, usage: { used }, join }] : []),
+    ...(usage ? [{ type: 'context.usage' as const, usage, join }] : []),
     end(verdict.outcome)
   ]
 }
 
-function compactedUsage(tokens: number | undefined, at: number): AgentSessionContextUsed {
-  return tokens === undefined ? { kind: 'unknown', capturedAt: at } : acpUsedEstimate(tokens, at)
+function compactedUsage(tokens: number | undefined, at: number): AgentSessionContextUsage {
+  const reset = contextUsageReset(at)
+  return tokens === undefined ? reset : { ...reset, used: acpUsedEstimate(tokens, at) }
 }

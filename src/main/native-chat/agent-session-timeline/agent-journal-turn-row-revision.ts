@@ -2,8 +2,11 @@
 
 import {
   MAX_CONTEXT_CATEGORIES,
+  MAX_CONTEXT_CATEGORY_CHILDREN,
   MAX_CONTEXT_CATEGORY_ID_CHARS,
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
+  MAX_CONTEXT_CHILD_NAME_CHARS,
+  MAX_CONTEXT_CHILDREN_TOTAL,
   MAX_CONTEXT_MODEL_ID_CHARS,
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage,
@@ -48,6 +51,12 @@ const MAX_CONTEXT_PART_BYTES: Record<keyof AgentSessionContextUsage, number> = (
   // JSON escapes control characters to the largest per-unit representation.
   const text = (length: number) => '\u0000'.repeat(length)
   const number = -Number.MAX_VALUE
+  const children = Array.from({ length: MAX_CONTEXT_CATEGORY_CHILDREN }, () => ({
+    id: text(MAX_CONTEXT_CATEGORY_ID_CHARS),
+    name: text(MAX_CONTEXT_CHILD_NAME_CHARS),
+    tokens: number
+  }))
+  const fullCategories = MAX_CONTEXT_CHILDREN_TOTAL / MAX_CONTEXT_CATEGORY_CHILDREN
   const worst: Required<AgentSessionContextUsage> = {
     window: { tokens: number, capturedAt: number },
     used: {
@@ -57,21 +66,34 @@ const MAX_CONTEXT_PART_BYTES: Record<keyof AgentSessionContextUsage, number> = (
       windowTokens: number,
       percentage: number,
       autoCompactAtTokens: number,
-      categories: Array.from({ length: MAX_CONTEXT_CATEGORIES }, () => ({
+      breakdownEstimated: true,
+      categories: Array.from({ length: MAX_CONTEXT_CATEGORIES }, (_, index) => ({
         id: text(MAX_CONTEXT_CATEGORY_ID_CHARS),
         name: text(MAX_CONTEXT_CATEGORY_NAME_CHARS),
         tokens: number,
-        deferred: true as const
+        deferred: true as const,
+        children: index < fullCategories ? children : [],
+        childrenRest: { count: number, tokens: number }
       })),
+      capturedAt: number
+    },
+    lastRequest: {
+      kind: 'measured',
+      cacheReadTokens: number,
+      freshInputTokens: number,
       capturedAt: number
     }
   }
-  return { window: jsonBytes(worst.window), used: jsonBytes(worst.used) }
+  return {
+    window: jsonBytes(worst.window),
+    used: jsonBytes(worst.used),
+    lastRequest: jsonBytes(worst.lastRequest)
+  }
 })()
 
 /** Bound retained parts conservatively; supplied parts use their actual size. */
 function contextBytesBound(write: AgentSessionContextUsage | undefined): number {
-  const parts: (keyof AgentSessionContextUsage)[] = ['window', 'used']
+  const parts: (keyof AgentSessionContextUsage)[] = ['window', 'used', 'lastRequest']
   return parts.reduce(
     (total, part) =>
       total + 32 + (write?.[part] ? jsonBytes(write[part]) : MAX_CONTEXT_PART_BYTES[part]),

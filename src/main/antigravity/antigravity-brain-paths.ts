@@ -2,7 +2,7 @@
 
 import { open, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { isFileMissing } from '../../shared/errors/errno-code'
 
 const AGY_DEFAULT_APP_DATA_DIR = 'antigravity-cli'
@@ -71,6 +71,12 @@ export async function seedFileTailAtEnd(filePath: string, tail: FileTail): Promi
   } catch {
     // New sessions have no transcript file yet.
   }
+}
+
+export function antigravityConversationDbPath(brainDir: string, id: string): string | null {
+  return isSafeAntigravityConversationId(id)
+    ? join(dirname(brainDir), 'conversations', `${id}.db`)
+    : null
 }
 
 export function antigravityTranscriptPath(brainDir: string, conversationId: string): string {

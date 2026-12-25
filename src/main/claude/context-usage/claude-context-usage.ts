@@ -1,13 +1,11 @@
 import {
-  MAX_CONTEXT_CATEGORIES,
-  MAX_CONTEXT_CATEGORY_ID_CHARS,
-  MAX_CONTEXT_CATEGORY_NAME_CHARS,
   MAX_CONTEXT_MODEL_ID_CHARS,
   type AgentSessionContextReport,
-  type AgentSessionContextUsageCategory,
+  type AgentSessionContextLastRequest,
   type AgentSessionTokenUsage
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import { claudeContextCategories } from './claude-context-categories'
 import type { ClaudeStreamJsonConnection } from '../claude-stream-json-connection'
 import type { ClaudeJournalTranslator } from '../structured/journal/claude-journal-translator-contract'
 import { baseModelId } from '../../../shared/agent-session/options/model-catalog/model-id-label'
@@ -127,23 +125,35 @@ export function claudeContextResetKind(
   return message.type === 'conversation_reset' ? 'conversation' : null
 }
 
-function categoryName(value: unknown): string | null {
-  const name = typeof value === 'string' ? value.replace(/\s+/gu, ' ').trim() : ''
-  return name.length > 0 && name.length <= MAX_CONTEXT_CATEGORY_NAME_CHARS ? name : null
+export type ClaudeContextReport = AgentSessionContextReport & {
+  apiUsage?: AgentSessionContextLastRequest
 }
 
-function categoryId(value: unknown): string | null {
-  return typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= MAX_CONTEXT_CATEGORY_ID_CHARS
-    ? value
-    : null
+export function claudeRequestSplit(
+  raw: unknown,
+  usage: AgentSessionTokenUsage,
+  capturedAt: number
+): AgentSessionContextLastRequest {
+  const freshInputTokens = usage.inputTokens + usage.cacheCreationInputTokens
+  if (
+    !isRecord(raw) ||
+    count(raw.cache_read_input_tokens) === null ||
+    freshInputTokens + usage.cacheReadInputTokens === 0
+  ) {
+    return { kind: 'unknown', capturedAt }
+  }
+  return {
+    kind: 'measured',
+    cacheReadTokens: usage.cacheReadInputTokens,
+    freshInputTokens,
+    capturedAt
+  }
 }
 
 export function claudeContextReportFromControl(
   value: unknown,
   capturedAt: number
-): AgentSessionContextReport | null {
+): ClaudeContextReport | null {
   if (!isRecord(value)) {
     return null
   }
@@ -153,21 +163,7 @@ export function claudeContextReportFromControl(
   if (!model || usedTokens === null || !windowTokens) {
     return null
   }
-  const categories: AgentSessionContextUsageCategory[] = []
-  const rows = Array.isArray(value.categories) ? value.categories.filter(isRecord) : []
-  for (const entry of rows.slice(0, MAX_CONTEXT_CATEGORIES)) {
-    const name = categoryName(entry.name)
-    const tokens = count(entry.tokens)
-    const id = categoryId(entry.id)
-    if (name && tokens !== null) {
-      categories.push({
-        ...(id ? { id } : {}),
-        name,
-        tokens,
-        ...(entry.isDeferred === true ? { deferred: true } : {})
-      })
-    }
-  }
+  const apiUsage = claudeTokenUsage(value.apiUsage)
   const autoCompactAtTokens =
     value.isAutoCompactEnabled === true ? count(value.autoCompactThreshold) : null
   return {
@@ -176,7 +172,8 @@ export function claudeContextReportFromControl(
     windowTokens,
     percentage: count(value.percentage) ?? Math.round((usedTokens / windowTokens) * 100),
     ...(autoCompactAtTokens !== null ? { autoCompactAtTokens } : {}),
-    categories,
+    categories: claudeContextCategories(value),
+    ...(apiUsage ? { apiUsage: claudeRequestSplit(value.apiUsage, apiUsage, capturedAt) } : {}),
     capturedAt
   }
 }

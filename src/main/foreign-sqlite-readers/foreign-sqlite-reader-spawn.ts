@@ -1,3 +1,4 @@
+import type { AntigravityContextRead } from './antigravity-context-result'
 import type { Worker } from 'node:worker_threads'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import {
@@ -36,6 +37,10 @@ function defaultWorkerFactory(): Worker {
 const sharedClient = new ForeignSqliteReaderClient({
   workerFactory: defaultWorkerFactory
 })
+
+export function readAntigravityContextFromWorker(dbPath: string): Promise<AntigravityContextRead> {
+  return sharedClient.readAntigravityContext(dbPath)
+}
 
 export function readCursorDesktopProfile(dbPath: string): Promise<CursorDesktopProfileReadResult> {
   return sharedClient.readCursorProfile(dbPath)

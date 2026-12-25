@@ -174,6 +174,7 @@ type BrowserSiteCookieSourceRequest = {
 }
 
 export type ForeignSqliteReaderRequest =
+  | { id: number; kind: 'antigravityContext'; dbPath: string }
   | CursorProfileRequest
   | OpenCodeBinderSessionsRequest
   | OpenCodePromptFailureRequest
