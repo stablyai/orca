@@ -3,7 +3,7 @@ import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { openIt, saved, text } from './drafts.mjs'
 import { asPrerelease } from './released.mjs'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 const { step, log, js, guest } = q
@@ -192,6 +192,28 @@ async function towindow(tag, w) {
   log('close one of them: ' + await q.click(CLOSE)); await q.sleep(2000); log('asks ' + JSON.stringify(await dialogs())); if ((await dialogs()).length) log("Don't Save: " + await dont()); await q.sleep(3000); await windowsNow('one of two tabs closed'); await q.shot(tag + '-two'); await allTexts('at the end', w)
   await kill(8000); await step('restart', () => q.startApp(tag, off)); await q.sleep(14000); await windowsNow('after a restart'); await allTexts('after a restart', w); await kill()
 }
-const EXTRA = { towindow, selected, real, switching, slow, early, shared, failed, back }
+// moved with a newer Orca, then opened in v1.4.322: does the host connect without a click, with its server running and after the distro was stopped?
+async function downgrade(tag, w) {
+  const NEW = q.root, OLD = 'D:\\a\\v322', use = (r) => { q.setRoot(r); log(`== build ${q.sh('git', ['-C', r, 'rev-parse', 'HEAD'])} version ${JSON.parse(readFileSync(join(r, 'package.json'), 'utf8')).version}`) }
+  if (!existsSync(join(OLD, 'out/orcad-template')) || !readdirSync(join(OLD, 'out/orcad-template')).length) throw new Error('v1.4.322 has no server files: case not run')
+  const pj = join(NEW, 'package.json'), t = readFileSync(pj, 'utf8'); writeFileSync(pj, t.replace(/"version": "[^"]*"/, '"version": "1.4.323"')); use(NEW)
+  const P = await begin(tag, w); log('app says it is ' + await q.mainJs(`return require('electron').app.getVersion()`)); await step('move', () => q.moveAll('qarun'), 900); await q.leaveSettings(); await q.sleep(9000); for (const p of P) await openTabs(p[2], tag); await dump('after the move', tag, w); await kill(8000)
+  const inDistro = (c) => q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', c).trim(), servers = () => q.running().includes('qarun') ? inDistro("pgrep -af orcad | cut -c1-200 | head -4; for f in $(find ~ -maxdepth 6 -name '*activ*.json' -path '*orca*' 2>/dev/null | head -3); do echo $f; head -c 500 $f; echo; done") : 'distro not running'
+  const hosts = () => js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses())`)
+  const watch = async (name, ms) => { let last = ''; const t0 = Date.now(); while (Date.now() - t0 < ms) { const s = JSON.stringify([q.running(), await hosts().catch(String)]); if (s !== last) log(`${name}: ${Date.now() - t0} ms ${last = s}`); if (/"state":"ready"/.test(s)) return true; await q.sleep(2000) } return false }
+  const row = () => js(`g().openSettingsPage();g().openSettingsTarget({pane:'servers',repoId:null,sectionId:'wsl-hosts'});await zz(4000);const s=document.querySelector('[data-settings-section="wsl-hosts"]');return [s?.innerText.replace(/\\n+/g,' | ').slice(0,900),[...s.querySelectorAll('button')].map(b=>b.innerText.trim()||b.getAttribute('aria-label'))]`)
+  const works = async (name) => {
+    for (const p of P) await openTabs(p[2], tag); await dump(name, tag, w)
+    for (const [n, , l] of P) { await openIt(l); const f = `${l}/from-${name.replace(/\W+/g, '-')}.txt`; log('terminal: ' + await q.click(`const e=[...document.querySelectorAll('[data-tab-id]')].find(e=>e.offsetParent&&!/a\\.txt/.test(e.innerText));if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`)); await q.sleep(3000); log(await q.click(q.rect(`[...document.querySelectorAll('.xterm')].find(e=>e.offsetParent)`))); await q.type(`echo works-$((40+2)) > ${f}`); const W = await q.win(); await W.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }); await W.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); W.close(); await q.sleep(2500); log(`TERMINAL ${n} wrote: ${q.wsl('-d', 'qarun', '-u', 'u', '--', 'cat', f)}`); await q.shot(`${tag}-${n}-${name.replace(/\W+/g, '-')}`) }
+  }
+  log('SERVER ' + servers()); use(OLD); await step('v1.4.322, server still running', () => q.startApp(tag, off)); const a = await watch('nothing clicked', 90000); log(`CONNECTED WITHOUT A CLICK, server running: ${a}`); log('ROW ' + JSON.stringify(await row())); await q.shot(tag + '-row1'); await q.leaveSettings(); log('SERVER ' + servers()); if (a) await works('v1.4.322 server running')
+  await kill(8000); for (let i = 0; i < 4; i++) { log(await q.stopDistro('qarun')); if (!q.running().includes('qarun')) break } log('running before the start: ' + JSON.stringify(q.running()))
+  await step('v1.4.322, distro stopped', () => q.startApp(tag, off)); let b = await watch('distro stopped, nothing clicked', 60000); log(`CONNECTED WITHOUT A CLICK, distro stopped: ${b}`); await q.shot(tag + '-stopped')
+  if (!b) { log('on screen ' + JSON.stringify(await js(`return document.body.innerText.replace(/\\n+/g,' | ').slice(0,1500)`))); await openIt(P[0][2]); b = await watch('its project opened', 60000); log(`CONNECTED AFTER OPENING THE PROJECT: ${b}`); await q.shot(tag + '-opened') }
+  if (!b) { const c = await q.click(q.rect(`[...document.querySelectorAll('button')].find(b=>b.offsetParent&&/^(Start|Connect|Retry|Reconnect)/.test(b.innerText.trim()))`)); log('button in the project: ' + c); b = await watch('button in the project pressed', 60000); log(`CONNECTED AFTER THAT BUTTON: ${b}`) }
+  log('ROW ' + JSON.stringify(await row())); await q.shot(tag + '-row2'); if (!b) { log('row button: ' + await q.click(q.rect(`[...document.querySelectorAll('[data-settings-section="wsl-hosts"] button')].find(b=>/^(Start|Connect)$/.test(b.innerText.trim()))`))); b = await watch('row button pressed', 90000); log(`CONNECTED AFTER THE ROW BUTTON: ${b}`) } await q.leaveSettings(); log('SERVER ' + servers()); if (b) await works('v1.4.322 after a stop')
+  await kill(8000); use(NEW); await step('newer build again', () => q.startApp(tag, off)); log(`newer build connected: ${await watch('newer build', 90000)}`); await works('newer build again'); await kill()
+}
+const EXTRA = { downgrade, towindow, selected, real, switching, slow, early, shared, failed, back }
 const wrap = async (n, f) => { try { await f() } catch (e) { log(`CASE ${n} THREW ${e.stack}`); try { await q.killApp() } catch {} } }
 export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => EXTRA[n] ? EXTRA[n]('ed' + id, 'e' + id, ...a) : n === 'known' ? known('ed' + id, 'e' + id, ...a) : n === 'fresh' ? fresh('ed' + id, 'e' + id) : n === 'again' ? again2('ed' + id, 'e' + id, ...a) : n === 'late' ? late('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }
