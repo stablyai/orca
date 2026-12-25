@@ -269,24 +269,25 @@ function mountGroup(
   key: string,
   groupMembers: readonly (typeof members)[number][] = members,
   rowBot: (typeof members)[number] | null = members[1],
-  initialListed = false
+  initialState: 'pending' | 'loading' | 'ready' = 'pending'
 ) {
   const targetGroup = groupMembers === members ? group : groupOf(groupMembers)
   return renderHook(
-    (listed: boolean) => {
+    (state: typeof initialState) => {
       const walk = useBotItemWalk(pagedList().list, key)
       const [owner, setOwner] = useState<GroupItemOwner | null>(null)
       const { openBot } = useGroupOpenItemOwner(
         targetGroup,
         walk,
         groupMembers,
-        walk.uid && listed ? rowBot : null,
+        walk.uid && state === 'ready' ? rowBot : null,
         owner,
-        setOwner
+        setOwner,
+        state === 'pending' ? [] : groupMembers.map(() => ({ state, offline: false }))
       )
       return { ...walk, openBot }
     },
-    { initialProps: initialListed }
+    { initialProps: initialState }
   )
 }
 
@@ -295,7 +296,7 @@ it('restores under a current member when the saved owner left, while preferring 
   const removed = { ...fixtureCos, id: 'c' }
 
   seed('group:keep-a', 'old', ownerA)
-  const keepA = mountGroup('group:keep-a', members, members[1], true)
+  const keepA = mountGroup('group:keep-a', members, members[1], 'ready')
   expect(keepA.result.current).toMatchObject({
     openBot: members[0],
     ownerKey: ownerA,
@@ -304,7 +305,12 @@ it('restores under a current member when the saved owner left, while preferring 
   keepA.unmount()
 
   seed('group:reassigned', 'old', ownerA)
-  const reassigned = mountGroup('group:reassigned', onlyB, members[1], true)
+  const reassigned = mountGroup('group:reassigned', onlyB)
+  expect(reassigned.result.current).toMatchObject({ openBot: null, coldPhase: 'cold_pending' })
+  expect(saved()['group:reassigned']).toEqual({ uid: 'old', ownerKey: ownerA })
+  reassigned.rerender('loading')
+  expect(reassigned.result.current.coldPhase).toBe('cold_pending')
+  reassigned.rerender('ready')
   expect(reassigned.result.current).toMatchObject({
     openBot: members[1],
     ownerKey: ownerB,
@@ -315,12 +321,15 @@ it('restores under a current member when the saved owner left, while preferring 
   reassigned.unmount()
 
   for (const [key, bot] of [
+    ['group:no-match', null],
     ['group:removed-c', removed],
     ['group:removed-a', members[0]]
   ] as const) {
     telemetryTrack.mockClear()
     seed(key, 'old', ownerA)
-    const gone = mountGroup(key, onlyB, bot, true)
+    const gone = mountGroup(key, onlyB, bot)
+    expect(gone.result.current.coldPhase).toBe('cold_pending')
+    gone.rerender('ready')
     expect(gone.result.current).toMatchObject({ uid: null, openBot: null, coldPhase: null })
     expect(saved()[key]).toBeUndefined()
     expect(telemetryTrack).toHaveBeenCalledExactlyOnceWith('bot_item_restore_outcome', {
@@ -329,6 +338,9 @@ it('restores under a current member when the saved owner left, while preferring 
     })
     gone.unmount()
   }
+  seed('group:empty', 'old', ownerA)
+  expect(mountGroup('group:empty', []).result.current.uid).toBeNull()
+  expect(saved()['group:empty']).toBeUndefined()
 })
 
 it.each(['pending', 'settled'])(
@@ -342,7 +354,7 @@ it.each(['pending', 'settled'])(
       act(() => a.result.current.settleColdRestore('shown'))
     }
     act(() => b.current.open('new', ownerC))
-    a.rerender(true)
+    a.rerender('ready')
     if (phase === 'pending') {
       expect(a.result.current.openBot).toBe(members[0])
       expect(a.result.current.ownerKey).toBe(ownerA)

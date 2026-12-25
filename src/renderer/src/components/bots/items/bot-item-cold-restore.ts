@@ -15,6 +15,7 @@ import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GroupItemOwner } from '../groups/bot-group-items-scope'
 import { groupMemberKeys } from '../groups/bot-group-members-dialog-roster'
+import type { BotGroupItems } from '../groups/use-bot-group-items'
 import { parseBotRefKey } from './bot-item-open-storage'
 import type { BotItemViewRead } from './use-bot-item-view'
 import type { BotItemWalkController } from './use-bot-item-walk'
@@ -119,7 +120,8 @@ export function useGroupOpenItemOwner(
   members: readonly Bot[],
   rowBot: Bot | null,
   openOwner: GroupItemOwner | null,
-  setOpenOwner: (next: GroupItemOwner | null) => void
+  setOpenOwner: (next: GroupItemOwner | null) => void,
+  reads: readonly Pick<BotGroupItems['reads'][number], 'state' | 'offline'>[]
 ): { owner: GroupItemOwner | null; listed: Bot | null; openBot: Bot | null } {
   const { uid: openUid, ownerKey, coldPhase, settleColdRestore, setOwnerKey } = walk
   const walkOwner = parseBotRefKey(ownerKey)
@@ -175,12 +177,17 @@ export function useGroupOpenItemOwner(
     () => readMissingColdHostResult(hostId)
   )
   const configured = Boolean(missingCold && ownerKey && memberKeys?.includes(ownerKey))
+  const waitingForRows =
+    missingCold &&
+    !configured &&
+    (reads.length < members.length ||
+      reads.some((read) => read.state === 'loading' && !read.offline))
   useEffect(() => {
-    const result = configured ? hostResult : 'member_removed'
+    const result = configured ? hostResult : waitingForRows ? null : 'member_removed'
     if (missingCold && result) {
       settleColdRestore(result)
     }
-  }, [missingCold, configured, hostResult, settleColdRestore])
+  }, [missingCold, configured, hostResult, waitingForRows, settleColdRestore])
   useColdRestoreReconnect(walkOwner?.hostId ?? null, walk)
   return { owner, listed, openBot }
 }

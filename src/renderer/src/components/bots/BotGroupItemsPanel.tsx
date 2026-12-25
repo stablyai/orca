@@ -161,7 +161,8 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     members,
     rowBot,
     openOwner,
-    setOpenOwner
+    setOpenOwner,
+    latest.reads
   )
   // The open item's member stays read if its computer drops, so the item stays up offline.
   // Held from before a remount, its read may no longer hold the item (its kept list was let go, or
