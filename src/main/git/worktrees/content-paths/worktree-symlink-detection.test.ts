@@ -48,6 +48,20 @@ describe('findExistingWorktreeSymlinkPaths', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
+  it('only approves a configured shared directory for removal when its link points back to the project', async () => {
+    mkdirSync(join(primary, 'cache'))
+    mkdirSync(join(primary, 'other'))
+    const kind = process.platform === 'win32' ? 'junction' : 'dir'
+    symlinkSync(join(primary, 'cache'), join(worktree, 'cache'), kind)
+    symlinkSync(join(primary, 'cache'), join(worktree, 'other'), kind)
+
+    const options = { removalRepo: { path: primary } }
+    await expect(findExistingWorktreeSymlinkPaths(worktree, ['cache'], options)).resolves.toEqual([
+      'cache'
+    ])
+    await expect(findExistingWorktreeSymlinkPaths(worktree, ['other'], options)).rejects.toThrow()
+  })
+
   // The fixture needs a literal C: directory, which Windows forbids; pure path cases run everywhere.
   const posixIt = process.platform === 'win32' ? it.skip : it
 

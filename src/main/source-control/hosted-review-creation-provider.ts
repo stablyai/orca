@@ -55,7 +55,7 @@ async function isGitLabAuthenticated(
     { acquire: acquireGlab, release: releaseGlab },
     { glabRepoExecOptions }
   ] = await Promise.all([
-    import('../gitlab/merge-requests/merge-request-lookup'),
+    import('../gitlab/projects/gitlab-project-slug'),
     import('../gitlab/requests/glab-request-admission'),
     import('../gitlab/projects/gitlab-project-ref-resolution')
   ])
@@ -104,7 +104,8 @@ export function reviewCopy(provider: HostedReviewProvider): {
       shortLabel: 'PR',
       reviewLabel: 'pull request',
       providerName: 'Gitea',
-      authInstruction: 'Set ORCA_GITEA_TOKEN and Gitea server URL in Settings > Integrations'
+      authInstruction:
+        'Enter your Gitea server URL in Settings > Integrations and set ORCA_GITEA_TOKEN'
     }
   }
   if (provider === 'bitbucket') {

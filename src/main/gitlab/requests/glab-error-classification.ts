@@ -1,5 +1,6 @@
 import type { ClassifiedError } from '../../../shared/errors/classified-error'
 import { classifiedCodeHostError as classified } from '../../../shared/source-control/code-host-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { GlabNonListResponseError } from './glab-api-response'
 
 export function classifyGlabError(stderr: string): ClassifiedError {
@@ -14,7 +15,8 @@ export function classifyGlabError(stderr: string): ClassifiedError {
   if (s.includes('http 422') || s.includes('unprocessable')) {
     return classified('validation_error', 'invalidUpdate', trimmed)
   }
-  if (s.includes('rate limit') || s.includes('http 429')) {
+  // `429 Too Many Requests` is the body glab prints with exit 0; a bare 429 may be a port.
+  if (s.includes('rate limit') || s.includes('http 429') || /\b429 too many requests\b/.test(s)) {
     return classified('rate_limited', 'gitlab.rateLimited')
   }
   if (
@@ -28,13 +30,19 @@ export function classifyGlabError(stderr: string): ClassifiedError {
   return classified('unknown', 'issueUpdateFailed', trimmed)
 }
 
-type ListedItems = 'issues' | 'merge requests'
+type ListedItems = 'issues' | 'merge requests' | 'todos'
 
 // A bare "401" would also match a port or host in the request URL of a network failure.
 const REJECTED_TOKEN = /http 401\b|\b401 unauthorized\b|invalid_token|token is expired/
 
 export function isRejectedGlabToken(message: string): boolean {
   return REJECTED_TOKEN.test(message.toLowerCase())
+}
+
+/** glab has no usable sign-in here: a rejected token, or none at all. */
+export function isGlabSignedOutFailure(err: unknown): boolean {
+  const message = errorMessage(err)
+  return isRejectedGlabToken(message) || /not logged|not authenticated|no token/i.test(message)
 }
 
 const REJECTED_TOKEN_MESSAGE =
@@ -68,7 +76,7 @@ export function classifyListFetchError(
   if (err instanceof GlabNonListResponseError) {
     return { type: 'unknown', message: `Failed to load ${items}: ${err.message}` }
   }
-  return classifyListError(err instanceof Error ? err.message : String(err), items)
+  return classifyListError(errorMessage(err), items)
 }
 
 // Job-trace errors need Checks copy rather than issue-edit wording.
@@ -98,10 +106,18 @@ export function isMissingJobLogError(stderr: string): boolean {
   return classifyGlabError(stderr).type === 'not_found' && !/project\s+not\s+found/i.test(stderr)
 }
 
+function glabHttpStatus(message: string): string | undefined {
+  return /HTTP\s+(\d{3})/i.exec(message)?.[1]
+}
+
+function isRejectedQueryStatus(status: string): boolean {
+  return status === '400' || status === '422'
+}
+
 /** Older servers reject these optimizations; ordinary permission/transport errors are not capabilities. */
 export function isUnsupportedReviewListFilter(message: string, state: string): boolean {
-  const status = /HTTP\s+(\d{3})/i.exec(message)?.[1]
-  if (status && status !== '400' && status !== '422') {
+  const status = glabHttpStatus(message)
+  if (status && !isRejectedQueryStatus(status)) {
     return false
   }
   return (
@@ -113,4 +129,19 @@ export function isUnsupportedReviewListFilter(message: string, state: string): b
         message
       ))
   )
+}
+
+/** glab writes the HTTP status only to stderr; the per_page reason may sit in the JSON body on stdout. */
+export function isRejectedPerPage(stderr: string, stdout: string): boolean {
+  const status = glabHttpStatus(stderr)
+  return (
+    status !== undefined &&
+    isRejectedQueryStatus(status) &&
+    /per_page/i.test(`${stderr}\n${stdout}`)
+  )
+}
+
+/** Only 500: 502/503/504 are gateway or outage replies, not a fault of the requested page. */
+export function isGlabInternalServerError(stderr: string): boolean {
+  return glabHttpStatus(stderr) === '500'
 }

@@ -1,5 +1,6 @@
 import { app, type BrowserWindow } from 'electron'
 import { findBundledWebClientRoot } from '../../../shared/web-client/bundled-web-client-root'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   getCanonicalUserDataPath,
   migrateMobilePairingDataToCanonicalUserDataPath
@@ -25,11 +26,13 @@ import {
   installMainProcessConnectorCloud
 } from '../cloud-startup/main-process-connector-startup'
 import { mainProcessState as state } from '../main-process-state'
-import { abortMainProcessQuit } from '../quit/main-process-quit'
 import { mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
-import { installDesktopWindowOwnershipAdapter } from '../../window/ownership/desktop-window-ownership-adapter'
+import {
+  installProcessWindowOwnershipAdapter,
+  installWindowOwnershipOnFirstServeWindow
+} from './serve-window-ownership'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
 import { beginChatJournalStartup, chatJournalHostServing } from './chat-journal-startup'
@@ -180,6 +183,7 @@ async function launchDesktopMode(
   // Restore filters and secondary openers were registered before launch; drop claims for any window that did not open.
   void appWindowList
     .restoreSecondaryWindowsAfterPrimary(win, {
+      prepareRestore: () => state.core.runtime?.windowOwnership.claimsReady,
       onComplete: async () => {
         await state.core.runtime?.windowOwnership.finishRestore()
       }
@@ -236,7 +240,7 @@ export async function initializeMainProcessRuntimeLaunch(
       const { getServeOptions } = await import('../serve-launch/serve-options')
       serveOptions = getServeOptions(process.argv)
     } catch (error) {
-      console.error(error instanceof Error ? error.message : String(error))
+      console.error(errorMessage(error))
       app.exit(1)
       return
     }
@@ -261,14 +265,10 @@ export async function initializeMainProcessRuntimeLaunch(
       logStartupMilestone('install-dir-acl-repair-blocking-done', { mode: aclGate })
     }
   }
-  if (!serveOptions && state.activeOrcaProfile) {
-    installDesktopWindowOwnershipAdapter({
-      runtime,
-      nativeSettings: state.nativeSettings,
-      isQuitting: () => state.isQuitting,
-      onQuitAborted: abortMainProcessQuit,
-      getKeybindings: () => state.core.keybindings?.getOverrides()
-    })
+  if (serveOptions) {
+    installWindowOwnershipOnFirstServeWindow(runtime)
+  } else if (state.activeOrcaProfile) {
+    installProcessWindowOwnershipAdapter(runtime)
     // Subscribe synchronously and start the async read off the primary window's critical path.
     const windowListReady = appWindowList.initialize(state.activeOrcaProfile.profileDirectory)
     void runtime.windowOwnership.beginRestore(windowListReady)

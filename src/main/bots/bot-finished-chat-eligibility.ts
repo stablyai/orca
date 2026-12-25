@@ -14,6 +14,7 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
+import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   closeStructuredAgentSessionChild,
@@ -29,8 +30,11 @@ import {
   isLocalBotHomeDirectory,
   lookupFolderWorkspace
 } from '../workspaces/cleanup/chat-history/deleted-bot-home-paths'
-import type { LookAroundRun } from './bot-background-run-history'
-import { isBotBackgroundRun, type BotBackgroundRuns } from './bot-background-run-records'
+import type { LookAroundRun } from './automations/bot-background-run-history'
+import {
+  isBotBackgroundRun,
+  type BotBackgroundRuns
+} from './automations/bot-background-run-records'
 import type { BotLookState } from './bot-look-around-state'
 
 export type BotBackgroundRunLookup = BotBackgroundRuns & {
@@ -45,6 +49,7 @@ export type BotChatCloseGuards = {
   owesNothing: (fromIds: readonly OrcaSessionId[], matchIds: ReadonlySet<string>) => boolean
 }
 
+/** Reads an unloaded chat through the reader pool: closing it needs no load. A loaded one's close reads its own. */
 export async function hasQueuedRecoverableSubmission(
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: OrcaSessionId
@@ -53,8 +58,10 @@ export async function hasQueuedRecoverableSubmission(
     return false
   }
   try {
-    const reads = await host.journalReads(sessionId)
-    const { submissions } = await reads.input({ kind: 'recoverable-submissions' })
+    const { submissions } = await journalSqlReads(
+      host.deps.journalDatabase.readers,
+      sessionId
+    ).input({ kind: 'recoverable-submissions' })
     return submissions.some(isQueuedAgentJournalSubmission)
   } catch {
     return true
@@ -224,6 +231,7 @@ export function createDeletedBotOrphanSweeper(
       }
       return (
         await closeStructuredAgentSessionChild(sessionId, {
+          evictedBy: 'bot-chat-orphaned',
           runtime,
           admitClose: (work) => {
             const live =

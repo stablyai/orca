@@ -1,6 +1,6 @@
 // The active worktree's session.tabs stream on a relayed WSL host its machine stopped idle was
 // retried on backoff, refused each time, logging "subscription failed" every 30 s. It now holds,
-// with no call while the host sleeps (E9: nothing here wakes it), and subscribes once listed awake.
+// with no call while the host sleeps (nothing here wakes it), and subscribes once listed awake.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
@@ -18,6 +18,8 @@ vi.mock('../tracking/tracking-decisions', async (importOriginal) => ({
   shouldSyncRuntimeSessionTabs: () => true
 }))
 
+import { replaceRuntimeEnvironmentRevisions } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { onSessionTabsStreamEnded, onSessionTabsStreamFrame } from './session-tabs-stream-events'
 import { installActiveSessionTabsSubscription } from './active-session-subscription'
 
 const RELAYED = 'relayed-wsl:desk-pc:wsl%3AUbuntu'
@@ -60,6 +62,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   setRelayedWslHosts([])
+  replaceRuntimeEnvironmentRevisions([])
 })
 
 describe('active session.tabs stream on a relayed WSL host', () => {
@@ -119,6 +122,38 @@ describe('active session.tabs stream on a relayed WSL host', () => {
     } finally {
       warn.mockRestore()
       vi.useRealTimers()
+    }
+  })
+
+  it('delivers live workspace frames with only the parent pairing in the catalog', async () => {
+    replaceRuntimeEnvironmentRevisions([{ id: 'desk-pc', createdAt: 1, pairingRevision: 7 }])
+    setRelayedWslHosts([view(false)])
+    const frames: string[][] = []
+    const ends: string[] = []
+    const stopFrames = onSessionTabsStreamFrame(({ tabIds }) => frames.push(tabIds))
+    const stopEnds = onSessionTabsStreamEnded(({ environmentId }) => ends.push(environmentId))
+    const subscription = install()
+    try {
+      await settle()
+      const handlers = subscribeRuntimeEnvironment.mock.calls[0]?.[1]
+      const snapshot = { worktree: 'wt-1', publicationEpoch: 'epoch', snapshotVersion: 1, tabs: [] }
+      handlers?.onResponse({ ok: true, result: { ...snapshot, type: 'snapshot' } })
+      handlers?.onResponse({
+        ok: true,
+        result: {
+          ...snapshot,
+          type: 'updated',
+          snapshotVersion: 2,
+          tabs: [{ id: 'new', type: 'terminal', terminal: 'term-1' }]
+        }
+      })
+      handlers?.onResponse({ ok: true, result: { type: 'end' } })
+      expect(frames).toEqual([[], ['new']])
+      expect(ends).toEqual([RELAYED])
+    } finally {
+      subscription?.()
+      stopFrames()
+      stopEnds()
     }
   })
 

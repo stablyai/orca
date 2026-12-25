@@ -7,9 +7,50 @@ import {
   assertCompanionMembersCleanForRemoval,
   cleanupCompanionMembersForWorktree
 } from './project-worktree-companion-cleanup'
-import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
+import {
+  materializePlainFolderTaskFolder,
+  resolvePlainFolderMemberRelativePath
+} from './plain-folder-task-folder'
+import { assertMemberIdentity } from './reviewed-member-action'
 
 const tempDirs: string[] = []
+
+async function materializeApiCompanion() {
+  const parentRoot = await createTempDir('orca-plain-parent-marker-')
+  const taskRoot = path.join(await createTempDir('orca-plain-task-marker-'), 'feat-marker')
+  const apiPath = path.join(parentRoot, 'api')
+  await fs.mkdir(apiPath, { recursive: true })
+  initGitRepo(apiPath)
+  const materialized = await materializePlainFolderTaskFolder({
+    plan: {
+      projectId: 'proj-acme',
+      anchor: {
+        memberId: 'member-anchor',
+        displayName: 'acme-platform',
+        kind: 'folder',
+        sourcePath: parentRoot,
+        segment: 'acme-platform'
+      },
+      companions: [
+        {
+          memberId: 'member-api',
+          displayName: 'api',
+          kind: 'git',
+          sourcePath: apiPath,
+          segment: 'api'
+        }
+      ]
+    },
+    taskRootPath: taskRoot,
+    branchName: 'feat/marker'
+  })
+  const member = materialized.members.find((candidate) => candidate.memberId === 'member-api')
+  if (!member?.gitMarkerInode) {
+    throw new Error('expected a stamped api companion')
+  }
+  const markerStat = await fs.lstat(path.join(member.checkoutPath, '.git'))
+  return { taskRoot, member, markerStat }
+}
 
 async function createTempDir(prefix: string): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix))
@@ -247,5 +288,77 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
       encoding: 'utf8'
     }).trim()
     expect(remainingHead).toBe(expectedHead)
+  })
+
+  it('accepts a dev:ino marker stamp whose device number changed after a reboot', async () => {
+    const { taskRoot, member, markerStat } = await materializeApiCompanion()
+    expect(member.gitMarkerInode).toBe(`${markerStat.dev}:${markerStat.ino}`)
+    const rebooted = { ...member, gitMarkerInode: `${markerStat.dev + 1}:${markerStat.ino}` }
+
+    await expect(assertMemberIdentity(rebooted)).resolves.toBeUndefined()
+    await cleanupCompanionMembersForWorktree({
+      taskFolderRoot: taskRoot,
+      members: [rebooted],
+      anchorCheckoutPath: ''
+    })
+
+    await expect(fs.lstat(member.checkoutPath)).rejects.toThrow()
+  })
+
+  it.each([
+    {
+      name: 'a different inode',
+      replace: (stamp: { dev: number; ino: number }) => ({
+        gitMarkerInode: `${stamp.dev}:${stamp.ino + 1}`
+      })
+    },
+    {
+      name: 'a mismatched gitdir',
+      replace: () => ({ gitdirPath: path.join(os.tmpdir(), 'orca-unrelated-gitdir') })
+    }
+  ])('refuses to remove a companion checkout with $name', async ({ replace }) => {
+    const { taskRoot, member, markerStat } = await materializeApiCompanion()
+    const replaced = { ...member, ...replace(markerStat) }
+
+    await expect(
+      cleanupCompanionMembersForWorktree({
+        taskFolderRoot: taskRoot,
+        members: [replaced],
+        anchorCheckoutPath: ''
+      })
+    ).rejects.toThrow(
+      /Failed to remove companion checkouts: api \(Checkout (marker )?identity mismatch/
+    )
+
+    expect((await fs.lstat(member.checkoutPath)).isDirectory()).toBe(true)
+  })
+
+  it('keeps nested relative paths starting with .. while rejecting parent traversal', () => {
+    const anchor = path.join(os.tmpdir(), 'orca-anchor')
+    const nested = resolvePlainFolderMemberRelativePath(
+      anchor,
+      {
+        memberId: 'm-nested',
+        displayName: 'api',
+        kind: 'git',
+        sourcePath: path.join(anchor, '..packages', 'api'),
+        segment: 'api'
+      },
+      new Set()
+    )
+    const outside = resolvePlainFolderMemberRelativePath(
+      anchor,
+      {
+        memberId: 'm-outside',
+        displayName: 'escape',
+        kind: 'git',
+        sourcePath: path.join(anchor, '..', 'escape', 'api'),
+        segment: 'escape'
+      },
+      new Set()
+    )
+
+    expect(nested).toBe('..packages/api')
+    expect(outside).toBe('escape')
   })
 })

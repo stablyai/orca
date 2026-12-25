@@ -12,9 +12,16 @@ import {
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
-import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
+import {
+  createRemoteServerUpdatesSlice,
+  type RemoteServerUpdateCheck
+} from '@/store/slices/runtime-host-updates/remote-server-updates'
 import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
-import { RemoteServerUpdateDialog, openRemoteServerUpdateDialog } from './RemoteServerUpdateDialog'
+import {
+  RemoteServerUpdateDialog,
+  getRemoteServerBatchState,
+  openRemoteServerUpdateDialog
+} from './RemoteServerUpdateDialog'
 import { getRemoteServerManualUpdateHelp } from './RemoteServerUpdateStatus'
 
 afterEach(() => {
@@ -102,6 +109,48 @@ it('keeps the current check when an earlier opening settles after it', async () 
   expect(pending).toHaveLength(2)
 })
 
+/** The run code loads on first use; a fresh slice has not loaded it, whichever tests ran first. */
+function unloadedUpdatesSlice() {
+  return {
+    ...createRemoteServerUpdatesSlice(useAppStore.setState, useAppStore.getState, useAppStore),
+    setRuntimeEnvironments: () => {}
+  }
+}
+
+function stubOneUpdatableServer() {
+  const status = createCompatibleRuntimeStatusResponse()
+  const support: RemoteServerUpdateSupport = {
+    automatic: true,
+    installMode: 'interactive',
+    reason: 'available'
+  }
+  // Resolving on a later task, like real IPC, lets a re-check loop show up as a failure, not a hang.
+  const list = vi.fn(
+    () =>
+      new Promise((resolve) =>
+        setTimeout(() => resolve([publicRuntimeEnvironment({ id: 'env-1' })]), 0)
+      )
+  )
+  const getStatus = vi.fn().mockResolvedValue({
+    ...status,
+    result: {
+      ...status.result,
+      appVersion: '1.4.281',
+      capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY],
+      remoteUpdateSupport: support
+    }
+  })
+  vi.stubGlobal('api', {
+    runtimeEnvironments: {
+      list,
+      getStatus,
+      call: vi.fn().mockResolvedValue({ ok: true, result: { state: 'idle' } })
+    },
+    updater: { getVersion: vi.fn().mockResolvedValue('1.4.287') }
+  })
+  return list
+}
+
 // The store clears its checking flag before the dialog receives the check it returned. That gap
 // must not look like a missing check, or the dialog re-checks forever and never enables Update.
 // The app root renders in StrictMode, which runs the opening effect twice on mount.
@@ -112,37 +161,8 @@ it.each([
   'owns its first check with the real refresh lifecycle and checks only once%s',
   async (_, Root) => {
     vi.useFakeTimers()
-    const status = createCompatibleRuntimeStatusResponse()
-    const support: RemoteServerUpdateSupport = {
-      automatic: true,
-      installMode: 'interactive',
-      reason: 'available'
-    }
-    // Resolving on a later task, like real IPC, lets a re-check loop show up as a failure, not a hang.
-    const list = vi.fn(
-      () =>
-        new Promise((resolve) =>
-          setTimeout(() => resolve([publicRuntimeEnvironment({ id: 'env-1' })]), 0)
-        )
-    )
-    const getStatus = vi.fn().mockResolvedValue({
-      ...status,
-      result: {
-        ...status.result,
-        appVersion: '1.4.281',
-        capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY],
-        remoteUpdateSupport: support
-      }
-    })
-    vi.stubGlobal('api', {
-      runtimeEnvironments: {
-        list,
-        getStatus,
-        call: vi.fn().mockResolvedValue({ ok: true, result: { state: 'idle' } })
-      },
-      updater: { getVersion: vi.fn().mockResolvedValue('1.4.287') }
-    })
-    useAppStore.setState({ setRuntimeEnvironments: () => {}, remoteServerUpdateDialogOpen: true })
+    const list = stubOneUpdatableServer()
+    useAppStore.setState({ ...unloadedUpdatesSlice(), remoteServerUpdateDialogOpen: true })
     render(
       <Root>
         <TooltipProvider>
@@ -151,6 +171,8 @@ it.each([
       </Root>
     )
 
+    // The check code loads on first use; let that import land before driving the fake clock.
+    await act(() => vi.dynamicImportSettled())
     // Run well past the first check settling: a loop that restarts after it would show up here.
     await act(() => vi.advanceTimersByTimeAsync(50))
     const update = screen.getByRole('button', { name: 'Update server' })
@@ -159,6 +181,26 @@ it.each([
     expect(useAppStore.getState().remoteServerUpdatesCheckRevision).toBe(1)
   }
 )
+
+// The run code loads on first use, so a passive check queued ahead of this opening's own makes the
+// store skip the dialog's. The dialog must check for itself once the passive one ends.
+it('runs its own check after a queued passive check makes the store skip it', async () => {
+  vi.useFakeTimers()
+  const list = stubOneUpdatableServer()
+  useAppStore.setState({ ...unloadedUpdatesSlice(), remoteServerUpdateDialogOpen: true })
+  void useAppStore.getState().refreshRemoteServerUpdates()
+  render(
+    <TooltipProvider>
+      <RemoteServerUpdateDialog />
+    </TooltipProvider>
+  )
+
+  await act(() => vi.dynamicImportSettled())
+  await act(() => vi.advanceTimersByTimeAsync(50))
+  const update = screen.getByRole('button', { name: 'Update server' })
+  expect(update.hasAttribute('disabled')).toBe(false)
+  expect(list).toHaveBeenCalledTimes(2)
+})
 
 // A refresh that settles without a check (as the component fixtures stub it) must not re-arm the
 // opening's check, or the dialog refreshes in a loop.
@@ -208,6 +250,32 @@ it('checks on the release track its opening was started with', async () => {
   await act(async () => pending[0]({ revision: 0 }))
   act(() => useAppStore.setState({ remoteServerUpdatesCheckRevision: 1 }))
   expect(calls).toEqual([{ includePrerelease: true }, { includePrerelease: true }])
+})
+
+// A row held for terminals leaves Update all's count; Update all and the restart warning stay
+// while another row can still be batch updated, and hide once none can.
+it('keeps Update all and the restart warning while a held row sits beside an updatable one', () => {
+  const held: RemoteServerUpdateEntry = {
+    ...server,
+    updateAnyway: { incumbentVersion: '1.4.270' }
+  }
+  const other: RemoteServerUpdateEntry = {
+    ...server,
+    environmentId: 'env-2',
+    name: 'ci-runner',
+    liveTabCount: 0,
+    liveLeafCount: 0
+  }
+  const mixed = getRemoteServerBatchState([held, other])
+  expect(mixed.eligible.map((entry) => entry.environmentId)).toEqual(['env-2'])
+  expect(mixed.showUpdateAll).toBe(true)
+  expect(mixed.showRestartWarning).toBe(true)
+  expect([mixed.liveTabCount, mixed.liveLeafCount]).toEqual([1, 1])
+
+  const onlyHeld = getRemoteServerBatchState([held, { ...other, phase: 'updated' }])
+  expect(onlyHeld.eligible).toEqual([])
+  expect(onlyHeld.showUpdateAll).toBe(false)
+  expect(onlyHeld.showRestartWarning).toBe(false)
 })
 
 it('shows the one-time manual update tip only for old Linux orcad servers', () => {

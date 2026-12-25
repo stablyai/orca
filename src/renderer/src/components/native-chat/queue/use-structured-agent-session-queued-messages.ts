@@ -63,8 +63,14 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   hasPendingPrompt: boolean
   /** A turn is running, whoever started it, or the queue is about to send its next card. */
   isWorking: boolean
+  /** A new send waits, also behind a switch that background tasks hold. */
+  sendsWait: boolean
+  /** The running turn, which Send all may join once the host takes it. */
+  turnId?: string | null
+  queueSendsNext?: boolean
   /** The chat's current agent, used to tag cards that switch to another agent. */
   chatAgent?: string
+  nextWhileMonitoring?: string | null
   steerInterrupts: boolean
   stopping: boolean
   /** The pane draws a transcript, where other agents' waiting mail is drawn. */
@@ -79,32 +85,33 @@ export function useStructuredAgentSessionQueuedMessages(args: {
 }) {
   const { composerScopeKey, enabled, hasPendingPrompt, mutate, submissions } = args
   const { admit, capturePresentation, isWorking, queuePause, steerInterrupts } = args
-  const { sessionId } = args.editTransport
+  const { chatAgent, nextWhileMonitoring, sending = NO_SENDS } = args
+  const { sessionId, sendFingerprintCapable = false } = args.editTransport
   const queueSource = useMemo(() => createQueueBatchCardSource(), [])
   const queuedMessages = queueSource(args.queuedMessages)
   const queuePaused = queuePause !== null
-  const sending = args.sending ?? NO_SENDS
+  const cardSends = args.sendsWait ? sending : NO_SENDS
 
   const allCards = useMemo(
     () => [
       ...projectQueuedMessageCards(queuedMessages, submissions, {
         // A command or cross-agent card offers no send while the agent works.
         agentWorking: isWorking,
-        chatAgent: args.chatAgent,
+        chatAgent,
+        nextWhileMonitoring,
         queuePaused,
         steersInTranscript: true
       }),
       ...sendingQueuedMessageCards(
         pendingQueueSendsOnTheirWay(
-          sending,
+          cardSends,
           (queuedMessages ?? []).map((message) => message.messageId),
-          isWorking,
           submissions
         ),
-        args.chatAgent
+        chatAgent
       )
     ],
-    [args.chatAgent, isWorking, sending, queuePaused, queuedMessages, submissions]
+    [chatAgent, nextWhileMonitoring, isWorking, cardSends, queuePaused, queuedMessages, submissions]
   )
   const editing = useStructuredAgentSessionQueuedEdit({
     transport: args.editTransport,
@@ -124,20 +131,17 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     editCapable: editing.capable,
     transcriptShown: args.transcriptShown
   })
-  const { cards, pause } = mail
   const reordered = useStructuredAgentSessionQueuedReorder(
-    cards,
+    mail.cards,
     allCards,
     args.editTransport,
     capturePresentation
   )
   // Clear all takes every message the host holds, waiting agent mail included, as it did as cards.
-  const heldRef = useRef(allCards)
-  const queuedMessagesRef = useRef(queuedMessages)
+  const latestRef = useRef({ allCards, queuedMessages, sending })
   useEffect(() => {
-    heldRef.current = allCards
-    queuedMessagesRef.current = queuedMessages
-  }, [allCards, queuedMessages])
+    latestRef.current = { allCards, queuedMessages, sending }
+  }, [allCards, queuedMessages, sending])
 
   // Kept with the chat tab: a view released mid-request returns still excluding what that request holds.
   // Read synchronously, so same-frame double clicks and chords are refused before disabled state renders.
@@ -171,12 +175,14 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     (messageId: string, isCurrent: () => boolean) => ({
       sessionId,
       messageId,
-      cards: heldRef.current,
-      queuedMessages: queuedMessagesRef.current,
+      cards: latestRef.current.allCards,
+      queuedMessages: latestRef.current.queuedMessages,
+      sending: latestRef.current.sending,
+      sendFingerprintCapable,
       isCurrent,
       mutate: admit()?.mutate ?? null
     }),
-    [admit, sessionId]
+    [admit, sendFingerprintCapable, sessionId]
   )
   const steer = useCallback(
     async (messageId: string): Promise<void> => {
@@ -235,10 +241,11 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   )
   const queuePending = inFlight.get(QUEUE_KEY) ?? null
   const sendAll = useStructuredAgentSessionQueueBatch(args, {
-    cards,
+    cards: mail.cards,
     reordered,
     editing: editingMessageId !== undefined,
     busy: !clearCapable || queuePending !== null,
+    stableMessages: queuedMessages,
     run: useCallback(
       (messageIds, action) =>
         readInFlight().size === 0
@@ -248,7 +255,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     )
   })
   const clear = useCallback(async (): Promise<boolean> => {
-    const messageIds = heldRef.current
+    const messageIds = latestRef.current.allCards
       .filter((card) => card.hold !== 'sending')
       .map((card) => card.messageId)
     if (!clearCapable || messageIds.length === 0) {
@@ -299,7 +306,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     reorder: reordered.reorder,
     queueCapable: enabled,
     clearCapable,
-    pause,
+    pause: mail.pause,
     resume,
     clear,
     sendAll,

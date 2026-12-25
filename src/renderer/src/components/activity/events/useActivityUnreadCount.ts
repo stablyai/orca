@@ -8,6 +8,7 @@ import type { AgentStatusEntry } from '../../../../../shared/agent-status/contra
 
 import { freshActivityLiveAgentState, isHistoricalActivityState } from './activity-event-state'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
+import { useAllBotOthersWorkPaneKeys } from '@/lib/bot-own-work'
 
 type ActivityUnreadCountSource = Pick<
   AppState,
@@ -15,6 +16,8 @@ type ActivityUnreadCountSource = Pick<
 > & {
   /** Per-pane "Clear completed" cutoffs; hidden events must not count as unread. */
   activityClearedAtByPaneKey?: Record<string, number>
+  /** Shared-agent panes belonging to other people, excluded from the viewer's unread badge. */
+  othersPaneKeys?: ReadonlySet<string>
 }
 
 /** Counts unread historical activity and fresh current turns. */
@@ -47,6 +50,9 @@ export function countActivityUnread(source: ActivityUnreadCountSource, now = Dat
   const { projection } = source.agentStatusByPaneKey
   for (const [paneKey, entry] of source.agentStatusByPaneKey.entries()) {
     seenPaneKeys.add(paneKey)
+    if (source.othersPaneKeys?.has(paneKey)) {
+      continue
+    }
     // Panes with no workspace row have no Activity row to clear.
     if (!projection.rowWorktree(paneKey)) {
       continue
@@ -73,25 +79,29 @@ const createActivityUnreadCountSelector = () =>
       acknowledgedAgentsByPaneKey: AppState['acknowledgedAgentsByPaneKey'],
       activityClearedAtByPaneKey: AppState['activityClearedAtByPaneKey'],
       // Closing a tab can drop a pane's row without a status write.
-      _rowOwnersRevision: number
+      _rowOwnersRevision: number,
+      othersPaneKeys: ReadonlySet<string>
     ) =>
       countActivityUnread({
         agentStatusByPaneKey: state.agentStatusByPaneKey,
         migrationUnsupportedByPtyId,
         acknowledgedAgentsByPaneKey,
-        activityClearedAtByPaneKey
+        activityClearedAtByPaneKey,
+        othersPaneKeys
       })
   )
 
 export function useActivityUnreadCount(): number {
   const [selectActivityUnreadCount] = useState(createActivityUnreadCountSelector)
+  const othersPaneKeys = useAllBotOthersWorkPaneKeys()
   return useAppStore((state) =>
     selectActivityUnreadCount(
       state,
       state.migrationUnsupportedByPtyId,
       state.acknowledgedAgentsByPaneKey,
       state.activityClearedAtByPaneKey,
-      state.agentStatusByPaneKey.projection.rowOwnersRevision()
+      state.agentStatusByPaneKey.projection.rowOwnersRevision(),
+      othersPaneKeys
     )
   )
 }

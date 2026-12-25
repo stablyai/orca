@@ -95,6 +95,8 @@ export function agentPinsAccountHome(
     : agent.accountLocatorKind === home.kind
 }
 
+export type AgentSessionLaunchedAccountRoute = 'managed' | 'system' | 'unknown'
+
 /** The account a chat's runtime at `fence` launched under; a chat that follows the selection
  *  moves on, so its founding `accountHome` no longer says where it ran. `accountId` names the
  *  saved account where one home holds several (agy swaps its one login); older builds ignore it. */
@@ -102,27 +104,55 @@ export type AgentSessionLaunchedAccount = {
   fence: number
   accountHome: AgentSessionAccountHome
   accountId?: string
+  /** Explicit payer classification; absent on legacy records written before this field existed. */
+  route?: AgentSessionLaunchedAccountRoute
 }
 
 const MAX_LAUNCHED_ACCOUNT_ID_CHARS = 200
 
+function isOptionalLaunchedAccountRoute(
+  value: unknown
+): value is AgentSessionLaunchedAccountRoute | undefined {
+  return value === undefined || value === 'managed' || value === 'system' || value === 'unknown'
+}
+
+export function isAgentSessionLaunchedAccount(
+  value: unknown
+): value is AgentSessionLaunchedAccount {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'fence' in value &&
+    typeof value.fence === 'number' &&
+    Number.isSafeInteger(value.fence) &&
+    value.fence > 0 &&
+    'accountHome' in value &&
+    isAgentSessionAccountHome(value.accountHome) &&
+    (!('accountId' in value) ||
+      value.accountId === undefined ||
+      isBoundedAccountString(value.accountId, MAX_LAUNCHED_ACCOUNT_ID_CHARS)) &&
+    (!('route' in value) || isOptionalLaunchedAccountRoute(value.route))
+  )
+}
+
+export function parseAgentSessionLaunchedAccountJson(
+  value: unknown
+): AgentSessionLaunchedAccount | undefined {
+  if (typeof value !== 'string') {
+    return undefined
+  }
+  try {
+    const parsed: unknown = JSON.parse(value)
+    return isAgentSessionLaunchedAccount(parsed) ? parsed : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export function isOptionalAgentSessionLaunchedAccount(
   value: unknown
 ): value is AgentSessionLaunchedAccount | undefined {
-  return (
-    value === undefined ||
-    (typeof value === 'object' &&
-      value !== null &&
-      'fence' in value &&
-      typeof value.fence === 'number' &&
-      Number.isSafeInteger(value.fence) &&
-      value.fence > 0 &&
-      'accountHome' in value &&
-      isAgentSessionAccountHome(value.accountHome) &&
-      (!('accountId' in value) ||
-        value.accountId === undefined ||
-        isBoundedAccountString(value.accountId, MAX_LAUNCHED_ACCOUNT_ID_CHARS)))
-  )
+  return value === undefined || isAgentSessionLaunchedAccount(value)
 }
 
 function isBoundedAccountString(value: unknown, max: number): value is string {

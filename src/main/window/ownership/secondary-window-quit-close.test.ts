@@ -264,8 +264,7 @@ describe('secondary full window quit and cancel lifecycle', () => {
 
   function openSecondary(windowKey = 'win-sec-1'): FakeWindow {
     const open = createSecondaryFullWindowOpener({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opener only accesses windowOwnership
-      runtime: { windowOwnership: mocks.windowOwnership } as never,
+      handleWindowClosing: mocks.windowOwnership.handleWindowClosing,
       nativeSettings: null,
       isQuitting: () => mainProcessState.isQuitting,
       onQuitAborted: abortMainProcessQuit,
@@ -435,12 +434,16 @@ describe('secondary full window quit and cancel lifecycle', () => {
     expect(getWindowCloseInFlight(asWebContents(sec1.webContents))).toBeUndefined()
     expect(getWindowCloseInFlight(asWebContents(sec2.webContents))).toBeUndefined()
 
+    // sec2 learns its prompts are void; sec1 cancelled them itself.
+    const unloadPrevented = (win: FakeWindow) =>
+      win.webContents.sent.filter((m) => m.channel === 'window:unload-prevented')
+    expect(unloadPrevented(sec1)).toHaveLength(0)
+    expect(unloadPrevented(sec2)).toHaveLength(1)
+
     // sec2's late confirm-close is rejected and triggers window:unload-prevented to reset its checkpoint guard.
     mocks.ipcMain.emit('window:confirm-close', { sender: sec2.webContents })
     expect(sec2.isDestroyed()).toBe(false)
-    expect(
-      sec2.webContents.sent.filter((m) => m.channel === 'window:unload-prevented')
-    ).toHaveLength(1)
+    expect(unloadPrevented(sec2)).toHaveLength(2)
 
     // Direction 2: dirty main + dirty pop-out — pop-out cancels, then main finishes Save and sends confirm-close
     const { mainWin, resumeBoundsPersistence } = openMain()
@@ -466,13 +469,12 @@ describe('secondary full window quit and cancel lifecycle', () => {
     expect(mainProcessState.isQuitting).toBe(false)
     expect(resumeBoundsPersistence).toHaveBeenCalledTimes(1)
     expect(getWindowCloseInFlight(asWebContents(mainWin.webContents))).toBeUndefined()
+    expect(unloadPrevented(mainWin)).toHaveLength(1)
 
     // Main's late confirm-close from the aborted quit is rejected and sends window:unload-prevented.
     mocks.ipcMain.emit('window:confirm-close', { sender: mainWin.webContents })
     expect(mainWin.isDestroyed()).toBe(false)
-    expect(
-      mainWin.webContents.sent.filter((m) => m.channel === 'window:unload-prevented')
-    ).toHaveLength(1)
+    expect(unloadPrevented(mainWin)).toHaveLength(2)
 
     // A subsequent Quit succeeds cleanly for both main and sec2.
     triggerBeforeQuit()

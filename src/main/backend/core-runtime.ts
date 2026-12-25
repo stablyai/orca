@@ -1,3 +1,4 @@
+import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { startOrcadWithHost } from '../orcad/host-lifecycle/orcad-lifecycle'
 import type { OrcadHandle, OrcadOptions } from '../orcad/serve-startup/orcad-start-contract'
@@ -16,8 +17,11 @@ export type BackendExposedCoreServices = {
 }
 
 export type BackendCoreHost = {
+  desktopTerminal?: BackendTerminalIpcHost['desktopTerminal']
   userDataPath: string
   supervised: boolean
+  /** Desktop only: a server's new profile must not gain a project folder. */
+  initializeHomeWorkspace?: boolean
   options: OrcadOptions
   agentHookEnv?: 'development' | 'production'
   agentHookEndpointNamespace?: string
@@ -29,6 +33,8 @@ export type BackendCoreHost = {
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
   prepareFirstRunEducation?(store: Store): Promise<void> | void
+  startSkillTransactionRecovery?(): Promise<unknown>
+  onPersistenceSaveDelayChanged?(delayed: boolean): void
   runQuitHandlers(): void
   onProgress?(stage: string): void
   exposeRuntime?(

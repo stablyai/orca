@@ -1,14 +1,16 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-route'
 import { useShallow } from '@/store/shallow'
 import { SYNC_FIT_PANES_EVENT } from '@/constants/terminal'
-import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { canShowRightSidebarForView } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { resolveLeftTitlebarChromeLayout } from '@/app-shell/chrome/titlebar-left-chrome'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import {
   isBotWindow,
-  isSingleWorkspaceWindow
+  isSecondarySidebarWindow,
+  isSingleWorkspaceWindow,
+  useWindowSupportsStatusBar
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../../store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -20,7 +22,6 @@ import {
   selectRailPageHidesWorkspaceList,
   showsWorkspaceSidebarForView
 } from '../../components/app-rail/app-rail-layout'
-import { primeTerminalWebglIfEnabled } from '@/app-shell/startup/prime-terminal-webgl-for-mount'
 import {
   hasRequestedBackgroundTerminalWorktreeMount,
   subscribeBackgroundTerminalWorktreeMountRequests
@@ -32,6 +33,8 @@ export type AppChromeLayout = ReturnType<typeof useAppChromeLayout>
 export function useAppChromeLayout() {
   const workspaceWindowMode = isSingleWorkspaceWindow()
   const botWindowMode = isBotWindow()
+  const secondarySidebarMode = isSecondarySidebarWindow()
+  const supportsStatusBar = useWindowSupportsStatusBar()
   const activeView = useAppStoreKey('activeView')
   const savedSidebarOpen = useAppStoreKey('sidebarOpen')
   const sidebarWidth = useAppStoreKey('sidebarWidth')
@@ -62,25 +65,20 @@ export function useAppChromeLayout() {
   const rawAppRailWidth = useAppStore(selectAppRailWidth)
   const appRailWidth = workspaceWindowMode ? 0 : rawAppRailWidth
   const activePendingCreationId = useAppStoreKey('activePendingCreationId')
+  const startupSessionHydrated = useAppStoreKey('startupSessionHydrated')
   // Booleans only: App owns this hook, and raw active ids would re-render the whole app on every workspace switch.
-  const {
-    hasActiveWorktree,
-    hasActiveWorktreeTerminalTabs,
-    hasTabBar,
-    activeTabCanExpand,
-    effectiveActiveTabExpanded
-  } = useAppStore(
-    useShallow((s) => {
-      const chrome = selectActiveTerminalChromeState(s)
-      return {
-        hasActiveWorktree: chrome.activeWorktreeId !== null,
-        hasActiveWorktreeTerminalTabs: chrome.tabCount > 0,
-        hasTabBar: chrome.tabCount >= 2,
-        activeTabCanExpand: chrome.activeTabCanExpand,
-        effectiveActiveTabExpanded: chrome.effectiveActiveTabExpanded
-      }
-    })
-  )
+  const { hasActiveWorktree, hasTabBar, activeTabCanExpand, effectiveActiveTabExpanded } =
+    useAppStore(
+      useShallow((s) => {
+        const chrome = selectActiveTerminalChromeState(s)
+        return {
+          hasActiveWorktree: chrome.activeWorktreeId !== null,
+          hasTabBar: chrome.tabCount >= 2,
+          activeTabCanExpand: chrome.activeTabCanExpand,
+          effectiveActiveTabExpanded: chrome.effectiveActiveTabExpanded
+        }
+      })
+    )
   const backgroundTerminalMountRequested = useSyncExternalStore(
     subscribeBackgroundTerminalWorktreeMountRequests,
     hasRequestedBackgroundTerminalWorktreeMount,
@@ -107,16 +105,6 @@ export function useAppChromeLayout() {
     (unifiedTabsByWorktree) =>
       (unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.length ?? 0) > 0
   )
-  const floatingWorkspaceHasTerminalTabs = useAppStoreKey(
-    'tabsByWorktree',
-    (tabsByWorktree) => (tabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.length ?? 0) > 0
-  )
-  const shouldPrimeTerminalWebgl = hasActiveWorktreeTerminalTabs || floatingWorkspaceHasTerminalTabs
-  useEffect(() => {
-    if (shouldPrimeTerminalWebgl) {
-      primeTerminalWebglIfEnabled()
-    }
-  }, [shouldPrimeTerminalWebgl])
   const canMountTerminalWorkbenchNow =
     hasActiveWorktree || backgroundTerminalMountRequested || floatingWorkspaceHasTabs
   // Use state so discarded renders cannot leak the mount latch; the OR below covers this render.
@@ -184,7 +172,7 @@ export function useAppChromeLayout() {
   )
   const showRightSidebarControls = canShowRightSidebarForView(activeView)
   const showTitlebarExpandButton = workspaceChromeActive && !hasTabBar && effectiveActiveTabExpanded
-  const statusBarShown = statusBarVisible && !workspaceWindowMode
+  const statusBarShown = statusBarVisible && supportsStatusBar
 
   return useMemo(
     () => ({
@@ -197,7 +185,14 @@ export function useAppChromeLayout() {
       // Tab strips start right of the rail, so they only reserve the header's overhang past it.
       collapsedSidebarHeaderWidth: effectiveCollapsedSidebarHeaderWidth,
       creationLayoutActive,
-      hasActiveWorktree,
+      // Until the session restore picks the active workspace, "none" only means "not yet": no empty-state flash.
+      showLanding:
+        activeView === 'terminal' &&
+        startupSessionHydrated &&
+        !hasActiveWorktree &&
+        !creationLayoutActive &&
+        !workspaceWindowMode &&
+        !secondarySidebarMode,
       isFullScreen,
       leftSidebarStyle,
       leftTitlebarChromeLayout,
@@ -242,6 +237,7 @@ export function useAppChromeLayout() {
       rightSidebarOpen,
       rightSidebarTab,
       savedSidebarOpen,
+      secondarySidebarMode,
       shouldMountTerminalWorkbench,
       showRightSidebarControls,
       showSidebar,
@@ -250,6 +246,7 @@ export function useAppChromeLayout() {
       sidebarOpen,
       sidebarWidth,
       stackedSidebarOpen,
+      startupSessionHydrated,
       statusBarShown,
       workspaceChromeActive,
       workspaceWindowMode

@@ -1,5 +1,6 @@
+import { isHome } from '../../../src/shared/bots/bot-homes'
 import { botPreviewFacts } from '../../../src/shared/bots/bot-collapsed-preview'
-import { hostBotActivity } from './host-bot-activity'
+import { hostBotActivity } from './work/host-bot-activity'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
 import { foldBotStatus, type BotRowStatus } from '../../../src/shared/bots/bot-row-status'
@@ -21,17 +22,16 @@ import type { ListedHostBots } from './host-bot-listing'
 import {
   drawHostBotGroupEntry,
   hostAgentsByPaneKey,
-  hostBotsById,
   listedHostBotGroups
 } from './host-bot-group-row'
-import { hostBotWorkerLines, type lazyHostBotLineage } from './host-bot-worker-lines'
+import { hostBotWorkerLines, type lazyHostBotLineage } from './work/host-bot-worker-lines'
 import { readersRows } from './mobile-bot-row-line'
 import { hostBotChatItems } from './host-bot-chat-items'
 import { botLineLive } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
-import { hostBotsKey } from './host-bots-read'
-import { hostBotTreeKey } from './bot-chat-tree-reads'
+import { hostBotsKey } from './core/host-bots-read'
+import { hostBotTreeKey } from './chat-tree/bot-chat-tree-reads'
 
 import {
   isLiveStatus,
@@ -44,6 +44,27 @@ import {
 } from './host-bot-entries-shared'
 
 export type { HostBotSectionInputs, DrawnBotEntry, BotHostNames }
+
+/** The host rows that are its groups' homes, which list as rooms, never as folders. */
+export function hostGroupHomeIdentities(
+  listing: ListedHostBots,
+  hostRows: readonly Worktree[]
+): string[] {
+  if (!listing.groups?.length) {
+    return []
+  }
+  const homes = listing.groups.map((group) => ({
+    folderWorkspaceId: group.folderWorkspaceId,
+    hostId: listing.hostId
+  }))
+  return hostRows.flatMap((row) => {
+    const scope = parseWorkspaceKey(row.worktreeId)
+    return scope?.type === 'folder' &&
+      isHome({ id: scope.folderWorkspaceId, executionHostId: listing.hostId }, homes)
+      ? [composeWorktreeHostIdentity(listing.hostId, row.worktreeId)]
+      : []
+  })
+}
 
 /** One host's bots and groups, drawn as rows, and every row identity they take from the projects. */
 export function drawHostBotEntries(
@@ -59,8 +80,11 @@ export function drawHostBotEntries(
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, inputs.repoHostIdByRepoId)
   const identity = (row: Worktree) => composeWorktreeHostIdentity(hostOf(row), row.worktreeId)
   const folderHomes = hostRows.flatMap((row) => {
+    if (row.workspaceKind !== 'folder-workspace') {
+      return []
+    }
     const scope = parseWorkspaceKey(row.worktreeId)
-    return row.workspaceKind === 'folder-workspace' && scope?.type === 'folder'
+    return scope?.type === 'folder'
       ? [{ id: scope.folderWorkspaceId, executionHostId: hostId, row }]
       : []
   })
@@ -69,8 +93,7 @@ export function drawHostBotEntries(
     listedHostBotGroups(listing.groups, hostId),
     folderHomes
   )
-  const agentByPaneKey = hostAgentsByPaneKey(hostRows)
-  const botsById = (listing.groups?.length ?? 0) > 0 ? hostBotsById(listing.bots) : listing.bots
+  let agentByPaneKey: ReturnType<typeof hostAgentsByPaneKey> | undefined
   const query = inputs.search.trim().toLowerCase()
   const lineQuery = toComposedSearchQuery(query)
   const purposes = query && hostId === LOCAL_EXECUTION_HOST_ID ? inputs.purposes : undefined
@@ -89,6 +112,7 @@ export function drawHostBotEntries(
     if (entry.kind === 'group') {
       const { group, hostId: groupHostId } = entry.group
       if (!query || matchBotSearchText(group.name, inputs.search)) {
+        agentByPaneKey ??= hostAgentsByPaneKey(hostRows)
         drawn.push(
           drawHostBotGroupEntry({
             group,
@@ -98,7 +122,7 @@ export function drawHostBotEntries(
             offline,
             drawnHome: shown(home.row),
             sectionListKey: `bot-group:${identity(home.row)}`,
-            bots: botsById,
+            bots: listing.bots,
             agentByPaneKey,
             homeRow: home.row,
             homeActivityAt: activityAt([home.row])
@@ -112,6 +136,8 @@ export function drawHostBotEntries(
     const othersWork = listing.othersWork?.[bot.id]
     const { statusWorkers, allLines, lines, branches } = hostBotWorkerLines({
       listing,
+      botId: bot.id,
+      homeId: home.id,
       homeRow: home.row,
       lineage: lineageOf(),
       drawRow: shown,
@@ -159,7 +185,7 @@ export function drawHostBotEntries(
         ? []
         : hostBotChatItems({
             tree,
-            branches: branches.map((branch) => ({ id: branch.id, lines: branch.lines.map(place) })),
+            branches: branches.map((branch) => ({ ...branch, lines: branch.lines.map(place) })),
             home: drawnHome,
             homeIdentity: identity(home.row),
             hostKey,
