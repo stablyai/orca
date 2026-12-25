@@ -53,6 +53,7 @@ function ChoiceLine({
         </span>
       ) : null}
       {replace && location.replaceable ? (
+        // Why: an unrecognized install can be newer than this build, so this must not read as an update.
         <div className="flex min-w-0 flex-col gap-0.5">
           <label className="flex w-fit items-center gap-1.5 text-xs text-muted-foreground">
             <Checkbox
@@ -64,7 +65,7 @@ function ChoiceLine({
             />
             {t(
               'auto.components.skills.SkillUpdateRow.replaceWithOrca',
-              "Replace with Orca's copy (keeps a backup)"
+              "Replace with this version's copy (keeps a backup)"
             )}
           </label>
           <span
