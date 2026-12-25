@@ -124,4 +124,10 @@ it('drops a retry note once the model answers, but never the worker’s own note
   server.recordWorkerProgress({ dispatchId, note: 'halfway' })
   publish(answer)
   expect(notes()).toEqual({ server: 'halfway', home: 'halfway' })
+
+  // A later retry of the same turn only covers the worker's note while it lasts.
+  publish(RETRY)
+  expect(notes()).toEqual({ server: RETRY_NOTE, home: RETRY_NOTE })
+  publish(answer)
+  expect(notes()).toEqual({ server: 'halfway', home: 'halfway' })
 })

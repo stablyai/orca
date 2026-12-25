@@ -150,7 +150,8 @@ export class ChatWorkerRetryNote {
 
   end(): void {
     this.recorded = false
-    for (const clear of this.clears) {
+    // Newest first: a later record of the same retry replaced an earlier one.
+    for (const clear of [...this.clears].toReversed()) {
       try {
         clear()
       } catch (error) {
