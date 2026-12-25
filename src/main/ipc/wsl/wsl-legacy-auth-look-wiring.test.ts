@@ -74,9 +74,10 @@ afterEach(() => {
 })
 
 it.each([
-  ['meets a sign-in', { ...FREE, stdout: SIGN_IN_FOUND }],
-  ['can not read the retired home', { ...FREE, code: 46, stdout: INSPECT_STARTED }]
-])('keeps a proof across launches, until a drain %s', async (_name, inspection) => {
+  ['meets a sign-in', { ...FREE, stdout: SIGN_IN_FOUND }, 'guid-ubuntu'],
+  ['meets a sign-in in a distro it can not identify', { ...FREE, stdout: SIGN_IN_FOUND }, null],
+  ['can not read the retired home', { ...FREE, code: 46, stdout: INSPECT_STARTED }, 'guid-ubuntu']
+])('keeps a proof across launches, until a drain %s', async (_name, inspection, idAtDrain) => {
   const first = await launch()
   expect(await first.unproven()).toBe(1)
   await first.connect()
@@ -88,13 +89,16 @@ it.each([
   expect(registryId).toHaveBeenCalledTimes(1)
   expect(await second.unproven()).toBe(0)
   run.mockResolvedValue(inspection)
+  registryId.mockResolvedValue(idAtDrain)
   await second.drain()
   await vi.waitFor(async () => expect(await second.unproven()).toBe(1))
 
   run.mockResolvedValue(FREE)
+  registryId.mockResolvedValue('guid-ubuntu')
   await second.connect()
   await vi.waitFor(async () => expect(await second.unproven()).toBe(0))
   run.mockResolvedValue(inspection)
+  registryId.mockResolvedValue(idAtDrain)
   await second.drain()
   await vi.waitFor(async () => expect(await second.unproven()).toBe(1))
 })
