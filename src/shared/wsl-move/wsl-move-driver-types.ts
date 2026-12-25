@@ -135,7 +135,7 @@ export type WslMoveRefusal = {
   otherDaemon?: WslMoveOtherDaemon
   /** With `wsl_move_cancelled`: the move had already paused the projects' terminals. */
   afterPause?: true
-  /** With `wsl_move_nothing_new`: the projects that can't move, and why. */
+  /** With `wsl_move_nothing_new`, or when no project of the distro exports: which stay, and why. */
   refused?: WslMoveRefusedProject[]
 }
 
@@ -185,6 +185,8 @@ export type WslMoveRefusedProject = {
   reason: string
   /** User-facing: which saved state can't move. */
   details?: string[]
+  /** Its folder as the host names it, set where the host can hold a project of its own there. */
+  hostPath?: string
   /** With `outside-workspace-tabs`: the workspace folders whose tabs keep it here. */
   outsideWorkspaces?: string[]
 }
