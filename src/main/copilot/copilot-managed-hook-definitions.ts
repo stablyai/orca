@@ -3,6 +3,7 @@ import { wrapWindowsHookCommand } from '../agent-hooks/installation/commands/win
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { getWindowsSystem32Path } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
+import { getSystem32ExePath } from '../windows/windows-command-paths'
 import { isPlainRecord } from '../../shared/validation/plain-record'
 
 /** Copilot's native config keys: VS Code flags PascalCase keys as its deprecated Local hook format. */
@@ -45,16 +46,25 @@ export function getPosixManagedCommand(scriptPath: string, eventName: string): s
   )
 }
 
-export function getManagedCommand(scriptPath: string, eventName: string): string {
+export function getManagedCommand(
+  scriptPath: string,
+  eventName: string,
+  slashForm = false
+): string {
   if (process.platform !== 'win32') {
     return getPosixManagedCommand(scriptPath, eventName)
   }
+  const cmdExe = getSystem32ExePath('cmd.exe')
+  const useSlash = slashForm || wrapWindowsDirectCmdHookCommand(cmdExe) === null
   // Arguments survive runners that ignore hook env maps and keep managed commands distinct per event.
   const direct = wrapWindowsDirectCmdHookCommand(scriptPath)
+  const psOptions = useSlash
+    ? undefined
+    : { executablePath: getSystem32ExePath('WindowsPowerShell\\v1.0\\powershell.exe') }
   // /d suppresses cmd AutoRun output that would corrupt the {} response Copilot parses.
   return direct
-    ? `${getWindowsSystem32Path('cmd.exe')} /d /c ${direct} ${eventName}`
-    : wrapWindowsHookCommand(scriptPath, { ORCA_COPILOT_HOOK_EVENT: eventName })
+    ? `${useSlash ? getWindowsSystem32Path('cmd.exe') : cmdExe} /d /c ${useSlash ? direct : scriptPath} ${eventName}`
+    : wrapWindowsHookCommand(scriptPath, { ORCA_COPILOT_HOOK_EVENT: eventName }, psOptions)
 }
 
 export function getManagedHookDefinition(command: string): HookDefinition {
