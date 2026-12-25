@@ -10,6 +10,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { subscribeSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
+import { recoveredDraftPlace } from './gone-workspace-drafts'
 import {
   getWindowOwnershipSnapshot,
   subscribeWindowOwnershipSnapshot
@@ -25,7 +26,7 @@ let subscribed = false
 /** Where each draft would open, as of the last move: catalog and status changes that move none retry nothing. */
 let lastWorkspaces = ''
 
-/** From startup on, moves drafts no tab holds into dirty untitled tabs of their own workspace, or the active one when that is gone, the common hot-exit pattern; failures stay stranded and retry when a workspace, a host connection or the drafts change. */
+/** From startup on, moves drafts no tab holds into dirty untitled tabs of their own workspace, or when that is gone another one of its project, else the active one, the common hot-exit pattern; failures stay stranded and retry when a workspace, a host connection or the drafts change. */
 export function recoverStrandedEditorDrafts(): void {
   const { strandedEditorDrafts, workspaceSessionReady } = useAppStore.getState()
   if (!workspaceSessionReady) {
@@ -104,7 +105,7 @@ export async function reopenDraftsInTheirWorkspaces(
         fileId: `${worktreeId}:${draft.filePath}`,
         filePath: draft.filePath,
         content: draft.dirtyDraftContent,
-        ...(workspace === 'active' ? {} : { workspace })
+        ...recoveredDraftPlace(state, worktreeId, workspace)
       }
       drafted.set(file, draft)
     }

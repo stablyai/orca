@@ -30,6 +30,8 @@ export type ClosedUnsavedFile = {
   content: string
   /** Where it reopens; the active workspace when absent. */
   workspace?: { worktreeId: string; executionHostId: ExecutionHostId }
+  /** The gone project or workspace the text is from, for the new file's name. */
+  recoveredFrom?: string
 }
 
 /** File id -> the exact text a removal dialog listed when the user confirmed discarding it. */

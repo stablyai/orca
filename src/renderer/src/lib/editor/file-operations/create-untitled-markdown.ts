@@ -31,8 +31,8 @@ export type UntitledMarkdownFileInfo = {
 
 type CreateUntitledMarkdownOptions = {
   template?: MarkdownDocumentTemplate
-  /** Recovered text goes into a new `<name> (recovered)<ext>` file, never the original path; without content the file starts empty for a caller-held draft. */
-  recoveredDocument?: { originalPath: string; content?: string }
+  /** Recovered text goes into a new `<name> (recovered)<ext>` file, or `(recovered from <from>)`, never the original path; without content the file starts empty for a caller-held draft. */
+  recoveredDocument?: { originalPath: string; content?: string; from?: string }
   /** A plugin's new-file type: `untitled<extension>` seeded with its template text, unchanged. */
   newFile?: { extension: string; content: string }
   now?: Date
@@ -54,7 +54,7 @@ export async function createUntitledMarkdownFile(
   const recovered = options.recoveredDocument
   const newFile = options.newFile
   const fileNameFor = recovered
-    ? recoveredFileName(recovered.originalPath)
+    ? recoveredFileName(recovered.originalPath, recovered.from)
     : untitledFileNameWith(newFile?.extension ?? '.md')
   const MAX_ATTEMPTS = 100
   const context = {
@@ -189,12 +189,20 @@ function untitledFileNameWith(extension: string): (attempt: number) => string {
   return (attempt) => (attempt === 1 ? `untitled${extension}` : `untitled-${attempt}${extension}`)
 }
 
-function recoveredFileName(originalPath: string): (attempt: number) => string {
+const MAX_ORIGIN_LENGTH = 40
+
+function recoveredFileName(originalPath: string, from = ''): (attempt: number) => string {
+  // Every host's file system must take the name.
+  const origin = [...from.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').trim()]
+    .slice(0, MAX_ORIGIN_LENGTH)
+    .join('')
+    .trim()
+  const label = origin ? `recovered from ${origin}` : 'recovered'
   const name = basename(originalPath)
   const dot = name.lastIndexOf('.')
   const stem = (dot > 0 ? name.slice(0, dot) : name) || 'untitled'
   const ext = dot > 0 ? name.slice(dot) : ''
-  return (attempt) => `${stem} (recovered${attempt === 1 ? '' : ` ${attempt}`})${ext}`
+  return (attempt) => `${stem} (${label}${attempt === 1 ? '' : ` ${attempt}`})${ext}`
 }
 
 function requireOperationAssertion(assertCurrent: (() => void) | undefined): () => void {

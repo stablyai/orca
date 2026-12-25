@@ -2,6 +2,7 @@
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { strandedDraftWorkspace } from '@/components/editor/model-lifetime/retention/stranded-draft-workspace'
+import { recoveredDraftPlace } from '@/components/editor/model-lifetime/retention/gone-workspace-drafts'
 import { reopenClosedUnsavedFiles } from '@/components/editor/model-lifetime/retention/closed-unsaved-files-toast'
 import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
@@ -115,7 +116,7 @@ export async function openKeptEdits(edits: readonly WslMoveKeptEdit[]): Promise<
           fileId: edit.id,
           filePath: edit.file.filePath,
           content: edit.file.dirtyDraftContent ?? '',
-          ...(typeof workspace === 'string' ? {} : { workspace })
+          ...recoveredDraftPlace(state, edit.file.worktreeId, workspace)
         },
         edit
       ]

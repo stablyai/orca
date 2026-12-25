@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => {
   const state: Record<string, unknown> = {}
   const opened: string[] = []
   const openedIn: (object | undefined)[] = []
+  const recoveredFrom: (string | undefined)[] = []
   const disk = { isFull: false, drafts: 0 }
   return {
     state,
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => {
     refused: new Set<string>(),
     opened,
     openedIn,
+    recoveredFrom,
     connected: true,
     disk
   }
@@ -46,9 +48,12 @@ vi.mock('@/components/editor/model-lifetime/retention/stranded-draft-workspace',
   }
 }))
 vi.mock('@/components/editor/model-lifetime/retention/closed-unsaved-files-toast', () => ({
-  reopenClosedUnsavedFiles: async (files: { content: string; workspace?: object }[]) => {
+  reopenClosedUnsavedFiles: async (
+    files: { content: string; workspace?: object; recoveredFrom?: string }[]
+  ) => {
     mocks.opened.push(...files.map(({ content }) => content))
     mocks.openedIn.push(...files.map(({ workspace }) => workspace))
+    mocks.recoveredFrom.push(...files.map((file) => file.recoveredFrom))
     return files.filter(({ content }) => mocks.refused.has(content))
   }
 }))
@@ -163,10 +168,12 @@ it('does not open a text twice when the first answer could not be saved', async 
 })
 
 it('opens a text in its moved workspace, also another host’s file, and in the current one when that is gone', async () => {
+  mocks.state.repos = [{ id: 'app', displayName: 'Shop' }]
   await openKeptEdits([
     edit('own'),
     edit('ssh', { runtimeEnvironmentId: undefined, externalSshTargetId: 'box' }),
     edit('stayed', { worktreeId: 'app::\\\\nas\\app' })
   ])
   expect(mocks.openedIn).toEqual([hostRow, hostRow, undefined])
+  expect(mocks.recoveredFrom).toEqual([undefined, undefined, 'Shop'])
 })
