@@ -39,17 +39,20 @@ export function continuesInterruptedMessage(card: HTMLElement, event: KeyboardEv
     return false
   }
   const now = performance.now()
+  if (now - (lastTypedAt.get(root) ?? -Infinity) >= TYPING_QUIET_MS) {
+    return false
+  }
   const typed = event.key === 'Backspace' || shouldRedirectNativeChatTyping(event, isMacPlatform())
   // Digits do not restart the wait, so pressing one again to answer soon works.
   if (typed && !/^[1-9]$/.test(event.key)) {
     lastTypedAt.set(root, now)
   }
-  return now - (lastTypedAt.get(root) ?? -Infinity) < TYPING_QUIET_MS
+  return true
 }
 
-/** The person clicked the card: from here the keys are for it. */
-export function endInterruptedMessage(card: HTMLElement): void {
-  const root = card.closest(NATIVE_CHAT_ROOT_SELECTOR)
+/** The person clicked the card or stepped its questions: from here the keys are for it. */
+export function endInterruptedMessage(card: HTMLElement | null): void {
+  const root = card?.closest(NATIVE_CHAT_ROOT_SELECTOR)
   if (root) {
     lastTypedAt.delete(root)
   }

@@ -331,10 +331,10 @@ describe('NativeChatQuestionCard', () => {
         act(() => vi.advanceTimersByTime(300))
       }
     }
-    const openOverDraft = (): void => {
+    const openOverDraft = (prompt = tabsOrSpaces): void => {
       container.setAttribute('data-native-chat-root', 'true')
       act(() => root.render(<ComposerWithDraft />))
-      renderCard({ prompt: tabsOrSpaces, onAnswer })
+      renderCard({ prompt, onAnswer })
       expect(document.activeElement).toBe(card())
     }
     openOverDraft()
@@ -353,8 +353,23 @@ describe('NativeChatQuestionCard', () => {
 
     openOverDraft()
     act(() => card().dispatchEvent(new Event('pointerdown', { bubbles: true })))
-    type('2')
+    type('a2')
     expect(onAnswer).toHaveBeenCalledTimes(3)
+
+    openOverDraft({ questions: [question('One'), ...tabsOrSpaces.questions] })
+    pressKey({ key: 'ArrowRight' }, card())
+    type('2')
+    expect(onAnswer).toHaveBeenCalledTimes(4)
+  })
+
+  it('answers with a digit right after a letter when no draft was interrupted', () => {
+    vi.useFakeTimers()
+    const onAnswer = vi.fn()
+    renderCard({ prompt: tabsOrSpaces, onAnswer })
+    pressKey({ key: 'a' }, card())
+    pressKey({ key: '2' }, card())
+    act(() => vi.runAllTimers())
+    expect(onAnswer.mock.calls).toEqual([[[{ indices: [1], other: '' }]]])
   })
 
   it('steps with the header arrows, marks an answered step and moves back from step 2', () => {

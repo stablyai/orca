@@ -88,6 +88,7 @@ export function useNativeChatQuestionKeys(
       onStep(event.key === 'ArrowRight' ? 1 : -1)
     ) {
       event.preventDefault()
+      endInterruptedMessage(card)
     }
   })
   useEffect(() => {
@@ -96,11 +97,7 @@ export function useNativeChatQuestionKeys(
     }
     const card = cardRef.current
     // A click on the question's text leaves focus on the card, so the next key cannot tell.
-    const onPointerDown = (): void => {
-      if (card) {
-        endInterruptedMessage(card)
-      }
-    }
+    const onPointerDown = (): void => endInterruptedMessage(card)
     card?.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
     return () => {
