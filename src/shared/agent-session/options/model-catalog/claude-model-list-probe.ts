@@ -81,7 +81,7 @@ function claudeAliasLabel(
 }
 
 /** Aliases that run another model in plan mode, so they never stand in for the one the CLI says they resolve to. */
-const PLAN_MODE_ALIAS = /^(?:haiku|opusplan(?:\[1m\])?)$/
+const PLAN_MODE_ALIASES: ReadonlySet<string> = new Set(['haiku', 'opusplan'])
 
 export type ClaudeListingRow<T> = { entry: T; id: string; label: string; isDefault: boolean }
 
@@ -108,7 +108,7 @@ export function claudeListingRows<
     const runs = claudeListedRowId(id, resolvedModel)
     return (
       runs !== id &&
-      !PLAN_MODE_ALIAS.test(id) &&
+      !PLAN_MODE_ALIASES.has(id) &&
       !hasWindowSuffix(id) &&
       labelledModels.has(runs) &&
       customLabel(id, label) &&
