@@ -10,11 +10,11 @@ import { HistoryManager } from '../../history/storage/history-manager'
 import { meterDaemonBusyReply } from '../../observability/daemon-busy-reply'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { WslPaneBootIdentity } from '../wsl/daemon-wsl-pane-boot-identity'
-import { trackDaemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
 import { DaemonPtyClosure } from './daemon-pty-closure'
 import { DaemonPtyColdRestores } from './daemon-pty-cold-restores'
 import { DaemonPtyConnectionLifecycle } from './daemon-pty-connection-lifecycle'
+import { watchDaemonConnection } from './daemon-pty-connection-watch'
 import { DaemonPtyDaemonRecovery } from './daemon-pty-daemon-recovery'
 import { DaemonPtyDaemonRespawn } from './daemon-pty-daemon-respawn'
 import { DaemonPtyEventRouting } from './daemon-pty-event-routing'
@@ -76,7 +76,6 @@ export function createDaemonPtyAdapterParts(
     ensureConnected: (deadlineMs?: number): Promise<void> => connection.ensureConnected(deadlineMs),
     markSessionDirty: (sessionId: string): void => scheduler.markSessionDirty(sessionId)
   }
-  const { closure, sessions, focusTracker, producers } = shared
 
   const checkpoints = new DaemonPtyCheckpointPersistence(shared)
   const scheduler = new DaemonPtyCheckpointScheduler({ ...shared, checkpoints })
@@ -190,46 +189,15 @@ export function createDaemonPtyAdapterParts(
     results: new DaemonPtySpawnResult(spawnParts)
   })
 
-  // Listeners run in the order they are added here.
-  trackDaemonConnectionOrdinal(client)
-  const stopWatchingConnection = [
-    client.connectedListeners.add(() => {
-      const identity = client.getDaemonIdentity()
-      if (identity) {
-        opts.onAuthenticatedIdentity?.(identity)
-      }
-    }),
-    client.onDisconnected(() => {
-      sessions.inventory.reset()
-      if (!closure.adoptionClosed) {
-        recovery.awaitActiveSessions()
-      }
-      producers.owePausedResumes()
-      audit.observeAuditFailure('transport_closed')
-    }),
-    client.onConnectionClosed(() => focusTracker.reset()),
-    () => focusTracker.reset()
-  ]
-  const stopWatchingRetirement = client.connectedListeners.add(() =>
-    retirement.reconcileRetiredAdmission()
-  )
-  if (respawn.canRespawn) {
-    audit.onDaemonIdentityChanged(() => {
-      if (recovery.isAwaitingAny) {
-        void recovery
-          .reconcileReplacementSessions()
-          .catch((error: unknown) =>
-            console.warn('[daemon] Replacement terminal inventory failed:', error)
-          )
-      }
-    })
-  }
-  // Added after the listener above, which marks the sessions awaiting recovery first.
-  stopWatchingConnection.push(
-    client.onDisconnected(() =>
-      (respawn.canRespawn ? recovery : hostLoss).recoverAfterEndpointLoss()
-    )
-  )
+  const watch = watchDaemonConnection({
+    ...shared,
+    respawn,
+    recovery,
+    hostLoss,
+    audit,
+    retirement,
+    onAuthenticatedIdentity: opts.onAuthenticatedIdentity
+  })
 
   const teardown = new DaemonPtyTeardown({
     ...shared,
@@ -242,8 +210,7 @@ export function createDaemonPtyAdapterParts(
     audit,
     connection,
     shutdowns,
-    stopWatchingRetirement,
-    stopWatchingConnection: () => stopWatchingConnection.forEach((stop) => stop()),
+    ...watch,
     onIdleRetirementAccepted: opts.onIdleRetirementAccepted
   })
 
