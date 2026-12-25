@@ -7,6 +7,7 @@ import { syncPureClientPartitionFreeze } from './server-layout-stream-policy'
 import { redrawRelistedWorkspaces } from './relisted-server-workspaces'
 import { createReturnedWorkspaceTexts } from './returned-workspace-texts'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
+import { noteServerStreamClosed } from './stored-texts-known-here'
 
 const frozenOverlayFlushes = new Set<() => Promise<boolean>>()
 /** A slow server can take this long to move a tab, whose text the user may still be typing. */
@@ -127,6 +128,7 @@ export function createPureClientFreezeController(
       frozenOverlayFlushes.delete(flushOverlay)
       clearFreezeWatch()
       overlaySync.dispose(!returnWorkspaces && frozen ? getState() : undefined)
+      noteServerStreamClosed(environmentId, returnWorkspaces)
     }
   }
 }
