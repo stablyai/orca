@@ -60,7 +60,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     }
     this.token = randomUUID()
     this.runtimeEnv.withdrawEndpointFile()
-    this.closeStatusSnapshotWriter()
+    this.statusPersistence.close()
     this.heldIngress = options?.holdIngress ? () => openIngress() : null
     if (this.statusHooksEnabled) {
       await this.initializeStatusHookOwner()
@@ -104,7 +104,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         }
         if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
           res.writeHead(200, { 'content-type': 'application/json' })
-          const claim = this.onStartupPromptClaim?.(body)
+          const claim = this.subscribers.startupPromptClaim?.(body)
           res.end(
             JSON.stringify({
               allowed: claim === true,
@@ -161,13 +161,13 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           mergeAgentHookRequestHeaders(body, req.headers)
         )
         trackEmptyPaneKeyHook(hookBody, this.attributionDiagnostics)
-        const aliasedBody = this.normalizeHookBodyPaneKeyAlias(hookBody)
-        if (await this.ingestTmuxHook(source, aliasedBody)) {
+        const aliasedBody = this.paneKeyAliases.normalizeHookBody(hookBody)
+        if (await this.tmuxStatus.ingest(source, aliasedBody)) {
           res.writeHead(204)
           res.end()
           return
         }
-        await this.checkHookOwner(source, aliasedBody)
+        await this.ownerChecks.check(source, aliasedBody)
         // Why: rollout/transcript reads stay off the main thread; a slow AV open on Windows froze the window (#43539, #55044).
         const prefetch = await this.hookTranscriptPrefetch.prefetchLive(
           this.state,
@@ -256,20 +256,14 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     this.startup.stop()
     this.stopStatusHookLifecycle()
     // Terminal status may still have a pending write while hook ingress is disabled.
-    if (this.statusHooksEnabled || this.statusPersistTimer) {
+    if (this.statusHooksEnabled || this.statusPersistence.isPending) {
       this.flushStatusPersistSync()
     }
     this.openCodeSessionBinding.stop()
-    this.stopTmuxStatus()
+    this.tmuxStatus.stop()
     this.rollbackTransportStart()
     this.env = 'production'
-    this.onAgentStatus = null
-    this.onClaudeStatusLine = null
-    this.clearStartupPromptClaims?.()
-    this.clearStartupPromptClaims = null
-    this.onStartupPromptClaim = null
-    this.onPaneStatusCleared = null
-    this.onTransportInterference = null
+    this.subscribers.releaseSlots()
     this.transportInterference.reset()
     this.clearAllAssistantMessageRetries()
     this.hookSilenceRechecks.clear()
@@ -280,27 +274,20 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     this.dshChildLivenessExpiry.clearAll()
     this.runtimeEnv.reset()
     this.setStatusFilePath(null)
-    this.closeStatusSnapshotWriter()
+    this.statusPersistence.close()
     this.agentIdentities.close()
     this.runtimeObservedStatusPaneKeys.clear()
     this.paneKeyByTerminalHandle.clear()
     this.providerSessionStatusRows.invalidate()
-    this.hydratedAuthorityCommitments = Object.freeze([])
-    this.hydratedLaunchTokenHashByPaneKey.clear()
-    this.persistedAuthorityCommitmentsByPaneKey.clear()
-    this.revokedHydratedAuthorityCommitments = new WeakSet()
-    this.currentAuthorityObservations.clear()
+    this.launchAuthority.clear()
     this.promptSentTelemetry.clear()
-    this.closedAgentStatusTabIds.clear()
-    this.closedAgentStatusPaneKeys.clear()
-    this.restartedStatusLaunchTokenHashByPaneKey.clear()
-    this.retiredPaneFencesByKey.clear()
+    this.paneFences.clear()
+    this.paneGate.restartTokens.clear()
     this.connectionTimestampWatermarkById.clear()
-    this.evidenceObservedAtByPaneKey.clear()
     this.programStatusFacets.clear()
-    this.activeHookTurnCompletedAtByPaneKey.clear()
-    this.legacyPaneKeyAliases.clear()
-    this.paneKeyAliasPersistenceListener = null
+    this.rowTiming.clear()
+    this.paneKeyAliases.clear()
+    this.paneKeyAliases.setPersistenceListener(null)
     this.ownerStateInitialized = false
     // Leave the endpoint: stale files fail open, and unlinking can race another Orca instance.
     this.providerRowsByTab = null
@@ -309,12 +296,6 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
       this.resetCanonicalStatus()
       this.notifyStatusChangeListeners()
     }
-    this.paneStatusClearListeners.clear()
-    this.statusDropListeners.clear()
-    this.statusChangeListeners.clear()
-    this.statusFreshnessListeners.clear()
-    this.providerSessionChangeListeners.clear()
-    this.enrichedStatusListeners.clear()
-    this.statusRowMutationListeners.clear()
+    this.subscribers.clear()
   }
 }
