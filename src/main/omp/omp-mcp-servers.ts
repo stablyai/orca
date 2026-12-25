@@ -2,7 +2,7 @@
 // sends the ones its native mcp.json files define, read as OMP's terminal reads them.
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { normalizedOmpProfile } from '../../shared/agent-launch/startup/omp-profile'
@@ -14,6 +14,7 @@ import {
 import type { McpServer } from '../acp/generated/acp-protocol.generated'
 import type { AcpOwnMcpServersLoader } from '../acp/launch/acp-launch-contract'
 import { acpMcpServer, type AcpMcpServerSource } from '../acp/launch/acp-mcp-server'
+import { expandLeadingHomePath } from '../filesystem/home-path-expansion'
 
 // Before 18.12.6 one server failing to connect fails session/new, so the chat would not open.
 const OMP_TOLERATES_FAILED_MCP_SERVERS = '18.12.6'
@@ -73,19 +74,32 @@ export function ompDefaultAgentDir(
 
 /** OMP takes a named profile's folder, under its own home, over PI_CODING_AGENT_DIR. */
 export function ompAgentDir(env: Readonly<Record<string, string>>): string | undefined {
-  const profile = normalizedOmpProfile(
-    readEnvironmentVariable(env, 'OMP_PROFILE') ?? readEnvironmentVariable(env, 'PI_PROFILE')
-  )
-  return profile
-    ? join(
-        readEnvironmentVariable(env, process.platform === 'win32' ? 'USERPROFILE' : 'HOME') ||
-          homedir(),
-        readEnvironmentVariable(env, 'PI_CONFIG_DIR') || '.omp',
-        'profiles',
-        profile,
-        'agent'
-      )
-    : readEnvironmentVariable(env, 'PI_CODING_AGENT_DIR')
+  const ompProfile = readEnvironmentVariable(env, 'OMP_PROFILE')
+  const piProfile = readEnvironmentVariable(env, 'PI_PROFILE')
+  const profile = normalizedOmpProfile(ompProfile ?? piProfile)
+  if (profile === null) {
+    return undefined
+  }
+  const home =
+    readEnvironmentVariable(env, process.platform === 'win32' ? 'USERPROFILE' : 'HOME') || homedir()
+  const baseConfig = join(home, readEnvironmentVariable(env, 'PI_CONFIG_DIR') || '.omp')
+  if (profile) {
+    return join(baseConfig, 'profiles', profile, 'agent')
+  }
+  const rawAgentDir = readEnvironmentVariable(env, 'PI_CODING_AGENT_DIR')?.trim()
+  if (!rawAgentDir) {
+    return undefined
+  }
+  const agentDir = expandLeadingHomePath(rawAgentDir, home)
+  // OMP ignores a folder a parent run derived from the PI_PROFILE that OMP_PROFILE now overrides.
+  const inheritedProfile = normalizedOmpProfile(piProfile)
+  if (
+    inheritedProfile &&
+    resolve(agentDir) === resolve(baseConfig, 'profiles', inheritedProfile, 'agent')
+  ) {
+    return join(baseConfig, 'agent')
+  }
+  return agentDir
 }
 
 /** OMP's string forms of `enabled`; anything else counts as unset. */
