@@ -238,7 +238,7 @@ function InheritedToolsRow(props: {
           {props.tools.map((tool) => (
             <li
               key={`${tool.plugin ? 'plugin' : 'server'}:${tool.name}`}
-              className="flex h-7 items-center gap-2 text-sm"
+              className="flex min-h-7 items-center gap-2 text-sm"
             >
               {tool.plugin ? (
                 <span className="flex size-5 shrink-0 items-center justify-center rounded bg-muted">

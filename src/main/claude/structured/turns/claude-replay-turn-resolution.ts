@@ -11,6 +11,7 @@ import {
 } from '../journal/claude-structured-item-translation'
 import type {
   ClaudeDispatchWaiter,
+  ClaudeHeldSendState,
   ClaudeLateDispatchOutcome
 } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
@@ -240,7 +241,7 @@ function recoverLateIdentity(
 
 /** Retain send ownership until publication and its delivery receipts have both settled. */
 export function withClaudeReplaySettlements(
-  session: ClaudeSession | null,
+  session: ClaudeHeldSendState | null,
   settlements: ClaudeLateDispatchOutcome[],
   publish: () => void,
   report: (settlement: ClaudeLateDispatchOutcome) => void
@@ -260,7 +261,7 @@ export function withClaudeReplaySettlements(
         report(settlement)
       }
     } finally {
-      if (session) {
+      if (session && session.unreportedSettlements !== reported) {
         session.unreportedSettlements = reported
         session.noteHeldSendsMoved?.()
       }

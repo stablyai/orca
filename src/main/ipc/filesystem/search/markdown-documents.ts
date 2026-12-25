@@ -13,16 +13,56 @@ import {
 } from '../../../../shared/quick-open/quick-open-filter'
 import { isRipgrepSpawnCwdUsable } from '../../../../shared/ripgrep/ripgrep-process-availability'
 import type { MarkdownDocument } from '../../../../shared/file-listing/file-document'
-import { hostHomes } from '../watcher-process/root-paths/macos-protected-watch-exclusions'
+import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
+
+// Cache only the account path. HOME can differ, and either Library symlink can move.
+let accountHome: Promise<string | null> | undefined
+
+function readAccountHome(): Promise<string | null> {
+  accountHome ??= new Promise<string | null>((resolve, reject) => {
+    const worker = spawnWorkerThread(
+      `
+        const { parentPort } = require('node:worker_threads')
+        const { userInfo } = require('node:os')
+        let home = null
+        try { home = userInfo().homedir } catch {}
+        parentPort.postMessage(home)
+      `,
+      { eval: true, name: 'orca-markdown-account-home' }
+    )
+    worker.once('message', (home: string | null) => {
+      if (home === null) {
+        accountHome = undefined
+      }
+      resolve(home)
+    })
+    worker.once('error', reject)
+    worker.once('exit', (code) =>
+      reject(new Error(`Account lookup exited without a result (${code})`))
+    )
+  }).catch((error) => {
+    accountHome = undefined
+    throw error
+  })
+  return accountHome
+}
 
 /** A home-rooted scan must not walk ~/Library: it holds app data and online-only cloud files. */
 async function macosLibraryExcludeGlobs(rootPath: string): Promise<string[]> {
   if (process.platform !== 'darwin') {
     return []
   }
-  const canonicalPath = (path: string): Promise<string | null> => realpath(path).catch(() => null)
+  const home = await readAccountHome()
+  const paths = [rootPath]
+  if (home) {
+    paths.push(join(home, 'Library'))
+  }
+  const profile = process.env.HOME
+  if (profile && profile !== home) {
+    paths.push(join(profile, 'Library'))
+  }
   const [root, ...libraries] = await Promise.all(
-    [rootPath, ...hostHomes().map((home) => join(home, 'Library'))].map(canonicalPath)
+    paths.map((path) => realpath(path).catch(() => null))
   )
   return root ? buildExcludePathPrefixGlobs(buildExcludePathPrefixes(root, libraries)) : []
 }

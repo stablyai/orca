@@ -185,6 +185,29 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     return this.personChatTabs.teammateHeldSessionIds()
   }
 
+  /** Call before a chat is closed for its replacement. The returned call shows the replacement on
+   *  each device that was showing that chat; this computer's window keeps its own split groups. */
+  holdChatTabPlace(sessionId: string): (nextSessionId: string) => void {
+    const rowOf = (worktreeId: string, chat: string) =>
+      this.mobileSessionTabsByWorktree
+        .get(worktreeId)
+        ?.tabs.find((tab) => tab.type === 'agent-session' && tab.sessionId === chat)
+    const places = [...this.mobileSessionTabsByWorktree.keys()].flatMap((worktreeId) => {
+      const row = rowOf(worktreeId, sessionId)
+      return row
+        ? [{ worktreeId, move: this.clientSessionTabSelections.holdShownTab(worktreeId, row.id) }]
+        : []
+    })
+    return (nextSessionId) => {
+      for (const { worktreeId, move } of places) {
+        const next = rowOf(worktreeId, nextSessionId)
+        if (next && move(next.id)) {
+          this.notifyMobileSessionTabsChanged(worktreeId)
+        }
+      }
+    }
+  }
+
   /** Closes a chat's tab for each person, once per list: a teammate's in their own Home closes their
    *  own tab only. `hostList` says whether one of them is the host's list, which the caller closes. */
   closeChatTabs(input: {
