@@ -6,6 +6,7 @@
  * Reads and writes wait off the main thread; ApiKeyStore runs them one at a time per file.
  */
 import { readFile } from 'node:fs/promises'
+import { isFileMissing } from '../../shared/errors/errno-code'
 import { readBrowserPasswordAgentAccess } from '../../shared/browser/passwords/browser-password-agent-access'
 import type {
   ApiKeyAttach,
@@ -223,10 +224,6 @@ function parseState(text: string): ApiKeyVaultState | null {
   return entries.every((entry) => entry !== null) ? { entries, values, notes } : null
 }
 
-function isMissingFileError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-}
-
 export async function readApiKeyVault(
   filePath: string
 ): Promise<ApiKeyStoreResult<ApiKeyVaultState>> {
@@ -234,7 +231,7 @@ export async function readApiKeyVault(
   try {
     text = await readFile(filePath, 'utf8')
   } catch (error) {
-    return isMissingFileError(error)
+    return isFileMissing(error)
       ? { ok: true, value: EMPTY_API_KEY_VAULT }
       : apiKeysUnavailable(UNREADABLE)
   }
