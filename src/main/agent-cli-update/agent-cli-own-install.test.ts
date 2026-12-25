@@ -104,3 +104,55 @@ describe('a Volta shim on PATH', () => {
     )
   })
 })
+
+it.skipIf(process.platform === 'win32')(
+  'leaves a nested ChatGPT-bundled Codex CLI with its app, including a PATH symlink',
+  async () => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-own-install-bundle-')))
+    const originalPath = launchEnv.PATH
+    const installed = '0.180.0-alpha.5.1'
+    try {
+      const binary = join(
+        home,
+        'Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'
+      )
+      const alias = join(home, 'bin/codex')
+      await mkdir(dirname(binary), { recursive: true })
+      await mkdir(dirname(alias), { recursive: true })
+      await writeFile(binary, '', { mode: 0o755 })
+      await symlink(binary, alias)
+      fetchMock.mockReset()
+      fetchMock.mockImplementation(
+        async () => new Response(JSON.stringify({ tag_name: 'rust-v0.180.0' }), { status: 200 })
+      )
+      invalidateAgentCliReleaseCache()
+      for (const program of [binary, alias]) {
+        launchEnv.PATH = dirname(program)
+        resolveCliCommandAsync.mockResolvedValue(program)
+        const cli = await findOwnAgentCli('codex', {})
+        expect(cli?.realPath).toBe(binary)
+        expect
+          .soft(cli && updatePlan('codex', cli, installed))
+          .toEqual({ runnable: false, command: 'https://chatgpt.com/codex' })
+        expect.soft(cli && (await latestReleaseFor('codex', cli, installed))).toBe(installed)
+      }
+      expect(fetchMock).not.toHaveBeenCalled()
+      const standalone = join(home, 'standalone/codex')
+      await mkdir(dirname(standalone), { recursive: true })
+      await writeFile(standalone, '', { mode: 0o755 })
+      launchEnv.PATH = dirname(standalone)
+      resolveCliCommandAsync.mockResolvedValue(standalone)
+      const cli = await findOwnAgentCli('codex', {})
+      expect(cli && updatePlan('codex', cli, installed)).toEqual({
+        runnable: true,
+        args: ['update']
+      })
+      expect(cli && (await latestReleaseFor('codex', cli, installed))).toBe('0.180.0')
+    } finally {
+      launchEnv.PATH = originalPath
+      fetchMock.mockReset()
+      invalidateAgentCliReleaseCache()
+      await rm(home, { recursive: true, force: true })
+    }
+  }
+)
