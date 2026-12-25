@@ -7,7 +7,10 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { startStructuredAgentLaunch } from '@/lib/agent-session/launch/structured-agent-session-launch'
 import { captureStructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
-import { relayChatForkTranscript } from '../../../../../../../shared/ai-vault/fork-transfer/chat-fork-transcript-relay'
+import {
+  relayChatForkTranscript,
+  type ChatForkRelayMethod
+} from '../../../../../../../shared/ai-vault/fork-transfer/chat-fork-transcript-relay'
 import {
   CHAT_FORK_TRANSFER_MAX_BYTES,
   chatForkTransferErrorCode
@@ -20,6 +23,7 @@ import { resumeClaudeCopyInNewTerminalTab } from '../native-chat-terminal-fork-l
 import { nameForkedStructuredChat } from '@/runtime/native-chat/naming/structured-chat-fork-name'
 import type { NativeChatForkWindowSource } from './native-chat-fork-window-source'
 import type { ChatForkSurface } from '../../../../../../../shared/native-chat/chat-fork-path'
+import { errorMessage } from '../../../../../../../shared/errors/error-message'
 
 // Export and commit run the SDK copy on the host, which may take up to two minutes there.
 const HOST_FORK_CALL_TIMEOUT_MS = 180_000
@@ -51,7 +55,7 @@ const RELAY_UNABORTABLE_METHODS = new Set([
 ])
 
 function relayCall(target: RuntimeClientTarget, signal?: AbortSignal) {
-  return (method: string, params: Record<string, unknown>): Promise<unknown> =>
+  return (method: ChatForkRelayMethod, params: Record<string, unknown>): Promise<unknown> =>
     callRuntimeRpc<unknown>(target, method, params, {
       timeoutMs: HOST_FORK_CALL_TIMEOUT_MS,
       ...(signal && !RELAY_UNABORTABLE_METHODS.has(method) ? { signal } : {})
@@ -224,7 +228,7 @@ export async function runNativeChatHostFork(input: HostForkInput): Promise<boole
       description: translate(
         'components.native-chat.fork.host.launchFailed',
         'The chat was copied, but it didn’t open: {{reason}}. Open it from Session History on {{host}}.',
-        { host: input.hostLabel, reason: error instanceof Error ? error.message : String(error) }
+        { host: input.hostLabel, reason: errorMessage(error) }
       )
     })
   }

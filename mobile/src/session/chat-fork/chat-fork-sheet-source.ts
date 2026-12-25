@@ -11,9 +11,21 @@ import type { MobileNativeChatFork } from '../native-chat/history/mobile-native-
 import type { MobileSessionController } from '../use-mobile-session-controller'
 import type { MobileChatForkSheetSource } from './MobileChatForkSheet'
 
+/** The session fields the Fork sheet reads. */
+export type ChatForkSheetController = Pick<
+  MobileSessionController,
+  | 'client'
+  | 'nativeChatController'
+  | 'worktreeId'
+  | 'activeSessionTab'
+  | 'hostId'
+  | 'showToast'
+  | 'hostCapabilities'
+>
+
 /** What the open chat can fork as; null when its agent can't fork. */
 export function chatForkSheetSource(
-  controller: MobileSessionController,
+  controller: ChatForkSheetController,
   fork: MobileNativeChatFork,
   executionHost: ExecutionHostId | undefined
 ): MobileChatForkSheetSource | null {
@@ -45,7 +57,7 @@ export function chatForkSheetSource(
 
 /** The open chat's recap up to a fork point, read from its transcript as it is now. */
 export function chatForkRecapOf(
-  controller: MobileSessionController,
+  controller: ChatForkSheetController,
   agent: TuiAgent
 ): (scope: ChatForkRecapScope, throughItemId: string) => string | null {
   return (scope, throughItemId) =>

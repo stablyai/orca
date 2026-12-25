@@ -134,8 +134,6 @@ export function chatForkRelayCallFor(client: RpcClient, signal?: AbortSignal): C
           AiVaultChatForkImportIdParams.parse(params),
           cleanupOptions
         )
-      default:
-        throw new Error(`Unknown chat fork transfer method: ${method}`)
     }
   }
 }
