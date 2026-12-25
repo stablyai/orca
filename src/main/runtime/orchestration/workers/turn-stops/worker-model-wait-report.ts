@@ -150,7 +150,7 @@ export function reportWorkerModelWait(
         (handle, type) => notify(handle, type, id)
       )
       // Already in mail from an earlier try is sent too.
-      return sent !== null || db.getMessageById(id) !== undefined
+      return sent !== null || db.inbox.getMessageById(id) !== undefined
     }
     // Silence with no tool running is a hang: the worker moves to its next fallback agent, if it has
     // one. A quiet tool, a provider retry in this turn or the 2-hour reminder never moves it.

@@ -29,7 +29,7 @@ afterEach(() => {
 /** One chat worker on an open Dispatch, with a journal the test writes rows into. */
 function chatWorker() {
   const db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'ship',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
@@ -63,7 +63,7 @@ function chatWorker() {
     },
     journal
   )
-  const taskId = db.createTask({ spec: 'work', runId: run.id }).id
+  const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
   const dispatchId = createRootDispatch(db, taskId, formatOrcaSessionAddress(SESSION)).id
   onTestFinished(() => {
     watch.dispose()
