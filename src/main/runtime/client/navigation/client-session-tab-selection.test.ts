@@ -134,3 +134,52 @@ it('keeps the moved active tab selected in its destination group after closing t
 
   expect(selections.project(closed, client).activeTabId).toBe('B::1')
 })
+
+it('shows a replacement chat only where the chat it replaced was shown', () => {
+  const selections = new ClientSessionTabSelectionStore()
+  const row = (id: string) => ({
+    type: 'agent-session' as const,
+    id,
+    title: id,
+    sessionId: id,
+    agent: 'claude' as const,
+    isActive: false
+  })
+  const frame = (version: number, left: string[]): RuntimeMobileSessionTabsResult => ({
+    worktree: WORKTREE,
+    publicationEpoch: 'epoch-1',
+    snapshotVersion: version,
+    activeGroupId: 'L',
+    activeTabId: left[0],
+    activeTabType: 'agent-session',
+    tabGroups: [
+      { id: 'L', activeTabId: left[0], tabOrder: left },
+      { id: 'R', activeTabId: 'side', tabOrder: ['side'] }
+    ],
+    tabs: [...left, 'side'].map(row)
+  })
+  const before = frame(1, ['home', 'other'])
+  selections.activate(before, 'on-home', 'home')
+  selections.activate(before, 'on-other', 'other')
+  selections.activate(before, 'split', 'home')
+  selections.activate(before, 'split', 'side')
+  selections.activate(before, 'moves-on', 'home')
+
+  const move = selections.holdShownTab(WORKTREE, 'home')
+  const closed = frame(2, ['other'])
+  for (const client of ['on-home', 'on-other', 'split', 'moves-on']) {
+    selections.project(closed, client)
+  }
+  selections.activate(closed, 'moves-on', 'side')
+  const replaced = frame(3, ['new-home', 'other'])
+  move('new-home')
+
+  const shown = (client: string) => {
+    const view = selections.project(replaced, client)
+    return [view.activeTabId, view.tabGroups?.[0]?.activeTabId]
+  }
+  expect(shown('on-home')).toEqual(['new-home', 'new-home'])
+  expect(shown('on-other')).toEqual(['other', 'other'])
+  expect(shown('split')).toEqual(['side', 'new-home'])
+  expect(shown('moves-on')[0]).toBe('side')
+})
