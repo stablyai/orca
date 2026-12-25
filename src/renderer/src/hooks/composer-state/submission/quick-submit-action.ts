@@ -17,12 +17,13 @@ import {
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
 import { scheduleComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
-import { getComposerMemberDraft } from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
+import { getComposerMemberDraft } from '@/lib/workspace/creation/composer-member-base-branches-draft'
 
 import type { ComposerModel } from '../composer-model'
 
 type QuickSubmitActionInput = Pick<
   ComposerModel,
+  | 'baseBranch'
   | 'effectiveLinkedPR'
   | 'executeQuickCreation'
   | 'fallbackCreatureName'
@@ -32,6 +33,8 @@ type QuickSubmitActionInput = Pick<
   | 'linkedWorkItem'
   | 'name'
   | 'onCreated'
+  | 'parentBranchPrefill'
+  | 'parentWorktreeId'
   | 'parsedLinkedIssueNumber'
   | 'repoId'
   | 'requiresExplicitSetupChoice'
@@ -54,6 +57,7 @@ type QuickSubmitActionInput = Pick<
 
 export function useQuickSubmitAction(input: QuickSubmitActionInput) {
   const {
+    baseBranch,
     effectiveLinkedPR,
     executeQuickCreation,
     fallbackCreatureName,
@@ -63,6 +67,8 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
     linkedWorkItem,
     name,
     onCreated,
+    parentBranchPrefill,
+    parentWorktreeId,
     parsedLinkedIssueNumber,
     repoId,
     requiresExplicitSetupChoice,
@@ -176,6 +182,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           ...(effectiveLinkedPR != null ? { linkedPR: effectiveLinkedPR } : {}),
           setupDecision: setupDecision ?? 'inherit',
           agent: requestedAgent,
+          showChatWhilePreparing: options?.launchChoice?.route === 'structured-native-chat',
           pendingFirstAgentMessageRename: false,
           note: '',
           startupPlan: null,
@@ -212,6 +219,13 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
             prefilledName: name,
             initialRepoId: repoId,
             ...(reopenTarget ? { initialWorkspaceTarget: reopenTarget } : {}),
+            ...(parentBranchPrefill
+              ? {
+                  initialBaseBranch: baseBranch,
+                  initialBaseBranchStartPoint: 'parent-branch',
+                  initialParentWorktreeId: parentWorktreeId ?? undefined
+                }
+              : {}),
             linkedWorkItem,
             taskSourceContext,
             telemetrySource
@@ -252,6 +266,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       }
     },
     [
+      baseBranch,
       effectiveLinkedPR,
       executeQuickCreation,
       fallbackCreatureName,
@@ -261,6 +276,8 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       linkedWorkItem,
       name,
       onCreated,
+      parentBranchPrefill,
+      parentWorktreeId,
       parsedLinkedIssueNumber,
       repoId,
       requiresExplicitSetupChoice,

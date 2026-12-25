@@ -12,7 +12,7 @@ export const WSL_TRANSCRIPT_RUNNING_LEASE_MS = 5_000
 
 /**
  * Any 9P touch of `\\wsl.localhost\<distro>`, or a `wsl.exe --exec` there, boots a stopped distro.
- * Transcript reads are background work, so they refuse unless it runs (E9); a user act passes.
+ * Transcript reads are background work, so they refuse unless it runs; a user act passes.
  */
 export async function admitWslTranscriptPath(path: string): Promise<void> {
   const blocked = await blockedWslDistroForPath(path, null, {
@@ -21,7 +21,7 @@ export async function admitWslTranscriptPath(path: string): Promise<void> {
     fresh: true
   })
   if (blocked?.state === 'offline') {
-    throw new WslBridgeOfflineError(blocked.distro, blocked.drive)
+    throw new WslBridgeOfflineError(blocked.distro, blocked.drive, blocked.driveProject)
   }
   if (blocked) {
     throw wslTranscriptFsDistroNotRunningError(blocked.distro, blocked.state)

@@ -14,7 +14,7 @@ type OAuthMoney = {
 
 export type ClaudeOAuthSpend = {
   used?: OAuthMoney
-  limit?: OAuthMoney
+  limit?: OAuthMoney | null
   percent?: number
   enabled?: boolean
   disabled_reason?: string | null
@@ -51,11 +51,39 @@ function moneyToMajor(money: OAuthMoney | number | null | undefined): number | n
   return money.amount_minor / 10 ** exponent
 }
 
-export function mapClaudeExtraUsage(data: {
-  spend?: ClaudeOAuthSpend
-  extra_usage?: ClaudeOAuthExtraUsage
-}): ExtraUsageBalance | null {
-  return mapSpend(data.spend) ?? mapLegacyExtraUsage(data.extra_usage)
+export function mapClaudeExtraUsage(
+  { spend, extra_usage: extra }: { spend?: ClaudeOAuthSpend; extra_usage?: ClaudeOAuthExtraUsage },
+  planType?: string | null
+): ExtraUsageBalance | null {
+  const balance = mapSpend(spend) ?? mapLegacyExtraUsage(extra)
+  if (balance || planType?.toLowerCase() !== 'enterprise') {
+    return balance
+  }
+  // Seen on one Enterprise seat: null caps beside a placeholder zero percent, and no unlimited flag.
+  if (
+    !spend?.enabled ||
+    spend.limit !== null ||
+    spend.cap !== null ||
+    spend.balance !== null ||
+    (extra && (!extra.is_enabled || extra.monthly_limit !== null))
+  ) {
+    return null
+  }
+  const spent = moneyToMajor(spend.used)
+  if (spent === null || spent < 0) {
+    return null
+  }
+  return {
+    unit: 'currency',
+    currencyCode: spend.used?.currency ?? 'USD',
+    enabled: true,
+    disabledReason: null,
+    balance: null,
+    spent,
+    spendLimit: null,
+    spentPercent: null,
+    resetsAt: null
+  }
 }
 
 // Why: Enterprise seats have no 5h/7d windows; their monthly spend cap is the only limit that binds.

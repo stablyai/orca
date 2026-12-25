@@ -40,11 +40,12 @@ function getProviderReason(
   if (status === 'unsupported') {
     return 'unsupported-provider'
   }
-  if (status.fromWslCache || status.authTimedOut) {
-    return null
-  }
+  // Before the cache bypass: a tentative missing CLI costs one failed search per repo.
   if (!status.installed) {
     return 'unavailable-source-tool'
+  }
+  if (status.fromWslCache || status.authTimedOut) {
+    return null
   }
   if (!status.authenticated) {
     return 'missing-provider-auth'

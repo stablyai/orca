@@ -1,5 +1,6 @@
 import {
   MAX_CONTEXT_CATEGORIES,
+  MAX_CONTEXT_CATEGORY_ID_CHARS,
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
   MAX_CONTEXT_MODEL_ID_CHARS,
   type AgentSessionContextReport,
@@ -10,6 +11,7 @@ import type { AgentJournalItemIdentity } from '../../../shared/agent-session/jou
 import type { ClaudeStreamJsonConnection } from '../claude-stream-json-connection'
 import type { ClaudeJournalTranslator } from '../structured/journal/claude-journal-translator-contract'
 import { baseModelId } from '../../../shared/agent-session/options/model-catalog/model-id-label'
+import { isRecord } from '#shared/validation/record'
 
 export const CLAUDE_CONTEXT_USAGE_TIMEOUT_MS = 5_000
 
@@ -21,10 +23,6 @@ export type ClaudeContextReportListener = (
   target: ClaudeContextReportTarget,
   askedAt: number
 ) => void
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function count(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
@@ -134,6 +132,14 @@ function categoryName(value: unknown): string | null {
   return name.length > 0 && name.length <= MAX_CONTEXT_CATEGORY_NAME_CHARS ? name : null
 }
 
+function categoryId(value: unknown): string | null {
+  return typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= MAX_CONTEXT_CATEGORY_ID_CHARS
+    ? value
+    : null
+}
+
 export function claudeContextReportFromControl(
   value: unknown,
   capturedAt: number
@@ -152,8 +158,14 @@ export function claudeContextReportFromControl(
   for (const entry of rows.slice(0, MAX_CONTEXT_CATEGORIES)) {
     const name = categoryName(entry.name)
     const tokens = count(entry.tokens)
+    const id = categoryId(entry.id)
     if (name && tokens !== null) {
-      categories.push({ name, tokens, ...(entry.isDeferred === true ? { deferred: true } : {}) })
+      categories.push({
+        ...(id ? { id } : {}),
+        name,
+        tokens,
+        ...(entry.isDeferred === true ? { deferred: true } : {})
+      })
     }
   }
   const autoCompactAtTokens =

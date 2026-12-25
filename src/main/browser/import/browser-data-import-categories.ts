@@ -1,3 +1,4 @@
+import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserCookiesImportCategoryResult,
   BrowserHistoryImportCategoryResult,
@@ -5,6 +6,10 @@ import type {
 } from '../../../shared/browser/import/browser-data-import-types'
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import type { EncryptionKeyResult } from '../cookies/sources/chromium-encryption-key-contract'
+import {
+  isTeamBrowserCookieImportBlocked,
+  isTeamBrowserPasswordImportBlocked
+} from '../browser-team-policy'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { retainLocalGoogleCookieClearTarget } from '../cookies/browser-google-cookie-clear-target'
 import {
@@ -25,6 +30,32 @@ const closeBrowserFirstError = (browser: string): string =>
     browser
   })
 
+export function blockedCookiesCategoryResult(): BrowserCookiesImportCategoryResult {
+  const failure = browserCookieImportFailure('blockedByTeamPolicy')
+  return {
+    status: 'error',
+    importedCookies: 0,
+    skippedCookies: 0,
+    reasonCode: failure.reasonCode,
+    error: failure.reason
+  }
+}
+
+export function blockedPasswordsCategoryResult(): BrowserPasswordsImportCategoryResult {
+  return {
+    status: 'error',
+    imported: 0,
+    duplicates: 0,
+    conflicts: 0,
+    invalid: 0,
+    undecryptable: 0,
+    error: translateMain(
+      'settings.browser.passwords.importBlockedByTeam',
+      'Password import is turned off by your team.'
+    )
+  }
+}
+
 export async function importCookiesCategory(
   browser: DetectedBrowser,
   profileId: string,
@@ -34,6 +65,9 @@ export async function importCookiesCategory(
   signal?: AbortSignal,
   sites?: readonly string[]
 ): Promise<BrowserCookiesImportCategoryResult> {
+  if (isTeamBrowserCookieImportBlocked()) {
+    return blockedCookiesCategoryResult()
+  }
   if (signal?.aborted) {
     return {
       status: 'error',
@@ -54,6 +88,9 @@ export async function importCookiesCategory(
       import('../cookies/route-partition/browser-ssh-route-cookie-import'),
       isRegisteredSshTarget(sshTargetId)
     ])
+    if (isTeamBrowserCookieImportBlocked()) {
+      return blockedCookiesCategoryResult()
+    }
     if (signal?.aborted) {
       return {
         status: 'error',
@@ -146,6 +183,9 @@ export async function importPasswordsCategory(
   signal?: AbortSignal
 ): Promise<BrowserPasswordsImportCategoryResult> {
   const emptyCounts = { imported: 0, duplicates: 0, conflicts: 0, invalid: 0, undecryptable: 0 }
+  if (isTeamBrowserPasswordImportBlocked()) {
+    return blockedPasswordsCategoryResult()
+  }
   if (signal?.aborted) {
     return { status: 'error', ...emptyCounts, error: importCanceledError() }
   }
@@ -198,6 +238,10 @@ export async function importPasswordsCategory(
       ...emptyCounts,
       error: read.reason === 'copy-failed' ? closeBrowserFirstError(browser.label) : read.message
     }
+  }
+
+  if (isTeamBrowserPasswordImportBlocked()) {
+    return blockedPasswordsCategoryResult()
   }
 
   const imported = vault.importRows(read.rows)

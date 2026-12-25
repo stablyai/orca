@@ -6,7 +6,6 @@ import {
 } from './session-tabs-inventory-collection'
 export { listSessionTabsInventory } from './session-tabs-inventory-collection'
 import { isDeepStrictEqual } from 'node:util'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RpcContext } from '../../core'
 import type { MobileSessionTabSubscription } from '../../../construction/runtime-identity-state'
 import { createSessionTabsRetirementProofDelta } from './session-tabs-retirement-proof-delta'

@@ -292,9 +292,16 @@ selected tab, loading placeholders, danger or warning text and boxes), and `--js
 (`main`), check mounts it on the same host first, so the panel's `plugin.request` reaches its
 `orca.panels.handle` handlers as in Orca; a worker that fails to activate is reported as an issue
 named after its file. Both commands run the plugin's code on your machine with your full access,
-outside Orca's sandbox, so run them only on code you trust. They use the `node` on PATH when it is
-20.6 or newer (the first with `module.register`), else the Node built into Orca, so authors need no
-Node install.
+outside Orca's sandbox, so run them only on code you trust. The child gets a throwaway home and
+temp folder (`HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `XDG_CONFIG_HOME`,
+`XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`, `TMPDIR`/`TMP`/`TEMP`, and on Windows
+`HOMEDRIVE`/`HOMEPATH`). It inherits no `ORCA_*` variable (the runner sets only
+`ORCA_PLUGIN_TEST_ROOT` and, for check, `ORCA_PLUGIN_CHECK_PANELS`) and none that points at an
+agent's own config or sessions, such as `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `OPENCODE_CONFIG_DIR` or
+`PI_CODING_AGENT_DIR`. A plugin that resolves its home from the environment therefore writes to the
+throwaway home, not your real `~/.codex` or `~/.claude` (`os.userInfo().homedir` still names the
+real home). Both commands use the `node` on PATH when it is 20.6 or newer (the first with
+`module.register`), else the Node built into Orca, so authors need no Node install.
 
 ### Check scenarios
 
@@ -368,6 +375,9 @@ vocabulary, `tone`: `neutral` `accent` `success` `warning` `danger`.
 
 `Button` and `IconButton` also take `tooltip` (since 1.4.247). A tooltip only names a control: an
 `IconButton`'s defaults to its `label`; on a `Button`, use it for a short hint its text leaves out.
+
+`tone` colours a `Button` or `IconButton`: `danger`, `warning` and `success` tint solid, outline and
+ghost variants; `accent` tints a solid one. `neutral` keeps the variant's own styling.
 
 ### Added in Orca 1.4.247 (`ui.catalog` 2)
 
