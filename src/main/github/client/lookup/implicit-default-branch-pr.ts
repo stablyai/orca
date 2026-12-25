@@ -26,7 +26,7 @@ import { getRestPRByNumber } from './pr-number-lookup'
 
 export type ImplicitDefaultBranchPRContext = {
   originHeadRepo: OwnerRepo | null
-  /** Heads beyond origin's same-named branch: the tracked upstream, then the configured push head. */
+  /** Heads beyond origin's same-named branch: tracked upstream, configured push, untracked push. */
   secondaryHeads: BranchHead[]
   branchName: string
   /** Set when the branch records a checked-out PR: only a PR whose commits it holds may be shown. */
