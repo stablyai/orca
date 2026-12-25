@@ -1,14 +1,22 @@
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import type { AutomationOwnerPrecondition } from '../../shared/automations/ownership/automation-owner-precondition'
 import { hasAutomationSchedule } from '../../shared/automation-event-triggers'
 import { SCHEDULED_START_WINDOW_MS } from '../../shared/automations/scheduling/automation-schedule-spread'
 
-export function formatScheduleTiming(automation: Automation, now = Date.now()): string[] {
+export function formatScheduleTiming(
+  automation: Automation,
+  owner?: AutomationOwnerPrecondition,
+  now = Date.now()
+): string[] {
   if (!hasAutomationSchedule(automation)) {
     return []
   }
   if (!automation.enabled) {
     return ['schedule status: paused']
+  }
+  if (owner?.selector.kind === 'orphan') {
+    return ['schedule status: unavailable (no host can run this automation)']
   }
   if (automation.nextRunAt > now) {
     return []

@@ -2,7 +2,7 @@
  * The bridge's end state in the window: a local `\\wsl.localhost` (or mapped-drive) project that was
  * never moved is offline, and offers the one next step that can bring it back, or Remove. A Windows
  * drive seen through WSL (`\\wsl.localhost\<d>\mnt\<x>`) offers its drive path instead. Pure, from
- * state the window already holds; deciding it never touches the distro (E9).
+ * state the window already holds; deciding it never touches the distro.
  */
 import type { AppState } from '@/store/types'
 import {
@@ -123,7 +123,7 @@ export function wslBridgeOfflineMappedDistro(
 }
 
 /**
- * Every local repo of the projects holding `repoIds`: D1c refuses converting part of a project;
+ * Every local repo of the projects holding `repoIds`: main refuses converting part of a project;
  * another host's repo never follows this computer's runtime, so it is left out.
  */
 export function wslBridgeOfflineProjectRepoIds(
@@ -196,7 +196,7 @@ export function wslBridgeOfflineFolderGroupRows(
  * `restart`: the WSL hosts switch went off mid-run; offline lasts until relaunch, which lifts it
  * (even on WSL 1, so it comes first).
  * `move`: the existing move to the distro's host. `drivePath`: a Windows drive seen through WSL
- * reopens at its drive path (D1c), on WSL 1 too; `noDrivePath` when it has none Orca can open.
+ * reopens at its drive path, on WSL 1 too; `noDrivePath` when it has none Orca can open.
  * `none`: moves are paused (serve-only or a block), so only Remove is offered.
  */
 export type WslBridgeOfflineNextStep =
@@ -217,7 +217,7 @@ export function wslBridgeOfflineNextStep(args: {
   if (!args.settingOn) {
     return 'restart'
   }
-  // Main refuses D1c under the same pause as moves.
+  // Main refuses the drive-path conversion under the same pause as moves.
   if (args.drive) {
     return args.acceptsNewWork ? 'drivePath' : 'none'
   }

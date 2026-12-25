@@ -15,6 +15,7 @@ import {
   terminalClaudeTaskRunState
 } from '../background-tasks/claude-background-task-frames'
 import { claudeStartedTaskKind } from '../subagents/claude-subagent-task-frames'
+import { ClaudeWorkflowMemberTasks } from '../background-tasks/claude-workflow-member-tasks'
 import { ClaudeAgentWaitCalls } from './claude-agent-wait-calls'
 import { childWorkEndedEvidence, claudeChildWake } from './claude-child-wake-lease'
 import { ClaudeChildOwnerIndex } from './claude-child-owner-index'
@@ -43,6 +44,8 @@ export class ClaudeChildWorkDecoder {
   private waiting: ReadonlySet<string> = new Set()
   private pending: PendingEdge[] = []
   private readonly agentWaits = new ClaudeAgentWaitCalls()
+  /** The task tracker reads this too, after the decoder has seen the frame. */
+  readonly workflowMembers = new ClaudeWorkflowMemberTasks()
   private readonly wake = claudeChildWake({
     endedOwner: (id) => this.ended.get(id),
     showWorking: (id, task) => this.upsert(id, { ...task, running: true }, {}, true),
@@ -54,6 +57,9 @@ export class ClaudeChildWorkDecoder {
 
   observe(message: Record<string, unknown>, ownerOf?: ClaudeToolOwner): void {
     this.taskInvocations.observe(message)
+    for (const [id, task] of this.workflowMembers.observe(message, this.live, ownerOf)) {
+      this.upsert(id, { ...task, backgrounded: true }, {})
+    }
     if (message.type === 'assistant') {
       this.agentWaits.observe(message)
       return
@@ -148,6 +154,7 @@ export class ClaudeChildWorkDecoder {
     this.ended.clear()
     this.childrenByOwner.clear()
     this.agentWaits.clear()
+    this.workflowMembers.clear()
     this.wake.clear()
     this.waiting = new Set()
     this.pending.push((observedAt) => ({ type: 'session-ended', observedAt }))
@@ -176,7 +183,6 @@ export class ClaudeChildWorkDecoder {
     const orchestrationCommand = this.agentWaits.take(toolUseId)
     const existing = this.live.get(id)
     const ended = existing ? undefined : this.ended.get(id)
-    const restart = ended !== undefined
     // Only successful runs can wake under the same spawn call; other starts are late frames.
     if (ended?.run !== undefined && ended.run === toolUseId && ended.outcome !== 'succeeded') {
       return
@@ -192,20 +198,17 @@ export class ClaudeChildWorkDecoder {
       {
         kind: kind !== 'unknown' ? kind : (carried?.kind ?? 'unknown'),
         backgrounded:
-          roster ||
-          message.is_backgrounded === true ||
-          kind === 'workflow' ||
-          kind === 'monitor' ||
-          carried?.backgrounded === true,
+          roster || tf.claudeStartsInBackground(message, kind) || carried?.backgrounded === true,
         running: liveClaudeTaskRunState(message.status) !== null || carried?.running === true,
         name: taskName(message) ?? carried?.name,
         description: taskDescription(message.description) ?? carried?.description,
         toolUseId: toolUseId ?? carried?.toolUseId,
         parentTaskId: invocation.parentTaskId,
-        ...tf.claudeCarriedMarks(existing, toolUseId, orchestrationCommand)
+        ...tf.claudeCarriedMarks(existing, toolUseId, orchestrationCommand),
+        ...(message.start_unsaved === true ? { startUnsaved: true } : {})
       },
       {},
-      restart,
+      ended !== undefined,
       roster
     )
   }
@@ -255,8 +258,7 @@ export class ClaudeChildWorkDecoder {
         ? classifyClaudeBackgroundTaskKind(patch.task_type)
         : 'unknown'
     const running = liveClaudeTaskRunState(patch.status) !== null
-    const name = taskName(patch)
-    const description = taskDescription(patch.description)
+    const [name, description] = [taskName(patch), taskDescription(patch.description)]
     if (patch.is_backgrounded !== true && !name && !description && !running && kind === 'unknown') {
       return
     }
@@ -278,11 +280,12 @@ export class ClaudeChildWorkDecoder {
 
   private upsert(
     id: string,
-    task: DecodedClaudeTask,
+    said: DecodedClaudeTask,
     facts: ClaudeTaskFacts,
     restart = false,
     unchangedRoster = false
   ): void {
+    const task = this.workflowMembers.claim(id, said)
     if (unchangedRoster && JSON.stringify(task) === JSON.stringify(this.live.get(id))) {
       return
     }
@@ -292,10 +295,7 @@ export class ClaudeChildWorkDecoder {
     this.live.set(id, task)
     this.report(id, task, facts, restart)
     // Admission can resolve a child's raw owner only after that owner's live edge.
-    if (!ownerBecameLive) {
-      return
-    }
-    for (const childId of this.childrenByOwner.children(id)) {
+    for (const childId of ownerBecameLive ? this.childrenByOwner.children(id) : []) {
       const child = this.live.get(childId)
       if (child && childId !== id) {
         this.report(childId, child, {})

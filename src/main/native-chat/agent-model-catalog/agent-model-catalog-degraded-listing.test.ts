@@ -63,6 +63,94 @@ it('a short probe never replaces a longer one from this process, and lists again
   expect(store.shouldRefresh('fp')).toBe(true)
 })
 
+it('a shorter probe drops a remembered row only once it lists that model under its new spelling', () => {
+  const { write, ids } = catalog()
+  const byok = ['byok-neon', 'byok-argon', 'byok-helium']
+  const base = byok.flatMap((id) => levels(id, id))
+  const builtIn = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].flatMap((id) => levels(id, id))
+  const respelled = (id: string, spelling: string) => `${id}-${spelling}\t${id} (Extra High)`
+  const before = listing([...builtIn, ...base, ...byok.map((id) => respelled(id, 'x-high'))])
+  expect(before).toHaveLength(15)
+  write(before, 'discovery')
+
+  write(listing([...builtIn, ...base, respelled('byok-neon', 'xhigh')]), 'discovery')
+  expect(ids()).toHaveLength(14)
+  expect(ids()).toEqual(expect.arrayContaining(['byok-argon-x-high', 'byok-helium-x-high']))
+
+  const after = listing([...builtIn, ...base, ...byok.map((id) => respelled(id, 'xhigh'))])
+  expect(after).toHaveLength(12)
+  write(after, 'discovery')
+  expect(ids()).toEqual(after.map((model) => model.id))
+})
+
+it('a short probe drops a remembered bare row once its label lists as one effort-bearing selector', () => {
+  const { write, ids } = catalog()
+  const builtIn = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].flatMap((id) =>
+    levels(id, id.toUpperCase())
+  )
+  write(listing([...builtIn, 'gw/model-x\tModel X', 'legacy-9\tLegacy Nine']), 'discovery')
+  expect(ids()).toHaveLength(11)
+
+  const grouped = [
+    {
+      id: 'model-x-slug',
+      label: 'Model X',
+      isDefault: false,
+      efforts: [
+        { value: 'medium', label: 'Medium' },
+        { value: 'high', label: 'High' }
+      ]
+    }
+  ]
+  // The bare family became a grouped selector; a genuinely omitted row stays remembered.
+  write([...listing(builtIn), ...grouped], 'discovery')
+  expect(ids()).toEqual(expect.arrayContaining(['model-x-slug', 'legacy-9']))
+  expect(ids()).not.toContain('gw/model-x')
+})
+
+const bareModelX = (id: string) => ({ id, label: 'Model X', isDefault: false, efforts: [] })
+const groupedModelX = (id: string) => ({
+  ...bareModelX(id),
+  efforts: [{ value: 'high', label: 'High' }]
+})
+
+it.each<[string, typeof FULL]>([
+  ['without efforts', [{ ...bareModelX('model-x-slug'), effortsKnown: false }]],
+  ['under two selectors', [groupedModelX('a-slug'), groupedModelX('b-slug')]]
+])('a short probe keeps a bare row whose label lists only %s', (_, sameLabel) => {
+  const { write, ids } = catalog()
+  write([...FULL, bareModelX('gw/model-x')], 'discovery')
+  write(sameLabel, 'discovery')
+  expect(ids()).toEqual(expect.arrayContaining(['gw/model-x', ...sameLabel.map(({ id }) => id)]))
+})
+
+it("a short probe that omits one gateway's grouped model keeps it beside another gateway's namesake", () => {
+  const { write, ids } = catalog()
+  write([groupedModelX('g1/m'), groupedModelX('g2/m')], 'discovery')
+  write([groupedModelX('g2/m')], 'discovery')
+  expect(ids().toSorted()).toEqual(['g1/m', 'g2/m'])
+})
+
+it.each(['discovery', 'live'] as const)(
+  "a short %s listing of one gateway's grouped model keeps another gateway's bare namesake",
+  (source) => {
+    const { write, ids } = catalog()
+    write([bareModelX('g1/m'), groupedModelX('g2/m')], 'discovery')
+    write([groupedModelX('g2/m')], source)
+    expect(ids().toSorted()).toEqual(['g1/m', 'g2/m'])
+  }
+)
+
+it.each(['discovery', 'live'] as const)(
+  'a short %s listing with one grouped selector keeps two bare rows that share its label',
+  (source) => {
+    const { write, ids } = catalog()
+    write([bareModelX('g1/m'), bareModelX('g2/m')], 'discovery')
+    write([groupedModelX('model-x-slug')], source)
+    expect(ids().toSorted()).toEqual(['g1/m', 'g2/m', 'model-x-slug'])
+  }
+)
+
 it('a short probe lists again 5 minutes later by the clock, also after the clock stepped back', () => {
   const { clock, write, store } = catalog()
   write(FULL, 'discovery')

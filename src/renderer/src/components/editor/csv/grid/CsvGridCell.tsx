@@ -1,50 +1,96 @@
+import { memo } from 'react'
+import type { VirtualItem } from '@tanstack/react-virtual'
 import { Textarea } from '@/components/ui/textarea'
-import { CsvCellValue } from './CsvCellValue'
-import { csvCellIsSelected } from './csv-cell-selection'
-import { editorShortcutMatches } from '../../commands/editor-shortcuts'
-import type { CsvGridInteraction } from './csv-grid-interaction'
 import { useTranslate } from '@/i18n/use-translate'
+import { editorShortcutMatches } from '../../commands/editor-shortcuts'
+import { CsvColumnResizeHandle } from './columns/CsvColumnResizeHandle'
+import { CsvCellValue } from './CsvCellValue'
+import { csvCellIsSelected, type CsvCellSelection } from './csv-cell-selection'
+import type { CsvGridInteraction } from './csv-grid-interaction'
 
 function focusCellInput(node: HTMLTextAreaElement | null): void {
   node?.focus({ preventScroll: true })
 }
 
-export function CsvGridCell({
+type CellInteraction = {
+  setColumnWidth?: (index: number, width?: number) => void
+  onEdit?: CsvGridInteraction['edit']
+  editor?: CsvGridInteraction
+  onOpenUrl?: (url: string, event: React.MouseEvent<HTMLAnchorElement>) => void
+  focusGrid: () => void
+}
+
+export const CsvGridRowCells = memo(function CsvGridRowCells({
+  gridId,
+  row,
+  values,
+  columns,
+  selection,
+  editor,
+  onEdit,
+  onOpenUrl,
+  setColumnWidth,
+  focusGrid
+}: CellInteraction & {
+  gridId: string
+  row: number
+  values: readonly string[] | undefined
+  columns: readonly VirtualItem[]
+  selection: CsvCellSelection | null
+}) {
+  const t = useTranslate()
+  const loading = values ? '' : t('csv.loadingCell', 'Loading…')
+  return columns.map(({ index, key, size }) => (
+    <CsvGridCell
+      key={key}
+      row={row}
+      column={index}
+      id={`${gridId}-${row}-${index}`}
+      value={values?.[index] ?? loading}
+      headerWidth={row === 0 ? size : undefined}
+      setColumnWidth={setColumnWidth}
+      selected={onEdit ? csvCellIsSelected(selection, row, index) : undefined}
+      focused={selection?.focus.row === row && selection.focus.column === index}
+      editor={editor?.editing?.position.column === index ? editor : undefined}
+      onEdit={onEdit}
+      onOpenUrl={onOpenUrl}
+      focusGrid={focusGrid}
+    />
+  ))
+})
+
+const CsvGridCell = memo(function CsvGridCell({
   value,
   row,
   column,
   id,
-  header = false,
-  interaction,
+  headerWidth,
+  setColumnWidth,
+  selected,
+  focused,
+  onEdit,
+  editor,
   onOpenUrl,
-  focusGrid,
-  children
-}: {
+  focusGrid
+}: CellInteraction & {
   value: string
   row: number
   column: number
   id: string
-  header?: boolean
-  interaction?: CsvGridInteraction
-  onOpenUrl?: (url: string, event: React.MouseEvent<HTMLAnchorElement>) => void
-  focusGrid: () => void
-  children?: React.ReactNode
+  headerWidth?: number
+  selected?: boolean
+  focused: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const editing = interaction?.editing
-  const active = editing?.position.row === row && editing.position.column === column
+  const header = headerWidth !== undefined
   return (
     <div
       id={id}
-      role={header ? 'columnheader' : interaction ? 'gridcell' : 'cell'}
+      role={header ? 'columnheader' : onEdit ? 'gridcell' : 'cell'}
       aria-colindex={column + 2}
       aria-label={header ? value : undefined}
-      aria-selected={
-        interaction ? csvCellIsSelected(interaction.selection, row, column) : undefined
-      }
-      data-active={
-        interaction?.selection?.focus.row === row && interaction.selection.focus.column === column
-      }
+      aria-selected={selected}
+      data-active={focused}
       data-csv-row={row}
       data-csv-column={column}
       className={
@@ -57,10 +103,10 @@ export function CsvGridCell({
         if (event.target instanceof Element && event.target.closest('a,[role="separator"]')) {
           return
         }
-        interaction?.edit(row, column)
+        onEdit?.(row, column)
       }}
     >
-      {active && editing ? (
+      {editor?.editing ? (
         <Textarea
           ref={focusCellInput}
           variant="cell"
@@ -69,9 +115,9 @@ export function CsvGridCell({
             row: row + 1,
             column: column + 1
           })}
-          value={editing.value}
-          onChange={(event) => interaction?.change(event.target.value)}
-          onBlur={() => interaction?.commit()}
+          value={editor.editing.value}
+          onChange={(event) => editor.change(event.target.value)}
+          onBlur={() => editor.commit()}
           onKeyDown={(event) => {
             event.stopPropagation()
             if (event.nativeEvent.isComposing) {
@@ -80,15 +126,15 @@ export function CsvGridCell({
             if (editorShortcutMatches('editor.save', event)) {
               event.preventDefault()
               if (!event.repeat) {
-                interaction?.save()
+                editor.save()
               }
             } else if (event.key === 'Escape') {
               event.preventDefault()
-              interaction?.cancel()
+              editor.cancel()
               focusGrid()
             } else if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
               event.preventDefault()
-              if (interaction?.commit()) {
+              if (editor.commit()) {
                 focusGrid()
               }
             }
@@ -103,7 +149,14 @@ export function CsvGridCell({
           )}
         </div>
       )}
-      {children}
+      {header && setColumnWidth ? (
+        <CsvColumnResizeHandle
+          index={column}
+          width={headerWidth}
+          onResize={setColumnWidth}
+          onReset={setColumnWidth}
+        />
+      ) : null}
     </div>
   )
-}
+})

@@ -2,7 +2,6 @@ import { AgentHookServerStateContract } from './server-state-contract'
 import { createCanonicalAgentStatusStore } from '../../native-chat/agent-session-wire/command-details/structured-command-detail-slots'
 
 import type { createServer } from 'node:http'
-import { randomBytes } from 'node:crypto'
 
 import {
   createHookListenerState,
@@ -25,7 +24,6 @@ import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../../shared/agent-sta
 import type { AgentStatusSubject } from '../../../shared/agent-status/contracts/agent-status-subject'
 import type {
   AgentHookAuthorityEvidence,
-  AgentPromptSentDedupeEntry,
   EnrichedAgentHookEventPayload,
   PaneKeyAliasEntry,
   PaneKeyAliasPersistenceListener,
@@ -41,7 +39,7 @@ import type {
 } from './server-types'
 import { RevisionedMap } from './revisioned-map'
 import { noteRestoredStateEdge } from './status-restored-state'
-import type { TerminalModelWait } from './server-model-wait'
+import type { TerminalModelWait } from './terminal-model-waits'
 import { forgetAgentExit, type AgentExitEvidence } from './agent-exit-evidence'
 import { paneAgentIdentity, type PaneAgentIdentity } from './pane-agent-identity'
 import { cliWriterTopology } from './cli-writer-observation'
@@ -110,14 +108,21 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
       exitKeptResume: exit ? exit.resumeKept === true : row?.agentPresence?.resumeKept === true,
       ended: row?.agentPresence?.ended === true
     })
+    const presence = row?.connectionId === null ? row.agentPresence : undefined
+    const running = presence?.process && !presence.ended
     return identity
       ? {
           ...identity,
-          ...(row?.connectionId === null &&
-          row.agentPresence?.process &&
-          row.agentPresence.suspended &&
-          !row.agentPresence.ended
-            ? { suspended: true as const }
+          ...(running && presence.suspended ? { suspended: true as const } : {}),
+          ...(this.statusHooksEnabled &&
+          running &&
+          !presence.suspended &&
+          presence.sessionOwner &&
+          presence.agent === row?.payload.agentType &&
+          !identity.ended &&
+          !identity.status.paneSleep &&
+          !identity.status.restoredUnconfirmed
+            ? { sessionOwner: presence.process }
             : {}),
           // A shared host's conversation never leaves a saved record, so one is the pane's.
           executionHost: row ? (legacy ? cliWriterTopology(row) : 'shared') : 'pane-owned'
@@ -206,10 +211,6 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
   protected paneKeyByTerminalHandle = new Map<string, string>()
   // Additive subscribers survive window teardown and work under headless serve.
   protected enrichedStatusListeners = new Set<(payload: EnrichedAgentHookEventPayload) => void>()
-  // start() supplies paths so the hook server has no Electron dependency.
-  protected endpointDir: string | null = null
-  protected endpointFilePathCache: string | null = null
-  protected endpointFileWritten = false
   protected state: HookListenerState = createHookListenerState({
     nextListingOrder: this.nextStatusListingOrder,
     isCanonicalPaneKey: (paneKey) => this.canonicalSubjectsByPane.has(paneKey),
@@ -261,10 +262,7 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
   protected statusPersistDueAt = 0
   protected lastStatusPersistStartedAt = Number.NEGATIVE_INFINITY
   protected lastPersistedAuthorityFingerprint: string | null = null
-  protected assistantMessageRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
-  protected promptSentDedupeByPaneKey = new Map<string, AgentPromptSentDedupeEntry>()
   protected activeHookTurnCompletedAtByPaneKey = new Map<string, number>()
-  protected promptSentHashSalt = randomBytes(16).toString('hex')
   protected closedAgentStatusTabIds = new Set<string>()
   protected closedAgentStatusPaneKeys = new Set<string>()
   protected restartedStatusLaunchTokenHashByPaneKey = new Map<

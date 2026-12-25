@@ -8,6 +8,7 @@ import { getLocalAutomationLastRunSnapshot } from '../listing/automation-list-la
 import { automationNextRunDisplay } from './automation-when-label'
 import type { AutomationLastRunTone } from '../../../../../shared/automation-last-run'
 import { formatAutomationCost, formatAutomationTokens } from '../runs/automation-usage-model'
+import { unpricedCostLabel } from '@/components/stats/unpriced-cost-label'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 function HealthCell({
@@ -123,7 +124,7 @@ export function AutomationDetailHealth({
   const usageValue = runsUnavailable
     ? t('auto.components.automations.AutomationDetail.usageUnavailable', 'Unavailable')
     : hasUsage
-      ? formatAutomationCost(usage.estimatedCostUsd, t)
+      ? formatAutomationCost(usage, t)
       : usage.unavailableRuns > 0
         ? t('auto.components.automations.AutomationDetail.usageUnavailable', 'Unavailable')
         : t('auto.components.automations.AutomationDetail.noRuns', 'No runs')
@@ -157,7 +158,11 @@ export function AutomationDetailHealth({
           detail={nextRunDetail}
         />
         <HealthCell
-          label={t('auto.components.automations.AutomationDetail.401f40ae79', 'Est. spend')}
+          label={unpricedCostLabel(
+            t('auto.components.automations.AutomationDetail.401f40ae79', 'Est. spend'),
+            runsUnavailable ? null : usage,
+            t
+          )}
           value={usageValue}
           detail={usageDetail}
         />

@@ -137,7 +137,11 @@ orca automations show <automationId> --json
 orca automations edit <automationId> --enabled --json
 ```
 
-Without `--json`, `orca automations show` marks an enabled schedule whose nominal time is past as within or beyond the normal start window (up to four minutes from schedule spreading and the scheduler tick). This is based on the CLI clock, not scheduler health: the host does not report its last or next evaluation time. A disabled schedule is shown as paused. In `orca automations runs`, scheduled runs with a recorded start show the difference between their scheduled and actual start, including skipped prechecks. Do not manually retry a run based only on a past nominal time.
+If `nextRunAt` has passed, `orca automations show` tells you whether the run is still within the normal start window. Orca spreads schedules that run at least 15 minutes apart by up to three minutes and checks for due work once a minute. Allow up to four minutes before investigating a delay. A manual retry can bypass a precheck.
+
+The hint uses the CLI clock. The host does not report its last or next scheduler evaluation. Disabled schedules show as paused. If the host reports that no machine can run the automation, the schedule shows as unavailable.
+
+For scheduled runs with a recorded start, `orca automations runs` shows the time from the scheduled start to the actual start, including runs marked `skipped_precheck`. The `--json` output is unchanged.
 
 In the desktop automations list, use the search field to filter by **name**, **project**, or **prompt** text when you have many schedules. External automations that live on an SSH host still appear as jobs you can manage (including delete) when that host is disconnected — you do not need an active SSH session just to remove a schedule.
 
@@ -160,7 +164,7 @@ orca automations run <automationId> --json
 orca automations runs --id <automationId> --json
 ```
 
-If a run fails before it opens a workspace or reconnects to its target, open that run in Orca and click **Rerun** to queue a fresh manual run for the same automation.
+If a run fails before it opens a workspace or reconnects to its target, open that run in Orca and click **Rerun** to retry that run. The retry keeps the original scheduled time, timezone and event, and tells the agent about them, so “yesterday” in a daily report still means the day before the failed run. A prompt that is a slash command, such as `/goal clear`, is sent as saved, without that note. **Run now** and `orca automations run` always start a new run for the current time.
 
 ## Next steps
 
