@@ -55,7 +55,10 @@ function startTerminalPaneReveal(
   if (activated === false) {
     return 'refused'
   }
-  activateTabAndFocusPane(target.tabId, target.leafId, { flashFocusedPane: true })
+  activateTabAndFocusPane(target.tabId, target.leafId, {
+    flashFocusedPane: true,
+    collapseExpandedPane: true
+  })
   activateTerminalTabOnOwner(target.worktreeId, target.tabId, target.leafId)
   const state = useAppStore.getState()
   const host = parseExecutionHostId(hostId)

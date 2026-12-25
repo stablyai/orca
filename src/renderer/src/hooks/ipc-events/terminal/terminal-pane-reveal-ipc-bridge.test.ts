@@ -7,6 +7,9 @@ import type {
   TerminalLayoutSnapshot,
   TerminalTab
 } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { FocusTerminalPaneDetail } from '@/constants/terminal'
+import { beginWebRuntimeSplitFocusRequest } from '@/runtime/hosted-terminals/actions/web-runtime-split-focus'
+import { captureTerminalCreateSelection } from '@/runtime/hosted-terminals/placement/web-runtime-terminal-create-selection'
 import { setFrameDrawnServerWorkspaces } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { useAppStore } from '@/store/index'
 import { showFramePatch } from '@/store/slices/tabs/moved-tab-selection'
@@ -204,4 +207,44 @@ it('leaves the tab the user picked meanwhile on screen and answers that the reve
 
   expect(shownTabId()).toBe(OTHER)
   expect(reply).toHaveBeenCalledWith({ requestId: 'r1', revealed: false })
+})
+
+it.each([
+  { name: 'terminal', open: () => captureTerminalCreateSelection(WT) },
+  { name: 'split', open: () => beginWebRuntimeSplitFocusRequest({ environmentId: ENV }, WT) }
+])('does not take over from a $name the user opens before the frame', async ({ open }) => {
+  request('new', 'c')
+  open()
+
+  showFramePatch(
+    useAppStore,
+    drawnTabs({ [SHOWN]: layout('a'), [OTHER]: layout('b'), [NEW]: layout('c') }),
+    [WT]
+  )
+
+  expect(shownTabId()).toBe(SHOWN)
+})
+
+it('answers for a pane behind an expanded sibling once that sibling is collapsed', async () => {
+  const split = layout('a', 'c')
+  const drawSplit = (expandedLeafId: string | null) =>
+    useAppStore.setState({ terminalLayoutsByTabId: { [SHOWN]: { ...split, expandedLeafId } } })
+  drawSplit('a')
+  // A covered window: the frame stubbed above never runs.
+  vi.stubGlobal('document', { visibilityState: 'hidden', querySelector: () => null })
+  Object.assign(window, {
+    dispatchEvent: ({ detail }: CustomEvent<FocusTerminalPaneDetail>) =>
+      detail.collapseExpandedPane && drawSplit(null)
+  })
+
+  let expandedWhenAnswered: string | null | undefined
+  reply.mockImplementationOnce(() => {
+    expandedWhenAnswered = useAppStore.getState().terminalLayoutsByTabId[SHOWN]?.expandedLeafId
+  })
+
+  request('shown', 'c')
+  await vi.advanceTimersByTimeAsync(0)
+
+  expect(expandedWhenAnswered).toBeNull()
+  expect(reply).toHaveBeenCalledWith({ requestId: 'r1', revealed: true })
 })

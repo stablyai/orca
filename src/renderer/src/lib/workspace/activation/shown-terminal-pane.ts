@@ -17,13 +17,15 @@ function isTerminalPaneShown(state: AppState, target: PaneTarget): boolean {
   const workspaceShown =
     isFloatingWorkspaceId(target.worktreeId) ||
     (state.activeView === 'terminal' && ownsGlobalSelection(state, target.worktreeId))
-  const paneDrawn =
+  const layout = state.terminalLayoutsByTabId[target.tabId]
+  const paneVisible =
     !target.leafId ||
-    collectLeafIds(state.terminalLayoutsByTabId[target.tabId]?.root).includes(target.leafId)
+    (collectLeafIds(layout?.root).includes(target.leafId) &&
+      (!layout?.expandedLeafId || layout.expandedLeafId === target.leafId))
   const tab = resolveDrawnTerminalTab(state, target.worktreeId, target.tabId)
   return (
     workspaceShown &&
-    paneDrawn &&
+    paneVisible &&
     tab !== null &&
     resolveWebSessionVisibleTabId(state, target.worktreeId) === tab.id
   )
