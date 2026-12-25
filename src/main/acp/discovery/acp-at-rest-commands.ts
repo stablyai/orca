@@ -211,9 +211,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                   join(deps.dataDirectory, 'acp-command-sessions', spec.agent),
                   deps.logger
                 ))
-              args = await listing.argsInSessionFolder(folder.path, args, launch.env, {
-                antigravityChatAuth: auth
-              })
+              args = await listing.argsInSessionFolder(folder.path, args, launch.env, launch)
               gated.throwIfAborted()
               check()
             }

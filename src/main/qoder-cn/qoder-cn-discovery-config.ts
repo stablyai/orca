@@ -1,6 +1,6 @@
 import { lstat, mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   insertBeforeAgentArgTerminator,
   removeAgentArgOption
@@ -9,6 +9,7 @@ import { findOptionOccurrence } from '../../shared/cli/command-option-occurrence
 import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { inspectProcessSignal } from '../daemon/endpoint/identity/daemon-process-inspection'
+import { agentModelCatalogScriptEntryIndex } from '../native-chat/agent-model-catalog/agent-model-catalog-script-entry'
 import {
   FileTooLargeError,
   NOT_A_REGULAR_FILE_MESSAGE,
@@ -201,17 +202,64 @@ function explicitConfigDirFromArgs(args: readonly string[]): string | undefined 
   }
 }
 
+type QoderCnDiscoveryOptions = {
+  command?: string
+  prefixArgs?: readonly string[]
+}
+
+function splitInterpreterPrefix(
+  command: string | undefined,
+  prefixArgs: readonly string[]
+): { interpreterArgs: string[]; qoderArgs: string[] } {
+  if (!command || prefixArgs.length === 0) {
+    return { interpreterArgs: [], qoderArgs: [...prefixArgs] }
+  }
+  const interpreter = basename(command)
+    .replace(/\.exe$/i, '')
+    .toLowerCase()
+  const scriptIndex = agentModelCatalogScriptEntryIndex(interpreter, prefixArgs)
+  if (scriptIndex === undefined) {
+    return { interpreterArgs: [], qoderArgs: [...prefixArgs] }
+  }
+  return {
+    interpreterArgs: prefixArgs.slice(0, scriptIndex + 1),
+    qoderArgs: prefixArgs.slice(scriptIndex + 1)
+  }
+}
+
+function requireExplicitConfigDir(value: string): string {
+  const resolved = resolveAbsoluteDirOverride(value, '')
+  if (!resolved) {
+    throw new Error('Qoder CLI China model discovery requires an absolute --config-dir')
+  }
+  return resolved
+}
+
 /** Copies auth and settings into a disposable `--config-dir` so probing never rewrites the live `settings.json`. */
 export async function qoderCnDiscoveryArgs(
   folder: string,
   args: string[],
-  env: Readonly<Record<string, string>>
+  env: Readonly<Record<string, string>>,
+  options: QoderCnDiscoveryOptions = {}
 ): Promise<string[]> {
   const configDir = join(folder, 'config')
   await mkdir(configDir, { recursive: true, mode: 0o700 })
 
-  const envSourceDir = qoderUserConfigDir(env, resolveUserHome(env), '.qoder-cn')
-  const sourceDir = resolveAbsoluteDirOverride(explicitConfigDirFromArgs(args), envSourceDir)
+  const prefixArgs = options.prefixArgs ?? []
+  const hasCommandPrefix =
+    prefixArgs.length > 0 && prefixArgs.every((token, index) => args[index] === token)
+  const commandPrefix = hasCommandPrefix ? prefixArgs : []
+  const agentArgs = hasCommandPrefix ? args.slice(prefixArgs.length) : args
+  const { interpreterArgs, qoderArgs: prefixQoderArgs } = splitInterpreterPrefix(
+    options.command,
+    commandPrefix
+  )
+  const qoderArgs = [...prefixQoderArgs, ...agentArgs]
+  const explicitConfigDir = explicitConfigDirFromArgs(qoderArgs)
+  const sourceDir =
+    explicitConfigDir === undefined
+      ? qoderUserConfigDir(env, resolveUserHome(env), '.qoder-cn')
+      : requireExplicitConfigDir(explicitConfigDir)
   for (const name of DISCOVERY_CONFIG_FILES) {
     await copyBoundedRegularFile(join(sourceDir, name), join(configDir, name))
   }
@@ -219,6 +267,9 @@ export async function qoderCnDiscoveryArgs(
     await copyDiscoveryTree(join(sourceDir, name), join(configDir, name))
   }
 
-  const kept = removeAgentArgOption('qoder-cn', args, ['--config-dir'], undefined, 'required')
-  return insertBeforeAgentArgTerminator('qoder-cn', kept, ['--config-dir', configDir])
+  const kept = removeAgentArgOption('qoder-cn', qoderArgs, ['--config-dir'], undefined, 'required')
+  return [
+    ...interpreterArgs,
+    ...insertBeforeAgentArgTerminator('qoder-cn', kept, ['--config-dir', configDir])
+  ]
 }

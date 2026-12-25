@@ -59,7 +59,8 @@ export const QODER_CN_LAUNCH_SPEC: AcpLaunchSpec = {
     listsOnDemand: true,
     listingNamesConfiguredModel: false,
     createSessionFolder: qoderCnDiscoveryFolder,
-    argsInSessionFolder: (folder, args, env) => qoderCnDiscoveryArgs(folder, args, env)
+    argsInSessionFolder: (folder, args, env, options) =>
+      qoderCnDiscoveryArgs(folder, args, env, options)
   },
   modelConfigFiles: ({ env, homePath }) => [
     join(qoderUserConfigDir(env, homePath, '.qoder-cn'), 'settings.json')

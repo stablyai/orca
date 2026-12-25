@@ -132,6 +132,26 @@ describe('QODER_CN_LAUNCH_SPEC', () => {
           '{"model":{"name":"auto"}}'
         )
         expect(await readFile(join(isolatedConfig, '.auth', 'user'), 'utf8')).toBe('token-data')
+
+        const wrapperPrefix = ['--', '/opt/qoder/qoder.js', '--config-dir', sourceConfig]
+        const wrappedArgs = await listing.argsInSessionFolder(
+          folder.path,
+          [...wrapperPrefix, '--acp'],
+          { QODERCN_CONFIG_DIR: envConfig },
+          { command: '/usr/bin/node', prefixArgs: wrapperPrefix }
+        )
+        expect(wrappedArgs).toEqual([
+          '--',
+          '/opt/qoder/qoder.js',
+          '--acp',
+          '--config-dir',
+          isolatedConfig
+        ])
+        await expect(
+          listing.argsInSessionFolder(folder.path, ['--config-dir', './relative', '--acp'], {
+            QODERCN_CONFIG_DIR: envConfig
+          })
+        ).rejects.toThrow('absolute --config-dir')
         if (process.platform !== 'win32') {
           expect((await stat(join(isolatedConfig, '.auth', 'user'))).mode & 0o077).toBe(0)
         }
