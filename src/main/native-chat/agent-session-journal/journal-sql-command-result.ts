@@ -64,7 +64,9 @@ export function finishJournalSqlCommand(
   const historyCatchUp = isHistoryCatchUp(command)
   let planWrite: JournalWriterCommit['planWrite']
   const boundedItems = result.items.map((item) => {
-    const write = item.body.kind === 'tool-call' && nativeChatTaskListTool(item.body.name)
+    const write =
+      item.body.kind === 'tool-call' &&
+      nativeChatTaskListTool(item.body.name, item.body.input ?? null)
     const removal =
       !planWrite &&
       item.body.kind === 'status' &&

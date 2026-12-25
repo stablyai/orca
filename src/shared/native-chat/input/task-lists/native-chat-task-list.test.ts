@@ -114,6 +114,15 @@ it('projects historical ACP frames and isolates named plan dock & predecessor hi
   ])
 })
 
+it('accepts complete DSH todo_write lists without treating Grok merge updates as replacements', () => {
+  const todo = { content: 'Read the report', status: 'completed' }
+  expect(normalizeNativeChatTaskList('todo_write', { todos: [todo] })).toEqual({
+    tasks: [{ content: 'Read the report', status: 'completed' }]
+  })
+  expect(normalizeNativeChatTaskList('todo_write', { todos: [{ id: 'a', ...todo }] })).toBeNull()
+  expect(normalizeNativeChatTaskList('todo_write', { merge: true, todos: [] })).toBeNull()
+})
+
 it('docks a finished list until a later turn starts, and an unfinished one across turns', () => {
   const list = (status: string) => ({
     steps: [

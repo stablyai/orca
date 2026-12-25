@@ -1,3 +1,7 @@
+import type { NativeChatToolCallBlock } from '../../native-chat-types'
+
+export const shortenedTaskListCalls = new WeakSet<NativeChatToolCallBlock>()
+
 export type NativeChatTaskStatus = 'pending' | 'in_progress' | 'completed' | 'skipped' | 'failed'
 export type NativeChatTask = {
   content: string
@@ -22,6 +26,7 @@ type TaskListFormat =
 
 const TASK_LIST_FORMATS = new Map<string, TaskListFormat>([
   ['todowrite', { tool: 'todowrite', entries: 'todos', label: 'content' }],
+  ['todo_write', { tool: 'todowrite', entries: 'todos', label: 'content' }],
   ['update_plan', { tool: 'update_plan', entries: 'plan', label: 'step' }],
   ['update_steps', { tool: 'update_plan', entries: 'steps', label: 'title' }]
 ])
@@ -29,14 +34,56 @@ const TASK_LIST_FORMATS = new Map<string, TaskListFormat>([
 const taskListFormat = (name: string): TaskListFormat | null =>
   TASK_LIST_FORMATS.get(name.trim().toLowerCase()) ?? null
 
-export function nativeChatTaskListTool(name: string): NativeChatTaskListTool | null {
-  return taskListFormat(name)?.tool ?? null
+export function nativeChatTaskListTool(
+  name: string,
+  input?: unknown
+): NativeChatTaskListTool | null {
+  const format = taskListFormat(name)
+  if (format && input !== undefined && isDshTodoWriteName(name) && !dshTodoInput(input)) {
+    return null
+  }
+  return format?.tool ?? null
 }
 
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null
+}
+
+export function isDshTodoWriteName(name: string): boolean {
+  return name.trim().toLowerCase() === 'todo_write'
+}
+
+function taskInput(input: unknown): Record<string, unknown> | null {
+  if (typeof input !== 'string') {
+    return record(input)
+  }
+  try {
+    return record(JSON.parse(input))
+  } catch {
+    return null
+  }
+}
+
+// DSH writes only {content, status}. Grok's same-named tool merges by id even without a merge flag.
+export function dshTodoInput(input: unknown): Record<string, unknown> | null {
+  const value = taskInput(input)
+  if (!value || !Array.isArray(value.todos) || Object.keys(value).length !== 1) {
+    return null
+  }
+  for (const entry of value.todos) {
+    const task = record(entry)
+    if (
+      !task ||
+      !nonemptyString(task.content) ||
+      (task.status !== 'pending' && task.status !== 'in_progress' && task.status !== 'completed') ||
+      Object.keys(task).length !== 2
+    ) {
+      return null
+    }
+  }
+  return value
 }
 
 function nonemptyString(value: unknown): string | undefined {
@@ -64,14 +111,7 @@ export function normalizeNativeChatTaskList(
   if (!format) {
     return null
   }
-  if (typeof input === 'string') {
-    try {
-      input = JSON.parse(input)
-    } catch {
-      return null
-    }
-  }
-  const value = record(input)
+  const value = isDshTodoWriteName(name) ? dshTodoInput(input) : taskInput(input)
   let entries: unknown = value?.[format.entries]
   // Antigravity transcripts can store `steps` as JSON-encoded text.
   if (format.entries === 'steps' && typeof entries === 'string') {

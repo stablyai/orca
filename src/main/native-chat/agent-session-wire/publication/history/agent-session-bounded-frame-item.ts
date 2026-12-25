@@ -1,3 +1,7 @@
+import {
+  dshTodoInput,
+  isDshTodoWriteName
+} from '../../../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import type {
   AgentJournalRenderItem,
   AgentJournalStatusItem,
@@ -39,6 +43,7 @@ export const MAX_PRESERVED_EDIT_INPUT_BYTES = BOUNDED_FRAME_ROW_BYTES / 2
 export const MOBILE_SETTLED_TOOL_OUTPUT_HEAD_BYTES = 256
 export const MOBILE_DIAGNOSTIC_PROVIDER_FRAME_HEAD_BYTES = 512
 export const MOBILE_TOOL_INPUT_STRING_BYTES = 512
+const TASK_CLIP_MARKER_BYTES = Buffer.byteLength(',"taskInputShortened":true')
 
 const ELLIPSIS = '…'
 const ELLIPSIS_BYTES = Buffer.byteLength(ELLIPSIS, 'utf8')
@@ -176,7 +181,10 @@ function withBoundedFrameHead(
   }
 }
 
-function compactMobileItem(item: AgentJournalRenderItem): AgentJournalRenderItem {
+function compactMobileItem(
+  item: AgentJournalRenderItem,
+  planInput?: unknown
+): AgentJournalRenderItem {
   const { body } = item
   if (body.kind === 'tool-call' && body.state !== 'running') {
     const output =
@@ -189,7 +197,7 @@ function compactMobileItem(item: AgentJournalRenderItem): AgentJournalRenderItem
             truncated: true
           }
         : body.output
-    const input = compactToolInput(body)
+    const input = planInput ?? compactToolInput(body)
     if (output === body.output && input === body.input) {
       return item
     }
@@ -245,10 +253,25 @@ export function boundedFrameItem(formed: HistoryItemForm): HistoryItemForm {
   const { item, bytes } = formed
   let result = bounded.get(item)
   if (result === undefined) {
-    const compacted = compactMobileItem(item)
-    const compactedBytes = compacted === item ? bytes : jsonBytes(compacted)
+    const input =
+      item.body.kind === 'tool-call' &&
+      item.body.state !== 'running' &&
+      isDshTodoWriteName(item.body.name)
+        ? item.body.input
+        : undefined
+    const plan = input === undefined ? null : dshTodoInput(input)
+    let compacted = compactMobileItem(item, plan ? input : undefined)
+    let compactedBytes = compacted === item ? bytes : jsonBytes(compacted)
+    // Keep task labels intact when they fit. Clip an oversized plan by label, never mid-JSON.
+    const fitPlan = plan && compactedBytes > BOUNDED_FRAME_ROW_BYTES
+    if (fitPlan) {
+      compacted = compactMobileItem(item, compactInputValue(plan, ''))
+      compactedBytes = compacted === item ? bytes : jsonBytes(compacted)
+    }
+    // Both the per-label cap and the final row budget can shorten task text.
+    const reserve = fitPlan && !item.taskInputShortened ? TASK_CLIP_MARKER_BYTES : 0
     const fitted =
-      shortenedAgentJournalItem(compacted, BOUNDED_FRAME_ROW_BYTES, compactedBytes) ??
+      shortenedAgentJournalItem(compacted, BOUNDED_FRAME_ROW_BYTES - reserve, compactedBytes) ??
       oversizedFrameItem(compacted)
     result =
       fitted === item
@@ -256,6 +279,9 @@ export function boundedFrameItem(formed: HistoryItemForm): HistoryItemForm {
         : fitted === compacted
           ? { item: compacted, bytes: compactedBytes }
           : measureHistoryItem(fitted)
+    if (reserve && fitted.body.kind === 'tool-call' && fitted.body.input !== plan) {
+      result = { item: { ...fitted, taskInputShortened: true }, bytes: result.bytes + reserve }
+    }
     bounded.set(item, result)
     bounded.set(result.item, result)
   }

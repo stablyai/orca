@@ -1,3 +1,4 @@
+import { shortenedTaskListCalls } from '../../native-chat/input/task-lists/native-chat-task-list'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import {
   CODEX_BROWSER_COMPLETION_PRESENTATION,
@@ -75,6 +76,9 @@ export function itemBlocks(source: AgentJournalRenderItem): {
   }
   if (isStructuredAgentSessionToolAction(body)) {
     const call = structuredAgentSessionToolCallBlock(body, item.itemId)
+    if (item.taskInputShortened) {
+      shortenedTaskListCalls.add(call)
+    }
     // Call/result share one row; use its call ID to pair them.
     if (body.kind === 'diff') {
       return { role: 'assistant', blocks: [call, toolResult(item, body.patch, call.callId)] }

@@ -1,3 +1,4 @@
+import { dshTodoInput } from '../input/task-lists/native-chat-task-list'
 import type { NativeChatMcpIdentity } from './native-chat-tool-identity'
 /** Share category glyphs across lifecycle states; change tone/failure marks only, preserving identity.
  * Glyphs are decorative: render the identifying tool word alongside them, never alone. */
@@ -141,6 +142,9 @@ export function nativeChatToolCategory(
   // Commands can carry patches without applying them; command identity takes precedence over edit vocabulary.
   if (isCommandToolName(word)) {
     return runsOrcaBrowserCommand(input) ? 'browser' : 'unknown'
+  }
+  if (word === 'todo_write' && dshTodoInput(input)) {
+    return 'todoList'
   }
   return CATEGORY_BY_ROW_WORD.get(word) ?? (EDIT_ROW_WORDS.has(word) ? 'fileChange' : null)
 }
