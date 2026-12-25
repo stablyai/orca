@@ -1,0 +1,49 @@
+import { normalizeAgentSessionConversationName } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { isNativeLocalLocation } from '../../../../shared/execution-host/execution-host'
+import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+
+/** A name given in Codex itself (Desktop, `/rename`) reaches the chat as its provider's title. The
+ *  title last seen stays on the record, so Codex's old name never undoes a name regenerated here. */
+export async function adoptCodexThreadNames(
+  {
+    store,
+    conversationNaming
+  }: Pick<StructuredAgentSessionHostDeps, 'conversationNaming'> & {
+    store: Pick<StructuredAgentSessionHostDeps['store'], 'readOnly' | 'getRecord' | 'updateRecord'>
+  },
+  sessionIds: readonly string[]
+): Promise<void> {
+  if (store.readOnly || !conversationNaming) {
+    return
+  }
+  const { readCodexSessionIndexTitles, withCodexSessionIndexTitles } =
+    await import('../../../ai-vault/scanners/codex/session-scanner-codex-title-index')
+  await withCodexSessionIndexTitles(async () => {
+    for (const sessionId of sessionIds) {
+      const listed = store.getRecord(sessionId)
+      const home = listed && agentSessionAccountHomePath(listed.accountHome)
+      if (!home || listed.provider !== 'codex' || !isNativeLocalLocation(listed.location)) {
+        continue
+      }
+      const titles = await readCodexSessionIndexTitles(home)
+      // A /clear during the read moves the chat to another thread.
+      const record = store.getRecord(sessionId)
+      const threadId =
+        record && agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId
+      const title = threadId && normalizeAgentSessionConversationName(titles.get(threadId))
+      const seen = record?.providerConversationTitle
+      if (!title || (seen?.providerSessionId === threadId && seen.title === title)) {
+        continue
+      }
+      await conversationNaming.setProviderName(sessionId, title)
+      await store.updateRecord(sessionId, {
+        kind: 'provider-title',
+        title: { providerSessionId: threadId, title },
+        provider: 'codex',
+        now: Date.now()
+      })
+    }
+  })
+}
