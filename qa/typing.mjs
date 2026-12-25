@@ -3,7 +3,7 @@ import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { saved } from './drafts.mjs'
 import { asPrerelease } from './released.mjs'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 const { step, log, js, guest } = q
@@ -36,12 +36,21 @@ const readProgress = () => js(`const a=JSON.parse(sessionStorage.getItem('pg')||
 const waitStep = async (re, ms = 90000) => { const t = Date.now(); while (Date.now() - t < ms) { try { if (await js(`return JSON.parse(sessionStorage.getItem('pg')||'[]').some(([,x])=>new RegExp(A.r).test(x))`, { r: re })) return Date.now() - t } catch {} await q.sleep(60) } return 'not seen: ' + re }
 const texts = (tag, w) => saved(tag, [`/${w}/`, `/t${w}/`, `/${w}o/`]).split('\n').filter((l) => /^ENTRY/.test(l) && !/cutovers/.test(l)).map((l) => l.slice(0, 700)).join('\n')
 const toast = () => js(`return [...document.querySelectorAll('[role=dialog],[data-sonner-toast],[data-testid=wsl-move-result]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,700))`)
+// only ORCA_WSL_DISTRO_GUID of each server process, compared with the registry, and how long reg query takes
+const serverId = (t) => {
+  const t0 = Date.now(), reg = q.sh('reg.exe', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss', '/s']), ms = Date.now() - t0; let key = null, id = null
+  for (const l of reg.split(/\r?\n/)) { key = /\\\{([0-9a-f-]{36})\}\s*$/i.exec(l)?.[1].toLowerCase() ?? key; if (/DistributionName\s+REG_SZ\s+qarun\s*$/.test(l)) id = key }
+  const script = `for p in $(pgrep -f '[o]rcad'); do g=$(tr '\\0' '\\n' < /proc/$p/environ 2>/dev/null | sed -n 's/^ORCA_WSL_DISTRO_GUID=//p'); echo "$p $(cat /proc/$p/comm) started $(date -u -d "$(ps -o lstart= -p $p)" +%T) id=$g"; done\n`
+  const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', 'root', '--exec', 'bash', '-s'], { input: script, encoding: 'utf8', timeout: 30000, windowsHide: true })
+  log(`SERVER ID ${t}: reg query ${ms} ms, registry id ${id ? 'found' : 'NOT FOUND'} | ` + ((r.stdout || '').trim().split('\n').map((l) => l.replace(/id=(.*)$/, (_, g) => 'ORCA_WSL_DISTRO_GUID ' + (!g ? 'NOT SET' : g.trim().toLowerCase() === id ? 'set, same as the registry' : 'set, DIFFERENT'))).join(' | ') || 'no server process') + (r.error || r.status ? ` [${r.error?.code ?? r.status}]` : ''))
+}
 async function start(tag, w, files = {}, auto = false, ready = null) {
   log(`##### ${tag}`); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 't' + w, 'wt', '')); q.ps(`New-Item -ItemType Directory -Force C:\\${w}o | Out-Null; Set-Content C:\\${w}o\\o.txt 'base other'; git -C C:\\${w}o init -q -b main; git -C C:\\${w}o -c user.name=qa -c user.email=qa@example.invalid add -A; git -C C:\\${w}o -c user.name=qa -c user.email=qa@example.invalid commit -qm base`)
   for (const [f, t] of Object.entries(files)) gt('write', `${w}/cw/${f}`, t)
   await ready?.(); await step('start app', () => q.startApp(tag, { ORCA_WSL_MOVE_AUTO: '0' })); await step('settings', q.basics)
   await step('projects', () => js(`const o=[];for(const p of A.p){const r=await g().addRepoPath(p,'git');await zz(1500);await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await g().fetchWorktrees(r.id);await zz(1500);o.push(g().worktreesByRepo[r.id].map(w=>w.path))}return o`, { p: [`\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw`, `C:\\${w}o`] }))
-  await step('add host', () => q.addHost('qarun'), 200)
+  const t0 = Date.now(); await step('add host', () => q.addHost('qarun'), 200); const took = Date.now() - t0; serverId('after Add host')
+  if (took > 60000) { log(`ADD HOST TOOK ${took} ms: the app is restarted once`); await step('quit', () => q.quitApp()); await step('start again', () => q.startApp(tag, { ORCA_WSL_MOVE_AUTO: '0' })); await step('add host again', () => q.addHost('qarun'), 200); serverId('after the restart') }
   if (auto) { asPrerelease(); await step('quit', () => q.quitApp()); await step('start, automatic moves on, hidden window counts as away', () => q.startApp(tag, { ORCA_QA_WSL_AUTO_MOVE_STAGE2: 'on' })) }
   await step('open the moving project once', () => open(`/${w}/cw`, 'a.txt'))
   server('WARM'); await q.sleep(2500)
@@ -57,7 +66,7 @@ async function go({ freeze = true, auto = false, w } = {}) {
 const edit = async (n, f, how) => { await step('open ' + f, () => open(n, f, how)); const W = await q.win(); log(await focus(W)); return W }
 const soon = async (ms, fn) => { await q.sleep(ms); return fn() }
 const end = async (tag, w, done, name) => {
-  log('move dialog result ' + JSON.stringify(await done).slice(0, 900)); await q.sleep(3000); log('PROGRESS ' + JSON.stringify(await readProgress())); log('MESSAGES ' + JSON.stringify(await toast())); await q.shot(name + '-after')
+  log('move dialog result ' + JSON.stringify(await done).slice(0, 900)); await q.sleep(3000); log('PROGRESS ' + JSON.stringify(await readProgress())); const says = JSON.stringify(await toast()); log('MESSAGES ' + says); if (/source_not_this_host/.test(says)) serverId('after the move was put back'); await q.shot(name + '-after')
   log('WINDOW ' + JSON.stringify(await js(`return {locked:${LOCK},paths:Object.values(g().worktreesByRepo).flat().map(w=>w.path),drafts:Object.entries(g().editorDrafts||{}).map(([k,v])=>[decodeURIComponent(k).slice(-50),v.length,v.slice(-14)]),open:(g().openFiles||[]).map(f=>[f.filePath,f.mode,f.isDirty])}`))); log('SAVED\n' + texts(tag, w))
 }
 const wrap = async (name, fn) => { try { await fn() } catch (e) { log(`CASE ${name} THREW ${e.stack}`) } await step('kill', () => q.killApp().then((r) => r.slice(0, 40))) }
