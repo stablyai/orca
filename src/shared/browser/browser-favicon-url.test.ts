@@ -37,6 +37,18 @@ describe('clientTabFavicon', () => {
     expect(clientTabFavicon([overLong], 'http://127.0.0.1:3773/')).toBeNull()
   })
 
+  it('asks the guest to shrink an inline icon over the tab limit', () => {
+    const badge = `data:image/png;base64,${'A'.repeat(2408)}`
+    expect(clientTabFavicon([badge], 'http://127.0.0.1:3773/')).toEqual({ guestReadUrl: badge })
+    const huge = `data:image/png;base64,${'A'.repeat(64 * 1024)}`
+    expect(clientTabFavicon([huge], 'http://127.0.0.1:3773/')).toBeNull()
+  })
+
+  it('leaves an extension page with a long inline icon to the extension icon', () => {
+    const inline = `data:image/png;base64,${'A'.repeat(2408)}`
+    expect(clientTabFavicon([inline], 'chrome-extension://abc/options.html')).toBeNull()
+  })
+
   it('prefers a directly loadable icon over a guest read', () => {
     expect(
       clientTabFavicon(

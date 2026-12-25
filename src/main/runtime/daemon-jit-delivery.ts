@@ -138,8 +138,13 @@ export function startDaemonJitDelivery(): void {
     }
     const next = install(version)
       .then(async () => {
-        if (version === current && isWanted(version)) {
-          setInstalledDaemonJitPath(await findReadyDaemonJitRuntime(userDataPath, version))
+        if (version !== current || !isWanted(version)) {
+          return
+        }
+        const path = await findReadyDaemonJitRuntime(userDataPath, version)
+        // A check cut short by quitting must not replace what the next start selected.
+        if (!stop.signal.aborted) {
+          setInstalledDaemonJitPath(path)
         }
       })
       .catch(() => {})
@@ -158,7 +163,7 @@ export function startDaemonJitDelivery(): void {
     if (isWanted(current)) {
       await installOnce(current)
     }
-    // The switch may have selected this install only after the offer.
+    // The switch may have selected this install only after the update began downloading.
     if (nextVersion && isWanted(nextVersion)) {
       await installOnce(nextVersion)
     }

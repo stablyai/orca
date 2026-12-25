@@ -27,6 +27,7 @@ import {
 } from './agent-status-child-work-value-guards'
 import { parseAgentChildWorkActivityFields } from './agent-status-child-work-activity-codec'
 import { isAgentChildWorkLifecycleLegal } from './agent-status-child-work-legality'
+import { parseAgentChildWorkWorkflow } from './agent-status-child-work-workflow'
 import { isPlainRecord } from '../../validation/plain-record'
 import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
 
@@ -170,6 +171,7 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
         'startUnsaved',
         'operation',
         'lastMessage',
+        'workflow',
         'settledAt',
         'previousInvocations'
       ]
@@ -215,7 +217,10 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
     firstObservedAt: value.firstObservedAt,
     observedAt: value.observedAt
   })
+  const workflow =
+    value.workflow === undefined ? undefined : parseAgentChildWorkWorkflow(value.workflow)
   if (
+    workflow === null ||
     !parent ||
     !invocation ||
     !provenance ||
@@ -276,6 +281,7 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
     ...(typeof value.totalTokens === 'number' ? { totalTokens: value.totalTokens } : {}),
     ...(timing ? { providerTiming: timing } : {}),
     ...activity,
+    ...(workflow ? { workflow } : {}),
     ...(value.startUnsaved === true ? { startUnsaved: true } : {}),
     firstObservedAt: value.firstObservedAt,
     observedAt: value.observedAt,
