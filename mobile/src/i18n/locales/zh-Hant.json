@@ -3260,6 +3260,11 @@
       "discoveryFailed": "無法載入 {{host}} 上的伺服器。",
       "readFailed": "無法載入 {{host}} 上的 bots。",
       "invites": "邀請",
+      "listedElsewhere": "另外列出：{{names}}",
+      "pinPlace": "已固定，第 {{position}} 個，共 {{count}} 個",
+      "pinnedOne": "已固定 {{name}}",
+      "pinsNotSaved": "無法儲存固定項目",
+      "unpinnedOne": "已取消固定 {{name}}",
       "cantReachMany": "無法連線至 {{count}} 台電腦。恢復連線後會顯示其 bots。",
       "allBots": "所有 bots"
     },
@@ -4302,6 +4307,7 @@
       "historyTooLarge": "此對話的歷史記錄過大，無法在此恢復。",
       "hostFault": "Orca 遇到問題，因此此操作未完成。",
       "hostFaultTryAgain": "Orca 遇到問題，因此此操作未完成。請重試。",
+      "hostDiskFull": "執行此聊天的電腦磁碟已滿，因此 {{agent}} 已停止。",
       "hostRestarted": "此訊息傳送前 Orca 已重新啟動。",
       "hostStopped": "{{agent}} 始終未完成啟動，因此 Orca 已將其停止。",
       "interactiveAgentNotSignedIn": "請在執行此聊天的電腦上啟動 `{{loginCommand}}` 並使用 `{{slashCommand}}` 登入 {{agent}}。",
@@ -9037,8 +9043,10 @@
       "signInFailure": {
         "unsupported": "尚不支援此應用程式。",
         "unavailable": "無法連線到此應用程式。請檢查網址後再試一次。",
+        "privateSignInServer": "此應用程式的登入伺服器 {{origin}} 使用私人位址。應用程式本身使用公開位址時，Orca 會封鎖這種登入方式。",
         "noTool": "這個 bot 已經沒有那個工具了。",
         "desktopOnly": "請在 {{host}} 上的 Orca 中登入。",
+        "noKeyring": "這台電腦沒有系統鑰匙圈，因此 Orca 無法在此儲存登入資訊。",
         "denied": "未獲准存取。",
         "expired": "登入已逾期。請再試一次。",
         "couldNotSignIn": "無法登入。請再試一次。"
@@ -10600,7 +10608,7 @@
       "startedTitle": "刪除已開始，但發生問題",
       "startedMessage": "如需協助，請寄信至 help@stably.ai。",
       "unsureTitle": "無法確認是否已刪除",
-      "unsureMessage": "再試一次之前，請先寄信至 help@stably.ai。",
+      "unsureMessage": "請檢查網路連線後再試一次，或寄信至 help@stably.ai。",
       "failedTitle": "無法刪除你的帳戶",
       "failedMessage": "未進行任何變更。請再試一次，或寄信至 help@stably.ai。",
       "failed": "無法刪除你的帳戶。未進行任何變更。請再試一次，或寄信至 help@stably.ai。"
