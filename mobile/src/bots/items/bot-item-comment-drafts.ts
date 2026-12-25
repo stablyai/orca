@@ -51,6 +51,22 @@ function setBotItemCommentDraft(key: string, text: string): void {
   }
 }
 
+const COMMENT_SCOPE = 'bot-item-comment:'
+
+export function botItemCommentScope(key: string): string {
+  return COMMENT_SCOPE + key
+}
+
+// The floating recorder can finish after Back has unmounted the item's session.
+export function editBotItemCommentScope(scope: string, edit: (draft: string) => string): boolean {
+  if (!scope.startsWith(COMMENT_SCOPE)) {
+    return false
+  }
+  const key = scope.slice(COMMENT_SCOPE.length)
+  setBotItemCommentDraft(key, edit(botItemCommentDrafts.get(key) ?? ''))
+  return true
+}
+
 /** Puts a dropped comment's words back in the box, after anything the owner has typed since. */
 export function returnBotItemCommentDraft(key: string, text: string): void {
   const draft = botItemCommentDrafts.get(key) ?? ''

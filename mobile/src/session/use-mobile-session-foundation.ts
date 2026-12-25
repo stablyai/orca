@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { ITEM_ONLY_PARAM, STANDALONE_SESSION_PARAM } from '../navigation/host-stack-navigation'
+import { readItemOnly } from './mobile-session-route'
 import { HOST_DOCK_MIN_WIDTH } from '../storage/preferences'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
@@ -130,7 +131,7 @@ export function useMobileSessionFoundation() {
       isFloatingWorkspaceRoute,
       router,
       standalone: standaloneParam === '1',
-      itemOnly: itemOnlyParam === '1',
+      itemOnly: readItemOnly(itemOnlyParam),
       initialCreateWarning
     },
     connection: {

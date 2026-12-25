@@ -67,6 +67,7 @@ import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import { useBotDraftImages } from '../core/use-bot-draft-images'
 import {
   botItemCommentDraftKey,
+  botItemCommentScope,
   botItemCommentDrafts as drafts,
   writeBotItemCommentDraft,
   shownBotItemCommentDrafts as shownDrafts
@@ -210,7 +211,7 @@ export function MobileBotItemCommentBox({
     },
     focusField: () => input.current?.focus()
   })
-  const scope = `bot-item-comment:${item.uid}`
+  const scope = botItemCommentScope(key)
   const { focused, fieldFocusProps } = useMobileComposerFocus(scope)
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey: scope,

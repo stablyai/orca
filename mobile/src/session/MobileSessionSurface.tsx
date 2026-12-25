@@ -1,6 +1,6 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import {
@@ -61,7 +61,7 @@ export function MobileSessionSurface({
   const styles = useThemedStyles(stylesSheet)
   const { setMobileSessionRootRef } = controller.accessorySelection
   const layout = useResponsiveLayout()
-  const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller.bot
+  const { itemsOnPhone, openBotPanel, routeBot, openItemNumber, coverBot } = controller.bot
   const latestChatTabScope: BotChatTabScope = {
     client: controller.connection.client,
     routeBot,
@@ -115,7 +115,12 @@ export function MobileSessionSurface({
     [itemsOnPhone, routeBotId, openBotPanel, automationIds]
   )
   return (
-    <View ref={setMobileSessionRootRef} style={styles.container}>
+    <View
+      ref={setMobileSessionRootRef}
+      style={styles.container}
+      aria-hidden={!!coverBot}
+      {...(Platform.OS === 'web' && coverBot ? { inert: true } : {})}
+    >
       <MobileSessionSidebarStage
         sidebar={sidebar}
         cardLabel={

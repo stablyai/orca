@@ -1,5 +1,5 @@
 import type { MobileSessionBotScope } from './mobile-session-bot-scope'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
   BOTS_ITEMS_RUNTIME_CAPABILITY,
@@ -53,6 +53,7 @@ import { BOT_ITEMS_LIST_REQUEST, type MobileSessionItemLink } from './mobile-ses
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { useOpenMobileSession } from './use-open-mobile-session'
+import { RouteBackActiveContext } from '../navigation/route-shown'
 import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
 
 const ITEMS_LIST: BotPanelOpen = { tab: 'items' }
@@ -93,7 +94,6 @@ export function useMobileSessionBot(
   if (activePanel !== 'items' && botPanel !== ITEMS_LIST) {
     setBotPanel(ITEMS_LIST)
   }
-  const refreshRouteBot = routeBot?.refresh
   // Every way in (the sidebar row, the bar's Items button, a chat's card or chip, a push) pushes the page,
   // or docks it beside the session where the screen is wide enough, as Files and Source control do.
   // A push waits for the session to publish the page: a notification can open a session whose surface
@@ -101,25 +101,18 @@ export function useMobileSessionBot(
   const pageKey = botItemsPageKey(hostId ?? '', worktreeId, executionHost, botItemsPageSlot)
   const published = useBotItemsPagePublished(pageKey)
   const waiting = useRef<{ key: string; open: BotPanelOpen; restored?: boolean } | null>(null)
-  const opener = useRef({
+  const currentOpener = {
     pageKey,
     botItemsPageSlot,
-    refreshRouteBot,
+    refreshRouteBot: routeBot?.refresh,
     canDockPanel,
     setActivePanel,
     handlePanelTap,
     published
-  })
+  }
+  const opener = useRef(currentOpener)
   useEffect(() => {
-    opener.current = {
-      pageKey,
-      botItemsPageSlot,
-      refreshRouteBot,
-      canDockPanel,
-      setActivePanel,
-      handlePanelTap,
-      published
-    }
+    opener.current = currentOpener
   })
   // Drop any queued open from a previous workspace so it never fires after switching workspaces.
   useEffect(() => {
@@ -127,35 +120,27 @@ export function useMobileSessionBot(
       waiting.current = null
     }
   }, [pageKey])
-  const openBotPanelWithOptions = useCallback(
-    (open: BotPanelOpen, options?: { restored?: boolean }) => {
-      const now = opener.current
-      now.refreshRouteBot?.()
-      // A direct Activity open needs its own Back destination at every width.
-      const only = 'only' in open && open.only
-      if (now.canDockPanel && !only) {
-        setBotPanel(open)
-        now.setActivePanel('items')
-      } else if (now.published) {
-        if ('tab' in open && isBotItemsPageInFront(now.pageKey)) {
-          return
-        }
-        now.handlePanelTap('items', {
-          at: botItemsPageOpenParam(open, now.botItemsPageSlot),
-          ...(options?.restored ? { [BOT_ITEMS_RESTORED_PARAM]: '1' } : {}),
-          ...(only ? { [ITEM_ONLY_PARAM]: '1' } : {})
-        })
-      } else {
-        waiting.current = { key: now.pageKey, open, restored: options?.restored }
+  const openBotPanel = useCallback((open: BotPanelOpen, options?: { restored?: boolean }) => {
+    const now = opener.current
+    now.refreshRouteBot?.()
+    // A direct Activity open needs its own Back destination at every width.
+    const activity = 'only' in open && open.only && !('fromChat' in open)
+    if (now.canDockPanel && !activity) {
+      setBotPanel(open)
+      now.setActivePanel('items')
+    } else if (now.published) {
+      if ('tab' in open && isBotItemsPageInFront(now.pageKey)) {
+        return
       }
-    },
-    []
-  )
-  // Stable, so the chat's cards and chips that hold it don't redraw with each session render.
-  const openBotPanel = useCallback(
-    (open: BotPanelOpen) => openBotPanelWithOptions(open),
-    [openBotPanelWithOptions]
-  )
+      return now.handlePanelTap('items', {
+        at: botItemsPageOpenParam(open, now.botItemsPageSlot),
+        ...(options?.restored ? { [BOT_ITEMS_RESTORED_PARAM]: '1' } : {}),
+        ...(activity ? { [ITEM_ONLY_PARAM]: '1' } : {})
+      })
+    } else {
+      waiting.current = { key: now.pageKey, open, restored: options?.restored }
+    }
+  }, [])
   const routeBotId = routeBot?.bot.id
   const routeBotsKey = routeBot?.hostKey
   const openMobileSession = useOpenMobileSession()
@@ -200,7 +185,8 @@ export function useMobileSessionBot(
         executionHost,
         worktreeId: botHomeWorktreeId(target.opensFirst),
         name: target.opensFirst.name,
-        paneKey: botItemPaneKey(target.uid)
+        paneKey: botItemPaneKey(target.uid),
+        itemOnly: 'chat'
       })
     },
     [
@@ -221,12 +207,14 @@ export function useMobileSessionBot(
     const pending = waiting.current
     if (pending && pending.key === pageKey && (published || canDockPanel)) {
       waiting.current = null
-      openBotPanelWithOptions(pending.open, { restored: pending.restored })
+      openBotPanel(pending.open, { restored: pending.restored })
     }
-  }, [pageKey, published, canDockPanel, openBotPanelWithOptions])
+  }, [pageKey, published, canDockPanel, openBotPanel])
   const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   // Later notifications can reuse this session after an item opens its chat.
-  const [initial] = useState(() => (itemOnly ? { paneRequest, accessId: access?.requestId } : null))
+  const [initial] = useState(() =>
+    itemOnly ? { paneRequest, accessId: access?.requestId, fromChat: itemOnly === 'chat' } : null
+  )
   const directAccess = useRef(initial?.accessId)
   const accessId = access && itemsOnPhone ? access.requestId : null
   useEffect(() => {
@@ -238,27 +226,38 @@ export function useMobileSessionBot(
       openBotPanel(list ? ITEMS_LIST : { access: accessId, ...(only ? { only: true } : {}) })
     }
   }, [accessId, access, openBotPanel])
+  const direct = initial?.paneRequest === paneRequest ? initial : null
+  const [coverBot, setCoverBot] = useCoverUntilBotItemsPage(
+    pageKey,
+    activePanel !== 'items' &&
+      Boolean(initial?.accessId || botItemUidOfPaneKey(direct?.paneRequest?.value)),
+    direct?.fromChat
+  )
+  const onTop = useContext(RouteBackActiveContext)
+  // A wide session can publish before its first layout decides whether to dock.
+  const measured = !scope.screenLayout.isWideLayout || scope.screenLayout.sessionContentRowWidth > 0
+  const canOpen =
+    itemsOnPhone && (!direct?.fromChat || (onTop && coverBot && measured && published))
   // An item question's push or cold/handed-off Items route opens once the bot is read.
   const openedPaneRequest = useRef<typeof paneRequest>(null)
   useEffect(() => {
-    if (!itemsOnPhone || openedPaneRequest.current === paneRequest) {
+    if (!canOpen || openedPaneRequest.current === paneRequest) {
       return
     }
-    const itemUid = botItemUidOfPaneKey(paneRequest?.value)
-    if (itemUid) {
+    const item = botItemUidOfPaneKey(paneRequest?.value)
+    if (item) {
       openedPaneRequest.current = paneRequest
-      openBotPanel(
-        initial?.paneRequest === paneRequest ? { item: itemUid, only: true } : { item: itemUid }
+      const result = openBotPanel(
+        direct ? { item, only: true, ...(direct.fromChat ? { fromChat: true } : {}) } : { item }
       )
+      if (direct?.fromChat && result === 'refused') {
+        setCoverBot('failed')
+      }
     } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
-      openBotPanelWithOptions(ITEMS_LIST, { restored: true })
+      openBotPanel(ITEMS_LIST, { restored: true })
     }
-  }, [paneRequest, itemsOnPhone, initial, openBotPanel, openBotPanelWithOptions])
-  const coverBot = useCoverUntilBotItemsPage(
-    pageKey,
-    Boolean(initial?.accessId || botItemUidOfPaneKey(initial?.paneRequest?.value))
-  )
+  }, [paneRequest, canOpen, direct, openBotPanel, setCoverBot])
   const now = useNow(60_000, routeBot !== null)
 
   const botStatus = useMemo(() => {
@@ -419,6 +418,7 @@ export function useMobileSessionBot(
   return {
     routeBot,
     coverBot,
+    announceBotWait: onTop && (!canOpen || coverBot === 'failed'),
     botStatus,
     itemsOnPhone,
     botPanel,

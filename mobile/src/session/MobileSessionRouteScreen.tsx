@@ -28,6 +28,7 @@ import { translate } from '../i18n/mobile-i18n'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useAccessibilityAnnouncer } from '../platform/accessibility/accessibility-announcer'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
@@ -214,18 +215,14 @@ function RetryBotHomeRead({ attempt, recheck }: { attempt: number; recheck: () =
   return null
 }
 
-function OpeningSession({ itemOnly = false }: { itemOnly?: boolean }) {
+function OpeningSession() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
     <View style={styles.container}>
       <MobileStateView
         loading
-        title={
-          itemOnly
-            ? t('session.routeScreen.openingItem', 'Opening item')
-            : t('session.routeScreen.openingWorkspace', 'Opening workspace')
-        }
+        title={t('session.routeScreen.openingWorkspace', 'Opening workspace')}
       />
     </View>
   )
@@ -235,21 +232,51 @@ function MobileSessionRouteContent() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const controller = useMobileSessionController()
+  const announce = useAccessibilityAnnouncer()
+  const { coverBot, announceBotWait } = controller.bot
   // Readiness stays true on refocus so returning from Settings preserves mounted panes.
-  if (
-    !controller.preferenceFocus.terminalPreferencesReady ||
-    !controller.lifecycle.accessoryPreferencesReady ||
-    !controller.nativeChat.nativeChatController.sessionViewReady
-  ) {
-    return <OpeningSession itemOnly={controller.route.itemOnly} />
-  }
+  const ready =
+    controller.preferenceFocus.terminalPreferencesReady &&
+    controller.lifecycle.accessoryPreferencesReady &&
+    controller.nativeChat.nativeChatController.sessionViewReady
+  const slow = coverBot === 'slow'
+  const message =
+    coverBot === 'failed'
+      ? t('bots.items.open.failed', 'Couldn’t open this item.')
+      : slow
+        ? t('common.waitingForHost', 'Waiting for host…')
+        : null
+  useEffect(() => {
+    if (message && announceBotWait) {
+      void announce(message)
+    }
+  }, [announce, message, announceBotWait])
   return (
     <>
-      <MobileSessionSurface controller={controller} />
-      {/* Opened only for an item, the bot's chat stays under a loading screen until the item covers it. */}
-      {controller.bot.coverBot ? (
-        <View style={[styles.container, StyleSheet.absoluteFill]}>
-          <MobileStateView loading title={t('session.routeScreen.openingItem', 'Opening item')} />
+      {ready ? <MobileSessionSurface controller={controller} /> : null}
+      {!ready || coverBot ? (
+        <View
+          style={ready ? [styles.container, StyleSheet.absoluteFill] : styles.container}
+          accessibilityLiveRegion={coverBot ? 'polite' : undefined}
+          aria-busy={coverBot === true || (slow && !announceBotWait)}
+        >
+          <MobileStateView
+            loading={!message}
+            title={
+              message ??
+              (controller.route.itemOnly
+                ? t('session.routeScreen.openingItem', 'Opening item')
+                : t('session.routeScreen.openingWorkspace', 'Opening workspace'))
+            }
+            action={
+              message
+                ? {
+                    label: t('common.back', 'Back'),
+                    onPress: controller.markdownActions.requestLeaveSession
+                  }
+                : null
+            }
+          />
         </View>
       ) : null}
     </>

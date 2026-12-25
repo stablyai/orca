@@ -1,3 +1,4 @@
+import { useMarkViewedAgentRead } from './tabs/use-mark-viewed-agent-read'
 import { useMobileSessionFoundation } from './use-mobile-session-foundation'
 import { useMobileSessionScreenState } from './use-mobile-session-screen-state'
 import { useMobileSessionTerminalRuntime } from '../terminal/session/use-mobile-session-terminal-runtime'
@@ -114,5 +115,10 @@ export function useMobileSessionController(): MobileSessionGroups {
   }
   const tabs = useMobileSessionTabGroups(state)
   const actions = useMobileSessionActionGroups({ ...state, ...tabs }, itemLink.access)
+  useMarkViewedAgentRead(
+    connection.client,
+    connection.connState,
+    actions.bot.coverBot ? null : selection.activeSessionTab
+  )
   return { ...state, ...tabs, ...actions }
 }

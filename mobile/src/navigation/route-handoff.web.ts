@@ -10,6 +10,7 @@ import {
 } from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
 import { matchesRoutePattern } from '../mobile-web-shell/routing/page-route-policy'
 import type { BridgeRpcClient } from '../mobile-web-shell/bridge/client-state/bridge-rpc-client-contract'
+import { holdSessionLeave } from '../session/session-leave-guard'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
 import { stringifyRouteHref, type RouterHref } from './route-href'
 import { useBackClaim } from './use-back-claim.web'
@@ -181,7 +182,11 @@ export function useRouteHandoff(): RouteHandoff {
     return {
       ...router,
       push: (href, options) => {
-        if (handOff(href) === 'local') {
+        const outcome = handOff(href)
+        if (outcome === 'refused') {
+          return outcome
+        }
+        if (outcome === 'local') {
           router.push(workspacePeerHref(href, peer), options)
         }
       },
@@ -248,7 +253,15 @@ export function useBackPastBeneath(): () => void {
   return useCallback(() => {
     if ((navigation.getState()?.index ?? 0) >= 2) {
       router.dismiss(2)
-    } else if (!client.notifyNavigateBack()) {
+      return
+    }
+    if (
+      client.getShellSession()?.grants.native.includes('navigate') &&
+      holdSessionLeave('document')
+    ) {
+      return
+    }
+    if (!client.notifyNavigateBack()) {
       router.back()
     }
   }, [client, navigation, router])

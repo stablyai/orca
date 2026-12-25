@@ -86,8 +86,7 @@ const HOST_INDEX_ROUTE = '[hostId]/index'
 
 // A session opened in its host list's place (Home's agent and bot rows), so Back leaves the host instead of showing the list.
 export const STANDALONE_SESSION_PARAM = 'standalone'
-// A bot session opened only to show one of its items (Activity's rows), and that item's page: the page shows at
-// once over the session, and its Back leaves the bot too.
+// Activity ('1') opens the item in place. Links from another bot ('chat') keep normal push and dock behavior.
 export const ITEM_ONLY_PARAM = 'itemOnly'
 
 export function isStandaloneSessionHref(href: string): boolean {

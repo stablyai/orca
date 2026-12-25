@@ -63,7 +63,11 @@ import { MobileBotItemStepRow } from './MobileBotItemStepRow'
 import { useBotItemPageTitleScroll } from './use-bot-item-page-title-scroll'
 import { MobileBotItemDescription } from './MobileBotItemDescription'
 import { usePhoneBotItemPendingComments } from './use-phone-bot-item-pending-comments'
-import { botItemCommentDraftKey, useBotItemCommentDraftEmpty } from './bot-item-comment-drafts'
+import {
+  botItemCommentDraftKey,
+  botItemCommentScope,
+  useBotItemCommentDraftEmpty
+} from './bot-item-comment-drafts'
 import { useMobileNativeChatDraftInputs } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
 import { MobileNativeChatComposerMenuHost } from '../../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
@@ -128,6 +132,7 @@ export function MobileBotItemPage({
   const lastEventId = view.events.at(-1)?.id ?? ''
   const takesImages = useRouteCapability(BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY)
   const stagesImages = useRouteCapability(BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY)
+  const draftKey = botItemCommentDraftKey(hostId, uid)
   const pending = usePhoneBotItemPendingComments({
     client,
     key: itemKey,
@@ -135,7 +140,7 @@ export function MobileBotItemPage({
     events: view.events,
     hostName,
     showToast,
-    draftKey: botItemCommentDraftKey(hostId, uid),
+    draftKey,
     shareViewer: bot.shareViewer
   })
   // From the comment box or the answer card: shown at once, then sent to the host.
@@ -153,7 +158,7 @@ export function MobileBotItemPage({
   }
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   // Its words and photos, as the comment box keeps them: a draft's start takes the line named then.
-  const noWords = useBotItemCommentDraftEmpty(botItemCommentDraftKey(hostId, uid))
+  const noWords = useBotItemCommentDraftEmpty(draftKey)
   const photos = useMobileNativeChatDraftInputs(uid, 'images')
   const boxEmpty = noWords && photos.length === 0
   const { sent, quick, fromBox, waitingLine, replyMark } = useBotItemQuestionSteps(
@@ -174,7 +179,7 @@ export function MobileBotItemPage({
     replying,
     host: view.item ? { item: view.item, events: view.events } : null,
     send: quick,
-    commentScope: `bot-item-comment:${uid}`,
+    commentScope: botItemCommentScope(draftKey),
     hasDraft: !boxEmpty
   })
   const commentField = useRef<TextInputInstance>(null)

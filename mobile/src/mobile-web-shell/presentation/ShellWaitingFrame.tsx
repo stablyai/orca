@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Animated, Easing, StyleSheet, Text, View } from 'react-native'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { readItemOnly } from '../../session/mobile-session-route'
 import { ITEM_ONLY_PARAM } from '../../navigation/host-stack-navigation'
+import { hrefQuery } from '../routing/native-stack-return'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -11,7 +13,10 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 export const SHELL_PAGE_COVER_FADE_MS = 100
 
 export function shellOpeningLabel(route: BridgeInitRoute, t: Translate): string {
-  return route.params?.[ITEM_ONLY_PARAM] === '1'
+  const open = route.params?.open
+  const itemOnly =
+    route.params?.[ITEM_ONLY_PARAM] ?? (open ? hrefQuery(open).get(ITEM_ONLY_PARAM) : null)
+  return readItemOnly(itemOnly)
     ? t('session.routeScreen.openingItem', 'Opening item')
     : t('webShell.shellStateScreen.openingWorkspace', 'Opening workspace')
 }
@@ -45,12 +50,15 @@ export function ShellWaitingFrame({
 export function ShellPageCover({ visible, label }: { visible: boolean; label: string }) {
   const styles = useThemedStyles(stylesSheet)
   const opacity = useRef(new Animated.Value(1)).current
-  const [mounted, setMounted] = useState(visible)
+  // The page clears its open target before first paint. Keep the initial label through the fade.
+  const [coverLabel, setCoverLabel] = useState(visible ? label : null)
+  if (visible && coverLabel === null) {
+    setCoverLabel(label)
+  }
 
   useEffect(() => {
     if (visible) {
       opacity.setValue(1)
-      setMounted(true)
       return
     }
     const fade = Animated.timing(opacity, {
@@ -62,7 +70,7 @@ export function ShellPageCover({ visible, label }: { visible: boolean; label: st
     // Unmount on animation completion; a platform-shortened fade must not strand an opaque cover, and a missing callback leaves an inert transparent one.
     fade.start(({ finished }) => {
       if (finished) {
-        setMounted(false)
+        setCoverLabel(null)
       }
     })
     return () => {
@@ -70,7 +78,7 @@ export function ShellPageCover({ visible, label }: { visible: boolean; label: st
     }
   }, [opacity, visible])
 
-  if (!mounted) {
+  if (coverLabel === null) {
     return null
   }
   return (
@@ -79,7 +87,7 @@ export function ShellPageCover({ visible, label }: { visible: boolean; label: st
       testID="mobile-web-shell-cover"
       pointerEvents="none"
     >
-      <ShellWaitingFrame label={label} />
+      <ShellWaitingFrame label={coverLabel} />
     </Animated.View>
   )
 }
