@@ -45,7 +45,7 @@ export class ReaderSlot {
   private readonly running: JournalReaderRunningRecord
   failed = false
   private failure?: Error
-  private conversions = 0
+  conversions = 0
   private readonly ready = Promise.withResolvers<void>()
   private readonly exited = Promise.withResolvers<void>()
   private closing?: Promise<void>

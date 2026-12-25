@@ -71,7 +71,7 @@ export class JournalSqlReaderPool {
   private readonly replyCredit = new JournalReaderReplyCredit()
   private readonly line = new JournalSqlReaderLine(
     this.slots,
-    (slot) => slot === this.forkSlot,
+    (slot) => slot === this.forkSlot || slot.conversions > 0,
     () => this.createSlot(),
     (slot) => this.idleShrink.onSlotUsed(slot)
   )
@@ -147,8 +147,8 @@ export class JournalSqlReaderPool {
     return this.coalescing.requestDomainHistoryFrame(request, work, signal)
   }
 
-  async prepareConversion(sessionId: string): Promise<JournalSqlConversionReader | null> {
-    return (await this.conversionReader()).prepareConversion(sessionId)
+  prepareConversion(sessionId: string): Promise<JournalSqlConversionReader | null> {
+    return this.runConversion((slot) => slot.prepareConversion(sessionId))
   }
 
   /** Null when the original journal is gone. Opens the original, so it waits out a retirement. */
@@ -162,7 +162,7 @@ export class JournalSqlReaderPool {
   }
 
   async legacyProof(cursor: LegacyProofCursor) {
-    const response = await (await this.conversionReader()).request({ kind: 'legacy-proof', cursor })
+    const response = await this.runConversion((s) => s.request({ kind: 'legacy-proof', cursor }))
     if (response.type !== 'legacy-proof') {
       throw new Error('legacy proof reader returned no page')
     }
@@ -170,13 +170,15 @@ export class JournalSqlReaderPool {
   }
 
   /** Conversions and the proof open the original, so they wait out a retirement's lease. */
-  private async conversionReader(): Promise<ReaderSlot> {
+  private async runConversion<T>(run: (slot: ReaderSlot) => Promise<T>): Promise<T> {
     await this.releaseSourceLease()
     if (!this.conversionSlot || this.conversionSlot.failed) {
       this.assertPoolReadable()
       this.conversionSlot = this.line.pinSlot()
     }
-    return this.conversionSlot
+    const pending = run(this.conversionSlot)
+    this.line.serve()
+    return pending
   }
 
   async recycleSourceReaders(): Promise<AbortController | null> {
@@ -228,8 +230,8 @@ export class JournalSqlReaderPool {
   }
 
   async conversionStorage(sessionId?: string, sizedAt?: string) {
-    const reader = await this.conversionReader()
-    const response = await reader.request({ kind: 'conversion-storage', sessionId, sizedAt })
+    const op = { kind: 'conversion-storage', sessionId, sizedAt } as const
+    const response = await this.runConversion((slot) => slot.request(op))
     if (response.type !== 'conversion-storage') {
       throw new Error('journal reader returned no conversion storage')
     }
@@ -275,13 +277,12 @@ export class JournalSqlReaderPool {
 
   private retireSlot(slot: ReaderSlot): void {
     const index = this.slots.indexOf(slot)
-    if (index === -1) {
-      return
+    if (index !== -1) {
+      if (slot === this.conversionSlot) {
+        this.conversionSlot = undefined
+      }
+      retireJournalReaderSlot(this.slots, index, this.replaced, this.retiring)
     }
-    if (slot === this.conversionSlot) {
-      this.conversionSlot = undefined
-    }
-    retireJournalReaderSlot(this.slots, index, this.replaced, this.retiring)
   }
 
   private createSlot(): ReaderSlot {
@@ -292,15 +293,14 @@ export class JournalSqlReaderPool {
       new JournalReaderAdmission(),
       this.replyCredit,
       (failure) => {
-        if (this.closed) {
-          return
+        if (!this.closed) {
+          if (failure) {
+            this.retireSlot(slot)
+            this.line.onSlotFailed(slot, failure.error, failure.wasOpening)
+          } else {
+            this.line.serve()
+          }
         }
-        if (!failure) {
-          this.line.serve()
-          return
-        }
-        this.retireSlot(slot)
-        this.line.onSlotFailed(slot, failure.error, failure.wasOpening)
       }
     )
     this.slots.push(slot)

@@ -148,4 +148,45 @@ describe('JournalSqlReaderLine', () => {
     await expect(active[3]).rejects.toThrow()
     await closed
   })
+
+  it('fails a waiting read when a conversion holds the only open reader and the second start fails', async () => {
+    const { pool, workers } = createPoolWithFakeWorkers()
+
+    // Conversion opens and holds the only open reader while paused between pages.
+    const preparing = pool.prepareConversion('conv-1')
+    await vi.waitFor(() => expect(workers).toHaveLength(1))
+    workers[0]!.reply({ type: 'ready' })
+    await vi.waitFor(() => expect(workers[0]!.posted).toHaveLength(1))
+    workers[0]!.reply({
+      type: 'prepared',
+      id: workers[0]!.posted[0]!.id,
+      conversion: {
+        sessionId: 'conv-1',
+        workspaceId: 'ws-1',
+        epoch: 'epoch-1',
+        head: {
+          lastSequence: 0,
+          highestFence: 0,
+          contextBoundary: 0,
+          lastActivityAt: 0,
+          derivedTurnItemId: null,
+          historyOrigin: null,
+          queuePauseMarks: { latestStop: null, resumedSequence: 0, reopenedSequence: 0 },
+          queueFailureBoundary: 0
+        }
+      }
+    })
+    const conversion = await preparing
+
+    // A chat read starts a second reader, which fails to start while the conversion holds reader 0.
+    const read = pool.point(metadataRead('chat-1'))
+    expect(workers).toHaveLength(2)
+    workers[1]!.emit('error', new Error('second start failed'))
+    await expect(read).rejects.toThrow('second start failed')
+
+    const closing = conversion!.close()
+    await vi.waitFor(() => expect(workers[0]!.posted).toHaveLength(2))
+    workers[0]!.reply({ type: 'released', id: workers[0]!.posted[1]!.id })
+    await closing
+  })
 })
