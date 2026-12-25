@@ -3,6 +3,7 @@ import { hasAutomaticInstallBlockingWork } from './automatic-install-blocking-wo
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
 import { wslMoveInstallHold } from './updater-wsl-move-install-hold'
 import { app } from 'electron'
+import type { CancellationToken } from 'electron-updater'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { disarmUpdateInstallExitWatchdog } from '../update-install-exit-watchdog'
 import { resetMacInstallState } from '../mac-install/updater-mac-install'
@@ -25,6 +26,8 @@ import {
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
 export abstract class UpdaterInstallSupport extends UpdaterCheckState {
+  protected downloadToken: CancellationToken | null = null
+
   protected configureTeamReleaseChannel(
     team: TeamUpdatePolicy | undefined,
     includePrerelease: boolean
@@ -71,6 +74,22 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
 
   protected shouldDeferTeamMacStaging(): boolean {
     return process.platform === 'darwin' && managesUpdates(this.getTeamUpdatePolicy?.())
+  }
+
+  cancelDownload(downloadId: number): void {
+    const status = this.currentStatus
+    if (
+      status.state !== 'downloading' ||
+      status.downloadId !== downloadId ||
+      !this.downloadToken ||
+      this.downloadToken.cancelled ||
+      this.isRequiredTeamUpdate(status.version)
+    ) {
+      return
+    }
+    this.automaticDownloadVersion = null
+    this.automaticDownloadOfferVersion = null
+    this.downloadToken.cancel()
   }
 
   protected shouldAcceptDownloadedUpdate(version: string, obsolete: boolean): boolean {
