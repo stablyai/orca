@@ -29,6 +29,7 @@ type PointerHoldDependencies = {
 /** While an agent works with a pointer's mail unread, that pointer's `check` reads later mail too, so
  *  no second pointer is typed (#41854). Mirrors a working chat's one waiting card. */
 export class OrchestrationMailboxPointerHolds {
+  private readonly ptyIdsByMailbox = new Map<string, Set<string>>()
   private readonly byPtyId = new Map<string, Map<string, PointerHold>>()
 
   constructor(
@@ -62,6 +63,9 @@ export class OrchestrationMailboxPointerHolds {
     }
     const holds = this.byPtyId.get(ptyId) ?? new Map<string, PointerHold>()
     this.byPtyId.set(ptyId, holds)
+    const ptyIds = this.ptyIdsByMailbox.get(mailboxHandle) ?? new Set<string>()
+    this.ptyIdsByMailbox.set(mailboxHandle, ptyIds)
+    ptyIds.add(ptyId)
     holds.set(mailboxHandle, {
       processIncarnation,
       messageIds: messages.map((message) => message.id),
@@ -121,25 +125,35 @@ export class OrchestrationMailboxPointerHolds {
 
   /** A check took mail from this mailbox: what it left unread needs a pointer of its own. */
   mailRead(mailboxHandle: string): void {
-    for (const [ptyId, holds] of this.byPtyId) {
-      const hold = holds.get(mailboxHandle)
+    const ptyIds = this.ptyIdsByMailbox.get(mailboxHandle)
+    if (!ptyIds) {
+      return
+    }
+    // Detach the whole batch before redelivery can install a replacement.
+    const released: PointerHold[] = []
+    for (const ptyId of ptyIds) {
+      const hold = this.drop(ptyId, mailboxHandle)
       if (hold) {
-        this.drop(ptyId, mailboxHandle)
-        this.redriveHeldMail(mailboxHandle, hold)
+        released.push(hold)
       }
+    }
+    for (const hold of released) {
+      this.redriveHeldMail(mailboxHandle, hold)
     }
   }
 
   /** The agent exited, or Orca pressed its Stop: nothing will run the queued check. */
   forgetPty(ptyId: string): void {
-    this.byPtyId.delete(ptyId)
+    for (const mailbox of this.byPtyId.get(ptyId)?.keys() ?? []) {
+      this.drop(ptyId, mailbox)
+    }
   }
 
   /** An interrupted turn drops the check its pointer queued, and its hook may never report the end. */
   private turnInterrupted(ptyId: string): void {
-    const holds = this.byPtyId.get(ptyId)
-    this.byPtyId.delete(ptyId)
-    for (const [mailboxHandle, hold] of holds ?? []) {
+    const holds = Array.from(this.byPtyId.get(ptyId) ?? [])
+    this.forgetPty(ptyId)
+    for (const [mailboxHandle, hold] of holds) {
       this.redriveHeldMail(mailboxHandle, hold)
     }
   }
@@ -151,12 +165,19 @@ export class OrchestrationMailboxPointerHolds {
     }
   }
 
-  private drop(ptyId: string, mailboxHandle: string): void {
+  private drop(ptyId: string, mailboxHandle: string): PointerHold | undefined {
+    const ptyIds = this.ptyIdsByMailbox.get(mailboxHandle)
+    ptyIds?.delete(ptyId)
+    if (ptyIds?.size === 0) {
+      this.ptyIdsByMailbox.delete(mailboxHandle)
+    }
     const holds = this.byPtyId.get(ptyId)
+    const hold = holds?.get(mailboxHandle)
     holds?.delete(mailboxHandle)
     if (holds?.size === 0) {
       this.byPtyId.delete(ptyId)
     }
+    return hold
   }
 
   /** A pointer covers the turn it was typed into and the one it starts, never a later one. */

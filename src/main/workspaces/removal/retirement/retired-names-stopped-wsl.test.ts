@@ -1,4 +1,4 @@
-// Listing retired names (the new-workspace dialog) is no user act: it never probes a stopped distro's home (E9).
+// Listing retired names (the new-workspace dialog) is no user act: it never probes a stopped distro's home.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../../wsl/discovery/wsl-background-distro-gate'
 import type * as DistroCatalog from '../../../wsl/discovery/distro-catalog'
