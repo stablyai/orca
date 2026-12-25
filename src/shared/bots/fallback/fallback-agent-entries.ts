@@ -282,6 +282,47 @@ export function readSharedWorkerFallbackEntries(
   )
 }
 
+/** `next` from the Settings editor, which lists known agents only, with the saved entries of agents
+ *  this build does not know kept after it, so editing a list never drops a newer host's agent. */
+function withUnknownFallbackEntries(
+  agents: unknown,
+  entries: unknown,
+  next: readonly FallbackAgentEntry<string>[]
+): FallbackAgentEntry<string>[] {
+  const unknown = [
+    ...new Set([...unknownFallbackAgents(agents), ...unknownFallbackAgents(entries)])
+  ]
+  const kept = unknown.length
+    ? readFallbackEntries(agents, entries, [...FALLBACK_AGENT_CHOICES, ...unknown]).filter(
+        (entry) => !isKnownAgent(entry.agent)
+      )
+    : []
+  return [...next, ...kept]
+}
+
+/** The bot-chat list's edit with its unknown agents kept; see withUnknownFallbackEntries. */
+export function withUnknownSharedFallbackEntries(
+  saved: SharedFallbackEntriesSettings,
+  next: readonly FallbackAgentEntry<string>[]
+): FallbackAgentEntry<string>[] {
+  return withUnknownFallbackEntries(saved.sharedFallbackAgents, saved.sharedFallbackEntries, next)
+}
+
+/** The worker list's edit with its unknown agents kept; a list never saved keeps those of the
+ *  bot-chat list it reads as. */
+export function withUnknownSharedWorkerFallbackEntries(
+  saved: SharedFallbackEntriesSettings,
+  next: readonly FallbackAgentEntry<string>[]
+): FallbackAgentEntry<string>[] {
+  return hasSavedWorkerFallbackList(saved)
+    ? withUnknownFallbackEntries(
+        saved.sharedWorkerFallbackAgents,
+        saved.sharedWorkerFallbackEntries,
+        next
+      )
+    : withUnknownSharedFallbackEntries(saved, next)
+}
+
 /** One list's write: entries win and name their agents for older hosts; agent names alone (an
  *  older client) clear the entries, so the names it wrote are what runs. Agent ids this build does
  *  not know are kept as written, so a newer host's list survives; readers drop them. */

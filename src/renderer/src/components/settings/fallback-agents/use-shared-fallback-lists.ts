@@ -15,6 +15,8 @@ import {
   readSharedFallbackEntries,
   readSharedWorkerFallbackEntries,
   sharedFallbackSettingsUpdate,
+  withUnknownSharedFallbackEntries,
+  withUnknownSharedWorkerFallbackEntries,
   type FallbackAgentEntry
 } from '#shared/bots/fallback/fallback-agent-entries'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
@@ -115,12 +117,13 @@ export function useSharedFallbackLists(
   const scope = JSON.stringify(target)
   const [chatList, editChat] = usePendingSettingValue(
     readSharedFallbackEntries(saved),
-    (next) => write({ sharedFallbackEntries: next }),
+    (next) => write({ sharedFallbackEntries: withUnknownSharedFallbackEntries(saved, next) }),
     scope
   )
   const [workerList, editWorker] = usePendingSettingValue(
     workerSupported ? readSharedWorkerFallbackEntries(saved) : [],
-    (next) => write({ sharedWorkerFallbackEntries: next }),
+    (next) =>
+      write({ sharedWorkerFallbackEntries: withUnknownSharedWorkerFallbackEntries(saved, next) }),
     scope
   )
   return {
