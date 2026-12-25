@@ -4,7 +4,7 @@
 // check Connectors ran, as the desktop counts a check it already ran.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BotToolProblem } from '../../../../src/shared/bot-tools'
-import { isBotAppTool } from '../../../../src/shared/bots/bot-connector-entries'
+import { isBotAppTool } from '../../../../src/shared/bots/connectors/bot-connector-entries'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'

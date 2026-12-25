@@ -1,7 +1,10 @@
 // The bot's one live link as the phone reads it from the computer's Orca account; the desktop's
 // useBotShareLink.
 import { useCallback, useEffect, useState } from 'react'
-import { botShareStatusOf, type BotOwnedShare } from '../../../../src/shared/bots/bot-share-status'
+import {
+  botShareStatusOf,
+  type BotOwnedShare
+} from '../../../../src/shared/bots/sharing/bot-share-status'
 import { translate } from '../../i18n/mobile-i18n'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botShareErrorMessage } from './bot-share-copy'
