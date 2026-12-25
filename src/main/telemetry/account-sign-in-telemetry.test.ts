@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { platform, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -164,6 +164,7 @@ describe('account_sign_in_result telemetry', () => {
     ]) {
       vi.stubEnv(envVar, undefined)
     }
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
     captured.length = 0
     const starts: (() => void)[] = []
     initTelemetry(makeStore(true), (fn) => {
@@ -217,7 +218,6 @@ describe('account_sign_in_result telemetry', () => {
   })
 
   it('drives ClaudeAccountService and HostAccountSignInFlows through all outcomes once each', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
     const root = makeRoot()
     const store = makeStore(true)
     let nextRun: (
@@ -310,7 +310,7 @@ describe('account_sign_in_result telemetry', () => {
         way: 'browser',
         result: 'ok',
         runtime: 'local',
-        platform: 'linux'
+        platform: platform()
       }),
       expect.objectContaining({
         provider: 'claude',

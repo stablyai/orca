@@ -170,10 +170,8 @@ export async function startAntigravityChatSignIn(
   intent: AntigravityChatSignInIntent,
   options: { openBrowser?: boolean; signInAgain?: boolean; retry?: boolean } = {}
 ): Promise<void> {
-  const { openBrowser = true, signInAgain, retry = false } = options
   const local = localFor(owner)
-  const repeat = signInAgain ?? (retry && local.retrySignInAgain)
-  local.retrySignInAgain = repeat
+  const repeat = options.signInAgain ?? (options.retry === true && local.retrySignInAgain)
   const ticket = ++local.starts
   const baseline = stateFor(owner)
   const attempt = {
@@ -203,7 +201,9 @@ export async function startAntigravityChatSignIn(
         note(local, { attempt: null })
         return
       }
-      local.opens = openBrowser && local.observers > 0 ? result.flowId : null
+      local.retrySignInAgain =
+        result.flowId === attempt.previousFlow ? local.retrySignInAgain : repeat
+      local.opens = options.openBrowser !== false && local.observers > 0 ? result.flowId : null
       note(local, {
         attempt: {
           ...attempt,
