@@ -1,7 +1,7 @@
 import { recoverStructuredSessionQuestions } from '../../agent-session/lifecycle/structured-session-question-recovery'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
-import { backfillInstalledBotBackgroundChats } from '../../../bots/bot-background-chat-backfill'
+import { backfillInstalledBotBackgroundChats } from '../../../bots/runs/bot-background-chat-backfill'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
@@ -37,12 +37,10 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
   listAgentTasksByPaneKey = () => this.agentOrchestrationByPaneKey() ?? {}
 
   /** Workspaces active in live secondary windows, so worktree.ps treats them as active too. */
-  protected getSecondaryWindowActiveWorkspaces(): readonly {
+  protected abstract getSecondaryWindowActiveWorkspaces(): readonly {
     readonly hostId: ExecutionHostId
     readonly workspaceKey: string
-  }[] {
-    return []
-  }
+  }[]
 
   async getWorktreePs(
     limit = 200,
