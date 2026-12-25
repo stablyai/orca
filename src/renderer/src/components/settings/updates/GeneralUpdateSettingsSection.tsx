@@ -180,7 +180,7 @@ export function GeneralUpdateSettingsSection({
         </SearchableSetting>
         <GeneralRemoteServerUpdates forceVisible={showAllRows} />
       </SettingsGroup>
-      <SettingsGroup>
+      <SettingsGroup className="has-[>[data-settings-group-card]>[data-settings-group-body]:empty]:hidden">
         {isWebClientLocation() ? null : (
           <AutomaticUpdatesSetting appVersion={appVersion} forceVisible={showAllRows} />
         )}

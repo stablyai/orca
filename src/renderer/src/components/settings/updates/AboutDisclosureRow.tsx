@@ -51,7 +51,7 @@ export function AboutDisclosureRow({
             aria-describedby={summary ? summaryId : undefined}
             onClick={() => onOpenChange(!open)}
             className={cn(
-              'row-start-1 -mx-1 -my-0.5 flex min-w-0 items-center gap-1.5 justify-self-start rounded-sm px-1 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
+              'row-start-1 -mx-1 -my-0.5 flex max-w-full min-w-0 items-center gap-1.5 justify-self-start rounded-sm px-1 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
               hasIcon ? 'col-start-2' : 'col-start-1'
             )}
           >
