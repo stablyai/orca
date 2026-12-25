@@ -67,13 +67,13 @@ export function capEditPatchFiles(
     }
   }
   const moreFilesTotal = (patch.moreFiles ?? 0) + omitted
-  const moreFiles = Number.isSafeInteger(moreFilesTotal) ? moreFilesTotal : undefined
+  const moreFiles = Number.isSafeInteger(moreFilesTotal) ? moreFilesTotal : Number.MAX_SAFE_INTEGER
   const result: NativeChatEditPatch = {
     ...patch,
     hunks: [],
     files: capped
   }
-  if (moreFiles !== undefined && moreFiles > 0) {
+  if (moreFiles > 0) {
     result.moreFiles = moreFiles
   } else {
     delete result.moreFiles
@@ -85,11 +85,56 @@ export function capEditPatchFiles(
     while (result.files?.length && jsonBytes(result) > maxBytes) {
       result.files.pop()
       const nextMoreFiles = (result.moreFiles ?? 0) + 1
-      if (Number.isSafeInteger(nextMoreFiles)) {
-        result.moreFiles = nextMoreFiles
-      }
+      result.moreFiles = Number.isSafeInteger(nextMoreFiles)
+        ? nextMoreFiles
+        : Number.MAX_SAFE_INTEGER
       result.cut = wholeCut
     }
+  }
+  return result
+}
+
+export function trimPhoneEditPatchFiles(
+  patch: NativeChatEditPatch,
+  maxBytes: number
+): NativeChatEditPatch {
+  const files = patch.files ?? []
+  const capped: NativeChatEditPatchFile[] = []
+  const wholeCut = patch.cut ?? countRows(patch)
+  let bytesLeft = maxBytes - jsonBytes({ ...patch, hunks: [], files: [] }) - CUT_COUNTS_BYTES
+  let cut = patch.cut !== undefined
+  let omitted = 0
+  for (const [index, file] of files.entries()) {
+    if (index > 0) {
+      bytesLeft -= 1
+    }
+    const retained: NativeChatEditPatchFile = {
+      filePath: file.filePath,
+      hunks: file.hunks,
+      ...(file.cut ? { cut: file.cut } : {})
+    }
+    const bytes = jsonBytes(retained)
+    if (bytes > bytesLeft) {
+      omitted += files.length - index
+      cut = true
+      break
+    }
+    bytesLeft -= bytes
+    capped.push(retained)
+    if (file.cut) {
+      cut = true
+    }
+  }
+  const total = (patch.moreFiles ?? 0) + omitted
+  const moreFiles = total > 0 ? (Number.isSafeInteger(total) ? total : Number.MAX_SAFE_INTEGER) : 0
+  const result: NativeChatEditPatch = { ...patch, hunks: [], files: capped }
+  if (moreFiles > 0) {
+    result.moreFiles = moreFiles
+  } else {
+    delete result.moreFiles
+  }
+  if (cut) {
+    result.cut = wholeCut
   }
   return result
 }

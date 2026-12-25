@@ -12,7 +12,8 @@ import {
   capEditPatchFiles,
   countRows,
   exceedsBytes,
-  patchHunks
+  patchHunks,
+  trimPhoneEditPatchFiles
 } from './claude-edit-patch-cap'
 
 // Desktop and phone cards mark changed words only in lines up to this long.
@@ -260,7 +261,14 @@ export function claudePhoneEditPatch(patch: NativeChatEditPatch): NativeChatEdit
     return patch
   }
   if (patch.files?.length) {
-    return capEditPatchFiles(patch, MAX_PRESERVED_EDIT_INPUT_BYTES)
+    const fewRows = patch.files.every(
+      (file) =>
+        file.hunks.length <= MAX_UNCUT_PHONE_HUNKS &&
+        file.hunks.reduce((total, hunk) => total + hunk.lines.length, 0) <= MAX_UNCUT_PHONE_ROWS
+    )
+    return fewRows
+      ? trimPhoneEditPatchFiles(patch, MAX_PRESERVED_EDIT_INPUT_BYTES)
+      : capEditPatchFiles(patch, MAX_PRESERVED_EDIT_INPUT_BYTES)
   }
   const rows = patch.hunks.reduce((total, hunk) => total + hunk.lines.length, 0)
   if (rows > MAX_UNCUT_PHONE_ROWS) {

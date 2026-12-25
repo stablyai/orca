@@ -8,7 +8,7 @@ import {
   buildEditSummaries
 } from '../../../shared/native-chat/tools/native-chat-edit-cards'
 import { editFilesFromToolPair } from '../../../shared/native-chat/tools/native-chat-edit-normalize'
-import { claudeEditPatch } from './claude-edit-patch'
+import { claudeEditPatch, claudePhoneEditPatch } from './claude-edit-patch'
 import {
   decodeClaudeChatTranscriptLine,
   decodeClaudeTranscriptLine
@@ -199,6 +199,59 @@ it('drops unsafe Bash omission counts and non-finite hunks', () => {
       }
     })
   ).toBeNull()
+})
+
+it('does not attach one record-level Bash patch to multiple tool results', () => {
+  const line = JSON.stringify({
+    type: 'user',
+    uuid: 'u1',
+    message: {
+      role: 'user',
+      content: [
+        { type: 'tool_result', tool_use_id: 't1', content: 'first' },
+        { type: 'tool_result', tool_use_id: 't2', content: 'second' }
+      ]
+    },
+    toolUseResult: {
+      bashEditDiff: {
+        files: [
+          {
+            filePath: '/repo/a.ts',
+            hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-x', '+y'] }]
+          }
+        ]
+      }
+    }
+  })
+  const decoded = decodeClaudeTranscriptLine(line, 'fallback')
+  const results = decoded?.blocks.filter(isToolResultBlock) ?? []
+  expect(results).toHaveLength(2)
+  expect(results.every((result) => result.editPatch === undefined)).toBe(true)
+})
+
+it('keeps few-row phone diffs whole or omits the file instead of clipping it', () => {
+  const small = {
+    filePath: '/repo/a.ts',
+    hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-x', '+y'] }]
+  }
+  const huge = {
+    filePath: '/repo/b.ts',
+    hunks: [
+      {
+        oldStart: 1,
+        oldLines: 1,
+        newStart: 1,
+        newLines: 1,
+        lines: [`+${'x'.repeat(40_000)}`]
+      }
+    ]
+  }
+  const patch = claudeEditPatch({ bashEditDiff: { files: [small, huge] } })
+  expect(patch?.files).toHaveLength(2)
+  const phone = claudePhoneEditPatch(patch!)
+  expect(phone.files).toEqual([small])
+  expect(phone.moreFiles).toBe(1)
+  expect(phone.cut).toBeDefined()
 })
 
 describe('decodeClaudeTranscriptLine leading system reminders', () => {

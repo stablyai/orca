@@ -99,8 +99,11 @@ function decodeClaudeTranscriptRecord(
     }
   }
   const message = asRecord(record.message)
-  const editPatch = claudeEditPatch(record.toolUseResult)
   const contentBlocks = claudeContentBlocks(message?.content)
+  const editPatch =
+    contentBlocks.filter((block) => block.type === 'tool-result').length === 1
+      ? claudeEditPatch(record.toolUseResult)
+      : null
   const decodedBlocks = editPatch ? withEditPatch(contentBlocks, editPatch) : contentBlocks
   if (decodedBlocks.length === 0) {
     return null
