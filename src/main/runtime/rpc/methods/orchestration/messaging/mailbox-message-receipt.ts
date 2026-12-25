@@ -59,7 +59,7 @@ export function deliveryReceipt(args: {
       response.formatted = batch.messages
         .map((message, index) =>
           formatMessageBanner(message, {
-            peerMail: args.db,
+            senderRecords: args.db,
             followUp: saved.messages[index]?.follow_up
           })
         )
@@ -84,7 +84,7 @@ export function deliveryReceipt(args: {
       ? {
           formatted:
             batch?.messages
-              .map((message) => formatMessageBanner(message, { peerMail: args.db }))
+              .map((message) => formatMessageBanner(message, { senderRecords: args.db }))
               .join('\n\n') ?? ''
         }
       : {})
@@ -163,7 +163,7 @@ export function withReplyFollowUps<T>(
       ? {
           formatted: rows
             .flatMap(({ row, followUp }) =>
-              row ? [formatMessageBanner(row, { peerMail: db, followUp })] : []
+              row ? [formatMessageBanner(row, { senderRecords: db, followUp })] : []
             )
             .join('\n\n')
         }
@@ -224,7 +224,7 @@ export async function withReportItems<T>(
               return row
                 ? [
                     formatMessageBanner(row, {
-                      peerMail: db,
+                      senderRecords: db,
                       followUp: message.follow_up,
                       reportItem: items.get(message.id)
                     })
