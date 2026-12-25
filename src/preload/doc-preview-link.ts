@@ -4,6 +4,10 @@ import {
   installDocPreviewLinkInterception,
   PRELOAD_DOC_PREVIEW_LINK_CLICK_CHANNEL
 } from './document-preview/doc-preview-link-interception'
+import {
+  installDocPreviewNetworkBlockReport,
+  PRELOAD_DOC_PREVIEW_NETWORK_BLOCKED_CHANNEL
+} from './document-preview/doc-preview-network-block-report'
 import type { IpcRenderer, WebFrame } from 'electron'
 import { installBrowserGuestPinchZoom } from './browser/pinch-zoom/browser-guest-pinch-zoom'
 import { installNativeChatVisualGuestTheme } from './native-chat/native-chat-visual-guest-theme'
@@ -44,6 +48,10 @@ if (process.isMainFrame) {
     ipcRenderer.send(PRELOAD_DOC_PREVIEW_LINK_CLICK_CHANNEL, url, modifiers)
   })
 }
+// Embedded frames are part of the page, so their refusals count too.
+installDocPreviewNetworkBlockReport((blockedUrl) => {
+  ipcRenderer.send(PRELOAD_DOC_PREVIEW_NETWORK_BLOCKED_CHANNEL, blockedUrl)
+})
 installBrowserGuestEditProtection({
   send: (channel, payload) => ipcRenderer.send(channel, payload),
   on: (channel, listener) =>

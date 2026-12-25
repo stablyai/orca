@@ -10,6 +10,8 @@ export const DOC_PREVIEW_AUTHORIZE_DIRECTORY_CHANNEL = 'docPreview:authorizeDire
 export const DOC_PREVIEW_EXTERNAL_LINK_CHANNEL = 'docPreview:externalLink'
 /** Renderer/main only: accept trusted anchor reports exclusively from live grant-bound preview guests; never expose this channel to paired clients. */
 export const DOC_PREVIEW_LINK_CLICK_CHANNEL = 'docPreview:linkClick'
+/** Guest preload to main: a CSP-refused outside URL, reported only from trusted violation events. */
+export const DOC_PREVIEW_NETWORK_BLOCKED_CHANNEL = 'docPreview:networkBlocked'
 
 export type DocPreviewLinkModifiers = {
   metaKey: boolean
@@ -44,7 +46,18 @@ export type DocPreviewDownloadBlocked = {
   reason: 'download-blocked'
 }
 
-export type DocPreviewFailure = DocPreviewFileFailure | DocPreviewDownloadBlocked
+/** Throttled running tally for the committed document; hosts are document-chosen, so main reduces them to bounded URL hosts. */
+export type DocPreviewNetworkBlocked = {
+  grantId: string
+  reason: 'network-blocked'
+  count: number
+  hosts: string[]
+}
+
+export type DocPreviewFailure =
+  | DocPreviewFileFailure
+  | DocPreviewDownloadBlocked
+  | DocPreviewNetworkBlocked
 
 export const DOC_PREVIEW_GRANT_ID_PATTERN = /^[0-9a-f]{32}$/
 

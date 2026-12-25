@@ -1,0 +1,59 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
+import { runElectronFixture } from '../electron-fixtures/electron-fixture-run'
+import { buildPopupIdentityProbe } from '../electron-fixtures/popup-identity-electron-probe'
+
+const root = mkdtempSync(join(tmpdir(), 'orca-doc-preview-network-'))
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+const LOCAL_READER = join(import.meta.dirname, 'testing/doc-preview-local-file-reader.ts')
+
+describe('document preview outside-request notice under Electron', () => {
+  // Boots a real Electron: the policy, violation events and world isolation are Chromium's.
+  it('counts what the policy refused per document, and nothing a page forges', async () => {
+    const home = join(root, 'home')
+    mkdirSync(home)
+    await buildPopupIdentityProbe(
+      root,
+      join(process.cwd(), 'src/preload/doc-preview-link.ts'),
+      'doc-preview-preload.cjs'
+    )
+    const result = await runElectronFixture(
+      join(import.meta.dirname, 'testing/doc-preview-network-block-electron-fixture.ts'),
+      { ORCA_DOC_PREVIEW_PRELOAD: join(root, 'doc-preview-preload.cjs'), HOME: home },
+      {
+        isolatedEnvironment: true,
+        plugins: [
+          {
+            name: 'local-doc-preview-reads',
+            enforce: 'pre',
+            resolveId: (id) => (id.endsWith('/doc-preview-file-reader') ? LOCAL_READER : null)
+          },
+          {
+            name: 'external-native-addons',
+            enforce: 'pre',
+            resolveId: (id) => (id.endsWith('.node') ? { id, external: true } : null)
+          }
+        ]
+      }
+    )
+
+    const notice = {
+      grantId: expect.stringMatching(/^[0-9a-f]{32}$/),
+      reason: 'network-blocked',
+      count: 5,
+      hosts: expect.toSatisfy(
+        (hosts: string[]) =>
+          [...hosts].sort().join() ===
+          'cdn.example.test,fonts.example.test,frame.example.test,sentinel.example.test'
+      )
+    }
+    expect(result.output, `${result.stdout}\n${result.stderr}`).toMatchObject({
+      documentLoaded: true,
+      firstLoad: notice,
+      reload: notice
+    })
+  }, 60_000)
+})

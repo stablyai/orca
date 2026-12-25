@@ -5,6 +5,7 @@ import type { DocPreviewFileFailure } from '../../../../../shared/document-previ
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { joinDocPreviewNamedItems } from './doc-preview-named-list'
 
 function requestedDirectory(relativePath: string): string {
   const separator = relativePath.lastIndexOf('/')
@@ -101,8 +102,6 @@ export function useDocPreviewDirectoryAccess({
   }
 }
 
-const MAX_NAMED_FOLDERS = 3
-
 function requestedFolderSentence(labels: string[], t: Translate = translate): string {
   if (labels.length === 1) {
     return t(
@@ -111,16 +110,13 @@ function requestedFolderSentence(labels: string[], t: Translate = translate): st
       { path: labels[0] }
     )
   }
-  const named = labels.slice(0, MAX_NAMED_FOLDERS)
-  const remainder = labels.length - named.length
-  const folders =
-    remainder > 0
-      ? t(
-          'auto.components.editor.HtmlDocPreview.directoryAccessRequestOverflow',
-          '{{folders}}, and {{count}} more',
-          { folders: named.join(', '), count: remainder }
-        )
-      : `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`
+  const folders = joinDocPreviewNamedItems(labels, (named, count) =>
+    t(
+      'auto.components.editor.HtmlDocPreview.directoryAccessRequestOverflow',
+      '{{folders}}, and {{count}} more',
+      { folders: named, count }
+    )
+  )
   return t(
     'auto.components.editor.HtmlDocPreview.directoryAccessRequestMultiple',
     'This preview wants to read files in {{folders}}.',

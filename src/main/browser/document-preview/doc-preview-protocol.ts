@@ -22,6 +22,7 @@ export function isDocPreviewSession(candidate: Electron.Session): boolean {
 }
 
 // Block outbound requests that could exfiltrate grant-readable files.
+// Refusals reach the reader through doc-preview-network-block-notice.
 // DNS prefetch bypasses these hooks; the guest renderer disables it.
 const DOC_PREVIEW_CONTENT_SECURITY_POLICY = [
   "default-src 'self'",

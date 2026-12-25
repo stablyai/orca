@@ -25,7 +25,8 @@ import {
   useDocPreviewDirectoryAccess
 } from './doc-preview-directory-access'
 import { buildDocPreviewDocumentIdentity } from './doc-preview-document-identity'
-import { docPreviewFailureDetail, docPreviewNotices } from './doc-preview-failure-messages'
+import { docPreviewFailureDetail } from './doc-preview-failure-messages'
+import { DocPreviewNoticeStrips, type DocPreviewBlockedRequests } from './doc-preview-notice-strips'
 import { DocPreviewToolbar } from './doc-preview-toolbar'
 import { buildDocPreviewShareControl } from './doc-preview-artifact-share'
 import { useDocPreviewConversionHistory } from './use-doc-preview-conversion-history'
@@ -72,6 +73,7 @@ export function HtmlDocPreview({
   const [failureReason, setFailureReason] = useState<DocPreviewFileFailureReason | null>(null)
   const [assetFailures, setAssetFailures] = useState<DocPreviewFileFailure[]>([])
   const [downloadBlocked, setDownloadBlocked] = useState(false)
+  const [blockedRequests, setBlockedRequests] = useState<DocPreviewBlockedRequests | null>(null)
   const [remintCount, setRemintCount] = useState(0)
   const [grant, setGrant] = useState<DocPreviewGrantHandle | null>(null)
   const grantId = grant?.grantId ?? null
@@ -176,6 +178,7 @@ export function HtmlDocPreview({
     setAssetFailures([])
     resetDirectoryAccess()
     setDownloadBlocked(false)
+    setBlockedRequests(null)
     setGrant(null)
     resetHistory()
     const request = buildDocPreviewGrantRequest(useAppStore.getState(), worktreeId, filePath)
@@ -194,6 +197,10 @@ export function HtmlDocPreview({
       // A blocked download is a policy response without a file path, not a document-load failure.
       if (payload.reason === 'download-blocked') {
         setDownloadBlocked(true)
+        return
+      }
+      if (payload.reason === 'network-blocked') {
+        setBlockedRequests({ count: payload.count, hosts: payload.hosts })
         return
       }
       if (payload.reason === 'authorization-required') {
@@ -236,6 +243,7 @@ export function HtmlDocPreview({
           onLoadFailed,
           onRenderProcessGone,
           onNavigated: syncHistory,
+          onDocumentCommitted: () => setBlockedRequests(null),
           onViewportMessage: handleAnnotationViewportMessage,
           onTitleUpdated: (event) => {
             appStoreActions.updateBrowserPageState(previewId, { title: event.title })
@@ -297,7 +305,6 @@ export function HtmlDocPreview({
   })
   const feedbackBadgeRef = useDocPreviewZoom({ previewId, isActive, isActiveRef, webviewRef })
 
-  const notices = docPreviewNotices(isUnavailable, downloadBlocked, assetFailures, t)
   const handleOpenSource = (): void => openDocPreviewSource(previewDocument)
 
   return (
@@ -331,17 +338,14 @@ export function HtmlDocPreview({
         markupDisabled={isUnavailable || state !== 'ready' || guestTools.grab.state !== 'idle'}
         shareControl={buildDocPreviewShareControl(filePath, grant?.location ?? null)}
       />
-      {notices.map((notice) => (
-        <div
-          key={notice}
-          className="flex shrink-0 items-center gap-1.5 border-b px-2 py-1 text-xs text-muted-foreground"
-          role="status"
-          title={notice}
-        >
-          <AlertCircle className="size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">{notice}</span>
-        </div>
-      ))}
+      {isUnavailable ? null : (
+        <DocPreviewNoticeStrips
+          downloadBlocked={downloadBlocked}
+          assetFailures={assetFailures}
+          blockedRequests={blockedRequests}
+          onOpenExternally={() => openDocPreviewExternally(previewDocument)}
+        />
+      )}
       {accessRequests.length > 0 && !isUnavailable ? (
         <DocPreviewDirectoryAccessBanner
           requests={accessRequests}
