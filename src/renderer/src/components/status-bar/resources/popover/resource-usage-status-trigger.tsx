@@ -3,37 +3,40 @@ import { Activity, AlertTriangle } from 'lucide-react'
 import { PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
-import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { useLocalSystemUsage } from '../use-local-system-usage'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../../composition/status-bar-context-menu-policy'
 
 export function focusResourceManagerTrigger(): void {
   document.querySelector<HTMLElement>('[data-resource-manager-trigger]')?.focus()
 }
 
-export function renderResourceUsageStatusTrigger(
-  {
-    daemonUnreachable,
-    resourceManagerAriaLabel,
-    spaceScanReady,
-    commitToneClass,
-    triggerSessionCount,
-    orphanCount,
-    resourceManagerTooltipLines,
-    onIntent
-  }: {
-    daemonUnreachable: boolean
-    resourceManagerAriaLabel: string
-    spaceScanReady: boolean
-    commitToneClass: string | null
-    triggerSessionCount: number | null
-    orphanCount: number
-    resourceManagerTooltipLines: { id: string; text: string; emphasized: boolean }[]
-    /** Hover or focus: load the popover body before the click that opens it. */
-    onIntent?: () => void
-  },
-  t: Translate = translate
-): React.JSX.Element {
+export function ResourceUsageStatusTrigger({
+  windowVisible,
+  daemonUnreachable,
+  resourceManagerAriaLabel,
+  spaceScanReady,
+  commitToneClass,
+  triggerSessionCount,
+  orphanCount,
+  resourceManagerTooltipLines,
+  onIntent
+}: {
+  windowVisible: boolean
+  daemonUnreachable: boolean
+  resourceManagerAriaLabel: string
+  spaceScanReady: boolean
+  commitToneClass: string | null
+  triggerSessionCount: number | null
+  orphanCount: number
+  resourceManagerTooltipLines: { id: string; text: string; emphasized: boolean }[]
+  /** Hover or focus: load the popover body before the click that opens it. */
+  onIntent?: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const usageId = React.useId()
+  const usage = useLocalSystemUsage(windowVisible && !isPairedWebClientWindow())
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -41,6 +44,7 @@ export function renderResourceUsageStatusTrigger(
           <button
             type="button"
             data-resource-manager-trigger=""
+            aria-describedby={usage ? usageId : undefined}
             {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
             className="relative inline-flex items-center gap-1.5 cursor-pointer rounded px-1 py-0.5 hover:bg-accent/70"
             onPointerEnter={onIntent}
@@ -68,6 +72,14 @@ export function renderResourceUsageStatusTrigger(
                 <span className="ml-0.5 text-status-warning-text">({orphanCount})</span>
               )}
             </span>
+            {usage && (
+              <>
+                <span className="text-2xs tabular-nums text-muted-foreground">{usage.label}</span>
+                <span id={usageId} className="sr-only">
+                  {usage.detail}
+                </span>
+              </>
+            )}
             {daemonUnreachable && (
               <AlertTriangle
                 className="size-3 text-yellow-500"
@@ -82,6 +94,7 @@ export function renderResourceUsageStatusTrigger(
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={6}>
         <div className="space-y-0.5">
+          {usage && <div>{usage.detail}</div>}
           {resourceManagerTooltipLines.map((line) => (
             <div key={line.id} className={line.emphasized ? 'text-primary' : ''}>
               {line.text}
