@@ -8,7 +8,7 @@ import { BridgeHostSubscriptions } from '../../../../mobile-web-shell/host-strea
 import { createStableLogicalRpcClient } from '../../../../transport/connection/stable-logical-rpc-client'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { RpcClientStreamRegistry } from '../../../../transport/rpc/rpc-client-stream-registry'
-import type { RpcResponse } from '../../../../transport/rpc/rpc-wire-types'
+import type { RpcResponse, RpcSuccess } from '../../../../transport/rpc/rpc-wire-types'
 import {
   useMobileNativeChatSession,
   type MobileNativeChatSession
@@ -35,19 +35,21 @@ const snapshot = (rows: number[], extra: object = {}) => ({
   ...extra
 })
 
-type Open = { id: string; params: { subscriptionId: string; resumeAfter?: unknown } }
+type OpenParams = { subscriptionId: string; resumeAfter?: unknown }
+const isOpenParams = (params: unknown): params is OpenParams =>
+  typeof params === 'object' && params !== null && 'subscriptionId' in params
 
 /** One physical connection: the real stream registry over a recorded wire. */
 function connection(answer: RpcClient['sendRequest'] = async () => ok('r', null)) {
-  const opens: Open[] = []
+  const opens: { id: string; params: OpenParams }[] = []
   let ids = 0
   const wire = { writable: true }
   const registry = new RpcClientStreamRegistry({
     nextId: () => `f${++ids}`,
     getState: () => 'connected',
     sendFrame: ({ id, method, params }) => {
-      if (method === 'nativeChat.subscribe') {
-        opens.push({ id, params: params as Open['params'] })
+      if (method === 'nativeChat.subscribe' && isOpenParams(params)) {
+        opens.push({ id, params })
       }
       return wire.writable
     }
@@ -68,15 +70,14 @@ function connection(answer: RpcClient['sendRequest'] = async () => ok('r', null)
     client,
     opens,
     wire,
-    push: (result: unknown) =>
-      deliver({ ...ok(opens.at(-1)!.id, result), streaming: true } as RpcResponse),
+    push: (result: unknown) => deliver({ ...ok(opens.at(-1)!.id, result), streaming: true }),
     fail: (code = 'remote_runtime_unavailable') =>
-      deliver({ id: opens.at(-1)!.id, ok: false, error: { code, message: 'down' } } as RpcResponse)
+      deliver({ id: opens.at(-1)!.id, ok: false, error: { code, message: 'down' } })
   }
 }
 
-function ok(id: string, result: unknown): RpcResponse {
-  return { id, ok: true, result, _meta: { runtimeId: 'host' } } as RpcResponse
+function ok(id: string, result: unknown): RpcSuccess {
+  return { id, ok: true, result, _meta: { runtimeId: 'host' } }
 }
 
 let mounted: ReactTestRenderer | null = null
