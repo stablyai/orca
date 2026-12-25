@@ -7,7 +7,12 @@ import { paneCacheKeyMatchesTab } from './server-status-identity'
 
 type ModelWaitHookEvent = Pick<
   AgentHookEventPayload | IncomingAgentHookEvent,
-  'paneKey' | 'toolAgentId' | 'toolUseId' | 'providerSession' | 'connectionId'
+  | 'paneKey'
+  | 'toolAgentId'
+  | 'toolUseId'
+  | 'claudeSettledRequests'
+  | 'providerSession'
+  | 'connectionId'
 >
 
 /** Model time, the stopwatch Claude's hooks can keep: a turn is open, no lead tool runs, no one is asked. */
@@ -165,7 +170,11 @@ export class TerminalModelWaits {
         wait.tools.delete(event.toolUseId)
       }
     } else if (lead && name === 'PostToolBatch') {
-      wait.tools.clear()
+      // Claude does not wait for this hook, so an unlisted tool can be the next step's.
+      const ended = event.claudeSettledRequests?.map((request) => request.toolUseId)
+      for (const id of ended ? [...ended, ''] : wait.tools) {
+        wait.tools.delete(id)
+      }
       this.batchingPanes.add(paneKey)
     }
   }

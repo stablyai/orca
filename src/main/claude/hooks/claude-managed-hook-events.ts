@@ -5,7 +5,7 @@ import type {
 import {
   claudeKnowsHookEvent,
   claudeKnowsStatusLine,
-  claudeRunsAsyncPromptHook,
+  claudeRunsAsyncStatusHooks,
   claudeVersionReaches,
   parseClaudeCliVersion
 } from '../cli-capabilities/claude-hook-event-versions'
@@ -126,13 +126,21 @@ export function getClaudeManagedHookPlan(
   const retire = versionKnown
     ? CLAUDE_MANAGED_EVENTS.filter((event) => !install.includes(event))
     : []
+  const runsAsync = claudeRunsAsyncStatusHooks(claudeVersion)
   return {
     install,
     retire,
     statusLine: claudeKnowsStatusLine(claudeVersion) ? 'install' : 'retire',
-    // Claude holds the model request for a blocking prompt hook; an unknown version keeps any installed async choice.
+    // Claude holds the next model request for a blocking hook; an unknown version keeps any installed async choice.
     ...(versionKnown
-      ? { asyncByEvent: { UserPromptSubmit: claudeRunsAsyncPromptHook(claudeVersion) } }
+      ? {
+          asyncByEvent: {
+            UserPromptSubmit: runsAsync,
+            PostToolUse: runsAsync,
+            PostToolUseFailure: runsAsync,
+            PostToolBatch: runsAsync
+          }
+        }
       : {})
   }
 }

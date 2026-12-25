@@ -12,6 +12,16 @@ import { isClaudePluginToolCall } from './claude-tool-events'
 /** A UserPromptSubmit whose turn already began: it landed late, or was typed into the running turn. */
 export const CLAUDE_LATE_PROMPT_SUBMIT_EVENT = 'UserPromptSubmit:late'
 
+/** A PostToolUse whose turn already ended: it can still name background work, never the pane's status. */
+export const CLAUDE_LATE_TOOL_RESULT_EVENT = 'PostToolUse:late'
+
+// Claude does not wait for these either, so they can land after their turn or session ended.
+const CLAUDE_TOOL_RESULT_EVENTS: ReadonlySet<unknown> = new Set([
+  'PostToolUse',
+  'PostToolUseFailure',
+  'PostToolBatch'
+])
+
 // Why 16: a late prompt trails its own turn by milliseconds; this only has to outlast a burst of short wakeup turns.
 const TURN_IDS_PER_SESSION = 16
 const RETIRED_SESSIONS_PER_PANE = 4
@@ -21,6 +31,9 @@ export type ClaudePromptTurns = {
   sessionId: string | undefined
   /** Sessions this pane left; their late prompt or lead turn-end events can still arrive out of order. */
   retiredSessionIds: string[]
+  /** The session this one replaced, if its turn had ended: its tool results can only be late. An open turn's can
+   *  still be real, since a nested `claude -p` in its Bash tool shares the pane key. */
+  finishedSessionId?: string
   /** Admitted live turn ids, oldest first. Append-only, so no late or replayed event moves a seen turn. */
   turnIds: string[]
   /** Turns only replays after live events reported: older than the live ones, recognized but never current. */
@@ -29,6 +42,8 @@ export type ClaudePromptTurns = {
   live: boolean
   /** The newest turn's UserPromptSubmit arrived, so whether a person or a task wakeup started it is known. */
   promptArrived: boolean
+  /** The newest turn's Stop arrived; a stop hook can continue it, which a PreToolUse shows first. */
+  ended: boolean
 }
 
 export type ClaudeTurnOrder = {
@@ -43,8 +58,8 @@ export type ClaudeTurnOrder = {
  * Claude does not wait for Orca's UserPromptSubmit hook, and a StopFailure (or async Stop) hook can land after a newer
  * turn or session has started. The turn is Claude's prompt_id instead: the first admitted main-agent event with an
  * unseen one opens the turn, and that turn's prompt event, late or typed mid-turn, is renamed so nothing treats it as a
- * turn start. Returns null for a lead turn-end event from a superseded turn, or a prompt or lead turn-end event from a
- * retired session. Call only for admitted events.
+ * turn start. Returns null for a lead turn-end event from a superseded turn, a prompt or lead turn-end event from a
+ * retired session, or a tool result whose turn or session ended. Call only for admitted events.
  */
 function orderClaudeTurn(
   state: HookListenerState,
@@ -69,6 +84,7 @@ function orderClaudeTurn(
   }
   const isPrompt = eventName === 'UserPromptSubmit'
   const isLeadTurnEnd = isTurnEndEvent(source, eventName)
+  const isToolResult = CLAUDE_TOOL_RESULT_EVENTS.has(eventName)
   // These never make their session current, so a late one from a retired session must not switch the pane back.
   if (
     eventName === 'SessionEnd' ||
@@ -80,7 +96,10 @@ function orderClaudeTurn(
   const known = state.claudePromptTurnsByPaneKey.get(paneKey)
   let turns = known
   if (known && sessionId !== undefined && sessionId !== known.sessionId) {
-    if ((isPrompt || isLeadTurnEnd) && known.retiredSessionIds.includes(sessionId)) {
+    if (
+      ((isPrompt || isLeadTurnEnd) && known.retiredSessionIds.includes(sessionId)) ||
+      (isToolResult && known.finishedSessionId === sessionId)
+    ) {
       return null
     }
     // Before live delivery, replays restate the recorded session changes in order.
@@ -93,10 +112,12 @@ function orderClaudeTurn(
         ...known.retiredSessionIds.filter((id) => id !== sessionId),
         ...(known.sessionId !== undefined ? [known.sessionId] : [])
       ].slice(-RETIRED_SESSIONS_PER_PANE),
+      ...(known.ended ? { finishedSessionId: known.sessionId } : {}),
       turnIds: [],
       replayedTurnIds: [],
       live: false,
-      promptArrived: false
+      promptArrived: false,
+      ended: false
     }
   } else if (!known) {
     turns = {
@@ -105,7 +126,8 @@ function orderClaudeTurn(
       turnIds: [],
       replayedTurnIds: [],
       live: false,
-      promptArrived: false
+      promptArrived: false,
+      ended: false
     }
   }
   if (!turns) {
@@ -124,8 +146,18 @@ function orderClaudeTurn(
     if (isPrompt && promptId === current) {
       turns.promptArrived = true
     }
-    if (isLeadTurnEnd && current !== undefined && promptId !== current) {
+    const superseded = current !== undefined && promptId !== current
+    if (isLeadTurnEnd && superseded) {
       return null
+    }
+    if (isToolResult && (superseded || turns.ended)) {
+      return eventName === 'PostToolUse'
+        ? { eventName: CLAUDE_LATE_TOOL_RESULT_EVENT, opensTurn: false, turnKey: current }
+        : null
+    }
+    // A replay after live events is older than what they already said.
+    if (!(isReplay && turns.live) && (isLeadTurnEnd || eventName === 'PreToolUse')) {
+      turns.ended = isLeadTurnEnd
     }
     return {
       eventName: isPrompt ? CLAUDE_LATE_PROMPT_SUBMIT_EVENT : eventName,
@@ -141,6 +173,7 @@ function orderClaudeTurn(
   }
   turns.turnIds = [...turns.turnIds, promptId].slice(-TURN_IDS_PER_SESSION)
   turns.promptArrived = isPrompt
+  turns.ended = isLeadTurnEnd
   // Spool replay before live events restates recorded turns in order; the pane's first observed event (Orca started
   // mid-turn) cannot tell a new turn from a running one. Neither opens a turn.
   return { eventName, opensTurn: known !== undefined && !isReplay, turnKey: promptId }
@@ -198,7 +231,7 @@ export function isClaudeTurnStartUnclassified(state: HookListenerState, paneKey:
   return turns !== undefined && turns.turnIds.length > 0 && !turns.promptArrived
 }
 
-/** A late prompt event belongs to the pane's newest turn, not an older one. */
+/** A late event belongs to the pane's newest turn, not an older one. */
 export function isCurrentClaudeTurn(
   state: HookListenerState,
   paneKey: string,

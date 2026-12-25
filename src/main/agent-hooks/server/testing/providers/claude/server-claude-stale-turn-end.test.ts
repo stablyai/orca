@@ -64,3 +64,82 @@ it('keeps the current Claude turn working when a superseded turn or retired sess
   await hook(SESSION_2, { hook_event_name: 'Stop', prompt_id: PROMPT_3 })
   expect(row()).toMatchObject({ state: 'done', providerSession: { id: SESSION_2 } })
 })
+
+// Claude runs Orca's Post* hooks without waiting, so each can land after its turn or session ended.
+it('never lets a late Claude tool result reopen a turn or replace a newer turn, wait or session', async () => {
+  const call = (id: string) => ({
+    tool_name: 'Bash',
+    tool_input: { command: id },
+    tool_use_id: id
+  })
+  const lateResults = async (sessionId: string, promptId: string, id: string) => {
+    await hook(sessionId, { hook_event_name: 'PostToolUse', prompt_id: promptId, ...call(id) })
+    await hook(sessionId, {
+      hook_event_name: 'PostToolUseFailure',
+      prompt_id: promptId,
+      ...call(id)
+    })
+    await hook(sessionId, {
+      hook_event_name: 'PostToolBatch',
+      prompt_id: promptId,
+      tool_calls: [{ tool_use_id: id }]
+    })
+  }
+
+  await hook(SESSION_1, {
+    hook_event_name: 'UserPromptSubmit',
+    prompt: 'first',
+    prompt_id: PROMPT_1
+  })
+  await hook(SESSION_1, { hook_event_name: 'PreToolUse', prompt_id: PROMPT_1, ...call('a') })
+  await hook(SESSION_1, { hook_event_name: 'Stop', prompt_id: PROMPT_1 })
+  await lateResults(SESSION_1, PROMPT_1, 'a')
+  expect(row()).toMatchObject({ state: 'done', prompt: 'first' })
+
+  // A stop hook can continue the turn, and then its results count again.
+  await hook(SESSION_1, { hook_event_name: 'PreToolUse', prompt_id: PROMPT_1, ...call('b') })
+  await hook(SESSION_1, { hook_event_name: 'PostToolUse', prompt_id: PROMPT_1, ...call('b') })
+  expect(row()).toMatchObject({ state: 'working', prompt: 'first' })
+  await hook(SESSION_1, { hook_event_name: 'Stop', prompt_id: PROMPT_1 })
+
+  await hook(SESSION_1, {
+    hook_event_name: 'UserPromptSubmit',
+    prompt: 'second',
+    prompt_id: PROMPT_2
+  })
+  await hook(SESSION_1, { hook_event_name: 'PreToolUse', prompt_id: PROMPT_2, ...call('c') })
+  await hook(SESSION_1, { hook_event_name: 'PreToolUse', prompt_id: PROMPT_2, ...call('d') })
+  const { tool_use_id: _unnamed, ...request } = call('d')
+  await hook(SESSION_1, { hook_event_name: 'PermissionRequest', prompt_id: PROMPT_2, ...request })
+  await lateResults(SESSION_1, PROMPT_1, 'b')
+  await lateResults(SESSION_1, PROMPT_2, 'c')
+  expect(row()).toMatchObject({ state: 'waiting', mainAgent: { state: 'waiting' } })
+  const { receivedAt, stateStartedAt, prompt, agentType } = row()
+  // The listener still knows which call the person's Yes answers.
+  expect(
+    server.inferQuestionAnswered({
+      paneKey: PANE,
+      baselineUpdatedAt: receivedAt,
+      baselineStateStartedAt: stateStartedAt,
+      baselinePrompt: prompt,
+      baselineAgentType: agentType,
+      claudePermissionApproval: true
+    })
+  ).toBe(true)
+  await hook(SESSION_1, { hook_event_name: 'Stop', prompt_id: PROMPT_2 })
+
+  await hook(SESSION_2, { hook_event_name: 'SessionStart', source: 'clear' })
+  await lateResults(SESSION_1, PROMPT_2, 'd')
+  await hook(SESSION_2, {
+    hook_event_name: 'UserPromptSubmit',
+    prompt: 'third',
+    prompt_id: PROMPT_3
+  })
+  await lateResults(SESSION_1, PROMPT_2, 'd')
+  await hook(SESSION_2, { hook_event_name: 'Stop', prompt_id: PROMPT_3 })
+  expect(row()).toMatchObject({
+    state: 'done',
+    prompt: 'third',
+    providerSession: { id: SESSION_2 }
+  })
+})

@@ -59,6 +59,8 @@ function readRequestFields(hookPayload: Record<string, unknown>): ClaudeToolRequ
   }
 }
 
+const ELICITATION_WAIT_PREFIX = 'elicitation:'
+
 // Why a bound: calls Claude never resolves (an interrupt) must not accumulate; extra matches only stop naming.
 const MAX_OPEN_TOOL_USES = 32
 
@@ -138,6 +140,18 @@ export function claudeHasRequestAwaitingUser(state: HookListenerState, paneKey: 
     state.claudeOpenToolUsesByPaneKey
       .get(paneKey)
       ?.some((entry) => entry.kind !== 'tool' || entry.awaitingUser) === true
+  )
+}
+
+export function claudeHasOpenElicitation(state: HookListenerState, paneKey: string): boolean {
+  return (
+    state.claudeOpenToolUsesByPaneKey
+      .get(paneKey)
+      ?.some(
+        (entry) =>
+          entry.kind === 'elicitation' ||
+          (entry.kind === 'unidentified' && entry.waitKey.startsWith(ELICITATION_WAIT_PREFIX))
+      ) === true
   )
 }
 
@@ -253,5 +267,5 @@ function elicitationWait(
   const id = readString(hookPayload, 'elicitation_id')
   return id
     ? { kind: 'elicitation', waitKey: JSON.stringify([server, id]) }
-    : { kind: 'unidentified', waitKey: `elicitation:${server}` }
+    : { kind: 'unidentified', waitKey: `${ELICITATION_WAIT_PREFIX}${server}` }
 }

@@ -32,12 +32,17 @@ import { buildClaudeStatusPayload } from './lifecycle/claude-status-build'
 import {
   claudeStateBeforeWait,
   claudeWaitRequest,
+  restateWaitOnAnotherClaudeCall,
   settleClaudeToolBatch
 } from './lifecycle/claude-tool-request-wait'
 import { trackClaudeTaskNotificationDelivery } from './background-tasks/claude-task-notification-delivery'
 import { recordClaudeTeammateSpawn } from './lifecycle/claude-teammate-spawn'
 import { settleLateClaudePromptSubmit } from './lifecycle/claude-late-prompt-submit'
-import { CLAUDE_LATE_PROMPT_SUBMIT_EVENT } from './lifecycle/claude-prompt-turn-order'
+import { settleLateClaudeToolResult } from './lifecycle/claude-late-tool-result'
+import {
+  CLAUDE_LATE_PROMPT_SUBMIT_EVENT,
+  CLAUDE_LATE_TOOL_RESULT_EVENT
+} from './lifecycle/claude-prompt-turn-order'
 import { claudeHeldTurnEnd } from './lifecycle/claude-held-turn-end'
 import { normalizeClaudeSessionStart } from './lifecycle/claude-session-start-event'
 import {
@@ -69,6 +74,9 @@ export function normalizeClaudeEvent(
   const leadModel = eventAgentId === undefined ? readClaudeLeadModel(hookPayload) : undefined
   if (eventName === CLAUDE_LATE_PROMPT_SUBMIT_EVENT) {
     return settleLateClaudePromptSubmit(state, promptText, paneKey, hookPayload)
+  }
+  if (eventName === CLAUDE_LATE_TOOL_RESULT_EVENT) {
+    return settleLateClaudeToolResult(state, paneKey, hookPayload)
   }
   if (eventName === 'SessionStart') {
     return normalizeClaudeSessionStart(
@@ -173,17 +181,9 @@ export function normalizeClaudeEvent(
   }
 
   const eventToolUseId = readFirstString(hookPayload, ['tool_use_id', 'toolUseId'])
-  const previousTool = state.lastToolByPaneKey.get(paneKey)
-  const isParallelSiblingCompletionDuringQuestion =
-    eventAgentId === undefined &&
-    previousLead?.state === 'waiting' &&
-    isAskUserQuestionTool(previousTool?.toolName) &&
-    (eventName === 'PostToolUse' || eventName === 'PostToolUseFailure') &&
-    previousLead.waitingToolUseId !== undefined &&
-    eventToolUseId !== undefined &&
-    eventToolUseId !== previousLead.waitingToolUseId
-  if (isParallelSiblingCompletionDuringQuestion) {
-    return buildClaudeCachedLeadStatusPayload(state, eventName, paneKey, hookPayload)
+  const waitOnAnotherCall = restateWaitOnAnotherClaudeCall(state, eventName, paneKey, hookPayload)
+  if (waitOnAnotherCall) {
+    return waitOnAnotherCall.payload
   }
 
   // Child tools update their roster only, except child-induced waits and that child's next activity clearing its wait.
