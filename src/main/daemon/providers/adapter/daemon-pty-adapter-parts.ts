@@ -74,7 +74,7 @@ export function createDaemonPtyAdapterParts(opts: DaemonPtyAdapterOptions) {
     ensureConnected: (deadlineMs?: number): Promise<void> => connection.ensureConnected(deadlineMs),
     markSessionDirty: (sessionId: string): void => scheduler.markSessionDirty(sessionId)
   }
-  const { closure, sessions, events, focusTracker, producers } = shared
+  const { closure, sessions, focusTracker, producers } = shared
 
   const checkpoints = new DaemonPtyCheckpointPersistence(shared)
   const scheduler = new DaemonPtyCheckpointScheduler({ ...shared, checkpoints })
@@ -246,13 +246,8 @@ export function createDaemonPtyAdapterParts(opts: DaemonPtyAdapterOptions) {
   })
 
   return {
-    client,
-    historyManager,
-    historyReader,
-    closure,
-    sessions,
-    events,
-    producers,
+    ...shared,
+    checkpoints,
     snapshots,
     audit,
     connection,
