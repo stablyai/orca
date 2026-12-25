@@ -5,15 +5,15 @@ import {
   toModifierDoubleTapEvent
 } from '../../../shared/keybindings/modifier-double-tap-detector'
 import { normalizeTerminalShortcutPolicy } from '../../../shared/keybindings/effective'
-import { keybindingMatchesAction } from '../../../shared/keybindings/matching'
-import { keyTokenFromInput } from '../../../shared/keybindings/input-key-identities'
 import type { KeybindingMatchOptions, KeybindingOverrides } from '../../../shared/keybindings/types'
 import {
-  getWindowShortcutActionId,
+  decideResolvedWindowShortcutDispatch,
+  isMarkdownEditorReservedChord
+} from '../../../shared/keybindings/window-shortcut-dispatch'
+import {
   matchesRecentTabSwitcherChord,
   nativeZoomCommandMatchesKeybindings,
   resolveWindowShortcutAction,
-  windowShortcutActionCapturesTerminal,
   type WindowShortcutAction
 } from '../../../shared/keybindings/window-shortcut-policy'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
@@ -26,7 +26,6 @@ import {
   textInputOwnsComposition,
   type TextShortcutInput
 } from '../../../shared/keybindings/text-input-shortcut-policy'
-import { resolveWindowShortcutDispatch } from '../../../shared/keybindings/window-shortcut-dispatch'
 import { claimChordForPlugin } from '../../plugins/commands/plugin-chord-claims'
 
 export function installMainWindowShortcutRouting(args: {
@@ -48,55 +47,46 @@ export function installMainWindowShortcutRouting(args: {
       keybindings?: KeybindingOverrides
     }
   ): boolean => {
-    const { focusedShortcutContext, isAutoRepeat } = options
-    const dispatch = resolveWindowShortcutDispatch(action, {
+    const decision = decideResolvedWindowShortcutDispatch({
+      action,
+      focus: {
+        floatingTerminalInputFocused: focus.isFloatingTerminalInputFocused(),
+        floatingPanelFocused: focus.isFloatingPanelFocused()
+      },
+      voiceSettings: nativeSettings?.getSettings().voice,
+      isAutoRepeat: options.isAutoRepeat,
+      focusedShortcutContext: options.focusedShortcutContext,
       input: options.input,
-      isAutoRepeat,
-      floatingTerminalInputFocused: focus.isFloatingTerminalInputFocused(),
-      floatingPanelFocused: focus.isFloatingPanelFocused(),
-      voice: nativeSettings?.getSettings().voice
+      platform: process.platform,
+      keybindings: options.keybindings
     })
-    if (dispatch === 'pass') {
+    if (decision.kind === 'pass') {
       return false
     }
     event.preventDefault()
-    if (dispatch === 'consume') {
+    if (decision.kind === 'consume-only') {
       return true
     }
     // Why here: a plugin's key replaces only what Orca would run.
     if (
       claimChordForPlugin({
-        action,
+        action: decision.action,
         input: options.input,
         keybindings: options.keybindings,
-        matchOptions: focusedShortcutContext,
-        isAutoRepeat,
+        matchOptions: options.focusedShortcutContext,
+        isAutoRepeat: options.isAutoRepeat,
         target: mainWindow.webContents
       })
     ) {
       return true
     }
-    if (
-      focusedShortcutContext.context === 'terminal' &&
-      focusedShortcutContext.terminalShortcutPolicy === 'orca-first' &&
-      windowShortcutActionCapturesTerminal(action)
-    ) {
+    if (decision.capturedTerminalActionId) {
       mainWindow.webContents.send('ui:terminalShortcutCaptured', {
-        actionId: getWindowShortcutActionId(action)
+        actionId: decision.capturedTerminalActionId
       })
     }
-
-    const preferBrowserAddressBar =
-      action.type === 'toggleRightSidebar' &&
-      focusedShortcutContext.context !== 'terminal' &&
-      keybindingMatchesAction(
-        'browser.focusAddressBar',
-        options.input,
-        process.platform,
-        options.keybindings
-      )
-    sendResolvedWindowShortcutAction(mainWindow, action, opts?.onBeforeReload, {
-      preferBrowserAddressBar
+    sendResolvedWindowShortcutAction(mainWindow, decision.action, opts?.onBeforeReload, {
+      preferBrowserAddressBar: decision.preferBrowserAddressBar
     })
     return true
   }
@@ -194,16 +184,7 @@ export function installMainWindowShortcutRouting(args: {
       return
     }
 
-    // TipTap owns bare Cmd/Ctrl+B and Cmd/Ctrl+K; preserve modifier variants.
-    const modForMarkdown = process.platform === 'darwin' ? input.meta : input.control
-    if (
-      focus.isMarkdownEditorFocused() &&
-      modForMarkdown &&
-      !input.alt &&
-      !input.shift &&
-      (process.platform === 'darwin' ? !input.control : !input.meta) &&
-      (input.code === 'KeyB' || keyTokenFromInput(input, process.platform) === 'K')
-    ) {
+    if (focus.isMarkdownEditorFocused() && isMarkdownEditorReservedChord(input, process.platform)) {
       return
     }
 

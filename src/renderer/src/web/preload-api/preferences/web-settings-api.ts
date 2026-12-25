@@ -11,7 +11,13 @@ import {
   isPerfNoticeOff,
   withPerfNoticeOff
 } from '../../../../../shared/perf-notices/perf-notice-settings'
-import { mergeSettings, stripRetiredWebChatSettings } from './web-preference-normalization'
+import {
+  isSameRuntimeEnvironment,
+  mergeSettings,
+  stripRetiredWebChatSettings
+} from './web-preference-normalization'
+import { readHostVoiceEnabled } from './web-host-voice-state'
+import { zcodePlanSiteOwner } from './web-zcode-plan-site'
 import {
   getRuntimeBackedStoredSettings,
   getStoredSettings,
@@ -29,13 +35,56 @@ import {
 } from '../../runtime/client/web-runtime-session'
 import { noopUnsubscribe, readJson, SETTINGS_STORAGE_KEY, writeJson } from '../web-storage'
 
+function isSameRuntimeOwner(
+  current: ReturnType<typeof requireActiveEnvironmentOrNull>,
+  requested: ReturnType<typeof requireActiveEnvironmentOrNull>
+): boolean {
+  if (!requested) {
+    return current === null
+  }
+  return isSameRuntimeEnvironment(current, requested)
+}
+
 export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> & {
   settings: Partial<WebSettingsApi>
 } {
   const settingsListeners = new Set<(updates: Partial<GlobalSettings>) => void>()
+  let terminalPolicyWriteVersion = 0
+  let voiceWriteVersion = 0
+  const notifySettingsListeners = (updates: Partial<GlobalSettings>): void => {
+    for (const listener of settingsListeners) {
+      listener(updates)
+    }
+  }
   return {
     settings: {
-      get: async () => getRuntimeBackedStoredSettings(),
+      get: async () => {
+        const requestedEnvironment = requireActiveEnvironmentOrNull()
+        const requestedOwner = zcodePlanSiteOwner(requestedEnvironment)
+        const policyWriteVersionAtStart = terminalPolicyWriteVersion
+        const voiceWriteVersionAtStart = voiceWriteVersion
+        const next = await getRuntimeBackedStoredSettings()
+        const currentEnvironment = requireActiveEnvironmentOrNull()
+        const sameEnvironment = isSameRuntimeOwner(currentEnvironment, requestedEnvironment)
+        const updates: Partial<GlobalSettings> = {}
+        if (terminalPolicyWriteVersion === policyWriteVersionAtStart) {
+          updates.terminalShortcutPolicy = next.terminalShortcutPolicy
+        }
+        if (
+          sameEnvironment &&
+          (requestedEnvironment !== null || voiceWriteVersion === voiceWriteVersionAtStart)
+        ) {
+          const hostVoiceEnabled = requestedOwner ? readHostVoiceEnabled(requestedOwner) : undefined
+          updates.voice =
+            requestedOwner && next.voice
+              ? { ...next.voice, enabled: hostVoiceEnabled === true && next.voice.enabled === true }
+              : next.voice
+        }
+        if (Object.keys(updates).length > 0) {
+          notifySettingsListeners(updates)
+        }
+        return next
+      },
       // Why: localStorage-backed settings are synchronous, so the pre-hydration kill-switch read works the same as desktop.
       getSync: () => settingsForActiveVisibilityOwner(getStoredSettings()),
       setPerfNoticeOff: async ({ id, off }) => {
@@ -43,9 +92,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         if (isPerfNoticeOff(stored, id) !== off) {
           const updates = { perfNoticesOff: withPerfNoticeOff(stored, id, off) }
           writeJson(SETTINGS_STORAGE_KEY, { ...stored, ...updates })
-          for (const listener of settingsListeners) {
-            listener(updates)
-          }
+          notifySettingsListeners(updates)
         }
       },
       set: async (updates) => {
@@ -119,8 +166,38 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         const next = mergeSettings(stored, localUpdates, {
           preserveAutoRenameBranchFromWorkUpdate: 'autoRenameBranchFromWork' in sanitizedUpdates
         })
+        const currentOwner = zcodePlanSiteOwner(runtimeEnvironment)
+        if ('voice' in localUpdates && currentOwner && next.voice) {
+          const hostEnabled = readHostVoiceEnabled(currentOwner)
+          next.voice = {
+            ...next.voice,
+            enabled: hostEnabled === true && next.voice.enabled === true
+          }
+        }
         writeStoredSettings(next)
-        return settingsForActiveVisibilityOwner(await syncRuntimeBackedSettings(sanitizedUpdates))
+        const localShortcutUpdates: Partial<GlobalSettings> = {}
+        if ('terminalShortcutPolicy' in localUpdates) {
+          terminalPolicyWriteVersion += 1
+          localShortcutUpdates.terminalShortcutPolicy = next.terminalShortcutPolicy
+        }
+        if ('voice' in localUpdates) {
+          voiceWriteVersion += 1
+          localShortcutUpdates.voice = next.voice
+        }
+        if (Object.keys(localShortcutUpdates).length > 0) {
+          notifySettingsListeners(localShortcutUpdates)
+        }
+        const policyWriteVersionAfterLocalWrite = terminalPolicyWriteVersion
+        const synced = settingsForActiveVisibilityOwner(
+          await syncRuntimeBackedSettings(sanitizedUpdates)
+        )
+        if (
+          terminalPolicyWriteVersion === policyWriteVersionAfterLocalWrite &&
+          synced.terminalShortcutPolicy !== next.terminalShortcutPolicy
+        ) {
+          notifySettingsListeners({ terminalShortcutPolicy: synced.terminalShortcutPolicy })
+        }
+        return synced
       },
       setActiveRuntimeEnvironmentPreference: async ({ environmentId }) => {
         const requestedEnvironmentId = environmentId?.trim() || null
