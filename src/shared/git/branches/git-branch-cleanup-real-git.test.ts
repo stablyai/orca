@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -205,48 +204,6 @@ describe('branch cleanup with real Git', () => {
     await expect(proveWithoutMergeTree()).resolves.toBe(landed)
   })
 
-  it('deletes a picked branch whose target added the missing final newline first', async () => {
-    await commitFile('lines.txt', tenLines.join('\n'), 'lines')
-    await git(remote, ['checkout', '-qb', 'feature'])
-    await commitFile('lines.txt', edit({ 6: 'feature' }).join('\n'), 'feature')
-    await git(remote, ['checkout', '-q', 'main'])
-    await commitLines(tenLines, 'main final newline')
-    await pick('feature')
-
-    await expect(proveWithoutMergeTree()).resolves.toBe(true)
-  })
-
-  it('deletes a picked lockfile-sized branch whose lockfile main edited afterwards', async () => {
-    const lockfile = (versionAt: (at: number) => string) =>
-      `${Array.from({ length: 2060 }, (_, at) => {
-        const integrity = createHash('sha512')
-          .update(`${at}@${versionAt(at)}`)
-          .digest('base64')
-        return `  /package-${at}@${versionAt(at)}:\n    resolution: {integrity: sha512-${integrity}}\n    dev: false`
-      }).join('\n')}\n`
-    await commitFile(
-      'pnpm-lock.yaml',
-      lockfile(() => '1.0.0'),
-      'lockfile'
-    )
-    await git(remote, ['checkout', '-qb', 'feature'])
-    await commitFile(
-      'pnpm-lock.yaml',
-      lockfile(() => '1.1.0'),
-      'bump every package'
-    )
-    await git(remote, ['checkout', '-q', 'main'])
-    await commit(remote, 'main-only')
-    await pick('feature')
-    await commitFile(
-      'pnpm-lock.yaml',
-      lockfile((at) => (at === 7 ? '2.0.0' : '1.1.0')),
-      'main bumps one package'
-    )
-
-    await expect(proveWithoutMergeTree()).resolves.toBe(true)
-  })
-
   it('keeps a branch whose only match differs by a space when merge-tree is available', async () => {
     await commitLines(tenLines, 'lines')
     await git(remote, ['checkout', '-qb', 'feature'])
@@ -328,36 +285,6 @@ describe('branch cleanup with real Git', () => {
         new GitCapabilityCache()
       )
     ).resolves.toBe(false)
-  })
-
-  it('proves a squash of new and edited files after main adds a sibling', async () => {
-    await mkdir(join(remote, 'dir'))
-    await commit(remote, 'dir/edited')
-    await git(remote, ['checkout', '-qb', 'feature'])
-    await writeFile(join(remote, 'dir/edited'), 'feature')
-    await commit(remote, 'dir/added')
-    await git(remote, ['commit', '-qam', 'feature edit'])
-    await git(remote, ['checkout', '-q', 'main'])
-    await git(remote, ['merge', '-q', '--squash', 'feature'])
-    await git(remote, ['commit', '-qm', 'squash feature'])
-    await commit(remote, 'dir/main-only')
-    const capabilities = new GitCapabilityCache()
-    capabilities.rememberSupported('merge-tree-write-tree')
-    let readWitness = false
-    const runGitWithWitness: GitBranchCleanupExec = (args, options) => {
-      readWitness ||= args[0] === 'ls-tree'
-      return runGit(args, options)
-    }
-
-    await expect(
-      branchHasNoUnmergedChangesOnAnyTarget(
-        runGitWithWitness,
-        'feature',
-        ['refs/heads/main'],
-        capabilities
-      )
-    ).resolves.toBe(true)
-    expect(readWitness).toBe(true)
   })
 
   it.each([

@@ -25445,6 +25445,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "이 스위치는 이 컴퓨터에만 적용됩니다. Orca가 WSL 또는 SSH로 설정한 서버는 익명 사용 데이터를 직접 보내지 않습니다. Orca 앱을 실행하는 다른 컴퓨터에는 자체 스위치가 있습니다.",
+        "diagnosticsThisComputer": "이 파일은 {{host}}이(가) 아닌 이 컴퓨터의 Orca를 다룹니다.",
         "loadFailed": "이 호스트의 설정을 불러오지 못했습니다.",
         "updateHostToChange": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요.",
         "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",
@@ -26849,6 +26851,7 @@
         "alreadyAdded": "{{distro}}은(는) 이미 호스트입니다.",
         "distroStopped": "목록을 읽은 후 {{distro}}이(가) 중지되었습니다. 시작하려면 “시작 및 추가”를 선택하세요.",
         "distroUnverifiable": "WSL이 {{distro}} 실행 여부에 응답하지 않았습니다. 목록을 새로고침하거나 대화 상자에서 추가하세요. 필요하면 시작합니다.",
+        "distroListUnavailable": "Windows에서 설치된 WSL 배포판 목록을 가져오지 못했습니다. 잠시 후 다시 시도하세요.",
         "wsl1": "{{distro}}은(는) Orca에서 더 이상 지원하지 않는 WSL 1을 사용합니다. Windows 터미널에서 다음 명령으로 WSL 2로 변환하세요: {{command}}",
         "notRegistered": "{{distro}}은(는) 설치된 WSL 배포판이 아닙니다. Windows 터미널에서 {{command}}을(를) 실행해 설치된 배포판을 확인하거나, 다시 설치한 후 재시도하세요.",
         "sshManaged": "{{distro}}에서 이미 “{{server}}”의 Orca 서버가 실행 중이며, 이 컴퓨터는 SSH로 해당 서버에 연결합니다. 먼저 해당 서버를 제거하세요. WSL 호스트로 옮기는 기능은 아직 지원되지 않습니다."
@@ -35714,6 +35717,7 @@
     "toolsLabel": "앱 도구",
     "workspaces": "워크스페이스",
     "more": "더 보기",
+    "resources": "리소스",
     "customize": "사용자 지정",
     "pageRegion": "페이지",
     "account": "계정",
