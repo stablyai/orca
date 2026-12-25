@@ -23183,7 +23183,8 @@
         "unverifiable": "{{value0}} を確認できませんでした: {{value1}}",
         "unresolved": "このワークスペースで {{value0}} を解決できませんでした",
         "folderUnavailable": "このコンピュータではフォルダー {{value0}} を開けません",
-        "orcaBrowserFailed": "Orca ブラウザで {{value0}} を開けませんでした"
+        "orcaBrowserFailed": "Orca ブラウザで {{value0}} を開けませんでした",
+        "movedProjectUnavailable": "{{project}} は {{distro}} に移動されましたが、Orca はそこで見つけられません。"
       },
       "contextUsage": {
         "label": "コンテキスト {{used}} / {{window}} トークン、{{percent}}% 使用済み",
