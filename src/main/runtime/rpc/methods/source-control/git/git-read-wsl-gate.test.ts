@@ -1,4 +1,4 @@
-// A paired client's Git reads must not boot the stopped WSL distro a project's Git runs in (E9);
+// A paired client's Git reads must not boot the stopped WSL distro a project's Git runs in;
 // only a read the client marks as a user act may start it.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../../../../wsl/discovery/wsl-background-distro-gate'

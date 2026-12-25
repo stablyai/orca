@@ -11,7 +11,7 @@ import { journalReaderStartTimeoutError } from '../native-chat/agent-session-jou
 import {
   JournalIndeterminateWriteError,
   journalWriterExitedError
-} from '../native-chat/agent-session-journal/journal-sql-owner-worker'
+} from '../native-chat/agent-session-journal/sql-writer/journal-sql-owner-worker'
 
 function findInstallId(sampled: boolean): string {
   for (let i = 0; i < 10_000; i += 1) {
