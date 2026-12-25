@@ -64,8 +64,8 @@ function abortUncommittedQuiescedTransfers(
 }
 
 /**
- * Quiesce live source windows and commit atomically, re-quiescing newly-exposed sources (R4).
- * Releases input holds on every exit path where a quiesced workspace did not commit (H1).
+ * Quiesce live source windows and commit atomically, re-quiescing newly-exposed sources.
+ * Releases input holds on every exit path where a quiesced workspace did not commit.
  */
 export async function quiesceAndCommitLoop(params: {
   readonly state: WindowOwnershipState

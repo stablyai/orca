@@ -15,6 +15,8 @@ export type LimitedAgent = {
   eligible: boolean
 }
 
+export type AgentHeldForUnsentTextEvent = { agent: string; worktreeId: string }
+
 export type LimitedAgentSwitch = {
   accountLabel: string
   switchedAt: number

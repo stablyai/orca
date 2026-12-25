@@ -411,6 +411,14 @@
       "bothUpdated": "Seele und Gedächtnis aktualisiert",
       "memoryUpdated": "Gedächtnis aktualisiert"
     },
+    "sessionDivider": {
+      "newAgentSession": "Neue {{agent}}-Sitzung",
+      "newSession": "Neue Agentensitzung",
+      "historyNotCarried": "Ältere Nachrichten wurden nicht übernommen",
+      "earlierMessages": "Ältere Nachrichten",
+      "notCarriedOver": "Nicht übernommen",
+      "carriedOver": "Übernommen"
+    },
     "tidyUp": {
       "tidiedMemory": "Gedächtnis aufgeräumt",
       "changes_one": "{{count}} Änderung",
@@ -611,6 +619,7 @@
       "signIn": "Anmelden",
       "signInHint": "Öffnet ein Terminal auf dem Computer, auf dem dieser Chat läuft",
       "forkedFrom": "Abgezweigt von",
+      "forkedFromSchedules": "Geplante Aufgaben sind beim ursprünglichen Chat geblieben.",
       "notSignedIn": "{{agent}} ist nicht angemeldet.",
       "signInAccountHint": "Meldet dieses Konto auf dem Computer, auf dem dieser Chat läuft, erneut an",
       "signedInSendAgain": "Angemeldet. Erneut senden.",
@@ -987,11 +996,6 @@
       "switchAccount": "Konto wechseln",
       "accounts": "Konten",
       "accountUnavailable": "Dieser Chat kann nicht zu einem anderen Konto wechseln. Stattdessen an einen anderen Agenten übergeben.",
-      "title": "Nutzungslimit",
-      "titleSession": "Sitzungslimit",
-      "titleWeekly": "Wochenlimit",
-      "titleWeeklyModel": "Wochenlimit für das Modell",
-      "titleCredits": "Limit für zusätzliche Nutzung",
       "metaReset": "Zurückgesetzt",
       "metaResets": "Zurücksetzung: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -1048,7 +1052,8 @@
         "task": "Aufgabe von",
         "update": "Update von",
         "message": "Nachricht von",
-        "notSentYet": "noch nicht gesendet"
+        "notSentYet": "noch nicht gesendet",
+        "workerWaiting": "Wartet"
       },
       "kind": {
         "started": "Gestartet",
@@ -1104,6 +1109,22 @@
       "checks_one": "{{count}} Prüfung",
       "checks_other": "{{count}} Prüfungen",
       "last-check": "Letzte Zielprüfung"
+    },
+    "piGoal": {
+      "label": "Ziel",
+      "statusLabel": "Status",
+      "objectiveLabel": "Ziel",
+      "usageLabel": "Nutzung",
+      "tokenUsage": "{{used}} / {{budget}} Tokens",
+      "status": {
+        "active": "aktiv",
+        "continuation": "läuft weiter",
+        "paused": "pausiert",
+        "resumed": "fortgesetzt",
+        "cleared": "entfernt",
+        "budgetLimited": "Budget erreicht",
+        "complete": "erreicht"
+      }
     },
     "rewind": {
       "title": "Bis hierher zurücksetzen?",
@@ -1477,7 +1498,10 @@
     },
     "tidyUpOff": {
       "turnedOff_one": "Aufräumen ausgeschaltet: {{count}} Aufräumvorgang ist fehlgeschlagen. {{error}}",
-      "turnedOff_other": "Aufräumen ausgeschaltet: {{count}} Aufräumvorgänge in Folge sind fehlgeschlagen. {{error}}"
+      "turnedOff_other": "Aufräumen ausgeschaltet: {{count}} Aufräumvorgänge in Folge sind fehlgeschlagen. {{error}}",
+      "title": "Aufräumen ist ausgeschaltet",
+      "meta_one": "Das letzte Aufräumen ist fehlgeschlagen",
+      "meta_other": "Die letzten {{count}} Aufräumvorgänge sind fehlgeschlagen"
     },
     "mcp": {
       "status": {
@@ -1539,7 +1563,10 @@
     },
     "lookAroundOff": {
       "turnedOff_one": "Umschauen deaktiviert: Der letzte {{count}} Versuch ist fehlgeschlagen. Aktiviere es in den Einstellungen wieder.",
-      "turnedOff_other": "Umschauen deaktiviert: Die letzten {{count}} Versuche sind fehlgeschlagen. Aktiviere es in den Einstellungen wieder."
+      "turnedOff_other": "Umschauen deaktiviert: Die letzten {{count}} Versuche sind fehlgeschlagen. Aktiviere es in den Einstellungen wieder.",
+      "title": "Umsehen ist ausgeschaltet",
+      "meta_one": "Der letzte Versuch ist fehlgeschlagen",
+      "meta_other": "Die letzten {{count}} Versuche sind fehlgeschlagen"
     },
     "sharedHeld": {
       "waiting": "Warten auf den Computer von {{owner}}",
@@ -1678,13 +1705,36 @@
       "taskCount_one": "{{count}} Aufgabe",
       "taskCount_other": "{{count}} Aufgaben",
       "workerCount_one": "{{count}} Worker",
-      "workerCount_other": "{{count}} Worker"
+      "workerCount_other": "{{count}} Worker",
+      "workflow": "Workflow",
+      "doneCount": "{{count}} fertig",
+      "endedTitle": "Beendet",
+      "workflowsSection": "Workflows",
+      "workflowFailed": "Fehlgeschlagen",
+      "workflowRunning": "Läuft",
+      "workflowQueued": "In Warteschlange",
+      "workflowStopped": "Gestoppt",
+      "workflowUnknown": "Status unbekannt",
+      "workflowNotRun": "Nicht ausgeführt",
+      "workflowDone": "Fertig",
+      "workflowAgents": "Agenten",
+      "workflowMore": "+{{count}} weitere",
+      "workflowRunFailed": "Lauf fehlgeschlagen",
+      "workflowProgress": "{{done}} von {{total}} zugewiesenen Agenten fertig",
+      "workflowCount_one": "{{count}} Workflow",
+      "workflowCount_other": "{{count}} Workflows",
+      "workflowPhaseNumber": "Phase {{number}}",
+      "workflowNotListed": "{{count}} weitere nicht aufgeführt",
+      "workflowPhasePosition": "Phase {{position}}/{{phases}}"
     },
     "liveLine": {
       "waitingOnCommands_one": "Warten auf {{count}} Befehl",
       "waitingOnCommands_other": "Warten auf {{count}} Befehle",
       "waitingOnTasks_one": "Warten auf {{count}} Hintergrundaufgabe",
       "waitingOnTasks_other": "Warten auf {{count}} Hintergrundaufgaben"
+    },
+    "botNotice": {
+      "settings": "Einstellungen"
     },
     "question": {
       "fromChat": "Aus dem Chat „{{chat}}“",
@@ -2260,7 +2310,6 @@
         "ranTimes": "{{count}} Ausführungen",
         "didNotFinish": "{{count}} unvollständig",
         "messages": "{{count}} Nachrichten",
-        "since": "seit {{time}}",
         "count": "{{count}} Updates",
         "memoryUpdated": "Speicher aktualisiert",
         "toolAdded": "Tool hinzugefügt",
@@ -4017,17 +4066,6 @@
     "backgroundTask": {
       "agent": "Hintergrundagent",
       "command": "Befehl im Hintergrund",
-      "countAgents_one": "{{count}} Agent",
-      "countAgents_other": "{{count}} Agenten",
-      "countMonitors_one": "{{count}} Überwachung",
-      "countMonitors_other": "{{count}} Überwachungen",
-      "countShellCommandOne": "1 Shell-Befehl",
-      "countShell_one": "{{count}} Shell",
-      "countShell_other": "{{count}} Shells",
-      "countTasks_one": "{{count}} Aufgabe",
-      "countTasks_other": "{{count}} Aufgaben",
-      "countWorkflows_one": "{{count}} Arbeitsablauf",
-      "countWorkflows_other": "{{count}} Arbeitsabläufe",
       "detailsUnavailable": "Aufgabendetails sind für diese Sitzung nicht verfügbar.",
       "outputFile": "Ausgabe: {{value0}}",
       "groupAgents": "Agenten",
@@ -4035,35 +4073,17 @@
       "groupShell": "Shell",
       "groupTasks": "Aufgaben",
       "groupWorkflows": "Arbeitsabläufe",
-      "headerTotalCount_one": "{{count}} Hintergrundaufgabe",
-      "headerTotalCount_other": "{{count}} Hintergrundaufgaben",
       "monitor": "Hintergrundüberwachung",
-      "monitoring": "Hintergrundaufgaben werden überwacht",
       "reasonBlocked": "fehlgeschlagen",
       "reasonWaiting": "Genehmigung erforderlich",
       "stateBlocked": "blockiert",
-      "stateBlockedCount_one": "{{value0}} blockiert",
-      "stateBlockedCount_other": "{{value0}} blockiert",
       "stateDone": "erledigt",
-      "stateDoneCount_one": "{{value0}} erledigt",
-      "stateDoneCount_other": "{{value0}} erledigt",
       "stateIdle": "gestoppt",
-      "stateIdleCount_one": "{{value0}} gestoppt",
-      "stateIdleCount_other": "{{value0}} gestoppt",
       "stateMonitoring": "Überwachung aktiv",
-      "stateMonitoringCount_one": "{{value0}} mit aktiver Überwachung",
-      "stateMonitoringCount_other": "{{value0}} mit aktiver Überwachung",
       "stateUnverifiable": "Status nicht verfügbar",
-      "stateUnverifiableCount_one": "{{value0}} mit nicht verfügbarem Status",
-      "stateUnverifiableCount_other": "{{value0}} mit nicht verfügbarem Status",
       "stateWaiting": "wartend",
-      "stateWaitingCount_one": "{{value0}} wartend",
-      "stateWaitingCount_other": "{{value0}} wartend",
       "stateWorking": "in Bearbeitung",
-      "stateWorkingCount_one": "{{value0}} in Bearbeitung",
-      "stateWorkingCount_other": "{{value0}} in Bearbeitung",
       "stop": "Stoppen",
-      "stopAll": "Hintergrundaufgaben stoppen",
       "stopTask": "{{value0}} stoppen",
       "task": "Hintergrundaufgabe",
       "workflow": "Arbeitsablauf im Hintergrund"
@@ -5350,7 +5370,8 @@
     },
     "commitRunners": {
       "actionFailed": "Aktion der Quellcodeverwaltung fehlgeschlagen",
-      "commitFailed": "Commit fehlgeschlagen"
+      "commitFailed": "Commit fehlgeschlagen",
+      "unconfirmed": "Nicht bestätigt. Prüfe die Commits vor dem erneuten Committen."
     },
     "conflictAbort": {
       "abortMerge": "Merge abbrechen",
@@ -5514,6 +5535,7 @@
       "discardButton": "Verwerfen",
       "discardConfirmMessage": "Änderungen an „{{path}}“ verwerfen? Dies kann nicht rückgängig gemacht werden.",
       "discardTitle": "Änderung verwerfen?",
+      "loadBranchesFailed": "Branches konnten nicht geladen werden",
       "openPrMessage": "Im Browser öffnen?",
       "openPrWithWarning": "Im Browser öffnen?\n\n{{warning}}",
       "prCreatedTitle": "Pull Request erstellt",
@@ -6317,10 +6339,10 @@
       "nothingForYou": "Dir ist nichts zugewiesen"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "Dein Schlüssel wird auf dem Computer gespeichert, den Orca für Aufgaben verwendet.",
       "connect": "Verbinden",
       "createWorkspaceIn": "Arbeitsbereich im Repository erstellen",
       "description": "Beschreibung",
-      "keySecurityHint": "Der Schlüssel wird über den Schlüsselbund des Host-Betriebssystems verschlüsselt und lokal gespeichert.",
       "linearSettingsLink": "Linear-Einstellungen öffnen",
       "linearTeam": "Linear-Team",
       "origin": "Origin",
@@ -6404,11 +6426,15 @@
       "hostBusy": "Dieser Host ist ausgelastet. Versuche es gleich erneut."
     },
     "jiraConnect": {
+      "savedTitle": "Jira-Konto gespeichert",
+      "refreshFailed": "Jira konnte noch nicht aktualisiert werden.",
+      "refreshStillFailed": "Jira konnte weiterhin nicht aktualisiert werden.",
+      "savedTargetMoved": "Jira ist gespeichert, aber Orca verwendet für Aufgaben jetzt einen anderen Computer.",
+      "tasksComputerStorageHint": "Dein Token wird auf dem Computer gespeichert, den Orca für Aufgaben verwendet.",
       "title": "Jira verbinden",
       "siteUrl": "dein-team.atlassian.net",
       "email": "Atlassian-E-Mail",
       "apiToken": "API-Token",
-      "storageHint": "Dein Token wird auf diesem Host gespeichert und verschlüsselt, sofern das Betriebssystem es unterstützt.",
       "createToken": "API-Token erstellen",
       "failed": "Verbindung fehlgeschlagen",
       "serverNeedsUpdate": "Dieser Server braucht zuerst ein Orca-Update. Verbinde Jira stattdessen in Orca Desktop.",
@@ -6433,6 +6459,7 @@
     "listErrors": {
       "connectJiraFailed": "Verbindung zu Jira fehlgeschlagen",
       "connectLinearFailed": "Verbindung zu Linear fehlgeschlagen",
+      "createIssueUnconfirmed": "Nicht bestätigt. Prüfe die Issues vor dem erneuten Erstellen.",
       "createLinearIssueFailed": "Linear-Issue konnte nicht erstellt werden",
       "createProviderIssueFailed": "{{provider}}-Issue konnte nicht erstellt werden",
       "createTaskFailed": "Aufgabe konnte nicht erstellt werden",
@@ -7229,6 +7256,11 @@
           "copilotNoWslSignIn": "In WSL ({{distro}}) wurde keine Anmeldung für die GitHub Copilot CLI gefunden — führe dort `copilot login` aus.",
           "copilotUnexpectedUsageResponse": "Unerwartete Antwort von der GitHub Copilot-Nutzungs-API.",
           "copilotCreditsNotReadYet": "Copilot CLI-Anmeldung gefunden, aber AI-Credits konnten noch nicht gelesen werden. Führe einen Copilot CLI-Befehl aus oder melde dich mit `gh auth login` beim selben Konto an.",
+          "copilotCachedGhSignedOut": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI. Melde dich mit `gh auth login` an, um sie zu aktualisieren.",
+          "copilotCachedGhMissing": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI. Installiere die GitHub CLI und melde dich an, um sie zu aktualisieren.",
+          "copilotCachedGhMismatch": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI für @{{copilotLogin}}. Die GitHub CLI ist als @{{ghLogin}} angemeldet.",
+          "copilotCachedRefreshFailed": "Die GitHub CLI konnte die zwischengespeicherte Nutzung der Copilot CLI nicht aktualisieren.",
+          "copilotCachedWslGhSetup": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI aus WSL ({{distro}}). Melde die Windows-GitHub-CLI als @{{login}} an, um sie zu aktualisieren.",
           "grokRefreshCancelled": "Aktualisierung der Grok-Nutzung wurde abgebrochen.",
           "grokCapabilityCheckFailed": "Fähigkeitsprüfung der Grok CLI fehlgeschlagen",
           "grokUsageTimedOut": "Zeitüberschreitung bei der Grok-Nutzungsanfrage",
@@ -7466,7 +7498,8 @@
       "backToAgent": "Zurück zu „Agent und Modell“",
       "useChatDefaults": "Chat-Standardeinstellungen verwenden",
       "tidyEveryDayLine": "Jeden Tag nach {{time}}",
-      "tidyEveryWeekLine": "Alle 7 Tage nach {{time}}"
+      "tidyEveryWeekLine": "Alle 7 Tage nach {{time}}",
+      "backToChat": "Zurück zum Chat"
     },
     "newHomeChat": {
       "action": "Neuer Home-Chat",
@@ -7513,7 +7546,19 @@
     },
     "connectorOffer": {
       "paused": "Pausiert, bis {{host}} bei Orca angemeldet ist.",
-      "connect": "{{service}} verbinden"
+      "connect": "{{service}} verbinden",
+      "slackWhy": "Schreib {{bot}} über Slack.",
+      "googleWhy": "Damit {{bot}} deine E-Mails, deinen Kalender und deine Dateien nutzen kann.",
+      "linearWhy": "Gib {{bot}} Issues aus Linear.",
+      "githubWhy": "Erwähne {{bot}} in Issues und Pull Requests.",
+      "ghSignedOut": "GitHub ist auf {{host}} abgemeldet",
+      "ghRunLogin": "Führe dort gh auth login aus.",
+      "copyCommand": "Befehl kopieren",
+      "addAccess": "Zugang hinzufügen",
+      "addMore": "{{bot}} mehr Zugriff auf {{service}} geben",
+      "moreGitHub": "Weitere Repositorys oder Organisationen",
+      "moreWorkspaces": "Weiterer Workspace",
+      "connectedCapsule": "{{service}} verbunden"
     },
     "groups": {
       "manageMembers": "Mitglieder verwalten",
@@ -9621,7 +9666,8 @@
         "ask": "Admin fragen",
         "asked": "Dein Slack-Admin wurde benachrichtigt.",
         "check": "Erneut prüfen",
-        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern."
+        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
+        "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
       }
     },
     "cloudSignIn": {
@@ -10443,5 +10489,17 @@
       "app": "App zum Absturz bringen"
     },
     "dontSend": "Nicht senden"
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Kommentar von {{author}} als missbräuchlich markiert",
+      "duplicate": "Kommentar von {{author}} als Duplikat markiert",
+      "lowQuality": "Kommentar von {{author}} als minderwertig markiert",
+      "offTopic": "Kommentar von {{author}} als themenfremd markiert",
+      "outdated": "Kommentar von {{author}} als veraltet markiert",
+      "resolved": "Kommentar von {{author}} als gelöst markiert",
+      "spam": "Kommentar von {{author}} als Spam markiert",
+      "hidden": "Ausgeblendeter Kommentar von {{author}}"
+    }
   }
 }

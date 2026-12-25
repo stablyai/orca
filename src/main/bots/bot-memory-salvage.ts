@@ -84,12 +84,14 @@ export function salvageCandidateTest(ownerNames: readonly string[]): (text: stri
     new RegExp(`${word('per')}\\s+(?:the\\s+)?${who}`, 'iu'),
     // The owner's own words after a colon: quoted ("owner: 'CSV first'"), or unquoted after a
     // name ("Dana: CSV first"). An unquoted "owner:" labels whose work it is ("owner: ctx_ab12").
-    new RegExp(`${who}\\s*:\\s*["'\\u2018\\u201c]`, 'iu'),
-    ...(named.length > 0 ? [new RegExp(`${word(named.join('|'))}\\s*:\\s*\\S`, 'iu')] : []),
+    new RegExp(`${who}\\s*[:\\uFF1A]\\s*["'\\u2018\\u201c\\u300c\\u300e]`, 'iu'),
+    ...(named.length > 0
+      ? [new RegExp(`${word(named.join('|'))}\\s*[:\\uFF1A]\\s*\\S`, 'iu')]
+      : []),
     // "Dana's call", "owner's decision".
     new RegExp(`${who}['\\u2019]s\\s+(?:call|decision|pick|choice|rule|preference)`, 'iu'),
     // A rule stated, not one merely mentioned ("no owner rule yet").
-    /\bowner rule\s*:/i
+    /\bowner rule\s*[:\uFF1A]/i
   ]
   return (text) => tests.some((test) => test.test(text))
 }

@@ -48,7 +48,7 @@ export function BaseRefPicker({
   })
   // Leave unknown defaults null; origin/main may not exist.
   const [defaultBaseRef, setDefaultBaseRef] = useState<string | null>(null)
-  // Suppress multi-remote hints until a reliable count arrives; zero also represents failure (upstream-base-ref-design §4).
+  // Suppress multi-remote hints until a reliable count arrives; zero also represents failure.
   const [remoteCount, setRemoteCount] = useState<number>(0)
   const [baseRefQuery, setBaseRefQuery] = useState('')
   const [baseRefResults, setBaseRefResults] = useState<string[]>([])
@@ -176,7 +176,7 @@ export function BaseRefPicker({
                       'Pick a base branch below'
                     )}
           </p>
-          {/* Hint only with multiple known remotes; avoid assuming source names such as upstream (upstream-base-ref-design §4). */}
+          {/* Hint only with multiple known remotes; avoid assuming source names such as upstream. */}
           {remoteCount > 1 ? (
             // Static instructions need no aria-live; avoid repeat announcements on mount/repo changes.
             <p className="text-xs text-muted-foreground">
