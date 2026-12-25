@@ -11,7 +11,7 @@ import {
 } from '../mutations/fileExplorerUndoRedo'
 import {
   awaitUndoAfterFileOperation,
-  isAwaitingUndoAfterFileOperation
+  isFirstPressAfterFileOperation
 } from '../mutations/undo-after-file-operation'
 
 type UndoShortcut = {
@@ -54,7 +54,7 @@ export function tryHandleFileExplorerUndoShortcut({
 export function tryHandleUndoAfterFileOperation(shortcut: UndoShortcut): boolean {
   const { event, platform, keybindings } = shortcut
   if (
-    !isAwaitingUndoAfterFileOperation() ||
+    !isFirstPressAfterFileOperation(event) ||
     (!tryHandleFileExplorerUndoShortcut(shortcut) &&
       !keybindingMatchesAction('fileExplorer.undo', event, platform, keybindings))
   ) {
