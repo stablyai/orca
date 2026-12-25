@@ -44,6 +44,7 @@ import {
 } from './bots-items-owner-person'
 import { resolveItem } from './bots-items-write-support'
 import { listOwnerItems } from './bots-items-owner-reads'
+import { itemEventsForReader } from './bots-items-teammate-view'
 import { botItemEventsForClient, botItemsForClient } from './bots-items-waiting-compat'
 
 const LIST = defineMethod({
@@ -89,7 +90,7 @@ const SHOW = defineMethod({
       const first = page[0]
       return {
         item: item!,
-        events: botItemEventsForClient(page, context),
+        events: botItemEventsForClient(itemEventsForReader(page, context), context),
         ...(events.length > limit && first ? { earlierCursor: first.id } : {})
       }
     }
@@ -98,7 +99,7 @@ const SHOW = defineMethod({
     const last = page.at(-1)
     return {
       item: item!,
-      events: botItemEventsForClient(page, context),
+      events: botItemEventsForClient(itemEventsForReader(page, context), context),
       ...(events.length > limit && last ? { nextCursor: last.id } : {})
     }
   }

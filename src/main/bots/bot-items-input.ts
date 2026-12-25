@@ -8,6 +8,7 @@ import {
   type BotItemLinkKind,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
+import type { BotItemOrigin } from '../../shared/bots/bot-item-origin'
 import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
@@ -112,6 +113,10 @@ export type BotItemAddInput = {
   slackOrigin?: BotItemSlackOrigin
   /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
   actsFor?: readonly BotRequestAsker[]
+  /** The request the adding turn acted on, kept on its `made` event. */
+  origin?: BotItemOrigin
+  /** `--from-item`: the item whose work this one comes from, kept on its `made` event. */
+  fromItem?: { uid: string }
 }
 
 /** A chat's async question (its journal row) that a bot's item ask carries. */

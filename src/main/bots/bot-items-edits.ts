@@ -80,7 +80,9 @@ export class BotItemsEdits extends BotItemsReads {
         ...(input.links.length > 0 ? { links: input.links.map(linkWords) } : {}),
         ...(input.startedIn ? { startedIn: input.startedIn } : {}),
         ...(input.slackOrigin ? { slackOrigin: input.slackOrigin } : {}),
-        ...(input.actsFor ? { actsFor: input.actsFor } : {})
+        ...(input.actsFor ? { actsFor: input.actsFor } : {}),
+        ...(input.origin ? { origin: input.origin } : {}),
+        ...(input.fromItem ? { fromItem: input.fromItem } : {})
       },
       false,
       now

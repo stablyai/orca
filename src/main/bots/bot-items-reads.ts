@@ -13,6 +13,11 @@ import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
+import {
+  BOT_ITEM_MADE_FACTS_SQL,
+  botItemMadeFactsOf,
+  type BotItemMadeFacts
+} from './bot-items-made-facts'
 import { readBotItemViewRows, type BotItemViewRows } from './bot-items-view-rows'
 import {
   readActiveBotItemCleanupHolds,
@@ -130,13 +135,20 @@ export class BotItemsReads extends BotItemsTables {
       ? ' AND uid IN (SELECT item_uid FROM item_links WHERE kind = ? AND ref = ?)'
       : ''
     const person = peopleScope(query)
-    const scope = `owner_bot_id = ?${chat}${person.sql}${link}`
+    // The first event is the `made` one; the item's own events index finds it.
+    const root =
+      query.rootKey !== undefined
+        ? ` AND (SELECT json_extract(data, '$.origin.rootKey') FROM item_events
+             WHERE item_uid = items.uid ORDER BY id LIMIT 1) = ?`
+        : ''
+    const scope = `owner_bot_id = ?${chat}${person.sql}${link}${root}`
     const chatJson = query.chatIds ? JSON.stringify(query.chatIds) : null
     const scopeArgs = [
       query.botId,
       ...(chatJson !== null ? (query.viaHandoff ? [chatJson, chatJson] : [chatJson]) : []),
       ...person.args,
-      ...(query.link ? [query.link.kind, query.link.ref] : [])
+      ...(query.link ? [query.link.kind, query.link.ref] : []),
+      ...(query.rootKey !== undefined ? [query.rootKey] : [])
     ]
     const counts: Partial<Record<BotItemStatus, number>> = {}
     if (!query.skipCounts) {
@@ -272,6 +284,11 @@ export class BotItemsReads extends BotItemsTables {
       }
     }
     return closes
+  }
+
+  /** The request and `--from-item` each item's `made` event records; no entry for one without. */
+  madeFacts(uids: readonly string[]): BotItemMadeFacts {
+    return botItemMadeFactsOf(this.db.prepare(BOT_ITEM_MADE_FACTS_SQL).all(JSON.stringify(uids)))
   }
 
   /** What item views need, for many items in one round trip: rows, links, Needs you questions, waits

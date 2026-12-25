@@ -19,6 +19,7 @@ import { personSendsOf } from '../bot-typed-in-orca'
 import type { Bot } from '../../../shared/bot-types'
 import { isRootTurnRecord, isRootUserMessage, turnMessages } from '../bot-turn-messages'
 import { readTurnWindow } from '../bot-turn-window'
+import type { BotTurnOpenedBy } from '../bot-turn-opener'
 
 /** The conversation a request came in, as Orca Cloud names it. */
 export type BotRequestConversation = {
@@ -74,6 +75,17 @@ export type BotActingTurn = {
   readBack?: true
   /** Who did the event behind the automation prompt that opened the turn, for the record only. */
   triggeredBy?: AutomationTriggeredBy
+  /** Who or what sent the message that opened the turn (bot-turn-opener.ts). */
+  openedBy?: BotTurnOpenedBy
+  /** When the message that opened the turn arrived (its row's observedAt). */
+  openedAt?: number
+  /** The owner's own words that opened the turn (bot-request-chain.ts reads them as the request's):
+   *  a message Orca's record shows the owner typed at the host's own window. Never a paired device's
+   *  or anyone else's text, an automation's prompt or event, or Orca's own prompt. */
+  ownerRequest?: string
+  /** The message that opened the turn when rootItemId is a bot request steered in after it: the
+   *  turn's chain is keyed by the opener's id, so the request never moves it. */
+  openedItemId?: string
   /** The event this turn acts on, as the host recorded it: its automation prompt's, or the one the
    *  waking request carries. A request the turn sends carries it on, its text marked as content. */
   origin?: AutomationTriggeredBy

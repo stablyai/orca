@@ -13,6 +13,8 @@ export type BotItemListQuery = {
   actsForAccounts?: readonly string[] | null
   /** Only items linking this: `item list --link`. */
   link?: { kind: BotItemLinkKind; ref: string }
+  /** Only items whose `made` event records this request: `item list --root-key`. */
+  rootKey?: string
   /** Only these items; the counts stay the whole scope's. */
   uids?: readonly string[]
   /** Default: newest change first (`desc`); `asc` reads oldest first. */

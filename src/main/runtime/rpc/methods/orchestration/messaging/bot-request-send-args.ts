@@ -22,6 +22,8 @@ export type SendBotRequestArgs = ActingMail & {
   senderPaneKey: string | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   messageId?: string
+  /** `item add --for --from-item`: the request the named item was made for, which this one joins. */
+  fromItemKey?: string
   /** Who sent it as the card shows them, for a sender this Orca has no record of (another computer's). */
   senderSnapshot?: string
   /** Store images claimed for the receiving chat (`send --item --file`). */
@@ -35,3 +37,15 @@ export type SendBotRequestArgs = ActingMail & {
   /** Fall back to Home Chat at admission if the addressed chat is confirmed closed. */
   homeOnceClosed?: true
 }
+
+/** What a caller of `sendToBot` may set on the admission directly. */
+export type SendBotExtras = Pick<
+  SendBotRequestArgs,
+  | 'senderSnapshot'
+  | 'pairedSender'
+  | 'images'
+  | 'onAdmitted'
+  | 'chatPicked'
+  | 'homeOnceClosed'
+  | 'fromItemKey'
+>

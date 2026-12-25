@@ -37,6 +37,7 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   markFacts: 'neutral',
   ownerStatusTargets: 'neutral',
   viewRows: 'neutral',
+  madeFacts: 'neutral',
   showRows: 'neutral',
   closes: 'neutral',
   nextWaitingCheckBackAt: 'neutral',

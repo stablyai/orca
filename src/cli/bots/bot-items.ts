@@ -6,6 +6,7 @@ import type { BotItemStatus } from '../../shared/bots/bot-items'
 import { terminalWorkerTargetOfRef } from '../../shared/bots/bot-item-terminal-ref'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/bot-item-version-capability'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { BOTS_ITEM_ORIGINS_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
@@ -39,7 +40,7 @@ import {
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 
 type Flags = HandlerContext['flags']
-const ItemVersionHostStatus = z.object({ capabilities: z.array(z.string()).optional() })
+const ItemHostStatus = z.object({ capabilities: z.array(z.string()).optional() })
 
 function statusFlag(value: string): BotItemStatus {
   const known = botItemStatusFromCli(value)
@@ -62,35 +63,62 @@ function print<T extends BotItemsView>(
   printResult(response, false, format)
 }
 
+/** A param an older host would drop unnoticed, and what to say to one. */
+type HostNeed = { capability: string; refusal: string }
+const VERSION_CHECK: HostNeed = {
+  capability: BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY,
+  refusal: 'This Orca host cannot check an item version before writing.'
+}
+const FROM_ITEM: HostNeed = {
+  capability: BOTS_ITEM_ORIGINS_RUNTIME_CAPABILITY,
+  refusal: 'This Orca host cannot add items with --from-item.'
+}
+const ROOT_KEY: HostNeed = {
+  capability: BOTS_ITEM_ORIGINS_RUNTIME_CAPABILITY,
+  refusal: 'This Orca host cannot list items by --root-key.'
+}
+
+function callItems<T>(
+  client: HandlerContext['client'],
+  method: string,
+  params: Record<string, unknown>,
+  needs: readonly HostNeed[]
+): Promise<RuntimeRpcSuccess<T>> {
+  if (needs.length === 0) {
+    return callBots<T>(client, method, params)
+  }
+  return client.call<T>(method, params, {
+    requestSelection: {
+      paramsForStatus: (raw) => {
+        const status = ItemHostStatus.safeParse(raw)
+        if (!status.success) {
+          throw new RuntimeClientError(
+            'invalid_runtime_response',
+            'The Orca host returned an invalid status response.'
+          )
+        }
+        const missing = needs.find((need) => !status.data.capabilities?.includes(need.capability))
+        if (missing) {
+          throw new RuntimeClientError(
+            'incompatible_runtime',
+            `${missing.refusal} Update Orca on that host.`
+          )
+        }
+        return params
+      }
+    }
+  })
+}
+
 async function write(
   { client, json, flags }: HandlerContext,
   method: string,
-  params: Record<string, unknown> & { expectedVersion?: number }
+  params: Record<string, unknown> & { expectedVersion?: number; fromItem?: string }
 ): Promise<void> {
-  const request = { ...callerChat(), ...params }
-  const result =
-    params.expectedVersion === undefined
-      ? await callBots<BotItemWriteView>(client, method, request)
-      : await client.call<BotItemWriteView>(method, request, {
-          requestSelection: {
-            paramsForStatus: (raw) => {
-              const status = ItemVersionHostStatus.safeParse(raw)
-              if (!status.success) {
-                throw new RuntimeClientError(
-                  'invalid_runtime_response',
-                  'The Orca host returned an invalid status response.'
-                )
-              }
-              if (!status.data.capabilities?.includes(BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY)) {
-                throw new RuntimeClientError(
-                  'incompatible_runtime',
-                  'This Orca host cannot check an item version before writing. Update Orca on that host.'
-                )
-              }
-              return request
-            }
-          }
-        })
+  const result = await callItems<BotItemWriteView>(client, method, { ...callerChat(), ...params }, [
+    ...(params.expectedVersion === undefined ? [] : [VERSION_CHECK]),
+    ...(params.fromItem === undefined ? [] : [FROM_ITEM])
+  ])
   const { advice, ...view } = result.result
   // Context read from --comment-file already follows the long-context tip; only the CLI knows.
   const kept =
@@ -142,7 +170,8 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(status ? { status: statusFlag(status) } : {}),
       ...(links.length > 0 ? { links } : {}),
       ...optional('forBot', getPresentStringFlag(flags, 'for')),
-      ...optional('chat', getPresentStringFlag(flags, 'chat'))
+      ...optional('chat', getPresentStringFlag(flags, 'chat')),
+      ...optional('fromItem', getPresentStringFlag(flags, 'from-item'))
     })
   },
   'bot item set': async (ctx) => {
@@ -228,18 +257,25 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const status = getOptionalStringFlag(flags, 'status')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const result = await callBots<BotItemListView>(client, 'bots.items.list', {
-      ...callerChat(),
-      ...(botId ? { botId } : {}),
-      ...(status ? { statuses: status.split(',').map(statusFlag) } : {}),
-      ...(flags.has('all') ? { all: true } : {}),
-      ...(flags.has('here') ? { here: true } : {}),
-      ...(flags.has('everyone') ? { everyone: true } : {}),
-      ...optional('chat', getOptionalStringFlag(flags, 'chat')),
-      ...optional('link', getOptionalStringFlag(flags, 'link')),
-      ...(limit !== undefined ? { limit } : {}),
-      ...optional('cursor', getOptionalStringFlag(flags, 'cursor'))
-    })
+    const rootKey = getPresentStringFlag(flags, 'root-key')
+    const result = await callItems<BotItemListView>(
+      client,
+      'bots.items.list',
+      {
+        ...callerChat(),
+        ...(botId ? { botId } : {}),
+        ...(status ? { statuses: status.split(',').map(statusFlag) } : {}),
+        ...(flags.has('all') ? { all: true } : {}),
+        ...(flags.has('here') ? { here: true } : {}),
+        ...(flags.has('everyone') ? { everyone: true } : {}),
+        ...optional('chat', getOptionalStringFlag(flags, 'chat')),
+        ...optional('link', getOptionalStringFlag(flags, 'link')),
+        ...optional('rootKey', rootKey),
+        ...(limit !== undefined ? { limit } : {}),
+        ...optional('cursor', getOptionalStringFlag(flags, 'cursor'))
+      },
+      rootKey === undefined ? [] : [ROOT_KEY]
+    )
     print(result, json, (value) => formatBotItemList(value, Date.now()))
   },
   'bot item show': async ({ flags, client, json }) => {

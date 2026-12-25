@@ -24,7 +24,7 @@ import { runtimeBotOwnerNotice } from '../../../bots/automations/bot-could-not-f
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
 import { itemsWriter, type BotItemWriter } from './bots-items-caller'
-import { botItemsForClient } from './bots-items-waiting-compat'
+import { fullItemView } from './bots-items-full-view'
 
 export type BotItemWriteResult = {
   item: BotItem
@@ -53,7 +53,10 @@ export function writerOf(params: { callerSessionId?: string }, context: RpcConte
 }
 
 /** The item a number (as the CLI shows it) or uid names on this host. */
-export async function resolveItem(store: BotItemsRemote, ref: string): Promise<BotItemRecord> {
+export async function resolveItem(
+  store: Pick<BotItemsRemote, 'byNumber' | 'get'>,
+  ref: string
+): Promise<BotItemRecord> {
   const trimmed = ref.trim()
   const item = /^\d+$/.test(trimmed)
     ? await store.byNumber(Number(trimmed))
@@ -72,7 +75,7 @@ export async function resolveItem(store: BotItemsRemote, ref: string): Promise<B
 /** What a write answers with: the item as it is now, and what the write did. The writer's chat shows
  *  the write as an item note; a write that asks the owner tells them. */
 export async function writeResult(
-  context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
+  context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities' | 'callerScope'>,
   outcome: BotItemWriteOutcome,
   writer: BotItemWriter
 ): Promise<BotItemWriteResult> {
@@ -84,15 +87,14 @@ export async function writeResult(
   }
   runtime.botItems.numbers.saw(record.number)
   runtime.botItems.changed([record])
-  const [view] = await runtime.botItems.views([record])
-  const [item] = botItemsForClient([view!], context)
+  const item = await fullItemView(context, record)
   if (outcome.eventId !== null) {
     const write = await noteBotItemWrite(
       store,
       writer.sessionId,
       record,
       outcome.eventId,
-      item!.links
+      item.links
     )
     // An answer or a newer ask can land before the notice goes out, and nothing would withdraw it then.
     const later = askingMove(write) ? await store.events(record.uid, outcome.eventId, 16) : []
@@ -101,7 +103,7 @@ export async function writeResult(
       notifyBotItemQuestion(
         runtimeBotOwnerNotice(runtime),
         owner,
-        item!,
+        item,
         write,
         record.actsForAccounts
       )
@@ -110,7 +112,7 @@ export async function writeResult(
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()
   const { uid: _uid, eventId, ...rest } = outcome
-  return { item: item!, eventId: eventId === null ? null : botItemEventId(eventId), ...rest }
+  return { item, eventId: eventId === null ? null : botItemEventId(eventId), ...rest }
 }
 
 /** A bot named the way mail names it, or `me`: the caller's own bot. */
