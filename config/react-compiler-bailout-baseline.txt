@@ -164,7 +164,6 @@
 1 src/renderer/src/components/gitlab/gitlab-rate-limit-display.tsx
 1 src/renderer/src/components/integrations/source-control/bitbucket-credentials-dialog.tsx
 1 src/renderer/src/components/integrations/source-control/bitbucket-integration-card.tsx
-1 src/renderer/src/components/link-actions/LinkActionPopover.tsx
 1 src/renderer/src/components/macos-permissions/useMacTccAttributionSeveredNotice.ts
 1 src/renderer/src/components/maintenance/terminal-daemon/SeveredTerminalDaemonBanner.tsx
 1 src/renderer/src/components/maintenance/terminal-daemon/StalledTerminalDaemonBanner.tsx
