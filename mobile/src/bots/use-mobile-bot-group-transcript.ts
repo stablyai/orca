@@ -20,7 +20,7 @@ import {
   type BotGroupTranscript,
   type BotGroupTranscriptAction,
   type ReadRoom
-} from '../../../src/shared/bots/bot-group-transcript'
+} from '../../../src/shared/bots/groups/bot-group-transcript'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { hasWaitingBotAvatar } from './avatars/bot-avatar-uploads'

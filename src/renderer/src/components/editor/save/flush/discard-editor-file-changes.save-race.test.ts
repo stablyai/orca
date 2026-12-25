@@ -6,7 +6,7 @@ import {
   discardEditorBuffer,
   discardEditorFileChangesAndClose
 } from './discard-editor-file-changes'
-import { registerPendingEditorFlush } from './editor-pending-flush'
+import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 
 import { __clearSelfWriteRegistryForTests } from '../../external-changes/editor-self-write-registry'
 import type * as MutationClient from '@/runtime/files/mutations/runtime-file-mutation-client'
