@@ -231,6 +231,11 @@ const cases = {
     log('RECORD ' + q.stateFiles(tag).filter((f) => /orchestrator.*\.json$/i.test(f)).map((f) => readFileSync(f, 'utf8').replace(/\s+/g, ' ').slice(0, 700)).join()); await q.sleep(15000); await count('after the move'); await works('after the move', 'moved'); await q.shot(tag + '-main'); if (!moved) return
     await step('quit', async () => { const r = await q.quitApp(); await q.killApp(); return r }); await q.sleep(2000); await step('restart', () => q.startApp(tag, OFF)); await winLog(25000); await count('after a restart'); await works('after a restart', 'restart')
   }),
+  // #81641: Quit with unsaved text in a second window, no move at all; then without unsaved text
+  quitopen: (tag, w, text = true) => wrap(tag, async () => {
+    await start(tag, w); await closeOthers(); await step('open cw', () => open(cw(w), 'a.txt')); await q.sleep(5000); await toSecond(await js(`return g().activeWorktreeId`)); const X = await q.win('*').catch(() => null); if (!X) return log('SETUP: no second window, case not run'); const tb = await X.ev(tabAt('/a\\.txt/')); if (Array.isArray(tb)) await X.clickAt(tb); await q.sleep(2500); if (text) { const ed = await focus(X); if (ed !== 'focused') return log('SETUP: no editor, case not run'); await chars(X, 'KEEPME ') } X.close(); await q.sleep(4000)
+    log(`RESULT quit, second window ${text ? 'with' : 'without'} unsaved text: ` + (await q.quitApp()).slice(0, 60)); await q.killApp().catch(() => ''); log(`RESULT on disk ${JSON.stringify(sh1('u', `cat ~/${w}/cw/a.txt\n`))}`)
+  }),
   // #81736: a move refused after its pause (a second window came back with a restart) names the terminals it left asleep
   sleptline: (tag, w) => wrap(tag, async () => {
     const terms = () => js(`const s=g(),P=id=>Object.values(s.worktreesByRepo).flat().find(x=>x.id===id)?.path||id;return Object.entries(s.tabsByWorktree||{}).map(([k,v])=>[P(k),v.map(t=>(s.ptyIdsByTabId[t.id]||[]).length)])`), says = () => js(`return [...document.querySelectorAll('[role=dialog]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,1200))`), press = (re) => q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button')].find(b=>${re}.test(b.innerText.trim())&&!b.disabled)`))

@@ -58,10 +58,17 @@ export const dropFocus = () => { kept?.close(); kept = null }
 // a hidden window never has focus, and then a hidden editor keeps receiving the typing; every start gives the page focus unless a case opts out
 let wanted = true
 export const wantFocus = (v) => { wanted = v }
+// what every window shows, and system message boxes, while Orca is still open after Quit
+async function openAfterQuit(t) {
+  const w = (p, ms = 8000) => Promise.race([p.catch((e) => 'does not answer: ' + e.message), sleep(ms).then(() => 'no answer in 8 s')])
+  log(`STILL OPEN ${t} s after Quit, windows: ` + JSON.stringify(await w(mainJs(`return [require('electron').BrowserWindow.getAllWindows().map(w=>[w.id,w.getTitle(),w.isVisible()]),globalThis.__qaBoxes||[]]`))))
+  log(`STILL OPEN ${t} s, on screen: ` + JSON.stringify(await w(eachWindow(`return [...document.querySelectorAll('[role=dialog],[role=alertdialog],[data-sonner-toast]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,600))`))))
+  await w(shot(`after-quit-${t}s-main-${Date.now()}`)); const X = await w(win('*')); if (X?.send) { const r = await w(X.send('Page.captureScreenshot', { format: 'png' })); if (r?.result?.data) writeFileSync(join(out, `after-quit-${t}s-second-${Date.now()}.png`), Buffer.from(r.result.data, 'base64')); X.close() }
+}
 export async function quitApp() {
   const pid = readFileSync(pidFile, 'utf8'); const alive = () => sh('tasklist', ['/FI', `PID eq ${pid}`]).includes(pid)
-  await Promise.race([mainJs("setTimeout(()=>require('electron').app.quit(),200);return 'quit'").catch(() => {}), sleep(5000)])
-  for (let i = 0; i < 40; i++) { if (!alive()) return `quit cleanly after ${i}s`; if (i === 8) { try { log('STILL OPEN 8 s after Quit: ' + JSON.stringify(await Promise.race([eachWindow(`return [document.title,...[...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,500))]`), sleep(8000)]))); await Promise.race([shot('still-open-after-quit-' + Date.now()), sleep(8000)]) } catch (e) { log('STILL OPEN 8 s after Quit, windows do not answer: ' + e.message) } } await sleep(1000) }
+  await Promise.race([mainJs(`const e=require('electron');if(!globalThis.__qaBoxes){globalThis.__qaBoxes=[];for(const k of ['showMessageBox','showMessageBoxSync']){const f=e.dialog[k].bind(e.dialog);e.dialog[k]=(...a)=>{const o=a.at(-1);globalThis.__qaBoxes.push([k,o?.message,o?.detail,o?.buttons]);return f(...a)}}}setTimeout(()=>e.app.quit(),200);return 'quit'`).catch(() => {}), sleep(5000)])
+  const t0 = Date.now(); let said = 0; while (Date.now() - t0 < 44000) { const s = (Date.now() - t0) / 1000; if (!alive()) return `quit cleanly after ${Math.round(s)}s`; if (s > [8, 40][said]) await openAfterQuit([8, 40][said++]); await sleep(1000) }
   return 'forced: ' + sh('taskkill', ['/PID', pid, '/T', '/F'])
 }
 async function session(port, pick) {

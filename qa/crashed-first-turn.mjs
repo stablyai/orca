@@ -1,7 +1,7 @@
 // #79841: Orca and the agent die in a chat's first turn, then the chat's folder has another path. The next message must reach the same conversation
 import * as q from './lib.mjs'
 import { app, map } from './repoint.mjs'
-import { readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 const { step, log, js, guest } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, A = '\\\\wsl.localhost\\qarun', FLAG = join(q.bin, 'no-init')
@@ -12,8 +12,8 @@ const args = () => readFileSync(join(q.bin, 'claude-stand-in.jsonl'), 'utf8').tr
 async function one(tag, w, how, midway) {
   log(`##### crash in the first turn, ${how}${midway ? ', agent never said the chat is open' : ''}`); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 'unused' + w, '', '')); map.net(A); const turns0 = q.agentLogAll?.call ? (() => { try { return q.agentLogAll().length } catch { return 0 } })() : 0
   await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics); const r = await step('add project on R:', () => q.addProject(`R:\\home\\u\\${w}\\cw`, 'git'), 500); if (!r?.id) return log('SETUP: no project, case not run'); await step('open', () => q.openWorkspace(r.id))
-  if (midway) writeFileSync(FLAG, ''); await step('first message', () => q.newChat('turn-60 edit-first'), 500); await q.sleep(8000); log('saved before the crash ' + records(tag)); log('crash: ' + (await q.killApp()).slice(0, 60) + ' ' + q.sh('taskkill', ['/IM', 'claude.exe', '/F']).replace(/\s+/g, ' ').slice(0, 200)); rmSync(FLAG, { force: true }); await q.sleep(2000); const n = args().length; log('AGENT so far\n' + q.agentLogAll().slice(turns0).join('\n'))
-  const buckets = join(q.dataDir(tag), '..', '..', '.claude', 'projects'); log('conversation folders ' + JSON.stringify(readdirSync(buckets)))
+  if (midway) writeFileSync(FLAG, ''); if (midway === 'mute') writeFileSync(join(q.bin, 'no-answer'), ''); await step('first message', () => q.newChat('turn-60 edit-first'), 500); await q.sleep(8000); log('saved before the crash ' + records(tag)); log('crash: ' + (await q.killApp()).slice(0, 60) + ' ' + q.sh('taskkill', ['/IM', 'claude.exe', '/F']).replace(/\s+/g, ' ').slice(0, 200)); rmSync(FLAG, { force: true }); rmSync(join(q.bin, 'no-answer'), { force: true }); await q.sleep(2000); const n = args().length; log('AGENT so far\n' + q.agentLogAll().slice(turns0).join('\n'))
+  const buckets = join(q.dataDir(tag), '..', '..', '.claude', 'projects'); if (!existsSync(buckets)) return log('SETUP: the agent got no message before the crash, so there is no conversation to lose'); log('conversation folders ' + JSON.stringify(readdirSync(buckets)))
   // renamed: while Orca is closed the conversation's folder gets an older folder's name. For Orca and the agent that is the same as a chat folder whose path has changed since
   if (how === 'renamed') { for (const d of readdirSync(buckets)) if (d.includes(w)) renameSync(join(buckets, d), join(buckets, 'X--older-path-' + w)); log('now ' + JSON.stringify(readdirSync(buckets))) }
   if (how === 'none') map.none('R'); await step('start again', () => q.startApp(tag, OFF)); await q.sleep(5000)
@@ -21,4 +21,4 @@ async function one(tag, w, how, midway) {
   await q.shot(tag + '-opened'); const s = await step('next message', () => q.say('turn-1 edit-second', 12000), 900); await q.shot(tag + '-said'); const now = q.agentLogAll().slice(turns0), dirs = [...new Set(now.map((l) => l.split(' ').slice(2, 3)[0]))]; log('AGENT\n' + now.join('\n')); log('started with ' + JSON.stringify(args().slice(n))); log('saved after ' + records(tag))
   log(`RESULT crash in the first turn, ${how}: folders the agent ran in ${JSON.stringify(dirs)} (${dirs.length > 1 ? 'changed' : 'NOT CHANGED'}); remembers the first message ${/turn-60 edit-first/.test(JSON.stringify(s?.remember))} ${JSON.stringify(s?.remember)}; start ${JSON.stringify(args().slice(n).at(-1))}`); await step('kill', async () => (await q.killApp()).slice(0, 40)); map.none('R')
 }
-export async function run(...cases) { app(); log('stand-in agent ' + q.buildAgent()); let i = 0; for (const [how, midway] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; try { await one('cf' + id, 'c' + id, how, midway) } catch (e) { log('CASE THREW ' + e.stack); rmSync(FLAG, { force: true }); try { await q.killApp() } catch {} } } process.exit(0) }
+export async function run(...cases) { app(); log('stand-in agent ' + q.buildAgent()); let i = 0; for (const [how, midway] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; try { await one('cf' + id, 'c' + id, how, midway) } catch (e) { log('CASE THREW ' + e.stack); rmSync(FLAG, { force: true }); rmSync(join(q.bin, 'no-answer'), { force: true }); try { await q.killApp() } catch {} } } process.exit(0) }

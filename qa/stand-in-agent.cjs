@@ -43,7 +43,7 @@ function qaUser(frame) {
 }
 // QA: while the file no-init exists nothing that names the conversation is sent, so Orca can save no handle
 const qaSilent = () => fs.existsSync(require('node:path').join(require('node:path').dirname(launchLog), 'no-init'))
-const write = (frame) => { if (frame.type !== 'control_response' && qaSilent()) return; process.stdout.write(`${JSON.stringify(frame)}\n`) }
+const write = (frame) => { if (qaSilent() && (frame.type !== 'control_response' || fs.existsSync(require('node:path').join(require('node:path').dirname(launchLog), 'no-answer')))) return; process.stdout.write(`${JSON.stringify(frame)}\n`) }
 const initializeResponse = {
   commands: [{ name: 'qa-from-agent', description: 'listed by the stand-in agent', argumentHint: '' }],
   models: [{ value: 'default', displayName: 'Default', description: '' }],
