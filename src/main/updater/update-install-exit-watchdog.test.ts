@@ -1,11 +1,15 @@
-import { readFileSync } from 'node:fs'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { exit: vi.fn() } }))
 
 import {
+  HARD_EXIT_WATCHDOG_SCRIPT,
   UPDATE_INSTALL_EXIT_TIMEOUT_MS,
+  hardExitWatchdogDelayMs,
   updateInstallExitTimeoutMs
 } from './update-install-exit-watchdog'
 import {
@@ -15,6 +19,8 @@ import {
   quitWorkerStoreDeadlineMs,
   settleWithinMs
 } from '../startup/quit/quit-teardown-deadline'
+import { writeRuntimeRestartMarkerSync } from '../runtime/rpc/server/runtime-restart-marker-file'
+import { getRuntimeRestartMarkerPath } from '../../shared/remote-runtime/bootstrap/runtime-restart-marker'
 
 // Telemetry's shutdown bound (telemetry/client.ts) plus the trace flush bound (observability).
 const DIAGNOSTICS_SHUTDOWN_BOUND_MS = 2_500
@@ -36,6 +42,8 @@ describe('Update exit budget', () => {
     expect(grace - updateInstallExitTimeoutMs('win32')).toBeGreaterThanOrEqual(2_000)
     // The outgoing app may be an older release whose update exit took up to 20 s.
     expect(grace - UPDATE_INSTALL_EXIT_TIMEOUT_MS).toBeGreaterThanOrEqual(2_000)
+    // The detached hard-deadline backstop must also land inside the grace.
+    expect(hardExitWatchdogDelayMs(updateInstallExitTimeoutMs('win32'))).toBeLessThan(grace)
   })
 
   // The watchdog arms when the install commits, slightly before quit starts, so teardown and the
@@ -140,5 +148,173 @@ describe('Update exit budget', () => {
     expect(events).toEqual(['extension-stores'])
     await vi.advanceTimersByTimeAsync(1)
     expect(events).toEqual(['extension-stores', 'quit'])
+  })
+})
+
+function spawnSleeper(): ChildProcess {
+  return spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+}
+
+function waitForExit(child: ChildProcess, timeoutMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), timeoutMs)
+    child.once('exit', () => {
+      clearTimeout(timer)
+      resolve(true)
+    })
+  })
+}
+
+function runHardWatchdog(env: Record<string, string>): ChildProcess {
+  return spawn(process.execPath, ['-e', HARD_EXIT_WATCHDOG_SCRIPT], {
+    stdio: 'ignore',
+    env: { ...process.env, ...env }
+  })
+}
+
+describe('hard exit watchdog helper', () => {
+  it('kills a stuck parent and writes its record while the restart marker names it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-hard-watchdog-'))
+    const markerPath = join(dir, 'marker.json')
+    const recordPath = join(dir, 'record.json')
+    const sleeper = spawnSleeper()
+    let helper: ChildProcess | null = null
+    try {
+      writeFileSync(
+        markerPath,
+        JSON.stringify({ reason: 'update', writtenAt: Date.now(), pid: sleeper.pid })
+      )
+      helper = runHardWatchdog({
+        ORCA_UPDATE_EXIT_WATCHDOG_PID: String(sleeper.pid),
+        ORCA_UPDATE_EXIT_WATCHDOG_DELAY_MS: '150',
+        ORCA_UPDATE_EXIT_WATCHDOG_MARKER_PATH: markerPath,
+        ORCA_UPDATE_EXIT_WATCHDOG_RECORD_PATH: recordPath
+      })
+      expect(await waitForExit(sleeper, 5_000)).toBe(true)
+      expect(existsSync(recordPath)).toBe(true)
+      expect(JSON.parse(readFileSync(recordPath, 'utf8'))).toMatchObject({
+        event: 'install_exit_hard_watchdog_fired',
+        pid: sleeper.pid
+      })
+    } finally {
+      helper?.kill('SIGKILL')
+      if (sleeper.pid) {
+        try {
+          process.kill(sleeper.pid, 'SIGKILL')
+        } catch {}
+      }
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 15_000)
+
+  it('leaves the parent alone once the restart marker no longer names it (disarmed)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-hard-watchdog-'))
+    const markerPath = join(dir, 'marker.json')
+    const recordPath = join(dir, 'record.json')
+    const sleeper = spawnSleeper()
+    let helper: ChildProcess | null = null
+    try {
+      writeFileSync(
+        markerPath,
+        JSON.stringify({
+          reason: 'update',
+          writtenAt: Date.now(),
+          pid: (sleeper.pid ?? 0) + 999_999
+        })
+      )
+      helper = runHardWatchdog({
+        ORCA_UPDATE_EXIT_WATCHDOG_PID: String(sleeper.pid),
+        ORCA_UPDATE_EXIT_WATCHDOG_DELAY_MS: '150',
+        ORCA_UPDATE_EXIT_WATCHDOG_MARKER_PATH: markerPath,
+        ORCA_UPDATE_EXIT_WATCHDOG_RECORD_PATH: recordPath
+      })
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      expect(sleeper.exitCode).toBeNull()
+      expect(() => process.kill(sleeper.pid ?? -1, 0)).not.toThrow()
+      expect(existsSync(recordPath)).toBe(false)
+    } finally {
+      helper?.kill('SIGKILL')
+      if (sleeper.pid) {
+        try {
+          process.kill(sleeper.pid, 'SIGKILL')
+        } catch {}
+      }
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 15_000)
+
+  it('still kills a stuck parent when the marker is missing (cleared by a metadata publish)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-hard-watchdog-'))
+    const markerPath = join(dir, 'marker.json')
+    const recordPath = join(dir, 'record.json')
+    const sleeper = spawnSleeper()
+    let helper: ChildProcess | null = null
+    try {
+      helper = runHardWatchdog({
+        ORCA_UPDATE_EXIT_WATCHDOG_PID: String(sleeper.pid),
+        ORCA_UPDATE_EXIT_WATCHDOG_DELAY_MS: '150',
+        ORCA_UPDATE_EXIT_WATCHDOG_MARKER_PATH: markerPath,
+        ORCA_UPDATE_EXIT_WATCHDOG_RECORD_PATH: recordPath
+      })
+      expect(await waitForExit(sleeper, 5_000)).toBe(true)
+      expect(existsSync(recordPath)).toBe(true)
+    } finally {
+      helper?.kill('SIGKILL')
+      if (sleeper.pid) {
+        try {
+          process.kill(sleeper.pid, 'SIGKILL')
+        } catch {}
+      }
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 15_000)
+
+  it('exits promptly once the parent is gone instead of lingering in the install folder', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-hard-watchdog-'))
+    const markerPath = join(dir, 'marker.json')
+    const recordPath = join(dir, 'record.json')
+    const sleeper = spawnSleeper()
+    let helper: ChildProcess | null = null
+    try {
+      writeFileSync(
+        markerPath,
+        JSON.stringify({ reason: 'update', writtenAt: Date.now(), pid: sleeper.pid })
+      )
+      helper = runHardWatchdog({
+        ORCA_UPDATE_EXIT_WATCHDOG_PID: String(sleeper.pid),
+        ORCA_UPDATE_EXIT_WATCHDOG_DELAY_MS: '5000',
+        ORCA_UPDATE_EXIT_WATCHDOG_MARKER_PATH: markerPath,
+        ORCA_UPDATE_EXIT_WATCHDOG_RECORD_PATH: recordPath
+      })
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      process.kill(sleeper.pid ?? -1, 'SIGKILL')
+      expect(await waitForExit(sleeper, 5_000)).toBe(true)
+      expect(await waitForExit(helper, 3_000)).toBe(true)
+      expect(existsSync(recordPath)).toBe(false)
+    } finally {
+      helper?.kill('SIGKILL')
+      if (sleeper.pid) {
+        try {
+          process.kill(sleeper.pid, 'SIGKILL')
+        } catch {}
+      }
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 15_000)
+})
+
+describe('sync restart marker publish', () => {
+  // A failed publish must not throw: arming the exit watchdogs continues right after it.
+  it('does not throw when cleanup of a failed write also fails', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-marker-sync-'))
+    try {
+      const tempPath = `${getRuntimeRestartMarkerPath(dir)}.${process.pid}.tmp`
+      mkdirSync(tempPath)
+      // Non-empty: rmSync without recursive cannot remove it, so cleanup fails too.
+      writeFileSync(join(tempPath, 'occupied'), 'x')
+      expect(() => writeRuntimeRestartMarkerSync(dir, 'update')).not.toThrow()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
