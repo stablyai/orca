@@ -278,11 +278,14 @@ it('leaves the session of a removed assistant on its old agent', async () => {
 it.each(['a new save', 'an earlier save'])(
   'leaves an agent waiting for its usage limit to reset, with the posts it held (%s)',
   async (saved) => {
-    const { env, ran, save, post, settle, reachLimit, said } = await switchRoom()
+    const { env, rig, ran, save, post, settle, reachLimit, said } = await switchRoom()
     await post('Read the plan.')
     await settle(0)
     await reachLimit()
     await post('Held before the switch.')
+    // The post's own look at the queue is over, so only the save can start it.
+    await rig.host.wakeQueuedMessages.andDeliver(SEAT)
+    expect(ran).toHaveLength(1)
     if (saved === 'a new save') {
       await save(codex)
       await settle(1)
