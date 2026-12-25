@@ -36,6 +36,7 @@ import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/
 import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-worktree-merge'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
+import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useAppStore } from '@/store/index'
 
 const created = vi.hoisted((): string[] => [])
@@ -420,4 +421,18 @@ it('offers no second notice when a frame comes before main answers the open of t
   await framesArrive()
   expect(toast.warning).toHaveBeenCalledOnce()
   expect(shownTexts()).toEqual(['typed later'])
+})
+
+it('opens the last typing too, which the editor still held when main dropped the workspace', async () => {
+  await typeAfterSave('typed')
+  onTestFinished(
+    registerPendingEditorFlush(FILE, () =>
+      useAppStore.getState().setEditorDraft(FILE, 'typed last')
+    )
+  )
+  await mainScans(HERE)
+  await windowLists(HERE)
+  await mainScans(HERE, AWAY)
+  await windowLists(HERE, AWAY)
+  await vi.waitFor(() => expect(shownTexts()).toEqual(['typed last']))
 })
