@@ -32,6 +32,7 @@ import {
   type AcpRegistryAgent
 } from './acp-registry-catalog'
 import { acpRegistryRelease, acpRegistryTargetMember } from './acp-registry-managed-runtime'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type SettingsStore = Pick<RuntimeStore, 'getSettings' | 'updateSettings'>
 
@@ -207,7 +208,7 @@ function installFor(registryId: string, store: SettingsStore): Install {
         install.settingsError = undefined
       } catch (error) {
         console.warn(`[acp-registry] ${registryId} settings not updated:`, error)
-        install.settingsError = error instanceof Error ? error.message : String(error)
+        install.settingsError = errorMessage(error)
       }
       install.saved = operation.id
     }
@@ -277,7 +278,7 @@ export async function listAcpRegistryCatalog(
 ): Promise<AcpRegistryCatalog> {
   let error: string | undefined
   const noteError = (failure: unknown): void => {
-    error = failure instanceof Error ? failure.message : String(failure)
+    error = errorMessage(failure)
   }
   const listings = await acpRegistryAgents(signal, noteError).catch((failure: unknown) => {
     noteError(failure)

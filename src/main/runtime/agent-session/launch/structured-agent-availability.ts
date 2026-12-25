@@ -181,7 +181,7 @@ export function structuredAgentChatPrograms(
   agents: readonly string[],
   runtime: HealthRuntime
 ): Promise<ReadonlyMap<string, AgentSessionAgentAvailability['chatProgram']>> {
-  const looked = STRUCTURED_AGENT_RUNTIME_METADATA.filter(({ definition }) =>
+  const looked = listStructuredAgentRuntimeMetadata().filter(({ definition }) =>
     agents.includes(definition.agent)
   )
   return withCliCommandLookupPass(

@@ -13,6 +13,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'
 import { customAcpAgentCommandLine } from './custom-acp-agent-draft'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 const CHECK_TIMEOUT_MS = 3 * 60_000
 // The host waits up to five minutes for sign-in, plus a minute each to start and open a session.
@@ -43,7 +44,7 @@ async function runHealth(
             )
     }
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) }
+    return { error: errorMessage(error) }
   }
 }
 

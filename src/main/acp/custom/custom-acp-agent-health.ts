@@ -32,6 +32,7 @@ import {
   resolveHostStructuredAgentLaunchEnvironment,
   type LaunchEnvironmentSettings
 } from '../../runtime/agent-session/launch/structured-agent-launch-support'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const ANSWER_MS = 60_000
 // Sign-in may wait on a person finishing it in a browser.
@@ -138,10 +139,6 @@ function authMethod(
   }
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** Starts the agent, answers `initialize`, signs in with `signIn` when given, then opens a session
  *  in an empty private folder to learn whether it is signed in. */
 export async function checkCustomAcpAgent(
@@ -183,7 +180,7 @@ async function checkEntered(
   }
   let launchKey = ''
   const failed = (error: unknown): CustomAcpAgentHealth => {
-    health.error = errorText(error)
+    health.error = errorMessage(error)
     rememberHealth(health, launchKey)
     return health
   }
@@ -262,7 +259,7 @@ async function checkEntered(
     if (error instanceof AcpAuthRequiredError) {
       health.auth = 'needs-sign-in'
     } else {
-      health.error = errorText(error)
+      health.error = errorMessage(error)
     }
   } finally {
     // The folder goes only once the agent is gone; an unconfirmed close leaves it to a live process.

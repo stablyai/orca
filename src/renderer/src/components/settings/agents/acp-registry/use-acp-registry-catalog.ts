@@ -9,6 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { reloadHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents-sync'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 // The host's first registry read waits on the CDN; later reads answer from its hourly cache.
 const LIST_TIMEOUT_MS = 90_000
@@ -31,7 +32,7 @@ async function readCatalog(target: RuntimeClientTarget): Promise<CatalogRead> {
       })
     }
   } catch (failure) {
-    return { error: failure instanceof Error ? failure.message : String(failure) }
+    return { error: errorMessage(failure) }
   }
 }
 
@@ -88,7 +89,7 @@ export function useAcpRegistryAgentRemoval() {
           ),
         (failure: unknown) => {
           console.error('Failed to remove ACP registry agent:', failure)
-          setError(failure instanceof Error ? failure.message : String(failure))
+          setError(errorMessage(failure))
         }
       )
       .then(() => reloadHostStructuredAgents())
@@ -207,7 +208,7 @@ export function useAcpRegistryCatalog(target: RuntimeClientTarget, open: boolean
             : failed
               ? (failed.error ?? t('settings.agents.acpRegistry.failed', 'It didn’t finish.'))
               : null,
-        (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
+        errorMessage
       )
       // New chat menus list the host's agents from their own read; an install or removal changes them.
       void reloadHostStructuredAgents(actTarget)
