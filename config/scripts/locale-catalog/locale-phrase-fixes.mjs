@@ -11,7 +11,7 @@ const ZH_AGENT_SOURCE = /\b(?<!user[ -])(?:sub)?agents?\b/i
 const ZH_NON_AI_AGENT_SOURCE =
   /\b(?:(?:ssh(?:[ -]key)?|authentication|auth|signing|gpg|user)[ -]agents?|agent[ -](?:forwarding|prox(?:y|ies)))\b/i
 // Duck-types RegExp so it can be a whenEnMatches.
-export const ZH_AI_AGENT_SOURCE = {
+const ZH_AI_AGENT_SOURCE = {
   test: (enValue) => ZH_AGENT_SOURCE.test(enValue) && !ZH_NON_AI_AGENT_SOURCE.test(enValue)
 }
 
