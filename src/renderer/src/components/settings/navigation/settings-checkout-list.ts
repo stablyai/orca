@@ -2,7 +2,9 @@ import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
-export function getSettingsCheckoutFolderName(setup: ProjectHostSetup): string {
+type CheckoutName = Pick<ProjectHostSetup, 'path' | 'displayName'>
+
+export function getSettingsCheckoutFolderName(setup: CheckoutName): string {
   return getRuntimePathBasename(setup.path) || setup.displayName
 }
 
@@ -11,7 +13,7 @@ export function getSettingsCheckoutHostId(setup: ProjectHostSetup): ExecutionHos
 }
 
 export function getSettingsProjectNameSuffixes(
-  entries: readonly { id: string; title: string; setup: ProjectHostSetup; host: string }[]
+  entries: readonly { id: string; title: string; setup: CheckoutName; host: string }[]
 ): Map<string, string> {
   const hosts = new Map<string, number>()
   const folders = new Map<string, number>()

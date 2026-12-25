@@ -2055,6 +2055,9 @@
     "panel": {
       "needYou_one": "{{count}} needs you",
       "needYou_other": "{{count}} need you",
+      "projectRepoMachineCount": "{{count}} repos on {{machines}} machines",
+      "projectRepoMachineCount_one": "{{count}} repo on {{machines}} machines",
+      "projectRepoMachineCount_other": "{{count}} repos on {{machines}} machines",
       "showNeedYou_one": "Show panel · {{count}} needs you",
       "showNeedYou_other": "Show panel · {{count}} need you",
       "working": "{{count}} working",

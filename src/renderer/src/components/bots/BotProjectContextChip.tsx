@@ -9,12 +9,25 @@ import {
   Sparkles
 } from 'lucide-react'
 import type { Bot } from '../../../../shared/bot-types'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { Repo } from '#shared/repository/repo-types'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { openManageProjectsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { BotPanelSection } from './BotPanelSection'
 import { BotProjectMark } from './BotProjectPicker'
+import {
+  botProjectRepoLabels,
+  botProjectRepoMachine,
+  countBotProjectRepos
+} from './bot-project-repos'
+
+const NO_REPOS: readonly Repo[] = []
 
 type BotProjectContextChipProps = {
   bot: Bot
@@ -54,18 +67,13 @@ export function BotProjectContextChip({
       }
     }
     const matchedRepos = repos.filter((repo) => repoIds.has(repo.id))
-    const memberItems =
-      project.members && project.members.length > 0
-        ? project.members.map((member) => ({ key: member.id, label: member.displayName }))
-        : matchedRepos.map((repo) => ({ key: repo.id, label: repo.displayName }))
     const envKeys = Object.keys(project.config?.envVars ?? {})
     const declaredSecrets = project.config?.secretDeclarations ?? []
     const grantSet = new Set(bot.projectSecretGrants ?? [])
     const grantedCount = declaredSecrets.filter((decl) => grantSet.has(decl.name)).length
     const instructionsPath = project.config?.instructionsPath?.trim() || null
     return {
-      memberItems,
-      repoCount: matchedRepos.length,
+      matchedRepos,
       primaryRepoId: matchedRepos[0]?.id ?? project.sourceRepoIds[0] ?? null,
       envKeys,
       declaredSecretsCount: declaredSecrets.length,
@@ -74,12 +82,41 @@ export function BotProjectContextChip({
     }
   }, [bot.projectSecretGrants, project, projectHostSetups, repos])
 
+  const matchedRepos = contextSummary?.matchedRepos ?? NO_REPOS
+  const machineLabels = useAppStoreFields(
+    EXECUTION_HOST_LABEL_FIELDS,
+    useShallow((state) =>
+      matchedRepos.map((repo) => {
+        const { hostId, sshEnvironmentId } = botProjectRepoMachine(repo)
+        return selectExecutionHostDisplayLabel(state, hostId, { sshEnvironmentId, t })
+      })
+    )
+  )
+
   if (!project || !contextSummary) {
     return null
   }
 
-  const shownMembers = contextSummary.memberItems.slice(0, 4)
-  const extraMembers = contextSummary.memberItems.length - shownMembers.length
+  const members = project.members ?? []
+  const hasMembers = members.length > 0
+  const memberItems = hasMembers
+    ? members.map((member) => ({ key: member.id, label: member.displayName }))
+    : botProjectRepoLabels(matchedRepos, machineLabels)
+  const { repoCount, machineCount } = hasMembers
+    ? { repoCount: members.length, machineCount: 1 }
+    : countBotProjectRepos(matchedRepos)
+  const countLabel =
+    machineCount > 1
+      ? t('bots.panel.projectRepoMachineCount', '{{count}} repos on {{machines}} machines', {
+          count: repoCount,
+          machines: machineCount,
+          defaultValue_one: '{{count}} repo on {{machines}} machines'
+        })
+      : repoCount > 1
+        ? t('bots.panel.projectRepoCount', '{{count}} repos', { count: repoCount })
+        : null
+  const shownMembers = memberItems.slice(0, 4)
+  const extraMembers = memberItems.length - shownMembers.length
   const shownEnvKeys = contextSummary.envKeys.slice(0, 5)
   const extraEnvKeys = contextSummary.envKeys.length - shownEnvKeys.length
 
@@ -97,11 +134,9 @@ export function BotProjectContextChip({
             <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-foreground">
               {project.displayName}
             </span>
-            {contextSummary.memberItems.length > 1 ? (
+            {countLabel ? (
               <span className="shrink-0 whitespace-nowrap text-xs leading-5 tabular-nums text-muted-foreground">
-                {t('bots.panel.projectRepoCount', '{{count}} repos', {
-                  count: contextSummary.memberItems.length
-                })}
+                {countLabel}
               </span>
             ) : null}
           </button>
@@ -195,7 +230,7 @@ export function BotProjectContextChip({
               </span>
             </div>
 
-            {contextSummary.repoCount > 0 ? (
+            {matchedRepos.length > 0 ? (
               <div className="flex items-center justify-between gap-2 text-2xs">
                 <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
                   <Sparkles className="size-3 shrink-0" />
