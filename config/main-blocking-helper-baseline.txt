@@ -263,6 +263,7 @@
 1 src/main/codex-accounts/runtime-home/routing/host-launch-home-lookup.ts
 3 src/main/codex-accounts/runtime-home/routing/launch-home-preparation.ts # Codex launch prep from #43365 already merged; unblocks main, async follow-up owed
 2 src/main/codex-accounts/runtime-home/routing/managed-home-launch.ts
+2 src/main/codex-accounts/runtime-home/routing/pinned-host-homes.ts # +2: a pinned Codex launch reuses the existing sync managed-home preparation the selected account runs
 5 src/main/codex-accounts/runtime-home/routing/read-only-probe-homes.ts
 7 src/main/codex-accounts/runtime-home/routing/system-default-session-migration.ts
 1 src/main/codex-accounts/runtime-home/shared-codex-home-layout.ts
