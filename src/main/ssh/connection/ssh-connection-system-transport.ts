@@ -66,7 +66,7 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
     const channel = await opening
     let stderrTail = ''
     channel.stderr.on('data', (chunk: Buffer) => {
-      stderrTail = `${stderrTail}${chunk}`.slice(-MAX_SIGN_IN_STDERR_CHARS)
+      stderrTail = (stderrTail + chunk.toString()).slice(-MAX_SIGN_IN_STDERR_CHARS)
     })
     channel.once('close', (code: number | null) => {
       if (
