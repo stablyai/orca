@@ -8,6 +8,8 @@ import {
   captureAiVaultCliForkOwner,
   readAiVaultCliForkLaunchSettings
 } from '@/lib/agent-session/resume/history/ai-vault-session-fork-startup'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import {
   dispatchCreatedWorkspaceAgentLaunch,
@@ -38,6 +40,8 @@ type ForkConversationLaunch = OwnershipSessionForkLaunchPayload['conversation']
 type WorkspaceForkOpening = {
   source: NonNullable<ReturnType<typeof resolveWorkspaceForkSource>>
   child: Worktree
+  /** The paired host waits for this window before it opens setup and default tabs. */
+  terminalsHeld: boolean
   setup?: WorktreeSetupLaunch
   defaultTabs?: WorktreeDefaultTabsLaunch
   session: ForkSession | null
@@ -89,27 +93,47 @@ function prepareDraft(
   }
 }
 
-function holdAgentUntilSetup(
-  conversation: ForkConversationLaunch | null,
-  setup: WorktreeSetupLaunch | undefined
-): { conversation: ForkConversationLaunch | null; setup?: WorktreeSetupLaunch } {
+type ForkLaunch = Pick<WorkspaceForkOpening, 'setup' | 'defaultTabs'> & {
+  conversation: ForkConversationLaunch | null
+}
+
+function holdAgentUntilSetup(launch: ForkLaunch): ForkLaunch {
+  const { conversation, setup } = launch
   if (conversation?.kind !== 'cli-fork' || setup?.waitForAgentStartup !== true) {
-    return { conversation, setup }
+    return launch
   }
   const sequenced = sequenceStartupAfterSetup(conversation.startup, setup)
   return {
+    ...launch,
     conversation: { ...conversation, startup: sequenced.startup },
     setup: sequenced.setup
   }
 }
 
-async function dispatchToOwnerWindow(
+/** Has a paired host open the terminals it held back; only the conversation is left to launch. */
+async function startHeldTerminals(
+  { source, child }: WorkspaceForkOpening,
+  { conversation, setup, defaultTabs }: ForkLaunch
+): Promise<ForkLaunch> {
+  await callRuntimeRpc<unknown>(
+    source.target,
+    'worktree.startTerminals',
+    {
+      worktree: toRuntimeWorktreeSelector(child.id),
+      ...(setup ? { setup } : {}),
+      ...(defaultTabs ? { defaultTabs } : {}),
+      agentFollows: conversation !== null
+    },
+    { timeoutMs: 60_000 }
+  )
+  return { conversation }
+}
+
+async function openInOwnerWindow(
   opening: WorkspaceForkOpening,
   target: CreatedWorkspaceOtherOwner,
-  prepared: ForkConversationLaunch | null
+  { conversation, setup, defaultTabs }: ForkLaunch
 ): Promise<void> {
-  const { defaultTabs } = opening
-  const { conversation, setup } = holdAgentUntilSetup(prepared, opening.setup)
   const requestId = createNonSecureContextUuid()
   const repoId = opening.source.repo.id
   const surfaces = { ...(setup ? { setup } : {}), ...(defaultTabs ? { defaultTabs } : {}) }
@@ -139,45 +163,27 @@ async function dispatchToOwnerWindow(
   }
 }
 
-async function openInOwnerWindow(
-  opening: WorkspaceForkOpening,
-  target: CreatedWorkspaceOtherOwner,
-  prepareConversation: () => Promise<ForkConversationLaunch | null>
-): Promise<void> {
-  let prepared: ForkConversationLaunch | null
-  try {
-    prepared = await prepareConversation()
-  } catch (error) {
-    // Setup and tabs still run when only the conversation is unavailable.
-    await dispatchToOwnerWindow(opening, target, null)
-    throw error
-  }
-  await dispatchToOwnerWindow(opening, target, prepared)
+function revealFork(
+  { source, child }: WorkspaceForkOpening,
+  options?: Parameters<typeof activateAndRevealWorktree>[1]
+): void {
+  activateAndRevealWorktree(child.id, {
+    executionHostId: source.hostId,
+    sidebarRevealBehavior: 'auto',
+    ...options
+  })
 }
 
 async function openHere(
   opening: WorkspaceForkOpening,
-  prepareConversation: () => Promise<ForkConversationLaunch | null>
+  { conversation, setup, defaultTabs }: ForkLaunch
 ): Promise<void> {
-  const { source, child, defaultTabs, transcript } = opening
-  const reveal = { executionHostId: source.hostId, sidebarRevealBehavior: 'auto' } as const
-  const open = (setup: WorktreeSetupLaunch | undefined, providesInitialSurface: boolean): void => {
-    activateAndRevealWorktree(child.id, {
-      ...reveal,
-      ...(setup ? { setup } : {}),
-      ...(defaultTabs ? { defaultTabs } : {}),
-      providesInitialSurface
-    })
-  }
-  let prepared: ForkConversationLaunch | null
-  try {
-    prepared = await prepareConversation()
-  } catch (error) {
-    open(opening.setup, false)
-    throw error
-  }
-  const { conversation, setup } = holdAgentUntilSetup(prepared, opening.setup)
-  open(setup, conversation !== null)
+  const { source, child, transcript } = opening
+  revealFork(opening, {
+    ...(setup ? { setup } : {}),
+    ...(defaultTabs ? { defaultTabs } : {}),
+    providesInitialSurface: conversation !== null
+  })
   if (!conversation) {
     return
   }
@@ -198,24 +204,49 @@ async function openHere(
       }).completion
     }
   } catch (error) {
-    activateAndRevealWorktree(child.id, reveal)
+    revealFork(opening)
     throw error
   }
 }
 
+async function prepareConversation(
+  opening: WorkspaceForkOpening
+): Promise<ForkConversationLaunch | null> {
+  const { child, session, transcript } = opening
+  return session
+    ? prepareCliFork(session, child.id)
+    : transcript
+      ? prepareDraft(opening, transcript)
+      : null
+}
+
 /** Runs a created fork's setup, default tabs and conversation in the window that owns it. */
 export async function openWorkspaceFork(opening: WorkspaceForkOpening): Promise<void> {
-  const { child, session, transcript, otherOwner } = opening
-  const prepareConversation = async (): Promise<ForkConversationLaunch | null> =>
-    session
-      ? prepareCliFork(session, child.id)
-      : transcript
-        ? prepareDraft(opening, transcript)
-        : null
+  const { transcript, otherOwner, setup, defaultTabs } = opening
   try {
-    await (otherOwner
-      ? openInOwnerWindow(opening, otherOwner, prepareConversation)
-      : openHere(opening, prepareConversation))
+    let conversation: ForkConversationLaunch | null = null
+    let unavailable: Error | null = null
+    try {
+      conversation = await prepareConversation(opening)
+    } catch (error) {
+      // Setup and tabs still open without the conversation.
+      unavailable = error instanceof Error ? error : new Error(String(error))
+    }
+    let launch = holdAgentUntilSetup({ conversation, setup, defaultTabs })
+    if (opening.terminalsHeld) {
+      try {
+        launch = await startHeldTerminals(opening, launch)
+      } catch (error) {
+        if (!otherOwner) {
+          revealFork(opening)
+        }
+        throw error
+      }
+    }
+    await (otherOwner ? openInOwnerWindow(opening, otherOwner, launch) : openHere(opening, launch))
+    if (unavailable) {
+      throw unavailable
+    }
     if (transcript?.prompt && !transcript.agent) {
       await copyAgentSessionForkContext(transcript)
     }

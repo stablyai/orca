@@ -10,6 +10,7 @@ import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation
 import {
   carryWorkspaceForkChanges,
   readWorkspaceForkStatus,
+  workspaceForkHostSupportsCarry,
   type WorkspaceForkCarryFailure,
   type WorkspaceForkCarryRequest
 } from './workspace-fork-git'
@@ -186,6 +187,9 @@ async function createForkOnSource(
       () => true,
       () => false
     ))
+  // A paired host opens a new workspace's terminals itself, unless it is asked to wait.
+  const terminalsHeld =
+    source.target.kind === 'environment' && (await workspaceForkHostSupportsCarry(source))
   hooks.onPhase('creating')
   const created = await useAppStore.getState().createWorktree({
     repoId: source.repo.id,
@@ -201,6 +205,7 @@ async function createForkOnSource(
     options: {
       executionHostId: source.hostId,
       ...(parent ? { parentWorktreeId: source.worktree.id } : {}),
+      ...(terminalsHeld ? { holdTerminals: true } : {}),
       ...pickApprovedSetupHashes(setup)
     }
   })
@@ -211,15 +216,10 @@ async function createForkOnSource(
     !(await carryChangesOrAsk(source, child.id, hooks))
   ) {
     toast.warning(
-      source.target.kind === 'environment'
-        ? translate(
-            'components.agentSessionFork.carryHostSetup',
-            'The workspace was created. Its agent was not started, but its host may already be running setup.'
-          )
-        : translate(
-            'components.agentSessionFork.leftPaused',
-            'The workspace was created. Its setup and agent were not started.'
-          )
+      translate(
+        'components.agentSessionFork.leftPaused',
+        'The workspace was created. Its setup and agent were not started.'
+      )
     )
     return child.id
   }
@@ -227,6 +227,7 @@ async function createForkOnSource(
   await openWorkspaceFork({
     source,
     child,
+    terminalsHeld,
     // Approval saved for the project carries no decision; the host checks it before returning setup.
     ...(created.setup && setup.trustDecision !== 'skip' ? { setup: created.setup } : {}),
     ...(created.defaultTabs

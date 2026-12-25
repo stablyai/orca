@@ -26132,7 +26132,6 @@
       "carryContinueAnyway": "仍然打开",
       "carryFailed": "无法复制未提交的更改",
       "carryFailedTitle": "未复制更改",
-      "carryHostSetup": "工作区已创建，智能体未启动，但主机可能已在运行设置",
       "carryNeedsBase": "复制更改需要使用源提交",
       "carryNeedsHost": "复制更改需要兼容的工作区主机",
       "carryOmitted": "部分更改留在了源工作区",

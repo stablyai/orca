@@ -139,6 +139,34 @@ export const WorktreeRunApprovedSetup = lazyZodSchema(() =>
   })
 )
 
+/** Opens what a create with `holdTerminals` returned. */
+export const WorktreeStartTerminals = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    setup: z
+      .object({
+        cwd: OptionalString,
+        runnerScriptPath: z.string().min(1),
+        envVars: z.record(z.string(), z.string()),
+        shell: z
+          .object({ family: z.enum(['posix', 'cmd']), executable: OptionalString })
+          .optional(),
+        // Set when an agent waits for this setup.
+        command: OptionalString
+      })
+      .optional(),
+    defaultTabs: z
+      .object({
+        tabs: z.array(
+          z.object({ title: OptionalString, color: OptionalString, command: OptionalString })
+        ),
+        runCommands: z.boolean()
+      })
+      .optional(),
+    // The caller opens the agent, so the host adds no empty terminal.
+    agentFollows: z.boolean().optional()
+  })
+)
+
 // Why optional: an older host strips the unknown field and marks its chats asleep as before.
 export const WorktreeSleepParams = lazyZodSchema(() =>
   WorktreeSelector.extend({

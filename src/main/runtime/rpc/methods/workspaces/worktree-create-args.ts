@@ -102,6 +102,7 @@ export function buildManagedWorktreeCreateArgs(
     setupDecision: params.setupDecision,
     ...pickApprovedSetupHashes(params),
     ...(params.setupOnly !== undefined ? { setupOnly: params.setupOnly } : {}),
+    ...(params.holdTerminals ? { holdTerminals: true as const } : {}),
     createdWithAgent: params.createdWithAgent ?? params.startupAgent,
     ...provenance,
     ...(params.botOwner && origin?.pairedDeviceId && origin.callerScope?.kind !== 'bot-share'

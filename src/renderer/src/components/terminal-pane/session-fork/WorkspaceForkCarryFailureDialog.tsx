@@ -63,12 +63,9 @@ function describeReason(reason: WorkspaceForkCarryFailure['reason'], t: Translat
 
 export function WorkspaceForkCarryFailureDialog({
   failure,
-  hostStartsSetup,
   onDecide
 }: {
   failure: WorkspaceForkCarryFailure
-  /** A paired host starts setup when it creates the workspace, before the copy. */
-  hostStartsSetup: boolean
   onDecide: (decision: WorkspaceForkCarryDecision) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -95,20 +92,15 @@ export function WorkspaceForkCarryFailureDialog({
           </pre>
         ) : null}
         <p className="text-sm">
-          {hostStartsSetup
+          {unconfirmed
             ? t(
-                'components.agentSessionFork.carryHostSetup',
-                'The workspace was created. Its agent was not started, but its host may already be running setup.'
+                'components.agentSessionFork.carryStartupBlocked',
+                'The workspace was created. Its setup and agent cannot start until the host confirms.'
               )
-            : unconfirmed
-              ? t(
-                  'components.agentSessionFork.carryStartupBlocked',
-                  'The workspace was created. Its setup and agent cannot start until the host confirms.'
-                )
-              : t(
-                  'components.agentSessionFork.carryStartupPaused',
-                  'The workspace was created. Its setup and agent start when you open it here.'
-                )}
+            : t(
+                'components.agentSessionFork.carryStartupPaused',
+                'The workspace was created. Its setup and agent start when you open it here.'
+              )}
         </p>
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => onDecide('stop')}>

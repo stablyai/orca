@@ -311,6 +311,7 @@
     "git.bulkUnstage",
     "git.cancelGenerateCommitMessage",
     "git.cancelGeneratePullRequestFields",
+    "git.carryWorkingTreeChanges",
     "git.checkIgnored",
     "git.checkout",
     "git.cherryPick",
@@ -565,6 +566,7 @@
     "worktree.set",
     "worktree.show",
     "worktree.sleep",
+    "worktree.startTerminals",
     "worktree.teardownMissingTerminals"
   ],
   "filtered": [
@@ -1759,6 +1761,7 @@
       "git.bulkUnstage",
       "git.cancelGenerateCommitMessage",
       "git.cancelGeneratePullRequestFields",
+      "git.carryWorkingTreeChanges",
       "git.checkIgnored",
       "git.checkout",
       "git.cherryPick",
@@ -2044,6 +2047,7 @@
       "worktree.set",
       "worktree.show",
       "worktree.sleep",
+      "worktree.startTerminals",
       "worktree.teardownMissingTerminals"
     ]
   },
@@ -2082,7 +2086,12 @@
       "terminal.createAgentSession",
       "terminal.ensureAgentSession"
     ],
-    "hostList": ["session.tabs.closeLifecycle", "terminal.adoptOrphans", "worktree.sleep"],
+    "hostList": [
+      "session.tabs.closeLifecycle",
+      "terminal.adoptOrphans",
+      "worktree.sleep",
+      "worktree.startTerminals"
+    ],
     "none": ["session.tabs.terminalShellChoices"]
   },
   "viewOwnerWindow": {

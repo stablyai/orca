@@ -72,6 +72,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
   setupOnly?: boolean
+  /** Return setup and default tabs without starting them. */
+  holdTerminals?: true
   awaitTerminalProvisioning?: boolean
   observeSetupCompletion?: boolean
   createdWithAgent?: TuiAgent

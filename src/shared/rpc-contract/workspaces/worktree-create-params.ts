@@ -134,6 +134,8 @@ export const WorktreeCreate = lazyZodSchema(() =>
         })
         .optional(),
       setupOnly: z.boolean().optional(),
+      // The reply carries the setup and default tabs; `worktree.startTerminals` opens them later.
+      holdTerminals: z.boolean().optional(),
       setupDecision: z
         .unknown()
         .transform((v) =>

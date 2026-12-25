@@ -25985,7 +25985,6 @@
       "carryContinueAnyway": "それでも開く",
       "carryFailed": "未コミットの変更をコピーできませんでした。",
       "carryFailedTitle": "変更はコピーされませんでした",
-      "carryHostSetup": "ワークスペースを作成しました。Agent は開始されていませんが、ホストがすでに設定を実行している可能性があります。",
       "carryNeedsBase": "変更をコピーするには、元のコミットが必要です。",
       "carryNeedsHost": "変更をコピーするには、対応するホストが必要です。",
       "carryOmitted": "一部の変更は元のワークスペースに残っています。",

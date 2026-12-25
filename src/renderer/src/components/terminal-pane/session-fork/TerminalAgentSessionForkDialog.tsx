@@ -204,13 +204,7 @@ export function WorkspaceAgentForkDialog({ source, fork, onStart, onClose }: For
             : t('components.agentSessionFork.create', 'Create fork')
 
   if (carryFailure) {
-    return (
-      <WorkspaceForkCarryFailureDialog
-        failure={carryFailure}
-        hostStartsSetup={initialSource?.target.kind === 'environment'}
-        onDecide={decide}
-      />
-    )
+    return <WorkspaceForkCarryFailureDialog failure={carryFailure} onDecide={decide} />
   }
 
   return (

@@ -1296,6 +1296,7 @@ import {
   WorktreeShow,
   WorktreeSleepParams,
   WorktreeSortOrder,
+  WorktreeStartTerminals,
   WorktreeTeardownMissingTerminalsParams
 } from './workspaces/worktree-params'
 import { WorktreeAdoptProvisionedRoot } from './workspaces/worktree-provisioned-root-params'
@@ -2716,6 +2717,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'worktree.set': WorktreeSet,
   'worktree.show': WorktreeShow,
   'worktree.sleep': WorktreeSleepParams,
+  'worktree.startTerminals': WorktreeStartTerminals,
   'worktree.teardownMissingTerminals': WorktreeTeardownMissingTerminalsParams
 } as const
 

@@ -27277,7 +27277,6 @@
       "carryContinueAnyway": "Open anyway",
       "carryFailed": "The uncommitted changes could not be copied.",
       "carryFailedTitle": "Changes were not copied",
-      "carryHostSetup": "The workspace was created. Its agent was not started, but its host may already be running setup.",
       "carryNeedsBase": "Copying changes requires the source commit.",
       "carryNeedsHost": "Copying changes requires a compatible workspace host.",
       "carryOmitted": "Some changes stayed in the source workspace.",

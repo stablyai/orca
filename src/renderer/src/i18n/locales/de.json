@@ -27100,7 +27100,6 @@
       "carryContinueAnyway": "Trotzdem öffnen",
       "carryFailed": "Die nicht committeten Änderungen konnten nicht kopiert werden.",
       "carryFailedTitle": "Änderungen wurden nicht kopiert",
-      "carryHostSetup": "Der Arbeitsbereich wurde erstellt. Der Agent wurde nicht gestartet, aber der Host führt die Einrichtung möglicherweise bereits aus.",
       "carryNeedsBase": "Zum Kopieren der Änderungen ist der ursprüngliche Commit erforderlich.",
       "carryNeedsHost": "Zum Kopieren der Änderungen ist ein kompatibler Host erforderlich.",
       "carryOmitted": "Einige Änderungen sind im ursprünglichen Arbeitsbereich geblieben.",
