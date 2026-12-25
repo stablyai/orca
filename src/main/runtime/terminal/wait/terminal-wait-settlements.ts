@@ -51,7 +51,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     inputHolds: () => this.terminalInputHolds,
     runFacts: () => this.terminalRunFacts,
     pointerDelivery: () => this.orchestrationMailboxPointerDelivery,
-    hasPendingPointer: (ptyId) => this._orchestrationDb?.hasPendingMailboxPointerForPty(ptyId),
+    hasPendingPointer: (ptyId) =>
+      this._orchestrationDb?.mailboxPointers.hasPendingMailboxPointerForPty(ptyId),
     deliverMail: (ptyId) => this.deliverPendingMessagesForPty(ptyId)
   })
 

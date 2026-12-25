@@ -209,6 +209,4 @@ export function useLinkedItemLookupEffects(
     setLinkDirectItem,
     setLinkDirectLoading
   ])
-
-  return {}
 }

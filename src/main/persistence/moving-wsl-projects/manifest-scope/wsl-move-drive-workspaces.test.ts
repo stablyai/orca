@@ -213,15 +213,19 @@ describe('a move of a project with a workspace on a Windows drive', () => {
         getFolderWorkspaces: () => [],
         getProjectGroups: () => [],
         getSettings: () => getDefaultSettings('/home/dev'),
-        inspectOrcadMigrationSourceDormantState: (from, catalog, environmentId, leaf) =>
-          collectOrcadMigrationSourceDormantState(
-            source,
-            from,
-            catalog,
-            undefined,
-            environmentId,
-            leaf
-          )
+        parts: {
+          orcadSourceExport: {
+            inspectOrcadMigrationSourceDormantState: (from, catalog, environmentId, leaf) =>
+              collectOrcadMigrationSourceDormantState(
+                source,
+                from,
+                catalog,
+                undefined,
+                environmentId,
+                leaf
+              )
+          }
+        }
       },
       {
         ...plan,
@@ -253,8 +257,12 @@ describe('a move of a project with a workspace on a Windows drive', () => {
     applyWslMoveHostSessionSeed(
       {
         getWorkspaceSession: (hostId) => (hostId === 'local' ? session : seeded),
-        setWorkspaceSession: (next) => {
-          seeded = next
+        parts: {
+          sessionSnapshots: {
+            setWorkspaceSession: (next) => {
+              seeded = next
+            }
+          }
         }
       },
       cutover,
@@ -285,7 +293,10 @@ describe('a move of a project with a workspace on a Windows drive', () => {
     const scope = wslMoveRewriteScope(wslMoveDesktopRewriteContext(userDataPath, cutover))
     expect(
       applyWslMoveSessionFocus(
-        { getWorkspaceSession: () => session, patchWorkspaceSession: () => {} },
+        {
+          getWorkspaceSession: () => session,
+          parts: { sessionSnapshots: { patchWorkspaceSession: () => {} } }
+        },
         scope
       )
     ).toBe(false)
@@ -336,7 +347,7 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
     testState.dir = mkdtempSync(join(tmpdir(), 'wsl-move-drive-spellings-'))
     store = createStore()
     store.addRepo(APP)
-    store.setWorkspaceSession(session)
+    store.parts.sessionSnapshots.setWorkspaceSession(session)
   })
   afterEach(async () => {
     await closeTestStores()
@@ -453,8 +464,12 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
       {
         getWorkspaceSession: (hostId) =>
           hostId === 'local' ? store.getWorkspaceSession() : seeded,
-        setWorkspaceSession: (next) => {
-          seeded = next
+        parts: {
+          sessionSnapshots: {
+            setWorkspaceSession: (next) => {
+              seeded = next
+            }
+          }
         }
       },
       cutover,
@@ -510,7 +525,10 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
     ])
     const focus = vi.fn()
     applyWslMoveSessionFocus(
-      { getWorkspaceSession: () => before, patchWorkspaceSession: focus },
+      {
+        getWorkspaceSession: () => before,
+        parts: { sessionSnapshots: { patchWorkspaceSession: focus } }
+      },
       scope
     )
     expect(focus).toHaveBeenCalledWith(
@@ -535,7 +553,7 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
       filePath: `C:${separator}trees${separator}App-wt${separator}a.ts`
     })
     const files = [twice('older edit', '/'), twice('edit on screen', '\\')]
-    store.setWorkspaceSession({
+    store.parts.sessionSnapshots.setWorkspaceSession({
       ...getDefaultWorkspaceSession(),
       tabsByWorktree: { [HERE]: [terminal(HERE, 'left')] },
       openFilesByWorktree: { [HERE]: files },

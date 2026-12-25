@@ -134,7 +134,7 @@ export async function placeWorkerAgent(
   const extraSpec = reopened === null ? args.followUp?.earlierWork : undefined
   if (extraSpec) {
     // Persist before spawn so `orchestration brief` sees earlierWork immediately on fresh launch.
-    args.db.recordDispatchBriefContext(args.dispatchId, { extraSpec })
+    args.db.dispatchBriefs.recordDispatchBriefContext(args.dispatchId, { extraSpec })
   }
   const startupPrompt = await resolveWorkerPlacementStartupPrompt(args)
   const launched = await launchWorkerAgent(args, existing, startupPrompt)

@@ -74,7 +74,8 @@ export function useQuickCreationExecution(
       repoId: string,
       options?: QuickSubmitOptions,
       handoff?: ComposerCreateHandoff,
-      memberDraft?: Pick<WorktreeCreationRequest, 'memberBaseBranches' | 'selectedGitMemberIds'>
+      memberDraft?: Pick<WorktreeCreationRequest, 'memberBaseBranches' | 'selectedGitMemberIds'>,
+      submittedActiveWorkspace?: WorktreeCreationRequest['submittedActiveWorkspace']
     ): Promise<void> => {
       const activeProjectId =
         workspaceRunContext?.projectId ??
@@ -222,6 +223,7 @@ export function useQuickCreationExecution(
         branchNameOverride: effectiveBranchNameOverride,
         branchIntent,
         parentWorktreeId,
+        submittedActiveWorkspace,
         // A lane's host-only column applies only when creating on that host.
         workspaceStatus:
           resolvedInitialWorkspaceStatus &&
@@ -315,7 +317,5 @@ export function useQuickCreationExecution(
     ]
   )
 
-  return {
-    executeQuickCreation
-  }
+  return { executeQuickCreation }
 }

@@ -221,7 +221,11 @@ export function useQuickSubmitAction(
           repoId,
           options,
           handoff,
-          memberDraft
+          memberDraft,
+          {
+            activeWorkspaceKey: liveStore.activeWorkspaceKey,
+            activeWorkspaceExecutionHostId: liveStore.activeWorkspaceExecutionHostId
+          }
         )
       } catch (error) {
         if (isSubmissionCancelled()) {
