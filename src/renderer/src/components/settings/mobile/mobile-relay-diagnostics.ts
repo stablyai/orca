@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { MobileRelayMintFailure } from '../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 
@@ -19,8 +20,8 @@ export async function copyMobileRelayDiagnostics(args: {
     }
     await window.api.ui.writeClipboardText(JSON.stringify(payload, null, 2))
     return true
-  } catch {
-    if (args.isMounted()) {
+  } catch (error) {
+    if (!isSupersededClipboardWriteError(error) && args.isMounted()) {
       toast.error(
         translate(
           'auto.components.settings.MobilePane.diagnosticsCopyFailed',

@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 
 /** Row-menu actions for the card's own issue or task; each one dismisses the hovercard. */
 export type WorktreeCardTaskActionHandlers = {
@@ -20,10 +21,12 @@ async function copyWorkItemLink(url: string): Promise<void> {
         value0: translate('auto.components.sidebar.WorktreeCardMeta.issueLinkLabel', 'Issue link')
       })
     )
-  } catch {
-    toast.error(
-      translate('auto.components.sidebar.WorktreeCardMeta.copyLinkFailure', 'Failed to copy link')
-    )
+  } catch (error) {
+    if (!isSupersededClipboardWriteError(error)) {
+      toast.error(
+        translate('auto.components.sidebar.WorktreeCardMeta.copyLinkFailure', 'Failed to copy link')
+      )
+    }
   }
 }
 
