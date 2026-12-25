@@ -12,6 +12,7 @@ import {
   saveHostSidebarWidth
 } from '../../src/storage/preferences'
 import { HostProtocolGate } from '../../src/components/host-connection/HostProtocolGate'
+import { useHostProtocolGates } from '../../src/components/host-connection/host-protocol-gates-context'
 import { HostScreen } from '../../src/host-screen/HostScreen'
 import { updateLastConnected } from '../../src/host-catalog/host-connection-history'
 import { HostStack } from '../../src/navigation/host-stack'
@@ -35,6 +36,17 @@ function clampSidebarToWindow(width: number, windowWidth: number): number {
     Math.min(HOST_SIDEBAR_MAX_WIDTH, windowWidth - MIN_DETAIL_WIDTH)
   )
   return Math.min(hardMax, Math.max(HOST_SIDEBAR_MIN_WIDTH, Math.round(width)))
+}
+
+// Native, since a phone's host screen runs in the page; an unreachable or blocked host never counts.
+function HostConnectionRecorder({ hostId }: { hostId: string | undefined }) {
+  const { statusReadable } = useHostProtocolGates()
+  useEffect(() => {
+    if (hostId && statusReadable) {
+      void updateLastConnected(hostId)
+    }
+  }, [hostId, statusReadable])
+  return null
 }
 
 export default function HostGroupLayout() {
@@ -67,13 +79,6 @@ export default function HostGroupLayout() {
       stale = true
     }
   }, [])
-
-  // Recorded natively here: on phones the computer's own screen runs in the page, which cannot write it.
-  useEffect(() => {
-    if (hostId) {
-      void updateLastConnected(hostId)
-    }
-  }, [hostId])
 
   const hideSidebar = useCallback(() => setSidebarOpen(false), [])
   const revealSidebar = useCallback(() => setSidebarOpen(true), [])
@@ -148,6 +153,7 @@ export default function HostGroupLayout() {
   // Keep detail Stack at a stable tree position so fold/rotation cannot remount navigation.
   return (
     <HostProtocolGate hostId={hostId} transparentWhilePending={overlayRoute}>
+      <HostConnectionRecorder hostId={hostId} />
       {/* One dictation per host document, outliving the session screen that started it. */}
       <MobileDictationHostProvider>
         <View style={[styles.row, overlayRoute && styles.transparent]}>
