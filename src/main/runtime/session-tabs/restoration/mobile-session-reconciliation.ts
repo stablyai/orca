@@ -5,7 +5,10 @@ import { reconcileChatTabIdentities } from '../chat/agent-session-tab-identity'
 import { placeBotHomeInSnapshot, tabListHomeSessionId } from '../chat/bot-home-snapshot'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { preserveTerminalRetirementProofs } from '../../terminal/surface/mobile-session-terminal-retirement-proof'
-import { recordClosedTerminalTabs } from '../terminal-retirement/closed-terminal-tab-records'
+import {
+  recordClosedTerminalTabs,
+  recordLastTerminalTabs
+} from '../terminal-retirement/closed-terminal-tab-records'
 import { ClosedTabReasonPublisher } from '../terminal-retirement/closed-tab-reason-publication'
 import { stampMobileSnapshotVersion } from '../publication/mobile-session-snapshot-version'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
@@ -90,6 +93,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     // Rule 4: a list shows only its own terminals and pages, whichever projection made it.
     snapshot = withOwnSurfacesOnly(snapshot, this.ptysById, this)
     snapshot = preserveTerminalRetirementProofs(snapshot, existing)
+    snapshot = recordLastTerminalTabs(snapshot, existing)
     snapshot = recordClosedTerminalTabs(snapshot, existing, {
       session: () => this.getWorkspaceSessionForWorktree(worktreeId),
       ptyExited: (ptyId) => this.getPtyLivenessVerdict(ptyId)?.status === 'exited'
