@@ -11,6 +11,9 @@ const TABLE_CELL_FRAME_PATTERN = /[│┃║]/
 // Why: the longest path read from a cell; scanning this far minus one each way keeps
 // rows above from using up the reach below, so the path is whole from either end.
 const MAX_TABLE_CELL_PATH_ROWS = 20
+// Why so few: a full row edge may or may not hide a space, so the mixed readings double with
+// every edge a path crosses. Three edges cover any mix in a path of up to four rows.
+const MAX_MIXED_JOIN_EDGES = 3
 
 type FramedRow = {
   y: number
@@ -154,6 +157,7 @@ export function buildTableCellPathLogicalLineCandidates(
     if (parts.some(({ filledCell }, index) => filledCell && index < parts.length - 1)) {
       candidates.push(cellWindowLogicalLine(parts.map((part) => ({ ...part, filledCell: false }))))
     }
+    candidates.push(...mixedJoinLogicalLines(parts, currentIndex))
   }
   return candidates
 }
@@ -164,6 +168,40 @@ type CellRowPart = {
   columns: number[]
   endColumn: number
   filledCell: boolean
+}
+
+/**
+ * A path can be cut at a space on one full row and mid-word on the next. The windows above
+ * join every full row and the spaced reading joins none, so read the mixes near the hovered row.
+ */
+function mixedJoinLogicalLines(parts: CellRowPart[], currentIndex: number): WrappedLogicalLine[] {
+  const fullEdges = parts.flatMap((part, index) =>
+    part.filledCell && index < parts.length - 1 ? [index] : []
+  )
+  const edgesAbove = fullEdges.filter((edge) => edge < currentIndex).length
+  const firstEdge = Math.max(0, edgesAbove - MAX_MIXED_JOIN_EDGES)
+  const endEdge = Math.min(fullEdges.length, edgesAbove + MAX_MIXED_JOIN_EDGES)
+  const nearEdges = fullEdges.slice(firstEdge, endEdge)
+  const nearParts = parts.slice(
+    firstEdge > 0 ? fullEdges[firstEdge - 1]! + 1 : 0,
+    endEdge < fullEdges.length ? fullEdges[endEdge]! + 1 : parts.length
+  )
+
+  // Each mask names the near edges joined with no space. Every run of `width` near edges touches
+  // the hovered row, and its all-spaced and all-joined masks are already read by the caller.
+  const width = Math.min(MAX_MIXED_JOIN_EDGES, nearEdges.length)
+  const joinMasks = new Set<number>()
+  for (let shift = 0; shift + width <= nearEdges.length; shift++) {
+    for (let mask = 1; mask < (1 << width) - 1; mask++) {
+      joinMasks.add(mask << shift)
+    }
+  }
+  return [...joinMasks].map((mask) => {
+    const joinedParts = nearEdges.filter((_, bit) => mask & (1 << bit)).map((edge) => parts[edge])
+    return cellWindowLogicalLine(
+      nearParts.map((part) => ({ ...part, filledCell: joinedParts.includes(part) }))
+    )
+  })
 }
 
 function cellWindowLogicalLine(parts: CellRowPart[]): WrappedLogicalLine {

@@ -110,4 +110,27 @@ describe('file links wrapped inside a table cell', () => {
       expect(pathsAt(y)).toEqual(expect.arrayContaining(['docs/my file.md', 'docs/myfile.md']))
     }
   })
+
+  it.each([
+    { cells: ['docs/very', 'long-name', '-items.md'], path: 'docs/very long-name-items.md' },
+    { cells: ['docs/very', '-long-one', 'items.md'], path: 'docs/very-long-one items.md' },
+    {
+      cells: ['docs/very', 'long-name', '-of-every', '-items.md'],
+      path: 'docs/very long-name-of-every-items.md'
+    },
+    {
+      cells: ['abcdefghi', 'docs/very', 'long-name', '-items.md', 'abcdefghi'],
+      path: 'docs/very long-name-items.md',
+      pathRows: [2, 3, 4]
+    }
+  ])('reads a path cut at a space on one full row and mid-word on another: $cells', (example) => {
+    const lines = example.cells.map((text) => makeBufferLine(`│${text.padEnd(9)}│x│`))
+    const buffer = { getLine: (y: number) => lines[y] }
+    for (const y of example.pathRows ?? lines.map((_, index) => index + 1)) {
+      const { links, guesses } = findTerminalFileLinksAtBufferPosition(buffer, { x: 4, y }, 20)
+      expect(guesses.map((link) => link.pathText)).toContain(example.path)
+      // Only a guess, so nothing opens it before the host finds the file.
+      expect(links.map((link) => link.pathText)).not.toContain(example.path)
+    }
+  })
 })
