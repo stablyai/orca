@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { describe, expect, it, vi } from 'vitest'
 import type { TerminalModes } from '../../webview/terminal-webview-contract'
 import {
@@ -35,17 +36,17 @@ function makeController({
     modes.set(activeHandle, makeModes(bracketedPasteMode))
   }
   const pasted: string[] = []
-  const toasts: Parameters<TerminalHistorySendController['showToast']>[0][] = []
+  const toasts: Parameters<MobileSessionGroups['feedback']['showToast']>[0][] = []
   const controller: TerminalHistorySendController = {
     activeHandle,
     canSend,
     ptyModesRef: { current: modes },
-    handlePaste: vi.fn<TerminalHistorySendController['handlePaste']>(async (text?: string) => {
+    handlePaste: vi.fn<MobileSessionGroups['attachments']['handlePaste']>(async (text?: string) => {
       if (text !== undefined) {
         pasted.push(text)
       }
     }),
-    showToast: vi.fn<TerminalHistorySendController['showToast']>((toast) => {
+    showToast: vi.fn<MobileSessionGroups['feedback']['showToast']>((toast) => {
       toasts.push(toast)
     })
   }

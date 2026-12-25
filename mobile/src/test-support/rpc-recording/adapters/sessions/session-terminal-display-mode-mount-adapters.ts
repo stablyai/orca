@@ -25,23 +25,43 @@ export function sessionTerminalDisplayModeMountAdapters(
       const screen = hookScreenMount(() => {
         display = useStreamDisplay(
           mountFixture<Parameters<typeof useStreamDisplay>[0]>({
-            client,
-            activeHandle: HANDLE,
-            coveredStreamRevision: 0,
-            terminalModes,
-            deviceTokenRef,
-            viewportRef,
-            terminalUnsubsRef: { current: new Map() },
-            subscribingHandlesRef: { current: new Set() },
-            leaseOnlyHandlesRef: { current: new Set() },
-            webReadyHandlesRef: { current: new Set([HANDLE]) },
-            activeSessionTab: { id: 'tab-1', type: 'terminal' },
-            nativeChatInputLeaseReady: false,
-            showNativeChat: false,
-            unsubscribeTerminal: (handle: string) => effect('unsubscribe-terminal', { handle }),
-            subscribeToTerminal: (handle: string) => {
-              effect('subscribe-terminal', { handle })
-              return true
+            connection: {
+              client
+            },
+            tabState: {
+              activeHandle: HANDLE
+            },
+            terminalState: {
+              coveredStreamRevision: 0,
+              terminalModes
+            },
+            connectionRefs: {
+              deviceTokenRef
+            },
+            panes: {
+              viewportRef
+            },
+            streams: {
+              terminalUnsubsRef: { current: new Map() },
+              subscribingHandlesRef: { current: new Set() },
+              leaseOnlyHandlesRef: { current: new Set() },
+              webReadyHandlesRef: { current: new Set([HANDLE]) }
+            },
+            selection: {
+              activeSessionTab: { id: 'tab-1', type: 'terminal' }
+            },
+            nativeChat: {
+              nativeChatInputLeaseReady: false,
+              showNativeChat: false
+            },
+            subscriptions: {
+              unsubscribeTerminal: (handle: string) => effect('unsubscribe-terminal', { handle })
+            },
+            terminalSubscriber: {
+              subscribeToTerminal: (handle: string) => {
+                effect('subscribe-terminal', { handle })
+                return true
+              }
             }
           })
         )
