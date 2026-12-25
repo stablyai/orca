@@ -533,3 +533,91 @@ it('keeps saved settings on live, sleep, and quit after a restarted pane first r
     }
   }
 })
+
+it('keeps A settings through sleep when a second launch clears A saved record between capture and apply', async () => {
+  const pty: PtyLaunchFacts = { incarnationId: 'i2' }
+  recordFreshLaunch(pty, { agent: 'claude', token: 'B', config: bypass })
+  const capture = await captureWorktreeSleepResumeRecords({
+    worktreeId: 'wt-a',
+    paneKeysByPtyId: new Map([['p', [paneKey]]]),
+    launchByPtyId: new Map([['p', pty]]),
+    readRowsForPane: () => [rowA],
+    previousStatusOf: () => rowA,
+    readSavedRecord: async () => savedA,
+    checkAgentPresence: null,
+    capturedAt: 9
+  })
+
+  // B starts in the same terminal and emits a sessionless boundary status while the PTY is stopping.
+  const clearStatus = resumeStatusFromHookRow(
+    {
+      paneKey,
+      worktreeId: 'wt-a',
+      agentType: 'claude',
+      state: 'done',
+      prompt: '',
+      connectionId: null,
+      receivedAt: 10,
+      stateStartedAt: 10,
+      sessionBoundary: true,
+      launchToken: 'B'
+    },
+    undefined
+  )
+  if (!clearStatus) {
+    throw new Error('Expected boundary status')
+  }
+  const clearCommand = hookStatusResumeCommand({
+    status: clearStatus,
+    session,
+    worktreeId: 'wt-a',
+    launchConfigOf: (report) => conversationLaunchStatement(pty, report)
+  })
+  expect(clearCommand?.type).toBe('wake')
+  const { [paneKey]: _cleared, ...remaining } = session.sleepingAgentSessionsByPaneKey ?? {}
+  const afterClear: WorkspaceSessionState = {
+    ...session,
+    sleepingAgentSessionsByPaneKey: remaining
+  }
+
+  const next = applyWorktreeSleepResumeRecords(afterClear, capture, ['p'])
+  expect(next?.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toEqual(settingsA)
+})
+
+it.each([
+  { name: 'proven none', newerConfig: undefined },
+  { name: 'proven launch', newerConfig: bypass }
+])(
+  'does not overwrite a newer same-conversation saved record ($name) written between capture and apply',
+  async ({ newerConfig }) => {
+    const pty: PtyLaunchFacts = { incarnationId: 'i2' }
+    recordFreshLaunch(pty, { agent: 'claude', token: 'B', config: bypass })
+    const capture = await captureWorktreeSleepResumeRecords({
+      worktreeId: 'wt-a',
+      paneKeysByPtyId: new Map([['p', [paneKey]]]),
+      launchByPtyId: new Map([['p', pty]]),
+      readRowsForPane: () => [rowA],
+      previousStatusOf: () => rowA,
+      readSavedRecord: async () => savedA,
+      checkAgentPresence: null,
+      capturedAt: 9
+    })
+
+    const newerRecord: SleepingAgentSessionRecord = {
+      ...savedA,
+      updatedAt: rowA.receivedAt + 5,
+      capturedAt: rowA.receivedAt + 5,
+      ...(newerConfig ? { launchConfig: newerConfig } : { launchConfig: undefined })
+    }
+    if (!newerConfig) {
+      delete newerRecord.launchConfig
+    }
+    const afterNewerSave: WorkspaceSessionState = {
+      ...session,
+      sleepingAgentSessionsByPaneKey: { [paneKey]: newerRecord }
+    }
+
+    const next = applyWorktreeSleepResumeRecords(afterNewerSave, capture, ['p'])
+    expect(next?.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toEqual(newerConfig)
+  }
+)
