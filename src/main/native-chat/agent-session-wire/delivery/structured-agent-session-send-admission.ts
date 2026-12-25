@@ -43,6 +43,14 @@ import {
   type ConversationCommandAdmissionContext
 } from '../operations/structured-conversation-command-admission'
 
+type JournalSendParams = Pick<
+  JournalSendAdmission,
+  | 'steerIntoTurnItemId'
+  | 'steerWithRunningTurnOptions'
+  | 'expectedContinuationLaunch'
+  | 'expectedEpoch'
+>
+
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
   body: AgentJournalMessageItem
@@ -58,24 +66,13 @@ export type StructuredSendAdmissionParams = {
   usageLimitContinuationOfTurnItemId?: string
   failedTurnContinuationOfTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
-  expectedEpoch?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
 } & Pick<StructuredAgentSessionCaller, 'readsAgent'> &
-  Pick<
-    JournalSendAdmission,
-    'steerIntoTurnItemId' | 'steerWithRunningTurnOptions' | 'expectedContinuationLaunch'
-  >
+  JournalSendParams
 
-export type StructuredSendHostParams = Pick<
-  StructuredSendAdmissionParams,
-  | 'steerIntoTurnItemId'
-  | 'steerWithRunningTurnOptions'
-  | 'expectedContinuationLaunch'
-  | 'expectedEpoch'
-  | 'admitting'
-  | 'failedTurnContinuationOfTurnItemId'
->
+export type StructuredSendHostParams = JournalSendParams &
+  Pick<StructuredSendAdmissionParams, 'admitting' | 'failedTurnContinuationOfTurnItemId'>
 
 type SendContext = Pick<
   AgentSessionTurnContext,
