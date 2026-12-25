@@ -1,6 +1,9 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { agentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { expandLeadingHomePath } from '../filesystem/home-path-expansion'
 import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
 import type { StructuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-registration-types'
 import {
@@ -65,9 +68,18 @@ export const PI_RPC_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
       env
     })
   },
-  resolveAccountHome: async ({ launchEnv }) =>
-    agentSessionAccountHome(
-      PI_RPC_AGENT,
-      launchEnv.PI_CODING_AGENT_DIR?.trim() || join(homedir(), '.pi', 'agent')
+  resolveAccountHome: async ({ launchEnv }) => {
+    const configured = (
+      readEnvironmentVariable(launchEnv, 'PI_CODING_AGENT_DIR') ??
+      readEnvironmentVariable(process.env, 'PI_CODING_AGENT_DIR')
+    )?.trim()
+    if (!configured) {
+      return agentSessionAccountHome(PI_RPC_AGENT, join(homedir(), '.pi', 'agent'))
+    }
+    const tildeHome = resolveAbsoluteDirOverride(
+      readEnvironmentVariable(launchEnv, process.platform === 'win32' ? 'USERPROFILE' : 'HOME'),
+      homedir()
     )
+    return agentSessionAccountHome(PI_RPC_AGENT, expandLeadingHomePath(configured, tildeHome))
+  }
 }
