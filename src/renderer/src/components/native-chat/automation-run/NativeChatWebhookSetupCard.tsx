@@ -194,7 +194,7 @@ function WebhookSetupKeyFields({
           <Button
             variant="ghost"
             size="xs"
-            disabled={!host.ready || actions.busy || summary.state !== 'live'}
+            disabled={!host.ready || actions.busy || actions.sampling || summary.state !== 'live'}
             onClick={actions.sendSample}
           >
             {t('components.native-chat.webhookSetup.send', 'Send')}

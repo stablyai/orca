@@ -14,6 +14,8 @@ const sendingSamples = new Map<string, Promise<void>>()
 
 export type WebhookActions = {
   busy: boolean
+  /** A sample of this hook is unanswered, from any view: it holds Send only. */
+  sampling: boolean
   sendSample: () => void
   setPaused: (paused: boolean) => void
   remove: () => void
@@ -27,44 +29,46 @@ export function useWebhookActions(
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const { hookId } = summary
-  const [busy, setBusy] = useState(() => sendingSamples.has(hookId))
+  const [busy, setBusy] = useState(false)
+  const [sampling, setSampling] = useState(() => sendingSamples.has(hookId))
 
-  // Another view of this hook is sending a sample: stay busy until that answer.
+  // Follows this hook's sample until it is answered; it may have been since the last render.
   const waitForSample = useCallback((): boolean => {
     const sending = sendingSamples.get(hookId)
-    if (!sending) {
-      return false
-    }
-    setBusy(true)
-    void sending.then(() => setBusy(false))
-    return true
+    setSampling(sending !== undefined)
+    void sending?.then(() => setSampling(false))
+    return sending !== undefined
   }, [hookId])
   useEffect(() => {
     waitForSample()
   }, [waitForSample])
 
-  const run = async (call: () => Promise<unknown>, done: string): Promise<void> => {
-    setBusy(true)
+  /** Never rejects: the call's outcome is said in a toast. */
+  const report = async (call: () => Promise<unknown>, done: string): Promise<void> => {
     try {
       await call()
       notifyWebhooksChanged()
       toast.success(done)
     } catch (error) {
       toast.error(webhookErrorMessage(webhookErrorCode(error), botName, target))
-    } finally {
-      setBusy(false)
     }
+  }
+  const run = async (call: () => Promise<unknown>, done: string): Promise<void> => {
+    setBusy(true)
+    await report(call, done)
+    setBusy(false)
   }
 
   return {
     busy,
+    sampling,
     sendSample: () => {
       if (waitForSample()) {
         return
       }
-      // `run` never rejects, so the hook is released when the host answers or the call fails.
-      // A remote call times out; a local one waits for this app's own main process.
-      const sending = run(
+      // Released when the host answers or the call fails. A remote call times out; a local one
+      // waits for this app's own main process.
+      const sending = report(
         () =>
           callWebhookHost(target, 'webhooks.sample', {
             hookId,
@@ -72,10 +76,8 @@ export function useWebhookActions(
           }),
         t('bots.webhooks.sample.sent', 'Sample call sent')
       ).finally(() => sendingSamples.delete(hookId))
-      sendingSamples.set(
-        hookId,
-        sending.then(() => {})
-      )
+      sendingSamples.set(hookId, sending)
+      waitForSample()
     },
     setPaused: (paused) =>
       void run(

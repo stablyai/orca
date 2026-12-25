@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, Fragment, useLayoutEffect } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createFakeRpcClient } from '../../../../mobile-web-shell/test-support/bridge-host-test-fakes'
@@ -78,7 +78,11 @@ const card = (state: 'pending' | 'live', hookId = HOOK) => ({
 const revealed = { id: 'rpc-key', ok: true as const, result: { url: URL, key: 'secret-key' } }
 
 // Each test its own hook: a copied URL's receipt lasts the session.
-function mount(hookId: string) {
+function mount(
+  hookId: string,
+  sibling: ReturnType<typeof createElement> | null = null,
+  late = false
+) {
   const client = createFakeRpcClient()
   const host: MobileBotCardHost = {
     client,
@@ -89,19 +93,31 @@ function mount(hookId: string) {
     openBotHome: () => {},
     editOffer: () => {}
   }
-  act(() => {
-    tree = create(
-      createElement(
-        MobileBotCardHostContext.Provider,
-        { value: host },
-        createElement(MobileWebhookSetupCard, {
-          hookId,
-          name: 'Failed payment follow-up',
-          fontScale: 1
-        })
-      )
+  const element = createElement(
+    MobileBotCardHostContext.Provider,
+    { value: host },
+    createElement(
+      Fragment,
+      null,
+      createElement(MobileWebhookSetupCard, {
+        hookId,
+        name: 'Failed payment follow-up',
+        fontScale: 1
+      }),
+      sibling
     )
-  })
+  )
+  // `late` renders outside act, so passive effects run in a later task, as in the app.
+  if (late) {
+    tree = create(element, {
+      createNodeMock: () => null,
+      unstable_isConcurrent: true
+    } as Parameters<typeof create>[1])
+  } else {
+    act(() => {
+      tree = create(element)
+    })
+  }
   return client
 }
 
@@ -109,8 +125,8 @@ function mount(hookId: string) {
 const pill = (name: string) =>
   tree!.root.findAll(
     (node) =>
-      (node.props.accessibilityLabel ?? node.props.label) === name &&
-      typeof node.props.onPress === 'function'
+      (node.props?.accessibilityLabel ?? node.props?.label) === name &&
+      typeof node.props?.onPress === 'function'
   )[0]
 /** The card's words, whose tap opens the key and the sample call. */
 const WORDS = 'Failed payment follow-up is ready. Paste its link into the service that calls it.'
@@ -179,7 +195,7 @@ it('turns Copy link on when the hook cannot be read, with no key panel to open',
   expect(pill(WORDS)).toBeUndefined()
 })
 
-const sendRow = () => tree!.root.findAll((node) => node.props.title === 'Sample call')[0]!
+const sendRow = () => tree!.root.findAll((node) => node.props?.title === 'Sample call')[0]!
 
 /** Sends a sample call, then replaces the card as a newer save of its hook does. */
 async function replaceWhileSending(hookId: string) {
@@ -233,7 +249,7 @@ it('waits with the card that sends when another card of the same hook is pressed
   act(() => pill(WORDS)!.props.onPress())
 
   act(() =>
-    firstTree.root.findAll((node) => node.props.title === 'Sample call')[0]!.props.onPress()
+    firstTree.root.findAll((node) => node.props?.title === 'Sample call')[0]!.props.onPress()
   )
   act(() => sendRow().props.onPress())
   await flush()
@@ -246,4 +262,44 @@ it('waits with the card that sends when another card of the same hook is pressed
   expect(sendRow().props.disabled).toBe(false)
   expect(text()).toContain('Sample call sent')
   act(() => firstTree.unmount())
+})
+
+it('keeps the answer that lands between the replacement card’s first render and its effect', async () => {
+  const hookId = 'wh_PhoneCardTest008'
+  const first = mount(hookId)
+  first.requests[0]?.resolve(card('live', hookId))
+  await flush()
+  act(() => pill(WORDS)!.props.onPress())
+  act(() => sendRow().props.onPress())
+  await flush()
+  act(() => tree?.unmount())
+
+  // A layout effect runs after the render and before the passive effect that looks for the sample.
+  function AnswerBeforeEffects(): null {
+    useLayoutEffect(() => {
+      first.requests[1]!.resolve({ id: 'rpc-sample', ok: true, result: { callId: 'call-1' } })
+    }, [])
+    return null
+  }
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  const previous = env.IS_REACT_ACT_ENVIRONMENT
+  env.IS_REACT_ACT_ENVIRONMENT = false
+  let next: ReturnType<typeof createFakeRpcClient>
+  try {
+    next = mount(hookId, createElement(AnswerBeforeEffects), true)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  } finally {
+    env.IS_REACT_ACT_ENVIRONMENT = previous
+  }
+  next.requests[0]?.resolve(card('live', hookId))
+  await flush()
+  // The card says the outcome with its closed sheet, and its words open the rows.
+  expect(text()).toContain('Sample call sent')
+  const words = tree!.root.findAll(
+    (node) =>
+      String(node.props?.accessibilityLabel).startsWith('Failed payment follow-up') &&
+      typeof node.props?.onPress === 'function'
+  )[0]
+  act(() => words!.props.onPress())
+  expect(sendRow().props.disabled).toBe(false)
 })

@@ -187,7 +187,7 @@ function HookDetail({
         <Button
           variant="ghost"
           size="xs"
-          disabled={!hostReady || actions.busy || summary.state !== 'live'}
+          disabled={!hostReady || actions.busy || actions.sampling || summary.state !== 'live'}
           onClick={actions.sendSample}
         >
           {t('bots.webhooks.sample.send', 'Send a sample call')}

@@ -165,13 +165,16 @@ export function MobileWebhookSetupCard({
         setBusy(false)
       })
   }
-  // A card mounted while its hook's sample is still being sent waits for that answer.
+  // A card mounted while its hook's sample is still being sent waits for that answer. The call
+  // seen at the first render is kept: it can be answered, and forgotten, before the effect runs.
+  const [atMount] = useState(() => ({ hookId, sending: sendingSamples.get(hookId) }))
   useEffect(() => {
-    const sending = sendingSamples.get(hookId)
+    const sending =
+      sendingSamples.get(hookId) ?? (atMount.hookId === hookId ? atMount.sending : undefined)
     if (sending) {
       settle(() => sending)
     }
-  }, [hookId])
+  }, [hookId, atMount])
   const copy = (what: 'url' | 'key'): void => {
     if (!client || running.current) {
       return
