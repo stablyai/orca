@@ -5,7 +5,7 @@ import { useAppStore } from '../../store/index'
 import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
 import { createWindowOwnershipMoveInRehydrator } from '../../runtime/window-ownership/window-ownership-move-in-rehydrator'
 import { installWindowOwnershipReleaseListener } from '../../runtime/window-ownership/window-ownership-release-listener'
-import { flushPureClientDesktopOverlays } from '../../runtime/workspace-layout/server/pure-client-desktop-overlay-sync'
+import { flushPureClientDesktopOverlays } from '../../runtime/workspace-layout/server/pure-client-freeze-controller'
 import { buildActiveViewUnloadPatch } from '../startup/active-view-persist'
 import {
   isIntentionalAppRestartInProgress,

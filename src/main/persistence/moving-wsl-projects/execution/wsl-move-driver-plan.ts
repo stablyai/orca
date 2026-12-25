@@ -39,6 +39,7 @@ import {
   WslMoveScopeChangedError
 } from '../manifest-scope/wsl-move-manifest-export'
 import { wslMoveHostReadiness } from '../quiescence/wsl-move-preflight'
+import { resetForUnregisteredDistro } from './wsl-move-driver-unregistered-reset'
 import { settleWslMoveOwedHostAborts } from '../cutover-recovery/wsl-move-owed-host-aborts'
 import { resetWslMoveToZero } from '../cutover-recovery/wsl-move-reset'
 import type { WslMoveGateBlocker } from '../quiescence/wsl-move-terminal-gate'
@@ -151,37 +152,6 @@ async function finishCommittedOnDesktop(
   })
   // The window must reload before another move starts under it.
   return refusal('wsl_move_finished_earlier_move')
-}
-
-/**
- * A move left waiting on a host whose distro is now unregistered can never hear back: the commit,
- * if any, went with the distro's disk. Back to zero, so the projects are usable here again.
- */
-async function resetForUnregisteredDistro(
-  deps: WslMoveDriverDeps,
-  request: WslMoveRequest
-): Promise<boolean> {
-  const head = listWslMoveCutoverChain(deps.userDataPath, wslMoveJournalKey(request.distro)).at(-1)
-  if (
-    !head ||
-    WSL_MOVE_CUTOVER_PHASES.indexOf(head.phase) >=
-      WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed') ||
-    (await deps
-      .isDistroRegistered(request.distro, head.manifest.source.distroGuid)
-      .catch(() => null)) !== false
-  ) {
-    return false
-  }
-  const reset = await resetWslMoveToZero(
-    {
-      userDataPath: deps.userDataPath,
-      destination: null,
-      destinationUnregistered: true,
-      now: deps.now
-    },
-    head.migrationId
-  )
-  return reset.outcome === 'reset'
 }
 
 /** The distro's host, connected and able to take a move; `resetIfUnregistered`: an earlier move whose distro is gone resets. */

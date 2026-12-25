@@ -34,7 +34,7 @@ import { serverHeldPanes, showServerLayoutHeldPanes } from './server-held-panes'
 import { onServerControlConnected } from './server-layout-view-report'
 import { openWorkspaceLayoutFrameSync } from '../frames/workspace-layout-frame-sync'
 import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
-import { createPureClientFreezeController } from './pure-client-desktop-overlay-sync'
+import { createPureClientFreezeController } from './pure-client-freeze-controller'
 import { createServerEditorHandover } from './server-layout-editor-handover'
 import { applyPendingBrowserActivity } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-browser-activity'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
@@ -206,6 +206,7 @@ function openServerFrames(
       return translated
     },
     onFlushed: (keys) => {
+      pureFreeze.flush()
       orphanPruner.prune(keys)
       translator.markHydrated(keys)
     },

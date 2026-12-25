@@ -197,17 +197,18 @@ function createDraftHeldOutsideWindowCheck(
   envId: string,
   windowKey: string
 ): ((draftTabKey: string) => boolean) | undefined {
-  if (!cache?.hadLiveSnapshot) {
-    return undefined
-  }
   return (draftTabKey) => {
     const [workspaceKey = '', filePath] = draftTabKey.split('\0')
-    const layout = cache.get(workspaceKey)
+    const layout = cache?.get(workspaceKey)
     const share = shareForWindow(
       windowKey,
       workspaceIdentityOf(toRuntimeExecutionHostId(envId), workspaceKey)
     )
-    if (!layout || share.kind === 'all') {
+    if (!layout) {
+      // Not connected since the start: a window without the workspace lost it to another one.
+      return !cache?.hadLiveSnapshot && share.kind === 'none'
+    }
+    if (share.kind === 'all') {
       return false
     }
     const shows = (groups: PublishedWorkspaceLayout['groups']): boolean =>

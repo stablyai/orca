@@ -7,11 +7,11 @@ import type { AppState } from '@/store/types'
 import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { recoveredDraftPatches } from './pure-client-desktop-overlay-diff'
+import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 import {
-  createPureClientDesktopOverlaySync,
   createPureClientFreezeController,
   flushPureClientDesktopOverlays
-} from './pure-client-desktop-overlay-sync'
+} from './pure-client-freeze-controller'
 
 const ENV_ID = 'env-overlay-sync'
 const HOST_ID = toRuntimeExecutionHostId(ENV_ID)
@@ -305,6 +305,12 @@ describe('flushPureClientDesktopOverlays', () => {
     flushPureClientDesktopOverlays()
     expect(Object.values(patches[0]?.draftsSet ?? {})).toMatchObject([
       { filePath, dirtyDraftContent: 'typed' }
+    ])
+    // The server may take a moment to move the tab: typing until then goes along too.
+    state = { ...state, editorDrafts: { [filePath]: 'typed more' } }
+    controller.onStoreChange(state, true)
+    expect(Object.values(patches[1]?.draftsSet ?? {})).toMatchObject([
+      { filePath, dirtyDraftContent: 'typed more' }
     ])
     controller.close(false)
   })
