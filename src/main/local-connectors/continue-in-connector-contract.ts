@@ -54,7 +54,8 @@ export type ContinueInConnectorRuntime = {
   /** Enqueues a captured mid-handoff turn reply into the connector reply outbox (returns false when transient unavailability requires retry). */
   enqueueCapturedTurnReply?: (
     link: ExternalConversationLink,
-    completion: CapturedTurnCompletion
+    completion: CapturedTurnCompletion,
+    isStillLinked?: () => boolean
   ) => Promise<boolean | void>
   notifyConversationLinked?: () => void
   now?: () => number

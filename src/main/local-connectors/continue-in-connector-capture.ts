@@ -1,6 +1,6 @@
 // Captures in-flight turn completions that finish while `openAnchorThread` is awaiting network I/O,
 // enqueues their turn-scoped final reply into the durable local connector reply journal, and retains
-// failed captures in a bounded-backoff retry queue until persistence succeeds.
+// failed captures in a bounded-backoff retry queue (surviving seam disposal until recovered or unlinked).
 import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '../../shared/agent-session/journal/journal-connector-reply'
 import { connectorReplyWords } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -42,6 +42,15 @@ function clearRetryTimer(): void {
   retryTimer = null
 }
 
+function hasActiveRetry(): boolean {
+  for (const entry of pendingRetries.values()) {
+    if (!entry.signal.aborted) {
+      return true
+    }
+  }
+  return false
+}
+
 function removePendingRetry(key: string): void {
   const entry = pendingRetries.get(key)
   if (!entry) {
@@ -49,14 +58,22 @@ function removePendingRetry(key: string): void {
   }
   entry.signal.removeEventListener('abort', entry.onAbort)
   pendingRetries.delete(key)
-  if (pendingRetries.size === 0) {
+  if (!hasActiveRetry()) {
     clearRetryTimer()
     retryAttempt = 0
   }
 }
 
+function attachAbortListener(entry: PendingCaptureRetry, signal: AbortSignal): void {
+  entry.signal.removeEventListener('abort', entry.onAbort)
+  entry.signal = signal
+  if (!signal.aborted) {
+    signal.addEventListener('abort', entry.onAbort, { once: true })
+  }
+}
+
 function scheduleRetry(): void {
-  if (retryTimer || pendingRetries.size === 0) {
+  if (retryTimer || !hasActiveRetry()) {
     return
   }
   const delayMs = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** retryAttempt)
@@ -75,7 +92,7 @@ export function enqueueCapturedTurnRetry(input: {
   onSaved?: () => void | Promise<void>
   signal: AbortSignal
 }): void {
-  if (input.signal.aborted || !input.isStillLinked()) {
+  if (!input.isStillLinked()) {
     return
   }
   const key = `${input.link.externalId}\0${input.completion.turnId}`
@@ -83,10 +100,13 @@ export function enqueueCapturedTurnRetry(input: {
     return
   }
   const onAbort = (): void => {
-    removePendingRetry(key)
+    // Pause background timer when no live seam owns pending retries, but retain unsaved work for recovery on restart.
+    if (!hasActiveRetry()) {
+      clearRetryTimer()
+      retryAttempt = 0
+    }
   }
-  input.signal.addEventListener('abort', onAbort, { once: true })
-  pendingRetries.set(key, {
+  const entry: PendingCaptureRetry = {
     key,
     externalId: input.link.externalId,
     isStillLinked: input.isStillLinked,
@@ -94,15 +114,31 @@ export function enqueueCapturedTurnRetry(input: {
     onSaved: input.onSaved,
     signal: input.signal,
     onAbort
-  })
+  }
+  if (!input.signal.aborted) {
+    input.signal.addEventListener('abort', onAbort, { once: true })
+  }
+  pendingRetries.set(key, entry)
   scheduleRetry()
 }
 
-export function flushCapturedTurnRetries(externalId?: string): Promise<void> {
+export function flushCapturedTurnRetries(
+  externalId?: string,
+  activeSignal?: AbortSignal
+): Promise<void> {
+  if (activeSignal && !activeSignal.aborted) {
+    for (const entry of pendingRetries.values()) {
+      if ((externalId === undefined || entry.externalId === externalId) && entry.signal.aborted) {
+        attachAbortListener(entry, activeSignal)
+      }
+    }
+  }
   const hasTargets =
     externalId === undefined
-      ? pendingRetries.size > 0
-      : [...pendingRetries.values()].some((entry) => entry.externalId === externalId)
+      ? hasActiveRetry()
+      : [...pendingRetries.values()].some(
+          (entry) => entry.externalId === externalId && !entry.signal.aborted
+        )
   if (!hasTargets) {
     return Promise.resolve()
   }
@@ -117,8 +153,11 @@ async function drainPendingRetries(externalId?: string): Promise<void> {
     (entry) => externalId === undefined || entry.externalId === externalId
   )
   for (const entry of targets) {
-    if (entry.signal.aborted || !entry.isStillLinked()) {
+    if (!entry.isStillLinked()) {
       removePendingRetry(entry.key)
+      continue
+    }
+    if (entry.signal.aborted) {
       continue
     }
     let settled = false
@@ -138,7 +177,7 @@ async function drainPendingRetries(externalId?: string): Promise<void> {
       console.warn('[continue-in-connector] afterLinked wake after retry failed', error)
     }
   }
-  if (pendingRetries.size > 0) {
+  if (hasActiveRetry()) {
     scheduleRetry()
   }
 }
@@ -170,7 +209,8 @@ export function watchSessionTurnCompletion(
 /** Reads only the completed turn's own rows and persists its reply; throws or returns false when retry is needed. */
 export async function enqueueCapturedSessionTurnReply(
   link: ExternalConversationLink,
-  completion: CapturedTurnCompletion
+  completion: CapturedTurnCompletion,
+  isStillLinked?: () => boolean
 ): Promise<boolean> {
   const account = localReplyAccount(link)
   if (!account) {
@@ -197,6 +237,10 @@ export async function enqueueCapturedSessionTurnReply(
     withoutTurnAhead: true,
     withoutToolOutput: true
   })
+  // Re-check link liveness synchronously after async journal reads before writing to the durable outbox.
+  if (isStillLinked && !isStillLinked()) {
+    return true
+  }
   const items = win.snapshot.items
   const turnRow = endedChatTurnRow(items, completion.turnId)
   if (!turnRow) {
