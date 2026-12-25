@@ -5,7 +5,13 @@ import {
   wslHookRelayConnectionId
 } from '../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 
+import {
+  conversationLaunchStatement,
+  type PtyLaunchFacts
+} from '../../../terminal/launch/launch-evidence'
+
 export function selectExactWorkerProviderSession(args: {
+  pty?: PtyLaunchFacts
   paneKey: string
   processIncarnation: string
   connectionId: string | null | undefined
@@ -30,7 +36,9 @@ export function selectExactWorkerProviderSession(args: {
     return null
   }
   const wslDistro = attestedWslDistro(status.connectionId, args.wslDistro)
-  const selected: ExactWorkerProviderSession = {
+  const launchConfig = conversationLaunchStatement(args.pty, status)
+  return {
+    ...(launchConfig ? { launchConfig } : {}),
     paneKey: args.paneKey,
     processIncarnation: args.processIncarnation,
     connectionId: status.connectionId,
@@ -39,7 +47,6 @@ export function selectExactWorkerProviderSession(args: {
     providerSession: { ...status.providerSession },
     observedAt: status.receivedAt
   }
-  return selected
 }
 
 function attestedWslDistro(
