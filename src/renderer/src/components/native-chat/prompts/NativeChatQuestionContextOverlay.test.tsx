@@ -182,13 +182,15 @@ describe('NativeChatQuestionContextOverlay invariants', () => {
     expect([ta.selectionStart, ta.selectionEnd]).toEqual([2, 6])
   })
 
-  it('never allocates mirror DOM or queries scroll region during ResizeObserver drags, while O(1) nudging open-peek cap growth', () => {
+  it('reframes active caret on open-peek cap growth and shrinks with unchanged cap, while skipping inactive/compact growth and same-side scroll dispatches', () => {
+    const renderQuestion = vi.fn((content: string) => <span>{content}</span>)
     renderCard({
       prompt: {
         questions: [
           { question: 'Describe migration checkpoints.', multiSelect: false, options: [] }
         ]
       },
+      look: { renderQuestion },
       freeTextInputs: [{ multiline: true, initialValue: 'Draft content\nMore lines\nEven more' }]
     })
     const { state, scrollEl, triggerResize } = mockGeometry({
@@ -199,6 +201,18 @@ describe('NativeChatQuestionContextOverlay invariants', () => {
       caretOffsetTop: 164
     })
     const ta = container.querySelector<HTMLTextAreaElement>('textarea')!
+
+    // Inactive typing growth never allocates mirror DOM or queries scroll region.
+    const appendSpy = vi.spyOn(document.body, 'appendChild')
+    const querySpy = vi.spyOn(scrollEl, 'querySelector')
+    state.srHeight = 180
+    triggerResize()
+    expect(appendSpy).not.toHaveBeenCalled()
+    expect(querySpy).not.toHaveBeenCalled()
+
+    // Reset to 152px, open Full, and verify same-side scrolls do not re-render overlay.
+    state.srHeight = 152
+    triggerResize()
     act(() => {
       ta.focus()
       scrollEl.scrollTop = 290
@@ -206,20 +220,60 @@ describe('NativeChatQuestionContextOverlay invariants', () => {
     })
     act(() => getByRole(container, 'button', { name: /Full/ }).click())
     expect(scrollEl.scrollTop).toBe(262)
+    renderQuestion.mockClear()
+    act(() => {
+      scrollEl.scrollTop = 266
+      scrollEl.dispatchEvent(new Event('scroll'))
+      scrollEl.scrollTop = 262
+      scrollEl.dispatchEvent(new Event('scroll'))
+    })
+    expect(renderQuestion).not.toHaveBeenCalled()
 
-    const appendSpy = vi.spyOn(document.body, 'appendChild')
-    const querySpy = vi.spyOn(scrollEl, 'querySelector')
+    // D2-B1: grow 152->204 (committed overlay 106 -> scrollTop 226).
     state.srHeight = 204
+    state.expandedOverlayH = 106
     triggerResize()
     expect(scrollEl.scrollTop).toBe(226)
-    expect(appendSpy).not.toHaveBeenCalled()
-    expect(querySpy).not.toHaveBeenCalled()
 
+    // C3-B1 case A: grow 152->204 when caret=250..270 would cross threshold and not fit at scrollTop=0 -> Back to draft fallback.
+    state.srHeight = 152
+    state.expandedOverlayH = 70
+    state.caretOffsetTop = 74
+    act(() => {
+      scrollEl.scrollTop = 200
+      scrollEl.dispatchEvent(new Event('scroll'))
+    })
+    triggerResize()
+    expect(scrollEl.scrollTop).toBe(172)
+    state.srHeight = 204
+    state.expandedOverlayH = 106
+    triggerResize()
+    expect(scrollEl.scrollTop).toBe(0)
+    const backAfterGrow = getByRole(container, 'button', { name: 'Back to draft' })
+    expect(document.activeElement).toBe(backAfterGrow)
+    act(() => backAfterGrow.click())
+    expect(scrollEl.scrollTop).toBe(172)
+    expect(document.activeElement).toBe(ta)
+
+    // C3-B1 case B: shrink 304->172 with unchanged cap=90 reframes bottom caret=340..360 into view.
+    state.srHeight = 304
+    state.expandedOverlayH = 106
+    state.caretOffsetTop = 164
+    triggerResize()
+    act(() => {
+      scrollEl.scrollTop = 160
+      scrollEl.dispatchEvent(new Event('scroll'))
+    })
+    act(() => getByRole(container, 'button', { name: /Full/ }).click())
+    state.srHeight = 172
+    triggerResize()
+    expect(scrollEl.scrollTop).toBe(196)
+
+    // Shrinking below 148px collapses expanded Full to compact Question bar.
     state.srHeight = 130
     triggerResize()
     expect(queryByRole(container, 'button', { name: 'Less' })).toBeNull()
     expect(getByRole(container, 'button', { name: /Question/ })).toBeTruthy()
-    expect(appendSpy).not.toHaveBeenCalled()
     expect(querySpy).not.toHaveBeenCalled()
   })
 
@@ -304,7 +358,8 @@ describe('NativeChatQuestionContextOverlay invariants', () => {
     expect(container.textContent).toContain('2 / 2')
   })
 
-  it('keeps single-question inline footer textarea untouched and places Back to draft above it', () => {
+  it('preserves pinned footer textarea focus and selection across Full/Less and Back to draft without triggering digit shortcuts', () => {
+    const onAnswer = vi.fn()
     renderCard({
       prompt: {
         questions: [
@@ -318,22 +373,38 @@ describe('NativeChatQuestionContextOverlay invariants', () => {
             multiSelect: false
           }
         ]
-      }
+      },
+      onAnswer
     })
-    const { scrollEl, triggerResize } = mockGeometry({
+    const { state, scrollEl, triggerResize } = mockGeometry({
       headerH: 176,
       srWidth: 380,
-      srHeight: 120,
+      srHeight: 200,
       expandedOverlayH: 70
     })
     const ta = container.querySelector<HTMLTextAreaElement>('[data-native-chat-answer-field]')!
     expect(scrollEl.contains(ta)).toBe(false)
-    triggerResize()
     act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        ta,
+        'pinned draft'
+      )
+      ta.dispatchEvent(new Event('input', { bubbles: true }))
       ta.focus()
+      ta.setSelectionRange(2, 6)
       scrollEl.scrollTop = 180
       scrollEl.dispatchEvent(new Event('scroll'))
     })
+    // Pointer Full keeps focus on pinned footer textarea (never moves focus to Less).
+    act(() => getByRole(container, 'button', { name: /Full/ }).click())
+    expect(document.activeElement).toBe(ta)
+    expect([ta.selectionStart, ta.selectionEnd]).toEqual([2, 6])
+    act(() => getByRole(container, 'button', { name: 'Less' }).click())
+    expect(document.activeElement).toBe(ta)
+
+    // Short pane Question -> Back to draft restores pinned textarea focus/selection so typing "1" never picks option 1.
+    state.srHeight = 120
+    triggerResize()
     act(() => getByRole(container, 'button', { name: /Question/ }).click())
     const backBtn = getByRole(container, 'button', { name: 'Back to draft' })
     expect(document.activeElement).toBe(backBtn)
@@ -341,5 +412,11 @@ describe('NativeChatQuestionContextOverlay invariants', () => {
     expect(scrollEl.scrollTop).toBe(0)
     act(() => backBtn.click())
     expect(scrollEl.scrollTop).toBe(180)
+    expect(document.activeElement).toBe(ta)
+    expect([ta.selectionStart, ta.selectionEnd]).toEqual([2, 6])
+    act(() => {
+      ta.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true, cancelable: true }))
+    })
+    expect(onAnswer).not.toHaveBeenCalled()
   })
 })

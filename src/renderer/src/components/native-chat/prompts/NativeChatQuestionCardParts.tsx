@@ -191,32 +191,19 @@ export function QuestionFooterBackButtons(p: {
       draftRef.current?.focus({ preventScroll: true })
     }
   }, [hasDraftBack])
-  const draftBtn = p.draftBack ? (
-    <Button
-      ref={draftRef}
-      type="button"
-      variant="ghost-muted"
-      size="sm"
-      disabled={p.disabled}
-      onClick={p.draftBack}
-    >
+  const base = { type: 'button', variant: 'ghost-muted', size: 'sm' } as const
+  const draftBtn = p.draftBack && (
+    <Button {...base} ref={draftRef} disabled={p.disabled} onClick={p.draftBack}>
       {t('components.native-chat.question.backToDraft', 'Back to draft')}
     </Button>
-  ) : null
+  )
   return (
     <>
-      {p.stepBack ? (
-        <Button
-          type="button"
-          variant="ghost-muted"
-          size="sm"
-          disabled={p.stepBackDisabled}
-          onClick={p.stepBack}
-          className="-ml-1"
-        >
+      {p.stepBack && (
+        <Button {...base} disabled={p.stepBackDisabled} onClick={p.stepBack} className="-ml-1">
           {t('components.native-chat.question.back', 'Back')}
         </Button>
-      ) : null}
+      )}
       {draftBtn && p.full ? (
         <div className="order-first flex basis-full justify-start">{draftBtn}</div>
       ) : (

@@ -73,11 +73,10 @@ export function NativeChatQuestionAnswerField({
     <>
       <div
         onPointerDown={(e) => {
-          const field = e.currentTarget.querySelector('textarea')
+          const field =
+            e.button === 0 && !disabled ? e.currentTarget.querySelector('textarea') : null
           if (
-            e.button !== 0 ||
             !field ||
-            disabled ||
             e.target === field ||
             (e.target instanceof Element && e.target.closest('button'))
           ) {

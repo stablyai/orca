@@ -427,9 +427,10 @@ export function NativeChatQuestionCard({
               />
             </div>
             <QuestionContextOverlay
-              card={{ prompt, stepIndex: index, look }}
-              refs={{ scroll: scrollRef, header: headerRef, actions: overlayRef }}
-              onBack={setShowBack}
+              card={{ prompt, stepIndex: index, look, onBack: setShowBack }}
+              scrollRef={scrollRef}
+              headerRef={headerRef}
+              actionsRef={overlayRef}
             />
           </div>
         </div>
