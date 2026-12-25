@@ -104,7 +104,7 @@ describe("a waiting move's own check", () => {
     expect(state.ports?.isHostReady('Ubuntu')).toBe(true)
   })
 
-  it('connects a host set not to connect at launch only when the user opened its project', async () => {
+  it('connects a host set not to connect at launch only when the user acted', async () => {
     connectOnLaunch = false
     expect(await state.ports?.prepareHost('Ubuntu', () => true, true)).toBe('failed')
     expect(connect).not.toHaveBeenCalled()

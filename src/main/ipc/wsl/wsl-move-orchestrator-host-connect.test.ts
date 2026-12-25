@@ -280,3 +280,20 @@ it('settles for a restored project when its host is connected, or connects at la
   expect(connect).toHaveBeenCalledOnce()
   expect(settleMove).toHaveBeenCalledTimes(2)
 })
+
+it("starts Orca's own move through no host set not to connect at launch, only the user's", async () => {
+  store.connectOnLaunch = false
+  const ports = fakePorts({
+    isHostReady: isWslMoveHostReady,
+    prepareHost: (...request) => prepareWslMoveOrchestratorHost('/profile', ...request)
+  })
+  const orchestrator = new WslMoveOrchestrator(ports)
+  for (const wake of ['project-restored', 'project-opened'] as const) {
+    await orchestrator.trigger('Ubuntu', wake)
+  }
+  expect(connect).not.toHaveBeenCalled()
+  expect(ports.start).not.toHaveBeenCalled()
+  await orchestrator.trigger('Ubuntu', 'user')
+  expect(ports.start).toHaveBeenCalledOnce()
+  orchestrator.dispose()
+})
