@@ -74,7 +74,6 @@ export function WorkerDockRoster(props: {
   onOpenElsewhere?: (entry: WorkerDockElsewhereEntry, opener: HTMLElement) => void
 }) {
   const t = useTranslate()
-  const onOpen = useLatestHandler(props.onOpen)
   const onAction = useLatestHandler(props.onAction)
   const onOpenElsewhere = useLatestHandler((entry: WorkerDockElsewhereEntry, opener: HTMLElement) =>
     props.onOpenElsewhere?.(entry, opener)
@@ -206,7 +205,8 @@ export function WorkerDockRoster(props: {
     },
     onClose: () => close(false),
     onEnter: () => props.expanded && hold(),
-    onLeave: release
+    onLeave: release,
+    onOpenRow: props.onOpen
   })
   if (!shown) {
     return null
@@ -401,7 +401,7 @@ export function WorkerDockRoster(props: {
                     visible={props.visible}
                     pending={props.pending}
                     expandedDetail={props.expandedDetail}
-                    onOpen={onOpen}
+                    onOpen={hover.openRow}
                     onAction={onAction}
                     elsewhere={elsewhere.order}
                     divided={itemCounts.commands > 0}

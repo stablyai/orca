@@ -208,4 +208,33 @@ describe('buildMarkdownHeadingSections', () => {
       'Unclosed'
     ])
   })
+
+  it('keeps headings when a closing tag appears in an example after a self-closing tag', () => {
+    const sections = buildMarkdownHeadingSections([
+      '<script src="a" />',
+      '# Install',
+      '```html',
+      '</script>',
+      '```',
+      '# Usage',
+      '<textarea',
+      '  onChange={(e) => set(e)}',
+      '/>',
+      '# Props',
+      'End with `</textarea>`.',
+      '# API',
+      '<pre title="a/>b">',
+      '# literal',
+      '</pre>',
+      '# Notes'
+    ])
+
+    expect(sections.map(({ title }) => title)).toEqual([
+      'Install',
+      'Usage',
+      'Props',
+      'API',
+      'Notes'
+    ])
+  })
 })
