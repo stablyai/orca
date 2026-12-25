@@ -11,6 +11,9 @@ import {
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
 import type { useNativeChatShownRows } from './use-native-chat-shown-rows'
+import type { useNativeChatTurnStatus } from '../turns/use-native-chat-turn-status'
+
+type TurnStatuses = ReturnType<typeof useNativeChatTurnStatus>
 
 function waitingTargetAgent(
   id: string,
@@ -98,7 +101,9 @@ export function useNativeChatLiveTurnAnswered(
   )
 }
 
-/** The tail line for the shown rows; the live turn's output is found once per saved-rows change. */
+/** The tail line for the shown rows, and the turns' bars beside it: until the live turn's first output
+ *  the line stands alone, where that turn's bar then takes its place. The live turn's output is found
+ *  once per saved-rows change. */
 export function useNativeChatTranscriptTail(
   isWorking: boolean,
   awaitingInput: NativeChatAwaitingInput | null,
@@ -109,13 +114,21 @@ export function useNativeChatTranscriptTail(
     journalSubmissions?: readonly AgentJournalSubmission[]
     inSubagent: boolean
     agent: AgentType
+    turnStatuses: TurnStatuses
   }
-): ReturnType<typeof transcriptTailRow> {
+): ReturnType<typeof transcriptTailRow> & { turnBars: TurnStatuses } {
   const { messages: rows, structureMessages, turnKeys } = input.shown
   const liveTurnAnswered = useNativeChatLiveTurnAnswered(
     structureMessages ?? rows,
     turnKeys,
     input.liveTurnKey
   )
-  return transcriptTailRow(isWorking, awaitingInput, { ...input, rows, liveTurnAnswered })
+  const tail = transcriptTailRow(isWorking, awaitingInput, { ...input, rows, liveTurnAnswered })
+  const { turnStatuses } = input
+  const lineAlone = tail.waitingFor !== null && turnStatuses.active?.workedSeconds === null
+  const turnBars = useMemo(
+    () => (lineAlone ? { ...turnStatuses, active: null } : turnStatuses),
+    [lineAlone, turnStatuses]
+  )
+  return { ...tail, turnBars }
 }

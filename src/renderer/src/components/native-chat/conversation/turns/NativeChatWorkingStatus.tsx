@@ -79,7 +79,11 @@ export function NativeChatWorkingStatus({
     { workedSeconds, elapsedSeconds, verdict },
     t
   )
-  const label = pendingLabel ?? turnStatusLabel(key, duration, t)
+  const label =
+    pendingLabel ??
+    (workedSeconds == null && elapsedSeconds < 1
+      ? t('components.native-chat.status.workingNow', 'Working')
+      : turnStatusLabel(key, duration, t))
   const detailsLabel = t(
     'components.native-chat.status.toggleDetails',
     NATIVE_CHAT_TURN_STATUS_COPY.toggleDetails

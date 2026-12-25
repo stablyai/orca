@@ -113,6 +113,9 @@ export type NativeChatToolCallBlock = NativeChatToolCallBlockMetadata & {
   endedAs?: AgentJournalToolCallEnding
 }
 
+/** A projected structured call with when the host first saw it; never stored, so not on the block type. */
+export type NativeChatTimedToolCallBlock = NativeChatToolCallBlock & { startedAt?: number }
+
 /** One resolved hunk from a provider's edit result, carrying true file ranges. */
 export type NativeChatEditPatchHunk = {
   oldStart: number

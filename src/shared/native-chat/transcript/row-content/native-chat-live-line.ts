@@ -71,7 +71,7 @@ export function nativeChatUnansweredPrompt<
   failed: (row: T) => boolean = () => false
 ): T | undefined {
   let index = rows.length - 1
-  while (index >= 0 && (skipsUnansweredPrompt(rows[index]!) || failed(rows[index]!))) {
+  while (index >= 0 && (nativeChatRowWaitsElsewhere(rows[index]!) || failed(rows[index]!))) {
     index -= 1
   }
   const prompt = rows[index]
@@ -96,6 +96,9 @@ export function nativeChatLiveTurnAnswered(
   )
 }
 
-function skipsUnansweredPrompt(row: Pick<NativeChatMessage, 'role' | 'unsent' | 'pendingSend'>) {
+/** A system note, or a send the live turn has not taken: no part of what the turn is doing. */
+export function nativeChatRowWaitsElsewhere(
+  row: Pick<NativeChatMessage, 'role' | 'unsent' | 'pendingSend'>
+): boolean {
   return row.role === 'system' || row.unsent === true || row.pendingSend === 'queued'
 }

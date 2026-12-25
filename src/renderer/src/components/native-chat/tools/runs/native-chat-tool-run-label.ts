@@ -5,7 +5,30 @@ import {
   type NativeChatToolRunSentenceWords
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-sentence'
 import type { NativeChatToolCategory } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
-import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import type {
+  NativeChatBlock,
+  NativeChatToolCallBlock
+} from '../../../../../../shared/native-chat/native-chat-types'
+import { nativeChatToolLineLabel } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-label'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+import type { Translate } from '@/i18n/use-translate'
+import { nativeChatToolRowVerb } from '../lines/native-chat-tool-line-label'
+
+/** More than the widest header shows; its end is cut there. */
+const MAX_LIVE_COMMAND_LENGTH = 400
+
+/** A running call in its row's own words: "Running" and its command, "Reading" and its file. Null
+ *  for a call whose row has no verb or names nothing. */
+export function nativeChatLiveCallWords(
+  call: NativeChatToolCallBlock,
+  t: Translate
+): string | null {
+  const { verb, target, fullCommand } = nativeChatToolLineLabel({ ...call, state: 'running' })
+  const words = fullCommand
+    ? sliceAtCodeUnitLimit(fullCommand, MAX_LIVE_COMMAND_LENGTH).replace(/\s+/g, ' ')
+    : target
+  return verb && words ? `${nativeChatToolRowVerb(verb, t)} ${words}` : null
+}
 
 /** Extraction requires literal keys/fallbacks; parity tests keep these clauses aligned with mobile’s shared record. */
 function clause(category: NativeChatToolCategory, count: number, live: boolean): string {

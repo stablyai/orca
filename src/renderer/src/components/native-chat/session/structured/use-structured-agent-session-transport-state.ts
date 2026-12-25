@@ -12,6 +12,7 @@ import { structuredSessionBackgroundTasksView } from '../../../../../../shared/a
 import { structuredSessionForegroundCommands } from '../../../../../../shared/agent-session/view/structured-session-foreground-commands'
 import { useStructuredAgentTurnTiming } from '../../conversation/turns/use-structured-agent-turn-timing'
 import { agentSessionCurrentContextRows } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { structuredHostClockOffsetMs } from '../../../../../../shared/agent-session/view/live-read/structured-host-clock-offset'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { awaitingCurrentRequestsAuthority } from '../../../../../../shared/agent-session/requests/agent-session-current-requests'
 
@@ -23,6 +24,8 @@ const NO_SUBAGENT_ROSTER: StructuredAgentSubagentRoster = new Map()
 export type StructuredAgentSessionHostWork = {
   actionablePromptIds?: readonly string[]
   working?: boolean
+  /** Client minus host clock in whole seconds, for starts the host stamped. */
+  hostClockOffsetMs?: number
 }
 
 export function useStructuredAgentSessionTransportState(
@@ -88,12 +91,14 @@ export function useStructuredAgentSessionTransportState(
       ),
     [agent, isMonitoring, isWorking, nextQueuedMessageId, state.queuedMessages]
   )
+  const hostClockOffsetMs = structuredHostClockOffsetMs(enabled ? state.hostClock : null)
   const hostWork = useMemo<StructuredAgentSessionHostWork>(
     () => ({
       ...(actionablePromptIds ? { actionablePromptIds } : {}),
-      ...(hostWorking !== undefined ? { working: hostWorking } : {})
+      ...(hostWorking !== undefined ? { working: hostWorking } : {}),
+      ...(hostClockOffsetMs !== 0 ? { hostClockOffsetMs } : {})
     }),
-    [actionablePromptIds, hostWorking]
+    [actionablePromptIds, hostWorking, hostClockOffsetMs]
   )
   return {
     journalItems,

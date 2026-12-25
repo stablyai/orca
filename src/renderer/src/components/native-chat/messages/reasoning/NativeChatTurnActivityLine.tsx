@@ -26,7 +26,13 @@ import {
 import { NativeChatReasoningBody } from './NativeChatReasoningDisclosure'
 import { NativeChatTimelineRightSlot } from '../events/native-chat-timeline-row'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { cn } from '@/lib/class-names'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
+import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
+import {
+  NATIVE_CHAT_LIVE_SHIMMER,
+  NativeChatThinkingLabel
+} from '../../conversation/turns/NativeChatLiveClock'
 import { useRetryCountdownSeconds } from './use-retry-countdown-seconds'
 
 // Literal keys with literal fallbacks: a dynamic key registers no catalog reference.
@@ -35,12 +41,12 @@ function statusLabel(
   t: Translate = translate
 ): string {
   switch (key) {
+    // The generic line shows only while the turn is quiet, which reads as thinking.
     case 'thinking':
+    case 'working':
       return t('components.native-chat.status.thinking', 'Thinking')
     case 'stopping':
       return t('components.native-chat.status.stopping', 'Stopping…')
-    case 'working':
-      return t('components.native-chat.status.working', 'Working…')
   }
 }
 
@@ -247,10 +253,29 @@ export function NativeChatTurnActivityLine({
       </div>
     )
   }
-  const labelClassName =
-    resolved.source === 'retry'
-      ? 'min-w-0 truncate tabular-nums text-chat-foreground'
-      : 'min-w-0 truncate text-chat-foreground'
+  const thinking = resolved.source === 'status' && resolved.key !== 'stopping'
+  const shimmeringLabel = (
+    <span
+      id={labelId}
+      ref={observeOffscreenAnimation}
+      onAnimationStart={handleShimmerAnimationStart}
+      className={cn('min-w-0 truncate tabular-nums', NATIVE_CHAT_LIVE_SHIMMER)}
+    >
+      {thinking ? (
+        <>
+          {/* Announced once: the visible words change every second. */}
+          <span className="sr-only">{label}</span>
+          <span aria-hidden>
+            <NativeChatThinkingLabel
+              reasoningStartedAt={line.reasoning?.message.timestamp ?? null}
+            />
+          </span>
+        </>
+      ) : (
+        label
+      )}
+    </span>
+  )
   return (
     <Collapsible open={open} onOpenChange={disclosure.setOpen}>
       {/* Keep one live region so label changes announce; overlay its trigger and place reasoning outside it. */}
@@ -268,10 +293,7 @@ export function NativeChatTurnActivityLine({
                 tabIndex={0}
                 className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <LoadingSpinner className="size-4 shrink-0" />
-                <span id={labelId} className={labelClassName}>
-                  {label}
-                </span>
+                {shimmeringLabel}
               </span>
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={8} className="max-w-sm break-words">
@@ -279,12 +301,7 @@ export function NativeChatTurnActivityLine({
             </TooltipContent>
           </Tooltip>
         ) : (
-          <>
-            <LoadingSpinner className="size-4 shrink-0" />
-            <span id={labelId} className={labelClassName}>
-              {label}
-            </span>
-          </>
+          shimmeringLabel
         )}
         {reasoning ? (
           <>
