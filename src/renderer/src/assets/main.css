@@ -3395,17 +3395,15 @@ html.native-shell body > .status-bar-change-notice-card {
   --worktree-card-end-visibility: hidden;
 }
 
-/* Why: this subject has no tag, class or attribute, so under the card's :hover it would restyle every card on each crossing.
-   Base layer: at rest the property is unset, and a badge's own `invisible` must still win. */
-@layer base {
-  [data-worktree-card-delete-covers-end]
-    > :last-child:not(
-      [data-worktree-title-inline-rename],
-      [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
-      :focus-visible
-    ) {
-    visibility: var(--worktree-card-end-visibility);
-  }
+/* Why: a bare :last-child under the card's :hover restyles the whole sidebar when the pointer enters or leaves it.
+   revert-layer: at rest a badge's own `invisible` still applies. */
+[data-worktree-card-delete-covers-end]
+  > :last-child:not(
+    [data-worktree-title-inline-rename],
+    [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
+    :focus-visible
+  ) {
+  visibility: var(--worktree-card-end-visibility, revert-layer);
 }
 
 [data-worktree-card-hover-trigger]:focus-within
