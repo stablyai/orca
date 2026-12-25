@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { defineConfig } from 'vitest/config'
+import { enableBunHooks } from './scripts/bun-hooks.mjs'
 
 const root = import.meta.dirname
 
@@ -14,9 +15,20 @@ const importJsdom = {
   }
 }
 
-export default defineConfig({
+/** `--mode bun` tests the source as the Bun AOT builds compile it. */
+const bunHooks = {
+  name: 'xterm-bun-hooks',
+  enforce: 'pre' as const,
+  transform(code: string, id: string) {
+    return code.includes('// #bun') && /[\\/]src[\\/]common[\\/]/.test(id)
+      ? enableBunHooks(code, id)
+      : undefined
+  }
+}
+
+export default defineConfig(({ mode }) => ({
   root,
-  plugins: [importJsdom],
+  plugins: mode === 'bun' ? [importJsdom, bunHooks] : [importJsdom],
   resolve: {
     alias: [
       { find: 'chai', replacement: join(root, 'tests/chai.ts') },
@@ -46,4 +58,4 @@ export default defineConfig({
     ],
     maxWorkers: 2
   }
-})
+}))

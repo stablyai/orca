@@ -41,14 +41,30 @@ Upstream's code style stays as it is, so Orca's linters and formatter skip `src/
 
 ## Variants
 
-Three small patches in `variants/` are applied to a temporary copy during the build:
-
-- `headless-core.patch` and `addons-core.patch` hold back core edits that `@xterm/headless` and the addons did not have
-  when xterm was still patched through npm. To ship those edits there too, delete the matching hunks.
-- `bun-aot.patch` is the typed parser for the Bun AOT builds, which compile `headless/source/` through the `orca-source`
-  export condition. Node loads `lib-headless/`, which never contains it.
+Two small patches in `variants/` are applied to a temporary copy during the build. `headless-core.patch` and
+`addons-core.patch` hold back core edits that `@xterm/headless` and the addons did not have when xterm was still patched
+through npm. To ship those edits there too, delete the matching hunks.
 
 If an edit makes a patch fail to apply, the build stops and names it. Fix the patch by hand.
+
+## Bun hooks
+
+The Bun AOT builds compile xterm from TypeScript, through the `orca-source` export condition. Without a JIT, xterm's
+per-character calls are slow there, so that copy has its own fast path. It is ordinary TypeScript in `src/common/bun/`,
+called from comments in xterm's files that the build turns into code in `headless/source/` only:
+
+```ts
+// #bun: this line is added
+// #bun-next: this line replaces the one below it
+```
+
+Everywhere else they stay comments, so the Node and desktop bundles do not contain the fast path.
+
+- Keep hooks to a few lines and put the logic in `src/common/bun/`.
+- The build type-checks `headless/source/`, and `test` runs the core tests a second time with the hooks on.
+- An upstream change next to a hook shows up as a merge conflict.
+- AOT speed depends on types. Pass typed arrays and integers (`x | 0`) to loops, and use xterm's own types rather than
+  look-alike interfaces. Count instructions before and after a change; timings are too noisy to show a few percent.
 
 ## Merging upstream
 

@@ -45,7 +45,7 @@ async function run(program, args, options) {
 }
 
 /** `git apply` skips every hunk in silence when it finds a repository above the working directory. */
-export async function applyPatch(directory, patchPath) {
+async function applyPatch(directory, patchPath) {
   // Windows git otherwise rewrites patched files with CRLF.
   const args = ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf', 'apply', '--whitespace=nowarn']
   await run('git', [...args, patchPath], {
@@ -160,6 +160,12 @@ async function compile(stage, { target, emit, keepComments = false }, index) {
     mkdirSync(dirname(join(stage, compiled)), { recursive: true })
     renameSync(join(stage, outDir, directory), join(stage, compiled))
   }
+}
+
+/** Type-checks a directory that has its own tsconfig.json. */
+export async function checkTypes(directory) {
+  const compiler = join(packageDirectory('typescript'), 'bin/tsc')
+  await run(process.execPath, [compiler, '-p', directory, '--noEmit'], { cwd: directory })
 }
 
 function bundleCommonJs(stage, bundle) {

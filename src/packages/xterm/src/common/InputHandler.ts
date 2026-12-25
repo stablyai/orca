@@ -8,6 +8,7 @@ import { IInputHandler, IDisposable, IWindowOptions, IColorEvent, IParseStack, C
 import { IAttributeData, IBuffer } from './buffer/Types';
 import { C0, C1 } from './data/EscapeSequences';
 import { CHARSETS, DEFAULT_CHARSET } from './data/Charsets';
+// #bun: import { GroundRun } from './bun/GroundRun';
 import { EscapeSequenceParser } from './parser/EscapeSequenceParser';
 import { Disposable } from './Lifecycle';
 import { StringToUtf32, stringFromCodePoint, Utf8ToUtf32 } from './input/TextDecoder';
@@ -513,6 +514,16 @@ export class InputHandler extends Disposable implements IInputHandler {
       });
     }
   }
+
+  // #bun: private _groundRun: GroundRun | null = null;
+  // #bun: public enableGroundRun(): void {
+  // #bun:   const parser = this._parser;
+  // #bun:   if (parser instanceof EscapeSequenceParser) {
+  // #bun:     const run = new GroundRun(this, parser, this._dirtyRowTracker, this._bufferService, this._charsetService, this._coreService, this._optionsService, this._unicodeService);
+  // #bun:     this._groundRun = run;
+  // #bun:     parser.groundRun = (data, start, length, plainCsi) => run.run(this._curAttrData as AttributeData, data, start, length, plainCsi);
+  // #bun:   }
+  // #bun: }
 
   public print(data: Uint32Array, start: number, end: number): void {
     let code: number;
@@ -1111,6 +1122,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     if (param === 0) {
       delete this._activeBuffer.tabs[this._activeBuffer.x];
     } else if (param === 3) {
+      // #bun-next: this._activeBuffer.tabs = [];
       this._activeBuffer.tabs = {};
     }
     return true;
@@ -1675,6 +1687,8 @@ export class InputHandler extends Disposable implements IInputHandler {
       data.copyWithin(tlength, 0, idata);
       tlength += idata;
     }
+    // #bun: const done = this._groundRun === null ? 0 : this._groundRun.run(this._curAttrData as AttributeData, data, 0, tlength, false);
+    // #bun-next: if (done < tlength) this.print(data, done, tlength);
     this.print(data, 0, tlength);
     return true;
   }
@@ -3440,7 +3454,7 @@ export class InputHandler extends Disposable implements IInputHandler {
   /**
    * back_color_erase feature for xterm.
    */
-  private _eraseAttrData(): IAttributeData {
+  public _eraseAttrData(): IAttributeData {
     this._eraseAttrDataInternal.bg &= ~(Attributes.CM_MASK | 0xFFFFFF);
     this._eraseAttrDataInternal.bg |= this._curAttrData.bg & ~0xFC000000;
     return this._eraseAttrDataInternal;

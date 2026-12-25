@@ -34,6 +34,7 @@ export class Buffer extends Disposable implements IBuffer {
   public x: number = 0;
   public scrollBottom: number;
   public scrollTop: number;
+  // #bun-next: public tabs: (boolean | undefined)[] = [];
   public tabs: { [column: number]: boolean | undefined } = {};
   public savedY: number = 0;
   public savedX: number = 0;
@@ -584,6 +585,7 @@ export class Buffer extends Disposable implements IBuffer {
         i = this.prevStop(i);
       }
     } else {
+      // #bun-next: this.tabs = [];
       this.tabs = {};
       i = 0;
     }
