@@ -81,7 +81,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
   rowActions,
   toNode,
   workspaceId,
-  onMenuClosed
+  onFocusLost
 }: {
   row: CombinedSearchRow
   index: number
@@ -92,16 +92,10 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
   rowActions: NameMatchRowActions
   toNode: ToNode
   workspaceId: string | null
-  onMenuClosed: () => void
+  onFocusLost: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [fileMenuOpen, setFileMenuOpen] = React.useState(false)
-  const changeFileMenu = (open: boolean) => {
-    setFileMenuOpen(open)
-    if (!open) {
-      onMenuClosed()
-    }
-  }
   const copyPathLabel = t('auto.components.right.sidebar.SearchResultItems.3596b9668d', 'Copy Path')
   const activateIfPrimary = (event: React.MouseEvent<HTMLElement>, permanent: boolean): void => {
     if (
@@ -157,6 +151,8 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
           title={row.match.relativePath}
           className={cn(optionClassName(active), 'h-6 gap-1.5')}
           draggable={node !== null}
+          // preventDefault here would also cancel the drag, so let focus go and hand it back.
+          onMouseDown={node ? (event) => event.button === 0 && onFocusLost() : keepFieldFocus}
           onDragStart={node ? (event) => rowActions.dragStart(event, node, workspaceId) : undefined}
           onDoubleClick={(event) => activateIfPrimary(event, true)}
         >
@@ -183,16 +179,16 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         return content
       }
       return (
-        <ContextMenu open={fileMenuOpen} onOpenChange={changeFileMenu}>
+        <ContextMenu open={fileMenuOpen} onOpenChange={setFileMenuOpen}>
           <ContextMenuTrigger asChild>{content}</ContextMenuTrigger>
           <FileExplorerRowContextMenu
-            closeMenu={fileMenuOpen ? () => changeFileMenu(false) : null}
+            closeMenu={fileMenuOpen ? () => setFileMenuOpen(false) : null}
+            onMenuClosed={onFocusLost}
             node={node}
             isExpanded={false}
             deleteShortcutLabel={rowActions.deleteShortcutLabel}
             connectionId={rowActions.connectionId}
             runtimeDownloadContext={rowActions.runtimeDownloadContext}
-            canOpenInOrcaBrowser={rowActions.canOpenInOrcaBrowser(node.path)}
             canCollapseFolderSubtree={false}
             targetDir={dirname(node.path)}
             targetDepth={node.depth}

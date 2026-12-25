@@ -1,6 +1,11 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import type {
   WslDriveUncConversionRequest,
   WslDriveUncConversionResult
@@ -20,7 +25,7 @@ export type WslDriveUncConversionStep =
   | { kind: 'problem'; messages: string[]; retry: boolean }
 
 /**
- * Converts UNC Windows-drive projects to `drivePath` (D1c) only when the user confirms; success
+ * Converts UNC Windows-drive projects to `drivePath` only when the user confirms; success
  * restarts Orca. `offline`: the projects are offline, which changes the remedies the copy offers.
  */
 export function useWslDriveUncConversion(
@@ -66,7 +71,17 @@ export function useWslDriveUncConversion(
       // Two repos refused alike read as one line.
       messages: [
         ...new Set(
-          wslDriveUncConversionMessages(result, drivePath, { distro: request.distro, offline })
+          wslDriveUncConversionMessages(result, drivePath, {
+            distro: request.distro,
+            offline,
+            repoPath: (id) =>
+              useAppStore
+                .getState()
+                .repos.find(
+                  (repo) =>
+                    repo.id === id && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+                )?.path ?? id
+          })
         )
       ],
       retry: wslDriveUncConversionRetryable(result)

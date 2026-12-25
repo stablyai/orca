@@ -281,6 +281,7 @@ export async function drawAndEncodeThumbnailPlan(
         quality: THUMBNAIL_WEBP_QUALITY
       })
       if (webp.size > 0) {
+        canvas.width = 0
         return webp
       }
     } catch {

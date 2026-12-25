@@ -1,18 +1,10 @@
-import { shownTerminalHandle } from '../../session-lifecycle/projection/mobile-terminal-ready-pty'
 import type { RuntimeMobileSessionProjectionHost } from '../../session-lifecycle/projection/runtime-mobile-session-projection-contract'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { resolveStructuredWorkerAuthority } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import type {
-  RuntimeLeafRecord,
-  RuntimePtyWorktreeRecord
-} from '../records/runtime-terminal-state-records'
-import { OrcaRuntimeWithSubscribeToTerminalResize } from '../layout/terminal-resize-listeners'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { OrcaRuntimeWithOnPtyExit } from '../lifecycle/pty-exit-lifecycle'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  RuntimeMobileSessionClientTab,
-  RuntimeMobileSessionTerminalClientTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeTerminalOrphanAdoptionRequest,
   RuntimeTerminalOrphanAdoptionResult
@@ -25,24 +17,36 @@ import { adoptRuntimeTerminalOrphansFromInventory } from './runtime-terminal-orp
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { ActiveTerminalLookup } from '../focus/active-terminal-lookup'
 
-export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends OrcaRuntimeWithSubscribeToTerminalResize {
+export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends OrcaRuntimeWithOnPtyExit {
   protected abstract getMobileSessionProjectionHost(): RuntimeMobileSessionProjectionHost
-
-  protected abstract issueHandle(
-    leaf: RuntimeLeafRecord,
-    context?: TerminalIdentityReadContext
-  ): string
 
   protected abstract getPaneKeyForTerminalHandle(
     handle: string,
     context?: TerminalIdentityReadContext
   ): string | null
 
-  abstract assertGraphReady(): void
-  protected abstract sleptAgentPaneForHandle(
-    handle: string
-  ): { paneKey: string; worktreeId: string } | null
+  private readonly activeTerminal = new ActiveTerminalLookup(
+    {
+      snapshots: this.mobileSessionTabsByWorktree,
+      getProjectionHost: () => this.getMobileSessionProjectionHost(),
+      readHostSession: () => this.store?.getWorkspaceSession?.(),
+      resolveWorkspace: (selector) => this.resolveWorkspaceSelector(selector),
+      isGraphReady: () => this.graphStatus === 'ready',
+      assertGraphReady: () => this.graphAuthority.assertReady(),
+      readSessionTabs: async (worktreeId) => {
+        const options = { includeAgentSenders: false }
+        return worktreeId
+          ? [await this.getMobileSessionTabsForWorktree(worktreeId, undefined, options)]
+          : this.sessionTabsInventory.listAll(undefined, options)
+      },
+      listTerminals: (selector) =>
+        this.listTerminals(selector, undefined, { includeVisualLayouts: false })
+    },
+    this.terminalIdentity,
+    this.terminalHandles
+  )
 
   protected async adoptTerminalOrphansFromInventoryUnderMutation(
     request: RuntimeTerminalOrphanAdoptionRequest,
@@ -94,7 +98,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
         paneOf: (pty) => this.paneOfPty(pty),
         getLeaves: (ptyId) => this.getLeavesForPty(ptyId),
         getLeaf: (tabId, leafId) => this.leaves.get(this.getLeafKey(tabId, leafId)),
-        getDisplayTitle: (pty) => getLatestPtyTitle(this.getPtyDisplayRecord(pty)),
+        getDisplayTitle: (pty) => getLatestPtyTitle(this.terminalTitles.ptyDisplayRecord(pty)),
         replayPersistedSurface: (pty) => {
           recordPtySurface(this.terminalIdentity, pty)
           if (claimant === 'client') {
@@ -112,14 +116,14 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
         getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
         setSession: (worktreeId, next) => this.setWorkspaceSessionForWorktree(worktreeId, next),
         ...(runDurableMutation ? { runDurableMutation } : {}),
-        flushSession: () => this.flushWorkspaceSessionOrThrowAsync(),
+        flushSession: () => this.workspaceSessions.flushOrThrow(),
         hydrateSession: (worktreeId) => {
           this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
             force: true,
             allowAttachedWindow: true,
             onlyRuntimeOwnedTerminals: true
           })
-          this.restoreLivePairedRendererSessionOwnedMobileTerminals(worktreeId, { notify: false })
+          this.pairedRendererTerminals.restoreLive(worktreeId, { notify: false })
         },
         notifySessionChanged: (worktreeId) => this.notifyMobileSessionTabsChanged(worktreeId),
         getSnapshot: async (worktreeId) => await this.getTerminalOrphanAdoptionSnapshot(worktreeId)
@@ -135,7 +139,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
       return
     }
     pty.runtimeSessionOwned = true
-    this.setPairedRendererSessionOwnership(pty.ptyId, true)
+    this.pairedRendererTerminals.setOwned(pty.ptyId, true)
   }
 
   protected async getTerminalOrphanAdoptionSnapshot(
@@ -146,103 +150,16 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
       onlyRuntimeOwnedTerminals: true
     })
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
-    this.restoreLivePairedRendererSessionOwnedMobileTerminals(worktreeId)
+    this.pairedRendererTerminals.restoreLive(worktreeId)
     return await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
       includeAgentSenders: false
     })
   }
 
-  // The terminal tab a window shows in the worktree (or in any worktree when null).
-  private async findShownTerminal(worktreeId: string | null): Promise<string | null> {
-    const snapshots = worktreeId
-      ? [
-          await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
-            includeAgentSenders: false
-          })
-        ]
-      : await this.listAllMobileSessionTabs(undefined, { includeAgentSenders: false })
-    for (const snapshot of snapshots) {
-      const shown = snapshot.tabs.find(isShownReadyTerminalTab)
-      if (shown) {
-        return shown.terminal
-      }
-    }
-    return null
-  }
-
-  // Omitted --terminal follows the current worktree's active terminal, like browser active-tab resolution.
-  async resolveActiveTerminal(
-    worktreeSelector?: string,
-    options: { requireUnambiguous?: boolean } = {}
-  ): Promise<string> {
-    const targetWorktreeId = worktreeSelector
-      ? (await this.resolveWorkspaceSelector(worktreeSelector)).id
-      : null
-    if (this.graphStatus !== 'ready') {
-      const shown = await this.findShownTerminal(targetWorktreeId)
-      // Active-tab focus cannot establish the caller's identity.
-      if (shown && !options.requireUnambiguous) {
-        return shown
-      }
-      const listed = await this.listTerminals(worktreeSelector, undefined, {
-        includeVisualLayouts: false
-      })
-      // Multiple terminals make any identity claim an arbitrary guess.
-      if (options.requireUnambiguous && listed.terminals.length > 1) {
-        throw new Error('no_active_terminal')
-      }
-      const first = listed.terminals[0]?.handle
-      if (first) {
-        return first
-      }
-      throw new Error('no_active_terminal')
-    }
-    this.assertGraphReady()
-
-    // Why: every terminal tab has an activeLeafId, so the tab loop alone picks the leftmost tab.
-    if (targetWorktreeId && !options.requireUnambiguous) {
-      const snapshot = this.mobileSessionTabsByWorktree.get(targetWorktreeId)
-      const shown = snapshot && shownTerminalHandle(snapshot, this.getMobileSessionProjectionHost())
-      if (shown) {
-        return shown
-      }
-    }
-
-    // Prefer last-focused panes only outside identity claims.
-    for (const tab of options.requireUnambiguous ? [] : this.tabs.values()) {
-      if (targetWorktreeId && tab.worktreeId !== targetWorktreeId) {
-        continue
-      }
-      if (!tab.activeLeafId) {
-        continue
-      }
-      const leafKey = this.getLeafKey(tab.tabId, tab.activeLeafId)
-      const leaf = this.leaves.get(leafKey)
-      if (leaf) {
-        return this.issueHandle(leaf)
-      }
-    }
-
-    // An arbitrary identity guess can attribute worker_done to a sibling and settle its tokenless dispatch.
-    // Worker children carry ORCA_TERMINAL_HANDLE; ordinary structured chats instead use ORCA_STRUCTURED_SESSION so the CLI refuses guesses even with one pane.
-    const candidates: RuntimeLeafRecord[] = []
-    for (const leaf of this.leaves.values()) {
-      if (targetWorktreeId && leaf.worktreeId !== targetWorktreeId) {
-        continue
-      }
-      if (!options.requireUnambiguous) {
-        return this.issueHandle(leaf)
-      }
-      candidates.push(leaf)
-      if (candidates.length > 1) {
-        break
-      }
-    }
-    if (candidates.length === 1) {
-      return this.issueHandle(candidates[0]!)
-    }
-
-    throw new Error('no_active_terminal')
+  resolveActiveTerminal(
+    ...args: Parameters<ActiveTerminalLookup['resolve']>
+  ): ReturnType<ActiveTerminalLookup['resolve']> {
+    return this.activeTerminal.resolve(...args)
   }
 
   // Dispatch uses remint-stable pane keys; unresolved handles return null so best-effort dispatch can proceed.
@@ -254,7 +171,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
         context?.structured
       )?.identity.paneKey ??
       this.getPaneKeyForTerminalHandle(handle, context) ??
-      this.getOrchestrationCompatibilitySshTerminal(handle, context)?.paneKey ??
+      this.orchestrationSshAttachments.terminalOf(handle, context)?.paneKey ??
       null
     )
   }
@@ -269,7 +186,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
       return structured.identity.paneKey
     }
     // An Agent-slept terminal keeps its pane mailbox: delivery wakes it in place.
-    const slept = this.sleptAgentPaneForHandle(handle)
+    const slept = this.sleptAgents.paneForHandle(handle)
     if (slept) {
       return slept.paneKey
     }
@@ -282,7 +199,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     try {
       const leaf = this.resolveLiveLeafForHandle(handle, context)
       if (!leaf?.ptyId) {
-        return this.getOrchestrationCompatibilitySshTerminal(handle, context)?.paneKey ?? null
+        return this.orchestrationSshAttachments.terminalOf(handle, context)?.paneKey ?? null
       }
       const pty = this.ptysById.get(leaf.ptyId)
       return pty?.connected === false ? null : this.getPaneKeyForTerminalHandle(handle, context)
@@ -313,10 +230,4 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
       this.forgetHookAgentExitFn?.(this.collectAgentStatusPaneKeysForPty(ptyId))
     }
   }
-}
-
-function isShownReadyTerminalTab(
-  tab: RuntimeMobileSessionClientTab
-): tab is Extract<RuntimeMobileSessionTerminalClientTab, { status: 'ready' }> {
-  return tab.type === 'terminal' && tab.isActive && tab.status === 'ready'
 }

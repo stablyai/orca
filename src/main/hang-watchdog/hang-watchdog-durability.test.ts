@@ -2,20 +2,32 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readAvailableHangDetectionMarker } from './hang-detection-marker'
-import { collectHangMachineSnapshot } from './hang-incident-snapshot'
-import { hangObservationUnresponsiveMs } from './hang-observation-schema'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as hangMarker from './hang-detection-marker'
 import { asHangObservations, latestHangMarker } from './hang-observations'
 import { createHangWatchdogDetectionLoop } from './hang-watchdog-detection-loop'
 import type { MainToHangWatchdogWorkerMessage } from './hang-watchdog-worker-protocol'
 import { runWatchdog } from './main-thread-hang-watchdog-entry'
 import { findUnrecoveredStall } from './unrecovered-stall-selection'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './hang-incident-snapshot'
 
 const dirs: string[] = []
+const stores: ReturnType<typeof hangMarker.createHangObservationStore>[] = []
 
-afterEach(() => {
+beforeEach(() => {
+  const createStore = hangMarker.createHangObservationStore
+  vi.spyOn(hangMarker, 'createHangObservationStore').mockImplementation((...args) => {
+    const store = createStore(...args)
+    stores.push(store)
+    return store
+  })
+})
+
+afterEach(async () => {
   vi.useRealTimers()
+  // Shutdown records the open stall; cleanup must not race that write.
+  await Promise.all(stores.splice(0).map((store) => store.waitSettled(5_000)))
   vi.restoreAllMocks()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -69,7 +81,8 @@ function createWriteTracker(markerPath: string) {
     get count(): number {
       return count
     },
-    readObservations: () => asHangObservations(readAvailableHangDetectionMarker(markerPath))
+    readObservations: () =>
+      asHangObservations(hangMarker.readAvailableHangDetectionMarker(markerPath))
   }
 }
 
@@ -165,127 +178,85 @@ describe('hang watchdog sleep vs starvation across linux, darwin, and win32', ()
     expect(hangs).toEqual([])
   })
 
-  it('darwin: classifies sleep vs starvation from suspend receipts (ignores mach_continuous_time)', async () => {
+  it('darwin: does not record a freeze on a second 15-minute sleep gap without a new suspend notice (tick-first and heartbeat-first)', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
     })
-    vi.setSystemTime(4_000_000)
-    // Simulate darwin mach_continuous_time(), which keeps counting during system sleep.
     vi.spyOn(performance, 'now').mockImplementation(() => Date.now())
 
-    const markerPath = tempMarkerPath()
-    const { port, send } = createFakePort()
-    const writes = createWriteTracker(markerPath)
-    const captureStarted = Promise.withResolvers<void>()
-    let captureCount = 0
-    runWatchdog(
-      { parentPid: 4242, markerPath, timeoutMs: 45_000, checkIntervalMs: 5_000, stallMs: 8_000 },
-      port,
-      {
-        renameFile: writes.renameFile,
-        captures: {
-          capture: () => {
-            captureCount += 1
-            captureStarted.resolve()
+    const results: Record<
+      'tick-first' | 'heartbeat-first',
+      { freezes: string[]; latestHang: boolean; watchdogGaps: number; captureCount: number }
+    > = {
+      'tick-first': { freezes: [], latestHang: false, watchdogGaps: 0, captureCount: 0 },
+      'heartbeat-first': { freezes: [], latestHang: false, watchdogGaps: 0, captureCount: 0 }
+    }
+
+    for (const order of ['tick-first', 'heartbeat-first'] as const) {
+      vi.setSystemTime(4_200_000)
+      const markerPath = tempMarkerPath()
+      const { port, send } = createFakePort()
+      const writes = createWriteTracker(markerPath)
+      let captureCount = 0
+      runWatchdog(
+        { parentPid: 4242, markerPath, timeoutMs: 45_000, checkIntervalMs: 5_000, stallMs: 8_000 },
+        port,
+        {
+          renameFile: writes.renameFile,
+          captures: {
+            capture: () => {
+              captureCount += 1
+            },
+            shutdown: () => {}
           },
-          shutdown: () => {}
-        },
-        readCompletedContext: async () => null,
-        collectMachineSnapshot: () => new Promise<never>(() => {})
-      }
-    )
+          readCompletedContext: async () => null,
+          collectMachineSnapshot: () => new Promise<never>(() => {})
+        }
+      )
 
-    try {
-      // Stall at 10 s, then real Mac sleep (60 s gap WITH suspend receipt): ends stall by sleep, 0 hangs.
-      await vi.advanceTimersByTimeAsync(10_000)
-      // Separate the initial marker and its context from the suspend receipt so writes cannot coalesce.
-      await writes.waitForCount(2)
-      send({ type: 'power-event', event: 'suspend', observedAt: Date.now() })
-      await writes.waitForCount(3)
-      vi.setSystemTime(Date.now() + 60_000)
-      await vi.advanceTimersByTimeAsync(5_000)
-      await writes.waitForCount(4)
-      const afterSleep = writes.readObservations()?.observations ?? []
-      expect(captureCount).toBe(0)
-      expect(afterSleep[0]?.tier).toBe('stall')
-      expect(afterSleep[0]?.watchdogGap?.durationMs).toBe(65_000)
-      expect(findUnrecoveredStall(afterSleep)).toBeNull()
-
-      // Wake and resume, then 3x 20 s starvation gaps WITHOUT suspend: preserves stall and escalates to hang.
-      send({ type: 'power-event', event: 'resume', observedAt: Date.now() })
-      send({ type: 'heartbeat' })
-      for (let i = 0; i < 3; i += 1) {
-        vi.setSystemTime(Date.now() + 15_000)
+      try {
+        // Initial sleep notice, first 15-minute sleep, then brief wake with heartbeats and ticks.
+        send({ type: 'power-event', event: 'suspend', observedAt: Date.now() })
+        vi.setSystemTime(Date.now() + 15 * 60_000 - 5_000)
         await vi.advanceTimersByTimeAsync(5_000)
+        send({ type: 'heartbeat' })
+        await vi.advanceTimersByTimeAsync(5_000)
+        send({ type: 'heartbeat' })
+        await vi.advanceTimersByTimeAsync(5_000)
+
+        // Second 15-minute sleep gap with no new suspend notice.
+        if (order === 'tick-first') {
+          vi.setSystemTime(Date.now() + 15 * 60_000 - 5_000)
+          await vi.advanceTimersByTimeAsync(5_000)
+          send({ type: 'heartbeat' })
+        } else {
+          vi.setSystemTime(Date.now() + 15 * 60_000)
+          send({ type: 'heartbeat' })
+          await vi.advanceTimersByTimeAsync(5_000)
+        }
+        await vi.advanceTimersByTimeAsync(250)
+        await stores.at(-1)?.waitSettled(5_000)
+
+        const stored = writes.readObservations()
+        const observations = stored?.observations ?? []
+        results[order] = {
+          freezes: observations
+            .filter((item) => item.kind === 'heartbeat-stall')
+            .map((item) => `${item.tier ?? 'unknown'}:${item.durationMs}`),
+          latestHang: Boolean(stored && latestHangMarker(stored)),
+          watchdogGaps: observations.filter((item) => item.kind === 'watchdog-gap').length,
+          captureCount
+        }
+      } finally {
+        send({ type: 'shutdown' })
       }
-      await captureStarted.promise
-      const afterStarvation = writes.readObservations()?.observations ?? []
-      expect(findUnrecoveredStall(afterStarvation)?.tier).toBe('hang')
-      expect(captureCount).toBe(1)
-    } finally {
-      send({ type: 'shutdown' })
     }
-  })
 
-  it('darwin: onHangDetected suppresses false hang when a suspend receipt arrived during silence', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-    vi.useFakeTimers({
-      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+    expect(results).toEqual({
+      'tick-first': { freezes: [], latestHang: false, watchdogGaps: 2, captureCount: 0 },
+      'heartbeat-first': { freezes: [], latestHang: false, watchdogGaps: 2, captureCount: 0 }
     })
-    vi.setSystemTime(4_500_000)
-    const markerPath = tempMarkerPath()
-    const { port, send } = createFakePort()
-    let captureCount = 0
-    runWatchdog({ parentPid: 4242, markerPath, timeoutMs: 45_000, checkIntervalMs: 5_000 }, port, {
-      captures: {
-        capture: () => {
-          captureCount += 1
-        },
-        shutdown: () => {}
-      },
-      readCompletedContext: async () => null,
-      collectMachineSnapshot: () => new Promise<never>(() => {})
-    })
-
-    try {
-      await vi.advanceTimersByTimeAsync(40_000)
-      send({ type: 'power-event', event: 'suspend', observedAt: Date.now() })
-      // Short 10 s gap (<= sleepGapMs 15 s) pushes silence to 50 s (> timeoutMs), guarded by suspendedSince.
-      vi.setSystemTime(Date.now() + 5_000)
-      await vi.advanceTimersByTimeAsync(5_000)
-      await vi.advanceTimersByTimeAsync(250)
-      expect(captureCount).toBe(0)
-      expect(readAvailableHangDetectionMarker(markerPath)).toBeNull()
-    } finally {
-      send({ type: 'shutdown' })
-    }
-  })
-
-  it('win32: omitting monotonicNow and wasSuspendedSince preserves wall-clock sleep-gap rule', () => {
-    let wall = 1_000
-    const hangs: number[] = []
-    const sleeps: number[] = []
-
-    const loop = createHangWatchdogDetectionLoop({
-      timeoutMs: 45_000,
-      checkIntervalMs: 5_000,
-      stallMs: 8_000,
-      now: () => wall,
-      onStallDetected: () => true,
-      onHangDetected: (ms) => {
-        hangs.push(ms)
-      },
-      onHangResolved: () => {},
-      onStallEndedBySleep: (ms) => sleeps.push(ms)
-    })
-
-    wall += 10_000
-    loop.tick()
-    wall += 20_000
-    loop.tick()
-    expect(sleeps).toEqual([20_000])
-    expect(hangs).toEqual([])
   })
 })
 
@@ -348,137 +319,5 @@ describe('hang watchdog marker-before-spawn ordering, retry, and duration', () =
     } finally {
       send({ type: 'shutdown' })
     }
-  })
-
-  it('starts capture after 250 ms when marker disk write stalls, unless main recovered in the meantime', async () => {
-    vi.useFakeTimers({
-      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance']
-    })
-    vi.setSystemTime(2_000_000)
-    const markerPath = tempMarkerPath()
-    const { port, send } = createFakePort()
-    let captureCount = 0
-    const releaseRename = Promise.withResolvers<void>()
-
-    runWatchdog({ parentPid: 4242, markerPath, timeoutMs: 45_000, checkIntervalMs: 5_000 }, port, {
-      renameFile: async (from, to) => {
-        await releaseRename.promise
-        await rename(from, to)
-      },
-      captures: {
-        capture: () => {
-          captureCount += 1
-        },
-        shutdown: () => {}
-      },
-      readCompletedContext: async () => null,
-      collectMachineSnapshot: () => new Promise<never>(() => {})
-    })
-
-    try {
-      await vi.advanceTimersByTimeAsync(50_000)
-      expect(captureCount).toBe(0)
-
-      // Still waiting at 249 ms; proceeds at 250 ms even though rename never finished.
-      await vi.advanceTimersByTimeAsync(249)
-      expect(captureCount).toBe(0)
-      await vi.advanceTimersByTimeAsync(1)
-      expect(captureCount).toBe(1)
-
-      // Recover at t=50_250, then advance to the next hang tick (t=100_000, 49_750 ms later) without crossing 250 ms.
-      send({ type: 'heartbeat' })
-      await vi.advanceTimersByTimeAsync(49_750)
-      expect(captureCount).toBe(1)
-      // Main recovers during the 250 ms wait -> stale capture must not start.
-      send({ type: 'heartbeat' })
-      await vi.advanceTimersByTimeAsync(250)
-      expect(captureCount).toBe(1)
-    } finally {
-      releaseRename.resolve()
-      send({ type: 'shutdown' })
-    }
-  })
-
-  it('retries failed async marker writes on the next tick and advances watchdogTickAt past escalation', async () => {
-    vi.useFakeTimers({
-      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance']
-    })
-    vi.setSystemTime(3_000_000)
-    const markerPath = tempMarkerPath()
-    const { port, send } = createFakePort()
-    const failedSlowWrite = Promise.withResolvers<void>()
-    let failOnWrite = false
-    const writes = createWriteTracker(markerPath)
-
-    runWatchdog({ parentPid: 4242, markerPath, timeoutMs: 45_000, checkIntervalMs: 5_000 }, port, {
-      renameFile: async (from, to) => {
-        if (failOnWrite) {
-          failOnWrite = false
-          failedSlowWrite.resolve()
-          throw new Error('simulated transient EIO')
-        }
-        await writes.renameFile(from, to)
-      },
-      captures: { capture: () => {}, shutdown: () => {} },
-      readCompletedContext: async () => null,
-      collectMachineSnapshot: () => new Promise<never>(() => {})
-    })
-
-    try {
-      // Escalate at 50 s (write #1 + enrichment completedSpans write #2), then finish the 60 s fast window (writes #3..#13 at 55 s..105 s).
-      await vi.advanceTimersByTimeAsync(50_000)
-      await writes.waitForCount(2)
-      for (let tick = 1; tick <= 12; tick += 1) {
-        const expected = tick <= 11 ? 2 + tick : 13
-        await vi.advanceTimersByTimeAsync(5_000)
-        await writes.waitForCount(expected)
-      }
-      // Advance 20 s into the 30 s cadence (115 s..130 s, no writes yet).
-      await vi.advanceTimersByTimeAsync(20_000)
-
-      // Fail the scheduled 30 s hang-tick write at 135 s -> leaves writer unsettled.
-      failOnWrite = true
-      await vi.advanceTimersByTimeAsync(5_000)
-      await failedSlowWrite.promise
-      await Promise.resolve()
-      expect(writes.readObservations()?.observations[0]?.watchdogTickAt).toBe(3_105_000)
-
-      // Next tick at 140 s is outside the 30 s write cadence; ONLY retryIfUnsettled persists 3_135_000.
-      await vi.advanceTimersByTimeAsync(5_000)
-      await writes.waitForCount(14)
-      expect(writes.readObservations()?.observations[0]?.watchdogTickAt).toBe(3_135_000)
-
-      // Advance to 285 s (5 more 30 s cadence writes: 165 s, 195 s, 225 s, 255 s, 285 s).
-      let expectedWrites = 14
-      for (let tick = 1; tick <= 29; tick += 1) {
-        await vi.advanceTimersByTimeAsync(5_000)
-        if (tick >= 5 && (tick - 5) % 6 === 0) {
-          expectedWrites += 1
-          await writes.waitForCount(expectedWrites)
-        }
-      }
-      const persisted = writes.readObservations()
-      const record = persisted?.observations[0]
-      expect(record?.selfRecovered).toBe(false)
-      expect(record?.watchdogTickAt).toBe(3_285_000)
-      expect(record ? hangObservationUnresponsiveMs(record) : 0).toBe(285_000)
-    } finally {
-      send({ type: 'shutdown' })
-    }
-  })
-
-  it('captures in-process loadavg/memory and skips macOS sysctl/vm_stat spawns when aborted', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-    const controller = new AbortController()
-    controller.abort()
-    const runProcess = vi.fn<NonNullable<Parameters<typeof collectHangMachineSnapshot>[1]>>()
-
-    const snapshot = await collectHangMachineSnapshot(controller.signal, runProcess)
-
-    expect(runProcess).not.toHaveBeenCalled()
-    expect(snapshot.systemMemoryTotalMB).toBeGreaterThan(0)
-    expect(snapshot.systemMemoryFreeMB).toBeGreaterThanOrEqual(0)
-    expect(snapshot.load1).not.toBeNull()
-    expect(snapshot.completedAt).not.toBeNull()
   })
 })

@@ -1,7 +1,7 @@
 /**
- * R38 at startup, from the registry alone: with every project moved, nothing opens a bridge
- * project and a stopped distro's host never turns ready, so a replacement made while Orca was
- * closed would go unseen. Reads the registry only; never connects or boots anything.
+ * The replaced-distro check at startup, from the registry alone: with every project moved, nothing
+ * opens a bridge project and a stopped distro's host never turns ready, so a replacement made while
+ * Orca was closed would go unseen. Reads the registry only; never connects or boots anything.
  */
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'

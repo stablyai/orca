@@ -3,7 +3,7 @@ import { formatImageDropPasteText } from '../../../../src/shared/terminal/input/
 import { formatAgentImagePath } from '../../../../src/shared/native-chat/input/composer/agent-image-paste'
 import { MOBILE_CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS } from './mobile-clipboard-image-upload-chunk'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
-import { isLogicalClientSuspendedError } from '../../transport/connection/logical-client-suspended-error'
+import { isHostNotConnectedError } from '../../transport/connection/logical-client-suspended-error'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
   clipboardImageSaveAsTempFile,
@@ -45,22 +45,28 @@ export async function saveMobileClipboardImageAsTempFile(
 ): Promise<string> {
   const contentBase64 = normalizeMobileClipboardImageBase64(imageData)
   const connectionId = args?.connectionId ?? null
+  return withMobileImageUploadRetry(
+    () =>
+      uploadMobileClipboardImageTransaction(client, contentBase64, connectionId, args?.fileName),
+    args?.waitForReconnect
+  )
+}
+
+export async function withMobileImageUploadRetry(
+  upload: () => Promise<string>,
+  waitForReconnect?: () => Promise<boolean>
+): Promise<string> {
   for (let retry = 0; ; retry += 1) {
     try {
-      return await uploadMobileClipboardImageTransaction(
-        client,
-        contentBase64,
-        connectionId,
-        args?.fileName
-      )
+      return await upload()
     } catch (error) {
       if (
         retry >= MOBILE_CLIPBOARD_IMAGE_UPLOAD_RECONNECT_MAX_RETRIES ||
-        !(await canRetryUploadAfter(error, args?.waitForReconnect))
+        !(await canRetryUploadAfter(error, waitForReconnect))
       ) {
         throw error
       }
-      // Why: upload replay can create only temp state; terminal input is sent after this returns.
+      // Replay only the upload. No message or terminal input has been sent yet.
     }
   }
 }
@@ -75,7 +81,7 @@ async function canRetryUploadAfter(
   }
   return (
     (isLogicalClientCutoverError(error) ||
-      isLogicalClientSuspendedError(error) ||
+      isHostNotConnectedError(error) ||
       isRpcDeliveryUnknown(error)) &&
     (await waitForReconnect())
   )

@@ -19,12 +19,12 @@ import {
   type AutomationListRow
 } from '../listing/automation-list-row-identity'
 
-export type AutomationHostGroupHost = {
+type AutomationHostGroupHost = {
   entry: AutomationHostCatalogEntry
   rows: readonly AutomationListRow[]
 }
 
-export type AutomationHostGroup = {
+type AutomationHostGroup = {
   authorityKey: string
   authorityLabel: string
   hosts: readonly AutomationHostGroupHost[]
@@ -43,7 +43,7 @@ export type AutomationHostListRows = {
   answered: boolean
 }
 
-export type AutomationHostListRowsInput = {
+type AutomationHostListRowsInput = {
   catalog: AutomationHostCatalog
   resolution: AutomationHostFilterResolution
   entry: (stableKey: string) => AutomationHostCacheEntry | null
@@ -57,32 +57,8 @@ const EMPTY_ROWS: AutomationHostListRows = {
   answered: false
 }
 
-export type AutomationHostGroupVisibleHost = AutomationHostGroupHost & {
-  /** Rows the host had before the query, so an emptied group can name the query as the cause. */
-  hostRowCount: number
-}
-
-export type AutomationHostVisibleGroup = Omit<AutomationHostGroup, 'hosts'> & {
-  hosts: readonly AutomationHostGroupVisibleHost[]
-}
-
-/** Keep host status groups even when search hides every row; filtering must not look like host removal. */
-export function filterAutomationHostGroups(
-  groups: readonly AutomationHostGroup[],
-  visibleRowKeys: ReadonlySet<string>
-): readonly AutomationHostVisibleGroup[] {
-  return groups.map((group) => ({
-    ...group,
-    hosts: group.hosts.map((host) => ({
-      ...host,
-      hostRowCount: host.rows.length,
-      rows: host.rows.filter((row) => visibleRowKeys.has(row.key))
-    }))
-  }))
-}
-
 /** Which hosts the current filter puts on screen, in catalog order. */
-export function automationHostEntriesInView(
+function automationHostEntriesInView(
   input: Pick<AutomationHostListRowsInput, 'catalog' | 'resolution'>
 ): readonly AutomationHostCatalogEntry[] {
   if (input.resolution.effective.kind === 'all') {

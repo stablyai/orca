@@ -1,5 +1,5 @@
 /**
- * Starts converting UNC Windows-drive projects to their drive paths (D1c): check them, put their
+ * Starts converting UNC Windows-drive projects to their drive paths: check them, put their
  * terminals to sleep through the mover's pause (gate, then Sleep keeping each shell's folder),
  * journal the conversion and restart. The next startup rewrites everything before the window
  * opens (wsl-drive-unc-conversion-startup.ts); the woken panes reattach to their renamed sessions.
@@ -14,7 +14,7 @@ import type {
 } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import type { WslMoveRefusal } from '../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveTerminalScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
-import { wslMoveRepoPaths } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
+import { wslMoveRepoPaths } from '../../../shared/wsl-move/wsl-move-repo-folders'
 import {
   listWslDriveUncConversionsForProfile,
   writeWslDriveUncConversion
@@ -27,10 +27,12 @@ import {
   collectWslDriveUncScope,
   isLocalFolderWorkspace,
   isLocalRepo,
+  isOtherHostsRepoId,
   withNestedWslDriveUncProjects,
   wslDriveUncRefusedSplitBy
 } from './wsl-drive-unc-project-scope'
 import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { rewriteWslDriveUncState, wslDriveUncRewriteRoots } from './wsl-drive-unc-state-rewrite'
 import type { WindowsDriveMount } from './wsl-guest-drive-mountinfo'
 
@@ -82,7 +84,7 @@ export async function startWslDriveUncConversion(
     return refused([stateConflict(error)])
   }
   const repos = state.repos.filter((repo) => repoIds.includes(repo.id) && isLocalRepo(repo))
-  const git = await windowsGitPlan(deps, repos, request.distro)
+  const git = await windowsGitPlan(deps, repos, request.distro, mounts)
   if (git.blockers.length > 0) {
     return refused(git.blockers)
   }
@@ -145,17 +147,42 @@ function checkScope(
   | { blockers: WslDriveUncConversionBlocker[] } {
   const scope = collectWslDriveUncScope(state, request.distro, mounts)
   const blockers: WslDriveUncConversionBlocker[] = []
-  const pick = (ids: readonly string[], allowed: readonly string[]): string[] =>
+  // A local repo off any distro drive path shares the project's runtime, so it splits the project.
+  const splitBy: string[] = []
+  const pick = (ids: readonly string[], allowed: readonly string[], repos: boolean): string[] =>
     ids.filter((id) => {
       if (allowed.includes(id)) {
         return true
       }
       const reason = scope.refused.find((entry) => entry.id === id)?.reason ?? 'not-in-scope'
-      blockers.push({ kind: 'not-convertible', id, reason })
+      const local = repos && state.repos.some((repo) => repo.id === id && isLocalRepo(repo))
+      if (reason === 'not-in-scope' && local) {
+        splitBy.push(id)
+      } else {
+        blockers.push({ kind: 'not-convertible', id, reason })
+      }
       return false
     })
-  const repoIds = pick(request.repoIds, scope.repoIds)
-  const folderWorkspaceIds = pick(request.folderWorkspaceIds ?? [], scope.folderWorkspaceIds)
+  // Another host's repo of the project ignores this computer's runtime, so it is left as is.
+  const requested = request.repoIds.filter((id) => !isOtherHostsRepoId(state.repos, id))
+  const repoIds = pick(requested, scope.repoIds, true)
+  const folderWorkspaceIds = pick(request.folderWorkspaceIds ?? [], scope.folderWorkspaceIds, false)
+  if (splitBy.length > 0 && repoIds.length + folderWorkspaceIds.length > 0) {
+    blockers.push({
+      kind: 'state-conflict',
+      detail: 'wsl_drive_unc_project_split',
+      cause: 'project-split',
+      repoIds: splitBy
+    })
+  } else {
+    blockers.push(
+      ...splitBy.map((id) => ({
+        kind: 'not-convertible' as const,
+        id,
+        reason: 'not-in-scope' as const
+      }))
+    )
+  }
   if (repoIds.length + folderWorkspaceIds.length === 0 && blockers.length === 0) {
     blockers.push({ kind: 'not-convertible', id: '', reason: 'not-in-scope' })
   }
@@ -192,7 +219,8 @@ function checkScope(
 async function windowsGitPlan(
   deps: Pick<WslDriveUncConversionRunDeps, 'runWindowsGit' | 'readWorktreeRecords' | 'checkFolder'>,
   repos: readonly PersistedState['repos'][number][],
-  distro: string
+  distro: string,
+  mounts: readonly WindowsDriveMount[]
 ): Promise<{ blockers: WslDriveUncConversionBlocker[]; links: WslDriveUncWorktreeLink[] }> {
   const gitRepos = repos.flatMap((repo) => {
     const path = repo.kind === 'folder' ? null : wslUncDrivePathToWindows(repo.path, distro)
@@ -207,7 +235,7 @@ async function windowsGitPlan(
   const blockers: WslDriveUncConversionBlocker[] = []
   const links: WslDriveUncWorktreeLink[] = []
   for (const { repoId, path } of gitRepos) {
-    const plan = await planWslDriveUncWorktreeLinks(deps, path)
+    const plan = await planWslDriveUncWorktreeLinks(deps, path, mounts)
     links.push(...plan.links)
     if (plan.blocked.length > 0) {
       blockers.push({
@@ -231,15 +259,11 @@ function refused(blockers: WslDriveUncConversionBlocker[]): WslDriveUncConversio
 }
 
 function stateConflict(error: unknown): WslDriveUncConversionBlocker {
-  const detail = describe(error)
+  const detail = errorMessage(error)
   if (error instanceof WslDriveUncKeyCollisionError) {
     return { kind: 'state-conflict', detail, cause: 'differing-saved-data', key: error.key }
   }
   return detail === 'wsl_drive_unc_project_split'
     ? { kind: 'state-conflict', detail, cause: 'project-split' }
     : { kind: 'state-conflict', detail }
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

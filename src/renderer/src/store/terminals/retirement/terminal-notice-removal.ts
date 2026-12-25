@@ -2,7 +2,7 @@ import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime,
   type TerminalNoticeLifetime
-} from '@/components/terminal-pane/provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 import {
   buildTerminalTabRetirementPlans,
   collectPtyIdsForTab,

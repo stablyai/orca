@@ -3,6 +3,7 @@ import { ipcMain } from 'electron'
 const NON_WINDOWS_EMPTY_ARRAY_CHANNELS = [
   'wslMove:listPendingRendererRewrites',
   'wslMove:listUnfinished',
+  'wslMove:listKeptEdits',
   'wslMoveOrchestrator:list',
   'wslDriveUnc:listPendingRendererRewrites',
   'wslDriveProject:mappedDrives'
@@ -16,7 +17,7 @@ const NON_WINDOWS_VOID_CHANNELS = [
   'wslDriveProject:ackRetiredNotices'
 ] as const
 
-const NON_WINDOWS_ALL_CHANNELS = [
+export const NON_WINDOWS_ALL_CHANNELS = [
   ...NON_WINDOWS_EMPTY_ARRAY_CHANNELS,
   ...NON_WINDOWS_FALSE_CHANNELS,
   ...NON_WINDOWS_VOID_CHANNELS,

@@ -1,10 +1,7 @@
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import {
-  syncSystemCodexResourcesIntoManagedHome,
-  getSystemCodexHomePath
-} from '../../../codex/configuration/homes/codex-home-paths'
+import * as codexHomes from '../../../codex/configuration/homes/codex-home-paths'
 import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
 import { CodexAccountHistoryPasses } from '../../../codex/history/shared-store/codex-account-history-passes'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
@@ -23,16 +20,17 @@ import {
 } from './self-contained-managed-home-resolution'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
 import { resolveCodexSessionBackfillPaths } from '../../../codex/history/backfill/codex-session-backfill-paths'
-import {
-  hasCompletedCodexSessionBackfillMarker,
-  markCodexSessionBackfillMarkerNeedsFullScan
-} from '../../../codex/history/backfill/codex-session-backfill-marker'
+import * as backfill from '../../../codex/history/backfill/codex-session-backfill-marker'
 import { getDefaultWslDistro } from '../../../wsl/discovery/distro-catalog'
 import { LazyWslCodexAccountHistoryLaunches } from '../../../codex/history/shared-store/lazy-wsl-codex-account-history'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import { getWslManagedHomePath } from '../wsl/wsl-managed-accounts'
 import { CodexRuntimeHomeSync } from '../runtime-home-service-sync'
-import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
+import type {
+  CodexHomeLaunchOptions,
+  CodexSelfContainedManagedHomeResolution
+} from '../runtime-home-service-types'
 
 export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
   protected readonly accountHistoryPasses = new CodexAccountHistoryPasses({
@@ -41,7 +39,9 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
         ? this.getManagedHostAccountHomesForSessionDiscovery()
         : null,
     wslHomeCount: () =>
-      this.store.getSettings().codexManagedAccounts.filter(this.getWslManagedHomePath, this).length
+      this.store
+        .getSettings()
+        .codexManagedAccounts.filter((account) => getWslManagedHomePath(account)).length
   })
   private readonly wslAccountHistory = new LazyWslCodexAccountHistoryLaunches()
 
@@ -52,7 +52,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
       settings.codexManagedAccounts,
       normalizeCodexRuntimeSelection(settings).host
     )
-    if (!account || this.getWslManagedHomePath(account)) {
+    if (!account || getWslManagedHomePath(account)) {
       return null
     }
     return account
@@ -63,7 +63,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     const homes: string[] = []
     let hostAccountsRootMissing: boolean | undefined
     for (const account of settings.codexManagedAccounts) {
-      const wslHome = this.getWslManagedHomePath(account)
+      const wslHome = getWslManagedHomePath(account)
       if (wslHome) {
         homes.push(wslHome)
         continue
@@ -83,7 +83,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
 
   private isManagedAccountsRootDefinitivelyAbsent(): boolean {
     try {
-      statSync(this.getManagedAccountsRoot())
+      statSync(this.homeLayout.getManagedAccountsRoot())
       return false
     } catch (error) {
       // Any other read error stays with the ownership check, which reports it as indeterminate.
@@ -91,11 +91,11 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     }
   }
 
-  protected getManagedHostAccountHomesForSessionDiscovery(): string[] {
+  getManagedHostAccountHomesForSessionDiscovery(): string[] {
     const settings = this.store.getSettings()
     const homes: string[] = []
     for (const account of settings.codexManagedAccounts) {
-      if (this.getWslManagedHomePath(account)) {
+      if (getWslManagedHomePath(account)) {
         continue
       }
       const trustedHome = this.getTrustedSelfContainedManagedHomePath(account)
@@ -106,21 +106,26 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     return homes
   }
 
-  protected prepareSelfContainedManagedHomeForLaunch(
+  protected async prepareSelfContainedManagedHomeForLaunch(
     account: CodexManagedAccount,
     unavailableManagedHomePath?: string,
-    deferConfigSync?: CodexHomeLaunchOptions['deferConfigSync']
-  ): string | null {
-    const resolved = this.resolveSelfContainedManagedHome(account)
+    deferConfigSync?: CodexHomeLaunchOptions['deferConfigSync'],
+    assertHome?: CodexHomeLaunchOptions['assertHome'],
+    preResolved?: CodexSelfContainedManagedHomeResolution
+  ): Promise<string | null> {
+    const resolved = preResolved ?? (await this.resolveSelfContainedManagedHomeAsync(account))
     if (resolved.kind === 'indeterminate') {
       // Refuse launch without switching accounts behind a UI that still shows this selection.
       throw new ManagedCodexHomeTemporarilyUnavailableError()
     }
-    if (resolved.kind === 'untrusted') {
+    const perAccountHome = resolved.kind === 'owned' ? resolved.homePath : null
+    if (assertHome) {
+      await assertHome(perAccountHome)
+    }
+    if (perAccountHome === null) {
       this.clearSelfContainedManagedSelection(account)
       return null
     }
-    const perAccountHome = resolved.homePath
     if (
       unavailableManagedHomePath &&
       normalizeRuntimePathForComparison(unavailableManagedHomePath) ===
@@ -137,17 +142,12 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     this.lastSyncedAccountId = account.id
     this.lastHostAccountUsedSelfContainedHome = true
     this.sharedAuthRefreshBlockedByManagedTransition = true
-    this.markSharedRuntimeAuthManaged(account.id)
-    syncSystemCodexResourcesIntoManagedHome(perAccountHome)
-    const mirrorHomes = {
+    this.runtimeAuthProvenance.markManaged(account.id)
+    codexHomes.syncSystemCodexResourcesIntoManagedHome(perAccountHome)
+    ;(deferConfigSync ?? syncSystemConfigIntoManagedCodexHome)({
       runtimeHomePath: perAccountHome,
-      systemHomePath: getSystemCodexHomePath()
-    }
-    if (deferConfigSync) {
-      deferConfigSync(mirrorHomes)
-    } else {
-      syncSystemConfigIntoManagedCodexHome(mirrorHomes)
-    }
+      systemHomePath: codexHomes.getSystemCodexHomePath()
+    })
     return perAccountHome
   }
 
@@ -190,11 +190,12 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     }
   }
 
-  // Reading a distro's history over 9P would boot it (E9); the WSL lane owns those homes.
+  // Reading a distro's history over 9P would boot it; the WSL lane owns those homes.
   protected isHostHistorySourceInWsl(): boolean {
     // The home the lanes actually read: the setting, else the system home they fall back to.
     const sourceHome =
-      resolveHostCodexSessionSourceHome(this.store.getSettings()) ?? getSystemCodexHomePath()
+      resolveHostCodexSessionSourceHome(this.store.getSettings()) ??
+      codexHomes.getSystemCodexHomePath()
     return parseWslUncPath(sourceHome) !== null
   }
 
@@ -210,7 +211,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
       this.lastSyncedAccountId = account.id
       this.lastHostAccountUsedSelfContainedHome = true
       this.sharedAuthRefreshBlockedByManagedTransition = true
-      this.markSharedRuntimeAuthManaged(account.id)
+      this.runtimeAuthProvenance.markManaged(account.id)
       // Link history at selection so the next launch finds it done.
       void this.prepareAccountHistory(perAccountHome)
       this.importCodexHistoryInBackground()
@@ -222,21 +223,19 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
   /** Only `untrusted` permits deselection; `indeterminate` must preserve durable state. */
   protected resolveSelfContainedManagedHome(
     account: CodexManagedAccount
-  ): { kind: 'owned'; homePath: string } | { kind: 'untrusted' } | { kind: 'indeterminate' } {
+  ): CodexSelfContainedManagedHomeResolution {
     return toSelfContainedManagedHomeResolution(
       account,
       resolveHostCodexManagedHomeVerdict(
-        managedHomeOwnershipOptions(account, this.getManagedAccountsRoot())
+        managedHomeOwnershipOptions(account, this.homeLayout.getManagedAccountsRoot())
       )
     )
   }
 
   protected resolveSelfContainedManagedHomeAsync(
     account: CodexManagedAccount
-  ): Promise<
-    { kind: 'owned'; homePath: string } | { kind: 'untrusted' } | { kind: 'indeterminate' }
-  > {
-    return resolveSelfContainedManagedHomeAsync(account, this.getManagedAccountsRoot())
+  ): Promise<CodexSelfContainedManagedHomeResolution> {
+    return resolveSelfContainedManagedHomeAsync(account, this.homeLayout.getManagedAccountsRoot())
   }
 
   /** Read-only callers that mutate nothing and simply skip an unusable home. */
@@ -277,7 +276,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     }
     if (this.isHostHistorySourceInWsl()) {
       // This launch's dates go unrecorded, so a later plain source must walk all history.
-      markCodexSessionBackfillMarkerNeedsFullScan(
+      backfill.markCodexSessionBackfillMarkerNeedsFullScan(
         resolveCodexSessionBackfillPaths().markerPath,
         true
       )
@@ -288,7 +287,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
         resolveHostCodexSessionSourceHome(this.store.getSettings())
       )
       this.pendingHostSystemDefaultSessionMigrationNeedsFullScan =
-        !hasCompletedCodexSessionBackfillMarker(paths.markerPath, paths.systemSessionsRoot)
+        !backfill.hasCompletedCodexSessionBackfillMarker(paths.markerPath, paths.systemSessionsRoot)
       this.pendingHostSystemDefaultSessionMigrationTarget = normalizeRuntimePathForComparison(
         paths.systemSessionsRoot
       )

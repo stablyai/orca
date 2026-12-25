@@ -1,4 +1,4 @@
-// In layout-owner builds propose per-workspace rename IDs to main; its frame atomically rekeys drafts/buffers/autosave gate. Refusal changes nothing.
+// Propose per-workspace rename IDs to main; its frame atomically rekeys drafts/buffers/autosave gate. Refusal changes nothing.
 
 import {
   isTwinWorkspace,
@@ -12,8 +12,7 @@ import {
   type TabRekey
 } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
 import type { EditorFileRename } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { AppState } from '../../../types'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import type { OpenFilePathRekey, RekeyOpenFilesResult } from '../types/open-file-path-rekey'
 import { isEditorTabContentType } from './editor-tab-content-type'
@@ -71,8 +70,8 @@ function tabRekeysOf(
 
 /** Preflight current store, then atomically rename all main-owned workspaces with one durable write per partition. Send twins alone to isolate paired host_not_owned refusal; paired workspaces use direct window rekey. */
 export function renameEditorFilesThroughLayoutOwner(
-  set: EditorSet,
-  get: EditorGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   rekeys: readonly OpenFilePathRekey[],
   moveOperationId: string | undefined,
   /** The window's pure rekey (rekey-open-files-action), passed in so neither module imports the other. */
@@ -149,8 +148,8 @@ type RenamePart = { worktreeId: string; own: OpenFilePathRekey[] }
 
 /** One rename command over `parts`, its content rekey applied by the frame that shows it. */
 function sendRenames(
-  set: EditorSet,
-  get: EditorGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   state: AppState,
   [first, ...rest]: readonly RenamePart[],
   rekeyHere: (own: readonly OpenFilePathRekey[]) => (s: AppState) => Partial<AppState>,

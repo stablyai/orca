@@ -9,12 +9,14 @@ import {
   isCompatSlot,
   readManifest,
   slotNeedsProviderExec,
-  slotNeedsTerminalHost
+  slotNeedsTerminalHost,
+  slotNeedsWorktreeCowClone
 } from './orcad-prebuild-slot-contents.mjs'
 import {
   ORCAD_PROVIDER_EXEC_SLOT_FILE,
   ORCAD_TERMINAL_HOST_FILENAME,
-  ORCAD_TERMINAL_HOST_SLOT_FILE
+  ORCAD_TERMINAL_HOST_SLOT_FILE,
+  ORCAD_WORKTREE_COW_CLONE_SLOT_FILE
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { ensurePinnedNodeExecutable } from './pinned-node-downloads.mjs'
 import { runProcessSync } from '@orca/process-host'
@@ -83,6 +85,12 @@ export async function runOrcadPrebuildSmoke({ slot, prebuildsDir }) {
       stageDir
     )
   }
+  if (slotNeedsWorktreeCowClone(slot)) {
+    smokeWorktreeCowClone(
+      slot,
+      join(prebuildsDir, slot, ...ORCAD_WORKTREE_COW_CLONE_SLOT_FILE.split('/'))
+    )
+  }
   console.log(
     `[orcad-prebuilds] ${slot} loads and spawns under pinned Node ${NODE_RUNTIME_PIN.version}`
   )
@@ -97,6 +105,17 @@ function smokeTerminalHost(source, stageDir) {
   cpSync(source, staged)
   chmodSync(staged, 0o755)
   verifyPackagedRustTerminalHostBoots(stageDir, { required: true })
+}
+
+// Exit 2 is its own usage refusal, so the loader and libc ran it on this host.
+function smokeWorktreeCowClone(slot, helper) {
+  chmodSync(helper, 0o755)
+  const result = runProcessSync({ program: helper, args: [], timeoutMs: 10_000 })
+  if (result.code !== 2) {
+    throw new Error(
+      `[orcad-prebuilds] ${slot} worktree clone helper did not run (exit ${result.code}${result.timedOut ? ', timed out' : ''})`
+    )
+  }
 }
 
 // Exit 64 is its own argv refusal, so the slot's loader and libc ran it on this host.
