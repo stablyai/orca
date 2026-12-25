@@ -146,6 +146,11 @@ export function readOrchestrationDailyOutcomes(
         COALESCE(NULLIF(w.agent_terminal_handle, ''), NULLIF(d.assignee_handle, '')) AS handle,
         (
           d.assignee_orca_session_id IS NULL
+          AND NOT EXISTS (
+            SELECT 1
+            FROM federated_dispatches f
+            WHERE f.dispatch_id = w.dispatch_id
+          )
           AND CASE
             WHEN json_valid(w.start_options) THEN COALESCE(
               NULLIF(trim(json_extract(w.start_options, '$.agent')), ''),

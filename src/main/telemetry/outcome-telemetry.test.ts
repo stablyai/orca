@@ -181,7 +181,14 @@ describe('outcome telemetry invariants', () => {
       state: string,
       stage: string,
       status: string,
-      extra?: { agent?: string; raw?: string; term?: string; rev?: string; fetch?: string },
+      extra?: {
+        agent?: string
+        raw?: string
+        term?: string
+        rev?: string
+        fetch?: string
+        federated?: boolean
+      },
       completedAt = DAY1_START
     ) => {
       const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
@@ -189,7 +196,17 @@ describe('outcome telemetry invariants', () => {
         creator: { kind: 'system' },
         maxDepth: 10,
         taskId: task.id,
-        startOptions: extra?.agent ? { agent: extra.agent } : {}
+        startOptions: extra?.agent ? { agent: extra.agent } : {},
+        ...(extra?.federated
+          ? {
+              federation: {
+                environmentId: 'env_remote',
+                environmentName: 'Remote',
+                peerFingerprint: 'fp_remote',
+                protocolVersion: 1
+              }
+            }
+          : {})
       })
       raw
         .prepare(
@@ -202,7 +219,7 @@ describe('outcome telemetry invariants', () => {
           completedAt,
           extra?.rev ?? null,
           extra?.fetch ?? null,
-          handle,
+          extra?.federated ? null : handle,
           dispatch.id
         )
       raw
@@ -229,6 +246,11 @@ describe('outcome telemetry invariants', () => {
     addWorker('t_wt', 'failed', 'worktree_create', 'failed')
     addWorker('t_bad', 'succeeded', 'settled', 'completed', { raw: '{malformed' })
     addWorker('t_ri', 'failed', 'agent_readiness', 'failed', { agent: 'claude' })
+    addWorker('t_fed', 'failed', 'agent_readiness', 'failed', {
+      agent: 'claude',
+      fetch: DAY1_START,
+      federated: true
+    })
     addWorker('t_pe', 'failed', 'process_exited', 'failed')
     addWorker('t_asl', 'failed', 'agent_session_lost', 'failed')
     addWorker('t_rel', 'failed', 'released', 'failed')
@@ -255,11 +277,11 @@ describe('outcome telemetry invariants', () => {
       questions_taken: 1,
       questions_unread_without_taker: 1,
       workers_succeeded: 1,
-      workers_failed: 9,
+      workers_failed: 10,
       workers_stopped: 2,
       workers_failed_circuit_broken: 0,
       workers_failed_worktree_creating: 1,
-      workers_failed_agent_readiness: 1,
+      workers_failed_agent_readiness: 2,
       workers_failed_process_exited: 1,
       workers_failed_agent_session_lost: 1,
       workers_failed_released: 1,
