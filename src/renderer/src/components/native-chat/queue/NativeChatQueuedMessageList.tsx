@@ -9,6 +9,11 @@ import {
 } from './NativeChatQueuedMessageCard'
 import { NativeChatQueueHeader } from './NativeChatQueueHeader'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
+import {
+  usageLimitHoldsCard,
+  useQueueLimitLabel,
+  useUsageLimitHoldsQueue
+} from './use-usage-limit-holds-queue'
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { refocusAfterQueueAction } from './native-chat-queue-refocus'
 import {
@@ -28,6 +33,7 @@ export function NativeChatQueuedMessageList({
   statedFailures,
   steerHeld = false,
   hideSwitchBadge = false,
+  retrySwitches,
   focusComposer,
   editAttachTo
 }: {
@@ -40,6 +46,8 @@ export function NativeChatQueuedMessageList({
   steerHeld?: boolean
   /** Hide the "Switches to <agent>" badge before any turn has started. */
   hideSwitchBadge?: boolean
+  /** Whether the agent picked for the next turn is another one; undefined with no pick. */
+  retrySwitches?: boolean
   /** Where focus goes once Steer, Delete or a closing edit takes the focused card away. */
   focusComposer?: () => void
   /** The chat files added in a card's editor attach to, as its chat box attaches them. */
@@ -53,6 +61,8 @@ export function NativeChatQueuedMessageList({
   const listRef = useRef<HTMLUListElement>(null)
   const moreRef = useRef<HTMLButtonElement>(null)
   const { cards, pause, sendAll } = controller
+  const limitHeld = useUsageLimitHoldsQueue()
+  const limit = useQueueLimitLabel(limitHeld, controller)
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
   // The person unfolded a queue the dock had folded for room; that choice wins until the queue empties.
@@ -106,7 +116,7 @@ export function NativeChatQueuedMessageList({
   const newest = cards.at(-1)
   // Mail first in line is what the shortcut sends, so no card advertises it then.
   const steerableHead =
-    controller.queueCapable && !controller.mailLeads
+    controller.queueCapable && !controller.mailLeads && !limitHeld
       ? headSendableQueuedMessageCard(cards, controller.isWorking, controller.steerInterrupts)
       : null
   // The first attention card that states a failure: an unconfirmed one has no caption and must not hide a later Retry.
@@ -207,7 +217,8 @@ export function NativeChatQueuedMessageList({
     >
       {/* One chat-spacing unit, measured so row caps and the short-pane test scale with the chat's text size. */}
       <span ref={unitRef} aria-hidden className="pointer-events-none absolute h-1 w-0" />
-      {/* A paused queue holding only agent mail, which the transcript draws, still offers Resume. */}
+      {/* A paused queue holding only agent mail, which the transcript draws, still offers Resume; the
+          host never publishes a usage limit's own pause, so a limit alone draws no bar. */}
       {cards.length > 0 || pause ? (
         <div
           ref={queueRef}
@@ -218,7 +229,9 @@ export function NativeChatQueuedMessageList({
             foldRef={foldRef}
             count={cards.length}
             attentionCaption={attentionCaption}
-            pause={pause}
+            pause={limit ? null : pause}
+            limit={limit}
+            limitHeld={limitHeld}
             queuePending={controller.queuePending}
             clearCapable={controller.clearCapable}
             expanded={listShown}
@@ -227,7 +240,9 @@ export function NativeChatQueuedMessageList({
             onClearAll={() => refocusAfter(controller.clear())}
             onResume={() => refocusAfter(controller.resume())}
             sendAll={
-              sendAll && { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
+              sendAll && !usageLimitHoldsCard(limitHeld, cards[0])
+                ? { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
+                : undefined
             }
           />
           {cards.length > 0 ? (
@@ -273,7 +288,7 @@ export function NativeChatQueuedMessageList({
                       showsSteerShortcut={card === steerableHead}
                       agentWorking={controller.isWorking}
                       steerInterrupts={controller.steerInterrupts}
-                      steerHeld={steerHeld}
+                      steerHeld={steerHeld || usageLimitHoldsCard(limitHeld, card, retrySwitches)}
                       hideSwitchBadge={hideSwitchBadge}
                       pending={controller.pending(card.messageId)}
                       onSteer={() => refocusAfter(controller.steer(card.messageId))}
