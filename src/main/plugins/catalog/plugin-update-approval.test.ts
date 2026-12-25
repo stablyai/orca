@@ -5,7 +5,10 @@ import {
   type PluginManifest
 } from '../../../shared/plugins/manifest/plugin-manifest'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
-import { installCatalogReleaseWithApproval } from './plugin-update-approval'
+import {
+  installCatalogReleaseWithApproval,
+  readUpdatePreviewComparison
+} from './plugin-update-approval'
 
 const KEY = 'samples.demo'
 
@@ -63,6 +66,8 @@ async function runUpdate(options: {
   dev?: boolean
   disabledDuringInstall?: boolean
   enableIfData?: boolean
+  /** Another install of the key commits while this one waits in the queue. */
+  concurrentInstall?: boolean
 }) {
   const previous = discovered(options.before, 'sha-old', options.dev)
   const next = discovered(options.after, 'sha-new')
@@ -107,6 +112,8 @@ async function runUpdate(options: {
       contentHash: 'sha-new',
       resolvedCommit: null,
       consentFingerprint: next.consentFingerprint,
+      // Why: the staged install reports what it replaced, read inside the install queue.
+      replacedContentHash: options.concurrentInstall ? 'sha-other' : 'sha-old',
       ...(options.repositoryMoved ? { repositoryMoved: true as const } : {})
     }
   }
@@ -243,5 +250,56 @@ describe('catalog update approval', () => {
         expect(outcome).toMatchObject({ needsReview: true })
       }
     }
+  })
+
+  it('names additions only over an approved install, against the version it compared', async () => {
+    const cli = (...handlers: string[]) =>
+      pluginManifestSchema.parse({
+        manifestVersion: 2,
+        id: 'demo',
+        publisher: 'samples',
+        name: 'Demo',
+        version: '1.0.0',
+        execution: 'trusted-worker',
+        main: 'worker.js',
+        engines: { orca: '>=1.4.323' },
+        capabilities: handlers.map((handler) => ({ kind: 'cli:request', handler }))
+      })
+    const installed = discovered(cli('notes.list'), 'sha-old')
+    const target = { manifest: cli('notes.list', 'notes.delete') }
+    const source = (consents: Record<string, string>) => ({
+      isPluginSystemEnabled: () => true,
+      getPluginConsents: () => consents,
+      getDisabledPlugins: () => []
+    })
+    expect(await readUpdatePreviewComparison(source({}), installed, target)).toBeNull()
+    const compared = await readUpdatePreviewComparison(
+      source({ [KEY]: installed.consentFingerprint }),
+      installed,
+      target
+    )
+    expect(compared?.accessGrowth.addedCapabilities).toEqual([
+      { kind: 'cli:request', handler: 'notes.delete' }
+    ])
+    expect(compared?.accessGrowthBaseline).toBe(installed.consentFingerprint)
+  })
+
+  it('reports the approved version an install replaced', async () => {
+    const before = SAMPLES['trusted-worker']()
+    const after = { ...before, version: '1.1.0' }
+    const approved = await runUpdate({ before, after })
+    expect(approved.outcome).toMatchObject({
+      replacedApprovedFingerprint: discovered(before, 'sha-old').consentFingerprint
+    })
+    const unapproved = await runUpdate({ before, after, approved: false })
+    expect(unapproved.outcome).toMatchObject({ replacedApprovedFingerprint: null })
+  })
+
+  it('trusts no approval when another install replaced the version while this one queued', async () => {
+    const before = SAMPLES['trusted-worker']()
+    const after = { ...before, version: '1.1.0' }
+    const { outcome, approve } = await runUpdate({ before, after, concurrentInstall: true })
+    expect(approve).not.toHaveBeenCalled()
+    expect(outcome).toMatchObject({ replacedApprovedFingerprint: null, needsReview: true })
   })
 })

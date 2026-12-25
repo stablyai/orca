@@ -63,11 +63,19 @@ async function installOne({ preview, reviewed }: UpdateToInstall): Promise<Updat
     if (!result.ok) {
       return 'failed'
     }
-    if (!reviewed) {
+    // Why false: main already carried the approval, since nothing grew over the version it replaced.
+    if (!reviewed || result.needsReview === false) {
       return 'approved'
     }
     // Why only on a match: other bytes than the reviewed ones must be reviewed again.
     if (result.consentFingerprint !== preview.consentFingerprint) {
+      return 'held'
+    }
+    // Why: a review of additions only covers the version it compared against; another one replaced means a full review.
+    if (
+      preview.accessGrowth !== undefined &&
+      result.replacedApprovedFingerprint !== preview.accessGrowthBaseline
+    ) {
       return 'held'
     }
     await window.api.plugins.consent({
