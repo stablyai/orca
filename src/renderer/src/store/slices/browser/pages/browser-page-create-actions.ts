@@ -15,7 +15,7 @@ import {
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
-import { admitBrowserPageMount } from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
+import { admitBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
 import { forgetBrowserAgentPage } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
 import type { AppStoreGet, AppStoreSet } from '../../../types'

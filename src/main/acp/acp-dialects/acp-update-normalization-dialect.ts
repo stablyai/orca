@@ -1,13 +1,19 @@
-import type { SessionNotification, ToolCallUpdate } from '../generated/acp-protocol.generated'
+import type {
+  PermissionOption,
+  SessionNotification,
+  ToolCallUpdate
+} from '../generated/acp-protocol.generated'
 import { readAcpSessionEvent } from '../protocol/acp-session-events'
 
-/** How an agent's updates are read before they become rows. */
+/** How an agent's updates and permission options are read before they become rows. */
 export type AcpUpdateNormalization = {
   /** The id whose row a message chunk belongs to, when the agent gives one message several. It reads
    *  the agent's own ids, also behind a relay continuation's tag, and is applied once. */
   messageRowId?(messageId: string): string
   /** Normalize before reading tools: rawOutput.stdout and rawOutput.exitCode. */
   normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
+  /** Replaces an option's own label when it misstates what the agent remembers. */
+  permissionOptionLabel?(option: PermissionOption): string | undefined
 }
 
 /** A known session update's notification, its message chunk named by the row the dialect keys it to. */

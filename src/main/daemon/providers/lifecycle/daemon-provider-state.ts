@@ -1,7 +1,7 @@
 import { checkpointTerminalPaneAccounts } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
 import { bindDeferredDaemonPreview } from './daemon-deferred-preview'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
-import { hasInProcessTerminalSessions } from '../../../ipc/pty/provider/kill-all'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
+import { hasInProcessTerminalSessions } from '../../../providers/pty/kill-all'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import {
   setKnownLocalDaemonPidReader,

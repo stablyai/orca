@@ -155,7 +155,7 @@ type RelayAssignmentStoreOptions = {
   deadCellVerdict?: (cellId: string, now: number) => DeadCellVerdict | null
 }
 
-// Step 5 inputs, plus whether the host itself asked: only its own request may leave a dead cell.
+// Reserve placement inputs, plus whether the host itself asked: only its own request may leave a dead cell.
 export type AssignOptions = {
   epochFloor?: number
   placeFresh?: () => Promise<RelayAssignment | null>
@@ -945,7 +945,7 @@ export class RelayAssignmentStore {
     placementRegion: RelayRegion = preferredRegion ?? RELAY_DEFAULT_REGION,
     // Sweep placement keeps pool default; a shorter bounded wait would surface 55P03 as terminal sweep failure.
     lockMode: CellInventoryLockMode = 'request',
-    // Step 5: a fresh placement may first be booked on a reserve-mode cell, outside any
+    // Reserve placement: a fresh placement may first be booked on a reserve-mode cell, outside any
     // transaction; and a database mint stays above every epoch the director's map knew.
     step5: AssignOptions = {}
   ): Promise<AssignedRelayAssignment> {
@@ -8202,7 +8202,7 @@ export class RelayAssignmentStore {
           heartbeatExpiresAt > now &&
           integer(row, 'capacity_requests') > 0 &&
           optionalInteger(row, 'roll_isolated_at') === undefined,
-        // Step 5 places only on general cells that are not isolated for a roll.
+        // Reserve placement books only on general cells that are not isolated for a roll.
         general:
           optionalText(row, 'admission_state') === 'general' &&
           optionalInteger(row, 'roll_isolated_at') === undefined &&

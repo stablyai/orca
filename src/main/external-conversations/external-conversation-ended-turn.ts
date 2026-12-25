@@ -217,14 +217,14 @@ function outboxTurn(
     opener,
     turnItemId
   )
-  const emptyCandidate = !prose.trim() || !botProse.trim()
-  const supersededEmpty = emptyCandidate
+  const mayYield = lifecycle?.steered === true || !prose.trim() || !botProse.trim()
+  const supersededEmpty = mayYield
     ? supersededEmptyConversations(fullJournal, turnItemId, opener?.itemId)
     : undefined
-  const nonLiveMessageIds = emptyCandidate
+  const nonLiveMessageIds = mayYield
     ? nonLiveSubmissionMessageIds(fullJournal.submissions)
     : undefined
-  const startedMessageIds = emptyCandidate ? startedSubmissionMessageIds(fullJournal) : undefined
+  const startedMessageIds = mayYield ? startedSubmissionMessageIds(fullJournal) : undefined
   const hasLocalSteer = answered.some(
     ({ itemId, body }) =>
       itemId !== opener?.itemId &&

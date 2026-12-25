@@ -34,7 +34,7 @@ export function ServerOrcaAccountPane({
   const wslState = useAppStoreEntry('wslHostStatuses', environmentId, (entry) => entry?.state)
   const wslReady = wslState === 'ready'
   const wslConnecting = wslState === 'connecting' || wslState === 'reconnecting'
-  // E9: never wake a stopped WSL distro just to inspect its account status or bots.
+  // Never wake a stopped WSL distro just to inspect its account status or bots.
   const canRead = !isWslHost || wslReady
   const account = useBotHostOrcaAccount(hostId, canRead)
   const settled = useBotHostOrcaAccountSettled(hostId)

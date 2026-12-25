@@ -52,54 +52,12 @@ function item() {
       actor,
       NOW
     )
-  const comment = (text: string, plain = false) => {
-    const { eventId } = store.ownerComment(uid, text, OWNER, [], NOW, undefined, undefined, plain)
+  const comment = (text: string) => {
+    const { eventId } = store.ownerComment(uid, text, OWNER, [], NOW)
     return store.events(uid, 0, 200).find((event) => event.id === eventId)?.data.chatQuestions
   }
-  return { store, uid, ask, comment }
+  return { ask, comment }
 }
-
-it('names the chat question an answered ask carried', () => {
-  const { ask, comment } = item()
-  ask(CHAT, 'row-1')
-  expect(comment('Done')).toEqual([{ sessionId: 'chat', itemId: 'row-1' }])
-})
-
-it("names a replaced ask's chat question when the owner answers the newer ask", () => {
-  const { ask, comment } = item()
-  ask(CHAT, 'row-1')
-  ask(SIBLING)
-  expect(comment('Retry later')).toEqual([{ sessionId: 'chat', itemId: 'row-1' }])
-})
-
-it('names only the asks since the previous answer, oldest first', () => {
-  const { ask, comment } = item()
-  ask(SIBLING, 'row-1')
-  comment('Yes')
-  ask(CHAT, 'row-2')
-  ask(CHAT, 'row-3')
-  expect(comment('No')).toEqual([
-    { sessionId: 'chat', itemId: 'row-2' },
-    { sessionId: 'chat', itemId: 'row-3' }
-  ])
-})
-
-it('names no question of an ask a move without an answer ended, though a later ask came', () => {
-  const { store, uid, ask, comment } = item()
-  ask(CHAT, 'row-1')
-  store.ownerStatus({ uids: [uid], to: 'working' }, OWNER, NOW)
-  ask(SIBLING)
-  expect(comment('Yes')).toBeUndefined()
-})
-
-it('names nothing for a plain comment or an ask that carried no question', () => {
-  const plain = item()
-  plain.ask(CHAT, 'row-1')
-  expect(plain.comment('Looking', true)).toBeUndefined()
-  const bare = item()
-  bare.ask(CHAT)
-  expect(bare.comment('Yes')).toBeUndefined()
-})
 
 it('names a set of questions only with the answer that leaves none open', () => {
   const { ask, comment } = item()

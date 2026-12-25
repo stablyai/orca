@@ -27,6 +27,7 @@ import {
 import { sameWslDistro, wslHostRunRefusal } from './wsl-host-add-admission'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import { WslHostAdds } from './wsl-host-adds'
+import type { WslHostAddRequest } from './wsl-host-registration'
 import { connectWslHostForUser } from './wsl-host-user-connect'
 import { WslHostStatusBoard } from './wsl-host-status-board'
 import { WslHostVisibleWork } from './wsl-host-visible-work'
@@ -129,7 +130,7 @@ export class WslHostService {
     return withWslHostIds(await this.wsl.listDistros(), await this.records())
   }
 
-  add(args: { distro: string; startIfStopped?: boolean }): Promise<WslHostAddResult> {
+  add(args: WslHostAddRequest): Promise<WslHostAddResult> {
     return this.adds.add(args)
   }
 

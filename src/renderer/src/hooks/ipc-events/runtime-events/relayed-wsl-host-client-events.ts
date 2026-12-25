@@ -108,7 +108,7 @@ export function createRelayedStreamFollower(
         return
       }
       stream.admitted = true
-      // The reads below are this window's own, not a person's: tagged background (E9).
+      // The reads below are this window's own, not a person's: tagged background.
       noteRelayedHostCatchUp(environmentId)
       if (everAdmitted.has(environmentId)) {
         catchUp(environmentId)
