@@ -14,11 +14,14 @@ export type FoldedBotSearchText = {
 // ASCII including whitespace folds by plain lowercasing with no change in length.
 const PLAIN_ASCII = /^[\r\n\t -~]*$/
 const COMBINING_MARK = /\p{M}/u
-const COMBINING_MARKS = /\p{M}/gu
+// Marks people leave out or swap: accents, Arabic and Hebrew points, Devanagari nasal signs (माँ, मां).
+// An Indic or Thai vowel sign is \p{M} too, but it spells the word: मेल is mail, माल is goods.
+const OPTIONAL_MARKS =
+  /(?=[\p{Diacritic}\p{Script=Inherited}\p{Script=Arabic}\p{Script=Hebrew}\u0901\u0902])\p{M}/gu
 // Unspaced scripts can start a match anywhere and break adjacent words, as in 代码Review.
 const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ーｰﾞﾟ]`
 const STARTS_UNSPACED = new RegExp(`^${UNSPACED}`, 'u')
-const WORD = new RegExp(String.raw`(?:(?!${UNSPACED})[\p{L}\p{N}])+`, 'gu')
+const WORD = new RegExp(String.raw`(?:(?!${UNSPACED})[\p{L}\p{M}\p{N}])+`, 'gu')
 const ASCII_WORD = /[a-z0-9]+/g
 const WHITESPACE = /\s+/u
 
@@ -28,7 +31,7 @@ export function startsUnspacedBotSearchWord(text: string): boolean {
 
 function foldCluster(cluster: string): string {
   // Per code point, so no letter's case depends on its neighbours; final sigma folds as sigma.
-  return cluster.normalize('NFD').replace(COMBINING_MARKS, '').toLowerCase().replace(/ς/g, 'σ')
+  return cluster.normalize('NFD').replace(OPTIONAL_MARKS, '').toLowerCase().replace(/ς/g, 'σ')
 }
 
 /** Folds case and accents one character (with its combining marks) at a time, keeping where each came from. */
