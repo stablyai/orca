@@ -23,15 +23,9 @@ const root = mkdtempSync(join(tmpdir(), 'orca-cooldown-room-'))
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 const skip = { outcome: 'skipped', skip_reason: 'all-cooling-down' } as const
+const base = { provider: 'codex', surface: 'chat', onward: false, hop: 0, runtime: 'local' }
 const accepts = (props: object) =>
-  automaticAccountSwitchAttemptSchema.safeParse({
-    provider: 'codex',
-    surface: 'chat',
-    onward: false,
-    hop: 0,
-    runtime: 'local',
-    ...props
-  }).success
+  automaticAccountSwitchAttemptSchema.safeParse({ ...base, ...props }).success
 
 it('reports why each blocked account was cooling down', async () => {
   const accounts = makeCodexAccounts(root, ['alpha', 'bravo', 'charlie'])

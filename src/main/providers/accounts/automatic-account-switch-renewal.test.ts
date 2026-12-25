@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as telemetryClient from '../../telemetry/client'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import * as resume from '../../codex/history/resume/codex-resume-account-eligibility'
 import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
@@ -25,6 +26,7 @@ afterEach(async () => {
   open = undefined
   installClaudeProfileRouter(undefined)
   tracked.length = 0
+  vi.restoreAllMocks()
 })
 
 const markOnB = (provider: Provider, weekly = provider === 'claude') =>
@@ -119,19 +121,10 @@ it.each([
     await t.sweep()
     await t.sweep()
     const attempts = tracked.filter((e) => e.event === 'automatic_account_switch_attempt')
-    expect(attempts.map((e) => e.props)).toEqual([
-      {
-        provider,
-        surface: 'chat',
-        runtime: 'local',
-        outcome: 'skipped',
-        reason: 'all-cooling-down',
-        skip_reason: 'all-cooling-down',
-        cooldown_room: room,
-        onward: false,
-        hop: 0
-      }
-    ])
+    const origin = { provider, surface: 'chat', runtime: 'local', onward: false, hop: 0 }
+    const reason = 'all-cooling-down'
+    const skip = { outcome: 'skipped', reason, skip_reason: reason, cooldown_room: room }
+    expect(attempts.map((e) => e.props)).toEqual([{ ...origin, ...skip }])
   }
 )
 
@@ -155,11 +148,8 @@ it.each([
 it('keeps a cancelled stop cancelled on a renewed account', async () => {
   const t = await startBesideStopOnB('codex')
   const read = await t.host.usageLimitContinue['deps'].readLoadedCut('session-b')
-  await t.host.usageLimitContinue.cancel({
-    sessionId: 'session-b',
-    turnItemId: read!.turnItemId,
-    resetsAt: UNTIL
-  })
+  const cut = { sessionId: 'session-b', turnItemId: read!.turnItemId, resetsAt: UNTIL }
+  await t.host.usageLimitContinue.cancel(cut)
   await t.sweep()
   await eventually(() => expect(t.sends()).toBe(1))
   t.setClock(NOW + 60_000)
@@ -230,5 +220,47 @@ it.each(returns)(
     expect([t.sends(), t.sends('session-waiting')]).toEqual([1, 1])
     expect(t.thread('session-waiting')).toBe(original)
     expect(t.moves).toEqual(['a', 'b'])
+  }
+)
+
+it.each(['v1:m:b:x.w.10080', 'v1:m:b:all', 'b'])(
+  'resumes a Codex terminal on the renewed account marked %s',
+  async (mark) => {
+    const t = await start('codex', ['a', 'b'], 'a', { 'v1:m:a:all': UNTIL, [mark]: UNTIL })
+    vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    t.readInactive('b', 8, RENEWED_UNTIL)
+    const [before, sourceHome] = [t.settings(), t.launchHome().path]
+    const open = (idle = true) =>
+      resume.resolveEligibleSelectedCodexTarget({
+        sourceHome,
+        transcriptPath: t.transcriptPath,
+        systemHomePath: '/unused',
+        canAdvance: true,
+        getSettings: t.settings,
+        resolveSelectedHome: () => t.launchHome().path,
+        observations: () => t.rateLimits.cachedAccountUsage('codex', true),
+        now: Date.now,
+        advanceBlockedSelection: (input) =>
+          resume.runAdvanceBlockedCodexSelectionForResume(input, {
+            getInFlight: () => null,
+            setInFlight: () => {},
+            settings: t.settings,
+            saveState: t.updateSettings,
+            usageRateLimits: () => t.rateLimits,
+            structuredAgentLaunchEnv: () => ({}),
+            selection: () => ({
+              accountMutationIdle: () => true,
+              selectHostAccountIfIdle: (id, commit) => t.select(id, () => commit(() => idle))
+            })
+          })
+      })
+    await expect(open(false)).rejects.toThrow()
+    t.refuse()
+    await expect(open()).rejects.toThrow()
+    expect(t.moves).toEqual(['refused'])
+    expect(t.settings()).toEqual(before)
+    t.refuse(false)
+    await expect(open()).resolves.toMatchObject({ owner: 'b' })
+    expect(t.marks()).toEqual({ 'v1:m:a:all': UNTIL })
   }
 )

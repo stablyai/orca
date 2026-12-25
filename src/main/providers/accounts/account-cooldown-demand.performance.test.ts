@@ -71,10 +71,8 @@ describe('cooldown scale contract (N=10 vs 10N=100)', () => {
       const u = NOW + 3_600_000
       const ids = Array.from({ length: n }, (_, i) => `acct-${i}`)
       let [rev, indexes] = [1, 0]
-      const rows = ids.map((accountId) => {
-        const rateLimits = makeReading('codex', accountId, { session: [70, u], updatedAt: NOW })
-        return { accountId, rateLimits }
-      })
+      const at = { session: [70, u] as const, updatedAt: NOW }
+      const rows = ids.map((id) => ({ accountId: id, rateLimits: makeReading('codex', id, at) }))
       const service = {
         cachedUsageRevision: () => rev,
         cachedAccountUsage: () => ((indexes += 1), idxObs(null, rows)),
@@ -128,38 +126,16 @@ describe('cooldown scale contract (N=10 vs 10N=100)', () => {
       const newMark = cost(active(NOW, n + 1))
       const clockBack = cost(active(NOW - 1, n + 1))
       tracked = marks('all')
-      const coldProjector = cost(() => {
+      const projector = cost(() => {
         const project = limitProjector(settings(tracked.proxy), service, NOW)
         const [idle, stateKey] = [() => true, () => '']
-        const adapter = {
-          label: 'codex',
-          after: () => 0,
-          idle,
-          stateKey,
-          switch: async () => undefined
-        }
-        project('codex', { provider: 'codex', ...adapter })
+        const adapter = { label: 'codex', after: () => 0, idle, stateKey }
+        project('codex', { provider: 'codex', ...adapter, switch: async () => undefined })
       })
-      return {
-        expiredIndexes,
-        unchanged,
-        resetPasses,
-        newRevision,
-        newMark,
-        clockBack,
-        coldProjector
-      }
+      return [expiredIndexes, resetPasses, unchanged, newRevision, newMark, clockBack, projector]
     }
     const once = [1, 1]
-    const expected = {
-      expiredIndexes: 0,
-      unchanged: once,
-      resetPasses: 0,
-      newRevision: once,
-      newMark: once,
-      clockBack: once,
-      coldProjector: once
-    }
+    const expected = [0, 0, once, once, once, once, once]
     expect(run(10)).toEqual(expected)
     expect(run(100)).toEqual(expected)
   })

@@ -135,6 +135,8 @@ export async function resolveNextHostAccount(input: {
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
   affectedChats: readonly RecoveryHistorySubject[]
   skipHistoryCheck?: boolean
+  /** Set once the caller records `renewed` when it selects; otherwise those accounts stay cooling down. */
+  recordsRenewed?: boolean
   now: number
   assertCurrent?: () => void
 }): Promise<NextHostAccountResolution> {
@@ -211,13 +213,15 @@ export async function resolveNextHostAccount(input: {
     const guesses = settings.accountFallbackCooldowns?.[provider]
     const raw = cooldowns === effCd ? {} : (cooldowns ?? {})
     const renewed = Object.keys(raw).filter((key) => {
-      const until = raw[key]
-      if (until <= now || effCd?.[key] !== undefined || guesses?.[key] === until) {
+      if (raw[key] <= now || effCd?.[key] !== undefined || guesses?.[key] === raw[key]) {
         return false
       }
       const payer = codec.decodeAccountCooldownKey(provider, key)?.payer
       return payer?.kind === 'system' ? login.covered : payer?.id === account.id
     })
+    if (renewed.length > 0 && !input.recordsRenewed) {
+      return void skip(account, 'coolingDown')
+    }
     return {
       ...(renewed.length > 0 && { renewed }),
       candidate: {

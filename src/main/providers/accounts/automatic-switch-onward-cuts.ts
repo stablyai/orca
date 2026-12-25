@@ -262,17 +262,17 @@ export type ManagedRollbackDeps = {
 
 export function createManagedRollbackRecorder(
   provider: OrderedAccountProvider,
+  deps: ManagedRollbackDeps,
+  current: () => boolean,
+  superseded: Error,
+  renewed: readonly string[] | undefined,
   resolveCooldown: () => {
     explicit: Record<string, number>
     guessed: Record<string, number>
     resetAt: number
-  },
-  handledIds: readonly string[],
-  renewed: readonly string[] | undefined,
-  onward: boolean,
-  deps: ManagedRollbackDeps,
-  current: () => boolean,
-  superseded: Error
+  } = () => ({ explicit: {}, guessed: {}, resetAt: Infinity }),
+  handledIds: readonly string[] = [],
+  onward = false
 ) {
   let undo: (() => void) | undefined
   return {
@@ -281,6 +281,9 @@ export function createManagedRollbackRecorder(
       const cd = resolveCooldown()
       if (!stillIdle() || !current() || (!onward && cd.resetAt <= at)) {
         throw superseded
+      }
+      if (!handledIds.length && !renewed?.length) {
+        return
       }
       const before = deps.settings()
       const rec = nextManagedSwitchState(before, provider, cd, handledIds, at, renewed)

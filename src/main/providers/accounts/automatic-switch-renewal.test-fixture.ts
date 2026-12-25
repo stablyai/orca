@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { expect } from 'vitest'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -53,7 +53,8 @@ export async function createRenewalRig(
     ...account,
     lastAuthenticatedAt: NOW - HOUR
   }))
-  const transcriptPath = join(root, 'transcript.jsonl')
+  const transcriptPath = join(root, '2026', '12', '24', 'rollout-1.jsonl')
+  mkdirSync(dirname(transcriptPath), { recursive: true })
   writeFileSync(transcriptPath, '{}\n')
   let state: ReturnType<typeof getDefaultSettings> = {
     ...getDefaultSettings(root),
@@ -100,13 +101,11 @@ export async function createRenewalRig(
   const active = () => lane.hostId(state)!
   let attachingOn: string | undefined = 'a'
   const launchId = () => attachingOn ?? active()
+  const codexHome = () => accounts.find((a) => a.id === launchId())!.managedHomePath
   const launchHome = () =>
     provider === 'claude'
       ? { variable: 'CLAUDE_CONFIG_DIR' as const, path: router.accountHome(launchId()) }
-      : {
-          variable: 'CODEX_HOME' as const,
-          path: accounts.find((a) => a.id === launchId())!.managedHomePath
-        }
+      : { variable: 'CODEX_HOME' as const, path: codexHome() }
 
   const rateLimits = new RateLimitService()
   rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
@@ -147,6 +146,16 @@ export async function createRenewalRig(
   let refusing = false
   const now = () => clock
   const moves: string[] = []
+  const select = async (id: string, commit: (stillIdle: () => boolean) => void) => {
+    if (refusing) {
+      commit(() => true)
+      moves.push('refused')
+      return undefined
+    }
+    const result = await selection.select(id, undefined, () => commit(() => true))
+    moves.push(active())
+    return result
+  }
   const targetHold = switchTargetHold(provider, getSettings, () => rateLimits, active)
   const adapter: AutomaticSwitchAdapter = {
     provider,
@@ -170,16 +179,7 @@ export async function createRenewalRig(
           hostLaunchHome: async () => launchHome(),
           transcript: async () => transcriptPath,
           canPrepare: () => true,
-          select: async (id, commit) => {
-            if (refusing) {
-              commit(() => true)
-              moves.push('refused')
-              return undefined
-            }
-            const result = await selection.select(id, undefined, () => commit(() => true))
-            moves.push(active())
-            return result
-          }
+          select
         }
       )
   }
@@ -226,6 +226,8 @@ export async function createRenewalRig(
     rateLimits,
     targetHold,
     moves,
+    select,
+    transcriptPath,
     active,
     launchHome,
     now,
@@ -236,7 +238,7 @@ export async function createRenewalRig(
     updateSettings,
     marks: () => state.accountCooldowns?.[provider],
     enable: () => void (enabled = true),
-    refuse: () => void (refusing = true),
+    refuse: (refuse = true) => void (refusing = refuse),
     setClock: (at: number) => void (clock = at),
     /** A usage reading of another account. */
     readInactive: (id: string, usedPercent: number, resetsAt: number) =>
@@ -277,16 +279,9 @@ export async function createRenewalRig(
     /** The provider took the chat's last continuation, so its turn can end. */
     acceptLast: async (sessionId: string) => {
       const { clientMessageId } = sent(sessionId).at(-1)![0]
-      await host.settleLateDispatch({
-        sessionId,
-        clientMessageId,
-        providerIdentity: {
-          provider: 'codex',
-          threadId: thread(sessionId),
-          turnId: `turn-${clientMessageId}`,
-          ordinal: 0
-        }
-      })
+      const [threadId, turnId] = [thread(sessionId), `turn-${clientMessageId}`]
+      const providerIdentity = { provider: 'codex' as const, threadId, turnId, ordinal: 0 }
+      await host.settleLateDispatch({ sessionId, clientMessageId, providerIdentity })
     },
     setOpenWork: (openWork: (id: string) => boolean) =>
       Object.assign(host.usageLimitContinue['holds'], {

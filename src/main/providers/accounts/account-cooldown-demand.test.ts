@@ -267,10 +267,8 @@ describe('provider-dated marks after an early reset', () => {
     const limits = { ...rdg(provider, reading), usageMetadata }
     const obs = idxObs(null, [{ accountId: 'a', rateLimits: limits }])
     const accountCooldowns = { [provider]: { [key]: until } }
-    const settings = {
-      accountCooldowns,
-      ...(guess && { accountFallbackCooldowns: accountCooldowns })
-    }
+    const fallback = guess && { accountFallbackCooldowns: accountCooldowns }
+    const settings = { accountCooldowns, ...fallback }
     eq(fbCd.activeCooldownKeys(settings, provider, obs, NOW), active)
     eq(accountCooldowns, { [provider]: { [key]: until } })
   }

@@ -318,6 +318,7 @@ it('skips a candidate sharing System default quota and applies Fable veto only t
         activeAccount: { id: 'next', home: join(systemHome, '..', 'next') },
         affectedChats: [],
         skipHistoryCheck: true,
+        recordsRenewed: true,
         now: NOW
       })
       const covered = { candidate: { id: 'covered' }, renewed: ['v1:s:c.5h'] }

@@ -64,7 +64,7 @@ export type AccountSwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
   'accountCooldowns' | 'automaticAccountSwitchHandledCuts' | 'accountFallbackCooldowns'
 >
-export { MANAGED_ACCOUNT_LANES }
+export { MANAGED_ACCOUNT_LANES, createManagedRollbackRecorder }
 type Deps = {
   lane: ManagedAccountLane
   settings: () => AccountSwitchSettings
@@ -226,6 +226,7 @@ export async function switchAccountAfterLimit(
             : { accountHome: c.home, ...(c.subject?.model ? { model: c.subject.model } : {}) }
         ),
         skipHistoryCheck: true,
+        recordsRenewed: true,
         now,
         assertCurrent
       })
@@ -247,13 +248,13 @@ export async function switchAccountAfterLimit(
       const payer = () => cdCodec.hostCooldownPayer(provider, id, covered)
       const rec = createManagedRollbackRecorder(
         provider,
-        () => provenManagedSwitchCooldown(provider, affected, handled, onward, now, payer, deps),
-        handledIds,
-        next.renewed,
-        onward,
         deps,
         () => current() && deps.now() < deadlineAt,
-        superseded
+        superseded,
+        next.renewed,
+        () => provenManagedSwitchCooldown(provider, affected, handled, onward, now, payer, deps),
+        handledIds,
+        onward
       )
       let [moved, settled] = [false, false]
       const sameHost = () => deps.lane.hostId(deps.settings()) === id

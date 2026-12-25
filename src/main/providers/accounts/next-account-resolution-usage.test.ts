@@ -100,6 +100,7 @@ function codexPicker(ids: string[]) {
       activeAccount: { id: active, home: accounts.find((a) => a.id === active)!.managedHomePath },
       affectedChats: [],
       skipHistoryCheck: true,
+      recordsRenewed: true,
       now: at
     })
   return { accounts, pick }
@@ -171,11 +172,8 @@ it('blocks an unnamed mark everywhere from the moment its 5h window could explai
     cachedAntigravityAccounts: () => [],
     cachedUsageRevision: () => 1
   }
-  const hold = switchTargetHold(
-    'codex',
-    () => settings,
-    () => service
-  )
+  const [getSettings, getService] = [() => settings, () => service]
+  const hold = switchTargetHold('codex', getSettings, getService)
   const nextReset = (t: number) =>
     earliestOtherCoolingDownAccountResetAt('codex', settings, t, service)
   const pickAt = (t: number) => pick({ observations, cooldowns, active: 'b', at: t })
