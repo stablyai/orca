@@ -110,7 +110,6 @@ describe('closed bot group thread preferences', () => {
     expect(isPageStorageKeyForRoute(key, 'host 2', '/h/host%202', true)).toBe(false)
     expect(isPageStorageKeyForRoute(key, 'host 1', '/h/host%201', false)).toBe(false)
   })
-
 })
 
 describe('chat annotations storage slot', () => {
