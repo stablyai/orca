@@ -30,10 +30,9 @@ import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspac
 import type { ThreadReadFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { useAllAgentPaneThreads } from '../threads/use-agent-pane-threads'
 import { useActivityThreadActionBindings } from '../thread-list/use-activity-thread-action-bindings'
-import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
-import { keptItemLeft, withOpenedEntry } from './activity-inbox-opened'
+import { withOpenedEntry } from './activity-inbox-opened'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
 import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
@@ -136,7 +135,7 @@ export default function ActivityInbox({
     () => new Map(sources.bots.map(({ bot }) => [botRefKey(bot), bot])),
     [sources.bots]
   )
-  const entries = useMemo(
+  const listedEntries = useMemo(
     () =>
       recomputeOn([seenVersion], () => {
         const all: ActivityInboxEntry[] = [
@@ -154,12 +153,7 @@ export default function ActivityInbox({
               bots.find((bot) => bot.id === request.botId && bot.hostId === request.hostId) ?? null
           })
         }
-        const botOfThread = (thread: AgentPaneThread): Bot | null =>
-          botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
-        const openedBotKey = opened?.kind === 'item' ? botRefKey(opened.bot) : ''
-        const itemLeft =
-          countedBotsByKey.has(openedBotKey) && itemsByBot.get(openedBotKey)?.current === true
-        return withOpenedEntry(all, opened, allThreads, botOfThread, itemLeft)
+        return all
       }),
     [
       agentEntries,
@@ -169,10 +163,17 @@ export default function ActivityInbox({
       seenVersion,
       sources.requests,
       bots,
-      opened,
-      openedKey,
-      allThreads
+      openedKey
     ]
+  )
+  // An item that left Needs you stays only to anchor its open reply.
+  const keptEntry = opened?.kind === 'item' && popoverItemKey !== openedKey ? null : opened
+  const entries = useMemo(
+    () =>
+      withOpenedEntry(listedEntries, keptEntry, allThreads, (thread) =>
+        botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
+      ),
+    [listedEntries, keptEntry, allThreads, bots]
   )
 
   // Keep the host cursor and the marks in step with what the bots' lists hold now.
@@ -318,9 +319,6 @@ export default function ActivityInbox({
   )
   const closePopover = useCallback(() => setPopoverItem(null), [])
   const firstRowKey = shownEntries[0]?.key ?? null
-  // Under Unreads only the reply an item left under reads the bot's list for it; after that the inbox's own list tells.
-  const keptPastReply =
-    unreadsOnly && opened?.kind === 'item' && (popoverItemKey !== openedKey || opened.gone === true)
   const renderRow = useCallback(
     (entry: ActivityInboxEntry) => (
       <ActivityInboxEntryRow
@@ -329,9 +327,6 @@ export default function ActivityInbox({
         isFirst={entry.key === firstRowKey}
         selected={entry.key === selectedKey}
         popoverOpen={entry.key === popoverItemKey}
-        keptLeft={
-          entry.kind === 'item' && entry.gone && keptPastReply ? keptItemLeft(entry) : undefined
-        }
         onPopoverOpenChange={handlePopoverOpenChange}
         onClosePopover={closePopover}
         onOpened={keyboard.onOpened}
@@ -342,7 +337,6 @@ export default function ActivityInbox({
       firstRowKey,
       selectedKey,
       popoverItemKey,
-      keptPastReply,
       handlePopoverOpenChange,
       closePopover,
       keyboard.onOpened,

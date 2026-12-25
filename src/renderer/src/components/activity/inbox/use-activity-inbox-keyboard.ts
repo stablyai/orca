@@ -87,6 +87,29 @@ export function useActivityInboxKeyboard({
     }
   }, [listRef, fallbackFocusRef, openedKey, unreadsOnly])
 
+  const focusedRowKeyRef = useRef<string | null>(null)
+  const lastOrderedKeysRef = useRef(orderedKeys)
+  // The opened row can leave with your focus on it or in its reply: hand focus to a neighbor.
+  useLayoutEffect(() => {
+    const lastOrderedKeys = lastOrderedKeysRef.current
+    lastOrderedKeysRef.current = orderedKeys
+    if (
+      openedKey === null ||
+      focusedRowKeyRef.current !== openedKey ||
+      document.activeElement !== document.body ||
+      orderedKeys.includes(openedKey)
+    ) {
+      return
+    }
+    const index = lastOrderedKeys.indexOf(openedKey)
+    if (index === -1) {
+      return
+    }
+    const next = lastOrderedKeys[index + 1] ?? lastOrderedKeys[index - 1]
+    const button = next !== undefined && listRef.current && rowButton(listRef.current, next)
+    ;(button || fallbackFocusRef.current)?.focus({ preventScroll: true })
+  }, [listRef, fallbackFocusRef, orderedKeys, openedKey])
+
   const moveTo = useCallback((key: string | undefined) => {
     if (key !== undefined) {
       pendingFocusRef.current = key
@@ -118,6 +141,7 @@ export function useActivityInboxKeyboard({
     if (!key) {
       return
     }
+    focusedRowKeyRef.current = key
     // A new active row scrolls into view, which on mouse-down would move a clipped row out from under the click.
     const keyboardFocus = target instanceof Element && target.matches(':focus-visible')
     setFocusedKey((current) => (keyboardFocus || current === key ? key : null))
