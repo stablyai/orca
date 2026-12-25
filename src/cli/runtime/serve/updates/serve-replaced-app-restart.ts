@@ -7,6 +7,7 @@ import {
   SERVE_SUPERVISOR_APP_ROOT_ENV,
   type SupervisorRelocationDeps
 } from '../supervision/serve-supervisor-relocation'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 function fileIdentity(path: string): string | null {
   try {
@@ -66,7 +67,7 @@ export function restartServeSupervisorIfReplaced(deps: ReplacedAppRestartDeps): 
     )
   } catch (error) {
     deps.log(
-      `[serve] Keeping the old executable; could not restart from the installed app: ${error instanceof Error ? error.message : String(error)}`
+      `[serve] Keeping the old executable; could not restart from the installed app: ${errorMessage(error)}`
     )
   }
 }

@@ -21,6 +21,9 @@ export type OrcadMigrationSourceKind =
 
 export const ORCAD_MIGRATION_SOURCE_KIND_UNKNOWN = 'orcad_migration_source_kind_unknown'
 
+/** A host that cannot prove it serves the manifest's own distro refuses to stage it. */
+export const ORCAD_MIGRATION_SOURCE_NOT_THIS_HOST = 'orcad_migration_source_not_this_host'
+
 /** A manifest source as it travels: this build may not know every field a newer peer signed. */
 export type OrcadMigrationWireSource = Readonly<Record<string, unknown>>
 

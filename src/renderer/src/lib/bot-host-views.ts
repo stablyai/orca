@@ -41,6 +41,16 @@ const NO_HOSTS: readonly ExecutionHostId[] = []
 const readNoHosts = (): readonly ExecutionHostId[] => NO_HOSTS
 const subscribeToNothing = (): (() => void) => () => {}
 
+/** A disconnected host keeps its last list. Watch membership without starting a listing. */
+export function useListedBotHost(hostId: ExecutionHostId | null): boolean {
+  const read = (): boolean => hostId !== null && readBotHostState(hostId) !== null
+  return useSyncExternalStore(
+    hostId === null ? subscribeToNothing : subscribeToBotChanges,
+    read,
+    read
+  )
+}
+
 export function useLiveBotHostIds(enabled: boolean): readonly ExecutionHostId[] {
   const read = enabled ? readLiveBotHostIds : readNoHosts
   return useSyncExternalStore(enabled ? subscribeToBotChanges : subscribeToNothing, read, read)
