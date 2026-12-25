@@ -1,5 +1,6 @@
 import { OrcaRuntimeWithPtyController } from '../terminal/lifecycle/orca-runtime-pty-controller'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import type { WorktreeRemovalPtyStop } from '../workspaces/removal/worktree-removal-pty-stop'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   RuntimePerforceCommands,
@@ -18,12 +19,9 @@ export abstract class OrcaRuntimeWithPerforceCommands
   declare runPerforceOperation: RuntimePerforceCommandSurface['runPerforceOperation']
   declare generatePerforceDescription: RuntimePerforceCommandSurface['generatePerforceDescription']
   declare runPerforceCopyOperation: RuntimePerforceCommandSurface['runPerforceCopyOperation']
-  declare runPerforceCopyOperationOnRepo: RuntimePerforceCommandSurface['runPerforceCopyOperationOnRepo']
 
-  protected abstract stopPtysForDestructiveWorktreeRemoval(
-    worktreeId: string,
-    options?: { connectionId?: string; allowUnverifiedStop?: boolean }
-  ): Promise<void>
+  // Held by runtime-client-state's layer; the copy commands stop a removed copy's terminals with it.
+  protected abstract readonly removalPtys: Pick<WorktreeRemovalPtyStop, 'stop'>
 
   // Why abstract: the copy commands stop PTYs and purge rows through methods later layers own.
   protected abstract purgeRemovedWorktree(
@@ -46,7 +44,7 @@ export abstract class OrcaRuntimeWithPerforceCommands
         getStore: () => this.requireStore(),
         getRuntimeSettings: () => this.store?.getSettings?.() ?? {},
         acquireFileWatcherRemoval: (...args) => this.acquireFileWatcherRemoval(...args),
-        stopWorkspaceTerminals: (...args) => this.stopPtysForDestructiveWorktreeRemoval(...args),
+        stopWorkspaceTerminals: (...args) => this.removalPtys.stop(...args),
         forgetWorktree: (...args) => this.purgeRemovedWorktree(this.requireStore(), ...args),
         worktreesChanged: (repoId) => {
           this.invalidateWorktreeScanCacheForRepo(repoId)

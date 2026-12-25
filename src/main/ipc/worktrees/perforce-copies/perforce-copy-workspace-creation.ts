@@ -1,7 +1,13 @@
-import type { BroadcastableWindow } from '../../../host/full-window-broadcast-port'
+import {
+  broadcastToFullWindowsOrFallback,
+  type BroadcastableWindow
+} from '../../../host/full-window-broadcast-port'
 import { randomUUID } from 'node:crypto'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
+import type {
+  CreateWorktreeProgressEvent,
+  CreateWorktreeResult
+} from '../../../../shared/worktree/create-types'
 import { resolveWorkspaceCopyBackend } from '../../../perforce/perforce-copy-backend'
 import {
   materializeFolderTaskFolder,
@@ -20,7 +26,6 @@ import {
   invalidateAuthorizedRootsCache,
   resolveRegisteredWorktreePath
 } from '../removal/registered-worktree-roots-cache'
-import { emitCreateWorktreeProgress } from '../worktree-remote'
 import {
   folderWorkspaceCreateMeta,
   prepareFolderWorkspaceCreateSetup
@@ -51,8 +56,15 @@ export function createPerforceCopyWorkspace(
       workspaceName: args.name,
       stream: args.perforceCopy?.stream,
       settings: desktopPerforceSettings(store),
-      onProgress: (detail) =>
-        emitCreateWorktreeProgress(mainWindow, 'creating', args.creationId, { detail })
+      onProgress: (detail) => {
+        // The copy's stages report as step detail within the creating phase.
+        const event: CreateWorktreeProgressEvent = {
+          creationId: args.creationId,
+          phase: 'creating',
+          detail
+        }
+        broadcastToFullWindowsOrFallback(mainWindow, 'createWorktree:progress', event)
+      }
     })
     const { worktreeId, summary } = copy
     const instanceId = randomUUID()

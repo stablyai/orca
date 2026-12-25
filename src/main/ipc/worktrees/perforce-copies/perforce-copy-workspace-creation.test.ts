@@ -29,7 +29,9 @@ vi.mock('../removal/registered-worktree-roots-cache', () => ({
   invalidateAuthorizedRootsCache: vi.fn(),
   resolveRegisteredWorktreePath: mocks.resolveRoot
 }))
-vi.mock('../worktree-remote', () => ({ emitCreateWorktreeProgress: vi.fn() }))
+vi.mock('../../../host/full-window-broadcast-port', () => ({
+  broadcastToFullWindowsOrFallback: vi.fn()
+}))
 vi.mock('../create/folder-workspace-creation', () => ({
   folderWorkspaceCreateMeta: () => ({}),
   prepareFolderWorkspaceCreateSetup: mocks.prepareSetup
