@@ -38,9 +38,9 @@ import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
 import {
   botNamed,
+  listedItemLink,
   pageSize,
   parseCursor,
-  parseItemLink,
   resolveItem,
   writerOf
 } from './bots-items-write-support'
@@ -72,8 +72,9 @@ const LIST = defineMethod({
       : params.chat?.replace(/^chat:/, '')
     const limit = pageSize(params.limit, BOT_ITEM_LIMITS.listPage, BOT_ITEM_LIMITS.listPageMax)
     const cursor = parseCursor(params.cursor)
-    const link = params.link !== undefined ? parseItemLink(params.link) : undefined
-    const page = await runtime.botItems.store().list({
+    const store = runtime.botItems.store()
+    const link = params.link !== undefined ? await listedItemLink(store, params.link) : undefined
+    const page = await store.list({
       botId: bot.id,
       statuses,
       ...botItemListScope(itemsAccess(context), params.everyone === true),

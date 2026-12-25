@@ -17,6 +17,7 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   eventsBefore: 'neutral',
   linksTo: 'neutral',
   itemsLinking: 'neutral',
+  itemsLinkingItems: 'neutral',
   activeCleanupHolds: 'neutral',
   reportFact: 'neutral',
   itemSlackOrigin: 'neutral',

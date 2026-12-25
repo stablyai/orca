@@ -16,6 +16,7 @@ import {
   type BotItemPullRequest,
   type BotItemWorkerState
 } from '../../shared/bots/bot-items'
+import type { BotItemLinkedItem } from '../../shared/bots/bot-item-linked-item'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { IssueInfo, PRInfo } from '../../shared/github/pull-requests/pull-request-types'
 import type { BotItemLinkRecord } from './bot-items-schema'
@@ -234,10 +235,12 @@ export class BotItemLinkJoin {
     return entry ? { title: entry.data.title, state: entry.data.state } : null
   }
 
+  /** `linked`: what an `item:` link points at, read with the item; null when it can't be read. */
   linkView(
     link: BotItemLinkRecord,
     read: WorkerRead | undefined,
-    automationsById?: AutomationsById
+    automationsById?: AutomationsById,
+    linked: BotItemLinkedItem | null = null
   ): BotItemLinkView {
     switch (link.kind) {
       case 'dispatch': {
@@ -292,6 +295,8 @@ export class BotItemLinkJoin {
           ...(wakesAt !== undefined ? { wakesAt } : {})
         }
       }
+      case 'item':
+        return { kind: 'item', ref: link.ref, item: linked }
     }
   }
 }

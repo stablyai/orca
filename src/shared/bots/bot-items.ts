@@ -1,5 +1,6 @@
 // Bot items: what a bot is doing for its owner and what it needs from them. One list per host; each
 // item belongs to one bot and one of its chats. The host's store is the truth; this is the wire shape.
+import type { BotItemLinkedItem } from './bot-item-linked-item'
 import type { BotItemCommentMail } from './bot-item-comment-wait'
 import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
 import type { BotItemDescriptionFields } from './bot-item-description-snippet'
@@ -77,7 +78,7 @@ export const BOT_ITEM_LIMITS = {
   eventsPage: 50
 } as const
 
-export const BOT_ITEM_LINK_KINDS = ['dispatch', 'pr', 'url', 'file', 'automation'] as const
+export const BOT_ITEM_LINK_KINDS = ['dispatch', 'pr', 'url', 'file', 'automation', 'item'] as const
 export type BotItemLinkKind = (typeof BOT_ITEM_LINK_KINDS)[number]
 
 export type BotItemChatKind = 'home' | 'chat' | 'thread' | 'automation'
@@ -183,6 +184,8 @@ export type BotItemLinkView =
       /** When an active wait's deadline or schedule next wakes the bot; absent from older hosts or event-only waits with no deadline. */
       wakesAt?: number
     }
+  /** `item:<uid>`: another item on this host, any bot's. `item` is null once it can't be read. */
+  | { kind: 'item'; ref: string; item: BotItemLinkedItem | null }
 
 /** One link per worker: a bot can link several steps of one follow-up chain, and each step reads as the
  *  chain's newest Dispatch, so all but the first are the same worker again. */
@@ -349,18 +352,6 @@ export function botItemPrRefOfUrl(url: string): string | null {
     url.trim()
   )
   return match ? `${match[1]}#${match[2]}` : null
-}
-
-/** `owner/repo#n` from that or from a link to the pull request or any page under it, such as its
- *  /changes tab or one of its commits; null for anything else. */
-export function parseGitHubPrRefOrLink(raw: string): string | null {
-  const trimmed = raw.trim()
-  const match =
-    /^([\w.-]+)\/([\w.-]+)#([1-9]\d*)$/.exec(trimmed) ??
-    /^(?:https?:\/\/(?:www\.)?github\.com\/)?([\w.-]+)\/([\w.-]+)\/pull\/([1-9]\d*)(?:[/?#].*)?$/i.exec(
-      trimmed
-    )
-  return match ? `${match[1]}/${match[2]}#${match[3]}` : null
 }
 
 export const BOT_ITEM_DEFAULT_STALE_DAYS = 5

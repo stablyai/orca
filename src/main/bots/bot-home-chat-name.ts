@@ -13,6 +13,16 @@ import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wi
 import { workspaceConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 
+/** Whether `chatId` (a lineage root) is the bot's current Home Chat. */
+export function isHomeChat(
+  bot: Pick<Bot, 'chatSessionId'> | undefined,
+  chatId: string,
+  root: (id: string) => string
+): boolean {
+  const home = bot?.chatSessionId
+  return home ? root(home) === chatId : false
+}
+
 /** A chat Orca named Home: the bot's Chat, or one replaced before replaced Homes were renamed. */
 export function bearsBotHomeName(conversation: {
   conversationName?: string

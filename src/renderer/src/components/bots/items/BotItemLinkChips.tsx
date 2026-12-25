@@ -19,6 +19,7 @@ import {
   type BotItemLinkRow
 } from '../../../../../shared/bots/bot-item-link-rows'
 import { botItemLinkChipOrder } from '../../../../../shared/bots/bot-item-link-order'
+import { botItemLinkedItemName } from '../../../../../shared/bots/bot-item-linked-item'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import {
   botChatTreeWorkerOpen,
@@ -29,6 +30,8 @@ import { useWorkerStop, WorkerActivityDetails } from '../WorkerActivityRow'
 import type { BotItemFileContext } from './bot-item-file-open'
 import { useBotItemFileContext } from './bot-item-link-context'
 import { useBotItemLinkOpened } from './bot-item-link-opened'
+import { useOpenLinkedBotItem } from './bot-item-linked-open'
+import { BotItemLinkedItemIcon } from './BotItemLinkedItemIcon'
 import { BotItemChipButton as ChipButton } from './BotItemChipButton'
 import { BotItemGitHubChip as GitHubChip } from './BotItemGitHubChip'
 import { BotItemLinkRowList, useLinearTitle, useOpenBotItemFile, useOpenWeb } from './BotItemLinks'
@@ -262,7 +265,34 @@ function Chip({
       return <FileChip row={row} fileContext={fileContext} />
     case 'automation':
       return <ItemAutomationChip bot={bot} row={row} />
+    case 'item':
+      return <LinkedItemChip bot={bot} row={row} />
   }
+}
+
+/** Another item as `Backend #4`, its title on hover. Unreadable, or its bot gone from this host: said
+ *  so, and nothing to open it in. */
+function LinkedItemChip({
+  bot,
+  row
+}: {
+  bot: Bot
+  row: Extract<BotItemLinkRow, { kind: 'item' }>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const openItem = useOpenLinkedBotItem(bot)
+  const { item } = row
+  return (
+    <ChipButton
+      icon={<BotItemLinkedItemIcon item={item} />}
+      label={
+        item ? botItemLinkedItemName(item) : t('bots.items.link.itemMissing', 'Item not found')
+      }
+      tip={item?.title}
+      disabled={!item?.owner.name}
+      onClick={item ? () => openItem(item) : undefined}
+    />
+  )
 }
 
 function WebChip({ row }: { row: Extract<BotItemLinkRow, { kind: 'web' }> }): React.JSX.Element {
