@@ -3,7 +3,10 @@ import { getDefaultPersistedState } from '../../../../shared/orca-profiles/const
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMappedDriveRead } from '../../../wsl/filesystem/wsl-mapped-drive-share'
 import { collectOrcadMigrationSourceDormantState } from '../../migrating-orcad-catalog/source/dormancy/orcad-source-dormant-state'
-import { readWslMoveSourceDrives } from '../execution/wsl-move-driver-source-drives'
+import {
+  readWslMoveSourceDrives,
+  wslMoveStartDriveRefusal
+} from '../execution/wsl-move-driver-source-drives'
 import { exportWslMoveManifest } from './wsl-move-manifest-export'
 import { collectWslMoveScope } from './wsl-move-scope'
 
@@ -80,6 +83,34 @@ it.each<{
     expect(repoIds.length > 0 ? 'moves' : refused.map(({ reason }) => reason).join()).toBe(outcome)
   }
 )
+
+it('refuses to start a project on a disconnected drive, not one whose location only names it', async () => {
+  const start = async (path: string) => {
+    const catalog = {
+      repos: [project(path, 'X:\\trees')],
+      folderWorkspaces: [],
+      projectGroups: [],
+      savedTabs: { tabsByWorktree: {} }
+    }
+    const request = { distro: 'Ubuntu', repoIds: ['app'] }
+    const drives = await readWslMoveSourceDrives(
+      {
+        driveShares: {
+          classify: async () => ({ share: SHARE }),
+          readNow: async () => 'disconnected'
+        }
+      },
+      catalog,
+      request
+    )
+    return wslMoveStartDriveRefusal(catalog, request, drives, [], [])
+  }
+  expect(await start('X:\\home\\me\\app')).toMatchObject({
+    outcome: 'refused',
+    code: 'wsl_move_unavailable'
+  })
+  expect(await start(IN_DISTRO)).toBeNull()
+})
 
 it.each([
   ['C:\\trees', undefined],
