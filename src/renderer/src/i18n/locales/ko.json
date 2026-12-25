@@ -1056,6 +1056,14 @@
           "badge": "배지",
           "unread": "읽지 않음"
         }
+      },
+      "menuBarUnreadCount": {
+        "label": "메뉴 막대에 읽지 않은 항목 수 표시",
+        "description": "macOS 메뉴 막대에 읽지 않은 항목 수와 읽지 않음 및 작업 중 항목 빠른 이동 목록을 표시합니다. 기본적으로 꺼져 있습니다.",
+        "search": {
+          "menuBar": "메뉴 막대",
+          "tray": "트레이"
+        }
       }
     },
     "bots": {
@@ -2462,7 +2470,19 @@
       "body": "Orca가 시스템 트레이에서 계속 실행 중입니다"
     },
     "activityWaiting": "Orca - 활동 대기 중",
-    "activityWaitingSuffix": "활동 대기 중"
+    "activityWaitingSuffix": "활동 대기 중",
+    "menuBarCountsTooltip": "{{working}} 진행 중 · {{unread}} 읽지 않음",
+    "unreadSectionHeader": "읽지 않음 ({{count}})",
+    "workingSectionHeader": "작업 중 ({{count}})",
+    "openActivityInbox": "활동 받은편지함 열기",
+    "moreItems": "+{{count}}개 더 보기…",
+    "activityStatus": {
+      "needsYou": "확인 필요",
+      "failed": "실패",
+      "done": "완료",
+      "unread": "읽지 않음",
+      "working": "작업 중"
+    }
   },
   "worktreeJumpPalette": {
     "matchLabel": {

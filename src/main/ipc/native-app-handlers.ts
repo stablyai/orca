@@ -6,6 +6,11 @@ import { app, ipcMain } from 'electron'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { reportUnreadDockBadgeCount } from '../dock/unread-dock-badge-coordinator'
+import {
+  reportMenuBarActivitySnapshot,
+  reportUnreadMenuBarCount,
+  setMenuBarActivityPreferenceReader
+} from '../dock/unread-menu-bar-coordinator'
 import { setMainUiLanguage } from '../i18n/main-i18n'
 import { getSystemLanguageDetection } from '../i18n/system-language'
 import { rebuildAppMenu } from '../menu/register-app-menu'
@@ -53,6 +58,8 @@ const NATIVE_APP_IPC_CHANNELS = [
   'app:isInstalledBundleReplaced',
   'app:quit',
   'app:setUnreadDockBadgeCount',
+  'app:setUnreadMenuBarCount',
+  'app:setMenuBarActivitySnapshot',
   'app:getMacCapturedDigitRowChords'
 ] as const
 
@@ -199,11 +206,26 @@ export function registerNativeAppHandlers(
   )
   ipcMain.handle('app:quit', (event) => handleAppQuitRequest(event, () => options.onQuit?.()))
   registerMacSymbolicHotkeysProbeHandler(readCommandStdout)
+  const isMenuBarActivityEnabled = (): boolean => {
+    const settings =
+      typeof nativeSettings.getSettings === 'function' ? nativeSettings.getSettings() : undefined
+    return (
+      settings?.showMenuBarIcon !== false && settings?.notifications?.menuBarUnreadCount === true
+    )
+  }
+  setMenuBarActivityPreferenceReader(isMenuBarActivityEnabled)
   ipcMain.handle('app:setUnreadDockBadgeCount', (event, count: number) => {
     reportUnreadDockBadgeCount(event.sender.id, count)
   })
+  ipcMain.handle('app:setUnreadMenuBarCount', (event, count: number) => {
+    reportUnreadMenuBarCount(event.sender.id, isMenuBarActivityEnabled() ? count : 0)
+  })
+  ipcMain.handle('app:setMenuBarActivitySnapshot', (event, snapshot: unknown) => {
+    reportMenuBarActivitySnapshot(event.sender.id, snapshot)
+  })
 
   return () => {
+    setMenuBarActivityPreferenceReader(null)
     disposeKeyboardNotifications?.()
     for (const channel of NATIVE_APP_IPC_CHANNELS) {
       ipcMain.removeHandler?.(channel)

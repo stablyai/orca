@@ -1,6 +1,7 @@
 import { nativeImage, type NativeImage } from 'electron'
 import menuBarIconPath from '../../../resources/tray/orca-menu-barTemplate.png?asset&asarUnpack'
 import menuBarIconRetinaPath from '../../../resources/tray/orca-menu-barTemplate@2x.png?asset&asarUnpack'
+import { composeTrayAttentionIcon, tintTrayTemplateForAttention } from './tray-attention-icon'
 import { stampTrayDevBadge } from './tray-dev-badge'
 
 export function createMacMenuBarImage(): NativeImage | null {
@@ -51,4 +52,20 @@ export function stampMacDevBadge(base: NativeImage): NativeImage {
     console.warn('[system-tray] dev badge could not be stamped; showing plain icon', error)
     return base
   }
+}
+
+/** Build a non-template macOS attention icon with explicit 2x Retina representation. */
+export function createMacAttentionImage(base: NativeImage, useLightGlyph: boolean): NativeImage {
+  const attentionImage = composeTrayAttentionIcon(tintTrayTemplateForAttention(base, useLightGlyph))
+  if (base.getScaleFactors().includes(2)) {
+    const retinaAttentionImage = composeTrayAttentionIcon(
+      tintTrayTemplateForAttention(base, useLightGlyph, 2)
+    )
+    attentionImage.addRepresentation({
+      scaleFactor: 2,
+      dataURL: retinaAttentionImage.toDataURL()
+    })
+  }
+  attentionImage.setTemplateImage(false)
+  return attentionImage
 }

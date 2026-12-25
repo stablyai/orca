@@ -2953,6 +2953,14 @@
           "taskbar": "панель задач",
           "dock": "док"
         }
+      },
+      "menuBarUnreadCount": {
+        "label": "Счётчик непрочитанного в строке меню",
+        "description": "Показывать счётчик непрочитанного и список быстрого перехода к непрочитанным и активным задачам в строке меню macOS. По умолчанию выключено.",
+        "search": {
+          "menuBar": "строка меню",
+          "tray": "трей"
+        }
       }
     },
     "browserUse": {
@@ -3831,7 +3839,19 @@
       "body": "Orca продолжает работать в системном трее"
     },
     "activityWaiting": "Orca — ожидает вашего ответа",
-    "activityWaitingSuffix": "ожидает вашего ответа"
+    "activityWaitingSuffix": "ожидает вашего ответа",
+    "menuBarCountsTooltip": "{{working}} в работе · {{unread}} непрочитано",
+    "unreadSectionHeader": "Непрочитано ({{count}})",
+    "workingSectionHeader": "В работе ({{count}})",
+    "openActivityInbox": "Открыть входящие активности",
+    "moreItems": "Ещё {{count}}…",
+    "activityStatus": {
+      "needsYou": "Требуется ответ",
+      "failed": "Ошибка",
+      "done": "Готово",
+      "unread": "Непрочитано",
+      "working": "В работе"
+    }
   },
   "worktreeJumpPalette": {
     "goToWebsite": "Перейти на {{value0}}",

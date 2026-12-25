@@ -32,6 +32,7 @@ it.each([
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the image supplies every NativeImage operation used by the snapshot publisher.
   tray = new MacMenuBarTray(image as unknown as NativeImage)
+  tray.setTitle('3')
   tray.setToolTip('Orca')
   tray.setMenu([{ id: 'open', label: 'Open Orca' }])
   await Promise.resolve()
@@ -43,6 +44,7 @@ it.each([
       { scale: 2, png: 'cmV0aW5h' }
     ],
     template: true,
+    title: '3',
     tooltip: 'Orca',
     menu: [{ id: 'open', label: 'Open Orca' }]
   })

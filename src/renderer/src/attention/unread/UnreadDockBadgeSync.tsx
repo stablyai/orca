@@ -4,6 +4,10 @@ import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-w
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceHasUnread } from '@/store/workspaces/floating/floating-workspace-unread-selector'
+import {
+  ActiveMenuBarActivitySync,
+  clearMenuBarActivitySnapshotBestEffort
+} from './ActiveMenuBarActivitySync'
 
 function setUnreadDockBadgeCountBestEffort(count: number): void {
   const setBadge = window.api?.app?.setUnreadDockBadgeCount
@@ -52,20 +56,38 @@ export function UnreadDockBadgeSync({
   floatingTerminalOpen: boolean
 }): ReactElement | null {
   // Why tri-state: null while settings have not loaded, so a reload with the badge on does not flash 0.
-  const enabled = useAppStoreKey('settings', (settings) =>
+  const dockEnabled = useAppStoreKey('settings', (settings) =>
     settings ? settings.notifications?.dockUnreadBadge === true : null
+  )
+  const menuBarEnabled = useAppStoreKey('settings', (settings) =>
+    settings
+      ? settings.notifications?.menuBarUnreadCount === true && settings.showMenuBarIcon !== false
+      : null
   )
 
   // Why: main keeps the last applied count across renderer reloads, so a badge left by an earlier session
   // would never clear if we only reset on an observed on->off transition. Clear whenever loaded and off.
   useEffect(() => {
-    if (enabled === false) {
+    if (dockEnabled === false) {
       setUnreadDockBadgeCountBestEffort(0)
     }
-  }, [enabled])
+  }, [dockEnabled])
 
-  if (enabled !== true) {
+  useEffect(() => {
+    if (menuBarEnabled === false) {
+      clearMenuBarActivitySnapshotBestEffort()
+    }
+  }, [menuBarEnabled])
+
+  if (dockEnabled !== true && menuBarEnabled !== true) {
     return null
   }
-  return <ActiveUnreadDockBadgeSync floatingTerminalOpen={floatingTerminalOpen} />
+  return (
+    <>
+      {dockEnabled === true ? (
+        <ActiveUnreadDockBadgeSync floatingTerminalOpen={floatingTerminalOpen} />
+      ) : null}
+      {menuBarEnabled === true ? <ActiveMenuBarActivitySync /> : null}
+    </>
+  )
 }

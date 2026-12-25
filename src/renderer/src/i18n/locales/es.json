@@ -1097,6 +1097,14 @@
           "badge": "insignia",
           "unread": "no leído"
         }
+      },
+      "menuBarUnreadCount": {
+        "label": "Recuento de no leídos en la barra de menús",
+        "description": "Muestra el recuento de no leídos y una lista de acceso rápido de elementos no leídos y en curso en la barra de menús de macOS. Desactivado de forma predeterminada.",
+        "search": {
+          "menuBar": "barra de menús",
+          "tray": "bandeja"
+        }
       }
     },
     "bots": {
@@ -2515,7 +2523,19 @@
       "body": "Orca sigue ejecutándose en la bandeja del sistema"
     },
     "activityWaiting": "Orca: actividad en espera",
-    "activityWaitingSuffix": "activity waiting"
+    "activityWaitingSuffix": "activity waiting",
+    "menuBarCountsTooltip": "{{working}} en curso · {{unread}} sin leer",
+    "unreadSectionHeader": "Sin leer ({{count}})",
+    "workingSectionHeader": "En curso ({{count}})",
+    "openActivityInbox": "Abrir bandeja de actividad",
+    "moreItems": "+{{count}} más…",
+    "activityStatus": {
+      "needsYou": "Te necesita",
+      "failed": "Error",
+      "done": "Listo",
+      "unread": "Sin leer",
+      "working": "En curso"
+    }
   },
   "worktreeJumpPalette": {
     "matchLabel": {

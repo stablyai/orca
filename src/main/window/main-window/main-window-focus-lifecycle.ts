@@ -14,6 +14,10 @@ import { createLazyRendererRecoveryReloadWatchdog } from '../renderer-recovery/l
 import { createRendererLaunchFailureBackoff } from '../renderer-recovery/renderer-launch-failure-backoff'
 import { trackRendererLivenessAtDeath } from '../renderer-recovery/renderer-liveness-at-death'
 import { dropUnreadDockBadgeWindow } from '../../dock/unread-dock-badge-coordinator'
+import {
+  dropUnreadMenuBarWindow,
+  suspendUnreadMenuBarWindowForReload
+} from '../../dock/unread-menu-bar-coordinator'
 
 const STATUS_BREAKPOINT = 0x80000003
 const RUNTIME_FILE_POLL_MS = 500
@@ -103,6 +107,7 @@ export function installMainWindowFocusLifecycle(args: {
   installBrowserClientPagesWhenHubLoads(rendererWebContents, { primary: true })
   registerRendererDocumentNavigation(rendererWebContents, () => {
     resetAllFocus()
+    return suspendUnreadMenuBarWindowForReload(rendererWebContentsId)
   })
   let rendererRecoveryTimer: ReturnType<typeof setTimeout> | null = null
   // Bound deterministic renderer crash loops with a rolling recovery breaker.
@@ -239,6 +244,7 @@ export function installMainWindowFocusLifecycle(args: {
     resetAllFocus()
     // Why: the dead renderer can no longer correct the count; hand off to another full window or clear to 0.
     dropUnreadDockBadgeWindow(rendererWebContentsId)
+    dropUnreadMenuBarWindow(rendererWebContentsId)
     // macOS reports close teardown as renderer killed/SIGKILL; do not treat window-close noise as a crash.
     if (!isWindowClosing()) {
       // Let the recorder classify crashes so expected-teardown evidence remains reachable.

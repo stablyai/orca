@@ -2151,6 +2151,14 @@
           "badge": "rozet",
           "unread": "okunmamış"
         }
+      },
+      "menuBarUnreadCount": {
+        "label": "Menü çubuğunda okunmamış sayısı",
+        "description": "macOS menü çubuğunda okunmamış sayısını ve okunmamış ile çalışan öğelere hızlı geçiş listesini gösterin. Varsayılan olarak kapalıdır.",
+        "search": {
+          "menuBar": "menü çubuğu",
+          "tray": "tepsi"
+        }
       }
     },
     "cloudConsole": {
@@ -3575,7 +3583,19 @@
       "body": "Orca sistem tepsisinde çalışmaya devam ediyor"
     },
     "activityWaiting": "Orca - etkinlik bekleniyor",
-    "activityWaitingSuffix": "etkinlik bekleniyor"
+    "activityWaitingSuffix": "etkinlik bekleniyor",
+    "menuBarCountsTooltip": "{{working}} devam ediyor · {{unread}} okunmamış",
+    "unreadSectionHeader": "Okunmamış ({{count}})",
+    "workingSectionHeader": "Çalışıyor ({{count}})",
+    "openActivityInbox": "Etkinlik Gelen Kutusunu Aç",
+    "moreItems": "+{{count}} daha…",
+    "activityStatus": {
+      "needsYou": "Sizi bekliyor",
+      "failed": "Başarısız",
+      "done": "Tamamlandı",
+      "unread": "Okunmamış",
+      "working": "Çalışıyor"
+    }
   },
   "worktreeJumpPalette": {
     "goToWebsite": "{{value0}} adresine git",

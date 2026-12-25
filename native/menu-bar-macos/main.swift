@@ -37,6 +37,7 @@ private struct Item: Decodable {
 private struct Snapshot: Decodable {
   let images: [ImageRepresentation]
   let template: Bool
+  let title: String?
   let tooltip: String
   let menu: [Item]
 }
@@ -54,7 +55,25 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private var pending: Command?
   private var tracking = false
   private var invokingForQA = false
-  private let actions: Set<String> = ["open", "settings", "updates", "quit-completely", "quit"]
+  private let staticActions: Set<String> = [
+    "open",
+    "open-activity",
+    "settings",
+    "updates",
+    "quit-completely",
+    "quit"
+  ]
+
+  private func isValidAction(_ action: String) -> Bool {
+    if staticActions.contains(action) { return true }
+    if action.hasPrefix("unread:") || action.hasPrefix("working:") {
+      let suffix = action.split(separator: ":", maxSplits: 1).last
+      if let suffix, let index = Int(suffix), index >= 0 && index < 16 {
+        return true
+      }
+    }
+    return false
+  }
 
   func applicationDidFinishLaunching(_ notification: Notification) { emit(["type": "ready"]) }
 
@@ -84,7 +103,7 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     guard !tracking, let command = pending, let snapshot = command.snapshot, let id = command.id, id > 0 else { return }
     pending = nil
-    guard snapshot.menu.count <= 16, snapshot.images.count <= 2, !snapshot.images.isEmpty else { _exit(1) }
+    guard snapshot.menu.count <= 48, snapshot.images.count <= 2, !snapshot.images.isEmpty else { _exit(1) }
     let image = NSImage(size: .zero)
     for representation in snapshot.images {
       guard [1.0, 2.0].contains(representation.scale),
@@ -110,7 +129,7 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
       if entry.type == "separator" { menu.addItem(.separator()); continue }
       let item = NSMenuItem(title: entry.label ?? "", action: entry.id == nil ? nil : #selector(selected(_:)), keyEquivalent: "")
       if let action = entry.id {
-        guard actions.contains(action) else { _exit(1) }
+        guard isValidAction(action) else { _exit(1) }
         item.representedObject = action
         item.target = self
       }
@@ -118,20 +137,35 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
       item.toolTip = entry.toolTip
       menu.addItem(item)
     }
-    if statusItem == nil { statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) }
-    statusItem?.button?.image = image
-    // macOS 27 can leave status-item tooltips floating above other apps (#56429).
-    if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 {
-      statusItem?.button?.setAccessibilityLabel(snapshot.tooltip)
-    } else {
-      statusItem?.button?.toolTip = snapshot.tooltip
+    if statusItem == nil {
+      let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+      item.autosaveName = "com.stablyai.orca.menu-bar.statusItem"
+      statusItem = item
+    }
+    let title = snapshot.title ?? ""
+    if let button = statusItem?.button {
+      button.image = image
+      if title.isEmpty {
+        button.title = ""
+        button.imagePosition = .imageOnly
+      } else {
+        button.imagePosition = .imageLeading
+        let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        button.attributedTitle = NSAttributedString(string: title, attributes: [.font: font])
+      }
+      // macOS 27 can leave status-item tooltips floating above other apps (#56429).
+      if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 {
+        button.setAccessibilityLabel(snapshot.tooltip)
+      } else {
+        button.toolTip = snapshot.tooltip
+      }
     }
     statusItem?.menu = menu
     emit(["type": "applied", "id": id])
   }
 
   @objc private func selected(_ item: NSMenuItem) {
-    guard item.isEnabled, let action = item.representedObject as? String, actions.contains(action) else { return }
+    guard item.isEnabled, let action = item.representedObject as? String, isValidAction(action) else { return }
     // The click went to the helper, so it hands activation to Orca (macOS 14 cooperative activation),
     // including Quit, whose unsaved-work or running-terminal prompt must not open behind the front app.
     // QA-hook invocations carry no user click and must not take focus.
@@ -180,6 +214,7 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         "buttonToolTip": statusItem?.button?.toolTip as Any? ?? NSNull(),
         "buttonAccessibilityLabel": statusItem?.button?.accessibilityLabel() as Any? ?? NSNull(),
         "bundlePath": Bundle.main.bundleURL.path, "template": image?.isTemplate ?? false,
+        "title": statusItem?.button?.title.trimmingCharacters(in: .whitespaces) ?? "",
         "images": image?.representations.map { ["width": $0.pixelsWide, "height": $0.pixelsHigh] } ?? [],
         "menu": menu.items.map { ["id": $0.representedObject as? String ?? "", "label": $0.title,
           "tooltip": $0.toolTip ?? "", "enabled": $0.isEnabled, "separator": $0.isSeparatorItem] as [String: Any] }])

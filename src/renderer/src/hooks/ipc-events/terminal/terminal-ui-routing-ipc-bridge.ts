@@ -14,8 +14,6 @@ import { resolveBrowserSessionTabTarget } from '../browser/browser-session-tab-t
 import { resolveWindowTabIdForHostTab } from '../session-tabs/host-session-tab-target'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
 import { CLOSE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
-import { isBotPage } from '@/components/bots/bot-workspace'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import {
   findTabByChatPaneKey,
   findTabByIdOrChatAlias,
@@ -30,6 +28,8 @@ import {
   recordWebSessionFocusIntent,
   resolveWebSessionVisibleTabId
 } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
+import { navigateFromRail } from '@/components/app-rail/app-rail-navigation'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 
 /** A launched chat's listing can trail its focus request; follow it then, unless the user picked a tab meanwhile. */
 function focusChatWhenListed(worktreeId: string, hostTabId: string): void {
@@ -199,84 +199,121 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
         flashFocusedPane,
         scrollToBottomIfOutputSinceLastView
       }) => {
-        const store = useAppStore.getState()
-        endSidebarListKeyboardNavigation()
-        revealWorkspaceSurface(store, worktreeId)
-        store.setActiveTab(tabId)
-        if (ackPaneKeyOnSuccess || flashFocusedPane || scrollToBottomIfOutputSinceLastView) {
-          activateTabAndFocusPane(tabId, leafId ?? null, {
-            ...(ackPaneKeyOnSuccess ? { ackPaneKeyOnSuccess } : {}),
-            ...(flashFocusedPane ? { flashFocusedPane: true } : {}),
-            ...(scrollToBottomIfOutputSinceLastView
-              ? { scrollToBottomIfOutputSinceLastView: true }
-              : {})
-          })
+        const focusTerminal = (): void => {
+          const store = useAppStore.getState()
+          endSidebarListKeyboardNavigation()
+          revealWorkspaceSurface(store, worktreeId)
+          store.setActiveTab(tabId)
+          if (ackPaneKeyOnSuccess || flashFocusedPane || scrollToBottomIfOutputSinceLastView) {
+            activateTabAndFocusPane(tabId, leafId ?? null, {
+              ...(ackPaneKeyOnSuccess ? { ackPaneKeyOnSuccess } : {}),
+              ...(flashFocusedPane ? { flashFocusedPane: true } : {}),
+              ...(scrollToBottomIfOutputSinceLastView
+                ? { scrollToBottomIfOutputSinceLastView: true }
+                : {})
+            })
+            return
+          }
+          focusTerminalInitiatedTab(tabId, leafId, worktreeId)
+        }
+        // Floating workspaces open in their overlay panel without leaving Settings; other reveals switch to Terminal.
+        if (
+          !isFloatingWorkspaceId(worktreeId) &&
+          useAppStore.getState().activeView === 'settings'
+        ) {
+          navigateFromRail(focusTerminal)
           return
         }
-        focusTerminalInitiatedTab(tabId, leafId, worktreeId)
+        focusTerminal()
       }
     )
   )
 
   unsubs.push(
-    window.api.ui.onFocusEditorTab(({ tabId, worktreeId, paneKey, userInitiated, inPlace }) => {
-      const localTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)
-      const store = useAppStore.getState()
-      const tab = paneKey
-        ? findTabByChatPaneKey(store.unifiedTabsByWorktree[worktreeId], paneKey)
-        : findTabByIdOrChatAlias(store.unifiedTabsByWorktree[worktreeId], localTabId)
-      if (inPlace && isStructuredAgentSessionHostTabId(tabId)) {
-        selectChatInPlace(worktreeId, tabId, tab)
-        return
-      }
-      const browserTarget = resolveBrowserSessionTabTarget(store, worktreeId, localTabId)
-      // Courtesy completion reveals must not undo user navigation; explicit notification clicks may reveal before async activation updates the active ID.
-      if (
-        !userInitiated &&
-        tab?.contentType === 'agent-session' &&
-        store.activeWorktreeId !== worktreeId
-      ) {
-        return
-      }
-      if (!tab) {
-        const chatSessionId = userInitiated ? structuredAgentSessionIdOfTab(tabId) : null
-        if (chatSessionId && (isBotGroupMemberSession(chatSessionId) || isBotPage(worktreeId))) {
-          // A bot's thread or run chat, or a bot group member (whose group's folder is no bot's home),
-          // has no tab here; it opens the way Session History opens one.
-          void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
-            .then(({ activateAiVaultStructuredSession }) =>
-              activateAiVaultStructuredSession({
-                structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
-              })
-            )
-            .catch(() => {})
+    window.api.ui.onFocusEditorTab(
+      ({ tabId, worktreeId, executionHostId, paneKey, userInitiated, inPlace }) => {
+        const localTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)
+        const store = useAppStore.getState()
+        const tab = paneKey
+          ? findTabByChatPaneKey(store.unifiedTabsByWorktree[worktreeId], paneKey)
+          : findTabByIdOrChatAlias(store.unifiedTabsByWorktree[worktreeId], localTabId)
+        if (inPlace && isStructuredAgentSessionHostTabId(tabId)) {
+          selectChatInPlace(worktreeId, tabId, tab)
           return
         }
-        if (userInitiated && isStructuredAgentSessionHostTabId(tabId)) {
-          focusChatWhenListed(worktreeId, tabId)
+        const browserTarget = resolveBrowserSessionTabTarget(store, worktreeId, localTabId)
+        // Courtesy completion reveals must not undo user navigation; explicit notification clicks may reveal before async activation updates the active ID.
+        if (
+          !userInitiated &&
+          tab?.contentType === 'agent-session' &&
+          store.activeWorktreeId !== worktreeId
+        ) {
           return
         }
-        if (browserTarget) {
-          // Why: older/mobile fallback snapshots identify browser tabs by workspace id when no unified tab wrapper exists.
-          revealWorkspaceSurface(store, worktreeId)
-          store.setActiveBrowserTab(browserTarget.workspaceId)
-          store.setActiveTabType('browser', worktreeId)
+        const focusEditorTab = (): void => {
+          const currentStore = useAppStore.getState()
+          const currentTab = paneKey
+            ? findTabByChatPaneKey(currentStore.unifiedTabsByWorktree[worktreeId], paneKey)
+            : findTabByIdOrChatAlias(currentStore.unifiedTabsByWorktree[worktreeId], localTabId)
+          const currentBrowserTarget = resolveBrowserSessionTabTarget(
+            currentStore,
+            worktreeId,
+            localTabId
+          )
+          if (!currentTab) {
+            const chatSessionId = userInitiated ? structuredAgentSessionIdOfTab(tabId) : null
+            if (chatSessionId) {
+              // A tabless chat (bot thread, closed chat, or remote runtime session not yet listed locally)
+              // opens via the same lazy session opener used by Activity thread clicks.
+              void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
+                .then(({ activateAiVaultStructuredSession }) =>
+                  activateAiVaultStructuredSession({
+                    structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId },
+                    ...(executionHostId ? { executionHostId } : {})
+                  })
+                )
+                .catch(() => {})
+              return
+            }
+            if (userInitiated && isStructuredAgentSessionHostTabId(tabId)) {
+              focusChatWhenListed(worktreeId, tabId)
+              return
+            }
+            if (currentBrowserTarget) {
+              // Why: older/mobile fallback snapshots identify browser tabs by workspace id when no unified tab wrapper exists.
+              revealWorkspaceSurface(currentStore, worktreeId)
+              currentStore.setActiveBrowserTab(currentBrowserTarget.workspaceId)
+              currentStore.setActiveTabType('browser', worktreeId)
+            }
+            return
+          }
+          revealWorkspaceSurface(currentStore, worktreeId)
+          currentStore.focusGroup(worktreeId, currentTab.groupId)
+          currentStore.activateTab(currentTab.id)
+          if (currentTab.contentType === 'agent-session') {
+            currentStore.setActiveTabType('agent-session', worktreeId)
+          } else if (currentBrowserTarget) {
+            // Why: browser tabs need their own active-page state, not the editor file activation path.
+            currentStore.setActiveBrowserTab(currentBrowserTarget.workspaceId)
+            currentStore.setActiveTabType('browser', worktreeId)
+          } else {
+            currentStore.setActiveFile(currentTab.entityId)
+            currentStore.setActiveTabType('editor', worktreeId)
+          }
         }
-        return
+        if (
+          !isFloatingWorkspaceId(worktreeId) &&
+          store.activeView === 'settings' &&
+          (tab ||
+            browserTarget ||
+            (userInitiated &&
+              (structuredAgentSessionIdOfTab(tabId) || isStructuredAgentSessionHostTabId(tabId))))
+        ) {
+          navigateFromRail(focusEditorTab)
+          return
+        }
+        focusEditorTab()
       }
-      revealWorkspaceSurface(store, worktreeId)
-      store.focusGroup(worktreeId, tab.groupId)
-      store.activateTab(tab.id)
-      if (tab.contentType === 'agent-session') {
-        store.setActiveTabType('agent-session', worktreeId)
-      } else if (browserTarget) {
-        // Why: browser tabs need their own active-page state, not the editor file activation path.
-        store.setActiveBrowserTab(browserTarget.workspaceId)
-        store.setActiveTabType('browser', worktreeId)
-      } else {
-        store.setActiveFile(tab.entityId)
-        store.setActiveTabType('editor', worktreeId)
-      }
-    })
+    )
   )
 }

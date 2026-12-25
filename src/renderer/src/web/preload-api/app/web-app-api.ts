@@ -59,6 +59,8 @@ export function createWebAppApi(): Partial<PreloadApi> {
       getKeyboardLayoutSnapshot: () => Promise.resolve(null),
       onKeyboardLayoutChanged: () => () => undefined,
       setUnreadDockBadgeCount: () => Promise.resolve(),
+      setUnreadMenuBarCount: () => Promise.resolve(),
+      setMenuBarActivitySnapshot: () => Promise.resolve(),
       getFloatingTerminalCwd: () => Promise.resolve(''),
       getFloatingMarkdownDirectory: () => Promise.resolve(''),
       pickFloatingMarkdownDocument: () => Promise.resolve(null),

@@ -1274,6 +1274,14 @@
           "badge": "バッジ",
           "unread": "未読"
         }
+      },
+      "menuBarUnreadCount": {
+        "label": "メニューバーの未読数",
+        "description": "macOS メニューバーに未読数と、未読および作業中アイテムのクイックジャンプリストを表示します。デフォルトではオフです。",
+        "search": {
+          "menuBar": "メニューバー",
+          "tray": "トレイ"
+        }
       }
     },
     "bots": {
@@ -2462,7 +2470,19 @@
       "body": "Orca はシステムトレイで実行中です"
     },
     "activityWaiting": "Orca - アクティビティ待機中",
-    "activityWaitingSuffix": "件のアクティビティが待機中"
+    "activityWaitingSuffix": "件のアクティビティが待機中",
+    "menuBarCountsTooltip": "{{working}} 進行中 · {{unread}} 未読",
+    "unreadSectionHeader": "未読 ({{count}})",
+    "workingSectionHeader": "作業中 ({{count}})",
+    "openActivityInbox": "アクティビティ受信トレイを開く",
+    "moreItems": "他 {{count}} 件…",
+    "activityStatus": {
+      "needsYou": "対応が必要",
+      "failed": "失敗",
+      "done": "完了",
+      "unread": "未読",
+      "working": "作業中"
+    }
   },
   "worktreeJumpPalette": {
     "matchLabel": {

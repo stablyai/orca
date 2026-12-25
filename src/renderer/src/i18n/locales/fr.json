@@ -1753,6 +1753,14 @@
           "badge": "badge",
           "unread": "non lu"
         }
+      },
+      "menuBarUnreadCount": {
+        "label": "Nombre de non-lus dans la barre de menus",
+        "description": "Affiche le nombre de non-lus ainsi qu’une liste d’accès rapide aux éléments non lus et en cours dans la barre de menus macOS. Désactivé par défaut.",
+        "search": {
+          "menuBar": "barre de menus",
+          "tray": "zone de notification"
+        }
       }
     },
     "bots": {
@@ -3171,7 +3179,19 @@
       "body": "Orca continue de tourner dans la zone de notification"
     },
     "activityWaiting": "Orca - activité en attente",
-    "activityWaitingSuffix": "activité en attente"
+    "activityWaitingSuffix": "activité en attente",
+    "menuBarCountsTooltip": "{{working}} en cours · {{unread}} non lus",
+    "unreadSectionHeader": "Non lus ({{count}})",
+    "workingSectionHeader": "En cours ({{count}})",
+    "openActivityInbox": "Ouvrir la boîte d’activité",
+    "moreItems": "+{{count}} de plus…",
+    "activityStatus": {
+      "needsYou": "Requiert votre attention",
+      "failed": "Échec",
+      "done": "Terminé",
+      "unread": "Non lu",
+      "working": "En cours"
+    }
   },
   "worktreeJumpPalette": {
     "matchLabel": {

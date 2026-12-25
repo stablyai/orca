@@ -1,5 +1,6 @@
 import type { AgentHeldForUnsentTextEvent } from '../../../shared/agent-accounts/usage-limited-switch'
 import type { StartupDraftNotPastedEvent } from '../../../shared/agent-launch/contracts/startup-draft-not-pasted'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
@@ -209,6 +210,7 @@ export const uiTerminalAndSessionTabsApi = {
     callback: (data: {
       tabId: string
       worktreeId: string
+      executionHostId?: ExecutionHostId
       paneKey?: string
       userInitiated?: boolean
       inPlace?: boolean
@@ -219,6 +221,7 @@ export const uiTerminalAndSessionTabsApi = {
       data: {
         tabId: string
         worktreeId: string
+        executionHostId?: ExecutionHostId
         paneKey?: string
         userInitiated?: boolean
         inPlace?: boolean

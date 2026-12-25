@@ -2370,6 +2370,14 @@
           "badge": "Kennzeichen",
           "unread": "ungelesen"
         }
+      },
+      "menuBarUnreadCount": {
+        "label": "Ungelesene Anzahl in der Menüleiste",
+        "description": "Zeigt die Anzahl ungelesener Einträge und eine Schnellzugriffsliste für ungelesene und aktive Elemente in der macOS-Menüleiste an. Standardmäßig deaktiviert.",
+        "search": {
+          "menuBar": "Menüleiste",
+          "tray": "Tray"
+        }
       }
     },
     "bots": {
@@ -3575,7 +3583,19 @@
       "body": "Orca läuft weiterhin im Infobereich"
     },
     "activityWaiting": "Orca - Ausstehende Aktivität",
-    "activityWaitingSuffix": "ausstehende Aktivität"
+    "activityWaitingSuffix": "ausstehende Aktivität",
+    "menuBarCountsTooltip": "{{working}} in Arbeit · {{unread}} ungelesen",
+    "unreadSectionHeader": "Ungelesen ({{count}})",
+    "workingSectionHeader": "Aktiv ({{count}})",
+    "openActivityInbox": "Aktivitäts-Posteingang öffnen",
+    "moreItems": "+{{count}} weitere…",
+    "activityStatus": {
+      "needsYou": "Erfordert dich",
+      "failed": "Fehlgeschlagen",
+      "done": "Fertig",
+      "unread": "Ungelesen",
+      "working": "Aktiv"
+    }
   },
   "worktreeJumpPalette": {
     "goToWebsite": "{{value0}} aufrufen",

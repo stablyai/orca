@@ -11,6 +11,7 @@ import type {
 import type { MacCapturedDigitRowChord } from '../../shared/keybindings/macos-symbolic-hotkeys'
 import type { MarkdownDocument } from '../../shared/file-listing/file-document'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
+import type { MenuBarActivitySnapshot } from '../../shared/tray/menu-bar-activity-types'
 import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrome-types'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 import type { KeyboardLayoutSnapshot } from '../../shared/keybindings/keyboard-layout-snapshot'
@@ -94,6 +95,10 @@ export type AppApi = {
   onKeyboardLayoutChanged: (callback: (event: KeyboardLayoutChangeEvent) => void) => () => void
   /** No-op on Windows/Linux. */
   setUnreadDockBadgeCount: (count: number) => Promise<void>
+  /** macOS menu bar unread count next to the status icon. No-op off macOS. */
+  setUnreadMenuBarCount: (count: number) => Promise<void>
+  /** macOS menu bar Unread & Working dropdown items. No-op off macOS. */
+  setMenuBarActivitySnapshot: (snapshot: MenuBarActivitySnapshot) => Promise<void>
   getFloatingTerminalCwd: (args?: FloatingTerminalCwdRequest) => Promise<string>
   /** App-owned directory for auto-created Floating Workspace notes. */
   getFloatingMarkdownDirectory: () => Promise<string>
