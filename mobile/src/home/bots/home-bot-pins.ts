@@ -36,7 +36,11 @@ function decode(raw: string | null): Pins {
 function publish(): void {
   const next = pending.reduce((pins, change) => change(pins), saved ?? EMPTY)
   // Replaying or saving an order that was already showing isn't a new order.
-  shown = areStructurallyEqual(next.keys, shown.keys) ? { ...next, keys: shown.keys } : next
+  const sameOrder = areStructurallyEqual(next.keys, shown.keys)
+  if (sameOrder && next.folded === shown.folded) {
+    return
+  }
+  shown = sameOrder ? { ...next, keys: shown.keys } : next
   listeners.notify()
 }
 
@@ -78,8 +82,8 @@ export function editHomeBotPins(
   return write
 }
 
-export const foldHomeBotPins = (folded: boolean): void =>
-  void editHomeBotPins(new Map(), (pins) => ({ ...pins, folded }))
+export const foldHomeBotPins = (folded: boolean) =>
+  editHomeBotPins(new Map(), (pins) => ({ ...pins, folded }))
 
 export const readHomeBotPins = (): Pins => shown
 const readKeys = (): readonly string[] => shown.keys
