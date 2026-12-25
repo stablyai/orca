@@ -356,7 +356,8 @@ export function enableMainProcessGpuFeatures(): void {
 
   const waylandSession = isCurrentLinuxWaylandSession()
   // Only i915 has been verified to share the GPU zygote without the #5319 workaround.
-  if (waylandSession && !hasSingleI915Gpu()) {
+  // Serve runs headless on X11/Xvfb and must not drop the GPU sandbox for browser panes.
+  if (!isServeMode && waylandSession && !hasSingleI915Gpu()) {
     app.commandLine.appendSwitch('disable-gpu-sandbox')
   }
 

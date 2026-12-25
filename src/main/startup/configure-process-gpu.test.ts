@@ -30,6 +30,7 @@ const { appMock, switches } = vi.hoisted(() => {
 })
 
 vi.mock('electron', () => ({ app: appMock }))
+vi.mock('./linux-display/single-i915-gpu', () => ({ hasSingleI915Gpu: () => false }))
 
 import { configureOrcaUserDataPathEnv, enableMainProcessGpuFeatures } from './configure-process'
 
@@ -99,6 +100,44 @@ describe('enableMainProcessGpuFeatures Linux policy', () => {
 
     expect(appMock.disableHardwareAcceleration).not.toHaveBeenCalled()
     expect(switchWasAppended('disable-gpu')).toBe(false)
+  })
+
+  it('keeps the GPU sandbox enabled for default Linux serve on Wayland', () => {
+    setPlatform('linux')
+    process.argv = ['orca-ide', '--serve']
+    process.env.WAYLAND_DISPLAY = 'wayland-0'
+    process.env.XDG_SESSION_TYPE = 'wayland'
+
+    enableMainProcessGpuFeatures()
+
+    expect(appMock.disableHardwareAcceleration).not.toHaveBeenCalled()
+    expect(switchWasAppended('disable-gpu')).toBe(false)
+    expect(switchWasAppended('disable-gpu-sandbox')).toBe(false)
+  })
+
+  it('keeps the GPU sandbox enabled when ORCA_SERVE_GPU=1 is set on Wayland', () => {
+    setPlatform('linux')
+    process.argv = ['orca-ide', '--serve', '--user-data-dir=/tmp/orcad-browser-profile']
+    process.env.WAYLAND_DISPLAY = 'wayland-0'
+    process.env.XDG_SESSION_TYPE = 'wayland'
+    process.env.ORCA_SERVE_GPU = '1'
+
+    enableMainProcessGpuFeatures()
+
+    expect(appMock.disableHardwareAcceleration).not.toHaveBeenCalled()
+    expect(switchWasAppended('disable-gpu')).toBe(false)
+    expect(switchWasAppended('disable-gpu-sandbox')).toBe(false)
+  })
+
+  it('still disables the GPU sandbox for non-serve desktop Wayland without single i915', () => {
+    setPlatform('linux')
+    process.argv = ['orca-ide']
+    process.env.WAYLAND_DISPLAY = 'wayland-0'
+    process.env.XDG_SESSION_TYPE = 'wayland'
+
+    enableMainProcessGpuFeatures()
+
+    expect(switchWasAppended('disable-gpu-sandbox')).toBe(true)
   })
 
   it('keeps ORCA_DISABLE_GPU=1 as an explicit opt-out in Linux serve', () => {

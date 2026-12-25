@@ -37,19 +37,21 @@ export function isServeOnOwnVirtualDisplay(): boolean {
 }
 
 function hasSwitch(name: string): boolean {
-  if (app.commandLine.hasSwitch?.(name)) {
-    return true
-  }
-  return process.argv.some(
-    (argument) => argument === `--${name}` || argument.startsWith(`--${name}=`)
+  return (
+    Boolean(app.commandLine.hasSwitch?.(name)) ||
+    process.argv.some((arg) => arg === `--${name}` || arg.startsWith(`--${name}=`))
   )
 }
 
 function configureHeadlessServeChromiumFlags(): void {
   // Small sandbox /dev/shm mounts can exhaust and crash Chromium utility services; use disk-backed temp.
   app.commandLine.appendSwitch('disable-dev-shm-usage')
-  if (process.env.ORCA_DISABLE_GPU === '1' || hasSwitch('disable-gpu')) {
-    // Explicit opt-out wins over both hardware and software WebGL paths.
+  if (
+    process.env.ORCA_DISABLE_GPU === '1' ||
+    hasSwitch('disable-gpu') ||
+    hasSwitch('disable-gpu-sandbox')
+  ) {
+    // Explicit opt-out or a disabled GPU sandbox wins over both hardware and software WebGL paths.
     app.disableHardwareAcceleration()
     if (!hasSwitch('disable-gpu')) {
       app.commandLine.appendSwitch('disable-gpu')

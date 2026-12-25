@@ -10,7 +10,7 @@ const { spawnMock, readFileSyncMock, rmSyncMock, statSyncMock, appMock } = vi.ho
     commandLine: {
       appendSwitch: vi.fn(),
       getSwitchValue: vi.fn(() => ''),
-      hasSwitch: vi.fn(() => false)
+      hasSwitch: vi.fn((_name: string) => false)
     },
     once: vi.fn()
   }
@@ -146,6 +146,22 @@ describe('ensureVirtualDisplayForHeadlessServe GPU flags', () => {
 
     expect(appMock.disableHardwareAcceleration).toHaveBeenCalledOnce()
     expect(appendedSwitch('disable-gpu')).toBeUndefined()
+    expect(appendedSwitch('enable-unsafe-swiftshader')).toBeUndefined()
+    expect(appendedSwitch('use-gl')).toBeUndefined()
+    expect(appendedSwitch('use-angle')).toBeUndefined()
+  })
+
+  it('keeps WebGL off when disable-gpu-sandbox is already set', () => {
+    setPlatform('linux')
+    process.env.DISPLAY = ':0'
+    process.env.ORCA_SERVE_GPU = '1'
+    appMock.commandLine.hasSwitch.mockImplementation((name) => name === 'disable-gpu-sandbox')
+    mockLiveXDisplay()
+
+    expect(ensureVirtualDisplayForHeadlessServe({ isServeMode: true })).toBe(true)
+
+    expect(appMock.disableHardwareAcceleration).toHaveBeenCalledOnce()
+    expect(appendedSwitch('disable-gpu')).toBeDefined()
     expect(appendedSwitch('enable-unsafe-swiftshader')).toBeUndefined()
     expect(appendedSwitch('use-gl')).toBeUndefined()
     expect(appendedSwitch('use-angle')).toBeUndefined()
