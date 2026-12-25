@@ -89,7 +89,8 @@ export function dispatchWorkerStarted(
 /** A started worker's card in its caller's chat, and a bot caller's work record. */
 export async function prepareWorkerStartCard(
   runtime: OrcaRuntimeService,
-  caller: OrchestrationEntryCaller | undefined
+  caller: OrchestrationEntryCaller | undefined,
+  captureGroupOperation?: (operationId: string | null) => void
 ): Promise<(args: WorkerStarted) => void> {
   // A paired Orca has no chat here to show the card in, and is no bot here.
   const callerSession = sessionCallerOf(caller)
@@ -125,6 +126,7 @@ export async function prepareWorkerStartCard(
       )
     }
   }
+  captureGroupOperation?.(operationId)
   return (args) => {
     if (args.ready && !args.reusedTerminal && publish) {
       publish(() => ({

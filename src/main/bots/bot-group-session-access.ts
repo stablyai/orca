@@ -1,4 +1,9 @@
-import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { workspaceExecution } from './bot-workspace-execution'
+import {
+  WORKSPACE_SESSION,
+  WORKSPACE_WORKER,
+  isBotGroupMemberSession
+} from '../../shared/bots/bot-group'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { InvalidArgumentError } from '../runtime/rpc/core'
 import { loadedBotGroups } from './bot-group-runtime-registry'
@@ -8,6 +13,17 @@ export function botGroupSessionMembershipCurrent(
   runtime: OrcaRuntimeService,
   sessionId: string
 ): boolean {
+  if (sessionId.startsWith(WORKSPACE_SESSION) || sessionId.startsWith(WORKSPACE_WORKER)) {
+    try {
+      const db = runtime.getExistingOrchestrationDbForReceipts()
+      if (!db) {
+        return false
+      }
+      workspaceExecution(db, sessionId)
+    } catch {
+      return false
+    }
+  }
   return !isBotGroupMemberSession(sessionId) || loadedBotGroups(runtime, sessionId) !== null
 }
 

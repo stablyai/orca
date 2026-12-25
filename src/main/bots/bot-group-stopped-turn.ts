@@ -1,3 +1,9 @@
+import { isWorkspaceSessionRevoked } from '../runtime/orchestration/db/bot-groups/bot-group-workspace-stops'
+import { workspaceExecution } from './bot-workspace-execution'
+import {
+  WORKSPACE_SESSION,
+  verifyWorkspacePost
+} from '../runtime/orchestration/db/bot-groups/bot-group-workspace'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import {
   isBotGroupMemberSession,
@@ -31,13 +37,29 @@ export function isGroupTurnStopped(
   message: BotGroupMessage,
   turn: BotGroupTurn
 ): boolean {
-  return !groups.store
-    .room(message.groupId, message.threadId)
-    .members.some(
-      (member) =>
-        member.sessionId === turn.sessionId &&
-        (member.stoppedThroughSequence ?? 0) < (message.rootSequence ?? message.sequence)
-    )
+  if (
+    turn.sessionId.startsWith(WORKSPACE_SESSION) &&
+    isWorkspaceSessionRevoked(groups.db, turn.sessionId)
+  ) {
+    return true
+  }
+  const owner = turn.sessionId.startsWith(WORKSPACE_SESSION)
+    ? groups.store.memberOf(turn.sessionId)
+    : undefined
+  if (
+    owner !== undefined &&
+    (!owner ||
+      owner.group.id !== message.groupId ||
+      owner.threadId !== message.threadId ||
+      owner.member.botId !== turn.botId)
+  ) {
+    return true
+  }
+  return !(owner?.group ?? groups.store.room(message.groupId, message.threadId)).members.some(
+    (member) =>
+      member.sessionId === turn.sessionId &&
+      (member.stoppedThroughSequence ?? 0) < (message.rootSequence ?? message.sequence)
+  )
 }
 
 /** The room message of a member's queued card when the room no longer runs that turn. */
@@ -102,6 +124,18 @@ export function assertTurnActive(
   run?: BotRunFields
 ): void {
   assertBotRunWanted(run)
+  if (turn.sessionId.startsWith(WORKSPACE_SESSION)) {
+    const { route, identity } = workspaceExecution(groups.db, turn.sessionId)
+    verifyWorkspacePost(groups.db, route, message.id, message.rootRequestId ?? message.id)
+    if (
+      route.botId !== turn.botId ||
+      route.groupId !== message.groupId ||
+      route.roomId !== (message.threadId ?? message.groupId) ||
+      identity.agent !== turn.agent
+    ) {
+      throw new BotFailureError('groupRequestUnverifiable')
+    }
+  }
   if (isGroupTurnStopped(groups, message, turn)) {
     throw new BotFailureError('groupTurnInactive')
   }

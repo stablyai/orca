@@ -1,3 +1,10 @@
+import {
+  checkRetainedGroupWorkerCustody,
+  ensureRetainedGroupWorkerCustody,
+  prepareLocalGroupWorkerStart,
+  verifyGroupWorkerMode
+} from './group-workspace-dispatch'
+import { workspaceWorker } from '../../../../../../bots/bot-workspace-execution'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
@@ -31,22 +38,21 @@ import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
-import {
-  prepareWorkerStartCard,
-  recordWorkerStartOutcome
-} from '../../../../../orchestration/workers/launch/worker-start-card'
+import { recordWorkerStartOutcome } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
 
 export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<unknown> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
-  const recordStart = await prepareWorkerStartCard(runtime, callerSession)
+  const { session, inherited, operation, recordStart } = await prepareLocalGroupWorkerStart(args)
   // `--terminal` names a party: a chat by its `/clear` root address, as its Dispatch does.
   const terminal = args.params.terminal && resolveDispatchAssigneeParty(args.params.terminal, db)
   const params = terminal ? { ...args.params, terminal: terminal.address } : args.params
   const chat = terminal ? chatAssigneeOf(terminal) : null
   const requestedWorktree =
-    params.worktree ?? (await explicitWorkerWorkspace(runtime, db, terminal, params.origin))
+    inherited ??
+    params.worktree ??
+    (await explicitWorkerWorkspace(runtime, db, terminal, params.origin))
   const createsWorktree = requestedWorktree === 'new-child' || requestedWorktree === 'new-top-level'
   const creationTargetFor = (callerWorktreeId: string) =>
     resolveWorkerWorktreeCreationTarget({ runtime, requestedWorktree, callerWorktreeId, ...params })
@@ -100,9 +106,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   })
   let { mode } = preflight
   const { launch, warning: retryLaunchWarning } = preflight
-  if (followUp?.retainedChat) {
-    await runtime.ensureStructuredAgentSessionHost()
-  }
+  verifyGroupWorkerMode(args, inherited, mode.mode, agent, resolvedWorktree?.id)
+  await ensureRetainedGroupWorkerCustody(args, inherited, session, operation)
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,
@@ -148,6 +153,17 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     })
   }
   try {
+    if (
+      inherited &&
+      (workspaceWorker(db, session, agent) !== inherited ||
+        `id:${resolvedWorktree?.id}` !== inherited)
+    ) {
+      throw new Error('The original group workspace is no longer available.')
+    }
+    if (inherited && operation) {
+      checkRetainedGroupWorkerCustody(args, inherited, session, operation)
+      db.bindBotGroupWorker(started.dispatch.id, operation)
+    }
     placed = await placeWorkerAgent({
       runtime,
       db,
@@ -160,7 +176,10 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       orchestrationRunId: run.id,
       resolvedWorktree,
       mode,
-      parentPermission: args.parentPermission,
+      parentPermission:
+        inherited && args.parentPermission
+          ? { ...args.parentPermission, groupSessionId: session }
+          : args.parentPermission,
       agent,
       launch,
       effects,

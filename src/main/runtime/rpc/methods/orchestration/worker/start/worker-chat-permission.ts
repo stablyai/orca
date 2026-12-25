@@ -19,6 +19,7 @@ import {
 } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 
 export type CoordinatorChatPermission = {
+  groupSessionId?: string
   agent: string
   mode: AgentChatPermissionChoice
 }

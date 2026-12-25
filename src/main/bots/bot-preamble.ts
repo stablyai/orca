@@ -1,5 +1,7 @@
+import { WORKSPACE_SESSION } from '../../shared/bots/bot-group'
+import { trustedGroupBotFolder, readBotHomeFiles, type BotHomeFiles } from './bot-session-home'
+export { readBotHomeFiles, type BotHomeFiles } from './bot-session-home'
 // What every session in a bot's home is told before its first message: how it works, who it is, and what it remembers.
-import { join } from 'node:path'
 import {
   botHasWakeConnection,
   botSlackApps,
@@ -187,6 +189,7 @@ export function buildBotPreamble(
   input: {
     name: string
     agent: BotAgent
+    groupExecution?: boolean
     soul: string | null
     memory: string | null
     /** Connected chat apps for this bot; rendered outside the shared rules cache. */
@@ -196,7 +199,9 @@ export function buildBotPreamble(
 ): string {
   const soul = input.soul?.trim() ?? ''
   return [
-    `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
+    input.groupExecution
+      ? `You are ${input.name}, a bot that runs in Orca. This folder is a group task workspace. Your bot home is separate. Never treat files here as your identity, memory, skills or tool configuration. Do not run home-relative commands here. Workers must use the current workspace.`
+      : `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
     block,
     `## SOUL.md\n\n${soul || '(empty)'}`,
     botNameLine(input.name),
@@ -278,36 +283,24 @@ export function botRulesBlock(
   )
 }
 
-export type BotHomeFiles = { soul: string | null; memory: string | null }
-
-export async function readBotHomeFiles(
-  fs: Pick<BotHomeFilesystem, 'readText'>,
-  folder: string
-): Promise<BotHomeFiles> {
-  const [soul, memory] = await Promise.all([
-    fs.readText(join(folder, 'SOUL.md')),
-    fs.readText(join(folder, 'MEMORY.md'))
-  ])
-  return { soul, memory }
-}
-
 /** Read when a conversation's agent starts; a running chat hears of later edits from its turn context. */
 export async function readBotPreamble(
   fs: Pick<BotHomeFilesystem, 'readText'>,
   bot: BotRulesOwner & Pick<Bot, 'agent'> & { chatApps?: readonly ChatAppSource[] },
   folder: string,
   onRead?: (files: BotHomeFiles, block: string) => void,
-  cliCommand?: string
+  cliCommand?: string,
+  groupExecution = false
 ): Promise<string> {
   const files = await readBotHomeFiles(fs, folder)
   const block = botRulesBlock(bot.agent, bot, bot.chatApps, cliCommand)
   onRead?.(files, block)
-  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files }, block)
+  return buildBotPreamble({ name: bot.name, agent: bot.agent, groupExecution, ...files }, block)
 }
 
 /** The preamble for a session in a bot's home workspace, read from the folder it runs in; null elsewhere. */
 export async function botSessionPreamble<
-  B extends BotRulesOwner & Pick<Bot, 'agent' | 'folderWorkspaceId'>
+  B extends BotRulesOwner & Pick<Bot, 'agent' | 'folderWorkspaceId'> & Partial<Pick<Bot, 'folder'>>
 >(
   bots: readonly B[],
   session: {
@@ -322,22 +315,35 @@ export async function botSessionPreamble<
   },
   fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
   /** `agent` is the one the preamble was rendered for. */
-  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent, block: string, cliCommand: string) => void
+  onRead?: (
+    bot: B,
+    files: BotHomeFiles,
+    agent: BotAgent,
+    block: string,
+    cliCommand: string,
+    home: string
+  ) => void
 ): Promise<string | null> {
   const bot = bots.find(
     (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === session.workspaceId
   )
+  const scoped = session.sessionId?.startsWith(WORKSPACE_SESSION)
   if (!bot) {
+    if (scoped) {
+      throw new Error('The original bot identity is missing.')
+    }
     return null
   }
+  const home = scoped ? trustedGroupBotFolder(bot) : session.launchDirectory
   const agent = botSessionAgent(bot.agent, session.provider)
   const chatApps = botConnectedChatApps(bot, { imessageBotId: session.imessageBotId })
   const cliCommand = botOrcaCliCommand(agent, session.location)
   return readBotPreamble(
     fs,
     { ...bot, agent, chatApps },
-    session.launchDirectory,
-    (files, block) => onRead?.(bot, files, agent, block, cliCommand),
-    cliCommand
+    home,
+    (files, block) => onRead?.(bot, files, agent, block, cliCommand, home),
+    cliCommand,
+    scoped
   )
 }

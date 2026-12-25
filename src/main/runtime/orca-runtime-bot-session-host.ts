@@ -1,3 +1,12 @@
+import { WORKSPACE_WORKER } from '../../shared/bots/bot-group'
+import { WORKSPACE_SESSION } from './orchestration/db/bot-groups/bot-group-workspace'
+import {
+  recordWorkspaceExitProof,
+  recordWorkspaceLaunchEntity,
+  recordWorkspaceProcessHandle
+} from './orchestration/db/bot-groups/bot-group-workspace-stops'
+import { readOsProcessIdentity } from '../bots/workspace-stop-proof'
+import { workspaceLaunch, workspaceExecution } from '../bots/bot-workspace-execution'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { SessionEnvLaunch } from './agent-session/launch/structured-session-env-resolver'
 import type { RestoredMailRedrive } from './orchestration/mailbox/notifications/restored-mail-redrive'
@@ -121,8 +130,39 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
           path: () => this.orchestrationDbPath()
         })
       },
-      assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
-        this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
+      prepareSessionLaunch: async (record: AgentSessionRecord, directory: string) => {
+        const verifyLaunch = async () => {
+          if (
+            (record.sessionId.startsWith(WORKSPACE_SESSION) ||
+              record.sessionId.startsWith(WORKSPACE_WORKER)) &&
+            (record.permissionMode !== 'ask' ||
+              directory !==
+                (await workspaceLaunch(
+                  this.getOrchestrationDb(),
+                  record.sessionId,
+                  record.location.workspaceId,
+                  record.provider
+                )))
+          ) {
+            throw new Error('The execution directory differs from the original group request.')
+          }
+        }
+        await verifyLaunch()
+        await botDeps.prepareSessionLaunch(record, directory)
+        await verifyLaunch()
+        if (
+          record.sessionId.startsWith(WORKSPACE_SESSION) ||
+          record.sessionId.startsWith(WORKSPACE_WORKER)
+        ) {
+          await recordWorkspaceLaunchEntity(this.getOrchestrationDb(), record.sessionId, directory)
+        }
+      },
+      assertQueuedMessageAllowed: (sessionId: string, messageId: string) => {
+        if (sessionId.startsWith(WORKSPACE_WORKER)) {
+          workspaceExecution(this.getOrchestrationDb(), sessionId)
+        }
+        return this.assertStructuredQueuedMessageAllowed(sessionId, messageId)
+      },
       restartContinued: () => this.structuredAgentSessionLaunchContinuation.done,
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
       onPermissionPicked: (sessionId: string, callerKey: string) =>
@@ -141,7 +181,69 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
           this as unknown as OrcaRuntimeService,
           sessionId
-        )
+        ),
+      onWorkspaceChildExit: (proof: Parameters<typeof recordWorkspaceExitProof>[1]) => {
+        if (
+          !proof.sessionId.startsWith(WORKSPACE_SESSION) &&
+          !proof.sessionId.startsWith(WORKSPACE_WORKER)
+        ) {
+          return
+        }
+        try {
+          const db = this.getExistingOrchestrationDbForReceipts()
+          if (db && !db.isClosed) {
+            recordWorkspaceExitProof(db, proof)
+          }
+        } catch (error) {
+          console.warn('[bot-groups] could not persist workspace exit proof', error)
+        }
+      },
+      onWorkspaceChildPublished: (handle: {
+        sessionId: string
+        fence: number
+        generation: string
+        pid: number
+        pgid: number
+      }) => {
+        if (
+          !handle.sessionId.startsWith(WORKSPACE_SESSION) &&
+          !handle.sessionId.startsWith(WORKSPACE_WORKER)
+        ) {
+          return
+        }
+        try {
+          const db = this.getExistingOrchestrationDbForReceipts()
+          if (db && !db.isClosed) {
+            recordWorkspaceProcessHandle(db, {
+              sessionId: handle.sessionId,
+              fence: handle.fence,
+              generation: handle.generation,
+              pid: handle.pid,
+              pgid: handle.pgid,
+              startedAt: '',
+              command: ''
+            })
+            void readOsProcessIdentity(handle.pid)
+              .then((osInfo) => {
+                if (!osInfo || db.isClosed) {
+                  return
+                }
+                recordWorkspaceProcessHandle(db, {
+                  sessionId: handle.sessionId,
+                  fence: handle.fence,
+                  generation: handle.generation,
+                  pid: handle.pid,
+                  pgid: osInfo.pgid,
+                  startedAt: osInfo.startedAt,
+                  command: osInfo.command
+                })
+              })
+              .catch(() => undefined)
+          }
+        } catch (error) {
+          console.warn('[bot-groups] could not persist workspace process handle', error)
+        }
+      }
     }
   }
 

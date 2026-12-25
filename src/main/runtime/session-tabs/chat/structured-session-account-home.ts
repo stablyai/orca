@@ -1,3 +1,4 @@
+import { groupLaunchTrust } from '../../../bots/bot-workspace-trust'
 import * as codexLaunch from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
 import type { TargetAccount } from '../../agent-session/launch/structured-agent-account-route'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -6,6 +7,7 @@ import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-p
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
 import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
 import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import type { OrchestrationDbConnection } from '../../orchestration/db/orchestration-db'
 import * as accountHome from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import * as codexAccount from '../../../codex/structured/launch/codex-structured-launch-account'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -35,6 +37,7 @@ export type StructuredAgentAccountHomesHost = {
     settings: Partial<StructuredAgentLaunchEnvSettings>
   ): Record<string, string>
   resolveWorktreePath(selector: string): Promise<string>
+  getOrchestrationDb?: () => OrchestrationDbConnection
 }
 
 /** Which account home a structured chat of this host launches, reads or lists models under. */
@@ -47,13 +50,31 @@ export class StructuredAgentAccountHomes {
     worktree: string,
     purpose: 'launch' | 'read' | 'identity' | 'catalog',
     hostLaunchDirectory?: string,
-    accountFence?: AgentSessionAccountHome,
-    named?: codexLaunch.NamedPreparation
+    options?: {
+      accountFence?: AgentSessionAccountHome
+      named?: codexLaunch.NamedPreparation
+      sessionId?: string
+    }
   ) {
+    const { accountFence, named, sessionId } = options ?? {}
     const registration = structuredAgentRuntimeMetadata(agent)
     if (!registration) {
       return null
     }
+    const trust = this.host.getOrchestrationDb
+      ? groupLaunchTrust(
+          () => this.host.getOrchestrationDb!(),
+          () => this.host.requireStore(),
+          agent,
+          hostLaunchDirectory,
+          sessionId
+        )
+      : {
+          workspaceTrustSettings: () => this.host.requireStore().getSettings(),
+          workspaceTrustRepoDecision: (
+            launchLocation: Parameters<typeof structuredChatWorkspaceTrustDecision>[0]
+          ) => structuredChatWorkspaceTrustDecision(launchLocation, this.host.requireStore())
+        }
     return async ({ launchEnv, location }, permissionMode?: string) =>
       registration.resolveAccountHome(
         {
@@ -76,9 +97,7 @@ export class StructuredAgentAccountHomes {
             named
           ),
           readCodexLaunchHome: this.host.getCodexLaunchHomeReader(),
-          workspaceTrustSettings: () => this.host.requireStore().getSettings(),
-          workspaceTrustRepoDecision: (launchLocation) =>
-            structuredChatWorkspaceTrustDecision(launchLocation, this.host.requireStore()),
+          ...trust,
           // The chat host's own state root (ensureStructuredAgentSessionHost).
           stateDirectory: getProfileUserDataPath(),
           hostLaunchEnvironment: (agent) =>
@@ -144,12 +163,16 @@ export class StructuredAgentAccountHomes {
     fence?: AgentSessionAccountHome,
     targetAccount?: TargetAccount
   ): Promise<AgentSessionAccountHome | codexAccount.CodexPreparedLaunchAccount | null> {
-    const { provider, location } = record
+    const { provider, location, sessionId } = record
     if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
       return null
     }
     const named = codexLaunch.namedPreparation(record, targetAccount)
-    const prepare = this.resolverFor(provider, '', 'launch', directory, fence, named)
+    const prepare = this.resolverFor(provider, '', 'launch', directory, {
+      accountFence: fence,
+      named,
+      sessionId
+    })
     if (!fence && !named) {
       await this.host.getAccounts().prepareHostAgentLaunch(provider)
     }

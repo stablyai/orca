@@ -1,5 +1,6 @@
 import { botGroupRoomMembers } from '../../shared/bots/bot-group'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { readBotGroupsWithWorkspaceSeats } from '../runtime/orchestration/db/bot-groups/bot-group-records-db'
 
 export type BotGroupPermissionLookup = {
   readonly readable: boolean
@@ -12,7 +13,7 @@ export function readBotGroupPermissionSessions(
   runtime: Pick<OrcaRuntimeService, 'getExistingOrchestrationDbForReceipts'>
 ): BotGroupPermissionLookup {
   try {
-    const db = runtime.getExistingOrchestrationDbForReceipts()
+    const db = runtime.getExistingOrchestrationDbForReceipts?.()
     if (!db) {
       return { readable: false, byBotId: new Map() }
     }
@@ -21,7 +22,8 @@ export function readBotGroupPermissionSessions(
     }
     const byBotId = new Map<string, string[]>()
     let readable = true
-    for (const group of db.readBotGroupsIncludingLegacy()) {
+    const { groups, seatsByGroup } = readBotGroupsWithWorkspaceSeats(db)
+    for (const group of groups) {
       if (!('folderWorkspaceId' in group)) {
         readable = false
         continue
@@ -32,6 +34,15 @@ export function readBotGroupPermissionSessions(
           sessionIds.push(sessionId)
         } else {
           byBotId.set(botId, [sessionId])
+        }
+      }
+      for (const row of seatsByGroup.get(group.id) ?? []) {
+        const room =
+          row.roomId === group.id
+            ? group
+            : group.threads?.find((thread) => thread.id === row.roomId)
+        if (room?.members.some((m) => m.botId === row.botId && m.sessionId === row.member)) {
+          byBotId.get(row.botId)?.push(row.sessionId)
         }
       }
     }

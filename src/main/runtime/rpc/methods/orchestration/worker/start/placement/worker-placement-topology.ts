@@ -165,6 +165,9 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     worktreeId: args.worktreeId,
     agent: args.agent,
     dispatchId: args.dispatchId,
+    ...(args.parentPermission?.groupSessionId
+      ? { groupSessionId: args.parentPermission.groupSessionId }
+      : {}),
     person: args.person,
     ...(options ? { options } : {})
   })

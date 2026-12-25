@@ -1,3 +1,5 @@
+import { loadedBotGroups } from '../../../bots/bot-group-runtime-registry'
+import { reserveWorkspaceStop } from '../../../bots/bot-workspace-stop'
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { ownerOnly } from './bots-caller-gates'
@@ -83,6 +85,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   )
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
+  // Close admission before an asynchronous edit can expose the narrower mode.
+  const stop =
+    params.updates.permissionMode !== undefined && params.updates.permissionMode !== 'full-access'
+      ? reserveWorkspaceStop(context.runtime, params.botId, {})
+      : undefined
   const bot = await context.runtime.bots.update(params.botId, (current) => {
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
@@ -108,12 +115,16 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
         agent: bot.agent,
         ...(bot.launch ? { launch: bot.launch } : {})
       }))
+  if (params.updates.permissionMode !== undefined) {
+    try {
+      await syncBotHomePermission(context.runtime, bot.id, stop)
+    } finally {
+      loadedBotGroups(context.runtime)?.changed()
+    }
+  }
   if (launchChanged && prior.setup) {
     const changedBy = botUpdateChangeOriginOf(context, params)
     await syncBotLaunchOptions(context.runtime, bot.id, bot, prior.setup, changedBy)
-  }
-  if (params.updates.permissionMode !== undefined) {
-    await syncBotHomePermission(context.runtime, bot.id)
   }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.

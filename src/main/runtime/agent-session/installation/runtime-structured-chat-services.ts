@@ -65,7 +65,8 @@ export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAge
     requireStore: () => this.requireStore(),
     launchEnv: (agent, settings) => this.structuredAgentLaunchEnv(agent, settings),
     resolveWorktreePath: async (selector) =>
-      (await this.resolveRuntimeFileTarget(selector)).worktree.path
+      (await this.resolveRuntimeFileTarget(selector)).worktree.path,
+    getOrchestrationDb: () => this.getOrchestrationDb()
   })
 
   readonly selectedCodexHomeForChat = new SelectedCodexHomeForChat({

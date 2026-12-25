@@ -6,6 +6,7 @@ import {
   readBotGroupPermissionSessions,
   type BotGroupPermissionLookup
 } from './bot-group-permission-sessions'
+import { reserveWorkspaceStop } from './bot-workspace-stop'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomes } from '../../shared/bots/bot-home-of'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
@@ -39,19 +40,22 @@ function botById(
 /** A Home chat or group seat keeps the mode it started with; the owner's pick on the bot's page
  *  replaces it, as picking it in that chat would. Serialized per bot and re-read inside, so the
  *  latest pick wins. */
-export function syncBotHomePermission(runtime: HomePermissionRuntime, botId: string) {
+export async function syncBotHomePermission(
+  runtime: HomePermissionRuntime,
+  botId: string,
+  reserved?: ReturnType<typeof reserveWorkspaceStop>
+) {
+  const stop = reserved ?? reserveWorkspaceStop(runtime, botId, botById(runtime.bots, botId))
   syncRequests.set(botId, (syncRequests.get(botId) ?? 0) + 1)
   return runKeyedSerializedOperation(permissionSyncQueues, botId, async () => {
     const bot = botById(runtime.bots, botId)
     if (!bot) {
       return
     }
-    const changes = await applyBotPermission(
-      runtime,
-      bot,
-      false,
-      readBotGroupPermissionSessions(runtime)
-    )
+    const lookup = readBotGroupPermissionSessions(runtime)
+    const finish = await (stop ?? reserveWorkspaceStop(runtime, botId, bot, lookup))?.()
+    const changes = await applyBotPermission(runtime, bot, false, lookup)
+    finish?.(bot.permissionMode, changes.entries, lookup)
     if (!bot.permissionMode) {
       await saveFollowed(runtime, new Map([[bot.id, changes]]))
     }

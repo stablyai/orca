@@ -52,8 +52,12 @@ export type StructuredChatWorkspaceTrust = {
 /** A chat's repo decision; a folder workspace has none, so the global setting decides. */
 export function structuredChatWorkspaceTrustDecision(
   location: Pick<AgentSessionExecutionLocation, 'workspaceId' | 'workspaceKind'> | null | undefined,
-  store: AgentWorkspaceTrustRepoLookup | undefined
+  store: AgentWorkspaceTrustRepoLookup | undefined,
+  groupTargetId?: string
 ): AgentWorkspaceTrustDecision | undefined {
+  if (groupTargetId) {
+    return agentWorkspaceTrustDecisionForWorkspace(groupTargetId, store) ?? 'agent-asks'
+  }
   return location?.workspaceKind === 'folder'
     ? undefined
     : agentWorkspaceTrustDecisionForWorkspace(location?.workspaceId, store)

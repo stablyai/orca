@@ -51,7 +51,7 @@ export function createBotSessionInstructionsResolver(
   return (
     bot:
       | (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
-          Partial<Pick<Bot, 'skillProjects'>> &
+          Partial<Pick<Bot, 'skillProjects' | 'folder'>> &
           BotRulesOwner)
       | null,
     record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId'>,
@@ -79,12 +79,12 @@ export function botTurnChatApps(
   }
 }
 
-/** A bot session's preamble, read from the folder it runs in, recorded as what its agent has. */
+/** A bot session's preamble, read from its trusted home, recorded as what its agent has. */
 export async function botSessionInstructions(
   context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
   bots: readonly (BotRulesOwner &
     Pick<Bot, 'id' | 'agent' | 'folderWorkspaceId'> &
-    Partial<Pick<Bot, 'skillProjects'>>)[],
+    Partial<Pick<Bot, 'skillProjects' | 'folder'>>)[],
   record: BotSessionLaunch,
   launchDirectory: string,
   /** How to use its linked projects' skills; a resumed agent gets it on its next turn. */
@@ -103,13 +103,13 @@ export async function botSessionInstructions(
       location: record.location
     },
     fs,
-    (bot, files, agent, block, cliCommand) => {
+    (bot, files, agent, block, cliCommand, home) => {
       // Unlinking leaves an empty list, so a bot without one never had linked skills to replace.
       neverLinked = bot.skillProjects === undefined
       context.launched(
         record.sessionId,
         bot.id,
-        launchDirectory,
+        home,
         files,
         startsFresh(record),
         {

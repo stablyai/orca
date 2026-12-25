@@ -50,6 +50,11 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, owns: () => bool
             return
           }
           groups.resumePending(isCurrent)
+          void import('./workspace-seat-restriction')
+            .then(({ recheckPendingRestrictionsOnStartup }) =>
+              isCurrent() ? recheckPendingRestrictionsOnStartup(groups) : undefined
+            )
+            .catch(retry)
           void import('./bot-group-latest')
             .then(({ resumeBotGroupReplies }) =>
               isCurrent() ? resumeBotGroupReplies(groups, isCurrent) : undefined

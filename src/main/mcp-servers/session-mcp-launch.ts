@@ -1,3 +1,4 @@
+import { botConfigHome } from '../bots/bot-session-home'
 // Which MCP servers a new chat session gets from Orca, decided on the host that runs it: a bot's own
 // tools in its home folder, and the host's list for every session (a bot only when it opts in),
 // filtered by the session's agent and workspace.
@@ -81,7 +82,7 @@ async function hostServersFor(
  * when the host list couldn't be read.
  */
 export async function sessionMcpLaunchTools(
-  bot: Pick<Bot, 'id' | 'hostMcpServers'> | null,
+  bot: (Pick<Bot, 'id' | 'hostMcpServers'> & Partial<Pick<Bot, 'folder'>>) | null,
   record: LaunchRecord,
   launchDirectory: string,
   deps: {
@@ -96,6 +97,7 @@ export async function sessionMcpLaunchTools(
     workspaceKey?: string | null
   } = {}
 ): Promise<{ tools: SessionMcpTools; launched: SessionLaunchedTools | null }> {
+  const home = botConfigHome(bot, record.sessionId ?? '', launchDirectory)
   const relay = deps.relay ?? botToolRelay
   // Only an agent the terminal daemon runs may outlive the app, so only its tools reach a front.
   const keep =
@@ -111,7 +113,7 @@ export async function sessionMcpLaunchTools(
   const defaultKey = mcpServerWorkspaceKeyOf(record.location.workspaceId)
   if (bot) {
     const hostGen = relay.hostRevocationGeneration?.(bot.id)
-    const own = await readBotLaunchServers(launchDirectory)
+    const own = await readBotLaunchServers(home)
     const botWorkspace: HostWorkspace = {
       key: deps.workspaceKey !== undefined ? deps.workspaceKey : defaultKey
     }
@@ -128,7 +130,7 @@ export async function sessionMcpLaunchTools(
     const tools = await SessionMcpTools.for(
       relay,
       {
-        bot: { botId: bot.id, folder: launchDirectory },
+        bot: { botId: bot.id, folder: home },
         agent: record.provider,
         ...keep,
         ...(hostGen === undefined ? {} : { hostRevocationGeneration: hostGen })

@@ -1,3 +1,4 @@
+import { retireExecutions } from './retire-group-executions'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
@@ -200,11 +201,12 @@ export function createBotGroupThread(
 export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promise<void> {
   return runKeyedSerializedOperation(groups.queues, groupId, async () => {
     const group = groups.store.get(groupId)
+    const executions = await retireExecutions(groups, groupId, botGroupRoomMembers(group).flat())
     groups.store.deleteGroup(groupId)
     groups.untrackHomeFolderId?.(group.folderWorkspaceId)
     publishMembershipRevocation(botGroupRoomMembers(group).flat())
     groups.changed()
-    await closeSessions(groups, botGroupRoomMembers(group).flat())
+    await closeSessions(groups, [...botGroupRoomMembers(group).flat(), ...executions])
     await removeBotGroupHome(groups.runtime, group)
   })
 }
@@ -240,6 +242,7 @@ async function retireMembers(
     groups.changed()
     return group
   }
+  leaving.push(...(await retireExecutions(groups, group.id, leaving)))
   const leavingSessionIds = new Set(leaving.map((member) => member.sessionId))
   const reads = botChatReads(groups.runtime)
   const takesOver = groupTakesOver(groups, group.id)

@@ -9,6 +9,7 @@ import {
 } from '../../shared/bots/bot-group'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import { botWorkAllowed, botWorkAttempt } from '../runtime/construction/bot-work-allowed'
+import { applyBotGroupTurnReply, settleWithWorkspaceReceipt } from './workspace-receipt'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotGroupReplyIntent } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
@@ -258,56 +259,56 @@ async function settleReply(
       ? null
       : { after: Math.max(message.sequence, anchor), reply: at, tie: reply }
   const nextReply = finished?.text ?? null
-  let changed = false
-  groups.store.transaction(() => {
-    changed =
-      settleContinuedGroupTurns(groups, snapshot, ended.itemId, sessionId, takesOver) || changed
-    const source = groups.store.operationMessage(operationId)
-    const currentTurn = source?.turns.find((candidate) => candidate.operationId === operationId)
-    if (!source || !currentTurn) {
-      return
-    }
-    if (!endsHere) {
-      return
-    }
-    if (place && wakeOperation) {
-      // Rollback reads this same intent by its native turn after the settled wake is gone.
-      const promoted = { ...intent, after: place.after, endedAt: at }
-      groups.store.reserveReplyIntent(promoted, ended.turnId)
-    }
-    const nextTurn = {
-      ...currentTurn,
-      reply: nextReply,
-      ...(ended.outcome !== undefined ? { outcome: ended.outcome } : {}),
-      ...(ended.durationMs !== undefined ? { durationMs: ended.durationMs } : {})
-    }
-    const updated = {
-      ...source,
-      turns: source.turns.map((candidate) =>
-        candidate.operationId === operationId ? nextTurn : candidate
+  const settled = settleWithWorkspaceReceipt(
+    groups,
+    message,
+    turn,
+    ended.turnId,
+    nextReply ?? undefined,
+    endsHere,
+    (confirmDelivery) => {
+      let updated = settleContinuedGroupTurns(groups, snapshot, ended.itemId, sessionId, takesOver)
+      const source = groups.store.operationMessage(operationId)
+      const currentTurn = source?.turns.find((candidate) => candidate.operationId === operationId)
+      if (!source || !currentTurn || !endsHere) {
+        return updated
+      }
+      if (place && wakeOperation) {
+        groups.store.reserveReplyIntent(
+          { ...intent, after: place.after, endedAt: at },
+          ended.turnId
+        )
+      }
+      const { nextRecord, turnChanged } = applyBotGroupTurnReply(
+        source,
+        currentTurn,
+        operationId,
+        nextReply,
+        ended
       )
+      if (place && !groups.store.roomReplies.postBotGroupReply(nextRecord, place, finished?.text)) {
+        return updated
+      }
+      if (turnChanged) {
+        groups.store.update(nextRecord)
+        updated = true
+      }
+      if (finished) {
+        confirmDelivery()
+        const latest = { authorName: turn.botName, text: finished.text, at }
+        updated =
+          groups.store.setLatest(groupId, latest, place ?? { after, reply }) || !!place || updated
+      }
+      return updated
     }
-    if (place && !groups.store.roomReplies.postBotGroupReply(updated, place, finished?.text)) {
-      return
-    }
-    if (
-      currentTurn.reply !== nextTurn.reply ||
-      currentTurn.outcome !== nextTurn.outcome ||
-      currentTurn.durationMs !== nextTurn.durationMs
-    ) {
-      groups.store.update(updated)
-      changed = true
-    }
-    if (finished) {
-      const latest = { authorName: turn.botName, text: finished.text, at }
-      changed =
-        groups.store.setLatest(groupId, latest, place ?? { after, reply }) || !!place || changed
-    }
-  })
-  if (changed) {
+  )
+  if (settled.blocked) {
+    return
+  }
+  if (settled.changed) {
     groups.changed(groupId)
   }
-  if (finished) {
+  if (finished && settled.handOffAllowed) {
     await handOffGroupMentions(groups, message, turn, finished, isCurrent)
   }
 }

@@ -1,3 +1,4 @@
+import { WORKSPACE_SESSION } from '../runtime/orchestration/db/bot-groups/bot-group-workspace'
 // A member's reply that names other members as @Name wakes them under the same person's post.
 import {
   BOT_GROUP_CONTEXT_MAX,
@@ -40,7 +41,12 @@ export async function handOffGroupMentions(
     if (!speaking || speaking.handedOff || !root || !startsBotGroupRequest(root)) {
       return []
     }
-    const room = groups.store.room(groupId, threadId)
+    const room = turn.sessionId.startsWith(WORKSPACE_SESSION)
+      ? groups.store.memberOf(turn.sessionId)?.group
+      : groups.store.room(groupId, threadId)
+    if (!room || room.id !== groupId) {
+      return []
+    }
     // A person's Stop after the post holds every member; the speaker must be the same member session.
     const active = (botId: string, sessionId?: string) =>
       room.members.some(
@@ -57,12 +63,13 @@ export async function handOffGroupMentions(
       mailed.add(requester.id)
     }
     const bots = groups.runtime.bots.list()
-    const named = active(turn.botId, turn.sessionId)
-      ? botGroupReplyMentions(await blankMarkdown(reply.full), room, bots, turn.botId).filter(
-          ({ id }) =>
-            active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)
-        )
-      : []
+    const named =
+      !turn.sessionId.startsWith(`${WORKSPACE_SESSION}ro-`) && active(turn.botId, turn.sessionId)
+        ? botGroupReplyMentions(await blankMarkdown(reply.full), room, bots, turn.botId).filter(
+            ({ id }) =>
+              active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)
+          )
+        : []
     if (!isCurrent()) {
       return []
     }

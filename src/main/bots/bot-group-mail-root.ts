@@ -1,9 +1,11 @@
 // Which group request a mail to a member continues, decided once for delivery and admission.
 import {
   isBotGroupMemberSession,
+  WORKSPACE_SESSION,
   type BotGroupMember,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
+import { isWorkspaceSessionRevoked } from '../runtime/orchestration/db/bot-groups/bot-group-workspace-stops'
 import { BotGroupPeerScopeSchema, type BotGroupPeerScope } from '../../shared/bots/bot-group-schema'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
@@ -76,7 +78,8 @@ function operationRoot(
   groupId: string,
   member: BotGroupMember,
   mailId: string,
-  operationId: string | null
+  operationId: string | null,
+  retirement?: (root: BotGroupPeerScope) => void
 ): BotGroupPeerScope | null {
   const message = operationId ? groups.store.operationMessage(operationId) : null
   const owned = message?.turns.some(
@@ -86,6 +89,35 @@ function operationRoot(
     return null
   }
   const root = rootOf(message)
+  // A stopped or revoked workspace chain must never be reclassified as a fresh request.
+  const workspaceSession = member.sessionId.startsWith(WORKSPACE_SESSION)
+  const workspaceEnded =
+    workspaceSession &&
+    (root.rootSequence <= (member.stoppedThroughSequence ?? 0) ||
+      isWorkspaceSessionRevoked(groups.db, member.sessionId))
+  if (workspaceEnded) {
+    if (retirement && message.groupId === groupId) {
+      const original = groups.store.message(root.rootRequestId)
+      const route = groups.db.getWorkspaceSession(member.sessionId)
+      if (
+        original?.groupId === groupId &&
+        !original.rootRequestId &&
+        original.sequence === root.rootSequence &&
+        original.threadId === message.threadId &&
+        route?.groupId === groupId &&
+        route.roomId === (message.threadId ?? groupId) &&
+        route.botId === member.botId
+      ) {
+        retirement({
+          id: groupId,
+          ...root,
+          sourceSessionId: member.sessionId,
+          targetSessionId: member.sessionId
+        })
+      }
+    }
+    return null
+  }
   // Stop ends the turn, not the workers or paired-host asks it started: their later replies wake the member.
   return root.rootSequence <= (member.stoppedThroughSequence ?? 0)
     ? ownRequest(groups, groupId, member, mailId, 'reports')
@@ -127,7 +159,8 @@ export function mailRoot(
   groups: BotGroupRuntime,
   groupId: string,
   member: BotGroupMember,
-  mail: Pick<MessageRow, 'id' | 'thread_id' | 'from_handle' | 'reply_to'>
+  mail: Pick<MessageRow, 'id' | 'thread_id' | 'from_handle' | 'reply_to'>,
+  retirement?: (root: BotGroupPeerScope) => void
 ): BotGroupPeerScope | null {
   if (mail.from_handle === BOT_ITEM_MAIL_SENDER) {
     return ownRequest(groups, groupId, member, mail.id, 'items')
@@ -149,7 +182,7 @@ export function mailRoot(
   }
   const peerOperationId = peerAskTurn(groups, mail)
   if (peerOperationId) {
-    return operationRoot(groups, groupId, member, mail.id, peerOperationId)
+    return operationRoot(groups, groupId, member, mail.id, peerOperationId, retirement)
   }
   // A worker's final report settles its Dispatch as it lands, so its recorded sender comes first.
   const dispatch =
@@ -166,7 +199,7 @@ export function mailRoot(
   if (!operationId) {
     warnUnboundMail(mail.id, dispatch)
   }
-  return operationRoot(groups, groupId, member, mail.id, operationId)
+  return operationRoot(groups, groupId, member, mail.id, operationId, retirement)
 }
 
 /** The member session whose reply this mail is, or null for Orca's own notice about a request. */

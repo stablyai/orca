@@ -1,6 +1,7 @@
 import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentSessionStoreOnDisk } from '../../agent-session/records/agent-session-record-store-slot'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithGetWorktreePs } from '../../workspaces/process-listing/workspace-process-listing'
+import { resolveCreateGroupLaunchDirectory } from '../../../bots/bot-workspace-execution'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { resolveStructuredAgentSessionForkIntent } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-intent'
 import {
@@ -30,10 +31,7 @@ import { ensureStructuredAgentSessionHostUnlessRefused } from '../../agent-sessi
 import { ensureStructuredAgentSessionHostAfterStartupOpen } from '../../agent-session/installation/structured-agent-session-runtime'
 import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
-import {
-  isLocalBotHomeDirectory,
-  lookupFolderWorkspace
-} from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
+import { lookupFolderWorkspace } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
@@ -112,11 +110,16 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       ? lookupFolderWorkspace(this.requireStore(), botFolderId)
       : undefined
     const botHomeFolder = botFolder && !botFolder.connectionId ? botFolder.folderPath : undefined
-    const hostLaunchDirectory = isFloatingWorkspaceSelector(input.worktree)
-      ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
-      : isLocalBotHomeDirectory(botHomeFolder)
-        ? botHomeFolder
-        : undefined
+    const hostLaunchDirectory = await resolveCreateGroupLaunchDirectory(
+      () => this.getOrchestrationDb(),
+      input,
+      botFolderId,
+      botHomeFolder,
+      async () =>
+        isFloatingWorkspaceSelector(input.worktree)
+          ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
+          : undefined
+    )
     // A fork runs where its source runs, and an adopted conversation where it was saved.
     const resolved = input.forkFrom
       ? await resolveStructuredAgentSessionForkIntent({
@@ -131,7 +134,8 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             input.agent,
             input.worktree,
             'launch',
-            hostLaunchDirectory
+            hostLaunchDirectory,
+            { sessionId: input.envelope.sessionId }
           )
         )
     return !resolved.hostLaunchDirectory && hostLaunchDirectory

@@ -1,3 +1,4 @@
+import { WORKSPACE_SESSION } from '../runtime/orchestration/db/bot-groups/bot-group-workspace'
 import type { LegacyBotGroup } from '../../shared/bots/bot-group-schema'
 import Database from '../sqlite/sync-database'
 import { botGroupRoom } from '../../shared/bots/bot-group'
@@ -24,6 +25,8 @@ export type { BotGroupLatestOrder, PendingGroupTurn }
 
 type BotGroupStoreBackendKeys =
   | keyof typeof botGroupReplyDbMethods
+  | 'getWorkspaceSession'
+  | 'listGroupExecutionSeats'
   | 'ensureBotGroupTables'
   | 'listBotGroups'
   | 'listBotGroupListing'
@@ -157,6 +160,43 @@ export class BotGroupStore {
   memberOf(
     sessionId: string
   ): { group: BotGroup; member: BotGroupMember; threadId: string | undefined } | null {
+    if (sessionId.startsWith(WORKSPACE_SESSION)) {
+      const route = this.backend.getWorkspaceSession(sessionId)
+      if (!route) {
+        return null
+      }
+      const threadId = route.roomId === route.groupId ? undefined : route.roomId
+      const group = this.get(route.groupId)
+      if (threadId && !group.threads?.some((t) => t.id === threadId)) {
+        return null
+      }
+      const room = botGroupRoom(group, threadId)
+      const seat = room.members.find((m) => m.botId === route.botId && m.sessionId === route.member)
+      if (!seat) {
+        return null
+      }
+      const peers = this.backend
+        .listGroupExecutionSeats(group.id)
+        .filter(
+          (row) =>
+            row.roomId === route.roomId &&
+            row.serviceId === route.serviceId &&
+            row.revision === route.revision
+        )
+      const members = room.members.map((m) => {
+        const peer = peers.find((row) => row.botId === m.botId && row.member === m.sessionId)
+        return peer ? { ...m, sessionId: peer.sessionId } : m
+      })
+      const member = members.find((m) => m.sessionId === sessionId)
+      if (!member) {
+        return null
+      }
+      return {
+        member,
+        threadId,
+        group: { ...room, members }
+      }
+    }
     for (const group of this.backend.listBotGroups(false, sessionId)) {
       for (const threadId of [undefined, ...(group.threads ?? []).map((thread) => thread.id)]) {
         const room = botGroupRoom(group, threadId)

@@ -10,6 +10,7 @@ import {
   BotGroupRenameThread,
   BotGroupReorder
 } from '../../../../shared/bots/bot-group'
+import { createBotGroupWorkspaceMethods } from './bot-group-workspace-methods'
 import { discoverStoredBotGroups } from '../../../bots/bot-group-runtime-registry'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
@@ -52,7 +53,20 @@ function opensRoomTabOnHost(
   return requested ?? context.caller?.kind === 'paired-device'
 }
 
+async function desktopGroups(context: RpcContext) {
+  assertBotGroupOwner(context)
+  if (
+    context.caller?.kind !== 'desktop' ||
+    context.pairedDeviceId ||
+    (context.callerScope && context.callerScope.kind !== 'owner')
+  ) {
+    throw new Error('Choose a group workspace in the local desktop app.')
+  }
+  context.runtime.bots.assertEnabled()
+  return botGroups(context.runtime)
+}
 export const BOT_GROUP_METHODS = [
+  ...createBotGroupWorkspaceMethods(desktopGroups),
   defineMethod({
     name: 'bots.groups.list',
     permission: 'workspace',
@@ -115,7 +129,22 @@ export const BOT_GROUP_METHODS = [
       assertBotGroupOwner(context)
       context.runtime.bots.assertEnabled()
       const groups = await botGroups(context.runtime)
-      return groups.read(params)
+      const result = groups.read(params)
+      if (
+        params.replyRange ||
+        context.caller?.kind !== 'desktop' ||
+        context.pairedDeviceId ||
+        (context.callerScope && context.callerScope.kind !== 'owner')
+      ) {
+        return result
+      }
+      const { workspaceActivity } = await import('../../../bots/bot-group-workspace-activity')
+      const { plannedGroupMessages } = await import('../../../bots/workspace-plan')
+      return {
+        ...result,
+        messages: await plannedGroupMessages(groups, result.messages),
+        activity: workspaceActivity(groups, params.groupId, params.threadId)
+      }
     }
   }),
   defineMethod({
@@ -139,7 +168,9 @@ export const BOT_GROUP_METHODS = [
     params: BotGroupSend,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
-      const groups = await botGroups(context.runtime)
+      const groups = params.workspaceRead
+        ? await desktopGroups(context)
+        : await botGroups(context.runtime)
       return {
         message: await groups.send(params, {
           local: context.caller?.kind === 'desktop'

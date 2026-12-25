@@ -1,3 +1,10 @@
+import { openGroupExecution } from './bot-group-execution-admission'
+import {
+  WORKSPACE_SESSION,
+  verifyWorkspacePost
+} from '../runtime/orchestration/db/bot-groups/bot-group-workspace'
+import { workspaceExecution, verifyWorkspacePeer } from './bot-workspace-execution'
+import { requireGroupBots } from './bot-group-membership'
 import {
   botGroupOrcaContinue,
   botGroupSendOperation,
@@ -55,7 +62,9 @@ export async function groupPeerScope(
   if (!target) {
     throw new Error('Group peer requests must address a current member of this group.')
   }
-  const reads = await (await requireStructuredHost(groups.runtime)).journalReads(sessionId)
+  verifyWorkspacePeer(groups.db, sessionId, target.sessionId)
+  const host = await requireStructuredHost(groups.runtime)
+  const reads = await host.journalReads(sessionId)
   const submission = await reads.acceptedSendOfRow(sending.rootItemId)
   const sent = sending.turnItemId
     ? await turnGroupOperation(groups, sessionId, reads, sending.turnItemId)
@@ -84,6 +93,30 @@ export async function groupPeerScope(
   ) {
     throw new Error('The original human group request cannot be verified.')
   }
+  if (sessionId.startsWith(WORKSPACE_SESSION)) {
+    const verify = () => {
+      verifyWorkspacePeer(groups.db, sessionId, target.sessionId)
+      for (const id of [sessionId, target.sessionId]) {
+        const current = groups.store.memberOf(id)
+        if (!current || !activeAt(current.group, id, root.rootSequence)) {
+          throw new Error('The group request stopped.')
+        }
+        verifyWorkspacePost(
+          groups.db,
+          workspaceExecution(groups.db, id).route,
+          root.rootRequestId,
+          root.rootRequestId
+        )
+      }
+      return requireGroupBots(groups, [target.botId])[0]
+    }
+    if (!host.deps.store.getConversation(target.sessionId)) {
+      await (
+        await import('./bot-group-workspace-host')
+      ).verifyExecutionDirectory(groups, target.sessionId)
+    }
+    await openGroupExecution(groups, target.sessionId, host, verify)
+  }
   return {
     originalHumanInstruction: botGroupPeerInstruction(original),
     group,
@@ -96,6 +129,7 @@ export async function groupPeerScope(
 }
 
 export function assertGroupPeerScope(groups: BotGroupRuntime, scope: GroupPeerScope): void {
+  verifyWorkspacePeer(groups.db, scope.source.sessionId, scope.target.sessionId)
   // The source's room as it stands now: a thread's members, or the original room's.
   const group = groups.store.memberOf(scope.source.sessionId)?.group
   if (
@@ -127,7 +161,7 @@ export function narrowGroupMailBatch<
   const live: { mail: T; root: BotGroupPeerScope }[] = []
   const ended: string[] = []
   for (const mail of messages) {
-    const root = mailRoot(groups, found.group.id, found.member, mail)
+    const root = mailRoot(groups, found.group.id, found.member, mail, () => ended.push(mail.id))
     if (root && rootActive(found.group, found.member, root)) {
       live.push({ mail, root })
     } else if (root) {
@@ -154,11 +188,15 @@ export function reserveGroupMailTurn(
   if (!isBotGroupMemberSession(input.sessionId)) {
     return
   }
+  if (typeof input.operationId !== 'string' || !input.operationId.trim()) {
+    throw new Error('The group mail operation cannot be verified.')
+  }
   const found = groups.store.memberOf(input.sessionId)
   if (!found) {
     throw new Error('This bot is no longer a group member.')
   }
   const { group, member, threadId } = found
+  verifyWorkspacePeer(groups.db, input.sessionId, input.sessionId)
   const notice = input.body.from?.orchestration
   if (notice?.message !== 'mail-notice') {
     throw new Error('The group mail provenance cannot be verified.')
