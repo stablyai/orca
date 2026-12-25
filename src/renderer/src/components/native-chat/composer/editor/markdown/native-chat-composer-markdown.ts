@@ -26,6 +26,7 @@ export type ComposerCodeLanguageRequest = {
 
 type ComposerMarkdownSettings = {
   enabled: boolean
+  shortcuts?: boolean
   colorScheme?: SyntaxColorScheme
   onPickLanguage: ((request: ComposerCodeLanguageRequest) => void) | null
 }
@@ -51,6 +52,11 @@ export function configureComposerMarkdown(
   ) {
     refreshByEditor.get(editor)?.()
   }
+}
+
+export function composerMarkdownShortcuts(editor: Editor): boolean {
+  const settings = settingsByEditor.get(editor)
+  return settings?.enabled === true && settings.shortcuts !== false
 }
 
 /** Rewrites a code block's language, as typing it after the fence would. The block is found

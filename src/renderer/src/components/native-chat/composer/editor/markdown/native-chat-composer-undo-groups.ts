@@ -5,12 +5,15 @@ import { ReplaceStep } from '@tiptap/pm/transform'
 
 type ChangeKind = 'insert' | 'delete' | 'other'
 
+/** Marks a Markdown key or format edit, which undoes on its own even when it only deletes. */
+export const MARKDOWN_TEXT_EDIT = 'nativeChatMarkdownTextEdit'
+
 function changeKind(tr: Transaction): ChangeKind | null {
   if (!tr.docChanged) {
     return null
   }
   const event = tr.getMeta('uiEvent')
-  if (event === 'paste' || event === 'drop' || event === 'cut') {
+  if (event === 'paste' || event === 'drop' || event === 'cut' || tr.getMeta(MARKDOWN_TEXT_EDIT)) {
     return 'other'
   }
   // An IME replaces its own preedit on every key; all of it is typing.

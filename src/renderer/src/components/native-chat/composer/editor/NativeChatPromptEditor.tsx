@@ -65,6 +65,7 @@ function NativePromptEditor({
   disabled,
   placeholder,
   sideChat = false,
+  markdownShortcuts = true,
   onChange,
   onSelect,
   className,
@@ -260,7 +261,7 @@ function NativePromptEditor({
     [editor, scopeKey, applyPosition, textPositions]
   )
   useNativeChatPromptEditorHandle(inputRef, editor, input)
-  const languagePicker = useNativeChatComposerMarkdown(editor)
+  const languagePicker = useNativeChatComposerMarkdown(editor, markdownShortcuts)
   useNativeChatComposerMount(scopeKey ?? '', input, isComposing, disabled)
 
   return (
