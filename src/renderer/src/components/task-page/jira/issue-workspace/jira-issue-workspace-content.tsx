@@ -80,6 +80,7 @@ export function JiraIssueWorkspaceContent({
                 size="sm"
                 variant="outline"
                 onClick={handleSaveTitle}
+                aria-label={t('components.jiraIssueWorkspace.saveTitle', 'Save title')}
                 disabled={pendingField === 'title'}
               >
                 {pendingField === 'title' ? (
@@ -100,6 +101,12 @@ export function JiraIssueWorkspaceContent({
                 id={labelsFieldId}
                 value={labelsDraft}
                 onChange={(event) => setLabelsDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                    event.preventDefault()
+                    handleSaveLabels()
+                  }
+                }}
                 placeholder={t('auto.components.JiraIssueWorkspace.0f3c07a901', 'backend, bug')}
                 className="h-8 text-xs"
               />
@@ -107,6 +114,7 @@ export function JiraIssueWorkspaceContent({
                 size="sm"
                 variant="outline"
                 onClick={handleSaveLabels}
+                aria-label={t('components.jiraIssueWorkspace.saveLabels', 'Save labels')}
                 disabled={pendingField === 'labels'}
               >
                 {pendingField === 'labels' ? (

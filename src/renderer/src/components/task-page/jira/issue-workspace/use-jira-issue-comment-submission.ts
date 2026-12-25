@@ -67,6 +67,9 @@ export function useJiraIssueCommentSubmission({
       setComments((previous) => [...previous, comment])
       setCommentDraft('')
     } catch (error) {
+      if (requestId !== requestIdRef.current) {
+        return
+      }
       toast.error(
         error instanceof Error
           ? error.message
