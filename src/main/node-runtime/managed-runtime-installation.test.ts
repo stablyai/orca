@@ -247,7 +247,8 @@ it('keeps a retained release, such as one saved settings still launch, through e
     }
   })
   subject.install()
-  expect(await settled(subject).then(() => readdir(root))).toContain('1.5.0')
+  expect((await settled(subject)).operation?.phase).toBe('succeeded')
+  expect(await readdir(root)).toContain('1.5.0')
 })
 
 describe('limits on automatic attempts', () => {
