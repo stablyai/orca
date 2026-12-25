@@ -4,6 +4,8 @@ import { editorTabContentTypeForMode } from '../tabs/editor-tab-content-type'
 import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '../../../../lib/links/placement/link-open-intent'
 import { EDITOR_FOCUS_REQUEST_TTL_MS } from '../types/pending-editor-reveal'
 import { takeNextEditorFocusRequestToken } from '../focus/editor-focus-reveal'
+import { editorBufferIdForFile } from '../buffers/editor-buffer-identity-cache'
+import { dropKeptLateEdits } from '../buffers/editor-buffer-kept'
 import { applyOpenFileToState } from './open-file-apply'
 import type { OpenFileApplyScratch } from './open-file-apply'
 import {
@@ -46,8 +48,23 @@ export function createOpenFileAction(
         return patch
       }
       intent.register(scratch.editorItemFileId)
+      const created = options?.newlyCreated
+        ? patch.openFiles?.find((open) => open.id === scratch.editorItemFileId)
+        : undefined
+      const createdId = created && editorBufferIdForFile(created, s)
       // Why: a heading anchor belongs to the link open that armed it after this; a later open must not jump to it.
-      return { ...patch, pendingMarkdownAnchor: null }
+      return {
+        ...patch,
+        ...(createdId === undefined
+          ? {}
+          : {
+              editorBufferKept: dropKeptLateEdits(
+                s.editorBufferKept,
+                (_workspace, recordId) => recordId === createdId
+              )
+            }),
+        pendingMarkdownAnchor: null
+      }
     })
     if (scratch.refused) {
       intent.finish(null)
