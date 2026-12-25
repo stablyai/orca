@@ -349,7 +349,10 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
-  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
+  // Why: `sakana <prompt>` is a usage error. Its y/N folder-trust question exits on any other answer, so leave time to reply before the paste.
+  // prettier-ignore
+  'sakana-code': { detectCmd: 'sakana', promptInjectionMode: 'stdin-after-start', draftPasteReadySignal: 'sakana-composer-prompt', draftPasteReadyTimeoutMs: 60_000 }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(

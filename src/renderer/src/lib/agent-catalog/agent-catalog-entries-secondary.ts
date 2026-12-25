@@ -160,6 +160,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'sakana-code',
+      label: translate('auto.lib.agent.catalog.sakana_code_label', 'Sakana Code'),
+      cmd: 'sakana',
+      searchAliases: ['fugu'],
+      homepageUrl: 'https://github.com/SakanaAI/SakanaCode'
     }
   ]
 }
