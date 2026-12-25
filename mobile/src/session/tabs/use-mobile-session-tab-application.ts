@@ -7,11 +7,11 @@ import {
   isRecoveringChatReturn,
   pendingSelectionHandle,
   pendingSelectionTabId,
-  pinsLaunchedTerminal,
-  resolvePendingSelection,
   withoutPendingHandle,
   withoutPendingTabId
 } from './pending-session-selection'
+import { hostListedTabs, keepUnlistedCreatedTab, unlistedCreatedTab } from './unlisted-created-tab'
+import { settlePendingSelection } from './pending-session-tab-application'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import {
   getTerminalRecordsFromSessionTabs,
@@ -30,8 +30,6 @@ import type { SessionTabsApplyOutcome } from './mobile-session-tabs-stream-healt
 import { getActiveTabIdForHandle } from './terminal-tab-selection'
 import { rememberClosingTerminalHandles } from './closing-terminal-tab-handles'
 import { resolveActiveSessionTab } from './active-session-tab'
-import { activateMobileSessionTab } from './mobile-session-tab-activation'
-import { releaseTerminalCreateLock } from '../../terminal/session/creation/terminal-create-lock'
 import { withSessionTabStatusReceipts } from './mobile-session-tab-status-clock'
 import { withRememberedNativeChatIdentity } from '../native-chat/conversation/mobile-native-chat-eligibility'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
@@ -48,8 +46,7 @@ import {
   applyActiveTabTerminalSelection,
   clearPendingTerminalSelection,
   dropExitedTerminalPick,
-  releaseUnlistedActiveTerminal,
-  setPendingOpenTarget
+  releaseUnlistedActiveTerminal
 } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import type { MobileSessionTabApplicationScope } from './mobile-session-tab-application-scope'
 
@@ -93,19 +90,29 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
         return { accepted: false }
       }
       applySenderResult(result, source, listFence)
-      const hostTabs = keepChatsHostCannotRead(result, sessionTabsRef.current)
+      const followsHost = result.navigationIntent === 'follow'
+      const kept = keepUnlistedCreatedTab(
+        followsHost ? null : pendingSelectionRef.current,
+        keepChatsHostCannotRead(result, sessionTabsRef.current)
+      )
+      const keptTab = unlistedCreatedTab(kept.selection)
+      if (!followsHost) {
+        if (unlistedCreatedTab(pendingSelectionRef.current) && !keptTab) {
+          selectedSessionTabIdRef.current = null
+        }
+        pendingSelectionRef.current = kept.selection
+      }
       const applicationRevision = ++s.appliedSessionTabsRevisionRef.current
       const now = Date.now()
       let nextTabs = withRememberedNativeChatIdentity(
         withSessionTabStatusReceipts(
-          applyClosedTabTombstones(hostTabs, s.closedTabTombstonesRef.current, now),
+          applyClosedTabTombstones(kept.tabs, s.closedTabTombstonesRef.current, now),
           sessionTabsRef.current,
           now
         ),
         sessionTabsRef.current
       )
       const currentSessionTabs = sessionTabsRef.current
-      const followsHost = result.navigationIntent === 'follow'
       const orphanedDraftTabs = mergeOrphanedMarkdownTabs(nextTabs, currentSessionTabs)
       if (orphanedDraftTabs.length > 0) {
         nextTabs = [
@@ -164,7 +171,10 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
       if (nextTabs.length === 0 && hostSnapshotAffirmsWorktreeContents(result)) {
         dropExitedTerminalPick(s, s.terminalRowHandlesRef.current)
       }
-      const terminalRows = followTerminalRows(s.terminalRowHandlesRef.current, nextTabs)
+      const terminalRows = followTerminalRows(
+        s.terminalRowHandlesRef.current,
+        hostListedTabs(nextTabs, kept.selection)
+      )
       s.terminalRowHandlesRef.current = terminalRows.handles
       rememberClosingTerminalHandles(s.closingTerminalTabsRef.current, terminalRows.handles)
       if (terminalRows.replaced.size > 0) {
@@ -196,28 +206,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
         pendingSelectionRef.current = null
         s.pendingBrowserFocusPageIdRef.current = null
       } else {
-        const launch = resolvePendingSelection(pending, nextTabs, fromHost, result, source)
-        pendingSelectionRef.current = launch.selection
-        selectedSessionTabIdRef.current = launch.restoredTabId ?? selectedSessionTabIdRef.current
-        if (launch.landed && pending?.kind === 'launched') {
-          // Release creation when its tab lands; prompt delivery can delay the reply by a minute.
-          releaseTerminalCreateLock(s, pending.lock)
-          // Pin before arming the open target: choosing the terminal view clears it as an explicit open.
-          if (pinsLaunchedTerminal(pending, launch.landed, s.nativeChatController)) {
-            s.nativeChatController.setTabView(launch.landed.id, 'terminal')
-          }
-          setPendingOpenTarget(s, launch.landed.id)
-        }
-        if (launch.landed && s.clientRef.current) {
-          // Launches carry no navigation; persist the pick or this device stays on its old host tab.
-          void activateMobileSessionTab(s.clientRef.current, {
-            worktree: `id:${result.worktree}`,
-            tabId: launch.landed.id,
-            notifyClients: false,
-            navigation: 'caller',
-            intent: 'user'
-          }).catch(() => {})
-        }
+        settlePendingSelection(s, result, nextTabs, source)
       }
       const pendingActiveSessionTabId = pendingSelectionTabId(pendingSelectionRef.current)
       const pendingActiveTerminalHandle = pendingSelectionHandle(pendingSelectionRef.current)
@@ -272,6 +261,10 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
         } else {
           clearPendingTerminalSelection(s)
         }
+      }
+      if (keptTab) {
+        // The strip shows this tab, but no host snapshot has confirmed it.
+        pendingSelectionRef.current = kept.selection
       }
       s.terminalDiagnosticsRef.current.tabsApplied(result, nextTabs, active, selectionSource)
       if (!resolved.retainSelectedSessionTabId || active !== resolved.activeTab) {

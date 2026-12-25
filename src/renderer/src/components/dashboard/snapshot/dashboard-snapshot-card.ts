@@ -17,13 +17,14 @@ import type { DashboardCardContext } from './dashboard-card-context'
 import {
   dashboardCardMapWorkspaceMetadata,
   type ActiveDashboardWorkspace
-} from './dashboard-snapshot-workspaces'
+} from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 import {
   boundedLabel,
   boundedLabelOrUndefined,
   nonEmpty,
   rowConversationName,
-  rowTask
+  rowTask,
+  type ShownTabTitles
 } from './dashboard-card-labels'
 import type { DashboardSnapshotInput } from './build-dashboard-snapshot'
 import type { selectTerminalLayoutsForWorktree } from '../../sidebar/workspace-card/activity/worktree-agent-row-selectors'
@@ -39,6 +40,7 @@ export function buildDashboardSnapshotCard(args: {
   clientHost: DashboardClientHost
   terminalLayoutsByTabId: ReturnType<typeof selectTerminalLayoutsForWorktree>
   paneTitlesByTabId: ReturnType<typeof selectRuntimePaneTitlesForWorktree>
+  shownTabTitles: ShownTabTitles | undefined
 }): DashboardCard {
   const {
     state,
@@ -49,7 +51,8 @@ export function buildDashboardSnapshotCard(args: {
     subagents,
     clientHost,
     terminalLayoutsByTabId,
-    paneTitlesByTabId
+    paneTitlesByTabId,
+    shownTabTitles
   } = args
   const { worktree } = workspace
   const worktreeId = worktree.id
@@ -148,7 +151,8 @@ export function buildDashboardSnapshotCard(args: {
         terminalLayoutsByTabId[row.tab.id],
         paneTitlesByTabId[row.tab.id],
         state.chatNames,
-        state.unifiedTabsByWorktree
+        state.unifiedTabsByWorktree,
+        shownTabTitles
       )
     ),
     ...(terminalInput ? { terminalInput } : {})

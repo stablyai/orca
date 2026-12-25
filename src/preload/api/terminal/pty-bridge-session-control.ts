@@ -250,6 +250,8 @@ export const ptySessionControlApi = {
     opts?: { scrollbackRows?: number }
   ): Promise<PtyMainBufferSnapshot | null> =>
     ipcRenderer.invoke('pty:getMainBufferSnapshot', { id, opts }),
+  getPlaceholderImages: (id: string, imageIds: number[]): Promise<string[]> =>
+    ipcRenderer.invoke('pty:getPlaceholderImages', { id, imageIds }),
   getRendererDeliveryDebugSnapshot: (): Promise<{
     pendingPtyCount: number
     pendingChars: number

@@ -4,6 +4,7 @@ import { hostBotsKey } from './core/host-bots-read'
 import { botFailureMessage } from './core/bot-failure-message'
 import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import type { Translate } from '../i18n/mobile-i18n'
 import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupReader'
 import { useMemo, useState } from 'react'
 import { Keyboard, View } from 'react-native'
@@ -58,6 +59,14 @@ import { useThemedStyles } from '../theme/themed-styles'
 /** The group's picture before its name, a chat avatar's 24pt slot. */
 const NAV_FACES = 24
 
+// Outside the room: a `?.` or `??` inside its try block makes React Compiler skip the whole room.
+function stopRefusalText(refused: { refusal?: { message: string } }, t: Translate): string {
+  return (
+    refused.refusal?.message ??
+    t('bots.groups.stopCouldNotBeConfirmed', 'Stop could not be confirmed.')
+  )
+}
+
 export function MobileBotGroupRoom({
   client,
   pairedHostClient = client,
@@ -108,7 +117,7 @@ export function MobileBotGroupRoom({
   const [itemsOpen, setItemsOpen] = useState(false)
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY)
   const takesPhotos = useRouteCapability(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY)
-  const { sessions, report } = useMobileBotGroupSessions()
+  const { working, prompts, report, updates } = useMobileBotGroupSessions()
   const transcript = useMobileBotGroupTranscript(
     client,
     place,
@@ -148,7 +157,7 @@ export function MobileBotGroupRoom({
     draft: composerDraft,
     deferSetupSheet: itemsOpen
   })
-  const dockComposer = {
+  const composer = {
     draftKey: composerDraft.key,
     photos: { images: photos.images, uploading: photos.uploading },
     mic: dictation.mic
@@ -161,10 +170,7 @@ export function MobileBotGroupRoom({
       )
       const refused = result.results.find((result) => !result.ok)
       if (refused) {
-        setError(
-          refused.refusal?.message ??
-            t('bots.groups.stopCouldNotBeConfirmed', 'Stop could not be confirmed.')
-        )
+        setError(stopRefusalText(refused, t))
       }
     } catch (error) {
       setError(botFailureMessage(error) ?? String(error))
@@ -176,8 +182,7 @@ export function MobileBotGroupRoom({
       setDraft((current) => botGroupReplyDraft(botId, current, group, bots))
     }
   }
-  const workingCount =
-    group?.members.filter((member) => sessions.get(member.sessionId)?.isWorking).length ?? 0
+  const workingCount = group?.members.filter((member) => working.has(member.sessionId)).length ?? 0
   const repliesLabel = t('bots.groups.repliesValue', 'Replies: {{value0}}', { value0: audience })
   return (
     <View
@@ -262,7 +267,7 @@ export function MobileBotGroupRoom({
                 hostKey={hostBotsKey(hostId, executionHost)}
                 visible={visible && connected}
                 botFolderById={botFolderById}
-                sessions={sessions}
+                updates={updates}
                 fontScale={fontScale}
                 onStop={stopBot}
                 onReply={replyToBot}
@@ -271,7 +276,7 @@ export function MobileBotGroupRoom({
           }
         </MobileBotGroupTranscript>
         {group ? (
-          <MobileBotGroupApprovalDock {...{ group, bots, sessions }} composer={dockComposer} />
+          <MobileBotGroupApprovalDock {...{ group, bots, sessions: prompts, composer }} />
         ) : null}
         <MobileNativeChatInputLockStatus
           lockReason="disconnected"

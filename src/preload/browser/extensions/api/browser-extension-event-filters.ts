@@ -25,7 +25,7 @@ const withTrailingDot = (value: string): string => {
 const re2OnlySyntax = /(?<!\\)(?:\\\\)*(?:\\[ACPQpz]|\\x\{|\(\?P<)|\[:[a-z]+:\]/
 type CompiledPattern = RegExp | 'unsupported' | 'invalid'
 const compiledPatterns = new BoundedMap<string, CompiledPattern>({
-  maxEntries: 256,
+  maxEntries: 4096,
   maxBytes: 1024 * 1024,
   sizeOf: (_compiled, pattern) => pattern.length * 2
 })

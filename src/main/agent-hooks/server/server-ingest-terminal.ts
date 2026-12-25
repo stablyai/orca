@@ -255,7 +255,7 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
         this.emitEnrichedStatus(previous)
       }
       if (hookOwnsAgent && previous) {
-        this.settleClaudePromptBlocked(previous)
+        this.interrupts.settleClaudePromptBlocked(previous)
         this.endWaitAtProgramTurn(previous, payload, workingSince)
       }
       return

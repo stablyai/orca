@@ -14,6 +14,7 @@ import { agentProviderSessionsEqual } from '../../../shared/agent-session/lifecy
 import { agentPaneSleepStatus } from '../../../shared/agent-status/lifecycle/agent-pane-sleep-status'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { AGENT_STATUS_HYDRATE_MAX_AGE_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
+import { outlivesPaneCommand } from './pane-agent-identity'
 
 export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityFences {
   abstract dropStatusEntry(paneKey: string, options?: { preserveResumeIdentity?: boolean }): void
@@ -149,7 +150,7 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
     }
     // Keep shared ownership through provider cleanup, so later exit reconciliation cannot recover
     // the stale saved record as a pane-owned agent and falsely interrupt its surviving process.
-    if (identity.executionHost === 'shared') {
+    if (outlivesPaneCommand(identity)) {
       return true
     }
     const {
@@ -178,6 +179,10 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
     const midTurn = previous.payload.state !== 'done' && previous.providerSessionOnly !== true
     const row: EnrichedAgentHookEventPayload = {
       ...accepted,
+      // Sleep stops the attached client, not the job its daemon runs.
+      ...(previous.attachedFrom
+        ? { providerSession: undefined, executionHost: undefined, attachedFrom: undefined }
+        : {}),
       ...(midTurn ? { stateStartedAt: now } : {}),
       payload: agentPaneSleepStatus(
         {

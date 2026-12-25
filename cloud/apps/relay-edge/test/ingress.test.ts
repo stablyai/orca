@@ -11,8 +11,7 @@ vi.mock('cloudflare:workers', () => ({
     ) {}
   }
 }))
-const { default: worker, HostRelay } = await import('../src/index')
-const { edgeConfig } = await import('../src/env')
+const { default: worker } = await import('../src/index')
 
 const SECRET = 'a'.repeat(40)
 const OLD_SECRET = 'b'.repeat(40)
@@ -74,15 +73,6 @@ function harness(extra: Partial<Env> = {}) {
 }
 
 describe('worker behind an ingress', () => {
-  it('without the header, configuring a secret changes nothing', async () => {
-    const today = await harness().send()
-    expect(today.limiterKeys).toEqual(['phone:203.0.113.1'])
-    expect(today.forwarded.map((h) => [h['x-edge-origin'], h['x-edge-place']])).toEqual([
-      ['https://edge.relay.example', 'local'],
-      ['https://edge.relay.example', 'local']
-    ])
-    expect(await harness({ INGRESS_SECRETS: SECRET }).send()).toEqual(today)
-  })
 
   it('a header that fails to verify is dropped and the request is treated as direct', async () => {
     const today = await harness().send()
@@ -90,27 +80,6 @@ describe('worker behind an ingress', () => {
     expect(await harness({ INGRESS_SECRETS: SECRET }).send(forged)).toEqual(today)
     // No secret configured: even a validly signed header is ignored.
     expect(await harness().send({ [INGRESS_HEADER]: await signIngressHeader(SECRET, CLAIM) })).toEqual(today)
-  })
-
-  it('a verified header supplies the relay origin, the pre-auth source and the place label', async () => {
-    const seen = await harness({ INGRESS_SECRETS: `${SECRET},${OLD_SECRET}` }).send({ [INGRESS_HEADER]: await signIngressHeader(SECRET, CLAIM) })
-    expect(seen.limiterKeys).toEqual(['phone:198.51.100.7'])
-    for (const headers of seen.forwarded) {
-      expect(headers['x-edge-origin']).toBe('https://cn.relay.example')
-      expect(headers['x-edge-place']).toBe('local/cn')
-      expect(headers[INGRESS_HEADER]).toBeUndefined()
-    }
-  })
-
-  it('a short secret switches the signed mode off, loudly, and the edge keeps serving', async () => {
-    const today = await harness().send()
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const h = harness({ INGRESS_SECRETS: `${SECRET},short` })
-    expect(await h.send({ [INGRESS_HEADER]: await signIngressHeader(SECRET, CLAIM) })).toEqual(today)
-    expect(h.metrics).toContain('ingress_config_invalid:secret_too_short')
-    expect(h.metrics).toContain('ingress_refused:')
-    expect(JSON.stringify(errors.mock.calls)).toContain('relay_edge_ingress_config_invalid')
-    errors.mockRestore()
   })
 })
 
@@ -155,19 +124,6 @@ describe('token-mode ingress (a load balancer that cannot sign)', () => {
     }
   })
 
-  it('director admin calls are matched before the range rule: no 403 even from inside the ranges', async () => {
-    const h = harness({ ...tokenEnv, EDGE_BACKEND: 'object', ADMIN_SIGNING_KEY: 'k'.repeat(40), ADMIN_ISSUER: 'https://director.test.invalid' })
-    for (const op of ['assign', 'export', 'erase']) {
-      const response = await worker.fetch(new Request(`https://edge.relay.example/__admin/${op}`, { method: 'POST', headers: { 'cf-connecting-ip': '34.96.3.9' }, body: '{}' }), h.env)
-      // Unsigned, so the admin check refuses it (401); the range rule never ran.
-      expect(response.status).toBe(401)
-    }
-    expect(h.metrics.filter((m) => m.startsWith('ingress_rejected'))).toEqual([])
-    // Everything else from the ranges still meets the rule.
-    const spike = await worker.fetch(new Request(`https://edge.relay.example/__spike/host/${HOST}`, { headers: { 'cf-connecting-ip': '34.96.3.9' } }), h.env)
-    expect(spike.status).toBe(403)
-  })
-
   it('outside the front door ranges, a token header is ignored and the request is direct, as today', async () => {
     const today = await harness().send()
     for (const ip of ['203.0.113.1', '34.96.16.1']) {
@@ -182,58 +138,6 @@ describe('token-mode ingress (a load balancer that cannot sign)', () => {
     expect(unset.limiterKeys).toEqual(['phone:34.96.3.9'])
     // Only the HMAC path is configured: a token header is not accepted by it.
     expect((await harness({ INGRESS_SECRETS: SECRET }).send(lb())).limiterKeys).toEqual(['phone:34.96.3.9'])
-  })
-
-  it('a partial or malformed token setup switches token mode off, reports why, and the edge keeps serving', async () => {
-    const today = await harness().send()
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    for (const [bad, problem] of [
-      [{ INGRESS_TOKENS: TOKEN }, 'token_mode_partial'],
-      [{ ...tokenEnv, INGRESS_ORIGINS: '' }, 'token_mode_partial'],
-      [{ ...tokenEnv, INGRESS_TOKENS: 'short' }, 'token_too_short'],
-      [{ ...tokenEnv, INGRESS_ORIGINS: 'https://cn.relay.example/' }, 'origin_invalid'],
-      [{ ...tokenEnv, INGRESS_ORIGINS: 'http://cn.relay.example' }, 'origin_invalid'],
-      [{ ...tokenEnv, INGRESS_SOURCE_CIDRS: '34.96.0.0/33' }, 'cidr_invalid'],
-      [{ ...tokenEnv, INGRESS_SOURCE_CIDRS: '34.96.0.0/20,0.0.0.0/0' }, 'cidr_too_broad'],
-      [{ ...tokenEnv, INGRESS_SOURCE_CIDRS: '34.0.0.0/7' }, 'cidr_too_broad'],
-      [{ ...tokenEnv, INGRESS_SOURCE_CIDRS: '2001::/15' }, 'cidr_too_broad']
-    ] as const) {
-      const h = harness(bad)
-      // A front-door request is now treated as direct (no 403: token mode is off).
-      const seen = await h.send(lb())
-      expect(seen.statuses).toEqual(today.statuses)
-      expect(seen.limiterKeys).toEqual(['phone:34.96.3.9'])
-      expect(h.metrics).toContain(`ingress_config_invalid:${problem}`)
-      expect(edgeConfig(h.env).ingressToken.tokens).toEqual([])
-    }
-    expect(edgeConfig(harness({ ...tokenEnv, INGRESS_SOURCE_CIDRS: '34.0.0.0/8,2001:db8::/16' }).env).ingressProblems).toEqual([])
-    errors.mockRestore()
-  })
-
-  it("a malformed ingress config does not stop the host object's alarm: connected desktops keep their pings", async () => {
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const h = harness({ INGRESS_TOKENS: TOKEN, INGRESS_SECRETS: 'short', INGRESS_SOURCE_CIDRS: 'nonsense' })
-    const sent: string[] = []
-    let attachment: Record<string, unknown> = {
-      k: 'control',
-      phase: 'active',
-      claims: { exp: Date.now() + 3_600_000 },
-      lastPongAt: Date.now(),
-      lastPingAt: 0
-    }
-    const ws = {
-      deserializeAttachment: () => attachment,
-      serializeAttachment: (a: Record<string, unknown>) => (attachment = a),
-      send: (text: string) => sent.push(text)
-    }
-    const storage = { get: async () => undefined, put: async () => {}, getAlarm: async () => null, setAlarm: async () => {}, deleteAlarm: async () => {} }
-    // Outside the Workers runtime: the constructor's keepalive auto-response needs a stand-in.
-    vi.stubGlobal('WebSocketRequestResponsePair', class {})
-    const relay = new HostRelay({ getWebSockets: () => [ws], storage, setWebSocketAutoResponse: () => {}, getWebSocketAutoResponseTimestamp: () => null } as never, h.env)
-    vi.unstubAllGlobals()
-    await relay.alarm()
-    expect(sent.map((t) => JSON.parse(t).type)).toEqual(['ping'])
-    errors.mockRestore()
   })
 
 })

@@ -1,3 +1,4 @@
+import type { RestoredHelperReplies } from '../../history/journal-views/codex-history-helper-import'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
@@ -13,7 +14,7 @@ import { codexTerminalRowIdentity } from '../journal/codex-frame-row-write'
 import { codexMcpElicitationRelayFence } from '../prompts/codex-prompt-registry-bounds'
 import { openKeptCodexState, readKeptThread, type KeptCodexSnapshot } from './codex-kept-snapshot'
 import { readBounded } from './codex-kept-loaded-threads'
-import { seedKeptTurn } from './codex-kept-turn-seeding'
+import { seedKeptReplies, seedKeptTurn } from './codex-kept-turn-seeding'
 import { rebuildKeptCodexHelpers, type CodexHelperCatchUp } from './codex-kept-helper-rebuild'
 import {
   keptCodexCommandOutputs,
@@ -78,6 +79,7 @@ export async function reopenKeptCodexState(input: {
   if (!helpers || input.signal?.aborted) {
     return kept
   }
+  const restored = new Map<string, RestoredHelperReplies>()
   // Read before the import rewrites rows: live output continues what was saved, as on a replay.
   const before = await keptCodexCommandOutputs(
     input.journal,
@@ -99,7 +101,8 @@ export async function reopenKeptCodexState(input: {
     ...(helpers.leads.turnIds ? { primaryTurnIds: helpers.leads.turnIds } : {}),
     ...(helpers.leads.turnStarts ? { primaryTurnStarts: helpers.leads.turnStarts } : {}),
     ...(helpers.executions ? { executions: helpers.executions } : {}),
-    catchUp: helpers.catchUp,
+    catchUp: (id, helper, ...args) =>
+      helpers.catchUp(id, { ...helper, onReplyOrder: (order) => restored.set(id, order) }, ...args),
     timeoutMs: input.timeoutMs,
     ...(input.signal ? { signal: input.signal } : {}),
     onError: input.onError
@@ -116,6 +119,16 @@ export async function reopenKeptCodexState(input: {
   // Seeded from the rows the rebuild just repaired, so live output continues what Codex had.
   const all = [...kept.turns, ...turns]
   const helperTurns = all.filter(({ threadId }) => threadId !== input.threadId)
+  for (const turn of helperTurns) {
+    const order = restored.get(turn.threadId)
+    if (order?.turnId === turn.turnId) {
+      await seedKeptReplies(input.translator, turn, order, input.signal).catch((error: unknown) => {
+        if (!input.signal?.aborted) {
+          input.onError(turn.threadId, error)
+        }
+      })
+    }
+  }
   await seedKeptCodexCommandOutput(input.translator, input.journal, helperTurns, before)
   const open = kept.open ? await stillRunning(input.journal, kept.open) : undefined
   await seedCarriedKeptCodexCommands(
