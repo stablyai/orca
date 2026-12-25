@@ -23128,7 +23128,10 @@
         "show": "Mostrar",
         "role": {
           "generalPurpose": "Propósito general"
-        }
+        },
+        "loadingSteps": "Cargando sus pasos…",
+        "earlierSteps": "Los pasos anteriores no se muestran",
+        "stepsUnread": "No se pudieron leer sus pasos"
       },
       "queuedMessages": {
         "alreadySent": "Este mensaje ya se envió.",
@@ -24390,7 +24393,14 @@
         "subagentsAndCommandsRegion": "Subagentes y comandos en segundo plano",
         "allMixedRegion": "Trabajadores, subagentes y comandos en segundo plano",
         "subagentCount_many": "{{count}} subagentes",
-        "unknownAgent": "Agente"
+        "unknownAgent": "Agente",
+        "workflowCount_one": "{{count}} flujo de trabajo",
+        "workflowCount_other": "{{count}} flujos de trabajo",
+        "workflowCount_many": "{{count}} flujos de trabajo",
+        "workflowsRegion": "Flujos de trabajo",
+        "tasksRegion": "Tareas en segundo plano",
+        "doneCount": "Completados: {{count}}",
+        "workflowAgentCount": "{{done}}/{{total}} agentes"
       },
       "webhookSetup": {
         "heading": "Configura un webhook",
@@ -24700,6 +24710,23 @@
       },
       "groupMember": {
         "sendInRoom": "Envía mensajes en el chat de grupo."
+      },
+      "workflowRun": {
+        "failed": "Fallido",
+        "running": "En ejecución",
+        "queued": "En cola",
+        "stopped": "Detenido",
+        "unknown": "Estado desconocido",
+        "notRun": "No ejecutado",
+        "done": "Completado",
+        "failedCount": "{{count}} con error",
+        "runFailed": "La ejecución falló",
+        "progress": "{{done}} de {{total}} agentes asignados completados",
+        "unphased": "Agentes",
+        "more": "+{{count}} más",
+        "phaseTitle": "Fase {{index}}",
+        "phasePosition": "Fase {{position}}/{{phases}}",
+        "notListed": "{{count}} más sin mostrar"
       }
     },
     "tab": {
@@ -30886,7 +30913,9 @@
       "hostLaunchUnproven": "El servidor de Orca en {{distro}} ejecuta esta versión de Orca, pero no puede aceptar estos proyectos, así que actualizar no servirá. Puede que se iniciara fuera de los hosts WSL, por ejemplo desde un host SSH. Quita el host {{distro}} en Ajustes y vuelve a agregarlo.",
       "hostNotWslLaunched": "El servidor de Orca en {{distro}} no se inició como host WSL (normalmente lo inició un host SSH para esta distribución), así que no puede aceptar estos proyectos. Actualizar no servirá. Elige Reiniciar como host WSL en el host {{distro}} en Ajustes y vuelve a intentarlo.",
       "mappedDriveUnverifiable": "Orca no pudo comprobar una letra de unidad en la que están guardados algunos proyectos. Asegúrate de que la unidad esté conectada y vuelve a intentarlo.",
-      "nothingMovable": "Ninguno de estos proyectos puede moverse todavía al host {{distro}}. Cada uno indica por qué."
+      "nothingMovable": "Ninguno de estos proyectos puede moverse todavía al host {{distro}}. Cada uno indica por qué.",
+      "unsavedTextNotKept": "No se movió nada, porque el traslado no podía conservar los cambios sin guardar de estos archivos. Guárdalos o ciérralos e inténtalo de nuevo:",
+      "windowNotSaved": "No se movió nada, porque una ventana de Orca no pudo guardar a tiempo su texto sin guardar. Inténtalo de nuevo."
     },
     "step": {
       "preparing": "Preparando",
@@ -31053,6 +31082,11 @@
       "openSettings": "Abrir la configuración de hosts de WSL",
       "driveNoPathWhy": "Orca ya no abre proyectos de unidades de Windows a través de WSL, y este no tiene una ruta de unidad de Windows que Orca pueda abrir. Puedes quitarlo de Orca. Tus archivos se quedan donde están.",
       "folderDriveNoPathWhy": "Orca ya no abre carpetas de unidades de Windows a través de WSL, y estas no tienen una ruta de unidad de Windows que Orca pueda abrir. Puedes quitar estos espacios de trabajo de carpeta de Orca. Tus archivos se quedan donde están."
+    },
+    "typingLock": {
+      "title": "Finalizando el traslado del proyecto…",
+      "giveBackTitle": "Preparando tus proyectos para trasladarlos de nuevo…",
+      "description": "Tu texto sin guardar se conserva. Podrás volver a escribir en un momento. Las terminales y los chats siguen en marcha."
     }
   },
   "automations": {
