@@ -418,9 +418,31 @@ async function disconnect(): Promise<void> {
   await settle()
 }
 
+function typeInSecondWindow(): void {
+  applyRemoteDesktopOverlayPatch(layouts, ENV, SECOND, {
+    draftsSet: {
+      [pureClientDraftTabKey(AWAY, FILE)]: {
+        filePath: FILE,
+        relativePath: 'a.txt',
+        worktreeId: AWAY,
+        language: 'plaintext',
+        runtimeEnvironmentId: ENV,
+        dirtyDraftContent: 'typed in the second window'
+      }
+    }
+  })
+}
+
+function discardShownTexts(): void {
+  const { openFiles, clearEditorDraft, markFileDirty } = useAppStore.getState()
+  for (const { id } of openFiles) {
+    markFileDirty(id, false)
+    clearEditorDraft(id)
+  }
+}
+
 /** The window's older tab mirror lists the host's tabs before the layout stream's first frame. */
-async function connectAgain(): Promise<void> {
-  partitions.onPureClientActivated(ENV)
+function drawMirror(): void {
   mirrorSnapshot(useAppStore, ENV, {
     worktree: AWAY,
     publicationEpoch: 'epoch',
@@ -441,6 +463,10 @@ async function connectAgain(): Promise<void> {
       }
     ]
   })
+}
+
+async function connectAgain(): Promise<void> {
+  partitions.onPureClientActivated(ENV)
   setHostStatus(false)
   await settle()
   hostPublishes({ key: HERE, withFile: false }, { key: AWAY, withFile: true })
@@ -451,22 +477,12 @@ it('shows the text of a second window that Disconnect closed after the next Conn
   shares = { [MAIN_WINDOW_KEY]: { kind: 'none' }, [SECOND]: { kind: 'all' } }
   fanout.publishOwnerChange([workspaceIdentityOf(HOST, AWAY)])
   await vi.waitFor(() => expect(shownTexts().tabs).toEqual([]))
-  applyRemoteDesktopOverlayPatch(layouts, ENV, SECOND, {
-    draftsSet: {
-      [pureClientDraftTabKey(AWAY, FILE)]: {
-        filePath: FILE,
-        relativePath: 'a.txt',
-        worktreeId: AWAY,
-        language: 'plaintext',
-        runtimeEnvironmentId: ENV,
-        dirtyDraftContent: 'typed in the second window'
-      }
-    }
-  })
+  typeInSecondWindow()
   await disconnect()
   shares = {}
   partitions.onWindowClosed(SECOND, () => undefined)
 
+  drawMirror()
   await connectAgain()
   await vi.waitFor(() =>
     expect(shownTexts()).toEqual({ tabs: [[FILE, 'typed in the second window']], waiting: [] })
@@ -476,13 +492,25 @@ it('shows the text of a second window that Disconnect closed after the next Conn
 
 it('does not show a text again that this window discarded while disconnected', async () => {
   await disconnect()
-  const { openFiles, clearEditorDraft, markFileDirty } = useAppStore.getState()
-  for (const { id } of openFiles) {
-    markFileDirty(id, false)
-    clearEditorDraft(id)
-  }
+  discardShownTexts()
   // Connected before the window's next save of its session.
+  drawMirror()
   await connectAgain()
   await vi.waitFor(() => expect(keptTexts(AWAY)).toBeUndefined())
   expect(shownTexts()).toEqual({ tabs: [[FILE, undefined]], waiting: [] })
+})
+
+it('keeps the text of a closed second window whose file this one shows without it', async () => {
+  discardShownTexts()
+  await vi.waitFor(() => expect(keptTexts(AWAY)).toBeUndefined())
+  shares = { [SECOND]: { kind: 'all' } }
+  typeInSecondWindow()
+  await disconnect()
+  shares = {}
+  partitions.onWindowClosed(SECOND, () => undefined)
+
+  patches.length = 0
+  await connectAgain()
+  await vi.waitFor(() => expect(patches).not.toHaveLength(0))
+  expect(keptTexts(AWAY)).toEqual(['typed in the second window'])
 })
