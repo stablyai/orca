@@ -36,7 +36,10 @@ import {
   resolvePublishedUsageLimitState
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
-import { createBotUsageLimitHoldChecker } from './workspace-cleanup-bot-usage-limit'
+import {
+  createBotUsageLimitHoldChecker,
+  type BotUsageLimitHoldHost
+} from './workspace-cleanup-bot-usage-limit'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
 

@@ -7,9 +7,13 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { journalDatabaseHoldsAgentSessions } from '../../../native-chat/agent-session-journal/database/journal-database-saved-chats'
+import {
+  JOURNAL_BUSY_TIMEOUT_MS,
+  journalDatabaseHoldsAgentSessions
+} from '../../../native-chat/agent-session-journal/database/journal-database-saved-chats'
 import { JOURNAL_READ_SNAPSHOT_SLOW_MS } from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
 import { tableExists } from '../../../opencode-usage/schema-helpers'
+import Database from '../../../sqlite/sync-database'
 import { asRecord } from '../../parsing/session-record-fields'
 import {
   openCodeDatabaseScanIssue,
@@ -235,7 +239,7 @@ export function handleOrcaJournalSqliteRequest(
           id: request.id,
           ok: true,
           kind: 'orcaJournalHoldsChats',
-          value: journalDatabaseHoldsAgentSessions(request.dbPath)
+          value: journalFileMayHoldChats(request.dbPath)
         }
     }
   } catch (err) {
@@ -245,5 +249,24 @@ export function handleOrcaJournalSqliteRequest(
       error: errorMessage(err),
       ...slowSnapshotField(maxSnapshotMs)
     }
+  }
+}
+
+/** For deletion checks: a legacy journal not yet converted has history but no record tables, so it counts too. */
+function journalFileMayHoldChats(databasePath: string): boolean {
+  const db = new Database(databasePath, {
+    readonly: true,
+    fileMustExist: true,
+    timeout: JOURNAL_BUSY_TIMEOUT_MS
+  })
+  try {
+    return (
+      journalDatabaseHoldsAgentSessions(db) ||
+      (!tableExists(db, 'agent_session_records') &&
+        tableExists(db, 'journal_sessions') &&
+        db.prepare('SELECT 1 FROM journal_sessions LIMIT 1').get() !== undefined)
+    )
+  } finally {
+    db.close()
   }
 }
