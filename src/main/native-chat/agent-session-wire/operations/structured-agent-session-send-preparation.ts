@@ -2,7 +2,7 @@ import { forgetNativeChatPrompt } from '../../../telemetry/native-chat-prompt-su
 import type { RestartAccountCheck } from '../providers/structured-agent-session-adapter'
 import { settleRestartSelection } from '../delivery/structured-agent-session-input-readiness'
 import { RestartContinuationSupersededError } from '../recovery/structured-agent-session-restart-continuation'
-import { captureRestartAccount } from '../../../antigravity/agy-restart-selection'
+import { captureRestartAccount } from '../../../antigravity/accounts/agy-restart-selection'
 import { STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER } from '../recovery/structured-agent-session-restart-resume-wiring'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'

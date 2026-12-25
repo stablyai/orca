@@ -41,10 +41,14 @@ export class AssignmentRejectionLogWindow<TSample> {
 
   private close(key: string): void {
     const window = this.windows.get(key)
-    if (!window) return
+    if (!window) {
+      return
+    }
     this.windows.delete(key)
     window.cancel()
-    if (window.suppressed === 0) return
+    if (window.suppressed === 0) {
+      return
+    }
     this.options.onWindowClosed({ key, suppressed: window.suppressed, sample: window.sample })
   }
 }
