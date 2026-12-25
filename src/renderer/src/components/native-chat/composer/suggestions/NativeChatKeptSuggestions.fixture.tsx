@@ -3,26 +3,22 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { NativeChatComposerInput } from '../editor/native-chat-composer-input'
 import { NativeChatPromptEditor } from '../editor/NativeChatPromptEditor'
 import { NativeChatKeptSuggestions } from './NativeChatKeptSuggestions'
-import {
-  clearNativeChatKeptSuggestions,
-  keepNativeChatSuggestion
-} from './native-chat-kept-suggestions'
+import { keepNativeChatSuggestion } from './native-chat-kept-suggestions'
 
-const SCOPE = 'fixture:kept-suggestions'
 const TEXTS = [
   'Run the tests again',
   'Split the settings migration into its own commit and update the changelog',
   'Open a draft pull request'
 ]
 
-function Composer({ draft }: { draft: string }): React.JSX.Element {
+function Composer({ scopeKey, draft }: { scopeKey: string; draft: string }): React.JSX.Element {
   const inputRef = useRef<NativeChatComposerInput>(null)
   const [value, setValue] = useState(draft)
   return (
     <div className="native-chat-appearance p-4">
       <div className="rounded-xl border border-chat-composer-border bg-chat-composer-surface p-1.5 shadow-xs">
         <NativeChatKeptSuggestions
-          scopeKey={SCOPE}
+          scopeKey={scopeKey}
           shownInBox={undefined}
           inputRef={inputRef}
           isComposing={() => false}
@@ -42,15 +38,17 @@ function Composer({ draft }: { draft: string }): React.JSX.Element {
 }
 
 function scene(width: number, count: number, interact?: (frame: HTMLElement) => void) {
+  const scopeKey = `fixture:kept-suggestions:${width}:${count}:${interact ? 'inserted' : ''}`
   return defineFixture({
     width,
     setup: () => {
-      clearNativeChatKeptSuggestions(SCOPE)
       TEXTS.slice(0, count).forEach((text) =>
-        keepNativeChatSuggestion(SCOPE, { id: `${width}:${text}:${Math.random()}`, text })
+        keepNativeChatSuggestion(scopeKey, { id: text, text })
       )
     },
-    render: () => <Composer draft="Yes, use the staging database for the import" />,
+    render: () => (
+      <Composer scopeKey={scopeKey} draft="Yes, use the staging database for the import" />
+    ),
     ...(interact ? { interact } : {})
   })
 }

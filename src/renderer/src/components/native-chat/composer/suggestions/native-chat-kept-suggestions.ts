@@ -1,8 +1,11 @@
 // Suggested prompts each chat keeps after its composer stops showing them, in this window's memory only.
 
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { nativeChatShowsPromptSuggestions } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import {
+  nativeChatShowsPromptSuggestions,
+  type NativeChatPromptSuggestionKeep
+} from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { AgentSessionPromptSuggestion } from '../../../../../../shared/agent-session/agent-session-wire'
 
 export type NativeChatKeptSuggestion = AgentSessionPromptSuggestion & {
@@ -17,11 +20,13 @@ type KeptSuggestions = {
   readonly latestId: string | null
   /** A dismissed suggestion also leaves the empty message box, where the host still offers it. */
   readonly dismissedId: string | null
+  /** The journal the items belong to; a rewind replaces it. */
+  readonly epoch: string | null
 }
 
 const MAX_PER_CHAT = 3
 const MAX_CHATS = 30
-const NONE: KeptSuggestions = { items: [], latestId: null, dismissedId: null }
+const NONE: KeptSuggestions = { items: [], latestId: null, dismissedId: null, epoch: null }
 
 const chats = new Map<string, KeptSuggestions>()
 const listeners = new Map<string, Set<() => void>>()
@@ -29,9 +34,11 @@ const listeners = new Map<string, Set<() => void>>()
 function write(scopeKey: string, next: KeptSuggestions): void {
   chats.delete(scopeKey)
   chats.set(scopeKey, next)
-  const evicted = [...chats.keys()].slice(0, Math.max(0, chats.size - MAX_CHATS))
+  const holding = [...chats].filter(([, kept]) => kept.items.length > 0)
+  const evicted = holding.slice(0, Math.max(0, holding.length - MAX_CHATS)).map(([key]) => key)
   for (const key of evicted) {
-    chats.delete(key)
+    // The ids stay, or the host restating a handled suggestion would bring it back.
+    chats.set(key, { ...readNativeChatKeptSuggestions(key), items: [] })
   }
   for (const key of [scopeKey, ...evicted]) {
     for (const listener of listeners.get(key) ?? []) {
@@ -60,8 +67,12 @@ export function keepNativeChatSuggestion(
   })
 }
 
-/** The user sent a message: every kept suggestion ages by one, and one sent as is was used. */
-export function ageNativeChatKeptSuggestions(scopeKey: string, sentText: string): void {
+/** The user sent a message: one sent as is was used, and one that has now seen `keep` sends goes. */
+export function ageNativeChatKeptSuggestions(
+  scopeKey: string,
+  sentText: string,
+  keep: NativeChatPromptSuggestionKeep
+): void {
   const kept = readNativeChatKeptSuggestions(scopeKey)
   if (kept.items.length === 0) {
     return
@@ -72,6 +83,7 @@ export function ageNativeChatKeptSuggestions(scopeKey: string, sentText: string)
     items: kept.items
       .filter((item) => item.text !== sent)
       .map((item) => ({ ...item, sends: item.sends + 1 }))
+      .filter((item) => keep === 'never' || item.sends < keep)
   })
 }
 
@@ -88,15 +100,21 @@ export function dismissNativeChatKeptSuggestion(scopeKey: string, id: string): v
   write(scopeKey, {
     ...kept,
     items: kept.items.filter((item) => item.id !== id),
-    dismissedId: id
+    // The host only ever offers its latest, so dismissing an older one must not undo that.
+    dismissedId: id === kept.latestId ? id : kept.dismissedId
   })
 }
 
-/** The conversation they followed is gone (cleared or rewound). */
-export function clearNativeChatKeptSuggestions(scopeKey: string): void {
+/** Drops what the conversation suggested before it was rewound (a new journal) or cleared. */
+export function followNativeChatConversation(
+  scopeKey: string,
+  epoch: string,
+  cleared: boolean
+): void {
   const kept = readNativeChatKeptSuggestions(scopeKey)
-  if (kept.items.length > 0) {
-    write(scopeKey, { ...kept, items: [] })
+  if (cleared || kept.epoch !== epoch) {
+    const replaced = cleared || kept.epoch !== null
+    write(scopeKey, { ...kept, items: replaced ? [] : kept.items, epoch })
   }
 }
 
@@ -120,12 +138,23 @@ export function useNativeChatKeptSuggestions(scopeKey: string): KeptSuggestions 
 /** Keeps what the host suggests now; null once the user dismissed it. */
 export function useKeepNativeChatSuggestion(
   scopeKey: string,
-  hostSuggestion: AgentSessionPromptSuggestion | null
+  hostSuggestion: AgentSessionPromptSuggestion | null,
+  /** The journal shown, null until read, and the live `/clear`s this view has seen in it. */
+  conversation: { epoch: string | null; clears: number }
 ): AgentSessionPromptSuggestion | null {
   // Turned off while one shows: the read restarts without asking, and this hides what it held.
   const shows = useAppStoreKey('settings', nativeChatShowsPromptSuggestions)
   const suggestion = shows ? hostSuggestion : null
   const { dismissedId } = useNativeChatKeptSuggestions(scopeKey)
+  const { epoch, clears } = conversation
+  const seen = useRef({ epoch, clears })
+  useEffect(() => {
+    const cleared = seen.current.epoch === epoch && clears > seen.current.clears
+    seen.current = { epoch, clears }
+    if (epoch !== null) {
+      followNativeChatConversation(scopeKey, epoch, cleared)
+    }
+  }, [scopeKey, epoch, clears])
   useEffect(() => {
     if (suggestion) {
       keepNativeChatSuggestion(scopeKey, suggestion)

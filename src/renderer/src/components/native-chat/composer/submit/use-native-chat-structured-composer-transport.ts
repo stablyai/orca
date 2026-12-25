@@ -3,10 +3,7 @@ import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-ch
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_MCP_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useMemo, type Dispatch, type SetStateAction } from 'react'
-import {
-  dispatchStructuredAgentSessionComposerCommand,
-  isBareStructuredAgentSessionClearCommand
-} from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
+import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import { localizeStructuredComposerOutcome } from '@/components/native-chat/composer/submit/structured-composer-command-error-text'
 import {
   structuredAgentAcceptsImages,
@@ -21,13 +18,14 @@ import type { AgentSessionThreadGoalOutcome } from '../../../../../../shared/age
 import type { NativeChatPaneForks } from '@/components/native-chat/messages/actions/use-native-chat-fork'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentSessionThreadGoalChange } from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+import { nativeChatPromptSuggestionKeep } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import {
   ageNativeChatKeptSuggestions,
-  clearNativeChatKeptSuggestions,
   useKeepNativeChatSuggestion
 } from '@/components/native-chat/composer/suggestions/native-chat-kept-suggestions'
 
@@ -145,7 +143,10 @@ export function useNativeChatStructuredComposerTransport(args: {
   const mcpTray = useNativeChatMcpTray(props.sessionId, props.isVisible)
   const { fork, sideChat } = forks
   const scopeKey = structuredAgentSessionDraftScopeKey(props.sessionId)
-  const promptSuggestion = useKeepNativeChatSuggestion(scopeKey, controller.promptSuggestion)
+  const promptSuggestion = useKeepNativeChatSuggestion(scopeKey, controller.promptSuggestion, {
+    epoch: controller.epoch,
+    clears: controller.contextClear.clears
+  })
   return useMemo((): NativeChatStructuredComposerTransport => {
     const threadGoal = controller.threadGoal
     const mcpPanel = managesMcp
@@ -200,7 +201,11 @@ export function useNativeChatStructuredComposerTransport(args: {
           )
         )
         if (admission !== false) {
-          ageNativeChatKeptSuggestions(scopeKey, text)
+          ageNativeChatKeptSuggestions(
+            scopeKey,
+            text,
+            nativeChatPromptSuggestionKeep(useAppStore.getState().settings)
+          )
         }
         return admission
       },
@@ -233,12 +238,7 @@ export function useNativeChatStructuredComposerTransport(args: {
           },
           onSent,
           options
-        ).then((outcome) => {
-          if (outcome.accepted && isBareStructuredAgentSessionClearCommand(text, props.agent)) {
-            clearNativeChatKeptSuggestions(scopeKey)
-          }
-          return localizeStructuredComposerOutcome(outcome)
-        }),
+        ).then(localizeStructuredComposerOutcome),
       ...(changeThreadGoal
         ? {
             threadGoal: {
