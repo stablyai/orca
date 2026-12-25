@@ -57,10 +57,17 @@ afterEach(async () => {
   rmSync(testState.dir, { recursive: true, force: true })
 })
 
-async function attachRig(sessionId: string, restartable = true): Promise<QueuedMessageTestRig> {
+type RigProbeOwner = NonNullable<Parameters<typeof createQueuedMessageTestRig>[0]>['probeOwner']
+
+async function attachRig(
+  sessionId: string,
+  options: { restartable?: boolean; probeOwner?: RigProbeOwner } = {}
+): Promise<QueuedMessageTestRig> {
+  const restartable = options.restartable ?? true
   const current = await createQueuedMessageTestRig({
     sessionId,
     ...(restartable ? { restartable: true as const } : {}),
+    ...(options.probeOwner ? { probeOwner: options.probeOwner } : {}),
     recoveryCapsule: true
   })
   rigs.push(current)
@@ -154,10 +161,17 @@ async function startRunningTurn(
 
 async function botNewChat(
   automation: Automation,
-  options: { personMessage?: 'accepted' | 'queued'; recordAutomation?: boolean } = {}
+  options: {
+    personMessage?: 'accepted' | 'queued'
+    recordAutomation?: boolean
+    probeOwner?: RigProbeOwner
+  } = {}
 ): Promise<{ current: QueuedMessageTestRig; chatId: string }> {
   const chatId = `bot-new-${++chatSeq}`
-  const current = await attachRig(chatId)
+  const current = await attachRig(
+    chatId,
+    options.probeOwner ? { probeOwner: options.probeOwner } : {}
+  )
   db!.botConversationActsFor.recordBotConversationActsFor(chatId, {
     actsFor: [{ kind: 'owner' }],
     ...(options.recordAutomation === false ? {} : { automationId: automation.id })
@@ -215,14 +229,28 @@ function skipFor(
 
 function continuationDeps(
   current: QueuedMessageTestRig,
-  skipAutomatic?: (sessionId: string) => boolean | Promise<boolean>
+  skipAutomatic?: (sessionId: string) => boolean | Promise<boolean>,
+  crashedSessionId?: string
 ) {
   const deps = structuredAgentSessionLaunchContinuationDeps(current.host, () => true, skipAutomatic)
   if (!deps) {
     throw new Error('expected a structured agent-session host')
   }
+  const store = crashedSessionId
+    ? {
+        listHeldSessionIds: () => deps.store.listHeldSessionIds(),
+        isSessionExplicitlyClosed: (id: string) =>
+          deps.store.isSessionExplicitlyClosed?.(id) ?? false,
+        readOnly: deps.store.readOnly,
+        replacedRuntime: (id: string) =>
+          id === crashedSessionId
+            ? { fence: 1, runtime: 'crashed-runtime', runtimeEnd: 'crash' as const }
+            : deps.store.replacedRuntime(id)
+      }
+    : deps.store
   return {
     ...deps,
+    store,
     startedAt: NOW,
     previousRunStartedAt: async () => NOW - 1_000
   }
@@ -230,9 +258,12 @@ function continuationDeps(
 
 async function continueAutomatically(
   current: QueuedMessageTestRig,
-  skipAutomatic?: (sessionId: string) => boolean | Promise<boolean>
+  skipAutomatic?: (sessionId: string) => boolean | Promise<boolean>,
+  crashedSessionId?: string
 ) {
-  return await continueStructuredAgentSessionsAtLaunch(continuationDeps(current, skipAutomatic))
+  return await continueStructuredAgentSessionsAtLaunch(
+    continuationDeps(current, skipAutomatic, crashedSessionId)
+  )
 }
 
 let acceptSeq = 0
@@ -260,29 +291,31 @@ async function continueAutomaticallyAccepted(
 
 async function continueAutomaticallySkipped(
   current: QueuedMessageTestRig,
-  sessionId: string,
-  skipAutomatic: (sessionId: string) => boolean | Promise<boolean>
+  skipAutomatic: (sessionId: string) => boolean | Promise<boolean>,
+  crashedSessionId?: string
 ): Promise<{ result: Awaited<ReturnType<typeof continueAutomatically>>; dispatched: number }> {
   const before = current.dispatch.mock.calls.length
-  const pending = continueAutomatically(current, skipAutomatic)
-  let finished = false
-  void pending.then(
-    () => {
-      finished = true
-    },
-    () => {
-      finished = true
+  const previous = current.dispatch.getMockImplementation()
+  current.dispatch.mockImplementation(async (call) => {
+    const head = activeProviderContext(current.store.getRecord(call.sessionId)!)?.head
+    return {
+      state: 'accepted' as const,
+      providerIdentity: {
+        provider: 'codex' as const,
+        threadId: head?.handle.nativeId ?? THREAD,
+        turnId: `turn-unexpected-${++acceptSeq}`,
+        ordinal: 0
+      }
     }
-  )
-  while (!finished) {
-    const [call] = current.dispatch.mock.calls[before] ?? []
-    if (call) {
-      await settleAccepted(current, sessionId, call.clientMessageId, `unexpected-${++acceptSeq}`)
-      break
+  })
+  try {
+    const result = await continueAutomatically(current, skipAutomatic, crashedSessionId)
+    return { result, dispatched: current.dispatch.mock.calls.length - before }
+  } finally {
+    if (previous) {
+      current.dispatch.mockImplementation(previous)
     }
-    await new Promise((resolve) => setTimeout(resolve, 5))
   }
-  return { result: await pending, dispatched: current.dispatch.mock.calls.length - before }
 }
 
 async function manualContinueAccepted(current: QueuedMessageTestRig, sessionId: string) {
@@ -310,7 +343,6 @@ it('skips automatic continuation for a deleted bot automation new chat nobody wr
 
   const { result, dispatched } = await continueAutomaticallySkipped(
     current,
-    chatId,
     skipFor(current, () => store.listAutomations())
   )
 
@@ -380,7 +412,6 @@ it('skips a deleted non-bot fresh-launch chat nobody wrote in and keeps manual r
 
   const { result, dispatched } = await continueAutomaticallySkipped(
     current,
-    chatId,
     skipFor(current, () => store.listAutomations())
   )
 
@@ -460,31 +491,40 @@ it('still auto-continues a deleted bot Home Chat without the automation marker',
 })
 
 it('skips after a crash restart from disk and keeps the manual offer', async () => {
-  const { store, automation } = await storeWith({
-    bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat' }
-  })
-  const { current, chatId } = await botNewChat(automation)
-  await restartWithOffers(current)
-  await current.crashRestartHostFromDisk()
-  setStructuredAgentSessionHost(current.host)
-  store.deleteAutomation(automation.id)
-  expect(await current.host.deps.recoveryCapsule!.holds(chatId)).toBe(true)
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+  try {
+    const { store, automation } = await storeWith({
+      bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat' }
+    })
+    const { current, chatId } = await botNewChat(automation, {
+      probeOwner: async () => ({ outcome: 'pid-absent' })
+    })
+    await current.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(current.host)
+    await current.host.reconcileRestartLeases()
+    store.deleteAutomation(automation.id)
+    expect(await current.host.deps.recoveryCapsule!.holds(chatId)).toBe(false)
 
-  const { result, dispatched } = await continueAutomaticallySkipped(
-    current,
-    chatId,
-    skipFor(current, () => store.listAutomations())
-  )
+    const { result, dispatched } = await continueAutomaticallySkipped(
+      current,
+      skipFor(current, () => store.listAutomations()),
+      chatId
+    )
 
-  expect(dispatched).toBe(0)
+    expect(dispatched).toBe(0)
 
-  expect(result.continued.has(chatId)).toBe(false)
-  expect(await current.host.deps.recoveryCapsule!.holds(chatId)).toBe(true)
-  expect(current.host.hasSession(chatId)).toBe(false)
-  const manual = await manualContinueAccepted(current, chatId)
-  expect(manual.resumed).toContainEqual(
-    expect.objectContaining({ sessionId: chatId, outcome: 'resumed' })
-  )
+    expect(result.continued.has(chatId)).toBe(false)
+    expect(await current.host.deps.recoveryCapsule!.holds(chatId)).toBe(true)
+    expect(await current.restartOffers()).toContainEqual(
+      expect.objectContaining({ sessionId: chatId })
+    )
+    const manual = await manualContinueAccepted(current, chatId)
+    expect(manual.resumed).toContainEqual(
+      expect.objectContaining({ sessionId: chatId, outcome: 'resumed' })
+    )
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it.each([undefined, 'throws'] as const)(

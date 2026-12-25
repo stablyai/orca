@@ -232,7 +232,7 @@ export async function foundConversation(
             {
               ...first,
               payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, first.body),
-              ...(callerKey.startsWith('bot:') || params.automationId !== undefined
+              ...(callerKey.startsWith('bot:') || Boolean(params.automationId)
                 ? { origin: 'host' as const }
                 : { origin: 'client' as const, source: { kind: 'user' as const } }),
               ...(first.selection === undefined
