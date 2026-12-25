@@ -117,6 +117,7 @@ describe('explicit top-level placement from an agent home', () => {
     const store = stub<RuntimeStore>({
       getSettings: () => ({ botsEnabled: true }),
       getRepos: () => [{ id: 'repo-demo', displayName: 'Demo', path: '/repos/demo' }],
+      getProjectGroups: () => [],
       getBots: () => [
         makeTestBot({ id: AGENT_NOVA_ID, name: 'Nova', folderWorkspaceId: HOME_NOVA })
       ],

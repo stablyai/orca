@@ -17,7 +17,7 @@ const guard = vi.hoisted((): { current: BotSettingsLeaveGuard | null } => ({ cur
 vi.mock('@/store', () => ({
   useAppStore: { getState: () => ({ setRightSidebarTab: () => {}, setRightSidebarOpen: () => {} }) }
 }))
-vi.mock('../bot-connector-page', () => ({ useResetOtherBotConnectorPage: () => {} }))
+vi.mock('../connectors/bot-connector-page', () => ({ useResetOtherBotConnectorPage: () => {} }))
 vi.mock('@/lib/bot-host-views', () => ({ useBotHostOffline: () => false }))
 vi.mock('../../settings/bots/use-bot-home-file', () => ({ useBotHome: () => null }))
 vi.mock('./BotComputerPage', () => ({ useBotComputerName: () => 'Mac' }))

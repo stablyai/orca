@@ -45,15 +45,13 @@ function director(vars: Record<string, string> = {}) {
   }
   const store = () => hosts.namespace.get(HOST)['store']
   const credentials = () => new RelayCredentialStore(store().database)
-  // The desktop's own pacing between asks, on a virtual clock so tests do not wait it out.
-  let clock = Date.now()
-  const gate = new RelayAssignRateGate({ now: () => clock, sleep: async (ms) => { clock += ms } })
-  return { hosts, fetch: fetchFrom(), fetchFrom, bodies, store, credentials, gate }
+  return { hosts, fetch: fetchFrom(), fetchFrom, bodies, store, credentials }
 }
 type Director = ReturnType<typeof director>
 
+// A gate per ask: a shared one makes the next ask wait out the desktop's five seconds.
 const assign = async (d: Director, extra: Partial<Parameters<typeof requestRelayAssignment>[0]> = {}) =>
-  requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken: await signer.mint({ user: USER, host: HOST }), relayHostId: HOST, fetch: d.fetch, assignRateGate: d.gate, ...extra })
+  requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken: await signer.mint({ user: USER, host: HOST }), relayHostId: HOST, fetch: d.fetch, assignRateGate: new RelayAssignRateGate(), ...extra })
 
 async function pairPhone(d: Director): Promise<void> {
   await d.store().database.query(
@@ -108,7 +106,7 @@ describe('desktop: POST /v1/assign through the shipped client', () => {
 
   it('refusals carry the statuses and Retry-After the client acts on', async () => {
     const d = director()
-    const status = async (relayToken: string) => (await requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken, relayHostId: HOST, fetch: d.fetch, assignRateGate: d.gate }).catch((e: unknown) => e))
+    const status = async (relayToken: string) => (await requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken, relayHostId: HOST, fetch: d.fetch, assignRateGate: new RelayAssignRateGate() }).catch((e: unknown) => e))
     expect(await status('not-a-jwt')).toMatchObject({ statusCode: 401 })
     expect(await status(await signer.mint({ user: USER, host: 'ZZZZZZZZZZZZZZZZ' }))).toMatchObject({ statusCode: 403 })
     await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 9 })

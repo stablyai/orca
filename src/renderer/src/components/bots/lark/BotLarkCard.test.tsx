@@ -12,7 +12,7 @@ import {
   BotConnectorPageShown,
   BotConnectorRowKey,
   botConnectorRowKey
-} from '../bot-connector-page'
+} from '../connectors/bot-connector-page'
 import { BotLarkCard } from './BotLarkCard'
 
 vi.mock('@/lib/bot-catalog', () => ({

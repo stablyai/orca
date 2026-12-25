@@ -12,7 +12,7 @@ import type { WslMovedDistroVerdict } from './wsl-move-orchestrator-external-tra
 
 const WAKES = ['connect', 'project-opened', 'startup'] as const
 
-describe('R38 after the bridge Restore is retired', () => {
+describe('a gone, replaced or restored distro after the bridge Restore is retired', () => {
   const running: WslMoveOrchestrator[] = []
   const dirs: string[] = []
   afterEach(async () => {

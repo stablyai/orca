@@ -22,7 +22,7 @@ import { busy, room, setup } from './bot-group-recovery.test-fixture'
 import { queuedMessageReturnedNotice } from '../../shared/agent-session/view/structured-agent-session-queued-cards'
 
 const holder: { host?: StructuredAgentSessionHost } = vi.hoisted(() => ({}))
-vi.mock('./bot-structured-host', async (load) => ({
+vi.mock('./hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => holder.host!
 }))

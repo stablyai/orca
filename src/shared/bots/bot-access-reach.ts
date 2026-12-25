@@ -8,10 +8,9 @@ import {
 } from '../agent-launch/permissions/agent-chat-permission-mode'
 import { chatAsksNoApprovals } from '../agent-launch/permissions/agent-chat-permission-support'
 import type { Bot } from '../bot-types'
-import { botAccessCopy, type BotAccessCopyId } from './bot-access-copy'
+import type { BotAccessCopyId } from './bot-access-copy'
 import type { GoogleAccountView } from '../google/google-connect-types'
 import type { GoogleService } from '../google/google-scopes'
-import { finalSentenceStop, joinSentences } from '../text/sentence-joining'
 
 /** The permission new bot conversations start in; null when this side can't know it (the agent's own
  *  settings, or an app default the phone can't read). */
@@ -141,54 +140,6 @@ export const GOOGLE_REACH_COPY: Record<GoogleReachArea | 'unknown', BotAccessCop
   docs: 'reachGoogleDocs',
   sheets: 'reachGoogleSheets',
   unknown: 'reachGoogleUnknown'
-}
-
-/** One reach line for a side that words it itself (the phone). `mode` words a permission mode as that
- *  side shows it; `copy` translates the table, English when absent. */
-export function botReachLineText(
-  line: BotReachLine,
-  context: {
-    name: string
-    agentLabel: string
-    place: { computer: string }
-    mode: (mode: AgentChatPermissionMode) => { label: string; description: string }
-    copy?: (id: BotAccessCopyId, values?: Record<string, string | number>) => string
-  }
-): { title: string; detail?: string } {
-  const { name } = context
-  const copy = context.copy ?? botAccessCopy
-  switch (line.kind) {
-    case 'computer':
-      return {
-        title: copy('reachComputer', context.place),
-        detail: copy('reachComputerDetail')
-      }
-    case 'permission': {
-      const { mode, fellBackFrom } = line.permission
-      const notes = line.notes.map((id) =>
-        copy(id, {
-          name,
-          agent: context.agentLabel,
-          mode: fellBackFrom ? context.mode(fellBackFrom).label : ''
-        })
-      )
-      if (!mode) {
-        return { title: copy('reachPermissionUnknown'), detail: joinSentences(notes) }
-      }
-      const words = context.mode(mode)
-      return {
-        title: copy('reachPermission', { mode: words.label }),
-        detail: joinSentences([
-          `${words.description}${finalSentenceStop(words.description)}`,
-          ...notes
-        ])
-      }
-    }
-    case 'connector':
-      return { title: copy(CONNECTOR_REACH_COPY[line.connector], { name }) }
-    case 'google':
-      return { title: copy(GOOGLE_REACH_COPY[line.area ?? 'unknown']) }
-  }
 }
 
 export const CONNECTOR_REACH_COPY: Record<BotAccessConnector, BotAccessCopyId> = {

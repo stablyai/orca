@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
@@ -15,6 +17,10 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_THREAD
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -72,7 +78,8 @@ describe('orca bot chats close', () => {
     const r = (rig = await createQueuedMessageTestRig({
       sessionId: TASK_CHAT,
       location: botLoc(),
-      restartable: true
+      restartable: true,
+      recoveryCapsule: true
     }))
     setStructuredAgentSessionHost(r.host)
     await eventually(() =>
@@ -203,23 +210,107 @@ describe('orca bot chats close', () => {
     expect(r.host.hasSession(TASK_CHAT)).toBe(true)
   })
 
-  it('says it cannot tell yet about a chat a crash left without an answer', async () => {
+  it.each([
+    ['unloaded', false],
+    ['loaded', true]
+  ])('says it cannot tell yet about an %s chat a crash left without an answer', async (_, load) => {
     const { r, close, place } = await setup()
     await r.crashRestartHostFromDisk()
     setStructuredAgentSessionHost(r.host)
+    if (load) {
+      await r.host.conversation(TASK_CHAT)
+    }
     expect(await close([TASK_CHAT])).toEqual([
       'Orca cannot tell yet whether it is working. Try again.'
     ])
     expect(place(TASK_CHAT)).toBe('tab')
   })
 
-  it('closes a chat a restart left unloaded', async () => {
+  it.each([
+    ['that left it unloaded', false],
+    ['once it is loaded again', true]
+  ])('closes a settled chat after a restart %s', async (_, load) => {
     const { r, close, place } = await setup()
     await r.host.close(TASK_CHAT, 'evict')
     await r.crashRestartHostFromDisk()
     setStructuredAgentSessionHost(r.host)
+    if (load) {
+      await r.host.conversation(TASK_CHAT)
+    }
+    expect(r.host.hasSession(TASK_CHAT)).toBe(load)
     expect(await close([TASK_CHAT])).toEqual(['closed'])
     expect(place(TASK_CHAT)).toBe('closed')
+  })
+
+  it('leaves a loaded chat open when an owner claims it during the close read', async () => {
+    const { r, close, place } = await setup()
+    await r.host.close(TASK_CHAT, 'evict')
+    await r.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(r.host)
+    await r.host.conversation(TASK_CHAT)
+    const { reads } = r.host.collaboratorsForTests().sessions.get(TASK_CHAT)!.journal
+    const readInput = reads.input
+    vi.spyOn(reads, 'input').mockImplementationOnce(async (...args) => {
+      const answer = await readInput(...args)
+      const settled = r.store.getConversation(TASK_CHAT)!
+      vi.spyOn(r.store, 'getConversation').mockReturnValue({
+        ...settled,
+        ownerObservation: { ...settled.ownerObservation, claimStatus: 'live' }
+      })
+      return answer
+    })
+    expect(await close([TASK_CHAT])).toEqual([
+      'Orca cannot tell yet whether it is working. Try again.'
+    ])
+    expect(place(TASK_CHAT)).toBe('tab')
+  })
+
+  it('keeps a loaded chat whose cut turn a restart still offers to continue', async () => {
+    const { r, close, place } = await setup()
+    const send = await r.workingSend()
+    await r.settleAccepted(send, 'working')
+    await r.journal().appendItem(
+      { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'turn-working', ordinal: 1 },
+      {
+        kind: 'turn',
+        turnId: 'turn-working',
+        startedAt: HOST_TEST_NOW,
+        userItemId: agentJournalSubmissionKey(send),
+        state: 'running'
+      },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await r.host.flushAllStreamedEvents({ trigger: 'quit' })
+    await r.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(r.host)
+    await r.host.conversation(TASK_CHAT)
+    const capsule = r.host.collaboratorsForTests().deps.recoveryCapsule!
+    const refusesToClose = async () => {
+      expect(await close([TASK_CHAT])).toEqual([
+        'Orca cannot tell yet whether it is working. Try again.'
+      ])
+      expect(place(TASK_CHAT)).toBe('tab')
+      expect(r.host.hasSession(TASK_CHAT)).toBe(true)
+    }
+
+    await refusesToClose()
+    expect(await r.restartOffers()).toMatchObject([{ sessionId: TASK_CHAT }])
+
+    // Reserved: it waits for a start slot, and `list` no longer names it.
+    expect(await capsule.beginResume([TASK_CHAT], 'continue', HOST_TEST_NOW)).toHaveLength(1)
+    await refusesToClose()
+
+    const failure = {
+      sessionId: TASK_CHAT,
+      failedAt: HOST_TEST_NOW,
+      outcome: 'refused' as const,
+      reason: 'agent_session_continuation_refused',
+      latestPrompt: '',
+      latestUserItemId: null
+    }
+    await capsule.failResume('continue', [failure], HOST_TEST_NOW)
+    await refusesToClose()
+    expect(await capsule.listFailed(HOST_TEST_NOW)).toHaveLength(1)
   })
 
   it("closes another of the owner's bots' chats, and never across to or from a teammate", async () => {

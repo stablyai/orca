@@ -17,11 +17,11 @@ import { CLAUDE_STRUCTURED_AGENT } from '../../claude/structured/claude-structur
 import { CODEX_STRUCTURED_AGENT } from '../../codex/structured/launch/codex-structured-agent-definition'
 import { codexRunAccount } from '../../codex/structured/launch/codex-structured-launch-resolution'
 import { ensureAgentSessionAttachmentClaimTables } from '../../native-chat/agent-session-attachments/agent-session-attachment-claims'
-import { applyJournalDomainItem } from '../../native-chat/agent-session-journal/journal-domain-item'
+import { applyJournalDomainItem } from '../../native-chat/agent-session-journal/items/journal-domain-item'
 import { runJournalTransaction } from '../../native-chat/agent-session-journal/database/journal-database'
 import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/database/journal-domain-migrations'
-import { JournalSqlScope } from '../../native-chat/agent-session-journal/journal-sql-scope'
-import { JournalSqlStatusContext } from '../../native-chat/agent-session-journal/journal-sql-status-context'
+import { JournalSqlScope } from '../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
+import { JournalSqlStatusContext } from '../../native-chat/agent-session-journal/status/journal-sql-status-context'
 import { readJournalSqlUsageLimitCut } from '../../native-chat/agent-session-journal/journal-sql-status-cuts'
 import { eligibleAccountSwitchCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-switch-eligibility'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
@@ -503,7 +503,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
     )
     expect(systemCut?.sourceProof).toEqual({ kind: 'system' })
 
-    // Legacy exact-fence home (no route field): routes by home, marked legacy (never charges in PR 1).
+    // Legacy exact-fence home (no route field): routes by home, marked legacy.
     const legacyRecord = makeRecord('codex', CODEX_HOME_A, 5, {
       fence: 5,
       accountHome: CODEX_HOME_A

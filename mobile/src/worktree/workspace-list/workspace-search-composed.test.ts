@@ -151,16 +151,16 @@ describe('phone search over decomposed host names', () => {
         'manual'
       )
     )
-    const headers = buildSections(
-      (_key, fallback) => fallback,
-      [],
-      'manual',
-      NO_WORKSPACE_ROW_FILTERS,
-      NFC_CAFE,
-      'repo',
-      new Set(),
-      buildProjectSectionCatalog(served, [], [], null, null)
-    ).map((section) => section.repo?.id ?? section.key)
+    const headers = buildSections({
+      t: (_key, fallback) => fallback,
+      worktrees: [],
+      sortMode: 'manual',
+      filters: NO_WORKSPACE_ROW_FILTERS,
+      search: NFC_CAFE,
+      groupMode: 'repo',
+      pinnedIds: new Set(),
+      projectCatalog: buildProjectSectionCatalog(served, [], [], null, null)
+    }).map((section) => section.repo?.id ?? section.key)
 
     expect(headers).toEqual(['cafe'])
   })

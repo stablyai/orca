@@ -11,7 +11,7 @@ import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-ca
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
 import { composioBotsOf, instanceOf } from '../../runtime/rpc/methods/bots-composio'
 import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
@@ -33,6 +33,8 @@ import {
 } from '../../runtime/rpc/methods/bots-setup-home'
 import { installGoogleConnect } from '../../google/google-connect-slot'
 import type { GoogleConnect } from '../../google/google-connect'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 // Setup Homes kept in a folder of the test's own, as a restart reads them back.
 const homesFile = vi.hoisted(() => ({ path: '' }))
@@ -258,7 +260,7 @@ it('opens a teammate’s sign-in page on their own computer, never on the owner�
 it('shares the agent’s own connector methods by its id alone, and none of the calls its chats make', () => {
   const connectors = /^(bots\.(composio|googleSetup|slack|tools)|google|webhooks)\./
   expect(
-    botShareMethodNames()
+    botShareMethodNames(ALL_RPC_METHODS)
       .filter((name) => connectors.test(name))
       .sort()
   ).toEqual([

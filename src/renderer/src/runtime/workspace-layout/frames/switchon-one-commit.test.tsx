@@ -4,6 +4,7 @@ import { Profiler } from 'react'
 import { unstable_batchedUpdates } from 'react-dom'
 import type { DragEndEvent } from '@dnd-kit/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { CreateTerminalTabCommand } from '../../../../../shared/rpc-contract/workspace-layout/workspace-layout-terminal-tab-params'
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -63,7 +64,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => {
   })
   async function callRuntimeRpc<TResult>(
     target: Parameters<typeof actual.callRuntimeRpc>[0],
-    method: string,
+    method: RpcMethodName,
     params?: unknown,
     options?: Parameters<typeof actual.callRuntimeRpc>[3]
   ): Promise<TResult> {

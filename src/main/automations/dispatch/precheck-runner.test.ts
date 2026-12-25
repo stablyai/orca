@@ -287,3 +287,21 @@ it('keeps UTF-8 characters that SSH packets split', async () => {
     stderr: 'Résumé'
   })
 })
+
+it('merges caller env into a local precheck spawn', async () => {
+  await expect(
+    runAutomationPrecheck({
+      precheck: {
+        command: `"${process.execPath}" -e "process.stdout.write(process.env.ORCA_AGENT_SESSION_ID)"`,
+        timeoutSeconds: 30
+      },
+      target: { type: 'local', cwd: process.cwd() },
+      env: { ORCA_AGENT_SESSION_ID: 'precheck-bot-session' }
+    })
+  ).resolves.toMatchObject({
+    exitCode: 0,
+    timedOut: false,
+    error: null,
+    stdout: 'precheck-bot-session'
+  })
+})

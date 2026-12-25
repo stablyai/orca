@@ -58,6 +58,7 @@ const prNodeSchema = lazyZodSchema(() =>
           .object({
             requestedReviewer: z
               .object({
+                __typename: z.string().optional(),
                 login: z.string().optional(),
                 avatarUrl: z.string().optional(),
                 name: z.string().nullish()

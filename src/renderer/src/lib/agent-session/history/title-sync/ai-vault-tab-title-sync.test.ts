@@ -40,6 +40,7 @@ describe('AI Vault tab title sync', () => {
       getState: store.getState,
       subscribe: (listener) =>
         store.subscribe((next, previous) => listener(next, previous, new Map(), new Map())),
+      subscribeLiveTitles: () => () => {},
       readStatuses: () => new Map(),
       resolveSessionTitles
     })
@@ -70,6 +71,7 @@ describe('AI Vault tab title sync', () => {
       getState: store.getState,
       subscribe: (listener) =>
         store.subscribe((next, previous) => listener(next, previous, new Map(), new Map())),
+      subscribeLiveTitles: () => () => {},
       readStatuses: () => new Map(),
       resolveSessionTitles
     })
@@ -109,6 +111,7 @@ describe('AI Vault tab title sync', () => {
       getState: localStore.getState,
       subscribe: (listener) =>
         localStore.subscribe((next, previous) => listener(next, previous, new Map(), new Map())),
+      subscribeLiveTitles: () => () => {},
       readStatuses: () => new Map(),
       resolveSessionTitles: localResolve
     })
@@ -161,6 +164,7 @@ describe('AI Vault tab title sync', () => {
           listener(next, previous, statuses, statuses)
         )
       },
+      subscribeLiveTitles: () => () => {},
       readStatuses: () => statuses,
       resolveSessionTitles: remoteResolve
     })

@@ -17,8 +17,8 @@ import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase
 } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
-import { AgentSessionJournal } from '../agent-session-journal/journal-store'
-import { JournalReaderAdmission } from '../agent-session-journal/journal-sql-reader-admission'
+import { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
+import { JournalReaderAdmission } from '../agent-session-journal/sql-reader/journal-sql-reader-admission'
 import { journalSqlReads } from '../agent-session-journal/journal-sql-reads'
 import {
   createReplacementCatchUpFailureTracker,

@@ -5,8 +5,12 @@ import { Trans } from 'react-i18next'
 import { ShieldCheck, ShieldMinus, ShieldQuestion, ShieldX, SquareTerminal } from 'lucide-react'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { NativeChatMessageTimestamp } from '../messages/rows/NativeChatMessageTimestamp'
-import { NativeChatTimelineRightSlot } from '../messages/events/native-chat-timeline-row'
+import {
+  NATIVE_CHAT_TIMELINE_ICON_ONLY_CLASS,
+  NativeChatTimelineRightSlot
+} from '../messages/events/native-chat-timeline-row'
 import type {
   NativeChatApprovalRecordLine,
   NativeChatApprovalRecordTone
@@ -93,7 +97,11 @@ export function NativeChatApprovalRecord({
             onClick={() => setOpen(!open)}
             className="mt-[3px] rounded-sm hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <NativeChatTimelineRightSlot kind="chevron" open={open} className="ms-0 size-3.5" />
+            <NativeChatTimelineRightSlot
+              kind="chevron"
+              open={open}
+              className={cn('ms-0 size-3.5', NATIVE_CHAT_TIMELINE_ICON_ONLY_CLASS)}
+            />
           </button>
         ) : null}
         <span className="mt-[3px] shrink-0 text-xs @max-xs:hidden">
