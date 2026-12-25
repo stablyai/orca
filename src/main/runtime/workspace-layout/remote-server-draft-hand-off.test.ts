@@ -283,6 +283,35 @@ it('keeps both texts when two windows typed on apart from one, and the tab comes
   }
 })
 
+it('still keeps the text typed on elsewhere once the first window sends its own again', () => {
+  showFileIn('g-1', 'g-2')
+  type(MAIN_WINDOW_KEY, 'T')
+  type(POP_OUT, 'T')
+  type(POP_OUT, 'T there')
+  const resent = { ...file, dirtyDraftContent: 'T', lastKnownDiskSignature: 'changed' }
+  send(MAIN_WINDOW_KEY, { draftsSet: { [KEY]: resent } })
+  showFileIn('g-1')
+  shares = { [MAIN_WINDOW_KEY]: { kind: 'all' }, [POP_OUT]: { kind: 'none' } }
+  leave(POP_OUT)
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'T',
+    strandedDrafts: [{ dirtyDraftContent: 'T there' }]
+  })
+})
+
+it('makes no second copy of a text the new window took over after the old one typed on', () => {
+  showFileIn('g-1', 'g-2')
+  type(MAIN_WINDOW_KEY, 'T')
+  type(POP_OUT, 'T')
+  type(MAIN_WINDOW_KEY, 'T main')
+  showFileIn('g-2')
+  type(POP_OUT, 'T main')
+  leave(MAIN_WINDOW_KEY)
+  type(POP_OUT, 'T main 2')
+  saveOrDiscard(POP_OUT)
+  expect(keptFile()).toBeUndefined()
+})
+
 it('keeps the text of a tab that leaves before the one stored beside it was recovered', () => {
   const stored = { ...file, dirtyDraftContent: 'stored' }
   const typed = { ...file, dirtyDraftContent: 'typed', strandedDrafts: [stored] }
