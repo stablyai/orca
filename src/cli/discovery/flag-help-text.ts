@@ -94,6 +94,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   terminal: '--terminal <handle>  Runtime-issued terminal handle',
   text: '--text <text>          Text payload to send or type',
   'text-stdin': '--text-stdin           Read text payload from stdin',
+  'token-stdin': '--token-stdin          Read a `claude setup-token` token from stdin',
   'task-id': '--task-id <id>        Task id to include in orchestration payload JSON',
   'task-title': '--task-title <text>    Concise title for an orchestration task',
   'dispatch-id': '--dispatch-id <id>    Dispatch id to include in orchestration payload JSON',

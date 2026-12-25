@@ -24,7 +24,6 @@ import {
   ACCOUNT_IMPORT_RUNTIME_CAPABILITY,
   CLAUDE_SIGN_IN_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
@@ -36,6 +35,8 @@ import {
   withInteractiveLoginCleanup
 } from './interactive-login-interruption'
 import { getWslAccountTarget } from './account-wsl-location'
+import { assertAccountCapability } from './account-runtime-capability'
+import { addClaudeSetupTokenAccount } from './claude-setup-token-account'
 import {
   addDataAccount,
   redactLoginAnswers,
@@ -224,21 +225,6 @@ function rejectAccountRemoteSelectionFlags(ctx: HandlerContext, command: string)
   )
 }
 
-async function assertAccountImportSupported(
-  { client }: HandlerContext,
-  agent: 'claude' | 'codex'
-): Promise<void> {
-  const status = await client.call<RuntimeStatus>('status.get')
-  const capability =
-    agent === 'claude' ? CLAUDE_SIGN_IN_RUNTIME_CAPABILITY : ACCOUNT_IMPORT_RUNTIME_CAPABILITY
-  if (!status.result.capabilities?.includes(capability)) {
-    throw new RuntimeClientError(
-      'incompatible_runtime',
-      'The running Orca runtime is too old to add accounts from the CLI. Update or restart Orca and try again.'
-    )
-  }
-}
-
 export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
   'account add': async (ctx) => {
     const agentFlag = ctx.flags.get('agent')
@@ -258,12 +244,25 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
     }
     rejectAccountRemoteSelectionFlags(ctx, 'orca account add')
     rejectOpenCodeLoginFlagsForAgent(ctx, agent)
+    if (ctx.flags.has('token-stdin')) {
+      if (agent !== 'claude') {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '--token-stdin is only supported with --agent claude.'
+        )
+      }
+      await addClaudeSetupTokenAccount(ctx)
+      return
+    }
     if (agent === 'opencode' || agent === 'devin') {
       await addDataAccount(ctx, agent, runAgentLoginInTerminal)
       return
     }
     // Check runtime support before spending an OAuth round trip.
-    await assertAccountImportSupported(ctx, agent)
+    await assertAccountCapability(
+      ctx,
+      agent === 'claude' ? CLAUDE_SIGN_IN_RUNTIME_CAPABILITY : ACCOUNT_IMPORT_RUNTIME_CAPABILITY
+    )
     await ctx.client.call('accounts.list', { refreshUsage: false })
     await (agent === 'claude' ? addClaudeAccount(ctx) : addCodexAccount(ctx))
   },

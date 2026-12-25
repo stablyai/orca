@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
+  CLAUDE_SETUP_TOKEN_LABEL_MAX_LENGTH,
+  CLAUDE_SETUP_TOKEN_MAX_LENGTH
+} from '../../agent-accounts/claude/claude-setup-token'
+import {
   CLAUDE_RESET_GRANT_ID_REGEX,
   CLAUDE_RESET_REQUEST_ID_REGEX
 } from '../../agent-usage/rate-limits/claude-reset-grants'
@@ -192,6 +196,15 @@ export const BeginClaudeSignInParams = lazyZodSchema(() =>
 
 export const FinishClaudeSignInParams = lazyZodSchema(() =>
   z.object({ accountId: z.string().min(1), ...claudeSignInTarget() }).strict()
+)
+
+export const AddClaudeSetupTokenParams = lazyZodSchema(() =>
+  z
+    .object({
+      label: z.string().trim().min(1).max(CLAUDE_SETUP_TOKEN_LABEL_MAX_LENGTH),
+      token: z.string().trim().min(1).max(CLAUDE_SETUP_TOKEN_MAX_LENGTH)
+    })
+    .strict()
 )
 
 export const HostAccountSignInStartParams = lazyZodSchema(() =>

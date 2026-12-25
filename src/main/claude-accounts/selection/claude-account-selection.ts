@@ -26,9 +26,8 @@ import {
   type ClaudeAccountSelectionTarget
 } from './runtime-selection'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
-import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
 import {
-  accountHoldsNoLogin,
+  claudeAccountSelectRefusal,
   claudeSelectionApplier,
   type ClaudeSelectionOutcome
 } from './claude-account-selection-sync'
@@ -130,6 +129,9 @@ export class ClaudeAccountSelection {
     }
     const home = this.runtimeAuth.router.accountHome(account.id)
     if (mode === 'folders') {
+      return { ...this.savedSummary(account), home }
+    }
+    if (account.setupTokenAddedAt) {
       return { ...this.savedSummary(account), home }
     }
     const login = readClaudeFolderLogin(claudeStateFile(home))
@@ -235,9 +237,9 @@ export class ClaudeAccountSelection {
       ) {
         throw new Error('That Claude account belongs to a different runtime.')
       }
-      const { needsSignIn, home, runsOnSystemDefault } = this.summarize(account)
-      if (needsSignIn || (home && !runsOnSystemDefault && (await accountHoldsNoLogin(home)))) {
-        throw new Error(CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)
+      const refusal = await claudeAccountSelectRefusal(this.summarize(account))
+      if (refusal) {
+        throw new Error(refusal)
       }
       effectiveTarget = accountTarget
     }

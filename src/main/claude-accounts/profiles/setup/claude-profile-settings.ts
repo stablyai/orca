@@ -256,7 +256,11 @@ export async function syncClaudeProfileSettings(
           : `unparsed:${current.text}`
     if (planned?.read === read) {
       writeFileAtomically(target, `${JSON.stringify(planned.settings, null, 2)}\n`, {
-        mode: input.kind === 'present' ? statSync(source).mode & 0o777 : 0o600
+        // The account's own sign-in values stay owner-only whatever the default home's mode is.
+        mode:
+          input.kind === 'present' && !Object.keys(privateClaudeEnv(planned.settings.env)).length
+            ? statSync(source).mode & 0o777
+            : 0o600
       })
       outcome = 'synced'
       continue

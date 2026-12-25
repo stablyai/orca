@@ -283,6 +283,10 @@ export class RuntimeAccountController {
     return this.requireServices().claudeAccounts.cancelSignIn(signIn)
   }
 
+  addClaudeSetupToken(label: string, token: string): Promise<ClaudeRateLimitAccountsState> {
+    return this.requireServices().claudeAccounts.addSetupTokenAccount(label, token)
+  }
+
   /** Adds, or re-authenticates `accountId`, a host account whose login a client on another device finishes. */
   async runHostSignIn(
     provider: HostAccountSignInProvider,

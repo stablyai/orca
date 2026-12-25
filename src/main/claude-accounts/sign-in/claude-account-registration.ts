@@ -19,11 +19,13 @@ import type {
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
 import type { ClaudeCommandConfig } from './claude-command-process'
 import { findDuplicateClaudeAccount } from './claude-duplicate-account'
+import { CLAUDE_SETUP_TOKEN_RENEW_MESSAGE } from '../../../shared/agent-accounts/claude/claude-setup-token'
 import {
   commitClaudeReauthStagingFolder,
   createClaudeReauthStagingFolder,
   removeClaudeReauthStagingFolder
 } from './claude-reauth-staging'
+import { addClaudeSetupTokenAccount } from './claude-setup-token-registration'
 import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import {
   getClaudeSelectionTargetForAccount,
@@ -43,18 +45,18 @@ type StagedClaudeReauth = {
   target: ClaudeAccountSelectionTarget
 }
 
+export type ClaudeAccountRegistrationDeps = {
+  store: ClaudeAccountStore
+  rateLimits: ClaudeAccountUsage
+  runtimeAuth: ClaudeAccountRuntime
+  selection: ClaudeAccountSelection
+}
+
 /** Publish accounts only after login, so abandoned sign-ins never appear in the list. */
 export class ClaudeAccountRegistration {
   private readonly stagedReauths = new Map<string, StagedClaudeReauth>()
 
-  constructor(
-    private readonly deps: {
-      store: ClaudeAccountStore
-      rateLimits: ClaudeAccountUsage
-      runtimeAuth: ClaudeAccountRuntime
-      selection: ClaudeAccountSelection
-    }
-  ) {}
+  constructor(private readonly deps: ClaudeAccountRegistrationDeps) {}
 
   async begin(request: ClaudeSignInRequest): Promise<ClaudeAccountSignIn> {
     const { accountId, target, folder } = await this.prepare(request)
@@ -92,6 +94,9 @@ export class ClaudeAccountRegistration {
 
   private async prepare(request: ClaudeSignInRequest) {
     const saved = request.accountId ? this.deps.selection.requireAccount(request.accountId) : null
+    if (saved?.setupTokenAddedAt) {
+      throw new Error(CLAUDE_SETUP_TOKEN_RENEW_MESSAGE)
+    }
     const target = saved ? getClaudeSelectionTargetForAccount(saved) : signInTarget(request)
     const accountId = saved?.id ?? randomUUID()
     const real = await this.deps.runtimeAuth.prepareAccountFolder(accountId, target)
@@ -104,6 +109,10 @@ export class ClaudeAccountRegistration {
     const staging = await createClaudeReauthStagingFolder(real, target)
     this.stagedReauths.set(accountId, { staging, real, target })
     return { accountId, target, folder: staging }
+  }
+
+  addSetupToken(label: string, token: string): Promise<ClaudeRateLimitAccountsState> {
+    return addClaudeSetupTokenAccount(this.deps, label, token)
   }
 
   async cancel(signIn: Omit<ClaudeAccountSignIn, 'configDir'>): Promise<void> {
