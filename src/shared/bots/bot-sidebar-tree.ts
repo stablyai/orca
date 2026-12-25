@@ -69,7 +69,7 @@ export function botListsUnderRow(row: { folded: boolean; hostDown: boolean }): b
   return !row.folded && !row.hostDown
 }
 
-/** A bot's sidebar chats from the host's read: the chats with an open tab, each with its workspaces. */
+/** A bot's sidebar chats from the host's read: the listed chats, each with its workspaces. */
 export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   input: {
     /** In `orderBotChats` order. */

@@ -21,7 +21,8 @@ export function withViewerChatTabs(
   }))
 }
 
-/** Keep the viewer's side chat reachable while its worker is active, even without a tab. */
+/** The chats the sidebar lists: Home, those with an open tab (an older host doesn't say, so its open
+ *  chats all list), and the viewer's own side chats with an unfinished worker, tab or not. */
 export function botSidebarListedChats(
   chats: readonly BotChatTreeChat[],
   ownChats?: readonly BotRowLineChat[]
