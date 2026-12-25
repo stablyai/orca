@@ -121,6 +121,10 @@ export async function openChatForPlugin(
       activate: false
     })
     check()
+    // Publishing only logs a tab that could not be saved.
+    if (isClosed()) {
+      throw new PluginHostCallError('action_failed', 'the chat could not be reopened')
+    }
     return turn === latestOpen && runtime.showChatWithoutRaisingWindow(workspaceId, sessionId)
   } finally {
     void saving.catch(() => undefined).finally(() => workspace.release())

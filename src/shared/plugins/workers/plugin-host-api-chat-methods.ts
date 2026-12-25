@@ -36,7 +36,7 @@ export const PLUGIN_CHAT_ACTIONS_API = {
   }),
   'chat.close': spec({
     summary:
-      'Closes an idle chat of the focused workspace: its agent stops and its tab goes, while its history stays and `chat.open` brings it back. Succeeds when it is already closed. `conflict` leaves it open: it is working, starting, waiting for an answer or to continue, has a message or worker outstanding, is a worker or answers another app, or its tab is pinned. `action_failed` for any other chat, as for `chat.open`. At most 20 calls a minute.',
+      'Closes an idle chat of the focused workspace: its agent stops and its tab goes, while its history stays and `chat.open` brings it back. Succeeds when it is already closed. `conflict` leaves it open: it is working, starting, waiting for an answer, to continue or for a wakeup due soon, has a message or worker outstanding, is a worker or answers another app, or its tab is pinned. `action_failed` for any other chat, as for `chat.open`. At most 20 calls a minute.',
     since: 11,
     scope: 'active-workspace',
     capability: 'chat:close',

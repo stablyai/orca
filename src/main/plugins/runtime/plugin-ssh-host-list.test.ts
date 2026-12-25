@@ -19,6 +19,8 @@ describe('the SSH host names plugins see', () => {
     'via gate.corp.example',
     'bastion',
     'Deployer',
+    'deployer-prod',
+    'box of me',
     'prod.example.com',
     '10.0.0.5',
     '[fe80::1]:22',
@@ -30,5 +32,6 @@ describe('the SSH host names plugins see', () => {
 
   it('keeps a name a person gave', () => {
     expect(named(' GPU box (Berlin) ')).toBe('GPU box (Berlin)')
+    expect(named('home redeployer')).toBe('home redeployer')
   })
 })

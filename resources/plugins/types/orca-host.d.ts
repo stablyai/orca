@@ -244,13 +244,13 @@ declare module 'orca/host' {
       result: { shown: boolean }
       surfaces: "worker"
     }
-    /** Closes an idle chat of the focused workspace: its agent stops and its tab goes, while its history stays and `chat.open` brings it back. Succeeds when it is already closed. `conflict` leaves it open: it is working, starting, waiting for an answer or to continue, has a message or worker outstanding, is a worker or answers another app, or its tab is pinned. `action_failed` for any other chat, as for `chat.open`. At most 20 calls a minute. Since host API 1.11. */
+    /** Closes an idle chat of the focused workspace: its agent stops and its tab goes, while its history stays and `chat.open` brings it back. Succeeds when it is already closed. `conflict` leaves it open: it is working, starting, waiting for an answer, to continue or for a wakeup due soon, has a message or worker outstanding, is a worker or answers another app, or its tab is pinned. `action_failed` for any other chat, as for `chat.open`. At most 20 calls a minute. Since host API 1.11. */
     "chat.close": {
       params: { chatId: string }
       result: { closed: true }
       surfaces: "worker"
     }
-    /** The SSH hosts set up in Orca: id, name and whether Orca is connected. Never gives an address, user, port, key or other connection setting; a host named by its address gets a stand-in name. Since host API 1.11. */
+    /** The SSH hosts set up in Orca: id, name and whether Orca is connected. Never gives an address, user, port, key or other connection setting; a host whose name contains its address or a username gets a stand-in name. Since host API 1.11. */
     "host.list": {
       params: Record<string, never> | undefined
       result: { hosts: { id: string; name: string; connected: boolean }[]; truncated: boolean }

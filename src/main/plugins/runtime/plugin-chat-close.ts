@@ -36,6 +36,8 @@ function isNeeded(runtime: OrcaRuntimeService, chat: PluginOwnedChat): boolean {
     !sideChatOwesNoRunsOrAutomations(db, [], '', ids, new Set(ids)) ||
     status?.status === 'attention' ||
     Boolean(status?.awaitsAnswer || status?.usageLimitContinue) ||
+    // A `/loop` wakeup due soon ends with its agent.
+    host.deps.adapter.awaitsSchedule?.(sessionId, Date.now()) === true ||
     isPinned(runtime, chat)
   )
 }

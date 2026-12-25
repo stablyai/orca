@@ -14,7 +14,7 @@ const hostListResult = lazyZodSchema(() =>
         z.object({
           /** `ssh:<connection>`, the `hostId` that `workspace.list` and `project.list` give. */
           id: z.string().min(1).max(PLUGIN_HOST_ID_MAX_LENGTH),
-          /** The name you gave it, or a stand-in when that name is or contains its address. */
+          /** The name you gave it, or a stand-in when that name contains its address or a username. */
           name: z.string().max(PLUGIN_HOST_NAME_MAX),
           /** Orca is connected to it now. */
           connected: z.boolean()
@@ -29,7 +29,7 @@ const hostListResult = lazyZodSchema(() =>
 export const PLUGIN_HOST_LIST_API = {
   'host.list': spec({
     summary:
-      'The SSH hosts set up in Orca: id, name and whether Orca is connected. Never gives an address, user, port, key or other connection setting; a host named by its address gets a stand-in name.',
+      'The SSH hosts set up in Orca: id, name and whether Orca is connected. Never gives an address, user, port, key or other connection setting; a host whose name contains its address or a username gets a stand-in name.',
     since: 11,
     scope: 'any-workspace',
     capability: 'host:read',
