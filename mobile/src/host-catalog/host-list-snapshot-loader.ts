@@ -109,5 +109,7 @@ export async function loadHostListSnapshotData(args: {
   if (readRevision === args.getRevision()) {
     seedHostInstallations(joined.profiles)
   }
-  return joined
+  // Again, as the sign-in can end during those reads.
+  const catalog = await withoutOtherSignIns(joined.catalog)
+  return { catalog, profiles: catalog.flatMap(({ profile }) => profile ?? []) }
 }

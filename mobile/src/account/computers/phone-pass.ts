@@ -1,7 +1,9 @@
+import { withTimeout } from '../../../../src/shared/concurrency/promise-timeout-fallback'
 import {
   RENEW_PHONE_PASS_METHOD,
   RenewPhonePassResultSchema
 } from '../../../../src/shared/phone-pass-contract'
+import { subscribeConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -11,6 +13,8 @@ export const RENEWABLE: readonly string[] = ['bad_pass', 'pass_expired', 'phone_
 
 const CHECK_MS = 60_000
 const TIMEOUT_MS = 5_000
+// Well under what a connection may take: 4 s to a computer nearby, 12 s through the relay.
+const RENEWAL_WAIT_MS = 3_000
 
 type Send = (method: string, params: unknown) => Promise<RpcResponse>
 /** Settles once the pass was tried. Never rejects: whether the phone gets in is the computer's answer. */
@@ -26,45 +30,56 @@ export function keepPassShown({ openedBy }: HostProfile, client: RpcClient): () 
   if (!openedBy) {
     return () => {}
   }
-  let shown: string | null = null
+  let answered: string | null = null
+  let checking = false
   const send: Send = (method, params) =>
     client.sendRequest(method, params, { failWhenDisconnected: true, timeoutMs: TIMEOUT_MS })
-  const timer = setInterval(async () => {
-    if (client.getState() === 'connected') {
-      shown = await showNewestPass(openedBy, send, shown)
+  const check = async () => {
+    if (!checking && client.getState() === 'connected') {
+      checking = true
+      answered = await showNewestPass(openedBy, send, answered)
+      checking = false
     }
-  }, CHECK_MS)
-  return () => clearInterval(timer)
+  }
+  const timer = setInterval(check, CHECK_MS)
+  // Timers stand still while the app is in the background.
+  const stopRevival = subscribeConnectionRevival(() => void check())
+  return () => {
+    clearInterval(timer)
+    stopRevival()
+  }
 }
 
-/** The pass the computer has now taken, or null when there is none to show or it was not taken. */
+/** The pass the computer has now taken or refused, so it is not sent again; null while it has said neither. */
 async function showNewestPass(
   openedBy: string,
   send: Send,
-  shown: string | null = null
+  answered: string | null = null
 ): Promise<string | null> {
   const { phoneAccount } = await import('../phone-account')
   let refusedToken: string | undefined
-  for (let tries = 0; tries < 2; tries++) {
-    const token = await phoneAccount.freshToken(refusedToken)
-    if (token.status !== 'ok' || token.phoneKey.publicKeyB64 !== openedBy || !token.phonePass) {
+  for (;;) {
+    // Late or without an answer, the pass at hand may still count. The renewal itself goes on.
+    await withTimeout<unknown>(phoneAccount.freshToken(refusedToken), RENEWAL_WAIT_MS, null)
+    const held = phoneAccount.heldSession()
+    const phonePass = held?.phonePass?.token
+    if (!phonePass || held.phoneKey.publicKeyB64 !== openedBy) {
       return null
     }
-    const phonePass = token.phonePass.token
-    if (phonePass === shown) {
-      return shown
+    if (phonePass === answered) {
+      return answered
     }
     const response = await send(RENEW_PHONE_PASS_METHOD, { phonePass }).catch(() => null)
     const result = response?.ok
       ? RenewPhonePassResultSchema.safeParse(response.result).data
       : undefined
-    if (result?.state === 'ok') {
-      return phonePass
-    }
-    if (result?.state !== 'refused' || !RENEWABLE.includes(result.reason)) {
+    if (!result || (result.state === 'refused' && result.reason === 'try_again')) {
       return null
     }
-    refusedToken = token.accessToken
+    answered = phonePass
+    if (result.state === 'ok' || refusedToken || !RENEWABLE.includes(result.reason)) {
+      return answered
+    }
+    refusedToken = held.accessToken
   }
-  return null
 }

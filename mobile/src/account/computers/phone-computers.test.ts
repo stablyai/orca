@@ -9,7 +9,8 @@ import { pairingRelay } from '../../test-support/rpc-recording/fixtures/relay-pa
 
 const device = vi.hoisted(() => ({
   keychain: new Map<string, string>(),
-  storage: new Map<string, string>()
+  storage: new Map<string, string>(),
+  beforeKeychain: async (_key: string): Promise<void> => {}
 }))
 
 vi.mock('react-native', () => ({
@@ -29,8 +30,14 @@ vi.mock('expo-web-browser', () => ({
 }))
 vi.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1,
-  getItemAsync: async (key: string) => device.keychain.get(key) ?? null,
-  setItemAsync: async (key: string, value: string) => void device.keychain.set(key, value),
+  getItemAsync: async (key: string) => {
+    await device.beforeKeychain(key)
+    return device.keychain.get(key) ?? null
+  },
+  setItemAsync: async (key: string, value: string) => {
+    await device.beforeKeychain(key)
+    device.keychain.set(key, value)
+  },
   deleteItemAsync: async (key: string) => void device.keychain.delete(key)
 }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -242,6 +249,7 @@ beforeEach(() => {
   cloud.list = () => Response.json({ v: 1, serverNow: 1, computers: [STUDIO, OFFICE] })
   cloud.answer = codeFor(STUDIO.publicKey)
   browser.leaves = false
+  device.beforeKeychain = async () => {}
   computer.nearby = false
   computer.pairings = 0
   computer.installs.clear()
@@ -379,6 +387,41 @@ it('reads and keeps nothing of a computer whose sign-in is over', async () => {
   const { directPairingInstallationIds } =
     await import('../../host-descriptors/direct-pairing-installations')
   expect([...directPairingInstallationIds(null)]).toEqual([])
+})
+
+it('gives no computer of a sign-in that ends while the list is read', async () => {
+  await (await signedInApp()).open(STUDIO)
+  const app = await startApp()
+  expect(await app.hosts()).toEqual([STUDIO.publicKey])
+  vi.resetModules()
+  const [reached, go] = [step(), step()]
+  device.beforeKeychain = async (key) => {
+    if (key.includes('host-')) {
+      reached.resolve()
+      await go.promise
+    }
+  }
+  const { phoneAccount } = await import('../phone-account')
+  await phoneAccount.load()
+  const reading = (await import('../../host-catalog/host-store')).loadHosts()
+  await reached.promise
+  await phoneAccount.signOut()
+  go.resolve()
+  expect(await reading).toEqual([])
+})
+
+it('keeps what the sign-in had opened when a scan can’t store its token', async () => {
+  const app = await signedInApp()
+  const opened = await app.open(STUDIO)
+  device.beforeKeychain = async (key) => {
+    if (key.includes('host-') && !key.includes(opened.status === 'opened' ? opened.hostId : '')) {
+      throw new Error('keychain is locked')
+    }
+  }
+  await expect(scan(STUDIO.publicKey, { nearby: true })).rejects.toThrow()
+  device.beforeKeychain = async () => {}
+  expect(app.byCode()).toEqual([])
+  expect(await app.hosts()).toEqual([STUDIO.publicKey])
 })
 
 it('shows no computer of a sign-in that is over, even if removing it never works', async () => {

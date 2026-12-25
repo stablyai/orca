@@ -311,6 +311,8 @@ it('stays signed in while the service cannot be reached, and ends only on its wo
   service.online = false
   vi.setSystemTime(Date.now() + 61 * 60_000)
   expect(await account.freshToken()).toEqual({ status: 'unavailable' })
+  // It still holds the pass, which a computer may take.
+  expect(account.heldSession()).toMatchObject({ phonePass: { token: 'pass-1' } })
   expect(await settled(account)).toBe('alex@example.com')
 
   vi.stubGlobal('fetch', async () => new Response('<html>Sign in to Wi-Fi</html>', { status: 401 }))
@@ -320,6 +322,7 @@ it('stays signed in while the service cannot be reached, and ends only on its wo
   vi.stubGlobal('fetch', answer)
   Object.assign(service, { online: true, ended: true })
   expect(await account.freshToken()).toEqual({ status: 'signed-out' })
+  expect(account.heldSession()).toBeNull()
   expect(await settled(account)).toBe('signed out')
 })
 

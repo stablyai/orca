@@ -57,8 +57,15 @@ export function negotiateMobileRuntimeCapabilities(args: {
   onFailure: () => void
 }): void {
   const settle = () => settleMobileRuntimeCapabilities(args.sendRequest, args.hostId)
+  // The wait for a pass can outlast the socket it is for.
+  const sendOnThisOne: CapabilityRequest = async (method, params) => {
+    if (!args.current()) {
+      throw new Error('connection replaced')
+    }
+    return args.sendRequest(method, params)
+  }
   const settled = args.showPass
-    ? args.showPass(args.sendRequest).then(() => (args.current() ? settle() : undefined))
+    ? args.showPass(sendOnThisOne).then(() => (args.current() ? settle() : undefined))
     : settle()
   void settled
     .then(() => {

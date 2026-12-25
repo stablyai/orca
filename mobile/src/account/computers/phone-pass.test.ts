@@ -3,6 +3,7 @@ import type { RelayE2eeLink } from '../../../../src/shared/remote-runtime/relay/
 import { pairingRelay } from '../../test-support/rpc-recording/fixtures/relay-pairing-fixtures'
 import { connectMobileRelayRpcSession } from '../../transport/relay/mobile-relay-rpc-session'
 import { connect } from '../../transport/rpc/direct-rpc-connect'
+import { publishConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import type { PhoneToken } from '../phone-account'
 import { keepPassShown, showPassOf } from './phone-pass'
@@ -10,11 +11,23 @@ import { keepPassShown, showPassOf } from './phone-pass'
 // The phone's real connections, direct and through the relay, to a small computer that serves nothing
 // until it was shown a pass it takes. Only encryption, sockets and the sign-in are stand-ins.
 
-const account = vi.hoisted(() => ({
-  freshToken: async (_refused?: string): Promise<PhoneToken> => ({ status: 'unavailable' })
+type SignIn = {
+  freshToken: (refused?: string) => Promise<PhoneToken>
+  held: Extract<PhoneToken, { status: 'ok' }> | null
+}
+const account = vi.hoisted((): SignIn => ({
+  freshToken: async () => ({ status: 'unavailable' }),
+  held: null
 }))
 vi.mock('../phone-account', () => ({
-  phoneAccount: { freshToken: (refused?: string) => account.freshToken(refused) }
+  phoneAccount: {
+    freshToken: async (refused?: string) => {
+      const token = await account.freshToken(refused)
+      account.held = token.status === 'ok' ? token : account.held
+      return token
+    },
+    heldSession: () => account.held
+  }
 }))
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock(
@@ -86,11 +99,13 @@ const computer = {
 
 class Socket {
   static OPEN = 1
+  static last: Socket | null = null
   readyState = 1
   onopen = () => {}
   onclose = (_event: object) => {}
   onmessage = (_event: { data: string }) => {}
   constructor() {
+    Socket.last = this
     queueMicrotask(() => {
       this.onopen()
       this.onmessage({ data: JSON.stringify({ type: 'e2ee_ready' }) })
@@ -138,7 +153,7 @@ const EARLY = {
   relay: ['runtime.clientCapabilities.update', 'pairing.getEndpoints']
 }
 
-const signedIn = (pass: string, key = 'sign-in'): PhoneToken => ({
+const signedIn = (pass: string, key = 'sign-in'): Extract<PhoneToken, { status: 'ok' }> => ({
   status: 'ok',
   userId: 'usr_alex',
   accessToken: `access-of-${pass}`,
@@ -154,6 +169,7 @@ beforeEach(async () => {
   vi.stubGlobal('WebSocket', Socket)
   Object.assign(computer, { heard: [], holds: '', takes: () => null })
   account.freshToken = async () => signedIn('pass-1')
+  account.held = null
 })
 
 afterEach(() => {
@@ -245,5 +261,58 @@ it('shows each newer pass while connected, and keeps the connection when there i
   expect(computer.holds).toBe('pass-2')
   expect(computer.heard.filter((method) => method === 'pass-2')).toHaveLength(1)
   stop()
+  client.close()
+})
+
+it.each(BOTH)('does not wait long for a sign-in service that hangs, %s', async (path) => {
+  account.freshToken = () => new Promise(() => {})
+  account.held = signedIn('pass-0')
+  const client = dial[path](HOST)
+  await vi.advanceTimersByTimeAsync(3_100)
+  expect(client.getState()).toBe('connected')
+  expect(computer.heard).toEqual(['pass-0', ...EARLY[path]])
+  client.close()
+})
+
+it('shows a newer pass as soon as the app is back, one round at a time', async () => {
+  const client = dial.direct(HOST)
+  const stop = keepPassShown(HOST, client)
+  await vi.advanceTimersByTimeAsync(61_000)
+  const renewal = Promise.withResolvers<PhoneToken>()
+  account.freshToken = vi.fn(() => renewal.promise)
+  publishConnectionRevival('app-resume')
+  publishConnectionRevival('app-resume')
+  renewal.resolve(signedIn('pass-2'))
+  await settled()
+  expect(account.freshToken).toHaveBeenCalledTimes(1)
+  expect(computer.holds).toBe('pass-2')
+  stop()
+  client.close()
+})
+
+it('does not send a refused pass again', async () => {
+  const client = dial.direct(HOST)
+  const stop = keepPassShown(HOST, client)
+  await settled()
+  computer.heard = []
+  computer.takes = () => 'bad_pass'
+  await vi.advanceTimersByTimeAsync(5 * 60_000)
+  expect(computer.heard.filter((method) => method === 'pass-1')).toHaveLength(1)
+  stop()
+  client.close()
+})
+
+it('sends nothing on a connection that came after the one it waited for', async () => {
+  const slow = Promise.withResolvers<PhoneToken>()
+  account.freshToken = () => slow.promise
+  const client = dial.direct(HOST)
+  await settled()
+  account.freshToken = async () => signedIn('pass-2')
+  Socket.last?.close()
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(computer.heard).toEqual(['pass-2', ...EARLY.direct])
+  slow.resolve(signedIn('pass-1'))
+  await settled()
+  expect(computer.heard).toEqual(['pass-2', ...EARLY.direct])
   client.close()
 })
