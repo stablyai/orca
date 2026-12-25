@@ -33,7 +33,6 @@ import {
 } from '../executable-host/linux/daemon-appimage-generation-launch'
 import { daemonLogArgs } from './daemon-launch-paths'
 import {
-  JIT_DAEMON_MEMORY_ENV,
   isWindowsBundledInstallTreeAotPath,
   resolveAotDaemonExecutablePath,
   resolveDaemonBunAotRuntimePath,
@@ -42,7 +41,7 @@ import {
 import { TERMINAL_SPAWN_ADMISSION_ARG } from '../admission/terminal-spawn-admission-mode'
 import { FD_CLOSING_EXEC_ARGS } from './daemon-fd-closing-exec'
 
-export { JIT_DAEMON_MEMORY_ENV, resolveAotDaemonExecutablePath }
+export { resolveAotDaemonExecutablePath }
 export { DAEMON_CHILD_STARTUP_TIMEOUT_MS } from './daemon-startup-timeout'
 
 // Cap young generation so idle polling does not grow into a 32-64 MB semi-space pair.
@@ -192,11 +191,11 @@ export function usesBunAotForDaemonChild(
   )
 }
 
-/** The JIT daemon answers for its own failures; every other launch shares the `daemon` role. */
+/** The daemon with its own switch answers for its own failures; every other launch shares the `daemon` role. */
 export function daemonBunAotRole(
   options: Parameters<typeof usesBunAotForDaemonChild>[0]
 ): 'daemon' | 'jit_daemon' | null {
-  if (options.extractedGeneration?.jitRuntimePath) {
+  if (options.extractedGeneration?.bunRuntimePath) {
     return 'jit_daemon'
   }
   if (!usesBunAotForDaemonChild(options)) {
@@ -244,9 +243,6 @@ export function spawnDaemonChildProcess(
     deleteEnvKeys(daemonEnv, internalChild ? ['BUN_OPTIONS', 'BUN_BE_BUN'] : ['BUN_OPTIONS'])
     if (internalChild) {
       daemonEnv.BUN_OPTIONS = '--smol'
-      if (daemonBunAotRole(options) === 'jit_daemon') {
-        Object.assign(daemonEnv, JIT_DAEMON_MEMORY_ENV)
-      }
     }
   }
   // Every PTY inherits this environment (#21119).
@@ -311,10 +307,10 @@ function buildExtractedDaemonCommand(
   args: string[],
   env: NodeJS.ProcessEnv
 ): ReturnType<typeof buildAppImageGenerationDaemonCommand> {
-  if (launch.jitRuntimePath) {
-    const jitEnv = { ...env, ...JIT_DAEMON_MEMORY_ENV }
-    deleteEnvKeys(jitEnv, ['BUN_BE_BUN'])
-    return buildAppImageGenerationDaemonCommand(launch, args, jitEnv)
+  if (launch.bunRuntimePath) {
+    const bunEnv: NodeJS.ProcessEnv = { ...env, BUN_OPTIONS: '--smol' }
+    deleteEnvKeys(bunEnv, ['BUN_BE_BUN'])
+    return buildAppImageGenerationDaemonCommand(launch, args, bunEnv)
   }
   const command = buildAppImageGenerationDaemonCommand(launch, args, env)
   return { ...command, args: [...DAEMON_V8_FLAGS, ...command.args] }

@@ -14,7 +14,7 @@ import {
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { createExistingWorktreeWorkerTerminal } from '../../runtime/rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
-import { readBotConversationActsFor } from '../bot-conversation-acts-for'
+import { readBotConversationActsFor } from '../access/bot-conversation-acts-for'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { structuredWorkerIdentities } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
@@ -719,7 +719,7 @@ it("answers a teammate's file open that moves no device with their own workspace
   probe.close()
   await mkdir(join(root, 'notes'), { recursive: true })
   await writeFile(join(root, 'notes/plan.md'), '# Plan\n')
-  const reply = await r.runtime.openTabListFile(
+  const reply = await r.runtime.tabListFiles.open(
     `id:${r.home}`,
     { relativePath: 'notes/plan.md', mode: 'edit' },
     { person: 'teammate:bot-1:usr_mate' }

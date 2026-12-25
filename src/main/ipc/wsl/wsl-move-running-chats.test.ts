@@ -83,7 +83,7 @@ function driverDeps(use: 'move' | 'pause-only') {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a pause reads only these.
   const runtime = {
     ensureStructuredAgentSessionHost: async () => {},
-    listWslMoveLiveTerminals: () => [],
+    wslMoveTerminals: { list: () => [] },
     getExistingOrchestrationDb: () => null
   } as unknown as OrcaRuntimeService
   const deps = createWslMoveDriverDeps(store, runtime, use === 'move' ? 'automatic' : 'user', use)

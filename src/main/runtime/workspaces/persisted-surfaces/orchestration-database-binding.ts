@@ -1,7 +1,10 @@
+import { resolveNestedWorkerMaxDepth } from '#shared/orchestration/workers/nested-worker-depth'
+import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
+import type { RuntimeCrewReadModelHost } from '../../orchestration/crew/runtime-crew-read-model'
 import { orchestrationDbFile } from '../../orchestration/db/orchestration-db-file'
 import { whenOrchestrationDbClassLoads } from '../../orchestration/db/orchestration-db-class'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { OrcaRuntimeWithWindowlessReadMarks } from '../../client/runtime-windowless-read-marks'
+import { OrcaRuntimeWithStateFields } from '../../construction/runtime-construction'
 import { getWorkerTerminalAutoReleaseScheduler } from '../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { AgentActivityOrchestrationResult } from '../../../../shared/rpc-contract/agent-activity/agent-activity-params'
@@ -12,7 +15,10 @@ import { retireStrandedWorkerMailMonitor } from '../../orchestration/workers/rep
 // Keyed by runtime, not a field: the database can open while the runtime is still constructing.
 const runtimesWatchingAutoReleaseSetting = new WeakSet<object>()
 
-export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRuntimeWithWindowlessReadMarks {
+export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRuntimeWithStateFields {
+  abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe'>
+  protected abstract orchestrationDbFileExists(): boolean
+
   protected orchestrationDbPath(): string {
     return orchestrationDbFile(getAppEnvironment().getPath('userData'))
   }
@@ -94,5 +100,29 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
         }
       })
     }
+  }
+
+  getCrewReadModelHost(): RuntimeCrewReadModelHost {
+    return {
+      crewRuntimeReaders: () => this.crewRuntimeReaders(),
+      getOrchestrationDb: () => this._orchestrationDb,
+      // Read only while no database is bound: a status wake must not stat the disk.
+      hasUnboundOrchestrationDbFile: () =>
+        !this._orchestrationDb && this.orchestrationDbFileExists(),
+      runtimeId: this.runtimeId,
+      getStore: () => this.store,
+      crewChanges: this.crewChanges,
+      crewStatusFreshness: this.crewStatusFreshness,
+      orchestrationDbChanges: this.crewDatabaseWatch.changes,
+      agentTransitions: this.agentTransitions,
+      // Every list's terminals: a crew shows workers wherever they run.
+      onClientEvent: (listener) => this.onClientEvent(listener, { tabLists: 'every' })
+    }
+  }
+
+  getNestedWorkerMaxDepth(): number {
+    return resolveNestedWorkerMaxDepth({
+      nestedWorkerMaxDepth: this.store?.getSettings?.()?.nestedWorkerMaxDepth
+    })
   }
 }

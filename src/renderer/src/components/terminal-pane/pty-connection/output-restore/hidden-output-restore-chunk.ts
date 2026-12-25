@@ -3,6 +3,12 @@ import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import { HIDDEN_OUTPUT_RESTORE_PENDING_CHARS } from './hidden-output-restore-limits'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type {
+  RestoredSnapshotBaseline,
+  PaneSessionBase,
+  HiddenRestoreProgress
+} from '../pane-session-field-groups'
+import type { PaneCapabilityReplies } from '../emulation/pane-capability-replies'
 import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-restore-chunk'
 import {
   EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
@@ -37,7 +43,24 @@ export type HiddenOutputRestoreChunk = {
   ) => RestoredSnapshotReconciliation
 }
 
-export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): void {
+type HiddenOutputRestoreChunkSession = PaneSessionBase &
+  RestoredSnapshotBaseline &
+  HiddenOutputRestoreChunk &
+  HiddenRestoreProgress &
+  PaneCapabilityReplies &
+  Pick<
+    ConnectPanePtySession,
+    | 'transportStreamGeneration'
+    | 'canUseHiddenOutputSnapshot'
+    | 'clearHiddenOutputRestoreState'
+    | 'hiddenOutputRestorePendingOverflow'
+    | 'salvageRendererQueriesFromDiscardedRestoreData'
+    | 'armHiddenOutputRestoreForegroundDeadline'
+    | 'hiddenOutputRestorePendingChars'
+    | 'hiddenOutputRestorePendingChunks'
+  >
+
+export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSession): void {
   let coveredQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   let coveredQueryPtyId: string | null = null
   let coveredQueryGeneration: number | undefined

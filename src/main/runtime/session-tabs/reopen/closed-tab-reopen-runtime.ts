@@ -1,6 +1,7 @@
 // The runtime layer that keeps main's closed-tab stack: user closes record, session.tabs.reopenClosed pops.
 
-import { OrcaRuntimeWithRelayHostNotices } from '../../construction/orca-runtime-relay-host-notices'
+import { closeInPersonTabList, type PersonTabListCloseHost } from '../person/person-tab-list-close'
+import { OrcaRuntimeWithAgentQuestions } from '../../construction/orca-runtime-agent-questions'
 import type { RuntimeSessionTabsReopenClosedResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type {
@@ -31,7 +32,7 @@ type ReopenCaller = {
   person: TabPerson
 }
 
-export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRelayHostNotices {
+export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithAgentQuestions {
   abstract override get workspaceLayoutReads(): WorkspaceLayoutReads
   abstract override applyLayoutCommand(
     command: WindowLayoutCommand,
@@ -97,16 +98,30 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   private readonly closedTabs = new ClosedTabReopenStack()
 
   override async closeMobileSessionTab(
-    ...args: Parameters<OrcaRuntimeWithRelayHostNotices['closeMobileSessionTab']>
-  ): ReturnType<OrcaRuntimeWithRelayHostNotices['closeMobileSessionTab']> {
+    ...args: Parameters<OrcaRuntimeWithAgentQuestions['closeMobileSessionTab']>
+  ): ReturnType<OrcaRuntimeWithAgentQuestions['closeMobileSessionTab']> {
     const [worktree, tabId, options] = args
-    const close = () => super.closeMobileSessionTab(...args)
+    const close = () =>
+      closeInPersonTabList(this.personTabListCloseHost(), args, (...tab) =>
+        super.closeMobileSessionTab(...tab)
+      )
     // Only main-owned layouts keep a reopen stack; the window keeps its own.
     // Teammate closes are not recorded on the owner's single closed-tab stack.
     return (options?.reason ?? 'user') === 'user' &&
       (options?.person === undefined || options.person === 'owner')
       ? recordingUserClose(this.closedTabReopenHost(), worktree, tabId, close)
       : close()
+  }
+
+  private personTabListCloseHost(): PersonTabListCloseHost {
+    return {
+      getBots: () => this.store?.getBots?.() ?? [],
+      explicitWorktreeId: (selector) => this.getExplicitSessionWorktreeIdSelector(selector),
+      resolveWorkspace: (selector) => this.resolveWorkspaceSelector(selector),
+      hydrate: (list) => this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list),
+      getRows: (list) => this.mobileSessionTabsByWorktree.get(list),
+      closeTeammateTab: (...tab) => this.personChatTabs.closeTeammateTab(...tab)
+    }
   }
 
   /** A workspace's folder rename keeps its reopen list, with paths under the new folder. */
@@ -219,7 +234,7 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
           includeAgentSenders: false
         })
         if (snapshot.tabs.some((tab) => tab.id === tabId)) {
-          this.applyMobileSessionTabNavigation(snapshot, tabId, 'caller', caller.pairedDeviceId)
+          this.clientTabNavigation.apply(snapshot, tabId, 'caller', caller.pairedDeviceId)
         }
       },
       publishRows: (worktreeId) => {

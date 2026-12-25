@@ -86,7 +86,7 @@ async function createPairedApprovalRig() {
         } as unknown as NonNullable<ReturnType<OrcaRuntimeService['getPtyRecordForPaneKey']>>)
       : null
   )
-  vi.spyOn(remoteRuntime, 'readCurrentTrustedScreen').mockImplementation((ptyId) =>
+  vi.spyOn(remoteRuntime['trustedScreens'], 'read').mockImplementation((ptyId) =>
     ptyId === WORKER_PTY_ID ? { lines: currentScreen } : null
   )
 

@@ -40,7 +40,7 @@ afterEach(() => {
   }
 })
 
-describe('OrcaRuntimeWithGetStatus capability cache', () => {
+describe('runtime status capability cache', () => {
   it('reuses cached capabilities when unchanged and matches a fresh runtime across capability toggles', () => {
     const runtime = new OrcaRuntimeService(null)
 

@@ -6,7 +6,6 @@ import {
 } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { PtyControllerInventory } from '../../../terminal/lifecycle/runtime-pty-controller-contract'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { listSessionTabsInventory, subscribeSessionTabsInventory } from './session-tabs-inventory'
 import { SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS } from './session-tabs-inventory-coalescer'
@@ -74,14 +73,14 @@ class StreamingChatTabsRuntime extends OrcaRuntimeService {
     }
   }
 
-  protected override async refreshMobileSessionPtyInventory(): Promise<PtyControllerInventory> {
-    return {
+  protected readonly ptyInventory = vi
+    .spyOn(this.sessionPtyRecordsRefresh, 'refresh')
+    .mockResolvedValue({
       livePtyIds: new Set(),
       allLivePtyIds: new Set(),
       terminalIdentityByPtyId: new Map(),
       queriedHostIds: new Set([LOCAL_EXECUTION_HOST_ID])
-    }
-  }
+    })
 
   addChatTab(worktreeId: string, tabId: string, sessionId: string, title: string): void {
     const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
@@ -444,10 +443,12 @@ describe('session.tabs.subscribeAll stream coalescing and delta scoping', () => 
     // Part 1: census captures v1 while v2 (second chat) arrives before census completes.
     let releaseCensus: (() => void) | undefined
     const censusCaptured = new Promise<void>((resolve) => {
-      const original = runtime.listAllMobileSessionTabsInventoryWithChangeSequence.bind(runtime)
+      const original = runtime.sessionTabsInventory.listInventoryWithChangeSequence.bind(
+        runtime.sessionTabsInventory
+      )
       vi.spyOn(
-        runtime,
-        'listAllMobileSessionTabsInventoryWithChangeSequence'
+        runtime.sessionTabsInventory,
+        'listInventoryWithChangeSequence'
       ).mockImplementationOnce(async (pairedDeviceId, signal) => {
         const captured = await original(pairedDeviceId, signal)
         resolve()
@@ -625,10 +626,12 @@ describe('session.tabs.subscribeAll stream coalescing and delta scoping', () => 
 
       let releaseCensus: (() => void) | undefined
       const censusCaptured = new Promise<void>((resolve) => {
-        const original = runtime.listAllMobileSessionTabsInventoryWithChangeSequence.bind(runtime)
+        const original = runtime.sessionTabsInventory.listInventoryWithChangeSequence.bind(
+          runtime.sessionTabsInventory
+        )
         vi.spyOn(
-          runtime,
-          'listAllMobileSessionTabsInventoryWithChangeSequence'
+          runtime.sessionTabsInventory,
+          'listInventoryWithChangeSequence'
         ).mockImplementationOnce(async (pairedDeviceId, signal) => {
           const captured = await original(pairedDeviceId, signal)
           resolve()

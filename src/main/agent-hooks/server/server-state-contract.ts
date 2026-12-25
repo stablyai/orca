@@ -114,28 +114,6 @@ export abstract class AgentHookServerStateContract {
 
   protected abstract clearAllTranscriptPolls(): void
 
-  protected abstract scheduleTranscriptPoll(
-    source: AgentHookSource,
-    body: unknown,
-    original: EnrichedAgentHookEventPayload
-  ): void
-
-  protected abstract scheduleAssistantMessageRetry(
-    source: AgentHookSource,
-    body: unknown,
-    original: EnrichedAgentHookEventPayload,
-    attempt?: number,
-    discoveryReady?: boolean
-  ): void
-
-  protected abstract applyAssistantMessageRetry(
-    source: AgentHookSource,
-    body: unknown,
-    original: EnrichedAgentHookEventPayload,
-    nextAttempt: number,
-    requireExactOriginal: boolean
-  ): void
-
   protected abstract getPersistedPaneKeyAliases(): LegacyPaneKeyAliasEntry[]
 
   protected abstract notifyPaneKeyAliasPersistenceListener(): void
