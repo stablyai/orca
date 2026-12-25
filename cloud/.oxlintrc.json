@@ -8,10 +8,6 @@
       "rules": { "max-lines": "off" }
     },
     {
-      "files": ["apps/relay-edge/src/host-relay-phones.ts"],
-      "rules": { "unicorn/no-new-array": "off" }
-    },
-    {
       // Too close to their size cap for oxfmt to expand the braces; drop each once it is split.
       "files": [
         "apps/push/src/push-server.ts",

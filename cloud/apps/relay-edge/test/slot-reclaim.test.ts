@@ -2,7 +2,6 @@
 // HostRelay and SpliceRelay objects over fake sockets; workerd is covered by test/slots-workerd.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RelayCredentialStore, hashCredential } from '../../relay/src/credentials/credential-store'
-import type { ObjectStore } from '../src/object-store'
 import { EDGE_URL, fakeObjectState, stubObjectGlobals } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
@@ -72,7 +71,7 @@ async function fullHost(
     cellUrl: EDGE_URL
   })) as { assignmentEpoch: number }
   const control = await h.activate(assignmentEpoch)
-  const { database } = Reflect.get(h.relay, 'store') as ObjectStore
+  const { database } = h.relay['database'].store
   const credentials = new RelayCredentialStore(database)
   const pair = async (device: string) => {
     await credentials.recordDirectAuthorization({
@@ -119,9 +118,7 @@ async function fullHost(
       await upgrade('data')
       const data = object().sockets.at(-1)!
       if (open) {
-        const session = (await Reflect.get(h.relay, 'readSession').call(h.relay)) as {
-          generation: number
-        }
+        const session = (await h.relay['session'].read())!
         await object().object.webSocketMessage(
           data as never,
           JSON.stringify({
@@ -147,8 +144,7 @@ async function fullHost(
     }
   }
   const resume = (device: string) => dial(resumeToken(device))
-  const conns = () =>
-    Reflect.get(h.relay, 'conns').call(h.relay) as Promise<Record<string, unknown>>
+  const conns = () => h.relay['connections'].read()
   return {
     ...h,
     control,

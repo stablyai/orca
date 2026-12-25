@@ -3,7 +3,6 @@
 // over or unknown, since clients throw a refused credential away.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RelayCredentialStore, hashCredential } from '../../relay/src/credentials/credential-store'
-import type { ObjectStore } from '../src/object-store'
 import { EDGE_URL, stubObjectGlobals } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
@@ -30,9 +29,7 @@ async function ownerOnEdge() {
   })) as { assignmentEpoch: number }
   const signIn = () => h.activate(assignmentEpoch)
   const control = await signIn()
-  const credentials = new RelayCredentialStore(
-    (Reflect.get(h.relay, 'store') as ObjectStore).database
-  )
+  const credentials = new RelayCredentialStore(h.relay['database'].store.database)
   const { inviteToken } = await credentials.createInvite(
     { userId: USER, relayHostId: h.key.relayHostId },
     DEVICE

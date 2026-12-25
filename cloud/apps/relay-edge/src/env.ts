@@ -28,7 +28,7 @@ export type Env = {
   PING_INTERVAL_MS: string
   SILENCE_TIMEOUT_MS: string
   ORPHAN_GRACE_MS: string
-  // '0' stops offering the host-sent keepalive (host-relay-control.ts) and pings every control from
+  // '0' stops offering the host-sent keepalive (host-relay/control-liveness.ts) and pings every control from
   // the alarm again, including controls that took the offer earlier. Default: offered.
   CLIENT_KEEPALIVE?: string
   // Object backend: store cleanup cadence (default 24 h) and how long an object keeps the data of

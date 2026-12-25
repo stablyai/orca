@@ -9,7 +9,7 @@
     "cloud/apps/push/src/push-server.ts",
     "cloud/apps/relay-edge/src/alerts-rules.ts",
     "cloud/apps/relay-edge/src/director.ts",
-    "cloud/apps/relay-edge/src/host-relay*.ts",
+    "cloud/apps/relay-edge/src/host-relay/control-handshake.ts",
     "cloud/apps/relay-edge/src/index.ts",
     "cloud/apps/relay-edge/src/object-store-schema.generated.ts",
     "cloud/apps/relay-edge/src/splice-relay.ts",
