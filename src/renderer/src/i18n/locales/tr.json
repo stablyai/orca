@@ -25246,7 +25246,7 @@
         "statusCanContinueNow": "{{agent}} şimdi devam edebilir.",
         "titleCanContinueNow": "{{agent}} şimdi devam edebilir",
         "turnOnAutoContinue": "Sınır sıfırlandığında otomatik olarak devam et",
-        "titleLimitHit": "{{agent}} kullanım sınırına ulaştı",
+        "titleLimitHit": "Hesap kullanım sınırına ulaşıldı",
         "titleIsBack": "{{agent}} yeniden kullanılabilir",
         "backAt": "Yeniden kullanılabilir: {{time}}",
         "backOn": "Yeniden kullanılabilir: {{time}}",

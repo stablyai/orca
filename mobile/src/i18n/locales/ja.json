@@ -5310,7 +5310,8 @@
     },
     "commitRunners": {
       "actionFailed": "ソース管理の操作に失敗しました。",
-      "commitFailed": "コミットに失敗しました。"
+      "commitFailed": "コミットに失敗しました。",
+      "unconfirmed": "コミットを確認できませんでした。再度コミットする前にコミット履歴を確認してください。"
     },
     "conflictAbort": {
       "abortMerge": "マージを中止する",
