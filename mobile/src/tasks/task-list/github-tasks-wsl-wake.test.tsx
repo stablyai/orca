@@ -1,4 +1,4 @@
-// Only a user's Tasks Refresh or Retry may start the host's stopped WSL distro (E9); passive loads never do.
+// Only a user's Tasks Refresh or Retry may start the host's stopped WSL distro; passive loads never do.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'

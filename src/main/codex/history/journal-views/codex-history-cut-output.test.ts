@@ -4,7 +4,7 @@ import { journalPayload } from '../../../native-chat/agent-session-journal/item-
 import {
   capJournalToolOutput,
   withSavedCutOutput
-} from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
+} from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'
 import { codexItemBody } from '../../structured/items/codex-structured-item-translation'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { constrainSavedHistoryItem } from './codex-history-saved-constraints'

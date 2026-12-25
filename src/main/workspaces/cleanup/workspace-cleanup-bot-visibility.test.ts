@@ -31,7 +31,7 @@ import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 const NOW = Date.now()
 const OLD = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
 
-describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
+describe('manual bot holds and kept-reason receipt visibility', () => {
   it('enforces bot keep causes, coalesced manual holds, abort cancellation, and deduped receipts', async () => {
     const rules = getDefaultWorkspaceCleanupRules()
     const policy = { source: 'global' as const, rules, inactiveActionSupported: true }

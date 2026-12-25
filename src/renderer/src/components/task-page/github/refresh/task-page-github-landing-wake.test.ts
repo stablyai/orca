@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Opening a one-repo GitHub Tasks list may start a stopped WSL distro; a background re-run must not (E9).
+// Opening a one-repo GitHub Tasks list may start a stopped WSL distro; a background re-run must not.
 import { renderHook } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
