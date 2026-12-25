@@ -48,7 +48,8 @@ export const BOT_WORK_METHODS = [
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
       const caller = callerOf(params.callerSessionId, context)
-      return { forgotten: caller ? await context.runtime.botWork.forget(caller) : false }
+      const botId = caller ? botOfSession(context.runtime.bots, caller)?.id : undefined
+      return { forgotten: caller ? await context.runtime.botWork.forget(caller, botId) : false }
     }
   })
 ]

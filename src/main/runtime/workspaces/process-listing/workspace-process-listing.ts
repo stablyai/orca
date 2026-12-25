@@ -313,7 +313,10 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
         // Through the command surface, so a kept desktop banner hears its prompt settle too.
         reconcileStructuredPromptAttention: (state) =>
           this.reconcileStructuredPromptAttention(state),
-        workerTurnStopReportDeps: this.workerTurnStopReportDeps,
+        workerTurnStopReportDeps: {
+          ...this.workerTurnStopReportDeps,
+          chatTurnEndInferred: this.chatWorkerModelWait.turnEndInferred
+        },
         // Gives installed bots' older background chats their rows once the chat host is up.
         backfillBotBackgroundChats: () =>
           backfillInstalledBotBackgroundChats(() => this.wiredBots()),
