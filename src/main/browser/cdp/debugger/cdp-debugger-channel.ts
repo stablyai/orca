@@ -12,6 +12,7 @@ import {
 } from '../input/cross-site-frame-html-drag'
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
+import { noteGuestNetworkCommand } from './guest-network-record-release'
 import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from '../snapshots/password-ax-mask'
 import { holdBrowserPinchZoom } from '../../guest-lifecycle/input/browser-pinch-zoom'
 import {
@@ -166,6 +167,7 @@ export class CdpDebuggerChannel {
       return Promise.resolve({})
     }
     noteClientDragInterception(this.webContents, method, params, sessionId)
+    noteGuestNetworkCommand(this.webContents, method, () => this.getClient() !== null)
     const options = { fromDebugger: true }
     const sent = sendGuestCdpCommand(this.webContents, method, params, sessionId, options)
     if (active && method === 'Emulation.setUserAgentOverride' && (!active.metrics || own)) {
