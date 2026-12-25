@@ -5,23 +5,12 @@ import { appStoreActions } from '@/store/actions'
 import { ActivityStatusGroupHeader } from '../thread-list/activity-thread-controls'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { groupActivityInboxEntries, type ActivityInboxListRow } from './activity-inbox-groups'
-import { NO_ACTIVITY_INBOX_RANKS, type ActivityInboxRanks } from './activity-inbox-order'
 
-const NO_KEYS: ReadonlySet<string> = new Set()
-
-export function useActivityInboxAllChats({
-  filteredEntries,
-  showAllChats,
-  setKeptWhileUnreadsOnly,
-  setCommittedRanks,
-  setOpened
-}: {
-  filteredEntries: ActivityInboxEntry[]
-  showAllChats: boolean
-  setKeptWhileUnreadsOnly: (keys: ReadonlySet<string>) => void
-  setCommittedRanks: (ranks: ActivityInboxRanks) => void
+export function useActivityInboxAllChats(
+  filteredEntries: ActivityInboxEntry[],
+  showAllChats: boolean,
   setOpened: (entry: ActivityInboxEntry | null) => void
-}): {
+): {
   /** The entries drawn, in the order drawn. */
   shownEntries: ActivityInboxEntry[]
   /** The same with the state headings between them. */
@@ -44,13 +33,11 @@ export function useActivityInboxAllChats({
   )
   const setShowAllChats = useCallback(
     (on: boolean) => {
-      // Regroups like Unreads, and drops the kept row: one only this view listed must not outlast it.
-      setKeptWhileUnreadsOnly(NO_KEYS)
-      setCommittedRanks(NO_ACTIVITY_INBOX_RANKS)
+      // Drops the opened row: one only this view listed must not outlast it.
       setOpened(null)
       appStoreActions.setActivityInboxShowAllChats(on)
     },
-    [setKeptWhileUnreadsOnly, setCommittedRanks, setOpened]
+    [setOpened]
   )
   return { shownEntries, listRows, setShowAllChats }
 }

@@ -10,8 +10,8 @@ import { getAutomationRunLastRunAt } from '../../../shared/automations/history/a
 import { getToneForAutomationRunStatus } from '../../../shared/automation-last-run'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { automationRunDot } from '../../../shared/bots/bot-activity-model'
-import type { BotChatFacts } from '../../../shared/bots/bot-chat-tree-model'
+import { automationRunDot } from '../../../shared/bots/work/bot-activity-model'
+import type { BotChatFacts } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
 
 export function chatLive(row: AgentStatusIpcPayload | undefined): BotChatFacts['live'] {
   if (row?.state === 'blocked' || row?.state === 'waiting') {
@@ -24,7 +24,7 @@ export type BotChatUnread = (paneKey: string, status?: AgentStatusIpcPayload) =>
 
 /** Snapshot the read source once for all rows. A reloading desktop still owns its marks. */
 export function botChatUnreadForTree(runtime: OrcaRuntimeService): BotChatUnread {
-  const publication = runtime.readAgentListPublication()
+  const publication = runtime.agentList.read()
   if (publication) {
     return (paneKey) => publication.verdicts[paneKey]?.unread === true
   }

@@ -14,7 +14,8 @@ export function withOpenedEntry(
   entries: ActivityInboxEntry[],
   opened: ActivityInboxEntry | null,
   threads: readonly AgentPaneThread[],
-  botOfThread?: (thread: AgentPaneThread) => Bot | null
+  botOfThread?: (thread: AgentPaneThread) => Bot | null,
+  itemLeft = false
 ): ActivityInboxEntry[] {
   if (!opened || entries.some((entry) => entry.key === opened.key)) {
     return entries
@@ -23,7 +24,9 @@ export function withOpenedEntry(
     return entries
   }
   if (opened.kind !== 'agent') {
-    return [...entries, { ...opened, gone: true }]
+    // On the kept row alone, so a refresh of its bot's list re-renders no other row.
+    const kept = { ...opened, gone: true as const, left: itemLeft }
+    return [...entries, kept]
   }
   const thread = threads.find((candidate) => candidate.paneKey === opened.thread.paneKey)
   if (!thread) {
@@ -58,3 +61,7 @@ export function withOpenedEntry(
     }
   ]
 }
+
+/** Whether a kept item is known to have left Needs you. */
+export const keptItemLeft = (entry: ActivityInboxEntry): boolean =>
+  'left' in entry && entry.left === true
