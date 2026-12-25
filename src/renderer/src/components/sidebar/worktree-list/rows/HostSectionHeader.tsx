@@ -145,7 +145,7 @@ export function HostSectionHeader({
           {row.vmState ? (
             <VmHostIcon state={row.vmState} muted={isSuspended} />
           ) : isDisconnected ? (
-            <ServerOff className="size-3.5 shrink-0 text-muted-foreground/80" />
+            <ServerOff className="size-3.5 shrink-0 text-muted-foreground opacity-80 forced-colors:opacity-100" />
           ) : (
             <Server className="size-3.5 shrink-0 text-muted-foreground" />
           )}

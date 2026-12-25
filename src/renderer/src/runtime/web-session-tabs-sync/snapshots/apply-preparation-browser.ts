@@ -23,6 +23,7 @@ import {
 } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import type { prepareWebSessionTabsSnapshotBase } from './apply-preparation-base'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
+import { holdsMovedEdit } from '../../../store/slices/editor/hydration/moved-project-edits'
 import {
   advanceWebSessionOpenFilesIndex,
   sameOpenFiles,
@@ -203,7 +204,8 @@ export function prepareWebSessionTabsSnapshotBrowser(
           (file.mode === 'edit' || file.mode === 'markdown-preview') &&
           // Cull only host-mirrored files; locally opened tabs have no host counterpart to list them.
           file.mirroredFromRuntimeSession === true &&
-          !mirroredEditorFileIds.has(file.id)
+          !mirroredEditorFileIds.has(file.id) &&
+          !holdsMovedEdit(file, state.editorDrafts)
       )
       .map((file) => file.id)
   )
@@ -213,12 +215,10 @@ export function prepareWebSessionTabsSnapshotBrowser(
       (removedEditorFileIds.has(file.id) || mirroredEditorFileIds.has(file.id)))
   const replacedOpenFileCount = worktreeOpenFiles.filter(isReplacedOpenFile).length
   // Both consumers are worktree-scoped; use surviving IDs without walking global files.
-  const nextWorktreeOpenFileIds = new Set<string>(
-    worktreeOpenFiles.filter((file) => !isReplacedOpenFile(file)).map((file) => file.id)
-  )
-  for (const fileId of mirroredEditorFileIds) {
-    nextWorktreeOpenFileIds.add(fileId)
-  }
+  const nextWorktreeOpenFileIds = new Set<string>([
+    ...worktreeOpenFiles.filter((file) => !isReplacedOpenFile(file)).map((file) => file.id),
+    ...mirroredEditorFileIds
+  ])
   const nextOpenFiles = (() => {
     // No drops or mirrors means identical output; skip the global rebuild equality would discard.
     if (replacedOpenFileCount === 0 && mirroredOpenFiles.length === 0) {

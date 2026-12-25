@@ -81,7 +81,9 @@ it('clears a workspace’s unread mark and attention on worktree.set for the own
     [OWNER, { unread: false, held: false, acknowledged: 1 }]
   ] as const) {
     const { runtime, owners } = host()
-    vi.spyOn(runtime, 'prepareWorkspaceAttentionAcknowledgement').mockResolvedValue({ reads: [] })
+    vi.spyOn(runtime.workspaceChatRecords, 'attentionAcknowledgement').mockResolvedValue({
+      reads: []
+    })
     const read = { worktree: `id:${WORKTREE_ID}`, isUnread: false, acknowledgeAttention: true }
     await call(WORKTREE_SET_METHOD, read, runtime, reader)
     expect(owners()).toEqual(after)

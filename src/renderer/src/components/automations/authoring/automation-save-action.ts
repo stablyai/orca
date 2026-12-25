@@ -16,7 +16,8 @@ import {
   parseDraftTime
 } from './automation-draft-model'
 import { saveOrcaAutomation } from './automation-orca-save'
-import { botTargetError, saveBotAutomation } from './automation-bot-save'
+import { botTargetError, showAutomationValidationError } from './automation-validation'
+import { saveBotAutomation } from './automation-bot-save'
 import type { AutomationSaveContext } from './automation-save-context'
 
 /** Validates editor input then runs the Orca save transaction. */
@@ -41,7 +42,10 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
     const { hour, minute } = parseDraftTime(draft.time)
     const botTarget = draft.bot
     if (botTarget && !draft.prompt.trim()) {
-      toast.error(translate('automations.botTarget.promptMissing', 'Enter what it should do.'))
+      showAutomationValidationError(
+        local,
+        translate('automations.botTarget.promptMissing', 'Enter what it should do.')
+      )
       return
     }
     if (
@@ -50,7 +54,8 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
         (!draft.projectId || (draft.workspaceMode === 'existing' && !draft.workspaceId))) ||
         !draft.prompt.trim())
     ) {
-      toast.error(
+      showAutomationValidationError(
+        local,
         translate(
           'auto.components.automations.AutomationsPage.2430fecf53',
           'Choose a run location and enter a prompt before saving.'
@@ -60,7 +65,8 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
     }
     // Only on events: the schedule fields are hidden and not saved.
     if (scheduleEdited && draft.scheduleWarning && !draft.eventsOnly) {
-      toast.error(
+      showAutomationValidationError(
+        local,
         translate(
           'auto.components.automations.AutomationsPage.64bdb2304f',
           'Pick a supported schedule before saving.'
@@ -84,7 +90,7 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
     if (botTarget) {
       const targetError = botTargetError(botTarget)
       if (targetError) {
-        toast.error(targetError)
+        showAutomationValidationError(local, targetError)
         return
       }
       setEditorNotice(null)
@@ -110,7 +116,8 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
       editingAutomationId === null &&
       !isTuiAgentEnabled(draft.agentId, settings?.disabledTuiAgents)
     ) {
-      toast.error(
+      showAutomationValidationError(
+        local,
         translate(
           'auto.components.automations.AutomationsPage.2360ffc956',
           'Choose an enabled agent before saving.'
@@ -144,7 +151,7 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
           )
       : getDraftExtraAgentArgsError(effectiveDraft)
     if (extrasEdited && extrasError) {
-      toast.error(extrasError)
+      showAutomationValidationError(local, extrasError)
       return
     }
     setEditorNotice(null)
@@ -163,7 +170,8 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
         draft.workspaceMode !== 'existing' ||
         destinationForm.dialogWorktrees.some((worktree) => worktree.id === draft.workspaceId)
       if (targetEdited && !selectedWorkspaceExists) {
-        toast.error(
+        showAutomationValidationError(
+          local,
           translate(
             'auto.components.automations.AutomationsPage.32534e7c9c',
             'Choose an available workspace before saving.'
@@ -186,5 +194,3 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
     }
   }
 }
-
-export type AutomationSaveAction = ReturnType<typeof createAutomationSaveAction>

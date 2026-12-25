@@ -36,7 +36,7 @@ function useLock(entries: PluginLockEntry[], catalogIds: string[] = []): void {
     catalogs: {
       marketplace: {
         listSources: async () =>
-          catalogIds.map((id) => ({ id, source: { url: CATALOG.url }, marketplace: null })),
+          catalogIds.map((id) => ({ id, source: CATALOG, marketplace: null })),
         refreshSource: async () => {},
         findPlugin: async () => null
       },

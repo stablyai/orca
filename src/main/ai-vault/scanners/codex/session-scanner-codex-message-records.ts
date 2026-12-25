@@ -15,7 +15,8 @@ import { codexUserRequestContent } from './session-scanner-codex-request-text'
 export function consumeCodexResponseMessage(
   accumulator: SessionAccumulator,
   payload: Record<string, unknown>,
-  timestamp: unknown
+  timestamp: unknown,
+  initialCwd: string | null
 ): boolean {
   publishCodexResponseTool(accumulator, payload, timestamp)
   if (payload.type !== 'message') {
@@ -25,7 +26,8 @@ export function consumeCodexResponseMessage(
   const role =
     payload.role === 'assistant' ? 'assistant' : payload.role === 'user' ? 'user' : 'unknown'
   const setTitle = role === 'user' && !accumulator.title
-  const request = role === 'user' ? codexUserRequestContent(payload.content) : payload.content
+  const request =
+    role === 'user' ? codexUserRequestContent(payload.content, initialCwd) : payload.content
   if (setTitle) {
     accumulator.title = extractContentText(request)
   }

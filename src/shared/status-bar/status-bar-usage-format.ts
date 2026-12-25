@@ -1,4 +1,5 @@
 import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
+import { isPlainRecord } from '../validation/plain-record'
 
 export type StatusBarUsageProvider = ProviderRateLimits['provider']
 
@@ -15,7 +16,8 @@ const STATUS_BAR_USAGE_PROVIDERS: ReadonlySet<string> = new Set<StatusBarUsagePr
   'copilot',
   'zcode',
   'muse',
-  'deepseek'
+  'deepseek',
+  'mistral-vibe'
 ])
 
 /** User-defined footer usage text. Empty `template` means Orca's built-in rendering. */
@@ -27,23 +29,18 @@ export type StatusBarUsageFormat = {
 
 export const DEFAULT_STATUS_BAR_USAGE_FORMAT: StatusBarUsageFormat = { template: '' }
 
-/** Plain-object guard for persisted JSON. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isStatusBarUsageProvider(value: string): value is StatusBarUsageProvider {
   return STATUS_BAR_USAGE_PROVIDERS.has(value)
 }
 
 /** Coerces persisted/RPC input into a valid format, dropping unknown providers and non-string overrides. */
 export function normalizeStatusBarUsageFormat(value: unknown): StatusBarUsageFormat {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return { ...DEFAULT_STATUS_BAR_USAGE_FORMAT }
   }
   const template = typeof value.template === 'string' ? value.template : ''
   const byProvider: Partial<Record<StatusBarUsageProvider, string>> = {}
-  if (isRecord(value.byProvider)) {
+  if (isPlainRecord(value.byProvider)) {
     for (const [provider, override] of Object.entries(value.byProvider)) {
       if (isStatusBarUsageProvider(provider) && typeof override === 'string') {
         byProvider[provider] = override

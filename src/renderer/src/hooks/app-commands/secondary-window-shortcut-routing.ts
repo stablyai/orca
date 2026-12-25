@@ -26,11 +26,14 @@ import type { KeybindingActionId, KeybindingContext } from '../../../../shared/k
 import { resolveWindowShortcutDispatch } from '../../../../shared/keybindings/window-shortcut-dispatch'
 import {
   getWindowShortcutActionId,
+  isPunctuationIndexJump,
   matchesRecentTabSwitcherChord,
   resolveWindowShortcutAction,
   windowShortcutActionCapturesTerminal,
   type WindowShortcutAction
 } from '../../../../shared/keybindings/window-shortcut-policy'
+import { findPluginCommandForKeybinding } from '@/lib/plugins/commands/plugin-command-keybindings'
+import { runPluginCommandFromKeybinding } from '@/lib/plugins/commands/plugin-command-execution'
 import { createBareOrShiftOnlyKeybindingMatcher } from './global-keybinding-fast-path'
 import {
   jumpToTabIndexFromShortcut,
@@ -120,7 +123,7 @@ function markdownEditorOwnsShortcut(event: KeyboardEvent): boolean {
 
 type ShortcutState = Pick<
   AppShortcutState,
-  'keybindings' | 'terminalShortcutPolicy' | 'floatingWorkspaceShortcutsActive'
+  'keybindings' | 'terminalShortcutPolicy' | 'floatingWorkspaceShortcutsActive' | 'pluginCommands'
 >
 
 export type SecondaryWindowShortcutRouter = (
@@ -167,6 +170,27 @@ export function createSecondaryWindowShortcutRouter(
     event.preventDefault()
     event.stopImmediatePropagation()
     if (decision === 'consume') {
+      return true
+    }
+    // Why here, as in main's router: only a global plugin command replaces what Orca would run, except on a punctuation key.
+    const pluginCommand = findPluginCommandForKeybinding(
+      state.pluginCommands,
+      input,
+      shortcutPlatform,
+      state.keybindings,
+      isPunctuationIndexJump(action, input, shortcutPlatform) &&
+        Boolean(useAppStore.getState().activeWorktreeId),
+      {
+        context,
+        terminalShortcutPolicy: normalizeTerminalShortcutPolicy(state.terminalShortcutPolicy)
+      },
+      state.floatingWorkspaceShortcutsActive
+    )
+    if (pluginCommand) {
+      // A held key runs the command once.
+      if (!event.repeat) {
+        runPluginCommandFromKeybinding(pluginCommand)
+      }
       return true
     }
     const actionId = getWindowShortcutActionId(action)

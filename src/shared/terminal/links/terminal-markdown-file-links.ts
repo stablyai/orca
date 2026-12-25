@@ -9,7 +9,7 @@ const ESCAPABLE_PUNCTUATION = /^[!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~]$/
 const MARKDOWN_ESCAPE = /\\([!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~])/g
 const NON_ESCAPE_BACKSLASH = /\\(?![!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~])/
 
-type MarkdownDestination = { start: number; end: number; closingIndex: number }
+type MarkdownDestination = { start: number; end: number; closingIndex: number; angle: boolean }
 
 function skipWhitespace(text: string, index: number, limit: number): number {
   while (index < limit && /\s/.test(text[index])) {
@@ -62,7 +62,9 @@ function readDestination(text: string, openingIndex: number): MarkdownDestinatio
     }
     if (angle ? char === '>' : depth === 0 && (char === ')' || /\s/.test(char))) {
       const closingIndex = findClosingIndex(text, angle ? cursor + 1 : cursor, limit)
-      return closingIndex !== null && cursor > start ? { start, end: cursor, closingIndex } : null
+      return closingIndex !== null && cursor > start
+        ? { start, end: cursor, closingIndex, angle }
+        : null
     }
     if (!angle) {
       if (char === '(') {
@@ -89,10 +91,11 @@ function unescapeMarkdownDestination(destination: string): string {
 }
 
 export function parseTerminalMarkdownFileHref(
-  href: string
+  href: string,
+  { allowUnencodedSpaces = false }: { allowUnencodedSpaces?: boolean } = {}
 ): Pick<ParsedTerminalFileLink, 'pathText' | 'line' | 'column'> | null {
   if (/^file:/i.test(href)) {
-    return parseTerminalFileUriDestination(href)
+    return parseTerminalFileUriDestination(href, { allowUnencodedSpaces })
   }
   const route = routeNativeChatHref(href)
   if (route.kind !== 'file') {
@@ -114,7 +117,9 @@ function toMarkdownFileLink(
   destination: MarkdownDestination
 ): ParsedTerminalFileLink | null {
   const displayText = text.slice(destination.start, destination.end)
-  const target = parseTerminalMarkdownFileHref(unescapeMarkdownDestination(displayText))
+  const target = parseTerminalMarkdownFileHref(unescapeMarkdownDestination(displayText), {
+    allowUnencodedSpaces: destination.angle
+  })
   if (!target) {
     return null
   }

@@ -4,6 +4,7 @@ import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-
 import type { RuntimeWorktreePsResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { WithAnnotatedHostScope } from '../hosts/omitted-host-scope-selectors'
 import {
+  readPairedRowsUntilFound,
   readWorktreePsAcrossServers,
   serverRows,
   type PairedWorktreePsClient,
@@ -66,7 +67,7 @@ it('returns a stalled paired listing within its budget and stops staged reads', 
       partRead()
       entered()
       return await new Promise<RuntimeWorktreePsResult | null>((resolve) => {
-        signal?.addEventListener(
+        signal.addEventListener(
           'abort',
           () => {
             close()
@@ -86,25 +87,46 @@ it('returns a stalled paired listing within its budget and stops staged reads', 
   expect(close).toHaveBeenCalledTimes(1)
 })
 
-it('keeps an explicit paired selector read unbounded through a slow peer', async () => {
-  vi.useFakeTimers()
-  const hostId = 'runtime:00000000-0000-4000-8000-000000000001'
-  let release!: (rows: RuntimeWorktreePsResult) => void
-  const rows = new Promise<RuntimeWorktreePsResult>((resolve) => {
-    release = resolve
-  })
-  const pending = readWorktreePsAcrossServers(
-    localClient(hostId),
-    {},
-    async () => await rows,
-    false
-  )
+it.each([
+  { found: 'all', secondAnswersMs: 40_000, waitedMs: 10, drops: 1 },
+  { found: 'maybe-ambiguous', secondAnswersMs: 2_000, waitedMs: 2_000, drops: 0 },
+  { found: 'maybe-ambiguous', secondAnswersMs: 40_000, waitedMs: 15_000, drops: 1 },
+  { found: 'none', secondAnswersMs: 40_000, waitedMs: 40_000, drops: 0 }
+] as const)(
+  'waits $waitedMs ms for a server answering at $secondAnswersMs ms once the first finds $found',
+  async ({ found, secondAnswersMs, waitedMs, drops }) => {
+    vi.useFakeTimers()
+    const startedAt = Date.now()
+    const answersAt = new Map<ExecutionHostId, number>([
+      ['runtime:00000000-0000-4000-8000-000000000001', 10],
+      ['runtime:00000000-0000-4000-8000-000000000002', secondAnswersMs]
+    ])
+    let dropped = 0
+    const pending = readPairedRowsUntilFound(
+      [...answersAt.keys()],
+      {},
+      () => found,
+      async (hostId, _params, signal) =>
+        await new Promise((resolve) => {
+          // ast-grep-ignore: test-no-real-time-wait -- runs under vi.useFakeTimers; the answers arrive in fake time
+          const timer = setTimeout(
+            () => resolve({ worktrees: [], totalCount: 0, truncated: false }),
+            answersAt.get(hostId)
+          )
+          signal.addEventListener('abort', () => {
+            clearTimeout(timer)
+            dropped += hostId.endsWith('2') && Date.now() - startedAt < secondAnswersMs ? 1 : 0
+            resolve(null)
+          })
+        })
+    ).then(() => Date.now() - startedAt)
 
-  await vi.advanceTimersByTimeAsync(2_000)
-  release({ worktrees: [], totalCount: 0, truncated: false })
+    await vi.runAllTimersAsync()
 
-  expect((await pending).result.hostScope?.omittedHostIds).toEqual([])
-})
+    expect(await pending).toBe(waitedMs)
+    expect(dropped).toBe(drops)
+  }
+)
 
 it('covers a slow paired environment lookup with the listing budget', async () => {
   vi.useFakeTimers()

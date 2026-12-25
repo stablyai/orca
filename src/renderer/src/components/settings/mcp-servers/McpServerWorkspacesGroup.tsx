@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled } from '@/lib/bot-catalog'
-import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
+import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { McpServerWorkspaces } from '../../../../../shared/mcp-servers/mcp-servers'
 import {

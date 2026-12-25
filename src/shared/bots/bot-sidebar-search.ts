@@ -11,12 +11,20 @@ export type FoldedBotSearchText = {
   ends: readonly number[] | null
 }
 
-// Printable ASCII folds by plain lowercasing with no change in length.
-const PRINTABLE_ASCII = /^[ -~]*$/
+// ASCII including whitespace folds by plain lowercasing with no change in length.
+const PLAIN_ASCII = /^[\r\n\t -~]*$/
 const COMBINING_MARK = /\p{M}/u
 const COMBINING_MARKS = /\p{M}/gu
-const WORD = /[\p{L}\p{N}]+/gu
+// Unspaced scripts can start a match anywhere and break adjacent words, as in 代码Review.
+const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ーｰﾞﾟ]`
+const STARTS_UNSPACED = new RegExp(`^${UNSPACED}`, 'u')
+const WORD = new RegExp(String.raw`(?:(?!${UNSPACED})[\p{L}\p{N}])+`, 'gu')
+const ASCII_WORD = /[a-z0-9]+/g
 const WHITESPACE = /\s+/u
+
+export function startsUnspacedBotSearchWord(text: string): boolean {
+  return STARTS_UNSPACED.test(text)
+}
 
 function foldCluster(cluster: string): string {
   // Per code point, so no letter's case depends on its neighbours; final sigma folds as sigma.
@@ -25,7 +33,7 @@ function foldCluster(cluster: string): string {
 
 /** Folds case and accents one character (with its combining marks) at a time, keeping where each came from. */
 export function foldBotSearchText(text: string): FoldedBotSearchText {
-  if (PRINTABLE_ASCII.test(text)) {
+  if (PLAIN_ASCII.test(text)) {
     return { folded: text.toLowerCase(), starts: null, ends: null }
   }
   let folded = ''
@@ -37,12 +45,14 @@ export function foldBotSearchText(text: string): FoldedBotSearchText {
     let end = index + (codePoint > 0xffff ? 2 : 1)
     while (end < text.length) {
       const next = text.codePointAt(end)!
-      if (!COMBINING_MARK.test(String.fromCodePoint(next))) {
+      if (next < 128 || !COMBINING_MARK.test(String.fromCodePoint(next))) {
         break
       }
       end += next > 0xffff ? 2 : 1
     }
-    const chunk = foldCluster(text.slice(index, end))
+    const cluster = text.slice(index, end)
+    const chunk =
+      codePoint < 128 && end === index + 1 ? cluster.toLowerCase() : foldCluster(cluster)
     for (let unit = 0; unit < chunk.length; unit += 1) {
       starts.push(index)
       ends.push(end)
@@ -61,7 +71,7 @@ function sourceRange(text: FoldedBotSearchText, start: number, end: number): Bot
 }
 
 /** A query folded once per keystroke: the whole phrase and its words. */
-export type BotSearchQuery = { phrase: string; tokens: string[] }
+export type BotSearchQuery = { phrase: string; tokens: { token: string; unspaced: boolean }[] }
 
 /** Null for a query with nothing to match. */
 export function parseBotSearchQuery(query: string): BotSearchQuery | null {
@@ -69,14 +79,25 @@ export function parseBotSearchQuery(query: string): BotSearchQuery | null {
   if (!phrase) {
     return null
   }
-  return { phrase, tokens: phrase.split(WHITESPACE).filter(Boolean) }
+  const tokens = phrase
+    .split(WHITESPACE)
+    .filter(Boolean)
+    .map((token) => ({
+      token,
+      unspaced: startsUnspacedBotSearchWord(token)
+    }))
+  return { phrase, tokens }
 }
 
 export type IndexedText = FoldedBotSearchText & { wordStarts: number[] }
 
 export function indexText(text: string): IndexedText {
   const folded = foldBotSearchText(text)
-  const wordStarts = [...folded.folded.matchAll(WORD)].map((match) => match.index)
+  const wordStarts: number[] = []
+  const pattern = folded.starts ? WORD : ASCII_WORD
+  for (let match = pattern.exec(folded.folded); match; match = pattern.exec(folded.folded)) {
+    wordStarts.push(match.index)
+  }
   return { ...folded, wordStarts }
 }
 
@@ -90,9 +111,11 @@ export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearc
   }
   // Every word of the query starts a word of the text, in any order: "rev eng" finds "Eng - Reviewer".
   const ranges: BotSearchRange[] = []
-  for (const token of query.tokens) {
-    const start = text.wordStarts.find((wordStart) => text.folded.startsWith(token, wordStart))
-    if (start === undefined) {
+  for (const { token, unspaced } of query.tokens) {
+    const start = unspaced
+      ? text.folded.indexOf(token)
+      : text.wordStarts.find((wordStart) => text.folded.startsWith(token, wordStart))
+    if (start === undefined || start < 0) {
       return null
     }
     ranges.push(sourceRange(text, start, start + token.length))

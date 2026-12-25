@@ -19,11 +19,14 @@ export function MobileBotItemImageThumb({
   images,
   source,
   size,
+  wide = false,
   visible = true
 }: {
   images: readonly BotItemCommentImage[]
   source: MobileNativeChatImageSource | null
   size: number
+  /** The whole picture, as wide as its card and `size` tall. */
+  wide?: boolean
   /** False while offscreen: skips host reads and drops retained base64 URIs until visible again. */
   visible?: boolean
 }): React.JSX.Element | null {
@@ -50,13 +53,17 @@ export function MobileBotItemImageThumb({
       testID="bot-item-ask-thumb"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.frame, { width: size, height: size }]}
+      style={[styles.frame, wide ? styles.wide : { width: size }, { height: size }]}
     >
       {uri ? (
-        <Image source={{ uri }} style={styles.image} resizeMode="cover" />
+        <Image source={{ uri }} style={styles.image} resizeMode={wide ? 'contain' : 'cover'} />
       ) : (
         <View style={styles.placeholder}>
-          <ImageIcon size={Math.round(size * 0.42)} color={colors.textMuted} strokeWidth={1.8} />
+          <ImageIcon
+            size={wide ? 28 : Math.round(size * 0.42)}
+            color={colors.textMuted}
+            strokeWidth={1.8}
+          />
         </View>
       )}
       {extra > 0 ? (
@@ -76,6 +83,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderColor: colors.borderSubtle,
     backgroundColor: colors.bgRaised,
     flexShrink: 0
+  },
+  wide: {
+    alignSelf: 'stretch',
+    padding: spacing.md,
+    borderWidth: 0,
+    backgroundColor: colors.translucentFill
   },
   image: { width: '100%', height: '100%' },
   placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },

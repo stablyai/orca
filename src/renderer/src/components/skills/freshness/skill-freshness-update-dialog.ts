@@ -1,25 +1,22 @@
 import type { BundledSkillTarget } from '@/lib/skills/runtime/bundled-skill-target'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 type SkillFreshnessUpdateDialogRequest = { target?: BundledSkillTarget | null }
 
 let pendingOpen: SkillFreshnessUpdateDialogRequest | null = null
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 // Retain requests as an external snapshot so a nudge action cannot race dialog subscription.
 export function requestSkillFreshnessUpdateDialog(target?: BundledSkillTarget | null): void {
   pendingOpen = { target }
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 export function consumeSkillFreshnessUpdateDialogRequest(): boolean {
   const requested = pendingOpen !== null
   pendingOpen = null
   if (requested) {
-    for (const listener of listeners) {
-      listener()
-    }
+    listeners.notify()
   }
   return requested
 }
@@ -32,7 +29,4 @@ export function getSkillFreshnessUpdateDialogOpenRequest(): SkillFreshnessUpdate
   return pendingOpen
 }
 
-export function subscribeSkillFreshnessUpdateDialog(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribeSkillFreshnessUpdateDialog = listeners.subscribe

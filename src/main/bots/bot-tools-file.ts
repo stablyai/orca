@@ -10,6 +10,7 @@ import {
   botToolsRevision,
   type BotLaunchedTools
 } from './bot-tools-revision'
+import { assertBotHomePresent } from './bot-home'
 import { botToolsPath } from './bot-tools-path'
 import { botToolEntryExtras, type BotToolEntry } from './bot-tool-entry-extras'
 import {
@@ -194,13 +195,14 @@ export async function readBotToolServers(folder: string): Promise<BotToolServer[
  * `credentials` are saved with the change, for servers that name them: headers from a source, or a
  * new signed-out sign-in (`{ url, signIn: true }`) for a tool Orca signs in to.
  */
-export function changeBotToolServers(
+export async function changeBotToolServers(
   folder: string,
   change: (servers: BotToolServer[]) => BotToolServer[],
   expectedVersion?: string,
   rename?: { from: string; to: string },
   credentials?: ReadonlyMap<string, BotToolNewCredential>
 ): Promise<void> {
+  await assertBotHomePresent(folder)
   // Each server's extras carry over from its previous entry inside the write.
   const changeServers = (snapshot: BotToolsSnapshot) =>
     change([...snapshot.servers]).map((server) => ({ server }))

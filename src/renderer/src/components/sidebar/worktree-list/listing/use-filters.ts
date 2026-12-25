@@ -1,6 +1,8 @@
 import { useCallback } from 'react'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStore } from '@/store'
+import { revealHostInHostFilter } from '../controls/host-filter-reveal'
+import { revealRepoInProjectFilter } from '../controls/project-filter-reveal'
 import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
 import { useSidebarListFilters } from './use-sidebar-list-filters'
 import type { AppState } from '@/store/types'
@@ -13,7 +15,6 @@ import {
   activeWorkspaceRowFilterKeys,
   type WorkspaceRowFilters
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
-import { resolveVisibleWorkspaceHostIds } from '../../../../../../shared/workspace-view/workspace-host-visibility'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { projectGroupIdFromRepoId } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
@@ -74,19 +75,9 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
       }
       return
     }
-    if (!state.filterRepoIds.includes(worktree.repoId)) {
-      state.setFilterRepoIds([...state.filterRepoIds, worktree.repoId])
-    }
+    revealRepoInProjectFilter(state, worktree.repoId)
   },
-  visibleHostIds: ({ state, targetHostId }) => {
-    const shown = resolveVisibleWorkspaceHostIds(
-      state.visibleWorkspaceHostIds,
-      state.workspaceHostScope
-    )
-    if (shown && !shown.includes(targetHostId)) {
-      state.setVisibleWorkspaceHostIds([...shown, targetHostId])
-    }
-  },
+  visibleHostIds: ({ state, targetHostId }) => revealHostInHostFilter(state, targetHostId),
   hideDefaultBranchWorkspace: ({ state, worktree, repo }) => {
     if (isDefaultBranchWorkspace(worktree, repo)) {
       state.setHideDefaultBranchWorkspace(false)

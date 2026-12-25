@@ -8,13 +8,16 @@ export type BotItemQuestion = {
   gist?: string
   decisions?: BotItemDecision[]
   images?: BotItemCommentImage[]
+  /** Multi-question ask where an earlier comment already answered at least one line. */
+  partiallyAnswered?: true
 }
 
 /** The open question as views get it with the item, so list rows and hover cards never wait on its
  *  event page: its words, its body's first line as a gist, its question lines, and attached images. */
 export function botItemQuestionView(
   eventId: string,
-  data: Record<string, unknown>
+  data: Record<string, unknown>,
+  partiallyAnswered = false
 ): BotItemQuestion {
   const shape = botItemQuestionShape(data)
   const images = botItemCommentImages(data)
@@ -23,6 +26,7 @@ export function botItemQuestionView(
     text: typeof data.text === 'string' ? data.text : '',
     gist: botItemQuestionLine(shape.body),
     ...(shape.decisions.length > 0 ? { decisions: shape.decisions } : {}),
-    ...(images.length > 0 ? { images } : {})
+    ...(images.length > 0 ? { images } : {}),
+    ...(partiallyAnswered ? { partiallyAnswered: true as const } : {})
   }
 }

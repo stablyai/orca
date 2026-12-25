@@ -173,7 +173,7 @@ describe('acp-kept-temp-folders', () => {
     const root = await makeTempDir('orca-kept-temp-sweep-')
     const now = 500_000
 
-    // 1. Folder with no owner file (Finding #4) -> MUST be preserved.
+    // 1. Folder with no owner file -> MUST be preserved.
     const noOwner = join(root, 'run-0123456789abcdef')
     await mkdir(noOwner, { recursive: true })
 

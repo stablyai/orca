@@ -32,8 +32,16 @@ export type AutomationRunWriter = {
 /** Registers how to cancel a dispatched run's pending completion; returns its unregister. */
 export type TrackRunCompletion = (runId: string, cancel: () => void) => () => void
 
+/** Names the replacement Home Chat on a bot run whose queued prompt moved there. */
+export type MoveRunChat = (
+  run: { automationId: string; runId: string },
+  from: string,
+  to: string
+) => Promise<void>
+
 export type CancellableRunWriter = AutomationRunWriter & {
   trackCompletion: TrackRunCompletion
+  moveChat: MoveRunChat
 }
 
 /** Publish after durable writes so clients observe progress without an open Automations page. */
@@ -41,6 +49,7 @@ export function createAutomationRunWriter(
   store: Pick<
     Store,
     | 'createAutomationRun'
+    | 'moveAutomationRunChat'
     | 'updateAutomationRun'
     | 'recordRepeatedAutomationSkip'
     | 'foldAutomationEvent'
@@ -111,21 +120,17 @@ export function createAutomationRunWriter(
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       return automation
     },
-    createRun: async (
-      automation,
-      scheduledFor,
-      trigger,
-      event,
-      id,
-      startedBy
-    ): Promise<AutomationRun> => {
-      const run = store.createAutomationRun(automation, scheduledFor, trigger, event, id, startedBy)
+    createRun: async (automation, ...args): Promise<AutomationRun> => {
+      const run = store.createAutomationRun(automation, ...args)
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       announce(automation.id, 'run')
       return run
     },
     updateRun: async (result: AutomationDispatchResult): Promise<AutomationRun> =>
       (await commitRun(result)).run,
+    moveChat: async ({ automationId, runId }, from, to) => {
+      await folded(automationId, store.moveAutomationRunChat(runId, from, to))
+    },
     commitRun,
     repeatSkip: (automationId, error, scheduledFor, event) =>
       folded(

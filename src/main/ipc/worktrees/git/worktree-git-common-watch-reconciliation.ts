@@ -10,6 +10,7 @@ import {
 import { createSingleFlight } from './single-flight-promise'
 import { isOnNetworkVolume } from './worktree-git-common-network-volume'
 import type { RepoActivitySubscription } from './worktree-activity-signal'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
 
 // The native watcher is primary: reconcile its silent losses every five minutes and on window focus, not every 30 s.
 const NARROW_WATCH_RECONCILIATION_TICKS = 150
@@ -63,16 +64,11 @@ export function createGitCommonWatchReconciliation({
   const starting = createSingleFlight()
   let onNetworkVolume: Promise<boolean> | null = null
   let generation = 0
-  const visibilityListeners = new Set<() => void>()
+  const visibilityListeners = createListenerSet()
   const pollVisibility: WorktreePollerWindowVisibility = {
     isWindowVisible: visibility.isWindowVisible,
     onWindowHidden: visibility.onWindowHidden,
-    onWindowBecameVisible: (listener) => {
-      visibilityListeners.add(listener)
-      return () => {
-        visibilityListeners.delete(listener)
-      }
-    }
+    onWindowBecameVisible: visibilityListeners.subscribe
   }
 
   const handleEvents = (events: WorktreeBasePollEvent[]): void => {
@@ -160,9 +156,7 @@ export function createGitCommonWatchReconciliation({
       })
     },
     notifyWindowBecameVisible: () => {
-      for (const listener of visibilityListeners) {
-        listener()
-      }
+      visibilityListeners.notify()
     },
     syncRepoIds: () => {
       repoActivity?.setRepoIds(getRepoIds?.() ?? [])

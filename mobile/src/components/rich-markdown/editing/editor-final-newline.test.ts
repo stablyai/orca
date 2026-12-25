@@ -44,6 +44,27 @@ it('keeps the final newline of the note in every edit it reports', () => {
   expect(changes).toEqual(['# Title\n\nFirst line, edited\n', source])
 })
 
+it('saves an edited CRLF note with CRLF line endings only', () => {
+  const source =
+    '---\r\ntitle: Plan\r\n---\r\n\r\n# Plan\r\n\r\nFirst line\r\n\r\n- a\r\n- b\r\n\r\n```sh\r\nnpm i\r\n```\r\n'
+  const { changes, type } = open(source)
+
+  type('First line, edited')
+  type('First line')
+
+  expect(changes).toEqual([source.replace('First line', 'First line, edited'), source])
+})
+
+it('keeps an LF body under CRLF front matter in LF', () => {
+  const source = '---\r\ntitle: Plan\r\ntags: a\r\n---\r\n\r\n# Plan\n\nFirst line\n'
+  const { changes, type } = open(source)
+
+  type('First line, edited')
+  type('First line')
+
+  expect(changes).toEqual([source.replace('First line', 'First line, edited'), source])
+})
+
 it('adds no final newline to a note that had none', () => {
   const { changes, type } = open('# Title\n\nFirst line')
 

@@ -29,7 +29,7 @@ import { orcadWindowsSlotOpCommand } from './orcad-remote-windows-node'
 export function stopOrcadCommand(
   host: RemoteHostPlatform,
   remoteInstallDir: string,
-  options: { waitSeconds: number } & (
+  options: { waitSeconds: number; killBunAfterWait?: boolean } & (
     | { justLaunched: true; expectedPid?: number; nodePath?: string }
     | { justLaunched?: false; nodePath: string }
   )
@@ -132,12 +132,23 @@ export function stopOrcadCommand(
     `if [ "$orcad_used_request" = 1 ] && [ "$i" -eq ${String(requestFallbackAt)} ] && [ -e ${requestFile} ]; then if orcad_ma=$(orcad_args "$pid") && orcad_matches_args "$orcad_ma"; then rm -f ${requestFile} 2>/dev/null || :; orcad_used_request=0; kill -TERM "$pid" 2>/dev/null || :; else orcad_alive "$pid" || { rm -f ${requestFile} 2>/dev/null || :; [ "$orcad_has_pid" = 1 ] && echo STOPPED || echo NO_PID; exit 0; }; fi; fi;`,
     'sleep 1; i=$((i + 1)); done;',
     `orcad_alive "$pid" || { [ "$orcad_used_request" = 1 ] && rm -f ${requestFile} 2>/dev/null || :; [ "$orcad_has_pid" = 1 ] && echo STOPPED || echo NO_PID; exit 0; };`,
+    ...(options.killBunAfterWait
+      ? [
+          // Bun only: a stuck server would otherwise hold the host for good, and its terminals live elsewhere.
+          'case "$(ps -o stat= -p "$pid" 2>/dev/null)" in [Tt]*) echo STILL_RUNNING; exit 0;; esac;',
+          'if [ -x "$orcad_standalone" ] && orcad_ma=$(orcad_args "$pid") && orcad_matches_args "$orcad_ma"; then',
+          'kill -KILL "$pid" 2>/dev/null || :; i=0; while [ "$i" -lt 5 ]; do',
+          'orcad_alive "$pid" || { echo KILLED; exit 0; }; sleep 1; i=$((i + 1)); done; fi;'
+        ]
+      : []),
     'echo STILL_RUNNING'
   ].join(' ')
 }
 
 export type OrcadStopOutcome =
   | 'stopped'
+  /** A stuck Bun server, whose own runtime may hang again if asked anything. */
+  | 'killed'
   | 'already-exited'
   | 'no-pid'
   | 'still-running'
@@ -161,6 +172,8 @@ export function parseOrcadStopOutcome(output: string): OrcadStopOutcome {
   switch (last) {
     case 'STOPPED':
       return 'stopped'
+    case 'KILLED':
+      return 'killed'
     case 'ALREADY_EXITED':
       return 'already-exited'
     case 'NO_PID':
@@ -177,5 +190,5 @@ export function parseOrcadStopOutcome(output: string): OrcadStopOutcome {
 }
 
 export function orcadStopFreedTheHost(outcome: OrcadStopOutcome): boolean {
-  return outcome === 'stopped' || outcome === 'already-exited'
+  return outcome === 'stopped' || outcome === 'killed' || outcome === 'already-exited'
 }

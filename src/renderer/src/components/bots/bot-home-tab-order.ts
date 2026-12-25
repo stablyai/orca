@@ -8,6 +8,7 @@ import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-typ
 import { findBotByWorkspace, findBotForChatTab } from './bot-workspace'
 import {
   findBotHomeTab,
+  pinnedFirst,
   withBotHomeFirstTabIds,
   type HomeBotLookup
 } from '../tab-bar/model/pinned-home-tab'
@@ -15,6 +16,8 @@ import {
   getActiveTabNavOrder,
   type VisibleTabRef
 } from '@/lib/workspace/tabs/order/group-tab-order'
+
+export type ChatTabBotLookup = (hostId: Tab['executionHostId']) => Bot | null
 
 const NO_HOSTLESS_CHATS: HostlessChatsAreLocal = () => false
 
@@ -27,7 +30,7 @@ export function homeBotLookupFor(
   bots: readonly Bot[],
   worktreeId: string,
   hostlessAreLocal: HostlessChatsAreLocal = NO_HOSTLESS_CHATS
-): HomeBotLookup | null {
+): ChatTabBotLookup | null {
   // Why the host-free lookup decides: every bot is indexed by its home alone as well as by host and home.
   if (findBotByWorkspace(bots, worktreeId) === null) {
     return null
@@ -46,23 +49,20 @@ export function readHomeBotLookup(worktreeId: string): HomeBotLookup | null {
     : null
 }
 
-/**
- * `tabOrder` as the tab bar shows it, for shortcuts, drops and side closes: tabs the stored order misses follow it, as
- * the bar appends them, and the pinned Home leads wherever it is stored (or missing).
- */
+export function reconciledTabOrder(tabOrder: string[], groupTabs: readonly Tab[]): string[] {
+  const listed = new Set(tabOrder)
+  const unlisted = groupTabs.filter((tab) => !listed.has(tab.id)).map((tab) => tab.id)
+  return unlisted.length === 0 ? tabOrder : [...tabOrder, ...unlisted]
+}
+
+/** Match the strip for number shortcuts and directional closes, including tabs missing from storage. */
 export function displayedTabOrder(
   tabOrder: string[],
   groupTabs: readonly Tab[],
   worktreeId: string,
   homeBotFor: HomeBotLookup | null = readHomeBotLookup(worktreeId)
 ): string[] {
-  const listed = new Set(tabOrder)
-  const unlisted = groupTabs.filter((tab) => !listed.has(tab.id)).map((tab) => tab.id)
-  return withBotHomeFirstTabIds(
-    unlisted.length === 0 ? tabOrder : [...tabOrder, ...unlisted],
-    groupTabs,
-    homeBotFor
-  )
+  return withBotHomeFirstTabIds(reconciledTabOrder(tabOrder, groupTabs), groupTabs, homeBotFor)
 }
 
 /**
@@ -74,7 +74,7 @@ export function displayedTabNavOrder(
   worktreeId: string,
   homeBotFor: HomeBotLookup | null = readHomeBotLookup(worktreeId)
 ): { refs: VisibleTabRef[]; pinnedHomeTabId: string | null } {
-  const refs = getActiveTabNavOrder(state, worktreeId)
+  const refs = pinnedFirst(getActiveTabNavOrder(state, worktreeId), (ref) => ref.isPinned === true)
   if (homeBotFor === null) {
     return { refs, pinnedHomeTabId: null }
   }

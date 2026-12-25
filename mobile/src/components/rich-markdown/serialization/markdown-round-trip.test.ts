@@ -6,7 +6,7 @@ import {
   quietRichMarkdownEditorHost
 } from '../document/rich-markdown-editor-host.test-support'
 import { createRichMarkdownEditorScope } from '../document/document-scope'
-import { listMarkdown } from './html-list-markdown'
+import { blockMarkdown } from './html-block-markdown'
 import { markdownToHtml } from './markdown-to-html'
 import { RICH_MARKDOWN_EDITOR_MARKUP } from '../document/document-markup'
 import { currentMarkdown } from '../editing/editor-content'
@@ -400,7 +400,7 @@ describe('the editor document, from markdown and back', () => {
     const editor = document.getElementById('editor')!
     editor.innerHTML = '<ol start="8"><li><p>Pasted step</p></li><li><p>Inserted step</p></li></ol>'
 
-    expect(listMarkdown(editor.firstElementChild!)).toBe(
+    expect(blockMarkdown(editor.firstElementChild!)).toBe(
       ['8. Pasted step', '9. Inserted step'].join('\n')
     )
   })

@@ -40,4 +40,27 @@ describe('normalizeDeprecatedCodexHookFeatureFlag', () => {
       '[features]\n "hooks" \t= true\n'
     )
   })
+
+  it('normalizes the flag written as a root dotted key', () => {
+    const otherTable = '[other]\nfeatures.codex_hooks = true\n'
+    expect(
+      normalizeDeprecatedCodexHookFeatureFlag(
+        `features . "codex_hooks" = false # off\nfeatures.web = true\n${otherTable}`
+      )
+    ).toBe(`features . "hooks" = false # off\nfeatures.web = true\n${otherTable}`)
+    expect(
+      normalizeDeprecatedCodexHookFeatureFlag(
+        `features.codex_hooks = true\nfeatures.hooks = false\n${otherTable}`
+      )
+    ).toBe(`features.hooks = false\n${otherTable}`)
+    expect(
+      normalizeDeprecatedCodexHookFeatureFlag(
+        '\uFEFFfeatures.hooks = false\nfeatures.codex_hooks = true\n'
+      )
+    ).toBe('\uFEFFfeatures.hooks = false\n')
+    const instructions = 'instructions = """\r\nfeatures.codex_hooks = true\r\n"""\r\n'
+    expect(
+      normalizeDeprecatedCodexHookFeatureFlag(`${instructions}features.codex_hooks = false\r\n`)
+    ).toBe(`${instructions}features.hooks = false\r\n`)
+  })
 })

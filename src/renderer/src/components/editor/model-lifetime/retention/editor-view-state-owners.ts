@@ -43,7 +43,8 @@ export function releaseClosedFileViews(fileId: string): void {
 
 export function releaseClosedTabViews(
   before: ViewStateStore['unifiedTabsByWorktree'],
-  { unifiedTabsByWorktree: after, openFiles }: ViewStateStore
+  { unifiedTabsByWorktree: after, openFiles }: ViewStateStore,
+  retainDiffTab: (fileId: string, tabId: string) => void
 ): void {
   if (before === after) {
     return
@@ -68,6 +69,7 @@ export function releaseClosedTabViews(
     forgetVideoNotes(fileId, tabId)
     // Whole-file closure goes through the kept-buffer and reopen checks.
     if (openFileIndex(openFiles).has(fileId)) {
+      retainDiffTab(fileId, tabId)
       forgetDiffViewerTab(fileId, tabId)
     }
   }

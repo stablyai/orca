@@ -44,6 +44,10 @@ import {
 } from '../../plugins/installation/plugin-team-install-policy'
 import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
 import {
+  pluginServiceChordSource,
+  setPluginChordSource
+} from '../../plugins/commands/plugin-chord-claims'
+import {
   createOfficialMarketplaceSeedRequester,
   createPluginAutoUpdateStartupController,
   createPluginEffectiveEnablementSync
@@ -161,6 +165,7 @@ export async function initializeMainProcessPlugins(
       bundledPluginRoot
     })
     const pluginService = core.pluginService
+    setPluginChordSource(pluginServiceChordSource(() => core.pluginService))
     const pluginAutoUpdater = new LazyPluginAutoUpdater({
       core,
       store,

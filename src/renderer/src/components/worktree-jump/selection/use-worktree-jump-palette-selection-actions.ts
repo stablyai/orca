@@ -17,6 +17,7 @@ import type { CmdJActionResult, CmdJSettingsResult } from '@/components/cmd-j/pa
 import { getUnavailableQuickActionMessage } from '../../cmd-j/quick-action-context'
 import { getSettingsTargetFromSectionId } from '../worktree-jump-palette-settings-target'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useAppStore } from '@/store/index'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
@@ -217,7 +218,7 @@ export function useWorktreeJumpPaletteSelectionActions({
         })
         .catch((error: unknown) => {
           if (!action.id.startsWith('plugin:')) {
-            toast.error(error instanceof Error ? error.message : String(error))
+            toast.error(errorMessage(error))
             return
           }
           toast.error(

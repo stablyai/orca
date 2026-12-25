@@ -30,11 +30,11 @@ export function subscribeToTerminalUserInput(
   }
 }
 
-/** Preserve xterm's input provenance across deferred PTY forwarding. */
+/** Pair xterm's data with its input provenance; without the core signal, wasUserInput is always false. */
 export function subscribeToTerminalInputData(
   terminal: Terminal,
   listener: (data: string, wasUserInput: boolean) => void
-): { dispose: () => void } {
+): { hasUserInputSignal: boolean; dispose: () => void } {
   let pendingUserInput = false
   const userInput = subscribeToTerminalUserInput(terminal, () => {
     pendingUserInput = true
@@ -45,6 +45,7 @@ export function subscribeToTerminalInputData(
     listener(data, wasUserInput)
   })
   return {
+    hasUserInputSignal: userInput !== null,
     dispose: () => {
       dataInput.dispose()
       userInput?.dispose()

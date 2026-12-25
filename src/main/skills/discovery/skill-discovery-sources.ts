@@ -24,6 +24,7 @@ import {
   resolveDefaultHermesSkillsRoot,
   resolveEnvironmentHomeSkillsRoot,
   resolveEnvironmentSkillProviderRoots,
+  resolveHomeSkillFolderRoot,
   resolveQwenCodeSkillsRoot
 } from '../providers/skill-provider-runtime-roots'
 
@@ -116,7 +117,8 @@ const HOME_SKILL_FOLDERS: readonly (readonly [AgentType, string, readonly string
   ['omp', 'OMP home', ['.omp', 'agent', 'skills']],
   ['qoder', 'Qoder home', ['.qoder', 'skills']],
   ['prime-agent', 'Prime Agent home', ['.prime', 'agent', 'skills']],
-  ['copilot', 'Copilot home', ['.copilot', 'skills']]
+  ['copilot', 'Copilot home', ['.copilot', 'skills']],
+  ['dsh', 'DSH home', ['.dsh', 'skills']]
 ]
 
 // Project folders these agents also read; they install into the canonical `.agents/skills` root.
@@ -150,14 +152,11 @@ export function buildSkillDiscoverySources(
   const cwd = args.cwd ?? process.cwd()
   const providerRootOverrides =
     args.providerRootOverrides ?? (args.pathApi ? {} : resolveEnvironmentSkillProviderRoots())
-  // Read HERMES_HOME, DSH_HOME, Qwen env overrides, and OpenCode's and Muse's XDG_CONFIG_HOME only on this process's host; a custom path adapter describes another host with POSIX defaults.
+  // Read host env overrides only on this process's host; a custom path adapter describes another host with POSIX defaults.
   const hermesSkillsRoot = args.pathApi
     ? pathApi.join(home, '.hermes', 'skills')
     : (resolveEnvironmentHomeSkillsRoot('HERMES_HOME') ??
       resolveDefaultHermesSkillsRoot({ homeDir: home }))
-  const dshSkillsRoot = args.pathApi
-    ? pathApi.join(home, '.dsh', 'skills')
-    : (resolveEnvironmentHomeSkillsRoot('DSH_HOME') ?? join(home, '.dsh', 'skills'))
   const qwenCodeSkillsRoot = args.pathApi
     ? pathApi.join(home, '.qwen', 'skills')
     : resolveQwenCodeSkillsRoot(home)
@@ -211,13 +210,14 @@ export function buildSkillDiscoverySources(
       source(
         `home-${owner}`,
         label,
-        pathApi.join(home, ...segments),
+        args.pathApi
+          ? pathApi.join(home, ...segments)
+          : resolveHomeSkillFolderRoot(owner, home, segments),
         'home',
         ['agent-skills'],
         owner
       )
     ),
-    source('home-dsh', 'DSH home', dshSkillsRoot, 'home', ['agent-skills'], 'dsh'),
     source(
       'home-qwen-code',
       'Qwen Code home',

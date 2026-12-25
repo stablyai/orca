@@ -86,7 +86,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     }: {
       force?: boolean
       prNumberOverride?: number | null
-      /** Opening the panel or tab: a user act that may start a stopped WSL distro. */
+      /** Refresh or a check action: a user act that may start a stopped WSL distro. */
       wakeWslDistro?: boolean
       /** The panel's own timer: a paired host may answer from its last read at its cadence. */
       background?: boolean

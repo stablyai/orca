@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -12,17 +12,13 @@ import {
   BotConnectorPageShown,
   BotConnectorRowKey,
   botConnectorRowKey
-} from '../bot-connector-page'
+} from '../connectors/bot-connector-page'
 import { BotLarkCard } from './BotLarkCard'
 
 vi.mock('@/lib/bot-catalog', () => ({
   readBots: () => [],
   refreshBotHost: vi.fn().mockResolvedValue(undefined),
   useBots: () => []
-}))
-
-vi.mock('@/lib/connector-setup-open', () => ({
-  useConnectorSetupOpen: () => undefined
 }))
 
 vi.mock('../use-bot-host-label', () => ({
@@ -63,12 +59,14 @@ const BOT: Bot = {
 describe('BotLarkCard status states and credential update', () => {
   let liveApp: ConnectorLarkAppStatus
   let stateError: string | null = null
+  let hearsApps: unknown
   const connectManualSpy = vi.fn()
   const originalApi = window.api
 
   beforeEach(() => {
     connectManualSpy.mockReset()
     stateError = null
+    hearsApps = { ok: true, value: {} }
     liveApp = {
       ...APP,
       botId: BOT.id,
@@ -89,6 +87,9 @@ describe('BotLarkCard status states and credential update', () => {
             liveApp = { ...liveApp, wsState: 'connected', wsFailureReason: undefined }
             return { ok: true, result: { ok: true, value: { status: 'connected', app: liveApp } } }
           }
+          if (method === 'bots.lark.hearsApps') {
+            return { ok: true, result: hearsApps }
+          }
           if (method === 'bots.lark.cancelQr') {
             return { ok: true, result: { ok: true, value: undefined } }
           }
@@ -103,14 +104,14 @@ describe('BotLarkCard status states and credential update', () => {
     Reflect.set(window, 'api', originalApi)
   })
 
-  function renderCard(page: string | null, app: BotLarkApp = APP) {
+  function renderCard(page: string | null, app: BotLarkApp = APP, bot: Bot = BOT) {
     const rowKey = botConnectorRowKey(BOT, `lark:${app.appId}`)
     return render(
       <TooltipProvider>
         <ConfirmationDialogProvider>
           <BotConnectorPageShown.Provider value={page}>
             <BotConnectorRowKey.Provider value={rowKey}>
-              <BotLarkCard bot={BOT} app={app} />
+              <BotLarkCard bot={bot} app={app} />
             </BotConnectorRowKey.Provider>
           </BotConnectorPageShown.Provider>
         </ConfirmationDialogProvider>
@@ -267,5 +268,40 @@ describe('BotLarkCard status states and credential update', () => {
     await waitFor(() => expect(screen.queryByText('App not enabled')).toBeNull())
     expect(screen.queryByText(/must enable/i)).toBeNull()
     expect(screen.getByText(/mention again for each follow-up/i)).toBeTruthy()
+  })
+  it('names the missing permission only when Feishu surely lacks it for a listed app', async () => {
+    const rowKey = botConnectorRowKey(BOT, `lark:${APP.appId}`)
+    const pip = { id: 'ou_pip', name: 'Pip <3', source: 'lark', workspaceId: APP.appId } as const
+    const withPip: Bot = { ...BOT, members: [{ ...pip, kind: 'app' }] }
+    const line = /^To hear Pip <3, turn on “Receive mentions from other bots and users” in Feishu/
+    const shown = (): boolean =>
+      [...document.querySelectorAll('p')].some((p) => line.test(p.textContent ?? ''))
+    const lookAgain = async (answer: unknown): Promise<void> => {
+      hearsApps = answer
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'))
+      })
+    }
+
+    renderCard(rowKey, APP, withPip)
+    await lookAgain({ ok: true, value: { hearsApps: false } })
+    expect(shown()).toBe(true)
+    expect(screen.getByRole('button', { name: 'Feishu permissions' })).toBeTruthy()
+
+    for (const quiet of [
+      { ok: true, value: { hearsApps: true } },
+      { ok: true, value: {} },
+      { ok: false, error: 'method_not_found' }
+    ]) {
+      await lookAgain({ ok: true, value: { hearsApps: false } })
+      expect(shown()).toBe(true)
+      await lookAgain(quiet)
+      expect(shown()).toBe(false)
+    }
+
+    cleanup()
+    renderCard(rowKey, APP, { ...BOT, members: [pip] })
+    await lookAgain({ ok: true, value: { hearsApps: false } })
+    expect(document.body.textContent).not.toContain('To hear')
   })
 })

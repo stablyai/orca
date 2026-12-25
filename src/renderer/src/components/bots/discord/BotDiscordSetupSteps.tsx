@@ -13,8 +13,8 @@ import type {
   ConnectorDiscordGuildListEntry,
   ConnectorDiscordInstallResponse
 } from '../../../../../shared/connector-bot-discord-contract'
-import { ConnectWaiting, StepCard } from '../connector-connect-parts'
-import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
+import { ConnectWaiting, StepCard } from '../connectors/connector-connect-parts'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 import type { BotDiscordSetupStep } from './discord-setup-step'
 

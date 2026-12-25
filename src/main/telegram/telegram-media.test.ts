@@ -38,7 +38,7 @@ describe('telegram media', () => {
       const { text } = await prepareInboundTelegramText(
         client,
         message,
-        { chatId: 5001, kind: 'dm' },
+        { telegramBotId: '800303', chatId: 5001, kind: 'dm' },
         ['see attached'],
         claimNotices
       )
@@ -62,7 +62,7 @@ describe('telegram media', () => {
         chat: { id: 5001, type: 'private' },
         video: { file_id: 'big-video', file_unique_id: 'v', file_size: 21 * 1024 * 1024 }
       },
-      { chatId: 5001, kind: 'dm' },
+      { telegramBotId: '800303', chatId: 5001, kind: 'dm' },
       [],
       async () => true
     )
