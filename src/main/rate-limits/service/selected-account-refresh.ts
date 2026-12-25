@@ -161,8 +161,12 @@ export class SelectedAccountRefresh {
       readings.set('claude', next)
     }
     const opts = { force: true, explicit, allowDisabled: explicit }
-    await queue.fetchClaude(opts)
-    return getState()
+    return this.readAfter(queue.fetchClaude(opts))
+  }
+
+  private async readAfter(fetch: Promise<void>): Promise<RateLimitState> {
+    await fetch
+    return this.deps.getState()
   }
 
   // Retain only readings actually received from the terminal feed.

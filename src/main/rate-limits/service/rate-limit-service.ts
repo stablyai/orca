@@ -105,10 +105,9 @@ export class RateLimitService {
     return this.getState()
   }
 
-  async refreshIfStale(): Promise<RateLimitState> {
-    // Reconnecting mobile needs fresh data, but subscription replay must not force redundant fetches.
-    await this.parts.polling.refreshDue()
-    return this.getState()
+  /** Reconnecting mobile needs fresh data, but subscription replay must not force redundant fetches. */
+  refreshIfStale(): Promise<RateLimitState> {
+    return this.parts.polling.refreshDue()
   }
 
   private async refreshAndRead(fetch: Promise<void>): Promise<RateLimitState> {

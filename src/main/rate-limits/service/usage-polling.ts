@@ -1,3 +1,4 @@
+import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityUsage } from './antigravity-usage'
 import type { ClaudeUsageAccount } from './claude-usage-account'
@@ -44,6 +45,7 @@ export class UsagePolling {
       antigravity: AntigravityUsage
       plan: UsageRefreshPlan
       isStopped: () => boolean
+      getState: () => Promise<RateLimitState>
     }
   ) {}
 
@@ -126,11 +128,12 @@ export class UsagePolling {
   }
 
   /** Reads whatever is due now, first whichever login changed since its last failure. */
-  async refreshDue(): Promise<void> {
+  async refreshDue(): Promise<RateLimitState> {
     await this.refreshChangedCredentials()
     if (!this.deps.isStopped()) {
       await this.runPlan(this.deps.plan.next(Date.now()))
     }
+    return this.deps.getState()
   }
 
   async refreshIfWatched(options?: { allowVisibleBootstrap?: boolean }): Promise<void> {

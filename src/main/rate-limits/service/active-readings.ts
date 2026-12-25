@@ -40,15 +40,12 @@ export class ActiveReadings {
 
   // Why here: every active-slot write passes through, so inactive-account readings never start a read.
   update(next: InternalRateLimitState): void {
-    if (this.applyingApiSpend) {
-      this.apply(next)
-      return
-    }
     const refresh: ApiSpendProvider[] = []
-    this.apply(this.withApiSpendSlots(next, refresh))
+    this.apply(this.applyingApiSpend ? next : this.withApiSpendSlots(next, refresh))
     for (const provider of refresh) {
       void this.refreshApiSpend(provider)
     }
+    this.watchMuseExpiry()
   }
 
   set<K extends keyof InternalRateLimitState>(slot: K, reading: InternalRateLimitState[K]): void {
@@ -75,7 +72,6 @@ export class ActiveReadings {
     this.current = next
     this.push()
     this.history.recordChanges(previous, next)
-    this.watchMuseExpiry()
   }
 
   /** API-key slots keep today's last spend while a fresh read runs; every other reading drops it. */
