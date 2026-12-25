@@ -74,7 +74,6 @@ export function useRepositorySourceControlAiGlobalUx({
   // Same approval signal as the global prompt drafts: an approved discard drops repository drafts too.
   useRepositoryAiDiscardReset(discardSignal, () => {
     setActionTextDrafts({})
-    setCustomCommandDraft(null)
   })
   const [savingActionIds, setSavingActionIds] = useState<
     Partial<Record<SourceControlActionId, boolean>>
@@ -243,7 +242,7 @@ export function useRepositorySourceControlAiGlobalUx({
     () => computeActionDirtyById(immediateRepoAi, baselineRepoAi, actionTextDrafts),
     [actionTextDrafts, baselineRepoAi, immediateRepoAi]
   )
-  const draftDirty = isRepositoryAiDraftDirty(persistedRepoAi, customCommandDraft, actionDirtyById)
+  const draftDirty = isRepositoryAiDraftDirty(actionDirtyById)
   useRepositorySourceControlAiDraftDirty(draftDirty, onDraftDirtyChange)
 
   const saveActionRecipeText = (actionId: SourceControlActionId): Promise<void> =>

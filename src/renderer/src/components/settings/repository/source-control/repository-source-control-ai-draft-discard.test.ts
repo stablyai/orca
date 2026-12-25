@@ -59,22 +59,39 @@ it('reports a repository template draft and clears it when the Settings discard 
   expect(onDirty).toHaveBeenLastCalledWith(false)
 })
 
-it('reports an unsaved repository custom agent command and clears it on discard', () => {
+it('does not report the blur-committed custom agent command as an unsaved draft', () => {
   const onDirty = vi.fn()
   const hook = setup(onDirty, 3, {})
 
   act(() => hook.result.current.updateCustomCommand('--flag value'))
-  expect(onDirty).toHaveBeenLastCalledWith(true)
+  expect(hook.result.current.displayRepoAi.customAgentCommand).toBe('--flag value')
+  expect(onDirty).toHaveBeenLastCalledWith(false)
 
   hook.rerender({ discardSignal: 4 })
   expect(onDirty).toHaveBeenLastCalledWith(false)
-  expect(hook.result.current.displayRepoAi.customAgentCommand).toBeUndefined()
+  expect(hook.result.current.displayRepoAi.customAgentCommand).toBe('--flag value')
+})
+
+it('keeps an explicit-Save action draft dirty alongside a custom command edit', () => {
+  const onDirty = vi.fn()
+  const hook = setup(onDirty, 0)
+
+  act(() => hook.result.current.updateCustomCommand('--flag value'))
+  expect(onDirty).toHaveBeenLastCalledWith(false)
+
+  act(() => hook.result.current.updateActionTemplate('commitMessage', 'edited {basePrompt}'))
+  expect(onDirty).toHaveBeenLastCalledWith(true)
+
+  hook.rerender({ discardSignal: 1 })
+  expect(hook.result.current.actionDirtyById.commitMessage).toBe(false)
+  expect(onDirty).toHaveBeenLastCalledWith(false)
 })
 
 it('stops reporting dirty when the draft pane unmounts', () => {
   const onDirty = vi.fn()
-  const hook = setup(onDirty, 0, {})
-  act(() => hook.result.current.updateCustomCommand('--flag value'))
+  const hook = setup(onDirty, 0)
+
+  act(() => hook.result.current.updateActionTemplate('commitMessage', 'edited {basePrompt}'))
   expect(onDirty).toHaveBeenLastCalledWith(true)
 
   hook.unmount()

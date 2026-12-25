@@ -10,8 +10,7 @@ import { getSettingsCheckoutHostId } from '../navigation/settings-checkout-list'
 import { getSettingsGroupSectionId } from '../navigation/settings-project-tree'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
+  LOCAL_EXECUTION_HOST_ID
 } from '../../../../../shared/execution-host/execution-host'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { isNestedSettingsSection } from '../navigation/settings-pages'
@@ -61,7 +60,7 @@ export function renderSettingsLoading(
 }
 
 function renderSettingsHeaderHostPicker(context: SettingsRenderContext): React.ReactNode {
-  const { model, view } = context
+  const { model, view, actions } = context
   if (
     isBotsSettingsSection(model.activeSectionId) ||
     model.activeSectionId === PROJECT_SETTINGS_SECTION_ID
@@ -79,27 +78,9 @@ function renderSettingsHeaderHostPicker(context: SettingsRenderContext): React.R
         <SettingsProjectHostPicker
           project={activeProject}
           activeCheckout={view.activeCheckout}
+          // Switching checkout remounts the repository pane; it goes through the discard check.
           onSelect={(setup) => {
-            model.setSettingsProjectHostSelection(
-              activeProject.selectionKey,
-              setup.hostId,
-              setup.id
-            )
-            if (model.isWebClient) {
-              return
-            }
-            const parsed = parseExecutionHostId(setup.hostId)
-            if (parsed?.kind === 'local') {
-              model.setSettingsHostChoice({ kind: 'local' })
-            } else if (
-              parsed?.kind === 'runtime' &&
-              model.runtimeEnvironments.some((env) => env.id === parsed.environmentId)
-            ) {
-              model.setSettingsHostChoice({
-                kind: 'environment',
-                environmentId: parsed.environmentId
-              })
-            }
+            void actions.selectProjectHeaderHost(setup)
           }}
         />
       )
@@ -292,13 +273,7 @@ export function renderSettingsPage(
               ? () => void actions.scrollToSection('general')
               : undefined
           }
-          onParent={() =>
-            model.activeSectionId === 'mcp-servers'
-              ? model.setMcpServerSubPage(null)
-              : model.activeSectionId.startsWith('repo-')
-                ? model.setProjectSubPage(null)
-                : void actions.scrollToSection('general')
-          }
+          onParent={actions.navigateToParent}
           onClose={interactions.closeSettingsPageWithPromptGuard}
           scrollElement={interactions.contentScrollElement}
           hostPicker={renderSettingsHeaderHostPicker(context)}
