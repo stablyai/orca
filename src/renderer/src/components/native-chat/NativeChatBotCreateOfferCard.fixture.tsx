@@ -3,7 +3,10 @@ import { stubBots, stubServerBots } from '../../component-fixtures/fixture-bots'
 import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotCreateOffer, BotCreateOfferRecord } from '../../../../shared/bots/bot-proposal'
+import type {
+  BotCreateOffer,
+  BotCreateOfferRecord
+} from '../../../../shared/bots/create/bot-proposal'
 import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
