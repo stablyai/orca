@@ -146,6 +146,14 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         this.setPtyManagementTitleFromObservedTitle(pty, state.title, titleObservedAt ?? 0)
       }
       pty = this.terminalIdentity.createPty(pty)
+      // A rediscovered SSH terminal can still have host reports from before pruning.
+      const floor = this.prunedRemoteStatusFloors.peek(ptyId)
+      if (floor !== undefined) {
+        this.prunedRemoteStatusFloors.delete(ptyId)
+        if (connectionId !== null && !this.agentPromptExplicitStatusFloorByPtyId.has(ptyId)) {
+          this.agentPromptExplicitStatusFloorByPtyId.set(ptyId, floor)
+        }
+      }
       if (wslDistro) {
         this.wslDistroByPtyId.set(ptyId, wslDistro)
       } else if (connectionId !== null) {

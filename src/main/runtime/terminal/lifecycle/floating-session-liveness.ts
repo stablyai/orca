@@ -138,7 +138,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     this.setupCompletionTokenByPtyId.delete(ptyId)
     this.clearWaitBlockedCheckState(ptyId)
     this.trustDialogStatus.forget(ptyId)
-    this.forgetRetiredPtyOutput(ptyId)
+    this.forgetRetiredPtyOutput(ptyId, pty !== undefined && !processDeathCertified)
     this.disposeHeadlessTerminalOnExit(ptyId)
     this.terminalRunFacts.delete(ptyId)
     this.disposePtyTitleTracker(ptyId)
