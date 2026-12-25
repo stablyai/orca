@@ -6,8 +6,7 @@ import {
   isCustomAgentId,
   isNamingOnlyTextAgent,
   listCommitMessageAgentCapabilities,
-  resolveCommitMessageAgentChoice,
-  resolveWorkspaceTextAgent
+  resolveCommitMessageAgentChoice
 } from './generation/commit-message-agent-spec'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from './generation/commit-message-host-key'
 import {
@@ -25,6 +24,7 @@ import {
   getTextGenerationModels,
   listsAccountModels,
   resolveThinkingLevel,
+  resolveUnchosenWorkspaceAgent,
   selectPersistedModelId
 } from './settings/source-control-ai-model-selection'
 import {
@@ -155,15 +155,21 @@ export function resolveSourceControlAiForOperation(
     return resolveFailure(textGenerationFailure(COMMAND_TEMPLATE_EMPTY[input.operation]))
   }
   const preferredAgent = hasActionAgentRecipe(actionRecipe) ? actionRecipe.agentId : source.agentId
-  // Saved CLI arguments without an agent were written for the default agent's CLI.
-  const workspaceAgent = actionRecipe.agentArgs?.trim()
-    ? null
-    : resolveWorkspaceTextAgent(input.workspaceAgent, input.settings.disabledTuiAgents)
-  const agentChoice = resolveCommitMessageAgentChoice(
+  const hostKey = input.discoveryHostKey ?? LOCAL_COMMIT_MESSAGE_HOST_KEY
+  const defaultAgent = resolveCommitMessageAgentChoice(
     preferredAgent,
-    workspaceAgent ?? input.settings.defaultTuiAgent,
+    input.settings.defaultTuiAgent,
     input.settings.disabledTuiAgents
   )
+  const agentChoice =
+    resolveUnchosenWorkspaceAgent({
+      ...input,
+      source,
+      repoOverrides,
+      hostKey,
+      recipe: actionRecipe,
+      defaultAgent
+    }) ?? defaultAgent
   if (!agentChoice) {
     return agentUnsupported()
   }
@@ -220,7 +226,6 @@ export function resolveSourceControlAiForOperation(
       })
     )
   }
-  const hostKey = input.discoveryHostKey ?? LOCAL_COMMIT_MESSAGE_HOST_KEY
   const listing = getFreshAccountModelListing(source, legacy, hostKey, resolvedAgent)
   const models =
     listing ?? getTextGenerationModels(spec.models, source, legacy, hostKey, resolvedAgent)
