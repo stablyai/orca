@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
-import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
+import { buildAgentRowLineageTree } from '@/lib/agent-status/presentation/agent-row-lineage-model'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   connectedRuntimeStatus,

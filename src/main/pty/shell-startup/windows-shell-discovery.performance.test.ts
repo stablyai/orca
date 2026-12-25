@@ -70,6 +70,7 @@ import {
   isGitForWindowsBashLauncherPathAsync,
   readCachedGitBashAvailability,
   refreshGitBashAvailabilityAsync,
+  refreshGitBashForConfiguredShell,
   resolveGitBashPathAsync,
   setGitBashAvailabilityCacheForTests
 } from './git-bash'
@@ -138,6 +139,23 @@ describe('Windows shell discovery operation-count contract (#57994)', () => {
     Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
     setGitBashAvailabilityCacheForTests(null)
     vi.unstubAllEnvs()
+  })
+
+  it('shares one discovery walk with the setup runner and refreshes on the next request', async () => {
+    const settings = { terminalWindowsShell: 'git-bash' }
+    const prepare = async () => {
+      const gitBashProbe = await refreshGitBashForConfiguredShell(settings.terminalWindowsShell)
+      return resolveSetupRunnerShellAsync(settings, 'win32', { gitBashProbe })
+    }
+    expect(await Promise.all([prepare(), prepare()])).toEqual([
+      { family: 'posix' },
+      { family: 'posix' }
+    ])
+    expect(fsSpies.access).toHaveBeenCalledTimes(1)
+    fsSpies.access.mockRejectedValue(new Error('ENOENT'))
+    expect(await prepare()).toEqual({ family: 'cmd' })
+    fsSpies.access.mockResolvedValue(undefined)
+    expect(await prepare()).toEqual({ family: 'posix' })
   })
 
   it.each([10, 100])(

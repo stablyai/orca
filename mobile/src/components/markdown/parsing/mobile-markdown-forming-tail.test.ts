@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { Nodes } from 'mdast'
 import { parseMobileMarkdownTree } from './mobile-markdown-tree'
 
-function drawn(source: string, growing: boolean): { types: string[]; text: string } {
+function drawn(
+  source: string,
+  growing: boolean,
+  chatMath = false
+): { types: string[]; text: string } {
   const types: string[] = []
   let text = ''
   const walk = (node: Nodes): void => {
@@ -14,7 +18,7 @@ function drawn(source: string, growing: boolean): { types: string[]; text: strin
       node.children.forEach(walk)
     }
   }
-  walk(parseMobileMarkdownTree(source, growing))
+  walk(parseMobileMarkdownTree(source, growing, chatMath))
   return { types, text }
 }
 
@@ -128,6 +132,46 @@ describe('forming tail while a reply grows', () => {
 
   it('keeps the last line when a lone CR earlier shifts the line maps', () => {
     expect(drawn('A\rB\n\n- first\n\n  | A |\n\n  words', true).text).toContain('words')
+  })
+
+  it('closes forming emphasis around chat math without changing the math', () => {
+    const cases: [source: string, bold: boolean, text: string][] = [
+      [String.raw`Earlier \(x\) **partial`, true, 'Earlier \nx\n \npartial\n'],
+      ['Earlier `\\(foo` **partial', true, 'Earlier \n\\(foo\n \npartial\n'],
+      // remend alone drops the `[`, reads `<k` as a tag and escapes the `~` of these.
+      [
+        '**If \\(n<k\\):** then \\(k>n\\) and **partial',
+        true,
+        'If \nn<k\n:\n then \nk>n\n and \npartial\n'
+      ],
+      [String.raw`\([0, 1)\) **partial`, true, '[0, 1)\n \npartial\n'],
+      [
+        'Write `\\(a[0\\)` for \\(a[0\\): **partial',
+        true,
+        'Write \n\\(a[0\\)\n for \na[0\n: \npartial\n'
+      ],
+      ['| A |\n| --- |\n| \\(a \\| [0\\) **partial', true, 'A\na | [0\n \npartial\n'],
+      ['> $a$ and $$x\n> [0$$ **partial', true, 'a\n and \nx\n[0\n \npartial\n'],
+      ['- $$\n  [0\n  $$\n- **partial', true, '[0\npartial\n'],
+      ['$20~25$ **partial', true, '20~25\n \npartial\n'],
+      ['$x$ **partial*', true, 'x\n \npartial\n'],
+      ['**If a<b:** b>a \\(x\\) **partial', true, 'If a<b:\n b>a \nx\n \npartial\n'],
+      ['**See [a](src/$x/$', true, 'See a\n'],
+      ['Costs $5 and **partial', true, 'Costs $5 and \npartial\n'],
+      ['1. If i<n, \\(a\\) **b**\n2. ', true, 'If i<n, \na\n \nb\n'],
+      ['**Call `on[x](y) \\(a', true, 'Call \non[x](y) \\(a\n'],
+      ['[^1]: $$x$$\n\nText[^1] **partial', true, 'Text\n \npartial\nx\n'],
+      // A formula still arriving stays as typed; bold opened before it does not turn raw again.
+      [String.raw`**Cost \(x_i`, true, 'Cost\n (x_i\n'],
+      [String.raw`Earlier \(x_i **partial`, false, 'Earlier (x_i **partial\n'],
+      [String.raw`Earlier \[x_i **partial`, false, 'Earlier [x_i **partial\n'],
+      [String.raw`\(x \\) **partial`, false, '(x \\) **partial\n'],
+      ['Use `\\(foo', false, 'Use \n\\(foo\n']
+    ]
+    for (const [source, bold, text] of cases) {
+      const tail = drawn(source, true, true)
+      expect([source, tail.types.includes('strong'), tail.text]).toEqual([source, bold, text])
+    }
   })
 
   it('never drops text from a settled reply', () => {

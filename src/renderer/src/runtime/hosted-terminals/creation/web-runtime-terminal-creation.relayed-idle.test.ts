@@ -1,4 +1,4 @@
-// A paired machine's relayed WSL host its machine stopped idle (E9): a person's New Terminal wakes
+// A paired machine's relayed WSL host its machine stopped idle: a person's New Terminal wakes
 // it and then opens the terminal; nothing automatic ever reaches it, and a host still listed idle
 // after the wake is refused as asleep, never let past its check.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

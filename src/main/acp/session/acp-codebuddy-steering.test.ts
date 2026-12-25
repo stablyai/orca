@@ -19,12 +19,14 @@ const DELIVERED = { ...FOLLOW_UP, providerIdentity: expect.anything() }
 
 type ScriptedRun = NonNullable<Parameters<typeof acquireScriptedAcpRun>[0]['script']>
 
-/** `steers`: false for a CLI before 2.134.0, which has no `session/steer`. */
+/** `steers`: false for a CLI before 2.134.0, which has no `session/steer`; 'unanswered' leaves the
+ *  support question in `probes` for the test to answer. */
 async function openCodeBuddy(
-  steers: boolean,
+  steers: boolean | 'unanswered',
   prepare?: (child: Parameters<ScriptedRun>[0]) => void
 ) {
   const steerFrames: FakeFrame[] = []
+  const probes: FakeFrame[] = []
   const { session, opened, agent, settled, lifecycleEvents } = await acquireScriptedAcpRun({
     toolFree: false,
     spec: CODEBUDDY_LAUNCH_SPEC,
@@ -35,7 +37,10 @@ async function openCodeBuddy(
         if (!steers) {
           scripted.fail(frame, -32601, '"Method not found": session/steer', { method: STEER })
         } else if (JSON.stringify(frame.params) === '{}') {
-          scripted.fail(frame, -32602, 'Invalid params', 'Steer operation requires "sessionId"')
+          probes.push(frame)
+          if (steers === true) {
+            scripted.fail(frame, -32602, 'Invalid params', 'Steer operation requires "sessionId"')
+          }
         } else {
           steerFrames.push(frame)
         }
@@ -56,6 +61,7 @@ async function openCodeBuddy(
     opened,
     agent,
     steerFrames,
+    probes,
     settled,
     lifecycleEvents,
     send,
@@ -90,8 +96,13 @@ it.each([
       definition: acpStructuredAgentDefinition(CODEBUDDY_LAUNCH_SPEC)
     })
     expect((await host.read()).steering).toBe('queue')
-    const { session, opened } = await openCodeBuddy(steers)
-    expect(opened.steering ?? 'queue').toBe(steering)
+    const { session, lifecycleEvents } = await openCodeBuddy(steers)
+    await tick()
+    expect(
+      lifecycleEvents.some(
+        (event) => event.type === 'options-reported' && event.steering === 'inject'
+      )
+    ).toBe(steers)
     host.live = await readAcpLiveOptions(session)
     expect((await host.read()).steering).toBe(steering)
   }
@@ -135,6 +146,29 @@ it.each(['idle', 'refused', 'error'] as const)(
     await tick()
     expect(settled).toContainEqual(expect.objectContaining(DELIVERED))
     expect(cancels()).toHaveLength(0)
+  }
+)
+
+it.each([
+  { answer: 'has', cancelled: 0, steered: 1 },
+  { answer: 'lacks', cancelled: 1, steered: 0 }
+] as const)(
+  'opens before the support question is answered and holds a steer until the agent $answer session/steer',
+  async ({ answer, cancelled, steered }) => {
+    const { session, agent, probes, steerFrames, send, prompts, cancels } =
+      await openCodeBuddy('unanswered')
+    expect(probes).toHaveLength(1)
+    expect((await readAcpLiveOptions(session)).steering).toBe('queue')
+    send('primary', 'Keep working')
+    send('follow-up', TEXT)
+    await tick()
+    expect(prompts()).toHaveLength(1)
+    expect(steerFrames).toHaveLength(0)
+    expect(cancels()).toHaveLength(0)
+    agent.fail(probes[0], answer === 'has' ? -32602 : -32601, 'Refused')
+    await tick()
+    expect(steerFrames).toHaveLength(steered)
+    expect(cancels()).toHaveLength(cancelled)
   }
 )
 

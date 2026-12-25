@@ -14,8 +14,7 @@ const held = (text: string): UnconfirmedSend => ({
   deadline: null
 })
 
-// A delivered send that never confirms is handed back to the composer, inviting a duplicate.
-it('confirms one held plugin skill send per surfaced skill row, by either name', () => {
+it('keeps an unconfirmed plugin draft when a different slash command landed', () => {
   const landed: NativeChatMessage = {
     id: 'skill-row',
     role: 'user',
@@ -25,6 +24,5 @@ it('confirms one held plugin skill send per surfaced skill row, by either name',
   }
   const full = held('/plugin:skill hello')
   const short = held('/skill hello')
-  expect(findLandedUnconfirmedSends([landed], [full])).toEqual([full])
-  expect(findLandedUnconfirmedSends([landed], [short, full])).toEqual([short])
+  expect(findLandedUnconfirmedSends([landed], [full, short])).toEqual([short])
 })

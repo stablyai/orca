@@ -4,6 +4,7 @@ import type {
   TabGroup,
   WorkspaceVisibleTabType as TabCycleType
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { pinnedFirst } from '@/components/tab-bar/model/pinned-home-tab'
 import { getGroupVisibleTabOrder } from '@/lib/workspace/tabs/order/group-tab-order'
 import {
   getNextTabAcrossAllTypes,
@@ -65,10 +66,7 @@ function getActiveFloatingWorkspaceGroup(store: FloatingWorkspaceTabSwitchStore)
   return groups.find((group) => group.activeTabId != null) ?? groups[0] ?? null
 }
 
-function getFloatingWorkspaceVisibleTabs(
-  store: FloatingWorkspaceTabSwitchStore,
-  group: TabGroup
-): TypeCyclableTab[] {
+function getFloatingWorkspaceVisibleTabs(store: FloatingWorkspaceTabSwitchStore, group: TabGroup) {
   const groupTabs = (store.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []).filter(
     (tab) => tab.groupId === group.id
   )
@@ -155,7 +153,7 @@ export function isFloatingWorkspacePanelFocused(
   return active instanceof HTMLElement && active.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null
 }
 
-// Use event-target membership when blur/IME churn leaves activeElement transiently body/null (F6/F7).
+// Use event-target membership when blur/IME churn leaves activeElement transiently body/null.
 export function isEventTargetInsideFloatingWorkspacePanel(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null
 }
@@ -227,7 +225,10 @@ export function switchFloatingWorkspaceTab(
   if (!group) {
     return false
   }
-  const visibleTabs = getFloatingWorkspaceVisibleTabs(store, group)
+  const visibleTabs = pinnedFirst(
+    getFloatingWorkspaceVisibleTabs(store, group),
+    (ref) => ref.isPinned === true
+  )
   if (visibleTabs.length <= 1) {
     return false
   }

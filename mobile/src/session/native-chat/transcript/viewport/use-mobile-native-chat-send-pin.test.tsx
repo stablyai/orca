@@ -10,6 +10,8 @@ import {
 } from './mobile-native-chat-reading-place'
 import { forgetMobileNativeChatPlace } from './use-mobile-native-chat-place-keeper'
 import {
+  createPageListScrollEvent,
+  extractPageListLayout,
   makeChatTestMessage,
   PageListTestHarness,
   type FakePageListScroller
@@ -26,13 +28,18 @@ const ROW_BOX_ATTR = Object.keys(mobileNativeChatRowBoxProps)[0]!
 let activeScroller: FakePageListScroller | null = null
 let latestTail: MobileNativeChatTailFollow | null = null
 let renderer: ReactTestRenderer | null = null
+let latestOnScroll: ScrollViewProps['onScroll']
+let onDrawn: ((drawnIds: string[]) => void) | null = null
 const scopes = new Set<string>()
 
 vi.mock('./MobileNativeChatPageScroll', () => ({
   MobileNativeChatPageScroll: ({
     ref,
+    onScroll,
     children
   }: ScrollViewProps & { ref?: React.Ref<{ getScrollableNode: () => unknown }> }) => {
+    latestOnScroll = onScroll
+    onDrawn?.(extractPageListLayout(children).drawnIds)
     const handle = { getScrollableNode: () => activeScroller, getInnerViewNode: () => null }
     if (typeof ref === 'function') {
       ref(handle)
@@ -143,6 +150,9 @@ const createRowBoxNodeMock =
       ? rowBox
       : null
 
+// A sent row is drawn as an echo until its saved message takes a new key.
+const savedKey = (key: string) => key.replace('-echo', '')
+
 function Harness({
   scope,
   rows,
@@ -157,6 +167,7 @@ function Harness({
       scope={scope}
       rows={rows}
       turnLive={turnLive}
+      currentKey={savedKey}
       onTail={(tail) => {
         latestTail = tail
       }}
@@ -176,6 +187,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => renderer?.unmount())
   renderer = null
+  onDrawn = null
   activeScroller = null
   latestTail = null
   for (const scope of scopes) {
@@ -347,6 +359,83 @@ it('holds the stopped position when the reader interrupts an empty-chat pin mid-
     })
     expect(dom.rowTop('u1')).toBeCloseTo(topAtStop, 1)
     expect(latestTail?.pageListProps.isFollowing()).toBe(false)
+  } finally {
+    dom.cleanup()
+  }
+})
+
+/** A live turn pinned under tall history, with more folded tool rows than a jump to the end draws. */
+async function pinLongTurn(scope: string) {
+  scopes.add(scope)
+  const dom = createDomSendPinScroller()
+  activeScroller = dom.scroller
+  const heights: Record<string, number> = { h: 300, u: 20, t: 0 }
+  const heightOf = (id: string) => heights[id[0]!]!
+  let drawn: string[] = []
+  onDrawn = (ids) => {
+    drawn = ids
+    dom.setRows(ids, ids.map(heightOf))
+  }
+  const history = Array.from({ length: 20 }, (_, i) => makeChatTestMessage(`h${i}`))
+  const tools = Array.from({ length: 40 }, (_, i) => makeChatTestMessage(`t${i}`))
+  const turn = [...history, makeUserMessage('u1'), ...tools]
+  const show = (rows: readonly NativeChatMessage[]) =>
+    act(() => {
+      renderer!.update(<Harness scope={scope} rows={rows} turnLive />)
+      vi.advanceTimersByTime(500)
+    })
+  act(() => {
+    renderer = create(<Harness scope={scope} rows={history} turnLive={false} />, {
+      createNodeMock: createRowBoxNodeMock(dom.rowBox)
+    })
+  })
+  let sent: Promise<boolean> | undefined
+  act(() => {
+    sent = latestTail?.sendWithPin(async () => true)
+  })
+  show([...history, makeUserMessage('u1-echo')])
+  await act(async () => {
+    await sent
+  })
+  show(turn)
+  expect(dom.rowTop('u1')).toBeCloseTo(0, 1)
+  return {
+    dom,
+    drawn: () => drawn,
+    drawnHeight: () => drawn.reduce((sum, id) => sum + heightOf(id), 0)
+  }
+}
+
+it('keeps a pinned message in view when a queued send jumps to the end of its long turn', async () => {
+  const { dom, drawn } = await pinLongTurn('queued-send-in-long-pinned-turn')
+  try {
+    await act(async () => {
+      await latestTail?.sendWithPin(async () => true)
+      vi.advanceTimersByTime(500)
+    })
+    expect(drawn()).toContain('u1')
+    expect(dom.rowTop('u1')).toBeCloseTo(0, 1)
+  } finally {
+    dom.cleanup()
+  }
+})
+
+it('shows the newest rows when a jump from far above a long pinned turn leaves its message undrawn', async () => {
+  const { dom, drawn, drawnHeight } = await pinLongTurn('jump-from-far-above-long-pinned-turn')
+  try {
+    act(() => {
+      latestTail?.beginUserScroll()
+      dom.scroller.scrollTop = -4000
+      latestOnScroll?.(createPageListScrollEvent(0, dom.scroller.scrollHeight, VIEW))
+      vi.advanceTimersByTime(500)
+    })
+    expect(drawn()).not.toContain('u1')
+    act(() => {
+      latestTail?.jumpToTail()
+      vi.advanceTimersByTime(500)
+    })
+    expect(dom.scroller.scrollTop).toBeCloseTo(0, 1)
+    expect(dom.scroller.scrollHeight).toBe(drawnHeight())
   } finally {
     dom.cleanup()
   }

@@ -6,9 +6,9 @@ import { agentProviderSessionsEqual } from '../../../shared/agent-session/lifecy
 import { pickParsedAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
 import { isServerRow, type EnrichedAgentHookEventPayload } from './server-types'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import { AgentHookServerModelWait } from './server-model-wait'
+import { AgentHookServerIngestNormalization } from './server-ingest-normalization'
 
-export abstract class AgentHookServerIngestLaunch extends AgentHookServerModelWait {
+export abstract class AgentHookServerIngestLaunch extends AgentHookServerIngestNormalization {
   /** Seed resume identity before the first hook; Codex SessionStart waits for the first turn (#10923). */
   recordLaunchResumeIdentity(event: LaunchResumeIdentityEvent): void {
     const paneKey = this.resolvePaneKeyAlias(event.paneKey.trim())
@@ -16,7 +16,11 @@ export abstract class AgentHookServerIngestLaunch extends AgentHookServerModelWa
     if (!parsedPaneKey || paneKey.length > MAX_PANE_KEY_LEN) {
       return
     }
-    const worktreeId = this.filedHookWorkspace(paneKey, event.worktreeId?.trim() || undefined, null)
+    const worktreeId = this.rowFiling.workspaceFor(
+      paneKey,
+      event.worktreeId?.trim() || undefined,
+      null
+    )
     if (worktreeId === null) {
       return
     }

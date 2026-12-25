@@ -125,7 +125,7 @@ export function usePhoneToolSignIn(args: {
         onSignedIn.current()
       } else if (view.state === 'failed') {
         setFailure(view.code)
-        setError(botToolSignInFailureWords(view.code, hostName, t))
+        setError(botToolSignInFailureWords(view, hostName, t))
       } else if (view.state === 'finishing') {
         setAttempt((shown) => (shown ? { ...shown, finishing: true } : shown))
       } else if (view.state === 'waiting') {

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import * as systemBoot from '../../../system/system-boot'
 import * as pidIdentity from '../../endpoint/identity/daemon-pid-identity'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
@@ -543,7 +543,7 @@ it('isolates throwing exit listeners across direct adapter, router fanout, and d
     expect(routedSeen1).toEqual(['pane-1', 'pane-2'])
     expect(routedSeen2).toEqual(['pane-1', 'pane-2'])
 
-    // Round 31 M4 + Round 32 L2: hostLost exits isolate per listener even when console.warn throws.
+    // hostLost exits isolate per listener even when console.warn throws.
     warnSpy.mockImplementation(() => {
       throw new Error('broken stderr')
     })

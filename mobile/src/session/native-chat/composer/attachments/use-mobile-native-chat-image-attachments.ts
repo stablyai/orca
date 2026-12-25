@@ -11,6 +11,7 @@ import { useCallback, useMemo } from 'react'
 import { translate } from '../../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
+import { takeMobileNativeChatDraftImage } from '../drafts/mobile-native-chat-draft-store'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import {
   MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS,
@@ -99,6 +100,9 @@ export type MobileNativeChatImageAttachments = {
 }
 
 const NO_FILES: readonly PendingNativeChatFile[] = []
+// Images riding a send, by terminal: removing one leaves the text as sent, or the draft won't clear.
+// Module scope, as the send outlives its screen.
+const sendingImageIds = new Map<string | null, readonly string[]>()
 const notSent = () => translate('session.structuredSendDelivery.messageNotSent', 'Message not sent')
 const notSentDisconnected = () =>
   translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
@@ -141,11 +145,10 @@ export function useMobileNativeChatImageAttachments({
 
   const removeAttachment = useCallback(
     (id: string): void => {
-      const scope = scopeKey
-      if (!scope) {
-        return
+      if (scopeKey) {
+        const riding = [...sendingImageIds.values()].some((ids) => ids.includes(id))
+        takeMobileNativeChatDraftImage(scopeKey, id, !riding)
       }
-      removeMobileNativeChatDraftImages(scope, [id])
     },
     [scopeKey]
   )
@@ -172,6 +175,7 @@ export function useMobileNativeChatImageAttachments({
         }
         const pendingImages = queued ? queued.images : attachments
         const sentImageIds = pendingImages.map((attachment) => attachment.id)
+        sendingImageIds.set(operationTerminal, sentImageIds)
         // Hold Send until all selected files finish uploading.
         const sentFiles = structuredNativeChat
           ? (queued?.files ?? files).filter(
@@ -306,6 +310,7 @@ export function useMobileNativeChatImageAttachments({
           return false
         }
       } finally {
+        sendingImageIds.delete(operationTerminal)
         if (operationTerminal) {
           releaseMobileNativeChatTerminalWrite(operationTerminal)
         }

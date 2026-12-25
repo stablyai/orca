@@ -379,6 +379,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
 export async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
   const startedAt = performance.now()
   const failures = []
+  const warnings = []
   const timeoutMs = stepTimeoutMs || null
   for (const steps of task.groups ?? [task.steps]) {
     for (const { program, args, label = args?.[0], independent, run } of steps) {
@@ -388,6 +389,7 @@ export async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
           ? run({ root, env, runProcess, timeoutMs })
           : runProcess({ program, args, cwd: root, env, timeoutMs }, 'tail'))
         if (result.code === 0 && !result.timedOut) {
+          warnings.push(...(result.stderr?.match(/^warning: .*/gm) ?? []))
           continue
         }
         output = result.stdout + result.stderr
@@ -407,7 +409,7 @@ export async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
   return {
     task,
     ok: failures.length === 0,
-    output: failures.join('\n'),
+    output: (failures.length > 0 ? failures : warnings).join('\n'),
     elapsed: seconds(startedAt)
   }
 }
@@ -508,7 +510,7 @@ export async function main(root, argv) {
     })
     running.delete(task.name)
     if (result.ok) {
-      console.log(`✓ ${task.name} (${result.elapsed})`)
+      console.log([`✓ ${task.name} (${result.elapsed})`, result.output].filter(Boolean).join('\n'))
     } else {
       console.error(`\n✗ ${task.name} (${result.elapsed})\n${result.output}`)
     }

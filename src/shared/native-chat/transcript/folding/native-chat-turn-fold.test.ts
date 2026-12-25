@@ -12,12 +12,16 @@ import {
 import { isWordlessProviderFrameBlock } from '../notices/native-chat-provider-frame-summary'
 import { nativeChatTurnFold, nativeChatTurnFoldRow } from './native-chat-turn-fold'
 
-function foldedRows(turn: readonly [NativeChatMessage['role'], NativeChatBlock[]][]): number[] {
+function foldedRows(
+  turn: readonly [NativeChatMessage['role'], NativeChatBlock[]][],
+  botAnswers = false
+): number[] {
   const rows = turn.map(([role, blocks], index) =>
     nativeChatTurnFoldRow(
       { id: `m${index}`, role, blocks, timestamp: null, source: 'transcript' },
       't',
-      undefined
+      undefined,
+      botAnswers
     )
   )
   const fold = nativeChatTurnFold({
@@ -196,4 +200,45 @@ describe('nativeChatTurnFold', () => {
       .map((row) => row.id)
     expect(visibleIds).toEqual(['m0', 'm1', 'm4'])
   })
+
+  it.each<[string, [NativeChatMessage['role'], NativeChatBlock[]][], number[]]>([
+    ['a direct repeat', [['assistant', [text('Done')]]], [1]],
+    [
+      'a repeat after thinking',
+      [
+        ['reasoning', [text('Hm.')]],
+        ['assistant', [text('Done')]]
+      ],
+      [1, 3]
+    ],
+    ['different words', [['assistant', [text('Done.')]]], []],
+    [
+      'a repeat with an attachment',
+      [['assistant', [text('Done'), { type: 'image-ref', path: '/tmp/chart.png' }]]],
+      []
+    ],
+    [
+      'a repeat after work',
+      [
+        ['assistant', [call]],
+        ['assistant', [text('Done')]]
+      ],
+      [3]
+    ]
+  ])(
+    'folds a bot answer before a reply boundary only for its exact repeat: %s',
+    (_, after, folded) => {
+      expect(
+        foldedRows(
+          [
+            ['user', [text('Run it.')]],
+            ['assistant', [text('Done')]],
+            ['system', [replyBoundary]],
+            ...after
+          ],
+          true
+        )
+      ).toEqual(folded)
+    }
+  )
 })

@@ -10,7 +10,8 @@
 import type { WslHostsAutoMove } from '../remote-runtime/wsl-hosts/wsl-hosts-policy'
 
 /** The percent of installs (by their 0–99 bucket) that Stage 2 reaches; 0 is off, 100 everyone. */
-export const WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT = 100
+// 0 until a move keeps unsaved edits reachable in the window; back to 100 with that fix.
+export const WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT = 0
 
 /**
  * The bridge's end state (local `\\wsl.localhost` projects offline), staged the same way and by the

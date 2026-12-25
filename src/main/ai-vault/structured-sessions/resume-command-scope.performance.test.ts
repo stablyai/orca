@@ -192,7 +192,7 @@ describe('claude continue resume-command-scope performance contract', () => {
           wslDistro: null
         })
         expect(rowLookupSpy).toHaveBeenCalledTimes(1)
-        // One batched getRepoRegistrations wrapper (never rebuilt per workspace in runtimeFileTargetForWorktree).
+        // One batched getRepoRegistrations wrapper (never rebuilt per workspace in RuntimeWorkspaceFileTargets).
         expect(execLookupSpy).toHaveBeenCalledTimes(1)
         expect(scanLocalRepoWorktreesForResolution).toHaveBeenCalledTimes(0)
 

@@ -1,4 +1,4 @@
-// Listing GitLab items as the dialog opens is no user act, so a stopped distro refuses; a Retry wakes it (E9).
+// Listing GitLab items as the dialog opens is no user act, so a stopped distro refuses; a Retry wakes it.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../wsl/discovery/wsl-background-distro-gate'
 import type * as RepoAccess from './gitlab-repo-access'
