@@ -1,5 +1,5 @@
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
-import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
+import { accessRequestPerson } from '../../../src/shared/bots/access/bot-access-request'
 import type { ActivityBotRow } from '../activity/activity-entries'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { HomeBotRow } from './bots/home-bot-row-views'
@@ -12,7 +12,11 @@ export type FeedAskRow =
 
 /** One line per bot, whatever its asks are (its chat, its items, people asking to use it), so one busy
  *  bot can't fill the list; agent chats that aren't a bot's keep a line each. Asks come newest first. */
-export function feedAskRows(asks: readonly FeedAsk[], bots: readonly HomeBotRow[]): FeedAskRow[] {
+export function feedAskRows(
+  asks: readonly FeedAsk[],
+  bots: readonly HomeBotRow[],
+  unfetchedItemsByBot?: ReadonlyMap<string, number>
+): FeedAskRow[] {
   const botById = new Map(
     bots.flatMap((bot): [string, ActivityBotRow][] =>
       bot.kind === 'bot' ? [[bot.bot.id, bot]] : []
@@ -44,7 +48,7 @@ export function feedAskRows(asks: readonly FeedAsk[], bots: readonly HomeBotRow[
       at: ask.at,
       bot,
       first: ask,
-      more: 0
+      more: unfetchedItemsByBot?.get(bot.key) ?? 0
     }
     byBot.set(bot.bot.id, row)
     rows.push(row)

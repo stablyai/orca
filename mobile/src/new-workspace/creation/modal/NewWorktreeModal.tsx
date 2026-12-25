@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Keyboard } from 'react-native'
 import { useDesktopDefaultWorktreeHost } from '../runtime/use-desktop-default-worktree-host'
 import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
-import { getProjectIdentityKey } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
@@ -26,7 +25,8 @@ import {
 import {
   buildNewWorkspaceProjectOptions,
   buildNewWorkspaceRunTargetOptions,
-  getNewWorkspaceRunTarget
+  getNewWorkspaceRunTarget,
+  getSelectedNewWorkspaceProjectOption
 } from '../../source-selection/presentation/new-workspace-project-targets'
 import { useWorkspaceRepos } from '../forms/WorkspaceRepoPicker'
 import { NewWorktreeFormSheet } from '../forms/NewWorktreeFormSheet'
@@ -256,17 +256,16 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     () => formHostRepos(repos, repoServer),
     [repos, repoServer]
   )
+  const { preferredProjectHostId } = desktopDefaultHost
   const projectPickerItems = useMemo(
-    () => buildNewWorkspaceProjectOptions(repos, desktopDefaultHost.preferredProjectHostId, t),
-    [desktopDefaultHost.preferredProjectHostId, repos, t]
+    () => buildNewWorkspaceProjectOptions(repos, preferredProjectHostId, t, hostLabelById),
+    [hostLabelById, preferredProjectHostId, repos, t]
   )
-  const selectedProjectId = selectedRepo ? getProjectIdentityKey(selectedRepo) : null
-  const selectedProject =
-    projectPickerItems.find((project) => project.id === selectedProjectId) ?? null
+  const selectedProject = getSelectedNewWorkspaceProjectOption(projectPickerItems, selectedRepo)
+  const selectedProjectId = selectedProject?.id ?? null
   const runTargetPickerItems = useMemo(
-    () =>
-      buildNewWorkspaceRunTargetOptions(repos, selectedProjectId, t, hostPlatform, hostLabelById),
-    [hostLabelById, hostPlatform, repos, selectedProjectId, t]
+    () => buildNewWorkspaceRunTargetOptions(repos, selectedRepo, t, hostPlatform, hostLabelById),
+    [hostLabelById, hostPlatform, repos, selectedRepo, t]
   )
   const selectedRunTarget = selectedRepo
     ? getNewWorkspaceRunTarget(selectedRepo, t, hostPlatform, hostLabelById)

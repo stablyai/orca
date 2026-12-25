@@ -6,6 +6,7 @@ import {
   HostIdentityRotationNotStartedError,
   rotateHostIdentity
 } from '../../runtime/host-instance-identity'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type HostIdentityResetResult =
   | { status: 'reset' }
@@ -40,7 +41,7 @@ export function resetHostIdentityUnderLock(userDataPath: string): HostIdentityRe
   try {
     rotateHostIdentity(userDataPath)
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return error instanceof HostIdentityRotationNotStartedError
       ? { status: 'failed', message }
       : { status: 'incomplete', message }

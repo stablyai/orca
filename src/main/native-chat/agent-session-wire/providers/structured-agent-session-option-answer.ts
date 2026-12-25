@@ -2,7 +2,7 @@ import { utf8Head } from '../../agent-session-journal/item-lifecycle/journal-pay
 
 const OPTION_ANSWER_MAX_BYTES = 1024
 
-/** A picked option reaches the agent as `label — description`, so it knows what the pick meant. */
+/** A picked option reaches Codex as `label — description`, so it knows what the pick meant. */
 export function optionAnswerWithDescription(label: string, description: unknown): string {
   const detail = typeof description === 'string' ? description.trim() : ''
   if (!detail) {

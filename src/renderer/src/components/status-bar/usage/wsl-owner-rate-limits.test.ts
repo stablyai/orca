@@ -1,24 +1,39 @@
 import { expect, it } from 'vitest'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { wslOwnerRateLimits } from './wsl-owner-rate-limits'
 
-it('keeps the readings of saved accounts that are not selected in the distro', () => {
-  const loading = (accountId: string) => ({
-    accountId,
-    rateLimits: null,
-    updatedAt: 0,
-    isFetching: true
-  })
-  const none = { kind: 'value', reading: null } as const
-  const usage = wslOwnerRateLimits(
+function reading(provider: ProviderRateLimits['provider']): ProviderRateLimits {
+  return {
+    provider,
+    session: { usedPercent: 43, windowMinutes: 300, resetsAt: null, resetDescription: null },
+    weekly: null,
+    updatedAt: 1,
+    error: null,
+    status: 'ok'
+  }
+}
+
+it("shows usage read with a key saved here for a WSL host, but not another tool's sign-in", () => {
+  const minimax = reading('minimax')
+  const deepseek = reading('deepseek')
+  const pending = { kind: 'pending' } as const
+  const state = wslOwnerRateLimits(
     createEmptyRateLimitState({
-      inactiveClaudeAccounts: [loading('claude-2')],
-      inactiveCodexAccounts: [loading('codex-2')]
+      minimax,
+      minimaxApiKeyConfigured: true,
+      deepseek,
+      deepseekApiKeyConfigured: true,
+      kimi: reading('kimi')
     }),
     'Ubuntu',
-    { claude: none, codex: none, antigravity: none },
-    { ownerLabel: 'Ubuntu', notShown: '-' }
+    { claude: pending, codex: pending, antigravity: pending },
+    { ownerLabel: 'Ubuntu', notShown: 'not shown' }
   )
-  expect(usage.inactiveClaudeAccounts.map((account) => account.accountId)).toEqual(['claude-2'])
-  expect(usage.inactiveCodexAccounts.map((account) => account.accountId)).toEqual(['codex-2'])
+
+  expect(state.minimax).toBe(minimax)
+  expect(state.minimaxApiKeyConfigured).toBe(true)
+  expect(state.deepseek).toBe(deepseek)
+  expect(state.deepseekApiKeyConfigured).toBe(true)
+  expect(state.kimi).toMatchObject({ status: 'error', error: 'not shown' })
 })

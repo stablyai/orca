@@ -1,20 +1,20 @@
 import type { AutomationRunMessage } from '../../../../../../shared/automations/automation-run-message'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
-import { readBotConversationActsFor } from '../../../../../bots/bot-conversation-acts-for'
+import { readBotConversationActsFor } from '../../../../../bots/access/bot-conversation-acts-for'
 import {
   readBotActingTurn,
   type BotActingTurn,
   type BotActingTurnLookups,
   type BotRequestConversation
-} from '../../../../../bots/bot-request-asker'
-import { readNewestBotActingTurn } from '../../../../../bots/bot-acting-turn-read'
+} from '../../../../../bots/access/bot-request-asker'
+import { readNewestBotActingTurn } from '../../../../../bots/turns/bot-acting-turn-read'
 import type {
   AutomationTriggeredBy,
   BotRequestAsker
-} from '../../../../../../shared/bots/bot-acts-for'
-import { workspaceOfConversation } from '../../../../../bots/bot-stamped-askers'
+} from '../../../../../../shared/bots/access/bot-acts-for'
+import { workspaceOfConversation } from '../../../../../bots/access/bot-stamped-askers'
 import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -23,7 +23,7 @@ import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/ses
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { automationPlace } from './bot-automation-place'
 import { readFirstMessageActsFor } from './bot-first-message-acts-for'
-import { botRequestActsFor } from './bot-request-record'
+import { botRequestActsFor, requestIdsOfMail } from './bot-request-record'
 
 /** What a bot's chat is doing now: who its running turn is for, and the conversation it answers.
  *  With `opening`, the turn that message is about to open, read from it alone, not the journal. */
@@ -62,7 +62,7 @@ export async function readBotTurn(
       people.personName
     )
     if (first) {
-      db.recordBotConversationActsFor(root, { actsFor: first })
+      db.botConversationActsFor.recordBotConversationActsFor(root, { actsFor: first })
       recorded = { actsFor: first }
     }
   }
@@ -102,7 +102,7 @@ function botTurnLookups(
   people: Pick<BotActingTurnLookups, 'bot' | 'personName'>
 ): BotActingTurnLookups {
   return {
-    isBotRequest: (messageId: string) => db.getBotRequest(messageId) !== undefined,
+    requestIdsOf: (messageId: string) => requestIdsOfMail(db, messageId),
     botRequestActsFor: (messageId: string) => botRequestActsFor(db, messageId),
     conversationActsFor: actsFor,
     automationPlace: (run?: AutomationRunMessage) =>

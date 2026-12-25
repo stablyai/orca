@@ -28,6 +28,9 @@ import { openFloatingWorkspace } from './worktree-activation-floating'
 import { findPendingWorktreeCreationId } from '../creation/pending-worktree-creation'
 import { buildActivationStateTransition, recordShownTabFocus } from './worktree-activation-visit'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './folder-workspace-activation'
+import { structuredChatTabForWorktreeActivation } from './structured-chat-activation-surface'
+import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { beginWorkspaceOpen } from '@/diagnostics/telemetry/open-timing'
 
 import {
   workspaceActivationResult,
@@ -46,10 +49,112 @@ export function activateAndRevealWorktreeWithOutcome(
   worktreeId: string,
   opts?: WorktreeActivationOptions
 ): WorkspaceActivationOutcome {
-  const state = useAppStore.getState()
   if (isFloatingWorkspaceId(worktreeId)) {
-    return openFloatingWorkspace(state)
+    return openFloatingWorkspace(useAppStore.getState())
   }
+  const finishTiming = beginWorkspaceOpen(worktreeId, opts?.executionHostId, opts?.navigationIntent)
+  const outcome = activateAndRevealWorktreeInternal(worktreeId, opts)
+  finishTiming?.(outcome)
+  return outcome
+}
+
+type StoreState = ReturnType<typeof useAppStore.getState>
+type KnownWorktree = NonNullable<ReturnType<StoreState['getKnownWorktreeById']>>
+
+const activationHasLaunchWork = (opts?: WorktreeActivationOptions): boolean =>
+  Boolean(opts?.startup || opts?.setup || opts?.defaultTabs || opts?.issueCommand)
+
+/** A running chat opens an untouched workspace only when the caller brings nothing of its own. */
+function openingStructuredChatTab(
+  state: StoreState,
+  worktree: KnownWorktree,
+  opts?: WorktreeActivationOptions
+) {
+  const callerBringsSurface =
+    activationProvidesInitialSurface(opts) ||
+    activationHasLaunchWork(opts) ||
+    opts?.initialCwd ||
+    opts?.backendStartupTerminalSpawned ||
+    opts?.createNewTerminalForStartup === true ||
+    opts?.agent !== undefined
+  return callerBringsSurface ? null : structuredChatTabForWorktreeActivation(state, worktree)
+}
+
+/** Late structured inventory can otherwise authorize a shell beside a pending chat (STA-1111). */
+function mustCheckForAgentsBeforeSeeding(state: StoreState, worktreeId: string): boolean {
+  return (
+    workspaceHasSleepingAgentSessions(state, worktreeId) ||
+    (canInspectAgentActivationInventory() &&
+      shouldAutoCreateInitialTerminal(
+        state.reconcileWorktreeTabModel(worktreeId).renderableTabCount
+      ))
+  )
+}
+
+function seedInitialTerminal(
+  worktreeId: string,
+  surface: { provided: boolean; seedUserDefault: boolean },
+  opts: WorktreeActivationOptions = {}
+): string | null {
+  const primaryTabId = ensureWorktreeHasInitialTerminal(
+    useAppStore.getState(),
+    worktreeId,
+    opts.startup,
+    opts.setup,
+    opts.issueCommand,
+    opts.defaultTabs,
+    {
+      ...(opts.worktreeCreationId ? { worktreeCreationId: opts.worktreeCreationId } : {}),
+      ...(opts.backendStartupTerminalSpawned ? { backendStartupTerminalSpawned: true } : {}),
+      ...(opts.createNewTerminalForStartup ? { createNewTerminalForStartup: true } : {}),
+      ...(surface.provided ? { callerProvidesSurface: true } : {}),
+      ...(surface.seedUserDefault ? { seedUserDefaultSurface: true } : {}),
+      ...(opts.initialCwd ? { initialCwd: opts.initialCwd } : {}),
+      ...(opts.executionHostId ? { executionHostId: opts.executionHostId } : {}),
+      reseedEmptiedWorkspace: !surface.provided
+    }
+  )
+  if (primaryTabId && opts.initialCwd) {
+    useAppStore.getState().queueTabInitialCwd(primaryTabId, opts.initialCwd)
+  }
+  return primaryTabId
+}
+
+function revealInWorkspaceList(
+  state: StoreState,
+  worktree: KnownWorktree,
+  worktreeId: string,
+  opts: WorktreeActivationOptions = {}
+): void {
+  if (opts.showWorkspaceList) {
+    state.setSidebarBody('workspaces')
+  }
+  // No sidebar card to reveal; lifting filters for it would only discard the user's.
+  if (isWorktreeInHiddenProject(worktree)) {
+    return
+  }
+  if (opts.clearSidebarFilters !== false) {
+    liftSidebarFiltersHidingWorktree(worktree)
+  }
+  if (opts.revealInSidebar === false) {
+    return
+  }
+  if (opts.sidebarRevealBehavior || opts.executionHostId) {
+    state.revealWorktreeInSidebar(worktreeId, {
+      ...(opts.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {}),
+      ...(opts.executionHostId ? { executionHostId: opts.executionHostId } : {}),
+      ...(opts.keepFolds ? { keepFolds: true } : {})
+    })
+  } else {
+    state.revealWorktreeInSidebar(worktreeId)
+  }
+}
+
+function activateAndRevealWorktreeInternal(
+  worktreeId: string,
+  opts?: WorktreeActivationOptions
+): WorkspaceActivationOutcome {
+  const state = useAppStore.getState()
   const wt = state.getKnownWorktreeById(worktreeId, opts?.executionHostId)
   if (!wt || isWorktreeRetiredByRemoval(wt)) {
     return { refused: { reason: 'workspace-missing', failureNotified: false } }
@@ -63,11 +168,12 @@ export function activateAndRevealWorktreeWithOutcome(
     state.setActiveView('terminal')
     return { opened: { primaryTabId: null } }
   }
-  const hasActivationWork = Boolean(
-    opts?.startup || opts?.setup || opts?.defaultTabs || opts?.issueCommand
-  )
-  const providesInitialSurface = activationProvidesInitialSurface(opts)
-  const seedUserDefaultSurface = activationSeedsUserDefaultSurface(opts)
+  const hasActivationWork = activationHasLaunchWork(opts)
+  const structuredChatTab = openingStructuredChatTab(state, wt, opts)
+  const providesInitialSurface =
+    activationProvidesInitialSurface(opts) || structuredChatTab !== null
+  const seedUserDefaultSurface =
+    activationSeedsUserDefaultSurface(opts) && structuredChatTab === null
   // Why: a plain reselect should still reveal the sidebar row but must not restamp focus recency or wake persistence.
   const isPlainAlreadyActiveTerminal =
     !hasActivationWork &&
@@ -79,9 +185,10 @@ export function activateAndRevealWorktreeWithOutcome(
   const activated = state.setActiveWorktree(worktreeId, opts?.executionHostId, {
     ...buildActivationStateTransition(state, worktreeId, {
       repoId: wt.repoId,
-      // Why: Cmd+J focus recency (docs/cmd-j-empty-query-ordering.md); a plain reselect must not restamp it.
+      // Why: Cmd+J focus recency; a plain reselect must not restamp it.
       stampsVisit: !isPlainAlreadyActiveTerminal,
-      nextHostId: opts?.executionHostId ?? null
+      nextHostId: opts?.executionHostId ?? null,
+      ...(structuredChatTab ? { preferredActiveUnifiedTabId: structuredChatTab.id } : {})
     }),
     ...(opts?.fromOwnerRouting ? { fromOwnerRouting: true } : {})
   })
@@ -106,20 +213,15 @@ export function activateAndRevealWorktreeWithOutcome(
     })
   }
 
-  // Decide gate before resuming: resume consumes sleeping evidence, and late structured inventory can otherwise authorize a shell beside a pending chat (STA-1111).
+  // Decide gate before resuming: resume consumes sleeping evidence.
   const shouldGateAgentActivation =
-    !hasActivationWork &&
-    (workspaceHasSleepingAgentSessions(postActivationState, worktreeId) ||
-      (canInspectAgentActivationInventory() &&
-        shouldAutoCreateInitialTerminal(
-          postActivationState.reconcileWorktreeTabModel(worktreeId).renderableTabCount
-        )))
+    !hasActivationWork && mustCheckForAgentsBeforeSeeding(postActivationState, worktreeId)
   if (!shouldGateAgentActivation) {
     // Resume preserved provider sessions before shell seeding; synchronous tab creation prevents an extra bare shell.
     resumeSleepingAgentSessionsForWorktree(worktreeId)
   } else {
     gateAndReseedEmptyWorkspace(worktreeId, {
-      callerProvidesSurface: opts?.providesInitialSurface === true,
+      callerProvidesSurface: opts?.providesInitialSurface === true || structuredChatTab !== null,
       seedUserDefaultSurface,
       ...(opts?.initialCwd ? { initialCwd: opts.initialCwd } : {}),
       ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
@@ -129,52 +231,22 @@ export function activateAndRevealWorktreeWithOutcome(
   const primaryTabId =
     shouldGateAgentActivation || (providesInitialSurface && !hasActivationWork)
       ? null
-      : ensureWorktreeHasInitialTerminal(
-          useAppStore.getState(),
+      : seedInitialTerminal(
           worktreeId,
-          opts?.startup,
-          opts?.setup,
-          opts?.issueCommand,
-          opts?.defaultTabs,
-          {
-            ...(opts?.worktreeCreationId ? { worktreeCreationId: opts.worktreeCreationId } : {}),
-            ...(opts?.backendStartupTerminalSpawned ? { backendStartupTerminalSpawned: true } : {}),
-            ...(opts?.createNewTerminalForStartup ? { createNewTerminalForStartup: true } : {}),
-            ...(providesInitialSurface ? { callerProvidesSurface: true } : {}),
-            ...(seedUserDefaultSurface ? { seedUserDefaultSurface: true } : {}),
-            ...(opts?.initialCwd ? { initialCwd: opts.initialCwd } : {}),
-            ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {}),
-            reseedEmptiedWorkspace: !providesInitialSurface
-          }
+          { provided: providesInitialSurface, seedUserDefault: seedUserDefaultSurface },
+          opts
         )
-  if (primaryTabId && opts?.initialCwd) {
-    useAppStore.getState().queueTabInitialCwd(primaryTabId, opts.initialCwd)
+  if (structuredChatTab) {
+    activateStructuredAgentSessionTab({ worktreeId, tabId: structuredChatTab.id })
   }
 
-  if (opts?.showWorkspaceList) {
-    state.setSidebarBody('workspaces')
-  }
-  // No sidebar card to reveal; lifting filters for it would only discard the user's.
-  const inHiddenProject = isWorktreeInHiddenProject(wt)
-  if (opts?.clearSidebarFilters !== false && !inHiddenProject) {
-    liftSidebarFiltersHidingWorktree(wt)
-  }
-
-  if (opts?.revealInSidebar !== false && !inHiddenProject) {
-    if (opts?.sidebarRevealBehavior || opts?.executionHostId) {
-      state.revealWorktreeInSidebar(worktreeId, {
-        ...(opts.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {}),
-        ...(opts.executionHostId ? { executionHostId: opts.executionHostId } : {})
-      })
-    } else {
-      state.revealWorktreeInSidebar(worktreeId)
-    }
-  }
+  revealInWorkspaceList(state, wt, worktreeId, opts)
 
   const startupAccepted =
     opts?.notifyHostRuntime !== false &&
     !opts?.backendStartupTerminalSpawned &&
     opts?.providesInitialSurface !== true &&
+    structuredChatTab === null &&
     ensureWebRuntimeWorktreeTerminalAfterWake(worktreeId, {
       ...(opts && 'runtimeEnvironmentId' in opts
         ? { runtimeEnvironmentId: ownerRuntimeEnvironmentId }
