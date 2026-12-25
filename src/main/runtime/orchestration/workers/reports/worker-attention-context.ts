@@ -53,6 +53,7 @@ export function projectWorkerAttentionContext(args: {
         workerStage: args.facts.workerStage,
         dispatchStatus: args.facts.dispatchStatus,
         terminationReason: args.facts.terminationReason,
+        neverAttached: args.facts.neverAttached,
         resource:
           args.facts.hostScope === undefined
             ? null

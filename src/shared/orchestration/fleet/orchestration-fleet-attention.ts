@@ -48,6 +48,7 @@ export function isActionableOrchestrationFleetAttention(category: string): boole
 export function projectOrchestrationFleetAttention(
   facts: OrchestrationFleetAttentionFacts
 ): OrchestrationFleetAttention {
+  const neverAttached = facts.liveness.reason === 'never_attached'
   const categories: OrchestrationFleetAttentionCategory[] = []
   if (facts.pendingGuidance) {
     categories.push('guidance')
@@ -64,11 +65,12 @@ export function projectOrchestrationFleetAttention(
   if (facts.interrupted) {
     categories.push('interruption')
   }
-  // Unsupervised settled and handed-on dispatches have no process of their own to wait on; unverifiable adds no coordinator work.
+  // Unsupervised settled, handed-on and never-attached dispatches have no process of their own to wait on; unverifiable adds no coordinator work.
   if (
     facts.liveness.verdict === 'unverifiable' &&
     facts.liveness.reason !== 'unsupervised_settled' &&
-    facts.liveness.reason !== 'handed_on'
+    facts.liveness.reason !== 'handed_on' &&
+    !neverAttached
   ) {
     categories.push(facts.liveness.reason === 'stale_status' ? 'stale' : 'unverifiable')
   }
@@ -85,7 +87,10 @@ export function projectOrchestrationFleetAttention(
   }
   return {
     categories,
-    requiresAction: categories.some((category) => ACTION_CATEGORIES.has(category))
+    // A start that never attached left nothing to act on; its failure stays listed.
+    requiresAction: categories.some(
+      (category) => ACTION_CATEGORIES.has(category) && !(neverAttached && category === 'failure')
+    )
   }
 }
 
