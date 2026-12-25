@@ -17,6 +17,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { BOT_AGENTS } from '../../shared/bots/bot-agents'
+import { errorMessage } from '../../shared/errors/error-message'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import type { AgentSendResult } from '../../shared/agent-conversations/agent-conversation-contracts'
 import { printResult } from '../output/command-result-output'
@@ -99,10 +100,7 @@ function promptSendError(error: unknown, sessionId: string): RuntimeClientError 
   const cause =
     error instanceof RuntimeClientError
       ? error
-      : new RuntimeClientError(
-          'runtime_error',
-          error instanceof Error ? error.message : String(error)
-        )
+      : new RuntimeClientError('runtime_error', errorMessage(error))
   const data: Record<string, unknown> = {
     ...(cause.data && typeof cause.data === 'object' ? cause.data : {}),
     sessionId
