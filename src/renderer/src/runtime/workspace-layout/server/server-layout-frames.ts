@@ -15,6 +15,7 @@ import {
   createPairedServerViewReport,
   createServerLayoutApplyRoute,
   createServerStreamReconciler,
+  pairedDeviceIdOf,
   resyncReturnedServerWorkspaces,
   syncPureClientMirrorGate,
   watchPairedServerOwnershipChanges,
@@ -93,6 +94,7 @@ function openServerFrames(
     createServerEditorHandover({
       environmentId,
       getState: () => store.getState(),
+      pairedDeviceId: () => pairedDeviceIdOf(store, environmentId),
       serverLayout: (key) => translator.serverLayout(key),
       onAnswered: () => admitNew()
     })
