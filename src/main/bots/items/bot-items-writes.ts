@@ -1,16 +1,12 @@
 // A bot commenting, closing and linking its own items (comments go on closed items too, and from the
 // bot that made one with `--for`; the rest only on open ones), any agent linking its own work to any
-// open item, and Orca linking a worker started for an item.
-import {
-  isOpenBotItemStatus,
-  type BotItemActor,
-  type BotItemCommentImage
-} from '../../../shared/bots/items/bot-items'
+// open item, and a bot or the owner handing an item to someone else.
+import type SyncDatabase from '../../sqlite/sync-database'
+import { isOpenBotItemStatus, type BotItemCommentImage } from '../../../shared/bots/items/bot-items'
 import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
-import { runWaitingCheckBacks } from './bot-item-waiting-check-back-sql'
 import { BotItemError } from './bot-item-error'
-import { assertBotItemVersion, BotItemsEdits } from './bot-items-edits'
-import { assertBotItemAttach } from './bot-items-tables'
+import { assertBotItemVersion } from './bot-items-edits'
+import { assertBotItemAttach, type BotItemsTables } from './bot-items-tables'
 import {
   assertBotItemText,
   assertCheckedLinksUnchanged,
@@ -24,18 +20,23 @@ import {
   type BotItemOwnerActor,
   type BotItemWriteOutcome
 } from '../bot-items-input'
-import type { ItemWaitEnded, ItemWaitFacts } from '../../../shared/automations/item-wait-events'
-import { eventRecordOf, reassignEventData, relativeFileLinkResolutions } from './bot-items-rows'
-import type {
-  BotItemReassignOptions,
-  BotItemReassignTarget,
-  BotItemRecord
-} from './bot-items-schema'
+import type { ItemWaitFacts } from '../../../shared/automations/item-wait-events'
+import { reassignEventData, relativeFileLinkResolutions } from './bot-items-rows'
+import type { BotItemReassignOptions, BotItemReassignTarget } from './bot-items-schema'
+import type { BotItemSteps } from './bot-item-steps'
+import type { BotItemTransactions } from './bot-item-transactions'
 
-/** Orca's own wait: every worker on the item stopped on its agent's usage limit. */
-export const BOT_ITEM_USAGE_LIMIT_WAIT = 'usage-limit'
+export class BotItemsWrites {
+  constructor(
+    private readonly db: SyncDatabase,
+    private readonly tables: Pick<BotItemsTables, 'links' | 'requireItem' | 'requireOwnerWrite'>,
+    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run'>,
+    private readonly steps: Pick<
+      BotItemSteps,
+      'endSnooze' | 'insertLinks' | 'moveToWorking' | 'picksUpOnWorker' | 'writeStatus'
+    >
+  ) {}
 
-export class BotItemsWrites extends BotItemsEdits {
   /** `images` were admitted and claimed on the host first; attachments alone make a comment. */
   comment(
     uid: string,
@@ -48,8 +49,8 @@ export class BotItemsWrites extends BotItemsEdits {
     if (!commentText.trim() && images.length === 0) {
       throw new BotItemError('invalid_argument', 'A comment needs its text.')
     }
-    return this.transaction(() => {
-      const item = this.requireItem(uid)
+    return this.transactions.run(() => {
+      const item = this.tables.requireItem(uid)
       const maker = actor.botId !== item.ownerBotId && actor.botId === item.madeBy?.botId
       // The bot that made it with `--for` comments too, through its caller's bot request, which is
       // the comment's mail.
@@ -61,7 +62,7 @@ export class BotItemsWrites extends BotItemsEdits {
       }
       const mail = !maker && mailsItemChat(item, actor)
       const data = { text: commentText, ...(images.length > 0 ? { images } : {}) }
-      const eventId = this.appendEvent(uid, 'commented', actor, data, mail, now)
+      const eventId = this.transactions.appendEvent(uid, 'commented', actor, data, mail, now)
       return { uid, eventId }
     })
   }
@@ -78,11 +79,11 @@ export class BotItemsWrites extends BotItemsEdits {
     options?: BotItemCloseOptions
   ): BotItemWriteOutcome {
     const { closeNote, forceReason } = prepareBotItemClose(to, note, options)
-    return this.transaction(() => {
-      const item = this.requireItem(uid)
-      this.requireOwnerWrite(item, actor)
-      assertCheckedLinksUnchanged(item, this.links(item.uid), options?.checkedLinks)
-      this.writeStatus(uid, to, null, actor, now, closeNote)
+    return this.transactions.run(() => {
+      const item = this.tables.requireItem(uid)
+      this.tables.requireOwnerWrite(item, actor)
+      assertCheckedLinksUnchanged(item, this.tables.links(item.uid), options?.checkedLinks)
+      this.steps.writeStatus(uid, to, null, actor, now, closeNote)
       const data = {
         from: item.status,
         to,
@@ -92,7 +93,7 @@ export class BotItemsWrites extends BotItemsEdits {
         ...(actsFor ? { actsFor } : {})
       }
       const mail = mailsItemChat(item, actor)
-      return { uid, eventId: this.appendEvent(uid, 'status', actor, data, mail, now) }
+      return { uid, eventId: this.transactions.appendEvent(uid, 'status', actor, data, mail, now) }
     })
   }
 
@@ -106,10 +107,10 @@ export class BotItemsWrites extends BotItemsEdits {
     /** Linked automations' names and triggers, kept for the Activity once they are gone. */
     automations: readonly ItemWaitFacts[] = []
   ): BotItemWriteOutcome {
-    return this.transaction(() => {
-      const item = this.requireItem(uid)
+    return this.transactions.run(() => {
+      const item = this.tables.requireItem(uid)
       assertBotItemAttach(item, actor, links, (dispatchId) => startedBy[dispatchId] ?? null)
-      const existing = this.links(uid)
+      const existing = this.tables.links(uid)
       const fresh = uniqueBotItemLinks(links).filter(
         (link) => !existing.some((entry) => entry.kind === link.kind && entry.ref === link.ref)
       )
@@ -124,133 +125,17 @@ export class BotItemsWrites extends BotItemsEdits {
         links: fresh.map(linkWords),
         ...(kept.length > 0 ? { automations: kept } : {})
       }
-      let eventId = this.appendEvent(uid, 'linked', actor, data, mail, now)
-      this.insertLinks(uid, fresh, eventId)
+      let eventId = this.transactions.appendEvent(uid, 'linked', actor, data, mail, now)
+      this.steps.insertLinks(uid, fresh, eventId)
       // A worker its own bot links picks up Planned, Waiting, or unquestioned Needs you.
       if (
         fresh.some((link) => link.kind === 'dispatch') &&
-        this.picksUpOnWorker(item, actor.botId)
+        this.steps.picksUpOnWorker(item, actor.botId)
       ) {
-        eventId = this.moveToWorking(item, actor, mail, now)
+        eventId = this.steps.moveToWorking(item, actor, mail, now)
       }
       return { uid, eventId }
     })
-  }
-
-  /** A worker started for an item (`worker-start --item`): linked once, and when the item's own agent
-   *  started it, Planned, Waiting or Needs you with no open question moves to In progress; anyone else's never moves it. A
-   *  closed item takes no link (a retry keeps its first start's item). `starter`: the starting agent and chat, whose write it is, as
-   *  `item link` would be; Orca's own catch-up when that chat is unknown. */
-  linkStartedWorker(
-    uid: string,
-    dispatchId: string,
-    starter: { botId: string | null; chatId: string | null },
-    now = Date.now()
-  ): number | null {
-    return this.transaction(() => {
-      const item = this.get(uid)
-      if (
-        !item ||
-        !isOpenBotItemStatus(item.status) ||
-        this.links(uid).some((l) => l.kind === 'dispatch' && l.ref === dispatchId)
-      ) {
-        return null
-      }
-      const { botId, chatId } = starter
-      const actor: BotItemActor =
-        botId && chatId ? { kind: 'bot', botId, chatId } : { kind: 'orca', why: 'worker-start' }
-      const mail = mailsItemChat(item, actor)
-      const links = { links: [`dispatch:${dispatchId}`] }
-      let eventId = this.appendEvent(uid, 'linked', actor, links, mail, now)
-      this.insertLinks(uid, [{ kind: 'dispatch', ref: dispatchId }], eventId)
-      // A question still open keeps the item on its owner: the answer moves it on.
-      if (this.picksUpOnWorker(item, botId)) {
-        eventId = this.moveToWorking(item, actor, mail, now)
-      }
-      return eventId
-    })
-  }
-
-  /** Orca's usage-limit wait: `text` (when it resets) moves an In progress item to Waiting; null moves
-   *  one Orca set Waiting this way back to In progress. Anyone else's status is left alone. */
-  usageLimitWait(
-    uid: string,
-    text: string | null,
-    now = Date.now(),
-    expectedVersion?: number
-  ): number | 'stale' | null {
-    return this.transaction(() => {
-      const item = this.get(uid)
-      if (item && expectedVersion !== undefined && item.version !== expectedVersion) {
-        return 'stale'
-      }
-      const actor: BotItemActor = { kind: 'orca', why: BOT_ITEM_USAGE_LIMIT_WAIT }
-      if (item?.status === 'working' && text !== null) {
-        return this.moveToWait(item, text, actor, false, now)
-      }
-      if (item?.status !== 'waiting' || item.waitEvent === null) {
-        return null
-      }
-      const row = this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(item.waitEvent)
-      const by = row === undefined ? null : eventRecordOf(row).actor
-      if (by?.kind !== 'orca' || by.why !== BOT_ITEM_USAGE_LIMIT_WAIT) {
-        return null
-      }
-      if (text !== null) {
-        return text === this.waitText(item) ? null : this.moveToWait(item, text, actor, false, now)
-      }
-      return this.moveToWorking(item, actor, false, now)
-    })
-  }
-
-  /** A linked automation ended: one line on each item linking it, owing no mail (its run, if any,
-   *  already went to its chat). */
-  waitEnded(ended: ItemWaitEnded, now = Date.now()): Pick<BotItemRecord, 'uid' | 'ownerBotId'>[] {
-    return this.transaction(() =>
-      this.itemsLinking('automation', [ended.id]).flatMap((uid) => {
-        const item = this.get(uid)
-        if (!item) {
-          return []
-        }
-        this.appendEvent(uid, 'wait_ended', { kind: 'orca', why: 'wait' }, ended, false, now)
-        return [{ uid, ownerBotId: item.ownerBotId }]
-      })
-    )
-  }
-
-  /** Items Orca set Waiting for a usage limit, linked to a worker or not. */
-  usageLimitWaitUids(): string[] {
-    return this.db
-      .prepare(
-        `SELECT items.uid FROM items JOIN item_events ON item_events.id = items.wait_event
-         WHERE items.status = 'waiting' AND json_extract(item_events.actor, '$.kind') = 'orca'
-           AND json_extract(item_events.actor, '$.why') = ?`
-      )
-      .all(BOT_ITEM_USAGE_LIMIT_WAIT)
-      .map((row) => String(row.uid))
-  }
-
-  /** Note-only Waiting items past 3 days: one Orca check-back comment per Waiting episode. */
-  waitingCheckBacks(now = Date.now(), bots: readonly string[] = [], skip: readonly string[] = []) {
-    const tx = <T>(write: () => T) => this.transaction(write)
-    const add = (u: string, a: BotItemActor, d: Record<string, unknown>, t: number) =>
-      this.appendEvent(u, 'commented', a, d, true, t)
-    return runWaitingCheckBacks({ db: this.db, readOnly: this.readOnly, tx, add }, now, bots, skip)
-  }
-
-  private picksUpOnWorker(item: BotItemRecord, botId: string | null): boolean {
-    return (
-      botId === item.ownerBotId &&
-      (item.status === 'planned' ||
-        item.status === 'waiting' ||
-        (item.status === 'needs_you' && this.waitingAsk(item) === null))
-    )
-  }
-
-  private moveToWorking(item: BotItemRecord, actor: BotItemActor, mail: boolean, now: number) {
-    this.writeStatus(item.uid, 'working', null, actor, now)
-    const moved = { from: item.status, to: 'working' }
-    return this.appendEvent(item.uid, 'status', actor, moved, mail, now)
   }
 
   reassign(
@@ -262,10 +147,10 @@ export class BotItemsWrites extends BotItemsEdits {
   ): BotItemWriteOutcome & { previousOwnerBotId?: string; retryOwnerBotId?: string } {
     assertBotItemText('note', options.note)
     const note = options.note?.trim() || undefined
-    return this.transaction(() => {
-      const item = this.requireItem(uid)
+    return this.transactions.run(() => {
+      const item = this.tables.requireItem(uid)
       if (actor.kind === 'bot') {
-        this.requireOwnerWrite(item, actor)
+        this.tables.requireOwnerWrite(item, actor)
       } else if (!isOpenBotItemStatus(item.status)) {
         throw new BotItemError(
           'item_closed',
@@ -293,12 +178,15 @@ export class BotItemsWrites extends BotItemsEdits {
         const sql = `UPDATE items SET assignee_kind = 'owner', reassign_event = NULL WHERE uid = ?`
         this.db.prepare(sql).run(uid)
       } else {
-        this.endSnooze(uid, actor, now)
+        this.steps.endSnooze(uid, actor, now)
         if (bot.botId !== item.ownerBotId && options.fromBotFolder) {
           const delSql = `DELETE FROM item_links WHERE item_uid = ? AND kind = 'file' AND ref = ?`
           const insSql = `INSERT OR IGNORE INTO item_links (item_uid, kind, ref, added_event) VALUES (?, 'file', ?, ?)`
           const [del, ins] = [this.db.prepare(delSql), this.db.prepare(insSql)]
-          for (const r of relativeFileLinkResolutions(this.links(uid), options.fromBotFolder)) {
+          for (const r of relativeFileLinkResolutions(
+            this.tables.links(uid),
+            options.fromBotFolder
+          )) {
             del.run(uid, r.oldRef)
             ins.run(uid, r.nextRef, r.addedEvent)
           }
@@ -309,29 +197,11 @@ export class BotItemsWrites extends BotItemsEdits {
         wake = !(actor.kind === 'bot' && actor.botId === bot.botId && actor.chatId === nextChat)
       }
       const data = reassignEventData(item, target, options.fromBotName, note)
-      const eventId = this.appendEvent(uid, 'reassigned', actor, data, wake, now)
+      const eventId = this.transactions.appendEvent(uid, 'reassigned', actor, data, wake, now)
       if (wake) {
         this.db.prepare(`UPDATE items SET reassign_event = ? WHERE uid = ?`).run(eventId, uid)
       }
       return { uid, eventId, ...(bot ? { previousOwnerBotId: item.ownerBotId } : {}) }
-    })
-  }
-
-  /** Orca's own line on an item, such as why a worker started for it had to start in a terminal.
-   *  It mails no chat: the starter already read the same reason in its receipt. */
-  orcaComment(uid: string, text: string, why: string, now = Date.now()): BotItemWriteOutcome {
-    assertBotItemText('text', text)
-    return this.transaction(() => {
-      this.requireItem(uid)
-      const eventId = this.appendEvent(
-        uid,
-        'commented',
-        { kind: 'orca', why },
-        { text },
-        false,
-        now
-      )
-      return { uid, eventId }
     })
   }
 }
