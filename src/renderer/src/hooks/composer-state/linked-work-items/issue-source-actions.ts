@@ -1,36 +1,4 @@
-import type { ComposerModel } from '../composer-model'
-
-type IssueSourceActionsInput = Pick<
-  ComposerModel,
-  | 'baseBranch'
-  | 'baseBranchNamesWorkspace'
-  | 'branchAutoNameRef'
-  | 'isProjectGroupTarget'
-  | 'lastAutoNameRef'
-  | 'lastAutoNoteRef'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'noteRef'
-  | 'setBaseBranch'
-  | 'setBranchNameOverride'
-  | 'setBranchNameOverridePreservesNameEdits'
-  | 'setCompareBaseRef'
-  | 'setForkPushWarning'
-  | 'setLinkedGitLabIssue'
-  | 'setLinkedGitLabMR'
-  | 'setLinkedIssue'
-  | 'setLinkedPR'
-  | 'setLinkedTaskSourceContext'
-  | 'setLinkedWorkItem'
-  | 'setName'
-  | 'setNote'
-  | 'setPushTarget'
-  | 'setReuseEligibleBranch'
-  | 'setReuseSelectedBranch'
-  | 'setStartFromResetHint'
-  | 'smartSourceSelectionRef'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback, useMemo } from 'react'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
@@ -57,17 +25,21 @@ import type {
 } from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 
-export function useIssueSourceActions(input: IssueSourceActionsInput) {
+export function useIssueSourceActions(
+  groups: Pick<
+    ComposerGroups,
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+  >
+) {
+  const { isProjectGroupTarget } = groups.runtimeTargetSelection
+  const { linkedWorkItem, name, setLinkedTaskSourceContext, setLinkedWorkItem, setName, setNote } =
+    groups.sourceContextState
   const {
     baseBranch,
     baseBranchNamesWorkspace,
-    branchAutoNameRef,
-    isProjectGroupTarget,
-    lastAutoNameRef,
-    lastAutoNoteRef,
-    linkedWorkItem,
-    name,
-    noteRef,
     setBaseBranch,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
@@ -77,16 +49,13 @@ export function useIssueSourceActions(input: IssueSourceActionsInput) {
     setLinkedGitLabMR,
     setLinkedIssue,
     setLinkedPR,
-    setLinkedTaskSourceContext,
-    setLinkedWorkItem,
-    setName,
-    setNote,
     setPushTarget,
     setReuseEligibleBranch,
     setReuseSelectedBranch,
-    setStartFromResetHint,
-    smartSourceSelectionRef
-  } = input
+    setStartFromResetHint
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, lastAutoNameRef, lastAutoNoteRef, noteRef, smartSourceSelectionRef } =
+    groups.asyncComposerState
 
   const handleSmartLinearIssueSelect = useCallback(
     (issue: LinearIssue): void => {
