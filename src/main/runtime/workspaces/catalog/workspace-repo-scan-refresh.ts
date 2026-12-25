@@ -77,7 +77,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     claimsHygiene: boolean
   ): Promise<RuntimeWorktreeScanResult> {
     const gitOptions = getLocalProjectWorktreeGitOptionsForRuntime(repo, projectRuntime)
-    // E9: the admin reads below and the Git scan both boot a stopped distro; keep known rows until it runs.
+    // The admin reads below and the Git scan both boot a stopped distro; keep known rows until it runs.
     if (
       wslDistroForPath(repo.path, gitOptions.wslDistro) &&
       (await blockedWslDistroForPath(repo.path, gitOptions.wslDistro))
