@@ -6,6 +6,7 @@ import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { DiscordIcon } from '../icons/DiscordIcon'
 import { GitHubIcon } from '../icons/GitHubIcon'
 import { IMessageIcon } from '../icons/IMessageIcon'
+import { DingTalkIcon } from '../icons/DingTalkIcon'
 import { LarkIcon } from '../icons/LarkIcon'
 import { LinearIcon } from '../icons/LinearIcon'
 import { SlackIcon } from '../icons/SlackIcon'
@@ -23,6 +24,7 @@ export const CONNECTOR_SOURCE_ICONS: Record<
   discord: DiscordIcon,
   telegram: TelegramIcon,
   lark: LarkIcon,
+  dingtalk: DingTalkIcon,
   imessage: IMessageIcon
 }
 

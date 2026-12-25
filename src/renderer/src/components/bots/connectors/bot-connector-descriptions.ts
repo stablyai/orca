@@ -31,6 +31,11 @@ export function connectorDescription(id: BotConnectorId): string {
         'bots.connectors.telegram',
         'Chat with the bot from Telegram groups, forum topics, and direct messages.'
       )
+    case 'dingtalk':
+      return translate(
+        'bots.dingtalk.catalog',
+        'Chat with the bot from DingTalk groups and direct messages.'
+      )
     case 'lark':
       return translate(
         'bots.connectors.lark',

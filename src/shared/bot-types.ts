@@ -138,7 +138,8 @@ export const BOT_WAKE_CONNECTION_FIELDS = [
   'github',
   'discordServers',
   'telegramBots',
-  'larkApps'
+  'larkApps',
+  'dingtalkApp'
 ] as const satisfies readonly (keyof Bot)[]
 
 export type BotWakeConnectionField = (typeof BOT_WAKE_CONNECTION_FIELDS)[number]
@@ -153,7 +154,8 @@ export function botHasWakeConnection(bot: BotWakeConnectionOwner): boolean {
     (bot.github ?? null) !== null ||
     botDiscordServers({ discordServers: bot.discordServers }).length > 0 ||
     botTelegramBots({ telegramBots: bot.telegramBots }).length > 0 ||
-    botLarkApps({ larkApps: bot.larkApps }).length > 0
+    botLarkApps({ larkApps: bot.larkApps }).length > 0 ||
+    Boolean(bot.dingtalkApp)
   )
 }
 

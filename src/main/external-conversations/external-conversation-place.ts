@@ -67,7 +67,8 @@ export function conversationPlaceLabel(
     case 'slack':
     case 'imessage':
     case 'lark':
-      // Slack & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage shows icon only.
+    case 'dingtalk':
+      // Slack & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage & DingTalk show icon only.
       return null
     case 'telegram': {
       if (place.kind === 'direct_message') {

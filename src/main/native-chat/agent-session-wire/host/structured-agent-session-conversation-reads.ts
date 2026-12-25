@@ -29,6 +29,7 @@ import {
   structuredSendAnswer
 } from '../delivery/structured-agent-session-queued-send-answer'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
+import type { LiveTextReaders } from '../journal-ingress/structured-agent-session-event-sink'
 import type { JournalMailAttempt } from '../../agent-session-journal/submissions/journal-mail-observation'
 import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
 import {
@@ -138,6 +139,8 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       return page
     },
 
+    liveText: (sessionId: string, readers?: LiveTextReaders) =>
+      context().runtimeState.currentEventSink(sessionId)?.liveText(readers) ?? [],
     readModelCatalog,
     attentionReads: {
       workspace: async (
