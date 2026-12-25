@@ -35,6 +35,6 @@ export function texts({ X, tag, row, w, open, repair, connect, dir = `/home/u/${
     },
     async five() { await remove('5 nothing unsaved'); await back(); await type('a.txt', T.a); await type('b.txt', T.b); await remove('5 two files unsaved'); await back(); await look('5 cancelled'); await restart('after 5'); await back(); await look('5 after a restart') },
     async six() { const s = await state(); if (!s.open?.[0]) await type('a.txt', T.a); await sleep(5000); await step('quit', () => X.quitApp()); await X.killApp().catch(() => ''); return true },
-    look, page, clean, disconnect, remove, restart, back, type
+    look, page, clean, disconnect, reconnect, repair, remove, restart, back, type
   }
 }

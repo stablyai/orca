@@ -4,7 +4,7 @@ import * as C from './lib.mjs?second'
 import { app } from './repoint.mjs'
 import { texts } from './retired-texts.mjs'
 import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { networkInterfaces } from 'node:os'
 const { step, log, guest, sleep } = H, HOST = { ORCA_WSL_MOVE_AUTO: '0', ORCA_E2E_ORCAD_IDLE_TIMEOUT_MS: '90000' }, OFF = { ORCA_WSL_MOVE_AUTO: '0' }
@@ -128,6 +128,20 @@ let R
 const retired = () => R ??= texts({ X: C, tag: 'pc' + W0, row: 'desk', w: W0, open: () => openOnClient(W0, 6000), repair: () => pair('repair') })
 Object.assign(cases, Object.fromEntries(['one', 'two', 'three', 'four', 'five', 'changed'].map((k) => ['texts' + k, async () => { log(root(`su - u -c 'echo base b > ~/${W0}/cw/b.txt'`)); await retired()[k]() }])))
 Object.assign(cases, { async textssix() { await retired().six(); await step('server Orca ends', () => H.quitApp()); await H.killApp().catch(() => ''); await step('start, server gone', () => C.startApp('pc' + W0, OFF)); await sleep(20000); log('row ' + short(await R.page())); await R.remove('6 server unreachable') } })
+// unsaved text of a project on the paired Orca's WSL host: where it is after each step. The word is only ever typed into the editor, never saved
+const holds = (tag, word) => { const o = [], b = [Buffer.from(word), Buffer.from(word, 'utf16le')], walk = (d) => { let l; try { l = readdirSync(d, { withFileTypes: true }) } catch { return } for (const e of l) { const f = join(d, e.name); if (e.isDirectory()) { if (!/^(Cache|Code Cache|GPUCache|Crashpad|blob_storage|node_modules)$/i.test(e.name)) walk(f) } else try { const s = readFileSync(f); if (b.some((x) => s.includes(x))) o.push(f.slice(H.tmp.length + 1).split(/[\\/]/).slice(-3).join('/')) } catch (x) { if (/BUSY|PERM|ACCES/.test(x.code)) o.push('not readable: ' + e.name) } } }; for (const d of ['home-', 'ud-']) walk(join(H.tmp, d + tag)); return [...new Set(o)].slice(0, 12) }
+async function relayed(how) {
+  for (let k = 1; k <= 3; k++) {
+    const T = texts({ X: C, tag: 'pc' + W0, row: 'desk', w: `${W0}k${k}`, dir: `/home/u/${W0}/cw/`, open: () => openOnClient(W0, 6000), repair: () => pair('repair') }), word = `TEXTA${W0}k${k}`
+    const where = async (t) => { const s = await T.look(`${how} ${k} ${t}`), m = holds('pc' + W0, word), h = holds('ph' + W0, word), g = root(`timeout 25 grep -rlaF ${word} /home/u /root --exclude-dir=node_modules 2>/dev/null | head -8`).replace(/\s+/g, ' '); log(`WHERE ${how} ${k}, ${t}: screen ${s.open?.[0]}, this computer ${short(m)}, paired Orca ${short(h)}, WSL host ${g || 'none'}`); return { s, m } }
+    await T.type('a.txt', word); let w; for (let i = 0; i < 12; i++) { await sleep(4000); if (holds('pc' + W0, word).some((f) => !/^not readable/.test(f))) break } w = await where('typed'); if (!w.s.open?.[0]) { log(`SETUP ${how} ${k}: the text was not typed, try not run`); continue }
+    if (how === 'disconnect') { if (!await T.disconnect()) { log('SETUP: no Disconnect, try not run'); continue } await where('disconnected'); await T.reconnect(); await sleep(15000); await where('connected again') }
+    if (how === 'again') { log('paired again ' + short(await T.repair())); await sleep(8000); await T.back(); await sleep(10000); await where('paired again') }
+    await T.restart(`${how} ${k}`); await where('started again, project not opened yet'); let back = false; const t0 = Date.now(); for (let i = 0; i < 4 && !back; i++) back = await openOnClient(W0, 8000); log(`project back in the sidebar ${back} after ${Math.round((Date.now() - t0) / 1000)} s`); const e = await where('after the restart, project opened'); log(back ? `RESULT ${how} ${k}: after the restart the text is on screen ${e.s.open?.[0]} times, waiting ${e.s.waiting?.[0]}, on this computer ${short(e.m)}` : `SETUP ${how} ${k}: the project did not come back in the sidebar, screen not judged`)
+    if (!back) { await T.restart('project missing'); if (!await openOnClient(W0, 8000)) return log('SETUP: the project stays away, the other tries are not run') } await T.clean(`${how} ${k}`)
+  }
+}
+Object.assign(cases, Object.fromEntries(['plain', 'disconnect', 'again'].map((k) => ['relayed' + k, () => relayed(k)])))
 // `orca environment rm` on the second computer: connected, after Disconnect, and with Orca closed
 Object.assign(cases, { async textscli() { log(root(`su - u -c 'echo base b > ~/${W0}/cw/b.txt'`)); await removedByCommand(retired(), 'pc' + W0, W0, () => openOnClient(W0)) } })
 export async function removedByCommand(T, tag, w, openIt) {
