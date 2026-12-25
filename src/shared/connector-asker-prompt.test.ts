@@ -134,7 +134,7 @@ it('keeps Slack earlierOwn file placeholder lines byte-identical while sharing t
   )
 })
 
-it('names orca discord read on Discord thread overflow using channel, thread, or DM refs', () => {
+it('names a Discord channel, thread or DM as orca discord read takes it', () => {
   const cases: [string, string][] = [
     [
       'discord:710000000000000001:710000000000000002::710000000000000101',
@@ -159,6 +159,7 @@ it('names orca discord read on Discord thread overflow using channel, thread, or
       messageRef,
       context: [{ kind: 'more' }]
     }).text
+    expect(prompt).toContain(`[Orca: Discord · ${expectedRef} (channel) · from `)
     expect(prompt).toContain(
       `[Orca: more was posted in this thread than fits here; read the rest with \`orca discord read ${expectedRef}\`]`
     )
