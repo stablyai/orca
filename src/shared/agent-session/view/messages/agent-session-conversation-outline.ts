@@ -87,6 +87,9 @@ export function nativeChatUserMessagePreview(
 
 const replies = new WeakMap<readonly NativeChatBlock[], string>()
 
+// Far past the preview cap, so link addresses still fit, but a huge line is not read to its end.
+const REPLY_LINE_SCAN_MAX_CHARS = 4_000
+
 function plainLine(markdown: string): string {
   return stripInlineMarkdown(markdown).replace(/\s+/g, ' ').trim()
 }
@@ -104,7 +107,7 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
   const fences = createMarkdownFenceTracker()
   // Lazily, stopping at the cap: a reply can be many thousands of lines.
   for (const raw of iterateProcessOutputLines(deriveNativeChatRowContent(blocks).markdown)) {
-    const line = raw.trim()
+    const line = raw.trim().slice(0, REPLY_LINE_SCAN_MAX_CHARS)
     const continues = inParagraph
     inParagraph = false
     if (fences.consume(line) || fences.insideFence) {
