@@ -13,6 +13,13 @@ export const CODEX_MESSAGE_CONTROL_KEYS = [
   'interactionMode'
 ] as const
 
+export type CodexMessageControlKey = (typeof CODEX_MESSAGE_CONTROL_KEYS)[number]
+
+/** A picked steer runs on its turn's settings, but a Plan message must never run in a turn that acts. */
+export const CODEX_PICKED_STEER_CONTROL_KEYS: readonly CodexMessageControlKey[] = [
+  'interactionMode'
+]
+
 /** Copied from the bound live owner once; no catalog/session objects cross the writer port. */
 export type CodexMessageCompilerInputs = {
   active: AgentSessionExecutionOptions
@@ -104,7 +111,8 @@ export function codexMessageInputOptions(
 
 export function structuredMessageSteeringOptionsDiffer(
   input: StructuredMessageSteeringInputs,
-  options: AgentSessionExecutionOptions | undefined
+  options: AgentSessionExecutionOptions | undefined,
+  controlKeys: readonly CodexMessageControlKey[] = CODEX_MESSAGE_CONTROL_KEYS
 ): boolean {
   if (input.kind === 'other') {
     return false
@@ -118,7 +126,7 @@ export function structuredMessageSteeringOptionsDiffer(
     active,
     input.compiler.active
   )
-  return CODEX_MESSAGE_CONTROL_KEYS.some(
+  return controlKeys.some(
     (key) => active[key] !== undefined && next[key] !== undefined && next[key] !== active[key]
   )
 }

@@ -1,11 +1,14 @@
 import { effectiveHandoverExecutionOptions } from '../delivery/structured-agent-session-handover-dispatch'
+import { isPickedSteer } from '../providers/structured-agent-session-dispatch-input'
 import {
   CODEX_MESSAGE_CONTROL_KEYS,
+  CODEX_PICKED_STEER_CONTROL_KEYS,
   codexMessageInputOptions,
-  structuredMessageSteeringOptionsDiffer
+  structuredMessageSteeringOptionsDiffer,
+  type CodexMessageControlKey
 } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionJournalReads } from '../../agent-session-journal/journal-reads'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
@@ -14,7 +17,7 @@ import type { AgentSessionExecutionOptions } from '../../../../shared/agent-sess
 /** A different Codex control needs a new turn: steer has no choice parameters. */
 export async function waitsForCodexTurnOptions(
   record: Pick<AgentSessionRecord, 'provider' | 'sessionId' | 'providerSwitchedAtFence'> | null,
-  journal: { reads: Pick<AgentSessionJournalReads, 'messageOptions'> },
+  journal: AgentSessionJournal,
   next: AgentJournalSubmission,
   child: StructuredAgentSessionProviderChild,
   adapter?: Pick<StructuredAgentSessionAdapter, 'captureMessageSteeringInputs'>
@@ -30,7 +33,8 @@ export async function waitsForCodexTurnOptions(
     record,
     effectiveHandoverExecutionOptions(record, next),
     child,
-    adapter
+    adapter,
+    isPickedSteer(journal, next.clientMessageId) ? CODEX_PICKED_STEER_CONTROL_KEYS : undefined
   )
 }
 
@@ -38,7 +42,8 @@ export function codexTurnOptionsDiffer(
   record: Pick<AgentSessionRecord, 'provider' | 'sessionId'>,
   options: AgentSessionExecutionOptions | undefined,
   child: StructuredAgentSessionProviderChild,
-  adapter?: Pick<StructuredAgentSessionAdapter, 'captureMessageSteeringInputs'>
+  adapter?: Pick<StructuredAgentSessionAdapter, 'captureMessageSteeringInputs'>,
+  controlKeys?: readonly CodexMessageControlKey[]
 ): boolean {
   if (record.provider !== 'codex') {
     return false
@@ -48,7 +53,7 @@ export function codexTurnOptionsDiffer(
     fence: child.fence,
     acquisitionGeneration: child.generation
   }) ?? { kind: 'codex-unavailable' }
-  return structuredMessageSteeringOptionsDiffer(input, options)
+  return structuredMessageSteeringOptionsDiffer(input, options, controlKeys)
 }
 
 /** Codex's steer carries no settings, so one choosing others than the running turn's waits for a
