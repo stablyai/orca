@@ -3,6 +3,14 @@ import type { GuestSessionCdpSender } from './guest-frame-input-sessions'
 
 export class FrameSessionEndedError extends Error {}
 
+export function isFrameSessionGone(error: unknown): boolean {
+  return (
+    error instanceof FrameSessionEndedError ||
+    // Chromium's reply when a frame navigated away or the debugger reattached since the session opened.
+    (error instanceof Error && /session with given id not found/i.test(error.message))
+  )
+}
+
 // Chromium's browser process answers this without waiting on the frame, after first reporting a crash.
 const CRASH_QUERY = 'Inspector.enable'
 

@@ -240,13 +240,11 @@ export async function isCrossSiteFrameTarget(
   )
 }
 
-export async function sendFrameSessionInput(
+export async function emulateFrameFocus(
   webContents: WebContents,
   send: GuestSessionCdpSender,
-  sessionId: string,
-  method: string,
-  params: Record<string, unknown>
-): Promise<unknown> {
+  sessionId: string
+): Promise<void> {
   const sessions = frameSessionsFor(webContents)
   if (!sessions.emulatedSessionIds.has(sessionId)) {
     // Editors need document.hasFocus(); cache successful emulation but keep input best effort.
@@ -259,6 +257,16 @@ export async function sendFrameSessionInput(
       sessions.emulatedSessionIds.add(sessionId)
     }
   }
+}
+
+export async function sendFrameSessionInput(
+  webContents: WebContents,
+  send: GuestSessionCdpSender,
+  sessionId: string,
+  method: string,
+  params: Record<string, unknown>
+): Promise<unknown> {
+  await emulateFrameFocus(webContents, send, sessionId)
   return await send(method, params, sessionId)
 }
 

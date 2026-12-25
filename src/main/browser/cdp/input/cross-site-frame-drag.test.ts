@@ -2,14 +2,16 @@ import type { WebContents } from 'electron'
 import { EventEmitter } from 'node:events'
 import { expect, it } from 'vitest'
 import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
+import { commitGuestMouseEvent } from '../debugger/guest-cdp-command'
 import { sendOffscreenPagePointerInput } from './offscreen-frame-pointer-route'
 
 const QUAD = [100, 100, 300, 100, 300, 200, 100, 200]
 
-/** A desktop tab whose only frame is cross-site; detaching the debugger ends the frame's session. */
+/** A desktop tab whose only frame is cross-site; detaching the debugger or removing the frame ends its session. */
 function desktopTabWithCrossSiteFrame() {
   const mouseEvents: string[] = []
   let attached = false
+  let removed = false
   let attachments = 0
   const guestDebugger = Object.assign(new EventEmitter(), {
     isAttached: () => attached,
@@ -26,7 +28,7 @@ function desktopTabWithCrossSiteFrame() {
     params: Record<string, unknown>,
     sessionId?: string
   ): Promise<unknown> => {
-    if (sessionId && sessionId !== `frame-${attachments}`) {
+    if (sessionId && (removed || sessionId !== `frame-${attachments}`)) {
       throw new Error('Session with given id not found.')
     }
     switch (method) {
@@ -36,7 +38,9 @@ function desktopTabWithCrossSiteFrame() {
         )
         return {}
       case 'Target.getTargets':
-        return { targetInfos: [{ targetId: 'embed', type: 'iframe', parentFrameId: 'main' }] }
+        return {
+          targetInfos: removed ? [] : [{ targetId: 'embed', type: 'iframe', parentFrameId: 'main' }]
+        }
       case 'Target.attachToTarget':
         return { sessionId: `frame-${attachments}` }
       case 'Page.getFrameTree':
@@ -44,8 +48,11 @@ function desktopTabWithCrossSiteFrame() {
       case 'Page.getLayoutMetrics':
         return { cssVisualViewport: { pageX: 0, pageY: 0, scale: 1 } }
       case 'DOM.getNodeForLocation':
-        return { backendNodeId: Number(params.x) >= 100 ? 1 : 2 }
+        return { backendNodeId: Number(params.x) >= 100 && !removed ? 1 : 2 }
       case 'DOM.getFrameOwner':
+        if (removed) {
+          throw new Error('Frame with the given id was not found.')
+        }
         return { backendNodeId: 1 }
       case 'DOM.describeNode':
         return {
@@ -65,9 +72,13 @@ function desktopTabWithCrossSiteFrame() {
     id: 81_461,
     isDestroyed: () => false,
     isOffscreen: () => false,
-    debugger: guestDebugger
+    setIgnoreMenuShortcuts: () => {},
+    debugger: Object.assign(guestDebugger, { sendCommand: send })
   } as unknown as WebContents
-  return { guest, send, mouseEvents }
+  const removeFrame = (): void => {
+    removed = true
+  }
+  return { guest, send, mouseEvents, removeFrame }
 }
 
 type MouseEventParams = { type: string; x: number; y: number; buttons: number; deltaY?: number }
@@ -119,4 +130,34 @@ it('keeps a drag on the page when a wheel lands in a cross-site frame', async ()
     'frame mouseMoved 50,20 buttons=1',
     'page mouseReleased 150,120 buttons=0'
   ])
+})
+
+// #81461: any wait between the focus guard's answer and the press ends a composition the user starts in it.
+it('routes a press before its focus guard answers, then sends it at once or not at all', async () => {
+  const tab = desktopTabWithCrossSiteFrame()
+  const lease = acquireElectronDebugger(tab.guest)
+  const press = { type: 'mousePressed', x: 110, y: 120, button: 'left', buttons: 1 }
+  const presses = (): string[] => tab.mouseEvents.filter((event) => event.includes('mousePressed'))
+
+  const refused = commitGuestMouseEvent(tab.guest, press, () =>
+    Promise.reject(new Error('composing'))
+  )
+  await expect(refused).rejects.toThrow('composing')
+  expect(presses()).toEqual([])
+
+  await commitGuestMouseEvent(tab.guest, press, async (deliver) => {
+    const sent = deliver()
+    expect(presses()).toEqual(['frame mousePressed 10,20 buttons=1'])
+    await sent
+  })
+
+  let guardsTaken = 0
+  await commitGuestMouseEvent(tab.guest, press, async (deliver) => {
+    guardsTaken += 1
+    tab.removeFrame()
+    await deliver()
+  })
+  expect(guardsTaken).toBe(2)
+  expect(presses()).toHaveLength(1)
+  lease.release()
 })

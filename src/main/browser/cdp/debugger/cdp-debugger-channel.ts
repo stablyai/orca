@@ -7,7 +7,8 @@ import { readSettingsEpoch } from './guest-cdp-metrics'
 import { sendGuestCdpCommand, viewerOwnsViewport } from './guest-cdp-command'
 import {
   isOrcaInterceptedDrag,
-  noteClientDragInterception
+  noteClientDragInterception,
+  takeClientDragEnd
 } from '../input/cross-site-frame-html-drag'
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
@@ -170,7 +171,18 @@ export class CdpDebuggerChannel {
     if (active && method === 'Emulation.setUserAgentOverride' && (!active.metrics || own)) {
       active.identity ??= readSettingsEpoch()
     }
-    return sent
+    const dragEnd = takeClientDragEnd(this.webContents, method, params, sessionId)
+    return dragEnd
+      ? sent.finally(() => {
+          // Not awaited: Chromium never answers for a frame that crashed.
+          void sendGuestCdpCommand(
+            this.webContents,
+            method,
+            dragEnd.params,
+            dragEnd.sessionId
+          ).catch(() => {})
+        })
+      : sent
   }
 
   forwardCommand(

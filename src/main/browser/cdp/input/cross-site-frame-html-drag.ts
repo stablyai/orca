@@ -22,9 +22,12 @@ type FrameDrag = { frameId: string; data: unknown; over: FrameDragTarget | null 
 const dragByGuest = new WeakMap<WebContents, FrameDrag>()
 const orcaInterceptions = new WeakMap<WebContents, number>()
 const clientInterceptions = new WeakSet<WebContents>()
+/** Where the latest held move went while a client intercepts drags: the frame its drag starts in. */
+const clientDragSources = new WeakMap<WebContents, FrameDragTarget>()
 
 onForgetGuestFrameSessions((webContents) => {
   clientInterceptions.delete(webContents)
+  clientDragSources.delete(webContents)
 })
 
 /** A client that intercepts drags itself also delivers them, so Orca leaves its setting alone. */
@@ -54,6 +57,33 @@ export function isOrcaInterceptedDrag(webContents: WebContents, method: string):
 
 export function forgetFrameDrag(webContents: WebContents): void {
   dragByGuest.delete(webContents)
+  clientDragSources.delete(webContents)
+}
+
+/**
+ * A client ends its drag on the page, which leaves the drag open in the cross-site frame it started
+ * in, and that frame takes no more mouse input. Returns the event that ends it there too.
+ */
+export function takeClientDragEnd(
+  webContents: WebContents,
+  method: string,
+  params: Record<string, unknown>,
+  sessionId: string | undefined
+): { params: Record<string, unknown>; sessionId: string | undefined } | null {
+  const source = clientDragSources.get(webContents)
+  if (
+    !source ||
+    sessionId ||
+    method !== 'Input.dispatchDragEvent' ||
+    (params.type !== 'drop' && params.type !== 'dragCancel')
+  ) {
+    return null
+  }
+  clientDragSources.delete(webContents)
+  return {
+    params: { ...params, type: 'dragCancel', x: source.x, y: source.y },
+    sessionId: source.sessionId
+  }
 }
 
 /** Runs a held move with drags intercepted, and returns the data of the one it started. */
@@ -143,6 +173,7 @@ export async function sendFrameDragInput(
   let moving = drag
   if (!moving) {
     if (clientInterceptions.has(webContents)) {
+      clientDragSources.set(webContents, source)
       return false
     }
     const data = await interceptDrag(webContents, send, source.sessionId, () =>

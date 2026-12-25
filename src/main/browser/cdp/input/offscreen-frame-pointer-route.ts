@@ -1,10 +1,8 @@
 import type { WebContents } from 'electron'
 import {
-  crossSiteFrameTargets,
+  emulateFrameFocus,
   forgetFrameSession,
-  frameSessionFor,
   onForgetGuestFrameSessions,
-  sendFrameSessionInput,
   settle,
   type GuestSessionCdpSender,
   type ProbeWait
@@ -16,27 +14,21 @@ import {
   resolveCachedWheelRoute,
   type PointerRoute
 } from './cross-site-frame-wheel-flush'
-import { endWithFrameSession, FrameSessionEndedError } from './cross-site-frame-session-end'
+import { endWithFrameSession, isFrameSessionGone } from './cross-site-frame-session-end'
 import { assertExpectedPageUrlForStep } from './browser-expected-page-url'
 import { cdpPointerButtonMask, normalizeCdpPointerButton } from './cdp-pointer-targets'
 import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
-import {
-  frameOwnerMapping,
-  toFrame,
-  type FrameMapping,
-  type Point
-} from './cross-site-frame-geometry'
+import { toFrame, type Point } from './cross-site-frame-geometry'
 import { coverFrameSessionWithFileChooserInterception } from './file-chooser-frame-coverage'
-import { assertFrameAnswered, assertFrameResponsive } from './cross-site-frame-hit-test'
 import {
-  cutCrashedFrames,
-  cutRoute,
-  PAGE_ROUTE,
-  resolvePointerRoute
-} from './cross-site-frame-pointer-route'
+  isFrameRemoved,
+  needsReattach,
+  reattachRoute,
+  remapCapturedRoute
+} from './cross-site-frame-held-route'
+import { cutCrashedFrames, PAGE_ROUTE, resolvePointerRoute } from './cross-site-frame-pointer-route'
 import { forgetFrameDrag, sendFrameDragInput } from './cross-site-frame-html-drag'
 import { unlessDialogOpens } from './page-dialog-wait'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Why: Chromium can't hit-test out-of-process frames on offscreen pages, or in a webview whose pane
 // takes no pointer input (a background tab, a phone-driven pane), so page-level CDP mouse input over
@@ -49,64 +41,14 @@ const hoveredRouteByGuest = new WeakMap<WebContents, PointerRoute>()
 const OFF_FRAME_POINT = { x: -1, y: -1 }
 
 onForgetGuestFrameSessions((webContents) => {
-  hoveredRouteByGuest.delete(webContents)
-  const pressed = pressedRouteByGuest.get(webContents)
-  if (pressed) {
-    // The next held event reattaches to the frames up front, keeping its retry for a frame lost midway.
-    pressedRouteByGuest.set(webContents, { ...pressed, sessions: [] })
+  // The next event that needs these frames reattaches up front, keeping its retry for a frame lost midway.
+  for (const routeByGuest of [pressedRouteByGuest, hoveredRouteByGuest]) {
+    const route = routeByGuest.get(webContents)
+    if (route) {
+      routeByGuest.set(webContents, { ...route, sessions: [] })
+    }
   }
 })
-
-/** The route's frames through current sessions, cut at the first frame that is gone. */
-async function reattachRoute(
-  webContents: WebContents,
-  send: GuestSessionCdpSender,
-  route: PointerRoute
-): Promise<PointerRoute> {
-  // A fresh list, since Chromium still attaches to a frame that is being removed.
-  const targets = await crossSiteFrameTargets(webContents, send, { refresh: true })
-  const sessions: string[] = []
-  for (const frameId of route.frameIds) {
-    const sessionId = targets.has(frameId)
-      ? await frameSessionFor(webContents, send, frameId)
-      : null
-    if (!sessionId) {
-      break
-    }
-    sessions.push(sessionId)
-  }
-  return cutRoute({ ...route, sessions }, sessions.length)
-}
-
-/** A captured drag stays in its frames, which may have scrolled or moved since the press. */
-async function remapCapturedRoute(
-  webContents: WebContents,
-  send: GuestSessionCdpSender,
-  route: PointerRoute,
-  wait: ProbeWait
-): Promise<PointerRoute> {
-  // A frame that hung since the press would hold the held events, and the page's queue, forever.
-  if (wait === 'bounded') {
-    for (const sessionId of route.sessions) {
-      await assertFrameResponsive(webContents, send, sessionId)
-    }
-  }
-  const frames: FrameMapping[] = []
-  for (const [level, frameId] of route.frameIds.entries()) {
-    const parentSessionId = level === 0 ? undefined : route.sessions[level - 1]
-    const owner = await settle(send('DOM.getFrameOwner', { frameId }, parentSessionId), wait)
-    assertFrameAnswered(owner.outcome, parentSessionId)
-    const backendNodeId =
-      owner.outcome === 'ok' && isPlainRecord(owner.value) ? owner.value.backendNodeId : undefined
-    const box =
-      typeof backendNodeId === 'number'
-        ? await frameOwnerMapping(send, parentSessionId, backendNodeId, wait)
-        : null
-    assertFrameAnswered(box?.timedOut ? 'timeout' : 'ok', parentSessionId)
-    frames.push(box?.mapping ?? route.frames[level])
-  }
-  return { ...route, frames }
-}
 
 function isButtonHeld(params: Record<string, unknown>): boolean {
   return typeof params.buttons === 'number' && params.buttons !== 0
@@ -116,14 +58,6 @@ function isButtonHeld(params: Record<string, unknown>): boolean {
 function isChordPress(params: Record<string, unknown>): boolean {
   const own = cdpPointerButtonMask(normalizeCdpPointerButton(String(params.button)))
   return typeof params.buttons === 'number' && (params.buttons & ~own) !== 0
-}
-
-function isSessionGone(error: unknown): boolean {
-  return (
-    error instanceof FrameSessionEndedError ||
-    // Chromium's reply when a frame navigated away or the debugger reattached since the session opened.
-    (error instanceof Error && /session with given id not found/i.test(error.message))
-  )
 }
 
 /** Chromium scales every session's points by the page's scale; only the page itself undoes it. */
@@ -142,11 +76,16 @@ async function moveHover(
   route: PointerRoute,
   point: Point
 ): Promise<void> {
-  const previous = hoveredRouteByGuest.get(webContents) ?? PAGE_ROUTE
-  if (previous.sessions.at(-1) === route.sessions.at(-1)) {
+  const hovered = hoveredRouteByGuest.get(webContents) ?? PAGE_ROUTE
+  hoveredRouteByGuest.set(webContents, route)
+  if (hovered.frameIds.at(-1) === route.frameIds.at(-1)) {
     return
   }
-  hoveredRouteByGuest.set(webContents, route)
+  // A crashed frame has no hover to clear, and would hold what covering it sends.
+  const previous = await cutCrashedFrames(
+    send,
+    needsReattach(hovered) ? await reattachRoute(webContents, send, hovered) : hovered
+  )
   for (const left of previous.sessions.toReversed()) {
     // Its leave can run page handlers too; a frame whose picker can't be caught gets none.
     const covered =
@@ -167,14 +106,15 @@ async function moveHover(
   }
 }
 
-async function sendToRoute(
+/** Awaits all that the page can delay, and returns the send: a press goes out in the task that calls it. */
+async function prepareForRoute(
   webContents: WebContents,
   send: GuestSessionCdpSender,
   route: PointerRoute,
   params: Record<string, unknown>,
   point: Point,
   { captured, wait }: { captured: boolean; wait: ProbeWait }
-): Promise<unknown> {
+): Promise<() => Promise<unknown>> {
   // Routing and each earlier event awaited the page, which may have left the URL this input was
   // meant for or lost its remote admission; the checks throw before the send, stopping the sequence.
   const sendInput: GuestSessionCdpSender = (method, inputParams, inputSessionId) => {
@@ -191,7 +131,7 @@ async function sendToRoute(
     return true
   })
   if (!covered) {
-    return await sendInput('Input.dispatchMouseEvent', params)
+    return () => sendInput('Input.dispatchMouseEvent', params)
   }
   if (captured) {
     // The pointer is the pressed frame's until release: a hover move would end the drag there, or
@@ -203,7 +143,7 @@ async function sendToRoute(
   }
   const sessionId = route.sessions.at(-1)
   if (!sessionId) {
-    return await sendInput('Input.dispatchMouseEvent', params)
+    return () => sendInput('Input.dispatchMouseEvent', params)
   }
   const at = point.x < 0 || point.y < 0 ? OFF_FRAME_POINT : toFrameInput(route, point)
   const frameParams = {
@@ -211,7 +151,7 @@ async function sendToRoute(
     // Off the page (a leave, or cleanup's cancelling release) stays off the frame too.
     ...at
   }
-  if (captured && wait === 'unbounded') {
+  const sendFrameDrag = async (): Promise<boolean> => {
     const source = { frameId: route.frameIds[route.sessions.length - 1], sessionId, ...at }
     const findDragTarget = () =>
       unlessDialogOpens(webContents, async () => {
@@ -223,32 +163,55 @@ async function sendToRoute(
         }
       })
     const senders = { send, sendInput }
-    if (await sendFrameDragInput(webContents, senders, source, frameParams, findDragTarget)) {
+    return await sendFrameDragInput(webContents, senders, source, frameParams, findDragTarget)
+  }
+  if (params.type === 'mousePressed' || params.type === 'mouseReleased') {
+    // Handlers run on the release too; a hover or wheel must not make the frame report the user's focus.
+    await emulateFrameFocus(webContents, sendInput, sessionId)
+  }
+  return async () => {
+    if (
+      captured &&
+      wait === 'unbounded' &&
+      params.type !== 'mousePressed' &&
+      (await sendFrameDrag())
+    ) {
       return {}
     }
+    const result = await sendInput('Input.dispatchMouseEvent', frameParams, sessionId)
+    await flushCrossSiteFrameWheelIfNeeded(webContents, sendInput, sessionId, params, at)
+    return result
   }
-  // Handlers run on the release too; a hover or wheel must not make the frame report the user's focus.
-  const result =
-    params.type === 'mousePressed' || params.type === 'mouseReleased'
-      ? await sendFrameSessionInput(
-          webContents,
-          sendInput,
-          sessionId,
-          'Input.dispatchMouseEvent',
-          frameParams
-        )
-      : await sendInput('Input.dispatchMouseEvent', frameParams, sessionId)
-  await flushCrossSiteFrameWheelIfNeeded(webContents, sendInput, sessionId, params, at)
-  return result
+}
+
+export type PreparedPointerInput = {
+  /** Sends a press in the calling task. */
+  deliver: () => Promise<unknown>
+  /** Routes again after `deliver` failed because its frame's session ended. */
+  prepareAgain: () => Promise<PreparedPointerInput>
 }
 
 /** Page-level Input.dispatchMouseEvent routed into the cross-site frame under the pointer. */
 export async function sendOffscreenPagePointerInput(
+  ...input: Parameters<typeof prepareOffscreenPagePointerInput>
+): Promise<unknown> {
+  const prepared = await prepareOffscreenPagePointerInput(...input)
+  try {
+    return await prepared.deliver()
+  } catch (error) {
+    if (!isFrameSessionGone(error)) {
+      throw error
+    }
+    return await (await prepared.prepareAgain()).deliver()
+  }
+}
+
+export async function prepareOffscreenPagePointerInput(
   webContents: WebContents,
   sendCommand: GuestSessionCdpSender,
   params: Record<string, unknown>,
   options: { readDeviceMetricsEpoch?: () => number } = {}
-): Promise<unknown> {
+): Promise<PreparedPointerInput> {
   const { type, x, y } = params
   if (
     typeof x !== 'number' ||
@@ -256,7 +219,11 @@ export async function sendOffscreenPagePointerInput(
     !Number.isFinite(x) ||
     !Number.isFinite(y)
   ) {
-    return await sendCommand('Input.dispatchMouseEvent', params)
+    const unrouted: PreparedPointerInput = {
+      deliver: () => sendCommand('Input.dispatchMouseEvent', params),
+      prepareAgain: async () => unrouted
+    }
+    return unrouted
   }
   const point = { x, y }
   const readEpoch = options.readDeviceMetricsEpoch ?? (() => 0)
@@ -282,7 +249,7 @@ export async function sendOffscreenPagePointerInput(
     unlessDialogOpens(webContents, async () => {
       if (captured) {
         const held =
-          reattach || captured.sessions.length < captured.frameIds.length
+          reattach || needsReattach(captured)
             ? await reattachRoute(webContents, send, captured)
             : captured
         return await remapCapturedRoute(webContents, send, await cutCrashedFrames(send, held), wait)
@@ -301,31 +268,47 @@ export async function sendOffscreenPagePointerInput(
   if (type === 'mousePressed' && !captured) {
     forgetFrameDrag(webContents)
   }
-  let route = (await findRoute(false)) ?? routeInDialog
-  let result: unknown
-  try {
-    result = await sendToRoute(webContents, currentSend, route, params, point, delivery)
-  } catch (error) {
-    if (!isSessionGone(error)) {
-      throw error
-    }
+  let route: PointerRoute = PAGE_ROUTE
+  const prepareRoute = async (reattach: boolean): Promise<() => Promise<unknown>> => {
+    route = (await findRoute(reattach)) ?? routeInDialog
+    return await prepareForRoute(webContents, currentSend, route, params, point, delivery)
+  }
+  const prepareRouteAgain = async (): Promise<() => Promise<unknown>> => {
+    const lost = route
     // Only the dead session is replaced, so a live one is never orphaned by a rejected event.
-    const dead = route.sessions.at(-1)
+    const dead = lost.sessions.at(-1)
     if (dead) {
       forgetFrameSession(webContents, dead)
     }
     hoveredRouteByGuest.delete(webContents)
     invalidateWheelRouteCache(webContents)
     // A captured drag reattaches to its own frames rather than whatever is under the pointer now.
-    route = (await findRoute(true)) ?? routeInDialog
-    result = await sendToRoute(webContents, currentSend, route, params, point, delivery)
+    const sendAgain = await prepareRoute(true)
+    // A press goes with its removed frame; sending it again would click the page under it.
+    return type === 'mousePressed' && (await isFrameRemoved(currentSend, lost, route))
+      ? async () => ({})
+      : sendAgain
   }
-  // Only delivered input moves the capture: a refused release keeps it for cleanup's release.
-  if (type === 'mouseReleased' && !isButtonHeld(params)) {
-    pressedRouteByGuest.delete(webContents)
-  } else if (type === 'mousePressed' || captured) {
-    // Keeps the remapped or reattached frames, so later held events don't repeat the recovery.
-    pressedRouteByGuest.set(webContents, route)
+  const prepared = (send: () => Promise<unknown>): PreparedPointerInput => ({
+    deliver: async () => {
+      const result = await send()
+      // Only delivered input moves the capture: a refused release keeps it for cleanup's release.
+      if (type === 'mouseReleased' && !isButtonHeld(params)) {
+        pressedRouteByGuest.delete(webContents)
+      } else if (type === 'mousePressed' || captured) {
+        // Keeps the remapped or reattached frames, so later held events don't repeat the recovery.
+        pressedRouteByGuest.set(webContents, route)
+      }
+      return result
+    },
+    prepareAgain: async () => prepared(await prepareRouteAgain())
+  })
+  try {
+    return prepared(await prepareRoute(false))
+  } catch (error) {
+    if (!isFrameSessionGone(error)) {
+      throw error
+    }
+    return prepared(await prepareRouteAgain())
   }
-  return result
 }
