@@ -11,6 +11,7 @@ import {
 } from '../../../shared/agent-status/contracts/agent-status-subject'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import { structuredStatusLegacyEvent } from './server-structured-status-row'
+import { normalizeAgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { AgentHookServerPersistence } from './server-persistence'
 import { OpenCodeSessionBindingLoop } from './opencode-session-binding-loop'
@@ -117,7 +118,11 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerPersisten
     this.recordCurrentAuthorityObservation(after)
     this.notifyStatusChangeListeners()
     this.emitEnrichedStatus(tmuxCliWriterEvent(after))
-    this.firstLocalHook?.(event.paneKey)
+    if (this.firstLocalHook) {
+      const agent =
+        normalizeAgentHookWriteTarget(event.source ?? after.payload.agentType ?? '') ?? undefined
+      this.firstLocalHook(event.paneKey, agent)
+    }
     if (firstHookHeardObserver.onHook && event.isReplay !== true) {
       firstHookHeardObserver.onHook(after.payload.agentType, 'local', event.paneKey)
     }
@@ -170,6 +175,14 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerPersisten
     const paneKey = ownerPane ?? this.hookPaneKey(body)
     const agent = source === 'claude' ? this.claudeHookAgent(body, paneKey) : source
     return this.allowLocalHook(agent ?? 'claude', paneKey)
+  }
+
+  protected notifyFirstLocalHook(source: AgentHookSource, body: unknown, paneKey: string): void {
+    if (!this.firstLocalHook) {
+      return
+    }
+    const agent = source === 'claude' ? (this.claudeHookAgent(body, paneKey) ?? 'claude') : source
+    this.firstLocalHook(paneKey, agent)
   }
 
   protected ingestTmuxHook(source: AgentHookSource, body: unknown): Promise<boolean> {

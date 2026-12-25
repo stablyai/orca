@@ -5,7 +5,7 @@
 1 test-no-byte-wise-buffer-equal:src/main/acp/launch/acp-folder-context-file.test.ts
 1 test-no-byte-wise-buffer-equal:src/main/acp/timeline/acp-tool-images.test.ts
 2 test-no-byte-wise-buffer-equal:src/main/antigravity/native-account-store.test.ts
-4 test-no-byte-wise-buffer-equal:src/main/bots/bot-controller-avatar-revision.test.ts
+4 test-no-byte-wise-buffer-equal:src/main/bots/avatars/bot-controller-avatar-revision.test.ts
 11 test-no-byte-wise-buffer-equal:src/main/browser/cookies/session-restore/browser-session-cookie-clear.test.ts
 3 test-no-byte-wise-buffer-equal:src/main/browser/cookies/session-restore/browser-session-cookie-ownership-and-quit.test.ts
 1 test-no-byte-wise-buffer-equal:src/main/browser/cookies/session-restore/browser-session-cookie-scopes.test.ts
