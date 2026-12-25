@@ -2,8 +2,8 @@ import type { AgentSessionStatusSummary } from '../../../../shared/agent-session
 import { createSavedStructuredStatusGroup } from './structured-agent-session-saved-status'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { createStructuredAgentSessionStatusReader } from './structured-agent-session-status-reader'
 import { StructuredAgentSessionStatusSubscriptions } from './structured-agent-session-status-subscriptions'
 import {

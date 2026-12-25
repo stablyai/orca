@@ -4,7 +4,7 @@ import {
   type AgentJournalItemBody
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isSubagentBlock } from '../../../../shared/native-chat/native-chat-types'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import {
   StructuredAgentSessionSubagentRows,
   type AgentChildWorkRowView

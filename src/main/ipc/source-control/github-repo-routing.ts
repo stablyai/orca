@@ -163,7 +163,7 @@ export function getGitHubLocalGitOptionArgs(
 
 /**
  * gh (and its git remote probe) for a WSL repo runs in that distro, which boots it when stopped.
- * A poll refuses instead (E9); `wake` marks a user act, e.g. Refresh, that may start it.
+ * A poll refuses instead; `wake` marks a user act, e.g. Refresh, that may start it.
  * `retryStartsIt: false` words the refusal for surfaces whose Retry is itself a background read.
  */
 export async function readGitHubRepoUnlessWslStopped<T>(

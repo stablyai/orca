@@ -63,14 +63,13 @@ import {
 import {
   contextualTourOutcomeSchema,
   contextualTourShownSchema,
-  editorExternalChangeConflictActionSchema,
-  editorExternalChangeConflictShownSchema,
   setupGuideClosedSchema,
   setupGuideOpenedSchema,
   setupGuideStepCompletedSchema,
   terminalPaneSplitSchema,
   toastActionOverModalSchema
 } from './schemas/telemetry-feature-education-event-schemas'
+import { workflowOutcomeEventSchemas } from './schemas/telemetry-workflow-outcome-schemas'
 import {
   chatUiFeatureTipActionSchema,
   chatUiFeatureTipExposureSchema,
@@ -147,6 +146,7 @@ import {
   wslMoveOrchestratorSchema,
   wslMoveSchema
 } from './schemas/telemetry-wsl-move-event-schemas'
+import { agentHookEventSchemas as agentHookControlsEventSchemas } from './schemas/telemetry-agent-hook-controls-event-schemas'
 
 // Breaking payload changes require a new event name to keep historical rows distinguishable; optional additions are safe.
 export const eventSchemas = {
@@ -179,6 +179,7 @@ export const eventSchemas = {
   agent_prompt_sent: agentPromptSentSchema,
   agent_error: agentErrorSchema,
   ...agentHookEventSchemas,
+  ...agentHookControlsEventSchemas,
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
@@ -264,8 +265,7 @@ export const eventSchemas = {
   terminal_pane_split: terminalPaneSplitSchema,
   toast_action_over_modal: toastActionOverModalSchema,
 
-  editor_external_change_conflict_shown: editorExternalChangeConflictShownSchema,
-  editor_external_change_conflict_action: editorExternalChangeConflictActionSchema,
+  ...workflowOutcomeEventSchemas,
 
   ssh_remote_runtime_resolved: sshRemoteRuntimeResolvedSchema,
   ssh_host_server_decided: sshHostServer.sshHostServerDecidedSchema,
