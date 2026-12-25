@@ -134,7 +134,7 @@ export class RelayMigrationCellRegistrar {
        VALUES (?, ?)`,
       [input.attemptId, encodedCells]
     )
-    for (const cell of cells) { await insertCell(transaction, cell, now) }
+    for (const cell of cells) await insertCell(transaction, cell, now)
     const intendedGeneration = input.expectedGeneration + 1
     const updated = await transaction.query(
       `UPDATE relay_admission_selectors
@@ -228,7 +228,7 @@ function normalizeMigrationCells(
   ) {
     throw new Error('admission_selector_duplicate_cell')
   }
-  for (const cell of cells) { validateMigrationCell(cell) }
+  for (const cell of cells) validateMigrationCell(cell)
   return cells
 }
 
@@ -329,12 +329,12 @@ function validateAttempt(input: AddMigrationCellsInput): void {
 
 function integer(row: SqlRow, field: string): number {
   const value = Number(row[field])
-  if (!Number.isSafeInteger(value)) { throw new Error(`invalid integer field ${field}`) }
+  if (!Number.isSafeInteger(value)) throw new Error(`invalid integer field ${field}`)
   return value
 }
 
 function text(row: SqlRow, field: string): string {
   const value = row[field]
-  if (typeof value !== 'string') { throw new Error(`invalid text field ${field}`) }
+  if (typeof value !== 'string') throw new Error(`invalid text field ${field}`)
   return value
 }
