@@ -143,6 +143,18 @@ export function buildRuntimeClientEventEnvironmentKey(environmentIds: string[]):
     .join('\u0000')
 }
 
+export function captureRuntimeEventAuthority(
+  environmentId: string,
+  sshGeneration = getEnvironmentSshStateGeneration(environmentId)
+): () => boolean {
+  const runtimeGeneration = getRuntimeEnvironmentConnectionGeneration(environmentId)
+  const runtimeRevision = getRuntimeEnvironmentRevision(environmentId)
+  return () =>
+    sshGeneration === getEnvironmentSshStateGeneration(environmentId) &&
+    runtimeGeneration === getRuntimeEnvironmentConnectionGeneration(environmentId) &&
+    runtimeRevision === getRuntimeEnvironmentRevision(environmentId)
+}
+
 function getNewlyConnectedRuntimeEnvironmentIds(
   previous: readonly string[],
   next: readonly string[]

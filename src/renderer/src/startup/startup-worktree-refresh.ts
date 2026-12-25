@@ -39,7 +39,12 @@ export async function refreshStartupWorktrees(
     try {
       const refreshed = await timeRendererStartupStep(
         'host-worktree-refresh',
-        () => actions.fetchAllWorktrees({ visibilityOwnerHostId: hostId, hydrationPurge: 'defer' }),
+        () =>
+          actions.fetchAllWorktrees({
+            visibilityOwnerHostId: hostId,
+            hydrationPurge: 'defer',
+            shareRuntimeScans: true
+          }),
         { hostId }
       )
       results.push(...refreshed)

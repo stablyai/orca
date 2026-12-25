@@ -19,7 +19,10 @@ import {
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { purgeHydratedWorktrees } from './hydrated-worktree-purge'
+import { worktreeListingRefusal } from './detected-worktree-refresh-admission'
+import { acquireSharedRuntimeWorktreeScan } from './runtime-worktree-scan-record'
 import type { WorktreeRefreshResult } from './worktree-refresh-result'
+import type { AdmittedDetectedWorktreeRefresh } from './worktree-slice-types'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createFetchAllWorktrees(
@@ -44,13 +47,30 @@ export function createFetchAllWorktrees(
       async (repo): Promise<WorktreeRefreshResult> => {
         const hostId = getRepoExecutionHostId(repo)
         const failed = { repoId: repo.id, hostId, refresh: null }
+        let finishScan: ((refresh: AdmittedDetectedWorktreeRefresh | null) => void) | undefined
         try {
+          const parsedHost = parseExecutionHostId(hostId)
+          let forceFresh = false
+          if (options?.shareRuntimeScans && parsedHost?.kind === 'runtime') {
+            const shared = await acquireSharedRuntimeWorktreeScan(
+              parsedHost.environmentId,
+              repo.id,
+              (refresh) => worktreeListingRefusal(get(), refresh, repo.id, hostId, false)
+            )
+            if (shared.kind === 'reuse') {
+              return { repoId: repo.id, hostId, refresh: shared.refresh }
+            }
+            if (shared.kind === 'refused') {
+              return failed
+            }
+            finishScan = shared.finish
+            forceFresh = shared.forceFresh
+          }
           const requestStartedState = get()
           const requestStartedWorktrees = selectWorktreesByRepo(requestStartedState)[repo.id]
           const requestStartedDetectedWorktrees =
             selectDetectedWorktreesByRepo(requestStartedState)[repo.id]?.worktrees
           const setup = getProjectHostSetupForRepoHost(requestStartedState, repo.id, hostId)
-          const parsedHost = parseExecutionHostId(hostId)
           const directSshAuthority =
             parsedHost?.kind === 'ssh'
               ? (getCurrentDirectSshAuthority(requestStartedState, hostId) ?? undefined)
@@ -76,7 +96,8 @@ export function createFetchAllWorktrees(
                 hostId,
                 result.catalogVersion,
                 result.repoKind ?? repoKind
-              )
+              ),
+            ...(forceFresh ? { forceFresh: true } : {})
           })
           if (refresh.status !== 'admitted') {
             return failed
@@ -94,13 +115,17 @@ export function createFetchAllWorktrees(
           })
           if (outcome === 'applied') {
             metadata.settle((id, fetchOptions) => get().fetchWorktrees(id, fetchOptions))
+            finishScan?.(refresh)
+            return { repoId: repo.id, hostId, refresh }
           }
-          return outcome === 'applied' ? { repoId: repo.id, hostId, refresh } : failed
+          return failed
         } catch (err) {
           if (!notifyRuntimeScopeForbiddenIfNeeded(err)) {
             console.error(`Failed to fetch worktrees for repo ${repo.id}:`, err)
           }
           return failed
+        } finally {
+          finishScan?.(null)
         }
       }
     )

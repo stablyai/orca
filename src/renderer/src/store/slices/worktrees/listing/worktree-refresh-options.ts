@@ -3,4 +3,5 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 export type WorktreeRefreshAllOptions = {
   hydrationPurge?: 'allow' | 'defer'
   visibilityOwnerHostId?: ExecutionHostId
+  shareRuntimeScans?: boolean
 }

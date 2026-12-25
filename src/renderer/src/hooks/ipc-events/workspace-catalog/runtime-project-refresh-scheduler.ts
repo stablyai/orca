@@ -38,9 +38,11 @@ export async function refreshRuntimeProjectWorktrees(
     options: {
       executionHostId: ExecutionHostId
       suppressRemoteLineageRefresh: true
+      shareRuntimeScan?: boolean
     }
   ) => Promise<unknown>,
-  concurrency = DEFAULT_REFRESH_CONCURRENCY
+  concurrency = DEFAULT_REFRESH_CONCURRENCY,
+  shareRuntimeScans = false
 ): Promise<void> {
   const failures: { repoId: string; error: unknown }[] = []
   const pending = new Set(repos.map((repo) => repo.id))
@@ -58,7 +60,11 @@ export async function refreshRuntimeProjectWorktrees(
     }
     pending.delete(repoId)
     try {
-      await fetchWorktrees(repoId, { executionHostId, suppressRemoteLineageRefresh: true })
+      await fetchWorktrees(repoId, {
+        executionHostId,
+        suppressRemoteLineageRefresh: true,
+        ...(shareRuntimeScans ? { shareRuntimeScan: true } : {})
+      })
     } catch (error) {
       failures.push({ repoId, error })
     }
@@ -92,12 +98,19 @@ export async function refreshRuntimeProjectWorktreesAndLineage(
   repos: readonly { id: string }[],
   fetchWorktrees: Parameters<typeof refreshRuntimeProjectWorktrees>[2],
   fetchWorktreeLineage: (options: { executionHostId: ExecutionHostId }) => Promise<unknown>,
-  concurrency = INTERACTIVE_CONNECT_REFRESH_CONCURRENCY
+  concurrency = INTERACTIVE_CONNECT_REFRESH_CONCURRENCY,
+  shareRuntimeScans = false
 ): Promise<void> {
   const executionHostId = toRuntimeExecutionHostId(environmentId)
   let worktreeFailure: { error: unknown } | null = null
   try {
-    await refreshRuntimeProjectWorktrees(environmentId, repos, fetchWorktrees, concurrency)
+    await refreshRuntimeProjectWorktrees(
+      environmentId,
+      repos,
+      fetchWorktrees,
+      concurrency,
+      shareRuntimeScans
+    )
   } catch (error) {
     worktreeFailure = { error }
   }

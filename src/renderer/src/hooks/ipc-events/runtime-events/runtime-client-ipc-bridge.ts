@@ -8,7 +8,6 @@ import { readBotChangeScopeWithItems } from '../../../../../shared/bots/bot-chan
 import { emitRuntimeClientWindowEvent } from './runtime-client-window-events'
 import { applyHostWorkspaceRowEvent } from '../workspace-catalog/worktree-metadata-set-events'
 import { applyNativeChatLaunchDraftResolved } from '@/runtime/native-chat/launch-drafts/native-chat-launch-draft-runtime-resolution'
-import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
   refreshRuntimeEnvironmentCatalog,
   setRuntimeEnvironmentCatalogSource
@@ -21,7 +20,6 @@ import { subscribeRuntimeClientEvents } from '@/runtime/rpc/subscriptions/runtim
 import { hostsBrowserPagesFor } from '@/runtime/browser/client-hosting/browser-client-host-request-answer'
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-environment-ssh'
-import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import {
   getRepoExecutionHostId,
   toRuntimeExecutionHostId
@@ -34,6 +32,7 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '../../../store/index'
 import { invalidateRemoteWorktreeLineage } from '../../../store/slices/worktrees/metadata/worktree-lineage-readiness'
+import * as runtimeScanRecord from '../../../store/slices/worktrees/listing/runtime-worktree-scan-record'
 import {
   adoptFromEndpoint,
   type OwnedWorktreeEvent
@@ -42,6 +41,7 @@ import { createRuntimeClientEventsSync } from './runtime-client-events-sync'
 import { createRuntimeProjectCatalogRefreshScheduler } from '../workspace-catalog/runtime-project-catalog-refresh'
 import {
   buildRuntimeClientEventEnvironmentKey,
+  captureRuntimeEventAuthority,
   createRuntimeEnvironmentStoreSyncSubscriber,
   getReachableRuntimeEnvironmentIds,
   getRuntimeClientEventEnvironmentIds,
@@ -71,6 +71,7 @@ export function registerRuntimeClientIpcBridge(
   let stopped = false
   unsubs.push(() => {
     stopped = true
+    runtimeScanRecord.clearRuntimeWorktreeScanStream()
   })
   const isRuntimeEventRepoKnown = ({ repoId, executionHostId }: OwnedWorktreeEvent): boolean =>
     (useAppStore.getState().repos ?? []).some(
@@ -88,6 +89,7 @@ export function registerRuntimeClientIpcBridge(
 
   const runtimeProjectRefreshScheduler = createRuntimeProjectCatalogRefreshScheduler()
   const requestProjectRefresh = (environmentId: string): void => {
+    runtimeScanRecord.clearRuntimeWorktreeScans(environmentId)
     invalidateRemoteWorktreeLineage(useAppStore.getState, environmentId)
     runtimeProjectRefreshScheduler.request(environmentId)
   }
@@ -155,6 +157,7 @@ export function registerRuntimeClientIpcBridge(
     }
     const endpoint = { kind: 'environment' as const, environmentId }
     if (event.type === 'worktreesChanged') {
+      runtimeScanRecord.clearRuntimeWorktreeScans(environmentId, event.repoId)
       if (event.sortOrderOnly !== true) {
         invalidateRemoteWorktreeLineage(useAppStore.getState, environmentId)
       }
@@ -193,13 +196,8 @@ export function registerRuntimeClientIpcBridge(
     if (!event.navigation || !navigationTargetsClients(event.navigation)) {
       return
     }
-    const runtimeGeneration = getRuntimeEnvironmentConnectionGeneration(environmentId)
-    const runtimeRevision = getRuntimeEnvironmentRevision(environmentId)
-    const isCurrent = (): boolean =>
-      !stopped &&
-      generation === getEnvironmentSshStateGeneration(environmentId) &&
-      runtimeGeneration === getRuntimeEnvironmentConnectionGeneration(environmentId) &&
-      runtimeRevision === getRuntimeEnvironmentRevision(environmentId)
+    const authorityCurrent = captureRuntimeEventAuthority(environmentId, generation)
+    const isCurrent = (): boolean => !stopped && authorityCurrent()
     const owned = adoptFromEndpoint(endpoint, {
       kind: 'worktreeEvent',
       row: { repoId: event.repoId }
@@ -240,40 +238,37 @@ export function registerRuntimeClientIpcBridge(
     getDesiredEnvironmentIds: () => getRuntimeClientEventEnvironmentIds(readSyncState()),
     getSubscriptionKey: (environmentId) => buildRuntimeClientEventEnvironmentKey([environmentId]),
     subscribe: (environmentId, onEvent, onError, isCurrent, onClose) => {
-      const sshGeneration = getEnvironmentSshStateGeneration(environmentId)
-      const runtimeGeneration = getRuntimeEnvironmentConnectionGeneration(environmentId)
-      const runtimeRevision = getRuntimeEnvironmentRevision(environmentId)
+      const authorityCurrent = captureRuntimeEventAuthority(environmentId)
+      const isStreamCurrent = (): boolean => isCurrent() && authorityCurrent()
       // The follower notes each stream's end, so a read waits for the next stream's admission.
-      return followRelayedStream(environmentId, { onError, onClose }, (stream, onStreamError) =>
-        subscribeRuntimeClientEvents(
-          environmentId,
-          (event) => {
-            if (
-              sshGeneration === getEnvironmentSshStateGeneration(environmentId) &&
-              runtimeGeneration === getRuntimeEnvironmentConnectionGeneration(environmentId) &&
-              runtimeRevision === getRuntimeEnvironmentRevision(environmentId)
-            ) {
-              onEvent(event)
-            }
-          },
-          onStreamError,
-          () => {
-            if (!isCurrent()) {
-              return
-            }
-            invalidateRuntimeClientEventReplay({
-              getSshStateReference: () => useAppStore.getState().sshStateByEnvironment,
-              refreshRuntimeStatus: () => refreshStreamHostStatus(environmentId),
-              requestProjectRefresh: () => catchUpAfterGap(environmentId),
-              markEnvironmentSshStateStale: () =>
-                useAppStore.getState().markEnvironmentSshStateStale(environmentId),
-              hydrateEnvironmentSshState: () =>
-                hydrateRuntimeEnvironmentSshState(environmentId, { force: true }),
-              sync: () => runtimeClientEventsSync.sync([environmentId])
-            })
-          },
-          { hostsBrowserPages: hostsBrowserPagesFor(environmentId), ...stream }
-        )
+      return runtimeScanRecord.trackRuntimeWorktreeScanStream(
+        environmentId,
+        isStreamCurrent,
+        onClose,
+        (hooks) =>
+          followRelayedStream(environmentId, { onError, ...hooks }, (stream, onStreamError) =>
+            subscribeRuntimeClientEvents(
+              environmentId,
+              (event) => isStreamCurrent() && onEvent(event),
+              onStreamError,
+              () => {
+                if (!isCurrent()) {
+                  return
+                }
+                invalidateRuntimeClientEventReplay({
+                  getSshStateReference: () => useAppStore.getState().sshStateByEnvironment,
+                  refreshRuntimeStatus: () => refreshStreamHostStatus(environmentId),
+                  requestProjectRefresh: () => catchUpAfterGap(environmentId),
+                  markEnvironmentSshStateStale: () =>
+                    useAppStore.getState().markEnvironmentSshStateStale(environmentId),
+                  hydrateEnvironmentSshState: () =>
+                    hydrateRuntimeEnvironmentSshState(environmentId, { force: true }),
+                  sync: () => runtimeClientEventsSync.sync([environmentId])
+                })
+              },
+              { hostsBrowserPages: hostsBrowserPagesFor(environmentId), ...stream }
+            )
+          )
       )
     },
     onEvent: handleRuntimeClientEvent

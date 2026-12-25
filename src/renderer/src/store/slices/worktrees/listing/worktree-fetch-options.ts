@@ -12,6 +12,7 @@ export type WorktreeFetchOptions = {
   suppressRemoteLineageRefresh?: boolean
   /** Start a new listing instead of joining one in flight (it may predate a published metadata write). */
   forceFresh?: boolean
+  shareRuntimeScan?: boolean
 }
 
 export type DirectSshWorktreeFetchOptions = WorktreeFetchOptions & {

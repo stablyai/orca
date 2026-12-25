@@ -27,11 +27,61 @@ import { mergeFetchedWorktrees } from './fetched-worktree-merge'
 import { listingMetadataCoverage } from './workspace-metadata-coverage'
 import { notifyRuntimeScopeForbiddenIfNeeded } from './runtime-scope-forbidden-toast'
 import { refreshRemoteWorktreeLineageBestEffort } from '../metadata/worktree-lineage-refresh'
+import { acquireSharedRuntimeWorktreeScan } from './runtime-worktree-scan-record'
+import type { AdmittedDetectedWorktreeRefresh } from './worktree-slice-types'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
+
+type SharedRuntimeScanCheck =
+  | { kind: 'done'; result: boolean }
+  | { kind: 'retry' }
+  | {
+      kind: 'scan'
+      forceFresh: boolean
+      finish: (refresh: AdmittedDetectedWorktreeRefresh | null) => void
+    }
+
+const noopFinish = (): void => {}
+
+async function resolveSharedRuntimeScan(
+  set: AppStoreSet,
+  get: AppStoreGet,
+  repoId: string,
+  hostId: ExecutionHostId,
+  options: WorktreeFetchOptions | DirectSshWorktreeFetchOptions | undefined,
+  relistIfStale: boolean,
+  ownerWasMissingAtStart: boolean
+): Promise<SharedRuntimeScanCheck> {
+  const parsedHost = parseExecutionHostId(hostId)
+  if (
+    !relistIfStale ||
+    !options?.shareRuntimeScan ||
+    parsedHost?.kind !== 'runtime' ||
+    options.forceFresh ||
+    'directSshAuthority' in options ||
+    ownerWasMissingAtStart
+  ) {
+    return { kind: 'scan', forceFresh: options?.forceFresh === true, finish: noopFinish }
+  }
+  const shared = await acquireSharedRuntimeWorktreeScan(
+    parsedHost.environmentId,
+    repoId,
+    (refresh) => worktreeListingRefusal(get(), refresh, repoId, hostId, false)
+  )
+  if (shared.kind === 'reuse') {
+    if (!options.suppressRemoteLineageRefresh) {
+      await refreshRemoteWorktreeLineageBestEffort(ipcOrRuntimeTargetForHostId(hostId), set, get)
+    }
+    return { kind: 'done', result: shared.refresh.result.authoritative }
+  }
+  if (shared.kind === 'refused') {
+    return shared.refusal === 'superseded' ? { kind: 'retry' } : { kind: 'done', result: false }
+  }
+  return shared
+}
 
 export function createFetchWorktrees(
   set: AppStoreSet,
@@ -67,6 +117,7 @@ export function createFetchWorktrees(
   ): Promise<boolean | HostQualifiedDetectedWorktreeResult> {
     const directCallerAuthority =
       options && 'directSshAuthority' in options ? options.directSshAuthority : undefined
+    let finishScan: (refresh: AdmittedDetectedWorktreeRefresh | null) => void = noopFinish
     try {
       const ownerState = get()
       const requestStartedWorktrees = selectWorktreesByRepo(ownerState)[repoId]
@@ -90,6 +141,23 @@ export function createFetchWorktrees(
         settings: ownerState.settings
       })
       const parsedHost = parseExecutionHostId(hostId)
+      const shared = await resolveSharedRuntimeScan(
+        set,
+        get,
+        repoId,
+        hostId,
+        options,
+        relistIfStale,
+        ownerWasMissingAtStart
+      )
+      if (shared.kind === 'done') {
+        return shared.result
+      }
+      if (shared.kind === 'retry') {
+        return await fetchWorktreesAttempt(repoId, options, false)
+      }
+      finishScan = shared.finish
+      const { forceFresh } = shared
       const directSshAuthority =
         parsedHost?.kind === 'ssh'
           ? (directCallerAuthority ?? getCurrentDirectSshAuthority(ownerState, hostId) ?? undefined)
@@ -120,7 +188,7 @@ export function createFetchWorktrees(
             result.repoKind ?? repoKind,
             ownerWasMissingAtStart
           ),
-        ...(options?.forceFresh ? { forceFresh: true } : {})
+        ...(forceFresh ? { forceFresh: true } : {})
       })
       if (refresh.status !== 'admitted') {
         return directCallerAuthority ? refresh.providerResult : false
@@ -172,6 +240,7 @@ export function createFetchWorktrees(
           metadata.settle((id, fetchOptions) => get().fetchWorktrees(id, fetchOptions))
         }
       }
+      finishScan(outcome === 'applied' ? refresh : null)
       switch (outcome) {
         case 'applied':
           break
@@ -198,6 +267,8 @@ export function createFetchWorktrees(
       }
       console.error(`Failed to fetch worktrees for repo ${repoId}:`, err)
       return false
+    } finally {
+      finishScan(null)
     }
   }
   return fetchWorktrees

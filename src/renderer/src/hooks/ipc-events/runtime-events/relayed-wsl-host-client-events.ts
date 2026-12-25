@@ -89,12 +89,16 @@ export function createRelayedStreamFollower(
   const held = new Map<string, () => void>()
   const follow = (
     environmentId: string,
-    { onError, onClose }: { onError: (error: unknown) => void; onClose: () => void },
+    {
+      onError,
+      onClose,
+      onReady: onStreamReady
+    }: { onError: (error: unknown) => void; onClose: () => void; onReady?: () => void },
     open: (stream: FollowedStream, onError: (error: unknown) => void) => Promise<StreamHandle>
   ): Promise<StreamHandle> => {
     if (parseRelayedWslHostEnvironmentId(environmentId) === null) {
       readStatuses(environmentId)
-      return open({ onReady: () => {}, onClose }, onError)
+      return open({ onReady: () => onStreamReady?.(), onClose }, onError)
     }
     const stream = { admitted: false }
     current.set(environmentId, stream)
@@ -108,6 +112,7 @@ export function createRelayedStreamFollower(
         return
       }
       stream.admitted = true
+      onStreamReady?.()
       // The reads below are this window's own, not a person's: tagged background.
       noteRelayedHostCatchUp(environmentId)
       if (everAdmitted.has(environmentId)) {

@@ -4,7 +4,7 @@ import { refreshRuntimeProjectWorktreesAndLineage } from './runtime-project-refr
 
 export async function refreshRuntimeSidebar(
   environmentId: string,
-  { refreshGroups = false } = {}
+  { refreshGroups = false, shareRuntimeScans = false } = {}
 ): Promise<void> {
   const store = useAppStore.getState()
   const owner = { runtimeEnvironmentId: environmentId }
@@ -14,7 +14,9 @@ export async function refreshRuntimeSidebar(
         environmentId,
         loadedRepos,
         store.fetchWorktrees,
-        store.fetchWorktreeLineage
+        store.fetchWorktreeLineage,
+        undefined,
+        shareRuntimeScans
       )
     )
   ]

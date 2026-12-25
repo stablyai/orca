@@ -14,7 +14,10 @@ import {
 export function createRuntimeProjectCatalogRefreshScheduler(): RuntimeProjectRefreshScheduler {
   return createRuntimeProjectRefreshScheduler({
     refresh: async (environmentId) => {
-      const sidebar = refreshRuntimeSidebar(environmentId, { refreshGroups: true })
+      const sidebar = refreshRuntimeSidebar(environmentId, {
+        refreshGroups: true,
+        shareRuntimeScans: true
+      })
       // Why: project events can reveal target CRUD, but known target states already arrive by push.
       void refreshRuntimeEnvironmentSshTargetMetadata(environmentId).catch(() => {})
       // Why: hosts without workspaceViewChanged still refresh their columns here.

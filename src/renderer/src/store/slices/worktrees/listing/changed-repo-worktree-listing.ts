@@ -8,6 +8,17 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { AppState } from '../../../types'
 import { mapReposForWorktreeRefresh } from './worktree-refresh-pool'
 
+/** Counts projects on this computer and SSH; paired hosts scan via their own refresh. */
+export function countNonRuntimeRepos(repos: readonly Repo[]): number {
+  let count = 0
+  for (const repo of repos) {
+    if (parseExecutionHostId(getRepoExecutionHostId(repo))?.kind !== 'runtime') {
+      count += 1
+    }
+  }
+  return count
+}
+
 /** Runtime repos list through their host's catalog refresh. */
 export function refreshChangedNonRuntimeRepoWorktrees(
   state: Pick<AppState, 'repos' | 'fetchWorktrees'>,

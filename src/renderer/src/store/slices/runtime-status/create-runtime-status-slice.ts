@@ -48,6 +48,7 @@ import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/te
 import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { relayedHostsOfRetiredMachines } from './relayed-hosts-of-retired-machines'
 import { pruneRemovedHostFilters } from './retired-visible-workspace-hosts'
+import { clearRuntimeWorktreeScanStream } from '../worktrees/listing/runtime-worktree-scan-record'
 
 export const createRuntimeStatusSlice: (
   set: RuntimeStatusStoreSetState,
@@ -183,6 +184,7 @@ export const createRuntimeStatusSlice: (
       // Removed only: a re-paired host is still listed, and its saved filter entries still mean it.
       pruneRemovedHostFilters(get, set, removedIds)
       retiredEnvironmentIds.forEach(dismissRuntimeDisconnectedToast)
+      retiredEnvironmentIds.forEach((id) => clearRuntimeWorktreeScanStream(id))
     }
     reconcileWebSessionCloseReplaysWithCatalog(pairedTerminalTabCloseIntentStoreOf(get), {
       listed: knownRuntimeHostIds(nextIds),
