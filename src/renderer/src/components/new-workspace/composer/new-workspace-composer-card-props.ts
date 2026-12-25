@@ -1,3 +1,4 @@
+import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
@@ -99,6 +100,7 @@ export type NewWorkspaceComposerCardProps = {
   projectLocked?: boolean
   name: string
   onNameValueChange: (value: string) => void
+  pendingEmojiShortcodes: PendingWorkspaceEmojiShortcodes
   branchNameOverride: string | undefined
   onBranchNameOverrideChange: (value: string | undefined) => void
   baseBranch?: string

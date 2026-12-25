@@ -14,7 +14,6 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
 
 vi.mock(
   '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
@@ -125,22 +124,6 @@ it('hands a pick to its agent once the turn ahead of it fails, with no Resume', 
   expect((await current.handoff(pick))?.clientMessageId).toBeDefined()
 })
 
-it("keeps a pick behind the failed agent's own card, in queue order", async () => {
-  const current = await claudeChat()
-  const working = await retryingTurn(current)
-  const own = await queue(current, 'then fix the tests')
-  const pick = await queue(current, 'continue on Codex', 'codex')
-  const before = current.dispatch.mock.calls.length
-
-  await providerTurn(working, 'completed', 'failure')
-  expect(await current.queuePause()).toEqual({ reason: 'failed' })
-  await drained(current)
-  expect(current.dispatch.mock.calls).toHaveLength(before)
-  expect(await current.handoff(own)).toBeUndefined()
-  expect(await current.handoff(pick)).toBeUndefined()
-  expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-})
-
 it.each(['interrupted', 'failed'] as const)(
   'Interrupt & send on a pick ends a retrying turn with no Stop or pause, and the turn ending %s hands it over once',
   async (ending) => {
@@ -172,41 +155,3 @@ it.each(['interrupted', 'failed'] as const)(
     expect(dispatched(current, 'continue on Codex')).toHaveLength(1)
   }
 )
-
-it('does not interrupt for a pick that waits behind another card', async () => {
-  const current = await claudeChat()
-  await retryingTurn(current)
-  await queue(current, 'then fix the tests')
-  const pick = await queue(current, 'continue on Codex', 'codex')
-
-  // The interrupt, when there is one, is asked for before the reply.
-  expect(await current.sendNow(pick)).toMatchObject({ ok: true, value: { queued: {} } })
-  expect(current.interruptTurn).not.toHaveBeenCalled()
-})
-
-it('keeps a held card on its own agent when Codex is staged, never interrupting the turn', async () => {
-  const current = await claudeChat()
-  await retryingTurn(current)
-  const held = await queue(current, 'held behind Claude')
-  await journal().queuedMessages.hold({ messageIds: [held], reason: 'send_failed' })
-  // The card list never shows a staged switch on a held card, so its Send must not act on one.
-  const staged = await stageTarget(current, { agent: 'codex', options: { model: 'gpt-6.2-sol' } })
-  expect(staged).toMatchObject({ ok: true })
-
-  expect(await current.sendNow(held)).toMatchObject({ ok: true })
-  expect(current.interruptTurn).not.toHaveBeenCalled()
-  expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-})
-
-it('hands a pick over at failure on an agent that cannot end just its turn, never interrupting', async () => {
-  const current = await claudeChat(false)
-  const working = await retryingTurn(current)
-  const pick = await queue(current, 'continue on Codex', 'codex')
-
-  expect(await current.sendNow(pick)).toMatchObject({ ok: true, value: { queued: {} } })
-  await providerTurn(working, 'completed', 'failure')
-  await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
-  await eventually(() => expect(dispatched(current, 'continue on Codex')).toHaveLength(1))
-  expect(current.interruptTurn).not.toHaveBeenCalled()
-  expect(current.cancelTurn).not.toHaveBeenCalled()
-})

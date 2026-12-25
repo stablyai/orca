@@ -25,7 +25,7 @@ import {
 } from './session/status/native-chat-view-state'
 import { NativeChatMarkdownImageOwnerContext } from './media/images/native-chat-markdown-image-owner'
 import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-native-chat-file-link-existence'
-import { useBotChatOwner } from '../bots/use-bot-chat-identity'
+import { useBotChatOwner } from '../bots/chats/use-bot-chat-identity'
 import {
   NativeChatSlackMirrorContext,
   useNativeChatSlackMirror
@@ -52,7 +52,7 @@ import { NativeChatRewindDialogHost } from '@/components/native-chat/messages/ac
 import { NativeChatDockTranscript } from './pane/dock/NativeChatDock'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useNativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/use-native-chat-structured-composer-transport'
-import { BotChatSwitchScopeContext, useBotChatHarnessSwitch } from '../bots/bot-chat-switch'
+import { BotChatSwitchScopeContext, useBotChatHarnessSwitch } from '../bots/chats/bot-chat-switch'
 import { NativeChatStructuredComposerTrayStack } from '@/components/native-chat/pane/actions/NativeChatStructuredComposerTabStrips'
 import { nativeChatPaneHeader } from '@/components/native-chat/pane/actions/NativeChatPaneHeader'
 import { NativeChatWorkerAutoCloseBanner } from '@/components/native-chat/worker-lifetime/NativeChatWorkerAutoCloseBanner'
@@ -179,7 +179,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     composerRef,
     questionAnswerInputRef,
     transcriptRef: submits.messageListRef,
-    fileLinkContext,
+    fileLinkContext: imageOwner?.wslMovedFileLinkContext ?? fileLinkContext,
     composerReady: composerShown && install.unavailableHint === undefined,
     surfaceReady: !composerShown || install.unavailableHint !== undefined,
     conversationShown: viewState.kind === 'ready',
@@ -213,7 +213,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     target: props.target,
     agent: activeAgent,
     sessionId: props.sessionId,
-    isWorking: controller.isWorking || hostHeld,
+    isWorking: controller.sendsWait || hostHeld,
     reportComposerError,
     focusComposer,
     transport
@@ -313,6 +313,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                   railOutline={controller.railOutline}
                                   isVisible={props.isVisible}
                                   isWorking={controller.isWorking}
+                                  queueSendsNext={controller.queueSendsNext}
                                   expandSignal={false}
                                   workingStartedAt={controller.workingStartedAt}
                                   settledTurns={controller.settledTurns}
@@ -323,6 +324,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                   runtimeContext={imageRuntimeContext}
                                   deliveryNotices={deliveryNotices}
                                   {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
+                                  workflowAgents={subagents.workflowAgents}
                                   workerChip={<NativeChatWorkerChipSlot />}
                                 />
                               )}

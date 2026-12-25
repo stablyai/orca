@@ -15,7 +15,7 @@ import { searchRepos } from '@/lib/workspace/catalog/repo-search'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { namesLine } from '@/components/bots/bot-settings-row-states'
+import { namesLine } from '@/components/bots/settings-view/bot-settings-row-states'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import {
   getRepoExecutionHostId,
@@ -27,7 +27,7 @@ import {
   type BotOwnSkillsView,
   type BotSkillProjectView
 } from '../../../../../shared/bots/bot-skill-projects'
-import type { BotAgentSkillsFolder } from '../../../../../shared/bots/bot-package'
+import type { BotAgentSkillsFolder } from '../../../../../shared/bots/sharing/bot-package'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'

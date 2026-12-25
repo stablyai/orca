@@ -1,3 +1,4 @@
+import { showLazyDeleteWorktreeFailureToast } from '@/components/sidebar/workspace-actions/deletion/load-delete-worktree-failure-toast'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 import { removeWorkspaceUnreadState } from '../slices/workspace-attention/workspace-unread-removal'
 import { retireWorkspaceActivityStamps } from '../slices/worktrees/session/workspace-activity-stamps'
@@ -125,9 +126,7 @@ export function createFolderWorkspaceDeleteAction(
       console.error('Failed to delete folder workspace:', err)
       const error = readIpcErrorDetail(err) ?? errorMessage(err)
       if (!options?.remove && isArchiveHookRemovalError(error)) {
-        const { showDeleteWorktreeFailureToast } =
-          await import('@/components/sidebar/workspace-actions/deletion/delete-worktree-failure-toast')
-        showDeleteWorktreeFailureToast({
+        await showLazyDeleteWorktreeFailureToast({
           error,
           canForceDelete: false,
           forceDeleteReason: null,

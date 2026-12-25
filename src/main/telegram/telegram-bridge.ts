@@ -114,20 +114,23 @@ export class TelegramBridge {
     if (!seam || !client) {
       return
     }
-    const { chatId, telegramBotId } = routed.target
-    const noticeKey = `n:${chatId}:${routed.message.message_id}`
+    const { telegramBotId } = routed.target
+    // Saving the bot again replaces its client, not its installation: the message still counts.
+    const connection = () =>
+      this.deps.getClient(telegramBotId) && (this.deps.getInstallationId?.(telegramBotId) ?? '')
+    const startedOn = connection()
+    const isStale = () => signal?.aborted || connection() !== startedOn
+    const noticeKey = `n:${routed.target.chatId}:${routed.message.message_id}`
     const { text, images } = await prepareInboundTelegramText(
       client,
       routed.message,
       routed.target,
       [routed.text],
-      () =>
-        !signal?.aborted && this.deps.getClient(telegramBotId) === client
-          ? this.deps.stateStore.claimMessage(telegramBotId, noticeKey, this.now())
-          : Promise.resolve(false),
+      async () =>
+        !isStale() && this.deps.stateStore.claimMessage(telegramBotId, noticeKey, this.now()),
       { agent: routed.bot.agent, ensureChat: () => this.deps.host().chat?.ensure(), signal }
     )
-    if (signal?.aborted || !text || this.deps.getClient(telegramBotId) !== client) {
+    if (!text || isStale()) {
       return
     }
     this.startWatching()

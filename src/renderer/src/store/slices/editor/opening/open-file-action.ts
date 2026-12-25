@@ -7,6 +7,7 @@ import { takeNextEditorFocusRequestToken } from '../focus/editor-focus-reveal'
 import { applyOpenFileToState } from './open-file-apply'
 import type { OpenFileApplyScratch } from './open-file-apply'
 import {
+  afterPendingGroupOpens,
   afterPendingTab,
   pendingTabGroupId
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
@@ -75,6 +76,13 @@ export function createOpenFileAction(
           options?.groupIndex
         )
       ) ?? scratch.editorItemFileId
+    const { splitGroupId } = scratch
+    if (splitGroupId) {
+      // Why: main may answer with a tab another window shows, which never fills the split.
+      afterPendingGroupOpens(splitGroupId, () =>
+        get().closeEmptyGroup(editorItemWorktreeId, splitGroupId)
+      )
+    }
     const settled: { ran: boolean; result: EditorOpenResult | null } = { ran: false, result: null }
     // Why after: a new tab is drawn only with main's frame.
     afterPendingTab(editorItemViewStateId, (shownId) => {
@@ -195,7 +203,8 @@ export function createOpenFileAction(
       })
     },
     openFileForLink: (file, options, intent, onShown, isCurrentRequest) => {
-      pendingOpens.delete(options?.placementWorkspaceId ?? file.worktreeId)
+      const workspaceId = options?.placementWorkspaceId ?? file.worktreeId
+      pendingOpens.delete(workspaceId)
       const candidates = editorFileAliasCandidates(get(), file, options)
       const show = (alias?: OpenFile) =>
         open(
@@ -214,10 +223,17 @@ export function createOpenFileAction(
       if (!candidates) {
         return show()
       }
-      const isCurrent = isCurrentRequest ?? (() => true)
-      return findEditorFileAlias(file, candidates, isCurrent, isStillOpen).then((alias) =>
-        isCurrent() ? show(alias) : null
-      )
+      const request = Symbol()
+      pendingOpens.set(workspaceId, request)
+      const isCurrent = () =>
+        pendingOpens.get(workspaceId) === request && (isCurrentRequest?.() ?? true)
+      return findEditorFileAlias(file, candidates, isCurrent, isStillOpen).then((alias) => {
+        const current = isCurrent()
+        if (pendingOpens.get(workspaceId) === request) {
+          pendingOpens.delete(workspaceId)
+        }
+        return current ? show(alias) : undefined
+      })
     }
   }
 }
