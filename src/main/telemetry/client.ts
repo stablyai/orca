@@ -13,6 +13,7 @@ import {
   telemetryEventSampleRate
 } from './event-sampling'
 import * as protectedMilestones from './protected-milestones'
+import { bindAgentHookTelemetrySession, syncFirstHookHeardListener } from './agent-hook-telemetry'
 import { experimentCohortProps } from './experiment-cohort-props'
 import { getCohortAtEmit } from './cohort-classifier'
 import {
@@ -92,6 +93,7 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   trackedDashboardActiveDays.clear()
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
   remote.bindRemoteOutcomeSession(store, activeInstallId, track)
+  bindAgentHookTelemetrySession(store, track, onTelemetryAvailable, isTelemetryEnabled)
   postHogStart.resetStart()
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
@@ -127,7 +129,8 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
     getClient: () => posthog,
     getStore: () => (shuttingDown ? null : storeRef),
     isStartDeferred: postHogStart.isStartDeferred,
-    onTelemetryEnabled: () => telemetryAdmissionListeners.notify()
+    onTelemetryEnabled: () => telemetryAdmissionListeners.notify(),
+    onTelemetryDisabled: syncFirstHookHeardListener
   })
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
   telemetryAdmissionListeners.notify()
@@ -282,20 +285,16 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
     return
   }
   optOutPending ||= !optedIn
+  void (!optedIn && syncFirstHookHeardListener())
   void (!optedIn && remote.clearRemoteOutcomes())
   try {
     // Start before consent changes: opt-out must flush held events and enqueue its own event first.
     await startPostHogClient()
-    const settings = storeRef.getSettings()
     // Deep-merge opt-in without clobbering installation identity or cohort.
-    storeRef.updateSettings(
-      { telemetry: telemetryWithOptIn(settings, optedIn) },
-      { notifyListeners: true }
-    )
+    const telemetry = telemetryWithOptIn(storeRef.getSettings(), optedIn)
+    storeRef.updateSettings({ telemetry }, { notifyListeners: true })
   } finally {
-    if (!optedIn) {
-      optOutPending = false
-    }
+    optOutPending &&= optedIn
   }
 
   const client = posthog
@@ -348,6 +347,7 @@ export async function shutdownTelemetry(): Promise<void> {
   remote.flushRemoteOutcomes(true)
   shuttingDown = true
   dailyRows = observationExpiries.length = 0
+  bindAgentHookTelemetrySession(null)
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
   const instance = postHogStart.hasSendableHeldCaptures() ? await startPostHogClient() : posthog

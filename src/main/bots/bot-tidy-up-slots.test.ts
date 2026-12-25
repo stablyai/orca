@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { BackgroundRunPower } from './bot-background-run'
+import type { BackgroundRunPower } from './automations/bot-background-run'
 import { TIDY_UP_RUN_LIMIT_MS } from './bot-memory-tidy-up'
 import { TidyUpReads } from './bot-tidy-up-slots'
 

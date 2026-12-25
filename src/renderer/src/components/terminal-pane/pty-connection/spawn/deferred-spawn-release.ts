@@ -10,8 +10,9 @@ import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/wo
 import { showPaneTerminalEnded } from './main-pane-start-wait'
 import type { PendingStartupCommand } from '../startup/fresh-spawn-types'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase, PaneStartGate } from '../pane-session-field-groups'
 
-export function releaseDeferredCwdFence(session: ConnectPanePtySession): void {
+export function releaseDeferredCwdFence(session: PaneSessionBase): void {
   if (!session.transport.getPtyId()) {
     session.transport.abandonPreconnectInput?.()
     try {
@@ -24,7 +25,7 @@ export function releaseDeferredCwdFence(session: ConnectPanePtySession): void {
 
 // Visibility can consume the same hibernation record as a phone wake. Only the request bypasses deletion.
 export async function runRequestedPaneWake(
-  session: ConnectPanePtySession,
+  session: PaneStartRetrySession,
   wake: () => Promise<string | null>
 ): Promise<string | null> {
   const entry = session.getSleepingRecordForPane(useAppStore.getState())
@@ -54,8 +55,12 @@ export async function runRequestedPaneWake(
   }
 }
 
+export type PaneStartRetrySession = PaneSessionBase &
+  PaneStartGate &
+  Pick<ConnectPanePtySession, 'deferredSpawn' | 'wakeHibernatedAgentPane' | 'startFreshSpawn'>
+
 export function paneStartRetry(
-  session: ConnectPanePtySession,
+  session: PaneStartRetrySession,
   start: () => Promise<string | null>
 ) {
   const restart = session.userRestart
@@ -73,7 +78,7 @@ export function paneStartRetry(
   }
 }
 
-export function takeRequestedPaneWake(session: ConnectPanePtySession, connect?: () => void) {
+export function takeRequestedPaneWake(session: PaneStartRetrySession, connect?: () => void) {
   const entry = session.getSleepingRecordForPane?.(useAppStore.getState())
   const request = entry && wakes.claimPaneWake(entry.record, session.executionHostId)
   if (!request) {
@@ -109,7 +114,10 @@ export function takeRequestedPaneWake(session: ConnectPanePtySession, connect?: 
 }
 
 /** A new tab, split or deliberate restart still opens a shell in the leftover. */
-export function isAutomaticPaneRestore(session: ConnectPanePtySession, restoring?: boolean) {
+export function isAutomaticPaneRestore(
+  session: PaneSessionBase & PaneStartGate,
+  restoring?: boolean
+) {
   return (
     !session.deps.restartsPane &&
     !session.deps.freshSplit &&
@@ -125,14 +133,16 @@ export function isAutomaticPaneRestore(session: ConnectPanePtySession, restoring
 }
 
 export function holdsDeletedWorkspaceRestore(
-  session: ConnectPanePtySession,
+  session: PaneSessionBase & PaneStartGate,
   automatic = isAutomaticPaneRestore(session)
 ): boolean {
   return automatic && awaitsWorktreeDeleteRetry(session.deps.worktreeId, session.executionHostId)
 }
 
 // A server holds only checkouts on its own disk, not those on an SSH target.
-export function hostGuardsAutomaticRestores(session: ConnectPanePtySession): boolean {
+export function hostGuardsAutomaticRestores(
+  session: Pick<ConnectPanePtySession, 'executionHostId' | 'runtimeEnvironmentId' | 'deps'>
+): boolean {
   if (hosts.parseExecutionHostId(session.executionHostId)?.kind === 'ssh') {
     return false
   }
@@ -144,13 +154,15 @@ export function hostGuardsAutomaticRestores(session: ConnectPanePtySession): boo
     : session.executionHostId === hosts.LOCAL_EXECUTION_HOST_ID
 }
 
-export function paneTeardownStarted(session: ConnectPanePtySession): boolean {
+export function paneTeardownStarted(
+  session: Pick<ConnectPanePtySession, 'deps' | 'executionHostId'>
+): boolean {
   const deletions = useAppStore.getState().deleteStateByWorktreeId
   return hasWorktreeTeardownStarted(deletions, session.deps.worktreeId, session.executionHostId)
 }
 
 export function cancelPaneStartIfNeeded(
-  session: ConnectPanePtySession,
+  session: PaneSessionBase & PaneStartGate,
   startup: Pick<PendingStartupCommand, 'resumeSource'> | null | undefined,
   phase: 'attach' | 'spawn' = 'spawn'
 ): boolean {

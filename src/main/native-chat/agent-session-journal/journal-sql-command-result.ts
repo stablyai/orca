@@ -2,24 +2,24 @@ import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/ag
 import { nativeChatTaskListTool } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import { readAntigravityPlanFrame } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { latestJournalToolTurn } from './journal-domain-latest-task-list'
-import { journalDomainPublicCursor } from './journal-domain-context-replacement'
-import { claimJournalSqlItemInputs } from './journal-sql-item-claims'
+import { journalDomainPublicCursor } from './context-epochs/journal-domain-context-replacement'
+import { claimJournalSqlItemInputs } from './items/journal-sql-item-claims'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemForWire } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
-import { journalPreviewSkeleton } from './journal-preview-item-projection'
+import { journalPreviewSkeleton } from './items/journal-preview-item-projection'
 import type Database from '../../sqlite/sync-database'
-import type { JournalWriterCommand } from './journal-writer-command'
+import type { JournalWriterCommand } from './writing/journal-writer-command'
 import {
   journalPlanWrite,
   type JournalWriterCommit,
   type JournalWriterPublication
-} from './journal-writer-changes'
+} from './writing/journal-writer-changes'
 import { applyJournalWriterEffect, type JournalWriterCoordinate } from './journal-writer-effects'
 import {
   readJournalDomainQueueRevision,
   readJournalDomainWaitingCardCount
-} from './journal-domain-queue-revision'
+} from './queued-messages/journal-domain-queue-revision'
 
 export function finishJournalSqlCommand(
   db: Database.Database,

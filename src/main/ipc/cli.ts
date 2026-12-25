@@ -164,7 +164,7 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
       // Keep status reads independent of long repairs; re-polling corrects transient state.
       const distro = resolveWslCliDistro(args)
       const readStatus = async (): Promise<CliInstallStatus> => {
-        // Opening Settings must not start a stopped distro (E9); its refresh button wakes it.
+        // Opening Settings must not start a stopped distro; its refresh button wakes it.
         const blocked = await blockedWslDistroForExec(distro)
         if (blocked) {
           // A distro-wide exec is never a bridge project's path; offline reads as stopped.

@@ -35,6 +35,7 @@ const NATIVE_RUNTIME_PREFIXES = [
 
 const SHARED_PACKAGE_PREFIXES = [
   '.npmrc',
+  'native/rust-toolchain.toml',
   'pnpm-workspace.yaml',
   'config/pnpmfile.cjs',
   '.github/actions/install-mobile-dependencies/',
@@ -231,6 +232,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/shared/shell/launch/agents/claude-shell-function.windows.test.ts',
   'src/main/windows/windows-cmd-shim-command.windows.test.ts',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.windows.test.ts',
+  'src/main/automations/launch/automation-terminal-prompt-carry.test.ts',
   'src/main/external-editors/external-editor-launch.win32.test.ts',
   'src/cli/orchestration/recovery/orchestration-mutation-recovery.test.ts',
   'src/main/cli/launchers/cli-dev-launcher.win32.test.ts',
@@ -292,6 +294,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/persistence/profile-state/',
   'src/main/plugins/workers/',
   'src/main/power/windows-power-request',
+  'src/main/pty/shell-startup/omp-shell-wrapper',
   'src/main/runtime/files/watch/windows-file-watch',
   'src/main/runtime/rpc/server/pairing/',
   'src/main/ssh/remote-exec/ssh-remote-powershell',

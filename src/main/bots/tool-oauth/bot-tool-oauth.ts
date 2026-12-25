@@ -3,7 +3,7 @@
 // (RFC 7636), a client ID metadata document or dynamic registration (RFC 7591), resource indicators
 // (RFC 8707), issuer checks (RFC 9207) and revocation (RFC 7009), following the MCP authorization
 // spec. This file holds what the sign-in, token and revocation modules share.
-import type { BotToolSignInFailure } from '../../../shared/bot-tool-sign-in'
+import type { BotToolSignInFailed, BotToolSignInFailure } from '../../../shared/bot-tool-sign-in'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { AuthorizationServerMetadata } from '@modelcontextprotocol/sdk/shared/auth.js'
@@ -20,8 +20,11 @@ export type BotToolOAuthKey = { folder: string; credentialId: string }
 export type BotToolGrant = { token: string; grant: number }
 
 /** A failure with a fixed code; its message never carries provider text, a URL or a secret. */
-export class BotToolSignInError extends Error {
-  constructor(readonly code: BotToolSignInFailure) {
+export class BotToolSignInError extends Error implements BotToolSignInFailed {
+  constructor(
+    readonly code: BotToolSignInFailure,
+    readonly privateOrigin?: string
+  ) {
     super(`Sign-in failed: ${code}`)
   }
 }

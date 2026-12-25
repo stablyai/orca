@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { appendFile, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +18,8 @@ import {
   openTestAgentSessionRecordStore
 } from '../records/agent-session-record-store-test-harness'
 import { seedTestAgentSessionRecordStore } from '../records/agent-session-record-store-persistence.test-fixture'
+import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { adoptCodexThreadNames } from './codex-thread-name-adoption'
 import { structuredChatNamingDeps } from './structured-chat-naming-runtime'
 import type { StructuredChatNamingDeps } from '../../../native-chat/conversation-naming/structured-chat-naming-types'
 import { getDefaultSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
@@ -87,6 +89,7 @@ describe("a provider's title for a bot's chats", () => {
   const TEAMMATE_HOME = '00000000-0000-4000-8000-0000000000c1'
   const USER_NAMED = '00000000-0000-4000-8000-0000000000d1'
   const WORKER = '00000000-0000-4000-8000-0000000000e1'
+  const REPLACED_HOME = '00000000-0000-4000-8000-0000000000f1'
   const bot = makeTestBot({
     folderWorkspaceId: 'bot-home',
     chatSessionId: OWNER_HOME,
@@ -145,7 +148,20 @@ describe("a provider's title for a bot's chats", () => {
         botChat(OWNER_HOME_CLEARED),
         botChat(TEAMMATE_HOME),
         botChat(USER_NAMED, { conversationName: 'My plan', conversationNameSource: 'user' }),
-        botChat(WORKER)
+        botChat(WORKER),
+        botChat(REPLACED_HOME, {
+          provider: 'codex',
+          accountHome: { variable: 'CODEX_HOME', path: stateDirectory },
+          providerHandleChain: [
+            {
+              linkId: 'link-1',
+              origin: 'created',
+              mintedAtFence: 7,
+              observedAt: 1_000,
+              handle: codexProviderHandle('thread-home')
+            }
+          ]
+        })
       ]
     })
     const store = await openTestAgentSessionRecordStore(stateDirectory)
@@ -177,6 +193,21 @@ describe("a provider's title for a bot's chats", () => {
     const before = store.getRecord(sessionId)?.conversationName
     expect(await naming.setProviderName(sessionId, 'Release checklist')).toBe(false)
     expect(store.getRecord(sessionId)?.conversationName).toBe(before)
+  })
+
+  it('never gives a replaced Home back the Home name Orca saved in Codex', async () => {
+    const { store, naming } = await botHomeChats()
+    const nameAfterCodexSays = async (name: string) => {
+      await appendFile(
+        join(stateDirectory, 'session_index.jsonl'),
+        `${JSON.stringify({ id: 'thread-home', thread_name: name })}\n`
+      )
+      await adoptCodexThreadNames({ store, conversationNaming: naming }, [REPLACED_HOME])
+      return store.getRecord(REPLACED_HOME)?.conversationName
+    }
+    expect(await nameAfterCodexSays('Home')).toBe('seeded from the first prompt')
+    expect(await nameAfterCodexSays('Alice’s Home')).toBe('seeded from the first prompt')
+    expect(await nameAfterCodexSays('Release checklist')).toBe('Release checklist')
   })
 })
 
