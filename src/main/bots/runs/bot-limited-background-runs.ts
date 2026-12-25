@@ -5,6 +5,8 @@ import type { BotRunReconcile } from '../../automations/bot-automation-launch'
 import type { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readSavedUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { BotConversationActsFor } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
+import { orchestrationDbClassLoading } from '../../runtime/orchestration/db/orchestration-db-class'
 import { isBotSessionThreadLinked } from '../chats/bot-chat-replacement'
 import { botHomeRootOf } from '../workspaces/bot-home-chat-name'
 import { closeSupersededLooks } from '../look-around/bot-superseded-look-close'
@@ -12,7 +14,7 @@ import { closeSupersededLooks } from '../look-around/bot-superseded-look-close'
 type AutomationHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 type SavedAutomationRun = Pick<
   AutomationRun,
-  'chatSessionId' | 'event' | 'trigger' | 'status' | 'scheduledFor' | 'notStarted'
+  'automationId' | 'chatSessionId' | 'event' | 'trigger' | 'status' | 'scheduledFor' | 'notStarted'
 >
 
 const MAX_TRACKED_AUTOMATIONS = 512
@@ -84,77 +86,140 @@ function trackLimitedRun(
   tracked.set(sessionId, existing === undefined ? scheduledFor : Math.max(existing, scheduledFor))
 }
 
-function savedAutomationRuns(
-  runtime: OrcaRuntimeService,
-  automationId: string
-): readonly SavedAutomationRun[] | null {
+function savedAutomationRuns(runtime: OrcaRuntimeService): readonly SavedAutomationRun[] | null {
   try {
-    return runtime.listAutomationRuns?.(automationId) ?? null
+    return runtime.listAutomationRuns?.() ?? null
   } catch {
     return null
   }
 }
 
-function savedFailedRunSessions(runs: readonly SavedAutomationRun[]): Map<string, number> {
-  const seenSessions = new Set<string>()
-  const protectedSessions = new Set<string>()
+function savedFailedRunSessions(
+  runs: readonly SavedAutomationRun[],
+  automationId: string,
+  rootOf: (sessionId: string) => string
+): Map<string, number> {
+  const seenRoots = new Set<string>()
+  const protectedRoots = new Set<string>()
   const failedBySession = new Map<string, number>()
   for (const run of runs) {
     const sessionId = run.chatSessionId
     if (!sessionId) {
       continue
     }
-    if (seenSessions.has(sessionId)) {
-      protectedSessions.add(sessionId)
+    const root = rootOf(sessionId)
+    if (seenRoots.has(root)) {
+      protectedRoots.add(root)
     } else {
-      seenSessions.add(sessionId)
+      seenRoots.add(root)
     }
     if (run.event || run.trigger === 'event' || run.status !== 'dispatch_failed') {
-      protectedSessions.add(sessionId)
+      protectedRoots.add(root)
       continue
     }
-    if (run.notStarted) {
+    if (run.automationId !== automationId || run.notStarted) {
       continue
     }
     failedBySession.set(sessionId, run.scheduledFor)
   }
-  for (const sessionId of protectedSessions) {
-    failedBySession.delete(sessionId)
+  for (const sessionId of failedBySession.keys()) {
+    if (protectedRoots.has(rootOf(sessionId))) {
+      failedBySession.delete(sessionId)
+    }
   }
   return failedBySession
+}
+
+async function readAutomationActsFor(
+  runtime: OrcaRuntimeService,
+  roots: readonly string[]
+): Promise<Map<string, BotConversationActsFor> | null> {
+  if (roots.length === 0) {
+    return new Map()
+  }
+  try {
+    const hasExisting = typeof runtime.getExistingOrchestrationDb === 'function'
+    let db = hasExisting
+      ? runtime.getExistingOrchestrationDb()
+      : (runtime.getOrchestrationDb?.() ?? null)
+    if (!db && hasExisting) {
+      const loading = orchestrationDbClassLoading()
+      if (loading) {
+        await loading
+        db = runtime.getExistingOrchestrationDb()
+      }
+    }
+    if (!db?.botConversationActsFor) {
+      return new Map()
+    }
+    return db.botConversationActsFor.listBotConversationActsFor(roots)
+  } catch {
+    return null
+  }
+}
+
+async function readUsageLimitCutState(
+  host: AutomationHost,
+  sessionId: string
+): Promise<'limited' | 'none' | 'error'> {
+  try {
+    const cut = await readSavedUsageLimitCut(host.deps.journalDatabase, sessionId)
+    return cut ? 'limited' : 'none'
+  } catch {
+    return 'error'
+  }
 }
 
 async function hydrateLimitedBackgroundRuns(
   runtime: OrcaRuntimeService,
   host: AutomationHost,
-  automationId: string
-): Promise<void> {
+  automationId: string,
+  rootOf: (sessionId: string) => string
+): Promise<ReadonlySet<string>> {
+  const freshlyLimited = new Set<string>()
   const hydrated = getHydratedAutomations(runtime)
   if (hydrated.has(automationId)) {
-    return
+    return freshlyLimited
   }
-  const runs = savedAutomationRuns(runtime, automationId)
+  const runs = savedAutomationRuns(runtime)
   if (!runs) {
-    return
+    return freshlyLimited
   }
-  const candidates = [...savedFailedRunSessions(runs)].sort(([, a], [, b]) => a - b)
   const existing = limitedBackgroundRunsByRuntime.get(runtime)?.get(automationId)
+  const candidates = [...savedFailedRunSessions(runs, automationId, rootOf)]
+    .sort(([, a], [, b]) => a - b)
+    .filter(
+      ([failedId]) =>
+        !existing?.has(failedId) &&
+        Boolean(host.deps.store.getConversation(failedId)) &&
+        host.deps.store.isSessionInBackground(failedId)
+    )
+  const actsFor = await readAutomationActsFor(
+    runtime,
+    candidates.map(([failedId]) => rootOf(failedId))
+  )
+  if (!actsFor) {
+    return freshlyLimited
+  }
+  let readFailed = false
   for (const [failedId, failedAt] of candidates) {
-    if (existing?.has(failedId)) {
+    if (actsFor.get(rootOf(failedId))?.automationId !== automationId) {
       continue
     }
-    if (!host.deps.store.getConversation(failedId)) {
+    const state = await readUsageLimitCutState(host, failedId)
+    if (state === 'error') {
+      readFailed = true
       continue
     }
-    if (!host.deps.store.isSessionInBackground(failedId)) {
-      continue
-    }
-    const cut = await readSavedUsageLimitCut(host.deps.journalDatabase, failedId).catch(() => null)
-    if (cut) {
+    if (state === 'limited') {
       trackLimitedRun(runtime, automationId, failedId, failedAt)
+      freshlyLimited.add(failedId)
     }
   }
-  markHydrated(runtime, automationId)
+  if (!readFailed) {
+    markHydrated(runtime, automationId)
+  }
+  return freshlyLimited
 }
 
 export async function reconcileLimitedBackgroundRuns(
@@ -177,17 +242,18 @@ export async function reconcileLimitedBackgroundRuns(
     trackLimitedRun(runtime, automationId, sessionId, scheduledFor)
     return
   }
-  await hydrateLimitedBackgroundRuns(runtime, host, automationId)
+  const rootOf = botHomeRootOf(host)
+  const freshlyLimited = await hydrateLimitedBackgroundRuns(runtime, host, automationId, rootOf)
   const byAutomation = limitedBackgroundRunsByRuntime.get(runtime)
   const tracked = byAutomation?.get(automationId)
   if (!tracked || tracked.size === 0) {
     return
   }
-  const rootOf = botHomeRootOf(host)
   const homeRoots = new Set(botHomes(bot).map((entry) => rootOf(entry.sessionId)))
   const eligible: string[] = []
   const stale: string[] = []
-  for (const [failedId, failedAt] of tracked.entries()) {
+  const trackedEntries = Array.from(tracked.entries())
+  for (const [failedId, failedAt] of trackedEntries) {
     const superseded = rerun ? failedAt <= scheduledFor : failedAt < scheduledFor
     if (failedId === sessionId || !superseded) {
       continue
@@ -204,6 +270,16 @@ export async function reconcileLimitedBackgroundRuns(
     ) {
       stale.push(failedId)
       continue
+    }
+    if (!freshlyLimited.has(failedId)) {
+      const state = await readUsageLimitCutState(host, failedId)
+      if (state === 'none') {
+        stale.push(failedId)
+        continue
+      }
+      if (state === 'error') {
+        continue
+      }
     }
     eligible.push(failedId)
   }

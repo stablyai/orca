@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { OrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
@@ -109,11 +109,51 @@ function reconcile(scheduledFor: number, overrides?: Partial<BotRunReconcile>): 
   }
 }
 
-function makeRuntime(runs: SavedRun[]): OrcaRuntimeService {
+type RuntimeOptions = {
+  ownedBy?: ReadonlyMap<string, string | undefined>
+  orchestrationDb?: () => unknown
+}
+
+function makeRuntime(runs: SavedRun[], options: RuntimeOptions = {}): OrcaRuntimeService {
+  const ownedBy = new Map<string, string | undefined>()
+  if (options.ownedBy) {
+    for (const [root, automationId] of options.ownedBy) {
+      ownedBy.set(root, automationId)
+    }
+  } else {
+    for (const run of runs) {
+      if (run.chatSessionId && run.automationId) {
+        ownedBy.set(run.chatSessionId, run.automationId)
+      }
+    }
+  }
+  const defaultDb = {
+    botConversationActsFor: {
+      listBotConversationActsFor: (roots: readonly string[]) =>
+        new Map(
+          roots.flatMap((root) => {
+            if (!ownedBy.has(root)) {
+              return []
+            }
+            const automationId = ownedBy.get(root)
+            return [
+              [
+                root,
+                {
+                  actsFor: [{ kind: 'owner' as const }],
+                  ...(automationId ? { automationId } : {})
+                }
+              ]
+            ]
+          })
+        )
+    }
+  }
+  const getDb = options.orchestrationDb ?? (() => defaultDb)
   return asRuntime({
     bots: { list: () => [BOT] },
-    listAutomationRuns: (automationId?: string) =>
-      runs.filter((run) => automationId === undefined || run.automationId === automationId)
+    listAutomationRuns: () => runs,
+    getExistingOrchestrationDb: () => getDb()
   })
 }
 
@@ -155,6 +195,7 @@ function watchUsageLimitStops(host: StructuredAgentSessionHost) {
 let rig: QueuedMessageTestRig | undefined
 let watch: ReturnType<typeof watchUsageLimitStops> | undefined
 afterEach(async () => {
+  vi.restoreAllMocks()
   watch?.dispose()
   watch = undefined
   setStructuredAgentSessionHost(null)
@@ -530,5 +571,142 @@ describe('closing superseded usage-limited background runs from run history', ()
     expect(current.store.isSessionInBackground(S1)).toBe(true)
     expect(current.host.collaboratorsForTests().sessions.has(S1)).toBe(false)
     expect(watch.stopsAt(HOST_TEST_NOW)).toContain(S1)
+  })
+
+  it('keeps a chat reused by another automation open across restart', async () => {
+    const S1 = testChatId(15)
+    const S2 = testChatId(16)
+    const current = await startRig(S1)
+    watch = watchUsageLimitStops(current.host)
+    await limitSession(current, S1, 'reused-automation-limit')
+    await eventually(() => expect(watch!.stopsAt(HOST_TEST_NOW)).toContain(S1))
+    const runs = [
+      savedRun('run-a', S1, 100),
+      savedRun('run-b', S1, 150, { automationId: 'auto-2' }),
+      savedRun('run-s2', S2, 200, { status: 'dispatched' })
+    ]
+    await restart(current)
+    watch.reattach(current.host)
+    await attachBackground(current, S2)
+    await successSession(current, S2, 's2-success')
+    const ownedBy = new Map<string, string | undefined>([
+      [S1, AUTOMATION_ID],
+      [S2, AUTOMATION_ID]
+    ])
+    const automationSessions = runtimeBotAutomationSessions(makeRuntime(runs, { ownedBy }))
+    await automationSessions.release(S2, reconcile(200))
+    expect(current.store.isSessionInBackground(S1)).toBe(true)
+    expect(current.host.collaboratorsForTests().sessions.has(S1)).toBe(false)
+    expect(watch.stopsAt(HOST_TEST_NOW)).toContain(S1)
+  })
+
+  it('keeps chats not owned by the automation and fails closed without a database', async () => {
+    const existingChat = testChatId(17)
+    const otherAutoChat = testChatId(18)
+    const nullDbChat = testChatId(19)
+    const S2 = testChatId(20)
+    const S3 = testChatId(21)
+    const current = await startRig(existingChat)
+    watch = watchUsageLimitStops(current.host)
+    await limitSession(current, existingChat, 'existing-limit')
+    await attachBackground(current, otherAutoChat)
+    await limitSession(current, otherAutoChat, 'other-auto-limit')
+    await attachBackground(current, nullDbChat)
+    await limitSession(current, nullDbChat, 'null-db-limit')
+    await eventually(() => {
+      expect(watch!.stopsAt(HOST_TEST_NOW)).toEqual(
+        expect.arrayContaining([existingChat, otherAutoChat, nullDbChat])
+      )
+    })
+    const runs = [
+      savedRun('existing-run', existingChat, 100),
+      savedRun('other-run', otherAutoChat, 150),
+      savedRun('s2-run', S2, 200, { status: 'dispatched' })
+    ]
+    const ownedBy = new Map<string, string | undefined>([
+      [existingChat, undefined],
+      [otherAutoChat, 'auto-2'],
+      [nullDbChat, AUTOMATION_ID],
+      [S2, AUTOMATION_ID],
+      [S3, AUTOMATION_ID]
+    ])
+    await restart(current)
+    watch.reattach(current.host)
+    await attachBackground(current, S2)
+    await successSession(current, S2, 's2-success')
+    const ownedSessions = runtimeBotAutomationSessions(makeRuntime(runs, { ownedBy }))
+    await ownedSessions.release(S2, reconcile(200))
+    expect(current.store.isSessionInBackground(existingChat)).toBe(true)
+    expect(current.store.isSessionInBackground(otherAutoChat)).toBe(true)
+    for (const guarded of [existingChat, otherAutoChat]) {
+      expect(current.host.collaboratorsForTests().sessions.has(guarded)).toBe(false)
+    }
+    expect(watch.stopsAt(HOST_TEST_NOW)).toEqual(
+      expect.arrayContaining([existingChat, otherAutoChat])
+    )
+
+    runs.push(savedRun('null-db-run', nullDbChat, 175))
+    await attachBackground(current, S3)
+    await successSession(current, S3, 's3-success')
+    runs.push(savedRun('s3-run', S3, 300, { status: 'dispatched' }))
+    const missingDbSessions = runtimeBotAutomationSessions(
+      makeRuntime(runs, { ownedBy, orchestrationDb: () => null })
+    )
+    await missingDbSessions.release(S3, reconcile(300))
+    expect(current.store.isSessionInBackground(nullDbChat)).toBe(true)
+    expect(current.host.collaboratorsForTests().sessions.has(nullDbChat)).toBe(false)
+    expect(watch.stopsAt(HOST_TEST_NOW)).toContain(nullDbChat)
+  })
+
+  it('retries hydration after a transient usage-limit read failure', async () => {
+    const S1 = testChatId(22)
+    const S2 = testChatId(23)
+    const S3 = testChatId(24)
+    const current = await startRig(S1)
+    watch = watchUsageLimitStops(current.host)
+    await limitSession(current, S1, 'transient-limit')
+    await eventually(() => expect(watch!.stopsAt(HOST_TEST_NOW)).toContain(S1))
+    const runs = [savedRun('run-1', S1, 100), savedRun('run-2', S2, 200, { status: 'dispatched' })]
+    await restart(current)
+    watch.reattach(current.host)
+    await attachBackground(current, S2)
+    await successSession(current, S2, 's2-success')
+    const automationSessions = runtimeBotAutomationSessions(makeRuntime(runs))
+    vi.spyOn(current.host.deps.journalDatabase, 'ensureSessionEpoch').mockRejectedValueOnce(
+      new Error('transient read error')
+    )
+    await automationSessions.release(S2, reconcile(200))
+    expect(current.store.isSessionInBackground(S1)).toBe(true)
+    expect(current.host.collaboratorsForTests().sessions.has(S1)).toBe(false)
+    expect(watch.stopsAt(HOST_TEST_NOW)).toContain(S1)
+
+    await attachBackground(current, S3)
+    await successSession(current, S3, 's3-success')
+    runs.push(savedRun('run-3', S3, 300, { status: 'dispatched' }))
+    await automationSessions.release(S3, reconcile(300))
+    expect(current.store.isSessionInBackground(S1)).toBe(false)
+    expect(current.host.collaboratorsForTests().sessions.has(S1)).toBe(false)
+    expect(watch.stopsAt(HOST_TEST_NOW)).not.toContain(S1)
+  })
+
+  it('keeps a tracked chat open when it recovers before being superseded', async () => {
+    const S1 = testChatId(25)
+    const S2 = testChatId(26)
+    const current = await startRig(S1)
+    watch = watchUsageLimitStops(current.host)
+    await limitSession(current, S1, 'recovered-limit')
+    await eventually(() => expect(watch!.stopsAt(HOST_TEST_NOW)).toContain(S1))
+    const runs = [savedRun('run-1', S1, 100), savedRun('run-2', S2, 200, { status: 'dispatched' })]
+    const automationSessions = runtimeBotAutomationSessions(makeRuntime(runs))
+    await automationSessions.release(S1, reconcile(100, { succeeded: false }))
+    expect(current.store.isSessionInBackground(S1)).toBe(true)
+    const { journal } = await current.host.conversation(S1)
+    expect(await journal.reads.usageLimitCut()).not.toBeNull()
+    await successSession(current, S1, 's1-recovered')
+    expect(await journal.reads.usageLimitCut()).toBeNull()
+    await attachBackground(current, S2)
+    await successSession(current, S2, 's2-success')
+    await automationSessions.release(S2, reconcile(200))
+    expect(current.store.isSessionInBackground(S1)).toBe(true)
   })
 })
