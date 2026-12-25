@@ -250,6 +250,7 @@ export function LinkedAccountsList({
   return (
     <SettingsGroup
       title={title}
+      wrapAction
       description={t(
         'settings.linkedAccounts.description',
         'Lets bots shared with you know it’s you on each service.'

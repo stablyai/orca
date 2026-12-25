@@ -1,7 +1,7 @@
 import { cn } from '@/lib/class-names'
 import { usePickedSettingsHostName } from '../host-scope/setting-scope-label'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { connectorAskerInitials } from '../../../../../shared/connectors/connector-message-asker-view'
 import type { SettingsSidebarPage } from './SettingsSidebarPageNav'
 
@@ -20,13 +20,17 @@ export function SettingsSidebarAccountRow({
   onPreloadSection?: (sectionId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   // The page then shows that host's account, not this computer's.
   const pickedHostName = usePickedSettingsHostName()
+  const authStatus = useAppStoreKeyWhen(
+    pickedHostName === null,
+    'orcaProfileAuthStatus',
+    (status) => status,
+    undefined
+  )
   const sectionId = page.members[0].id
   const isActive = sectionId === activeSectionId
-  const cloud =
-    pickedHostName === null && authStatus?.state === 'connected' ? authStatus.cloud : undefined
+  const cloud = authStatus?.state === 'connected' ? authStatus.cloud : undefined
   // A signed-in person is named by their account; otherwise the row names the page.
   const name = cloud?.displayName?.trim()
   const initials = connectorAskerInitials(name || cloud?.email || '')
