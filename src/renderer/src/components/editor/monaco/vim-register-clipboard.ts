@@ -17,7 +17,9 @@ const { Vim } = VimMode as unknown as {
   Vim: { getRegisterController: () => RegisterController }
 }
 const registers = Vim.getRegisterController()
-const pushText = registers.pushText.bind(registers)
+// Taken from the prototype so a hot update replaces the hook below instead of wrapping it again.
+const pushText: RegisterController['pushText'] =
+  Object.getPrototypeOf(registers).pushText.bind(registers)
 
 let pendingCopy = ''
 
