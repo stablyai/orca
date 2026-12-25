@@ -3,10 +3,7 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { OPENCODE_ACP_DIALECT } from '../acp/acp-dialects/opencode-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverKiloInstructions } from '../acp/launch/acp-instructions'
-import {
-  OPENCODE_MODEL_LISTING_ARGS,
-  parseOpenCodeModelListing
-} from '../opencode/model-launch/opencode-model-catalog-listing'
+import { OPENCODE_MODEL_DISCOVERY } from '../opencode/model-launch/opencode-model-catalog-listing'
 import {
   openCodeUserConfigFiles,
   type OpenCodeConfigLayout
@@ -37,12 +34,7 @@ export const KILO_LAUNCH_SPEC: AcpLaunchSpec = {
   ),
   // The install script's default location.
   installDirectories: ({ homePath }) => [join(homePath, '.kilo', 'bin')],
-  modelDiscovery: {
-    kind: 'command',
-    args: OPENCODE_MODEL_LISTING_ARGS,
-    parse: parseOpenCodeModelListing,
-    listingNamesConfiguredModel: false
-  },
+  modelDiscovery: OPENCODE_MODEL_DISCOVERY,
   // Project config is left out: one listing serves every folder, so it must not follow any one.
   modelConfigFiles: (input) => openCodeUserConfigFiles(input, KILO_CONFIG_LAYOUT),
   // Read again at every start, so a reopened conversation takes the current ones.

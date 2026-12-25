@@ -157,7 +157,8 @@ export function createAcpModelCatalogProbe(
                 args: [...prefixArgs, ...listing.args],
                 cwd: workspace || cwd,
                 env,
-                envToDelete
+                envToDelete,
+                bufferStdoutInFile: listing.exitsBeforeStdoutDrains
               },
               { site: `${spec.agent}-model-catalog-probe`, signal: gate.signal, timeoutMs: null }
             )
