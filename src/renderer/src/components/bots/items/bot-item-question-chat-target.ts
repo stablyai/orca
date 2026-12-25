@@ -4,11 +4,8 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
-import {
-  isTabOwnedByThisWindow,
-  isWorkspaceOwnedByThisWindow,
-  subscribeWindowOwnershipSnapshot
-} from '@/lib/workspace/ownership/window-ownership-client'
+import { isChatTabDrawnByThisWindow } from '@/lib/workspace/ownership/chat-tab-window'
+import { subscribeWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { NativeChatViewTabContext } from '@/components/native-chat/pane/ownership/native-chat-view-memory'
 
 export type BotItemQuestionChatTarget = {
@@ -203,12 +200,11 @@ export function targetBotItemQuestion(target: BotItemQuestionChatTarget): void {
   const checkOwner = (): void => {
     if (
       useBotItemQuestionChatTarget.getState().target === target &&
-      (!isWorkspaceOwnedByThisWindow(target.workspaceId, target.hostId) ||
-        !isTabOwnedByThisWindow(
-          target.workspaceId,
-          target.tabId ?? structuredAgentSessionTabId(target.sessionId),
-          target.hostId
-        ))
+      !isChatTabDrawnByThisWindow(
+        target.workspaceId,
+        target.tabId ?? structuredAgentSessionTabId(target.sessionId),
+        target.hostId
+      )
     ) {
       questionOwnershipUnavailable(target.requestId)
     }

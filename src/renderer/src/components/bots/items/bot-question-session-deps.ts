@@ -2,10 +2,7 @@ import { useAppStore } from '@/store'
 import { defaultDeps } from '@/lib/agent-session/open/open-existing-structured-session'
 import { structuredSessionOpenFeedback } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
-import {
-  isTabOwnedByThisWindow,
-  isWorkspaceOwnedByThisWindow
-} from '@/lib/workspace/ownership/window-ownership-client'
+import { isChatTabDrawnByThisWindow } from '@/lib/workspace/ownership/chat-tab-window'
 import {
   executionHostIdForStructuredTarget,
   structuredAgentSessionOwnerForTab
@@ -35,8 +32,7 @@ export function questionSessionOpenDeps(hostId: ExecutionHostId, signal?: AbortS
             tab.entityId === target.sessionId &&
             !!(tab.executionHostId || getKnownExecutionHostIdForWorktree(state, tab.worktreeId)) &&
             structuredAgentSessionOwnerForTab(state, tab) === hostId &&
-            isWorkspaceOwnedByThisWindow(target.worktreeId, hostId) &&
-            isTabOwnedByThisWindow(target.worktreeId, tab.id, hostId)
+            isChatTabDrawnByThisWindow(target.worktreeId, tab.id, hostId)
         )
         .map((tab) => ({ id: tab.id, sessionId: tab.entityId, agent: tab.agentSessionAgent }))
     },
@@ -44,8 +40,7 @@ export function questionSessionOpenDeps(hostId: ExecutionHostId, signal?: AbortS
       !!args.tabId &&
       !!args.target &&
       executionHostIdForStructuredTarget(args.target) === hostId &&
-      isWorkspaceOwnedByThisWindow(args.worktreeId, hostId) &&
-      isTabOwnedByThisWindow(args.worktreeId, args.tabId, hostId) &&
+      isChatTabDrawnByThisWindow(args.worktreeId, args.tabId, hostId) &&
       base.activate(args),
     reveal: (target: Parameters<typeof defaultDeps.reveal>[0]) =>
       target.target &&

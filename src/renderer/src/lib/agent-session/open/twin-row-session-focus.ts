@@ -8,10 +8,7 @@ import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/work
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import {
-  isTabOwnedByThisWindow,
-  isWorkspaceOwnedByThisWindow
-} from '@/lib/workspace/ownership/window-ownership-client'
+import { isChatTabDrawnByThisWindow } from '@/lib/workspace/ownership/chat-tab-window'
 
 /** Switches to and focuses `sessionId` if it is already open in a paired/share twin of `targetWorkspaceId`. */
 export function focusOpenSessionInTwinRow(
@@ -36,8 +33,7 @@ export function focusOpenSessionInTwinRow(
         (!question ||
           ((tab.executionHostId || getKnownExecutionHostIdForWorktree(state, tab.worktreeId)) &&
             structuredAgentSessionOwnerForTab(state, tab) === question.hostId &&
-            isWorkspaceOwnedByThisWindow(tab.worktreeId, question.hostId) &&
-            isTabOwnedByThisWindow(tab.worktreeId, tab.id, question.hostId)))
+            isChatTabDrawnByThisWindow(tab.worktreeId, tab.id, question.hostId)))
     )
   if (findSession(state.unifiedTabsByWorktree[targetWorkspaceId])) {
     return false

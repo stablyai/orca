@@ -65,8 +65,9 @@ export function routeBotOpen(
       targetKind: target.kind,
       reason: target.kind === 'web' ? 'delivery_failed' : reason
     })
+    const isQuestion = target.kind === 'chat' && !!target.question
     // Keep the sender's link error visible.
-    if (!reviewId && target.kind !== 'file' && target.kind !== 'web') {
+    if (!reviewId && target.kind !== 'file' && target.kind !== 'web' && !isQuestion) {
       routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
     }
     onResult?.(false)

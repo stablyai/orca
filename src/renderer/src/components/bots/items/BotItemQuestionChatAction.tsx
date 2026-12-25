@@ -7,10 +7,11 @@ import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-o
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { questionHomeOwned } from './bot-question-destination'
+import { questionHomeOwned, questionOwnedElsewhere } from './bot-question-destination'
 import type { Bot } from '#shared/bot-types'
 import { isBotGroupMemberSession } from '#shared/bots/bot-group'
 import { openBotChatTab } from '../bot-session-open'
+import { openBotQuestionInOwnerWindow } from '../bot-question-cross-window'
 import {
   beginBotItemQuestionOpen,
   isCurrentBotItemQuestionOpen
@@ -36,7 +37,8 @@ export function BotItemQuestionChatAction({
     ['unifiedTabsByWorktree', ...workspaceOwnerKeys],
     (state) =>
       !isBotGroupMemberSession(sessionId) &&
-      questionHomeOwned(state, workspaceId, bot.hostId, sessionId, snapshot)
+      (questionHomeOwned(state, workspaceId, bot.hostId, sessionId, snapshot) ||
+        questionOwnedElsewhere(workspaceId, bot.hostId, sessionId, snapshot))
   )
   const owned = (): boolean =>
     !isBotGroupMemberSession(sessionId) &&
@@ -53,6 +55,12 @@ export function BotItemQuestionChatAction({
       )}
       onClick={() => {
         if (!owned()) {
+          if (
+            questionOwnedElsewhere(workspaceId, bot.hostId, sessionId) &&
+            openBotQuestionInOwnerWindow(bot, sessionId, { itemUid, questionId })
+          ) {
+            return
+          }
           toast.info(t('sidebar.windowMarker.inAnotherWindow', 'In another window'))
           return
         }

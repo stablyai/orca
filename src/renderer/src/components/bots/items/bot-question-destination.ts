@@ -5,10 +5,15 @@ import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/wo
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot,
+  hasWindowOwnershipSnapshotHydrated,
   isTabOwnedByThisWindow,
-  isWorkspaceOwnedByThisWindow,
-  ownerWindowKeyOfAgentSession
+  ownerWindowKeyOfAgentSession,
+  ownerWindowKeyOfTab
 } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isChatTabDrawnByThisWindow,
+  isWorkspaceDrawnByThisWindow
+} from '@/lib/workspace/ownership/chat-tab-window'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { StructuredSessionOpenResult } from '#shared/agent-session/view/open-structured-agent-session'
 import type { WindowOwnershipSnapshot } from '#shared/window-ownership/window-claims'
@@ -41,7 +46,7 @@ function hasOwnedTwin(
       other?.type !== 'folder' ||
       rawFolderWorkspaceIdOf(other.folderWorkspaceId) !==
         rawFolderWorkspaceIdOf(scope.folderWorkspaceId) ||
-      !isWorkspaceOwnedByThisWindow(key, hostId, snapshot)
+      !isWorkspaceDrawnByThisWindow(key, hostId, snapshot)
     ) {
       return false
     }
@@ -57,6 +62,40 @@ function hasOwnedTwin(
   })
 }
 
+/** An older window list names only tabs, so a reopened chat's tab can't be told from another's. */
+function isChatTabOwnerUnknown(
+  snapshot: WindowOwnershipSnapshot,
+  workspaceId: string,
+  hostId: ExecutionHostId,
+  sessionId: string
+): boolean {
+  const split = snapshot.splitByWorkspace?.[workspaceIdentityOf(hostId, workspaceId)] ?? []
+  const knownIds = [
+    structuredAgentSessionTabId(sessionId),
+    structuredAgentSessionHostTabId(sessionId)
+  ]
+  return split.some(
+    (entry) =>
+      entry.agentSessionIds === undefined && entry.tabIds.some((id) => !knownIds.includes(id))
+  )
+}
+
+/** Another window surely draws the chat, and main can send the jump there. */
+export function questionOwnedElsewhere(
+  workspaceId: string,
+  hostId: ExecutionHostId,
+  sessionId: string,
+  snapshot: WindowOwnershipSnapshot = getWindowOwnershipSnapshot()
+): boolean {
+  return (
+    hasWindowOwnershipSnapshotHydrated() &&
+    typeof window.api?.ownership?.openBot === 'function' &&
+    !isChatTabOwnerUnknown(snapshot, workspaceId, hostId, sessionId) &&
+    ownerWindowKeyOfTab(workspaceId, structuredAgentSessionTabId(sessionId), hostId, snapshot) !==
+      currentWindowKey()
+  )
+}
+
 export function questionHomeOwned(
   state: QuestionState,
   workspaceId: string,
@@ -64,7 +103,7 @@ export function questionHomeOwned(
   sessionId: string,
   snapshot?: WindowOwnershipSnapshot
 ): boolean {
-  if (!isWorkspaceOwnedByThisWindow(workspaceId, hostId, snapshot)) {
+  if (!isWorkspaceDrawnByThisWindow(workspaceId, hostId, snapshot)) {
     return false
   }
   const candidates = (state.unifiedTabsByWorktree[workspaceId] ?? []).filter(
@@ -89,17 +128,7 @@ export function questionHomeOwned(
     return hasOwnedTwin(state, workspaceId, hostId, sessionId, snapshot)
   }
   const ownership = snapshot ?? getWindowOwnershipSnapshot()
-  const split = ownership.splitByWorkspace?.[workspaceIdentityOf(hostId, workspaceId)] ?? []
-  const knownIds = [
-    structuredAgentSessionTabId(sessionId),
-    structuredAgentSessionHostTabId(sessionId)
-  ]
-  if (
-    split.some(
-      (entry) =>
-        entry.agentSessionIds === undefined && entry.tabIds.some((id) => !knownIds.includes(id))
-    )
-  ) {
+  if (isChatTabOwnerUnknown(ownership, workspaceId, hostId, sessionId)) {
     return hasOwnedTwin(state, workspaceId, hostId, sessionId, ownership)
   }
   return (
@@ -126,8 +155,7 @@ export function questionOpenedDestination(
     result.tab.sessionId !== sessionId ||
     !(tab.executionHostId || getKnownExecutionHostIdForWorktree(state, tab.worktreeId)) ||
     structuredAgentSessionOwnerForTab(state, tab) !== hostId ||
-    !isWorkspaceOwnedByThisWindow(workspaceId, hostId) ||
-    !isTabOwnedByThisWindow(workspaceId, tab.id, hostId)
+    !isChatTabDrawnByThisWindow(workspaceId, tab.id, hostId)
   ) {
     return null
   }

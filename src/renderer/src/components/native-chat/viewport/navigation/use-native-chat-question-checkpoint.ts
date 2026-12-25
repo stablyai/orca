@@ -5,10 +5,7 @@ import {
   retainQuestionResource,
   useBotItemQuestionChatTarget
 } from '@/components/bots/items/bot-item-question-chat-target'
-import {
-  isTabOwnedByThisWindow,
-  isWorkspaceOwnedByThisWindow
-} from '@/lib/workspace/ownership/window-ownership-client'
+import { isChatTabDrawnByThisWindow } from '@/lib/workspace/ownership/chat-tab-window'
 import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import { nativeChatSlotKeyAt } from '../../conversation/slots/native-chat-transcript-slot-selection'
@@ -47,13 +44,10 @@ function discardSaved(target?: BotItemQuestionChatTarget): void {
 }
 
 function ownsTarget(target: BotItemQuestionChatTarget): boolean {
-  return (
-    isWorkspaceOwnedByThisWindow(target.workspaceId, target.hostId) &&
-    isTabOwnedByThisWindow(
-      target.workspaceId,
-      target.tabId ?? structuredAgentSessionTabId(target.sessionId),
-      target.hostId
-    )
+  return isChatTabDrawnByThisWindow(
+    target.workspaceId,
+    target.tabId ?? structuredAgentSessionTabId(target.sessionId),
+    target.hostId
   )
 }
 

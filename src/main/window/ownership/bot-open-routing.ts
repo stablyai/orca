@@ -2,6 +2,7 @@ import { app, type BrowserWindow, type IpcMainInvokeEvent, type WebContents } fr
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   parseBotOpenRequest,
+  type BotOpenQuestion,
   type BotOpenRequest
 } from '../../../shared/window-ownership/bot-open-request'
 import {
@@ -21,10 +22,40 @@ export const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePend
 const PENDING_BOT_OPEN_TTL_MS = 30_000
 
 const readyWebContentsIds = new Set<number>()
-const pendingByWebContentsId = new Map<
-  number,
-  { readonly request: BotOpenRequest; readonly until: number }
->()
+type PendingBotOpen = {
+  readonly request: BotOpenRequest
+  readonly until: number
+  /** False only when the window closed before taking the open. */
+  readonly settle: (taken: boolean) => void
+}
+const pendingByWebContentsId = new Map<number, PendingBotOpen>()
+
+let latestOpen = 0
+
+function questionOf(request: BotOpenRequest): BotOpenQuestion | undefined {
+  return request.target.kind === 'chat' ? request.target.question : undefined
+}
+
+/** A newer open, to any window, drops a question no window has taken yet. */
+function beginBotOpen(request: BotOpenRequest): () => boolean {
+  if (request.target.kind === 'web' && request.target.background) {
+    return () => true
+  }
+  const open = ++latestOpen
+  for (const [id, pending] of pendingByWebContentsId) {
+    if (questionOf(pending.request)) {
+      dropPendingBotOpen(id)
+    }
+  }
+  return () => open === latestOpen
+}
+
+function dropPendingBotOpen(id: number, taken = true): PendingBotOpen | undefined {
+  const pending = pendingByWebContentsId.get(id)
+  pendingByWebContentsId.delete(id)
+  pending?.settle(taken)
+  return pending
+}
 
 function trackWebContentsDisposal(contents: WebContents): void {
   const id = contents.id
@@ -33,28 +64,36 @@ function trackWebContentsDisposal(contents: WebContents): void {
   }
   contents.once('destroyed', () => {
     readyWebContentsIds.delete(id)
-    pendingByWebContentsId.delete(id)
+    dropPendingBotOpen(id, false)
   })
 }
 
-function setPendingBotOpen(contents: WebContents, request: BotOpenRequest): void {
+function setPendingBotOpen(contents: WebContents, request: BotOpenRequest): Promise<boolean> {
+  dropPendingBotOpen(contents.id)
   trackWebContentsDisposal(contents)
+  const { promise, resolve } = Promise.withResolvers<boolean>()
   pendingByWebContentsId.set(contents.id, {
     request,
-    until: Date.now() + PENDING_BOT_OPEN_TTL_MS
+    until: Date.now() + PENDING_BOT_OPEN_TTL_MS,
+    settle: resolve
   })
+  return promise
 }
 
 /** Consume any buffered bot-open request for this window and mark it ready for live pushes. */
 export function consumePendingBotOpen(sender: WebContents): BotOpenRequest | null {
   trackWebContentsDisposal(sender)
   readyWebContentsIds.add(sender.id)
-  const entry = pendingByWebContentsId.get(sender.id)
-  pendingByWebContentsId.delete(sender.id)
-  if (!entry || Date.now() > entry.until) {
-    return null
+  const entry = dropPendingBotOpen(sender.id)
+  if (!entry || Date.now() <= entry.until) {
+    return entry?.request ?? null
   }
-  return entry.request
+  const { request } = entry
+  const question = questionOf(request)
+  // This window was already raised for the question, so it says the jump was lost.
+  return question && request.target.kind === 'chat'
+    ? { ...request, target: { ...request.target, question: { ...question, expired: true } } }
+    : null
 }
 
 /** Reset pending/ready tracking when the IPC handler is disposed (tests/shutdown). */
@@ -93,9 +132,13 @@ async function deliverBotOpenToOwner(
   options: {
     readonly focus: boolean
     readonly beforeOpen?: (window: BrowserWindow) => void
+    readonly isCurrent?: () => boolean
   }
 ): Promise<boolean> {
   const resolved = await resolveOwnerWindow(ownerKey)
+  if (options.isCurrent?.() === false) {
+    return true
+  }
   if (!resolved) {
     return false
   }
@@ -120,10 +163,11 @@ async function deliverBotOpenToOwner(
     window.webContents.isLoadingMainFrame() ||
     !readyWebContentsIds.has(webContentsId)
   ) {
-    setPendingBotOpen(window.webContents, request)
-    return true
+    const taken = setPendingBotOpen(window.webContents, request)
+    // Only a question's sender waits, to say the jump was lost if this window closes first.
+    return questionOf(request) ? await taken : true
   }
-  pendingByWebContentsId.delete(webContentsId)
+  dropPendingBotOpen(webContentsId)
   options.beforeOpen?.(window)
   window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, request)
   return true
@@ -164,6 +208,16 @@ export async function routeBotOpenInMain(
 ): Promise<boolean> {
   const homeIdentity = workspaceIdentityOf(request.hostId, request.homeWorkspaceKey)
   const homeOwnerKey = ownerOf(homeIdentity)
+  const isCurrent = beginBotOpen(request)
+
+  if (request.target.kind === 'chat' && request.target.question && !request.reviewId) {
+    // Straight to the chat's own window: selecting it first would count as the user moving on.
+    const tabId = structuredAgentSessionTabId(request.target.sessionId)
+    return await deliverBotOpenToOwner(ownerOfTab(homeIdentity, tabId), request, {
+      focus: true,
+      isCurrent
+    })
+  }
 
   if (
     request.target.kind === 'chat' &&

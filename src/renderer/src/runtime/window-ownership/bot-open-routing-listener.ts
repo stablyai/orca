@@ -7,7 +7,6 @@ import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { receiveReviewOpen } from '@/lib/workspace/ownership/review-bot-open'
 import { toast } from 'sonner'
-import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
 import {
   workspaceIdentityOf,
@@ -15,11 +14,7 @@ import {
 } from '../../../../shared/window-ownership/window-claims'
 import { translate } from '@/i18n/i18n'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
-import {
-  openReviewedBotChat,
-  openBotChatTab,
-  startAndOpenBotChat
-} from '@/components/bots/bot-session-open'
+import { openReviewedBotChat, startAndOpenBotChat } from '@/components/bots/bot-session-open'
 import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
@@ -38,10 +33,6 @@ import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browse
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { fetchBotHomeFolders, sayBotItemNotOpened } from '@/lib/bot-link-open'
-import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
-import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
-import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
 import { openBotHome, readHostBots, refreshBotHost, startBotSession } from '@/lib/bot-catalog'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
@@ -51,6 +42,12 @@ import {
   isWorkspaceOwnedByThisWindow,
   waitForInitialOwnershipSync
 } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isBehindRoutedQuestion,
+  noteRoutedBotOpen,
+  openRoutedBotChat,
+  openRoutedBotQuestion
+} from './bot-chat-open-receiver'
 import { formatBotClaimRefusal, moveFailedMessage } from './window-ownership-toast-labels'
 import { useAppStore } from '@/store/index'
 
@@ -121,8 +118,13 @@ async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Prom
 /** Apply an owner-routed bot open locally. `order` is its place in line, taken as it arrived. */
 export async function applyBotOpenRequest(request: BotOpenRequest, order?: number): Promise<void> {
   const { target } = request
+  noteRoutedBotOpen(request, order)
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, (signal) => openDecision(request, signal))
+  }
+  if (target.kind === 'chat' && target.question) {
+    const resolveBot = () => resolveTargetBot(request)
+    return openRoutedBotQuestion(request, target.sessionId, target.question, resolveBot, order)
   }
   if (target.kind === 'groupRoom' || target.kind === 'needsYou') {
     await openDecision(request)
@@ -204,26 +206,12 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
     await waitForWorkspaceSessionReady()
   }
   const bot = await resolveTargetBot(request)
-  if (!bot) {
+  if (!bot || (target.kind !== 'chat' && isBehindRoutedQuestion(order))) {
     return
   }
   switch (target.kind) {
-    case 'chat': {
-      if (target.itemId) {
-        targetBotLinkItem(target.sessionId, target.itemId)
-      }
-      await runFromOwnerRouting(() => openBotChatTab(bot, target.sessionId))
-      if (target.draft) {
-        appendNativeChatDraftCache(
-          structuredAgentSessionDraftScopeKey(target.sessionId),
-          target.draft
-        )
-        requestNativeChatComposerFocus(structuredAgentSessionTabId(target.sessionId), {
-          revealDraft: true
-        })
-      }
-      return
-    }
+    case 'chat':
+      return openRoutedBotChat(bot, target, order)
     case 'newChat':
       runFromOwnerRouting(() =>
         startAndOpenBotChat(

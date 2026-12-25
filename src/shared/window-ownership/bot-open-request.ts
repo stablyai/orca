@@ -27,6 +27,13 @@ function isBotOpenSettingsPlace(value: unknown): value is BotOpenSettingsPlace {
   return typeof value === 'string' && BOT_OPEN_SETTINGS_PLACE_SET.has(value)
 }
 
+/** An item's question to jump to in its chat. Main sets `expired` when it waited too long unread. */
+export type BotOpenQuestion = {
+  readonly itemUid: string
+  readonly questionId: string
+  readonly expired?: true
+}
+
 /** What to open inside a bot's owning window. */
 export type BotOpenTarget =
   | {
@@ -34,6 +41,7 @@ export type BotOpenTarget =
       readonly sessionId: string
       readonly draft?: string
       readonly itemId?: string
+      readonly question?: BotOpenQuestion
     }
   | { readonly kind: 'groupRoom'; readonly roomId: string }
   | { readonly kind: 'needsYou' }
@@ -67,6 +75,7 @@ export type BotOpenRequest = {
 }
 
 const MAX_FILE_PATH_LENGTH = 4096
+const MAX_QUESTION_ID_LENGTH = 256
 
 // POSIX, drive or UNC absolute, with something past the root; no control characters.
 function isOpenableAbsolutePath(value: unknown): value is string {
@@ -103,6 +112,14 @@ function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget
   }
 }
 
+function parseBotOpenQuestion(raw: unknown): BotOpenQuestion | null {
+  const isId = (value: unknown): value is string =>
+    isNonEmptyString(value) && value.length <= MAX_QUESTION_ID_LENGTH
+  return isPlainRecord(raw) && isId(raw.itemUid) && isId(raw.questionId)
+    ? { itemUid: raw.itemUid, questionId: raw.questionId }
+    : null
+}
+
 export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
   if (!isPlainRecord(raw)) {
     return null
@@ -118,11 +135,16 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
       if (raw.itemId !== undefined && !isNonEmptyString(raw.itemId)) {
         return null
       }
+      const question = raw.question === undefined ? undefined : parseBotOpenQuestion(raw.question)
+      if (question === null) {
+        return null
+      }
       return {
         kind: 'chat',
         sessionId: raw.sessionId,
         ...(raw.draft !== undefined ? { draft: raw.draft } : {}),
-        ...(raw.itemId !== undefined ? { itemId: raw.itemId } : {})
+        ...(raw.itemId !== undefined ? { itemId: raw.itemId } : {}),
+        ...(question ? { question } : {})
       }
     }
     case 'groupRoom':
