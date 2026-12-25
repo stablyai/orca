@@ -14,6 +14,7 @@ export type Page = {
   releaseThrottle: (() => void) | null
   history: History | null
   restoring: Promise<void> | null
+  discardAbort?: AbortController | null
   retired: Map<number, { guest: Electron.WebContents; rendererId: number }>
   token: string | null
   invalidation?: { guest: Electron.WebContents; notify: () => void }
@@ -24,6 +25,8 @@ export const retiredGuests = new Map<
   number,
   { pageId: string; rendererId: number; guest: Electron.WebContents }
 >()
+
+export const browserMemoryGeneration = (pageId: string) => pages.get(pageId)?.generation
 
 export function renewHeldThrottle(page: Page): void {
   if (page.claim.held && page.guest && !page.guest.isDestroyed() && !page.releaseThrottle) {

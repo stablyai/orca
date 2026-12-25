@@ -10,7 +10,8 @@ export function useCombinedSearchSeed({
   query,
   inputRef,
   applySeededQuery,
-  rerunDraft
+  applyFiltersSeed,
+  applyFocusRequest
 }: {
   activeWorktreeId: string | null
   seedRequestId: number | undefined
@@ -19,8 +20,10 @@ export function useCombinedSearchSeed({
   inputRef: React.RefObject<HTMLInputElement | null>
   /** Replaces the draft with a seeded query and searches it at any length. */
   applySeededQuery: (query: string) => void
-  /** Reruns the live draft after a filters-only seed (Find in Folder). */
-  rerunDraft: (query: string) => void
+  /** Find in Folder: text intent for the live draft, rerun with the new include pattern. */
+  applyFiltersSeed: (liveQuery: string) => void
+  /** Plain Find: text intent, and a scan of a live draft that has none yet. */
+  applyFocusRequest: () => void
 }): void {
   const liveQueryRef = useRef(query)
   useLayoutEffect(() => {
@@ -45,8 +48,8 @@ export function useCombinedSearchSeed({
     const seeded = state.fileSearchStateByWorktree[activeWorktreeId]
     if (seeded?.seedKind === 'query' && seeded.query.trim()) {
       applySeededQuery(seeded.query)
-    } else if (liveQueryRef.current.trim()) {
-      rerunDraft(liveQueryRef.current)
+    } else {
+      applyFiltersSeed(liveQueryRef.current)
     }
     if (selectionFrameRef.current !== null) {
       cancelAnimationFrame(selectionFrameRef.current)
@@ -57,13 +60,15 @@ export function useCombinedSearchSeed({
       inputRef.current?.select()
     })
     state.consumeFileSearchSeedRequest(activeWorktreeId, seedRequestId)
-  }, [activeWorktreeId, applySeededQuery, inputRef, rerunDraft, seedRequestId])
+  }, [activeWorktreeId, applyFiltersSeed, applySeededQuery, inputRef, seedRequestId])
 
   // Consumed once so a remount or workspace switch never replays an old focus request.
   useEffect(() => {
     if (activeWorktreeId && focusRequestId !== undefined) {
+      applyFocusRequest()
+      // Focus only: the caret and selection the user had stay as they were.
       inputRef.current?.focus()
       useAppStore.getState().consumeFileSearchFocusRequest(activeWorktreeId, focusRequestId)
     }
-  }, [activeWorktreeId, focusRequestId, inputRef])
+  }, [activeWorktreeId, applyFocusRequest, focusRequestId, inputRef])
 }

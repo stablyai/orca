@@ -20,30 +20,128 @@ function launchedIn(tabs: readonly TerminalTab[] | undefined, agent: NoticeAgent
 }
 
 // Why: the watcher saw no launched tab in `previous`, so only buckets replaced since can hold one.
-function hasLaunchedTab(state: AppState, agent: NoticeAgent, previous?: AppState): boolean {
-  const changes = previous ? readRecordChanges(state.tabsByWorktree, previous.tabsByWorktree) : null
-  if (previous && !changes) {
+function hasLaunchedTab(
+  state: AppState,
+  agent: NoticeAgent,
+  tabChanges: ReturnType<typeof readRecordChanges> | undefined
+): boolean {
+  if (tabChanges === null) {
+    return false
+  }
+  if (tabChanges?.kind === 'addressed') {
+    for (const worktreeId of tabChanges.keys) {
+      if (launchedIn(state.tabsByWorktree[worktreeId], agent)) {
+        return true
+      }
+    }
+    return false
+  }
+  for (const worktreeId in state.tabsByWorktree) {
+    if (
+      Object.hasOwn(state.tabsByWorktree, worktreeId) &&
+      launchedIn(state.tabsByWorktree[worktreeId], agent)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+// A pre-existing status entry can only become a terminal match when `tabsByWorktree` gains a new tab id.
+// Why previous buckets, not the owner index: the shared index follows the map it is asked about, so a query
+// with `previous` re-diffs every workspace bucket and rewinds it for other readers. A tab can only move
+// between addressed buckets.
+function hasNewTerminalTabId(
+  state: AppState,
+  previous: AppState,
+  tabChanges: ReturnType<typeof readRecordChanges>
+): boolean {
+  if (!tabChanges) {
+    return false
+  }
+  if (tabChanges.kind !== 'addressed') {
+    return true
+  }
+  let previousTabIds: Set<string> | null = null
+  for (const worktreeId of tabChanges.keys) {
+    for (const tab of state.tabsByWorktree[worktreeId] ?? []) {
+      previousTabIds ??= addressedTabIds(previous, tabChanges.keys)
+      if (!previousTabIds.has(tab.id)) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+function addressedTabIds(state: AppState, worktreeIds: Iterable<string>): Set<string> {
+  const ids = new Set<string>()
+  for (const worktreeId of worktreeIds) {
+    for (const tab of state.tabsByWorktree[worktreeId] ?? []) {
+      ids.add(tab.id)
+    }
+  }
+  return ids
+}
+
+function hasLiveAgentStatusTerminal(state: AppState, agent: NoticeAgent): boolean {
+  // Why the terminal-tab check: native chat (agent-session) tabs project status entries too,
+  // but they run no CLI in a terminal, so they must not trigger terminal-only notices.
+  for (const [paneKey, entry] of state.agentStatusByPaneKey.entries()) {
+    if (entry.agentType === agent && isTerminalTab(state, paneKeyTabId(paneKey))) {
+      return true
+    }
+  }
+  return false
+}
+
+function hasForegroundAgentTerminal(
+  state: AppState,
+  agent: NoticeAgent,
+  previous?: AppState
+): boolean {
+  const changes = previous
+    ? readRecordChanges(state.paneForegroundAgentByPaneKey, previous.paneForegroundAgentByPaneKey)
+    : undefined
+  if (changes === null) {
     return false
   }
   if (changes?.kind === 'addressed') {
-    return [...changes.keys].some((worktreeId) =>
-      launchedIn(state.tabsByWorktree[worktreeId], agent)
-    )
+    for (const paneKey of changes.keys) {
+      if (state.paneForegroundAgentByPaneKey[paneKey]?.agent === agent) {
+        return true
+      }
+    }
+    return false
   }
-  return Object.values(state.tabsByWorktree).some((tabs) => launchedIn(tabs, agent))
+  for (const key in state.paneForegroundAgentByPaneKey) {
+    if (
+      Object.hasOwn(state.paneForegroundAgentByPaneKey, key) &&
+      state.paneForegroundAgentByPaneKey[key]?.agent === agent
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 // Why three sources: Orca-launched tabs, hook-reported agents (SSH too), and an agent typed in a local pane.
 function hasAgentTerminal(state: AppState, agent: NoticeAgent, previous?: AppState): boolean {
-  return (
-    hasLaunchedTab(state, agent, previous) ||
-    // Why the terminal-tab check: native chat (agent-session) tabs project status entries too,
-    // but they run no CLI in a terminal, so they must not trigger terminal-only notices.
-    Array.from(state.agentStatusByPaneKey.entries()).some(
-      ([paneKey, entry]) => entry.agentType === agent && isTerminalTab(state, paneKeyTabId(paneKey))
-    ) ||
-    Object.values(state.paneForegroundAgentByPaneKey).some((entry) => entry.agent === agent)
-  )
+  const tabChanges = previous
+    ? readRecordChanges(state.tabsByWorktree, previous.tabsByWorktree)
+    : undefined
+  if (hasLaunchedTab(state, agent, tabChanges)) {
+    return true
+  }
+  if (
+    (!previous ||
+      state.agentStatusByPaneKey !== previous.agentStatusByPaneKey ||
+      hasNewTerminalTabId(state, previous, tabChanges ?? null)) &&
+    hasLiveAgentStatusTerminal(state, agent)
+  ) {
+    return true
+  }
+  return hasForegroundAgentTerminal(state, agent, previous)
 }
 
 function didSourcesChange(state: AppState, previous: AppState): boolean {

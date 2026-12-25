@@ -24,7 +24,7 @@ type PluginHookSpec = {
   summary: string
 }
 
-export const terminalSendHookPayloadSchema = lazyZodSchema(() =>
+const terminalSendHookPayloadSchema = lazyZodSchema(() =>
   z.object({
     /** As `workspace.readContext` and `terminal.sendText` name it. */
     terminalId: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH),
@@ -37,7 +37,7 @@ export const terminalSendHookPayloadSchema = lazyZodSchema(() =>
   })
 )
 
-export const workspaceCreateBeforeHookPayloadSchema = lazyZodSchema(() =>
+const workspaceCreateBeforeHookPayloadSchema = lazyZodSchema(() =>
   z.object({
     kind: z.enum(['worktree', 'folder']),
     /** The project the workspace is created in. */
@@ -50,7 +50,7 @@ export const workspaceCreateBeforeHookPayloadSchema = lazyZodSchema(() =>
   })
 )
 
-export const workspaceCreateAfterHookPayloadSchema = lazyZodSchema(() =>
+const workspaceCreateAfterHookPayloadSchema = lazyZodSchema(() =>
   z.object({
     workspaceId: z.string().min(1).max(2048),
     kind: z.enum(['worktree', 'folder']),
@@ -64,7 +64,7 @@ export const workspaceCreateAfterHookPayloadSchema = lazyZodSchema(() =>
 )
 
 /** Variables a hook may add or override; Orca's own (`ORCA_*`) stay Orca's. */
-export const pluginHookEnvSchema = lazyZodSchema(() =>
+const pluginHookEnvSchema = lazyZodSchema(() =>
   z
     .record(
       z
@@ -79,7 +79,7 @@ export const pluginHookEnvSchema = lazyZodSchema(() =>
 
 const workspaceKindSchema = lazyZodSchema(() => z.enum(['worktree', 'folder']))
 
-export const agentLaunchBeforeHookPayloadSchema = lazyZodSchema(() =>
+const agentLaunchBeforeHookPayloadSchema = lazyZodSchema(() =>
   z.object({
     /** The agent CLI, e.g. `claude` or `codex`. */
     agent: z.string().min(1).max(64),
@@ -95,7 +95,7 @@ export const agentLaunchBeforeHookPayloadSchema = lazyZodSchema(() =>
   })
 )
 
-export const agentPromptBeforeHookPayloadSchema = lazyZodSchema(() =>
+const agentPromptBeforeHookPayloadSchema = lazyZodSchema(() =>
   z.object({
     /** The agent running in the terminal, when Orca knows it. */
     agent: z.string().min(1).max(64).nullable(),
@@ -106,7 +106,7 @@ export const agentPromptBeforeHookPayloadSchema = lazyZodSchema(() =>
   })
 )
 
-const agentToolCall = {
+const createAgentToolCall = () => ({
   /** The agent CLI whose hook reported the call, e.g. `claude` or `codex`. */
   agent: z.string().min(1).max(64),
   workspaceId: z.string().min(1).max(2048).nullable(),
@@ -117,19 +117,19 @@ const agentToolCall = {
   input: z.unknown(),
   /** The agent's id for this call, when it reports one. */
   callId: z.string().min(1).max(256).optional()
-}
+})
 
-export const agentToolBeforeHookPayloadSchema = lazyZodSchema(() => z.object(agentToolCall))
+const agentToolBeforeHookPayloadSchema = lazyZodSchema(() => z.object(createAgentToolCall()))
 
 export const agentToolAfterHookPayloadSchema = lazyZodSchema(() =>
   z.object({
-    ...agentToolCall,
+    ...createAgentToolCall(),
     /** The tool's result as the agent reports it, when it does. */
     output: z.unknown().optional()
   })
 )
 
-export const editorSaveBeforeHookPayloadSchema = lazyZodSchema(() =>
+const editorSaveBeforeHookPayloadSchema = lazyZodSchema(() =>
   z.object({
     /** The editor tab's workspace; null for a file outside any workspace. */
     workspaceId: z.string().min(1).max(2048).nullable(),
@@ -210,9 +210,3 @@ export const PLUGIN_HOOK_SPECS = {
       'The person is about to save a text file from an Orca editor tab (an explicit save, not autosave). Change `text` with `next` (format on save) or return `{ deny }` to refuse the save, which shows your reason. Edits made while the hook ran stay unsaved.'
   }
 } satisfies Record<PluginHookName, PluginHookSpec>
-
-export type PluginHookPayload<H extends PluginHookName> = z.infer<
-  (typeof PLUGIN_HOOK_SPECS)[H]['payload']
->
-
-export type PluginHookDenyResult = z.infer<typeof denyResultSchema>

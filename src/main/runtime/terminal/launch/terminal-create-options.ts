@@ -1,4 +1,6 @@
+import type { WorktreeStartupFollowup } from '../../workspaces/startup/runtime-worktree-agent-startup'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
+import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -14,9 +16,12 @@ import type { TerminalOscColorQueryReplyColors } from '../../../../shared/termin
 import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { AgentLaunchTabViewerRule } from '../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 
 export type TerminalCreateOptions = {
   command?: string
+  /** Raw RPC command, checked against the chat store only when the resolved host runs it here. */
+  checkResume?: 'command' | 'saved'
   /** Spawn Windows shell as the PTY process; selecting it through command creates only a child and later returns to the unwanted default shell. */
   shellOverride?: string
   claudeAgentTeamsSourceCommand?: string
@@ -42,6 +47,13 @@ export type TerminalCreateOptions = {
   startupPromptCarry?: 'force-line'
   /** Main-internal: whether `startupPrompt` rode the launch command. Called once the plan is built. */
   onStartupPromptCarry?: (carried: boolean) => void
+  /** Host-owned post-start delivery when a forced launch line cannot carry its prompt. */
+  startupFollowup?: WorktreeStartupFollowup & {
+    manualContinuation?: { signal: AbortSignal; unconfirmed: () => void }
+    workerBound?: Promise<boolean>
+    assertBeforePromptWrite?: () => void
+    onSettled?: (accepted: boolean) => void
+  }
   /** Override Settings arguments for this agent (null means none); plan input is not a caller-supplied command and does not take launch ownership. */
   agentArgs?: string | null
   extraAgentArgs?: string
@@ -53,6 +65,8 @@ export type TerminalCreateOptions = {
    *  `agentArgs`, so not part of `callerSuppliedLaunch`. */
   accountEnv?: Record<string, string>
   sessionOptions?: Readonly<Record<string, SessionOptionValue>>
+  /** Options the planned launch command applies; set by the launch planner. */
+  appliedSessionOptions?: Readonly<Record<string, SessionOptionValue>>
   launchPreferences?: AgentLaunchPreferences
   terminalKittyKeyboardProtocol?: boolean
   terminalImageViewerSupported?: boolean
@@ -64,6 +78,8 @@ export type TerminalCreateOptions = {
   targetGroupId?: string
   /** Main-internal placement anchor; removed before PTY dispatch. */
   afterTabId?: string
+  /** The pane a CLI create ran in; the new tab goes last in the group of the tab showing it. */
+  callerPaneKey?: string
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
   telemetry?: WorktreeStartupLaunch['telemetry']
   /** Attribute host-built startupAgent launches by surface; missing/unknown surface becomes unknown. Ignore without startupAgent. */
@@ -77,10 +93,12 @@ export type TerminalCreateOptions = {
   agentLaunchViewer?: () => AgentLaunchTabViewerRule
   tabId?: string
   leafId?: string
-  /** Layout-owner build: a pane this create writes stays when its start fails, showing why. */
+  /** A pane this create writes stays when its start fails, showing why. */
   keepPaneOnStartFailure?: true
   /** With `keepPaneOnStartFailure`: a start already known to fail; only its pane is written. */
   startFailure?: Error
+  /** With `keepPaneOnStartFailure`: what a failed start's pane shows; null shows nothing. */
+  startFailureShown?: (error: unknown) => unknown
   /** Main-owned sleep wake publishes resume outcomes instead of relying on window restore. */
   resumesSleepingRecord?: true
   /** May start an existing pane again rather than new work in the workspace: a saved pane's
@@ -90,8 +108,12 @@ export type TerminalCreateOptions = {
   requireFreshPane?: boolean
   sessionId?: string
   isNewSession?: boolean
+  historySeed?: PtyHistorySeed
   preAllocatedHandle?: string
   persistHostSessionBinding?: boolean
+  /** A teammate's own terminal in a shared agent's Home (teammate-rules.ts, rule 4): no pane in any
+   *  host layout, and its PTY record stamped with them as it registers. */
+  holder?: TeammateTabListKey
   agentSessionClaim?: AgentSessionExecutionClaim
   agentSessionCreateOperationId?: string
   /** The paired client's declared intent; the host's fork gate validates and may defer it. */
@@ -102,6 +124,9 @@ export type TerminalCreateOptions = {
   /** Refuse (`worktree_terminals_sleeping`) instead of waking a worktree the host has put to sleep. */
   refuseSleptWorktree?: boolean
   onPtySpawnCommitted?: () => void
+  /** Right before the provider spawn, after admission and preflight; a throw refuses the start. */
+  onBeforeProviderSpawn?: () => void
+  assertManualResume?: () => void
   /** Called before the spawn request leaves this process; a throw before it proves nothing spawned. */
   onPtySpawnDispatched?: (launch?: {
     launchConfig?: SleepingAgentLaunchConfig

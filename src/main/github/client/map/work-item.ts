@@ -1,39 +1,59 @@
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import { isDefaultGitHubHost } from '../../../../shared/github/repositories/repository-identity-key'
+import { extractGitHubLabelData } from '../../../../shared/github/work-items/label-colors'
 import {
   authorFieldsFromUnknown,
   createdAtFromUnknown,
   extractHeadOwnerLogin,
   usersFromUnknown,
+  hasTeamReviewRequest,
   latestReviewsFromUnknown,
   numberFromUnknown,
+  issueStateReasonFieldFromUnknown,
   normalizePRMergeable,
   normalizeReviewDecision,
   isAutoMergeEnabled,
   deriveWorkItemCheckSummary,
   type MainWorkItem
 } from './work-item-field-coercion'
-export function mapIssueWorkItem(item: Record<string, unknown>): MainWorkItem {
+function openBlockerCountFromUnknown(item: Record<string, unknown>): number | undefined {
+  const summary = item.issue_dependencies_summary ?? item.issueDependenciesSummary
+  if (!summary || typeof summary !== 'object') {
+    return undefined
+  }
+  const count =
+    'blocked_by' in summary
+      ? summary.blocked_by
+      : 'blockedBy' in summary
+        ? summary.blockedBy
+        : undefined
+  return typeof count === 'number' && count > 0 ? count : undefined
+}
+
+export function mapIssueWorkItem(
+  item: Record<string, unknown>,
+  ownerRepo: OwnerRepo | null = null
+): MainWorkItem {
+  const openBlockerCount = openBlockerCountFromUnknown(item)
   return {
     id: `issue:${String(item.number)}`,
     type: 'issue',
     number: Number(item.number),
     title: String(item.title ?? ''),
-    state: String(item.state ?? 'open') === 'closed' ? 'closed' : 'open',
+    state: String(item.state ?? 'open').toLowerCase() === 'closed' ? 'closed' : 'open',
+    ...issueStateReasonFieldFromUnknown(
+      'state_reason' in item ? item.state_reason : item.stateReason
+    ),
     url: String(item.html_url ?? item.url ?? ''),
-    labels: Array.isArray(item.labels)
-      ? item.labels
-          .map((label) =>
-            typeof label === 'object' && label !== null && 'name' in label
-              ? String((label as { name?: unknown }).name ?? '')
-              : ''
-          )
-          .filter(Boolean)
-      : [],
+    ...extractGitHubLabelData(item.labels),
     updatedAt: String(item.updated_at ?? item.updatedAt ?? ''),
     ...createdAtFromUnknown(item),
     ...authorFieldsFromUnknown(item),
     ...(typeof item.comments === 'number' ? { commentCount: item.comments } : {}),
-    ...(item.assignees !== undefined ? { assignees: usersFromUnknown(item.assignees) } : {})
+    ...(item.assignees !== undefined ? { assignees: usersFromUnknown(item.assignees) } : {}),
+    ...(openBlockerCount ? { openBlockerCount } : {}),
+    // GHES web URLs can name another host than the API; owner/repo stay URL-derived for renamed repos.
+    ...(ownerRepo?.host && !isDefaultGitHubHost(ownerRepo.host) ? { apiHost: ownerRepo.host } : {})
   }
 }
 
@@ -45,7 +65,7 @@ export function mapPullRequestWorkItem(
   // Unknown head ownership must not be presented as proven same-repository.
   const isCrossRepository =
     headOwnerLogin !== null && baseOwnerRepo !== null
-      ? headOwnerLogin !== baseOwnerRepo.owner
+      ? headOwnerLogin.toLowerCase() !== baseOwnerRepo.owner.toLowerCase()
       : null
   const state = String(item.state ?? '').toLowerCase()
   const additions = numberFromUnknown(item.additions)
@@ -78,15 +98,7 @@ export function mapPullRequestWorkItem(
             ? 'draft'
             : 'open',
     url: String(item.html_url ?? item.url ?? ''),
-    labels: Array.isArray(item.labels)
-      ? item.labels
-          .map((label) =>
-            typeof label === 'object' && label !== null && 'name' in label
-              ? String((label as { name?: unknown }).name ?? '')
-              : ''
-          )
-          .filter(Boolean)
-      : [],
+    ...extractGitHubLabelData(item.labels),
     updatedAt: String(item.updated_at ?? item.updatedAt ?? ''),
     ...createdAtFromUnknown(item),
     ...authorFieldsFromUnknown(item),
@@ -115,7 +127,10 @@ export function mapPullRequestWorkItem(
       ? { reviewDecision: normalizeReviewDecision(item.reviewDecision) }
       : {}),
     ...(item.reviewRequests !== undefined || item.requested_reviewers !== undefined
-      ? { reviewRequests: usersFromUnknown(item.reviewRequests ?? item.requested_reviewers) }
+      ? {
+          reviewRequests: usersFromUnknown(item.reviewRequests ?? item.requested_reviewers),
+          hasTeamReviewRequests: hasTeamReviewRequest(item)
+        }
       : {}),
     ...(item.latestReviews !== undefined
       ? { latestReviews: latestReviewsFromUnknown(item.latestReviews) }

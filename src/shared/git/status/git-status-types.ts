@@ -17,7 +17,16 @@ export type GitConflictOperation = 'merge' | 'rebase' | 'cherry-pick' | 'revert'
  * integratedUpstreamOid: the upstream tip, present only when it was already in the rebased branch
  * (so the remote now holds just old copies); older hosts omit it.
  */
-export type RebaseFromBaseResult = { autostashConflict?: boolean; integratedUpstreamOid?: string }
+export type RebaseFromBaseResult = {
+  autostashConflict?: boolean
+  integratedUpstreamOid?: string
+  // Resulting HEAD after a proven Orca rebase, so collision recovery can check whether local moved.
+  headOid?: string
+}
+/** autostashConflict: the pull landed but Git kept the reapplied local edits in the stash. Older hosts omit it. */
+export type GitPullResult = {
+  autostashConflict?: boolean
+}
 /** inspect: read the current stop only; continue: run git rebase --continue at that stop. */
 export type ContinueRebaseAction = 'continue' | 'inspect'
 /** One stop of one rebase run (incarnation = onto + orig-head). Continue refuses any other. */
@@ -49,6 +58,8 @@ export type ContinueRebaseResult = {
   outcome: ContinueRebaseOutcome
   // Git's own output, kept for diagnostics.
   message?: string
+  /** Set only when `message` is Orca's own sentence; readers translate by it. */
+  messageCode?: string
   // The stop the rebase is at after this call, when it is still paused.
   stop?: RebaseStopToken
   indexObservation?: string
@@ -57,6 +68,8 @@ export type ContinueRebaseResult = {
   branch?: string | null
   // Set when this Continue finished a rebase Orca started over an integrated upstream tip.
   integratedUpstreamOid?: string
+  // Resulting HEAD when this Continue finished a proven Orca rebase.
+  headOid?: string
 }
 export type GitSubmoduleStatus = {
   commitChanged: boolean
@@ -66,13 +79,19 @@ export type GitSubmoduleStatus = {
   restoreRecurses?: boolean
 }
 
+export type GitExecutableBitChange = { executableBitChange?: 'added' | 'removed' }
+
 // Legacy consumers may use modified styling, but unresolved conflicts must not offer file-dependent diff/drag/edit actions: both_deleted may have no file.
 // This applies outside Source Control too (explorer/tab badges). Renderer alone stamps conflictStatusSource: git for live u rows, session for resolved locally.
-export type GitUncommittedEntry = {
+export type GitUncommittedEntry = GitExecutableBitChange & {
   path: string
   status: GitFileStatus
   area: GitStagingArea
   oldPath?: string
+  // Porcelain v2 hI: an index rewrite can keep the status letters, so open diffs compare this to reload. Older hosts omit it.
+  indexOid?: string
+  // Executables and symlinks can share a regular file's blob. Omit the default 100644 mode.
+  indexMode?: string
   conflictKind?: GitConflictKind
   conflictStatus?: GitConflictResolutionStatus
   conflictStatusSource?: GitConflictStatusSource
@@ -103,12 +122,15 @@ export type GitStatusResult = {
   entries: GitStatusEntry[]
   conflictOperation: GitConflictOperation
   rebaseIndexObservation?: string
+  // Which paused run this is (see readOperationRunIdentity). Current hosts set it whenever an
+  // operation is paused: a string, or null when it can't be read reliably. Absent from older hosts.
+  operationRunIdentity?: string | null
   head?: string
   branch?: string
   // Reuse porcelain v2 upstream/ahead/behind metadata to avoid two extra refresh subprocesses.
   upstreamStatus?: GitUpstreamStatus
   ignoredPaths?: string[]
-  // Stop oversized Git output before buffering can crash. entries keeps the first limit rows; statusLength counts rows seen before stopping.
+  // Stop oversized Git output before buffering can crash. entries keeps the first limit rows plus staged and conflicted index rows past them; statusLength counts rows seen before stopping.
   // Optional for older consumers; didHitLimit drives the SCM too-many-changes state.
   didHitLimit?: boolean
   statusLength?: number
@@ -133,8 +155,21 @@ export type GitUpstreamStatus = {
   hasConfiguredPushTarget?: boolean
   // Rebases can leave older patch-equivalent upstream commits; pulling restores stale history, requiring lease-protected force push instead.
   behindCommitsArePatchEquivalent?: boolean
-  // Upstream tip, read only for diverged branches by the same probe as patch equivalence.
+  // True when a local commit shares a whitespace-insensitive patch-id with upstream without matching its exact diff; pull --rebase could drop it.
+  hasPatchIdCollision?: boolean
+  // Set only with a collision: pull.ff=only makes Pull refuse the twin merge.
+  pullFastForwardOnly?: boolean
+  // Set only with a collision: plain `git push` lands on this upstream (pushRemote/pushDefault resolved).
+  pushesToUpstream?: boolean
+  // Tip OIDs read for diverged branches so rebase markers and fast polls notice any tip movement.
+  headOid?: string
   upstreamOid?: string
 }
 
 export type GitBranchChangeStatus = 'modified' | 'added' | 'deleted' | 'renamed' | 'copied'
+
+/** An abort refuses unless the paused run is still the one the user armed Abort against. */
+export type GitAbortOperationRequest = { expectedRunIdentity?: string }
+
+/** Prefix of the error an abort throws when the paused run changed after it was confirmed. */
+export const OPERATION_RUN_CHANGED_ERROR = 'ORCA_OPERATION_RUN_CHANGED'

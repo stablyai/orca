@@ -1,16 +1,17 @@
 import type React from 'react'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import {
-  WORKSPACE_FILE_PATH_MIME,
+  writeWorkspaceFileDragPaths,
   writeWorkspaceFileDragSourceIfResolved
 } from '@/lib/files/drop/workspace-file-drag'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { canDragOutFile, writeFileExplorerDragOut } from '../mutations/file-explorer-drag-out'
 import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
 import { formatFileExplorerPathsForClipboard } from '../selection/file-explorer-selection'
-import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { TreeNode } from '../tree/file-explorer-types'
+import { appStoreActions } from '@/store/actions'
 
 export type NameMatchRowActions = {
   open: (node: TreeNode, permanent: boolean) => void
@@ -25,13 +26,10 @@ export type NameMatchRowActions = {
     node: TreeNode,
     workspaceId: string | null
   ) => void
-  canOpenInOrcaBrowser: (path: string) => boolean
   deleteShortcutLabel: string
   connectionId: string | null
   runtimeDownloadContext: RuntimeFileOperationArgs | null
 }
-
-type PendingTreeAction = { worktreeId: string; path: string; run: (row: TreeNode) => void }
 
 function withoutTrailingSeparators(path: string): string {
   return path.replace(/[\\/]+$/, '')
@@ -42,13 +40,11 @@ export function useNameMatchRowActions({
   activeWorktreeId,
   searchActive,
   clearSearch,
-  rowProjection,
   pathOwner,
   displayRootPath,
   connectionId,
   runtimeDownloadContext,
   deleteShortcutLabel,
-  canOpenInOrcaBrowser,
   openNode,
   pinNode,
   startNewInTree,
@@ -59,13 +55,11 @@ export function useNameMatchRowActions({
   activeWorktreeId: string | null
   searchActive: boolean
   clearSearch: () => void
-  rowProjection: FileExplorerRowProjection
   pathOwner: LocalPathOpenOwner
   displayRootPath: string | null
   connectionId: string | null
   runtimeDownloadContext: RuntimeFileOperationArgs | null
   deleteShortcutLabel: string
-  canOpenInOrcaBrowser: (path: string) => boolean
   openNode: (node: TreeNode) => void
   pinNode: (node: TreeNode) => void
   startNewInTree: (type: 'file' | 'folder', dir: string, depth: number) => void
@@ -73,29 +67,20 @@ export function useNameMatchRowActions({
   duplicate: (node: TreeNode) => void
   requestDelete: (node: TreeNode) => void
 }): NameMatchRowActions {
-  const revealInExplorer = useAppStore((s) => s.revealInExplorer)
-  // A ref, not state: the action runs once its row appears and never needs to render.
-  const pendingTreeActionRef = useRef<PendingTreeAction | null>(null)
-  const wasSearchActiveRef = useRef(searchActive)
-  useEffect(() => {
-    const startedNewSearch = searchActive && !wasSearchActiveRef.current
-    wasSearchActiveRef.current = searchActive
-    const pending = pendingTreeActionRef.current
-    // A query typed after the reveal replaces it, so its inline edit must not start later.
-    // Leaving the workspace retires the action too, so a later visit never starts a stale edit.
-    const leftWorkspace = pending !== null && pending.worktreeId !== activeWorktreeId
-    if (startedNewSearch || leftWorkspace || !pending || searchActive) {
-      if (startedNewSearch || leftWorkspace) {
-        pendingTreeActionRef.current = null
-      }
-      return
+  const revealInExplorer = appStoreActions.revealInExplorer
+  const actionOwner = useId()
+  const cancelTreeAction = useCallback(() => {
+    const state = useAppStore.getState()
+    if (state.pendingExplorerReveal?.inlineAction?.owner === actionOwner) {
+      state.clearPendingExplorerReveal(state.pendingExplorerReveal)
     }
-    const row = rowProjection.getRowByPath(pending.path)
-    if (row) {
-      pendingTreeActionRef.current = null
-      pending.run(row)
+  }, [actionOwner])
+  useLayoutEffect(() => cancelTreeAction, [activeWorktreeId, displayRootPath, cancelTreeAction])
+  useLayoutEffect(() => {
+    if (searchActive) {
+      cancelTreeAction()
     }
-  }, [activeWorktreeId, rowProjection, searchActive])
+  }, [cancelTreeAction, searchActive])
 
   const revealThen = useCallback(
     (path: string, run: (row: TreeNode) => void) => {
@@ -103,10 +88,9 @@ export function useNameMatchRowActions({
         return
       }
       clearSearch()
-      revealInExplorer(activeWorktreeId, path)
-      pendingTreeActionRef.current = { worktreeId: activeWorktreeId, path, run }
+      revealInExplorer(activeWorktreeId, path, { owner: actionOwner, run })
     },
-    [activeWorktreeId, clearSearch, revealInExplorer]
+    [actionOwner, activeWorktreeId, clearSearch, revealInExplorer]
   )
 
   const open = useCallback(
@@ -135,13 +119,13 @@ export function useNameMatchRowActions({
         withoutTrailingSeparators(dir) === withoutTrailingSeparators(displayRootPath)
       ) {
         clearSearch()
-        pendingTreeActionRef.current = null
+        cancelTreeAction()
         startNewInTree(type, dir, depth)
         return
       }
       revealThen(dir, () => startNewInTree(type, dir, depth))
     },
-    [clearSearch, displayRootPath, revealThen, startNewInTree]
+    [cancelTreeAction, clearSearch, displayRootPath, revealThen, startNewInTree]
   )
   const startRename = useCallback(
     (node: TreeNode) => revealThen(node.path, (row) => startRenameInTree(row)),
@@ -149,7 +133,7 @@ export function useNameMatchRowActions({
   )
   const dragStart = useCallback(
     (event: React.DragEvent<HTMLElement>, node: TreeNode, workspaceId: string | null) => {
-      event.dataTransfer.setData(WORKSPACE_FILE_PATH_MIME, node.path)
+      writeWorkspaceFileDragPaths(event.dataTransfer, [node.path])
       const owner = node.operationOwner
       writeWorkspaceFileDragSourceIfResolved(
         event.dataTransfer,
@@ -157,6 +141,9 @@ export function useNameMatchRowActions({
         getFileExplorerOperationExecutionHostId(owner),
         owner?.kind === 'runtime' ? owner.environmentId : undefined
       )
+      if (canDragOutFile(node, 1)) {
+        writeFileExplorerDragOut(event.dataTransfer, node)
+      }
       event.dataTransfer.effectAllowed = 'copyMove'
     },
     []
@@ -171,13 +158,11 @@ export function useNameMatchRowActions({
       duplicate,
       requestDelete,
       dragStart,
-      canOpenInOrcaBrowser,
       deleteShortcutLabel,
       connectionId,
       runtimeDownloadContext
     }),
     [
-      canOpenInOrcaBrowser,
       connectionId,
       copyPaths,
       deleteShortcutLabel,

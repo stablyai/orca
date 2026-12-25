@@ -1,31 +1,33 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
 import {
   ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
-  ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL,
-  type OrcaCloudSignInProgress,
-  type OrcaProfileListResult,
-  type SwitchOrcaProfileResult,
-  type TransferOrcaProfileProjectResult
+  ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL
+} from '../../../shared/orca-profiles/orca-profile-channels'
+import type {
+  OrcaCloudSignInProgress,
+  OrcaProfileListResult,
+  SwitchOrcaProfileResult,
+  TransferOrcaProfileProjectResult
 } from '../../../shared/orca-profiles/orca-profiles'
 import { prepareAndInvokeAppRestart } from '../../renderer/restart/renderer-restart-wiring'
 import { awaitBeforeUnloadCheckpoint } from '../../renderer/renderer-runtime'
 
 export const orcaProfilesApi = {
+  initialManagedDevice: process.argv.includes('--orca-managed-device'),
   list: () => ipcRenderer.invoke('orcaProfiles:list'),
   authStatus: () => ipcRenderer.invoke('orcaProfiles:authStatus'),
   onAuthStatusChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
-    ipcRenderer.on(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL, listener)
+    return subscribeToIpc(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL, listener)
   },
   onSignInProgressChanged: (
     callback: (progress: OrcaCloudSignInProgress | null) => void
   ): (() => void) => {
     const listener = (_event: unknown, progress: OrcaCloudSignInProgress | null): void =>
       callback(progress)
-    ipcRenderer.on(ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL, listener)
+    return subscribeToIpc(ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL, listener)
   },
   createLocal: (args) => ipcRenderer.invoke('orcaProfiles:createLocal', args),
   createCloudLinked: (args) => ipcRenderer.invoke('orcaProfiles:createCloudLinked', args),
@@ -34,7 +36,7 @@ export const orcaProfilesApi = {
       window,
       (): Promise<SwitchOrcaProfileResult> => ipcRenderer.invoke('orcaProfiles:switch', args),
       awaitBeforeUnloadCheckpoint,
-      (result) => result.status === 'relaunching'
+      (result) => result.status !== 'already-active'
     ),
   transferProject: async (args) => {
     const invoke = (): Promise<TransferOrcaProfileProjectResult> =>
@@ -50,7 +52,7 @@ export const orcaProfilesApi = {
       window,
       invoke,
       awaitBeforeUnloadCheckpoint,
-      (result) => result.status === 'transferred' && result.willRelaunch === true
+      (result) => result.status === 'transferred' && result.appExit !== undefined
     )
   },
   findProjectProfiles: (args) => ipcRenderer.invoke('orcaProfiles:findProjectProfiles', args),
@@ -58,12 +60,9 @@ export const orcaProfilesApi = {
   signInProgress: () => ipcRenderer.invoke('orcaProfiles:signInProgress'),
   cancelSignIn: () => ipcRenderer.invoke('orcaProfiles:cancelSignIn'),
   refreshAuth: () => ipcRenderer.invoke('orcaProfiles:refreshAuth'),
-  signOutCurrent: () => ipcRenderer.invoke('orcaProfiles:signOutCurrent'),
+  signOutCurrent: (args) => ipcRenderer.invoke('orcaProfiles:signOutCurrent', args),
   selectOrg: (args) => ipcRenderer.invoke('orcaProfiles:selectOrg', args),
-  orgMembersList: (args) => ipcRenderer.invoke('orcaProfiles:orgMembersList', args),
-  orgMemberInvite: (args) => ipcRenderer.invoke('orcaProfiles:orgMemberInvite', args),
-  orgInviteRevoke: (args) => ipcRenderer.invoke('orcaProfiles:orgInviteRevoke', args),
-  orgMemberChangeRole: (args) => ipcRenderer.invoke('orcaProfiles:orgMemberChangeRole', args),
-  orgMemberRemove: (args) => ipcRenderer.invoke('orcaProfiles:orgMemberRemove', args),
-  openCloudConsole: (args) => ipcRenderer.invoke('orcaProfiles:openCloudConsole', args)
+  openCloudConsole: (args) => ipcRenderer.invoke('orcaProfiles:openCloudConsole', args),
+  accountDeletionPreview: () => ipcRenderer.invoke('orcaProfiles:accountDeletionPreview'),
+  accountDeletionStart: (args) => ipcRenderer.invoke('orcaProfiles:accountDeletionStart', args)
 } satisfies PreloadApi['orcaProfiles']

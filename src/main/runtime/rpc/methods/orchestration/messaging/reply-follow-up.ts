@@ -14,17 +14,19 @@ import {
 } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { resolveReplyRecipient } from './recipient-routing'
 import type { TerminalAgentRecipient } from './session-recipient'
 import { creatorSession } from './bot-recipient'
+import { isBotAnswerTo } from './bot-request-outcome'
+import { partyReadsRoleMailbox } from '../../../../orchestration/addressing/role-mailbox-reader'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { StructuredMailFollowUp } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 
 /** What a view prints in place of `[Reply:]` for this reader, in reply's own order: a finished task's
  *  report offers its follow-up, mail reply would refuse the reader names the send that works, and
- *  status a bot got from another says there is nothing to answer. */
+ *  status a bot got from another, or a bot's answer to a request, says no reply is due. */
 export function replyFollowUp(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -33,14 +35,20 @@ export function replyFollowUp(
   lineageCache?: Map<string, WorkerLineage>
 ): ReportFollowUpAction | undefined {
   const report = completionReportFollowUp(db, message, lineageCache)
-  if (report || db.getQuestion(message.id)) {
+  if (report || db.questions.getQuestion(message.id)) {
     return report
   }
   const refused = refusedReplyFollowUp(runtime, db, message, hintReplier(runtime, message, reader))
   if (refused) {
     return refused
   }
-  return db.getBotRequest(message.id)?.purpose === 'status' ? { kind: 'information' } : undefined
+  // A reply hint on an answer sets two polite bots acknowledging each other without end (#51377).
+  if (message.reply_to && isBotAnswerTo(message.payload, message.reply_to)) {
+    return { kind: 'information', answer: message.id }
+  }
+  return db.botRequests.getBotRequest(message.id)?.purpose === 'status'
+    ? { kind: 'information' }
+    : undefined
 }
 
 /** A chat's reply follow-up, as structured mail shows it to the chat that reads it. */
@@ -72,7 +80,7 @@ export function refusedReplyFollowUp(
   original: MessageRow,
   replier: { identity: OrchestrationCallerIdentity; sessionId: string | null }
 ): ReportFollowUpAction | null {
-  const request = db.getBotRequest(original.id)
+  const request = db.botRequests.getBotRequest(original.id)
   const senderSession = parseOrcaSessionAddress(original.from_handle)
   const senderBot = senderSession ? botOfSession(runtime.bots, senderSession) : null
   if (request) {
@@ -83,7 +91,11 @@ export function refusedReplyFollowUp(
   } else if (senderBot) {
     const creator = creatorSession(db, replier.identity).sessionId
     const ownWorker = creator !== null && botOfSession(runtime.bots, creator)?.id === senderBot.id
-    if (ownWorker || replier.identity.address === original.to_handle) {
+    // The mail's reader: its own address, or the Run it coordinates or the Dispatch it holds.
+    const reader =
+      replier.identity.address === original.to_handle ||
+      partyReadsRoleMailbox(db, original.to_handle, replier.identity)
+    if (ownWorker || reader) {
       return null
     }
   } else {
@@ -143,6 +155,7 @@ export function resolveCheckedReplyRecipient(
     db,
     originalFrom: original.from_handle,
     originalRunId: original.run_id,
+    senderCoordinates: (runId) => db.runs.getCoordinatedRun(identity, runId) !== undefined,
     terminalRecipient: replying.terminalRecipient
   })
 }

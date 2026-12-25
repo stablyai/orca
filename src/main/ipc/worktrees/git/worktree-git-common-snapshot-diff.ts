@@ -25,7 +25,7 @@ export function gitCommonDirectoryIdentity(signature: string): string | null {
   return inodeSeparator === -1 ? signature : signature.slice(inodeSeparator + 1, sizeSeparator)
 }
 
-function classifySignatureDiff(
+export function classifySignatureDiff(
   prevSignature: string | null | undefined,
   nextSignature: string | null | undefined
 ): 'create' | 'update' | 'delete' | null {
@@ -57,6 +57,22 @@ function diffSignatureMaps(
   return events
 }
 
+export type PrimaryMetadataSnapshot = {
+  signatures: Map<string, string>
+  statusRefPaths: Set<string>
+}
+
+export function diffPrimaryMetadata(
+  prev: PrimaryMetadataSnapshot,
+  next: PrimaryMetadataSnapshot
+): WorktreeBasePollEvent[] {
+  return diffSignatureMaps(prev.signatures, next.signatures, (path) => path).filter(
+    ({ path }) =>
+      !(prev.statusRefPaths.has(path) || next.statusRefPaths.has(path)) ||
+      (prev.statusRefPaths.has(path) && next.statusRefPaths.has(path))
+  )
+}
+
 export function diffGitCommon(
   commonDirPath: string,
   prev: GitCommonSnapshot,
@@ -81,6 +97,9 @@ export function diffGitCommon(
   }
   for (const [entryPath, entry] of next.entries) {
     const prevEntry = prev.entries.get(entryPath)
+    if (prevEntry === entry) {
+      continue
+    }
     if (!prevEntry) {
       events.push({ type: 'create', path: entryPath })
       continue

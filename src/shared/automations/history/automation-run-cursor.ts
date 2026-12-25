@@ -1,4 +1,4 @@
-import type { AutomationRun, AutomationRunsPage } from './automation-run'
+import type { AutomationRun, AutomationRunsPage, ReadonlyAutomationRun } from './automation-run'
 
 const MAX_PAGE_SIZE = 100
 
@@ -35,7 +35,7 @@ export function compareAutomationRunsNewestFirst(
 }
 
 function pageStartIndex(
-  runs: readonly AutomationRun[],
+  runs: readonly ReadonlyAutomationRun[],
   cursor: AutomationRunCursor | null
 ): number {
   if (!cursor) {
@@ -57,7 +57,7 @@ function pageStartIndex(
 
 /** Require newest-first sorted runs; keyset boundaries prevent inter-page inserts shifting offsets and skipping runs. */
 export function paginateAutomationRuns(
-  runs: readonly AutomationRun[],
+  runs: readonly ReadonlyAutomationRun[],
   limit?: number,
   cursor?: string
 ): AutomationRunsPage {

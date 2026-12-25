@@ -47,6 +47,9 @@ export type AgentModelCatalogService = {
   retireContext: (workspaceId?: string) => void
   peek: (sessionId: string, verifiedOnly?: boolean) => AgentModelCatalogEntry | null
   read: (params: AgentModelCatalogReadParams) => Promise<AgentSessionModelCatalogResult>
+  /** Starts or joins the refresh a read needs and answers once it checked its inputs; waits at
+   *  most AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS, then reports a still-unchecked refresh as listing. */
+  demandAndRead: (params: AgentModelCatalogReadParams) => Promise<AgentSessionModelCatalogResult>
   /** Saves a session's listing and newly learned menus so the next chat starts warm. */
   recordLiveListing: (
     sessionId: string,

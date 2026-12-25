@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as z from 'zod'
 import {
   bindDeferredRpcOperation,
@@ -17,11 +17,12 @@ import {
   type OrchestrationWorkerApprovalEntry
 } from '../../../../../../src/shared/orchestration/orchestration-crew'
 import type { MobilePairedServerAsks } from './use-mobile-paired-server-asks'
-import type { WorkerApprovalDecision } from '../../../../../../src/shared/orchestration/approvals/worker-approval-payload'
+import type { WorkerApprovalAnswerDecision } from '../../../../../../src/shared/orchestration/approvals/worker-approval-payload'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../../../../../src/shared/agent-session/identity/orca-session-address'
+import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 
 export type MobileWorkerApproval = OrchestrationWorkerApprovalEntry
 
@@ -31,7 +32,7 @@ export type MobileWorkerApprovals = {
   /** Closed ones, for their lines in the transcript; the same array until one changes. */
   receipts: readonly MobileWorkerApproval[]
   /** Resolves once the host took the answer; a prompt that closed meanwhile leaves on its own. */
-  answer: (entry: MobileWorkerApproval, decision: WorkerApprovalDecision) => Promise<boolean>
+  answer: (entry: MobileWorkerApproval, decision: WorkerApprovalAnswerDecision) => Promise<boolean>
   /** Asks from paired servers' agents to this chat's agent, answered in the same card slot. */
   pairedServerAsks?: MobilePairedServerAsks
 }
@@ -100,7 +101,25 @@ export function useMobileWorkerApprovals({
     }
     let pending: MobileWorkerApproval[] | null = null
     let retry: ReturnType<typeof setTimeout> | undefined
+    const scheduleRetry = (): void => {
+      pending = null
+      setReceived(NONE)
+      if (retry === undefined) {
+        retry = setTimeout(() => setAttempt((n) => n + 1), RETRY_MS)
+      }
+    }
     const stop = client.subscribe('orchestration.workerApprovalsSubscribe', { party }, (raw) => {
+      const streamError = StreamErrorFrame.safeParse(raw)
+      if (streamError.success) {
+        const code = streamError.data.error?.code
+        if (code !== 'method_not_found' && code !== 'forbidden') {
+          scheduleRetry()
+        } else {
+          pending = null
+          setReceived(NONE)
+        }
+        return
+      }
       const parsed = WorkerApprovalsFrame.safeParse(raw)
       if (!parsed.success) {
         return
@@ -126,10 +145,9 @@ export function useMobileWorkerApprovals({
             ? current
             : { party, list: closed.length ? closed : NONE }
         )
-      } else if (frame.type === 'end' && retry === undefined) {
+      } else if (frame.type === 'end') {
         // The list it sent is no longer kept current.
-        setReceived(NONE)
-        retry = setTimeout(() => setAttempt((n) => n + 1), RETRY_MS)
+        scheduleRetry()
       }
     })
     return () => {
@@ -159,7 +177,10 @@ export function useMobileWorkerApprovals({
   }, [nextLapse])
 
   const answer = useCallback(
-    async (entry: MobileWorkerApproval, decision: WorkerApprovalDecision): Promise<boolean> => {
+    async (
+      entry: MobileWorkerApproval,
+      decision: WorkerApprovalAnswerDecision
+    ): Promise<boolean> => {
       if (!client) {
         return false
       }
@@ -179,18 +200,27 @@ export function useMobileWorkerApprovals({
         onAnswered?.()
         return true
       } catch (error) {
-        onAnswerError(error instanceof Error ? error.message : String(error))
+        onAnswerError(errorMessage(error))
         return false
       }
     },
     [client, onAnswered, onAnswerError]
   )
 
-  const open = received.some((entry) => lapsed(entry, now))
-    ? received.filter((entry) => !lapsed(entry, now))
-    : received
+  const open = useMemo(
+    () =>
+      received.some((entry) => lapsed(entry, now))
+        ? received.filter((entry) => !lapsed(entry, now))
+        : received,
+    [received, now]
+  )
   return { open, receipts: receipts.party === party ? receipts.list : NONE, answer }
 }
+
+const StreamErrorFrame = z.looseObject({
+  type: z.literal('error'),
+  error: z.looseObject({ code: z.string().optional() }).optional()
+})
 
 // A new frame repeats every closed prompt; a line redraws only when its answer changes.
 function sameReceipts(
