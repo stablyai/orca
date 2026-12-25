@@ -104,11 +104,12 @@ describe('deleting a detached worktree against the real Git binary', () => {
     const sha = await commitInDetached('work.txt')
     const taken = `detached-scratch-${sha.slice(0, 7)}`
     await git(['branch', taken, seedSha], repoPath)
+    await git(['branch', `${taken}-2/held`, seedSha], repoPath)
 
     const result = await removeWorktree(repoPath, detachedPath, false)
 
     expect(result.preservedBranch).toEqual({
-      branchName: `${taken}-2`,
+      branchName: `${taken}-3`,
       head: sha,
       reason: 'detached-commits'
     })
@@ -117,8 +118,11 @@ describe('deleting a detached worktree against the real Git binary', () => {
 
   it('reports the recovery command when Git refuses the new branch', async () => {
     const sha = await commitInDetached('work.txt')
-    // A branch nested under the name makes Git refuse it without any branch of that name existing.
-    await git(['branch', `detached-scratch-${sha.slice(0, 7)}/held`, seedSha], repoPath)
+    // A competing writer can lock an otherwise free name after selection.
+    await writeFile(
+      join(repoPath, '.git', 'refs', 'heads', `detached-scratch-${sha.slice(0, 7)}.lock`),
+      ''
+    )
     const before = await localBranches()
 
     const result = await removeWorktree(repoPath, detachedPath, true)

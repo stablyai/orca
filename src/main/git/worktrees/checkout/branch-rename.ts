@@ -41,9 +41,9 @@ function sharedPrefix(a: string, b: string): string {
   return a.slice(0, index)
 }
 
-async function listLocalBranchNames(exec: GitExec, pattern: string): Promise<Set<string>> {
+async function listLocalBranchNames(exec: GitExec, patterns: string[]): Promise<Set<string>> {
   try {
-    const { stdout } = await exec(['for-each-ref', '--format=%(refname)', pattern])
+    const { stdout } = await exec(['for-each-ref', '--format=%(refname)', ...patterns])
     return new Set(
       stdout
         .split(/\r?\n/)
@@ -73,14 +73,29 @@ export async function resolveUniqueBranchName(
   const normalize = (name: string): string => (caseInsensitive ? name.toLowerCase() : name)
   const second = compute(`${leaf}-2`)
   const prefix = sharedPrefix(first, second)
-  const pattern =
-    !caseInsensitive && prefix && !/[*?[\]\\]/.test(prefix)
-      ? `refs/heads/${prefix}*`
-      : 'refs/heads/'
+  // A parent ref blocks every suffix. A child ref blocks only its own candidate.
+  const parent = normalize(first.slice(0, first.lastIndexOf('/') + 1))
+  // Git's single star stops at a slash, so a flat candidate needs a second glob for descendants.
+  const patterns =
+    !parent && !caseInsensitive && prefix && !/[*?[\]\\]/.test(prefix)
+      ? [`refs/heads/${prefix}*`, `refs/heads/${prefix}*/**`]
+      : ['refs/heads/']
   const existing = new Set<string>()
-  for (const names of await Promise.all(execs.map((exec) => listLocalBranchNames(exec, pattern)))) {
+  for (const names of await Promise.all(
+    execs.map((exec) => listLocalBranchNames(exec, patterns))
+  )) {
     for (const name of names) {
-      existing.add(normalize(name))
+      const key = normalize(name)
+      if (name !== currentBranch && parent.startsWith(`${key}/`)) {
+        return null
+      }
+      if (name !== currentBranch && key.startsWith(parent)) {
+        const child = key.indexOf('/', parent.length)
+        if (child !== -1) {
+          existing.add(key.slice(0, child))
+        }
+      }
+      existing.add(key)
     }
   }
   if (!existing.has(normalize(first))) {
