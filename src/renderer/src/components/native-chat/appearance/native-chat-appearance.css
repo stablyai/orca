@@ -208,6 +208,11 @@
   --composer-atomic-width: calc(var(--spacing) * 10);
 }
 
+/* A picked group name ends in a tab so a longer member name cannot absorb the draft. */
+[data-bot-group] [data-native-chat-prompt-editor] p:not(.nc-md-code-line) {
+  tab-size: 1;
+}
+
 .native-chat-composer-gutter {
   padding-inline: clamp(
     0px,

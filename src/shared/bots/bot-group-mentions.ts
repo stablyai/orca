@@ -1,14 +1,13 @@
 import type { Bot } from '../bot-types'
-import { INDENTED_CODE } from '../markdown/markdown-code-span-scanner'
-import { getMarkdownFenceRanges } from '../markdown/markdown-fence-scanner'
-import { createMarkdownIndentedCodeCursor } from '../markdown/markdown-indented-code-cursor'
 import { replaceImageReferences } from '../native-chat/attachments/native-chat-image-reference'
-import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
+import { blankIndentedMentions, maskGroupMentionData } from './groups/bot-group-mention-prose'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botGroupCompactCommand } from './groups/bot-group-compact-command'
 import { mentionStarts } from './groups/bot-group-mention-starts'
 import { addressBotReply } from './groups/bot-group-reply-address'
 import { BotFailureError } from './bot-failure-copy'
+
+export { blankIndentedMentions }
 
 type Room = Pick<BotGroup, 'members' | 'replyMode'> & {
   remoteMembers?: readonly Pick<BotGroupRemoteMember, 'environmentId' | 'botId' | 'name'>[]
@@ -34,45 +33,6 @@ const GLUED_END =
 // A reply's `@Name` ends wherever no word character follows, or at glued CJK as in messages.
 const REPLY_MENTION_END = /^(?![\p{L}\p{N}_])/u
 const QUOTED_ROOM_HISTORY = /<quoted_room_history>[\s\S]*?(?:<\/quoted_room_history>|(?![\s\S]))/gu
-// A parsed reply's code and block quotes come blanked already; its quoted strings stay data.
-const QUOTED_STRINGS = /\u201c[^\u201d]*\u201d|"[^"\n]*"/gu
-// Code and quoted prose is data, never an address; blanked to keep every offset in place.
-// Three or more backticks that open a line or list item, with no other backtick on that line, run to
-// the next run at least as long; all others pair as plain ```. The cap keeps failed searches linear.
-// `~~~` fences only from the start of a line or list item, up to a `~~~` later on that line or a
-// line led by as many tildes.
-const UNADDRESSED_PROSE =
-  /(?=```)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<ticks>`{3,20})(?![^\n]*`)[\s\S]*?(?<!`)\k<ticks>(?:`+(?!\S))?|```[\s\S]*?(?:```|(?![\s\S]))|(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`[^`\n]*`|^[ \t]*>.*$|\u201c[^\u201d]*\u201d|"[^"\n]*"|(?=~~~)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<fence>~+)(?:[^\n]*?~~~|[\s\S]*?(?:^[ \t]*\k<fence>|(?![\s\S])))/gmu
-// A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
-// so a stray quote before it never pairs with its opening quote.
-const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
-// A rooted one shares a left-to-right pass with prose, so whichever span opens first owns its
-// closing quote or backtick.
-const withFileReferences = (unaddressed: RegExp) =>
-  new RegExp(`@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${unaddressed.source}`, 'gmu')
-const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
-const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
-const INDENTED_LINE = new RegExp(`${INDENTED_CODE.source}.*`, 'gm')
-// Only a blank line ends a quote: indented text right under one continues it.
-const LEADING_QUOTE = /^\s*(?:(?:>.*\r?\n[ \t]*)+\r?\n\s*)*/u
-const blank = (span: string) => ' '.repeat(span.length)
-
-/** Typed `text` with every `@` in its indented code blanked; the rest stays, as a fence or quote may
- *  end there. The first words, also those after a reply's quote, are never code: a send trims its
- *  text, and the preview sees the draft without the quote. Run it before image markers go: the
- *  spaces they leave are no indent. */
-export function blankIndentedMentions(text: string): string {
-  const words = text.replace(LEADING_QUOTE, '')
-  const first = text.length - words.length
-  let inCode: ReturnType<typeof createMarkdownIndentedCodeCursor> | undefined
-  return text.replace(INDENTED_LINE, (line, offset: number) => {
-    if (offset <= first) {
-      return line
-    }
-    inCode ??= createMarkdownIndentedCodeCursor(words, getMarkdownFenceRanges(words))
-    return inCode(offset - first) ? line.replaceAll('@', ' ') : line
-  })
-}
 
 // One reused list per `@`: a longer name resets it, a tie appends.
 function putCandidate(list: string[] | undefined, id: string, reset: boolean): string[] {
@@ -187,10 +147,10 @@ export function roomMentions(
   group: RoomRoster,
   bots: readonly Named[],
   nameEnd?: RegExp,
-  unaddressed = UNADDRESSED_TEXT
+  reply = false
 ): BotGroupMention[] {
   return botGroupMentions(
-    text.replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank),
+    maskGroupMentionData(text, reply),
     roomNamed(group, bots),
     roomMemberIds(group),
     nameEnd
@@ -207,12 +167,12 @@ export function botGroupReplyMentions(
   bots: readonly Named[],
   speakerId: string
 ): { id: string; start: number }[] {
-  const unquoted = prose.replace(QUOTED_ROOM_HISTORY, blank)
+  const unquoted = prose.replace(QUOTED_ROOM_HISTORY, (span) => ' '.repeat(span.length))
   const named = new Map<string, number>()
   // Names are matched against the whole room, so "@Sage Bot" never wakes a local "Sage"; but a
   // hand-off wakes only this computer's members: a remote member is never asked by another bot.
   const local = new Set(group.members.map((member) => member.botId))
-  for (const mention of roomMentions(unquoted, group, bots, REPLY_MENTION_END, UNADDRESSED_REPLY)) {
+  for (const mention of roomMentions(unquoted, group, bots, REPLY_MENTION_END, true)) {
     const [id] = mention.ids
     if (
       mention.match === 'member' &&
@@ -256,7 +216,7 @@ export function botGroupReplyDraft(
 }
 
 /** A quoted reply to `botId`'s message: an explicit mention wins, an unaddressed draft gets the
- *  member's name as `botGroupReplyDraft` would put it, and a member that left the room leaves the
+ *  member's current name at send time, and a member that left the room leaves the
  *  draft to the room's default. `null` when that name is ambiguous. */
 export function botGroupQuotedReplyDraft(
   botId: string,

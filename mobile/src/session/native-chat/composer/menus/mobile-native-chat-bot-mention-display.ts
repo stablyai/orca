@@ -3,6 +3,10 @@
 // as a pill itself, so there the field edits the draft as it is.
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
+  botGroupMentionDisplayText,
+  removedGroupMentionSpace
+} from '../../../../../../src/shared/bots/groups/bot-group-mention-prose'
+import {
   botMentionLabel,
   botMentionsAt
 } from '../../../../../../src/shared/bots/turns/bot-mention-context'
@@ -21,9 +25,13 @@ type Span = { start: number; end: number; shownStart: number; shownEnd: number }
 
 export type BotMentionDisplay = { text: string; spans: readonly Span[] }
 
-export function botMentionDisplay(source: string): BotMentionDisplay {
+export function botMentionDisplay(source: string, room = false): BotMentionDisplay {
   if (FIELD_SHOWS_TOKENS) {
     return { text: source, spans: [] }
+  }
+  // Show a normal space but retain the picked name's boundary across edits.
+  if (room) {
+    source = botGroupMentionDisplayText(source)
   }
   const spans: Span[] = []
   let text = ''
@@ -81,8 +89,14 @@ const NO_IMAGES: DraftImages = []
 
 /** The field's side of `value`: what it shows, its caret, and its edits and selection in the
  *  draft's terms. */
-export function useBotMentionField(value: string, images = NO_IMAGES, draft: string | null = null) {
-  const display = useMemo(() => botMentionDisplay(value), [value])
+export function useBotMentionField(
+  value: string,
+  attached?: { draft: string | null | undefined; images: DraftImages },
+  room = false
+) {
+  const images = attached?.images ?? NO_IMAGES
+  const draft = attached?.draft ?? null
+  const display = useMemo(() => botMentionDisplay(value, room), [value, room])
   // Null until the field reports a selection.
   const [selected, setSelected] = useState<Selection | null>(null)
   // Drives the caret only right after an insert; a permanently controlled `selection` breaks
@@ -120,7 +134,7 @@ export function useBotMentionField(value: string, images = NO_IMAGES, draft: str
     display,
     cursor: selected?.end ?? 0,
     place,
-    edit: (shown: string) => draftAfterFieldEdit(value, display, shown, selection.current),
+    edit: (shown: string) => draftAfterFieldEdit(value, display, shown, selection.current, room),
     pendingSelection: pending && {
       start: shownOffset(display, pending.start),
       end: shownOffset(display, pending.end)
@@ -160,15 +174,18 @@ function draftSelection(display: BotMentionDisplay, { start, end }: Selection): 
 
 /** Dictation's draft halves as the field shows them. */
 export function shownDictationPreview<Preview extends { before: string; after: string }>(
-  preview: Preview | null
+  preview: Preview | null,
+  room = false
 ): Preview | null {
-  return (
-    preview && {
-      ...preview,
-      before: botMentionDisplay(preview.before).text,
-      after: botMentionDisplay(preview.after).text
-    }
-  )
+  if (!preview) {
+    return null
+  }
+  const text = room ? botGroupMentionDisplayText(preview.before + preview.after) : null
+  return {
+    ...preview,
+    before: botMentionDisplay(text?.slice(0, preview.before.length) ?? preview.before).text,
+    after: botMentionDisplay(text?.slice(preview.before.length) ?? preview.after).text
+  }
 }
 
 /** The draft after the field's text became `shown`, from the selection it had (draft offsets);
@@ -177,16 +194,31 @@ export function draftAfterFieldEdit(
   source: string,
   display: BotMentionDisplay,
   shown: string,
-  selection: Selection
+  selection: Selection,
+  room = false
 ): { draft: string; caret: number | null } {
-  if (display.spans.length === 0) {
+  if (room && shown === display.text) {
+    return { draft: source, caret: null }
+  }
+  if (display.spans.length === 0 && display.text === source) {
     return { draft: shown, caret: null }
   }
   const edit = draftAfterShownEdit(source, display, shown, {
     start: shownOffset(display, selection.start),
     end: shownOffset(display, selection.end)
   })
-  return botMentionDisplay(edit.draft).text === shown ? { ...edit, caret: null } : edit
+  const space = room ? removedGroupMentionSpace(source, edit.draft, edit.caret) : null
+  if (space) {
+    const start = edit.caret + space.offset
+    return {
+      draft: edit.draft.slice(0, start) + ' ' + edit.draft.slice(start + space.size),
+      caret: Math.min(edit.caret, start)
+    }
+  }
+  // A room tab takes one character in both strings, so only a pill can move the caret.
+  return display.spans.length === 0 || botMentionDisplay(edit.draft, room).text === shown
+    ? { draft: edit.draft, caret: null }
+    : edit
 }
 
 /** Which part of `prev` became which part of `next`: what the selection says when the texts agree

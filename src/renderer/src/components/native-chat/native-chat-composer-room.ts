@@ -17,6 +17,7 @@ import {
 } from './composer/native-chat-composer-types'
 import type { NativeChatComposerNotice } from './composer/controls/native-chat-composer-notice'
 import { useBotChatPillChecks } from './native-chat-mention-chats'
+import { botGroupMentionToken } from '../../../../shared/bots/groups/bot-group-reply-address'
 import type { ComposerAutocomplete } from '../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 // The composer pane provides the room it reads here.
 export { NativeChatRoomContext } from './native-chat-room-context'
@@ -49,9 +50,14 @@ export function useNativeChatMentionNameMatches(
 ): ((query: string) => boolean) | undefined {
   const botChatRoom = useContext(NativeChatBotChatRoomContext)
   const mentions = (ownRoom ?? botChatRoom)?.mentions
+  const group = !!ownRoom?.replies
   return useMemo(
-    () => (mentions ? (query: string) => nativeChatRoomNameMatches(mentions, query) : undefined),
-    [mentions]
+    () =>
+      mentions
+        ? (query: string) =>
+            !(group && query.includes('\t')) && nativeChatRoomNameMatches(mentions, query)
+        : undefined,
+    [group, mentions]
   )
 }
 
@@ -147,7 +153,9 @@ export function useNativeChatComposerMentions(
         recordNativeChatRecentMention(member.recentKey ?? member.name)
       }
       // Back from a bot's chats, the pick replaces the `@` and the filter typed after it.
-      const picked = member ? (token ?? `@${member.name}`) : undefined
+      const picked = member
+        ? (token ?? (ownRoom?.replies ? botGroupMentionToken(member.name) : `@${member.name}`))
+        : undefined
       if (drill.parent) {
         completeMention(value, picked, drill.parent.from)
       } else {

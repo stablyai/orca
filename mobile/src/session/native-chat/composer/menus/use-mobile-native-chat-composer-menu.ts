@@ -33,6 +33,7 @@ import {
   type ComposerRoomMention
 } from './MobileNativeChatComposerMenu'
 import type { SlashCommandSuggestion } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
+import { botGroupMentionToken } from '../../../../../../src/shared/bots/groups/bot-group-reply-address'
 import { useBotMentionField } from './mobile-native-chat-bot-mention-display'
 import { useMobileNativeChatMentionBotMenu } from './use-mobile-native-chat-mention-bot-menu'
 import type { MentionBots } from './use-mobile-native-chat-mention-bots'
@@ -83,7 +84,7 @@ export function useMobileNativeChatComposerMenu(input: {
 }) {
   const { value, onChangeText, agent, structuredCatalog, filePaths, roomMentions, skillDiscovery } =
     input
-  const field = useBotMentionField(value, input.attached?.images, input.attached?.draft)
+  const field = useBotMentionField(value, input.attached, !!roomMentions)
   const { cursor, place: placeCaret } = field
   const [menuKind, setMenuKind] = useState<MenuKind | null>(null)
 
@@ -233,10 +234,9 @@ export function useMobileNativeChatComposerMenu(input: {
       return
     }
     if (row.kind === 'file' || row.kind === 'member') {
-      const next =
-        row.kind === 'file'
-          ? applyMentionSuggestion(value, cursor, row.path, input.fileReference?.(row.path))
-          : applyMentionSuggestion(value, cursor, row.name, `@${row.name}`)
+      const name = row.kind === 'file' ? row.path : row.name
+      const token = row.kind === 'file' ? input.fileReference?.(name) : botGroupMentionToken(name)
+      const next = applyMentionSuggestion(value, cursor, name, token)
       setDraft(next.draft)
       placeCaret(next.caret)
       return

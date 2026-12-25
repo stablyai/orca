@@ -4,6 +4,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { TextInput, useWindowDimensions, type TextInputInstance } from 'react-native'
+import { groupMentionSeparators } from '../../../../../../src/shared/native-chat/input/composer/dom/group-mention-separators'
 import { nativeChatPromptPillKey } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
 import {
   MESSAGE_MAX_HEIGHT,
@@ -166,7 +167,10 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     }
     const instance = new Editor({
       element,
-      extensions: promptDoc.mobileBotPromptExtensions(pills.nodeView, pills.flush),
+      extensions: [
+        ...promptDoc.mobileBotPromptExtensions(pills.nodeView, pills.flush),
+        ...(props.groupRoom ? [groupMentionSeparators(promptDoc, promptDoc.DRAFT_SYNC)] : [])
+      ],
       content: promptDoc.mobilePromptDocument(initial.current.value, initial.current.imageCount),
       editorProps: {
         attributes: {
@@ -230,7 +234,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       instance.destroy()
       pills.flush()
     }
-  }, [pills])
+  }, [pills, props.groupRoom])
 
   // Read off the ref, not state, so parents' mount effects already find the field.
   useLayoutEffect(() => {
@@ -309,6 +313,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     prevMaxHeight.current = resolvedMaxHeight
     Object.assign(field.style, {
       ...FIELD_TEXT_STYLE,
+      tabSize: props.groupRoom ? '1' : '',
       minHeight: `${floor}px`,
       maxHeight: `${resolvedMaxHeight}px`,
       overflowY: 'auto',

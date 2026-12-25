@@ -25,6 +25,7 @@ export function MobileNativeChatComposerField({
   maxHeight,
   mentionBots: _mentionBots,
   imageCount: _imageCount,
+  groupRoom: _groupRoom,
   draftScopeKey: _draftScopeKey,
   ...props
 }: MobileNativeChatComposerFieldProps) {

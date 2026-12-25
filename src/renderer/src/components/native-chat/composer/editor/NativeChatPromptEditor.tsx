@@ -19,6 +19,8 @@ import {
   useNativeChatComposerEditor
 } from './native-chat-composer-editor-owner'
 import Placeholder from '@tiptap/extension-placeholder'
+import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../../drafts/native-chat-draft-scope'
+import { groupMentionSeparators } from '../../../../../../shared/native-chat/input/composer/dom/group-mention-separators'
 import {
   pastePromptContent,
   promptLeafText,
@@ -93,6 +95,9 @@ function NativePromptEditor({
   const { editor, historyPaths, selection } = useNativeChatComposerEditor(scopeKey ?? '', {
     extensions: [
       ...nativeChatPromptExtensions(),
+      ...(scopeKey?.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX)
+        ? [groupMentionSeparators({ promptText, promptTextPosition }, 'preventUpdate')]
+        : []),
       // A disabled box still says why it is disabled, as the plain text box's placeholder does.
       Placeholder.configure({
         placeholder: ({ editor }) => {

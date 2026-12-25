@@ -1,3 +1,4 @@
+import { spacedMention } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import { botMentionSpec } from '../../../../../../shared/native-chat/input/composer/dom/bot-mention'
 import { createPromptTextMapping } from '../../../../../../shared/native-chat/input/composer/dom/prompt-text'
 import type { OrchestrationAgentReference } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
@@ -90,7 +91,7 @@ export const nativeChatPromptPills = [
   NativeChatPromptPillKeys
 ]
 
-/** Replaces text offsets `from`..`to` with `lead`, a picked mention's token and a space; a bot's
+/** Replaces text offsets `from`..`to` with `lead`, a picked mention's token and whitespace. A bot's
  *  token becomes its pill. Its own undo step, as a picked skill is: undo gives back the typed `@query`. */
 export function insertPromptMention(
   editor: Editor,
@@ -107,7 +108,7 @@ export function insertPromptMention(
   }
   const { doc } = editor.state
   const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }
-  const [line] = promptTextContent(`${lead}${token} `).content ?? []
+  const [line] = promptTextContent(lead + spacedMention(token)).content ?? []
   const content = agent
     ? [
         ...(lead ? [{ type: 'text', text: lead }] : []),

@@ -3,6 +3,7 @@ import type { BotGroupRoomRow } from '../../../src/shared/bots/bot-group-room-or
 // its questions to bots on paired computers.
 import { useCallback, useMemo, useSyncExternalStore, type ComponentProps } from 'react'
 import { View } from 'react-native'
+import { botGroupMentionDisplayText } from '../../../src/shared/bots/groups/bot-group-mention-prose'
 import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/bot-group'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -65,7 +66,9 @@ export function MobileBotGroupPost({
       // The photos show under the words, so the [Image #N] the send wrote go, as on desktop.
       blocks: botGroupOwnerMessageBlocks({
         ...message,
-        text: stripSentImagePromptMarkers(message.text, message.images?.length ?? 0)
+        text: botGroupMentionDisplayText(
+          stripSentImagePromptMarkers(message.text, message.images?.length ?? 0)
+        )
       }),
       timestamp: message.createdAt,
       source: 'transcript',

@@ -3,6 +3,8 @@ import { blankMarkdown } from '../markdown/blank-markdown'
 import {
   botGroupAudience,
   botGroupDraftAudience,
+  botGroupQuotedReplyDraft,
+  botGroupReplyDraft,
   botGroupReplyMentions
 } from './bot-group-mentions'
 import { botGroupPostReach } from './groups/bot-group-post-reach'
@@ -184,4 +186,20 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
       expect(replyTo(text, roster)).toEqual(reply)
     }
   })
+})
+
+it('keeps a picked reply on its recipient after a longer paired name joins', () => {
+  const draft = botGroupReplyDraft('bot-alice', 'review this with @Bob', group, bots)
+  const quoted = botGroupQuotedReplyDraft('bot-alice', 'review this', group, bots)
+  const room = {
+    ...group,
+    remoteMembers: [{ environmentId: 'host', botId: 'review', name: 'Alice Review' }]
+  }
+  const ids = ['bot-alice', 'bot-bob']
+  expect(botGroupDraftAudience(draft, room, bots)).toEqual({ ids, addressed: true })
+  expect(botGroupPostReach(draft, 0, room, bots).audience).toEqual(ids)
+  expect(botGroupPostReach(quoted ?? '', 1, room, bots).audience).toEqual(['bot-alice'])
+  expect(botGroupPostReach('@Alice Review this', 0, room, bots).audience).toEqual([
+    'remote:host:review'
+  ])
 })
