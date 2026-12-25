@@ -15,7 +15,14 @@ import {
   desktopAppResourcesPathEnv,
   resolveDesktopBunAotRuntimePath
 } from '../../../../shared/runtime/desktop-bun-aot-runtime'
-import { PROXY_ENV_KEYS, PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
+import {
+  firstNonEmptyEnv,
+  normalizeProxyUrl,
+  PROXY_ENV_KEYS,
+  PROXY_ENVIRONMENT_KEYS,
+  SYSTEM_PROXY_LOOPBACK_BYPASS,
+  withDefaultHttpProxyScheme
+} from '../../../../shared/network/network-proxy'
 import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
@@ -98,16 +105,47 @@ const WORKER_ENV_ALLOWLIST = [
   'GIT_SSL_CAPATH',
   'CURL_CA_BUNDLE',
   'REQUESTS_CA_BUNDLE',
-  // The proxy Orca was started with; Node's fetch and http ignore it without the opt-in flag.
+  // The proxy Orca was started with.
   ...PROXY_ENVIRONMENT_KEYS,
   'NODE_USE_ENV_PROXY'
 ] as const
 
 const PROXY_URL_KEYS = new Set<string>(PROXY_ENV_KEYS)
 
-// Matches the raw text because `new URL` misses the login in values such as `socks5:/user:pass@host`.
-function isProxyUrlWithLogin(key: string, value: string): boolean {
-  return PROXY_URL_KEYS.has(key) && value.includes('@')
+function workerProxyUrl(key: string, value: string): string | undefined {
+  // Matches the raw text because `new URL` misses the login in values such as `socks5:/user:pass@host`.
+  if (value.includes('@')) {
+    return undefined
+  }
+  if (key.toUpperCase() === 'ALL_PROXY') {
+    return value
+  }
+  // Bun throws on a SOCKS URL here, and Node exits on a value without a scheme or with a path.
+  const proxyUrl = normalizeProxyUrl(withDefaultHttpProxyScheme(value.trim())).value
+  if (!/^https?:/.test(proxyUrl)) {
+    return undefined
+  }
+  // Normalizing drops a default port, and curl reads an http proxy without one as port 1080.
+  const defaultPort = proxyUrl.startsWith('https:') ? 443 : 80
+  return /:\d+$/.test(proxyUrl) ? proxyUrl : `${proxyUrl}:${defaultPort}`
+}
+
+/** Keeps a worker's own localhost servers off the inherited proxy. */
+function bypassProxyForLoopback(env: Record<string, string>, platform: NodeJS.Platform): void {
+  if (!firstNonEmptyEnv(env, PROXY_ENV_KEYS)) {
+    return
+  }
+  const upper = firstNonEmptyEnv(env, ['NO_PROXY', 'no_proxy'])
+  const lower = firstNonEmptyEnv(env, ['no_proxy', 'NO_PROXY'])
+  const withLoopback = (rules: string | null): string =>
+    // Node reads `*` as "bypass everything" only when it stands alone, and matches only `[::1]`.
+    rules === '*'
+      ? rules
+      : [...(rules ? [rules] : []), ...SYSTEM_PROXY_LOOPBACK_BYPASS, '[::1]'].join(',')
+  env.NO_PROXY = withLoopback(upper)
+  if (platform !== 'win32') {
+    env.no_proxy = withLoopback(lower)
+  }
 }
 
 export function buildPluginWorkerEnv(
@@ -126,11 +164,16 @@ export function buildPluginWorkerEnv(
     }
   }
   for (const key of WORKER_ENV_ALLOWLIST) {
-    const value = platform === 'win32' ? windowsLookup.get(key) : baseEnv[key]
-    if (value !== undefined && !isProxyUrlWithLogin(key, value)) {
+    const inherited = platform === 'win32' ? windowsLookup.get(key) : baseEnv[key]
+    const value =
+      inherited !== undefined && PROXY_URL_KEYS.has(key)
+        ? workerProxyUrl(key, inherited)
+        : inherited
+    if (value !== undefined) {
       env[key === 'SYSTEMROOT' ? 'SystemRoot' : key] = value
     }
   }
+  bypassProxyForLoopback(env, platform)
   if (userDataPath) {
     env.ORCA_USER_DATA_PATH = userDataPath
   }

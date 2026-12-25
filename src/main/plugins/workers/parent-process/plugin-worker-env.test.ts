@@ -65,7 +65,13 @@ describe('buildPluginWorkerEnv', () => {
       },
       'linux'
     )
-    expect(env).toEqual({ ...route, GIT_TERMINAL_PROMPT: '0', ELECTRON_RUN_AS_NODE: '1' })
+    expect(env).toEqual({
+      ...route,
+      NO_PROXY: 'localhost:8080,.internal:443,localhost,127.0.0.1,::1,[::1]',
+      no_proxy: 'localhost:8080,.internal:443,localhost,127.0.0.1,::1,[::1]',
+      GIT_TERMINAL_PROMPT: '0',
+      ELECTRON_RUN_AS_NODE: '1'
+    })
   })
 
   it('applies the proxy login rule to any Windows key casing', () => {
@@ -74,13 +80,32 @@ describe('buildPluginWorkerEnv', () => {
         {
           Https_Proxy: 'http://user:secret@proxy.example:3128',
           http_proxy: 'http://proxy.example:3128',
-          no_proxy: 'localhost'
+          no_proxy: '.internal'
         },
         'win32'
       )
     ).toEqual({
       HTTP_PROXY: 'http://proxy.example:3128',
-      NO_PROXY: 'localhost',
+      NO_PROXY: '.internal,localhost,127.0.0.1,::1,[::1]',
+      GIT_TERMINAL_PROMPT: '0',
+      ELECTRON_RUN_AS_NODE: '1'
+    })
+  })
+
+  it('passes only proxy values that both worker runtimes can start with', () => {
+    expect(
+      buildPluginWorkerEnv(
+        {
+          https_proxy: 'socks5h://proxy.example:1080',
+          http_proxy: 'proxy.example:80',
+          NO_PROXY: '*'
+        },
+        'linux'
+      )
+    ).toEqual({
+      http_proxy: 'http://proxy.example:80',
+      NO_PROXY: '*',
+      no_proxy: '*',
       GIT_TERMINAL_PROMPT: '0',
       ELECTRON_RUN_AS_NODE: '1'
     })
