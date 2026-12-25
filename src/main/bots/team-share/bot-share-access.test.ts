@@ -38,6 +38,19 @@ describe('teammate access from the share list', () => {
     expect(JSON.stringify(listed)).not.toMatch(/example\.com|share-alice|share-bob/)
   })
 
+  it('keeps the owner’s chat-context setting out of a teammate’s view of the bot', () => {
+    const shared = {
+      ...makeTestBot({ id: 'bot-1', shares: [alice] }),
+      chatContext: {
+        default: 'own' as const,
+        chats: [{ chatId: 'chat-secret', scope: 'none' as const }]
+      }
+    }
+    const [listed] = botShareListedBots([shared], { botId: 'bot-1', accountId: 'acct-alice' })
+    expect(listed).not.toHaveProperty('chatContext')
+    expect(JSON.stringify(listed)).not.toMatch(/chat-secret/)
+  })
+
   it('names a teammate only those who joined, by name else email, the owner by name else email too', () => {
     const unnamed: BotShare = {
       kind: 'account',
