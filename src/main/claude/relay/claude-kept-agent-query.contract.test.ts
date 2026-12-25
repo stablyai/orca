@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
+import { ForwardedProviderInput } from '../../provider-process/provider-input-readiness'
 import { RelayedProviderInput } from '../../provider-relay/relayed-provider-input'
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it, vi } from 'vitest'
@@ -18,11 +19,13 @@ async function sdkRig(holdInitialize = false, relayed = false) {
   const initialize = Promise.withResolvers<() => void>()
   const stdin = new PassThrough()
   const stdout = new PassThrough()
+  const direct = new ForwardedProviderInput()
+  direct.forwardTo(stdin)
   const input = relayInput(async (line) => {
     stdin.write(line)
   })
   const child = Object.assign(new EventEmitter(), {
-    stdin: relayed ? input : stdin,
+    stdin: relayed ? input : direct,
     stdout,
     stderr: new PassThrough(),
     killed: false,
@@ -89,7 +92,7 @@ async function sdkRig(holdInitialize = false, relayed = false) {
     prompts.push(message)
     wake?.()
   }
-  return { session, written, push, release, input }
+  return { session, written, push, release, input, direct, stdin }
 }
 
 function relayInput(write: (line: string) => Promise<void>) {
@@ -236,9 +239,36 @@ it('checks ownership at relay dispatch for a fresh SDK query without breaking la
   }
 })
 
+it('never leaves a reviewed stop in a paused direct pipe for the next owner of the ID', async () => {
+  const sdk = await sdkRig()
+  const connection = createClaudeControlSurface(sdk.session, { direct: sdk.direct })
+  let owner = 1
+  const { stop, acknowledged } = reviewedStops(connection, () => owner)
+  const stops = () => sdk.written.filter((line) => line.request?.subtype === 'stop_task')
+  try {
+    sdk.stdin.pause()
+    sdk.direct.write('\n')
+    expect(sdk.direct.writableLength).toBe(0)
+    expect(sdk.stdin.readableLength).toBe(1)
+    const pending = stop(owner)
+    await Promise.resolve()
+    owner++
+    sdk.stdin.resume()
+    expect(await pending).toEqual({ cancelled: false })
+    await connection.mcpServerStatus()
+    expect(stops()).toHaveLength(0)
+    expect(acknowledged).toEqual([])
+    expect(await stop(owner)).toEqual({ cancelled: true })
+    expect(stops()).toHaveLength(1)
+  } finally {
+    sdk.stdin.resume()
+    sdk.session.close()
+  }
+})
+
 it('never queues a reviewed stop behind SDK initialization for a later owner of the ID', async () => {
   const sdk = await sdkRig(true)
-  const connection = createClaudeControlSurface(sdk.session)
+  const connection = createClaudeControlSurface(sdk.session, { direct: sdk.direct })
   let owner = 1
   const { stop, acknowledged } = reviewedStops(connection, () => owner)
   const stops = () => sdk.written.filter((line) => line.request?.subtype === 'stop_task')

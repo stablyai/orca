@@ -1,3 +1,5 @@
+import type { Writable } from 'node:stream'
+import { providerInputReady } from '../../provider-process/provider-input-readiness'
 import type { RelayedProviderInput } from '../../provider-relay/relayed-provider-input'
 import type {
   ClaudeControlOptions,
@@ -5,16 +7,16 @@ import type {
   RunControl
 } from './claude-agent-sdk-control-requests'
 
-type ClaudeTaskTarget = (immediate: boolean) => string
+type ClaudeTaskTarget = () => string
 
 /**
  * The pinned SDK can defer a serialized stop_task behind either of two startup gates.
  * Even initializationResult() can resolve before the held writes drain. Neither field
  * is public, so decline reviewed stops if a new SDK no longer exposes both signals.
  */
-function canStopImmediately(query: ClaudeControlQuery, relay?: ClaudeTaskRelay): boolean {
+function canStopImmediately(query: ClaudeControlQuery, transport: ClaudeTaskTransport): boolean {
   if ('immediateTaskStops' in query && query.immediateTaskStops === true) {
-    return !!relay
+    return !!transport.input
   }
   return (
     'initializeHasBeenWritten' in query &&
@@ -24,22 +26,24 @@ function canStopImmediately(query: ClaudeControlQuery, relay?: ClaudeTaskRelay):
   )
 }
 
-export type ClaudeTaskRelay = {
-  input: RelayedProviderInput
-  /** An SDK spawn stand-in can itself have buffered input before the relay. */
-  ready?: () => boolean
-}
+export type ClaudeTaskTransport = (
+  | { direct: Writable; input?: never }
+  | { input: RelayedProviderInput; direct?: never }
+) & { standIn?: Writable }
 
 export type ClaudeStopTask = (
   target: ClaudeTaskTarget,
   options?: ClaudeControlOptions & { reviewed?: true }
 ) => Promise<void>
 
-export function createClaudeTaskStop(run: RunControl, relay?: ClaudeTaskRelay): ClaudeStopTask {
+export function createClaudeTaskStop(
+  run: RunControl,
+  transport?: ClaudeTaskTransport
+): ClaudeStopTask {
   return (target, options) =>
     run(
       'stop_task',
-      (q) => dispatchClaudeTaskStop(q, target, !!options?.reviewed, relay),
+      (q) => dispatchClaudeTaskStop(q, target, !!options?.reviewed, transport),
       options?.timeoutMs
     )
 }
@@ -48,15 +52,27 @@ function dispatchClaudeTaskStop(
   query: ClaudeControlQuery,
   target: ClaudeTaskTarget,
   reviewed: boolean,
-  relay?: ClaudeTaskRelay
+  transport?: ClaudeTaskTransport
 ): Promise<void> {
-  const id = target(canStopImmediately(query, relay) && (relay?.ready?.() ?? true))
-  if (!reviewed || !relay) {
+  if (!reviewed) {
+    return query.stopTask(target())
+  }
+  if (!transport || !canStopImmediately(query, transport)) {
+    throw new Error('Claude cannot send this stop yet')
+  }
+  const id = target()
+  if (transport.standIn && !providerInputReady(transport.standIn)) {
+    throw new Error('Claude spawn input is busy')
+  }
+  if (transport.direct) {
+    if (!providerInputReady(transport.direct)) {
+      throw new Error('Claude input is not ready for immediate control')
+    }
     return query.stopTask(id)
   }
-  return relay.input.writeControlNow(
+  return transport.input.writeControlNow(
     () => {
-      if (target(true) !== id) {
+      if (target() !== id) {
         throw new Error('The reviewed Claude command changed')
       }
     },

@@ -264,7 +264,7 @@ type InterruptingQuery = Pick<ClaudeControlSurface, 'interrupt'>
 
 export function createClaudeControlSurface(
   query: ClaudeControlQuery,
-  relay?: taskStops.ClaudeTaskRelay
+  transport?: taskStops.ClaudeTaskTransport
 ): ClaudeControlSurface {
   const run: RunControl = (subtype, invoke, timeoutMs = CLAUDE_DEFAULT_REQUEST_TIMEOUT_MS) => {
     const timedQuery = timeoutMs === null ? undefined : query.withControlRequestTimeout?.(timeoutMs)
@@ -300,7 +300,7 @@ export function createClaudeControlSurface(
         (query) => query.applyFlagSettings(settings),
         options?.timeoutMs
       ).then(() => {}),
-    stopTask: taskStops.createClaudeTaskStop(run, relay),
+    stopTask: taskStops.createClaudeTaskStop(run, transport),
     backgroundTask: (toolUseId, options) =>
       run('background_tasks', (query) => query.backgroundTasks(toolUseId), options?.timeoutMs),
     supportedModels: (options) =>

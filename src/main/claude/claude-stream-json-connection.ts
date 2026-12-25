@@ -305,7 +305,7 @@ export async function openClaudeStreamJsonConnection(
   }
 
   return {
-    ...createClaudeControlSurface(session, spawner.taskRelay),
+    ...createClaudeControlSurface(session, spawner.taskTransport),
     startupFailure: startup.failure,
     exited: exited.promise,
     spawned: spawner.spawned,

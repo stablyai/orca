@@ -158,10 +158,7 @@ export async function stopCurrentClaudeBackgroundTasks(input: {
     }
     try {
       await session.connection.stopTask(
-        (immediate) => {
-          if (input.requireImmediate && !immediate) {
-            throw new ClaudeControlRequestError('stop_task', 'Claude cannot send this stop yet')
-          }
+        () => {
           if (!isCurrent() || input.targetCurrent?.(taskId) === false) {
             throw new ClaudeControlRequestError('stop_task', 'The task is no longer current')
           }

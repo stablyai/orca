@@ -14,6 +14,7 @@ import {
 import { assertProviderSpawnAllowed, trackHostLaunch } from '../startup/quit/host-shutdown-state'
 import { DirectProviderStop } from './direct-provider-stop'
 import { drainDirectProviderOutput, pipeDirectProviderOutput } from './direct-provider-output-drain'
+import { ForwardedProviderInput } from './provider-input-readiness'
 import { pipeDirectProviderInput } from './direct-provider-input'
 import { providerExecFailure, reportProviderLaunchFailure } from './provider-launch-failure'
 import { ProviderFaultOwnership } from './provider-fault-ownership'
@@ -23,7 +24,7 @@ type Ownership = Awaited<ReturnType<typeof publishProviderOwnership>>
 
 export class DirectProviderChild extends EventEmitter implements ProviderChild {
   readonly ready: Promise<void>
-  readonly stdin = new PassThrough()
+  readonly stdin = new ForwardedProviderInput()
   readonly stdout = new PassThrough()
   readonly stderr = new PassThrough()
   exitCode: number | null = null

@@ -1,10 +1,11 @@
 import { ignoreProviderTransportError, type ProviderInputAtExit } from './provider-child'
-import type { PassThrough, Writable } from 'node:stream'
+import type { Writable } from 'node:stream'
+import type { ForwardedProviderInput } from './provider-input-readiness'
 
 /** CLI input must survive H's exit and release its connection when the CLI retires. */
 export function pipeDirectProviderInput(
   destination: Writable | undefined,
-  input: PassThrough,
+  input: ForwardedProviderInput,
   onFinish: () => void,
   onEnd: () => void
 ): {
@@ -31,7 +32,7 @@ export function pipeDirectProviderInput(
   input.once('end', onEnd)
   if (destination) {
     // EOF is an ownership action too: a pending fault must capture before it is delivered.
-    input.pipe(destination, { end: false })
+    input.forwardTo(destination, { end: false })
   }
   const release = (): void => {
     if (released) {
