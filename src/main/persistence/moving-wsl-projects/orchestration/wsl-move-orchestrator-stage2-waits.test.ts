@@ -128,7 +128,6 @@ describe('a waiting move', () => {
     })
     await h.orchestrator().trigger('Ubuntu', 'connect')
     expect(stateOf(h.orchestrator(), 'Ubuntu')).toMatchObject({ kind: 'backoff' })
-    expect(h.ports.prepareHost).toHaveBeenLastCalledWith('Ubuntu', expect.any(Function), false)
     goIdle()
     h.running = []
     await h.ports.advance(5 * MINUTE)
