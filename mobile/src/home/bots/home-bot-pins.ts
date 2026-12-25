@@ -78,8 +78,8 @@ export function editHomeBotPins(
   return write
 }
 
-export const foldHomeBotPins = (folded: boolean): void =>
-  void editHomeBotPins(new Map(), (pins) => ({ ...pins, folded }))
+export const foldHomeBotPins = (folded: boolean) =>
+  editHomeBotPins(new Map(), (pins) => ({ ...pins, folded }))
 
 export const readHomeBotPins = (): Pins => shown
 const readKeys = (): readonly string[] => shown.keys

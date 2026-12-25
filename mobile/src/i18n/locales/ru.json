@@ -1865,6 +1865,7 @@
       "workerCount_few": "{{count}} исполнителя",
       "workerCount_many": "{{count}} исполнителей",
       "workflow": "Рабочий процесс",
+      "doneCount": "Завершено: {{count}}",
       "endedTitle": "Завершено",
       "workflowsSection": "Рабочие процессы",
       "workflowFailed": "Ошибка",
