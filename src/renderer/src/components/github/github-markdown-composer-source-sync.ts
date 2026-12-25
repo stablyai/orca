@@ -45,6 +45,9 @@ export function createGitHubComposerSourceSync(
       return source
     },
     showSource: (editor: Editor, source: string): void => {
+      if (source === syncedSource) {
+        return
+      }
       // Reset on the parent’s post-submit empty value so a successfully posted draft cannot linger.
       if (!source.trim()) {
         const markdown = editor.getMarkdown()
@@ -53,9 +56,6 @@ export function createGitHubComposerSourceSync(
         } else {
           markLoaded(source, markdown)
         }
-        return
-      }
-      if (source === syncedSource) {
         return
       }
       if (source === editor.getMarkdown()) {
