@@ -217,8 +217,8 @@ export async function confirmNativeChatCliForkQueuedPrompts(args: {
     confirmLabel:
       args.confirmLabel ??
       translate(
-        'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-        'Continue in terminal'
+        'components.tab.bar.SortableTabContextMenu.openTerminalCopy',
+        'Open a copy in terminal'
       ),
     cancelLabel: translate('common.cancel', 'Cancel'),
     initialFocus: 'cancel',

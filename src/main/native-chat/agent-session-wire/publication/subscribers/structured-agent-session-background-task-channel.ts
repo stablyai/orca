@@ -32,6 +32,8 @@ import type { StructuredCommandDetailRecord } from '../../observations/structure
 import { eligibleStructuredCommandDetail } from '../../command-details/structured-command-detail-eligibility'
 import type { BackgroundTaskLaneRead } from './agent-session-subscriber-frame-fields'
 
+const FINISHED_RUN_LIMIT = 10
+
 /** Derive modern/legacy rosters from child records; null hides the strip only when no known/unlisted work remains. */
 export class StructuredAgentSessionBackgroundTaskChannel {
   constructor(
@@ -238,10 +240,21 @@ export class StructuredAgentSessionBackgroundTaskChannel {
   read(sessionId: string): AgentSessionBackgroundTaskState | null {
     const session = this.sessions.get(sessionId)
     const workerDock = this.deps.readWorkerDockPresence?.(sessionId)
-    const views = structuredRunningChildWork((session && this.readChildWork(sessionId)) ?? [])
+    const all = (session && this.readChildWork(sessionId)) ?? []
+    const views = structuredRunningChildWork(all)
+    // Settled records stay until the next accepted send, so an ended run is readable that long.
+    const listed = new Set(views.map((view) => view.id))
+    // Capped: an unattended chat can end runs for hours without a send to retire them.
+    const finishedRuns = all
+      .filter((view) => view.workflow && !listed.has(view.id))
+      .sort((a, b) => (a.settledAt ?? 0) - (b.settledAt ?? 0))
+      .slice(-FINISHED_RUN_LIMIT)
     // Untracked work still needs a visible Stop.
     const incomplete = this.childWorkIncomplete(sessionId)
-    if (!session || (views.length === 0 && !incomplete && !workerDock)) {
+    if (
+      !session ||
+      (views.length === 0 && finishedRuns.length === 0 && !incomplete && !workerDock)
+    ) {
       return null
     }
     const stops = this.deps.adapter.backgroundTaskStops?.(sessionId)
@@ -255,6 +268,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
       ...(stops?.supportsTaskStop ? { supportsTaskStop: true } : {}),
       ...(stops?.supportsStopAll ? {} : { supportsStopAll: false }),
       children: views,
+      ...(finishedRuns.length > 0 ? { finishedRuns } : {}),
       ...(incomplete ? { incomplete: true } : {}),
       ...(commandDetailsAvailable.length > 0 ? { commandDetailsAvailable } : {})
     }

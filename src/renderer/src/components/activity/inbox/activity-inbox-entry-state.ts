@@ -27,11 +27,7 @@ export function isActivityInboxEntryClearable(entry: ActivityInboxEntry): boolea
   return entry.kind !== 'agent' || entry.thread.currentAgentState === null
 }
 
-/**
- * The rows opening `entry` keeps listed under Unreads, read or not: an agent or a bot item (a to-do too) stays until
- * you flip Unreads or leave, even once it is answered while its popover is open. An access request has no kept row:
- * once decided it leaves, opened or not.
- */
+/** Keep the anchor when an item leaves Needs you while its popover is open. */
 export function keptListedOnOpen(entry: ActivityInboxEntry): string[] {
-  return entry.kind === 'access' ? [] : [entry.key]
+  return entry.kind === 'item' ? [entry.key] : []
 }
