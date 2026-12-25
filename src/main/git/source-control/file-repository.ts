@@ -8,8 +8,8 @@ import {
 } from '../command-runner/git-runtime-options'
 
 /**
- * The repo that tracks a file and the file's path in it. A submodule, nested clone, nested
- * worktree or linked folder can make that differ from the open worktree.
+ * The repo Git finds from a file's own folder and the file's path in it. A submodule, nested
+ * clone, nested worktree or linked folder can make that differ from the open worktree.
  */
 export async function resolveFileRepository(
   worktreePath: string,
