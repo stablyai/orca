@@ -5,15 +5,15 @@ import {
   type BotGroup,
   type BotGroupMember
 } from '../../shared/bots/bot-group'
-import { turnGroupOperation } from './bot-group-turn-operation'
-import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
+import { turnGroupOperation } from './groups/bot-group-turn-operation'
+import { botGroupRoomTakesOver } from './groups/bot-group-follow-up-delivery'
 import { startsBotGroupRequest, type BotGroupPeerScope } from '../../shared/bots/bot-group-schema'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import type { StructuredMailboxPointerHost } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { requireStructuredHost } from './bot-chat-session'
-import { groupMemberSessionAgent } from './bot-group-member-agent'
-import type { BotGroupRuntime } from './bot-group-runtime'
+import { groupMemberSessionAgent } from './groups/bot-group-member-agent'
+import type { BotGroupRuntime } from './groups/bot-group-runtime'
 import type { BotActingTurn } from './access/bot-request-asker'
 import {
   mailAnswererSession,
@@ -22,11 +22,11 @@ import {
   ownRequestMail,
   peerAskTurn,
   rootOf
-} from './bot-group-mail-root'
-import { botGroupPeerInstruction } from './bot-group-post-label'
+} from './groups/bot-group-mail-root'
+import { botGroupPeerInstruction } from './groups/bot-group-post-label'
 
-export { recordGroupWorker } from './bot-group-worker-binding'
-export { wokenTurnOperation } from './bot-group-turn-operation'
+export { recordGroupWorker } from './groups/bot-group-worker-binding'
+export { wokenTurnOperation } from './groups/bot-group-turn-operation'
 
 export type GroupPeerScope = NonNullable<Awaited<ReturnType<typeof groupPeerScope>>>
 
