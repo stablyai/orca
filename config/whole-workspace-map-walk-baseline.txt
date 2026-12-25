@@ -46,8 +46,6 @@
 1 src/renderer/src/lib/agent-session/accounts/claude/claude-pane-inventory.ts
 1 src/renderer/src/lib/agent-session/accounts/codex/codex-stale-pane-sweep.ts
 2 src/renderer/src/lib/agent-session/history/session-names/terminal-session-name-sync.ts
-2 src/renderer/src/lib/agent-session/history/title-sync/ai-vault-tab-title-placement-inputs.ts
-2 src/renderer/src/lib/agent-session/history/title-sync/ai-vault-tab-title-sync-inputs.ts
 1 src/renderer/src/lib/agent-session/identity/claude-session-pane-holders.ts
 1 src/renderer/src/lib/agent-session/launch/pane/agent-launch-tab-publication.ts
 1 src/renderer/src/lib/agent-session/launch/structured-agent-session-launch-unconfirmed-recheck.ts
@@ -55,7 +53,7 @@
 1 src/renderer/src/lib/agent-session/open/open-agent-message-sender.ts
 1 src/renderer/src/lib/agent-session/resume/host-mirror-handle-gap-wait.ts
 1 src/renderer/src/lib/agent-session/resume/legacy-worker-terminal-recovery-event.ts
-2 src/renderer/src/lib/agent-status/aggregation/worktree-agent-status.ts
+1 src/renderer/src/lib/agent-status/aggregation/worktree-agent-status.ts
 1 src/renderer/src/lib/agent-status/ownership/agent-status-pane-ownership.ts
 2 src/renderer/src/lib/browser/palette/browser-palette-page-entries.ts
 1 src/renderer/src/lib/browser/workspace/browser-workspace-tab-activation.ts

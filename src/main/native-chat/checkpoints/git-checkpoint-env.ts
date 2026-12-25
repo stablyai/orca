@@ -7,9 +7,6 @@ import {
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 
 export const CHECKPOINT_REFS_PREFIX = 'refs/orca/checkpoints'
-export const GIT_INDEX_LOCKED_DETAIL =
-  'Git is busy in this workspace (.git/index.lock is held). Wait for the other Git operation to finish and try again.'
-
 export const CHECKPOINT_INDEX_CONFIG = [
   '-c',
   'core.fsmonitor=false',
@@ -78,6 +75,7 @@ export async function runCheckpointGit(
       ...(target.signal ? { signal: target.signal } : {}),
       ...(target.timeoutMs !== undefined ? { timeout: target.timeoutMs } : {}),
       env: options.env ?? buildCheckpointEnv(),
+      wslCheckpointIdentity: args[0] === 'commit-tree',
       ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
       ...(options.maxBuffer !== undefined ? { maxBuffer: options.maxBuffer } : {}),
       ...(options.terminationBarrier

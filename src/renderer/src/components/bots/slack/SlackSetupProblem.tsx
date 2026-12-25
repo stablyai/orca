@@ -10,7 +10,7 @@ import { toast } from 'sonner'
 import { connectRuntimeEnvironmentAndRecordStatus } from '@/components/status-bar/host-connections/runtime-environment-explicit-connect'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import type { BotHostOutage } from '../use-bot-host-outage'
+import type { BotHostOutage } from '../connectors/use-bot-host-outage'
 import type { BotSlackSetupStep } from './slack-setup-step'
 import {
   slackSetupProblemDetails,

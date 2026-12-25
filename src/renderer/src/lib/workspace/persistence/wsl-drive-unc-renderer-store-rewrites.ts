@@ -1,5 +1,5 @@
 /**
- * The renderer's stores of a UNC Windows-drive conversion (D1c): a converted workspace's quick-open
+ * The renderer's stores of a UNC Windows-drive conversion: a converted workspace's quick-open
  * history, CSV and PDF view preferences and notebook interpreter choices gain a copy under its drive
  * path, as the WSL move's renderer rewrite does for a host (wsl-move-renderer-store-rewrites.ts).
  * Storage flushes lazily, so each startup re-applies a store unless this window's marker says it

@@ -15,20 +15,21 @@ export function useStructuredAgentSessionTranscriptPending(
     queuedMessages: readonly AgentSessionQueuedMessage[] | null
     queuePause: unknown
     submissions: readonly AgentJournalSubmission[]
+    sendsWait: boolean
   },
   pending: readonly StructuredAgentSessionPendingSend[],
   isWorking: boolean,
   held: readonly StructuredAgentSessionOptimisticMessage[]
 ): readonly StructuredAgentSessionOptimisticMessage[] {
-  const { queuedMessages, submissions } = chat
+  const { queuedMessages, sendsWait, submissions } = chat
   const queuePaused = chat.queuePause !== null
   return useMemo(() => {
     const queuedIds = (queuedMessages ?? []).map((message) => message.messageId)
-    const outside = pendingSendsOutsideQueuedCards(pending, queuedIds, isWorking)
+    const outside = pendingSendsOutsideQueuedCards(pending, queuedIds, sendsWait)
     const steering = steeringQueuedMessageEchoes(queuedMessages, submissions, pending, {
       agentWorking: isWorking,
       queuePaused
     })
     return steering.length > 0 || held.length > 0 ? [...outside, ...steering, ...held] : outside
-  }, [held, isWorking, pending, queuePaused, queuedMessages, submissions])
+  }, [held, isWorking, pending, queuePaused, queuedMessages, sendsWait, submissions])
 }

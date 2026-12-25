@@ -16,7 +16,9 @@ export type IgnoredPathResult = {
   worktreePath: string
 }
 
-const lastIgnoredPathResults = createFileExplorerWorktreeSnapshots<IgnoredPathResult>()
+const lastIgnoredPathResults = createFileExplorerWorktreeSnapshots<IgnoredPathResult>(
+  (result) => result.paths.length
+)
 
 function getEffectiveFileExplorerIgnoredPaths({
   activeWorktreeId,

@@ -97,7 +97,7 @@ export function findMovableTabOrGroup({
   ) {
     return null
   }
-  // B7: a bot's locked Home tab stays in the home's window; popping out the bot moves it instead.
+  // A bot's locked Home tab stays in the home's window; popping out the bot moves it instead.
   const workspaceTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
   if (scope === 'tab') {
     const targetTab = workspaceTabs.find((candidate) => candidate.id === tabId)

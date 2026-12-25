@@ -14,8 +14,8 @@ import {
 } from '@/lib/bot-github-install-record'
 import { useConnectorConnect } from '@/lib/connector-connect-state'
 import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
-import { ConnectWaiting } from '../connector-connect-parts'
-import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
+import { ConnectWaiting } from '../connectors/connector-connect-parts'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { gitHubInstallationLabel, gitHubInstallationsSummary } from './bot-github-copy'
 import { GitHubRepositoryGroups } from './github-repository-groups'
 

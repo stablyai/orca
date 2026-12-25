@@ -28,8 +28,9 @@ import { clearTerminalLiveInputFocusTimer } from '../../live-input/terminal-live
 import { stripTerminalSelectionGutter } from '../../../../../src/shared/terminal/output/terminal-selection-gutter'
 import { useTerminalCopyTrimsGutter } from '../../preferences/terminal-copy-gutter-preference'
 import type { MobileSessionFileActionsModel } from '../../../files/session-documents/use-mobile-session-file-actions'
+import type { MobileSessionAccessorySelectionScope } from './mobile-session-accessory-selection-scope'
 
-export function useMobileSessionAccessorySelection(scope: MobileSessionFileActionsModel) {
+export function useMobileSessionAccessorySelection(scope: MobileSessionAccessorySelectionScope) {
   const {
     worktreeId,
     isFloatingWorkspaceRoute,

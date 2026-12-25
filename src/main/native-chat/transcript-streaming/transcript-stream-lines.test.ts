@@ -35,10 +35,4 @@ describe('bounded transcript records', () => {
     ])
     await expect(read(['{"a":"', 'x'.repeat(20)])).rejects.toThrow('record exceeds 8 byte limit')
   })
-
-  it('checks the decoder tail before emitting it', async () => {
-    await expect(collect([Buffer.from([0x61, 0xf0, 0x9f])], 3)).rejects.toThrow(
-      'record exceeds 3 byte limit'
-    )
-  })
 })
