@@ -182,7 +182,8 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerPersisten
       return
     }
     const agent = source === 'claude' ? (this.claudeHookAgent(body, paneKey) ?? 'claude') : source
-    this.firstLocalHook(paneKey, agent)
+    // Sources without installable hooks (Mistral Vibe) report no write target.
+    this.firstLocalHook(paneKey, normalizeAgentHookWriteTarget(agent) ?? undefined)
   }
 
   protected ingestTmuxHook(source: AgentHookSource, body: unknown): Promise<boolean> {
