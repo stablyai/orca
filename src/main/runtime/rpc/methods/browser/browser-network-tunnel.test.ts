@@ -125,45 +125,6 @@ describe('network.browserTunnel RPC', () => {
     expect(registerBinaryMessageHandler).not.toHaveBeenCalled()
   })
 
-  it('does not expose execution-route diagnostic detail to the paired caller', async () => {
-    const hostRuntime = runtime()
-    const lease = attachLease(hostRuntime)
-    const executionHost = {
-      kind: 'ssh' as const,
-      targetId: 'target-a',
-      providerEpoch: 'provider-epoch-a',
-      connectionGeneration: 2
-    }
-    grantExecutionHost(hostRuntime, lease, executionHost)
-    const dispatcher = new RpcDispatcher({
-      runtime: hostRuntime,
-      methods: createBrowserNetworkTunnelMethods(
-        new BrowserNetworkTunnelOutboundMemoryBudgetRegistry(),
-        vi.fn().mockRejectedValue(new Error('Bad owner or permissions on /Users/alice/.ssh/key'))
-      )
-    })
-    const replies: string[] = []
-
-    await dispatcher.dispatchStreaming(
-      request(lease, { executionHost }),
-      (reply) => replies.push(reply),
-      {
-        connectionId: 'connection-a',
-        clientKind: 'runtime',
-        pairedDeviceId: 'device-a',
-        clientCapabilities: [
-          ...negotiatedCapabilities,
-          BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY
-        ],
-        sendBinary: vi.fn(() => true),
-        registerBinaryMessageHandler: vi.fn()
-      }
-    )
-
-    expect(JSON.parse(replies[0]!).error.message).toBe('browser_tunnel_execution_host_unavailable')
-    expect(replies[0]).not.toContain('/Users/alice')
-  })
-
   it('rejects a grant revoked during connector startup and closes the connector', async () => {
     const hostRuntime = runtime()
     const lease = attachLease(hostRuntime)

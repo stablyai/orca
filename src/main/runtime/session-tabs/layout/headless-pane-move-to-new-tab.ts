@@ -1,14 +1,12 @@
-import type { RuntimeHeadlessTabGroups as HeadlessTabGroupsMethods } from './headless-tab-group-moves'
-import { OrcaRuntimeWithCloseHeadlessMobileTerminalTab } from '../terminal-retirement/headless-terminal-tab-close'
-import {
-  recordPtySurface,
-  spawnSurfaceClaimSequence
-} from '../../terminal/surface/pty-recorded-surface-topology'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { SavedHeadlessTabs } from './saved-headless-tabs'
 import { withSelectedTabs } from './headless-tab-group-selection'
-import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type {
+  RuntimeMobileSessionTabGroup,
+  RuntimeMobileSessionTabsSnapshot
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidHostTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   isTerminalLeafMoveRequest,
   type TerminalLeafMoveRequest,
@@ -19,45 +17,62 @@ import { windowOwns } from '../person/person-workspace-target'
 /** Where the client dropped the new tab, in the host's group ids. */
 export type MovedPanePlacement = { targetGroupId: string; index?: number }
 
-export abstract class OrcaRuntimeWithHeadlessPaneMoveToNewTab extends OrcaRuntimeWithCloseHeadlessMobileTerminalTab {
-  protected abstract persistHeadlessTabGroups(
-    ...args: Parameters<HeadlessTabGroupsMethods['persistHeadlessTabGroups']>
-  ): ReturnType<HeadlessTabGroupsMethods['persistHeadlessTabGroups']>
+export type HeadlessPaneMovesHost = {
+  explicitWorktreeId(worktreeSelector: string): string | null
+  resolveWorktreeId(worktreeSelector: string): Promise<string>
+  hasAuthoritativeWindow(): boolean
+  hydrateTabs(worktreeId: string, options?: { force?: boolean }): void
+  getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
+  storeSnapshot(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): void
+  notifyTabsChanged(worktreeId: string): void
+  livePtyIdOfPane(paneKey: string): string | null
+  /** Records the surface the saved layout now gives the PTY. */
+  recordPtySurface(ptyId: string): void
+}
+
+export function livePtyIdOfPane(
+  ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>,
+  paneKeyOf: (pty: RuntimePtyWorktreeRecord) => string | null,
+  paneKey: string
+): string | null {
+  let livePtyId: string | null = null
+  for (const pty of ptysById.values()) {
+    if (pty.connected && paneKeyOf(pty) === paneKey) {
+      livePtyId = pty.ptyId
+    }
+  }
+  return livePtyId
+}
+
+/** Moves a pane into its own tab on a host whose layout no window owns. */
+export class HeadlessPaneMoves {
+  constructor(
+    private readonly savedTabs: SavedHeadlessTabs,
+    private readonly host: HeadlessPaneMovesHost
+  ) {}
 
   // Why: a client's pane-to-new-tab move must reach the host session or the next snapshot rebuilds
   // the old tab. A window-owned host keeps its layout in the renderer, so its window makes the move.
-  async moveMobileSessionLeafToNewTab(
+  async toNewTab(
     worktreeSelector: string,
     args: { sourceTabId: string; targetTabId: string; leafId: string },
     commit: (move: TerminalLeafMoveRequest) => Promise<TerminalLeafMoveResult>,
     placement?: MovedPanePlacement
   ): Promise<TerminalLeafMoveResult> {
-    const explicitWorktreeId = this.getExplicitSessionWorktreeIdSelector(worktreeSelector)
     const worktreeId =
-      explicitWorktreeId ?? (await this.resolveWorkspaceSelector(worktreeSelector)).id
-    if (windowOwns(worktreeId) && this.hasAuthoritativeWindow()) {
-      // Switch point: the relay hands the move to a window that owns the layout. Where main owns
+      this.host.explicitWorktreeId(worktreeSelector) ??
+      (await this.host.resolveWorktreeId(worktreeSelector))
+    if (windowOwns(worktreeId) && this.host.hasAuthoritativeWindow()) {
+      // The relay hands the move to a window that owns the layout. Where main owns
       // it, the window's move goes back through main and cannot keep the client's tab id.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN || !this.notifier?.movePaneToNewTab) {
-        return { status: 'not_held' }
-      }
-      if (!isValidHostTerminalTabId(args.targetTabId)) {
-        return { status: 'refused', reason: 'invalid_request' }
-      }
-      return this.notifier
-        .movePaneToNewTab({ worktreeId, ...args, ...placement })
-        .catch((): TerminalLeafMoveResult => ({ status: 'refused', reason: 'pane_unavailable' }))
+
+      return { status: 'not_held' }
     }
-    this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
+    this.host.hydrateTabs(worktreeId)
     // Why: the client's pty id mirrors a host handle, so the host names its own live pty; an SSH
     // respawn can leave an old id in one session copy. Headless cleanup can't retire an emptied source.
     const sourcePaneKey = makePaneKey(args.sourceTabId, args.leafId)
-    let livePtyId: string | null = null
-    for (const pty of this.ptysById.values()) {
-      if (pty.connected && this.paneOfPty(pty).paneKey === sourcePaneKey) {
-        livePtyId = pty.ptyId
-      }
-    }
+    const livePtyId = this.host.livePtyIdOfPane(sourcePaneKey)
     const move = { ...args, worktreeId, ptyId: livePtyId, keepsSourcePane: true as const }
     if (!isValidHostTerminalTabId(move.targetTabId) || !isTerminalLeafMoveRequest(move)) {
       return { status: 'refused', reason: 'invalid_request' }
@@ -66,21 +81,14 @@ export abstract class OrcaRuntimeWithHeadlessPaneMoveToNewTab extends OrcaRuntim
     if (result.status === 'moved') {
       // The order the user sees now, with any reorder made meanwhile; the rebuild below puts
       // terminals ahead of editors and pages.
-      const groupsBefore = this.mobileSessionTabsByWorktree.get(worktreeId)?.tabGroups ?? []
+      const groupsBefore = this.host.getSnapshot(worktreeId)?.tabGroups ?? []
       // The live PTY follows its pane, or tab-scoped reads and actions still find it in the source.
-      const pty = result.ptyId ? this.ptysById.get(result.ptyId) : undefined
-      if (pty) {
-        recordPtySurface(
-          this.terminalIdentity,
-          pty,
-          move.targetTabId,
-          makePaneKey(move.targetTabId, move.leafId),
-          spawnSurfaceClaimSequence(this.graphSequence)
-        )
+      if (result.ptyId) {
+        this.host.recordPtySurface(result.ptyId)
       }
-      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, { force: true })
+      this.host.hydrateTabs(worktreeId, { force: true })
       this.placeMovedPaneTab(worktreeId, move, groupsBefore, placement)
-      this.notifyMobileSessionTabsChanged(worktreeId)
+      this.host.notifyTabsChanged(worktreeId)
     }
     return result
   }
@@ -96,7 +104,7 @@ export abstract class OrcaRuntimeWithHeadlessPaneMoveToNewTab extends OrcaRuntim
     groupsBefore: readonly RuntimeMobileSessionTabGroup[],
     placement: MovedPanePlacement | undefined
   ): void {
-    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+    const snapshot = this.host.getSnapshot(worktreeId)
     // Why: a rebuild names a lone group with the default id; it is still the group the user had.
     const keepsLoneGroup = snapshot?.tabGroups?.length === 1 && groupsBefore.length === 1
     const rebuilt =
@@ -142,8 +150,8 @@ export abstract class OrcaRuntimeWithHeadlessPaneMoveToNewTab extends OrcaRuntim
     const surface = snapshot.tabs.find(
       (tab) => tab.type === 'terminal' && tab.parentTabId === tabId
     )
-    this.persistHeadlessTabGroups(worktreeId, groups, layout)
-    this.storeMobileSessionSnapshot(worktreeId, {
+    this.savedTabs.setGroups(worktreeId, groups, layout)
+    this.host.storeSnapshot(worktreeId, {
       ...snapshot,
       activeGroupId: target.id,
       ...(surface

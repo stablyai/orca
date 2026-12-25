@@ -1,3 +1,5 @@
+import { useId } from 'react'
+import { Button } from '@/components/ui/button'
 import {
   Select,
   SelectContent,
@@ -13,6 +15,8 @@ type BrowserDataImportSourceSelectProps = {
   options: readonly BrowserImportSourceOption[]
   selectedOption: BrowserImportSourceOption | null
   detectedBrowsersLoaded: boolean
+  searchFailed: boolean
+  onRetrySearch: () => void
   disabled: boolean
   onSelectKey: (key: string) => void
 }
@@ -21,11 +25,26 @@ export function BrowserDataImportSourceSelect({
   options,
   selectedOption,
   detectedBrowsersLoaded,
+  searchFailed,
+  onRetrySearch,
   disabled,
   onSelectKey
 }: BrowserDataImportSourceSelectProps): React.JSX.Element {
   const t = useTranslate()
+  const fromLabelId = useId()
   if (options.length === 0 || !selectedOption) {
+    if (searchFailed && !detectedBrowsersLoaded) {
+      return (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-border/80 bg-card/60 px-4 py-5 text-center">
+          <p className="text-xs text-muted-foreground">
+            {t('browser.import.detectFailed', "Couldn't look for installed browsers.")}
+          </p>
+          <Button type="button" variant="outline" size="xs" onClick={onRetrySearch}>
+            {t('browser.import.retry', 'Retry')}
+          </Button>
+        </div>
+      )
+    }
     return (
       <div className="rounded-xl border border-border/80 bg-card/60 px-4 py-5 text-center">
         <p className="text-xs text-muted-foreground">
@@ -39,11 +58,15 @@ export function BrowserDataImportSourceSelect({
 
   return (
     <div className="flex items-center gap-2.5">
-      <span className="w-8 shrink-0 text-xs text-muted-foreground">
+      <span id={fromLabelId} className="w-8 shrink-0 text-xs text-muted-foreground">
         {t('browser.import.fromLabel', 'From')}
       </span>
       <Select value={selectedOption.key} onValueChange={onSelectKey} disabled={disabled}>
-        <SelectTrigger size="sm" className="h-9 flex-1 justify-between">
+        <SelectTrigger
+          size="sm"
+          aria-labelledby={fromLabelId}
+          className="h-9 flex-1 justify-between"
+        >
           <SelectValue>
             <span className="flex min-w-0 items-center gap-2">
               <BrowserBrandIcon family={selectedOption.browserFamily} />

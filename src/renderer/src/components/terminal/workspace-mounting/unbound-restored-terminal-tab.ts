@@ -1,10 +1,21 @@
 import type { AppState } from '@/store/types'
+import { isRemoteExecutionHostPtyId } from '../../../../../shared/execution-host/remote-execution-host-pty-id'
+import { parsePtySessionId } from '../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { paneKeyOf } from '../../../../../shared/workspace-layout/workspace-layout-model'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { terminalProviderSessionIsGone } from '../provider-snapshots/terminal-provider-gone-sessions'
+import {
+  terminalProviderSessionIsGone,
+  terminalProviderSessionProbePending
+} from '../provider-snapshots/terminal-provider-gone-sessions'
 
 export type UnboundRestoredTabState = Pick<
   AppState,
   'ptyIdsByTabId' | 'terminalLayoutsByTabId' | 'pendingStartupByTabId'
+>
+
+type RestoredTab = Pick<
+  TerminalTab,
+  'id' | 'ptyId' | 'launchAgent' | 'restoredFromSession' | 'agentLaunchPane'
 >
 
 function hasLiveRestoredPtyId(ptyId: string | null | undefined): boolean {
@@ -17,10 +28,7 @@ function hasLiveRestoredPtyId(ptyId: string | null | undefined): boolean {
  * can exhaust the host's process limit (#39166). These wait until shown.
  */
 export function isUnboundRestoredTerminalTab(
-  tab: Pick<
-    TerminalTab,
-    'id' | 'ptyId' | 'launchAgent' | 'restoredFromSession' | 'agentLaunchPane'
-  >,
+  tab: RestoredTab,
   state: UnboundRestoredTabState
 ): boolean {
   // Tabs created this session carry neither marker, so their hidden starts keep mounting as before.
@@ -41,4 +49,35 @@ export function isUnboundRestoredTerminalTab(
   // A saved leaf binding may still reattach to a live session unless the provider reported it gone.
   const leafPtyIds = state.terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId
   return !leafPtyIds || Object.values(leafPtyIds).every((ptyId) => !hasLiveRestoredPtyId(ptyId))
+}
+
+// Mounting a sleeping pane before its probe settles pins an empty terminal until the tab closes.
+export function shouldDeferHiddenRestoredTab(
+  tab: RestoredTab,
+  state: UnboundRestoredTabState & Pick<AppState, 'terminalPaneStartsByPaneKey'>
+): boolean {
+  if (isUnboundRestoredTerminalTab(tab, state)) {
+    return true
+  }
+  const ptyId = tab.ptyId
+  if (
+    !ptyId ||
+    !terminalProviderSessionProbePending(ptyId) ||
+    !tab.restoredFromSession ||
+    tab.agentLaunchPane ||
+    state.pendingStartupByTabId[tab.id] !== undefined ||
+    isRemoteExecutionHostPtyId(ptyId) ||
+    parsePtySessionId(ptyId).worktreeId === null
+  ) {
+    return false
+  }
+  const layout = state.terminalLayoutsByTabId[tab.id]
+  const root = layout?.root
+  return (
+    root?.type === 'leaf' &&
+    state.terminalPaneStartsByPaneKey[paneKeyOf(tab.id, root.leafId)]?.status === 'sleeping' &&
+    layout.ptyIdsByLeafId?.[root.leafId] === ptyId &&
+    Object.values(layout.ptyIdsByLeafId).every((id) => id === ptyId) &&
+    !state.ptyIdsByTabId[tab.id]?.some((id) => id !== ptyId)
+  )
 }

@@ -23,6 +23,8 @@ export type CreateMainWindowOptions = {
   getIsQuitting?: () => boolean
   /** Clear the quit latch if renderer beforeunload vetoes app.quit. */
   onQuitAborted?: () => void
+  /** Freeze ownership state on Windows session-end alongside window-list persistence. */
+  onSessionEnd?: () => void
   onRendererProcessGone?: (
     details: Electron.RenderProcessGoneDetails,
     webContentsId: number,
@@ -33,6 +35,10 @@ export type CreateMainWindowOptions = {
     details: Electron.RenderProcessGoneDetails,
     webContentsId: number
   ) => boolean
+  /** A pending app restart owns recovery until it quits or releases the hold. */
+  isRendererRecoveryHeld?: () => boolean
+  /** Lets an owner that vetoed recovery via shouldRecoverRenderer hand it back later. */
+  subscribeRendererRecoveryResume?: (resume: () => void) => () => void
   /** Surface breaker exhaustion or a recovery load that produced no document. */
   onRendererRecoveryExhausted?: (info: {
     details: Electron.RenderProcessGoneDetails
@@ -55,8 +61,11 @@ export type CreateMainWindowOptions = {
   /** Published with the `getKeybindings` map; absent = floating chords stay with the page. */
   getFloatingWorkspaceShortcutsActive?: () => boolean
   onBeforeReload?: (options: { ignoreCache: boolean; webContentsId: number }) => void
-  /** Spare live PTYs from orphan sweeping until recovery restore (#5787); distinguish manual retries from automatic-recovery breadcrumbs. */
-  onBeforeRecoveryReload?: (webContentsId: number, trigger: RecoveryReloadTrigger) => void
+  /** Spare live PTYs from orphan sweeping until recovery restore (#5787); only issued automatic loads report a new attempt. */
+  onBeforeRecoveryReload?: (
+    webContentsId: number,
+    trigger: RecoveryReloadTrigger | 'pending-retry'
+  ) => void
   /** Pair load outcomes with reload-intent breadcrumbs so stalled and landed attempts are distinguishable. */
   onRecoveryReloadOutcome?: (outcome: {
     status: 'loaded' | 'timeout' | 'failed'

@@ -7,12 +7,12 @@ import {
   inCredentialFileOrder,
   stageCredentialFile
 } from './credential-file-io'
-import { orcaHomeDir } from '../../shared/app-profiles/app-profile-homes'
 import { join } from 'node:path'
 import { isUnreadableError } from '../../shared/secure-storage/secure-file'
 import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
 import { fileStatSignature } from '../filesystem/file-stat-signature'
 import { ApiKeyFileUnreadableError } from './api-key-file-unreadable-error'
+import { orcaUserDir } from './orca-user-directory'
 
 type EncryptedApiKeyFileStore = {
   /** Envelope location and prefix used by orcad's plaintext migration. */
@@ -49,12 +49,8 @@ export function createEncryptedApiKeyFileStore({
     payload: Buffer
   }
 
-  function getOrcaDir(): string {
-    return orcaHomeDir()
-  }
-
   function getApiKeyPath(): string {
-    return join(getOrcaDir(), fileName)
+    return join(orcaUserDir(), fileName)
   }
 
   function keyFileSignature(stats: BigIntStats): string | null {

@@ -16,23 +16,10 @@ import { isTopLevelView } from '../../../../../shared/ui-chrome/top-level-view'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { resolveVisibleWorkspaceHostIds } from '../../../../../shared/workspace-view/workspace-host-visibility'
 import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
-import '../../../../../shared/orca-profiles/constants'
 import type { UISlice } from './ui-slice-contract'
 import { isSafePersistedRecordKey } from '../../../../../shared/agent-session/view/pane-key-timestamp-record'
-
-export {
-  sanitizeActivityBarArrangement,
-  sanitizeActivityBarPosition
-} from './ui-slice-hydration-activity-bar'
-export { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
-
-const MIN_SIDEBAR_WIDTH = 220
-
-export function isPlainPersistedRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
-
-export { isSafePersistedRecordKey }
+import { clampSidebarWidth } from '../../../../../shared/ui-chrome/window-chrome-ui-state'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export function sanitizePersistedRepoIds(value: unknown): string[] {
   if (!Array.isArray(value)) {
@@ -42,12 +29,12 @@ export function sanitizePersistedRepoIds(value: unknown): string[] {
 }
 
 export function sanitizeTrustedOrcaHooks(trust: unknown): PersistedTrustedOrcaHooks {
-  if (!isPlainPersistedRecord(trust)) {
+  if (!isPlainRecord(trust)) {
     return {}
   }
   const next: PersistedTrustedOrcaHooks = {}
   for (const [repoId, entry] of Object.entries(trust)) {
-    if (!isSafePersistedRecordKey(repoId) || !isPlainPersistedRecord(entry)) {
+    if (!isSafePersistedRecordKey(repoId) || !isPlainRecord(entry)) {
       continue
     }
     next[repoId] = entry as PersistedTrustedOrcaHooks[string]
@@ -72,7 +59,7 @@ export function hydrateTrustedOrcaHooks(
   return next
 }
 
-export function sanitizeShowDotfilesByWorktree(value: unknown): Record<string, boolean> {
+function sanitizeShowDotfilesByWorktree(value: unknown): Record<string, boolean> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return {}
   }
@@ -91,10 +78,7 @@ export function sanitizePersistedSidebarWidth(
   fallback: number,
   maxWidth: number
 ): number {
-  if (typeof width !== 'number' || !Number.isFinite(width)) {
-    return fallback
-  }
-  return Math.min(maxWidth, Math.max(MIN_SIDEBAR_WIDTH, width))
+  return clampSidebarWidth(width, maxWidth) ?? fallback
 }
 
 export function sanitizeWorkspaceCleanupDismissals(

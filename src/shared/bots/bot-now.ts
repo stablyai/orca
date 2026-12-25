@@ -2,12 +2,12 @@
 // header, Activity tab, panel toggle and the Activity list's sections alike.
 import type { AgentDotState } from '../agent-dot-state'
 import type { AgentStatusState } from '../agent-status/contracts/agent-status-types'
-import type { BotActivity, BotSessionActivityRow } from './bot-activity-model'
-import type { BotAutomationRow } from './bot-automation-rows'
+import type { BotActivity, BotSessionActivityRow } from './work/bot-activity-model'
+import type { BotAutomationRow } from './automations/bot-automation-rows'
 import type { BotChatTreeChat } from './bot-chat-tree'
 import type { PairedServerAskCard } from '../rpc-contract/paired-server-asks-params'
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import { scopeBotActivityForStatus, type BotOthersWorkScope } from './bot-others-work'
+import { scopeBotActivityForStatus, type BotOthersWorkScope } from './sharing/bot-others-work'
 
 /** Something only the owner can move. Up next is the bot's suggestions, never one of these. */
 export type BotNeed<Connector = never, Request = never> =
@@ -78,7 +78,8 @@ export function botWaitingChats(chats: readonly BotChatTreeChat[]): BotWaitingCh
   )
 }
 
-function waitsOnOwner(dot: AgentDotState | null): boolean {
+/** Whether an activity row's dot means it waits on the owner rather than working. */
+export function botActivityRowWaitsOnOwner(dot: AgentDotState | null): boolean {
   return dot === 'blocked' || dot === 'waiting' || dot === 'permission'
 }
 
@@ -103,7 +104,9 @@ export function botNow<Connector = never, Request = never>({
   // A chat that a waiting run or thread row already stands for is counted once, there.
   const askingSessions = new Set(
     live.flatMap((row) =>
-      row.kind !== 'worker' && row.sessionId && waitsOnOwner(row.dot) ? [row.sessionId] : []
+      row.kind !== 'worker' && row.sessionId && botActivityRowWaitsOnOwner(row.dot)
+        ? [row.sessionId]
+        : []
     )
   )
   for (const { liveSessionId, ...chat } of waitingChats) {
@@ -115,7 +118,7 @@ export function botNow<Connector = never, Request = never>({
     }
   }
   for (const row of live) {
-    if (waitsOnOwner(row.dot)) {
+    if (botActivityRowWaitsOnOwner(row.dot)) {
       needs.push({ kind: 'session', key: row.key, row })
     } else {
       working += 1

@@ -42,6 +42,13 @@ function bootstrapScript(proof: string): string {
 try{void document.cookie;}catch(e){if(e&&e.name==="SecurityError"){Object.defineProperty(document,"cookie",{configurable:true,get:function(){return "";},set:function(){}});}}
 var host=window.parent,channel=new MessageChannel(),port=channel.port1,live=true;
 var post=port.postMessage.bind(port),close=port.close.bind(port);
+var interaction=0,inputOrigin=performance.timeOrigin,inputClock=performance.now.bind(performance);
+function noteInteraction(event){
+  if(!live||!event.isTrusted||event.repeat)return;
+  if(event.type==="keydown"&&["Shift","Control","Alt","Meta","CapsLock"].indexOf(event.key)!==-1)return;
+  interaction=inputOrigin+inputClock();
+}
+["pointerdown","click","keydown"].forEach(function(type){window.addEventListener(type,noteInteraction,true);});
 var check=new Event("orca-mcp-app-document-check"),confirmed=false;
 var checkDocument=document.dispatchEvent.bind(document);
 document.addEventListener(check.type,function(event){if(event===check)confirmed=true;},true);
@@ -53,7 +60,7 @@ port.onmessage=function(event){
   if(!live||!data)return;
   confirmed=false;checkDocument(check);
   if(!confirmed){stop();return;}
-  if("alive" in data)post({alive:data.alive});
+  if("alive" in data)post({alive:data.alive,interaction:interaction});
   else{
     var theme=data.message&&(data.message.params&&data.message.params.theme||data.message.result&&data.message.result.hostContext&&data.message.result.hostContext.theme);
     if(theme==="light"||theme==="dark")document.documentElement.style.colorScheme=theme;

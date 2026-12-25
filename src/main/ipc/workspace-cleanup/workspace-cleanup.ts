@@ -1,4 +1,7 @@
-import { ipcMain } from 'electron'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { pairingEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { WORKSPACE_CLEANUP_IPC_CHANNELS } from '../../../shared/backend/backend-worktree-ipc-channels'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type {
@@ -12,7 +15,11 @@ import { parseExecutionHostId } from '../../../shared/execution-host/execution-h
 import { applyWorkspaceCleanupDismissArgs } from '../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
 import type { WorkspaceCleanupBotHoldsRuntime } from './workspace-cleanup-scan-bot-holds'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
-import { hasTargetedWorkspaceCleanupScan } from './workspace-cleanup-scan-targets'
+import { hasTargetedWorkspaceCleanupScan } from '../../workspaces/cleanup/workspace-cleanup-scan-targets'
+
+type WorkspaceCleanupIpcRegistrar = IpcHandleRegistrar & {
+  removeHandler?: (channel: string) => void
+}
 
 // Module scope preserves old-window scan cancellation across handler re-registration.
 const activeScans = new Map<string, AbortController>()
@@ -25,26 +32,24 @@ function getBroadScanModeKey(senderId: number, args: WorkspaceCleanupScanArgs): 
 
 export function registerWorkspaceCleanupHandlers(
   store: Store,
-  getOrchestrationDb?: () => OrchestrationDb | null,
-  prBackfillRuntime?: WorkspaceCleanupBotHoldsRuntime
-): void {
+  getOrchestrationDb: (() => OrchestrationDb | null) | undefined,
+  prBackfillRuntime: WorkspaceCleanupBotHoldsRuntime | undefined,
+  ipc: WorkspaceCleanupIpcRegistrar
+): () => void {
   const snapshotDirectory = store.getProfileStorageDirectory()
-  ipcMain.removeHandler('workspaceCleanup:scan')
-  ipcMain.removeHandler('workspaceCleanup:cancelScan')
-  ipcMain.removeHandler('workspaceCleanup:getCachedScan')
-  ipcMain.removeHandler('workspaceCleanup:dismiss')
-  ipcMain.removeHandler('workspaceCleanup:clearDismissals')
-  ipcMain.removeHandler('workspaceCleanup:beginRemovalSnapshotPruneBatch')
-  ipcMain.removeHandler('workspaceCleanup:recordRemovalSnapshotPrune')
-  ipcMain.removeHandler('workspaceCleanup:finishRemovalSnapshotPruneBatch')
+  const registrationControllers = new Set<AbortController>()
+  for (const channel of WORKSPACE_CLEANUP_IPC_CHANNELS) {
+    ipc.removeHandler?.(channel)
+  }
 
-  ipcMain.handle(
+  ipc.handle(
     'workspaceCleanup:scan',
     async (event, args?: WorkspaceCleanupScanArgs): Promise<WorkspaceCleanupScanResult> => {
       const scanArgs = args ?? {}
       const sender = event.sender
       const scanKey = getWorkspaceCleanupScanKey(sender.id, scanArgs.scanId)
       const controller = new AbortController()
+      registrationControllers.add(controller)
       if (scanKey) {
         activeScans.set(scanKey, controller)
       }
@@ -86,14 +91,14 @@ export function registerWorkspaceCleanupHandlers(
         })
         // Persist only fleet scans: even empty targeted results would wipe the broad snapshot.
         if (!targeted) {
-          void import('../../workspaces/cleanup/workspace-cleanup-scan-snapshot').then(
-            ({ persistWorkspaceCleanupScanResult }) =>
-              persistWorkspaceCleanupScanResult(snapshotDirectory, scanArgs, result)
-          )
+          const { persistWorkspaceCleanupScanReply } =
+            await import('../../workspaces/cleanup/workspace-cleanup-scan-reply')
+          return await persistWorkspaceCleanupScanReply(snapshotDirectory, scanArgs, result)
         }
         return result
       } finally {
         lifetime.dispose()
+        registrationControllers.delete(controller)
         if (scanKey && activeScans.get(scanKey) === controller) {
           activeScans.delete(scanKey)
         }
@@ -104,7 +109,7 @@ export function registerWorkspaceCleanupHandlers(
     }
   )
 
-  ipcMain.handle('workspaceCleanup:cancelScan', (event, scanId: string): boolean => {
+  ipc.handle('workspaceCleanup:cancelScan', (event, scanId: string): boolean => {
     const scanKey = getWorkspaceCleanupScanKey(event.sender.id, scanId)
     const controller = scanKey ? activeScans.get(scanKey) : undefined
     if (!controller || controller.signal.aborted) {
@@ -114,7 +119,7 @@ export function registerWorkspaceCleanupHandlers(
     return true
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'workspaceCleanup:getCachedScan',
     async (): Promise<WorkspaceCleanupScanResult | null> => {
       const { readWorkspaceCleanupScanSnapshot } =
@@ -123,7 +128,7 @@ export function registerWorkspaceCleanupHandlers(
     }
   )
 
-  ipcMain.handle('workspaceCleanup:dismiss', (_event, args: WorkspaceCleanupDismissArgs) => {
+  ipc.handle('workspaceCleanup:dismiss', (_event, args: WorkspaceCleanupDismissArgs) => {
     store.updateUI({
       workspaceCleanup: {
         dismissals: applyWorkspaceCleanupDismissArgs(
@@ -134,11 +139,11 @@ export function registerWorkspaceCleanupHandlers(
     })
   })
 
-  ipcMain.handle('workspaceCleanup:clearDismissals', () => {
+  ipc.handle('workspaceCleanup:clearDismissals', () => {
     store.updateUI({ workspaceCleanup: { dismissals: {} } })
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'workspaceCleanup:beginRemovalSnapshotPruneBatch',
     async (_event, args: WorkspaceCleanupSnapshotPruneBatchArgs) => {
       if (isSnapshotPruneBatchId(args?.batchId)) {
@@ -149,7 +154,7 @@ export function registerWorkspaceCleanupHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'workspaceCleanup:recordRemovalSnapshotPrune',
     async (_event, args: WorkspaceCleanupSnapshotPruneRecordArgs) => {
       if (
@@ -160,12 +165,24 @@ export function registerWorkspaceCleanupHandlers(
       ) {
         const { recordWorkspaceCleanupRemovalSnapshotPrune } =
           await import('../../workspaces/cleanup/workspace-cleanup-removal-snapshot-prune')
+        if (args.pairing) {
+          const { resolveEnvironment } =
+            await import('../../../shared/remote-runtime/host-store/runtime-environment-store')
+          const id = pairingEnvironmentId(args.pairing.environmentId)
+          const current = await resolveEnvironment(getAppEnvironment().getPath('userData'), id)
+          if (
+            current.id !== id ||
+            (current.pairingRevision ?? current.createdAt) !== args.pairing.revision
+          ) {
+            return
+          }
+        }
         recordWorkspaceCleanupRemovalSnapshotPrune(snapshotDirectory, args)
       }
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'workspaceCleanup:finishRemovalSnapshotPruneBatch',
     async (_event, args: WorkspaceCleanupSnapshotPruneBatchArgs) => {
       if (isSnapshotPruneBatchId(args?.batchId)) {
@@ -176,6 +193,16 @@ export function registerWorkspaceCleanupHandlers(
       return undefined
     }
   )
+
+  return () => {
+    for (const controller of registrationControllers) {
+      controller.abort()
+    }
+    registrationControllers.clear()
+    for (const channel of WORKSPACE_CLEANUP_IPC_CHANNELS) {
+      ipc.removeHandler?.(channel)
+    }
+  }
 }
 
 function isSnapshotPruneBatchId(value: unknown): value is string {

@@ -32,7 +32,7 @@ export type CommitMessageModel = {
   description?: string
   /** Omit when the model does not expose an effort selector — the UI then hides the dropdown. */
   thinkingLevels?: ThinkingLevel[]
-  /** Required when thinkingLevels is present. */
+  /** Sent when no level is picked; without it the CLI decides. */
   defaultThinkingLevel?: string
   /** Whether the model exposes Claude's mid-session Fast mode toggle. */
   supportsFastMode?: boolean
@@ -52,22 +52,30 @@ export type TextGenerationFlag = {
   modelVariant?: boolean
 }
 
+/** Claude only: the fallback steps runClaudeGenerationAttempts plans with. */
+export type ClaudeGenerationArgOptions = {
+  strictMcp?: boolean
+  /** The tool-policy syntax older CLIs accept. */
+  legacyToolPolicy?: boolean
+  omitSessionPersistence?: boolean
+}
+
 export type CommitMessageAgentSpec = {
   id: TuiAgent
   label: string
   binary: string
   /** Transport for the prompt; stdin and file delivery avoid argv limits. */
   promptDelivery: 'argv' | 'stdin' | 'file'
-  buildArgs: <T extends GenerationArgument>(params: {
-    prompt: T
-    model: string
-    thinkingLevel?: string
-    strictMcp?: boolean
-    /** Claude only: the tool-policy syntax older CLIs accept. */
-    legacyToolPolicy?: boolean
-    toolFree?: boolean
-    userArgs?: readonly string[]
-  }) => (string | T)[]
+  buildArgs: <T extends GenerationArgument>(
+    params: ClaudeGenerationArgOptions & {
+      prompt: T
+      model: string
+      thinkingLevel?: string
+      toolFree?: boolean
+      systemPrompt?: string
+      userArgs?: readonly string[]
+    }
+  ) => (string | T)[]
   /** User recipe args replace generated singleton alias groups; repeats make yargs parse arrays and crash. Default: model flag only. */
   singletonOptions?: readonly (readonly string[])[]
   modelFlag: readonly TextGenerationFlag[]
@@ -104,6 +112,8 @@ export type CommitMessageModelCapability = {
   contextWindowTokens?: number
   /** The versioned model an alias row runs; absent from an older remote host. */
   resolvedModel?: string
+  /** Outside the agent's own model scope in the asking workspace; pickers list it only when current or searched. */
+  hidden?: boolean
 }
 
 export type CommitMessageAgentCapability = {

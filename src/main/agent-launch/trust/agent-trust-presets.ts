@@ -2,9 +2,15 @@ import { createHash } from 'node:crypto'
 import { agentHomeDirIn } from '../../../shared/app-profiles/app-profile-homes'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { writeCanonicalOpenCodePluginAtomically } from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
+import { editJsoncPath } from '../../../shared/json/jsonc-edit'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import {
+  parseJsonWithoutByteOrderMark,
+  splitByteOrderMark
+} from '../../../shared/text/byte-order-mark'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { grantCodexProjectTrustOffMain } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
@@ -44,7 +50,7 @@ export function markCopilotFolderTrusted(
   env?: Record<string, string | undefined>
 ): void {
   const absPath = canonicalize(workspacePath)
-  const copilotHome = env?.COPILOT_HOME?.trim()
+  const copilotHome = readEnvironmentVariable(env ?? {}, 'COPILOT_HOME')?.trim()
   const configDir =
     copilotHome && isAbsolute(copilotHome)
       ? copilotHome
@@ -53,9 +59,10 @@ export function markCopilotFolderTrusted(
   let originalText: string | null = null
   let config: Record<string, unknown> = {}
   try {
-    const raw = readFileSync(configPath, 'utf-8').replace(/^\uFEFF/, '')
+    const raw = readFileSync(configPath, 'utf-8')
+    const { text } = splitByteOrderMark(raw)
     const errors: ParseError[] = []
-    const parsed: unknown = parseJsonc(raw, errors, { allowTrailingComma: true })
+    const parsed: unknown = parseJsonc(text, errors, { allowTrailingComma: true })
     if (errors.length > 0 || !parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       console.warn(`[agent-trust] skipping unparseable Copilot config at ${configPath}`)
       return
@@ -86,21 +93,16 @@ export function markCopilotFolderTrusted(
     const canAppendInPlace =
       Array.isArray(config.trustedFolders) &&
       config.trustedFolders.every((entry) => typeof entry === 'string')
-    const formattingOptions = { insertSpaces: true, tabSize: 2 }
-    const edits = canAppendInPlace
-      ? modify(originalText, ['trustedFolders', -1], absPath, {
-          formattingOptions,
-          isArrayInsertion: true
-        })
-      : modify(originalText, ['trustedFolders'], next, { formattingOptions })
-    const edited = applyEdits(originalText, edits)
+    const edited = canAppendInPlace
+      ? editJsoncPath(originalText, ['trustedFolders', -1], absPath, { isArrayInsertion: true })
+      : editJsoncPath(originalText, ['trustedFolders'], next)
     serialized = edited.endsWith('\n') ? edited : `${edited}\n`
   }
   if (!existsSync(configDir)) {
     mkdirSync(configDir, { recursive: true })
   }
   // Copilot tokens require owner-only permissions, including on shared SSH hosts.
-  writeFileAtomically(configPath, serialized, { mode: 0o600 })
+  writeCanonicalOpenCodePluginAtomically(configPath, serialized, undefined, 0o600)
 }
 
 /**
@@ -138,7 +140,7 @@ export function markAntigravityWorkspaceTrusted(
   if (!existsSync(configDir)) {
     mkdirSync(configDir, { recursive: true, mode: 0o700 })
   }
-  writeFileAtomically(configPath, `${JSON.stringify(config, null, 2)}\n`)
+  writeCanonicalOpenCodePluginAtomically(configPath, `${JSON.stringify(config, null, 2)}\n`)
   recordOrcaCreatedAntigravityTrust(configPath, workspacePath, absPath)
 }
 
@@ -173,12 +175,13 @@ function kimiWorkspaceTrustKey(root: string): string {
 /** Lock configs in hook-installer order: managed runtime home before system home. */
 export function markCodexProjectTrusted(
   workspacePath: string,
-  configFiles: readonly string[]
+  configFiles: readonly string[],
+  directoryId?: string
 ): Promise<void> {
   // Serialize with hook installs so their capture/restore cannot overwrite the trust grant (#16441).
   const write = configFiles.reduceRight<() => Promise<void>>(
     (inner, configFile) => () => runExclusivelyForCodexTrustConfig(configFile, inner),
-    () => grantCodexProjectTrustOffMain(configFiles, workspacePath)
+    () => grantCodexProjectTrustOffMain(configFiles, workspacePath, directoryId)
   )
   return write()
 }

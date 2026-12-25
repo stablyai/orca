@@ -1,7 +1,7 @@
 import { defineFixture, type ComponentFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import { botRefKey } from '@/lib/bot-hosts'
 import { updateNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
 import { BotItemBody } from './BotItemView'
@@ -291,3 +291,33 @@ export const focused360 = { ...plain(423, '', 360), interact: focusBox }
 export const focused700 = { ...plain(424, '', 700), interact: focusBox }
 export const typing360 = { ...plain(425, 'Only the latest quarter', 360), interact: focusBox }
 export const emptyFocused360 = { ...empty360, interact: focusBox }
+
+/** Backspace at the start of the text selects "Replying to": its ring, and no caret; Backspace again hides it. */
+const selectMark =
+  (typed = '') =>
+  async (frame: HTMLElement): Promise<void> => {
+    await focusBox(frame)
+    const editor = frame.querySelector<HTMLElement>('[contenteditable]')
+    if (typed) {
+      // Typed into the empty box, so the draft answers the question "Replying to" names.
+      document.execCommand('insertText', false, typed)
+      await pause(100)
+      const first = editor?.querySelector('p')?.firstChild
+      if (first) {
+        window.getSelection()?.collapse(first, 0)
+      }
+      await pause(100)
+    }
+    editor?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true })
+    )
+    await pause(200)
+  }
+export const selected360 = {
+  ...replying(409, SHORT_QUESTION, '', 360, 640),
+  interact: selectMark()
+}
+export const selectedWithText360 = {
+  ...replying(410, SHORT_QUESTION, '', 360, 640),
+  interact: selectMark('Only the latest quarter')
+}

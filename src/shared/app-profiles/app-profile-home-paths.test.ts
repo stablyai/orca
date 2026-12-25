@@ -277,7 +277,77 @@ const ALLOWED: Allowed[] = [
     line: "configDir || userDir || join(homedir(), '.claude')",
     reason: "userDir is the profile's CLAUDE_CONFIG_DIR, read before the default"
   },
-  { file: 'src/main/rate-limits/providers/copilot/copilot-wsl-usage.ts', reason: WSL }
+  { file: 'src/main/rate-limits/providers/copilot/copilot-wsl-usage.ts', reason: WSL },
+  {
+    file: 'src/main/agent-cli-update/agent-cli-auto-update-admission.ts',
+    reason: 'runs only when CLAUDE_CONFIG_DIR is unset'
+  },
+  {
+    file: 'src/main/agent-cli-update/agent-cli-updater-environment.ts',
+    line: 'userHome || homedir()',
+    reason: "reads the agent's variable first"
+  },
+  {
+    file: 'src/main/agent-hooks/installation/commands/managed-hook-command-ownership.ts',
+    reason: 'hook commands: the hooks use the .orca folder in HOME'
+  },
+  {
+    file: 'src/main/ai-vault/discovery/session-scanner-agent-sources.ts',
+    line: 'qoderUserConfigDir(',
+    reason: "reads the agent's variable first"
+  },
+  {
+    file: 'src/main/ai-vault/discovery/session-scanner-agent-sources.ts',
+    line: "join(homedir(), '.codebuddy')",
+    reason: "reads the agent's variable first"
+  },
+  {
+    file: 'src/main/bots/tools/bot-tools-claude-check.ts',
+    line: "join(defaultHome, '.claude')",
+    reason: "reads the agent's variable first"
+  },
+  {
+    file: 'src/main/claude-accounts/profiles/setup/claude-profile-copied-address.ts',
+    reason: "a managed account's own home, and a comparison with the user's"
+  },
+  {
+    file: 'src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts',
+    line: 'const privatePaths',
+    reason: 'compares only: a file that is never linked'
+  },
+  { file: 'src/main/codex-accounts/runtime-home/wsl/wsl-codex-home-paths.ts', reason: WSL },
+  { file: 'src/main/orcad/instance-lock/orcad-lock-ended-pid-namespace.ts', reason: WSL },
+  {
+    file: 'src/main/qoder/hook-service.ts',
+    line: 'qoderUserConfigDir(',
+    reason: "reads the agent's variable first"
+  },
+  {
+    file: 'src/main/settings-file/settings-file-path.ts',
+    reason: 'takes the home it is given'
+  },
+  {
+    file: 'src/main/skills/discovery/skill-discovery-sources.ts',
+    line: '? pathApi.join(home',
+    reason: WSL
+  },
+  {
+    file: 'src/main/skills/providers/skill-provider-runtime-roots.ts',
+    line: ': join(homeDir,',
+    reason: "reads the agent's variable first"
+  },
+  {
+    file: 'src/shared/agent-hook-listener/configuration/orca-root-trace-read.ts',
+    reason: 'looks for any Orca data folder on this computer'
+  },
+  {
+    file: 'src/shared/agent-hook-listener/providers/grok/grok-session-paths.ts',
+    reason: "reads the agent's variable first"
+  },
+  {
+    file: 'src/shared/shell/launch/agents/claude-shell-function.ts',
+    reason: 'shell code: the config folder argument replaces it'
+  }
 ]
 
 function productionFiles(dir: string): string[] {

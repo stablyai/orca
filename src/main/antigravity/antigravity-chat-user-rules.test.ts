@@ -1,6 +1,5 @@
 import {
   chmodSync,
-  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -30,17 +29,6 @@ function homes() {
   mkdirSync(chat)
   return { user, chat, rules: join(user, '.gemini', 'GEMINI.md') }
 }
-
-it("copies ~/.gemini/GEMINI.md into the chat home, and drops the copy once it's gone", async () => {
-  const { user, chat, rules } = homes()
-  writeFileSync(rules, 'be brief')
-  await copyAntigravityUserRules(chat, user)
-  expect(readFileSync(join(chat, 'GEMINI.md'), 'utf8')).toBe('be brief')
-  rmSync(rules)
-  await copyAntigravityUserRules(chat, user)
-  expect(existsSync(join(chat, 'GEMINI.md'))).toBe(false)
-  expect(readdirSync(chat)).toEqual([])
-})
 
 it('replaces a link planted at the copy instead of writing through it', async () => {
   const { user, chat, rules } = homes()

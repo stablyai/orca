@@ -1,5 +1,5 @@
 /**
- * R38: the moved projects a replaced distro's host could not re-take, as the record keeps them.
+ * The moved projects a replaced distro's host could not re-take, as the record keeps them.
  * The user's Remove (no folder) and Add on host (folder there) outlive a later Move's recompute.
  */
 import type {

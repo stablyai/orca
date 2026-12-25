@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { orcaHomeDir } from '../../shared/app-profiles/app-profile-homes'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { orcaUserDir } from '../credentials/orca-user-directory'
 
 const ownerToken = randomUUID()
 const OWNER_FILE_PATTERN = /^owner-([\da-f-]{36})\.json$/i
@@ -10,7 +10,7 @@ const OWNER_FILE_PATTERN = /^owner-([\da-f-]{36})\.json$/i
 type GrokHookOwner = { token: string; pid: number }
 
 function ownerDirectory(): string {
-  return join(orcaHomeDir(), 'agent-hooks', 'grok-owners')
+  return join(orcaUserDir(), 'agent-hooks', 'grok-owners')
 }
 
 function ownerPath(directory = ownerDirectory()): string {

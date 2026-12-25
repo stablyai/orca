@@ -41,7 +41,8 @@ export type MonacoEditorMountParams = {
     column: number,
     matchLength: number,
     onApplied?: () => void,
-    canApply?: () => boolean
+    canApply?: () => boolean,
+    canFocus?: () => boolean
   ) => void
   contentSync: {
     contentRef: MutableRefObject<string>

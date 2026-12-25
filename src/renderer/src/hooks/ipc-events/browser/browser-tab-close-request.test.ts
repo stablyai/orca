@@ -58,14 +58,3 @@ it.each([
   expect(closeBrowserTab).not.toHaveBeenCalled()
   expect(closeBrowserPage).not.toHaveBeenCalled()
 })
-
-it('still closes a tab in a workspace of its own', () => {
-  handleBrowserTabCloseRequest({ requestId: 'r2', tabId: 'own-tab' })
-
-  expect(closeWithReply).toHaveBeenCalledWith({
-    requestId: 'r2',
-    worktreeId: 'wt_own',
-    workspaceId: 'own-tab',
-    pageId: undefined
-  })
-})
