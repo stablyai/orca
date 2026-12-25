@@ -11,7 +11,6 @@ export type AgentSessionOptionsReplacement = {
 } & (
   | {
       options: Readonly<Record<string, string>>
-      clearRememberedServiceTier?: boolean
       /** Present only when an update records, merges, or explicitly clears a pending same-agent model change. */
       pendingModelChange?: AgentSessionPendingModelChange | null
     }

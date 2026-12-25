@@ -87,7 +87,6 @@ export function commitAgentSessionProviderSwitch(
     acquiredAccount: _acquiredAccount,
     launchArgs: _launchArgs,
     options: _previousOptions,
-    serviceTierFromMemory: _previousSpeedOrigin,
     permissionMode: _previousPermissionMode,
     providerSwitchDivider: _previousDivider,
     providerConversationTitle: _previousProviderTitle,

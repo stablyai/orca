@@ -8,25 +8,7 @@ import {
 import { resolveAgentChoiceLayers } from '../choices/agent-choice-layers'
 import type { AgentPickerDraft, AgentPickerEntry } from './agent-launch-picker'
 
-export function agentPickerShownSpeed(
-  entry: AgentPickerEntry,
-  draft: AgentPickerDraft,
-  model: string | undefined,
-  choices: AgentDedicatedChoices
-) {
-  const live = agentPickerLiveSpeed(draft)
-  if (live || choices.options?.serviceTier !== undefined) {
-    return live
-  }
-  return draft.surface === 'chat' &&
-    !draft.choices.model &&
-    model === entry.structured.model &&
-    entry.structured.rememberedServiceTier
-    ? { tier: entry.structured.rememberedServiceTier }
-    : undefined
-}
-
-function agentPickerLiveSpeed(draft: AgentPickerDraft) {
+export function agentPickerLiveSpeed(draft: AgentPickerDraft) {
   return draft.liveSpeed?.model === draft.choices.model &&
     draft.acceptedEdits?.choices.model === undefined &&
     draft.choices.options?.serviceTier === undefined

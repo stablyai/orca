@@ -121,10 +121,6 @@ export async function readStructuredAgentSessionOptions(
       displayDefault,
       projectCurrent: live?.projectCurrent
     })
-  // Let the host apply recalled speed to its own model, even for clients with an older picker.
-  if (record?.serviceTierFromMemory === true) {
-    delete acceptedInputSources.serviceTier
-  }
   if (independent) {
     const { inventory, fallback, listedModelIds } = restingOptions
     if (saved.model === undefined && current.model && inventory.origin !== 'unknown') {

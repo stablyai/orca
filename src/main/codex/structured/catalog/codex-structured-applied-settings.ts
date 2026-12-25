@@ -1,4 +1,3 @@
-import { STANDARD_SERVICE_TIER } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
@@ -16,13 +15,7 @@ import {
   type ProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 
-export const CODEX_THREAD_SETTING_KEYS = ['model', 'effort', 'serviceTier'] as const
-type Settings = { model?: string; effort?: string | null; serviceTier?: string }
-
-// Codex accepts the legacy "fast" tier but reports it as "priority".
-function comparableSettings(settings: Settings): Settings {
-  return settings.serviceTier === 'fast' ? { ...settings, serviceTier: 'priority' } : settings
-}
+type Settings = { model?: string; effort?: string | null }
 
 /** Only explicit method declarations permit compatibility fallback. */
 export function codexMethodUnavailable(error: unknown, method: string): boolean {
@@ -51,15 +44,12 @@ export class CodexAppliedSettings {
   observe(value: unknown): void {
     const row = readRecord(value)
     const previous = this.snapshot
-    this.snapshot = comparableSettings({
+    this.snapshot = {
       ...(typeof row.model === 'string' ? { model: row.model } : {}),
-      ...(typeof row.effort === 'string' || row.effort === null ? { effort: row.effort } : {}),
-      ...(typeof row.serviceTier === 'string' || row.serviceTier === null
-        ? { serviceTier: row.serviceTier ?? STANDARD_SERVICE_TIER }
-        : {})
-    })
+      ...(typeof row.effort === 'string' || row.effort === null ? { effort: row.effort } : {})
+    }
     const changed = new Set(
-      CODEX_THREAD_SETTING_KEYS.filter((key) => previous[key] !== this.snapshot[key])
+      (['model', 'effort'] as const).filter((key) => previous[key] !== this.snapshot[key])
     )
     if (changed.size === 0) {
       return
@@ -103,27 +93,19 @@ export class CodexAppliedSettings {
     if (this.equivalent(choices)) {
       return () => {}
     }
-    const write = comparableSettings({
-      model: choices.model,
-      effort: choices.effort,
-      serviceTier: choices.serviceTier
-    })
+    const write = { model: choices.model, effort: choices.effort }
     this.pending.add(write)
     return () => this.pending.delete(write)
   }
 
-  private equivalent(requested: Settings): boolean {
-    const choices = comparableSettings(requested)
-    if (
-      CODEX_THREAD_SETTING_KEYS.some(
-        (key) => choices[key] !== undefined && choices[key] !== this.snapshot[key]
-      )
-    ) {
+  private equivalent(choices: Settings): boolean {
+    const keys = ['model', 'effort'] as const
+    if (keys.some((key) => choices[key] !== undefined && choices[key] !== this.snapshot[key])) {
       return false
     }
     for (const write of this.pending) {
       if (
-        CODEX_THREAD_SETTING_KEYS.some(
+        keys.some(
           (key) =>
             choices[key] !== undefined && write[key] !== undefined && write[key] !== choices[key]
         )

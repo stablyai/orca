@@ -112,7 +112,10 @@ type SavedSessionOptions = {
 
 // Keep interactive picks separate from dormant model and effort records left by older releases.
 export type PersistedNativeChatSessionOptions = Partial<
-  Record<string, SavedSessionOptions & { interactive?: SavedSessionOptions }>
+  Record<
+    string,
+    SavedSessionOptions & { interactive?: SavedSessionOptions & { serviceTier?: string } }
+  >
 >
 
 export type NativeChatSessionOptionSettingsMutation =

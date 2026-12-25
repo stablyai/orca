@@ -36,8 +36,7 @@ function load(): void {
       for (const value of stored) {
         if (validRecord(value)) {
           const seedOptions = parseStructuredLaunchSeedOptions(
-            'seedOptions' in value ? value.seedOptions : undefined,
-            'preview'
+            'seedOptions' in value ? value.seedOptions : undefined
           )
           const surfaceAddress = parseStructuredLaunchSurfaceAddress(
             'surfaceAddress' in value ? value.surfaceAddress : undefined

@@ -118,7 +118,7 @@ export async function askHostCreateSupport(
             : {})
         }
       }
-      const seedOptions = parseStructuredLaunchSeedOptions(support.seedOptions, 'preview')
+      const seedOptions = parseStructuredLaunchSeedOptions(support.seedOptions)
       return { kind: 'admitted', ...(seedOptions ? { seedOptions } : {}), ...writers }
     } catch (error) {
       if (signal?.aborted) {

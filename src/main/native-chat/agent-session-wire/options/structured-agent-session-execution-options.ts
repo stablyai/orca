@@ -6,17 +6,13 @@ import {
   refuse,
   type AgentSessionWireRefusal
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { STANDARD_SERVICE_TIER } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
 import { unpickedFastModeIsOff } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import { structuredAgentSessionOptionOverridesRefusal } from './structured-agent-session-option-intent'
 
 /** Capture send-specific choices or saved defaults once under the acceptance lane. */
 export function captureStructuredExecutionOptions(
-  ctx: Pick<
-    AgentSessionTurnContext,
-    'agents' | 'agent' | 'persistedOptions' | 'serviceTierFromMemory'
-  >,
+  ctx: Pick<AgentSessionTurnContext, 'agents' | 'agent' | 'persistedOptions'>,
   supplied?: Readonly<Record<string, string>>,
   selection?: Readonly<Record<string, string>>
 ): { options: AgentSessionExecutionOptions } | { refusal: AgentSessionWireRefusal } {
@@ -29,21 +25,6 @@ export function captureStructuredExecutionOptions(
           ...(saved.interactionMode ? { interactionMode: saved.interactionMode } : {}),
           ...selection
         }
-  const picked = selection ?? supplied
-  if (
-    ctx.serviceTierFromMemory === true &&
-    saved.serviceTier &&
-    picked?.serviceTier === undefined
-  ) {
-    if (picked?.fastMode !== undefined) {
-      delete candidate.serviceTier
-    } else {
-      candidate.serviceTier =
-        candidate.model && candidate.model === saved.model
-          ? saved.serviceTier
-          : STANDARD_SERVICE_TIER
-    }
-  }
   // A missing Fast pick has a definite baseline on hosts that offer it.
   if (
     candidate.fastMode === undefined &&

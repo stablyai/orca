@@ -64,15 +64,12 @@ export function resolveNativeChatSessionOptionDefaults(
 /** The saved selection a structured create seeds into its string-valued reservation. */
 export function resolveStructuredLaunchSeedOptions(
   persisted: PersistedNativeChatSessionOptions | null | undefined,
-  agent: AgentType,
-  modelOverride?: string
+  agent: AgentType
 ): Record<string, string> | undefined {
-  return narrowStructuredLaunchSeedOptions(
-    resolveNativeChatSessionOptionDefaults(persisted, agent, modelOverride)
-  )
+  return narrowStructuredLaunchSeedOptions(resolveNativeChatSessionOptionDefaults(persisted, agent))
 }
 
-/** Interactive Codex chats remember the model and its choices below explicit launch settings. */
+/** Codex speed is shared across interactive models. Effort still belongs to the remembered model. */
 export function structuredLaunchSeedOptions(
   settings:
     | (Pick<
@@ -85,16 +82,14 @@ export function structuredLaunchSeedOptions(
   agent: AgentType,
   source: 'chat' | 'configured' = 'configured'
 ): Record<string, string> | undefined {
-  const configured = settings?.agentLaunchChoices?.codex
-  const remembered =
+  const interactive =
     source === 'chat' && agent === 'codex'
-      ? resolveStructuredLaunchSeedOptions(
-          { codex: settings?.nativeChatSessionOptions?.codex?.interactive },
-          agent,
-          configured?.model
-        )
+      ? settings?.nativeChatSessionOptions?.codex?.interactive
       : undefined
-  const tier = configured?.options?.fastMode === undefined ? remembered?.serviceTier : undefined
+  const remembered =
+    interactive && !settings?.agentLaunchChoices?.codex?.model
+      ? resolveStructuredLaunchSeedOptions({ codex: interactive }, agent)
+      : undefined
   const choices = isTuiAgent(agent)
     ? resolveAgentChoiceLayers({
         agent,
@@ -102,23 +97,19 @@ export function structuredLaunchSeedOptions(
         remembered: remembered?.model
           ? {
               model: remembered.model,
-              options: {
-                ...(!configured?.model && remembered.effort ? { effort: remembered.effort } : {}),
-                ...(tier ? { serviceTier: tier } : {})
-              }
+              options: remembered.effort ? { effort: remembered.effort } : {}
             }
           : undefined,
         defaults: settings?.agentLaunchChoices?.[agent]
       })
     : undefined
   const selection = choices
-    ? parseStructuredLaunchSeedOptions({ ...choices.options, model: choices.model })
+    ? parseStructuredLaunchSeedOptions({
+        serviceTier: choices.options?.fastMode === undefined ? interactive?.serviceTier : undefined,
+        ...choices.options,
+        model: choices.model
+      })
     : undefined
-  // Preserve origin until the host binds the tier to this model or a picker displays it.
-  if (tier && selection?.serviceTier && !configured?.options?.serviceTier) {
-    selection.rememberedServiceTier = selection.serviceTier
-    delete selection.serviceTier
-  }
   const permissionMode = newChatPermissionModeForSettings(agent, settings)
   return permissionMode
     ? { ...selection, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode }
@@ -194,9 +185,12 @@ export function applyNativeChatSessionOptionSettingsMutation(
       })
     }
     const picks = mutation.picks.filter(
-      ({ optionId }) => optionId === 'model' || optionId === 'effort' || optionId === 'serviceTier'
+      ({ optionId }) => optionId === 'model' || optionId === 'effort'
     )
-    if (!picks.length) {
+    const speed = mutation.picks.findLast(
+      ({ optionId }) => optionId === 'serviceTier' || optionId === 'fastMode'
+    )
+    if (!picks.length && !speed) {
       return null
     }
     const codex = persisted?.codex
@@ -205,7 +199,10 @@ export function applyNativeChatSessionOptionSettingsMutation(
       agent: 'codex',
       picks
     })
-    return { ...persisted, codex: { ...codex, interactive: next.codex } }
+    const serviceTier =
+      typeof speed?.value === 'boolean' ? (speed.value ? 'priority' : 'default') : speed?.value
+    const interactive = serviceTier ? { ...next.codex, serviceTier } : next.codex
+    return { ...persisted, codex: { ...codex, interactive } }
   }
   // Older clients still send catalog-based clearing; observations cannot change a saved pick.
   return null
@@ -231,15 +228,11 @@ export function updateNativeChatSessionOptionDefaults(args: {
           [args.modelId]: { ...currentModelValues, [args.optionId]: args.value }
         })
   }
-  // A speed-only pick can name a provisional workspace default. It never pins that model.
-  const keepModel =
-    args.adoptModelAsLaunchDefault === false ||
-    (args.agent === 'codex' && args.optionId === 'serviceTier')
   return {
     ...args.persisted,
     [args.agent]: {
       ...currentAgent,
-      ...(keepModel
+      ...(args.adoptModelAsLaunchDefault === false
         ? {}
         : { model: args.optionId === 'model' ? String(args.value) : args.modelId }),
       valuesByModel
@@ -250,13 +243,22 @@ export function updateNativeChatSessionOptionDefaults(args: {
 /** A different model drops the prior model’s options, keeping the chat’s permission choice. Without
  *  a requested `model` the result only overlays the shown selection. */
 export function structuredLaunchRequestedOptions(selection: {
+  agent?: string
   explicit?: Readonly<Record<string, string>>
   held: Readonly<Record<string, string>>
   seed?: Readonly<Record<string, string>>
 }): Readonly<Record<string, string>> | undefined {
-  const { explicit, held, seed } = selection
+  const { agent, held, seed, explicit } = selection
+  // A model replacement skips the host seed, so carry Codex speed with the request.
+  const tier =
+    agent === 'codex' &&
+    (held.model || explicit?.model) &&
+    held.fastMode === undefined &&
+    explicit?.fastMode === undefined
+      ? (explicit?.serviceTier ?? seed?.serviceTier)
+      : undefined
   if (!explicit) {
-    return undefined
+    return tier ? { serviceTier: tier, ...held } : undefined
   }
   const changed = held.model !== undefined && held.model !== explicit.model
   const permissionMode =
@@ -264,6 +266,7 @@ export function structuredLaunchRequestedOptions(selection: {
   return {
     ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {}),
     ...(explicit.interactionMode ? { interactionMode: explicit.interactionMode } : {}),
+    ...(tier ? { serviceTier: tier } : {}),
     ...(changed ? {} : explicit),
     ...held
   }

@@ -106,11 +106,12 @@ async function applySingleLaunchOptions(
       const record = raw && (atRest || raw.lease.claimStatus === 'live') ? raw : null
       const def = record ? agents.definition(record.provider) : undefined
       const previous = record?.options ?? {}
-      const computed = record && def ? computeNextLaunchOptions(record, def, input) : null
+      const computed =
+        record && def ? computeNextLaunchOptions(previous, record.provider, def, input) : null
       if (!record || !computed) {
         return false
       }
-      const { nextOptions, clearedKeys, fastHandledInPlace, clearRememberedServiceTier } = computed
+      const { nextOptions, clearedKeys, fastHandledInPlace } = computed
       const fence = record.lease.runtimeFence
       const session = context.sessions.get(sessionId)
       const preClearIds =
@@ -127,9 +128,7 @@ async function applySingleLaunchOptions(
       const label = resolveSwitchModelDisplayLabel.bind(null, context.deps)
       const meta = { now: context.now(), by: input.changedBy, label }
       try {
-        await store.replaceSessionOptions(
-          await buildLaunchOptionsPatch(record, nextOptions, meta, clearRememberedServiceTier)
-        )
+        await store.replaceSessionOptions(await buildLaunchOptionsPatch(record, nextOptions, meta))
       } catch (error) {
         rollbackChild?.()
         throw error
@@ -231,18 +230,9 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
       continue
     }
     const previous = record.options ?? {}
-    const computed = computeNextLaunchOptions(record, def, input)
+    const computed = computeNextLaunchOptions(previous, record.provider, def, input)
     if (computed) {
-      const { nextOptions, clearRememberedServiceTier } = computed
-      atRestBatch.push(
-        await buildAtRestLaunchPatch(
-          record,
-          nextOptions,
-          previous,
-          meta,
-          clearRememberedServiceTier
-        )
-      )
+      atRestBatch.push(await buildAtRestLaunchPatch(record, computed.nextOptions, previous, meta))
       if (computed.clearedKeys.length > 0) {
         atRestCleared.set(sessionId, computed.clearedKeys)
       }

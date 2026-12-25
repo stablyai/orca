@@ -52,7 +52,6 @@ export type AgentSessionTurnContext = {
   agent: string
   logger: StructuredAgentSessionLogger
   persistedOptions?: Readonly<Record<string, string>>
-  serviceTierFromMemory?: true
   persistOptions: (options: Readonly<Record<string, string>>) => Promise<void>
   resolvedBy: string
   /** Publish non-journal state; appends publish themselves. */

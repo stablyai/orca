@@ -33,7 +33,14 @@ export function structuredAgentSessionOptionView(
     seed = undefined
     explicit = undefined
   }
-  const requested = structuredLaunchRequestedOptions({ explicit, seed, held })
+  const requested =
+    explicit &&
+    structuredLaunchRequestedOptions({
+      agent: state.record.agent,
+      explicit,
+      seed,
+      held
+    })
   // Only a requested model replaces the shown selection; other requested choices overlay it.
   if (requested?.model !== undefined) {
     return withCarriedEffort(
@@ -210,13 +217,9 @@ function modelOptionView(
   }
   if (unconfirmedSeed) {
     let initial = seed
-    if (state.record.agent === 'codex' && seed.model) {
-      if (held.model && held.model !== seed.model) {
-        const { effort: _effort, ...rest } = seed
-        initial = rest
-      } else if (!held.model && seed.rememberedServiceTier) {
-        initial = { ...seed, serviceTier: seed.rememberedServiceTier }
-      }
+    if (state.record.agent === 'codex' && seed.model && held.model && held.model !== seed.model) {
+      const { effort: _effort, ...rest } = seed
+      initial = rest
     }
     view = commitStructuredAgentSessionOptionValues(view, initial, 'seeded')
   }

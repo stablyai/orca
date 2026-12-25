@@ -217,11 +217,25 @@ export function applyAgentPickerEdit(
       catalog?.unknownModelOptions ??
       [])
     : []
+  const inherit =
+    entry.inheritsChatSpeed &&
+    !draft.liveSpeed &&
+    !visible.context.literalKeys.includes('serviceTier')
+  const tier =
+    draft.choices.options?.serviceTier ??
+    (inherit ? entry.structured.options?.serviceTier : undefined)
+  const keepSpeed =
+    entry.agent === 'codex' &&
+    draft.surface === 'chat' &&
+    !entry.keptSetup &&
+    picked.model &&
+    tier &&
+    picked.options?.fastMode === undefined
   const patch = withComposedParts(
     agentPickerModels(entry, draft.surface).find((row) => row.id === visible.choices.model),
     visible.choices,
     modelOptions,
-    picked
+    keepSpeed ? { ...picked, options: { serviceTier: tier, ...picked.options } } : picked
   )
   const keys = new Set(patchKeys(patch))
   const dependency = modelOptions.some(

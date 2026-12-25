@@ -13,7 +13,7 @@ import {
   TEXT_ACTION_DEFAULT_MODEL,
   textActionArgumentsOwnEffort
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
-import { agentPickerShownSpeed } from '../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
+import { agentPickerLiveSpeed } from '../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
 import { translate } from '@/i18n/i18n'
 import { sayAgentSessionFailureTranslated } from '../native-chat/messages/notices/agent-session-failure-words-text'
@@ -115,7 +115,7 @@ export function agentLaunchSetupOptionRows(
     ...argumentsView.choices.options
   }).descriptors.find((row) => row.id === 'effort')
   const sharedEffort = agentPickerUsesComposerModelMenu(entry, draft.surface) ? effort : undefined
-  const speed = agentPickerShownSpeed(entry, draft, currentModel, argumentsView.choices)
+  const speed = agentPickerLiveSpeed(draft)
   const rows: SessionOptionDescriptor[] = options
     .filter((option) => !sharedEffort || option.id !== 'effort')
     .map((option) => {

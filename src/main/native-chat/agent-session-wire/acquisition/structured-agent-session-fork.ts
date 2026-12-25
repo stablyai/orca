@@ -36,7 +36,6 @@ export async function prepareStructuredAgentSessionFork(
   const title = normalizeAgentSessionConversationName(
     agentSessionRecordShownName(host.deps.store, record) || defaultAgentChatLabel(input.agent)
   )!
-  const { serviceTier, ...otherOptions } = record.options ?? {}
   const inherited = {
     location: input.location,
     provider: input.agent,
@@ -44,9 +43,7 @@ export async function prepareStructuredAgentSessionFork(
     accountHome: record.accountHome,
     runtimeKind: 'native' as const,
     options: {
-      ...(record.serviceTierFromMemory === true && serviceTier
-        ? { ...otherOptions, rememberedServiceTier: serviceTier }
-        : record.options),
+      ...record.options,
       ...(record.permissionMode
         ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: record.permissionMode }
         : {})
