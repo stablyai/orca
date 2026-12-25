@@ -186,6 +186,9 @@ export function AutomationsPageListPanel({
           runNow={(row) => void runActions.runNow(row)}
           openEditDialog={(row) => void editorActions.openEditDialog(row)}
           toggleAutomation={(row) => void managementActions.toggleAutomation(row)}
+          setAutomationsEnabled={managementActions.setAutomationsEnabled}
+          requestBulkDeleteAutomations={managementActions.requestBulkDeleteAutomations}
+          isBulkActionPending={local.isBulkActionPending}
           reviewSkippedSetup={managementActions.reviewSkippedSetup}
           requestDeleteAutomation={managementActions.requestDeleteAutomation}
           requestExternalAction={externalActions.requestExternalAction}

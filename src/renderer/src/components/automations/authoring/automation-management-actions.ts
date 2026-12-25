@@ -12,14 +12,11 @@ import type { AutomationListRow } from '../listing/automation-list-row-identity'
 import type { AutomationsPageActionContext } from '../automations-page-action-context'
 import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
 import { reviewAutomationSkippedSetup } from './automation-setup-review'
+import { createAutomationBulkActions } from './automation-bulk-actions'
 
 /** Fenced toggle/delete handlers and the confirmation preference flow. */
-export function createAutomationManagementActions({
-  store,
-  local,
-  destination,
-  pageRefresh
-}: AutomationsPageActionContext) {
+export function createAutomationManagementActions(context: AutomationsPageActionContext) {
+  const { store, local, destination, pageRefresh } = context
   const { settings } = store
   const {
     selectAutomationId,
@@ -132,11 +129,14 @@ export function createAutomationManagementActions({
     await deleteAutomation(target)
   }
 
+  const bulkActions = createAutomationBulkActions(context, requestDeleteAutomation)
+
   return {
     toggleAutomation,
     reviewSkippedSetup,
     deleteAutomation,
     requestDeleteAutomation,
-    confirmDeleteAutomation
+    confirmDeleteAutomation,
+    ...bulkActions
   }
 }

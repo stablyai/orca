@@ -3,6 +3,8 @@ import type { RuntimeEnvironmentSshBucket } from '../../../store/slices/ssh/runt
 import React, { useRef } from 'react'
 import { RailPageBody, RAIL_PAGE_GUTTER_X, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
+import { AutomationListBulkActionBar } from './AutomationListBulkActionBar'
+import { useAutomationListMultiSelection } from './use-automation-list-multi-selection'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import type {
   ExternalAutomationAction,
@@ -17,11 +19,7 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { AutomationRowAction } from '../hosts/automation-captured-owner'
 import type { AutomationHostTarget } from '../hosts/automation-host-client'
-import {
-  createAutomationListEnterHandler,
-  getAutomationListArrowNavigationTarget,
-  type AutomationListArrowKey
-} from './automation-list-keyboard-navigation'
+import { useAutomationListSearchKeyboard } from './use-automation-list-search-keyboard'
 import type { AutomationListRow } from './automation-list-row-identity'
 import type { AutomationPaneTab } from '../automation-page-state'
 import { AutomationListFilterPills } from './AutomationListFilterMenu'
@@ -111,6 +109,12 @@ export type AutomationsListPanelProps = {
   runNow: (row: AutomationListRow) => void
   openEditDialog: (row: AutomationListRow) => void
   toggleAutomation: (row: AutomationListRow) => void
+  setAutomationsEnabled?: (
+    rows: readonly AutomationListRow[],
+    enabled: boolean
+  ) => Promise<boolean> | void
+  requestBulkDeleteAutomations?: (rows: readonly AutomationListRow[]) => void
+  isBulkActionPending?: boolean
   reviewSkippedSetup?: (row: AutomationListRow, content: SetupTrustMismatch) => void
   requestDeleteAutomation: (row: AutomationListRow) => void
   requestExternalAction: (
@@ -155,13 +159,17 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     selectAutomationRow,
     selectExternalKey,
     setActivePaneTab,
+    isActionEnabled,
+    setAutomationsEnabled,
+    requestBulkDeleteAutomations,
+    isBulkActionPending = false,
     openCreateDialog,
     onOpenDetail
   } = props
   const listRef = useRef<HTMLDivElement>(null)
+  const selectionScopeRef = useRef<HTMLDivElement>(null)
   // Use the Filters toolbar as focus fallback now that it owns host controls.
   const toolbarRef = useRef<HTMLDivElement>(null)
-  const pendingKeyboardScrollRef = useRef(false)
   const [sentinel, scrolledUnder] = useScrolledUnder()
   const { groups, showHost, orderedItems } = useAutomationListGroups({
     sortedListItems,
@@ -170,12 +178,16 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     repoMap,
     hostLabelById
   })
+  const multiSelection = useAutomationListMultiSelection({
+    orderedItems,
+    scopeRef: selectionScopeRef,
+    isActionEnabled,
+    isBulkActionPending,
+    setAutomationsEnabled,
+    requestBulkDeleteAutomations
+  })
   const rowKeys = React.useMemo(
     () => orderedItems.filter((item) => item.kind === 'local').map((item) => item.id),
-    [orderedItems]
-  )
-  const visibleItems = React.useMemo(
-    () => orderedItems.map((item) => ({ kind: item.kind, id: item.id })),
     [orderedItems]
   )
   useAutomationListFocusRecovery({
@@ -183,62 +195,16 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     containerRef: listRef,
     fallbackRef: toolbarRef
   })
-  const handleSearchArrowNavigate = React.useCallback(
-    (key: AutomationListArrowKey) => {
-      const next = getAutomationListArrowNavigationTarget({
-        items: visibleItems,
-        selectedId: selectedRowKey,
-        selectedExternalKey,
-        key
-      })
-      if (!next) {
-        return
-      }
-      const alreadySelected =
-        next.kind === 'local'
-          ? selectedExternalKey === null && selectedRowKey === next.id
-          : selectedExternalKey === next.id
-      if (alreadySelected) {
-        listRef.current
-          ?.querySelector('[data-current="true"]')
-          ?.scrollIntoView({ block: 'nearest' })
-        return
-      }
-      pendingKeyboardScrollRef.current = true
-      if (next.kind === 'local') {
-        selectExternalKey(null)
-        selectAutomationRow(next.id)
-      } else {
-        selectAutomationRow(null)
-        selectExternalKey(next.id)
-        setActivePaneTab('overview')
-      }
-    },
-    [
-      selectAutomationRow,
-      selectExternalKey,
-      selectedExternalKey,
-      selectedRowKey,
-      setActivePaneTab,
-      visibleItems
-    ]
-  )
-  const handleSearchEnter = createAutomationListEnterHandler({
-    items: visibleItems,
-    selectedId: selectedRowKey,
+  const { handleSearchArrowNavigate, handleSearchEnter } = useAutomationListSearchKeyboard({
+    listRef,
+    orderedItems,
+    selectedRowKey,
     selectedExternalKey,
     selectAutomationRow,
     selectExternalKey,
     setActivePaneTab,
     onOpenDetail
   })
-  React.useEffect(() => {
-    if (!pendingKeyboardScrollRef.current) {
-      return
-    }
-    pendingKeyboardScrollRef.current = false
-    listRef.current?.querySelector('[data-current="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [selectedExternalKey, selectedRowKey])
   const listFilterActive = isAutomationListFilterActive(listFilter)
   // A leftover single-host query scope from before hosts moved into the Filters menu.
   const legacyScopeStableKey = automationHostFilterStableKey(hostCatalog.resolution.effective)
@@ -291,7 +257,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     runtimeStatusByEnvironmentId: props.runtimeStatusByEnvironmentId,
     hostTargetFor: props.hostTargetFor,
     hostLabelById,
-    isActionEnabled: props.isActionEnabled,
+    isActionEnabled,
     needsMigration,
     showHost,
     onSelect: selectLocalRow,
@@ -345,61 +311,80 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
         {uncheckedHostsLine(toolbarRef)}
       </div>
       <RailPageBody>
-        <RailPageScroll
-          ref={listRef}
-          data-contextual-tour-target="automations-list"
-          className="scrollbar-sleek min-h-0 flex-1 overflow-auto"
-        >
-          <div ref={sentinel} aria-hidden className={LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS} />
-          {hasFilteredListItems ? (
-            <div className="min-w-full w-fit">
-              <AutomationListTableHeader
-                sort={listSort}
-                onSort={onListSortChange}
-                showHost={showHost}
-                scrolledUnder={scrolledUnder}
-              />
-              {groups.map((group, groupIndex) => (
-                <AutomationListGroupSection
-                  key={group.id}
-                  group={group}
-                  isFirst={groupIndex === 0}
-                  renderItem={(item) =>
-                    item.kind === 'local' ? (
-                      <AutomationListLocalRow
-                        key={item.id}
-                        {...rowProps}
-                        row={item.row}
-                        isSelected={selectedExternalKey === null && selectedRowKey === item.row.key}
-                      />
-                    ) : (
-                      <AutomationListExternalRow
-                        key={item.id}
-                        entry={item.entry}
-                        showHost={showHost}
-                        isSelected={selectedExternalKey === item.entry.key}
-                        relativeNow={relativeNow}
-                        sshConnectionStates={sshConnectionStates}
-                        externalActionKey={externalActionKey}
-                        onSelect={selectExternalRow}
-                        onRequestAction={props.requestExternalAction}
-                      />
-                    )
-                  }
+        <div ref={selectionScopeRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <RailPageScroll
+            ref={listRef}
+            data-contextual-tour-target="automations-list"
+            className="scrollbar-sleek min-h-0 flex-1 overflow-auto"
+          >
+            <div ref={sentinel} aria-hidden className={LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS} />
+            {hasFilteredListItems ? (
+              <div className="min-w-full w-fit">
+                <AutomationListTableHeader
+                  sort={listSort}
+                  onSort={onListSortChange}
+                  showHost={showHost}
+                  scrolledUnder={scrolledUnder}
                 />
-              ))}
-            </div>
-          ) : (
-            <AutomationListEmptyView
-              {...emptyStateInput}
-              onRecover={(action) => onRecoverHost(action)}
-            />
-          )}
+                {groups.map((group, groupIndex) => (
+                  <AutomationListGroupSection
+                    key={group.id}
+                    group={group}
+                    isFirst={groupIndex === 0}
+                    renderItem={(item) =>
+                      item.kind === 'local' ? (
+                        <AutomationListLocalRow
+                          key={item.id}
+                          {...rowProps}
+                          row={item.row}
+                          isSelected={
+                            selectedExternalKey === null && selectedRowKey === item.row.key
+                          }
+                          multiSelect={
+                            multiSelection.selectedKeys.has(item.row.key)
+                              ? multiSelection.selectedRowMultiSelect
+                              : multiSelection.unselectedRowMultiSelect
+                          }
+                        />
+                      ) : (
+                        <AutomationListExternalRow
+                          key={item.id}
+                          entry={item.entry}
+                          showHost={showHost}
+                          isSelected={selectedExternalKey === item.entry.key}
+                          relativeNow={relativeNow}
+                          sshConnectionStates={sshConnectionStates}
+                          externalActionKey={externalActionKey}
+                          onSelect={selectExternalRow}
+                          onRequestAction={props.requestExternalAction}
+                        />
+                      )
+                    }
+                  />
+                ))}
+              </div>
+            ) : (
+              <AutomationListEmptyView
+                {...emptyStateInput}
+                onRecover={(action) => onRecoverHost(action)}
+              />
+            )}
 
-          {offersAutomationTemplates(emptyState, hasListItems) ? (
-            <AutomationTemplateEmptyState onOpenCreate={openCreateDialog} />
+            {offersAutomationTemplates(emptyState, hasListItems) ? (
+              <AutomationTemplateEmptyState onOpenCreate={openCreateDialog} />
+            ) : null}
+          </RailPageScroll>
+          {multiSelection.selectedItems.length > 0 ? (
+            <AutomationListBulkActionBar
+              selectedCount={multiSelection.selectedItems.length}
+              summary={multiSelection.summary}
+              isPending={isBulkActionPending}
+              onClear={() => multiSelection.clearSelection()}
+              onSetEnabled={multiSelection.onBulkSetEnabled}
+              onDelete={multiSelection.onBulkDelete}
+            />
           ) : null}
-        </RailPageScroll>
+        </div>
       </RailPageBody>
     </>
   )

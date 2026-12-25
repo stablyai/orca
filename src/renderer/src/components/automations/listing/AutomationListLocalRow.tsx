@@ -10,30 +10,19 @@ import {
   type AutomationRowAction
 } from '../hosts/automation-captured-owner'
 import type { RuntimeEnvironmentSshBucket } from '../../../store/slices/ssh/runtime-environment-ssh'
-import React from 'react'
-import {
-  Link,
-  MessageSquare,
-  MoreHorizontal,
-  Pause,
-  Pencil,
-  Play,
-  ShieldCheck,
-  Trash2
-} from 'lucide-react'
+import React, { useState } from 'react'
+import { summarizeBulkAutomationSelection } from './automation-bulk-selection'
+import { Link, MessageSquare, Pause, Pencil, Play, ShieldCheck, Trash2 } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { MenuItem, MenuRunItem, MenuSeparator } from './AutomationListRowContextMenuItems'
+import {
+  AutomationListRowDropdownMenu,
+  BulkContextMenuItems,
+  MenuItem,
+  MenuRunItem,
+  MenuSeparator
+} from './AutomationListRowContextMenuItems'
 import { pendingAutomationSetupReviewFromSummary } from '../authoring/automation-setup-review'
 import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
-import { preloadAutomationsEditorDialog } from '../LazyAutomationsPageEditorDialog'
-import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
@@ -70,10 +59,24 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { wslMovedProjectForAutomation } from '@/store/repos/wsl-moved-projects'
 
+export type AutomationListLocalRowMultiSelect = {
+  isMultiSelected: boolean
+  isBulkActionPending: boolean
+  onSelectionGesture: (
+    row: AutomationListRow,
+    event: Pick<React.MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey'>
+  ) => boolean
+  onClearMultiSelection: (row: AutomationListRow) => void
+  onContextMenuSelect: (row: AutomationListRow) => readonly AutomationListRow[]
+  onBulkSetEnabled: (rows: readonly AutomationListRow[], enabled: boolean) => void
+  onBulkDelete: (rows: readonly AutomationListRow[]) => void
+}
+
 export type AutomationListLocalRowProps = {
   row: AutomationListRow
   capturedOwners?: ReadonlyMap<string, AutomationCapturedOwner>
   isSelected: boolean
+  multiSelect?: AutomationListLocalRowMultiSelect
   lastRunByAutomationId: ReadonlyMap<string, AutomationRun>
   relativeNow: number
   repoMap: ReadonlyMap<string, Repo>
@@ -104,6 +107,7 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
   capturedOwners,
   row,
   isSelected,
+  multiSelect,
   lastRunByAutomationId,
   relativeNow,
   repoMap,
@@ -128,6 +132,8 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
 }: AutomationListLocalRowProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const [batchMenuRows, setBatchMenuRows] = useState<readonly AutomationListRow[] | null>(null)
+  const isMultiSelected = multiSelect?.isMultiSelected === true
   const allows = (row: AutomationListRow, action: AutomationRowAction): boolean =>
     isActionEnabled?.(row, action) ?? true
   const { automation } = row
@@ -185,24 +191,6 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
   const copyUrl = automationWebhookUrlCopy(automation, bots)
   const copyUrlLabel = t('bots.webhooks.copyUrl', 'Copy URL')
 
-  const dropdownRunItem = (
-    <DropdownMenuItem
-      disabled={!canRunNow}
-      onSelect={() => {
-        if (canRunNow) {
-          onRunNow(row)
-        }
-      }}
-    >
-      <Play className="size-3.5" />
-      <span className="min-w-0 truncate">
-        {automationRunAvailability.canRunNow
-          ? t('auto.components.automations.AutomationsPage.2faecab10b', 'Run Now')
-          : automationRunAvailability.message}
-      </span>
-    </DropdownMenuItem>
-  )
-
   const actionItems = (
     <>
       <MenuRunItem
@@ -254,21 +242,62 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
     </>
   )
 
+  const batchSummary =
+    batchMenuRows && batchMenuRows.length > 1
+      ? summarizeBulkAutomationSelection(batchMenuRows, allows)
+      : null
+
+  const contextMenuItems =
+    batchSummary && multiSelect ? (
+      <BulkContextMenuItems
+        totalCount={batchMenuRows?.length ?? 0}
+        summary={batchSummary}
+        disabled={multiSelect.isBulkActionPending}
+        onSetEnabled={multiSelect.onBulkSetEnabled}
+        onDelete={multiSelect.onBulkDelete}
+      />
+    ) : (
+      actionItems
+    )
+
   return (
-    <ContextMenu>
+    <ContextMenu
+      onOpenChange={(open) => {
+        if (!open) {
+          setBatchMenuRows(null)
+        }
+      }}
+    >
       <ContextMenuTrigger asChild>
         <div
           role="button"
           tabIndex={0}
           data-automation-row-id={row.key}
           data-current={isSelected ? 'true' : undefined}
+          data-selected={isMultiSelected ? 'true' : undefined}
+          aria-selected={isMultiSelected || undefined}
           aria-label={`${automation.name}, ${scheduleLabel}`}
           onClick={(event) => {
             // React bubbles portaled menu clicks through this row; ignore them to avoid opening detail.
             if (isPortaledRowMenuClick(event)) {
               return
             }
+            // macOS Ctrl-click opens the context menu rather than toggling selection or navigating.
+            if (navigator.userAgent.includes('Mac') && event.ctrlKey && !event.metaKey) {
+              return
+            }
+            if (multiSelect?.onSelectionGesture(row, event)) {
+              return
+            }
+            multiSelect?.onClearMultiSelection(row)
             onSelect(row.key)
+          }}
+          onContextMenuCapture={() => {
+            if (!multiSelect) {
+              return
+            }
+            const targets = multiSelect.onContextMenuSelect(row)
+            setBatchMenuRows(targets.length > 1 ? targets : null)
           }}
           onKeyDown={(event) => {
             if (!isRowActivationKey(event)) {
@@ -280,10 +309,20 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
           className={cn(
             automationsTableGridClass(showHost),
             LIST_TABLE_ROW_CLASS,
-            isSelected && LIST_TABLE_ROW_SELECTED_CLASS
+            'select-none',
+            isSelected && LIST_TABLE_ROW_SELECTED_CLASS,
+            isMultiSelected &&
+              'bg-[color-mix(in_srgb,var(--foreground)_8%,var(--background))] text-accent-foreground dark:bg-accent'
           )}
         >
-          <span className={cn(LIST_TABLE_STICKY_ROW_CELL_CLASS, 'gap-2.5')}>
+          <span
+            className={cn(
+              LIST_TABLE_STICKY_ROW_CELL_CLASS,
+              'gap-2.5',
+              isMultiSelected &&
+                'bg-[color-mix(in_srgb,var(--foreground)_8%,var(--background))] dark:bg-accent'
+            )}
+          >
             <Tooltip>
               <TooltipTrigger asChild>
                 <span className="flex shrink-0 items-center" aria-label={agentTooltipLabel}>
@@ -326,70 +365,30 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
             setupSkipped={Boolean(setupReview)}
           />
           <AutomationListLastRunCell snapshot={lastRunSnapshot} now={relativeNow} />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost-muted"
-                size="icon-toolbar"
-                className="justify-self-end"
-                aria-label={t(
-                  'auto.components.automations.AutomationListLocalRows.c92c9463c6',
-                  'Automation actions'
-                )}
-                onPointerEnter={preloadAutomationsEditorDialog}
-                onFocus={preloadAutomationsEditorDialog}
-                onClick={(event) => event.stopPropagation()}
-              >
-                <MoreHorizontal className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              {automationRunAvailability.canRunNow ? (
-                dropdownRunItem
-              ) : (
-                <div title={automationRunAvailability.message}>{dropdownRunItem}</div>
-              )}
-              <DropdownMenuItem disabled={!allows(row, 'edit')} onSelect={() => onEdit(row)}>
-                <Pencil className="size-3.5" />
-                {t('auto.components.automations.AutomationsPage.f4612e3f78', 'Edit')}
-              </DropdownMenuItem>
-              {copyUrl ? (
-                <DropdownMenuItem onSelect={copyUrl}>
-                  <Link className="size-3.5" />
-                  {copyUrlLabel}
-                </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuItem disabled={!allows(row, 'toggle')} onSelect={() => onToggle(row)}>
-                {automation.enabled ? (
-                  <Pause className="size-3.5" />
-                ) : (
-                  <Play className="size-3.5" />
-                )}
-                {automation.enabled
-                  ? t('auto.components.automations.AutomationsPage.b457436d6a', 'Pause')
-                  : t('auto.components.automations.AutomationsPage.376631ef2b', 'Resume')}
-              </DropdownMenuItem>
-              {reviewContent ? (
-                <DropdownMenuItem onSelect={() => onReviewSetup?.(row, reviewContent)}>
-                  <ShieldCheck className="size-3.5" />
-                  {reviewSetupLabel}
-                </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                disabled={!allows(row, 'delete')}
-                onSelect={() => onDelete(row)}
-              >
-                <Trash2 className="size-3.5" />
-                {t('auto.components.automations.AutomationsPage.15e0bfb13b', 'Delete')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <AutomationListRowDropdownMenu
+            enabled={automation.enabled}
+            canRunNow={canRunNow}
+            runUnavailableMessage={
+              automationRunAvailability.canRunNow ? null : automationRunAvailability.message
+            }
+            canEdit={allows(row, 'edit')}
+            canToggle={allows(row, 'toggle')}
+            canDelete={allows(row, 'delete')}
+            copyUrl={copyUrl}
+            hasReviewSetup={Boolean(reviewContent)}
+            onRunNow={() => onRunNow(row)}
+            onEdit={() => onEdit(row)}
+            onToggle={() => onToggle(row)}
+            onReviewSetup={() => {
+              if (reviewContent) {
+                onReviewSetup?.(row, reviewContent)
+              }
+            }}
+            onDelete={() => onDelete(row)}
+          />
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-48">{actionItems}</ContextMenuContent>
+      <ContextMenuContent className="w-52">{contextMenuItems}</ContextMenuContent>
     </ContextMenu>
   )
 })

@@ -281,3 +281,27 @@ export const botChatAgentTooltip = defineFixture({
     await new Promise((resolve) => setTimeout(resolve, 900))
   }
 })
+
+const selectMixedRows = async (frame: HTMLElement): Promise<void> => {
+  const modifier = navigator.userAgent.includes('Mac') ? { metaKey: true } : { ctrlKey: true }
+  for (const suffix of ['a-0', 'a-1', 'a-4']) {
+    const row = frame.querySelector<HTMLElement>(`[data-automation-row-id$="${suffix}"]`)
+    row?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...modifier }))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+  }
+  await new Promise((resolve) => setTimeout(resolve, 100))
+}
+
+export const multiSelectedWide = defineFixture({
+  setup: () => stubBots([]),
+  width: WIDE,
+  render: () => <Page count={6} height={560} />,
+  interact: selectMixedRows
+})
+
+export const multiSelectedNarrow = defineFixture({
+  setup: () => stubBots([]),
+  width: NARROW,
+  render: () => <Page count={6} height={460} />,
+  interact: selectMixedRows
+})

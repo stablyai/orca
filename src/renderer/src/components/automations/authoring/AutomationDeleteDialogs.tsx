@@ -155,6 +155,81 @@ export function AutomationDeleteDialog({
   )
 }
 
+export type BulkAutomationDeleteItem = {
+  key: string
+  name: string
+}
+
+export function BulkAutomationDeleteDialog({
+  automations,
+  confirmButtonRef,
+  onOpenChange,
+  onCancel,
+  onConfirm
+}: {
+  automations: readonly BulkAutomationDeleteItem[] | null
+  confirmButtonRef: React.RefObject<HTMLButtonElement | null>
+  onOpenChange: (open: boolean) => void
+  onCancel: () => void
+  onConfirm: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const count = automations?.length ?? 0
+  return (
+    <Dialog open={automations !== null && count > 0} onOpenChange={onOpenChange}>
+      <DialogContent
+        surface="security"
+        className="max-w-md"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          confirmButtonRef.current?.focus()
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle size="compact">
+            {t('automations.bulk.deleteTitle', 'Delete {{count}} automations', {
+              count,
+              defaultValue_one: 'Delete {{count}} automation'
+            })}
+          </DialogTitle>
+          <DialogDescription className="text-xs">
+            {t(
+              'automations.bulk.deleteDescription',
+              'Delete these {{count}} automations and their run history. Workspaces created by previous runs are not deleted.',
+              {
+                count,
+                defaultValue_one:
+                  'Delete this automation and its run history. Workspaces created by previous runs are not deleted.'
+              }
+            )}
+          </DialogDescription>
+        </DialogHeader>
+        {automations && count > 0 ? (
+          <ul className="scrollbar-sleek max-h-48 divide-y divide-border/50 overflow-auto rounded-md border border-border/70 bg-muted/35 px-3 py-1 text-xs">
+            {automations.map((automation) => (
+              <li key={automation.key} className="break-all py-1.5 font-medium text-foreground">
+                {automation.name}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <DialogFooter>
+          <Button variant="outline" onClick={onCancel}>
+            {t('auto.components.automations.AutomationsPage.73f630b49d', 'Cancel')}
+          </Button>
+          <Button ref={confirmButtonRef} variant="destructive" onClick={onConfirm}>
+            <Trash2 className="size-4" />
+            {t('automations.bulk.deleteConfirm', 'Delete {{count}}', {
+              count,
+              defaultValue_one: 'Delete {{count}}'
+            })}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function ExternalAutomationDeleteDialog({
   externalDeleteTarget,
   confirmButtonRef,

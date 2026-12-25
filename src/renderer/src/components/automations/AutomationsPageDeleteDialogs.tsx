@@ -1,42 +1,34 @@
 import React from 'react'
 import {
   AutomationDeleteDialog,
+  BulkAutomationDeleteDialog,
   ExternalAutomationDeleteDialog
 } from './authoring/AutomationDeleteDialogs'
-
-type Props = {
-  deleteTarget: React.ComponentProps<typeof AutomationDeleteDialog>['deleteTarget']
-  dontAskDeleteAgain: boolean
-  deleteConfirmButtonRef: React.ComponentProps<typeof AutomationDeleteDialog>['confirmButtonRef']
-  setDeleteTarget: (target: null) => void
-  setDontAskDeleteAgain: (value: boolean) => void
-  confirmDeleteAutomation: () => void
-  externalDeleteTarget: React.ComponentProps<
-    typeof ExternalAutomationDeleteDialog
-  >['externalDeleteTarget']
-  externalDeleteConfirmButtonRef: React.ComponentProps<
-    typeof ExternalAutomationDeleteDialog
-  >['confirmButtonRef']
-  setExternalDeleteTarget: (target: null) => void
-  confirmDeleteExternalAutomation: () => void
-}
+import type { AutomationsPageController } from './use-automations-page-controller'
 
 export function AutomationsPageDeleteDialogs({
-  deleteTarget,
-  dontAskDeleteAgain,
-  deleteConfirmButtonRef,
-  setDeleteTarget,
-  setDontAskDeleteAgain,
-  confirmDeleteAutomation,
-  externalDeleteTarget,
-  externalDeleteConfirmButtonRef,
-  setExternalDeleteTarget,
-  confirmDeleteExternalAutomation
-}: Props): React.JSX.Element {
+  controller
+}: {
+  controller: AutomationsPageController
+}): React.JSX.Element {
+  const { local, managementActions, externalActions } = controller
+  const {
+    deleteTarget,
+    dontAskDeleteAgain,
+    deleteConfirmButtonRef,
+    setDeleteTarget,
+    setDontAskDeleteAgain,
+    bulkDeleteTargets,
+    bulkDeleteConfirmButtonRef,
+    setBulkDeleteTargets,
+    externalDeleteTarget,
+    externalDeleteConfirmButtonRef,
+    setExternalDeleteTarget
+  } = local
   return (
     <>
       <AutomationDeleteDialog
-        deleteTarget={deleteTarget}
+        deleteTarget={deleteTarget?.automation ?? null}
         dontAskDeleteAgain={dontAskDeleteAgain}
         confirmButtonRef={deleteConfirmButtonRef}
         onOpenChange={(open) => {
@@ -50,7 +42,20 @@ export function AutomationsPageDeleteDialogs({
           setDeleteTarget(null)
           setDontAskDeleteAgain(false)
         }}
-        onConfirm={confirmDeleteAutomation}
+        onConfirm={() => void managementActions.confirmDeleteAutomation()}
+      />
+      <BulkAutomationDeleteDialog
+        automations={
+          bulkDeleteTargets?.map((row) => ({ key: row.key, name: row.automation.name })) ?? null
+        }
+        confirmButtonRef={bulkDeleteConfirmButtonRef}
+        onOpenChange={(open) => {
+          if (!open) {
+            setBulkDeleteTargets(null)
+          }
+        }}
+        onCancel={() => setBulkDeleteTargets(null)}
+        onConfirm={() => void managementActions.confirmBulkDeleteAutomations()}
       />
       <ExternalAutomationDeleteDialog
         externalDeleteTarget={externalDeleteTarget}
@@ -61,7 +66,7 @@ export function AutomationsPageDeleteDialogs({
           }
         }}
         onCancel={() => setExternalDeleteTarget(null)}
-        onConfirm={confirmDeleteExternalAutomation}
+        onConfirm={() => void externalActions.confirmDeleteExternalAutomation()}
       />
     </>
   )
