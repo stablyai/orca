@@ -76,6 +76,41 @@ describe('saved agent status between batched saves', () => {
     }
   })
 
+  it('saves pane sleep immediately after a completed turn', () => {
+    server.setTerminalPaneLifecycle({
+      ownsProcess: () => true,
+      isStopping: () => false,
+      isReversibleStop: () => true,
+      isPlaced: () => true
+    })
+    const send = (hookEventName: 'UserPromptSubmit' | 'Stop', state: 'working' | 'done') =>
+      server.ingestRemote(
+        {
+          paneKey: PANE,
+          worktreeId: 'wt-1',
+          source: 'claude',
+          hookEventName,
+          launchToken: 'launch-a',
+          providerSession: { key: 'session_id', id: '11111111-1111-4111-8111-111111111111' },
+          payload: { agentType: 'claude', state, prompt: 'turn' }
+        },
+        'ssh'
+      )
+
+    send('UserPromptSubmit', 'working')
+    vi.advanceTimersByTime(0)
+    send('Stop', 'done')
+    vi.advanceTimersByTime(1_000)
+
+    expect(server.settleTerminalPaneSleep(PANE, 'pty-1', 'inc-1')).toBe(true)
+    server.reconcileEndedProcessForPaneKeys([PANE])
+    vi.advanceTimersByTime(0)
+
+    const { entries } = JSON.parse(readSavedStatus(lastStatusPath()))
+    expect(entries[PANE].paneSleep).toEqual({ ptyId: 'pty-1', incarnationId: 'inc-1' })
+    expect(entries[PANE].agentPresence?.ended).toBe(true)
+  })
+
   it('retries a failed batched save as a batch', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     report(PANE, 'working', 'turn one')
