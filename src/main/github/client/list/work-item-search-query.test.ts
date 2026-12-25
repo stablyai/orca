@@ -31,14 +31,28 @@ it('sends filters joined by OR or AND as a search GitHub can answer', () => {
     ['is:issue label:x AND label:y OR label:z', 'is:issue (label:x AND label:y OR label:z)', true],
     // A space means AND, so these stay filters.
     ['is:draft AND label:x', 'is:pull-request is:open draft:true label:x', false],
-    // Only a pull request has reviewers.
+    // Only pull requests have drafts and reviewers.
+    ['is:"draft" OR label:x', 'is:pull-request (is:"draft" OR label:x)', true],
     [
-      'review-requested:a OR reviewed-by:a',
-      'is:pull-request (review-requested:a OR reviewed-by:a)',
+      'is:issue reviewed-by:a OR reviewed-by:b',
+      'is:pull-request (reviewed-by:a OR reviewed-by:b)',
       true
     ],
+    ['is:issue reviewed-by:a OR label:x', 'is:issue (reviewed-by:a OR label:x)', true],
+    // Parentheses without an OR change nothing, and a type covers the whole search.
+    [
+      'crash AND (is:open is:pr label:x label:"y z")',
+      'is:pull-request is:open label:x label:"y z" crash',
+      false
+    ],
+    ['crash OR hang (label:x is:pr)', 'is:pull-request label:x crash OR hang', false],
+    ['is:issue crash OR hang (label:x c)', 'is:issue (crash OR hang (label:x c))', true],
+    // GitHub finds nothing for NOT before a filter.
+    ['is:issue NOT label:x AND crash', 'is:issue -label:x crash', false],
+    ['is:issue assignee:a AND assignee:b', 'is:issue (assignee:a AND assignee:b)', true],
     // Still being typed.
     ['is:issue label:x OR', 'is:issue label:x', false],
+    ['is:issue label:x OR label:"y z', 'is:issue (label:x OR label:"y z")', true],
     // The operator joins the words, so the filter still applies to the whole search.
     ['is:issue crash label:x OR hang', 'is:issue label:x crash OR hang', false]
   ] as const) {
@@ -49,6 +63,26 @@ it('sends filters joined by OR or AND as a search GitHub can answer', () => {
       })
     }
   }
+})
+
+it('keeps authors joined by OR in the Author filter', () => {
+  // Why: as search text, the Filters menu can neither add to them nor clear them.
+  const query = parseTaskQuery('is:pr is:open author:a OR author:b OR author:c label:x')
+  expect(query).toMatchObject({ authors: ['a', 'b', 'c'], labels: ['x'], freeText: '' })
+  const request = buildWorkItemListRequest({
+    kind: 'pr',
+    ownerRepo: REPO,
+    limit: 24,
+    query,
+    page: 1
+  })
+  expect(prSearchArg(request.args)).toBe(
+    'is:open (author:a OR author:b OR author:c) label:x sort:created-desc'
+  )
+  expect(parseTaskQuery('is:pr author:a OR author:b OR label:x')).toMatchObject({
+    authors: [],
+    freeText: 'author:a OR author:b OR label:x'
+  })
 })
 
 it('wraps top-level OR in PR list requests without breaking dangling or ungrouped text', () => {

@@ -15,8 +15,17 @@ export const GITHUB_QUALIFIER =
 const WHOLE_SEARCH_FILTER =
   /^(?:is:(?:issue|pr|pull-request|open|closed|merged)|type:(?:issue|pr)|state:(?:open|closed|merged|all)|repo:\S+)$/i
 
+// Tasks keeps one of each, so two that AND joins stay in the text.
+const REPEATED_SINGLE_FILTER = /^(assignee|review-requested|reviewed-by):.* \1:/i
+
 export function quoteSearchValue(value: string): string {
   return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+}
+
+/** Quotes the value of `key:value`, or all of a text without a key. */
+export function quoteFilterValue(text: string): string {
+  const [key, ...rest] = text.split(':')
+  return rest.length > 0 ? `${key}:${quoteSearchValue(rest.join(':'))}` : quoteSearchValue(text)
 }
 
 // Why: an apostrophe inside a word (won't-fix, don't) is text, not an opening quote.
@@ -59,33 +68,109 @@ function doubleQuotePhrase({ value, raw }: SearchQueryToken): string {
 }
 
 export function tokenizeSearchQueryWithRaw(rawQuery: string): SearchQueryToken[] {
-  return scanSearchQuery(rawQuery, false)
+  return scanSearchQuery(rawQuery, 'text')
 }
 
-const isOperator = (token?: SearchQueryToken): boolean => /^(?:AND|OR)$/.test(token?.raw ?? '')
-
-const hasOperator = ({ raw }: SearchQueryToken): boolean => /\b(?:AND|OR)\b/.test(raw)
+const isOperator = ({ raw }: SearchQueryToken): boolean => raw === 'AND' || raw === 'OR'
 
 const coversWholeSearch = ({ value, raw }: SearchQueryToken): boolean =>
   !/^["']/.test(raw) && WHOLE_SEARCH_FILTER.test(value)
 
 const isFilter = ({ raw, grouped }: TaskSearchQueryToken): boolean =>
-  !grouped && GITHUB_QUALIFIER.test(raw.replace(/["'].*/s, '"'))
+  !grouped && raw.search(GITHUB_QUALIFIER) === 0
 
-/** GitHub reads a space as AND, so an AND matters only with an OR or beside a group without an operator. */
-function withoutImpliedAnds(tokens: TaskSearchQueryToken[]): TaskSearchQueryToken[] {
+/** An AND or OR and the terms on each side of it, up to the next one. */
+type Joint = {
+  operator: TaskSearchQueryToken
+  left: TaskSearchQueryToken[]
+  right: TaskSearchQueryToken[]
+}
+
+function findJoints(tokens: TaskSearchQueryToken[]): Joint[] {
+  const joints: Joint[] = []
+  let left: TaskSearchQueryToken[] = []
+  for (const token of tokens) {
+    if (isOperator(token)) {
+      const right: TaskSearchQueryToken[] = []
+      joints.push({ operator: token, left, right })
+      left = right
+    } else if (!coversWholeSearch(token)) {
+      left.push(token)
+    }
+  }
+  return joints
+}
+
+const operands = ({ left, right }: Joint): TaskSearchQueryToken[] => [
+  ...left.slice(-1),
+  ...right.slice(0, 1)
+]
+
+// With a word on both sides, the operator joins the words.
+const joinsFilters = ({ left, right }: Joint): boolean =>
+  left.length > 0 && right.length > 0 && (left.every(isFilter) || right.every(isFilter))
+
+const joinsAuthors = (joint: Joint): boolean =>
+  joinsFilters(joint) && operands(joint).every(({ raw }) => /^author:/i.test(raw))
+
+function dropOperators(
+  tokens: TaskSearchQueryToken[],
+  isNeedless: (joint: Joint) => boolean
+): TaskSearchQueryToken[] {
+  const joints = findJoints(tokens).filter(isNeedless)
+  const needless = new Set(joints.map(({ operator }) => operator))
+  return tokens.filter((token) => !needless.has(token))
+}
+
+function dropNeedlessOperators(query: TaskSearchQueryToken[]): TaskSearchQueryToken[] {
+  const besideWholeSearch = (index: number): boolean =>
+    [query[index - 1], query[index + 1]].some((token) => token && coversWholeSearch(token))
+  const hasFilters = query.some((token) => isFilter(token) && !coversWholeSearch(token))
+  const tokens = dropOperators(
+    query.filter(({ raw }, index) => raw !== 'AND' || !besideWholeSearch(index)),
+    // As while typing `label:a OR`. Among words alone, GitHub gets the operator as typed.
+    (joint) => hasFilters && operands(joint).length < 2
+  )
+  // The Author filter already means any of its people, and without another OR a space means AND.
+  return findJoints(tokens).every((joint) => joint.operator.raw === 'AND' || joinsAuthors(joint))
+    ? dropOperators(
+        tokens,
+        (joint) =>
+          !REPEATED_SINGLE_FILTER.test(
+            operands(joint)
+              .map(({ raw }) => raw)
+              .join(' ')
+          )
+      )
+    : tokens
+}
+
+/**
+ * Reads what is in parentheses like the rest, unless an operator is inside or beside them. With an OR
+ * elsewhere, that is only for a type, state or repository, which still covers the whole search.
+ */
+function splitGroups(tokens: TaskSearchQueryToken[]): TaskSearchQueryToken[] {
+  const joined = new Set(findJoints(tokens).flatMap(operands))
   const hasOr = tokens.some(({ raw }) => raw === 'OR')
-  return tokens.filter(({ raw }, index) => {
-    const beside = [tokens[index - 1], tokens[index + 1]].filter((token) => token !== undefined)
-    const matters = hasOr || beside.some((token) => token.grouped && !hasOperator(token))
-    return raw !== 'AND' || (matters && !beside.some(coversWholeSearch))
+  return tokens.flatMap((token, index) => {
+    if (
+      !token.grouped ||
+      /\b(?:AND|OR)\b/.test(token.raw) ||
+      joined.has(token) ||
+      tokens[index - 1]?.raw === 'NOT'
+    ) {
+      return token
+    }
+    const inside = scanSearchQuery(token.raw, 'skip')
+    return hasOr && !inside.some(coversWholeSearch) ? token : inside
   })
 }
 
-function asGroup({ raw }: SearchQueryToken): TaskSearchQueryToken {
-  const [{ value }] = scanSearchQuery(`(${raw})`, true)
-  const group = value.slice(1, -1)
-  return { value: group, raw: group, grouped: true }
+function asGroup({ value, raw }: SearchQueryToken): TaskSearchQueryToken {
+  const [group] = scanSearchQuery(`(${raw})`, 'group')
+  // A quote that is still open takes the closing parenthesis.
+  const text = group.grouped ? group.value.slice(1, -1) : quoteFilterValue(value)
+  return { value: text, raw: text, grouped: true }
 }
 
 /**
@@ -94,55 +179,20 @@ function asGroup({ raw }: SearchQueryToken): TaskSearchQueryToken {
  * Filters further ahead, where the filter menus put theirs, still apply to the whole search.
  */
 function groupJoinedFilters(tokens: TaskSearchQueryToken[]): TaskSearchQueryToken[] {
-  const sides: TaskSearchQueryToken[][] = [[]]
-  for (const token of tokens) {
-    if (isOperator(token)) {
-      sides.push([])
-    } else if (!coversWholeSearch(token)) {
-      sides.at(-1)?.push(token)
-    }
-  }
-  const joined = new Set<TaskSearchQueryToken>()
-  let operators = 0
-  return tokens
-    .filter((token) => {
-      if (!isOperator(token)) {
-        return true
-      }
-      const [left, right] = sides.slice(operators, operators + 2)
-      operators += 1
-      const beside = [...left.slice(-1), ...right.slice(0, 1)]
-      if (beside.length < 2 && beside.every(isFilter)) {
-        // Nothing to join, as while typing `label:a OR`.
-        return false
-      }
-      // With a word on both sides, the operator joins the words.
-      if (left.every(isFilter) || right.every(isFilter)) {
-        for (const filter of [...left.slice(-1), ...right].filter(isFilter)) {
-          joined.add(filter)
-        }
-      }
-      return true
-    })
-    .map((token) => (joined.has(token) ? asGroup(token) : token))
+  const joints = findJoints(tokens).filter(joinsFilters)
+  const joined = new Set(joints.flatMap(({ left, right }) => [...left.slice(-1), ...right]))
+  return tokens.map((token) => (joined.has(token) && isFilter(token) ? asGroup(token) : token))
 }
 
-/** Keeps a group whole when AND or OR is inside or beside it; other parentheses are plain text. */
 export function tokenizeTaskSearchQuery(rawQuery: string): TaskSearchQueryToken[] {
-  const tokens = withoutImpliedAnds(scanSearchQuery(rawQuery, true))
-  return groupJoinedFilters(
-    tokens.flatMap((token, index) =>
-      !token.grouped ||
-      hasOperator(token) ||
-      isOperator(tokens[index - 1]) ||
-      isOperator(tokens[index + 1])
-        ? token
-        : scanSearchQuery(token.raw, false)
-    )
-  )
+  return groupJoinedFilters(splitGroups(dropNeedlessOperators(scanSearchQuery(rawQuery, 'group'))))
 }
 
-function scanSearchQuery(rawQuery: string, preserveGroups: boolean): TaskSearchQueryToken[] {
+function scanSearchQuery(
+  rawQuery: string,
+  parentheses: 'group' | 'text' | 'skip'
+): TaskSearchQueryToken[] {
+  const separator = parentheses === 'skip' ? /[\s()]/ : /\s/
   const tokens: TaskSearchQueryToken[] = []
   let value = ''
   let raw = ''
@@ -151,8 +201,14 @@ function scanSearchQuery(rawQuery: string, preserveGroups: boolean): TaskSearchQ
   const unclosedQuotes = new Set<string>()
   for (let i = 0; i <= rawQuery.length; i += 1) {
     const char = rawQuery[i]
-    if (char === undefined || (/\s/.test(char) && (!grouped || depth === 0))) {
+    if (char === undefined || (separator.test(char) && (!grouped || depth === 0))) {
       if (raw) {
+        if (tokens.at(-1)?.raw === 'NOT' && /^\w/.test(raw) && isFilter({ value, raw })) {
+          // GitHub finds nothing for NOT before a filter, only for a minus sign.
+          tokens.pop()
+          value = `-${value}`
+          raw = `-${raw}`
+        }
         tokens.push(grouped ? { value, raw, grouped: true } : { value, raw })
         value = ''
         raw = ''
@@ -164,18 +220,18 @@ function scanSearchQuery(rawQuery: string, preserveGroups: boolean): TaskSearchQ
       raw += segment.raw
       i += segment.raw.length - 1
     } else {
-      if (preserveGroups && char === '(') {
+      if (parentheses === 'group' && char === '(') {
         grouped ||= depth === 0 && !raw
         depth += 1
-      } else if (preserveGroups && char === ')') {
+      } else if (parentheses === 'group' && char === ')') {
         depth -= 1
         if (depth < 0) {
-          return scanSearchQuery(rawQuery, false)
+          return scanSearchQuery(rawQuery, 'text')
         }
       }
       value += char
       raw += char
     }
   }
-  return depth === 0 ? tokens : scanSearchQuery(rawQuery, false)
+  return depth === 0 ? tokens : scanSearchQuery(rawQuery, 'text')
 }

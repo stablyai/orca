@@ -67,6 +67,7 @@ it('removes repo filters without turning quoted search text into filters', () =>
     'repo:owner/project "repo:literal/name" "is:closed" label:"help wanted" REPO:"other/project"'
   )
   expect(query).toBe('"repo:literal/name" "is:closed" label:"help wanted"')
+  expect(stripRepoQualifiers('crash AND (tab "a b" repo:other/project)')).toBe('crash tab "a b"')
   expect(parseTaskQuery(query).state).toBeNull()
   // GitHub search only honors double-quoted phrases.
   expect(stripRepoQualifiers("'tab bar' -label:'needs triage' repo:a/b")).toBe(
