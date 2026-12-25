@@ -19,8 +19,8 @@ export type AppImageGenerationDaemonLaunch = {
   entryPath: string
   /** Mount-independent identity shared with own-mount daemons. */
   identityPath: string
-  /** Runs instead of the bundled Node, from outside the copy but with the copy's resources. */
-  jitRuntimePath?: string
+  /** Runs instead of the bundled Node, with the copy's resources. */
+  bunRuntimePath?: string
 }
 
 export type AppImageGenerationFallback =
@@ -115,10 +115,10 @@ export function buildAppImageGenerationDaemonCommand(
   // Do not let the daemon or its terminals inherit paths into the window's FUSE mount.
   const childEnv = envWithoutAppImageRuntime(env)
   delete childEnv.ELECTRON_RUN_AS_NODE
-  if (launch.jitRuntimePath) {
+  if (launch.bunRuntimePath) {
     const resourcesPath = join(launch.generationRoot, 'resources')
     return {
-      command: launch.jitRuntimePath,
+      command: launch.bunRuntimePath,
       args: buildOrcaInternalChildArgs('daemon-entry', scriptArgs),
       env: {
         ...childEnv,

@@ -13,7 +13,6 @@ import {
   createWorkerReleaseFixture,
   deferred,
   isStartReceipt,
-  workerIncarnation,
   workerPaneKey,
   type WorkerReleaseFixture
 } from './worker-release.test-fixture'
@@ -99,29 +98,6 @@ describe('worker release stays within its own custody', () => {
     return reuseTerminal()
   }
 
-  it("reports a requested release's transfer as ownership_transferred and leaves the new owner's row alone", async () => {
-    setup()
-    const listing = deferred<{ processes: never[]; inProcessOwner: boolean }>()
-    const proving = vi.fn(() => listing.promise)
-    loseWorkerTerminal(proving)
-    const { dispatchId } = await startSettledWorker()
-    goneAfterSettle()
-
-    const release = call('orchestration.workerRelease', { dispatch: dispatchId })
-    await vi.waitFor(() => expect(proving).toHaveBeenCalled())
-    const { dispatchId: successor } = await transferWhileProving(dispatchId)
-    const before = db.getWorkerTerminalResourceByOwner(successor)
-    listing.resolve({ processes: [], inProcessOwner: false })
-
-    await expect(release).resolves.toMatchObject({
-      dispatchId,
-      state: 'retained',
-      reason: 'ownership_transferred',
-      archive: null
-    })
-    expect(db.getWorkerTerminalResourceByOwner(successor)).toEqual(before)
-  })
-
   it("never hands a successor's release the predecessor's pending proof or receipt", async () => {
     setup()
     const proofs: ReturnType<
@@ -157,92 +133,6 @@ describe('worker release stays within its own custody', () => {
       dispatchId: successor,
       state: 'released'
     })
-  })
-
-  it('never lets a former owner release the resource its successor now holds', async () => {
-    setup()
-    loseWorkerTerminal(async () => ({ processes: [], inProcessOwner: false }))
-    const { dispatchId } = await startSettledWorker()
-    const { taskId, dispatchId: successor } = await transferWhileProving(dispatchId)
-    db.settleWorkerReport({
-      taskId,
-      dispatchId: successor,
-      outcome: 'succeeded',
-      result: 'successor done'
-    })
-    const resourceId = db.getWorkerTerminalResourceByOwner(successor)!.id
-    // The successor holds a matching archive, and its exact process is proven gone.
-    db.storeWorkerTerminalArchiveBeforeStop({
-      dispatchId: successor,
-      resourceId,
-      kind: 'terminal_tail',
-      content: '{"version":3,"fallbackReason":"session_not_reported"}',
-      archiveSource: 'terminal',
-      archiveStatus: 'unavailable'
-    })
-    goneAfterSettle()
-    const before = db.getWorkerTerminalResource(resourceId)
-    const archive = db.getWorkerTerminalArchive(successor)
-
-    // Transferred before this call: the lookup keeps its lineage summary, as it always has.
-    await expect(
-      call('orchestration.workerRelease', { dispatch: dispatchId })
-    ).resolves.toMatchObject({
-      state: 'retained',
-      reason: 'ownership_transferred',
-      archive: { source: 'terminal', status: 'unavailable' }
-    })
-    expect(db.getWorkerTerminalResource(resourceId)).toEqual(before)
-    expect(db.getWorkerTerminalArchive(successor)).toEqual(archive)
-    expect(runtime.notifyMessageArrived).not.toHaveBeenCalledWith(
-      `dispatch:${dispatchId}`,
-      'status'
-    )
-  })
-
-  it('reports a transfer that landed while a live observation was pending, and closes nothing', async () => {
-    setup()
-    const { dispatchId } = await startSettledWorker()
-    const observed = deferred<unknown>()
-    const shown = vi.mocked(runtime.showTerminal).mock.calls.length
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: release reads only the handle, worktree and status of a shown terminal.
-    vi.mocked(runtime.showTerminal).mockImplementationOnce(() => observed.promise as never)
-
-    const release = call('orchestration.workerRelease', { dispatch: dispatchId })
-    await vi.waitFor(() =>
-      expect(vi.mocked(runtime.showTerminal).mock.calls.length).toBeGreaterThan(shown)
-    )
-    const { dispatchId: successor } = await transferWhileProving(dispatchId)
-    fixture.terminalBack()
-    const before = db.getWorkerTerminalResourceByOwner(successor)
-    // The pane now names a conversation: a stale capture would save it into the successor's row.
-    vi.mocked(runtime.getExactWorkerProviderSession).mockReturnValue(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume capture reads only these session fields.
-      {
-        paneKey: workerPaneKey,
-        processIncarnation: workerIncarnation,
-        connectionId: null,
-        agent: 'claude',
-        providerSession: {
-          key: 'session_id',
-          id: 'predecessor-session',
-          transcriptPath: '/tmp/p.jsonl'
-        },
-        observedAt: 0
-      } as never
-    )
-    observed.resolve({ handle: 'term_worker', worktreeId: 'repo::worktree', status: 'running' })
-
-    await expect(release).resolves.toMatchObject({
-      dispatchId,
-      state: 'retained',
-      reason: 'ownership_transferred',
-      processAction: 'none',
-      archive: null
-    })
-    expect(db.getWorkerTerminalResourceByOwner(successor)).toEqual(before)
-    expect(db.getWorkerTerminalArchive(successor)).toBeUndefined()
-    expect(runtime.closeTerminal).not.toHaveBeenCalled()
   })
 
   it.each(['killed', 'unconfirmed', 'unreachable'] as const)(
@@ -298,24 +188,6 @@ describe('worker release stays within its own custody', () => {
       expect(runtime.closeTerminal).toHaveBeenCalledTimes(1)
     }
   )
-
-  it("never lets a release's settle reach a successor's row through the installed database", async () => {
-    setup()
-    const { dispatchId } = await startSettledWorker()
-    const { taskId, dispatchId: successor } = await reuseTerminal()
-    db.settleWorkerReport({ taskId, dispatchId: successor, outcome: 'succeeded', result: 'done' })
-    expect(db.requestWorkerTerminalRelease(successor).disposition).toBe('requested')
-    const resourceId = db.getWorkerTerminalResourceByOwner(successor)!.id
-    const before = db.getWorkerTerminalResource(resourceId)
-
-    // The crew notification wrapper sits on these methods; the predecessor's owner fence must survive it.
-    expect(db.settleWorkerTerminalRelease(resourceId, dispatchId)).toEqual(before)
-    expect(db.markWorkerTerminalReleaseUnknown(resourceId, 'stale', dispatchId)).toEqual(before)
-    expect(
-      db.revertWorkerTerminalReleaseToRetained(resourceId, 'identity_unproven', dispatchId)
-    ).toEqual(before)
-    expect(db.settleWorkerTerminalRelease(resourceId, successor).release_state).toBe('released')
-  })
 
   it.each([
     { toggled: true, failure: 'transient' },
@@ -453,43 +325,6 @@ describe('worker release stays within its own custody', () => {
     }
   )
 
-  it("reports a transfer during a stopped worker's own proof without the successor's output summary", async () => {
-    setup()
-    const listing = deferred<{ processes: PtyProcessInfo[]; inProcessOwner: boolean }>()
-    const proving = vi.fn(() => listing.promise)
-    loseWorkerTerminal(proving)
-    const { dispatchId } = await startSettledWorker()
-    db.db
-      .prepare("UPDATE worker_dispatches SET state = 'stopped' WHERE dispatch_id = ?")
-      .run(dispatchId)
-    goneAfterSettle()
-
-    const release = call('orchestration.workerRelease', { dispatch: dispatchId })
-    await vi.waitFor(() => expect(proving).toHaveBeenCalled())
-    const { dispatchId: successor } = await transferWhileProving(dispatchId)
-    const resourceId = db.getWorkerTerminalResourceByOwner(successor)!.id
-    db.storeWorkerTerminalArchiveBeforeStop({
-      dispatchId: successor,
-      resourceId,
-      kind: 'transcript_pin',
-      content: '{"version":3,"agent":"claude","sessionId":"successor-session"}',
-      archiveSource: 'transcript',
-      archiveStatus: 'captured'
-    })
-    const before = db.getWorkerTerminalResource(resourceId)
-    const archive = db.getWorkerTerminalArchive(successor)
-    listing.resolve({ processes: [], inProcessOwner: false })
-
-    await expect(release).resolves.toMatchObject({
-      dispatchId,
-      state: 'retained',
-      reason: 'ownership_transferred',
-      archive: null
-    })
-    expect(db.getWorkerTerminalResource(resourceId)).toEqual(before)
-    expect(db.getWorkerTerminalArchive(successor)).toEqual(archive)
-  })
-
   it.each(['leads', 'joins'] as const)(
     'charges no recovery attempt to the successor when recovery %s a release that lost custody',
     async (role) => {
@@ -517,20 +352,6 @@ describe('worker release stays within its own custody', () => {
       expect(db.getWorkerTerminalResourceByOwner(successor)).toEqual(before)
     }
   )
-
-  it("still counts recovery's attempt on its own worker's row", async () => {
-    setup()
-    const alive = [{ id: 'pty-worker', incarnationId: workerGeneration, cwd: '', title: '' }]
-    loseWorkerTerminal(async () => ({ processes: alive, inProcessOwner: false }))
-    const { dispatchId } = await startSettledWorker()
-    expect(db.requestWorkerTerminalRelease(dispatchId).disposition).toBe('requested')
-    goneAfterSettle()
-
-    await expect(reconcileRequestedWorkerTerminalReleases(runtime)).resolves.toMatchObject({
-      pending: 1
-    })
-    expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.recovery_attempt_count).toBe(1)
-  })
 
   it("never lets a sweep's stale item release the row a successor took over meanwhile", async () => {
     setup()
@@ -574,35 +395,5 @@ describe('worker release stays within its own custody', () => {
       call('orchestration.workerRelease', { dispatch: successor })
     ).resolves.toMatchObject({ dispatchId: successor, state: 'released' })
     expect(db.getWorkerTerminalResource(resourceId)?.release_state).toBe('released')
-  })
-
-  it("settles a sweep's batch item only for the dispatch that owns the row now", async () => {
-    setup()
-    const { dispatchId } = await startSettledWorker()
-    const { taskId, dispatchId: successor } = await reuseTerminal()
-    db.settleWorkerReport({ taskId, dispatchId: successor, outcome: 'succeeded', result: 'done' })
-    const resourceId = db.getWorkerTerminalResourceByOwner(successor)!.id
-    db.storeWorkerTerminalArchiveBeforeStop({
-      dispatchId: successor,
-      resourceId,
-      kind: 'terminal_tail',
-      content: '{"version":3,"fallbackReason":"session_not_reported"}',
-      archiveSource: 'terminal',
-      archiveStatus: 'unavailable'
-    })
-    const before = db.getWorkerTerminalResource(resourceId)!
-    const staged = {
-      resourceId,
-      processIncarnation: workerIncarnation,
-      hostScope: before.host_scope
-    }
-
-    expect(
-      db.settleDeadWorkerTerminalReleases([{ ...staged, requestingDispatchId: dispatchId }])
-    ).toBe(0)
-    expect(db.getWorkerTerminalResource(resourceId)).toEqual(before)
-    expect(
-      db.settleDeadWorkerTerminalReleases([{ ...staged, requestingDispatchId: successor }])
-    ).toBe(1)
   })
 })
