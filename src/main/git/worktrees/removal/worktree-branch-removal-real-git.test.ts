@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { localBranchHasNoUnmergedChanges } from '../../refs/resolution/local-branch-merge-proof'
 import { deleteBranchAfterWorktreeRemoval, forceDeleteLocalBranch } from './worktree-branch-removal'
 import { deleteBranchOfUnregisteredWorktree, removeWorktree } from './worktree-removal'
 
@@ -128,6 +129,54 @@ describe('worktree branch deletion merge proof against the real Git binary', () 
     expect((await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()).toBe(head)
   })
 
+  it.each(['remote rewrite', 'remote-only landing'])(
+    'background cleanup preserves the branch and tracking ref after a %s',
+    async (state) => {
+      const { originPath, defaultBranch } = await setupBareOrigin('origin.git')
+      const tracking = `refs/remotes/origin/${defaultBranch}`
+      const base = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
+      await writeFile(join(worktreePath, 'feature.txt'), 'feature\n')
+      await git(['add', 'feature.txt'], worktreePath)
+      await git(['commit', '-qm', 'feature'], worktreePath)
+      const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+      await git(['push', '-q', 'origin', `feature:${defaultBranch}`], worktreePath)
+      const rewrite = state === 'remote rewrite'
+      await git(
+        ['update-ref', rewrite ? `refs/heads/${defaultBranch}` : tracking, base],
+        rewrite ? originPath : repoPath
+      )
+
+      const result = await removeWorktree(repoPath, worktreePath, false, {
+        backgroundBranchProof: true
+      })
+
+      expect(result.preservedBranch).toEqual({ branchName: 'feature', head })
+      expect((await git(['rev-parse', tracking], repoPath)).trim()).toBe(rewrite ? head : base)
+      expect((await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()).toBe(head)
+    }
+  )
+
+  it('accepts explicit offline OIDs even with the background proof budget', async () => {
+    const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+    expect(
+      await localBranchHasNoUnmergedChanges({
+        cwd: repoPath,
+        branchName: 'feature',
+        targetRefs: [head],
+        refreshRemoteTargets: false,
+        options: { backgroundBranchProof: true }
+      })
+    ).toBe(true)
+  })
+
+  it('deletes a locally landed branch in the background', async () => {
+    const result = await removeWorktree(repoPath, worktreePath, false, {
+      backgroundBranchProof: true
+    })
+    expect(result.branchDeleteOutcome).toBe('deleted')
+    expect(await git(['branch', '--list', 'feature'], repoPath)).toBe('')
+  })
+
   it('deletes a branch merged into origin base even when local HEAD is behind', async () => {
     const { originPath, defaultBranch } = await setupBareOrigin('origin-merged.git')
     const peerPath = join(scratchDir, 'peer')
@@ -146,7 +195,9 @@ describe('worktree branch deletion merge proof against the real Git binary', () 
     await git(['merge', '-q', '--no-ff', '-m', 'merge feature', 'origin/feature'], peerPath)
     await git(['push', '-q', 'origin', defaultBranch], peerPath)
 
-    const result = await removeWorktree(repoPath, worktreePath, false)
+    const result = await removeWorktree(repoPath, worktreePath, false, {
+      backgroundBranchProof: false
+    })
 
     expect(result).toEqual({
       branchDeleted: true,

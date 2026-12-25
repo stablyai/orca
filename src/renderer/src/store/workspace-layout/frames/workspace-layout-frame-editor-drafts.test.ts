@@ -1,4 +1,4 @@
-// Proves layout-frame draft hydration invariants across window ownership moves (REVIEW-55988 H1-H4).
+// Proves layout-frame draft hydration invariants across window ownership moves (REVIEW-55988).
 
 import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -183,8 +183,8 @@ function deliverRecordsUpdate(target: SimulatedWindow, nextSession: WorkspaceSes
   assertEditorBufferInvariant(target.store.getState())
 }
 
-describe('layout-frame editor draft hydration across window moves (H1-H4)', () => {
-  it('H1: a quick out-and-back move after saving clean does not resurrect a stale draft', () => {
+describe('layout-frame editor draft hydration across window moves', () => {
+  it('a quick out-and-back move after saving clean does not resurrect a stale draft', () => {
     const winA = createWindow('main')
     const winB = createWindow('workspace-b')
 
@@ -213,7 +213,7 @@ describe('layout-frame editor draft hydration across window moves (H1-H4)', () =
     expect(winA.store.getState().editorDrafts[FILE_A]).toBeUndefined()
   })
 
-  it('H2: late frame draft updates from main apply to an untouched receiving window without clobbering local typing', () => {
+  it('late frame draft updates from main apply to an untouched receiving window without clobbering local typing', () => {
     const winA = createWindow('main')
     const winB = createWindow('workspace-b')
 
@@ -250,7 +250,7 @@ describe('layout-frame editor draft hydration across window moves (H1-H4)', () =
     expect(winA.store.getState().editorDrafts[FILE_A]).toBe('local-typing v3')
   })
 
-  it('H5: ABA local edit back to baseline text does not adopt a lagging echo of the intermediate keystroke', () => {
+  it('ABA local edit back to baseline text does not adopt a lagging echo of the intermediate keystroke', () => {
     const winA = createWindow('main')
     const winB = createWindow('workspace-b')
 
@@ -282,7 +282,7 @@ describe('layout-frame editor draft hydration across window moves (H1-H4)', () =
     expect(winA.store.getState().editorDrafts[FILE_A]).toBe('abc')
   })
 
-  it('H3: lastKnownDiskSignature survives a window move so saving does not trigger a false conflict', () => {
+  it('lastKnownDiskSignature survives a window move so saving does not trigger a false conflict', () => {
     const winA = createWindow('main')
     const winB = createWindow('workspace-b')
 

@@ -65,7 +65,7 @@ export abstract class RuntimeSleptAgentWakes extends RuntimeUnmountedSleptAgents
 
   /** Agent Sleep never takes an agent owed orchestration mail or one a Dispatch is still handing work to. */
   assertAgentSleepAdmitted(ptyId: string): void {
-    const terminal = this.getOrchestrationMailboxTerminal(ptyId)
+    const terminal = this.mailboxTerminals.forPty(ptyId)
     if (!terminal) {
       return
     }
@@ -189,7 +189,7 @@ export abstract class RuntimeSleptAgentWakes extends RuntimeUnmountedSleptAgents
       kind: 'wake',
       run: async () =>
         this.getPtyRecordForPaneKey(pane.paneKey)?.connected === true ||
-        (await this.resumeSleptPaneTerminal(pane.worktreeId, pane.paneKey))
+        (await this.sleptPaneResumer.resume(pane.worktreeId, pane.paneKey))
     })
     if (!woke) {
       throw new Error('agent_wake_failed')

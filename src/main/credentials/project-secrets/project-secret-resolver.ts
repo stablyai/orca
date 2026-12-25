@@ -5,6 +5,7 @@ import type {
   ProjectSecretCheckEntry,
   ProjectSecretReadinessResult
 } from '../../../shared/project/secrets/project-secret-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   resolveAwsSecretsBatch,
   type AwsSecretFetchFn,
@@ -195,7 +196,7 @@ export class ProjectSecretResolver {
             required,
             status: 'resolution-failed',
             providerKind: value.kind,
-            error: error instanceof Error ? error.message : String(error)
+            error: errorMessage(error)
           })
         }
       } else if (value.kind === 'host-env') {

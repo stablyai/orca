@@ -1,17 +1,18 @@
 import { execFile, type ChildProcess } from 'node:child_process'
 import { BrowserError } from '../../browser-error'
+import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
 import { classifyErrorCode } from './agent-browser-command-errors'
 import {
   parseAgentBrowserJsonOutput,
   UnreadableAgentBrowserReply
 } from '../protocol/agent-browser-batch-command'
-import { AgentBrowserBridgeElementCalls } from '../commands/agent-browser-bridge-element-calls'
+import { AgentBrowserBridgeExecution } from './agent-browser-bridge-execution'
 import {
   AGENT_BROWSER_EXEC_TIMEOUT_MS,
   type AgentBrowserExecOptions
 } from './agent-browser-exec-options'
 
-export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeElementCalls {
+export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeExecution {
   protected abstract destroySession(
     sessionName: string,
     options?: { closeTimeoutMs?: number }
@@ -30,6 +31,7 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
         this.agentBrowserBin,
         args,
         {
+          signal: execOptions?.signal,
           timeout: execOptions?.timeoutMs ?? AGENT_BROWSER_EXEC_TIMEOUT_MS,
           maxBuffer: 50 * 1024 * 1024,
           // Hide Windows helper consoles so they cannot take keyboard focus.
@@ -48,6 +50,11 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
             reject(
               new BrowserError('browser_tab_closed', 'Tab was closed while command was running')
             )
+            return
+          }
+
+          if (execOptions?.signal?.aborted) {
+            reject(abortSignalReason(execOptions.signal))
             return
           }
 
