@@ -1,53 +1,20 @@
 // Worker token usage per Dispatch, kept on its dispatch_contexts row for prompt cache hit rates (#50919).
-// Electron-free: the reads run on the orchestration reader thread (or in place for in-memory test DBs).
+// Electron-free: only the orchestration reader thread runs these reads.
 
 import type { OrchestrationDbConnection } from '../../db/orchestration-db'
 import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
-import {
-  promptCacheTokens,
-  summarizePromptCache,
-  type PromptCacheSummary
-} from '../../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
 import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
-import { WORKER_AWAITING_AGENT_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { WORKER_DISPATCH_WORKTREE_EXPR } from '../../db/worker-dispatch/worker-created-worktrees'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../../db/utc-timestamp'
-
-/** What one settled Dispatch cost, as its row stores it. */
-export type WorkerDispatchUsage = {
-  /** The agent the worker started with; null when the Dispatch was not a local worker's. */
-  agent: string | null
-  /** The worker's session had served an earlier Dispatch, so this one continued it. */
-  resumed: boolean
-  usage: AutomationRunUsage
-}
-
-export type WorkerDispatchAwaitingUsage = {
-  id: string
-  agent: string | null
-  worktreeId: string | null
-  orcaSessionId: string | null
-  /** A chat or terminal took the Dispatch and got its brief; a start that failed before that ran no agent. */
-  bound: boolean
-  /** It ran on this machine (or its WSL); a remote host's usage logs are not read here. */
-  local: boolean
-  /** The paired server it ran on, which reads its usage logs for this host. */
-  environmentId: string | null
-  resumed: boolean
-  /** When a later Dispatch to the same chat or terminal was created; its turns are not this
-   *  Dispatch's. Null when none was. */
-  nextStartedAt: number | null
-  startedAt: number | null
-  completedAt: number | null
-}
+import {
+  BEFORE_BRIEF_STAGES,
+  SETTLE_DELAY_MS,
+  type WorkerDispatchAwaitingUsage,
+  type WorkerDispatchUsage
+} from './worker-dispatch-usage-summary'
 
 type Row = Record<string, unknown>
 
-/** Rows are recorded after settling, so the agent's usage log has its last turn (#30337) and the
- *  responses after its report are in. */
-export const SETTLE_DELAY_MS = 90_000
-/** How long after a Dispatch ends a whole-session meter still takes the session as its. */
-export const SESSION_METER_TAIL_MS = 5 * 60_000
 /** Older Dispatches are left unrecorded: their usage logs may be gone. */
 const WORKER_USAGE_WINDOW_MS = 30 * 24 * 60 * 60_000
 
@@ -92,20 +59,6 @@ function workerStart(
   }
   return found
 }
-
-/** Start stages before Orca types the brief. A never-ready start keeps its terminal, bound so it can
- *  be released, but its agent never ran. */
-export const BEFORE_BRIEF_STAGES = [
-  'terminal_creating',
-  'terminal_create',
-  'terminal_readying',
-  'setup_start',
-  'setup_failed',
-  'setup_settled',
-  'setup_wait',
-  WORKER_AWAITING_AGENT_STAGE,
-  'agent_readiness'
-]
 
 function failedBeforeBrief({ db }: OrchestrationDbConnection, dispatchId: string): boolean {
   return (
@@ -276,31 +229,4 @@ export function readWorkerDispatchUsage(
     )
     .all(toSqliteUtcTimestamp(now - WORKER_USAGE_WINDOW_MS))
   return rows.flatMap((row) => parseUsage(text(row.usage)) ?? [])
-}
-
-/** Hit rates per agent; Dispatches of no local worker are left out. */
-export function summarizeWorkerPromptCache(
-  recorded: readonly WorkerDispatchUsage[]
-): { agent: string; summary: PromptCacheSummary }[] {
-  const byAgent = new Map<string, WorkerDispatchUsage[]>()
-  for (const entry of recorded) {
-    if (!entry.agent) {
-      continue
-    }
-    const runs = byAgent.get(entry.agent)
-    if (runs) {
-      runs.push(entry)
-    } else {
-      byAgent.set(entry.agent, [entry])
-    }
-  }
-  return [...byAgent].map(([agent, runs]) => ({
-    agent,
-    summary: summarizePromptCache(
-      runs.map(({ resumed, usage }) => ({
-        resumed,
-        tokens: usage.status === 'known' ? promptCacheTokens(usage) : null
-      }))
-    )
-  }))
 }

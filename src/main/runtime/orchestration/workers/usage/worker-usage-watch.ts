@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { AgentUsageClients } from '../../../../usage/agent-window/agent-window-usage'
-import { SETTLE_DELAY_MS } from './worker-dispatch-usage'
+import { SETTLE_DELAY_MS } from './worker-dispatch-usage-summary'
 import {
   nextWorkerUsageRetryIn,
   recordSettledWorkerUsage,

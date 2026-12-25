@@ -1,7 +1,11 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import { readThroughReaderEntry } from '../../db/reader-worker/orchestration-reader-test-fixture'
 import { watchSettledWorkerUsage } from './worker-usage-watch'
 
 const NOW = Date.parse('2026-06-01T12:00:00Z')
@@ -27,13 +31,19 @@ const known: AutomationRunUsage = {
   unavailableMessage: null
 }
 
+let dir: string
 let db: OrchestrationDb
+let stopReading: () => void
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW })
-  db = new OrchestrationDb(':memory:')
+  dir = mkdtempSync(path.join(tmpdir(), 'orca-worker-usage-watch-'))
+  db = new OrchestrationDb(path.join(dir, 'orchestration.db'))
+  stopReading = readThroughReaderEntry()
 })
 afterEach(() => {
+  stopReading()
   db.close()
+  rmSync(dir, { recursive: true, force: true })
   vi.useRealTimers()
 })
 

@@ -1,5 +1,5 @@
 import type { OrchestrationDbConnection } from '../../db/orchestration-db'
-import type { WorkerDispatchUsage } from './worker-dispatch-usage'
+import type { WorkerDispatchUsage } from './worker-dispatch-usage-summary'
 
 /** A later Dispatch to the same chat or kept terminal, so the same provider session, created before
  *  a whole-session meter's tail ends (5 minutes after this one completed). */

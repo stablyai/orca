@@ -8,7 +8,7 @@ import {
 } from '../../../usage/agent-window/agent-window-usage'
 import { requireHomeAttachment } from './federation-attachment-observation'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
-import { BEFORE_BRIEF_STAGES } from '../workers/usage/worker-dispatch-usage'
+import { BEFORE_BRIEF_STAGES } from '../workers/usage/worker-dispatch-usage-summary'
 
 /** Start stages a federated attachment can fail in before any agent got its brief; a worktree kept
  *  from such a start holds only earlier sessions. */
