@@ -5,7 +5,7 @@ import { limitSection, truncateDiffForPrompt } from './commit-message-prompt'
 
 export const COMMIT_HISTORY_MAX_COMMITS = 15
 // Leaves room under Windows' 30K argv cap alongside staged files and diff budgets.
-export const COMMIT_HISTORY_MAX_CHARS = 4_000
+const COMMIT_HISTORY_MAX_CHARS = 4_000
 const COMMIT_HISTORY_SEPARATOR = '\n\n---\n\n'
 const COMMIT_HISTORY_ELLIPSIS = '...'
 
@@ -20,10 +20,7 @@ export type CommitMessageDraftContext = {
 }
 
 /** Parse `git log --format=%B -z` output into bounded, newest-first commit messages. */
-export function formatCommitHistoryFromGitLog(
-  rawNulDelimitedLog: string,
-  maxChars = COMMIT_HISTORY_MAX_CHARS
-): string {
+export function formatCommitHistoryFromGitLog(rawNulDelimitedLog: string): string {
   const kept: string[] = []
   let totalChars = 0
   for (const rawRecord of iterateNulDelimitedFields(rawNulDelimitedLog)) {
@@ -32,8 +29,11 @@ export function formatCommitHistoryFromGitLog(
       continue
     }
     if (kept.length === 0) {
-      if (normalized.length > maxChars) {
-        const cut = sliceAtCodeUnitLimit(normalized, maxChars - COMMIT_HISTORY_ELLIPSIS.length)
+      if (normalized.length > COMMIT_HISTORY_MAX_CHARS) {
+        const cut = sliceAtCodeUnitLimit(
+          normalized,
+          COMMIT_HISTORY_MAX_CHARS - COMMIT_HISTORY_ELLIPSIS.length
+        )
         return `${cut.trimEnd()}${COMMIT_HISTORY_ELLIPSIS}`
       }
       kept.push(normalized)
@@ -41,7 +41,7 @@ export function formatCommitHistoryFromGitLog(
       continue
     }
     const addedLength = COMMIT_HISTORY_SEPARATOR.length + normalized.length
-    if (totalChars + addedLength > maxChars) {
+    if (totalChars + addedLength > COMMIT_HISTORY_MAX_CHARS) {
       break
     }
     kept.push(normalized)
