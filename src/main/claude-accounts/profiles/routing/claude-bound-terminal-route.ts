@@ -1,15 +1,14 @@
-import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import { installedClaudeAccountBinding } from '../../selection/claude-workspace-account-binding'
 import type { ClaudeAccountSelectionTarget } from '../../selection/runtime-selection'
 import { CLAUDE_BOUND_POINTER_REFUSED, claudeBoundPointerPath } from '../claude-profile-paths'
+import { updateClaudeBoundPointer } from './claude-bound-pointer'
 import { getClaudeProfileRouter } from './claude-profile-installed-router'
 import { claudeAccountBindingUnavailable } from './claude-profile-launch-errors'
 
@@ -23,26 +22,13 @@ export type ClaudeBoundTerminalRoute = {
   ready: Promise<void>
 }
 
-function writeBoundPointer(pointer: string, contents: string): void {
-  mkdirSync(dirname(pointer), { recursive: true, mode: 0o700 })
-  writeFileAtomically(pointer, contents, { mode: 0o600 })
-}
-
-function readBoundPointer(pointer: string): string | null {
-  try {
-    return readFileSync(pointer, 'utf8')
-  } catch {
-    return null
-  }
-}
-
 /** Null leaves the terminal on the selection: no binding, no router, or a WSL session, which a host
  *  account folder cannot serve. Never checks the login: a signed-out account must not stop a
  *  terminal opening, and Claude asks to sign in there instead of running another account. */
-export function claudeBoundTerminalRoute(
+export async function claudeBoundTerminalRoute(
   worktreeId: string | undefined,
   target: ClaudeAccountSelectionTarget | undefined
-): ClaudeBoundTerminalRoute | null {
+): Promise<ClaudeBoundTerminalRoute | null> {
   const binding = installedClaudeAccountBinding(worktreeId)
   const router = getClaudeProfileRouter()
   if (!binding || !router || target?.runtime === 'wsl') {
@@ -53,16 +39,21 @@ export function claudeBoundTerminalRoute(
   // Why a pointer of its own: the shell function then strips another account's OAuth token, and a
   // `claude` typed before setup succeeds, or after the account is removed, refuses to run.
   const pointer = claudeBoundPointerPath(dirname(router.pointerPath), accountId)
-  if (readBoundPointer(pointer) !== home) {
-    writeBoundPointer(pointer, CLAUDE_BOUND_POINTER_REFUSED)
-  }
+  await updateClaudeBoundPointer(pointer, (current) =>
+    current === home ? null : CLAUDE_BOUND_POINTER_REFUSED
+  )
   // Why not awaited here: setup can take seconds, and a plain shell opens either way.
   const ready = router.savedAccount(accountId)
-    ? router.prepareAccount(accountId, 'launch').then(() => writeBoundPointer(pointer, home))
+    ? router
+        .prepareAccount(accountId, 'launch')
+        .then(async () => void (await updateClaudeBoundPointer(pointer, () => home)))
     : Promise.reject(claudeAccountBindingUnavailable())
   ready.catch((error: unknown) => {
-    writeBoundPointer(pointer, CLAUDE_BOUND_POINTER_REFUSED)
     console.warn('[claude-profile] Could not set up the project Claude account:', error)
+    updateClaudeBoundPointer(pointer, () => CLAUDE_BOUND_POINTER_REFUSED).catch(
+      (writeError: unknown) =>
+        console.warn('[claude-profile] Could not refuse the project Claude account:', writeError)
+    )
   })
   const envPatch: ClaudeEnvPatch = {
     [CLAUDE_PROFILE_POINTER_ENV]: pointer,

@@ -41,6 +41,7 @@ describe('Claude structured launch account auth', () => {
     userHome: '/home/user',
     accountHome: () => home,
     prepareAccount: async () => home,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only its presence is read.
     savedAccount: () => ({ id: 'b' }) as never,
     systemDefaultHome: () => '/home/user/.claude',
     prepareLaunch: async () => ({

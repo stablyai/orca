@@ -1,3 +1,7 @@
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { claudeAccountBindingForWorkspace } from '../../../../../../shared/agent-accounts/claude/claude-workspace-account-binding'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { splitWorktreeId } from '../../../../../../shared/worktree/id'
@@ -66,10 +70,10 @@ export function claudeChatDefaultAccount(
   workspaceId: string
 ): ClaudeChatDefaultAccount {
   const localRepos = state.repos.filter((repo) => getRepoExecutionHostId(repo) === 'local')
-  const folders = (state.folderWorkspaces ?? []).filter(
+  const folders = (selectFolderWorkspaces(state) ?? []).filter(
     (folder) => getRepoExecutionHostId(folder) === 'local'
   )
-  const worktree = localClaudeWorktree(state.worktreesByRepo, workspaceId)
+  const worktree = localClaudeWorktree(selectWorktreesByRepo(state), workspaceId)
   const binding = claudeAccountBindingForWorkspace(workspaceId, {
     getRepo: (repoId) => localRepos.find((repo) => repo.id === repoId),
     getFolderWorkspace: (id) => folders.find((folder) => folder.id === id),

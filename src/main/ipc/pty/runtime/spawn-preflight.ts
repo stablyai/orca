@@ -110,7 +110,7 @@ export async function prepareRuntimePtySpawn(
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
   ctx.codexSelectionTarget = target.codexSelectionTarget
   // A project bound to a Claude account opens its terminals on it, whatever is selected.
-  const bound = claudeBoundTerminalRoute(args.worktreeId, target.claudeSelectionTarget)
+  const bound = await claudeBoundTerminalRoute(args.worktreeId, target.claudeSelectionTarget)
   args.env = bound
     ? { ...args.env, ...bound.envPatch }
     : withClaudeProfileTerminalEnv(args.env, target.claudeSelectionTarget)

@@ -9,15 +9,14 @@ import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/cl
 import { isWindowsClaudeHookHelperBlocked } from '../../../claude/hooks/windows-hook-helper-state'
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
+import { refuseExistingClaudeBoundPointer, updateClaudeBoundPointer } from './claude-bound-pointer'
 import { createAccountRemovalLock } from './claude-account-removal-lock'
 import type { ClaudeProfileRouter } from './claude-profile-router'
 import type { ClaudeProfileRouterSettings } from './claude-profile-router-settings'
 import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import {
-  CLAUDE_BOUND_POINTER_REFUSED,
   claudeBoundPointerPath,
   claudeProfileMarkerPath,
   type ClaudeProfileDescriptor
@@ -106,14 +105,11 @@ export function createStrictPrepareLock() {
       const bound = claudeBoundPointerPath(dirname(dirname(profile.home)), accountId)
       const run = (async () => {
         await previous?.catch(() => undefined)
-        const pointed = existsSync(bound)
-        if (pointed) {
-          writeFileAtomically(bound, CLAUDE_BOUND_POINTER_REFUSED, { mode: 0o600 })
-        }
+        const pointed = await refuseExistingClaudeBoundPointer(bound)
         await invalidateProfileSetup(profile, setup.running(accountId))
         const home = await prepared()
         if (pointed) {
-          writeFileAtomically(bound, home, { mode: 0o600 })
+          await updateClaudeBoundPointer(bound, () => home)
         }
         return home
       })()

@@ -1,8 +1,7 @@
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
-import { CLAUDE_BOUND_POINTER_REFUSED, claudeBoundPointerPath } from '../claude-profile-paths'
+import { claudeBoundPointerPath } from '../claude-profile-paths'
+import { refuseExistingClaudeBoundPointer } from './claude-bound-pointer'
 import { claudeAccountBindingUnavailable } from './claude-profile-launch-errors'
 
 /** Serialize account removal against in-flight setup and concurrent removals for the same account. */
@@ -35,10 +34,9 @@ export function createAccountRemovalLock(isSaved: (accountId: string) => boolean
         try {
           await removeClaudeAccountFolder(dataRoot, accountId)
           // Open terminals of projects bound to it refuse `claude` instead of recreating it.
-          const bound = claudeBoundPointerPath(join(dataRoot, 'claude-profiles'), accountId)
-          if (existsSync(bound)) {
-            writeFileAtomically(bound, CLAUDE_BOUND_POINTER_REFUSED, { mode: 0o600 })
-          }
+          await refuseExistingClaudeBoundPointer(
+            claudeBoundPointerPath(join(dataRoot, 'claude-profiles'), accountId)
+          )
           // Inside the lock, so a waiting setup sees the account gone and never recreates its folder.
           onDeleted?.()
         } finally {

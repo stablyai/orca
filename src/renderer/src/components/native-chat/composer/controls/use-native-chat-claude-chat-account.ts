@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   getStructuredLaunchStateBySessionId,
   subscribeStructuredAgentLaunchStatus
@@ -49,6 +49,7 @@ export function useNativeChatClaudeChatAccount(args: {
   rereadOptions?: () => void
 }): NativeChatClaudeChatAccountControl | undefined {
   const { sessionId, agent, target, hostChoice, rereadOptions } = args
+  const t = useTranslate()
   const pending = useLaunchClaudeAccount(sessionId)
   const beforeCreate = useSyncExternalStore(subscribeLaunches, () => launchNamesAccount(sessionId))
   // The host's answer arrives with the next options read; until then the pick shows. A newer
@@ -101,7 +102,7 @@ export function useNativeChatClaudeChatAccount(args: {
         } catch {
           own(() => null)
           toast.error(
-            translate(
+            t(
               'components.native-chat.claudeAccountChip.saveFailed',
               'Could not change the Claude account for this chat.'
             )
@@ -119,6 +120,7 @@ export function useNativeChatClaudeChatAccount(args: {
     hostChosen,
     hasConversation,
     picked,
-    rereadOptions
+    rereadOptions,
+    t
   ])
 }

@@ -6,6 +6,7 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translate } from '@/i18n/i18n'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { searchKeywords } from '../../search/settings-search-keywords'
@@ -57,7 +58,7 @@ async function bindingWriteFailure(write: () => unknown): Promise<string | null>
   try {
     return (await Promise.resolve(write())) === false ? 'refused' : null
   } catch (err) {
-    return err instanceof Error ? err.message : String(err)
+    return errorMessage(err)
   }
 }
 

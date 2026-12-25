@@ -1,3 +1,7 @@
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { normalizeClaudeAccountBinding } from '../../../../../../shared/agent-accounts/claude/claude-account-binding'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { splitWorktreeId } from '../../../../../../shared/worktree/id'
@@ -70,7 +74,7 @@ export function claudeAccountDefaultScopes(
 ): ClaudeAccountDefaultScope[] {
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {
-    const folder = (state.folderWorkspaces ?? []).find(
+    const folder = (selectFolderWorkspaces(state) ?? []).find(
       (candidate) =>
         candidate.id === scope.folderWorkspaceId && getRepoExecutionHostId(candidate) === 'local'
     )
@@ -98,7 +102,7 @@ export function claudeAccountDefaultScopes(
   if (!repo || repo.connectionId) {
     return []
   }
-  const worktree = localClaudeWorktree(state.worktreesByRepo, workspaceId)
+  const worktree = localClaudeWorktree(selectWorktreesByRepo(state), workspaceId)
   const ownWorktree: ClaudeAccountDefaultScope | null = worktree
     ? {
         kind: 'worktree',

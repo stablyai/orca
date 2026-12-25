@@ -40,6 +40,7 @@ function setUpRouter(refreshWaitMs = 0, outcome: 'prepared' | 'refused' = 'prepa
   let calls = 0
   const router = new ClaudeProfileRouter({
     getSettings: () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the router reads only these two settings here.
       ({
         claudeManagedAccounts: [{ id: 'a1', email: 'a1@example.com' }],
         activeClaudeManagedAccountId: 'a1'
@@ -48,7 +49,7 @@ function setUpRouter(refreshWaitMs = 0, outcome: 'prepared' | 'refused' = 'prepa
     userHome: join(dataRoot, 'user'),
     env: {},
     refreshWaitMs,
-    runSetup: (async () => {
+    runSetup: async () => {
       const n = ++calls
       order.push(`setup${n}:start`)
       if (n === 1) {
@@ -60,7 +61,7 @@ function setUpRouter(refreshWaitMs = 0, outcome: 'prepared' | 'refused' = 'prepa
         writeFileSync(marker, '')
       }
       return { outcome, surfaces: {}, warnings: [] }
-    }) as never
+    }
   })
   // The strict prepare drops the marker before it waits on the first setup.
   const markerDropped = () => vi.waitFor(() => expect(existsSync(marker)).toBe(false))

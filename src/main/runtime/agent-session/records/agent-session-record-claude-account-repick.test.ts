@@ -15,7 +15,7 @@ const pick = (record: AgentSessionRecord, accountId: string | null, now: number)
 const settle = (record: AgentSessionRecord, observed: unknown) =>
   applyAgentSessionRecordCommand(record, {
     kind: 'claude-account-repick-settled',
-    pick: observed as number
+    pick: Number(observed)
   }).record
 
 it('settles only the account pick a retirement pass observed, even within one millisecond', () => {

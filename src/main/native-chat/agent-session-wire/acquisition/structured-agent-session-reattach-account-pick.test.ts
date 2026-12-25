@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { setProviderRelayRunPlacement } from '../../../provider-relay/app-provider-relays'
 import {
   createQueuedMessageTestRig,
@@ -75,12 +75,13 @@ it('a send while a busy kept agent reattaches runs on the account picked before 
       ok: true
     })
     await eventually(() => expect(phase()).toBe('starting'))
+    const firstPass = vi.spyOn(sessions.get(SESSION)!.journal.reads, 'outgrownChild')
     const { result } = rig.send('next', undefined, {
       fence: store.getRecord(SESSION)!.lease.runtimeFence
     })
     expect(await result).toMatchObject({ ok: true })
     // The delivery's first pass runs while the kept agent is still starting.
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await vi.waitFor(() => expect(firstPass).toHaveBeenCalled())
     await rig.proveStart()
     await eventually(() => {
       if (phase() === 'starting') {

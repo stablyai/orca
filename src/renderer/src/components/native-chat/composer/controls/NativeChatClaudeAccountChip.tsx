@@ -13,8 +13,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -125,7 +124,8 @@ export function NativeChatClaudeAccountChip({
   const t = useTranslate()
   const settings = useAppStoreKey('settings')
   const usageDisplay = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
-  const fallback = useAppStore(
+  const fallback = useAppStoreFields(
+    ['repos', 'projectGroups', 'folderWorkspaces', 'worktreesByRepo', 'settings'],
     useShallow((state) => {
       const resolved = worktreeId
         ? claudeChatDefaultAccount(

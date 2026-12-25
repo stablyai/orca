@@ -24,6 +24,7 @@ it('finishes a move whose published subagent folder outlived a failed source rem
 
   const adopted = await adoptClaudeTranscriptIntoIsolatedAccount({
     router: {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only historyIsolated is read.
       savedAccount: () => ({ historyIsolated: true }) as never,
       accountHome: () => accountHome,
       systemDefaultHome: () => systemDefault

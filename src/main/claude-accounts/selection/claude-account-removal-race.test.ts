@@ -14,6 +14,12 @@ import { ClaudeAccountSelection } from './claude-account-selection'
 let dataRoot = ''
 afterEach(() => rmSync(dataRoot, { recursive: true, force: true }))
 
+/** Stubs carry only the members the removal and the setup read. */
+function stub<T>(value: unknown): T {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every stub below has each member these tests reach.
+  return value as T
+}
+
 function setUp() {
   dataRoot = mkdtempSync(join(tmpdir(), 'claude-removal-race-'))
   let settings = {
@@ -23,29 +29,29 @@ function setUp() {
   let release!: () => void
   const gate = new Promise<void>((resolve) => (release = resolve))
   const router = new ClaudeProfileRouter({
-    getSettings: () => settings as never,
+    getSettings: () => stub(settings),
     dataRoot,
     userHome: join(dataRoot, 'user'),
     env: {},
-    runSetup: (async ({ profile }: { profile: { home: string } }) => {
+    runSetup: async ({ profile }) => {
       await gate
       mkdirSync(profile.home, { recursive: true })
       return { outcome: 'prepared', surfaces: {}, warnings: [] }
-    }) as never
+    }
   })
   const selection = new ClaudeAccountSelection(
     {
-      getSettings: () => settings as never,
-      updateSettings: (patch) => (settings = { ...settings, ...patch } as never)
+      getSettings: () => stub(settings),
+      updateSettings: (patch) => (settings = stub({ ...settings, ...patch }))
     },
-    { evictInactiveClaudeCache: () => {}, refreshForClaudeAccountChange: async () => {} } as never,
-    {
+    stub({ evictInactiveClaudeCache: () => {}, refreshForClaudeAccountChange: async () => {} }),
+    stub({
       router,
       syncForCurrentSelection: async () => {},
       publishAll: async () => {},
       removeAccountFolder: (id: string, _target: unknown, onDeleted?: () => void) =>
         router.removeAccount(id, onDeleted)
-    } as never
+    })
   )
   return { router, selection, release, home: router.accountHome('a1') }
 }
@@ -68,10 +74,11 @@ it('a launch waiting on the removal is refused instead of recreating the folder'
 
 it('a launch whose setup finished as the removal began is refused', async () => {
   const { router, selection, release, home } = setUp()
+  const removeAccount = vi.spyOn(router, 'removeAccount')
   const launch = router.prepareAccount('a1').catch(() => 'refused')
   const removal = selection.remove('a1')
   // The removal is queued behind the running setup before that setup may finish.
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await vi.waitFor(() => expect(removeAccount).toHaveBeenCalled())
   release()
   await removal
   expect(await launch).toBe('refused')
