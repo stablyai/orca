@@ -57,7 +57,12 @@ describe('FolderFilterBar', () => {
   })
 
   it('always has the total Clear filters button, even with no source listed', () => {
-    const { onClearAll } = renderBar({ global: false, folders: [], empty: true })
+    // empty with a filter on and nothing matched: the bar is reachable (never global:false, folders:[]).
+    const { onClearAll } = renderBar({
+      global: false,
+      folders: [{ id: 'f-a', name: 'Ops' }],
+      empty: true
+    })
     expect(clearAll().textContent).toBe('Clear filters')
     fireEvent.click(clearAll())
     expect(onClearAll).toHaveBeenCalledTimes(1)

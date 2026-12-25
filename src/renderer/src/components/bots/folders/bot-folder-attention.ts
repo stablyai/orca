@@ -11,8 +11,6 @@ import { botHostTarget, botRefKey } from '@/lib/bot-hosts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   readLiveBotHostIds,
-  readBotPairedServerAsk,
-  readBotItemsNeedingOwner,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
@@ -31,11 +29,8 @@ import {
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import {
-  botAttentionCount,
-  readPublishedBotNeedsYou,
-  subscribeBotNeedsYou
-} from '../needs-you/bot-needs-you-published'
+import { subscribeBotNeedsYou } from '../needs-you/bot-needs-you-published'
+import { botNeedsYouCount } from '../../bot-needs-you-read'
 import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
 import type { BotSidebarSelectionEntry as Entry } from '../sidebar/ordering/use-bot-sidebar-selection'
 
@@ -77,25 +72,17 @@ function folderAttention(
     }
   }
 
-  function botCount(key: string, bot: Bot, asks: BotAskPanes): number {
-    return botAttentionCount(
-      readPublishedBotNeedsYou(key),
-      readBotItemsNeedingOwner(bot),
-      readBotPairedServerAsk(bot),
-      asks.get(key)?.length ?? 0
-    )
+  function refreshBot(key: string) {
+    const bot = bots.get(key)
+    if (!bot) {
+      return
+    }
+    update(bot, botNeedsYouCount(bot, permissions))
   }
 
   function roomCount(room: Room, feed = movedRoomFeed(room.group, ownership)): number {
     const status = readBotRoomStatus(feed, room.members, view.getState().agentStatusByPaneKey)
     return Number(status === 'permission')
-  }
-
-  function refreshBot(key: string) {
-    const bot = bots.get(key)
-    if (bot) {
-      update(bot, botCount(key, bot, permissions))
-    }
   }
 
   function syncPermissions(next: BotAskPanes) {
@@ -145,7 +132,7 @@ function folderAttention(
     read: (asks: BotAskPanes) =>
       notify
         ? total
-        : [...bots].reduce((sum, [key, bot]) => sum + botCount(key, bot, asks), 0) +
+        : [...bots.values()].reduce((sum, bot) => sum + botNeedsYouCount(bot, asks), 0) +
           rooms.reduce((sum, room) => sum + roomCount(room), 0),
     syncPermissions,
     waiting: (): FolderReview => ({

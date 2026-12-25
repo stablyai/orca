@@ -361,7 +361,9 @@ export function BotFolderRow({
           ))}
         </div>
       )}
-      {!folder.folded && !members.length && (!filtered || showFilterHint) && (
+      {/* A G-kept needs-you row (S-DOT-7) has no member rows to show: it is not a filtered empty
+          folder, so no "no bots match" line either, even when it is not folded. */}
+      {!folder.folded && !members.length && !('all' in row) && (!filtered || showFilterHint) && (
         <div className="pl-3">
           {filtered ? (
             <p className="px-2.5 py-1 text-xs text-muted-foreground">

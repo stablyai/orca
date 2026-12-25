@@ -13,11 +13,13 @@ import {
   useAppViewExternalStore,
   type AppStateView
 } from '@/store/retained-views/app-state-view'
-import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { useBotFolders } from './bot-folder-storage'
+import { botNeedsYouCount } from './bot-needs-you-read'
+import { subscribeFilterSources } from './folder-filter-sources'
 import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderRow } from './bot-sidebar-folders'
@@ -38,6 +40,7 @@ import {
   hitFolderIds,
   isFiltering,
   leaveSources,
+  needsYouProbe,
   rowMembers,
   type FoldSnap,
   type FolderFilterState,
@@ -46,6 +49,7 @@ import {
 } from './folder-filter-state'
 
 type DoneHit = { bot: Bot; paneKey: string; at: number }
+const EMPTY_PERMISSIONS: ReadonlySet<string> = new Set()
 
 /** A folder's done sessions that still carry an unread marker, newest end first; ties keep a
  *  stable pane-key order so repeated clicks walk the same sequence. */
@@ -80,9 +84,16 @@ function doneHits(state: ReturnType<AppStateView['getState']>, members: readonly
 /** The list's view filter: G (global, any dot badge), F(x) (a folder, its spinner badge), both at
  *  once, the fold snapshot S0 taken on entering and restored on returning to N, and the
  *  "collapse all folders" action with its S0 <- COL rewrite while filtering. */
-export function useFolderFilter(rows: readonly FolderListRow[], grouped?: FolderKeyIndex) {
+export function useFolderFilter(
+  rows: readonly FolderListRow[],
+  grouped?: FolderKeyIndex,
+  permissions: ReadonlySet<string> = EMPTY_PERMISSIONS
+) {
   const view = useAppStateView()
   const t = useTranslate()
+  // The shared folder layout: wakes the main window's failed-restore retry (WC-1) because the main
+  // window has no own `collapsedGroups` to watch.
+  const sharedFolders = useBotFolders(true)
   const [filter, setFilter] = useState<FolderFilterState>(NO_FILTER)
   const current = useRef<FolderFilterState>(NO_FILTER)
   const doneCursor = useRef(new Map<string, string>())
@@ -233,41 +244,34 @@ export function useFolderFilter(rows: readonly FolderListRow[], grouped?: Folder
 
   const filtering = isFiltering(filter)
   // A failed restore keeps its write on the state; retry whenever the window's folds change under it.
+  // A secondary window watches its own `collapsedGroups`; the main window watches the shared layout.
   const ownFolds = useAppStore((state) => (isSecondaryAppWindow() ? state.collapsedGroups : null))
   useEffect(() => {
     const state = current.current
     if (state.pending) {
       runWrite(state.pending, () => current.current.pending !== state.pending)
     }
-  }, [ownFolds, runWrite])
+  }, [ownFolds, sharedFolders, runWrite])
   const subscribe = useCallback(
     (listener: () => void) => {
       if (!filtering) {
         return () => {}
       }
-      const statuses = view.getState().agentStatusByPaneKey
-      const homeKeys = new Set<string>()
-      for (const row of rows) {
-        for (const member of rowMembers(row)) {
-          if (member.kind === 'bot' && !member.bot.paused) {
-            homeKeys.add(folderWorkspaceKey(member.home.id))
-          }
-        }
-      }
-      const stops = Array.from(homeKeys, (homeKey) =>
-        statuses.projection.subscribe(`keys\0${homeKey}`, listener)
-      )
-      stops.push(statuses.subscribeChanges(listener))
-      stops.push(subscribeAppStoreKeys(['unreadAgentCompletionPanes'], listener))
-      return () => stops.forEach((stop) => stop())
+      return subscribeFilterSources(view, rows, listener)
     },
     [view, rows, filtering]
   )
   const read = useMemo(
-    () => createRowsReader(view, rows, filter, grouped),
-    [view, rows, filter, grouped]
+    () =>
+      createRowsReader(view, rows, filter, grouped, needsYouProbe(permissions, botNeedsYouCount)),
+    [view, rows, filter, grouped, permissions]
   )
   const visibleRows = useAppViewExternalStore(subscribe, read)
+  /** The bot rows on screen: what keyboard cycling and drag follow (one stable array per result). */
+  const visibleBots = useMemo(
+    () => visibleRows.filter((row) => row.kind !== 'folder'),
+    [visibleRows]
+  )
   /** Opens every visible folder (folder level only, R22); rewrites no snapshot (R23). */
   const expandAll = useCallback((): void => {
     expandAllFoldWrites(visibleRows)
@@ -300,8 +304,7 @@ export function useFolderFilter(rows: readonly FolderListRow[], grouped?: Folder
     : null
   return {
     visibleRows,
-    /** The bot rows on screen: what keyboard cycling and drag follow. */
-    visibleBots: visibleRows.filter((row) => row.kind !== 'folder'),
+    visibleBots,
     folderProps,
     filterBar,
     collapseAllFolders: collapseAll,

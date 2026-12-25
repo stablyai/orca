@@ -121,8 +121,12 @@ describe('BotFolderRow badges', () => {
     renderRow({ globalPressed: true, folderPressed: false })
     expect(badge('running-bots')!.getAttribute('aria-pressed')).toBe('true')
     expect(badge('running-sessions')!.getAttribute('aria-pressed')).toBe('false')
-    // Needs-you and bell are not filter sources: no aria-pressed at all.
-    expect(badge('needs')).toBeNull()
+    // Needs-you and bell are not filter sources: neither carries aria-pressed, even when rendered.
+    needsYou.count = 1
+    cleanup()
+    renderRow({ globalPressed: true, folderPressed: false })
+    expect(badge('needs')).not.toBeNull()
+    expect(badge('needs')!.getAttribute('aria-pressed')).toBeNull()
     expect(badge('done-unread')!.getAttribute('aria-pressed')).toBeNull()
     cleanup()
     renderRow({ globalPressed: false, folderPressed: true })

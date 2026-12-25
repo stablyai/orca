@@ -1,6 +1,15 @@
 import type { AppStateView } from '@/store/retained-views/app-state-view'
+import { botHostTarget } from '@/lib/bot-hosts'
 import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { WindowOwnershipSnapshot } from '../../../../shared/window-ownership/window-claims'
+import {
+  getWindowOwnershipSnapshot,
+  isWorkspaceOwnedByThisWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import { botHomeFeedAgentStatusEntries } from './bot-feed-home-status-projection'
+import type { Bot } from '../../../../shared/bot-types'
 import type { FolderRow } from './bot-sidebar-folders'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
@@ -125,15 +134,27 @@ export function rowMembers(row: FolderListRow): readonly Entry[] {
   return (row as { all?: Entry[] }).all ?? row.members
 }
 
-/** Bots whose home has a working status row; paused bots never run. */
-export function workingBotIds(view: AppStateView, members: readonly Entry[]): Set<string> {
+/** Bots whose home has a working status row; paused bots never run. A home this window does not
+ *  own keeps no rows in this store, so its rows are read from the host's live session feed — the
+ *  same split `useFolderRunning` (the folder dot badge) uses, so the dot and the filter agree. */
+export function workingBotIds(
+  view: AppStateView,
+  members: readonly Entry[],
+  ownership: WindowOwnershipSnapshot = getWindowOwnershipSnapshot()
+): Set<string> {
   const out = new Set<string>()
   const statuses = view.getState().agentStatusByPaneKey
   for (const member of members) {
     if (member.kind !== 'bot' || member.bot.paused) {
       continue
     }
-    const rows = statuses.projection.entries(folderWorkspaceKey(member.home.id), statuses)
+    const homeKey = folderWorkspaceKey(member.home.id)
+    const rows = isWorkspaceOwnedByThisWindow(homeKey, member.bot.hostId, ownership)
+      ? statuses.projection.entries(homeKey, statuses)
+      : botHomeFeedAgentStatusEntries(
+          getStructuredAgentSessionStatusFeed(botHostTarget(member.bot.hostId)).getSnapshot(),
+          homeKey
+        )
     if (rows.some((row) => row.state === 'working')) {
       out.add(member.id)
     }
@@ -141,7 +162,8 @@ export function workingBotIds(view: AppStateView, members: readonly Entry[]): Se
   return out
 }
 
-/** Folders with at least one working bot among `rows`: the folders that G unfolds. */
+/** Folders with at least one working bot among `rows`: the folders that G unfolds. Only working
+ *  hits count (S-DOT-7 ④: a folder kept for needs-you alone is not unfolded). */
 export function hitFolderIds(view: AppStateView, rows: readonly FolderListRow[]): Set<string> {
   const ids = new Set<string>()
   for (const row of rows) {
@@ -150,6 +172,27 @@ export function hitFolderIds(view: AppStateView, rows: readonly FolderListRow[])
     }
   }
   return ids
+}
+
+/** Which of `members` show a needs-you badge right now (> 0): the folder question badge's own
+ *  source (`botNeedsYouCount`), so G's S-DOT-7 keep rule can never keep a folder with no badge. */
+export type NeedsYouProbe = (members: readonly Entry[]) => ReadonlySet<string>
+
+/** Builds the probe from the permissions set the sidebar already collects: a bot counts when its
+ *  shared needs-you read is > 0. Keyed by entry id, the id the reader filters on. */
+export function needsYouProbe(
+  permissions: ReadonlySet<string>,
+  countOf: (bot: Bot, permissions: ReadonlySet<string>) => number
+): NeedsYouProbe {
+  return (members) => {
+    const out = new Set<string>()
+    for (const member of members) {
+      if (member.kind === 'bot' && !member.bot.paused && countOf(member.bot, permissions) > 0) {
+        out.add(member.id)
+      }
+    }
+    return out
+  }
 }
 
 /** Every `lineage:folder:<homeId>` fold key under `rows`: the key a bot row's chats fold on. */
@@ -195,10 +238,22 @@ export function createRowsReader(
   view: AppStateView,
   rows: readonly FolderListRow[],
   state: FolderFilterState,
-  grouped?: FolderKeyIndex
+  grouped?: FolderKeyIndex,
+  needsYou?: NeedsYouProbe
 ): () => readonly FolderListRow[] {
   let last: readonly FolderListRow[] = rows
   const narrowed = new Map<string, { source: FolderRow<Entry>; value: NarrowedFolderRow }>()
+  // Reuse a narrowed row only while the same source row still yields the same members: when the
+  // working bot changes (A -> B), or a badge-only row gains or loses its members, the list differs.
+  const narrow = (row: FolderRow<Entry>, members: Entry[]): NarrowedFolderRow => {
+    const cached = narrowed.get(row.id)
+    if (cached?.source === row && sameMembers(cached.value.members, members)) {
+      return cached.value
+    }
+    const value: NarrowedFolderRow = { ...row, members, all: row.members }
+    narrowed.set(row.id, { source: row, value })
+    return value
+  }
   return (): readonly FolderListRow[] => {
     if (!isFiltering(state)) {
       last = rows
@@ -219,25 +274,32 @@ export function createRowsReader(
         out.push(row)
         continue
       }
+      // F(a): the folder itself follows F only — S-DOT-7 ⑧ (S-RING-3: no hit, whole row hidden).
+      if (byFolder) {
+        const fIds = workingBotIds(view, row.members)
+        const fMembers = row.members.filter((member) => fIds.has(member.id))
+        if (!fMembers.length) {
+          continue
+        }
+        out.push(fMembers.length === row.members.length ? row : narrow(row, fMembers))
+        continue
+      }
       const ids = workingBotIds(view, row.members)
       const members = row.members.filter((member) => ids.has(member.id))
       if (!members.length) {
+        // S-DOT-7: under G a folder with no working bot stays as a badge-only row when a member
+        // shows a needs-you badge (question count > 0): full members in `all` (size and badge
+        // counts keep reading them), no member rows, folded state left as the rows draw it.
+        if (needsYou && needsYou(row.members).size > 0) {
+          out.push(narrow(row, []))
+        }
         continue
       }
       if (members.length === row.members.length) {
         out.push(row)
         continue
       }
-      const cached = narrowed.get(row.id)
-      // Reuse a narrowed row only while the same source row still yields the same working members:
-      // when the working bot changes (A -> B) the member list differs even though `row` is the same.
-      if (cached?.source === row && sameMembers(cached.value.members, members)) {
-        out.push(cached.value)
-        continue
-      }
-      const value: NarrowedFolderRow = { ...row, members, all: row.members }
-      narrowed.set(row.id, { source: row, value })
-      out.push(value)
+      out.push(narrow(row, members))
     }
     if (last.length === out.length && out.every((row, index) => row === last[index])) {
       return last

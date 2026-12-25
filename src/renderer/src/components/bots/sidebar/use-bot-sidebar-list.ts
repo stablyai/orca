@@ -147,9 +147,11 @@ export function useBotSidebarList(
   const entries = pinned?.visible ?? grouped?.visible ?? arranged
   const rows = pinned?.rows ?? grouped?.rows ?? entries
   const facts = all.flatMap((entry) => factById.get(entry.id) ?? [])
-  // A folder's view filter narrows its row's members and hides loose rows that do not match.
+  // A folder's view filter narrows its row's members and hides loose rows that do not match. The
+  // permissions set is the folder question badge's own input, so G's needs-you keep rule (S-DOT-7)
+  // judges the same badges it renders.
   const { visibleRows, visibleBots, folderProps, filterBar, collapseAllFolders, expandAllFolders } =
-    useFolderFilter(rows, grouped)
+    useFolderFilter(rows, grouped, permissions)
   // The header's "N working" counts bots with a working session, the dot badge's own source.
   const botMembers = useMemo(() => all.filter((entry) => entry.kind === 'bot'), [all])
   const workingBots = useFolderRunning(botMembers).runningBots

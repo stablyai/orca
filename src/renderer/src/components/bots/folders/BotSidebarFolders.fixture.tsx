@@ -249,3 +249,54 @@ export const seedNarrowSwitch = seedFixture(320, async (frame) => {
   })
   await new Promise((resolve) => setTimeout(resolve, 150))
 })
+
+// v6 S-DOT-7: under G a folder with no running bot but a needs-you badge stays as a badge-only row.
+// Delta holds only `assistant` (needs you, nothing running) and is folded: G keeps its row with no
+// member line and its folded state; Alpha and Beta stay as running hits.
+const dot7Folders: BotFolder[] = [
+  folder('Alpha', '🅰️', false, ['launch', 'brand']),
+  folder('Beta', '🅱️', false, ['community', 'design']),
+  folder('Delta', '🇩', true, ['assistant'])
+]
+function dot7Fixture(width: number, interact?: (frame: HTMLElement) => void | Promise<void>) {
+  return defineFixture({
+    width,
+    store: {
+      folderWorkspaces: seedBots.map((each) =>
+        makeFolderWorkspace({
+          id: each.folderWorkspaceId,
+          projectGroupId: 'bots',
+          name: each.name,
+          folderPath: `/home/me/.orca/bots/${each.id}`,
+          isUnread: false
+        })
+      ),
+      agentStatusByPaneKey: acceptedAgentStatuses(
+        seedStatuses.map((entry) => [entry.paneKey, entry])
+      ),
+      unreadAgentCompletionPanes: seedUnread,
+      unifiedTabsByWorktree: seedTabs
+    },
+    setup: () => {
+      localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify({ folders: dot7Folders, loose: [] }))
+      notifyBotFolders()
+      stubBots(seedBots, undefined, {
+        results: {
+          'bots.list': { bots: seedBots, needsYou: { launch: 1, assistant: 2 }, needsYouAt: NOW },
+          'bots.upNext.unseen': { unseen: {} }
+        }
+      })
+    },
+    render: () => (
+      <ConfirmationDialogProvider>
+        <div className="flex flex-col bg-worktree-sidebar py-2 text-worktree-sidebar-foreground">
+          <SidebarBotsSection onOpenBot={() => {}} />
+        </div>
+      </ConfirmationDialogProvider>
+    ),
+    ...(interact ? { interact } : {})
+  })
+}
+
+export const seedDot7 = dot7Fixture(320, (frame) => clickBadge(frame, 'Beta', 'running-bots'))
+export const seedDot7Plain = dot7Fixture(320)

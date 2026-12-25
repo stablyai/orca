@@ -1,6 +1,6 @@
 // Folder fold writes shared by the list's view filter: the S0 restore, the filter unfolds and
 // collapse-all. Main window folds live in the shared layout (`saveFolders`); a secondary window
-// folds only its own `collapsedGroups` keys (`botFolder:<id>`), the split `toggleBotFolder` uses.
+// folds only its own `collapsedGroups` keys (`bot-folder:<id>`), the split `toggleBotFolder` uses.
 import { useAppStore } from '@/store'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { recordCollapsedGroupChanges } from '@/store/slices/ui/collapsed-group-toggle'

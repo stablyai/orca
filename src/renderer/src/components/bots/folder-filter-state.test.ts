@@ -17,7 +17,8 @@ import {
   rowMembers,
   sessionFoldKeys,
   workingBotIds,
-  type FolderFilterState
+  type FolderFilterState,
+  type FolderListRow
 } from './folder-filter-state'
 
 const leaf = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -100,6 +101,13 @@ const filter = (global: boolean, folders: string[] = []): FolderFilterState => (
   folders: new Set(folders),
   snap: null
 })
+
+const allOf = (row: unknown): Entry[] => {
+  if (typeof row !== 'object' || row === null || !('all' in row)) {
+    throw new Error('expected a narrowed folder row with `all`')
+  }
+  return (row as { all: Entry[] }).all
+}
 
 const names = (rows: readonly { kind: string; id: string; members?: Entry[] }[]) =>
   rows.map((row) => (row.kind === 'folder' ? `[${row.id}:${(row.members ?? []).map((m) => m.id).join(',')}]` : row.id))
@@ -185,7 +193,7 @@ describe('createRowsReader', () => {
     const c1 = bot('c1', 'h-c1')
     const lw = bot('lw', 'h-lw') // ungrouped, working
     const li = bot('li', 'h-li') // ungrouped, idle
-    const rows: FolderRow<Entry>[] = [
+    const rows: FolderListRow[] = [
       folder('f-a', [a1, a2]),
       folder('f-b', [b1]), // no working bot: dropped whole
       folder('f-c', [c1], { folded: true }), // folded with a hit: kept as is
@@ -195,9 +203,9 @@ describe('createRowsReader', () => {
     const read = createRowsReader(view, rows as never, filter(true))
     const out = read()
     expect(names(out as never)).toEqual(['[folder:f-a:a1]', '[folder:f-c:c1]', 'lw'])
-    const narrowed = out[0] as { members: Entry[]; all: Entry[] }
-    expect(narrowed.members.map((m) => m.id)).toEqual(['a1'])
-    expect(narrowed.all.map((m) => m.id)).toEqual(['a1', 'a2'])
+    const narrowed = out[0]
+    expect(narrowed?.kind === 'folder' && narrowed.members.map((m) => m.id)).toEqual(['a1'])
+    expect(allOf(narrowed).map((m) => m.id)).toEqual(['a1', 'a2'])
     // the folded hit folder is the original row object, not a narrowed copy
     expect(Object.is(out[1], rows[2])).toBe(true)
   })
@@ -218,7 +226,7 @@ describe('createRowsReader', () => {
     const e1 = bot('e1', 'h-e1')
     const l = bot('l', 'h-l')
     const foldedA = folder('f-a', [a1, a2], { folded: true })
-    const rows: FolderRow<Entry>[] = [
+    const rows: FolderListRow[] = [
       folder('f-a', [a1, a2]),
       foldedA,
       folder('f-b', [b1, b2]),
@@ -233,8 +241,8 @@ describe('createRowsReader', () => {
     // the folded row is a narrowed copy, not the source row, and keeps its full members in `all`
     expect(Object.is(out[1], foldedA)).toBe(false)
     expect(Object.is(out[2], rows[2])).toBe(true)
-    expect((out[0] as { all: Entry[] }).all.map((m) => m.id)).toEqual(['a1', 'a2'])
-    expect((out[1] as { all: Entry[] }).all.map((m) => m.id)).toEqual(['a1', 'a2'])
+    expect(allOf(out[0]).map((m) => m.id)).toEqual(['a1', 'a2'])
+    expect(allOf(out[1]).map((m) => m.id)).toEqual(['a1', 'a2'])
   })
 
   it('F(a): a folder that is F(a) itself and has no working bot is dropped whole', () => {
@@ -293,7 +301,7 @@ describe('createRowsReader', () => {
     const out = read()
     expect(names(out as never)).toEqual(['[folder:f-a:a2]', '[folder:f-b:b1]'])
     expect(Object.is(out[0], rows[0])).toBe(false)
-    expect((out[0] as { all: Entry[] }).all.map((m) => m.id)).toEqual(['a1', 'a2'])
+    expect(allOf(out[0]).map((m) => m.id)).toEqual(['a1', 'a2'])
     // f-b's only member is working, so nothing narrows: the source row itself comes back.
     expect(Object.is(out[1], rows[1])).toBe(true)
   })
@@ -308,7 +316,7 @@ describe('createRowsReader', () => {
     const out = createRowsReader(view, rows as never, filter(true))()
     expect(names(out as never)).toEqual(['[folder:f-fold:f1]'])
     expect(Object.is(out[0], rows[0])).toBe(false)
-    expect((out[0] as { all: Entry[] }).all.map((m) => m.id)).toEqual(['f1', 'f2'])
+    expect(allOf(out[0]).map((m) => m.id)).toEqual(['f1', 'f2'])
   })
 
   it('G: a folded row with no hit is dropped whole', () => {
