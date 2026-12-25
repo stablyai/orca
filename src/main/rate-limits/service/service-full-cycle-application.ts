@@ -3,7 +3,6 @@ import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-cr
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
-import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
 import { startCopilotUsageFetch } from './service-copilot-usage-fetch'
 import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -23,35 +22,29 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'muse'),
       onBeforeFetch: (muse) => this.updateState({ ...this.state, muse })
     })
-    const deepseekBeforeFetch = this.state.deepseek
-    const deepseekProviderSignal = this.providerUsageAbortSignal('deepseek')
-    const deepseekCycle = new AbortController()
-    const deepseekTask = startDeepSeekUsageFetch({
-      signal: AbortSignal.any([signal, deepseekProviderSignal, deepseekCycle.signal]),
-      enabled: this.isProviderUsageEnabled('deepseek'),
-      rateLimitedUntilMs: !options?.force
-        ? deepseekBeforeFetch?.usageMetadata?.retryAtMs
-        : undefined,
-      previous: deepseekBeforeFetch,
-      resolveConfig: () => this.deepSeekUsage.resolveConfig(),
-      getGeneration: () => this.deepSeekUsage.generation.current,
-      getLastConfigHash: () => this.deepSeekUsage.generation.lastConfigHash,
-      onConfigChanged: (nextHash) => void this.deepSeekUsage.generation.advance(nextHash),
-      withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'deepseek'),
-      onBeforeFetch: (deepseek) => this.updateState({ ...this.state, deepseek }),
-      getCurrent: () => this.state.deepseek
-    })
+    const deepseekTask = this.deepSeekUsage.startFullCycle(signal, options)
+    const bf16Task = this.bf16Usage.startFullCycle(signal, options)
     const copilotTask = startCopilotUsageFetch(this.copilotUsageHost(), signal)
+    const restoreTasksIfAborted = (): void => {
+      deepseekTask.restoreIfAborted()
+      bf16Task.restoreIfAborted()
+    }
     let prepared
     try {
       prepared = await this.prepareFetchAllCycle(signal, options)
     } finally {
       if (!prepared) {
         museCycle.abort()
-        deepseekCycle.abort()
+        deepseekTask.abort()
+        bf16Task.abort()
         copilotTask.abort()
-        await Promise.all([museResultPromise, deepseekTask.promise, copilotTask.promise])
-        deepseekTask.restoreIfAborted()
+        await Promise.all([
+          museResultPromise,
+          deepseekTask.promise,
+          bf16Task.promise,
+          copilotTask.promise
+        ])
+        restoreTasksIfAborted()
       }
     }
     if (!prepared) {
@@ -72,7 +65,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult]
     } = prepared
     if (signal.aborted) {
-      deepseekTask.restoreIfAborted()
+      restoreTasksIfAborted()
       return
     }
 
@@ -94,7 +87,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         : null
     const gateAt = latestCodexHome?.skip ? Date.now() : codexGateAt
     if (signal.aborted) {
-      deepseekTask.restoreIfAborted()
+      restoreTasksIfAborted()
       return
     }
     const latestClaudeAuthPreparation =
@@ -104,7 +97,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         ? await this.claudeAuthPreparationResolver?.(claudeTarget)
         : undefined
     if (signal.aborted) {
-      deepseekTask.restoreIfAborted()
+      restoreTasksIfAborted()
       return
     }
     const latestClaudeProvenance = latestClaudeAuthPreparation?.provenance ?? 'system'
@@ -202,7 +195,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       prepared.zcodeResultPromise
     ])
     if (signal.aborted) {
-      deepseekTask.restoreIfAborted()
+      restoreTasksIfAborted()
       return
     }
     const shouldApplyGemini = !prepared.geminiDisabled && isCurrent('gemini')
@@ -256,15 +249,17 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
-    const [grokSettled, museSettled, deepseekFetch, copilotSettled, vibe] = await Promise.all([
-      prepared.grokResultPromise,
-      museResultPromise,
-      deepseekTask.promise,
-      copilotTask.promise,
-      prepared.mistralVibeResultPromise
-    ])
+    const [grokSettled, museSettled, deepseekFetch, bf16Fetch, copilotSettled, vibe] =
+      await Promise.all([
+        prepared.grokResultPromise,
+        museResultPromise,
+        deepseekTask.promise,
+        bf16Task.promise,
+        copilotTask.promise,
+        prepared.mistralVibeResultPromise
+      ])
     if (signal.aborted) {
-      deepseekTask.restoreIfAborted()
+      restoreTasksIfAborted()
       return
     }
     const shouldApplyGrok = !prepared.grokDisabled && isCurrent('grok')
@@ -284,22 +279,11 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       applyStalePolicy,
       onSettled: (reading) => this.trackActiveFailureStreak('muse', reading)
     })
-    const deepseek = resolveDeepSeekCycleState({
-      enabledNow: this.isProviderUsageEnabled('deepseek'),
-      aborted: deepseekProviderSignal.aborted,
-      currentGeneration: this.deepSeekUsage.generation.current,
-      fetchGeneration: deepseekFetch.generation,
-      configChanged: deepseekFetch.configChanged,
-      skipped: deepseekFetch.skipped,
-      settled: deepseekFetch.settled,
-      beforeFetch: deepseekBeforeFetch,
-      current: this.state.deepseek,
-      applyStalePolicy,
-      onSettled: (reading) => this.trackActiveFailureStreak('deepseek', reading)
-    })
+    const deepseek = deepseekTask.resolve(deepseekFetch)
+    const bf16 = bf16Task.resolve(bf16Fetch)
     const mistralVibe = this.resolveMistralVibeFetch(vibe, prepared)
     const copilot = copilotTask.resolve(copilotSettled)
     const nextGrok = shouldApplyGrok ? applyStalePolicy(grok, previousState.grok) : this.state.grok
-    this.updateState({ ...this.state, grok: nextGrok, muse, deepseek, copilot, mistralVibe })
+    this.updateState({ ...this.state, grok: nextGrok, muse, deepseek, bf16, copilot, mistralVibe })
   }
 }

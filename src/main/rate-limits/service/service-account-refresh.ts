@@ -175,6 +175,10 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.deepSeekUsage.invalidateCredentialState()
   }
 
+  invalidateBf16CredentialState(): void {
+    this.bf16Usage.invalidateCredentialState()
+  }
+
   private async finishAccountChange(
     p: 'claude' | 'codex',
     outId: string | null | undefined,

@@ -1,6 +1,7 @@
 import { RateLimitServiceResultPolicy } from './service-result-policy'
 import { withUsageReadingAccount } from '../providers/usage-reading-account'
 import { isSystemDefaultClaudeAuth } from './service-types'
+import { Bf16Usage } from './sibling-providers/bf16-usage'
 import { CursorUsage } from './sibling-providers/cursor-usage'
 import { DeepSeekUsage } from './sibling-providers/deepseek-usage'
 import { GrokUsage } from './sibling-providers/grok-usage'
@@ -65,6 +66,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     trackWatchedProviderSettlement: (...args) => this.trackWatchedProviderSettlement(...args),
     watchHostCredential: (...args) => this.watchHostCredential(...args)
   }
+  protected readonly bf16Usage = new Bf16Usage(this.siblingProviderHost)
   protected readonly cursorUsage = new CursorUsage(this.siblingProviderHost)
   protected readonly deepSeekUsage = new DeepSeekUsage(this.siblingProviderHost)
   protected readonly grokUsage = new GrokUsage(

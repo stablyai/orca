@@ -54,6 +54,7 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   zcode: 'zcode',
   muse: 'muse',
   deepseek: 'deepseek',
+  bf16: 'bf16',
   mistralVibe: 'mistral-vibe'
 }
 
@@ -129,6 +130,7 @@ function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
     copilotAuthConfigured: partial.copilotAuthConfigured === true,
     zcodePlanApiKeyConfigured: partial.zcodePlanApiKeyConfigured === true,
     deepseekApiKeyConfigured: partial.deepseekApiKeyConfigured === true,
+    bf16ApiKeyConfigured: partial.bf16ApiKeyConfigured === true,
     claudeTarget: partial.claudeTarget ?? { runtime: 'host', wslDistro: null },
     codexTarget: partial.codexTarget ?? { runtime: 'host', wslDistro: null },
     antigravityTarget: partial.antigravityTarget ?? { runtime: 'host', wslDistro: null },
@@ -175,7 +177,10 @@ function isSignInSavedHereOnly(local: RateLimitState, key: UsageProviderKey): bo
   if (key === 'zcode') {
     return local.zcodePlanApiKeyConfigured === true
   }
-  return key === 'deepseek' && local.deepseekApiKeyConfigured === true
+  if (key === 'deepseek') {
+    return local.deepseekApiKeyConfigured === true
+  }
+  return key === 'bf16' && local.bf16ApiKeyConfigured === true
 }
 
 // Only explicit setup failures qualify; unavailable can also mean an old CLI or an account switch without a reading.
@@ -192,6 +197,7 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'copilot',
   'muse',
   'deepseek',
+  'bf16',
   'mistralVibe'
 ])
 

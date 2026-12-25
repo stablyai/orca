@@ -45,6 +45,7 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:refreshOpenCodeGo'),
   refreshZcode: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshZcode'),
   refreshDeepSeek: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshDeepSeek'),
+  refreshBf16: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshBf16'),
   refreshAntigravity: (): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refreshAntigravity'),
   readUsageForRuntimeTarget: (

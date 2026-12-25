@@ -131,6 +131,7 @@ it.each([
       minimaxCredentials: { getStatus: async () => ({ configured: false }) },
       zcodePlanCredentials: { getStatus: async () => ({ configured: false }) },
       deepseekCredentials: { getStatus: async () => ({ configured: false }) },
+      bf16Credentials: { getStatus: async () => ({ configured: false }) },
       runtime: { call, subscribe: async () => ({ unsubscribe: () => {} }) },
       runtimeEnvironments: {
         call,
@@ -261,6 +262,7 @@ it('refreshes remote pausedAccounts with a single settings.get on stream ready o
     minimaxCredentials: { getStatus: async () => ({ configured: false }) },
     zcodePlanCredentials: { getStatus: async () => ({ configured: false }) },
     deepseekCredentials: { getStatus: async () => ({ configured: false }) },
+    bf16Credentials: { getStatus: async () => ({ configured: false }) },
     runtime: { call, subscribe: async () => ({ unsubscribe: () => {} }) },
     runtimeEnvironments: {
       call,

@@ -85,6 +85,16 @@ export type DeepSeekResolvedConfig = {
   error: string | null
 }
 
+export type Bf16RateLimitConfig = {
+  apiKey: string
+  source: 'saved' | 'env' | null
+}
+
+export type Bf16ResolvedConfig = {
+  config: Bf16RateLimitConfig
+  error: string | null
+}
+
 export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
@@ -150,6 +160,7 @@ export type InternalRateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  bf16: ProviderRateLimits | null
   mistralVibe: ProviderRateLimits | null
 }
 

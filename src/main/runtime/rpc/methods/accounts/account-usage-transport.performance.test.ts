@@ -26,6 +26,9 @@ vi.mock('../../../../zcode/zcode-plan-api-key-store', () => ({
 vi.mock('../../../../deepseek/deepseek-api-key-store', () => ({
   hasDeepSeekApiKey: async () => false
 }))
+vi.mock('../../../../bf16/bf16-api-key-store', () => ({
+  hasBf16ApiKey: async () => false
+}))
 vi.mock('../../../../rate-limits/providers/claude/claude-active-usage-fetch', () => ({
   fetchActiveClaudeRateLimits: async () => reading('claude')
 }))

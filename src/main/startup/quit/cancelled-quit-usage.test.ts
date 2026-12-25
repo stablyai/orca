@@ -42,6 +42,7 @@ vi.mock('../../minimax/minimax-cookie-store', () => ({
 vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
 vi.mock('../../deepseek/deepseek-api-key-store', () => ({ hasDeepSeekApiKey: async () => false }))
+vi.mock('../../bf16/bf16-api-key-store', () => ({ hasBf16ApiKey: async () => false }))
 
 it('keeps publishing usage after a quit is cancelled', async () => {
   const webContents = Object.assign(new EventEmitter(), { id: 7, send: vi.fn() })

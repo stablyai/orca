@@ -17,6 +17,7 @@ type BooleanQueuedFlag =
   | 'openCodeGoOnlyFetchQueued'
   | 'zcodeOnlyFetchQueued'
   | 'deepseekOnlyFetchQueued'
+  | 'bf16OnlyFetchQueued'
 
 export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProviderCycles {
   protected readonly resetReads = new Set<ActiveRateLimitProvider>()
@@ -136,45 +137,43 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
     return this.fetchGated('kimiOnlyFetchQueued', (s) => this.kimiUsage.runCycle(s, o), o)
   }
 
-  protected fetchCursorOnly(options?: { force?: boolean }): Promise<void> {
-    return this.fetchQueuedProvider(
-      'cursorOnlyFetchQueued',
-      (s) => this.cursorUsage.runCycle(s, { force: options?.force ?? false }),
-      options?.force
-    )
+  private queueSibling(
+    flag: BooleanQueuedFlag,
+    run: (s: AbortSignal, o: { force: boolean }) => Promise<void>,
+    o?: { force?: boolean }
+  ): Promise<void> {
+    return this.fetchQueuedProvider(flag, (s) => run(s, { force: o?.force ?? false }), o?.force)
   }
 
-  protected fetchCopilotOnly(options?: { force?: boolean }): Promise<void> {
-    return this.fetchQueuedProvider(
+  protected fetchCursorOnly = (o?: { force?: boolean }): Promise<void> =>
+    this.queueSibling('cursorOnlyFetchQueued', (s, opts) => this.cursorUsage.runCycle(s, opts), o)
+
+  protected fetchCopilotOnly = (o?: { force?: boolean }): Promise<void> =>
+    this.queueSibling(
       'copilotOnlyFetchQueued',
-      (s) => this.runFetchCopilotOnlyCycle(s, { force: options?.force ?? false }),
-      options?.force
+      (s, opts) => this.runFetchCopilotOnlyCycle(s, opts),
+      o
     )
-  }
 
-  protected fetchOpenCodeGoOnly(options?: { force?: boolean }): Promise<void> {
-    return this.fetchQueuedProvider(
+  protected fetchOpenCodeGoOnly = (o?: { force?: boolean }): Promise<void> =>
+    this.queueSibling(
       'openCodeGoOnlyFetchQueued',
-      (s) => this.openCodeGoUsage.runCycle(s, { force: options?.force ?? false }),
-      options?.force
+      (s, opts) => this.openCodeGoUsage.runCycle(s, opts),
+      o
     )
-  }
 
-  protected fetchZcodeOnly(options?: { force?: boolean }): Promise<void> {
-    return this.fetchQueuedProvider(
-      'zcodeOnlyFetchQueued',
-      (s) => this.zcodeUsage.runCycle(s, { force: options?.force ?? false }),
-      options?.force
-    )
-  }
+  protected fetchZcodeOnly = (o?: { force?: boolean }): Promise<void> =>
+    this.queueSibling('zcodeOnlyFetchQueued', (s, opts) => this.zcodeUsage.runCycle(s, opts), o)
 
-  protected fetchDeepSeekOnly(options?: { force?: boolean }): Promise<void> {
-    return this.fetchQueuedProvider(
+  protected fetchDeepSeekOnly = (o?: { force?: boolean }): Promise<void> =>
+    this.queueSibling(
       'deepseekOnlyFetchQueued',
-      (s) => this.deepSeekUsage.runCycle(s, { force: options?.force ?? false }),
-      options?.force
+      (s, opts) => this.deepSeekUsage.runCycle(s, opts),
+      o
     )
-  }
+
+  protected fetchBf16Only = (o?: { force?: boolean }): Promise<void> =>
+    this.queueSibling('bf16OnlyFetchQueued', (s, opts) => this.bf16Usage.runCycle(s, opts), o)
 
   protected async fetchAntigravityOnly(
     options?: readingFetch.AntigravityFetchOptions
@@ -310,7 +309,8 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
       ['copilotOnlyFetchQueued', (s) => this.runFetchCopilotOnlyCycle(s, { force: true })],
       ['openCodeGoOnlyFetchQueued', (s) => this.openCodeGoUsage.runCycle(s, { force: true })],
       ['zcodeOnlyFetchQueued', (s) => this.zcodeUsage.runCycle(s, { force: true })],
-      ['deepseekOnlyFetchQueued', (s) => this.deepSeekUsage.runCycle(s, { force: true })]
+      ['deepseekOnlyFetchQueued', (s) => this.deepSeekUsage.runCycle(s, { force: true })],
+      ['bf16OnlyFetchQueued', (s) => this.bf16Usage.runCycle(s, { force: true })]
     ]
     for (const [flag, run] of booleanQueued) {
       if (this[flag]) {

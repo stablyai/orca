@@ -8,21 +8,8 @@ import {
   type CodexAccountSelectionTarget,
   normalizeCodexAccountSelectionTarget
 } from '../../../shared/agent-accounts/codex/codex-selection-lane'
-import {
-  MIN_REFETCH_MS,
-  type CodexHomePathResolver,
-  type KimiHomeResolver,
-  type ClaudeAuthPreparationResolver,
-  type OpenCodeGoRateLimitConfig,
-  type MiniMaxRateLimitConfig,
-  type ClaudeOAuthUsageEnabledResolver,
-  type MuseUsageEnabledResolver,
-  type ProviderUsagePolicyResolver,
-  type ZcodePlanRateLimitConfig,
-  type DeepSeekRateLimitConfig,
-  type GeminiCliOAuthEnabledResolver,
-  type InactiveCodexAccountInfo
-} from './service-types'
+import { MIN_REFETCH_MS } from './service-types'
+import type * as ServiceTypes from './service-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { withoutExpiredMuseWeekly } from './service-muse-usage-fetch'
 import {
@@ -57,7 +44,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     return this.refreshIfWatched()
   }
 
-  setCodexHomePathResolver(resolver: CodexHomePathResolver): void {
+  setCodexHomePathResolver(resolver: ServiceTypes.CodexHomePathResolver): void {
     this.codexHomePathResolver = resolver
   }
 
@@ -69,12 +56,12 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.codexFetchTarget = next
   }
 
-  setKimiHomeResolver(resolver: KimiHomeResolver): void {
+  setKimiHomeResolver(resolver: ServiceTypes.KimiHomeResolver): void {
     this.kimiUsage.homeResolver = resolver
     this.credentialChangeWatcher.clear('kimi')
   }
 
-  setClaudeAuthPreparationResolver(resolver: ClaudeAuthPreparationResolver): void {
+  setClaudeAuthPreparationResolver(resolver: ServiceTypes.ClaudeAuthPreparationResolver): void {
     this.claudeAuthPreparationResolver = resolver
   }
 
@@ -87,29 +74,26 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   setOpenCodeGoConfigResolver(
-    resolver: () => OpenCodeGoRateLimitConfig,
+    resolver: () => ServiceTypes.OpenCodeGoRateLimitConfig,
     apiKeyResolver?: () => string | null | Promise<string | null>
   ): void {
     this.openCodeGoUsage.configResolver = resolver
     this.openCodeGoUsage.apiKeyResolver = apiKeyResolver ?? null
   }
-  setMiniMaxConfigResolver(
-    resolver: () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
-  ): void {
+  setMiniMaxConfigResolver(resolver: typeof this.miniMaxUsage.configResolver): void {
     this.miniMaxUsage.configResolver = resolver
   }
-  setZcodePlanConfigResolver(
-    resolver: () => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>
-  ): void {
+  setZcodePlanConfigResolver(resolver: typeof this.zcodeUsage.configResolver): void {
     this.zcodeUsage.configResolver = resolver
   }
-  setGeminiCliOAuthEnabledResolver(resolver: GeminiCliOAuthEnabledResolver): void {
+  setGeminiCliOAuthEnabledResolver(resolver: ServiceTypes.GeminiCliOAuthEnabledResolver): void {
     this.geminiCliOAuthEnabledResolver = resolver
   }
-  setDeepSeekConfigResolver(
-    resolver: () => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>
-  ): void {
+  setDeepSeekConfigResolver(resolver: typeof this.deepSeekUsage.configResolver): void {
     this.deepSeekUsage.configResolver = resolver
+  }
+  setBf16ConfigResolver(resolver: typeof this.bf16Usage.configResolver): void {
+    this.bf16Usage.configResolver = resolver
   }
 
   async refreshDeepSeek(): Promise<RateLimitState> {
@@ -117,7 +101,12 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     return this.getState()
   }
 
-  setClaudeOAuthUsageEnabledResolver(resolver: ClaudeOAuthUsageEnabledResolver): void {
+  async refreshBf16(): Promise<RateLimitState> {
+    await this.fetchBf16Only({ force: true })
+    return this.getState()
+  }
+
+  setClaudeOAuthUsageEnabledResolver(resolver: ServiceTypes.ClaudeOAuthUsageEnabledResolver): void {
     this.claudeOAuthUsageEnabledResolver = resolver
   }
 
@@ -143,11 +132,11 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     }
   }
 
-  setMuseUsageEnabledResolver(resolver: MuseUsageEnabledResolver): void {
+  setMuseUsageEnabledResolver(resolver: ServiceTypes.MuseUsageEnabledResolver): void {
     this.providerUsageGate.setMuseUsageEnabledResolver(resolver)
   }
 
-  setProviderUsagePolicyResolver(resolver: ProviderUsagePolicyResolver): void {
+  setProviderUsagePolicyResolver(resolver: ServiceTypes.ProviderUsagePolicyResolver): void {
     this.providerUsageGate.setProviderUsagePolicyResolver(resolver)
     this.reconcileProviderUsage()
   }
@@ -184,7 +173,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.inactiveClaudeAccountsGeneration += 1
   }
 
-  setInactiveCodexAccountsResolver(resolver: () => InactiveCodexAccountInfo[]): void {
+  setInactiveCodexAccountsResolver(resolver: () => ServiceTypes.InactiveCodexAccountInfo[]): void {
     this.inactiveCodexAccountsResolver = resolver
     this.inactiveCodexAccountsGeneration += 1
     this.pruneInactiveCodexState()

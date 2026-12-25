@@ -187,3 +187,26 @@ export function deepseekKeyDescription(
         { host: host.label }
       )
 }
+
+export function bf16KeyDescription(
+  host: UsageCredentialHost,
+  t: Translate = translate,
+  hostNamed = true
+): string {
+  if (host.label === null) {
+    return t(
+      'auto.components.settings.Bf16AccountsSection.keyDescription',
+      'Paste a bf16.ai API key. Stored locally, encrypted when the OS supports it, and sent only to api.bf16.ai for balance checks.'
+    )
+  }
+  return !hostNamed
+    ? t(
+        'auto.components.settings.Bf16AccountsSection.keyOnHostDescriptionNoName',
+        'Paste a bf16.ai API key. Stored on the remote server and sent from there only to api.bf16.ai for balance checks.'
+      )
+    : t(
+        'auto.components.settings.Bf16AccountsSection.keyOnHostDescription',
+        'Paste a bf16.ai API key. Stored on {{host}} and sent from there only to api.bf16.ai for balance checks.',
+        { host: host.label }
+      )
+}

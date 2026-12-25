@@ -44,12 +44,16 @@ export type PrepaidBalanceEntry = {
   total: number
   granted: number
   toppedUp: number
+  /** Amount held by in-flight requests when reported instead of a topped-up/granted split (e.g. bf16.ai). */
+  reserved?: number
 }
 
-/** Prepaid monetary account balance returned by pay-as-you-go API providers (e.g. DeepSeek). */
+/** Prepaid monetary account balance returned by pay-as-you-go API providers (e.g. DeepSeek, bf16.ai). */
 export type PrepaidAccountBalance = {
   available: boolean
   entries: PrepaidBalanceEntry[]
+  /** Active concurrent requests vs tier limit when reported (e.g. bf16.ai). */
+  concurrency?: { inUse: number; limit: number }
 }
 
 export type RateLimitBucket = RateLimitWindow & {
@@ -160,6 +164,7 @@ export type ProviderRateLimits = {
     | 'zcode'
     | 'muse'
     | 'deepseek'
+    | 'bf16'
     | 'mistral-vibe'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
@@ -300,6 +305,7 @@ export type RateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  bf16: ProviderRateLimits | null
   mistralVibe: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
@@ -319,6 +325,8 @@ export type RateLimitState = {
   zcodePlanApiKeyConfigured?: boolean
   /** Expose DeepSeek API key presence (saved or env) only; retain secret in main and keep DeepSeek visible across reloads. */
   deepseekApiKeyConfigured?: boolean
+  /** Expose bf16.ai API key presence (saved or env) only; retain secret in main and keep bf16.ai visible across reloads. */
+  bf16ApiKeyConfigured?: boolean
   claudeTarget: RateLimitRuntimeTarget
   codexTarget: RateLimitRuntimeTarget
   antigravityTarget?: RateLimitRuntimeTarget

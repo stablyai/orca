@@ -3,7 +3,7 @@ title: Usage & rate-limit tracking
 description: Track live AI rate limits, reset timers, and credit balances across Claude, Codex, Gemini, Antigravity, Cursor, OpenCode, DeepSeek, and more in Orca.
 ---
 
-Orca tracks usage for Claude Code, Codex, Muse Code, Gemini, Antigravity, OpenCode / OpenCode Go, Kimi Code, MiniMax, Grok, Cursor, DeepSeek, GitHub Copilot CLI, ZCode, and GLM Coding Plans and surfaces it in the status bar, so you know how close you are to a rate limit before an agent stalls.
+Orca tracks usage for Claude Code, Codex, Muse Code, Gemini, Antigravity, OpenCode / OpenCode Go, Kimi Code, MiniMax, Grok, Cursor, DeepSeek, bf16.ai, GitHub Copilot CLI, ZCode, and GLM Coding Plans and surfaces it in the status bar, so you know how close you are to a rate limit before an agent stalls.
 
 Antigravity usage is read via `agy -p /usage` (requires `agy` 1.1.11 or newer) and appears by default whenever `agy` is installed. To stop background usage checks, hide Antigravity from the status bar menu (**Settings → Appearance → Status bar**) or disable the agent. The choice applies to the host running Antigravity.
 
@@ -24,6 +24,7 @@ The source depends on the provider. For most providers, Orca fetches your usage 
 - **OpenCode Go**: usage comes from its console API and needs your full `opencode.ai` Cookie header, including `__Host-console_session`, under **Settings → Accounts**. An `auth` cookie alone is insufficient.
 - **Cursor**: Orca reads the existing Cursor sign-in on your computer and shows the plan's monthly usage in the status bar, Usage popover, and **Settings → Accounts → Cursor**. It does not sign you in; if the saved session expires, run `cursor-agent login`. A refused usage request reads as a usage failure, not an expired login.
 - **DeepSeek prepaid balance**: add an API key under **Settings → Accounts → DeepSeek API**. Orca also uses `DEEPSEEK_API_KEY` when no key is saved in Orca. The balance appears in the Usage popover and on the paired mobile Accounts screen.
+- **bf16.ai prepaid balance**: add an API key under **Settings → Accounts → bf16.ai** (or set `BF16_API_KEY` in the host environment; a saved key takes priority). Orca polls `GET https://api.bf16.ai/v1/me` read-only to display your remaining USD balance, reserved amount, tier, and active concurrency in the status bar, Usage popover, and paired mobile Accounts screen. See the [bf16.ai Orca docs](https://bf16.ai/docs/clients/orca).
 - **GitHub Copilot CLI**: AI credits appear in the status bar and Accounts.
 - **ZCode**: the **Coding Plan** quota appears alongside the session history it reads from on-disk transcripts.
 - **GLM Coding Plan**: link a plan directly under **Settings → Accounts → GLM Coding Plan** by picking the plan site (Z.AI or Zhipu BigModel) and saving the plan API key. No ZCode CLI sign-in is required, and a saved key takes priority over the ZCode CLI sign-in. The plan appears in the usage roster like any other provider.
