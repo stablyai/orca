@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { pluginBotAttributionSchema } from './plugin-host-api-bot'
 import { pluginWorkspaceIdSchema } from './plugin-host-api-workspace-methods'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -29,7 +30,10 @@ export const pluginWorkspaceContextSchema = lazyZodSchema(() =>
             })
             .strict()
         )
-        .max(PLUGIN_WORKSPACE_TERMINAL_LIMIT)
+        .max(PLUGIN_WORKSPACE_TERMINAL_LIMIT),
+      /** The bot this workspace belongs to (its home folder or a workspace it owns), or null for a
+       *  person's workspace. Absent on older hosts. */
+      bot: pluginBotAttributionSchema.nullable().optional()
     })
     .strict()
     .nullable()

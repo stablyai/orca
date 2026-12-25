@@ -12,6 +12,11 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import { isRepoHidden } from '../../../../shared/project/catalog/hidden-projects'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 import type { PluginHostServices } from './plugin-host-method-bindings'
+import {
+  pluginBotForFolderWorkspace,
+  pluginBotForWorktree,
+  readPluginBotDirectory
+} from './plugin-bot-attribution'
 
 type WorkspaceList = PluginHostResult<'workspace.list'>
 type WorkspaceStatus = NonNullable<WorkspaceList['workspaces'][number]['status']>
@@ -27,7 +32,11 @@ const worktreeListAnswer = lazyZodSchema(() =>
         path: z.string(),
         branch: z.string().optional(),
         hostId: z.string().optional(),
-        identity: z.object({ key: z.string() }).optional()
+        identity: z.object({ key: z.string() }).optional(),
+        botOwner: z
+          .object({ botId: z.string(), released: z.boolean().optional() })
+          .nullable()
+          .optional()
       })
     ),
     totalCount: z.number().optional(),
@@ -60,7 +69,11 @@ const folderListAnswer = lazyZodSchema(() =>
         name: z.string(),
         folderPath: z.string(),
         executionHostId: z.string().nullable().optional(),
-        connectionId: z.string().nullable().optional()
+        connectionId: z.string().nullable().optional(),
+        botOwner: z
+          .object({ botId: z.string(), released: z.boolean().optional() })
+          .nullable()
+          .optional()
       })
     )
   })
@@ -184,10 +197,11 @@ export async function listPluginWorkspaces(
   includeStatus: boolean,
   statusSource: PluginStatusListingOwner = call
 ): Promise<WorkspaceList> {
-  const [listed, repos, folderList, statuses] = await Promise.all([
+  const [listed, repos, folderList, bots, statuses] = await Promise.all([
     call('worktree.list', { limit: PLUGIN_WORKSPACE_LIST_LIMIT }),
     call('repo.list', {}),
     call('folderWorkspace.list', undefined),
+    readPluginBotDirectory(call),
     includeStatus ? workspaceStatuses(call, statusSource) : null
   ])
   const { worktrees, totalCount, truncated } = worktreeListAnswer.parse(listed)
@@ -209,7 +223,8 @@ export async function listPluginWorkspaces(
       projectId: worktree.repoId,
       path: worktree.path,
       branch: folder ? null : (branchName(worktree.branch)?.slice(0, LABEL_MAX) ?? null),
-      hostId: worktree.hostId ?? null
+      hostId: worktree.hostId ?? null,
+      bot: pluginBotForWorktree(bots, worktree)
     })
   })
   // Project-group folders have no repo row; their key is what selectors take.
@@ -222,7 +237,8 @@ export async function listPluginWorkspaces(
       projectId: null,
       path: folder.folderPath,
       branch: null,
-      hostId: folder.executionHostId ?? null
+      hostId: folder.executionHostId ?? null,
+      bot: pluginBotForFolderWorkspace(bots, folder)
     })
   )
   const room = PLUGIN_WORKSPACE_LIST_LIMIT - worktreeRows.length
