@@ -20523,12 +20523,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "Fechar aba fixada?",
-            "0d1963f4a6": "Esta aba está fixada. Tem certeza de que quer fechá-la?",
-            "dont_ask_again": "Não perguntar novamente para abas fixadas",
             "0b38ee2f86": "Cancelar",
             "c337c9d75c": "Fechar",
             "unsent_notes_title": "Descartar notas não enviadas?",
-            "unsent_notes_description": "Esta aba tem notas que você não enviou. Fechá-la descarta essas notas."
+            "unsent_notes_discard": "Descartar"
           },
           "TerminalRemoteRuntimeReconnectBanner": {
             "disconnectedTitle": "Runtime remoto desconectado",
@@ -27053,6 +27051,9 @@
           "closedToast_many": "{{count}} arquivos com alterações não salvas de {{workspace}} foram fechados",
           "reopen": "Reabrir",
           "reopenFailed": "Não foi possível reabrir alguns arquivos. Abra um espaço de trabalho e tente Reabrir novamente.",
+          "tooLargeToKeep_one": "{{count}} arquivo é grande demais para ser mantido depois que esta mensagem for fechada. Reabra-o agora.",
+          "tooLargeToKeep_other": "{{count}} arquivos são grandes demais para serem mantidos depois que esta mensagem for fechada. Reabra-os agora.",
+          "tooLargeToKeep_many": "{{count}} arquivos são grandes demais para serem mantidos depois que esta mensagem for fechada. Reabra-os agora.",
           "line_one": "As edições não salvas em {{count}} arquivo serão descartadas: {{files}}",
           "line_other": "As edições não salvas em {{count}} arquivos serão descartadas: {{files}}",
           "line_many": "As edições não salvas em {{count}} arquivos serão descartadas: {{files}}"
@@ -27127,6 +27128,7 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
+        "copyId": "Copiar ID",
         "copySessionId": "Copiar ID da Sessão",
         "copySessionIdSuccess": "ID da sessão copiado",
         "copySessionIdError": "Não foi possível copiar o ID da sessão",

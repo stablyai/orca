@@ -5,7 +5,11 @@ import type WebSocket from 'ws'
 import type { RawData } from 'ws'
 import { relayHostLogDigest } from '../../observability/relay-host-log-digest.js'
 import type { RelayClientAcceptTimedStage } from '../../observability/relay-observability.js'
-import { type ProcessQueuedByteBudget, type SpliceCloseInfo, wireSplice } from '../splice-forwarder.js'
+import {
+  type ProcessQueuedByteBudget,
+  type SpliceCloseInfo,
+  wireSplice
+} from '../splice-forwarder.js'
 import { sendFrame } from './control-frames.js'
 import { failReservationBestEffort, releaseActivitySettled } from './deferred-releases.js'
 import type { HostDrains } from './host-drains.js'
