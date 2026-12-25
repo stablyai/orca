@@ -1301,7 +1301,7 @@
 1 src/main/runtime/orchestration/workers/lifecycle/external-worker-terminal-exit.ts
 2 src/main/runtime/orchestration/workers/lifecycle/lifecycle-reconciliation.ts
 2 src/main/runtime/orchestration/workers/lifecycle/worker-created-terminal-owner.ts
-10 src/main/runtime/orchestration/workers/lifecycle/worker-exit-observation.ts
+11 src/main/runtime/orchestration/workers/lifecycle/worker-exit-observation.ts # one presence read when an agent ends, to tell a mid-turn crash from an idle exit
 4 src/main/runtime/orchestration/workers/lifecycle/worker-exit-settlement.ts
 2 src/main/runtime/orchestration/workers/reports/report-follow-up-action.ts
 7 src/main/runtime/orchestration/workers/reports/unread-worker-mail-bounce.ts
