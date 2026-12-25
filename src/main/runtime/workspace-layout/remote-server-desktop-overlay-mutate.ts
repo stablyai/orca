@@ -20,6 +20,7 @@ import {
   isOverlayBucketEmpty,
   isStagedDraftsKey,
   MIGRATED_WINDOW_KEY,
+  orderedWindowKeys,
   sameOverlayDraft,
   sameOverlayMeta,
   sameOverlayPages,
@@ -37,10 +38,7 @@ export function migrateStoredSessionIntoOverlay(
   const migrated = entry.byWindow[MIGRATED_WINDOW_KEY] ?? emptyOverlayBucket()
   const ownedDrafts = new Set<string>()
   const ownedPages = new Set<string>()
-  for (const [winKey, bucket] of Object.entries(entry.byWindow)) {
-    if (winKey === MIGRATED_WINDOW_KEY) {
-      continue
-    }
+  for (const bucket of Object.values(entry.byWindow)) {
     for (const key of Object.keys(bucket.drafts)) {
       ownedDrafts.add(key)
     }
@@ -258,12 +256,7 @@ export function mergeOverlayEntry(
   const browserTabMetaByWorkspace: Record<string, PureClientDesktopBrowserTabMeta> = {}
   const draftsByKey = new Map<string, PersistedOpenFile>()
   const byWindow = entry?.byWindow ?? {}
-  const keys = Object.keys(byWindow)
-    .filter((key) => !isStagedDraftsKey(key) && !isMovedDraftsKey(key))
-    .sort((a, b) =>
-      a === MIGRATED_WINDOW_KEY ? -1 : b === MIGRATED_WINDOW_KEY ? 1 : a.localeCompare(b)
-    )
-  for (const winKey of keys) {
+  for (const winKey of orderedWindowKeys(byWindow)) {
     const bucket = byWindow[winKey]!
     Object.assign(browserPagesByWorkspace, bucket.browserPages)
     Object.assign(browserTabMetaByWorkspace, bucket.browserTabMeta)

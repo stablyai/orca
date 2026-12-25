@@ -9,6 +9,7 @@ import {
   pureClientDraftTabKey,
   type PureClientDesktopOverlayPatch
 } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
 import { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import { applyRemoteDesktopOverlayPatch } from './remote-server-overlay-drafts'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
@@ -83,12 +84,24 @@ const saveOrDiscard = (windowKey: string): boolean =>
 const keptText = (): string | undefined =>
   partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[WS]?.[0]?.dirtyDraftContent
 
-beforeEach(async () => {
-  profileDir = mkdtempSync(join(tmpdir(), 'draft-hand-off-'))
+const keptFile = (): PersistedOpenFile | undefined =>
+  partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[WS]?.[0]
+
+/** Both windows come back under the keys they had. */
+async function startOrca(): Promise<void> {
   partitions = new RemoteServerPureClientPartitions()
   partitions.initialize(profileDir, { getLiveWindowKeys: () => [MAIN_WINDOW_KEY, POP_OUT] })
   await partitions.ready()
   partitions.onPureClientActivated(ENV)
+}
+async function restartOrca(): Promise<void> {
+  partitions.dispose()
+  await startOrca()
+}
+
+beforeEach(async () => {
+  profileDir = mkdtempSync(join(tmpdir(), 'draft-hand-off-'))
+  await startOrca()
   shares = { [MAIN_WINDOW_KEY]: groups('g-1'), [POP_OUT]: groups('g-2') }
 })
 
@@ -144,4 +157,27 @@ it('keeps no older copy once the new window stored a newer text', () => {
   shares = { [MAIN_WINDOW_KEY]: groups('g-2'), [POP_OUT]: { kind: 'none' } }
   saveOrDiscard(POP_OUT)
   expect(keptText()).toBeUndefined()
+})
+
+it('does not bring back a text the second window stored once the main window saved or discarded it', async () => {
+  showFileIn('g-1', 'g-2')
+  type(POP_OUT, 'typed')
+  await restartOrca()
+  expect(keptText()).toBe('typed')
+
+  type(MAIN_WINDOW_KEY, 'typed more')
+  saveOrDiscard(MAIN_WINDOW_KEY)
+  await restartOrca()
+  expect(keptText()).toBeUndefined()
+})
+
+it('keeps both texts when two windows held different ones for a file', async () => {
+  showFileIn('g-1', 'g-2')
+  type(MAIN_WINDOW_KEY, 'main text')
+  type(POP_OUT, 'second text')
+  await restartOrca()
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'second text',
+    strandedDrafts: [{ dirtyDraftContent: 'main text' }]
+  })
 })
