@@ -17,6 +17,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { CLOSE_NO_LONGER_WANTED, closeMainOwnedPaneByHandle } from '../layout/main-handle-close'
 import { ExplicitClosePtyStops, NO_STOP } from './explicit-terminal-close-pty-stops'
 import { ExplicitTabClose } from './explicit-tab-close'
+import type { OrcaRuntimeWithClosedTabReopen } from '../reopen/closed-tab-reopen-runtime'
 import { OrcaRuntimeWithMobileTerminals } from '../../terminal/launch/mobile-terminals-runtime'
 
 export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRuntimeWithMobileTerminals {
@@ -35,6 +36,10 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
     freshPtyIds?: ReadonlySet<string>,
     hostFence?: WorktreePtyHostFence
   ): Set<string>
+
+  abstract closeMobileSessionTab(
+    ...args: Parameters<OrcaRuntimeWithClosedTabReopen['closeMobileSessionTab']>
+  ): ReturnType<OrcaRuntimeWithClosedTabReopen['closeMobileSessionTab']>
 
   protected readonly explicitCloseStops = new ExplicitClosePtyStops({
     getIncarnationId: (ptyId) => this.ptysById.get(ptyId)?.incarnationId,

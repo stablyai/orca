@@ -24366,7 +24366,8 @@
         "unverifiable": "無法檢查 {{value0}}：{{value1}}",
         "unresolved": "無法在此工作區中解析 {{value0}}",
         "folderUnavailable": "這台電腦無法開啟資料夾 {{value0}}",
-        "orcaBrowserFailed": "無法在 Orca 瀏覽器中開啟 {{value0}}"
+        "orcaBrowserFailed": "無法在 Orca 瀏覽器中開啟 {{value0}}",
+        "movedProjectUnavailable": "{{project}} 已移至 {{distro}}，但 Orca 在那裡找不到它。"
       },
       "contextUsage": {
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",

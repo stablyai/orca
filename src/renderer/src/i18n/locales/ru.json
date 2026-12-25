@@ -25234,7 +25234,8 @@
         "unverifiable": "Не удалось проверить {{value0}}: {{value1}}",
         "unresolved": "Не удалось найти {{value0}} в этом рабочем пространстве",
         "folderUnavailable": "Этот компьютер не может открыть папку {{value0}}",
-        "orcaBrowserFailed": "Не удалось открыть {{value0}} в браузере Orca"
+        "orcaBrowserFailed": "Не удалось открыть {{value0}} в браузере Orca",
+        "movedProjectUnavailable": "Проект {{project}} перенесён в {{distro}}, но Orca не может его там найти."
       },
       "contextUsage": {
         "label": "Контекст: {{used}} из {{window}} токенов, использовано {{percent}}%",

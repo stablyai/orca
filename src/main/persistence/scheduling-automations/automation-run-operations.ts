@@ -17,7 +17,11 @@ import {
   type ReadonlyAutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
-import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-run-update-guard'
+import {
+  guardAutomationRunUpdate,
+  resultErrorCodeFields,
+  yieldToFinalOutcome
+} from './automation-run-update-guard'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
 import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -220,21 +224,6 @@ export function recordRepeatedAutomationSkip(
     return null
   }
   return foldOccurrence(operations, latest, scheduledFor, event)
-}
-
-function yieldToFinalOutcome(
-  written: AutomationDispatchResult,
-  stored: AutomationRun
-): AutomationDispatchResult {
-  // The write's screen is a fallback read earlier; output saved since stands.
-  const { outputSnapshot: _o, ...withoutOutput } = written
-  const result = stored.outputSnapshot ? withoutOutput : written
-  if (!isFinalAutomationRunStatus(stored.status)) {
-    return result
-  }
-  const { errorCode: _c, errorParams: _p, providerDetail: _d, ...rest } = result
-  // The same error with no code of its own keeps the stored code and detail.
-  return { ...rest, status: stored.status, error: stored.error }
 }
 
 export function updateAutomationRun(
