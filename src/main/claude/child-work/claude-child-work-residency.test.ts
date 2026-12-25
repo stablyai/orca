@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ClaudeBackgroundTaskTracker } from '../background-tasks/claude-background-task-tracker'
 import { ClaudeChildWorkDecoder } from './claude-child-work-decoder'
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
 
@@ -461,5 +462,151 @@ describe('the returned-call mark', () => {
   ])('survives %s of the same run', (_name, frame) => {
     const decoder = decoderAfter([bashCall, bashStarted, answered('toolu_1'), frame])
     expect(decoder.live.get('bash-1')).toMatchObject({ answered: true })
+  })
+})
+
+describe("a workflow agent's command", () => {
+  const workflowStarted = {
+    type: 'system',
+    subtype: 'task_started',
+    task_id: 'run-1',
+    tool_use_id: 'toolu_run',
+    description: 'perf triage',
+    task_type: 'local_workflow'
+  }
+  const memberStarted = { ...bashStarted, owned_by_subagent: true }
+  const roster = {
+    type: 'system',
+    subtype: 'background_tasks_changed',
+    tasks: [
+      { task_id: 'run-1', task_type: 'local_workflow' },
+      { task_id: 'bash-1', task_type: 'local_bash' }
+    ]
+  }
+  const residencyOf = (frames: Record<string, unknown>[], ownerOf?: () => string | null) =>
+    edges(frames, ownerOf)
+      .flatMap((edge) =>
+        edge.type === 'live' && edge.child.handle.id === 'bash-1' ? [edge.child.residency] : []
+      )
+      .at(-1)
+
+  it('never reads as the chat its own background command, even once Claude backgrounds it', () => {
+    expect(residencyOf([workflowStarted, memberStarted, roster, movedToBackground])).toBe(
+      'foreground'
+    )
+  })
+
+  it('shows when a known subagent or no workflow owns it, or it outlives its workflow', () => {
+    const ended = {
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: 'run-1',
+      tool_use_id: 'toolu_run',
+      status: 'completed'
+    }
+    expect(residencyOf([memberStarted, movedToBackground])).toBe('background')
+    expect(residencyOf([workflowStarted, memberStarted, movedToBackground], () => 'agent-1')).toBe(
+      'background'
+    )
+    expect(residencyOf([workflowStarted, memberStarted, ended, movedToBackground])).toBe(
+      'background'
+    )
+  })
+
+  it('stays hidden after a restart names the workflow only in a roster, until every workflow it could belong to ends', () => {
+    const ended = (task_id: string) => ({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id,
+      status: 'completed'
+    })
+    const second = { ...workflowStarted, task_id: 'run-2', tool_use_id: 'toolu_run_2' }
+    const restarted = [{ ...roster, tasks: roster.tasks.slice(0, 1) }, second]
+    const later = { ...workflowStarted, task_id: 'run-3', tool_use_id: 'toolu_run_3' }
+    const frames = [...restarted, memberStarted, later, movedToBackground, ended('run-1')]
+    expect(residencyOf([...frames, movedToBackground])).toBe('foreground')
+    expect(residencyOf([...frames, ended('run-2'), movedToBackground])).toBe('background')
+  })
+
+  it.each([
+    ['the roster dropped the workflow before it ended', [workflowStarted, memberStarted]],
+    ['the roster named it before its start', [workflowStarted, roster, memberStarted]]
+  ])('shows, and can be stopped, once it outlives its workflow: %s', (_, starts) => {
+    const decoder = new ClaudeChildWorkDecoder()
+    const tracker = new ClaudeBackgroundTaskTracker(undefined, (id) =>
+      decoder.workflowMembers.has(id)
+    )
+    const see = (...frames: Record<string, unknown>[]) => {
+      for (const frame of frames) {
+        decoder.observe(frame)
+        tracker.observe(frame)
+      }
+      return tracker.stoppableTaskIds
+    }
+    const ended = (task_id: string) => ({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id,
+      status: 'completed'
+    })
+    expect(see(...starts, roster, movedToBackground)).toEqual(['run-1'])
+    expect(see({ ...roster, tasks: roster.tasks.slice(1) }, ended('run-1'))).toEqual(['bash-1'])
+    expect(decoder.live.get('bash-1')).toMatchObject({ backgrounded: true })
+    expect(see(ended('bash-1'))).toEqual([])
+  })
+
+  it('shows after its workflow ends with no roster, or after its own start is replayed', () => {
+    const second = { ...workflowStarted, task_id: 'run-2', tool_use_id: 'toolu_run_2' }
+    const ended = {
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: 'run-1',
+      status: 'completed'
+    }
+    for (const [frames, stoppable] of [
+      [[workflowStarted, memberStarted, movedToBackground, ended], ['bash-1']],
+      [
+        [workflowStarted, memberStarted, movedToBackground, second, memberStarted, ended],
+        ['bash-1', 'run-2']
+      ]
+    ] as const) {
+      const decoder = new ClaudeChildWorkDecoder()
+      const tracker = new ClaudeBackgroundTaskTracker(undefined, (id) =>
+        decoder.workflowMembers.has(id)
+      )
+      for (const frame of frames) {
+        decoder.observe(frame)
+        tracker.observe(frame)
+      }
+      expect(tracker.stoppableTaskIds.toSorted()).toEqual(stoppable)
+      expect(decoder.live.get('bash-1')).toMatchObject({ backgrounded: true })
+    }
+  })
+
+  it('stays gone when it ends before its workflow', () => {
+    const decoder = new ClaudeChildWorkDecoder()
+    const tracker = new ClaudeBackgroundTaskTracker(undefined, (id) =>
+      decoder.workflowMembers.has(id)
+    )
+    const ended = (task_id: string) => ({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id,
+      status: 'completed'
+    })
+    for (const frame of [
+      workflowStarted,
+      roster,
+      memberStarted,
+      movedToBackground,
+      ended('bash-1'),
+      ended('run-1')
+    ]) {
+      decoder.observe(frame)
+      tracker.observe(frame)
+    }
+    expect(tracker.stoppableTaskIds).toEqual([])
+    expect(tracker.goalBackgroundWork).toBe('exited')
+    expect(decoder.live.has('bash-1')).toBe(false)
   })
 })

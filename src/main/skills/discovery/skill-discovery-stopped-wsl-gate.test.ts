@@ -16,7 +16,9 @@ vi.mock('../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => ({
   }
 }))
 
+import { buildSkillDiscoverySources } from './skill-discovery-sources'
 import { discoverSkills } from './skill-native-discovery'
+import { withHermesActiveProfile } from './skill-relocated-home-roots'
 
 const bridgeRepo: Repo = {
   id: 'bridge',
@@ -107,5 +109,24 @@ describe('skill discovery with the Claude config dir on a stopped WSL distro', (
     const { result } = await scanRelocatedClaudePlugins('all')
     expect(gate.checked).toEqual([])
     expect(result.skills.map((skill) => skill.name)).toEqual(['work-skill'])
+  })
+})
+
+describe('skill discovery with HERMES_HOME on a stopped WSL distro', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('does not read the profile marker there', async () => {
+    const hermesHome = join(directory, 'wsl.localhost', 'Ubuntu', 'home', 'me', '.hermes')
+    await mkdir(join(hermesHome, 'profiles', 'work'), { recursive: true })
+    await writeFile(join(hermesHome, 'active_profile'), 'work\n')
+    vi.stubEnv('HERMES_HOME', hermesHome)
+
+    const [readable] = await withHermesActiveProfile(
+      buildSkillDiscoverySources({ includeCwd: false }).filter((root) => root.owner === 'hermes')
+    )
+
+    expect(readable.path).toBe(join(hermesHome, 'skills'))
   })
 })

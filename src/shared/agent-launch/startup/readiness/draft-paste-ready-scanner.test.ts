@@ -10,6 +10,7 @@ const ANTIGRAVITY_RE = new RegExp(
   `\\? for shortcuts|─{8}${SGR_RUN}\\r?\\n${SGR_RUN}>(?:\\s+[A-Za-z][A-Za-z-]*\\s+mode:[^\\n]*)?${SGR_RUN}\\r?\\n${SGR_RUN}─{8}`
 )
 const COPILOT_RE = new RegExp(`─{8}${SGR_RUN}\\r*\\n${SGR_RUN}❯`)
+const KIMI_RE = new RegExp(`│${SGR_RUN} ${SGR_RUN}>${SGR_RUN} `)
 
 type LegacySpec = {
   markerAnchors: readonly { enter: string; exit: string }[] | null
@@ -44,6 +45,14 @@ const LEGACY_SPECS: Record<SingleSignal, LegacySpec> = {
       { enter: '\x1b[?2026h\x1b[2J', exit: '\x1b[?2026l' }
     ],
     marker: '╭',
+    quietAnchor: '\x1b[?2004h'
+  },
+  'kimi-composer-prompt': {
+    markerAnchors: [
+      { enter: '\x1b[?1049h', exit: '\x1b[?1049l' },
+      { enter: '\x1b[?2004h', exit: '\x1b[?2004l' }
+    ],
+    marker: KIMI_RE,
     quietAnchor: '\x1b[?2004h'
   },
   'antigravity-composer-prompt': {
@@ -164,6 +173,7 @@ const TOKENS = [
   '❯',
   '❯\u00a0',
   '╭',
+  '\x1b[34m│\x1b[39m > ',
   '? for shortcuts',
   '────────\x1b[0m\r\n> plan mode: on\r\n────────',
   '────────\r\n❯',
@@ -193,6 +203,7 @@ const ALL_SINGLE_SIGNALS: readonly SingleSignal[] = [
   'dsh-composer-prompt',
   'claude-composer-prompt',
   'zcode-composer-prompt',
+  'kimi-composer-prompt',
   'antigravity-composer-prompt',
   'copilot-composer-prompt',
   'render-quiet-after-bracketed-paste'

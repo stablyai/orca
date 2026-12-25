@@ -8,6 +8,7 @@ import {
   normalizeHostedReviewBaseRef,
   normalizeHostedReviewHeadRef
 } from '../../shared/source-control/hosted-review/hosted-review-refs'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   HostedReviewApiRequestError,
   requestHostedReviewJson
@@ -44,12 +45,8 @@ function encodedRepoPath(repo: GiteaRepoRef): string {
   return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
 }
 
-function apiErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 function classifyCreateError(error: unknown): CreateHostedReviewResult {
-  const message = apiErrorMessage(error)
+  const message = errorMessage(error)
   if (message) {
     console.warn('createGiteaPullRequest failed:', message)
   }

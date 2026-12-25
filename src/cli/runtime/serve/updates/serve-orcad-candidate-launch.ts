@@ -6,6 +6,7 @@ import {
   parseOrcadSupervisorMessage,
   type OrcadCandidateBound
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { OrcadActivationExpectation } from '../../../../main/managed-server/activation/orcad-activation-gate'
 import {
   evaluateOrcadActivation,
@@ -216,7 +217,7 @@ export async function launchForegroundCandidate(options: {
       outcome: 'rejected',
       // Without a pid the build itself could not be started.
       excused: child.pid !== undefined,
-      reason: `The cutover could not be completed: ${error instanceof Error ? error.message : String(error)}`
+      reason: `The cutover could not be completed: ${errorMessage(error)}`
     })
   } finally {
     clearTimeout(timer)

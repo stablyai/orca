@@ -649,7 +649,7 @@
               {
                 "group": ["**/rpc-method-registry"],
                 "allowTypeImports": true,
-                "message": "The registry imports every RPC method (~3.4k modules); take the method list as a parameter so importers stay light."
+                "message": "loadAllRpcMethods() loads every RPC method, for tests and the params catalog only; take the method list as a parameter so callers stay light."
               },
               {
                 "regex": "(?:^|[/\\\\])agent-launch-picker-rows(?:\\.ts)?$",
@@ -706,7 +706,7 @@
               {
                 "group": ["**/rpc-method-registry"],
                 "allowTypeImports": true,
-                "message": "The registry imports every RPC method (~3.4k modules); take the method list as a parameter so importers stay light."
+                "message": "loadAllRpcMethods() loads every RPC method, for tests and the params catalog only; take the method list as a parameter so callers stay light."
               },
               {
                 "regex": "(?:^|[/\\\\])agent-launch-picker-rows(?:\\.ts)?$",
@@ -734,7 +734,6 @@
     "**/node_modules",
     "**/dist",
     "**/out",
-    "cloud/**",
     ".github/actions/cloud-sql-rollout-lease/**",
     "tests/e2e/.cross-version-checkouts"
   ]

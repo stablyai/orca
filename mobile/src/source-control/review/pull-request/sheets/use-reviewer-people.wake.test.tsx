@@ -1,5 +1,5 @@
 // A GitLab reviewer search is the user's tap, so its read may start the project's stopped WSL distro;
-// a later re-read of that list (refocus, reconnect) must stay passive (E9).
+// a later re-read of that list (refocus, reconnect) must stay passive.
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'

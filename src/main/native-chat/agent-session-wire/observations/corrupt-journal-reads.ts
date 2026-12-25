@@ -1,4 +1,4 @@
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { journalSqlSourceFailure } from '../../agent-session-journal/journal-sql-failure'
 
 /**
