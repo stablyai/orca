@@ -94,9 +94,9 @@ const keptFile = (): PersistedOpenFile | undefined =>
   partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[WS]?.[0]
 
 /** Both windows come back under the keys they had. */
-async function startOrca(): Promise<void> {
+async function startOrca(getLiveWindowKeys = () => [MAIN_WINDOW_KEY, POP_OUT]): Promise<void> {
   partitions = new RemoteServerPureClientPartitions()
-  partitions.initialize(profileDir, { getLiveWindowKeys: () => [MAIN_WINDOW_KEY, POP_OUT] })
+  partitions.initialize(profileDir, { getLiveWindowKeys })
   await partitions.ready()
   partitions.onPureClientActivated(ENV)
 }
@@ -371,4 +371,37 @@ it('keeps the text of a window that closed when the file moves on to a third win
   leave(MAIN_WINDOW_KEY)
   await restartOrca()
   expect(keptFile()).toMatchObject(both)
+})
+
+it('keeps the newer text of a window that closes while another still holds an older one', async () => {
+  showFileIn('g-1', 'g-2')
+  let live = [MAIN_WINDOW_KEY, POP_OUT]
+  partitions.dispose()
+  await startOrca(() => live)
+  type(MAIN_WINDOW_KEY, 'v1')
+  type(POP_OUT, 'v2')
+  for (const windowKey of [POP_OUT, MAIN_WINDOW_KEY]) {
+    live = live.filter((key) => key !== windowKey)
+    partitions.onWindowClosed(windowKey, () => undefined)
+  }
+  await restartOrca()
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'v1',
+    strandedDrafts: [{ dirtyDraftContent: 'v2' }]
+  })
+})
+
+it('makes no second copy when a window closes whose text another one has or typed on', () => {
+  showFileIn('g-1', 'g-2')
+  type(MAIN_WINDOW_KEY, 'T')
+  type(POP_OUT, 'T')
+  type(MAIN_WINDOW_KEY, 'T main')
+  partitions.onWindowClosed(POP_OUT, () => undefined)
+  type(MAIN_WINDOW_KEY, 'T main 2')
+  expect(keptFile()).not.toHaveProperty('strandedDrafts')
+
+  type(POP_OUT, 'T main 2')
+  partitions.onWindowClosed(POP_OUT, () => undefined)
+  saveOrDiscard(MAIN_WINDOW_KEY)
+  expect(keptFile()).toBeUndefined()
 })
