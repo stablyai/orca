@@ -47,6 +47,7 @@ import type { CodexStructuredSessionTeardown } from './codex-structured-session-
 
 type CodexOpenContext = {
   named?: Awaited<ReturnType<typeof initializeNamedCodexLaunch>>
+  mcpApps: boolean
   input: StructuredAgentSessionAcquireInput
   deps: sessionState.CodexStructuredSessionAdapterDeps
   launch: sessionState.CodexStructuredLaunch
@@ -93,7 +94,7 @@ export async function openCodexStructuredSession(
   current()
   const init = start.named
     ? start.named.init
-    : await wait(initializeCodexAppServerConnection(connection, null))
+    : await wait(initializeCodexAppServerConnection(connection, null, { mcpApps: start.mcpApps }))
   current()
   // A read-only thread opens only with every MCP server its config has turned off.
   const opening = await wait(withCodexReadOnlyMcpOff(connection, launch, deps.requestTimeoutMs))
@@ -166,8 +167,9 @@ export async function openCodexStructuredSession(
             catchUp(events, threadId, { liveTurns: true, helper, onSpawn, onTurnIds, timeoutMs })
         }
       : undefined
+  // A replacement thread was just started, so it has no turns; Codex refuses to list them.
   const kept: KeptCodexSnapshot =
-    (keptRunning || rebuilt) && translator && !opened.ephemeral
+    (keptRunning || rebuilt) && translator && !opened.ephemeral && !opened.supersededThreadId
       ? await waitForPromiseWithSignal(
           reopenKeptCodexState({
             connection,

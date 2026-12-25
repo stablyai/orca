@@ -1,8 +1,7 @@
 import type { WebSocket } from 'ws'
 import { callerScopeOf, devicePrincipalOf } from './pairing/device-principal'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
-import type { RpcContext, RpcRequest } from '../core'
-import type { DeviceEntry } from './pairing/device-entry'
+import type { RpcRequest } from '../core'
 import type { WebSocketTransport } from '../transports/websocket/ws-transport'
 import { RuntimeRpcShareDispatch } from './runtime-rpc-share-dispatch'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
@@ -268,12 +267,5 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcShareDispatch {
       },
       this.pairedDeviceContext(device, authenticatedSocket, ws)
     )
-  }
-
-  // Pairing lives above this class in the server chain; RuntimeRpcMobilePairing provides it.
-  protected delegatedPhoneServerOffers(
-    _device: DeviceEntry
-  ): RpcContext['delegatedPhoneServerOffers'] {
-    return undefined
   }
 }

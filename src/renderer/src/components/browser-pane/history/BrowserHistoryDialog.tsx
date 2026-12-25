@@ -22,7 +22,7 @@ import { FooterKey } from '@/components/worktree-jump/rows/worktree-jump-palette
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { requestBrowserFocus } from '../host-guest/input/browser-focus'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import type { BrowserPageDocLocation } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { startOfLocalDay } from '../../../../../shared/automations/scheduling/automation-cron-occurrence'
 import { formatKeybinding } from '../../../../../shared/keybindings/formatting'

@@ -161,7 +161,7 @@ export abstract class HostRelayControl extends HostRelayHandshake {
 
   // Host credential commands: same messages and error codes as the cells
   // (host-session-registry acceptControlCommandUnfenced), through the shared credential store.
-  // Edge hosts write no activity leases (design: R10); bases and token expiry cover erasure.
+  // Edge hosts write no activity leases; bases and token expiry cover erasure.
   protected async onCommand(ws: WebSocket, a: ControlAttachment, type: unknown, body: Record<string, unknown>): Promise<void> {
     if (typeof type !== 'string') { return }
     const identity = { userId: a.claims.userId, relayHostId: a.claims.relayHostId }

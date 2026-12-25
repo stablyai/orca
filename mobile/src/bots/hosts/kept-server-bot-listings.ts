@@ -3,7 +3,7 @@
 // (kept-computer-bots.ts). Written only when a record changed, a burst at a time.
 import * as z from 'zod'
 import type { BotGroup } from '../../../../src/shared/bots/bot-group'
-import { normalizeBotSidebarView } from '../../../../src/shared/bots/bot-sidebar-view'
+import { normalizeBotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type {
   WorkspaceLineage,
@@ -92,7 +92,7 @@ function dropHost(pairedHostId: string): void {
   fenceListeners.notify()
 }
 
-/** A definite revocation (K6) drops what this world keeps of the host's bots; the device store fences
+/** A definite revocation drops what this world keeps of the host's bots; the device store fences
  *  its own copy. Accepted again, the host is read off the device and kept afresh. */
 export function setKeptBotsRevoked(pairedHostId: string, revoked: boolean): void {
   if (revoked === revokedHosts.has(pairedHostId)) {

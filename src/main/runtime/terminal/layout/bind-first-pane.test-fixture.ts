@@ -1,4 +1,4 @@
-// L80: emulate the PTY host's binding commit before registration.
+// Emulate the PTY host's binding commit before registration.
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { asProfileSessionStore, storeOf } from './profile-session-store.test-fixture'

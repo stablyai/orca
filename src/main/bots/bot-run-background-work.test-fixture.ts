@@ -2,9 +2,9 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from '../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
-import { runJournalSqlCommand } from '../native-chat/agent-session-journal/journal-sql-command-dispatch'
+import { runJournalSqlCommand } from '../native-chat/agent-session-journal/writing/journal-sql-command-dispatch'
 import { readJournalSqlPoint } from '../native-chat/agent-session-journal/journal-sql-point-read'
 import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import type { JournalItemAppendOptions } from '../native-chat/agent-session-journal/journal-store-contracts'
@@ -19,7 +19,7 @@ import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { createStructuredAgentSessionHostStatusFeed } from '../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
 import type { AgentJournalTurnScope } from '../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
-import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/journal-domain-dispatch'
+import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   deliverBotRunResult,
@@ -148,7 +148,8 @@ function promptAdmission({
     clientMessageId: string,
     text: string,
     providerUuid: string,
-    answeredInTurn?: { turn: AgentJournalItemIdentity; via: 'steer' }
+    answeredInTurn?: { turn: AgentJournalItemIdentity; via: 'steer' },
+    plannedScope: AgentJournalTurnScope = AGENT_JOURNAL_THREAD_SCOPE
   ) => {
     const body: AgentJournalMessageItem = {
       kind: 'message',
@@ -177,23 +178,23 @@ function promptAdmission({
         tick()
       )
     )
-    inJournalTransaction(db, () =>
-      applyJournalDomainDispatch(
-        db,
-        target,
-        {
-          kind: 'dispatch',
-          input: {
-            clientMessageId,
-            state: 'accepted',
-            providerIdentity: { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: providerUuid },
-            ...(answeredInTurn ? { answeredInTurn } : {}),
-            fence: 1
-          }
-        },
-        tick()
+    const dispatch = (
+      input: Extract<
+        Parameters<typeof applyJournalDomainDispatch>[2],
+        { kind: 'dispatch' }
+      >['input']
+    ) =>
+      inJournalTransaction(db, () =>
+        applyJournalDomainDispatch(db, target, { kind: 'dispatch', input }, tick())
       )
-    )
+    dispatch({ clientMessageId, state: 'pending', turnScope: plannedScope, fence: 1 })
+    dispatch({
+      clientMessageId,
+      state: 'accepted',
+      providerIdentity: { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: providerUuid },
+      ...(answeredInTurn ? { answeredInTurn } : {}),
+      fence: 1
+    })
     return { sessionId: target.sessionId, clientMessageId, fingerprint }
   }
 }
@@ -244,12 +245,12 @@ export function runStatusFeed({
         publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
         forget: (subject) => server.dropStructuredStatus(subject),
         publishChildWork: (subject, evidence, p, authority) =>
-          server.ingestStructuredChildWork(subject, evidence, p, authority),
-        readChildWork: (subject) => server.getStructuredChildWorkViews(subject),
-        readChildWorkRecords: (subject) => server.getStructuredChildWork(subject),
-        readChildWorkHandles: (subject) => server.getStructuredChildWorkHandles(subject),
+          server.structuredChildWork.ingest(subject, evidence, p, authority),
+        readChildWork: (subject) => server.structuredChildWork.views(subject),
+        readChildWorkRecords: (subject) => server.structuredChildWork.records(subject),
+        readChildWorkHandles: (subject) => server.structuredChildWork.handles(subject),
         readCommandDetail: (subject, childWorkId) =>
-          server.getStructuredCommandDetail(subject, childWorkId)
+          server.structuredChildWork.commandDetail(subject, childWorkId)
       }
     })
   })

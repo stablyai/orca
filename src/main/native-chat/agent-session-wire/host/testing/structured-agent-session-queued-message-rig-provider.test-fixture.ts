@@ -1,6 +1,6 @@
 import type { TestAgentSessionRecordStoreOptions } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import type { AgentSessionAccountHome } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
+import { readTestJournalSnapshot } from '../../../agent-session-journal/chat-reads/journal-observation.test-support'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { vi, type Mock } from 'vitest'
@@ -46,6 +46,7 @@ export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
   /** The model its child reports running; otherwise the agent's own `default`. */
   reportsModel?: string
   reportsEffort?: string
+  reportsInteractionMode?: 'default' | 'plan'
   readOptions?: NonNullable<StructuredAgentSessionAdapter['readOptions']>
   /** The first acquisition hands back a kept agent that had already ended (`KEPT_ENDED`);
    *  `during-startup`: its open fails as its connection closes. */
@@ -101,7 +102,8 @@ export function createQueuedRigProvider(
 
   const reported = () => ({
     model: options.reportsModel ?? 'default',
-    ...(options.reportsEffort ? { effort: options.reportsEffort } : {})
+    ...(options.reportsEffort ? { effort: options.reportsEffort } : {}),
+    ...(options.reportsInteractionMode ? { interactionMode: options.reportsInteractionMode } : {})
   })
   const scripted: StructuredAgentSessionAdapter = {
     ...(options.readOptions ? { readOptions: options.readOptions } : {}),

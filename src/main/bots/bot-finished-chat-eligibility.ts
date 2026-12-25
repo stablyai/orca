@@ -30,8 +30,11 @@ import {
   isLocalBotHomeDirectory,
   lookupFolderWorkspace
 } from '../workspaces/cleanup/chat-history/deleted-bot-home-paths'
-import type { LookAroundRun } from './bot-background-run-history'
-import { isBotBackgroundRun, type BotBackgroundRuns } from './bot-background-run-records'
+import type { LookAroundRun } from './automations/bot-background-run-history'
+import {
+  isBotBackgroundRun,
+  type BotBackgroundRuns
+} from './automations/bot-background-run-records'
 import type { BotLookState } from './bot-look-around-state'
 
 export type BotBackgroundRunLookup = BotBackgroundRuns & {

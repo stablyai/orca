@@ -8,7 +8,7 @@ import {
   type PaneAttachReply
 } from '../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { resolvePtyExecutionHost } from '../provider/registry'
+import { resolvePtyExecutionHost } from '../../../providers/pty/registry'
 import { isClosedPaneRefusal } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { attachViewAfterHiddenStart } from '../pane/attach-only-view'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'

@@ -61,3 +61,11 @@ export function storedDraft(draft: MobileNativeChatSavedDraft) {
     )
   }
 }
+
+export function hasPrivateBody(draft: MobileNativeChatSavedDraft): boolean {
+  return !!(
+    draft.omitFromHistory ||
+    draft.inFlight.some((send) => send.omitFromHistory) ||
+    draft.queued?.some((send) => send.omitFromHistory)
+  )
+}

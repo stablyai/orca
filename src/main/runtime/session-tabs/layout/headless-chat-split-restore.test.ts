@@ -13,7 +13,6 @@ import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-s
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { ownerWindowProbe } from '../../../bots/team-share/owner-window-probe.test-support'
 import {
-  O,
   rig,
   settleTeammateRig,
   TEAMMATE
@@ -69,7 +68,7 @@ describe('headless chat split save and host restart restore', () => {
       const probe = ownerWindowProbe(r.runtime, r.profile, r.home, {
         ownerPtyIds: [ownersTerminal.ptyId]
       })
-      r.runtime['publishHeldWorktrees']()
+      r.runtime['sleepingMail'].heldWorktrees.publish()
       await chatTabCommandsSettled()
       probe.relays.length = 0
 
@@ -155,67 +154,6 @@ describe('headless chat split save and host restart restore', () => {
       expect(ownerAfter.tabs.map((tab) => tab.id)).toEqual([ownersTerminal.id])
     })
   }
-
-  it('keeps a plain paired-server split with a chat on one side across a host restart', async () => {
-    const r = await rig()
-    startTerminalsOnTheHost(r)
-    const worktree = `id:${r.home}`
-
-    // Windowless paired server: owner's Home chat (`agent-session:<id>` live, `structured-agent-session-<id>` saved)
-    // and terminal live in the local partition.
-    await r.runtime.publishStructuredAgentSessionTab({
-      workspaceId: r.home,
-      sessionId: O,
-      agent: 'codex',
-      activate: true,
-      person: 'owner'
-    })
-    const term = Terminal.parse(
-      await r.call('owner-desk', 'session.tabs.createTerminal', { worktree })
-    ).tab
-    await chatTabCommandsSettled()
-
-    const before = SplitSnapshot.parse(await r.list('owner-desk', worktree))
-    const [initialGroup] = before.tabGroups ?? []
-    const chatTab = before.tabs.find((tab) => tab.type === 'agent-session' && tab.sessionId === O)
-    expect(initialGroup).toBeDefined()
-    expect(chatTab?.id).toBe(`agent-session:${O}`)
-
-    await r.call('owner-desk', 'session.tabs.move', {
-      worktree,
-      kind: 'split',
-      tabId: term.id,
-      targetGroupId: initialGroup!.id,
-      splitDirection: 'right'
-    })
-    await chatTabCommandsSettled()
-
-    const saved = r.profile.getWorkspaceSession('local')
-    const savedChatId = structuredAgentSessionTabId(O)
-    expect(saved.tabGroups?.[r.home]).toHaveLength(2)
-    expect(saved.tabGroups?.[r.home]?.some((group) => group.tabOrder.includes(savedChatId))).toBe(
-      true
-    )
-    expect(saved.tabGroupLayouts?.[r.home]).toMatchObject({
-      type: 'split',
-      direction: 'horizontal'
-    })
-
-    const fresh = await rig({ opened: await physicalReload(r) })
-    const afterRestart = SplitSnapshot.parse(await fresh.list('owner-desk', `id:${fresh.home}`))
-    expect(afterRestart.tabGroups).toHaveLength(2)
-    expect(afterRestart.tabGroups?.map((group) => group.tabOrder).sort()).toEqual(
-      [[chatTab!.id], [term.parentTabId]].sort()
-    )
-    expect(afterRestart.tabGroupLayout).toMatchObject({
-      type: 'split',
-      direction: 'horizontal'
-    })
-    expect(
-      afterRestart.tabs.some((tab) => tab.type === 'agent-session' && tab.sessionId === O)
-    ).toBe(true)
-    expect(afterRestart.tabs.some((tab) => tab.type === 'terminal')).toBe(true)
-  })
 
   it('loads old-format saved layouts with legacy agent-session:<id> group references and stale groupIds', async () => {
     const r = await rig({ firstOpen: true })

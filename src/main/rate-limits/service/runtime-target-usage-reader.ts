@@ -1,3 +1,5 @@
+import { allowsClaudePtyFallback, allowsClaudeUsagePanelSupplement } from './claude-usage-account'
+import { missingWslCodexHomeReading } from './codex-usage-account'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import {
   normalizeClaudeAccountSelectionTarget,
@@ -8,6 +10,7 @@ import {
   type NormalizedCodexAccountSelectionTarget
 } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type {
+  HeldTargetUsageLogins,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RuntimeTargetUsageProvider,
@@ -18,13 +21,23 @@ import type {
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import { raceDeadline } from './antigravity-target-usage-read'
 import { usageReadError } from './target-usage-read-error'
+import {
+  readCodexUsageLogin,
+  readWslClaudeUsageLogin,
+  type TargetUsageLogin
+} from './target-usage-login'
 
 // Why: a hung WSL probe must not pin the renderer's owner usage read forever.
 const TARGET_USAGE_READ_TIMEOUT_MS = 30_000
 
 const PROVIDERS: readonly TargetUsageReadProvider[] = ['claude', 'codex', 'copilot']
 
-type ProviderRead = { reading: ProviderRateLimits | null; readingAccountId?: string | null }
+type ProviderRead = {
+  reading: ProviderRateLimits | null
+  readingAccountId?: string | null
+  login?: TargetUsageLogin
+  heldLoginChanged?: boolean
+}
 
 type TargetUsageHost = {
   providerUsageAbortSignal: (provider: TargetUsageReadProvider) => AbortSignal
@@ -34,16 +47,11 @@ type TargetUsageHost = {
   prepareClaudeAuth: (
     target: NormalizedClaudeAccountSelectionTarget
   ) => Promise<ClaudeRuntimeAuthPreparation> | undefined
-  shouldAllowClaudePtyFallback: (preparation: ClaudeRuntimeAuthPreparation | undefined) => boolean
-  shouldAllowClaudeUsagePanelSupplement: () => boolean
   resolveCodexHome: (target: NormalizedCodexAccountSelectionTarget) => Promise<{
     skip: boolean
     homePath: string | null
     readingAccount?: UsageReadingAccount
   }>
-  getMissingWslCodexHomeResult: (
-    target: NormalizedCodexAccountSelectionTarget
-  ) => ProviderRateLimits | null
 }
 
 /** Reads another runtime's selected accounts without touching the desktop's own usage state. */
@@ -54,25 +62,28 @@ export class RuntimeTargetUsageReader {
     target: RateLimitRuntimeTarget,
     providers: readonly TargetUsageReadProvider[],
     readSelection: () => Record<RuntimeTargetUsageProvider, string | null>,
-    explicit = false
+    explicit = false,
+    heldLogins?: HeldTargetUsageLogins
   ): Promise<RuntimeTargetUsageRead> {
     // Why: the list arrives over IPC, so only known providers are read.
     const wanted = PROVIDERS.filter((p) => Array.isArray(providers) && providers.includes(p))
     const before = readSelection()
     const automaticUsageOff = wanted.map((provider) => !this.host.isProviderUsageEnabled(provider))
     const signal = AbortSignal.timeout(TARGET_USAGE_READ_TIMEOUT_MS)
-    const readOne = (provider: TargetUsageReadProvider): Promise<ProviderRead> =>
-      this.readProviderForTarget(provider, target, signal, explicit).catch(
-        (error): ProviderRead => ({
-          reading: usageReadError(provider, error)
-        })
-      )
+    const readOne = (provider: TargetUsageReadProvider, index: number): Promise<ProviderRead> =>
+      this.readProviderForTarget(provider, target, signal, {
+        explicit,
+        recordLogin: explicit && automaticUsageOff[index] && target.runtime === 'wsl',
+        heldLogin: provider === 'copilot' ? undefined : heldLogins?.[provider]
+      }).catch((error): ProviderRead => ({
+        reading: usageReadError(provider, error)
+      }))
     // Each provider fails alone: one resolver's rejection must not discard the other's reading.
     const reads = await Promise.all(wanted.map(readOne))
     const after = readSelection()
     const result: RuntimeTargetUsageRead = {}
     wanted.forEach((provider, index) => {
-      const { reading, readingAccountId } = reads[index]
+      const { reading, readingAccountId, login, heldLoginChanged } = reads[index]
       // Why: the resolver's own account wins; otherwise only an unchanged selection proves whose reading it is.
       const accountId =
         readingAccountId !== undefined
@@ -93,7 +104,9 @@ export class RuntimeTargetUsageReader {
       result[provider] = {
         accountId,
         reading,
-        ...(automaticUsageOff[index] ? { automaticUsageOff: true } : {})
+        ...(automaticUsageOff[index] ? { automaticUsageOff: true } : {}),
+        ...(login ? { login } : {}),
+        ...(heldLoginChanged ? { heldLoginChanged: true } : {})
       }
     })
     return result
@@ -103,8 +116,9 @@ export class RuntimeTargetUsageReader {
     provider: TargetUsageReadProvider,
     target: RateLimitRuntimeTarget,
     signal: AbortSignal,
-    explicit: boolean
+    request: { explicit: boolean; recordLogin: boolean; heldLogin: string | null | undefined }
   ): Promise<ProviderRead> {
+    const { explicit, recordLogin, heldLogin } = request
     // Why: off Windows there is no WSL route, and the resolvers would fall back to the host's account.
     if (target.runtime === 'wsl' && process.platform !== 'win32') {
       throw new Error('WSL is not available on this device.')
@@ -113,7 +127,12 @@ export class RuntimeTargetUsageReader {
     const isBlocked = (): boolean =>
       providerSignal.aborted || (!explicit && !this.host.isProviderUsageEnabled(provider))
     if (isBlocked()) {
-      return { reading: null }
+      return provider !== 'copilot' && heldLogin !== undefined && !explicit
+        ? {
+            reading: null,
+            ...(await this.checkHeldLogin(provider, target, signal, heldLogin))
+          }
+        : { reading: null }
     }
     if (provider === 'copilot') {
       const combinedSignal = AbortSignal.any([signal, providerSignal])
@@ -141,20 +160,59 @@ export class RuntimeTargetUsageReader {
           normalizeClaudeAccountSelectionTarget(target),
           signal,
           isBlocked,
-          explicit
+          explicit,
+          recordLogin
         )
       : this.readCodexUsageForTarget(
           normalizeCodexAccountSelectionTarget(target),
           signal,
-          isBlocked
+          isBlocked,
+          recordLogin
         )
+  }
+
+  /** Checks files only; an unreadable login (a stopped distro) is no evidence of a change. */
+  private async checkHeldLogin(
+    provider: RuntimeTargetUsageProvider,
+    target: RateLimitRuntimeTarget,
+    signal: AbortSignal,
+    heldLogin: string | null
+  ): Promise<Pick<ProviderRead, 'login' | 'heldLoginChanged'>> {
+    if (provider === 'claude' && !this.host.isClaudeOAuthUsageEnabled()) {
+      return {}
+    }
+    const combinedSignal = AbortSignal.any([signal, this.host.providerUsageAbortSignal(provider)])
+    let current: TargetUsageLogin
+    try {
+      if (provider === 'claude') {
+        const auth = this.host.prepareClaudeAuth(normalizeClaudeAccountSelectionTarget(target))
+        current = await readWslClaudeUsageLogin(
+          await raceDeadline(auth, combinedSignal),
+          combinedSignal
+        )
+      } else {
+        const resolving = this.host.resolveCodexHome(normalizeCodexAccountSelectionTarget(target))
+        const home = await raceDeadline(resolving, combinedSignal)
+        current = await readCodexUsageLogin(home?.homePath ?? null, combinedSignal)
+      }
+    } catch {
+      return {}
+    }
+    if (current === undefined) {
+      return {}
+    }
+    // Why null counts as a change: a kept reading needed a login, even one that could not be read.
+    return heldLogin === null && current !== null
+      ? { login: current }
+      : { heldLoginChanged: current === null || current !== heldLogin }
   }
 
   private async readClaudeUsageForTarget(
     target: NormalizedClaudeAccountSelectionTarget,
     signal: AbortSignal,
     isBlocked: () => boolean,
-    explicit: boolean
+    explicit: boolean,
+    recordLogin: boolean
   ): Promise<ProviderRead> {
     // Why null: live statusline data belongs to the desktop's own fetch target, not this read's.
     if (!this.host.isClaudeOAuthUsageEnabled()) {
@@ -170,10 +228,17 @@ export class RuntimeTargetUsageReader {
       return { reading: null }
     }
     const [preparation, { fetchActiveClaudeRateLimits }] = loaded
+    // Why before the fetch: a sign-in during it must read as a change, never adopt the old reading.
+    const login = recordLogin
+      ? await readWslClaudeUsageLogin(preparation, combinedSignal)
+      : undefined
+    if (isBlocked() || !this.host.isClaudeOAuthUsageEnabled()) {
+      return { reading: null }
+    }
     const reading = await fetchActiveClaudeRateLimits({
       authPreparation: preparation,
-      allowPtyFallback: this.host.shouldAllowClaudePtyFallback(preparation),
-      allowUsagePanelSupplement: this.host.shouldAllowClaudeUsagePanelSupplement(),
+      allowPtyFallback: allowsClaudePtyFallback(preparation),
+      allowUsagePanelSupplement: allowsClaudeUsagePanelSupplement(),
       networkProxySettings: this.host.networkProxySettings(),
       explicit,
       signal: combinedSignal
@@ -181,13 +246,14 @@ export class RuntimeTargetUsageReader {
     if (isBlocked() || !this.host.isClaudeOAuthUsageEnabled()) {
       return { reading: null }
     }
-    return { reading, readingAccountId: preparation?.readingAccount?.accountId }
+    return { reading, readingAccountId: preparation?.readingAccount?.accountId, login }
   }
 
   private async readCodexUsageForTarget(
     target: NormalizedCodexAccountSelectionTarget,
     signal: AbortSignal,
-    isBlocked: () => boolean
+    isBlocked: () => boolean,
+    recordLogin: boolean
   ): Promise<ProviderRead> {
     const providerSignal = this.host.providerUsageAbortSignal('codex')
     const combinedSignal = AbortSignal.any([signal, providerSignal])
@@ -212,11 +278,12 @@ export class RuntimeTargetUsageReader {
       return { reading: null }
     }
     const readingAccountId = home.readingAccount?.accountId
-    const missingWslHome = home.homePath ? null : this.host.getMissingWslCodexHomeResult(target)
+    const missingWslHome = home.homePath ? null : missingWslCodexHomeReading(target)
     if (missingWslHome) {
       return { reading: missingWslHome, readingAccountId }
     }
     const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
+    const login = recordLogin ? await readCodexUsageLogin(home.homePath, combinedSignal) : undefined
     if (isBlocked()) {
       return { reading: null }
     }
@@ -229,6 +296,6 @@ export class RuntimeTargetUsageReader {
     if (isBlocked()) {
       return { reading: null }
     }
-    return { reading, readingAccountId }
+    return { reading, readingAccountId, login }
   }
 }
