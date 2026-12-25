@@ -6653,6 +6653,7 @@
       "nothingForYou": "Вам ничего не назначено"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "Ваш ключ хранится на компьютере, который Orca использует для задач.",
       "connect": "Подключить",
       "createWorkspaceIn": "Где создать рабочее пространство",
       "description": "Описание",
@@ -6836,6 +6837,11 @@
       "checkNeutral": "Нейтральный результат"
     },
     "jiraConnect": {
+      "savedTitle": "Аккаунт Jira сохранён",
+      "refreshFailed": "Пока не удалось обновить Jira.",
+      "refreshStillFailed": "По-прежнему не удалось обновить Jira.",
+      "savedTargetMoved": "Jira сохранён, но для задач теперь используется другой компьютер.",
+      "tasksComputerStorageHint": "Ваш токен хранится на компьютере, который Orca использует для задач.",
       "title": "Подключить Jira",
       "siteUrl": "your-team.atlassian.net",
       "email": "Почта Atlassian",
