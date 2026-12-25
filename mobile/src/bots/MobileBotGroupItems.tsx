@@ -40,7 +40,7 @@ import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './items/needs-yo
 import { needsYouItemKey, openPhoneAsk, type PhoneAsk } from './items/phone-needs-you-asks'
 import { useBotItemMoves } from './items/use-bot-item-moves'
 import { usePhoneBotItemWalk } from './items/use-phone-bot-item-walk'
-import { MobileBotGroupItemsFilter } from './MobileBotGroupItemsFilter'
+import { MobileBotGroupItemsFilter, MobileBotGroupScopeChip } from './MobileBotGroupItemsFilter'
 import { useMobileBotGroupItemOpeners } from './use-mobile-bot-group-item-openers'
 import { memberItemReads, useMobileBotGroupItems } from './use-mobile-bot-group-items'
 import { mobileGroupOwnerBadge, useMobileGroupSources } from './phone-group-item-source'
@@ -322,6 +322,7 @@ export function MobileBotGroupItems({
           />
         }
       />
+      {scope === 'all' ? <MobileBotGroupScopeChip onRemove={() => read.setScope('group')} /> : null}
       <ScrollView
         style={styles.root}
         contentContainerStyle={styles.scrollContent}

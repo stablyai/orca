@@ -112,9 +112,9 @@ it('names no status on the trigger while the filter is All', async () => {
   render(<Body active />)
   const trigger = await screen.findByRole('button', { name: 'Filter by status' }, LOAD_TIMEOUT)
   expect(trigger.textContent).toBe('')
-  // Unreads keeps its visible label, dropped only by a narrow sidebar.
+  // Unreads keeps its visible label, cut to fit and dropped only by a narrow sidebar.
   expect(unreadsLabelClass(screen.getByRole('button', { name: 'Unreads' }))).toBe(
-    '@max-[232px]:sr-only'
+    'min-w-0 truncate @max-[232px]:sr-only'
   )
 })
 
