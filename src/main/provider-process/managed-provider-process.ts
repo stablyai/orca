@@ -283,7 +283,7 @@ export function spawnManagedProviderProcess(
           ? { briefGraceMs: PROVIDER_BRIEF_SIGTERM_GRACE_MS }
           : {})
       })
-      if (result.root === 'live' && (await providerWriterExitObserved(child, platform))) {
+      if (result.root !== 'exited' && (await providerWriterExitObserved(child, platform))) {
         observeExit({ code: null, signal: null, processless: false, outcomeLost: true })
       }
       lastCloseResult = {

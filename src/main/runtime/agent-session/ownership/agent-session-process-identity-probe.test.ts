@@ -106,38 +106,49 @@ it('only retires dead Linux writers, even when comm contains parentheses', async
   ])
 })
 
-it('retires only its own exiting writer after an unproven stop, without inventing a wait status or tree exit', async () => {
-  vi.useFakeTimers()
-  const leader: ProviderProcessRow = {
-    pid: 42,
-    ppid: 1,
-    pgid: 42,
-    startedAt: `microsecond:${owner.processStartTimeMs / 1_000}:250999`,
-    startResolution: 'microsecond'
+it.each([
+  { stage: 'running', unproven: 'live', tree: null },
+  { stage: 'bootstrapping', unproven: 'unverifiable', tree: 'unverifiable' }
+])(
+  'retires only its own exiting $stage writer after an unproven stop, without inventing a wait status or tree exit',
+  async ({ stage, unproven, tree }) => {
+    vi.useFakeTimers()
+    const leader: ProviderProcessRow = {
+      pid: 42,
+      ppid: 1,
+      pgid: 42,
+      startedAt: `microsecond:${owner.processStartTimeMs / 1_000}:250999`,
+      startResolution: 'microsecond'
+    }
+    const child = Object.assign(createFakeSpawnedChild(42), {
+      ownership: { identity: { pgid: 42, leader, watcher: leader } }
+    })
+    child.kill.mockReturnValue(false)
+    if (stage === 'bootstrapping') {
+      // The direct launcher publishes the leader's identity before it exposes a pid.
+      Reflect.deleteProperty(child, 'pid')
+    }
+    vi.spyOn(spawn, 'spawnProviderProcess').mockReturnValue(child)
+    const managed = spawnManagedProviderProcess(
+      { command: 'agent', args: [] },
+      { site: 'test', platform: 'darwin', ownerExecutable: 'owner' }
+    )
+    vi.spyOn(process, 'kill').mockReturnValue(true)
+    const close = async (state: string, startedAt = start) => {
+      darwinTable([state], 42, startedAt)
+      const closed = managed.close()
+      await vi.runAllTimersAsync()
+      return closed
+    }
+    expect((await close('U')).root).toBe(unproven)
+    expect((await close('')).root).toBe(unproven)
+    expect((await close('UEs', 'Thu Sep  3 16:03:01 2026')).root).toBe(unproven)
+    expect(await close('UEs')).toEqual({ root: 'exited', tree })
+    expect(managed.rootVerdict).toBe('exited')
+    expect(managed.exitStatus).toMatchObject({ code: null, signal: null, outcomeLost: true })
+    expect(managed.rootExitObserved).toBe(false)
   }
-  const child = Object.assign(createFakeSpawnedChild(42), {
-    ownership: { identity: { pgid: 42, leader, watcher: leader } }
-  })
-  child.kill.mockReturnValue(false)
-  vi.spyOn(spawn, 'spawnProviderProcess').mockReturnValue(child)
-  const managed = spawnManagedProviderProcess(
-    { command: 'agent', args: [] },
-    { site: 'test', platform: 'darwin', ownerExecutable: 'owner' }
-  )
-  vi.spyOn(process, 'kill').mockReturnValue(true)
-  const close = async (state: string, startedAt = start) => {
-    darwinTable([state], 42, startedAt)
-    const closed = managed.close()
-    await vi.runAllTimersAsync()
-    return closed
-  }
-  expect((await close('U')).root).toBe('live')
-  expect((await close('UEs', 'Thu Sep  3 16:03:01 2026')).root).toBe('live')
-  expect(await close('UEs')).toEqual({ root: 'exited', tree: null })
-  expect(managed.rootVerdict).toBe('exited')
-  expect(managed.exitStatus).toMatchObject({ code: null, signal: null, outcomeLost: true })
-  expect(managed.rootExitObserved).toBe(false)
-})
+)
 
 it('proves an EPERM Windows PID gone only when a complete process table omits it', async () => {
   const pid = process.pid + 1
