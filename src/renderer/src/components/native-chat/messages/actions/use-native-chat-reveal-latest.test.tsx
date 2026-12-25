@@ -20,7 +20,8 @@ it('reveals a send accepted while the chat is hidden once it is shown', () => {
       readerAtEnd: () => false,
       revealFindMatch: () => {},
       revealFindRow: () => {},
-      messageCopyText: () => null
+      messageCopyText: () => null,
+      lastResponseCopyText: () => ({ status: 'empty' })
     }))
     return null
   }

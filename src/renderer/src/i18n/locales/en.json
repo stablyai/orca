@@ -24029,6 +24029,11 @@
         "copied": "Copied",
         "copy": "Copy message"
       },
+      "copyLastResponse": {
+        "empty": "No response to copy yet",
+        "failed": "Couldn't copy",
+        "olderHistory": "Jump to the latest message to copy it"
+      },
       "scrollMessageToTop": "Scroll this message to top",
       "loadingEarlier": "Loading…",
       "loadEarlier": "Load earlier messages",
@@ -30121,6 +30126,7 @@
       "terminalEqualizePaneSizes": "Equalize panes",
       "terminalExpandPane": "Expand / collapse pane",
       "chatFind": "Find in chat",
+      "chatCopyLastResponse": "Copy last agent response",
       "terminalToggleNativeChat": "Switch between Chat UI and terminal",
       "terminalClosePane": "Close active pane",
       "terminalCopySessionId": "Copy Session ID",

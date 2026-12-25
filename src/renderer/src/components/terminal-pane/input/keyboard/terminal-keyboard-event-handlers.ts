@@ -221,13 +221,12 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     if (!action) {
       return
     }
-    // Covering chat owns find and selection; the hidden terminal buffer is not the visible surface.
+    // Covering chat owns find, selection, and copy-last-response; the hidden terminal buffer is not the visible surface.
     if (
       isInsideNativeChatCover(e.target) &&
-      (action.type === 'toggleSearch' ||
-        action.type === 'selectAll' ||
-        action.type === 'copySelection' ||
-        keybindingMatchesAction('chat.find', e, shortcutPlatform, keybindings))
+      (['toggleSearch', 'selectAll', 'copySelection'].includes(action.type) ||
+        keybindingMatchesAction('chat.find', e, shortcutPlatform, keybindings) ||
+        keybindingMatchesAction('chat.copyLastResponse', e, shortcutPlatform, keybindings))
     ) {
       return
     }
