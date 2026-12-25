@@ -39,7 +39,7 @@ it('sends filters joined by OR or AND as a search GitHub can answer', () => {
       true
     ],
     ['is:issue reviewed-by:a OR label:x', 'is:issue (reviewed-by:a OR label:x)', true],
-    // Parentheses without an OR change nothing, and a type covers the whole search.
+    // A type covers the whole search, also from inside parentheses. Others stay as typed.
     [
       'crash AND (is:open is:pr label:x label:"y z")',
       'is:pull-request is:open label:x label:"y z" crash',
@@ -47,6 +47,7 @@ it('sends filters joined by OR or AND as a search GitHub can answer', () => {
     ],
     ['crash OR hang (label:x is:pr)', 'is:pull-request label:x crash OR hang', false],
     ['is:issue crash OR hang (label:x c)', 'is:issue (crash OR hang (label:x c))', true],
+    ['is:pr (is:draft label:"y z")', 'is:pull-request ((is:draft label:"y z"))', true],
     // GitHub finds nothing for NOT before a filter.
     ['is:issue NOT label:x AND crash', 'is:issue -label:x crash', false],
     ['is:issue assignee:a AND assignee:b', 'is:issue (assignee:a AND assignee:b)', true],

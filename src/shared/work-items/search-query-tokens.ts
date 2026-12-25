@@ -15,6 +15,9 @@ export const GITHUB_QUALIFIER =
 const WHOLE_SEARCH_FILTER =
   /^(?:is:(?:issue|pr|pull-request|open|closed|merged)|type:(?:issue|pr)|state:(?:open|closed|merged|all)|repo:\S+)$/i
 
+// Only pull requests have reviewers, so these also pick the tab.
+const REVIEWER_FILTER = /^(?:review-requested|reviewed-by):/i
+
 // Tasks keeps one of each, so two that AND joins stay in the text.
 const REPEATED_SINGLE_FILTER = /^(assignee|review-requested|reviewed-by):.* \1:/i
 
@@ -146,23 +149,21 @@ function dropNeedlessOperators(query: TaskSearchQueryToken[]): TaskSearchQueryTo
 }
 
 /**
- * Reads what is in parentheses like the rest, unless an operator is inside or beside them. With an OR
- * elsewhere, that is only for a type, state or repository, which still covers the whole search.
+ * Keeps parentheses as typed, unless Tasks needs a term in them to pick the tab, state or repository.
+ * Those are read like the rest, except with an operator inside or next to them.
  */
 function splitGroups(tokens: TaskSearchQueryToken[]): TaskSearchQueryToken[] {
   const joined = new Set(findJoints(tokens).flatMap(operands))
-  const hasOr = tokens.some(({ raw }) => raw === 'OR')
   return tokens.flatMap((token, index) => {
-    if (
+    const staysWhole =
       !token.grouped ||
       /\b(?:AND|OR)\b/.test(token.raw) ||
       joined.has(token) ||
       tokens[index - 1]?.raw === 'NOT'
-    ) {
-      return token
-    }
-    const inside = scanSearchQuery(token.raw, 'skip')
-    return hasOr && !inside.some(coversWholeSearch) ? token : inside
+    const inside = staysWhole ? [] : scanSearchQuery(token.raw, 'skip')
+    return inside.some((term) => coversWholeSearch(term) || REVIEWER_FILTER.test(term.raw))
+      ? inside
+      : token
   })
 }
 
