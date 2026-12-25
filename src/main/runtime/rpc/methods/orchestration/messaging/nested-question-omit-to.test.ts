@@ -11,12 +11,12 @@ import {
   handBackReplayTargets
 } from '../../../../orchestration/db/messages/helper-mailbox-hand-back'
 import { RpcDispatcher } from '../../../dispatcher'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   ADDRESS_X,
   ADDRESS_Y,
   createSessionCallerHarness,
   idOf,
-  isRecord,
   orchestrationRequest,
   resultOf,
   SESSION_X,
@@ -61,7 +61,7 @@ const SESSION_CHILD = testOrcaSessionId('2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f')
 
 function sentToHandle(receipt: Record<string, unknown>): string {
   const message = receipt.message
-  if (!isRecord(message) || typeof message.to_handle !== 'string') {
+  if (!isPlainRecord(message) || typeof message.to_handle !== 'string') {
     throw new Error(`expected a sent message, got ${JSON.stringify(receipt)}`)
   }
   return message.to_handle
