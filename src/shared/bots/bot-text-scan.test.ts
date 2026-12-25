@@ -94,6 +94,62 @@ describe('flags on bot text', () => {
     expect(kindsOn('MCP at https://mcp.example.com/mcp?api%5fkey=abcd')).toEqual([['secret', 2]])
   })
 
+  // Joined at run time, so no secret scanner takes this file for a leak.
+  const random = 'aB3dE5fG7hJ9kL2mN4pQ6rS8tU1vW3xY5zA7bC9dE1fG3hJ5kL7mN9pQ'
+  const key = (prefix: string, length: number) => prefix + random.slice(0, length)
+
+  it.each([
+    ['npm', key('npm_', 36)],
+    ['Hugging Face', key('hf_', 34)],
+    ['GitLab personal', key('glpat-', 20)],
+    ['GitLab deploy', key('gldt-', 20)],
+    ['GitLab trigger', `glptt-${'0123456789abcdef'.repeat(2)}01234567`],
+    ['GitLab OAuth secret', `gloas-${'0123456789abcdef'.repeat(4)}`],
+    ['GitLab feed', `glft-${'0123456789abcdef'.repeat(4)}-5513998`],
+    ['GitLab incoming mail', ['glimt', 'a1b2c3d4e5f6g7h8i9j0k1l2m'].join('-')],
+    ['Stripe secret', key('sk_live_', 24)],
+    ['Stripe restricted', key('rk_live_', 24)],
+    ['Stripe webhook', key('whsec_', 32)],
+    ['xAI', key('xai-', 40)],
+    ['Groq', key('gsk_', 52)],
+    ['Google OAuth client', key('GOCSPX-', 28)],
+    ['Google OAuth access', key('ya29.', 40)],
+    ['GitHub refresh', key('ghr_', 36)],
+    ['SendGrid', `${key('SG.', 22)}.${key('', 43)}`],
+    ['Linear', key('lin_api_', 40)],
+    ['Notion', key('ntn_', 46)],
+    ['Replicate', key('r8_', 37)],
+    ['PyPI', key('pypi-AgE', 50)],
+    ['DigitalOcean', `dop_v1_${'0123456789abcdef'.repeat(4)}`],
+    ['AWS temporary', `ASIA${'QWERTYUIOPLKJHG2'}`]
+  ])('flags and leaves out a full-length %s key', (_provider, secret) => {
+    expect(kindsOn(`Publish with ${secret}.`)).toEqual([['secret', 2]])
+    expect(redactBotText(`Publish with ${secret}.`).text).toBe(BOT_TEXT_LEFT_OUT)
+  })
+
+  it('leaves placeholders, public keys and names that share a key prefix alone', () => {
+    for (const line of [
+      `npm_${'x'.repeat(36)}`,
+      `glpat-${'x'.repeat(20)}`,
+      `sk_live_${'x'.repeat(24)}`,
+      `sk_live_${'x'.repeat(24)}_Example`,
+      `https://example.com/npm_${'x'.repeat(36)}/MyRepo`,
+      `https://gitlab.com/${['glpat', 'your-token-goes-here'].join('-')}/MyRepo`,
+      `glptt-${'0'.repeat(40)}`,
+      `glimt-${'x'.repeat(25)}`,
+      `dop_v1_${'0'.repeat(64)}`,
+      ['glpat', 'your-token-goes-here-now'].join('-'),
+      ['glpat', 'YOUR_TOKEN_GOES_HERE_NOW'].join('-'),
+      'GitLab tokens start with glpat- and npm tokens with npm_ and 36 characters.',
+      'npm_config_registry and npm_package_config_SomeVeryLongMixedCaseSettingName',
+      'from huggingface_hub import hf_hub_download',
+      key('pk_live_', 24),
+      key('sk_test_', 24)
+    ]) {
+      expect(kindsOn(line), line).toEqual([])
+    }
+  })
+
   it('leaves documentation links and secret words without a key alone', () => {
     for (const line of [
       'Go to https://docs.example.com/api-keys?lang=en for documentation.',

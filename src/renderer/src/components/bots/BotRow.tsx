@@ -20,7 +20,6 @@ import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import type { Bot } from '../../../../shared/bot-types'
-import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { botErrorMessage } from './bot-presentation'
 import {
@@ -28,6 +27,7 @@ import {
   type BotWorkspaceLiveCounts
 } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { BotStoppableAvatar } from './avatars/BotPictureStopButton'
+import { BotNeedsYouBadge } from './BotNeedsYouBadge'
 import { BotActivityAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
@@ -69,19 +69,11 @@ type BotRowProps = {
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
   selection?: BotSidebarRowSelection
+  /** Its live asks as the list counts them; left out, whether its own status asks. */
+  asks?: number
 }
 
 const NO_LIVE_WORKSPACES: BotWorkspaceLiveCounts = { permission: 0, working: 0 }
-
-/** One mark: a folded workspace's ask outranks the bot's own work, which outranks the rest. The
- *  picture already shows the bot's own ask. */
-function botRowEndMark(folded: BotWorkspaceLiveCounts, status: WorktreeStatus | null) {
-  const live = botFoldLiveStatus(folded)
-  if (live === 'permission') {
-    return status === 'permission' ? null : live
-  }
-  return status === 'working' ? status : live
-}
 
 export function BotRow({
   bot,
@@ -94,15 +86,28 @@ export function BotRow({
   dragHandle = false,
   beginRename = false,
   onBeginRenameConsumed,
-  selection
+  selection,
+  asks
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker })
-  const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
+  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks })
+  const {
+    workspaceId,
+    status,
+    hostLabel,
+    down,
+    offline,
+    description,
+    line,
+    quietLine,
+    limit,
+    now
+  } = details
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
+  const needsYou = offline ? 0 : details.attentionCount
   const age =
     !isMarker && !offline && line?.kind === 'activity' && line.at !== null ? (
       <BotActivityAge at={line.at} />
@@ -150,7 +155,6 @@ export function BotRow({
           ) : null
         }
         windowMarkerKey={windowMarkerKey}
-        windowMarkerStatus={isMarker && !offline ? botRowEndMark(windowMarkerCounts, status) : null}
         workspaceId={workspaceId}
         hostId={bot.hostId}
         status={offline ? null : status}
@@ -175,11 +179,12 @@ export function BotRow({
             throw new Error(botErrorMessage(error))
           }
         }}
-        age={age}
+        age={needsYou ? null : age}
+        needsYou={needsYou ? <BotNeedsYouBadge count={needsYou} /> : null}
         line={
           isMarker ? null : line || description || fold || upNextNew > 0 || hostPill || offline ? (
             <BotRowLineView
-              line={line}
+              line={line?.kind === 'needYouElsewhere' && line.count <= needsYou ? quietLine : line}
               fallback={description}
               unread={isUnread}
               now={now}
@@ -189,12 +194,11 @@ export function BotRow({
           ) : null
         }
         lineEnd={showsUpNext ? <BotUpNextCount count={upNextNew} /> : null}
-        mark={
-          isMarker
+        foldedStatus={
+          offline
             ? null
-            : botRowEndMark(
-                fold?.folded ? fold.counts : NO_LIVE_WORKSPACES,
-                offline ? null : status
+            : botFoldLiveStatus(
+                isMarker ? windowMarkerCounts : fold?.folded ? fold.counts : NO_LIVE_WORKSPACES
               )
         }
         fold={fold ? { open: !fold.folded, name: bot.name, onToggle: fold.onToggle } : null}

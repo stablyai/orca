@@ -1,5 +1,5 @@
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionTargetForTab
