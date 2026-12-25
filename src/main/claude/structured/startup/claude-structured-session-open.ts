@@ -20,6 +20,7 @@ import {
   keptClaudeToolCalls,
   keptClaudeTurn
 } from '../../relay/claude-kept-turn'
+import { refreshClaudeMcpSkills } from '../mcp-skills/claude-mcp-skill-session'
 import type {
   ClaudeSession,
   ClaudeStructuredSessionAdapterDeps
@@ -210,6 +211,8 @@ async function openStartingClaudeSession(
     current()
   }
   startup.open()
+  // Start discovering HTTP MCP skills as soon as the session opens, not only after a `/` reopen.
+  void refreshClaudeMcpSkills(session)
   // A pick saved since this agent's launch reaches it at ready; until then nothing but Full access
   // auto-approves, ahead of the waiting requests the release hands on.
   const picked = request.permissionMode?.()

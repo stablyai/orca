@@ -1,9 +1,12 @@
 // What a resting chat's `/` probe loads: the same discovery inputs its launch would get, so the
 // provider lists what the chat would load, without starting it.
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { mcpServerWorkspaceKeyOf } from '../../../../shared/mcp-servers/mcp-servers'
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
 import { enabledNativeChatVisualsSkill } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import { createClaudeCommandCatalogProbe } from '../../../claude/command-catalog/claude-command-catalog-probe'
+import type { ClaudeModelCatalogProbeDeps } from '../../../claude/model-catalog/claude-model-catalog-probe'
 import type { ClaudeCliLaunch } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import {
   claudeDiscoveryArgs,
@@ -22,6 +25,8 @@ type AtRestDiscoveryDeps = Pick<
   StructuredAgentSessionRuntimeDeps,
   | 'prepareSessionLinkedSkills'
   | 'readOnlySession'
+  | 'resolveSessionAtRestHostMcpAccess'
+  | 'isBotHome'
   | 'nativeChatVisuals'
   | 'resolveLaunchArgs'
   | 'stateDirectory'
@@ -57,6 +62,36 @@ export function claudeAtRestDiscovery(deps: AtRestDiscoveryDeps) {
         linkedRoot: linked.root
       })
     )
+  }
+}
+
+/** Claude's at-rest command probe, discovery flags, and read-only/bot host-MCP scope. */
+export function claudeAtRestCommandsConfig(
+  deps: AtRestDiscoveryDeps,
+  listingDeps: ClaudeModelCatalogProbeDeps
+) {
+  const readOnly = deps.readOnlySession
+  const hostMcpAccess =
+    deps.resolveSessionAtRestHostMcpAccess ??
+    (deps.isBotHome
+      ? (record: AgentSessionRecord) =>
+          deps.isBotHome!(record.location.workspaceId)
+            ? { allowed: false, workspaceKey: null }
+            : { allowed: true, workspaceKey: mcpServerWorkspaceKeyOf(record.location.workspaceId) }
+      : undefined)
+  return {
+    atRestCommandProbe: createClaudeCommandCatalogProbe(listingDeps, deps.claudeCliFlags),
+    atRestDiscovery: claudeAtRestDiscovery(deps),
+    ...(readOnly || hostMcpAccess
+      ? {
+          atRestMcpSkills: {
+            ...(readOnly
+              ? { readOnlySession: (sessionId: string) => Boolean(readOnly(sessionId)) }
+              : {}),
+            ...(hostMcpAccess ? { hostMcpAccess } : {})
+          }
+        }
+      : {})
   }
 }
 

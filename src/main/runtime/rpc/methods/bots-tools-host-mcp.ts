@@ -4,9 +4,11 @@ import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-meth
 // person sets it from Orca or a phone: the transport names the caller, and any agent's `orca` CLI
 // is refused whatever it claims, so a bot never grants itself the user's servers and sign-ins.
 import { BotToolsSetHostMcpServers } from '../../../../shared/rpc-contract/bots-tools-params'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { advanceBotToolsEpoch } from '../../../bots/tools/bot-tools-revision'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
+import { retireAtRestCommandContext } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { targetBot } from './bots-tools-target'
@@ -30,6 +32,9 @@ export const BOT_TOOLS_HOST_MCP_METHODS = [
       if (changed) {
         const home = botHomeFolder(bot)
         advanceBotToolsEpoch(home)
+        if (bot.folderWorkspaceId) {
+          retireAtRestCommandContext(folderWorkspaceKey(bot.folderWorkspaceId))
+        }
         if (!params.enabled) {
           await botToolRelay.revokeHostMcp(bot.id, home)
         }

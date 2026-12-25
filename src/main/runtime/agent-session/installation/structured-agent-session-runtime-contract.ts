@@ -28,6 +28,11 @@ import type { ClaudeStructuredSessionAdapterDeps } from '../../../claude/structu
 import type { StructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import type { SidecarPromptSuggestionRunInput } from '../../../native-chat/prompt-suggestions/prompt-suggestion-sidecar-runner'
 
+export type AtRestHostMcpAccess = {
+  allowed: boolean
+  workspaceKey: string | null
+}
+
 export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportOverrides & {
   /** Host state root. The record store and the journal database both hang off it. */
   stateDirectory: string
@@ -120,6 +125,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     relays: boolean,
     spawnToken?: string
   ) => Promise<SessionMcpTools>
+  /** Effective host-list MCP entitlement and workspace key for resting `/` discovery. */
+  resolveSessionAtRestHostMcpAccess?: (record: AgentSessionRecord) => AtRestHostMcpAccess
   /** See `StructuredAgentLaunchSources.resolveLinkedSkills`. */
   resolveSessionLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
   /** See `StructuredAgentLaunchSources.resolveOwnSkills`. */

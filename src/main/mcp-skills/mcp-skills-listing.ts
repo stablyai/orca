@@ -16,6 +16,13 @@ import {
 } from './mcp-skills-client'
 import { errorMessage } from '../../shared/errors/error-message'
 
+import {
+  McpSkillsProbeQueue,
+  raceBackgroundAbort,
+  type McpSkillsProbeHandle,
+  type McpSkillsProbePriority
+} from './mcp-skills-probe-queue'
+
 export type McpSkillsListing =
   | { status: 'listed'; skills: readonly McpSkillEntry[] }
   | { status: 'none' }
@@ -26,7 +33,6 @@ const LEGACY_HTTP_STATUSES = new Set([400, 404, 405])
 const MAX_PAGES = 20
 const MAX_SKILLS_PER_SERVER = 512
 const MAX_CACHE_ENTRIES = 128
-const MAX_CONCURRENT_PROBES = 4
 const DEFAULT_TTL_MS = 5 * 60_000
 const MIN_TTL_MS = 30_000
 const MAX_TTL_MS = 30 * 60_000
@@ -148,17 +154,24 @@ export async function readMcpSkillMarkdown(
   return verifiedSkillMarkdown(entry, bytes)
 }
 
+export type McpSkillsListOptions = {
+  priority?: McpSkillsProbePriority
+  signal?: AbortSignal
+}
+
 type Cached = {
   serverName: string
   expiresAt: number
   listing?: McpSkillsListing
+  backgroundFailureOnly?: boolean
+  wasLive?: boolean
   pending?: Promise<McpSkillsListing>
+  queuedTask?: McpSkillsProbeHandle
 }
 
 export class McpSkillsListings {
   private readonly cached = new Map<string, Cached>()
-  private activeProbes = 0
-  private readonly probeQueue: (() => void)[] = []
+  private readonly queue = new McpSkillsProbeQueue()
 
   constructor(
     private readonly open: ConnectionOpener = openMcpSkillsConnection,
@@ -169,24 +182,6 @@ export class McpSkillsListings {
     for (const [key, entry] of this.cached) {
       if (entry.serverName === serverName) {
         this.cached.delete(key)
-      }
-    }
-  }
-
-  private async runProbe<T>(task: () => Promise<T>): Promise<T> {
-    if (this.activeProbes >= MAX_CONCURRENT_PROBES) {
-      await new Promise<void>((resolve) => this.probeQueue.push(resolve))
-    } else {
-      this.activeProbes += 1
-    }
-    try {
-      return await task()
-    } finally {
-      const next = this.probeQueue.shift()
-      if (next) {
-        next()
-      } else {
-        this.activeProbes -= 1
       }
     }
   }
@@ -205,45 +200,108 @@ export class McpSkillsListings {
     this.cached.set(key, value)
   }
 
-  list(server: McpSkillsServer): Promise<McpSkillsListing> {
+  list(server: McpSkillsServer, options?: McpSkillsListOptions): Promise<McpSkillsListing> {
+    const priority = options?.priority ?? 'live'
+    const signal = options?.signal
     const key = serverKey(server)
     const cached = this.cached.get(key)
     if (cached?.pending) {
-      return cached.pending
+      if (priority === 'live') {
+        cached.wasLive = true
+        cached.queuedTask?.promote()
+        return cached.pending
+      }
+      if (signal?.aborted) {
+        return Promise.resolve(cached.listing ?? { status: 'none' })
+      }
+      cached.queuedTask?.addBackgroundCaller(signal)
+      return raceBackgroundAbort(cached.pending, signal, cached.listing ?? { status: 'none' })
     }
-    if (cached?.listing && cached.expiresAt > this.now()) {
+    if (
+      cached?.listing &&
+      cached.expiresAt > this.now() &&
+      !(priority === 'live' && cached.backgroundFailureOnly)
+    ) {
       return Promise.resolve(cached.listing)
+    }
+    if (priority === 'background' && signal?.aborted) {
+      return Promise.resolve(cached?.listing ?? { status: 'none' })
     }
     const entry: Cached = {
       serverName: server.name,
       expiresAt: 0,
+      wasLive: priority === 'live',
       ...(cached?.listing ? { listing: cached.listing } : {})
     }
-    entry.pending = this.runProbe(() => {
-      const signal = timeoutSignal(undefined, MCP_SKILLS_LIST_TIMEOUT_MS)
-      return withConnection(server, signal, (conn) => listSkills(conn, signal), this.open)
+    const pending = new Promise<McpSkillsListing>((resolve) => {
+      let started = false
+      const handle = this.queue.enqueue({
+        priority,
+        signal,
+        onWithdraw: () => {
+          entry.queuedTask = undefined
+          if (this.cached.get(key) === entry) {
+            if (cached?.listing) {
+              this.writeCache(key, cached)
+            } else {
+              this.cached.delete(key)
+            }
+          }
+          resolve(cached?.listing ?? { status: 'none' })
+        },
+        run: async () => {
+          started = true
+          entry.queuedTask = undefined
+          const probeSignal = timeoutSignal(undefined, MCP_SKILLS_LIST_TIMEOUT_MS)
+          const { listing, ttlMs, transientFailure } = await withConnection(
+            server,
+            probeSignal,
+            (conn) => listSkills(conn, probeSignal),
+            this.open
+          ).then(
+            (res) => ({ ...res, transientFailure: false }),
+            (error: unknown) => {
+              if (error instanceof McpSkillsUnauthorizedError) {
+                // Same request keeps failing auth; re-probing can trip server IP bans.
+                return {
+                  listing: { status: 'unauthorized' as const },
+                  ttlMs: Infinity,
+                  transientFailure: false
+                }
+              }
+              const reason = errorMessage(error)
+              console.warn(`[mcp-skills] ${server.name}: skills could not be listed (${reason})`)
+              const timedOut = error instanceof DOMException && error.name === 'TimeoutError'
+              // Never respawn a failed/timed-out stdio server on a timer; re-probe only on invalidateServer.
+              const ttlMs =
+                server.transport === 'stdio' ? Infinity : timedOut ? DEFAULT_TTL_MS : FAILED_TTL_MS
+              return {
+                listing: cached?.listing ?? { status: 'none' as const },
+                ttlMs,
+                transientFailure: true
+              }
+            }
+          )
+          if (this.cached.get(key) === entry) {
+            this.writeCache(key, {
+              serverName: server.name,
+              listing,
+              expiresAt: this.now() + ttlMs,
+              ...(transientFailure && !entry.wasLive ? { backgroundFailureOnly: true } : {})
+            })
+          }
+          resolve(listing)
+        }
+      })
+      if (!started) {
+        entry.queuedTask = handle
+      }
     })
-      .catch((error: unknown) => {
-        if (error instanceof McpSkillsUnauthorizedError) {
-          // Same request keeps failing auth; re-probing can trip server IP bans.
-          return { listing: { status: 'unauthorized' as const }, ttlMs: Infinity }
-        }
-        const reason = errorMessage(error)
-        console.warn(`[mcp-skills] ${server.name}: skills could not be listed (${reason})`)
-        const timedOut = error instanceof DOMException && error.name === 'TimeoutError'
-        // Never respawn a failed/timed-out stdio server on a timer; re-probe only on invalidateServer.
-        const ttlMs =
-          server.transport === 'stdio' ? Infinity : timedOut ? DEFAULT_TTL_MS : FAILED_TTL_MS
-        return { listing: cached?.listing ?? { status: 'none' as const }, ttlMs }
-      })
-      .then(({ listing, ttlMs }) => {
-        if (this.cached.get(key) === entry) {
-          this.writeCache(key, { serverName: server.name, listing, expiresAt: this.now() + ttlMs })
-        }
-        return listing
-      })
+    entry.pending = pending
     this.writeCache(key, entry)
-    return entry.pending
+    return priority === 'background'
+      ? raceBackgroundAbort(pending, signal, cached?.listing ?? { status: 'none' })
+      : pending
   }
 }
 

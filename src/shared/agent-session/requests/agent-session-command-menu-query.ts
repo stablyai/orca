@@ -1,4 +1,4 @@
-import type { AgentSessionCommandsResult } from '../agent-session-wire'
+import type { AgentSessionCommandsResult, AgentSessionSlashCommand } from '../agent-session-wire'
 import { MCP_SKILL_NOTICES } from '../../native-chat/input/composer/native-chat-reported-skill'
 
 /** Bounded freshness window for settled menu reads so resting-chat stamp changes still converge. */
@@ -85,11 +85,11 @@ export function startAgentSessionCommandMenuQuery(
   }
 }
 
-function hasConnectingMcpSkill(result: AgentSessionCommandsResult): boolean {
+export function hasConnectingMcpSkill(
+  commands: readonly AgentSessionSlashCommand[] | undefined
+): boolean {
   return (
-    result.commands?.some(
-      (command) => command.unavailableReason === MCP_SKILL_NOTICES.connecting
-    ) === true
+    commands?.some((command) => command.unavailableReason === MCP_SKILL_NOTICES.connecting) === true
   )
 }
 
@@ -125,7 +125,7 @@ export function createSettledAgentSessionCommandMenu(
         // Pending discovery, connecting MCP servers, or a mid-flight invalidation must not settle the cache.
         if (
           !result.commandsPending &&
-          !hasConnectingMcpSkill(result) &&
+          !hasConnectingMcpSkill(result.commands) &&
           readGeneration === generation
         ) {
           settledUntil = Date.now() + ttlMs

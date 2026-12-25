@@ -22,8 +22,9 @@ import * as S from './claude-mcp-skills'
 
 const SETTINGS_TIMEOUT_MS = 15_000
 const INVOKE_REFRESH_BUDGET_MS = 3_000
+const INVOKE_CONNECTING_POLL_MS = 150
 // Older CLIs ignore `client_composed` and expand `@path` references inside untrusted SKILL.md.
-const CLIENT_COMPOSED_MIN_VER = '2.1.248'
+export const CLIENT_COMPOSED_MIN_VER = '2.1.248'
 
 export function resolveClaudeStdioServer(
   session: ClaudeSession,
@@ -49,19 +50,29 @@ export function resolveClaudeStdioServer(
   return { name: row.name, transport: 'stdio', command: cfg.command, args, env, cwd }
 }
 
-async function readSessionOAuthMetadata(session: ClaudeSession): Promise<S.ClaudeOAuthMetadata> {
-  const { claudeConfigDir: dir, account, accountRecipe: recipe } = session.initialization ?? {}
-  if (!dir) {
-    return {}
-  }
-  const managed = account === 'managed'
-  const sysDir = recipe?.route === 'system' ? (recipe.configDir ?? undefined) : undefined
+export async function readClaudeOAuthMetadataForConfigDir(
+  dir: string,
+  options?: { managed?: boolean; systemConfigDir?: string }
+): Promise<S.ClaudeOAuthMetadata> {
+  const managed = options?.managed === true
+  const sysDir = options?.systemConfigDir
   const creds = await readClaudeOAuthCredentials({
     credentialsFileConfigDir: dir,
     keychainConfigDir: managed ? dir : sysDir,
     unsuffixedKeychainFallback: !managed && !sysDir
   }).catch(() => null)
   return { planType: creds?.planType, mcpOAuthServers: creds?.mcpOAuthServers }
+}
+
+async function readSessionOAuthMetadata(session: ClaudeSession): Promise<S.ClaudeOAuthMetadata> {
+  const { claudeConfigDir: dir, account, accountRecipe: recipe } = session.initialization ?? {}
+  if (!dir) {
+    return {}
+  }
+  return readClaudeOAuthMetadataForConfigDir(dir, {
+    managed: account === 'managed',
+    systemConfigDir: recipe?.route === 'system' ? (recipe.configDir ?? undefined) : undefined
+  })
 }
 
 const verOf = (s: unknown): string | null =>
@@ -153,11 +164,29 @@ const skillNoLongerOffered = (name: string, server: string) =>
     `${server} doesn’t offer /${name} right now. Type / to see its skills.`
   )
 
-async function boundedRefresh(task: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
+async function boundedRefresh(
+  task: Promise<void>,
+  signal: AbortSignal | undefined,
+  budgetMs = INVOKE_REFRESH_BUDGET_MS
+): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const budget = new Promise<void>((r) => (timer = setTimeout(r, INVOKE_REFRESH_BUDGET_MS)))
+    const budget = new Promise<void>((r) => (timer = setTimeout(r, Math.max(0, budgetMs))))
     await waitForPromiseWithSignal(Promise.race([task, budget]), signal)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function sleepWithSignal(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await waitForPromiseWithSignal(
+      new Promise<void>((r) => {
+        timer = setTimeout(r, Math.max(0, ms))
+      }),
+      signal
+    )
   } finally {
     clearTimeout(timer)
   }
@@ -194,7 +223,25 @@ export async function withClaudeMcpSkill(
     !offerOf() &&
     !session.mcpSkills?.hasCheckedServer(inv.server)
   ) {
+    const deadline = Date.now() + INVOKE_REFRESH_BUDGET_MS
     await boundedRefresh(refresh(session, { probeStdioServer: inv.server }), signal)
+    // On a first prompt, an HTTP MCP server may still be connecting right after Claude spawns.
+    while (
+      !offerOf() &&
+      !signal?.aborted &&
+      session.mcpSkills?.isServerConnecting(inv.server) &&
+      Date.now() < deadline
+    ) {
+      await sleepWithSignal(Math.min(INVOKE_CONNECTING_POLL_MS, deadline - Date.now()), signal)
+      if (signal?.aborted || Date.now() >= deadline) {
+        break
+      }
+      await boundedRefresh(
+        refresh(session, { probeStdioServer: inv.server }),
+        signal,
+        deadline - Date.now()
+      )
+    }
   }
   let offer = offerOf()
   const former = offer ? undefined : formerOf()
