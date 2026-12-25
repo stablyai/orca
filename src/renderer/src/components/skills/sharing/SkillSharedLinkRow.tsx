@@ -124,12 +124,6 @@ export function SkillSharedLinkRow({
             )}
             <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/link:rotate-90" />
           </CollapsibleTrigger>
-          <CopyTextButton
-            size="icon-sm"
-            text={share.url}
-            writeText={copyLinkText}
-            label={t('auto.components.settings.shareSkills.copyLink', 'Copy link')}
-          />
           {confirming ? (
             <Button
               type="button"
@@ -151,6 +145,12 @@ export function SkillSharedLinkRow({
             </Button>
           ) : (
             <>
+              <CopyTextButton
+                size="icon-sm"
+                text={share.url}
+                writeText={copyLinkText}
+                label={t('auto.components.settings.shareSkills.copyLink', 'Copy link')}
+              />
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
