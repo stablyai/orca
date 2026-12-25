@@ -112,7 +112,7 @@ const settled = (sessionId: OrcaSessionId) =>
   delivery.deliverRestoredForHandle(formatOrcaSessionAddress(sessionId))
 
 function request(id: string, to: OrcaSessionId, purpose: 'handoff' | 'question'): string {
-  db.admitBotRequest({
+  db.botRequests.admitBotRequest({
     rootKey: id,
     fromBotId: 'asker',
     toBotId: bot.id,
@@ -158,7 +158,7 @@ it('moves a replaced Home Chat its open requests once, telling no sender', async
   const pointed = request('msg_pointed', OLD_HOME, 'question')
   db.markAsDelivered([pointed], formatOrcaSessionAddress(OLD_HOME))
   const answered = request('msg_answered', OLD_HOME, 'handoff')
-  db.recordBotAnswer(answered)
+  db.botRequestOutcomes.recordBotAnswer(answered)
   const otherChat = request(
     'msg_side',
     testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1303'),
@@ -168,7 +168,10 @@ it('moves a replaced Home Chat its open requests once, telling no sender', async
   await replaceHome(NEW_HOME)
 
   expect(askerTold()).toEqual([])
-  expect([read, pointed].map((id) => db.getBotRequestOutcome(id))).toEqual([null, null])
+  expect([read, pointed].map((id) => db.botRequestOutcomes.getBotRequestOutcome(id))).toEqual([
+    null,
+    null
+  ])
   const [readRow, pointedRow, notice, ...rest] = mailTo(NEW_HOME).toSorted(
     (a, b) => a.sequence - b.sequence
   )
@@ -184,7 +187,7 @@ it('moves a replaced Home Chat its open requests once, telling no sender', async
   expect(db.getMessageById(answered)?.to_handle).toBe(formatOrcaSessionAddress(OLD_HOME))
   expect(db.getMessageById(otherChat)?.to_handle).not.toBe(formatOrcaSessionAddress(NEW_HOME))
   // The answer still ends it for its sender, from the Chat that has it now.
-  expect(db.recordBotAnswer(read)).toEqual({ posted: false })
+  expect(db.botRequestOutcomes.recordBotAnswer(read)).toEqual({ posted: false })
 })
 
 it('hands the new Home Chat a request still waiting as a card in the old one, once', async () => {
@@ -197,10 +200,10 @@ it('hands the new Home Chat a request still waiting as a card in the old one, on
 
   expect(cards.get(sends[0]!.operationId)).toEqual({ kind: 'withdrawn' })
   expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME, NEW_HOME])
-  expect(db.getStructuredMailSendsForMessages([waiting]).map((row) => row.session_id)).toEqual([
-    NEW_HOME
-  ])
-  expect(db.getBotRequestOutcome(waiting)).toBeNull()
+  expect(
+    db.structuredMailSends.getStructuredMailSendsForMessages([waiting]).map((row) => row.session_id)
+  ).toEqual([NEW_HOME])
+  expect(db.botRequestOutcomes.getBotRequestOutcome(waiting)).toBeNull()
   expect(askerTold()).toEqual([])
 })
 
@@ -212,6 +215,6 @@ it('tells the sender of a request whose card in the old Home Chat cannot be sett
   await replaceHome(NEW_HOME)
 
   expect(askerTold()).toEqual([expect.stringContaining('before it read your handoff')])
-  expect(db.getBotRequestOutcome(held)).toBe('dropped')
+  expect(db.botRequestOutcomes.getBotRequestOutcome(held)).toBe('dropped')
   expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME])
 })

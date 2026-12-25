@@ -32,6 +32,7 @@ import {
   rewriteOrcadMigrationWorktreeId
 } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
 import type { Store } from '../../loading-store/store'
+import type { OrcadMigrationScrollbackDigests } from '../../migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state'
 import { compareKeys } from '../../migrating-orcad-catalog/source/catalog/orcad-source-key-order'
 import {
   wslMoveSourcePathToLinux,
@@ -68,6 +69,8 @@ export type WslMoveManifestExportRequest = {
   folderWorkspaceIds: readonly string[]
   /** Slept panes' daemon history: their only copy of the scrollback. */
   daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
+  /** Only for the exports of one check, never one that is journaled or sent. */
+  scrollbackDigests?: OrcadMigrationScrollbackDigests
   /** The plan's drives mapped into the distro; their paths export as the share's. */
   mappedDrives?: readonly WslMappedDrive[]
   /** The moving workspaces on a Windows drive. */
@@ -176,7 +179,7 @@ export function exportWslMoveManifest(
     source,
     catalog,
     request.destinationEnvironmentId,
-    request.daemonHistoryLeaf,
+    { daemonHistoryLeaf: request.daemonHistoryLeaf, digests: request.scrollbackDigests },
     (state) => {
       const view = foldWslMoveWorktreeSpellings(state, request, onMappedDrive)
       foldedIds = view.folded
@@ -197,10 +200,11 @@ export function exportWslMoveManifest(
       )
     }
   }
+  const unmoved = new Set(request.unmovedPaths)
   catalog.repositories = withWslMoveWorktreeVisibility(
     repos,
     store.getSettings(),
-    inspection.payload
+    withoutWslMoveWorkspacesAt(inspection.payload, unmoved)
   )
   // Desktop PTY ids name no host terminal: a moved pane bound to one never reads its history.
   // Chats stay here with their records, so a tab for one on the host could never open. A folder
@@ -218,7 +222,6 @@ export function exportWslMoveManifest(
   const dormantState = workspaceSession
     ? { ...inspection.payload, workspaceSession }
     : inspection.payload
-  const unmoved = new Set(request.unmovedPaths)
   const movingState = withoutWslMoveWorkspacesAt(dormantState, unmoved)
   const rewriter = createUncToLinuxPathRewriter(
     request.distro,

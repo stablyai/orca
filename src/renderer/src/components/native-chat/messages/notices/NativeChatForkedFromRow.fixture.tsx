@@ -7,7 +7,7 @@ const open = (): void => {}
 
 function divider(
   sourceName: string,
-  flags: { sourceForked?: true; sourceMissing?: true } = {}
+  flags: { sourceForked?: true; sourceMissing?: true; sourceKeepsSchedules?: true } = {}
 ): NativeChatTextBlock {
   return {
     type: 'text',
@@ -63,6 +63,22 @@ export const states = defineFixture({
         block={divider(
           'Investigate why the remote worktree sync stalls after reconnecting overnight'
         )}
+      />
+    </Surface>
+  )
+})
+
+export const schedules = defineFixture({
+  width: 640,
+  render: () => (
+    <Surface>
+      <Row
+        label="Original keeps its scheduled tasks"
+        block={divider('Watch the nightly build', { sourceKeepsSchedules: true })}
+      />
+      <Row
+        label="Original deleted"
+        block={divider('another chat', { sourceMissing: true, sourceKeepsSchedules: true })}
       />
     </Surface>
   )
