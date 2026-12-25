@@ -35,7 +35,10 @@ vi.mock('../../../git/worktrees/catalog/worktree-list-reader', async (importOrig
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { listDetectedGitWorktrees } from './detected-worktree-scan-cache'
 import { registerDetectedWorktreeScanInvalidation } from './register-detected-worktree-scan-invalidation'
-import { extendOrcaWorktreeSettle, runOrcaWorktreeMutation } from './orca-worktree-mutation-echo'
+import {
+  extendOrcaWorktreeSettle,
+  runOrcaWorktreeMutation
+} from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
