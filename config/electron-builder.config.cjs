@@ -342,9 +342,9 @@ const macUsageDescriptions = {
   NSContactsUsageDescription:
     'Orca allows terminal-launched developer tools to access your contacts when you request it.',
   NSLocationUsageDescription:
-    'Orca allows embedded browser pages and terminal-launched developer tools to access location when you request it.',
+    'Orca allows terminal-launched developer tools to access location when you request it.',
   NSLocationWhenInUseUsageDescription:
-    'Orca allows embedded browser pages and terminal-launched developer tools to access location when you request it.',
+    'Orca allows terminal-launched developer tools to access location when you request it.',
   NSLocalNetworkUsageDescription:
     'Orca allows terminal-launched developer tools to discover and connect to local development servers when you request it.',
   NSMicrophoneUsageDescription: "Application requests access to the device's microphone.",

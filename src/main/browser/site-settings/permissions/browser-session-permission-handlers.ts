@@ -153,11 +153,13 @@ export function installBrowserSessionPermissionHandlers(
       return
     }
     const decide = async (): Promise<boolean> => {
+      const pageUrl = webContents.getURL()
+      const frameOrigin = sitePermissions.includes('notifications')
+        ? browserSitePermissionRequestingOrigin(webContents, details)
+        : null
       const allowed = await decideBrowserSitePermissions({
         requester: webContents,
-        frameOrigin: sitePermissions.includes('notifications')
-          ? browserSitePermissionRequestingOrigin(webContents, details)
-          : null,
+        frameOrigin,
         memory: siteMemory,
         permissions: sitePermissions
       })
@@ -177,8 +179,14 @@ export function installBrowserSessionPermissionHandlers(
         const granted = await requestSystemLocationAccess()
         if (!granted) {
           notifyDenied()
+          return false
         }
-        return granted
+        // Re-check site permission in case the user blocked or reset the site while the OS prompt was open.
+        return isBrowserSitePermissionAllowed({
+          source: { pageUrl, frameOrigin },
+          memory: siteMemory,
+          permissions: sitePermissions
+        })
       }
       return true
     }

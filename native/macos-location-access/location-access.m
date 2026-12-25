@@ -40,9 +40,21 @@ static char *statusCStringForAuthStatus(CLAuthorizationStatus status) {
   }
 }
 
-// Offload +[CLLocationManager locationServicesEnabled] to avoid main-thread locationd IPC hitches.
+static dispatch_queue_t locationServicesRefreshQueue(void) {
+  static dispatch_queue_t queue = nil;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    dispatch_queue_attr_t attr =
+        dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0);
+    queue = dispatch_queue_create("com.stablyai.orca.location-access.refresh", attr);
+  });
+  return queue;
+}
+
+// Offload +[CLLocationManager locationServicesEnabled] on a serial queue to avoid main-thread
+// locationd IPC hitches while preserving sample order.
 static void refreshLocationServicesEnabledAsync(void) {
-  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+  dispatch_async(locationServicesRefreshQueue(), ^{
     BOOL enabled = [CLLocationManager locationServicesEnabled];
     atomic_store(&cachedLocationServicesEnabled, enabled);
   });
@@ -205,26 +217,29 @@ static napi_value requestWhenInUseAuthorization(napi_env env, napi_callback_info
     }
   }
 
+  napi_value name;
+  if (napi_create_string_utf8(env, "locationAccessRequest", NAPI_AUTO_LENGTH, &name) != napi_ok) {
+    napi_get_boolean(env, false, &result);
+    return result;
+  }
+  napi_threadsafe_function tsfn = NULL;
+  if (napi_create_threadsafe_function(env, argv[0], NULL, name, 0, 1, NULL, NULL, NULL, callJs,
+                                      &tsfn) != napi_ok) {
+    napi_get_boolean(env, false, &result);
+    return result;
+  }
+
+  // Create the timer only after TSFN succeeds so a suspended dispatch source is never released.
   dispatch_source_t timer =
       dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
   if (timer == nil) {
+    napi_release_threadsafe_function(tsfn, napi_tsfn_abort);
     napi_get_boolean(env, false, &result);
     return result;
   }
-
-  napi_value name;
-  napi_create_string_utf8(env, "locationAccessRequest", NAPI_AUTO_LENGTH, &name);
-  if (napi_create_threadsafe_function(env, argv[0], NULL, name, 0, 1, NULL, NULL, NULL, callJs,
-                                      &activeTsfn) != napi_ok) {
-    activeTsfn = NULL;
-    dispatch_source_cancel(timer);
-    napi_get_boolean(env, false, &result);
-    return result;
-  }
-  napi_unref_threadsafe_function(env, activeTsfn);
+  napi_unref_threadsafe_function(env, tsfn);
 
   uint64_t generation = ++requestGeneration;
-  activeTimer = timer;
   int64_t delayNs = (int64_t)(timeoutMs * (double)NSEC_PER_MSEC);
   dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, delayNs), DISPATCH_TIME_FOREVER,
                             50 * NSEC_PER_MSEC);
@@ -234,6 +249,8 @@ static napi_value requestWhenInUseAuthorization(napi_env env, napi_callback_info
     }
   });
   dispatch_resume(timer);
+  activeTsfn = tsfn;
+  activeTimer = timer;
 
   [sharedManager requestWhenInUseAuthorization];
   napi_get_boolean(env, true, &result);
