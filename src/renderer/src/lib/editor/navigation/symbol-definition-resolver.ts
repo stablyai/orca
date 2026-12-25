@@ -2,10 +2,13 @@ import type {
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
+import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import {
+  buildDeclarationPattern,
   buildRipgrepExcludePattern,
   createTimedLruCache,
   mapWithBoundedConcurrency,
+  MAX_DECLARATION_RESULTS,
   selectRankedCrossFileCandidates
 } from './definition-candidate-ranking'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
@@ -251,21 +254,29 @@ export async function resolveSymbolDefinitions(
 
   // 4. Cross-file grep-then-parse via ripgrep + tree-sitter.
   const includePattern = getFamilyIncludePattern(grammar.family)
-  const searchResult = await host
-    .searchFiles(
-      {
-        query: request.symbolName,
-        rootPath: request.worktreePath,
-        caseSensitive: true,
-        wholeWord: true,
-        includePattern: includePattern || undefined,
-        excludePattern: buildRipgrepExcludePattern(request.relativePath, request.worktreePath),
-        maxResults: MAX_RIPGREP_RESULTS,
-        searchLane: 'navigation'
-      },
-      request.signal
-    )
-    .catch(() => null)
+  const textSearch: SearchOptions = {
+    query: request.symbolName,
+    rootPath: request.worktreePath,
+    caseSensitive: true,
+    wholeWord: true,
+    includePattern: includePattern || undefined,
+    excludePattern: buildRipgrepExcludePattern(request.relativePath, request.worktreePath),
+    maxResults: MAX_RIPGREP_RESULTS,
+    searchLane: 'navigation'
+  }
+  let searchResult = await host.searchFiles(textSearch, request.signal).catch(() => null)
+  // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
+  if (searchResult && searchResult.totalMatches >= MAX_RIPGREP_RESULTS) {
+    const declarationSearch: SearchOptions = {
+      ...textSearch,
+      query: buildDeclarationPattern(escapeRegex(request.symbolName)),
+      useRegex: true,
+      wholeWord: false,
+      maxResults: MAX_DECLARATION_RESULTS
+    }
+    const found = await host.searchFiles(declarationSearch, request.signal).catch(() => null)
+    searchResult = found?.files.length ? found : searchResult
+  }
 
   if (!searchResult || searchResult.files.length === 0 || request.signal?.aborted) {
     return []

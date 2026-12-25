@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import {
   buildRelativeImportCandidates,
   extractImportSpecifierAtColumn,
@@ -12,6 +13,7 @@ import {
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
 import { findDefinitionsInText } from './tree-sitter-runtime'
+import { searchWorkspaceSymbols } from './workspace-symbol-resolver'
 
 const LANGUAGE_FIXTURES: Record<
   TreeSitterGrammarId,
@@ -713,4 +715,68 @@ describe('re-export declarations vs local imports', () => {
     expect(commentedSecondSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 2]])
     expect(searchFiles).not.toHaveBeenCalled()
   })
+})
+
+it('finds a declaration when the uses of its name alone fill the search cap', async () => {
+  const uses = 'shop.Save(); Order.find; list.save!; $el(1);\n'.repeat(400)
+  const files: Record<string, string> = {
+    '/repo/a.cs': uses,
+    '/repo/a.js': uses,
+    '/repo/a.rb': uses,
+    '/repo/z.cs': 'class Shop\n{\n  public async Task<int> Save(int id)\n  {\n  }\n}\n',
+    '/repo/z.js': 'export const $el = 1\n',
+    '/repo/z.rb': 'class Shop::Order\n  def self.find(id) = id\n  def save! = 1\nend\n'
+  }
+  const host: DefinitionSearchHost = {
+    searchFiles: async ({ query, useRegex, caseSensitive, maxResults = 0 }) => {
+      const pattern = new RegExp(useRegex ? query : escapeRegex(query), caseSensitive ? '' : 'i')
+      const lines = Object.entries(files).flatMap(([filePath, text]) =>
+        text.split('\n').map((lineContent, index) => ({ filePath, lineContent, line: index + 1 }))
+      )
+      const hits = lines.filter((line) => pattern.test(line.lineContent)).slice(0, maxResults)
+      return {
+        files: hits.map(({ filePath, ...hit }) => ({
+          filePath,
+          relativePath: filePath.slice('/repo/'.length),
+          matches: [{ ...hit, column: 1, matchLength: 1 }]
+        })),
+        totalMatches: hits.length,
+        truncated: hits.length === maxResults
+      }
+    },
+    readFile: async (filePath) => ({ content: files[filePath] }),
+    pathsExist: async (paths) => paths.map(() => false)
+  }
+
+  const declarations: [string, string, number][] = [
+    ['Save', 'cs', 3],
+    ['Order', 'rb', 1],
+    ['find', 'rb', 2],
+    ['save!', 'rb', 3],
+    ['$el', 'js', 1]
+  ]
+  for (const [symbolName, extension, line] of declarations) {
+    const [symbol] = await searchWorkspaceSymbols(
+      { worktreePath: '/repo', query: symbolName },
+      host
+    )
+    expect(symbol).toMatchObject({ name: symbolName, relativePath: `z.${extension}`, line })
+
+    const caller = `caller.${extension}`
+    const definitions = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: `/repo/${caller}`,
+        relativePath: caller,
+        languageId: '',
+        sourceText: '',
+        lineText: '',
+        lineNumber: 1,
+        column: 1,
+        symbolName
+      },
+      host
+    )
+    expect(definitions).toMatchObject([{ relativePath: `z.${extension}`, line }])
+  }
 })

@@ -1,9 +1,16 @@
 import type {
+  SearchFileResult,
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
 import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
-import { mapWithBoundedConcurrency } from './definition-candidate-ranking'
+import { escapeRegex } from '../../../../../shared/text/regex-escaping'
+import {
+  buildDeclarationPattern,
+  DECLARATION_KEYWORDS,
+  mapWithBoundedConcurrency,
+  MAX_DECLARATION_RESULTS
+} from './definition-candidate-ranking'
 import { GRAMMAR_SPECS, resolveGrammarForFile } from './language-grammar-registry'
 import { findAllDefinitionsInText } from './navigation-worker-client'
 import type { DocumentSymbolKindName } from './tree-sitter-document-queries'
@@ -39,8 +46,9 @@ const MAX_RIPGREP_RESULTS = 160
 const MAX_CANDIDATE_FILES = 16
 const READ_CONCURRENCY = 6
 const DEFAULT_MAX_RESULTS = 50
-const DECLARATION_LINE_HINT =
-  /\b(?:function|class|interface|type|enum|const|let|var|def|func|fn|struct|trait|impl|mod|module|namespace|record|typedef)\b|\w+\s*\([^)\n]{0,160}\)\s*\{/
+const DECLARATION_LINE_HINT = new RegExp(
+  `\\b(?:${DECLARATION_KEYWORDS}|impl)\\b|\\w+\\s*\\([^)\\n]{0,160}\\)\\s*\\{`
+)
 const TEST_FILE_PENALTY =
   /(?:^|\/)(?:__tests__|__mocks__|tests?|specs?|fixtures?|mocks?)\/|\.(?:test|spec)\.[^/]+$/i
 
@@ -76,6 +84,53 @@ export function scoreWorkspaceSymbolMatch(symbolName: string, rawQuery: string):
   return 0
 }
 
+/** Finds files that mention `query` or, when uses alone fill the cap, files that declare it. */
+async function searchSymbolFiles(
+  request: SearchWorkspaceSymbolsRequest,
+  query: string,
+  host: WorkspaceSymbolSearchHost
+): Promise<SearchFileResult[]> {
+  const textSearch: SearchOptions = {
+    query,
+    rootPath: request.worktreePath,
+    caseSensitive: false,
+    wholeWord: false,
+    includePattern: ALL_CODE_EXTENSIONS_PATTERN || undefined,
+    maxResults: MAX_RIPGREP_RESULTS,
+    searchLane: 'quick-open'
+  }
+  const mentions = await host.searchFiles(textSearch, request.signal)
+  if (mentions.totalMatches < MAX_RIPGREP_RESULTS) {
+    return mentions.files
+  }
+
+  const name = escapeRegex(query)
+  // With --ignore-case ripgrep can lose its literal prefilter here and take 20 times longer.
+  const anyCase = name.replace(/[a-z]/gi, (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`)
+  const declarations = new Map<string, SearchFileResult>()
+  // One at a time: a second search in the same lane stops the first.
+  for (const pattern of [`[\\w$]*${anyCase}[\\w$]*`, `${anyCase}[\\w$]*`, name]) {
+    const result = await host.searchFiles(
+      {
+        ...textSearch,
+        query: buildDeclarationPattern(pattern),
+        useRegex: true,
+        caseSensitive: true,
+        maxResults: MAX_DECLARATION_RESULTS
+      },
+      request.signal
+    )
+    for (const file of result.files) {
+      const matches = [...(declarations.get(file.filePath)?.matches ?? []), ...file.matches]
+      declarations.set(file.filePath, { ...file, matches })
+    }
+    if (result.totalMatches < MAX_DECLARATION_RESULTS) {
+      break
+    }
+  }
+  return declarations.size > 0 ? [...declarations.values()] : mentions.files
+}
+
 /** Searches named code declarations across a worktree using ripgrep prefiltering + tree-sitter verification. */
 export async function searchWorkspaceSymbols(
   request: SearchWorkspaceSymbolsRequest,
@@ -87,20 +142,9 @@ export async function searchWorkspaceSymbols(
   }
 
   const maxResults = request.maxResults ?? DEFAULT_MAX_RESULTS
-  let searchResult: SearchResult
+  let files: SearchFileResult[]
   try {
-    searchResult = await host.searchFiles(
-      {
-        query,
-        rootPath: request.worktreePath,
-        caseSensitive: false,
-        wholeWord: false,
-        includePattern: ALL_CODE_EXTENSIONS_PATTERN || undefined,
-        maxResults: MAX_RIPGREP_RESULTS,
-        searchLane: 'quick-open'
-      },
-      request.signal
-    )
+    files = await searchSymbolFiles(request, query, host)
   } catch (error) {
     if (request.signal?.aborted) {
       return []
@@ -108,17 +152,16 @@ export async function searchWorkspaceSymbols(
     throw error
   }
 
-  if (!searchResult || searchResult.files.length === 0 || request.signal?.aborted) {
+  if (files.length === 0 || request.signal?.aborted) {
     return []
   }
 
-  const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const directDeclPattern = new RegExp(
-    `\\b(?:function|class|interface|type|enum|const|let|var|def|func|fn|struct|trait|mod|module|namespace|record|typedef)\\s+[\\w$]*${escapedQuery}`,
+  const declarationPattern = new RegExp(
+    buildDeclarationPattern(`[\\w$]*${escapeRegex(query)}[\\w$]*`),
     'i'
   )
 
-  const rankedFiles = searchResult.files
+  const rankedFiles = files
     .map((file) => {
       // Why: on POSIX a backslash is a file-name character, so only Windows roots split on it.
       const normalizedRel = normalizeRelativePath(file.relativePath, request.worktreePath)
@@ -128,11 +171,11 @@ export async function searchWorkspaceSymbols(
       }
       let fileScore = 0
       for (const m of file.matches) {
-        if (directDeclPattern.test(m.lineContent)) {
-          fileScore = Math.max(fileScore, 100)
-          break
-        }
-        if (DECLARATION_LINE_HINT.test(m.lineContent)) {
+        const declaration = declarationPattern.exec(m.lineContent)
+        if (declaration) {
+          const name = declaration.slice(1).find(Boolean) ?? ''
+          fileScore = Math.max(fileScore, scoreWorkspaceSymbolMatch(name, query))
+        } else if (DECLARATION_LINE_HINT.test(m.lineContent)) {
           fileScore = Math.max(fileScore, 20)
         }
       }
@@ -142,7 +185,7 @@ export async function searchWorkspaceSymbols(
       return { filePath: file.filePath, relativePath: normalizedRel, grammar, fileScore }
     })
     .filter((item): item is NonNullable<typeof item> => item !== null)
-    .sort((a, b) => b.fileScore - a.fileScore)
+    .sort((a, b) => b.fileScore - a.fileScore || (a.relativePath < b.relativePath ? -1 : 1))
     .slice(0, MAX_CANDIDATE_FILES)
 
   if (rankedFiles.length === 0) {
