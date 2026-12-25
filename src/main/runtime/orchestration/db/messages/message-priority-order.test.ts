@@ -16,7 +16,7 @@ function busyMailbox() {
   return { db, run, mailbox, send }
 }
 
-it('hands over urgent, then high, then normal mail from behind a full page of older mail', () => {
+it('hands over urgent and high mail from behind a full page of older mail, oldest first in the batch', () => {
   const { db, run, mailbox, send } = busyMailbox()
   for (let index = 1; index <= 60; index++) {
     send(`normal ${index}`)
@@ -27,11 +27,11 @@ it('hands over urgent, then high, then normal mail from behind a full page of ol
   send('urgent 2', 'urgent')
   const newest = send('normal 61')
   const first = ['urgent 1', 'urgent 2', 'high 1', 'high 2', 'normal 1', 'normal 2']
+  const chronological = ['normal 1', 'normal 2', 'high 1', 'urgent 1', 'high 2', 'urgent 2']
   const subjects = (rows: { subject: string }[]) => rows.map(({ subject }) => subject)
 
   expect(subjects(db.getUndeliveredUnreadMessages(mailbox, undefined, { limit: 6 }))).toEqual(first)
-  expect(subjects(db.getUnreadRunMailbox(run.id, 6))).toEqual(first)
-  expect(subjects(db.getUnreadMessages(mailbox)).slice(0, 6)).toEqual(first)
+  expect(subjects(db.getUnreadRunMailbox(run.id, 6))).toEqual(chronological)
   expect(db.getUndeliveredUnreadSequence(mailbox, {})).toBe(newest.sequence)
 
   const batch = db.takeMailboxDelivery({
@@ -41,7 +41,7 @@ it('hands over urgent, then high, then normal mail from behind a full page of ol
     limit: 6,
     taker: { kind: 'terminal', handle: 'term_coordinator' }
   })
-  expect(subjects(batch?.messages ?? [])).toEqual(first)
+  expect(subjects(batch?.messages ?? [])).toEqual(chronological)
   expect(subjects(db.getUnreadRunMailbox(run.id, 2))).toEqual(['normal 3', 'normal 4'])
   db.close()
 })

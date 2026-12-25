@@ -41,10 +41,8 @@ export function loadMailboxMessagesByIds(
       `SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id IN (SELECT value FROM json_each(?))`
     )
     .all(JSON.stringify(ids)) as MessageRow[]
-  const byId = new Map(rows.map((row) => [row.id, row]))
-  return exposeMessageListTimestamps(
-    ids.map((id) => byId.get(id)).filter((row): row is MessageRow => row !== undefined)
-  )
+  // Priority picks the batch; within it, a later message supersedes an earlier one.
+  return exposeMessageListTimestamps(rows.toSorted((a, b) => a.sequence - b.sequence))
 }
 
 export function selectUnfilteredMailboxMessageIds(

@@ -130,7 +130,8 @@ export function getUnreadRunMailbox(
        ORDER BY ${MAIL_PRIORITY_ORDER_SQL} LIMIT ?`
     )
     .all(...params) as MessageRow[]
-  return exposeMessageListTimestamps(rows)
+  // Priority picks the batch; within it, a later message supersedes an earlier one.
+  return exposeMessageListTimestamps(rows.toSorted((a, b) => a.sequence - b.sequence))
 }
 
 export function hasOutstandingRunDelivery(this: OrchestrationDb, runId: string): boolean {

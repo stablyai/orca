@@ -1,5 +1,4 @@
 import { undeliveredInboxQuery, type UndeliveredInboxOptions } from './undelivered-inbox-query'
-import { MAIL_PRIORITY_ORDER_SQL } from './message-priority-order'
 import { noteQuestionEdge } from './question-edges'
 import { schedulePruneReadMessagesFromAudienceCache } from './run-mailbox-audience-cache'
 import type { MessageType, MessageRow } from '../orchestration-records'
@@ -89,7 +88,7 @@ export function getUnreadMessages(
     this,
     `FROM messages
          WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'${typeSql}${runOwnedSql}
-         ORDER BY ${MAIL_PRIORITY_ORDER_SQL}`,
+         ORDER BY sequence`,
     toHandle,
     ...(types ?? [])
   )

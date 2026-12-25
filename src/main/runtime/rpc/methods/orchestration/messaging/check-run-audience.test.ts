@@ -276,7 +276,7 @@ describe('orchestration.check audience isolation on bound external conversations
     expect(orcaIds.every((id) => db.getMessageById(id)?.read === 0)).toBe(true)
   })
 
-  it('takes urgent mail first from past the scanned page, then the rest in order', async () => {
+  it('takes urgent mail from past the scanned page in the first batch, each batch oldest first', async () => {
     const { ctx, run, addRunMessage, pointerOpenerFor } = setupBoundEnv()
     const older: string[] = []
     const add = (count: number) => {
@@ -293,13 +293,13 @@ describe('orchestration.check audience isolation on bound external conversations
     const check = { run: run.id, terminal: SESSION_HANDLE }
 
     const first = await callCheck(check, ctx)
-    expect(first.messages.map((m) => m.id)).toEqual([urgent.id, high.id, ...older.slice(0, 48)])
+    expect(first.messages.map((m) => m.id)).toEqual([...older.slice(0, 48), urgent.id, high.id])
 
     const late = addRunMessage('connector', 2002, { priority: 'high' })
     const typed = await callCheck({ ...check, peek: true, types: 'escalation' }, ctx)
-    expect(typed.messages.map((m) => m.id)).toEqual([late.id, ...older.slice(48)])
+    expect(typed.messages.map((m) => m.id)).toEqual([...older.slice(48), late.id])
     const second = await callCheck(check, ctx)
-    expect(second.messages.map((m) => m.id)).toEqual([late.id, ...older.slice(48, 97)])
+    expect(second.messages.map((m) => m.id)).toEqual([...older.slice(48, 97), late.id])
     const third = await callCheck(check, ctx)
     expect(third.messages.map((m) => m.id)).toEqual(older.slice(97))
   })

@@ -170,10 +170,7 @@ export class Coordinator {
   }
 
   private processMessages(): void {
-    // Lifecycle events apply in the order they happened, whatever their priority.
-    const messages = this.db
-      .getUnreadMessages(this.opts.coordinatorHandle)
-      .toSorted((a, b) => a.sequence - b.sequence)
+    const messages = this.db.getUnreadMessages(this.opts.coordinatorHandle)
     if (messages.length === 0) {
       return
     }
