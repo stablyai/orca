@@ -11,7 +11,7 @@ import {
   getKillAllTargetIndex,
   snapshotKillAllTerminalSurfaceIds,
   type KillAllTerminalSurfaceState
-} from './kill-all-terminal-targets'
+} from '@/lib/workspace/ownership/kill-all-terminal-targets'
 
 const CLOSE_BATCH_SIZE = 2
 

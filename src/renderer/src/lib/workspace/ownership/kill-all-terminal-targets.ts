@@ -1,8 +1,8 @@
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
-import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
-import { resolveWorktreeOperationRouteResultForHost } from '@/lib/workspace/ownership/worktree-operation-route'
+import { ownWorkspaceEntries } from './own-workspace-entries'
+import { resolveTerminalPtyOwner } from './terminal-worktree-route'
+import { resolveWorktreeOperationRouteResultForHost } from './worktree-operation-route'
 import {
   collectPtyIdsForTab,
   type TerminalTabRetirementState
@@ -10,9 +10,9 @@ import {
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+} from '../../../../../shared/execution-host/execution-host'
+import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { getPtyExecutionHost } from '../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 
 export type KillAllTerminalSurfaceState = TerminalTabRetirementState &
   Pick<AppState, 'activeWorktreeId'>

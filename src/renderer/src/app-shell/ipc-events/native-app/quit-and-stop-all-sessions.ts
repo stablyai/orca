@@ -4,7 +4,7 @@ import {
   runKillAllTerminalSurfaces,
   type KillAllTerminalSurfacesSummary
 } from '@/components/shared/kill-all-terminal-surfaces'
-import { snapshotKillAllTerminalSurfaceIds } from '@/components/shared/kill-all-terminal-targets'
+import { snapshotKillAllTerminalSurfaceIds } from '@/lib/workspace/ownership/kill-all-terminal-targets'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { useAppStore } from '@/store/index'
 import { showStopAllFailure } from './stop-all-sessions-failure-toast'
