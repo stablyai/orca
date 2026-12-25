@@ -128,8 +128,10 @@ export class ClaudeProfileRouter {
   }
 
   selectedProfile(): ClaudeProfileDescriptor | null {
-    const id = getSelectedClaudeAccountIdForTarget(this.args.getSettings(), { runtime: 'host' })
-    return id ? this.describe(id) : null
+    const settings = this.args.getSettings()
+    const id = getSelectedClaudeAccountIdForTarget(settings, { runtime: 'host' })
+    const account = id ? findClaudeAccount(settings, id) : undefined
+    return account && account.managedAuthRuntime !== 'wsl' ? this.describe(account.id) : null
   }
 
   private routedProfile(): ClaudeProfileDescriptor | null {

@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
@@ -396,6 +396,91 @@ describe('stale MCP terminal counting and restart safety', () => {
       const outcome = await runtime.mcpStaleTerminals.restartIdle()
       expect(outcome).toEqual({ restarted: 0, skipped: 1 })
       expect(stopped).toEqual([])
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('leaves a terminal in an unsaved Orca account home running while restarting an external folder as today', async () => {
+    const userData = getAppEnvironment().getPath('userData')
+    const unsavedProfileHome = join(userData, 'claude-profiles', 'removed-acct', 'home')
+    const externalHome = join(
+      tempDir('mcp-stale-external-'),
+      'claude-profiles',
+      'removed-acct',
+      'home'
+    )
+    const unsavedTranscript = join(unsavedProfileHome, 'projects', 'repo', 's-removed.jsonl')
+    const externalTranscript = join(externalHome, 'projects', 'repo', 's-external.jsonl')
+    for (const file of [unsavedTranscript, externalTranscript]) {
+      mkdirSync(join(file, '..'), { recursive: true })
+      writeFileSync(file, '{}\n')
+    }
+    const savedAcct: ClaudeManagedAccount = {
+      id: 'saved-b',
+      email: 'b@example.com',
+      managedAuthPath: join(userData, 'claude-profiles', 'saved-b', 'home'),
+      managedAuthRuntime: 'host',
+      authMethod: 'subscription-oauth',
+      createdAt: 1,
+      updatedAt: 1,
+      lastAuthenticatedAt: 1
+    }
+    const unsavedLeaf = '55555555-5555-4555-8555-555555555501'
+    const externalLeaf = '55555555-5555-4555-8555-555555555502'
+    const { runtime, stopped, spawned, cleanup } = setupRuntime({
+      claudeManagedAccounts: [savedAcct],
+      activeClaudeManagedAccountId: savedAcct.id,
+      panes: [
+        {
+          ptyId: 'pty-unsaved-profile',
+          leafId: unsavedLeaf,
+          rows: [
+            makeRow(`${TAB}:${unsavedLeaf}`, {
+              state: 'done',
+              providerSession: {
+                key: 'session_id',
+                id: 's-removed',
+                transcriptPath: unsavedTranscript
+              }
+            })
+          ]
+        },
+        {
+          ptyId: 'pty-external-lookalike',
+          leafId: externalLeaf,
+          rows: [
+            makeRow(`${TAB}:${externalLeaf}`, {
+              state: 'done',
+              providerSession: {
+                key: 'session_id',
+                id: 's-external',
+                transcriptPath: externalTranscript
+              }
+            })
+          ]
+        }
+      ]
+    })
+    runtime.useClaudeAccounts(async () => ({
+      accounts: [{ ...savedAcct, home: savedAcct.managedAuthPath }],
+      activeAccountId: savedAcct.id,
+      systemDefaultHome: tempDir('mcp-stale-sysdefault-')
+    }))
+    try {
+      expect(await runtime.mcpStaleTerminals.count()).toEqual({
+        count: 2,
+        restartable: 1,
+        busy: 0
+      })
+      expect(await runtime.mcpStaleTerminals.restartIdle()).toEqual({
+        restarted: 1,
+        skipped: 1
+      })
+      expect(stopped).toEqual(['pty-external-lookalike'])
+      if (process.platform !== 'win32') {
+        expect(spawned.get(externalLeaf)).toContain(externalHome)
+      }
     } finally {
       cleanup()
     }

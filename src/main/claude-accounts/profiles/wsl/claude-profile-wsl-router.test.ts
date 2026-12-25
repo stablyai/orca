@@ -110,3 +110,49 @@ it('shares a slow guest check across launches and joins it before setup and remo
     vi.useRealTimers()
   }
 })
+
+it('uses guest System default without setup for unsaved, host, or other-distro WSL selections while keeping sign-in', async () => {
+  savedRouter()
+  const hostAccount = {
+    ...SAVED_ACCOUNT,
+    id: 'host-acct',
+    managedAuthRuntime: 'host' as const,
+    wslDistro: undefined
+  }
+  const debianAccount = { ...SAVED_ACCOUNT, id: 'debian-acct', wslDistro: 'Debian' }
+  for (const selectedId of ['ghost', 'host-acct', 'debian-acct']) {
+    const runSetup = vi.fn(async () => {})
+    guest.helper.mockClear()
+    const router = new ClaudeWslProfileRouter({
+      getSettings: () => ({
+        claudeManagedAccounts: [SAVED_ACCOUNT, hostAccount, debianAccount],
+        activeClaudeManagedAccountId: null,
+        activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: selectedId } },
+        agentStatusHooksEnabled: false,
+        disabledTuiAgents: []
+      }),
+      dataRoot: '/tmp/orca-data',
+      runSetup
+    })
+    const prep = await router.prepareLaunch('Ubuntu')
+    expect(prep.provenance).toBe('wsl:Ubuntu:system')
+    expect(prep.envPatch.CLAUDE_CONFIG_DIR).toBeUndefined()
+    expect(runSetup).not.toHaveBeenCalled()
+    expect(guest.helper.mock.calls.flatMap((c) => c[0].helperArgs)).not.toContain(selectedId)
+  }
+  // Control: sign-in in progress still runs guest setup for a provisional ID.
+  const runSetup = vi.fn(async () => {})
+  const router = new ClaudeWslProfileRouter({
+    getSettings: () => ({
+      claudeManagedAccounts: [],
+      activeClaudeManagedAccountId: null,
+      activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: {} },
+      agentStatusHooksEnabled: false,
+      disabledTuiAgents: []
+    }),
+    dataRoot: '/tmp/orca-data',
+    runSetup
+  })
+  await router.prepareAccount('Ubuntu', 'signin-provisional')
+  expect(runSetup).toHaveBeenCalledWith('Ubuntu', '/home/alice', 'signin-provisional')
+})

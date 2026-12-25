@@ -1,4 +1,5 @@
 import { access } from 'node:fs/promises'
+import { basename, dirname, resolve } from 'node:path'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -6,7 +7,10 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import { normalizeMcpAgentId } from '../../../../shared/mcp-servers/mcp-servers'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { claudeTranscriptConfigDir } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
+import { isClaudeProfileHome } from '../../../claude-accounts/profiles/claude-profile-paths'
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import { claudeOwningResumeFolder } from './claude-host-account-switch'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
@@ -72,6 +76,24 @@ export function mcpRestartClaudeResumeFolder(
     settings.claudeManagedAccounts ?? [],
     { ...folders, activeAccountId: normalizeClaudeRuntimeSelection(settings).host },
     process.platform
+  )
+}
+
+export function isUnsavedClaudeProfileFolder(
+  session: AgentProviderSessionMetadata,
+  restartNote: { session: { id: string }; accountId: string | null | undefined } | undefined,
+  saved: GlobalSettings['claudeManagedAccounts']
+): boolean {
+  const dir = claudeTranscriptConfigDir(session.transcriptPath)
+  const id =
+    restartNote?.session.id === session.id
+      ? (restartNote.accountId ?? null)
+      : dir && isClaudeProfileHome(getAppEnvironment().getPath('userData'), dir)
+        ? basename(dirname(resolve(dir)))
+        : null
+  const fold = (s: string) => (process.platform === 'win32' ? s.toLowerCase() : s)
+  return Boolean(
+    id && !saved.some((a) => a.managedAuthRuntime !== 'wsl' && fold(a.id) === fold(id))
   )
 }
 

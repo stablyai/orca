@@ -17,7 +17,11 @@ vi.mock('node:fs', async (original) => {
   const fs = await original<typeof NodeFs>()
   return { ...fs, unlinkSync: vi.fn(fs.unlinkSync) }
 })
-import { describeClaudeProfile, prepareClaudeProfileDirectory } from './claude-profile-paths'
+import {
+  describeClaudeProfile,
+  isClaudeProfileHome,
+  prepareClaudeProfileDirectory
+} from './claude-profile-paths'
 
 const caseInsensitive = (() => {
   const dir = mkdtempSync(join(tmpdir(), 'claude-case-probe-'))
@@ -105,5 +109,32 @@ describe('Claude profile namespace', () => {
     expect(() =>
       prepareClaudeProfileDirectory(dataRoot, describeClaudeProfile(dataRoot, 'a', local), userHome)
     ).toThrow('separate directories')
+  })
+
+  it('matches only <dataRoot>/claude-profiles/<id>/home by path parts across platforms', () => {
+    expect(
+      isClaudeProfileHome('/orca/data', '/orca/data/claude-profiles/acct-1/home', 'linux')
+    ).toBe(true)
+    expect(
+      isClaudeProfileHome('/orca/data/', '/orca/data/claude-profiles/acct-1/home/', 'linux')
+    ).toBe(true)
+    expect(
+      isClaudeProfileHome(
+        'C:\\Users\\Alice\\Orca',
+        'c:/users/alice/orca/claude-profiles/Acct-1/HOME/',
+        'win32'
+      )
+    ).toBe(true)
+    for (const [dataRoot, dir, platform] of [
+      ['/orca/data', '/other/data/claude-profiles/acct-1/home', 'linux'],
+      ['/orca/data', '/orca/data/claude-profiles/home', 'linux'],
+      ['/orca/data', '/orca/data/claude-profiles/../home', 'linux'],
+      ['/orca/data', '/orca/data/claude-profiles/acct-1/home/projects', 'linux'],
+      ['/orca/data', 'claude-profiles/acct-1/home', 'linux'],
+      ['C:\\Users\\Alice\\Orca', 'D:\\Users\\Alice\\Orca\\claude-profiles\\acct-1\\home', 'win32'],
+      ['C:\\Users\\Alice\\Orca', 'C:\\Users\\Alice\\Other\\claude-profiles\\acct-1\\home', 'win32']
+    ] as const) {
+      expect(isClaudeProfileHome(dataRoot, dir, platform)).toBe(false)
+    }
   })
 })

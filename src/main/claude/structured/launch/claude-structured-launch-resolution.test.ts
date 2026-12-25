@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +16,10 @@ import {
   agentSessionRecordFixture
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import {
+  claudeProfileHistoryDirs,
+  installClaudeProfileRouter
+} from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { encodeClaudeProjectPaths } from '../../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { resolveClaudeLaunchPartFixture } from './claude-structured-launch-part.test-fixture'
@@ -116,4 +127,61 @@ it('never starts a taken-over conversation fresh before its first turn', async (
 
   const ordinary = await resolve([link('link-1', 'created', 1), link('link-2', 'resumed', 2)])
   expect(ordinary.launch.options.sessionId).toBe(providerSessionId)
+})
+
+it('uses System default without creating folders for an unsaved or wrong-runtime host selection while keeping sign-in and history', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-unsaved-host-selection-'))
+  roots.push(root)
+  const dataRoot = join(root, 'data')
+  const userHome = join(root, 'home')
+  const orphanProjects = join(dataRoot, 'claude-profiles', 'old-orphan', 'home', 'projects')
+  mkdirSync(join(userHome, '.claude'), { recursive: true })
+  mkdirSync(orphanProjects, { recursive: true })
+  const wslOnly = {
+    id: 'wsl-only',
+    email: 'wsl@example.com',
+    managedAuthPath: '/home/alice/.orca/claude-profiles/wsl-only',
+    managedAuthRuntime: 'wsl' as const,
+    wslDistro: 'Ubuntu',
+    authMethod: 'subscription-oauth' as const,
+    createdAt: 1,
+    updatedAt: 1,
+    lastAuthenticatedAt: 1
+  }
+  const runSetup = vi.fn(async ({ profile }: { profile: { home: string } }) => {
+    mkdirSync(profile.home, { recursive: true })
+    writeFileSync(join(profile.home, '..', 'profile.json'), '{"version":1}\n')
+    return { outcome: 'prepared' as const, surfaces: {}, warnings: [] }
+  })
+  let activeId = 'ghost'
+  const router = new ClaudeProfileRouter({
+    getSettings: () => ({
+      claudeManagedAccounts: [wslOnly],
+      activeClaudeManagedAccountId: activeId,
+      activeClaudeManagedAccountIdsByRuntime: { host: activeId, wsl: {} },
+      disabledTuiAgents: [],
+      agentStatusHooksEnabled: false
+    }),
+    dataRoot,
+    userHome,
+    env: {},
+    runSetup
+  })
+  installClaudeProfileRouter(router)
+
+  for (const invalidId of ['ghost', 'wsl-only']) {
+    activeId = invalidId
+    expect(router.selectedProfile()).toBeNull()
+    const prep = await router.prepareLaunch()
+    expect(prep.provenance).toBe('system')
+    expect(prep.envPatch.CLAUDE_CONFIG_DIR).toBeUndefined()
+    expect(router.terminalEnv().CLAUDE_CONFIG_DIR).toBeUndefined()
+    expect(existsSync(join(dataRoot, 'claude-profiles', invalidId, 'home'))).toBe(false)
+  }
+  expect(runSetup).not.toHaveBeenCalled()
+
+  // Controls: old unsaved folder history is still listed; provisional sign-in still sets up.
+  expect(claudeProfileHistoryDirs('projects')).toContain(orphanProjects)
+  const provisionalHome = await router.prepareAccount('signin-provisional', 'setup')
+  expect(existsSync(provisionalHome)).toBe(true)
 })

@@ -1,17 +1,35 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { parse } from 'jsonc-parser'
+import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
+import {
+  readClaudeThemeOwnership,
+  withClaudeThemeOwnership
+} from '../theme-sync/claude-code-theme-ownership'
+import { syncClaudeCodeThemeConfigDirs } from '../theme-sync/claude-code-theme-sync'
+import { reconcileClaudeAgentViewConfig } from './agent-view-config'
 import { claudeAgentViewChord } from './agent-view-keybindings'
 import {
   installClaudeAgentView,
   refreshClaudeAgentView,
   removeClaudeAgentView
 } from './agent-view-install'
+import { ClaudeAgentViewService } from './agent-view-service'
+import { forgetClaudeAgentViewMarkers } from './agent-view-uninstall'
+
+let testHome: string | undefined
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeOs>()
+  return { ...actual, homedir: () => testHome ?? actual.homedir() }
+})
 
 const roots: string[] = []
 afterEach(() => {
+  testHome = undefined
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
   }
@@ -157,4 +175,83 @@ it('retires Orca binding from minified and BOM-prefixed keybindings without corr
   expect(parse(bareCrRetired)).toEqual({
     bindings: [{ context: 'Chat', bindings: { 'ctrl+a': 'user' } }]
   })
+})
+
+it('never recreates a removed account home across Agent View off/on while keeping external, sign-in and uninstall', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-agent-view-removed-'))
+  roots.push(root)
+  testHome = join(root, 'home')
+  const userData = join(root, 'userData')
+  const removed = join(userData, 'claude-profiles', 'removed', 'home')
+  const orphan = join(userData, 'claude-profiles', 'orphan', 'home')
+  const external = join(root, 'external-claude')
+  const provisional = join(userData, 'claude-profiles', 'signin', 'home')
+  for (const dir of [testHome, removed, orphan, external]) {
+    mkdirSync(dir, { recursive: true })
+  }
+  setAppEnvironment({
+    getPath: () => userData,
+    getAppPath: () => userData,
+    getVersion: () => '0.0.0',
+    isPackaged: () => false,
+    getCliLauncherPath: () => null,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  })
+  const service = new ClaudeAgentViewService(userData, {
+    reconcileConfig: reconcileClaudeAgentViewConfig,
+    ensurePlugin: async () => join(userData, 'plugin'),
+    listProfiles: listClaudeProfileHomesAsync,
+    loginEnv: async () => ({ CLAUDE_CONFIG_DIR: external }),
+    claudeOnPath: async () => true
+  })
+  const settings = (claudeSubagentNavigationEnabled: boolean) => ({
+    claudeSubagentNavigationEnabled,
+    agentStatusHooksEnabled: true,
+    disabledTuiAgents: []
+  })
+
+  await service.reconcile(settings(true))
+  expect(existsSync(join(removed, 'orca-agent-view.json'))).toBe(true)
+  expect(existsSync(join(orphan, 'orca-agent-view.json'))).toBe(true)
+
+  rmSync(join(userData, 'claude-profiles', 'removed'), { recursive: true, force: true })
+  await service.reconcile(settings(false))
+  expect(existsSync(removed)).toBe(false)
+  await service.reconcile(settings(true))
+  expect(existsSync(removed)).toBe(false)
+  expect(claudeAgentViewChord(readFileSync(join(external, 'keybindings.json'), 'utf8'))).toBe(
+    'ctrl+alt+g'
+  )
+
+  // Controls: sign-in in progress still gets setup; uninstall still cleans an existing old folder.
+  mkdirSync(provisional, { recursive: true })
+  await service.prepareProfile(provisional)
+  expect(existsSync(join(provisional, 'orca-agent-view.json'))).toBe(true)
+  await forgetClaudeAgentViewMarkers()
+  expect(existsSync(join(orphan, 'orca-agent-view.json'))).toBe(false)
+})
+
+it('clears theme ownership without recreating a removed account home while keeping external folders', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-theme-removed-'))
+  roots.push(root)
+  testHome = join(root, 'home')
+  const userData = join(root, 'userData')
+  mkdirSync(testHome, { recursive: true })
+  mkdirSync(userData, { recursive: true })
+  const removedHome = join(userData, 'claude-profiles', 'removed', 'home')
+  const externalHome = join(root, 'external-theme')
+  await withClaudeThemeOwnership(removedHome, ({ save }) =>
+    save({ owner: userData, previousTheme: null })
+  )
+  await withClaudeThemeOwnership(externalHome, ({ save }) =>
+    save({ owner: userData, previousTheme: null })
+  )
+
+  await syncClaudeCodeThemeConfigDirs({ enabled: false, terminalBase: 'dark' }, userData)
+
+  expect(existsSync(removedHome)).toBe(false)
+  expect((await readClaudeThemeOwnership())?.has(removedHome)).toBe(false)
+  expect(existsSync(join(externalHome, 'themes', 'orca.json'))).toBe(true)
 })

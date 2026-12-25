@@ -105,11 +105,17 @@ export class ClaudeWslProfileRouter {
   }
 
   private selectedProfile(home: string, distro: string): ClaudeProfileDescriptor | null {
-    const id = getSelectedClaudeAccountIdForTarget(this.args.getSettings(), {
+    const settings = this.args.getSettings()
+    const id = getSelectedClaudeAccountIdForTarget(settings, {
       runtime: 'wsl',
       wslDistro: distro
     })
-    return id ? wslClaudeProfile(home, distro, id).profile : null
+    const account = id ? findClaudeAccount(settings, id) : undefined
+    return account &&
+      account.managedAuthRuntime === 'wsl' &&
+      getClaudeWslSelectionKey(account.wslDistro) === getClaudeWslSelectionKey(distro)
+      ? wslClaudeProfile(home, distro, account.id).profile
+      : null
   }
 
   private pointerIn(home: string): string {
