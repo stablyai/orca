@@ -17,6 +17,27 @@ import {
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type ShellCommandInference = {
+  reattachReplayPayloadHasCursorAgentSignal: boolean
+  observeAcceptedShellCommandInput: (data: string) => void
+  shellCommandInferenceSuspendedUntilCommandEnd: boolean
+  getAuthoritativePaneAgent: () => AgentType | undefined
+  getPaneScopedRendererOwner: () => AgentType | undefined
+  clearInferredInterruptWorkingTitle: () => void
+  titleOnlyInterruptTimer: ReturnType<typeof setTimeout> | null
+  clearTitleOnlyInterruptTimer: () => void
+  observeTitleOnlyInterrupt: () => void
+  clearReattachIdleAgentCursorResetTimer: () => void
+  getCurrentTerminalTitle: () => string | null
+  reattachReplayPayloadSignalGeneration: number
+  rememberReattachPayloadAgentSignal: (data: string, imageTitle?: string) => void
+  reattachReplayImageTitle?: string
+  isCursorAgentNativeTitle: (title: string) => boolean
+  hasLiveAgentReattachStatusOrTitleSignal: (imageTitle?: string) => boolean
+  hasLiveAgentReattachSignal: (imageTitle?: string) => boolean
+  shouldPreserveAgentReattachModes: (imageTitle?: string) => boolean
+}
+
 export function installShellCommandInference(session: ConnectPanePtySession): void {
   const detectAgentStatusFromTitle =
     session.deps.detectAgentStatusFromTitle ?? detectAgentStatusFromTitleDefault

@@ -4,10 +4,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import {
-  botWorkerChatMap,
-  type BotGroupItemsScope
-} from '../../../src/shared/bots/bot-group-items-scope'
+import { botWorkerChatMap } from '../../../src/shared/bots/bot-group-items-scope'
 import {
   botItemInChats,
   botItemsByDispatch,
@@ -22,10 +19,10 @@ import type { BotItem } from '../../../src/shared/bots/bot-items'
 import { botGroupHostMemberBots } from '../../../src/shared/bots/bot-group-roster'
 import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { botActivityRead, type SheetActivity } from './bot-sheet-operations'
+import { botActivityRead, type SheetActivity } from './core/bot-sheet-operations'
 import type { BotGroupItemReads } from './use-mobile-bot-group-transcript'
-import type { PhoneBot } from './host-bots-operations'
-import { usePhoneBotChatTree, type PhoneBotChatTree } from './use-phone-bot-chat-tree'
+import type { PhoneBot } from './core/host-bots-operations'
+import { usePhoneBotChatTree, type PhoneBotChatTree } from './chat-tree/use-phone-bot-chat-tree'
 import {
   needsYouAskKey,
   needsYouAskWorker,
@@ -34,6 +31,7 @@ import {
 } from './items/phone-needs-you-asks'
 import { useNeedsYouUnanswered } from './items/needs-you-held-answers'
 import { usePhoneBotItems, type PhoneBotItems } from './items/use-phone-bot-items'
+import { useBotGroupItemsScope } from './bot-group-items-scope-store'
 import { groupItemsFresh, memberItemReads } from './phone-group-items-freshness'
 import { phoneAskChatId, useMobileGroupList } from './phone-group-item-source'
 import { recomputeOn } from '../hooks/recompute-on'
@@ -165,13 +163,12 @@ export function useMobileBotGroupItems({
   const groupState = useMobileGroupList(visible, client, groupId, reads.rooms, groupAttempt)
   const { group, allGroups, groupChatIds, groupError } = groupState
 
-  const [scopeGroupId, setScopeGroupId] = useState(groupId)
-  const [scope, setScope] = useState<BotGroupItemsScope>('group')
+  const [filterGroupId, setFilterGroupId] = useState(groupId)
+  const { scope, setScope } = useBotGroupItemsScope(hostKey, groupId)
   const [pickedIds, setBotIds] = useState<readonly string[] | null>(null)
   const [needsYouOnly, setNeedsYouOnly] = useState(false)
-  if (scopeGroupId !== groupId) {
-    setScopeGroupId(groupId)
-    setScope('group')
+  if (filterGroupId !== groupId) {
+    setFilterGroupId(groupId)
     setBotIds(null)
     setNeedsYouOnly(false)
   }

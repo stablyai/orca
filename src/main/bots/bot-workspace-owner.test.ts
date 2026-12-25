@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { describe, expect, it, vi } from 'vitest'
 import { BotWorktreeLineageController } from '../runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller'
+import { RuntimeRemoteFetchController } from '../runtime/repositories/runtime-remote-fetch-controller'
 import { OrcaRuntimeWithCreateManagedWorktree } from '../runtime/workspaces/creation/workspace-creation'
 import { OrcaRuntimeWithListManagedWorktrees } from '../runtime/workspaces/managed-workspace-operations'
 import { WORKTREE_SHOW_METHOD } from '../runtime/rpc/methods/workspaces/worktree-show-method'
@@ -16,7 +17,7 @@ import { BOT_TAKE_OVER_METHOD } from '../runtime/rpc/methods/bots-take-over'
 import { withTeammateLists } from './team-share/teammate-workspace-lists'
 import * as teammateWorkspaceView from './team-share/teammate-workspace-view'
 import * as botChatSession from './bot-chat-session'
-import { mergeWorktree } from '../ipc/worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../workspaces/catalog/worktree-metadata-merge'
 import { getBotHiddenWorktreeIdentities } from '../../shared/bots/bot-homes'
 import { buildBotWorkerOwners } from '../../shared/sidebar-list/sidebar-reveal-target'
 import { getWorktreeHostIdentity } from '../../shared/worktree/host-qualified-identity'
@@ -205,7 +206,7 @@ function makeInMemoryStore(init?: {
   return { store, metas, folders, worktreeLineage, workspaceLineage }
 }
 
-describe('durable workspace botOwner (step 1)', () => {
+describe('durable workspace botOwner', () => {
   it('stamps top-level worker creates without forced nesting, inherits on sub-workers, and hides/reveals them', async () => {
     const workerId = 'repo-demo::/work/wt-worker'
     const topLevelId = 'repo-demo::/work/wt-top-level'
@@ -797,17 +798,14 @@ describe('durable workspace botOwner (step 1)', () => {
             orchestrationProvenance: prov
           }),
           recordCreatedWorktreeLineage: () => ({}),
-          notifyActivateWorktree: () => {},
+          workspaceNavigation: { activate: () => {} },
           invalidateResolvedWorktreeCache: () => {},
           invalidateWorktreeScanCacheForRepo: () => {},
           notifyWorktreesChanged: () => {},
           emitWorktreeLifecycle: () => {},
           getLocalGitExecutionOptionArgs: () => [undefined],
           getHostedReviewExecutionOptions: () => undefined,
-          resolveRemoteTrackingBase: async () => null,
-          hasRemoteTrackingRef: async () => false,
-          getOrStartRemoteTrackingBaseRefresh: async () => ({ status: 'skipped' as const }),
-          fetchRemoteWithCache: async () => {},
+          remoteFetches: new RuntimeRemoteFetchController(),
           localWorktreeTerminalPorts: () => ({
             canSpawn: false,
             spawn: async () => {

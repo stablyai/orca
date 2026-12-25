@@ -20,9 +20,13 @@ import { withLostProviderOutcome } from '../../provider-process/provider-process
 import { withObservedProviderExit } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { createClaudeControlSurface } from '../sdk-transport/claude-agent-sdk-control-requests'
 import { relayedClaudeChildTree } from './claude-relayed-child-tree'
-import { claudeKeptLaunchOutgrown, feedClaudeKeptModeLines } from './claude-relay-kept-mode'
+import {
+  claudeKeptLaunchOutgrown,
+  claudeKeptLaunchSparesTasks,
+  feedClaudeKeptModeLines
+} from './claude-relay-kept-mode'
 import { createClaudeKeptLinePump } from './claude-kept-line-pump'
-import { DaemonProtocolError } from '../../daemon/protocol/daemon-errors'
+import { relayWriteNeverReachedAgent } from './claude-relay-write-failure'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** Present on a connection to an agent that kept running while Orca was closed. */
@@ -38,6 +42,8 @@ export type ClaudeKeptAgentRelay = {
   confirmedMode: string | null | undefined
   /** It runs the user's own Claude settings, as launched: only then does that choice keep it. */
   ownSettings: boolean
+  /** Its launch declared per-task stops, so a turn interrupt spares its background tasks. */
+  sparesTasks: boolean
   /** Reattached for a launch whose tools it lacks: a fresh agent is due once its replay is acked. */
   launchOutgrown: Awaited<ReturnType<typeof claudeKeptLaunchOutgrown>>
 }
@@ -124,16 +130,6 @@ export function claudeChatConnectionOpener(
       appBound ? launch : { ...launch, relayChatKey: chatKey },
       handlers
     )
-}
-
-/** The agent had already ended, or the daemon answered with a refusal; a lost reply proves nothing. */
-function relayWriteNeverReachedAgent(error: Error): boolean {
-  return (
-    ('code' in error && error.code === 'EPIPE') ||
-    !(error instanceof DaemonProtocolError) ||
-    // The daemon refused before writing: the relay is gone or no longer this app's.
-    /^Relay not (found|attached to this client)$/.test(error.message)
-  )
 }
 
 /** Lines the SDK consumes itself and never yields as messages. */
@@ -303,6 +299,7 @@ export async function openKeptClaudeAgentConnection(
       releaseOutput: () => child.releaseOutput(),
       taskIds: claudeRelayAttachTaskIds(child.attachResult),
       workCarried: child.attachResult?.openWork !== undefined,
+      sparesTasks: claudeKeptLaunchSparesTasks(child),
       ...mode,
       launchOutgrown
     },
