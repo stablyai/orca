@@ -26,6 +26,9 @@ const TASK_SCOPE_QUALIFIERS = new Map<string, 'issue' | 'pr'>([
   ['type:pr', 'pr']
 ])
 
+// Only pull requests have these, so they select that type, also when AND or OR joins them.
+const PR_FILTER = /^(?:is:draft$|review-requested:.|reviewed-by:.)/i
+
 const isTaskScopeToken = ({ value, raw }: SearchQueryToken): boolean =>
   !/^["']/.test(raw) && TASK_SCOPE_QUALIFIERS.has(value.toLowerCase())
 
@@ -55,9 +58,11 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
   const freeTextTokens: string[] = []
   let sawIssueScope = false
   let sawPRScope = false
+  let sawJoinedPRFilter = false
   for (const { value: token, raw, grouped } of tokenizeTaskSearchQuery(rawQuery.trim())) {
     if (grouped || raw.startsWith('"') || raw.startsWith("'")) {
       freeTextTokens.push(raw)
+      sawJoinedPRFilter ||= grouped === true && PR_FILTER.test(token)
       continue
     }
     const normalized = token.toLowerCase()
@@ -139,7 +144,8 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
   } else if (
     query.state === 'merged' ||
     query.reviewRequested !== null ||
-    query.reviewedBy !== null
+    query.reviewedBy !== null ||
+    (sawJoinedPRFilter && !sawIssueScope)
   ) {
     query.scope = 'pr'
   }

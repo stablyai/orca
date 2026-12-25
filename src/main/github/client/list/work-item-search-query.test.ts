@@ -20,21 +20,34 @@ it('keeps a top-level OR of qualifier groups inside the repo filter', () => {
   })
 })
 
-it('keeps filters joined by AND or OR in the search text', () => {
+it('sends filters joined by OR or AND as a search GitHub can answer', () => {
   // Why: lifted out as filters, they leave GitHub a bare operator and the search finds nothing.
   for (const [rawQuery, search, advanced] of [
-    ["is:open label:bug OR label:'y z'", 'is:open (label:bug OR label:"y z")', true],
-    ['is:open author:a label:x OR label:y', 'is:open author:a (label:x OR label:y)', true],
-    ['is:open AND (label:x OR label:y)', 'is:open ((label:x OR label:y))', true],
-    ['is:open label:x OR is:open label:y', 'is:open (label:x OR label:y)', true],
-    // Both sides keep a word, so the filter still applies to the whole search.
-    ['is:open crash label:x OR hang', 'is:open label:x crash OR hang', false]
+    ["is:issue label:x OR label:'y z'", 'is:issue (label:x OR label:"y z")', true],
+    // Only the filter beside the operator joins it; what follows stays as GitHub would read it.
+    ['is:issue author:a label:x OR label:y c', 'is:issue author:a (label:x OR label:y c)', true],
+    ['is:issue is:open AND (label:x OR label:y)', 'is:issue is:open ((label:x OR label:y))', true],
+    ['is:issue is:open label:x OR is:open label:y', 'is:issue is:open (label:x OR label:y)', true],
+    ['is:issue label:x AND label:y OR label:z', 'is:issue (label:x AND label:y OR label:z)', true],
+    // A space means AND, so these stay filters.
+    ['is:draft AND label:x', 'is:pull-request is:open draft:true label:x', false],
+    // Only a pull request has reviewers.
+    [
+      'review-requested:a OR reviewed-by:a',
+      'is:pull-request (review-requested:a OR reviewed-by:a)',
+      true
+    ],
+    // Still being typed.
+    ['is:issue label:x OR', 'is:issue label:x', false],
+    // The operator joins the words, so the filter still applies to the whole search.
+    ['is:issue crash label:x OR hang', 'is:issue label:x crash OR hang', false]
   ] as const) {
-    const query = parseTaskQuery(stripRepoQualifiers(`is:issue ${rawQuery}`))
-    expect(buildWorkItemSearch(REPO, query)).toEqual({
-      search: `repo:o/p is:issue ${search}`,
-      advanced
-    })
+    for (const query of [rawQuery, stripRepoQualifiers(rawQuery)]) {
+      expect(buildWorkItemSearch(REPO, parseTaskQuery(query))).toEqual({
+        search: `repo:o/p ${search}`,
+        advanced
+      })
+    }
   }
 })
 
