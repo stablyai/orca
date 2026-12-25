@@ -13,7 +13,7 @@ import { mainAgentState } from '#shared/agent-status/lifecycle/main-agent-status
 import { isCommandCodeNewTurnWhileWorking } from '#shared/agent-status/output/command-code-turn-boundary'
 import { movePaneEntry } from './revisioned-map'
 import { leadReplyOf, withAcceptedReply } from './server-accepted-reply'
-import type { EnrichedAgentHookEventPayload } from './server-types'
+import { isServerRow, type EnrichedAgentHookEventPayload } from './server-types'
 
 // Evicting remembered evidence makes later replay fall back to its arrival time.
 const MAX_REMEMBERED_EVIDENCE_OBSERVATIONS = 1024
@@ -77,9 +77,8 @@ export class StatusRowTiming {
     ) {
       this.turnCompletedAtByPaneKey.delete(payload.paneKey)
     }
-    const previous = freshRun
-      ? undefined
-      : (this.rows.get(payload.paneKey) as EnrichedAgentHookEventPayload | undefined)
+    const row = freshRun ? undefined : this.rows.get(payload.paneKey)
+    const previous = row && isServerRow(row) ? row : undefined
     const previousTurn = previousCodexTurnContext(previous, payload)
     const commandCodeNewTurn =
       previous !== undefined &&
