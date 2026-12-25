@@ -25,7 +25,7 @@ import {
   createMobileTerminalPtyLookup,
   type MobileTerminalPtyLookup
 } from './mobile-terminal-pty-lookup'
-import { endedByUser } from '../../../agent-hooks/server/pane-agent-identity'
+import { endedByUser } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { mobileTerminalTabPaneKey } from './mobile-terminal-tab-pane-key'
 import { structuredWorkerHandleAgentStatus } from '../../orchestration/addressing/groups/structured-worker-group-addressing'
 import { retitleConversationsAndForks } from '../../session-tabs/chat/structured-conversation-tab-title'

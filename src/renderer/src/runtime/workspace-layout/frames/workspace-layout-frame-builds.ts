@@ -64,7 +64,7 @@ export type LayoutFrameBuildHolds = {
   /** A paired server's frames bring an unsaved text only when its tab arrives from another window. */
   draftsOnArrivalOnly?: boolean
   arrivingFiles?: LayoutFrameSource['arrivingFiles']
-  isSplitAcrossWindows?: (workspaceKey: string) => boolean
+  isShownInAnotherWindow?: (workspaceKey: string) => boolean
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -137,7 +137,7 @@ function patchFromSlices(
         holds.arrivingFiles,
         filesMirroredWithoutText(state)
       ),
-    holds.isSplitAcrossWindows
+    holds.isShownInAnotherWindow
   )
 }
 
