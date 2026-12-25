@@ -18,6 +18,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     preparePageAttach: () => Promise.reject(new Error('Browser pages require desktop')),
     onPageAttachFailed: () => () => {},
     reportGuestVisibility: () => {},
+    reportGuestReadFavicon: () => {},
     refuseGuestIdleDiscard: () => {},
     onGuestIdleDiscardDue: () => () => {},
     reserveGuestDiscard: async () => false,
