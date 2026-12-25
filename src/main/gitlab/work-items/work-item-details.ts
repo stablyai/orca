@@ -35,6 +35,7 @@ type GitLabRawIssue = Parameters<typeof mapIssueToWorkItem>[0] & {
 
 type GitLabRawPipeline = {
   id?: number
+  project_id?: number
   status?: string
   web_url?: string | null
   sha?: string | null
@@ -180,6 +181,19 @@ async function fetchMRDetails(
   })()
   const rawPipeline = mrRaw.head_pipeline ?? mrRaw.pipeline
   const pipelineId = rawPipeline?.id
+  // Why: fork MR pipelines run in the fork, so their jobs are not readable through the target project.
+  const pipelineProjectId = rawPipeline?.project_id
+  const targetProjectId = mrRaw.target_project_id
+  const pipelineProjectRef =
+    typeof pipelineProjectId === 'number' &&
+    Number.isSafeInteger(pipelineProjectId) &&
+    pipelineProjectId > 0 &&
+    typeof targetProjectId === 'number' &&
+    Number.isSafeInteger(targetProjectId) &&
+    targetProjectId > 0 &&
+    pipelineProjectId !== targetProjectId
+      ? { ...projectRef, path: String(pipelineProjectId) }
+      : projectRef
   const pipelineJobs =
     typeof pipelineId === 'number'
       ? await fetchPipelineJobs(
@@ -187,7 +201,8 @@ async function fetchMRDetails(
           projectRef,
           pipelineId,
           connectionId,
-          localGitOptions
+          localGitOptions,
+          pipelineProjectRef
         ).catch((error: unknown) => {
           // A partial job list must fail the read so Checks and the dialog keep what they showed.
           if (error instanceof GitLabIncompletePaginationError) {
