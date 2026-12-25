@@ -10,3 +10,11 @@ const ORCA_ENCODED_HOOK_LEAD =
 /** Matches any Orca-managed hook command in a settings file: script paths with either separator (JSON-escaped), the native .exe, encoded PowerShell.
  * Orca's statusLine must not match: it shares the script folder, and its command embeds an encoded branch run from `${SYSTEMROOT-}/System32`. */
 export const CLAUDE_MANAGED_HOOK_COMMAND_PATTERN = String.raw`\.orca.{1,2}agent-hooks.{1,2}claude-hook\.|orca-agent-hook\.exe|[^}]/System32/[^}]*-EncodedCommand ${ORCA_ENCODED_HOOK_LEAD}`
+
+/** The same rule for findstr, which has no alternation or `{1,2}`. */
+export const CLAUDE_MANAGED_HOOK_FINDSTR_PATTERNS = [
+  '[.]orca.agent-hooks.claude-hook[.]',
+  '[.]orca..agent-hooks..claude-hook[.]',
+  'orca-agent-hook[.]exe',
+  `[^}]/System32/[^}]*-EncodedCommand ${ORCA_ENCODED_HOOK_LEAD}`
+]
