@@ -53,15 +53,26 @@ export function useEditorPanelContentReloadTriggers({
       (spelling) => changesStatusEntries.some((entry) => entry.path === spelling),
       () => worktreeHostFoldsUnicodeSpellings(activeFileWorktreeId, activeFilePath)
     )
-    const lowerCasedPath = worktreeHostIgnoresLetterCase(activeFileWorktreeId, activeFilePath)
-      ? gitPath.toLowerCase()
-      : null
-    return changesStatusEntries.filter(
-      (entry) =>
-        entry.path === gitPath ||
-        (lowerCasedPath !== null && entry.path.toLowerCase() === lowerCasedPath)
+    const entries = changesStatusEntries.filter((entry) => entry.path === gitPath)
+    if (entries.length > 0 || !isChangesMode) {
+      return entries
+    }
+    // Changes compares with Git's own letter case, so its rows count for this file too.
+    const lowerCasedPath = gitPath.toLowerCase()
+    const otherCaseEntries = changesStatusEntries.filter(
+      (entry) => entry.path.length === gitPath.length && entry.path.toLowerCase() === lowerCasedPath
     )
-  }, [activeFileRelativePath, activeFileWorktreeId, activeFilePath, changesStatusEntries])
+    return otherCaseEntries.length > 0 &&
+      worktreeHostIgnoresLetterCase(activeFileWorktreeId, activeFilePath)
+      ? otherCaseEntries
+      : entries
+  }, [
+    activeFileRelativePath,
+    activeFileWorktreeId,
+    activeFilePath,
+    changesStatusEntries,
+    isChangesMode
+  ])
   const activeFileGitStatusSignature = useMemo(() => {
     if (!activeFileGitStatusEntries) {
       return ''
