@@ -84,12 +84,13 @@ export function controlSocketExists(socketPath: string): Promise<boolean> {
 /** Stops the old master first, because a master deletes this path on exit even if a new login owns it by then. */
 export async function releaseControlSocketPath(
   socketPath: string,
-  sshPath: string | null
+  sshPath: string | null,
+  isCurrent: () => boolean
 ): Promise<void> {
   const program = (await controlSocketExists(socketPath))
     ? (sshPath ?? (await findSystemSshAsync()))
     : null
-  if (program) {
+  if (program && isCurrent()) {
     await runProcess({
       program,
       // ssh expands `%` tokens in -S.
@@ -106,7 +107,9 @@ export async function releaseControlSocketPath(
       timeoutMs: CONTROL_MASTER_STOP_TIMEOUT_MS
     }).catch(() => null)
   }
-  await rm(socketPath, { force: true }).catch(() => {})
+  if (isCurrent()) {
+    await rm(socketPath, { force: true }).catch(() => {})
+  }
 }
 
 function findControlSocketDirectory(uid: number): string | null {

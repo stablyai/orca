@@ -22,7 +22,8 @@ import {
   isClosedProxyProbeError,
   isPassphraseError,
   isDefiniteSystemSshHostFailure,
-  isTransientReconnectError
+  isTransientReconnectError,
+  isUnexplainedSshProbeError
 } from './reconnect/ssh-reconnect-error-classification'
 import { createCancelledConnectAttemptError } from './reconnect/ssh-connect-attempt-cancellation'
 import {
@@ -164,17 +165,18 @@ export class SystemSshSession {
       }
       void askpassBridge?.dispose()
     }
+    const isCurrent = (): boolean => attempts.isCurrent(connectGeneration)
     try {
       await this.probe(connectGeneration)
     } catch (err) {
-      if (!controlPath || !attempts.isCurrent(connectGeneration)) {
+      if (!controlPath || !isCurrent()) {
         clearFailedAskpass()
         throw err
       }
       // The master creates its socket after authentication.
       const loggedIn = !reusedLogin && (await controlSocketExists(controlPath))
-      await releaseControlSocketPath(controlPath, sshPath)
-      if (!attempts.isCurrent(connectGeneration)) {
+      await releaseControlSocketPath(controlPath, sshPath, isCurrent)
+      if (!isCurrent()) {
         clearFailedAskpass()
         throw createCancelledConnectAttemptError()
       }
@@ -189,17 +191,26 @@ export class SystemSshSession {
       }
       this.resolvedConfig = cloneResolvedConfig(resolved)
       // Without reuse every command logs in, so keep it when the old login or the network explains the failure.
-      const networkFailed = !loggedIn && err instanceof Error && isTransientReconnectError(err)
-      this.controlMasterDisabled = !reusedLogin && !networkFailed
+      const networkFailed =
+        !loggedIn &&
+        err instanceof Error &&
+        isTransientReconnectError(err) &&
+        !isUnexplainedSshProbeError(err)
+      const keepsReuse = reusedLogin || networkFailed
+      this.controlMasterDisabled = !keepsReuse
       this.sshPath = sshPath
       try {
         await this.probe(connectGeneration)
       } catch (retryErr) {
-        if (attempts.isCurrent(connectGeneration)) {
+        if (isCurrent()) {
           this.controlMasterDisabled = false
           this.sshPath = null
         }
         clearFailedAskpass()
+        if (keepsReuse) {
+          // The next attempt would take this login for an old one and never turn reuse off.
+          await releaseControlSocketPath(controlPath, sshPath, isCurrent)
+        }
         throw retryErr
       }
     }

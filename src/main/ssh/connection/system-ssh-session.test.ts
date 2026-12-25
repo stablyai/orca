@@ -4,8 +4,10 @@ import { createServer, type Server, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { Server as SshServer, utils } from 'ssh2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { SshConnection } from './ssh-connection'
+
+const SSH = 'ssh -F /dev/null -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$@"'
 
 // Catches a race that costs a security key PIN per command: a lost login's late exit deleting its successor's socket.
 describe.runIf(process.platform !== 'win32')('commands after a lost connection', () => {
@@ -67,18 +69,14 @@ describe.runIf(process.platform !== 'win32')('commands after a lost connection',
       port: address.port,
       username: 'dev'
     }
-    const ssh = join(scratch, 'ssh')
-    writeFileSync(
-      ssh,
-      '#!/bin/sh\nexec ssh -F /dev/null -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$@"\n',
-      { mode: 0o700 }
-    )
-    vi.stubEnv('ORCA_SYSTEM_SSH_PATH', ssh)
+    installSsh()
+    vi.stubEnv('ORCA_SYSTEM_SSH_PATH', join(scratch, 'ssh'))
     vi.stubEnv('ORCA_SSH_FORCE_SYSTEM_TRANSPORT', '1')
     vi.stubEnv('XDG_RUNTIME_DIR', scratch)
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllEnvs()
     listener.close()
     for (const socket of sockets) {
@@ -86,6 +84,15 @@ describe.runIf(process.platform !== 'win32')('commands after a lost connection',
     }
     rmSync(scratch, { recursive: true, force: true })
   })
+
+  /** Real OpenSSH, which runs `whenSharing` first if it is asked to share its login. */
+  function installSsh(whenSharing = ':'): void {
+    writeFileSync(
+      join(scratch, 'ssh'),
+      `#!/bin/sh\ncase "$*" in *ControlMaster=auto*) ${whenSharing} ;; esac\nexec ${SSH}\n`,
+      { mode: 0o700 }
+    )
+  }
 
   async function connect(): Promise<SshConnection> {
     const connection = new SshConnection(target, { onStateChange: () => {} })
@@ -123,6 +130,34 @@ describe.runIf(process.platform !== 'win32')('commands after a lost connection',
 
     await runTwoCommands(connection)
     expect(logins).toBe(1)
+    await connection.disconnect()
+  })
+
+  it('run without a shared login if sharing hangs', async () => {
+    installSsh(`${SSH} && exec sleep 60; exit`)
+    refusesNext = true
+    replies = ['answer', 'answer']
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const connecting = connect().catch(connect)
+    for (const left of [1, 0]) {
+      await vi.waitFor(() => expect(replies).toHaveLength(left), { timeout: 10_000 })
+      await vi.advanceTimersByTimeAsync(30_000)
+    }
+    const connection = await connecting
+    vi.useRealTimers()
+
+    await runTwoCommands(connection)
+    // Two that hung, the retry, and one per command.
+    expect(logins).toBe(5)
+    await connection.disconnect()
+  })
+
+  it('run without a shared login if ssh fails to share it and gives no reason', async () => {
+    installSsh('exit 255')
+    const connection = await connect()
+
+    await runTwoCommands(connection)
+    expect(logins).toBe(3)
     await connection.disconnect()
   })
 })
