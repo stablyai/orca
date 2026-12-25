@@ -1,11 +1,12 @@
 import { OrcaRuntimeWithHandleMobileUnsubscribe } from './mobile-terminal-unsubscribe'
+import { pickMostRecentActor } from './mobile-subscriber-picks'
 
 export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeWithHandleMobileUnsubscribe {
   // Apply the most recent actor's viewport and earliest valid restore baseline; return whether no fit override remains, including failed-restore rollback (#7588).
   async applyMobileDisplayMode(ptyId: string): Promise<boolean> {
     const mode = this.getMobileDisplayMode(ptyId)
     const inner = this.mobileSubscribers.get(ptyId)
-    const subscriber = inner ? this.pickMostRecentActor(inner) : null
+    const subscriber = inner ? pickMostRecentActor(inner) : null
     const subscriberRecord = subscriber && inner ? inner.get(subscriber.clientId) : null
 
     if (mode === 'desktop') {

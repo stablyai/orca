@@ -1,9 +1,13 @@
 // Fence, Sleep, then prove exit; refusal lifts the fence but leaves already-slept workspaces restorable.
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import {
+  wslMoveRewriteDrives,
+  type WslMoveCutover
+} from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOtherDaemon } from '../../../../shared/wsl-move/wsl-move-other-daemon'
 import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
 import type { WslMoveExitProof, WslMoveExitProofScope } from './wsl-move-exit-proof'
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type {
   WslMoveRestoreHintCapture,
   WslMoveRestoreHintPane
@@ -186,7 +190,7 @@ async function quiesceUnderLock(
     return {
       outcome: 'refused',
       reason: 'fence-failed',
-      detail: describe(error),
+      detail: errorMessage(error),
       fenceLifted: true
     }
   }
@@ -207,7 +211,7 @@ async function quiesceUnderLock(
       return refuse({ reason: 'terminals-blocked', blockers: fencedGate.blockers })
     }
   } catch (error) {
-    return refuse({ reason: 'quiesce-failed', detail: describe(error) })
+    return refuse({ reason: 'quiesce-failed', detail: errorMessage(error) })
   }
 
   try {
@@ -223,7 +227,7 @@ async function quiesceUnderLock(
       return refuse({ reason: 'sleep-failed', ...slept })
     }
   } catch (error) {
-    const detail = describe(error)
+    const detail = errorMessage(error)
     const reason =
       detail === 'renderer_unavailable'
         ? 'renderer-unavailable'
@@ -236,7 +240,7 @@ async function quiesceUnderLock(
   try {
     return await proveAndRecord(fenced, scope, deps, refuse)
   } catch (error) {
-    return refuse({ reason: 'quiesce-failed', detail: describe(error) })
+    return refuse({ reason: 'quiesce-failed', detail: errorMessage(error) })
   }
 }
 
@@ -253,7 +257,11 @@ async function proveAndRecord(
   }
   const distro = fenced.manifest.source.distro
   const mappedDrives = fenced.mappedDrives ?? []
-  const restoreHints = await deps.captureRestoreHints(scope.panes, distro, mappedDrives)
+  const restoreHints = await deps.captureRestoreHints(
+    scope.panes,
+    distro,
+    wslMoveRewriteDrives(fenced)
+  )
   const sessionIds = new Set(scope.panes.map((pane) => pane.sessionId))
   // Check exit last to catch sessions revived during hint capture.
   const proof = await deps.proveExited({
@@ -293,11 +301,7 @@ async function proveAndRecord(
   try {
     deps.writeCutover(quiesced)
   } catch (error) {
-    return refuse({ reason: 'journal-failed', detail: describe(error) })
+    return refuse({ reason: 'journal-failed', detail: errorMessage(error) })
   }
   return { outcome: 'quiesced', cutover: quiesced, restoreHints }
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

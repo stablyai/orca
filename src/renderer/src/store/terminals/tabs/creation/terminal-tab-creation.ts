@@ -1,4 +1,4 @@
-import { warnIfZCodeCannotOpenSession } from '@/components/terminal-pane/provider-notices/zcode-capability/zcode-missing-tui-notice'
+import { warnIfZCodeCannotOpenSession } from '@/store/terminals/tabs/creation/zcode-missing-tui-notice'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { singlePaneLayoutSnapshot } from '../../layout/terminal-single-pane-layout'
