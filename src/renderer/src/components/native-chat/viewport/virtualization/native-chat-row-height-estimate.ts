@@ -70,7 +70,7 @@ export const NATIVE_CHAT_SUBAGENT_HEAD_PX = SUBAGENT_ROW_PX
 const STATUS_ROW_PX = 28
 /** A turn's "Worked for" bar (`min-h-6`). */
 const TURN_BAR_PX = 24
-const TURN_DIFF_PX = 34
+const TURN_DIFF_PX = 30
 /** Desktop rows a changed-files card shows before "Show N more"; mobile keeps the shared limit. */
 export const NATIVE_CHAT_TURN_DIFF_SHOWN_FILES = 5
 const RECEIPT_PX = 56

@@ -41,8 +41,8 @@ const HOME_RE = /^(?:\/(?:Users|home)\/|[A-Za-z]:\/Users\/)/
 const RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
 const GHOST = `cursor-pointer rounded-md px-2 py-0.5 text-xs font-medium text-muted-foreground hover:bg-accent/40 hover:text-chat-foreground ${RING}`
-const DIFF_CLS = `ml-auto inline-flex min-h-6.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-md pl-2 pr-0.5 text-muted-foreground hover:bg-accent/40 hover:text-chat-foreground ${RING}`
-const OPEN_CLS = `group/open flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md py-0.5 text-left ${RING}`
+const DIFF_CLS = `ml-auto inline-flex min-h-7 shrink-0 cursor-pointer items-center gap-1.5 self-stretch rounded-md pl-2 pr-0.5 text-muted-foreground hover:bg-accent/40 hover:text-chat-foreground ${RING}`
+const OPEN_CLS = `group/open flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch rounded-md py-1 text-left ${RING}`
 const CARD_CLS = `${NATIVE_CHAT_HIDEABLE_CARD_CLASS} native-chat-turn-diff-card flex flex-col gap-1.5 rounded-xl border border-chat-code-border bg-chat-code-surface px-2 py-2.5 text-chat-foreground`
 const ARROW_CLS =
   'size-3 shrink-0 text-muted-foreground opacity-0 group-hover/open:text-chat-foreground group-hover/open:opacity-100 group-focus-visible/open:text-chat-foreground group-focus-visible/open:opacity-100'
@@ -156,8 +156,8 @@ function TurnDiffFileRow({ file, dp, patchId }: RowProps): React.JSX.Element {
     </>
   )
   const rowCls =
-    'flex min-h-8 min-w-0 items-center gap-2 rounded-lg pl-1 pr-0.5 py-0.5 hover:bg-accent/20'
-  const inertCls = 'flex min-w-0 flex-1 cursor-default items-center gap-2 py-0.5'
+    'flex min-h-7 min-w-0 items-stretch gap-2 rounded-lg pl-1 pr-0.5 hover:bg-accent/20'
+  const inertCls = 'flex min-h-7 min-w-0 flex-1 cursor-default items-center gap-2 self-stretch py-1'
   const openTitle = openAction ? `${openAction.tooltip} — ${file.path}` : undefined
   const inertTitle = file.deleted ? `${file.path} (${delText})` : file.path
   return (

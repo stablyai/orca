@@ -280,7 +280,7 @@ describe('NativeChatTurnDiffRollup invariants', () => {
     expect(container.querySelectorAll('[data-turn-diff-row]').length).toBe(5)
   })
 
-  it('estimates single-file and multi-file turn diffs with consistent 1-row header and 34px row height', () => {
+  it('estimates single-file and multi-file turn diffs with consistent 1-row header and 30px row height', () => {
     const baseContent = {
       role: 'assistant' as const,
       textLines: 0,
@@ -296,13 +296,13 @@ describe('NativeChatTurnDiffRollup invariants', () => {
         { hasReceipt: false, hasStatus: false, hasTurnDiff: true, turnDiffFileCount: 1 },
         DEFAULT_ROW_TYPOGRAPHY
       )
-    ).toBe(68)
+    ).toBe(60)
     expect(
       estimateNativeChatRowHeight(
         baseContent,
         { hasReceipt: false, hasStatus: false, hasTurnDiff: true, turnDiffFileCount: 10 },
         DEFAULT_ROW_TYPOGRAPHY
       )
-    ).toBe(238)
+    ).toBe(210)
   })
 })
