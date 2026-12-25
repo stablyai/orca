@@ -7,7 +7,10 @@ import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonic
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { observeWorker } from './worker-presence-report'
 import { START_BLOCKED_FENCE } from './awaiting-worker-start-report'
-import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
+import {
+  WORKER_AGENT_STARTING_STAGE,
+  WORKER_CHAT_QUEUED_STAGE
+} from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from '../../db/worker-dispatch/restart-cut-worker-start'
 import { SUBMIT_WITHHELD_STAGE, type UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import { confirmUnknownWorkerStart } from './worker-working-observation'
@@ -31,6 +34,7 @@ const BRIEF_HANDED_OVER_STAGES: ReadonlySet<string> = new Set([
   'dispatch_input',
   'turn_observation',
   'turn_start_unobserved',
+  WORKER_CHAT_QUEUED_STAGE,
   SUBMIT_WITHHELD_STAGE,
   // Reported only from the restart pass: a live slow start sends no alert.
   WORKER_AGENT_STARTING_STAGE
@@ -94,6 +98,13 @@ export function observeUnconfirmedWorkerStart(
         from,
         reason: 'start-unconfirmed',
         startSurface: start.surface,
+        ...(worker.stage === WORKER_CHAT_QUEUED_STAGE && {
+          startEvidence: {
+            lines: [
+              'The task is queued in the chat. Check its card before resending; it may still run.'
+            ]
+          }
+        }),
         lastOutput: start.surface === 'terminal' ? start.screen : undefined,
         ...(start.surface === 'terminal' && start.evidence ? { startEvidence: start.evidence } : {})
       }

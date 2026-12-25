@@ -13,7 +13,10 @@ import {
   deliverWorkerDispatchPreamble
 } from './deliver-worker-dispatch-preamble'
 import { SUBMIT_WITHHELD_STAGE } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-start-evidence'
-import { WORKER_AGENT_STARTING_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
+import {
+  WORKER_AGENT_STARTING_STAGE,
+  WORKER_CHAT_QUEUED_STAGE
+} from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { reportedWorkerOutcome } from '../worker-start-receipt'
 import { chatAssigneeSessionId } from '../../../../../../orchestration/workers/lifecycle/chat-assignee'
 import {
@@ -178,7 +181,11 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     const worker = db.markWorkerStartUnknown(
       args.dispatchId,
       // Durable, so a report a restart sends still warns that Enter would answer the dialog.
-      submit && 'withheldFor' in submit ? SUBMIT_WITHHELD_STAGE : 'turn_start_unobserved',
+      turnStart.queued
+        ? WORKER_CHAT_QUEUED_STAGE
+        : submit && 'withheldFor' in submit
+          ? SUBMIT_WITHHELD_STAGE
+          : 'turn_start_unobserved',
       reason,
       effects
     )
