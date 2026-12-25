@@ -1,4 +1,3 @@
-import type { GitHubPreviewRefused } from '../../../../../shared/github/work-items/work-item-preview-refusal'
 import {
   assertPrefetchHost,
   assertPrefetchWanted,
