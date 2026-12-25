@@ -34803,6 +34803,7 @@
         "step2Title": "Discord에 추가",
         "step2Desc": "서버에 Orca 앱을 설치하거나 서버 관리자에게 일회용 초대 링크를 공유하세요.",
         "existingServers": "이미 설치된 서버",
+        "newServers": "초대 후 새로 추가된 서버",
         "addToServer": "추가",
         "step2InviteHint": "Orca 앱만 설치하며 누구의 Discord 계정도 연결하지 않습니다. 직접 승인하거나 서버 관리자에게 이 일회용 초대 링크를 보내세요.",
         "preparingLink": "초대 링크 준비 중…",
