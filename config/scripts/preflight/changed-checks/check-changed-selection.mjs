@@ -260,7 +260,10 @@ export const VERIFY_CHECKS = [
   {
     // CI's predicate, narrowed locally to sources with translation evidence.
     name: 'localization extraction',
-    args: ['config/scripts/localization/source-extraction/verify-localization-extraction.mjs'],
+    args: [
+      'config/scripts/localization/source-extraction/verify-localization-extraction.mjs',
+      '--translation-calls-only'
+    ],
     matches: (files, { readVersions }) => {
       const evidence = translationEvidence(readVersions)
       return files.some(
@@ -460,14 +463,19 @@ const RATCHET_SHARED_MODULES = {
     [
       'event-loop-source-facts.mjs',
       'event-loop-source-text.mjs',
-      'main-blocking-declarations.mjs',
-      'main-blocking-import-graph.mjs',
-      'repo-source-resolver.mjs',
-      'source-import-scan.mjs'
+      'main-blocking-declarations.mjs'
     ].map((module) => [
       `config/scripts/static-analysis/process-boundaries/${module}`,
       MAIN_BLOCKING_RATCHET_SCRIPTS
     ])
+  ),
+  ...Object.fromEntries(
+    ['main-blocking-import-graph.mjs', 'repo-source-resolver.mjs', 'source-import-scan.mjs'].map(
+      (module) => [
+        `config/scripts/static-analysis/process-boundaries/${module}`,
+        [...MAIN_BLOCKING_RATCHET_SCRIPTS, 'check-runtime-electron-ratchet.mjs']
+      ]
+    )
   ),
   'config/scripts/static-analysis/process-boundaries/main-blocking-helper-propagation.mjs': [
     'check-main-blocking-helper-ratchet.mjs'
@@ -483,6 +491,12 @@ const RATCHET_SHARED_MODULES = {
     ['check-mobile-react-compiler-hazard-ratchet.mjs'],
   'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-hazards.mjs': [
     'check-mobile-react-compiler-hazard-ratchet.mjs',
+    'check-react-compiler-compat-ratchet.mjs'
+  ],
+  'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-facts-cache.mjs': [
+    'check-react-compiler-compat-ratchet.mjs'
+  ],
+  'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-file-facts.mjs': [
     'check-react-compiler-compat-ratchet.mjs'
   ],
   'config/react-compiler-uncompiled-files.txt': ['check-react-compiler-compat-ratchet.mjs'],

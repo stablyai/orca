@@ -22,7 +22,7 @@ import {
   readBotBackgroundSessionTabs,
   subscribeBotBackgroundSessionTabs,
   withBotSessions
-} from '../../../bots/bot-background-sessions'
+} from '../../../bots/chats/bot-background-sessions'
 import {
   createTabOwnerCache,
   ownerInputChanged,

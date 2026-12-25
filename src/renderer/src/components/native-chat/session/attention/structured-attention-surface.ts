@@ -17,7 +17,7 @@ import {
   findTabByChatPaneKey,
   isStructuredTab
 } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
-import { readBotBackgroundSessionTabs } from '../../../bots/bot-background-sessions'
+import { readBotBackgroundSessionTabs } from '../../../bots/chats/bot-background-sessions'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 type StoreSnapshot = ReturnType<typeof useAppStore.getState>
