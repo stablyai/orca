@@ -47,7 +47,7 @@ import type { LayoutFrameSource } from './layout-frame-stream'
 import { arrivingEditorFiles } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import { withPendingTabFacts } from '../intents/layout-owner-pending-tab-facts'
 import { heldWithLocalEmptyGroups } from '../server/empty-group-holders'
-import { filesMirroredWithoutText } from '../server/stored-texts-known-here'
+import { filesDrawnWithoutText } from '../server/stored-texts-known-here'
 
 export { frameRetiredLocalRowBindingsPatch }
 
@@ -125,7 +125,7 @@ function patchFromSlices(
         built.unifiedTabsByWorktree,
         keys,
         holds.arrivingFiles,
-        filesMirroredWithoutText(state)
+        filesDrawnWithoutText(state)
       ),
     holds.isShownInAnotherWindow
   )

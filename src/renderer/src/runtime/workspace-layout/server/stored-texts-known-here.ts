@@ -7,9 +7,19 @@ import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/p
 
 /** Per server, from its last connection of this page: the files whose text this window had sent. */
 const hadWhenConnectionEnded = new Map<string, ReadonlySet<string>>()
+const returnedToMirror = new Set<string>()
 
 export function noteTextsHadAtDisconnect(environmentId: string, tabKeys: Iterable<string>): void {
   hadWhenConnectionEnded.set(environmentId, new Set(tabKeys))
+}
+
+/** `returnsWorkspaces`: Disconnect or a new pairing, not a stream replaced while the server restarts. */
+export function noteServerStreamClosed(environmentId: string, returnsWorkspaces: boolean): void {
+  if (returnsWorkspaces) {
+    returnedToMirror.add(environmentId)
+  } else {
+    returnedToMirror.delete(environmentId)
+  }
 }
 
 /** Only the main window reads the stored texts, at start: after a reconnect main can hold one of a window closed since. */
@@ -20,11 +30,11 @@ export function knowsStoredText(environmentId: string, tabKey: string): boolean 
   )
 }
 
-/** The mirror draws such a file clean, so the first frame still has to bring its text. */
-export function filesMirroredWithoutText({ openFiles }: Pick<AppState, 'openFiles'>): Set<string> {
+/** Drawn clean by the mirror or before a Disconnect, so the first frame still has to bring their text. */
+export function filesDrawnWithoutText({ openFiles }: Pick<AppState, 'openFiles'>): Set<string> {
   return new Set(
     openFiles.flatMap(({ id, mirroredFromRuntimeSession, runtimeEnvironmentId, ...file }) =>
-      mirroredFromRuntimeSession &&
+      (mirroredFromRuntimeSession || returnedToMirror.has(runtimeEnvironmentId ?? '')) &&
       !knowsStoredText(
         runtimeEnvironmentId ?? '',
         pureClientDraftTabKey(file.worktreeId, file.filePath)

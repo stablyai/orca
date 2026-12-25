@@ -500,7 +500,7 @@ it('does not show a text again that this window discarded while disconnected', a
   expect(shownTexts()).toEqual({ tabs: [[FILE, undefined]], waiting: [] })
 })
 
-it('keeps the text of a closed second window whose file this one shows without it', async () => {
+it('shows the text of a closed second window in the tab this one has of the same file', async () => {
   discardShownTexts()
   await vi.waitFor(() => expect(keptTexts(AWAY)).toBeUndefined())
   shares = { [SECOND]: { kind: 'all' } }
@@ -511,6 +511,10 @@ it('keeps the text of a closed second window whose file this one shows without i
 
   patches.length = 0
   await connectAgain()
+  await vi.waitFor(() =>
+    expect(shownTexts()).toEqual({ tabs: [[FILE, 'typed in the second window']], waiting: [] })
+  )
   await vi.waitFor(() => expect(patches).not.toHaveLength(0))
+  expect(patches.flatMap(({ draftsRemove = [] }) => draftsRemove)).toEqual([])
   expect(keptTexts(AWAY)).toEqual(['typed in the second window'])
 })
