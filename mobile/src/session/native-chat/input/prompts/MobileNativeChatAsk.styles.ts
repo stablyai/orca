@@ -7,8 +7,6 @@ const MIN_TOUCH_TARGET = 44
 export const ASK_CARD_PADDING = spacing.md
 /** The radio, and the asker's face above it, in one slot so their centres line up. */
 export const PROMPT_CARD_MARK_SLOT = 20
-/** Where a row's text starts inside the group, and its hairline with it. */
-export const PROMPT_CARD_TEXT_INSET = LIST_ROW_PADDING + PROMPT_CARD_MARK_SLOT + spacing.md
 const FOOTER_HEIGHT = 36
 
 // One card for every question and approval: a title row, one inset group of rows, Not now (+ Send).
@@ -19,10 +17,10 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     minHeight: 0,
     marginHorizontal: spacing.lg,
     marginBottom: spacing.xsm,
-    backgroundColor: colors.composerSurface,
+    backgroundColor: colors.answerCardSurface,
     borderRadius: radii.floating,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.floatingCardBorder,
+    borderWidth: 1,
+    borderColor: colors.answerCardBorder,
     overflow: 'hidden'
   },
   tabs: {
@@ -32,7 +30,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     borderBottomColor: colors.separator
   },
   tabsContent: {
-    paddingHorizontal: ASK_CARD_PADDING,
+    paddingHorizontal: spacing.sm,
     gap: spacing.xs,
     alignItems: 'center'
   },
@@ -56,11 +54,23 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   tabTextActive: {
     color: colors.textPrimary
   },
-  scroll: {
-    paddingHorizontal: ASK_CARD_PADDING,
-    paddingTop: ASK_CARD_PADDING
+  // A picked row's fill reaches past the text edge; the end padding sits under the fade.
+  scrollContent: {
+    paddingHorizontal: spacing.sm,
+    paddingTop: spacing.lg,
+    paddingBottom: ASK_CARD_PADDING
   },
-  // The question starts on the rows' radio edge.
+  question: { paddingHorizontal: spacing.sm, gap: spacing.xs },
+  explanation: { ...type.rowTitle, fontWeight: '400', color: colors.answerCardTextSecondary },
+  // 44 tall to the touch on a 20 pt line.
+  more: {
+    minHeight: MIN_TOUCH_TARGET,
+    minWidth: MIN_TOUCH_TARGET,
+    marginVertical: -spacing.md,
+    alignSelf: 'flex-start',
+    justifyContent: 'center'
+  },
+  moreText: { ...type.buttonCompact, color: colors.textPrimary },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -87,20 +97,12 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     marginStart: -spacing.sm,
     marginEnd: -(MIN_TOUCH_TARGET - 16) / 2
   },
-  // Over foldButton: the box ends where the fold chevron's begins.
-  cancelButton: { marginEnd: -(spacing.md - spacing.sm) },
   title: {
     ...type.rowTitle,
     fontWeight: '600',
     color: colors.textPrimary
   },
-  group: {
-    marginTop: spacing.sm,
-    borderRadius: radii.surface,
-    // The mock's group colour in both schemes: sheetGroup is white in light, the card's own colour.
-    backgroundColor: colors.bgRaised,
-    overflow: 'hidden'
-  },
+  options: { marginTop: spacing.sm, gap: spacing.xxs },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -109,7 +111,6 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.sm
   },
-  rowTwoLine: { minHeight: 60 },
   rowBody: { flex: 1, minWidth: 0, gap: spacing.xxs },
   rowTitle: {
     ...type.rowTitle,
@@ -125,23 +126,22 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator
   },
-  // Off a sheet, a field takes the translucent grey that reads on any surface (composer-input's filledFill).
-  // Keep it borderless with the group's radius even when actions sit below, avoiding an extra hairline inside the card.
   other: {
     marginTop: spacing.sm,
-    borderWidth: 0,
-    borderRadius: radii.surface,
-    backgroundColor: colors.translucentFill
+    marginHorizontal: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.choiceBorder,
+    borderRadius: radii.control,
+    backgroundColor: colors.answerCardInset
   },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: FOOTER_HEIGHT + ASK_CARD_PADDING,
-    marginTop: spacing.md,
     // Not now sits on the title and radio edge.
-    paddingLeft: ASK_CARD_PADDING + LIST_ROW_PADDING,
-    paddingRight: ASK_CARD_PADDING,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.lg,
     paddingBottom: ASK_CARD_PADDING,
     gap: spacing.sm
   },

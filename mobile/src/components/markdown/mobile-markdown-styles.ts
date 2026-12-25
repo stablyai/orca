@@ -296,6 +296,7 @@ export type MarkdownToneName =
   | 'userMessage'
   | 'reply'
   | 'strong'
+  | 'explanation'
   | 'medium'
   | 'muted'
   | 'quiet'
@@ -313,6 +314,8 @@ export const markdownTonesSheet = themedStyles(
     default: DEFAULT_MARKDOWN_TONE,
     // A card's title: the question an agent asks.
     strong: { text: { fontWeight: '600' }, secondary: null, link: null, inlineCode: null },
+    // What an answer card says around the sentence that asks.
+    explanation: { ...DEFAULT_MARKDOWN_TONE, text: { color: colors.answerCardTextSecondary } },
     // The answer card's question: body size, lighter than its options' bold labels.
     medium: { text: { fontWeight: '500' }, secondary: null, link: null, inlineCode: null },
     // Settled text beside a receipt's muted answer.

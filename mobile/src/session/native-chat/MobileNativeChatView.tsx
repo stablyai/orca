@@ -185,7 +185,7 @@ export function MobileNativeChatView({
   } = useMobileNativeChatPromptSlot(
     { sendSurfaceId, composerScopeKey, draftKey, hasAttachments, micActive, micProcessing },
     { ask, askKey, askRequiresTerminal, permission, promptKey, question, collapsedPrompt },
-    { workerApprovals, sendErrorMessage, onDismissSendError },
+    { workerApprovals, sendErrorMessage, onDismissSendError, onDismissAsk },
     inputRef
   )
   const waitingOnYou = chatHasPrompt || awaitingInput != null

@@ -41,6 +41,7 @@ export function useMobileNativeChatPromptSlot(
     workerApprovals?: MobileWorkerApprovals
     sendErrorMessage?: string | null
     onDismissSendError?: () => void
+    onDismissAsk?: () => void
   },
   inputRef: RefObject<Pick<TextInputInstance, 'blur'> | null> | undefined
 ) {
@@ -58,7 +59,7 @@ export function useMobileNativeChatPromptSlot(
     composerActive && !prompt.collapsedPrompt
   )
   const promptDeferred = !prompt.collapsedPrompt && deferral.deferred && active !== null
-  const collapsed: MobileNativeChatCollapsedPrompt | null = prompt.collapsedPrompt
+  const folded: MobileNativeChatCollapsedPrompt | null = prompt.collapsedPrompt
     ? {
         ...prompt.collapsedPrompt,
         // Clear both controller collapse and local typing deferral on a single tap.
@@ -70,6 +71,14 @@ export function useMobileNativeChatPromptSlot(
     : promptDeferred
       ? { title: active.title, expand: () => deferral.expand() }
       : null
+  const collapsed =
+    folded && (prompt.ask || !prompt.permission)
+      ? {
+          ...folded,
+          question: true as const,
+          ...(prompt.ask?.replyAsMessage ? { discard: chat.onDismissAsk } : {})
+        }
+      : folded
   const promptShown = !collapsed && (prompt.ask ?? prompt.permission ?? prompt.question) != null
   // Scope the card's shown/folded state to the question it renders (approvals and OMP's card never own a question row).
   const promptCardState = useMobileNativeChatPromptCardState({

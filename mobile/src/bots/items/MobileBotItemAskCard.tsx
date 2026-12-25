@@ -2,7 +2,7 @@
 // with its options (detail, Recommended, pick several where the agent asked so), Other… for your own
 // words, one question at a time when there are several. The answers post as one comment naming the ask,
 // so the agent wakes once; lines left unanswered close as skipped. Not now folds it to the chat's strip.
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { Alert, Keyboard, Pressable, Text } from 'react-native'
 import { ChevronUp } from 'lucide-react-native'
 import {
@@ -23,6 +23,7 @@ import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-the
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatAsk } from '../../session/native-chat/input/prompts/MobileNativeChatAsk'
+import { splitAskingSentence } from '../../session/native-chat/input/prompts/mobile-ask-sentence'
 import type { MobileNativeChatCollapsedPrompt } from '../../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
 import {
   setMobileComposerFocused,
@@ -234,10 +235,11 @@ export function useMobileBotItemAskSlot({
     }
   }, [itemKey, hostItem, hostEvents])
   const fold = (): void => setFolded(key)
+  const first = ask?.shape.decisions[ask.open[0]!]?.question ?? ''
+  const asked = useMemo(() => splitAskingSentence(first)?.ask ?? first, [first])
   if (!ask) {
     return { card: null, askOpen, askShown, strip: null, fold }
   }
-  const first = ask.shape.decisions[ask.open[0]!]!
   return {
     askOpen,
     askShown,
@@ -245,7 +247,7 @@ export function useMobileBotItemAskSlot({
     strip:
       askOpen && !askShown
         ? {
-            title: botItemQuestionLine(first.question),
+            title: botItemQuestionLine(asked),
             expand: () => {
               setFolded(null)
               typingDeferral.expand()
