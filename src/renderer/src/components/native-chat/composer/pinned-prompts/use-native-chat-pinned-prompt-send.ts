@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react'
+import { agentSessionWriteNoticeText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   classifyNativeChatStructuredSubmission,
@@ -23,6 +24,8 @@ async function sendPinnedPrompt(
   )
   const reveal = transport.captureAdmittedReveal?.() ?? transport.onSubmitted
   const targetSelection = transport.harnessSwitch?.targetSelection
+  const followUp = transport.sendFollowUp
+  let returned = false
   try {
     const { accepted, error, refusedWhile, revealsTranscript } =
       await dispatchNativeChatStructuredComposerText(
@@ -33,11 +36,24 @@ async function sendPinnedPrompt(
         {
           // The message box's draft is the person's own; this message never came from it.
           callerKeepsText: true,
+          // One click never cuts into the running turn, even where typed follow-ups steer.
+          ...(followUp?.action === 'steer' && followUp.offersChoice
+            ? { alternate: true as const }
+            : {}),
+          // Taken by the chat, then turned away: with the text kept here, nothing else says so.
+          onSettled: (outcome) => {
+            if (outcome === 'returned') {
+              returned = true
+              transport.onError(agentSessionWriteNoticeText(['notDoneSend']))
+            }
+          },
           ...(interactionPrefix ? { interactionModeCommand: interactionPrefix.token } : {}),
           ...(targetSelection ? { targetSelection } : {})
         }
       )
-    transport.onError(error, refusedWhile ? { refusedWhile } : undefined)
+    if (!returned) {
+      transport.onError(error, refusedWhile ? { refusedWhile } : undefined)
+    }
     if (accepted) {
       completeNativeChatStructuredUserAction(
         agent,
@@ -58,7 +74,8 @@ export function useNativeChatPinnedPromptSend(
   const sending = useRef(false)
   return useCallback(
     async (prompt) => {
-      if (sending.current) {
+      // A chat still starting gives its launch the text, which would come back in the draft.
+      if (sending.current || transport.sessionPending) {
         return
       }
       if (transport.sendBlockedReason !== undefined) {

@@ -17,13 +17,19 @@ export function NativeChatPinnedPrompts({
   worktreeId: string
   transport: NativeChatStructuredComposerTransport
 }): React.JSX.Element | null {
-  const prompts = useNativeChatPinnedPrompts(agent, worktreeId)
+  // With another agent picked, the next message goes there, so its prompts are the ones on offer.
+  const recipient = transport.harnessSwitch?.targetSelection?.agent ?? agent
+  const prompts = useNativeChatPinnedPrompts(recipient, worktreeId)
   const send = useNativeChatPinnedPromptSend(agent, transport)
   return prompts.length > 0 ? (
     <NativeChatPinnedPromptButtons
       prompts={prompts}
       blockedReason={transport.sendBlockedReason}
-      disabled={transport.sendOut === true || transport.sendBlockedReason !== undefined}
+      disabled={
+        transport.sendOut === true ||
+        transport.sessionPending === true ||
+        transport.sendBlockedReason !== undefined
+      }
       onSend={(prompt) => void send(prompt)}
     />
   ) : null
@@ -41,7 +47,11 @@ export function NativeChatPinnedPromptButtons({
   onSend: (prompt: string) => void
 }): React.JSX.Element {
   return (
-    <div className="native-chat-composer-gutter shrink-0 bg-chat-pane pt-2">
+    // An async question's card leaves the message box open to answer it; a pinned prompt is no answer.
+    <div
+      data-native-chat-pinned-prompts=""
+      className="native-chat-composer-gutter shrink-0 bg-chat-pane pt-2 [[data-native-chat-dock-contents]~&]:hidden"
+    >
       <div className="mx-auto flex w-full max-w-(--chat-content-max-width) select-none flex-wrap gap-1.5">
         {prompts.map(({ id, label, prompt }) => (
           <PinnedPromptButton
@@ -71,7 +81,8 @@ function PinnedPromptButton({
   const descriptionId = useId()
   return (
     <>
-      <Tooltip>
+      {/* Hoverable, so a prompt taller than the window can be scrolled. */}
+      <Tooltip disableHoverableContent={false}>
         <TooltipTrigger asChild>
           <Button
             type="button"
@@ -91,8 +102,15 @@ function PinnedPromptButton({
             <span className="truncate">{label}</span>
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={4} wrap="normal" className="max-w-sm wrap-anywhere">
-          <span className="line-clamp-6">{description}</span>
+        <TooltipContent
+          side="top"
+          sideOffset={4}
+          wrap="normal"
+          className="pointer-events-auto max-w-sm wrap-anywhere"
+        >
+          <div className="scrollbar-sleek max-h-[min(24rem,50vh)] overflow-y-auto whitespace-pre-wrap">
+            {description}
+          </div>
         </TooltipContent>
       </Tooltip>
       <span id={descriptionId} className="sr-only">
