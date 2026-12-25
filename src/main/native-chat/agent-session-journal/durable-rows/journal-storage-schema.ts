@@ -23,7 +23,7 @@ import {
   AgentSessionChangeOriginSchema
 } from '../../../../shared/agent-session/journal/agent-session-status-row-schemas'
 import { storedRefusalReference } from './journal-storage-refusal-schema'
-import * as botSchema from '../journal-storage-bot-schema'
+import * as botSchema from './journal-storage-bot-schema'
 
 // What saved outcomes declare beyond the wire's open schemas, which read only the keys their
 // readers use: the shared definitions are reused and completed here. A persisted type gaining a key
@@ -108,7 +108,8 @@ const block = lazyZodSchema(() =>
         .object({
           sessionId: z.string(),
           sourceForked: z.literal(true).optional(),
-          sourceMissing: z.literal(true).optional()
+          sourceMissing: z.literal(true).optional(),
+          sourceKeepsSchedules: z.literal(true).optional()
         })
         .optional(),
       harnessSwitch: AgentJournalHarnessSwitchSchema.optional(),

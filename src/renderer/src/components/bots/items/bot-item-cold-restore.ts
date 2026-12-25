@@ -12,8 +12,8 @@ import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { GroupItemOwner } from '../bot-group-items-scope'
-import { groupMemberKeys } from '../bot-group-members-dialog-roster'
+import type { GroupItemOwner } from '../groups/bot-group-items-scope'
+import { groupMemberKeys } from '../groups/bot-group-members-dialog-roster'
 import { parseBotRefKey } from './bot-item-open-storage'
 import type { BotItemViewRead } from './use-bot-item-view'
 import type { BotItemWalkController } from './use-bot-item-walk'
@@ -35,7 +35,7 @@ export function useBotItemColdRestoreOutcome(
   view: BotItemViewRead,
   onGone?: (uid: string) => void,
   onColdRestoreOutcome?: (result: BotItemRestoreResult) => void
-): { view: BotItemViewRead; deleted: boolean } {
+): BotItemViewRead {
   const { item, refreshed, failed, deleted, forbidden } = view
   useEffect(() => {
     if (!onColdRestoreOutcome) {
@@ -51,8 +51,8 @@ export function useBotItemColdRestoreOutcome(
     }
   }, [onColdRestoreOutcome, onGone, uid, forbidden, deleted, failed, refreshed, item, hostId])
   return onColdRestoreOutcome && (deleted || failed || forbidden)
-    ? { view: { ...view, failed: false, deleted: false }, deleted: false }
-    : { view, deleted }
+    ? { ...view, failed: false, deleted: false }
+    : view
 }
 
 /** Settles offline single-bot cold restores and retries deferred ones once the host comes back live. */

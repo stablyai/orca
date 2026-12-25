@@ -14,7 +14,7 @@ import {
   publishSubscriberSnapshot,
   type SubscriberDeliveryPort
 } from './agent-session-subscriber-catch-up'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import * as liveText from './agent-session-subscriber-live-text'
 import { rememberLatestPerSession } from './structured-agent-session-activity-retention'
 import { followSubscriberFrame } from './agent-session-subscriber-frame-capture'

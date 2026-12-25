@@ -1,9 +1,9 @@
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { ipcMain, webContents, type IpcMainInvokeEvent } from 'electron'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { recordWindowPageAudioMuted } from '../../browser/guest-lifecycle/manager/window-page-rows'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { registerBrowserSiteDisplayHandlers } from './browser-site-display-ipc'
-import { registerLazyIpcHandleGroup, type IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { BrowserViewportOverride } from '../../../shared/browser/workspaces/browser-workspace-types'
 import {
   isBrowserViewportDimension,
@@ -156,7 +156,7 @@ export function registerBrowserGuestViewHandlers(registrar: IpcHandleRegistrar):
           return false
         }
       }
-      return browserManager.setViewportOverride(args.browserPageId, args.override, {
+      return browserManager.viewports.setViewportOverride(args.browserPageId, args.override, {
         source: args.reapplyOnLoad === true ? 'load' : 'user'
       })
     }
@@ -229,16 +229,6 @@ export function registerBrowserGuestViewHandlers(registrar: IpcHandleRegistrar):
         resolveGuest
       )
     }
-  )
-
-  registerLazyIpcHandleGroup(
-    ['browser:publishClientPageMetadata'],
-    async (ipc) => {
-      const { registerBrowserClientPageMetadataHandler } =
-        await import('./browser-client-page-metadata-ipc')
-      registerBrowserClientPageMetadataHandler(ipc)
-    },
-    registrar
   )
 
   registrar.handle('browser:cancelDownload', (event, args: { downloadId: string }) => {

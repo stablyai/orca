@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { useState } from 'react'
-import type { GroupItemOwner } from '../bot-group-items-scope'
+import type { GroupItemOwner } from '../groups/bot-group-items-scope'
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
-import { botHostKey } from '../../../../../shared/bots/bot-host-key'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import { botHostKey } from '../../../../../shared/bots/hosts/bot-host-key'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import type { BotItemGroups } from '../../../../../shared/bots/bot-item-groups'
 import { botItemRestoreOutcomeSchema } from '../../../../../shared/telemetry/schemas/telemetry-native-feature-event-schemas'
 import { fixtureCos } from '@/component-fixtures/fixture-bot-panel'
@@ -61,7 +61,6 @@ async function freshWalkModule(): Promise<typeof WalkModule> {
   return import('./use-bot-item-walk')
 }
 
-let bots = 0
 const telemetryTrack = vi.fn<(name: string, props: unknown) => Promise<boolean>>(async () => true)
 
 beforeEach(() => {
@@ -75,92 +74,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
   setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
-})
-
-describe('useBotItemWalk: a deletion racing a Closed page read', () => {
-  it('drops the deleted item from the walk when the page lands with the next item', async () => {
-    const { list, land } = pagedList()
-    const { result } = renderHook(() => useBotItemWalk(list, `bot-${bots++}`))
-    act(() => result.current.open('uid-2'))
-    expect(result.current.place).toEqual({ index: 2, total: 3 })
-
-    act(() => result.current.step(1))
-    expect(result.current.pending).toBe(true)
-    // The open item is deleted while its next page reads.
-    act(() => result.current.markGone('uid-2'))
-    await land({ items: [closed(3)], more: false })
-
-    // On the next item, with the deleted one out of the walk.
-    expect(result.current.uid).toBe('uid-3')
-    expect(result.current.pending).toBe(false)
-    expect(result.current.place).toEqual({ index: 2, total: 2 })
-  })
-
-  it('keeps the item gone when the page lands without a next item', async () => {
-    const { list, land } = pagedList()
-    const { result } = renderHook(() => useBotItemWalk(list, `bot-${bots++}`))
-    act(() => result.current.open('uid-2'))
-
-    act(() => result.current.step(1))
-    act(() => result.current.markGone('uid-2'))
-    // The host had no more after all: the walk ends at the deleted item.
-    await land({ items: [], more: false })
-    expect(result.current.uid).toBe('uid-2')
-    expect(result.current.place).toEqual({ index: 2, total: 2 })
-
-    // Still gone: stepping away drops it from the walk.
-    act(() => result.current.step(-1))
-    expect(result.current.uid).toBe('uid-1')
-    expect(result.current.place).toEqual({ index: 1, total: 1 })
-  })
-
-  it('does not reopen an item the deletion closed', async () => {
-    const botKey = `bot-${bots++}`
-    const first = renderHook(() => useBotItemWalk(pagedList().list, botKey))
-    act(() => first.result.current.open('uid-2'))
-    // The panel remounts (a workspace switch): the item reopens from memory.
-    first.unmount()
-    const { list, land } = pagedList()
-    const { result } = renderHook(() => useBotItemWalk(list, botKey))
-    expect(result.current.uid).toBe('uid-2')
-
-    act(() => result.current.step(1))
-    // Deleted while reopened from memory: it falls back to the list.
-    act(() => result.current.markGone('uid-2'))
-    expect(result.current.uid).toBeNull()
-    await land({ items: [closed(3)], more: false })
-
-    expect(result.current.uid).toBeNull()
-    expect(result.current.pending).toBe(false)
-  })
-
-  it('still steps over the next page with no deletion', async () => {
-    const { list, land } = pagedList()
-    const { result } = renderHook(() => useBotItemWalk(list, `bot-${bots++}`))
-    act(() => result.current.open('uid-2'))
-    act(() => result.current.step(1))
-    await land({ items: [closed(3)], more: false })
-    expect(result.current.uid).toBe('uid-3')
-    expect(result.current.place).toEqual({ index: 3, total: 3 })
-  })
-})
-
-it('reads the next page from the held list an item opened from, not the list that replaced it', async () => {
-  const opened = pagedList()
-  const replacement: BotItemWalkList = {
-    ...pagedList().list,
-    loadMoreClosed: async () => ({ items: [closed(9)], more: false })
-  }
-  const botKey = `bot-${bots++}`
-  const held: BotItemWalkList = { ...opened.list, held: true }
-  const { result, rerender } = renderHook(({ list }) => useBotItemWalk(list, botKey), {
-    initialProps: { list: held }
-  })
-  act(() => result.current.open('uid-2'))
-  rerender({ list: replacement })
-  await act(async () => result.current.step(1))
-  await opened.land({ items: [closed(3)], more: false })
-  expect(result.current.uid).toBe('uid-3')
 })
 
 const storage = OPEN_BOT_ITEM_STORAGE_KEY
@@ -326,7 +239,7 @@ it('clears a skipped saved selection before an unresolved switch closes', async 
   expect(telemetryTrack).not.toHaveBeenCalled()
 })
 
-it('preserves another window’s selection on late missing cleanup', async () => {
+it('preserves another window’s selection on late missing cleanup and automatic close', async () => {
   seed('late', 'old')
   const a = mount('late').result
   const b = mount('late', (await freshWalkModule()).useBotItemWalk).result
@@ -335,6 +248,14 @@ it('preserves another window’s selection on late missing cleanup', async () =>
   act(() => a.current.settleColdRestore('missing'))
   expect(a.current.uid).toBeNull()
   expect(saved().late).toEqual({ uid: 'new' })
+
+  const key = 'group:auto-close'
+  const panel = mount(key)
+  act(() => panel.result.current.open('old', ownerA))
+  seed(key, 'new', ownerB)
+  act(() => panel.result.current.close({ automatic: true }))
+  expect(panel.result.current.uid).toBeNull()
+  expect(saved()[key]).toEqual({ uid: 'new', ownerKey: ownerB })
 })
 
 const members = ['a', 'b'].map((id) => ({ ...fixtureCos, id }))

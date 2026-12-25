@@ -9,8 +9,8 @@ import {
   botItemWalkOf,
   botItemWalkStep,
   type BotItemWalk
-} from '../../../../../shared/bots/bot-item-walk'
-import type { GroupClosedPaging, GroupClosedWalk } from '../bot-group-closed-page-load'
+} from '../../../../../shared/bots/items/bot-item-walk'
+import type { GroupClosedPaging, GroupClosedWalk } from '../groups/bot-group-closed-page-load'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import type { BotItemRestoreResult } from './bot-item-cold-restore'
 import {

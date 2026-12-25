@@ -30,6 +30,8 @@ export type LayoutFrameSource = {
   /** Frames under this window's ids; the local stream's already are. */
   translate?: (frame: WorkspaceLayoutChangeFrame) => WorkspaceLayoutChangeFrame
   onFlushed?: (keys: readonly string[]) => void
+  /** The files of tabs a workspace's frames brought since its last flush; null before its first. */
+  arrivingFiles?: (key: string) => readonly string[] | null
   onStatus?: (status: RuntimeLayoutStreamStatus) => void
 }
 

@@ -19,7 +19,7 @@ import {
   collectActiveDashboardWorkspaces,
   dashboardCardMapWorkspaceMetadata,
   type ActiveDashboardWorkspace
-} from './dashboard-snapshot-workspaces'
+} from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 import { boundedLabel } from './dashboard-card-labels'
 import { buildDashboardSnapshotCard } from './dashboard-snapshot-card'
 import { replaceDashboardCards } from './dashboard-card-changes'

@@ -12,10 +12,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotItemViewFileContext, useBotItemWebLinkSource } from './bot-item-link-context'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 import { botItemOtherDraftsScope } from './bot-item-other-drafts'
-import type { BotItemHeldAnswer } from '../../../../../shared/bots/bot-item-held-answers'
+import type { BotItemHeldAnswer } from '../../../../../shared/bots/items/bot-item-held-answers'
 import '../../native-chat/appearance/native-chat-appearance.css'
 import { NativeChatJumpToLatest } from '../../native-chat/viewport/scroll/NativeChatJumpToLatest'
 import { NativeChatPaneFileDropSurface } from '../../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
@@ -46,8 +46,7 @@ import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
 import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
-import { useBotItemColdRestoreOutcome } from './bot-item-cold-restore'
-import type { BotItemRestoreResult } from './use-bot-item-walk'
+import { useBotItemColdRestoreOutcome, type BotItemRestoreResult } from './bot-item-cold-restore'
 import { useBotItemCommentAttachments } from './use-bot-item-comment-attachments'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
@@ -89,15 +88,9 @@ export function BotItemView(
 ): React.JSX.Element {
   const { bot, uid, listed, takeFocus, commentRef, nav, onShown, onLoading } = p
   const offline = useBotItemOffline()
-  const rawView = useBotItemView(bot, uid, listed)
-  const { view, deleted } = useBotItemColdRestoreOutcome(
-    bot.hostId,
-    uid,
-    rawView,
-    p.onGone,
-    p.onColdRestoreOutcome
-  )
-  const { item } = view
+  const raw = useBotItemView(bot, uid, listed)
+  const view = useBotItemColdRestoreOutcome(bot.hostId, uid, raw, p.onGone, p.onColdRestoreOutcome)
+  const { deleted, item } = view
   useFollowReassignedItem(bot, item?.owner.botId, uid)
   // Once per mount (the view is keyed by item), and once under a replayed effect too.
   const told = useRef(false)
@@ -340,7 +333,12 @@ export function BotItemBody(
                                 {t('bots.items.field.chat', 'Chat')}
                               </dt>
                               <dd className="flex h-6 items-center">
-                                <BotItemChatLink bot={bot} chat={chat} title={chatTitle} />
+                                <BotItemChatLink
+                                  bot={bot}
+                                  item={item}
+                                  chat={chat}
+                                  title={chatTitle}
+                                />
                               </dd>
                               {item.doneMeans ? (
                                 <>

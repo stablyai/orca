@@ -6,6 +6,7 @@ import type {
   MarkdownToken
 } from '@tiptap/core'
 import { Paragraph } from '@tiptap/extension-paragraph'
+import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { encodeEdgeSpaces } from './rich-markdown-prose-entities'
 
 type ParagraphMarkdownParser = (
@@ -23,6 +24,8 @@ const baseRenderMarkdown =
 const TABLE_PARENT_TYPES = new Set(['table', 'tableCell', 'tableHeader'])
 // Their parsers trim every Unicode space around the content.
 const TRIMMING_PARENT_TYPES = new Set([...TABLE_PARENT_TYPES, 'taskItem'])
+// Four columns, which Markdown reads as a code block.
+const CODE_INDENT = /^(?: {4}| {0,3}\t)[ \t]*/
 const MAY_START_BLOCK = /^ {0,3}[-+#=\d|:]/m
 const FIRST_LINE_BULLET = /^( {0,3})([-+])(?=[ \t]|$)/
 const CONTINUATION_BULLET = /^( {0,3})([-+])(?=[ \t])/
@@ -144,3 +147,25 @@ export const RichMarkdownParagraph = Paragraph.extend({
     return escapeParagraphBlockStarts(rendered, node.content, helpers)
   }
 })
+
+/** For an editor that hides indentation: saved, it would reopen as a code block. */
+export const RichMarkdownUnindentedParagraph = RichMarkdownParagraph.extend({
+  renderMarkdown: (node, helpers, ctx) => {
+    const [first, ...rest] = node.content ?? []
+    const text = first?.text?.replace(CODE_INDENT, '')
+    const content = text === first?.text ? node.content : [{ ...first, text }, ...rest]
+    return RichMarkdownParagraph.config.renderMarkdown!({ ...node, content }, helpers, ctx)
+  }
+})
+
+function withoutCodeIndents(node: ProseMirrorNode): ProseMirrorNode {
+  if (node.type.name === 'paragraph') {
+    return node.cut(CODE_INDENT.exec(node.firstChild?.text ?? '')?.[0].length ?? 0)
+  }
+  return node.isTextblock ? node : node.copy(Fragment.from(node.children.map(withoutCodeIndents)))
+}
+
+/** Whether nothing but the indentation that is not saved got lost. */
+export function reopensAsShown(reopened: ProseMirrorNode, shown: ProseMirrorNode): boolean {
+  return reopened.eq(shown) || reopened.eq(withoutCodeIndents(shown))
+}
