@@ -273,7 +273,15 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       state: this.terminalScreens.wholeModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
       agent,
-      providerHasDraft: this.unsentComposerText.providerScreenHasDraft(ptyId, agent)
+      providerHasDraft: this.unsentComposerText.providerScreenHasDraft(ptyId, agent),
+      providerHoldsTypedText: () => this.unsentComposerText.isHeld(ptyId),
+      showsOwnMailNotice: () => {
+        const notice = this.terminalRunFacts.readTypedMailNotice(ptyId)
+        return (
+          notice !== null &&
+          this.heldPromptDrafts.verifyDeferredMailPointer(ptyId, notice) === 'matched'
+        )
+      }
     })
   }
 

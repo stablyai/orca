@@ -11,11 +11,20 @@ import {
 import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
 import { providerVisibleScreenHasComposerDraft } from './agent-composer-draft-reader'
 
+// Claude's footer while `/voice tap` records: the words are still dim and no key is pressed.
+const CLAUDE_TAP_RECORDING_FOOTER = 'REC · tap to send'
+
 /** Whether the composer holds text the person has not sent. A placeholder or dim suggestion is not theirs. */
 export function agentComposerHoldsUnsentText(
   context: TerminalCursorContext | null,
   agent: TerminalAgent | null
 ): boolean {
+  if (
+    agent === 'claude' &&
+    context?.rowsBelow.some((row) => row.includes(CLAUDE_TAP_RECORDING_FOOTER))
+  ) {
+    return true
+  }
   // Why: OpenCode, Pi, OMP, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
   if (context && (agent === 'opencode' || agent === 'opencode2')) {
     return openCodeComposerHoldsDraft(context)
@@ -31,6 +40,18 @@ export function agentComposerHoldsUnsentText(
   // Why the fallback: a Codex draft taller than its composer reads as null typed text (#51750).
   return Boolean(
     typed ?? (agent === 'codex' ? detectTerminalComposerDraft(context)?.text : undefined)
+  )
+}
+
+/** `agentComposerHoldsUnsentText` for a refusal with no time limit: text right of the cursor may be
+ *  a suggestion, which NO_COLOR paints without its dim. */
+export function agentComposerHoldsTextAtCursor(
+  context: TerminalCursorContext | null,
+  agent: TerminalAgent | null
+): boolean {
+  return agentComposerHoldsUnsentText(
+    context && { ...context, afterCursor: '', rawAfterCursor: '' },
+    agent
   )
 }
 
