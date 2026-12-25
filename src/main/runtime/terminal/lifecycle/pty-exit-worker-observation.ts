@@ -39,11 +39,12 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithHas
     this.intentionalPtyStops
   )
 
-  protected readonly coordinatorPanes = new CoordinatorPaneRetirement(
+  readonly coordinatorPanes = new CoordinatorPaneRetirement(
     {
       getExistingDb: () => this.getExistingOrchestrationDb(),
       getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
-      getLeaves: () => this.leaves.values()
+      getLeaves: () => this.leaves.values(),
+      getProviderSessionRows: () => this.getAgentProviderSessionRows()
     },
     this.ptyExitFacts
   )

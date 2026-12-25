@@ -1,4 +1,7 @@
-import { readAgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
+import {
+  readAgentProcessPresence,
+  type AgentProcessPresence
+} from '../../../shared/agent-status/process/agent-process-presence'
 import { createHash } from 'node:crypto'
 
 import { normalizeAgentProviderSession } from '../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -160,9 +163,7 @@ export function sanitizeHydratedEntry(
     ...(payload.state === 'done' && !providerSessionOnly
       ? { paneSleep: readPaneSleep(record.paneSleep) }
       : {}),
-    agentPresence: withoutUncheckablePresenceProcess(
-      readAgentProcessPresence(fromSavedAgentPresence(record.agentPresence))
-    ),
+    agentPresence: readSavedAgentPresence(record.agentPresence),
     source,
     tabId: typeof tabId === 'string' ? tabId : undefined,
     worktreeId: typeof worktreeId === 'string' ? worktreeId : undefined,
@@ -178,6 +179,13 @@ export function sanitizeHydratedEntry(
     toolAgentType: typeof record.toolAgentType === 'string' ? record.toolAgentType : undefined,
     ...(claudeRunningNonAgentTask !== undefined ? { claudeRunningNonAgentTask } : {}),
     providerSession,
+    attachedFrom: isPlainRecord(record.attachedFrom)
+      ? {
+          providerSession:
+            normalizeAgentProviderSession(record.attachedFrom.providerSession) ?? undefined,
+          agentPresence: readSavedAgentPresence(record.attachedFrom.agentPresence)
+        }
+      : undefined,
     providerSessionOnly: providerSessionOnly ? true : undefined,
     retainedForLiveness: retainedForLiveness ? true : undefined,
     payload,
@@ -192,6 +200,10 @@ export function sanitizeHydratedEntry(
       : {}),
     ...(hostTurn ? { hostTurn } : {})
   }
+}
+
+function readSavedAgentPresence(value: unknown): AgentProcessPresence | undefined {
+  return withoutUncheckablePresenceProcess(readAgentProcessPresence(fromSavedAgentPresence(value)))
 }
 
 function readHostTurnRecord(value: unknown): HostTurnRecord | undefined {

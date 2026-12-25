@@ -29,7 +29,11 @@ import {
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
 import { syncClaudeProfileSettings } from './claude-profile-settings'
-import { readCopiedServers, saveCopiedServers } from './claude-profile-copied-servers'
+import {
+  nextCopiedServers,
+  readCopiedServers,
+  saveCopiedServers
+} from './claude-profile-copied-servers'
 import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claude-profile-state'
 import {
   copyClaudeProfileFile,
@@ -164,14 +168,15 @@ async function copyState(
   }
   const shared = selectSharedClaudeProfileState(input.value)
   const copiedServers = await readCopiedServers(record)
+  const nextCopied = nextCopiedServers(copiedServers, input.value, shared)
   if (!lstatIfPresent(target)) {
     const staged = `${target}.${process.pid}.${randomUUID()}.tmp`
     try {
-      const config = mergeClaudeProfileState({}, shared, copiedServers)
+      const config = mergeClaudeProfileState({}, shared, copiedServers, nextCopied)
       writeFileSync(staged, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
       // Publish atomically without replacing a file Claude created concurrently.
       if (publishFileWithoutOverwrite(staged, target)) {
-        await saveCopiedServers(record, copiedServers, shared)
+        await saveCopiedServers(record, copiedServers, nextCopied)
         return 'synced'
       }
     } finally {
@@ -180,7 +185,7 @@ async function copyState(
   }
   // Preserve keys Claude added only in this account folder.
   const outcome = await updateClaudeGlobalConfig(target, (current) => {
-    const config = mergeClaudeProfileState(current, shared, copiedServers)
+    const config = mergeClaudeProfileState(current, shared, copiedServers, nextCopied)
     return JSON.stringify(config) === JSON.stringify(current)
       ? { kind: 'unchanged' }
       : { kind: 'changed', config }
@@ -191,7 +196,7 @@ async function copyState(
       `Profile Claude state is ${outcome}`
     )
   }
-  await saveCopiedServers(record, copiedServers, shared)
+  await saveCopiedServers(record, copiedServers, nextCopied)
   return outcome === 'updated' ? 'merged' : 'unchanged'
 }
 
