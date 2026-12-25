@@ -9,6 +9,24 @@ import { OrchestrationRequestEvidence } from './orchestration-compatibility-enve
 const CHAT = '55555555-5555-4555-8555-555555555555'
 
 describe('the session a connector call names', () => {
+  it('attaches same-host session evidence for bots.chats.continueInConnector and omits it on remote requests', () => {
+    const evidence = new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: CHAT })
+    expect(
+      evidence.envelopeFor('bots.chats.continueInConnector', {
+        remote: false,
+        mutation: true,
+        requestId: undefined
+      }).orchestrationCompatibilityEvidence?.agentSessionId
+    ).toBe(CHAT)
+    expect(
+      evidence.envelopeFor('bots.chats.continueInConnector', {
+        remote: true,
+        mutation: true,
+        requestId: undefined
+      }).orchestrationCompatibilityEvidence
+    ).toBeUndefined()
+  })
+
   it('sends same-host terminal identity on browser commands without leaking secrets or WSL stamps', () => {
     const opts = { remote: false, mutation: false, requestId: undefined }
     const local = new OrchestrationRequestEvidence({

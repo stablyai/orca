@@ -15,7 +15,11 @@ import {
   continueNativeChatInConnector,
   registerContinueInConnectorAdapter
 } from './continue-in-connector'
-import { enqueueCapturedSessionTurnReply } from './continue-in-connector-capture'
+import {
+  enqueueCapturedSessionTurnReply,
+  enqueueCapturedTurnRetry,
+  flushCapturedTurnRetries
+} from './continue-in-connector-capture'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: valid UUID v4 literal for test OrcaSessionId.
 const SESSION_ID = '66666666-6666-4666-8666-666666666666' as OrcaSessionId
@@ -141,6 +145,68 @@ describe('continue-in-connector capture & Lark mirror edge invariants', () => {
     expect(second.status).toBe('already_linked')
     expect(attempts).toBe(2)
     expect(events).toEqual(['repliesFilled', 'enqueued_on_retry', 'repliesFilled'])
+
+    // Dropping a link cancels its queued retry, and concurrent filtered flushes attempt their own target before resolving.
+    let releaseFirstFlush!: () => void
+    const firstFlushGate = new Promise<void>((resolve) => {
+      releaseFirstFlush = resolve
+    })
+    const persisted: string[] = []
+    let unlinkedCalls = 0
+    const linkA: ExternalConversationLink = {
+      source: 'lark',
+      externalId: `${FEISHU_APP_ID}:omt_a`,
+      sessionId: SESSION_ID,
+      agent: 'claude',
+      paneKey: chatPaneKey(SESSION_ID),
+      bot: { kind: 'bot', botId: bot.id },
+      createdAt: 1000
+    }
+    const linkB: ExternalConversationLink = { ...linkA, externalId: `${FEISHU_APP_ID}:omt_b` }
+    const linkRemoved: ExternalConversationLink = {
+      ...linkA,
+      externalId: `${FEISHU_APP_ID}:omt_removed`
+    }
+    let removedStillLinked = true
+    enqueueCapturedTurnRetry({
+      link: linkA,
+      completion: { sessionId: SESSION_ID, turnId: 'turn_a', completedAt: 1 },
+      isStillLinked: () => true,
+      persist: async () => {
+        await firstFlushGate
+        persisted.push('a')
+        return true
+      },
+      signal: abort.signal
+    })
+    enqueueCapturedTurnRetry({
+      link: linkB,
+      completion: { sessionId: SESSION_ID, turnId: 'turn_b', completedAt: 2 },
+      isStillLinked: () => true,
+      persist: async () => {
+        persisted.push('b')
+        return true
+      },
+      signal: abort.signal
+    })
+    enqueueCapturedTurnRetry({
+      link: linkRemoved,
+      completion: { sessionId: SESSION_ID, turnId: 'turn_removed', completedAt: 3 },
+      isStillLinked: () => removedStillLinked,
+      persist: async () => {
+        unlinkedCalls += 1
+        return true
+      },
+      signal: abort.signal
+    })
+    removedStillLinked = false
+    const flushA = flushCapturedTurnRetries(linkA.externalId)
+    const flushB = flushCapturedTurnRetries(linkB.externalId)
+    const flushRemoved = flushCapturedTurnRetries(linkRemoved.externalId)
+    releaseFirstFlush()
+    await Promise.all([flushA, flushB, flushRemoved])
+    expect(persisted).toEqual(['a', 'b'])
+    expect(unlinkedCalls).toBe(0)
     abort.abort()
   })
 
