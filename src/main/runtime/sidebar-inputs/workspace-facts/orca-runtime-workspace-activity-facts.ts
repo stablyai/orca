@@ -1,19 +1,14 @@
 import { OrcaRuntimeWithAgentTransitions } from '../../construction/orca-runtime-agent-transitions'
-import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type {
   WorkspaceActivityFactsSnapshot,
   WorkspaceTerminalLiveness
 } from '../../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
-import {
-  buildWorkspaceReviewFacts,
-  type WorkspaceReviewFactsSnapshot
-} from '../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import { buildWorkspaceReviewFacts } from '../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import type { WorkspaceReviewFactsSnapshot } from '../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import { SidebarClock } from '../sidebar-clock'
-import {
-  WorkspaceActivityFactsProducer,
-  type WorkspaceSurfaceActivity
-} from './workspace-activity-facts-producer'
+import { WorkspaceActivityFactsProducer } from './workspace-activity-facts-producer'
+import type { WorkspaceSurfaceActivity } from './workspace-activity-facts-producer'
 
 type Runtime = OrcaRuntimeWithAgentTransitions
 
@@ -25,6 +20,10 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
     resolveTabWorktreeId: (tabId) => this.tabs.get(tabId)?.worktreeId,
     clock: this.sidebarClock
   })
+
+  protected readonly stopFollowingPublications = this.sessionTabsPublication.onPublished(
+    (worktreeIds) => this.refreshWorkspaces(worktreeIds)
+  )
 
   getWorkspaceActivityFacts(): WorkspaceActivityFactsSnapshot {
     return this.workspaceActivityFacts.snapshot()
@@ -98,49 +97,9 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
     this.refreshWorkspaces(this.ptyWorktreeIds(ptyId))
   }
 
-  protected override notifyMobileSessionTabsChangedNow(
-    worktreeId: string,
-    changeSequence: number
-  ): void {
-    super.notifyMobileSessionTabsChangedNow(worktreeId, changeSequence)
-    this.workspaceActivityFacts.refreshWorkspace(worktreeId)
-  }
-
-  protected override notifyMobileSessionTabSnapshots(): void {
-    super.notifyMobileSessionTabSnapshots()
-    for (const worktreeId of this.mobileSessionTabsByWorktree.keys()) {
-      this.workspaceActivityFacts.refreshWorkspace(worktreeId)
-    }
-  }
-
   protected override notifyMobileSessionTabsRemoved(worktreeId: string): void {
     super.notifyMobileSessionTabsRemoved(worktreeId)
     this.workspaceActivityFacts.refreshWorkspace(worktreeId)
-  }
-
-  protected override emitAbsorbedMobileSessionAliases(
-    absorbedAliases: ReadonlyMap<string, readonly string[]>,
-    changedWorktrees: Set<string>
-  ): void {
-    super.emitAbsorbedMobileSessionAliases(absorbedAliases, changedWorktrees)
-    for (const worktreeId of absorbedAliases.keys()) {
-      this.workspaceActivityFacts.refreshWorkspace(worktreeId)
-    }
-  }
-
-  protected override emitChangedMobileSessionTabWorktrees(
-    worktreeIds: Iterable<string>,
-    delivery?: 'reconciliation',
-    desktopChatOnly?: boolean
-  ): void {
-    super.emitChangedMobileSessionTabWorktrees(worktreeIds, delivery, desktopChatOnly)
-    // Version-only desktop chat repairs do not change runtime tab membership or sidebar facts.
-    if (delivery === 'reconciliation' && desktopChatOnly) {
-      return
-    }
-    for (const worktreeId of worktreeIds) {
-      this.workspaceActivityFacts.refreshWorkspace(worktreeId)
-    }
   }
 
   override onPtyExit(...args: Parameters<Runtime['onPtyExit']>): ReturnType<Runtime['onPtyExit']> {
@@ -151,13 +110,8 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
     return result
   }
 
-  protected override rememberPtyLivenessVerdict(ptyId: string, verdict: PtyLivenessVerdict): void {
-    const before = this.getPtyLivenessVerdict(ptyId)?.status
-    super.rememberPtyLivenessVerdict(ptyId, verdict)
-    // An inventory sweep re-confirms every PTY; only a changed verdict can change a fact.
-    if (before !== verdict.status) {
-      this.refreshWorkspaces(this.ptyWorktreeIds(ptyId))
-    }
+  protected override onPtyLivenessChanged(ptyId: string): void {
+    this.refreshWorkspaces(this.ptyWorktreeIds(ptyId))
   }
 
   protected override async refreshPtyWorktreeRecordsWithControllerInventory(
