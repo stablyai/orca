@@ -214,7 +214,7 @@ export function createBrowserGuestPickerAuthority(
     return BrowserPickerFrameDom.framesTo(owner, document) !== null
   }
   function snapshot(element: Element, pickId?: string): PickedSnapshot | false {
-    const rect = isOwned(element, pickId) ? BrowserPickerFrameDom.rect(element, document) : null
+    const rect = isOwned(element, pickId) && BrowserPickerFrameDom.rect(element, document, 'edge')
     return rect
       ? {
           x: rect.x,

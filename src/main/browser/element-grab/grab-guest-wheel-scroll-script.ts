@@ -8,6 +8,40 @@ export const GRAB_GUEST_WHEEL_SCROLL_SCRIPT = `  // Chromium applies a visible r
       getComputedStyle(doc.body).contain === 'none' ? doc.body : root;
   }
 
+  // Wheel distance a snap point absorbed or added, so a gesture travels as far as its deltas.
+  var snapCarry = null;
+
+  function scrollByWheel(scroller, dx, dy) {
+    var left = scroller.scrollLeft;
+    var top = scroller.scrollTop;
+    var carry = snapCarry;
+    if (!carry || carry.scroller !== scroller || carry.left !== left || carry.top !== top ||
+      carry.dx * dx < 0 || carry.dy * dy < 0) {
+      carry = { x: 0, y: 0, dx: 0, dy: 0 };
+    }
+    var x = left + carry.x + dx;
+    var y = top + carry.y + dy;
+    function moves(method, toX, toY) {
+      Element.prototype[method].call(scroller, { left: toX, top: toY, behavior: 'instant' });
+      return scroller.scrollLeft !== left || scroller.scrollTop !== top;
+    }
+    // scrollTo rests on the nearest snap point; scrollBy always takes the next one, so it only tells whether one is left.
+    if (!moves('scrollTo', x, y)) {
+      if (!moves('scrollBy', dx, dy)) return false;
+      moves('scrollTo', left, top);
+    }
+    snapCarry = {
+      scroller: scroller,
+      left: scroller.scrollLeft,
+      top: scroller.scrollTop,
+      x: x - scroller.scrollLeft,
+      y: y - scroller.scrollTop,
+      dx: dx || carry.dx,
+      dy: dy || carry.dy
+    };
+    return true;
+  }
+
   function scrollNestedWheelTarget(e, target) {
     var mode = e.deltaMode;
     var dx = e.deltaX;
@@ -17,6 +51,9 @@ export const GRAB_GUEST_WHEEL_SCROLL_SCRIPT = `  // Chromium applies a visible r
       dx = dy;
       dy = 0;
     }
+    // Trackpad drift must not let a cross-axis scroller take the gesture.
+    if (Math.abs(dy) >= 2 * Math.abs(dx)) dx = 0;
+    else if (Math.abs(dx) >= 2 * Math.abs(dy)) dy = 0;
     if (!target || (!dx && !dy)) return;
     var lineScale = mode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
     var byPage = mode === WheelEvent.DOM_DELTA_PAGE;
@@ -48,14 +85,11 @@ export const GRAB_GUEST_WHEEL_SCROLL_SCRIPT = `  // Chromium applies a visible r
       var handled = (width > 0 && boundary.overscrollBehaviorX !== 'auto') ||
         (height > 0 && boundary.overscrollBehaviorY !== 'auto');
       if (scrollsX || scrollsY) {
-        var left = scroller.scrollLeft;
-        var top = scroller.scrollTop;
-        Element.prototype.scrollBy.call(scroller, {
-          left: scrollsX ? dx * (byPage ? width : lineScale) : 0,
-          top: scrollsY ? dy * (byPage ? height : lineScale) : 0,
-          behavior: 'instant'
-        });
-        handled = handled || scroller.scrollLeft !== left || scroller.scrollTop !== top;
+        handled = scrollByWheel(
+          scroller,
+          scrollsX ? dx * (byPage ? width : lineScale) : 0,
+          scrollsY ? dy * (byPage ? height : lineScale) : 0
+        ) || handled;
       }
       if (handled) {
         e.preventDefault();

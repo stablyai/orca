@@ -40,7 +40,8 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
     if (!rect) {
       highlightBox.style.display = 'none';
       hoverLabel.style.display = 'none';
-      currentEl = null;
+      // A keyboard choice outlives its outline, as it does in the preload.
+      currentEl = navActive && isSelectableNavEl(el) ? el : null;
       return;
     }
     currentEl = el;
