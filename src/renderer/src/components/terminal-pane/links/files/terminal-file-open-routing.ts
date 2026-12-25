@@ -122,6 +122,7 @@ export function openDetectedFilePath(
     if (refuseStoppedWslHostFile(fileContext, mappedFilePath, Boolean(deps.onOpenFailure))) {
       return
     }
+    await deps.wakeHost?.()
     if (deps.confineTo) {
       statResult = await statConfinedFile(deps.confineTo, mappedFilePath, isCurrentRequest, deps)
       if (!statResult) {
