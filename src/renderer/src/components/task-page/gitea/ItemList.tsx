@@ -1,6 +1,6 @@
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { ArrowRight, ExternalLink } from 'lucide-react'
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../task-page-groups'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
@@ -11,17 +11,18 @@ import type { GiteaTaskRow } from './use-task-page-gitea-list'
 const COLUMNS = 'grid-cols-[80px_minmax(0,3fr)_120px_110px_50px]'
 
 export function TaskPageGiteaItemList({
-  model,
+  groups,
   onOpen,
   onUse
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'repoScope' | 'giteaList'>
   onOpen: (item: GiteaTaskRow) => void
   onUse: (item: GiteaTaskRow) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { giteaItems, giteaLoading, giteaError, displayedGiteaItems, selectedRepos } = model
+  const { selectedRepos } = groups.repoScope
+  const { giteaItems, giteaLoading, giteaError, displayedGiteaItems } = groups.giteaList
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
       <div

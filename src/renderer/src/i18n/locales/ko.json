@@ -5010,7 +5010,17 @@
         "gitlabSearchMrs": "GitLab MR 검색",
         "blockedBadge": "차단됨",
         "blockedByOpenIssues_other": "열린 이슈 {{count}}개로 인해 차단됨",
-        "blockedByOpenIssues_one": "열린 이슈 {{count}}개로 인해 차단됨"
+        "blockedByOpenIssues_one": "열린 이슈 {{count}}개로 인해 차단됨",
+        "giteaSourceLabel": "Gitea",
+        "giteaEmptyNoProjects": "선택된 프로젝트 없음",
+        "giteaEmptyTitle": "Gitea 항목 없음",
+        "giteaEmptyNoProjectsDescription": "Gitea에서 호스팅되는 프로젝트를 선택하면 이슈와 풀 리퀘스트가 표시됩니다.",
+        "giteaEmptyDescription": "선택한 프로젝트에 이 필터와 일치하는 항목이 없습니다.",
+        "giteaTypePr": "PR",
+        "startWorkspaceFromPr": "PR {{number}}에서 워크스페이스 시작",
+        "openInGitea": "Gitea에서 열기",
+        "giteaLoadFailed": "Gitea 작업 항목을 불러오지 못했습니다. 새로고침한 뒤 다시 시도하세요.",
+        "giteaCreateIssueFailed": "이슈를 생성하지 못했습니다."
       },
       "Terminal": {
         "73768427cf": "닫기",
@@ -36888,5 +36898,39 @@
   "resetUndo": {
     "message": "{{setting}}이(가) 기본값으로 재설정됨",
     "undo": "실행 취소"
+  },
+  "gitea": {
+    "status": {
+      "added": "추가됨",
+      "modified": "수정됨",
+      "deleted": "삭제됨",
+      "renamed": "이름 변경됨",
+      "copied": "복사됨",
+      "changed": "변경됨",
+      "open": "열림",
+      "closed": "닫힘",
+      "merged": "병합됨",
+      "draft": "초안",
+      "pending": "보류 중",
+      "success": "성공",
+      "failure": "실패",
+      "error": "오류",
+      "warning": "경고",
+      "merge": "병합",
+      "squash": "스쿼시 및 병합",
+      "rebase": "리베이스 후 병합",
+      "cancelled": "취소됨",
+      "skipped": "건너뜀",
+      "running": "실행 중"
+    },
+    "errors": {
+      "loadPullRequest": "일부 풀 리퀘스트 데이터를 불러오지 못했습니다."
+    },
+    "readFailed": {
+      "retry": "다시 시도",
+      "comments": "댓글을 불러오지 못했습니다.",
+      "reviewComments": "줄 댓글을 불러오지 못했습니다.",
+      "files": "변경된 파일을 불러오지 못했습니다."
+    }
   }
 }

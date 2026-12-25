@@ -129,7 +129,8 @@ export function useIssueSourceActions(
     ]
   )
 
-  const { handleSmartJiraIssueSelect, handleSmartGiteaItemSelect } = useTaskSourceItemActions(input)
+  const { handleSmartJiraIssueSelect, handleSmartGiteaItemSelect } =
+    useTaskSourceItemActions(groups)
 
   const handleClearSmartNameSelection = useCallback((): void => {
     smartSourceSelectionRef.current = null

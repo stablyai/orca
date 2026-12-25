@@ -90,6 +90,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
   const { handleReuseSelectedBranchChange, handleSmartBranchSelect } = groups.workItemSourceActions
   const {
     handleClearSmartNameSelection,
+    handleSmartGiteaItemSelect,
     handleSmartJiraIssueSelect,
     handleSmartLinearIssueSelect,
     smartNameSelection

@@ -4,28 +4,19 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { getTaskPageRepoSourceContext } from '../../../lib/work-items/task-repo-source-context'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../task-page-groups'
 import { GiteaIssueWorkspace } from '@/components/gitea-item-dialog/GiteaIssueWorkspace'
 import { GiteaPullRequestWorkspace } from '@/components/gitea-item-dialog/GiteaPullRequestWorkspace'
 import { subscribeGiteaWrites } from '@/components/gitea-item-dialog/gitea-mutation'
 import { getGiteaWorkItemWorkspaceSeed } from '../task-page-source-context'
-import { TaskPageJiraContent } from '../jira/Content'
+import { appStoreActions } from '@/store/actions'
 import { TaskPageGiteaItemList } from './ItemList'
 import { giteaTaskRepoScope, type GiteaTaskRow } from './use-task-page-gitea-list'
 
-export function TaskPageGiteaContent({
-  model
-}: {
-  model: TaskPageComposerActionsModel
-}): React.JSX.Element | null {
-  const {
-    taskSource,
-    selectedRepos,
-    openModal,
-    giteaSelection: selection,
-    setGiteaSelection,
-    setGiteaRefreshNonce
-  } = model
+export function TaskPageGiteaContent({ groups }: { groups: TaskPageGroups }): React.JSX.Element {
+  const { openModal } = appStoreActions
+  const { selectedRepos } = groups.repoScope
+  const { giteaSelection: selection, setGiteaSelection, setGiteaRefreshNonce } = groups.giteaList
 
   // A write from the detail sheet (edit, close, merge) leaves list rows stale, so leaving reloads them.
   const wroteInDetailRef = useRef(false)
@@ -96,9 +87,6 @@ export function TaskPageGiteaContent({
     [repoForRow, startWorkspace]
   )
 
-  if (taskSource !== 'gitea') {
-    return <TaskPageJiraContent model={model} />
-  }
   if (selection) {
     return selection.item.type === 'pull' ? (
       <GiteaPullRequestWorkspace
@@ -110,5 +98,5 @@ export function TaskPageGiteaContent({
       <GiteaIssueWorkspace selection={selection} onUse={startWorkspace} onClose={closeDetail} />
     )
   }
-  return <TaskPageGiteaItemList model={model} onOpen={openDetail} onUse={startWorkspaceForRow} />
+  return <TaskPageGiteaItemList groups={groups} onOpen={openDetail} onUse={startWorkspaceForRow} />
 }

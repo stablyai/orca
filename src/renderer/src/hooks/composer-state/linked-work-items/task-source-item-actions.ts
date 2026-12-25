@@ -11,39 +11,19 @@ import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/
 import type { JiraIssueSelectOptions } from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import type { ComposerModel } from '../composer-model'
-
-type TaskSourceItemActionsInput = Pick<
-  ComposerModel,
-  | 'baseBranchNamesWorkspace'
-  | 'branchAutoNameRef'
-  | 'lastAutoNameRef'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'setBaseBranch'
-  | 'setBranchNameOverride'
-  | 'setBranchNameOverridePreservesNameEdits'
-  | 'setCompareBaseRef'
-  | 'setForkPushWarning'
-  | 'setLinkedGitLabIssue'
-  | 'setLinkedGitLabMR'
-  | 'setLinkedIssue'
-  | 'setLinkedPR'
-  | 'setLinkedTaskSourceContext'
-  | 'setLinkedWorkItem'
-  | 'setName'
-  | 'setPushTarget'
-  | 'smartSourceSelectionRef'
->
+import type { ComposerGroups } from '../composer-groups'
 
 /** Linking a source item that only a task source publishes (Jira, Gitea). */
-export function useTaskSourceItemActions(input: TaskSourceItemActionsInput) {
+export function useTaskSourceItemActions(
+  groups: Pick<
+    ComposerGroups,
+    'sourceContextState' | 'workspaceIdentityState' | 'asyncComposerState'
+  >
+) {
+  const { linkedWorkItem, name, setLinkedTaskSourceContext, setLinkedWorkItem, setName } =
+    groups.sourceContextState
   const {
     baseBranchNamesWorkspace,
-    branchAutoNameRef,
-    lastAutoNameRef,
-    linkedWorkItem,
-    name,
     setBaseBranch,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
@@ -53,12 +33,9 @@ export function useTaskSourceItemActions(input: TaskSourceItemActionsInput) {
     setLinkedGitLabMR,
     setLinkedIssue,
     setLinkedPR,
-    setLinkedTaskSourceContext,
-    setLinkedWorkItem,
-    setName,
-    setPushTarget,
-    smartSourceSelectionRef
-  } = input
+    setPushTarget
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, lastAutoNameRef, smartSourceSelectionRef } = groups.asyncComposerState
 
   const selectTaskSourceItem = useCallback(
     (

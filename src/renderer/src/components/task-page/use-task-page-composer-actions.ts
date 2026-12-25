@@ -25,6 +25,7 @@ export function useTaskPageComposerActions(
     | 'sourceState'
     | 'sourceHosts'
     | 'gitlabPage'
+    | 'giteaList'
     | 'codeHostDetail'
     | 'jiraDetail'
     | 'linearDetail'
@@ -42,6 +43,7 @@ export function useTaskPageComposerActions(
   const { taskSource } = groups.sourceState
   const { linearTaskSourceContext, jiraTaskSourceContext } = groups.sourceHosts
   const { gitlabDialogItem } = groups.gitlabPage
+  const { giteaSelection } = groups.giteaList
   const { dialogWorkItem } = groups.codeHostDetail
   const { selectedJiraIssue } = groups.jiraDetail
   const { selectedLinearIssue, clearSelectedLinearIssue } = groups.linearDetail
@@ -262,7 +264,7 @@ export function useTaskPageComposerActions(
     hasGitHubDetail: Boolean(dialogWorkItem),
     hasGitLabDetail: Boolean(gitlabDialogItem),
     hasJiraDetail: Boolean(selectedJiraIssue),
-    hasGiteaDetail: Boolean(model.giteaSelection),
+    hasGiteaDetail: Boolean(giteaSelection),
     hasLinearIssueDetail: Boolean(selectedLinearIssue),
     hasLinearProjectContext: Boolean(selectedLinearProject),
     hasLinearViewContext: Boolean(selectedLinearCustomView)

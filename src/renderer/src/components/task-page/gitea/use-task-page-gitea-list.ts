@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import type { TaskPageProviderMetadataModel } from '../use-task-page-provider-metadata'
+import type { TaskPageGroups } from '../task-page-groups'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
@@ -32,24 +32,17 @@ export function giteaTaskRepoScope(repo: Repo): GiteaIssueScope {
   }
 }
 
-type GiteaListInput = {
-  taskSource: string
-  selectedRepos: readonly Repo[]
-  selectedReposKey: string
-  unreachableTaskSourceHostIds: ReadonlySet<TaskSourceContext['hostId']>
-  unreachableTaskSourceHostKey: string
-  recheckUnreachableTaskSourceHosts: (options?: { force?: true }) => void
-}
-
-export function useTaskPageGiteaList<Model extends GiteaListInput>(model: Model) {
+export function useTaskPageGiteaList(
+  groups: Pick<TaskPageGroups, 'repoScope' | 'sourceState' | 'sourceHosts' | 'githubLoad'>
+) {
+  const { selectedRepos } = groups.repoScope
+  const { taskSource } = groups.sourceState
+  const { selectedReposKey } = groups.githubLoad
   const {
-    taskSource,
-    selectedRepos,
-    selectedReposKey,
     unreachableTaskSourceHostIds,
     unreachableTaskSourceHostKey,
     recheckUnreachableTaskSourceHosts
-  } = model
+  } = groups.sourceHosts
   const [giteaView, setGiteaView] = useState<GiteaTaskView>('all')
   const [giteaFilter, setGiteaFilter] = useState<GiteaWorkItemFilter>('all')
   const [giteaItems, setGiteaItems] = useState<GiteaTaskRow[]>([])
@@ -128,7 +121,7 @@ export function useTaskPageGiteaList<Model extends GiteaListInput>(model: Model)
     return giteaItems
   }, [giteaItems, giteaView, listIsCurrent])
 
-  return Object.assign(model, {
+  return {
     giteaView,
     setGiteaView,
     giteaFilter,
@@ -141,11 +134,8 @@ export function useTaskPageGiteaList<Model extends GiteaListInput>(model: Model)
     displayedGiteaItems,
     giteaSelection: taskSource === 'gitea' ? giteaSelection : null,
     setGiteaSelection
-  })
+  }
 }
-export type TaskPageGiteaListModel = ReturnType<
-  typeof useTaskPageGiteaList<TaskPageProviderMetadataModel>
->
 
 /** Reads every repo on its owning host and names the first project that failed, beside any rows. */
 async function loadGiteaTaskRows(
