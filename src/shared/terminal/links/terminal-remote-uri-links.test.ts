@@ -63,3 +63,9 @@ it('does not guess quoted remote targets as local spaced paths', () => {
     []
   )
 })
+
+it('still guesses a spaced local name that ends in an @ word and a line number', () => {
+  expect(
+    extractTerminalFileLinkReadings('docs/my icon@2x.svg:12').guesses.map((link) => link.pathText)
+  ).toEqual(['docs/my icon@2x.svg'])
+})
