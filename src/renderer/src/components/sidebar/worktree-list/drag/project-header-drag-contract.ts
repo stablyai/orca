@@ -13,13 +13,18 @@ export type RepoDragState = {
   dropIndicatorY: number | null
   /** Group the drop would move the project into; its header shows the drop target. */
   dropTargetGroupId: string | null
+  /** Scroll-content span lit as the drop target. */
+  dropRegionTop: number | null
+  dropRegionBottom: number | null
 }
 
 export const INITIAL_REPO_DRAG_STATE: RepoDragState = {
   draggingRepoId: null,
   dropIndex: null,
   dropIndicatorY: null,
-  dropTargetGroupId: null
+  dropTargetGroupId: null,
+  dropRegionTop: null,
+  dropRegionBottom: null
 }
 
 export type UseRepoHeaderDragArgs = RootProjectHeaderDrag & {

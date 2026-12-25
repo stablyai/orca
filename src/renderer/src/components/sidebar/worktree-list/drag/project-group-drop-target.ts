@@ -1,4 +1,5 @@
 import type { RenderRow } from '../listing/render-row'
+import { createVirtualRowStartLookup } from './sidebar-header-drag-geometry'
 
 export type ProjectGroupDrop =
   | { kind: 'reorder' }
@@ -158,6 +159,38 @@ export function resolveProjectGroupDrop(args: {
     return { kind: 'reorder' }
   }
   return args.canDropInto(groupId) ? { kind: 'into-group', groupId, onHeader } : { kind: 'none' }
+}
+
+export type SidebarDropRegion = { top: number; bottom: number }
+
+/** Scroll-content span of the group around a row, from its visible header to its last row. */
+export function measureProjectGroupDropRegion(
+  container: HTMLElement,
+  ancestorsByRowIndex: readonly (readonly string[])[],
+  rowIndex: number,
+  groupId: string
+): SidebarDropRegion | null {
+  let headerIndex = rowIndex
+  while (headerIndex > 0 && ancestorsByRowIndex[headerIndex - 1]?.includes(groupId)) {
+    headerIndex -= 1
+  }
+  let endIndex = rowIndex + 1
+  while (ancestorsByRowIndex[endIndex]?.includes(groupId)) {
+    endIndex += 1
+  }
+  const getRowStart = createVirtualRowStartLookup(container)
+  const headerRow = container.querySelector<HTMLElement>(
+    `[data-worktree-virtual-row][data-index="${headerIndex}"]`
+  )
+  const header = headerRow?.querySelector<HTMLElement>('[data-project-group-header-id]')
+  const headerRowStart = Number(headerRow?.dataset.worktreeVirtualRowStart)
+  // Why: start below the spacer above the header; a header scrolled out of the window starts above it.
+  const top =
+    headerRow && header && Number.isFinite(headerRowStart)
+      ? headerRowStart + header.getBoundingClientRect().top - headerRow.getBoundingClientRect().top
+      : getRowStart(headerIndex)
+  const bottom = getRowStart(endIndex)
+  return top === undefined || bottom === undefined || bottom <= top ? null : { top, bottom }
 }
 
 /** The top-level reorder keys of one host section, or of the whole list when it has no host sections. */

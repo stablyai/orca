@@ -156,9 +156,12 @@ export function renderWorktreeSectionHeaderRow(
               ctx.highlightedRevealRowKey === row.key &&
                 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/50',
               drag.isDragging && 'opacity-50',
-              ((projectGroupId !== undefined &&
-                ctx.headerDrag.repoDrag.state.dropTargetGroupId === projectGroupId) ||
-                (headerWorkspaceStatus && ctx.dragOverStatus === headerWorkspaceStatus)) &&
+              // A pinned header covers the lit group region, so it carries the region's fill.
+              projectGroupId !== undefined &&
+                ctx.headerDrag.repoDrag.state.dropTargetGroupId === projectGroupId &&
+                'rounded-md bg-worktree-sidebar-accent',
+              headerWorkspaceStatus &&
+                ctx.dragOverStatus === headerWorkspaceStatus &&
                 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
               isPinnedHeader &&
                 ctx.pinDragOver &&

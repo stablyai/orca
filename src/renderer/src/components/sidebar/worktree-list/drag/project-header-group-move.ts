@@ -11,6 +11,8 @@ import {
 import type { ProjectHeaderDragSession, RepoDragState } from './project-header-drag-contract'
 import {
   findSidebarRowAtContentY,
+  measureProjectGroupDropRegion,
+  type SidebarDropRegion,
   getRootOrderDropForUngroupedEntry,
   getRootProjectHeaderKeysForHost,
   resolveProjectGroupDrop
@@ -37,6 +39,8 @@ export type ProjectHeaderDrop =
 export type ProjectHeaderDropResult = {
   drop: ProjectHeaderDrop | null
   dropIndicatorY: number | null
+  /** The group a drop joins, lit as one region so its extent shows even with its header off screen. */
+  dropRegion?: SidebarDropRegion | null
 }
 
 /** Every host's registration a project header stands for; a group move takes them together. */
@@ -57,7 +61,9 @@ export function getRepoDragStateForDrop(
     draggingRepoId: repoId,
     dropIndex: result.drop?.kind === 'reorder' ? result.drop.dropIndex : null,
     dropIndicatorY: result.dropIndicatorY,
-    dropTargetGroupId: result.drop?.kind === 'into-group' ? result.drop.groupId : null
+    dropTargetGroupId: result.drop?.kind === 'into-group' ? result.drop.groupId : null,
+    dropRegionTop: result.dropRegion?.top ?? null,
+    dropRegionBottom: result.dropRegion?.bottom ?? null
   }
 }
 
@@ -66,7 +72,9 @@ export function isSameRepoDragState(left: RepoDragState, right: RepoDragState): 
     left.draggingRepoId === right.draggingRepoId &&
     left.dropIndex === right.dropIndex &&
     left.dropIndicatorY === right.dropIndicatorY &&
-    left.dropTargetGroupId === right.dropTargetGroupId
+    left.dropTargetGroupId === right.dropTargetGroupId &&
+    left.dropRegionTop === right.dropRegionTop &&
+    left.dropRegionBottom === right.dropRegionBottom
   )
 }
 
@@ -120,9 +128,10 @@ export function computeProjectHeaderDrop(args: {
       key.startsWith('group:') ? [key.slice('group:'.length)] : []
     )
   )
+  const hit = findSidebarRowAtContentY(container, localY)
   const target = resolveProjectGroupDrop({
     localY,
-    hit: findSidebarRowAtContentY(container, localY),
+    hit,
     rows: groupMove.rows,
     ancestorsByRowIndex: groupMove.ancestorsByRowIndex,
     hostIdByRowIndex: groupMove.hostIdByRowIndex,
@@ -147,7 +156,15 @@ export function computeProjectHeaderDrop(args: {
         : null
     return {
       drop: { kind: 'into-group', groupId: target.groupId, dropIndex: placed?.dropIndex ?? null },
-      dropIndicatorY: placed?.dropIndicatorY ?? null
+      dropIndicatorY: placed?.dropIndicatorY ?? null,
+      dropRegion: hit
+        ? measureProjectGroupDropRegion(
+            container,
+            groupMove.ancestorsByRowIndex,
+            hit.index,
+            target.groupId
+          )
+        : null
     }
   }
   const rootKeys = args.canReorder
