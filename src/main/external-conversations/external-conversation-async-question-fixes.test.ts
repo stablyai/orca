@@ -420,9 +420,11 @@ describe('PR #71684 review-note regression tests', () => {
     r.ask('ask-storage-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
     await r.flush()
 
-    const spy = vi.spyOn(r.db, 'beginMutationReceipt').mockImplementationOnce(() => {
-      throw new Error('SQLITE_BUSY: database is locked')
-    })
+    const spy = vi
+      .spyOn(r.db.mutationReceipts, 'beginMutationReceipt')
+      .mockImplementationOnce(() => {
+        throw new Error('SQLITE_BUSY: database is locked')
+      })
 
     // First press hits a synchronous storage error before delivery starts: refused, not unhandled.
     expect(await r.seam.answer(r.host, THREAD, 'ask-storage-1', '1')).toEqual({
