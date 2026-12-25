@@ -149,7 +149,7 @@ function Phase({
         </div>
       )}
       <Collapsible open={open && phase.total > 0}>
-        <CollapsibleContent animation="height" inert={!open}>
+        <CollapsibleContent animation="height" className="relative" inert={!open}>
           <ul
             ref={agentList}
             data-worker-dock-grow-list=""
@@ -179,7 +179,7 @@ function Phase({
                   })}
                 </Button>
                 <Collapsible open={showAll}>
-                  <CollapsibleContent animation="height" inert={!showAll}>
+                  <CollapsibleContent animation="height" className="relative" inert={!showAll}>
                     <ul ref={restList} data-worker-dock-grow-list="">
                       {phase.rest.map(agentRow)}
                     </ul>
@@ -210,9 +210,7 @@ export function WorkerDockWorkflowTree({
   onTogglePhase,
   showsAll,
   onToggleAll,
-  onEngage,
   visible,
-  onPointer,
   onOpenAgent
 }: {
   id: string
@@ -225,11 +223,7 @@ export function WorkerDockWorkflowTree({
   /** Whether the user asked for every agent of a phase. */
   showsAll: (index: number | null) => boolean
   onToggleAll: (index: number | null, all: boolean) => void
-  /** The user is working inside the tree, so the run finishing must not close it. */
-  onEngage: () => void
   visible: boolean
-  /** The pointer came onto the tree, or left it. */
-  onPointer: (inside: boolean) => void
   onOpenAgent?: (agentId: string, opener: HTMLElement) => void
 }) {
   const phaseList = useWorkerDockListMotion<HTMLDivElement>()
@@ -247,10 +241,7 @@ export function WorkerDockWorkflowTree({
       data-worker-dock-grow-list=""
       data-worker-dock-workflow=""
       className="min-w-0 pb-2 pl-6 pr-1"
-      onPointerEnter={() => {
-        hold('pointer')
-        onPointer(true)
-      }}
+      onPointerEnter={() => hold('pointer')}
       onPointerLeave={() => {
         // What only the pointer kept open stays open, so no row jumps on the way out.
         for (const phase of phases) {
@@ -262,14 +253,12 @@ export function WorkerDockWorkflowTree({
           }
         }
         release('pointer')
-        onPointer(false)
       }}
       onFocus={(event) => {
         // Focus a press left behind moves nothing; only a keyboard user's place is held.
         if (event.target.matches(':focus-visible')) {
           hold('focus')
         }
-        onEngage()
       }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) {

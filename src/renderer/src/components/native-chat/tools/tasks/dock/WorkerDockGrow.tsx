@@ -9,7 +9,7 @@ export function WorkerDockGrow({
 } & Omit<React.HTMLAttributes<HTMLElement>, 'className'>): React.JSX.Element {
   return (
     <Element {...props} data-worker-dock-grow="" className="grid grid-rows-[1fr]">
-      <div className="min-h-0 min-w-0 overflow-clip">{children}</div>
+      <div className="relative min-h-0 min-w-0 overflow-clip">{children}</div>
     </Element>
   )
 }

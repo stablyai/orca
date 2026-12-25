@@ -105,7 +105,6 @@ export function WorkerDockGroupedRows({
           <WorkerDockRow
             id={identity.id}
             row={row}
-            only={items.length + elsewhere.length === 1}
             mixed={mixed}
             visible={visible}
             pending={row ? pending.has(row.id) : false}
@@ -135,7 +134,7 @@ export function WorkerDockGroupedRows({
   // Both wrappers are always drawn, so a row keeps its parent (and focus) when the other group
   // appears or leaves; each is a named group only while both groups are listed and it has rows.
   return (
-    <div ref={list} data-worker-dock-grow-list="">
+    <div ref={list} data-worker-dock-grow-list="" className="relative w-[100cqw]">
       <div
         {...(grouped && agents.length
           ? {

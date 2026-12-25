@@ -92,7 +92,6 @@ function workerDockAgentLabel(agent: AgentType | null | undefined, t: Translate)
 export const WorkerDockRow = memo(function WorkerDockRow({
   id,
   row,
-  only = false,
   mixed,
   visible,
   pending,
@@ -104,8 +103,6 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   /** The identity's id, for a row whose details are still loading. */
   id?: string
   row: WorkerDockRowView | undefined
-  /** The list's one row, so a running run has room to show its agents. */
-  only?: boolean
   mixed: boolean
   visible: boolean
   pending: boolean
@@ -123,12 +120,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   }
   const rowId = row?.id ?? id ?? ''
   const workflow = row?.workflow
-  // A running run alone shows its agents without a press, and ending never folds it under the pointer;
-  // the user's own choice outranks both.
-  const [pointerOnTree, setPointerOnTree] = useState(false)
-  const treeOpen =
-    workflow !== undefined &&
-    (opened?.get(rowId) ?? ((only && workflow.state === 'running') || pointerOnTree))
+  const treeOpen = workflow !== undefined && opened?.get(rowId) === true
   const loading = t('components.native-chat.workerDock.loadingWorker', 'Loading worker…')
   const title = row ? workerDockRowTitle(row) : loading
   const activity = row ? workerDockActivityBadge(row) : null
@@ -354,7 +346,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
       </div>
       {workflow ? (
         <Collapsible open={treeOpen}>
-          <CollapsibleContent animation="height" inert={!treeOpen}>
+          <CollapsibleContent animation="height" className="relative" inert={!treeOpen}>
             <WorkerDockWorkflowTree
               id={detailId}
               run={workflow}
@@ -363,14 +355,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
               onTogglePhase={(index, open) => opened?.set(`${rowId}\0${index}`, open)}
               showsAll={(index) => opened?.get(`${rowId}\0${index}\0all`) === true}
               onToggleAll={(index, all) => opened?.set(`${rowId}\0${index}\0all`, all)}
-              onEngage={() => opened?.get(rowId) === undefined && opened?.set(rowId, true)}
               visible={visible}
-              onPointer={(inside) => {
-                setPointerOnTree(inside)
-                if (!inside && workflow.state !== 'running' && opened?.get(rowId) === undefined) {
-                  opened?.set(rowId, true)
-                }
-              }}
               onOpenAgent={(agentId, opener) => row && onOpen(row, opener, agentId)}
             />
           </CollapsibleContent>

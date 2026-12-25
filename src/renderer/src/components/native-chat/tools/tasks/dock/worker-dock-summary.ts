@@ -143,20 +143,21 @@ export function workerDockSummary(
   const quiet = runAgents.total
     ? workerDockCountText(t, workers, subagents, commands, workflows).spoken
     : spoken
-  const status = failures
-    ? t('components.native-chat.workerDock.failedCount', '{{count}} failed', { count: failures })
-    : needsYou
+  const allFailed = failures + endedFailed
+  const status = [
+    needsYou
       ? t('components.native-chat.workerDock.needsYouCount', '{{count}} needs you', {
           count: needsYou
         })
-      : running
+      : running && !failures
         ? t('components.native-chat.workerDock.runningCount', '{{count}} running', {
             count: running
           })
-        : ''
-  const endedStatus = endedFailed
-    ? t('components.native-chat.workerDock.failedCount', '{{count}} failed', { count: endedFailed })
-    : ''
+        : '',
+    allFailed
+      ? t('components.native-chat.workerDock.failedCount', '{{count}} failed', { count: allFailed })
+      : ''
+  ]
   return {
     failures,
     needsYou,
@@ -171,13 +172,13 @@ export function workerDockSummary(
     workflows,
     label: chip,
     spoken,
-    count: [spoken, status, endedStatus].filter(Boolean).join(' · '),
-    announced: [quiet, status, endedStatus].filter(Boolean).join(' · ')
+    count: [spoken, ...status].filter(Boolean).join(' · '),
+    announced: [quiet, ...status].filter(Boolean).join(' · ')
   }
 }
 
 /** The chip's text, never empty, and never a worker's own title (its row names it): what needs the
- *  user ("1 needs you · 4 workers", or "2 needs you" when all do), what runs within one agent kind
+ *  user ("1 needs you · 4 workers", or "2 needs you" when all do), what failed, what runs within one agent kind
  *  ("3 running"), or the count ("2 subagents · 1 command", "1 worker · 2 subagents", "1 background
  *  command"), or the empty copy with no rows. A held roster can outlive its live count by a
  *  gesture, so it then counts its own rows. */
@@ -202,8 +203,9 @@ export function workerDockChipLabel(
   }
 ): string {
   const label = openWorkChipLabel(t, input)
-  const { endedFailed } = input.summary
-  return input.empty === null && endedFailed
+  const { endedFailed, failures } = input.summary
+  // Beside open failures these are already in the one count.
+  return input.empty === null && endedFailed && !failures
     ? workerDockJoinCounts(
         t,
         [
@@ -228,21 +230,25 @@ function openWorkChipLabel(
     return workerDockCountText(t, rows.workers, rows.subagents, rows.commands, rows.workflows).chip
   }
   // Ended runs ask nothing of the user, so alone they never read "needs you".
-  if (summary.failures === summary.total || (summary.endedOnly && summary.failures)) {
-    return t('components.native-chat.workerDock.failedCount', '{{count}} failed', {
-      count: summary.failures
-    })
+  const failed = summary.failures
+    ? t('components.native-chat.workerDock.failedCount', '{{count}} failed', {
+        count: summary.failures + summary.endedFailed
+      })
+    : ''
+  if (failed && (summary.endedOnly || summary.failures === summary.total)) {
+    return failed
   }
   const singleAgentCategory = !(summary.workers > 0 && summary.subagents > 0)
   const attention = summary.failures + summary.needsYou
   if (attention) {
-    const needsYou = t('components.native-chat.workerDock.needsYouCount', '{{count}} needs you', {
-      count: attention
-    })
-    // Every listed item needs you and only one agent category is present: no extra count needed.
-    return attention === summary.total && !summary.commands && singleAgentCategory
-      ? needsYou
-      : [needsYou, summary.label].join(' · ')
+    const needsYou = summary.needsYou
+      ? t('components.native-chat.workerDock.needsYouCount', '{{count}} needs you', {
+          count: summary.needsYou
+        })
+      : ''
+    // These counts already cover every listed item of one agent category: no extra count needed.
+    const covered = attention === summary.total && !summary.commands && singleAgentCategory
+    return [needsYou, failed, covered ? '' : summary.label].filter(Boolean).join(' · ')
   }
   // With background commands or both workers and subagents listed, the count names them apart.
   return summary.running && !summary.commands && singleAgentCategory
