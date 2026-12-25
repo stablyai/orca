@@ -87,29 +87,41 @@ export function createMissedAgentPanes(
   }
 
   const applyReply = (asked: readonly string[], rows: readonly AgentStatusIpcPayload[]): void => {
+    const seen = changed
     const newer = queuedPanes()
-    changed?.forEach((paneKey) => newer.add(resolveAgentPaneAuthorityKey(paneKey)))
-    changed = null
+    seen?.forEach((paneKey) => newer.add(resolveAgentPaneAuthorityKey(paneKey)))
+    const taken: typeof missed = new Map()
     const restartIds: typeof missed = new Map()
     for (const paneKey of asked) {
       const owner = resolveAgentPaneAuthorityKey(paneKey)
       if (!newer.has(owner)) {
-        restartIds.set(owner, missed.get(paneKey))
+        taken.set(paneKey, missed.get(paneKey))
+        restartIds.set(owner, taken.get(paneKey) ?? restartIds.get(owner))
         missed.delete(paneKey)
       } else {
         due.add(paneKey)
       }
     }
-    const events = rows
-      .filter((row) => !newer.has(resolveAgentPaneAuthorityKey(row.paneKey)))
-      .map((row) => ({
-        data: { ...row, authorityRestartId: restartIds.get(row.paneKey) },
-        replay: true,
-        retry: true
-      }))
-    const results = applyBatch(events)
-    note(events.filter((_event, index) => results[index] === 'pending'))
-    sweepSize = Math.max(FIRST_SWEEP_SIZE, missed.size * 2)
+    try {
+      const events = rows
+        .filter((row) => !newer.has(resolveAgentPaneAuthorityKey(row.paneKey)))
+        .map((row) => ({
+          data: { ...row, authorityRestartId: restartIds.get(row.paneKey) },
+          replay: true,
+          retry: true
+        }))
+      const results = applyBatch(events)
+      note(events.filter((_event, index) => results[index] === 'pending'))
+      sweepSize = Math.max(FIRST_SWEEP_SIZE, missed.size * 2)
+    } catch (err) {
+      taken.forEach((restartId, paneKey) => {
+        missed.set(paneKey, missed.has(paneKey) ? missed.get(paneKey) : restartId)
+        due.add(paneKey)
+      })
+      throw err
+    } finally {
+      changed = changed === seen ? null : changed
+    }
   }
 
   /** Outdates the open read and leaves every mark due, for the next state event or tab change. */
