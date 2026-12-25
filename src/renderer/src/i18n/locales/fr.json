@@ -16567,8 +16567,10 @@
           "searchLanguages": "Rechercher des langues…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "La connexion Codex ne s'est pas terminée",
           "codexSignInTimedOut": "La connexion Codex a pris trop de temps. Réessayez.",
           "codexSignInUnavailable": "La connexion Codex est temporairement indisponible. Réessayez dans une minute.",
+          "claudeSignInClosedEarly": "La connexion Claude ne s'est pas terminée",
           "claudeSignInFailed": "Échec de la connexion Claude. Réessayez.",
           "claudeCliNotFound": "CLI Claude Code introuvable. Installez Claude Code et assurez-vous que `{{command}}` est dans votre {{pathVariable}} (redémarrez Orca si vous venez de l’installer), puis réessayez."
         },
@@ -24434,7 +24436,7 @@
         "statusCanContinueNow": "{{agent}} peut reprendre maintenant.",
         "titleCanContinueNow": "{{agent}} peut reprendre maintenant",
         "turnOnAutoContinue": "Reprise automatique à la réinitialisation",
-        "titleLimitHit": "{{agent}} a atteint sa limite",
+        "titleLimitHit": "Limite du compte atteinte",
         "titleModelLimitHit": "Limite de {{model}} atteinte",
         "titleUnnamedModelLimitHit": "Limite du modèle atteinte",
         "titleIsBack": "{{agent}} est de nouveau disponible",

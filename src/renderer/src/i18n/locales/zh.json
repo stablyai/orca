@@ -15667,8 +15667,10 @@
           "samePublisher": "更多列为 {{value0}} 的插件"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "Codex 登录未完成",
           "codexSignInTimedOut": "Codex 登录等待超时，请重试",
           "codexSignInUnavailable": "Codex 登录暂时不可用，请一分钟后重试",
+          "claudeSignInClosedEarly": "Claude 登录未完成",
           "claudeSignInFailed": "Claude 登录失败，请重试",
           "claudeCliNotFound": "找不到 Claude Code CLI。请安装 Claude Code，并确保 `{{command}}` 位于 {{pathVariable}} 中（如果刚刚安装，请重启 Orca），然后重试。"
         },
@@ -23409,7 +23411,7 @@
         "statusCanContinueNow": "{{agent}} 现在可以继续",
         "titleCanContinueNow": "{{agent}} 现在可以继续",
         "turnOnAutoContinue": "额度重置后自动继续",
-        "titleLimitHit": "{{agent}} 已达上限",
+        "titleLimitHit": "账户已达用量上限",
         "titleModelLimitHit": "{{model}} 已达用量上限",
         "titleUnnamedModelLimitHit": "模型已达用量上限",
         "titleIsBack": "{{agent}} 已恢复",

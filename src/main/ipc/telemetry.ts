@@ -36,6 +36,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'legacy_journal_retirement',
   'chat_history_cleanup_run',
   'deleted_chats_discard',
+  'main_window_launch_failed',
   'daemon_adopted',
   'daemon_async_io_health',
   'daemon_audit_eligibility',
@@ -64,6 +65,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'automatic_account_switch_continued',
   'automatic_account_switch_limit_reached',
   'automatic_account_switching_setting_changed',
+  'windows_claude_hook_helper_checked',
   'agent_started',
   'agent_hook_setup_ended',
   'agent_hook_first_heard'
