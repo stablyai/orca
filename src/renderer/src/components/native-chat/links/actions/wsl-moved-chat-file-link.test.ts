@@ -42,6 +42,15 @@ function hostLists(repoId: string, path = '/home/dev/repo'): void {
   })
 }
 
+function chatRanIn(oldRoot: string): void {
+  const worktreeId = `repo-1::${oldRoot}`
+  useAppStore.setState({
+    unifiedTabsByWorktree: {
+      [worktreeId]: [makeStructuredChatTab({ id: 'tab-kept', entityId: 'kept-chat', worktreeId })]
+    }
+  })
+}
+
 beforeEach(() => {
   useAppStore.setState({
     wslMovedProjects: [
@@ -89,6 +98,56 @@ it.each([
     runtimeEnvironmentId: 'wsl:Ubuntu'
   })
   expect(nativeChatLinkActions(createNativeChatFileHref(path), context)?.destination).toBe(expected)
+})
+
+const DRIVE_TREE = 'C:\\trees\\app-wt'
+it.each([
+  ['a worktree on a Windows drive', DRIVE_TREE, 'a.txt', '/mnt/c/trees/app-wt/a.txt'],
+  ['a worktree on a Windows drive', DRIVE_TREE, 'src/a.txt', '/mnt/c/trees/app-wt/src/a.txt'],
+  [
+    'a worktree on a Windows drive',
+    DRIVE_TREE,
+    `${DRIVE_TREE}\\a.txt`,
+    '/mnt/c/trees/app-wt/a.txt'
+  ],
+  ['a worktree the host does not list', 'D:\\trees\\wt', 'a.txt', '/mnt/d/trees/wt/a.txt'],
+  ['a removed worktree', '\\\\wsl.localhost\\Ubuntu\\home\\dev\\wt', 'a.txt', '/home/dev/wt/a.txt'],
+  ['a worktree on a network share', '\\\\nas\\trees\\wt', 'a.txt', undefined]
+])('never opens the project’s own file from %s (%s): %s', (_name, oldRoot, path, expected) => {
+  hostLists('repo-1')
+  const { worktreesByRepo } = useAppStore.getState()
+  const tree = '/mnt/c/trees/app-wt'
+  useAppStore.setState({
+    worktreesByRepo: {
+      'repo-1': [
+        ...worktreesByRepo['repo-1']!,
+        makeWorktree({ id: `repo-1::${tree}`, repoId: 'repo-1', path: tree, hostId: HOST })
+      ]
+    }
+  })
+  chatRanIn(oldRoot)
+  const context = contextOf()
+  expect(nativeChatLinkActions(createNativeChatFileHref(path), context)?.destination).toBe(expected)
+  if (oldRoot === DRIVE_TREE) {
+    expect(context?.worktreeId).toBe(`repo-1::${tree}`)
+  }
+})
+
+it.each([
+  ['Z:\\repo', '/home/dev/repo/a.txt'],
+  ['Z:\\repo\\trees\\wt', '/home/dev/repo/trees/wt/a.txt'],
+  // Beside the project, so where the letter points is unknown.
+  ['Z:\\trees\\wt', '/mnt/z/trees/wt/a.txt']
+])('reads a chat’s folder %s of a project on a mapped drive as %s', (oldRoot, expected) => {
+  hostLists('repo-1')
+  const [project] = useAppStore.getState().wslMovedProjects
+  useAppStore.setState({ wslMovedProjects: [{ ...project!, path: 'Z:\\repo' }] })
+  chatRanIn(oldRoot)
+  for (const path of ['a.txt', `${oldRoot}\\a.txt`]) {
+    expect(nativeChatLinkActions(createNativeChatFileHref(path), contextOf())?.destination).toBe(
+      expected
+    )
+  }
 })
 
 it('finds the project the host lists under a new id', () => {

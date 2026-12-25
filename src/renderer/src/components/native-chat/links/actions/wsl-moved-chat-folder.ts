@@ -13,7 +13,7 @@ export type WslMovedChatFolder = {
   projectName: string
   distro: string
   oldRoot: string
-  /** The same folder on the host; null while the host lists no workspace for the project. */
+  /** The same folder on the host; null when its place is unknown or the host lists no workspace of the project. */
   hostRoot: string | null
 }
 

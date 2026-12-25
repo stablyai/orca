@@ -60,7 +60,7 @@ export function resolveWslMovedChatFileLinkContext(
     projectName: project.displayName,
     distro: project.distro,
     oldRoot,
-    hostRoot: workspace?.path ?? null
+    hostRoot: workspace && host ? host.folderPath : null
   }
   const oldBase =
     nativeChatPathBase(oldRoot, resolveNativeChatSessionFolder(state, tabId, owner)) ?? oldRoot

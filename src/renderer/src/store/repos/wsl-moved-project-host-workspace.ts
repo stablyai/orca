@@ -6,6 +6,8 @@ import {
   toRuntimeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { rebasePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
+import { windowsDrivePathToLinux } from '../../../../shared/file-access/wsl-paths'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   selectFolderWorkspaces,
@@ -20,14 +22,13 @@ export type WslMovedHostCatalog = Pick<
 
 export type WslMovedHostWorkspace = {
   environmentId: string
-  /** Null while the host lists no workspace of the project. */
+  /** Asked about the old folder's files; null while the host lists no workspace of the project. */
   workspace: { key: string; path: string } | null
+  /** The old folder on the host, whether or not a workspace is there; null when its place is unknown. */
+  folderPath: string | null
 }
 
-/**
- * The host workspace that stands for a moved project's old folder: the one at the same Linux path,
- * else the project's own (its worktree was removed there). Null once the host is not registered.
- */
+/** Where a moved project's old folder is on its host. Null once the host is not registered. */
 export function findWslMovedHostWorkspace(
   catalog: WslMovedHostCatalog,
   project: WslMovedProject,
@@ -61,14 +62,20 @@ export function findWslMovedHostWorkspace(
   ]
   const at = (path: string | null): (typeof workspaces)[number] | undefined =>
     path === null ? undefined : workspaces.find((workspace) => workspace.path === path)
+  const ofProject = workspaces.find(({ projectId }) => projectId === project.id)
   const projectPath =
-    wslMovedPathInDistro(project.path, project.distro) ?? hostRepos.get(project.id)?.path ?? null
-  const found =
-    at(wslMovedPathInDistro(oldRoot, project.distro)) ??
-    at(projectPath) ??
-    workspaces.find(({ projectId }) => projectId === project.id)
+    wslMovedPathInDistro(project.path, project.distro) ??
+    (project.kind === 'folder' ? ofProject?.path : hostRepos.get(project.id)?.path) ??
+    null
+  const folderPath =
+    wslMovedPathInDistro(oldRoot, project.distro) ??
+    // Only this computer knows a mapped drive's letter, so go by the project's own folder.
+    (projectPath === null ? null : rebasePathInsideRoot(oldRoot, project.path, projectPath)) ??
+    windowsDrivePathToLinux(oldRoot)
+  const found = at(folderPath) ?? at(projectPath) ?? ofProject
   return {
     environmentId: environment.id,
-    workspace: found ? { key: found.key, path: found.path } : null
+    workspace: found ? { key: found.key, path: found.path } : null,
+    folderPath
   }
 }
