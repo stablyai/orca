@@ -4,16 +4,7 @@ import { supersedeVirtualizedScrollAnchorRestore } from '@/lib/list-interaction/
 import { MARKDOWN_PREVIEW_HTML_ID_PREFIX } from '../render-tree/markdown-preview-plugins'
 import { decodeURIComponentOrOriginal } from '../../../../../../shared/text/lenient-uri-decoding'
 
-export function getMarkdownPreviewAnchorScrollTop(
-  container: Pick<HTMLElement, 'getBoundingClientRect' | 'scrollTop'>,
-  target: Pick<HTMLElement, 'getBoundingClientRect'>,
-  align: 'start' | 'center' = 'start'
-): number {
-  const viewport = container.getBoundingClientRect()
-  const bounds = target.getBoundingClientRect()
-  const offset = align === 'center' ? (viewport.height - bounds.height) / 2 : 12
-  return Math.max(0, bounds.top - viewport.top + container.scrollTop - offset)
-}
+export { getMarkdownAnchorScrollTop as getMarkdownPreviewAnchorScrollTop } from '../../markdown/navigation/markdown-anchor-scroll-top'
 
 // Decoded ids beat raw ones, which only percent-encoded footnote ids need; heading slugs beat prefixed ids.
 function getMarkdownPreviewAnchorCandidates(rawAnchor: string): string[] {

@@ -12,6 +12,7 @@ export function MarkdownTocRow({
   renderChildren = true,
   reserveDisclosureSlot,
   collapsedIds,
+  activeId,
   depth,
   item,
   onNavigate,
@@ -20,6 +21,7 @@ export function MarkdownTocRow({
   renderChildren?: boolean
   reserveDisclosureSlot: boolean
   collapsedIds: ReadonlySet<string>
+  activeId?: string | null
   depth: number
   item: MarkdownTocItem
   onNavigate: (id: string) => void
@@ -32,7 +34,12 @@ export function MarkdownTocRow({
 
   return (
     <>
-      <div className="markdown-toc-row" style={{ paddingLeft: rowPaddingLeft }}>
+      <div
+        className="markdown-toc-row"
+        data-active={item.id === activeId ? 'true' : undefined}
+        aria-current={item.id === activeId ? 'location' : undefined}
+        style={{ paddingLeft: rowPaddingLeft }}
+      >
         {hasChildren ? (
           <button
             type="button"
@@ -79,6 +86,7 @@ export function MarkdownTocRow({
               key={child.id}
               reserveDisclosureSlot={reserveDisclosureSlot}
               collapsedIds={collapsedIds}
+              activeId={activeId}
               depth={depth + 1}
               item={child}
               onNavigate={onNavigate}
