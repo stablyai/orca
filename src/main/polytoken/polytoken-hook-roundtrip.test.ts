@@ -6,13 +6,13 @@ import { expect, it, vi } from 'vitest'
 import { polytokenProfileFiles } from './polytoken-profile-files'
 import { polytokenHookService } from './hook-service'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { createHookListenerState } from '../../shared/agent-hook-listener/listener-state'
-import { normalizeHookPayload } from '../../shared/agent-hook-listener/normalization/normalize-hook-payload'
+import { createHookListenerState } from '#shared/agent-hook-listener/listener-state'
+import { normalizeHookPayload } from '#shared/agent-hook-listener/normalization/normalize-hook-payload'
 import {
   buildSpoolHookBody,
   readSpoolFile
-} from '../../shared/agent-hook-listener/transport/agent-hook-spool'
-import { buildAgentResumeStartupPlan } from '../../shared/agent-launch/startup/tui-agent-resume-startup'
+} from '#shared/agent-hook-listener/transport/agent-hook-spool'
+import { buildAgentResumeStartupPlan } from '#shared/agent-launch/startup/tui-agent-resume-startup'
 import { sanitizeHydratedEntry } from '../agent-hooks/server/persistence/saved-status-validation'
 import { polytokenHookScript } from './polytoken-hook-script'
 
