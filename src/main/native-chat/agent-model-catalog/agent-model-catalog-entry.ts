@@ -202,9 +202,9 @@ export function agentModelCatalogEntryWithSuccess(
 
 /** A signed-out probe misses what a login adds; Claude's can still name a newer model, and only a
  *  stamp shows its saved list came from a signed-in check. */
-function signedOutAddsNothing(saved: AgentModelCatalogEntry, { models }: AgentModelCatalogSuccess) {
-  const ids = new Set(saved.discovered?.models.map(({ id }) => id))
-  return saved.agent !== 'claude' || (!!saved.inputStamp && models.every(({ id }) => ids.has(id)))
+function addsNoModel(saved: AgentModelCatalogEntry, { models }: AgentModelCatalogSuccess) {
+  const ids = saved.inputStamp && new Set(saved.discovered?.models.map(({ id }) => id))
+  return !!ids && models.every(({ id }) => ids.has(id))
 }
 
 function buildEntryWithSuccess(
@@ -221,7 +221,7 @@ function buildEntryWithSuccess(
     if (
       previous?.discovered?.complete === true &&
       (success.complete !== true ||
-        (success.unavailable && signedOutAddsNothing(previous, success)))
+        (success.unavailable && (identity.agent !== 'claude' || addsNoModel(previous, success))))
     ) {
       return previous
     }

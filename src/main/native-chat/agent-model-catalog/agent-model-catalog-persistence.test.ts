@@ -6,7 +6,7 @@ import { commitGitHubCacheRows } from '../../persistence/loading-store/github-ca
 import { agentModelCatalogEntry, type AgentModelCatalogEntry } from './agent-model-catalog-entry'
 import { createAgentModelCatalogFilePersistence } from './agent-model-catalog-persistence'
 import { catalogRowKey, encodeCatalogRow } from './agent-model-catalog-row-codec'
-import { AgentModelCatalogStore } from './agent-model-catalog-store'
+import { AgentModelCatalogStore, type AgentModelCatalogSuccess } from './agent-model-catalog-store'
 
 const directories: string[] = []
 afterEach(() => {
@@ -157,45 +157,79 @@ describe('agent model catalog off-main persistence', () => {
     }
   })
 
+  const listing = (ids: string[]) => ({
+    models: ids.map((id) => ({ id, label: id, isDefault: false, efforts: [] })),
+    origin: 'probe' as const,
+    complete: true
+  })
+  const unavailable = { reason: 'notSignedIn', account: 'system' } as const
+  const start = async (dir: string) => {
+    const persistence = createAgentModelCatalogFilePersistence(dir)
+    const store = new AgentModelCatalogStore({ now: () => 2000 })
+    await store.attachPersistence(persistence)
+    store.observeInputs('list', 'setup')
+    const check = (success: AgentModelCatalogSuccess) => {
+      store.recordSuccess('list', 'claude', success, 'discovery')
+      return store.get('list')?.models.map(({ id }) => id)
+    }
+    return { persistence, store, check }
+  }
+
   it.each([
     ['nothing else changed', undefined, ['opus', 'gateway']],
-    ['the account changed', 'expireAgent', ['opus']],
-    ['the command changed', 'expireScopes', ['opus']]
+    ['the account settings changed', 'expireScopes', ['opus']],
+    ['the command changed', 'expireAgent', ['opus']]
   ] as const)(
     'answers a signed-out Claude check after a restart when %s',
     async (_name, notice, expected) => {
       const dir = tempDir()
-      const listing = (ids: string[]) => ({
-        models: ids.map((id) => ({ id, label: id, isDefault: false, efforts: [] })),
-        origin: 'probe' as const,
-        complete: true
-      })
-      const start = async () => {
-        const persistence = createAgentModelCatalogFilePersistence(dir)
-        const store = new AgentModelCatalogStore({ now: () => 2000 })
-        await store.attachPersistence(persistence)
-        store.observeInputs('list', 'setup')
-        return { persistence, store }
-      }
-      const first = await start()
+      const first = await start(dir)
       // How a macOS Keychain login reports: saved, never as verified.
-      const signedIn = { ...listing(['opus', 'gateway']), canPersistVerification: false as const }
-      first.store.recordSuccess('list', 'claude', signedIn, 'discovery')
+      first.check({ ...listing(['opus', 'gateway']), canPersistVerification: false })
       await first.persistence.flush()
       if (notice) {
         first.store[notice]('claude')
       }
       await first.persistence.close()
 
-      const second = await start()
+      const second = await start(dir)
       try {
-        const signedOut = { reason: 'notSignedIn', account: 'system' } as const
-        const check = { ...listing(['opus']), unavailable: signedOut }
-        second.store.recordSuccess('list', 'claude', check, 'discovery')
-        expect(second.store.get('list')?.models.map(({ id }) => id)).toEqual(expected)
+        expect(second.check({ ...listing(['opus']), unavailable })).toEqual(expected)
+        expect(second.check({ ...listing(['opus', 'newer']), unavailable })).toEqual([
+          'opus',
+          'newer'
+        ])
       } finally {
         await second.persistence.close()
       }
     }
   )
+
+  it('reopens with the signed-out reason a half-finished Claude check changed, still due for a check', async () => {
+    const dir = tempDir()
+    const halfFinished = { ...listing(['opus']), complete: false }
+    const first = await start(dir)
+    first.check(listing(['opus', 'gateway']))
+    await first.persistence.flush()
+    first.check({ ...halfFinished, unavailable })
+    await first.persistence.close()
+
+    const signedOut = await start(dir)
+    expect(signedOut.store.get('list')?.unavailable).toBe(true)
+    signedOut.check(halfFinished)
+    await signedOut.persistence.close()
+
+    const signedIn = await start(dir)
+    try {
+      expect(signedIn.store.get('list')?.unavailable).toBeUndefined()
+      expect(signedIn.store.probeDue('list')).toBe(true)
+      expect(signedIn.check({ ...listing(['opus']), unavailable })).toEqual(['opus', 'gateway'])
+      expect(signedIn.check({ ...listing(['opus', 'newer']), unavailable })).toEqual([
+        'opus',
+        'newer'
+      ])
+    } finally {
+      await signedIn.persistence.close()
+    }
+  })
 })
