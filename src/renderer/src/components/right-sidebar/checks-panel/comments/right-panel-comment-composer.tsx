@@ -23,8 +23,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useActiveEditorTransientDraft } from '../../../diff-comments/active-diff-comment-drafts'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
-import { runWithFinally } from '@/lib/run-with-finally'
-import { useUnsentReviewComment } from './use-unsent-review-comment'
+import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 
 export type RightPanelCommentSubmitResult = { ok: true } | { ok: false; error: string }
 
@@ -96,13 +95,7 @@ export function RightPanelCommentComposer({
   onCancel
 }: RightPanelCommentComposerProps): React.JSX.Element {
   const t = useTranslate()
-  const {
-    text: body = '',
-    setText: setBody,
-    sending: submitting,
-    setSending: setSubmitting,
-    discard
-  } = useUnsentReviewComment(draftKey)
+  const { body, setBody, sending: submitting, send, discard } = useUnsentReviewText(draftKey)
   const imagePending = useGitHubImagePending()
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -194,33 +187,30 @@ export function RightPanelCommentComposer({
       )
       return
     }
-    setSubmitting(true)
     setError(null)
-    await runWithFinally(
-      async () => {
-        try {
-          // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
-          const result = await onSubmit(body)
-          if (result.ok) {
-            discard()
-            onCancel?.()
-          } else {
-            setError(codeHostErrorText(result))
-          }
-        } catch (err) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'auto.components.right.sidebar.ChecksPanel.postCommentFailed',
-                  'Failed to post comment.'
-                )
-          )
+    try {
+      const sent = await send(async () => {
+        // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
+        const result = await onSubmit(body)
+        if (!result.ok) {
+          setError(codeHostErrorText(result))
         }
-      },
-      () => setSubmitting(false)
-    )
-  }, [body, disabled, discard, onCancel, onSubmit, setSubmitting, submitting, imagePendingRef])
+        return result.ok
+      })
+      if (sent) {
+        onCancel?.()
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : translate(
+              'auto.components.right.sidebar.ChecksPanel.postCommentFailed',
+              'Failed to post comment.'
+            )
+      )
+    }
+  }, [body, disabled, onCancel, onSubmit, send, submitting, imagePendingRef])
   const canSubmitComment = hasBoundedCommentBodyText(body)
 
   const handleKeyDown = useCallback(

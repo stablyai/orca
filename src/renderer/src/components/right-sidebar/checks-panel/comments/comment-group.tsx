@@ -34,7 +34,7 @@ import {
   type RightPanelCommentSubmitResult
 } from './right-panel-comment-composer'
 import { CommentRow } from './comment-row'
-import { useHasUnsentReviewComment } from './use-unsent-review-comment'
+import { useHasUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { useTranslate } from '@/i18n/use-translate'
 
 function ReplyComposer({
@@ -44,7 +44,7 @@ function ReplyComposer({
 }: React.ComponentProps<typeof RightPanelCommentComposer> & {
   replying: boolean
 }): React.JSX.Element | null {
-  const hasUnsentReply = useHasUnsentReviewComment(composer.draftKey)
+  const hasUnsentReply = useHasUnsentReviewText(composer.draftKey)
   return replying || hasUnsentReply ? (
     <div className={className}>
       <RightPanelCommentComposer autoFocus={replying} {...composer} />

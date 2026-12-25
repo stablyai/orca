@@ -17125,9 +17125,7 @@
             "9e41c7a6d8": "Started the agent. Threads resolved: {{value0}}.",
             "6f2a8d13b4": "Started the agent.",
             "d84c2f0e61": "Started the agent, but could not resolve the selected threads.",
-            "postCommentFailed": "Failed to post comment.",
-            "editCommentFailed": "Failed to edit comment.",
-            "deleteCommentFailed": "Failed to delete comment."
+            "postCommentFailed": "Failed to post comment."
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "Push & Create {{value0}}",

@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { GitHubCommentResult } from '../../../../../../shared/github/comments/comment-types'
@@ -59,8 +58,7 @@ function Panel({ prNumber }: { prNumber: number }) {
 
 const box = () => screen.queryByPlaceholderText<HTMLTextAreaElement>('Start conversation...')
 
-it('reports a comment refused after its pull request was left and returns the text there only', async () => {
-  const showError = vi.spyOn(toast, 'error')
+it('returns a comment refused after its pull request was left there only', async () => {
   let answer: (result: GitHubCommentResult) => void = () => {}
   post.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
   const { rerender } = render(<Panel prNumber={7} />)
@@ -74,9 +72,6 @@ it('reports a comment refused after its pull request was left and returns the te
   expect(box()).toMatchObject({ value: 'Long answer', disabled: true })
   rerender(<Panel prNumber={8} />)
   await act(async () => answer({ ok: false, error: 'No permission' }))
-  expect(showError.mock.calls).toEqual([
-    ['Failed to post comment.', { description: 'acme/widgets#7: No permission' }]
-  ])
   expect(box()).toBeNull()
 
   rerender(<Panel prNumber={7} />)
@@ -92,4 +87,18 @@ it('reports a comment refused after its pull request was left and returns the te
   rerender(<Panel prNumber={7} />)
   expect(box()).toBeNull()
   expect(post).toHaveBeenCalledTimes(2)
+})
+
+it('closes a box left with its text erased, but not while it is open', () => {
+  const { rerender } = render(<Panel prNumber={9} />)
+  fireEvent.click(screen.getByRole('button', { name: /comment|conversation/i }))
+  fireEvent.change(box()!, { target: { value: 'Half a thought' } })
+  rerender(<Panel prNumber={8} />)
+  rerender(<Panel prNumber={9} />)
+  fireEvent.change(box()!, { target: { value: '' } })
+  expect(box()).toMatchObject({ value: '' })
+
+  rerender(<Panel prNumber={8} />)
+  rerender(<Panel prNumber={9} />)
+  expect(box()).toBeNull()
 })

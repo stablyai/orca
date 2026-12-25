@@ -24,7 +24,6 @@ import { translate } from '@/i18n/i18n'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { gitHubSlugApiForWorkspace } from '@/runtime/repository-github/github-slug-owner-api'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
-import { useMountedRef } from '@/hooks/useMountedRef'
 
 type ChecksPanelCommentMutationsInput = Pick<
   ChecksPanelControllerState,
@@ -41,12 +40,6 @@ type ChecksPanelCommentMutationsInput = Pick<
   Pick<ChecksPanelCommentResolutionState, 'commentsDisabledReason'> &
   Pick<ChecksPanelComposerState, 'isCurrentAsyncResult'> &
   Pick<ChecksPanelContextState, 'pr' | 'prCacheKey' | 'prNumber'>
-
-const postCommentFailedLabel = (): string =>
-  translate(
-    'auto.components.right.sidebar.ChecksPanel.postCommentFailed',
-    'Failed to post comment.'
-  )
 
 export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutationsInput) {
   const {
@@ -65,18 +58,6 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
     setComments,
     setPRCommentReaction
   } = model
-  const mountedRef = useMountedRef()
-  const reviewLabel = pr?.prRepo && `${pr.prRepo.owner}/${pr.prRepo.repo}#${prNumber}`
-  const reportFailure = useCallback(
-    (requestKey: string, failed: string, reason?: string): void => {
-      if (mountedRef.current && isCurrentAsyncResult(requestKey)) {
-        toast.error(reason ?? failed)
-        return
-      }
-      toast.error(failed, { description: [reviewLabel, reason].filter(Boolean).join(': ') })
-    },
-    [isCurrentAsyncResult, mountedRef, reviewLabel]
-  )
   const handleAddPRComment = useCallback(
     async (body: string) => {
       if (!repo || !prNumber || !pr?.prRepo) {
@@ -102,13 +83,14 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
         repoOwnerExecutionHostId,
         prRepo: pr.prRepo
       })
+      if (!isCurrentAsyncResult(requestKey)) {
+        return result.ok ? { ok: true as const } : result
+      }
       if (!result.ok) {
-        reportFailure(requestKey, postCommentFailedLabel(), codeHostErrorText(result))
+        toast.error(codeHostErrorText(result))
         return result
       }
-      if (isCurrentAsyncResult(requestKey)) {
-        setComments((prev) => mergePRCommentIntoList(prev, result.comment))
-      }
+      setComments((prev) => mergePRCommentIntoList(prev, result.comment))
       return { ok: true as const }
     },
     [
@@ -121,7 +103,6 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
       prCacheKey,
       prNumber,
       repo,
-      reportFailure,
       setComments
     ]
   )
@@ -151,35 +132,19 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
           ok: false as const,
           error: { message: errorMessage(error) }
         }))
+      if (!isCurrentAsyncResult(requestKey)) {
+        return result.ok
+      }
       if (!result.ok) {
-        reportFailure(
-          requestKey,
-          translate(
-            'auto.components.right.sidebar.ChecksPanel.editCommentFailed',
-            'Failed to edit comment.'
-          ),
-          result.error.message
-        )
+        toast.error(result.error.message)
         return false
       }
-      if (isCurrentAsyncResult(requestKey)) {
-        setComments((prev) =>
-          prev.map((entry) => (entry.id === comment.id ? { ...entry, body } : entry))
-        )
-      }
+      setComments((prev) =>
+        prev.map((entry) => (entry.id === comment.id ? { ...entry, body } : entry))
+      )
       return true
     },
-    [
-      activeWorktree,
-      branch,
-      isCurrentAsyncResult,
-      pr,
-      prCacheKey,
-      prNumber,
-      repo,
-      reportFailure,
-      setComments
-    ]
+    [activeWorktree, branch, isCurrentAsyncResult, pr, prCacheKey, prNumber, repo, setComments]
   )
 
   const handleDeleteComment = useCallback(
@@ -218,20 +183,14 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
           ok: false as const,
           error: { message: errorMessage(error) }
         }))
-      if (!result.ok) {
-        reportFailure(
-          requestKey,
-          translate(
-            'auto.components.right.sidebar.ChecksPanel.deleteCommentFailed',
-            'Failed to delete comment.'
-          ),
-          result.error.message
-        )
+      if (!isCurrentAsyncResult(requestKey)) {
         return
       }
-      if (isCurrentAsyncResult(requestKey)) {
-        setComments((prev) => prev.filter((entry) => entry.id !== comment.id))
+      if (!result.ok) {
+        toast.error(result.error.message)
+        return
       }
+      setComments((prev) => prev.filter((entry) => entry.id !== comment.id))
     },
     [
       activeWorktree,
@@ -242,7 +201,6 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
       prCacheKey,
       prNumber,
       repo,
-      reportFailure,
       setComments
     ]
   )
@@ -278,16 +236,15 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
       } catch {
         ok = false
       }
-      if (ok) {
-        return true
+      if (!isCurrentAsyncResult(requestKey) || ok) {
+        return ok
       }
-      if (optimisticApplied && isCurrentAsyncResult(requestKey)) {
+      if (optimisticApplied) {
         setComments((current) =>
           setReactionOnSubject(current, reactionSubjectId, content, !reacted)
         )
       }
-      reportFailure(
-        requestKey,
+      toast.error(
         translate(
           'auto.components.right.sidebar.ChecksPanel.updateReactionFailed',
           'Failed to update reaction.'
@@ -303,7 +260,6 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
       prCacheKey,
       prNumber,
       repo,
-      reportFailure,
       setPRCommentReaction,
       setComments
     ]
@@ -357,14 +313,14 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
               prRepo: pr.prRepo
             }
           )
+      if (!isCurrentAsyncResult(requestKey)) {
+        return result.ok ? { ok: true as const } : result
+      }
       if (!result.ok) {
         if (notifyOnFailure) {
-          reportFailure(requestKey, postCommentFailedLabel(), codeHostErrorText(result))
+          toast.error(codeHostErrorText(result))
         }
         return result
-      }
-      if (!isCurrentAsyncResult(requestKey)) {
-        return { ok: true as const }
       }
       // Restore omitted threadId/path on review replies so the sidebar retains parent grouping.
       const mergedComment = canPostPRReviewThreadReply(comment)
@@ -387,7 +343,6 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
       prCacheKey,
       prNumber,
       repo,
-      reportFailure,
       setComments,
       commentsRef
     ]

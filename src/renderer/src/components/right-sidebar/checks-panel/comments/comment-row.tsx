@@ -27,7 +27,7 @@ import {
   QueueForAgentButton,
   ResolveButton
 } from './comment-controls'
-import { useUnsentReviewComment } from './use-unsent-review-comment'
+import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { isMutablePRConversationComment } from '../../../../../../shared/github/comments/pr-comment-mutability'
 
 export function CommentRow({
@@ -85,14 +85,15 @@ export function CommentRow({
   const canMutateComment = isMutablePRConversationComment(comment)
   const [startedEdit, setStartedEdit] = useState(false)
   const {
-    text: unsentEdit,
-    setText: setDraft,
+    body: unsentEdit,
+    edited,
+    setBody: setDraft,
     sending: submittingEdit,
-    setSending: setSubmittingEdit,
+    send: sendEdit,
     discard: discardEdit
-  } = useUnsentReviewComment(`${reviewKey}::edit:${comment.id}`)
-  const editing = startedEdit || unsentEdit !== undefined
-  const draft = unsentEdit ?? comment.body
+  } = useUnsentReviewText(`${reviewKey}::edit:${comment.id}`)
+  const editing = startedEdit || edited
+  const draft = edited ? unsentEdit : comment.body
 
   const handleStartEdit = useCallback((): void => setStartedEdit(true), [])
 
@@ -120,17 +121,11 @@ export function CommentRow({
         closeEdit()
         return
       }
-      setSubmittingEdit(true)
-      try {
-        const ok = await onEditComment(comment, trimmedDraft)
-        if (ok) {
-          closeEdit()
-        }
-      } finally {
-        setSubmittingEdit(false)
+      if (await sendEdit(() => onEditComment(comment, trimmedDraft))) {
+        setStartedEdit(false)
       }
     },
-    [closeEdit, comment, draft, images.pendingRef, onEditComment, setSubmittingEdit]
+    [closeEdit, comment, draft, images.pendingRef, onEditComment, sendEdit]
   )
 
   const handleDelete = useCallback((): void => {
