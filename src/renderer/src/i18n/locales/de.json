@@ -31342,6 +31342,10 @@
         "failedFor": "Für {{name}} konnte kein Bild erzeugt werden.",
         "cancel": "Abbrechen",
         "cancelRunning": "Generieren abbrechen",
+        "tryAgain": "Erneut versuchen",
+        "discard": "Verwerfen",
+        "unsaved": "Neues Bild, noch nicht gespeichert: {{description}}",
+        "readyFor": "Neues Bild für {{name}} ist fertig",
         "signedOut": "{{agent}} ist nicht angemeldet. Melde dich dort an und versuche es dann erneut.",
         "signIn": "Anmelden",
         "signInAgent": "Bei {{agent}} anmelden",
@@ -31353,7 +31357,8 @@
         "face": "Bild generieren",
         "agent": "Mit {{agent}} generieren",
         "setupAgents": "Richte Codex, Grok oder Antigravity ein, um Bilder zu erstellen.",
-        "signInForPicture": "Anmelden, um ein Bild zu generieren"
+        "signInForPicture": "Anmelden, um ein Bild zu generieren",
+        "checking": "Wird geprüft…"
       }
     },
     "linear": {
