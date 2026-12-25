@@ -103,24 +103,21 @@ export async function runManagedHookReconcile(args: {
   return statuses
 }
 
-const latestHookSwitch = new WeakMap<RuntimeClientSettingsController, RuntimeClientSettingsUpdate>()
-
 /** Saves the edit; a switch-off still in force also names the agents whose hooks it could not remove. */
 export async function updateNamingHooksLeft(
   controller: RuntimeClientSettingsController,
   updates: RuntimeClientSettingsUpdate
 ) {
-  if (updates.agentStatusHooksEnabled !== undefined) {
-    latestHookSwitch.set(controller, updates)
-  }
   const statuses: AgentHookInstallStatus[] = []
   const settings = await controller.update(updates, statuses)
   const hooksLeftOnAgents =
     updates.agentStatusHooksEnabled === false ? await failedHookRemovals(statuses) : []
-  const inForce =
-    latestHookSwitch.get(controller) === updates &&
-    controller.get().agentStatusHooksEnabled === false
-  return { settings, ...(hooksLeftOnAgents.length && inForce ? { hooksLeftOnAgents } : {}) }
+  return {
+    settings,
+    ...(hooksLeftOnAgents.length && controller.get().agentStatusHooksEnabled === false
+      ? { hooksLeftOnAgents }
+      : {})
+  }
 }
 
 async function failedHookRemovals(statuses: readonly AgentHookInstallStatus[]) {
@@ -132,10 +129,10 @@ async function failedHookRemovals(statuses: readonly AgentHookInstallStatus[]) {
   const { scanText } =
     await import('../../../agent-hooks/installation/local-agent-hook-footprint-markers')
   const left = await Promise.all(
-    failed.map(async ({ agent, configPath, failureKind }) => {
-      // A broken file without a trace of Orca never had its hooks.
-      const text = failureKind === 'parse' && (await readFile(configPath, 'utf8').catch(() => null))
-      return typeof text === 'string' && scanText(text) === 'absent' ? [] : [agent]
+    failed.map(async ({ agent, configPath }) => {
+      // A readable file with no trace of Orca has no hooks left.
+      const text = await readFile(configPath, 'utf8').catch(() => null)
+      return text !== null && scanText(text) === 'absent' ? [] : [agent]
     })
   )
   return left.flat()

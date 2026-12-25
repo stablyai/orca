@@ -572,18 +572,28 @@ it.each([undefined, { version: 3, phase: 'settled' }] as const)(
     vi.stubEnv('PATH', '')
     const store = createStore()
     store.updateSettings({ agentStatusHooksEnabled: true, agentHookAdmission })
-    expect(cursorHookService.install().state).toBe('installed')
-    const cursorConfig = join(home.path, '.cursor', 'hooks.json')
-    writeFileSync(cursorConfig, `${readFileSync(cursorConfig, 'utf8')}{`)
-    // Broken as well, but Orca never wrote to it.
+    // Malformed, but Orca never wrote to it.
     mkdirSync(join(home.path, '.gemini'))
-    writeFileSync(join(home.path, '.gemini', 'settings.json'), '{')
+    const geminiConfig = join(home.path, '.gemini', 'settings.json')
+    writeFileSync(geminiConfig, '[]')
     const runtime = new RuntimeClientSettingsController(store)
     const flip = async (agentStatusHooksEnabled: boolean) =>
       (await updateNamingHooksLeft(runtime, { agentStatusHooksEnabled })).hooksLeftOnAgents
 
+    expect(await flip(false)).toBeUndefined()
+
+    store.updateSettings({ agentStatusHooksEnabled: true })
+    expect(cursorHookService.install().state).toBe('installed')
+    const cursorConfig = join(home.path, '.cursor', 'hooks.json')
+    writeFileSync(cursorConfig, `${readFileSync(cursorConfig, 'utf8')}{`)
+    writeFileSync(geminiConfig, '{')
+
     expect(await Promise.all([flip(false), flip(true)])).toEqual([undefined, undefined])
     expect(await flip(false)).toEqual(['cursor'])
+    store.updateSettings({ agentStatusHooksEnabled: true })
+    const doubleOff = await Promise.all([flip(false), flip(false)])
+    expect(doubleOff[0]).toEqual(['cursor'])
+    expect([undefined, ['cursor']]).toContainEqual(doubleOff[1])
     if (process.platform === 'linux') {
       store.updateSettings({ agentStatusHooksEnabled: true })
       vi.stubEnv('ORCA_WSL_ORCAD_HOST', '1')
