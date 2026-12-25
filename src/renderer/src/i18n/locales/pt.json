@@ -13208,8 +13208,10 @@
           "searchLanguages": "Pesquisar idiomas…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "O login do Codex não foi concluído",
           "codexSignInTimedOut": "O login do Codex demorou demais para concluir. Tente novamente.",
           "codexSignInUnavailable": "O login do Codex está temporariamente indisponível. Tente novamente em um minuto.",
+          "claudeSignInClosedEarly": "O login do Claude não foi concluído",
           "claudeSignInFailed": "Falha no login do Claude. Tente novamente.",
           "claudeCliNotFound": "CLI do Claude Code não encontrada. Instale o Claude Code e verifique se `{{command}}` está no seu {{pathVariable}} (reinicie o Orca se você acabou de instalá-lo) e tente novamente."
         },
@@ -20317,8 +20319,6 @@
             "8c17d6786d": "Fechar Painel",
             "copyTerminalId": "Copiar ID do Terminal",
             "2cf85a6a55": "Copiar ID do Painel",
-            "39809d152f": "Definir Título…",
-            "clearPaneTitle": "Limpar Título do Painel",
             "06c2b0f043": "Equalizar Tamanhos de Painel",
             "98bccf4fa2": "Dividir Terminal para Baixo",
             "20e565d865": "Dividir Terminal para a Direita",
@@ -26334,7 +26334,7 @@
         "statusCanContinueNow": "{{agent}} já pode continuar.",
         "titleCanContinueNow": "{{agent}} já pode continuar",
         "turnOnAutoContinue": "Continuar automaticamente na redefinição",
-        "titleLimitHit": "{{agent}} atingiu o limite",
+        "titleLimitHit": "Limite da conta atingido",
         "titleModelLimitHit": "Limite de {{model}} atingido",
         "titleUnnamedModelLimitHit": "Limite do modelo atingido",
         "titleIsBack": "{{agent}} está disponível novamente",
@@ -31402,7 +31402,7 @@
       "serveSimUnavailable": "serve-sim não está disponível.",
       "serveSimNoEndpoints": "serve-sim não retornou endpoints de streaming.",
       "serveSimEndpointUnreachable": "serve-sim foi iniciado, mas seu endpoint de streaming não está acessível.",
-      "deviceHubInputBlocked": "O Device Hub do Xcode assumiu a entrada deste simulador, então toques e digitação não chegarão até ele. Feche o Device Hub e conecte o simulador novamente.",
+      "deviceHubInputBlocked": "O Device Hub do Xcode ou outra ferramenta de automação assumiu a entrada deste simulador, então toques e digitação podem não chegar até ele. Feche essa ferramenta e conecte o simulador novamente, ou use Reparar entrada no painel do emulador.",
       "androidSdkMissing": "Android SDK não encontrado. Instale o Android Studio e defina ANDROID_HOME.",
       "adbUnavailable": "adb não está disponível.",
       "noAndroidDevices": "Nenhum dispositivo Android ou AVD encontrado. Crie um no Android Studio.",
@@ -31531,6 +31531,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "Sem moldura"
+    },
+    "repair": {
+      "title": "Reparar a entrada em {{device}}?",
+      "description": "Isso reinicia a interface do sistema do simulador e fecha os apps em execução, portanto dados não salvos podem ser perdidos. O simulador continua ligado.",
+      "action": "Reparar entrada",
+      "shared": "Outros espaços de trabalho também estão usando este simulador e serão desconectados.",
+      "restarted": "Os serviços de entrada do simulador foram reiniciados. Toque na tela para verificar se a entrada funciona.",
+      "failed": "Não foi possível reparar a entrada do simulador.",
+      "working": "Reparando a entrada e reconectando…",
+      "open": "Reparar entrada…"
     }
   },
   "ephemeralVm": {
@@ -35924,7 +35934,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}} foi adicionado ao {{distro}}",
+    "addedNext": "Inicie agentes e terminais pela nova entrada. Controle de código-fonte, worktrees e branches ficam na entrada do Windows.",
+    "back": "Voltar",
     "choice": "Manter em {{drive}} e executar agentes no {{distro}}",
+    "confirm": "Confirmar",
+    "done": "Concluído",
     "updateHost": "Atualize o Orca no {{distro}} para executar agentes lá em uma pasta de uma unidade do Windows.",
     "warning": "Somente para agentes e terminais. Controle de código-fonte, worktrees e branches ficam na entrada do Windows. Edições feitas pelo Windows aparecem ao atualizar. A busca e a abertura rápida podem ficar lentas ou expirar em pastas grandes. O Git que os agentes executam lá por conta própria pode relatar falsas alterações de fim de linha e ficar lento."
   },

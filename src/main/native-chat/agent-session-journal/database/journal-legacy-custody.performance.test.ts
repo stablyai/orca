@@ -30,9 +30,9 @@ import { captureJournalLegacySourceReceipt } from './journal-legacy-source-captu
 import {
   journalSqlReaderPath,
   journalSqlWorkerPath
-} from '../journal-sql-worker-bundle.test-fixture'
-import { custodyTestWorker } from '../journal-sql-custody-worker.test-fixture'
-import { SqlAgentSessionJournal } from '../journal-sql-store'
+} from '../sql-writer/journal-sql-worker-bundle.test-fixture'
+import { custodyTestWorker } from '../sql-writer/journal-sql-custody-worker.test-fixture'
+import { SqlAgentSessionJournal } from '../store/journal-sql-store'
 import { JournalSqlDatabase } from './journal-sql-database'
 
 const OWNED = '0b6f8a52-4a3e-4c4e-9a59-1d5d1f2b8c01'

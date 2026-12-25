@@ -129,7 +129,7 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
     })
   }
 
-  /** A create's scope: its `wslUserAct` lets the folder check start a stopped WSL distro (E9). */
+  /** A create's scope: its `wslUserAct` lets the folder check start a stopped WSL distro. */
   protected resolveTerminalCreateLaunchScope(
     selector: string,
     opts: { wslUserAct?: boolean },

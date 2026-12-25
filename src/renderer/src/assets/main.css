@@ -3544,6 +3544,13 @@ html.native-shell body > .status-bar-change-notice-card {
   --worktree-lineage-title-center: 12px;
 }
 
+/* Without a logo among siblings there is nothing for their names to line up with. */
+[data-line-children]:not(:has(> [data-bot-sidebar-line] [data-worktree-card-line-agent='logo']))
+  > [data-bot-sidebar-line]
+  :is([data-worktree-card-line-agent=''], [data-worktree-card-line-agent-space]) {
+  display: none;
+}
+
 /* Why: title-only cards use py-2 instead of pt-1.25, which drops the title center by 3px. */
 [data-worktree-lineage-row]:not([data-worktree-lineage-compact]):has(
     > * [data-worktree-card-single-line]
