@@ -24,7 +24,7 @@ export class AgentBrowserBridge {
   readonly setActiveTab = (...tab: TabPick) => this.parts.tabs.setActiveTab(...tab)
   readonly onTabChanged = (...tab: TabPick) => this.parts.tabs.onTabChanged(...tab)
   readonly tabList = (worktreeId?: string) => this.parts.tabs.tabList(worktreeId)
-  readonly tabSwitch = (index: number | undefined, ...scope: PageScope) =>
+  readonly tabSwitch = async (index: number | undefined, ...scope: PageScope) =>
     this.parts.tabs.tabSwitch(index, ...scope)
   readonly getPageRowFields = (pageId: string) => this.parts.tabs.getPageRowFields(pageId)
 
