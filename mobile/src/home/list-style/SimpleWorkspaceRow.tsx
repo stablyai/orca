@@ -1,15 +1,14 @@
 import { ChevronDown, ChevronRight, Eye, EyeOff, Pin, PinOff } from 'lucide-react-native'
-import { memo, useId } from 'react'
+import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import type { PRState } from '../../../../src/shared/github/pull-requests/pull-request-types'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
+import { AgentAgedPressable, AgentRelativeTime } from '../../agents/presentation/AgentRelativeTime'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
 import { FailedLabel } from '../../components/feedback/FailedLabel'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
-import { useSharedNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { prStateBadge } from '../../source-control/review/pull-request/checks/pr-checks-presentation'
@@ -17,7 +16,6 @@ import { PrStateIcon } from '../../source-control/review/status/PrStateIcon'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { agentListTitle } from '../../agents/agent-list-row-text'
 import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
@@ -30,10 +28,10 @@ import type {
   WorktreeRowView
 } from '../../worktree/workspace-list/workspace-list-types'
 import { workspaceActivityAt } from './simple-workspace-fold'
+import { LINEAGE_STEP, LineageRail } from './LineageRail'
 
 const MAX_FACES = 3
-// One lineage step puts a child's state under its parent's name; deeper steps stop growing.
-export const LINEAGE_STEP = LIST_LEADING_SLOT + spacing.md
+// Deeper lineage steps stop growing.
 const MAX_LINEAGE_STEPS = 2
 
 export type SimpleRowSwipe = {
@@ -72,7 +70,6 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const now = useSharedNow(30_000)
   const sleeping = status !== null && !isWorktreeActive(item)
   const name = item.displayName || item.repo
   const prState = item.linkedPR?.state ?? ''
@@ -98,7 +95,6 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
       : null
   const failed = status === 'failed'
   const at = workspaceActivityAt(item)
-  const when = at === null ? null : formatTimeAgo(at, now, t)
   // A row on another host names it, unless that is the computer already named.
   const host = view.hostContextLabel === props.computer ? null : view.hostContextLabel
   const project = props.hideProject ? null : item.repo
@@ -119,7 +115,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
       : needing === 1
         ? t('agents.sections.needYouCount_one', '{{count}} needs you', { count: 1 })
         : t('agents.sections.needYouCount_other', '{{count}} need you', { count: needing })
-  const spoken = [
+  const spokenBase = [
     name,
     item.unread ? t('agents.list.unread', 'Unread') : null,
     item.linkedPR
@@ -129,8 +125,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
       : null,
     failed ? t('agents.sections.failed', 'Failed') : null,
     where,
-    health,
-    when
+    health
   ]
     .filter(Boolean)
     .join(', ')
@@ -189,9 +184,12 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
             // Open children hang off a line that starts just under this row's state.
             <LineageRail depth={depth + 1} fades={false} top={RAIL_PARENT_TOP} />
           ) : null}
-          <Pressable
+          <AgentAgedPressable
             accessibilityRole="button"
-            accessibilityLabel={spoken}
+            at={at ?? 0}
+            spokenLabel={(when) =>
+              when ? (spokenBase ? `${spokenBase}, ${when}` : when) : spokenBase
+            }
             disabled={props.isReadOnly}
             onPress={guardPress(() => props.onPress(item))}
             onLongPress={longPress}
@@ -252,7 +250,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   </View>
                 ) : null}
               </View>
-              {session || where || health || when ? (
+              {session || where || health || at !== null ? (
                 <View style={styles.whereLine}>
                   {session ? (
                     <Text style={[styles.where, styles.session]} numberOfLines={1}>
@@ -270,12 +268,12 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                     </Text>
                   ) : null}
                   {/* Under the agent marks, so the right edge scans for recency. */}
-                  {when ? <Text style={styles.when}>{when}</Text> : null}
+                  {at !== null ? <AgentRelativeTime at={at} style={styles.when} /> : null}
                 </View>
               ) : null}
               {props.unsavedName ? <WorktreeUnsavedName name={props.unsavedName} /> : null}
             </View>
-          </Pressable>
+          </AgentAgedPressable>
           {childCount > 0 && onToggleLineage ? (
             <Pressable
               accessibilityRole="button"
@@ -311,35 +309,6 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   )
 }, areStructurallyEqual)
 
-/** The faint line from a parent down its children, under the parent's state; the last child fades it out. */
-function LineageRail(props: { depth: number; fades: boolean; top?: number }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const gradientId = `rail-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
-  const left =
-    Math.round(spacing.lg + (props.depth - 1) * LINEAGE_STEP + LIST_LEADING_SLOT / 2) -
-    RAIL_WIDTH / 2
-  return (
-    // Each row's piece overlaps the next by a hair so fractional row heights leave no seam.
-    <View pointerEvents="none" style={[styles.rail, { left, top: props.top ?? -0.5 }]}>
-      {props.fades ? (
-        <Svg width={RAIL_WIDTH} height="100%">
-          <Defs>
-            <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={colors.lineageRail} stopOpacity={1} />
-              <Stop offset="1" stopColor={colors.lineageRail} stopOpacity={0} />
-            </LinearGradient>
-          </Defs>
-          <Rect width={RAIL_WIDTH} height="100%" fill={`url(#${gradientId})`} />
-        </Svg>
-      ) : (
-        <View style={styles.railSolid} />
-      )}
-    </View>
-  )
-}
-
-const RAIL_WIDTH = 1
 // Below the parent's 21 pt state lane, which starts 11 pt down, with a small gap.
 const RAIL_PARENT_TOP = 11 + 21 + 6
 const CHILDREN_HIT_SLOP = { top: 6, bottom: 6 } as const
@@ -359,8 +328,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   pressed: { backgroundColor: colors.translucentFill },
   dimmed: { opacity: 0.6 },
-  rail: { position: 'absolute', bottom: -0.5, width: RAIL_WIDTH },
-  railSolid: { flex: 1, backgroundColor: colors.lineageRail },
   lane: {
     width: LIST_LEADING_SLOT,
     height: type.rowTitle.lineHeight,

@@ -82,61 +82,6 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     }
   }
 
-  protected registerWebSocketDispatchAbort(ws: WebSocket): {
-    signal: AbortSignal
-    dispose: () => void
-  } {
-    const abortController = new AbortController()
-    if (ws.readyState !== ws.OPEN) {
-      abortController.abort()
-      return { signal: abortController.signal, dispose: () => {} }
-    }
-
-    let state = this.wsDispatchAbortStates.get(ws)
-    if (!state) {
-      state = {
-        controllers: new Set(),
-        abortOnClose: () => this.abortWebSocketDispatches(ws)
-      }
-      this.wsDispatchAbortStates.set(ws, state)
-      // Why: many streaming RPCs share one WebSocket; one socket-level abort fan-out avoids MaxListenersExceededWarning.
-      ws.on('close', state.abortOnClose)
-      ws.on('error', state.abortOnClose)
-    }
-    state.controllers.add(abortController)
-
-    return {
-      signal: abortController.signal,
-      dispose: () => {
-        const current = this.wsDispatchAbortStates.get(ws)
-        if (!current) {
-          return
-        }
-        current.controllers.delete(abortController)
-        if (current.controllers.size > 0) {
-          return
-        }
-        this.wsDispatchAbortStates.delete(ws)
-        ws.off('close', current.abortOnClose)
-        ws.off('error', current.abortOnClose)
-      }
-    }
-  }
-
-  protected abortWebSocketDispatches(ws: WebSocket): void {
-    const state = this.wsDispatchAbortStates.get(ws)
-    if (!state) {
-      return
-    }
-    this.wsDispatchAbortStates.delete(ws)
-    ws.off('close', state.abortOnClose)
-    ws.off('error', state.abortOnClose)
-    for (const controller of state.controllers) {
-      controller.abort()
-    }
-    state.controllers.clear()
-  }
-
   /** Reads the pairing identity and serves it (or its failure) from here on. */
   protected loadPairingIdentity(): PairingIdentityInitialization {
     const identity = this.initializePairingIdentity()
@@ -200,7 +145,10 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
       botShareDevices: new BotShareDeviceStore(
         this.userDataPath,
         // Off, no teammate's device signs in or acts; its row stays stored.
-        (grant) => teamSharingOn() && botSharedWithAccount(this.runtime.bots.list(), grant)
+        (device) =>
+          teamSharingOn() &&
+          botSharedWithAccount(this.runtime.bots.list(), device) &&
+          !this.runtime.phoneAccess?.teammates.hasEnded(device.accountPhone?.sessionId ?? '')
       ),
       e2eeKeypair
     }

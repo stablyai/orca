@@ -37,7 +37,9 @@ export async function closeCapturedStructuredSession(
     return false
   }
   if (!keepRunning) {
-    await host.close(sessionId, cause)
+    await (cause === 'evict'
+      ? host.close(sessionId, cause, { evictedBy: 'tab-close' })
+      : host.close(sessionId, cause))
   }
   return result.committed
 }

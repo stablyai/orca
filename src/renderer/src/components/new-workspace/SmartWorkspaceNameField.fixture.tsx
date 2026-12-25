@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
+import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import { useAppStore } from '@/store'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { buildTaskSourceContextFromRepo } from '../../../../shared/work-items/task-source-context'
@@ -252,6 +253,7 @@ function seedSourceProviders(): void {
 
 function ComposerSurfacePreview({ initialQuery = '' }: { initialQuery?: string }) {
   const [value, setValue] = useState(initialQuery)
+  const [pendingEmojiShortcodes] = useState(() => new PendingWorkspaceEmojiShortcodes())
   const [selectedSource, setSelectedSource] =
     useState<SmartWorkspaceNameFieldProps['selectedSource']>(null)
   return (
@@ -267,6 +269,7 @@ function ComposerSurfacePreview({ initialQuery = '' }: { initialQuery?: string }
           onRepoChange={() => {}}
           value={value}
           onValueChange={setValue}
+          pendingEmojiShortcodes={pendingEmojiShortcodes}
           onGitHubItemSelect={() => {}}
           onGitLabItemSelect={() => {}}
           onBranchSelect={() => {}}

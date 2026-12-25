@@ -1,10 +1,45 @@
 import { expect, it } from 'vitest'
 import {
+  getProviderChecksOutcome,
+  summarizeProviderChecks
+} from '../../../../shared/source-control/checks/provider-check-summary'
+import {
   derivePRCheckStatus,
   summarizePRCheckRollup
 } from '../../../../shared/source-control/checks/pr-check-status'
 import type { PRCheckContext } from './pr-check-rollup'
 import { mapGraphQLPRCheckPages, mapRestCheckRun } from './pr-checks-response-mapping'
+
+it.each([
+  ['FAILURE', 'failure'],
+  ['PENDING', 'pending']
+] as const)(
+  'preserves the rollup outcome for a %s status beside a same-name cancelled check',
+  (state, outcome) => {
+    const contexts: PRCheckContext[] = [
+      {
+        __typename: 'CheckRun',
+        name: 'build',
+        status: 'COMPLETED',
+        conclusion: 'CANCELLED',
+        checkSuite: { databaseId: 1 }
+      },
+      {
+        __typename: 'StatusContext',
+        context: 'build',
+        state,
+        targetUrl: 'https://ci.example/build'
+      }
+    ]
+    const checks = mapGraphQLPRCheckPages(
+      { owner: 'acme', repo: 'widgets' },
+      { headSha: 'abc123', contexts, suites: [] }
+    )
+
+    expect(getProviderChecksOutcome(summarizePRCheckRollup(contexts))).toBe(outcome)
+    expect(getProviderChecksOutcome(summarizeProviderChecks(checks))).toBe(outcome)
+  }
+)
 
 it('lists a required status that has not reported yet as pending, matching the rollup summary', () => {
   const contexts: PRCheckContext[] = [

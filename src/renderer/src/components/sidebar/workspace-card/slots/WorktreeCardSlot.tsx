@@ -1,5 +1,6 @@
 import React from 'react'
 import { CircleX } from 'lucide-react'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
@@ -29,6 +30,16 @@ function slotLabel(signal: SlotSignal, t: Translate): string | undefined {
   }
 }
 
+/** A sidebar row's time spot. Why 2.5em: fits the widest English time ("999d") so title icons line up; "offline" and
+ *  longer localized labels grow past it. */
+export const CARD_TIME_SLOT_CLASS_NAME =
+  'inline-flex min-w-[2.5em] shrink-0 items-center justify-end whitespace-nowrap text-3xs leading-none tabular-nums'
+
+/** The working mark in a sidebar row's time spot. */
+export function CardWorkingSpinner(): React.JSX.Element {
+  return <AgentWorkingSpinner size={12} />
+}
+
 /** The title's time, or its host's offline state. */
 export function WorktreeCardSlot({
   signal,
@@ -45,9 +56,8 @@ export function WorktreeCardSlot({
     <span
       data-worktree-card-slot={signal.kind}
       title={slotLabel(signal, t)}
-      // Why 2.5em: fits the widest English time ("999d") so title icons line up; "offline" and longer localized labels grow past it.
       className={cn(
-        'inline-flex min-w-[2.5em] shrink-0 items-center justify-end whitespace-nowrap text-3xs leading-none tabular-nums',
+        CARD_TIME_SLOT_CLASS_NAME,
         signal.kind === 'offline'
           ? 'italic text-muted-foreground/70'
           : timeTone === 'unread'
@@ -110,7 +120,8 @@ export function WorktreeCardTitlePills({
   resolveTargets
 }: {
   exceptions: readonly SlotException[]
-  resolveTargets: (kind: SlotException['kind']) => SlotTarget[]
+  /** Null: the pills only say it. */
+  resolveTargets: ((kind: SlotException['kind']) => SlotTarget[]) | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const pills = exceptions.filter(
@@ -119,6 +130,15 @@ export function WorktreeCardTitlePills({
   )
   if (pills.length === 0) {
     return null
+  }
+  if (!resolveTargets) {
+    return (
+      <>
+        {pills.map((pill) => (
+          <WorktreeCardStatusPill key={pill.kind} signal={pill} />
+        ))}
+      </>
+    )
   }
   return (
     <>

@@ -1,11 +1,12 @@
 import { OrcaRuntimeWithHandleMobileUnsubscribe } from './mobile-terminal-unsubscribe'
+import { pickMostRecentActor } from './mobile-subscriber-picks'
 
 export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeWithHandleMobileUnsubscribe {
   // Apply the most recent actor's viewport and earliest valid restore baseline; return whether no fit override remains, including failed-restore rollback (#7588).
   async applyMobileDisplayMode(ptyId: string): Promise<boolean> {
     const mode = this.getMobileDisplayMode(ptyId)
     const inner = this.mobileSubscribers.get(ptyId)
-    const subscriber = inner ? this.pickMostRecentActor(inner) : null
+    const subscriber = inner ? pickMostRecentActor(inner) : null
     const subscriberRecord = subscriber && inner ? inner.get(subscriber.clientId) : null
 
     if (mode === 'desktop') {
@@ -21,7 +22,11 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
       }
       const anyWasResized = clearedFitSubscribers.length > 0
       // Held overrides can outlive all fitted subscriber flags after null-viewport resubscribe; restore from the common baseline resolver (#7588).
-      if (anyWasResized || this.terminalFitOverrides.has(ptyId)) {
+      if (
+        anyWasResized ||
+        this.terminalFitOverrides.has(ptyId) ||
+        (this.layouts.get(ptyId)?.kind === 'phone' && this.lastRendererSizes.has(ptyId))
+      ) {
         const restore = this.resolveDesktopRestoreTarget(ptyId)
         const result = await this.enqueueLayout(ptyId, {
           kind: 'desktop',
@@ -29,7 +34,7 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
           rows: restore.rows
         })
         // Failed restore retains the override; re-arm flags so a later finite unsubscribe still schedules restoration (#7588).
-        if (!result.ok) {
+        if (!result.ok && this.layouts.get(ptyId)?.kind === 'phone') {
           for (const sub of clearedFitSubscribers) {
             sub.wasResizedToPhone = true
           }
@@ -83,7 +88,7 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
     this.refreshRendererGeometry(ptyId, cols, rows)
   }
 
-  // Fresh pane measurements update restore baselines without resizing, bypassing cascade suppression and override-echo filtering (docs/mobile-fit-hold.md).
+  // Fresh pane measurements update restore baselines without resizing, bypassing cascade suppression and override-echo filtering.
   recordRendererGeometry(ptyId: string, cols: number, rows: number): void {
     if (cols <= 0 || rows <= 0) {
       return

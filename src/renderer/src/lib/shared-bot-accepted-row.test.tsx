@@ -12,7 +12,7 @@ import {
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { getHostKeyedBotSidebarEntries } from '@/components/bots/bot-sidebar-entry-keys'
-import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
+import { SharedBotPendingPage } from '@/components/bots/sharing/SharedBotPendingPage'
 import { activateAndRevealFolderWorkspace } from './workspace/activation/worktree-activation'
 import { openBotHomeTab } from './bot-catalog'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/remote-runtime/protocol/protocol-version'
@@ -358,7 +358,9 @@ describe('opening it from anywhere while it connects', () => {
           title: id,
           shortcut: ''
         })),
-        isBotPage: false,
+        showsHomeTab: false,
+        isGroupHome: false,
+        groupMembers: [],
         activeFolderWorkspaceKey: null,
         pluginSystemEnabled: false,
         pluginFetchStatus: 'ready',

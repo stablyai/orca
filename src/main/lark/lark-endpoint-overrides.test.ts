@@ -19,7 +19,7 @@ import {
 import { LarkHostService } from './lark-host-service'
 import { reportLarkConnectError } from './lark-probe-error'
 import { LarkRestClient } from './lark-rest-client'
-import { saveAndConnectLarkApp, toLarkAppStatus } from './lark-setup-service'
+import { saveAndConnectLarkApp, startLarkQrSession, toLarkAppStatus } from './lark-setup-service'
 import { LarkStateStore } from './lark-state-store'
 import { LarkWsManager } from './lark-ws-manager'
 
@@ -149,7 +149,7 @@ describe('Lark base URL overrides', () => {
     )
     expect(reported).toEqual({
       ok: false,
-      error: 'connect_failed',
+      error: 'invalid_endpoint_setting',
       detail: `Invalid ${LARK_API_BASE_URL_ENV}: bad`
     })
     expect(fetchSpy).not.toHaveBeenCalled()
@@ -278,6 +278,12 @@ describe('Lark base URL overrides', () => {
           region: 'feishu'
         })
       ).rejects.toThrow(envName)
+      // Refused before registration, which would create an app nobody can save.
+      expect(await startLarkQrSession(bot, 'feishu')).toEqual({
+        ok: false,
+        error: 'invalid_endpoint_setting',
+        detail: expect.stringContaining(envName)
+      })
       expect(mainFetchSpy).not.toHaveBeenCalled()
     }
   )

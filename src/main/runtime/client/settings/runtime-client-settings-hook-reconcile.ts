@@ -1,11 +1,12 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import {
   isAgentStatusHooksEnabledForAgent,
+  needsFullHookReconcile,
   type AgentStatusHooksSettings
 } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
+  editsAgentHooks,
   isHookStartupQuitting,
   pendingAgentHookBirthProof
 } from '../../../agent-hooks/installation/agent-hook-birth-proof'
@@ -17,6 +18,7 @@ import {
   releaseHeldHermesRepair
 } from '../../../hermes/hermes-arguments-profile'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shape'
 
 type HookReconcileSettings = AgentLaunchProfileSettings & NonNullable<AgentStatusHooksSettings>
@@ -27,6 +29,25 @@ type HookStore = {
 }
 
 export const pendingBirthProof = pendingAgentHookBirthProof
+
+export type SettingsStore = Pick<
+  RuntimeStore,
+  | 'getSettings'
+  | 'updateSettings'
+  | 'updateSettingsAndFlush'
+  | 'runDurableMutation'
+  | 'isWritesFrozen'
+>
+export { loadAgentHookEdit } from '../../../agent-hooks/installation/agent-hook-birth-proof'
+export { trackAgentHookMasterSettingUpdate as trackHookSetting } from '../../../telemetry/agent-hook-controls-telemetry'
+
+export function isModeOnlyHookEdit(updates: RuntimeClientSettingsUpdate): boolean {
+  return (
+    typeof updates.agentStatusHooksEnabled !== 'boolean' &&
+    updates.disabledTuiAgents === undefined &&
+    ('agentDefaultSurface' in updates || 'nativeChatProviders' in updates)
+  )
+}
 
 export async function runManagedHookReconcile(args: {
   owner: object
@@ -55,7 +76,7 @@ export async function runManagedHookReconcile(args: {
   const statuses = await applyAgentStatusHooksEnabled(enabled, settings, {
     cleanupOnly,
     agents: hermesOnly ? ['hermes'] : undefined,
-    // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
+    // COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop with the bridge.
     keepSharedEntries: isWslHostOrcadProcess(),
     shouldHydrateShellPath: getAppEnvironment().isPackaged(),
     onInstallError: recordManagedHookInstallFailure,
@@ -63,7 +84,9 @@ export async function runManagedHookReconcile(args: {
       const current = store?.getSettings?.()
       return (
         current !== undefined &&
-        (!heldProof || cleanupOnly || !isHookStartupQuitting(store ?? undefined)) &&
+        ((!heldProof && settings.agentHookAdmission?.version !== 3) ||
+          cleanupOnly ||
+          !isHookStartupQuitting(store ?? undefined)) &&
         isAgentStatusHooksEnabledForAgent(current, agent)
       )
     }
@@ -77,11 +100,14 @@ export function reconcileAgentView(
   before: HookReconcileSettings & AgentViewSettings,
   after: HookReconcileSettings & AgentViewSettings,
   updates: RuntimeClientSettingsUpdate,
-  store?: { getSettings?: () => AgentViewSettings; isWritesFrozen?: () => boolean } | null
+  store?: { getSettings?: () => AgentViewSettings; isWritesFrozen?: () => boolean } | null,
+  birthProof = pendingAgentHookBirthProof()
 ): Promise<void> {
-  const birthProof = pendingAgentHookBirthProof()
   if (!birthProof) {
-    return getClaudeAgentViewService().reconcile(after)
+    const view = getClaudeAgentViewService().reconcile(after)
+    return before.agentHookAdmission?.version === 3 && isModeOnlyHookEdit(updates)
+      ? Promise.resolve()
+      : view
   }
   const relevant =
     settingsUpdateHookReconcile(before, after, updates) === 'all' ||
@@ -110,14 +136,10 @@ export function settingsUpdateHookReconcile(
   after: HookReconcileSettings,
   updates: RuntimeClientSettingsUpdate
 ): 'all' | 'hermes' | null {
-  if (
-    // An explicit enable while already enabled is a repair request (`orca agent hooks on`), so a wiped hook config reinstalls.
-    updates.agentStatusHooksEnabled === true ||
-    (typeof updates.agentStatusHooksEnabled === 'boolean' &&
-      (before.agentStatusHooksEnabled !== false) !== updates.agentStatusHooksEnabled) ||
-    (updates.disabledTuiAgents !== undefined &&
-      !haveSameDisabledTuiAgents(before.disabledTuiAgents, after.disabledTuiAgents))
-  ) {
+  if (before.agentHookAdmission?.version === 3 && editsAgentHooks(updates)) {
+    return null
+  }
+  if (needsFullHookReconcile(before, after, updates)) {
     return 'all'
   }
   // Older clients still save Arguments here.

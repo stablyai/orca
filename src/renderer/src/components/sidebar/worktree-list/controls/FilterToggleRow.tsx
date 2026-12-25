@@ -1,7 +1,14 @@
 import React from 'react'
-import { DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import { SwitchIndicator } from '@/components/ui/switch'
 import { cn } from '@/lib/class-names'
+
+// Radix focuses the row under the pointer, which would end typing in this menu's own search field.
+function keepSearchFieldFocus(event: React.PointerEvent): void {
+  if (event.currentTarget.closest('[role="menu"]')?.querySelector('input:focus')) {
+    event.preventDefault()
+  }
+}
 
 export function FilterToggleRow({
   icon,
@@ -22,15 +29,26 @@ export function FilterToggleRow({
   indented?: boolean
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
+    <DropdownMenuItem
+      variant="switch"
+      role="menuitemcheckbox"
       aria-checked={checked}
       aria-label={ariaLabel}
-      onClick={() => onChange(!checked)}
+      onSelect={(event) => {
+        event.preventDefault()
+        onChange(!checked)
+      }}
+      onPointerMove={keepSearchFieldFocus}
+      onPointerLeave={keepSearchFieldFocus}
+      // Only a full click flips a switch, not a mouse press that began on another row.
+      onPointerUp={(event) => {
+        if (event.pointerType === 'mouse') {
+          event.preventDefault()
+        }
+      }}
       className={cn(
         // Avoid px-* because Tailwind v4 padding-inline outranks physical pl-* indentation.
-        'flex w-full items-start justify-between gap-2 rounded-[5px] py-1.5 pr-2 text-left text-[12px] font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+        'items-start justify-between',
         indented ? 'pl-7' : 'pl-2'
       )}
     >
@@ -51,6 +69,6 @@ export function FilterToggleRow({
           className="data-[state=checked]:bg-primary"
         />
       </span>
-    </button>
+    </DropdownMenuItem>
   )
 }

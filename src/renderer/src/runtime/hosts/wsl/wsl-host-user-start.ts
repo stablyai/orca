@@ -28,7 +28,7 @@ const starting = new Map<string, Promise<boolean>>()
 /**
  * Start is the user acting on the host, so it may boot the distro (E9); then the host reconnects.
  * One explicit connect: main hands it to the WSL host, which refuses a host whose Remove is pending
- * instead of keeping it (E11). Repeated clicks while it boots share one start.
+ * instead of keeping it. Repeated clicks while it boots share one start.
  */
 export function startWslHostAndReloadProjects(
   environmentId: string,
