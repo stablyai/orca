@@ -19,13 +19,19 @@ describe('host control handshake', () => {
 
   it('a session write failure after a valid proof closes 4429 (not 4401) and keeps the serving control seated', async () => {
     const h = setup()
-    const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }
+    const { assignmentEpoch } = (await h.relay.directorAssign({
+      userId: USER,
+      relayHostId: h.key.relayHostId,
+      cellUrl: EDGE_URL
+    })) as { assignmentEpoch: number }
     const serving = await h.activate(assignmentEpoch)
     expect(serving.attachment?.phase).toBe('active')
 
     const put = h.state.ctx.storage.put
     h.state.ctx.storage.put = async (k: string, v: unknown) => {
-      if (k === 'session') { throw new Error('storage unavailable') }
+      if (k === 'session') {
+        throw new Error('storage unavailable')
+      }
       return put(k, v)
     }
     const next = await h.open()
@@ -40,7 +46,11 @@ describe('host control handshake', () => {
 
   it('a replaced control whose peer never answers the close is not the seat phones are sent to', async () => {
     const h = setup()
-    const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }
+    const { assignmentEpoch } = (await h.relay.directorAssign({
+      userId: USER,
+      relayHostId: h.key.relayHostId,
+      cellUrl: EDGE_URL
+    })) as { assignmentEpoch: number }
     const stalled = await h.activate(assignmentEpoch)
     const fresh = await h.activate(assignmentEpoch)
     // The stalled control is still listed (CLOSING) ahead of the new one.
@@ -52,7 +62,11 @@ describe('host control handshake', () => {
 
   it('a concurrent proof that fails while another seats leaves no orphan mark under the live control', async () => {
     const h = setup()
-    const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }
+    const { assignmentEpoch } = (await h.relay.directorAssign({
+      userId: USER,
+      relayHostId: h.key.relayHostId,
+      cellUrl: EDGE_URL
+    })) as { assignmentEpoch: number }
     const seating = await h.open()
     const failing = await h.open()
     await h.hello(seating, assignmentEpoch)
@@ -71,7 +85,9 @@ describe('host control handshake', () => {
     }
     let sessionPuts = 0
     storage.put = async (k: string, v: unknown) => {
-      if (k === 'session' && ++sessionPuts === 2) { throw new Error('storage unavailable') }
+      if (k === 'session' && ++sessionPuts === 2) {
+        throw new Error('storage unavailable')
+      }
       return put(k, v)
     }
     Reflect.set(h.relay, 'connsCache', null)
@@ -94,4 +110,3 @@ describe('host control handshake', () => {
     expect(alarm === null || alarm > Date.now() + 1_000).toBe(true)
   })
 })
-

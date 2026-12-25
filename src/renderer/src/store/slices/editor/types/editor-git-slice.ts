@@ -30,6 +30,8 @@ export type EditorGitSlice = {
 
   gitStatusByWorktree: Record<string, GitStatusEntry[]>
   gitStatusHeadByWorktree: Record<string, string>
+  /** True when the last successful Git status reported `core.ignorecase=true` for this checkout. */
+  gitStatusIgnoreCaseByWorktree: Record<string, true>
   gitRebaseIndexObservationByWorktree: Record<string, string | undefined>
   /** The paused operation's run identity from the last status read; Abort is bound to it. */
   gitOperationRunIdentityByWorktree: Record<string, string | null | undefined>
