@@ -61,8 +61,9 @@ __orca_omp_cwd_is_usable() {
 __orca_omp_exec() {
   if [[ "\${OSTYPE:-}" == darwin* ]]; then
     # Why only omp: macOS gives it Orca's Dock icon, but Claude Code needs the ID to recognize its terminal (#21768).
-    # Why exec, not command: macOS bash would stay the foreground process instead of omp.
-    ( unset -f omp; unset __CFBundleIdentifier; exec omp "$@" )
+    # Why exec: macOS bash would stay the foreground process instead of omp. The last command keeps
+    # the shell's own not-found message, which automations read.
+    ( unset -f omp; unset __CFBundleIdentifier; command -v omp >/dev/null && exec omp "$@"; command omp "$@" )
   else
     command omp "$@"
   fi
