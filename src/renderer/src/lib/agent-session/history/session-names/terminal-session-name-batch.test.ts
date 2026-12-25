@@ -355,4 +355,43 @@ describe('a named tab whose session is swapped', () => {
     expect(tabName()).toBe('New')
     expect(savedName('second')).toBe('New')
   })
+
+  it('keeps both names when another window renames the session the tab is leaving', () => {
+    runSession('second')
+    settle()
+    rename('Beta')
+    settle()
+    runSession('first')
+    settle()
+    writeFromOtherWindow('first', 'Updated', 4_000_000_000_000)
+    runSession('second')
+    settle()
+    expect(tabName()).toBe('Beta')
+    expect(savedName('second')).toBe('Beta')
+    expect(savedName('first')).toBe('Updated')
+  })
+
+  it('stays cleared after resuming a session another open tab named the same', () => {
+    writeFromOtherWindow('second', 'Auth work', 1, { tabId: 'tab-2' })
+    const [tab] = useAppStore.getState().tabsByWorktree['wt-1']
+    useAppStore.setState({
+      tabsByWorktree: { 'wt-1': [tab, { ...tab, id: 'tab-2', customTitle: 'Auth work' }] }
+    })
+    runSession('second')
+    settle()
+    useAppStore.getState().setTabCustomTitle('tab-1', null)
+    settle()
+    expect(tabName()).toBeNull()
+  })
+
+  it('forgets only the current session name when the tab name is cleared', () => {
+    runSession('second')
+    settle()
+    rename('Beta')
+    settle()
+    useAppStore.getState().setTabCustomTitle('tab-1', null)
+    settle()
+    expect(savedName('second')).toBeNull()
+    expect(savedName('first')).toBe('Auth work')
+  })
 })

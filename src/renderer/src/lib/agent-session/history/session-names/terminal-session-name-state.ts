@@ -5,6 +5,7 @@ import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/wo
 import type { AgentPaneConversation } from '../../identity/pane-agent-conversations'
 import {
   getTerminalSessionNameEntry,
+  terminalSessionNameEntries,
   terminalSessionNameKey,
   terminalSessionNamesOwnedBy,
   type TerminalSessionNameForget
@@ -53,7 +54,13 @@ export const deferredByTabId = new Map<string, DeferredObservation>()
 // starting). Kept until the tab's session is known or the tab closes, however long that takes.
 export const renamedFromByTabId = new Map<string, string>()
 // What the last pass saw on each bound tab, so a pass can tell a rename made while bound.
-export type SeenTabName = { key: string; paneKey: string; name: string }
+export type SeenTabName = {
+  key: string
+  paneKey: string
+  name: string
+  /** The name was the session's saved one, even if another window has renamed the session since. */
+  own?: boolean
+}
 export const lastSeenByTabId = new Map<string, SeenTabName>()
 
 export function bindingOf(
@@ -81,7 +88,8 @@ export function tabIsOpen(state: AppState, tabId: string): boolean {
   return getTerminalTabOwnerWorktreeId(state.tabsByWorktree, tabId) !== null
 }
 
-/** Names a clear of `tabId` forgets: what it owns, plus its session's name left by a closed tab
+/** Names a clear of `tabId` forgets: its session's and copies of the name shown (other sessions it
+ *  held keep theirs), or all it owns when its session is unknown, plus its session's name left by a closed tab
  *  when the tab was showing that name (a resumed tab cleared before a pass adopted it). */
 export function namesClearedBy(
   state: AppState,
@@ -89,7 +97,12 @@ export function namesClearedBy(
   binding: Binding | null,
   shownNames: readonly string[]
 ): TerminalSessionNameForget[] {
-  const names = terminalSessionNamesOwnedBy(tabId)
+  const names = terminalSessionNamesOwnedBy(tabId).filter(
+    ({ key }) =>
+      !binding ||
+      key === binding.key ||
+      shownNames.includes(terminalSessionNameEntries().get(key)?.title ?? '')
+  )
   if (binding) {
     const entry = getTerminalSessionNameEntry(binding.executionHostId, binding.providerSession.id)
     if (

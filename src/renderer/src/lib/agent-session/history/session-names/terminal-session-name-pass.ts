@@ -19,7 +19,7 @@ import {
   refreshTerminalSessionNames,
   saveTerminalSessionName,
   terminalSessionNameEntries,
-  terminalSessionNamesOwnedBy
+  terminalSessionNameKey
 } from './terminal-session-names'
 import {
   LOCAL_TAB_NAME_WRITE_GRACE_MS,
@@ -89,7 +89,8 @@ function settleDeferredOfClosedTabs(
         title: deferred.name
       })
     } else {
-      forgetTerminalSessionNames(terminalSessionNamesOwnedBy(tabId))
+      const key = terminalSessionNameKey(deferred.executionHostId, deferred.sessionId)
+      forgetTerminalSessionNames([{ key, ownerTabId: tabId }])
     }
   }
 }
@@ -120,7 +121,7 @@ function followSwappedSession(
   tabId: string,
   binding: Binding,
   name: string,
-  previous: { key: string; paneKey: string } | undefined,
+  previous: SeenTabName | undefined,
   now: number,
   result: TerminalSessionNamePassResult
 ): boolean {
@@ -130,7 +131,8 @@ function followSwappedSession(
   refreshTerminalSessionNames()
   const saved = terminalSessionNameEntries()
   const next = saved.get(binding.key)?.title ?? ''
-  if (name ? saved.get(previous.key)?.title !== name : !next) {
+  const own = (previous.own && previous.name === name) || saved.get(previous.key)?.title === name
+  if (name ? !own : !next) {
     return false
   }
   if (next !== name) {
@@ -250,8 +252,11 @@ function reconcileNames(
     }
     deferredByTabId.delete(tab.id)
     // A retitle that arrived shows the name of the session it was made for, not of the last one seen.
-    if (followSwappedSession(tab.id, binding, name, write?.followed ?? previous, now, result)) {
-      keepUnsettledSwap(seen, tab.id, previous, binding)
+    const shownFor = write?.followed ? { ...write.followed, name, own: true } : previous
+    if (followSwappedSession(tab.id, binding, name, shownFor, now, result)) {
+      if (localNameWriteByTabId.get(tab.id)?.name !== name) {
+        keepUnsettledSwap(seen, tab.id, previous, binding)
+      }
       continue
     }
     const entry = getTerminalSessionNameEntry(binding.executionHostId, binding.providerSession.id)
@@ -317,6 +322,12 @@ function reconcileNames(
       lastSeenByTabId.delete(tabId)
     }
   } else {
+    for (const [tabId, shown] of seen) {
+      const before = lastSeenByTabId.get(tabId)
+      shown.own =
+        terminalSessionNameEntries().get(shown.key)?.title === shown.name ||
+        (before?.own && before.key === shown.key && before.name === shown.name)
+    }
     replaceLastSeen(seen)
   }
   return result
