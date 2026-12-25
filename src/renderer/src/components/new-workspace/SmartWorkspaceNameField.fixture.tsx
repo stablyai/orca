@@ -180,23 +180,15 @@ const jiraIssuesFixture: JiraIssue[] = [
   )
 ]
 
-const githubItemsFixture: GitHubWorkItem[] = [
-  'Create worktree GitHub PRs and issues dropdown is too short',
-  'fix(composer): keep workspace source popover scrollable',
-  'feat(sidebar): show active branch status badge',
-  'Terminal scrollback resets when switching split panes',
-  'refactor(runtime): simplify remote host reconnect handshake',
-  'Support custom base ref when creating worktree from PR',
-  'chore(deps): bump radix-ui popover primitives',
-  'Keyboard navigation skips disabled items in command list'
-].map((title, i) => ({
-  id: `gh-${48768 - i}`,
+// More rows than the popover fits, so the list has to scroll.
+const githubItemsFixture: GitHubWorkItem[] = Array.from({ length: 12 }, (_, i) => ({
+  id: `gh-${120 - i}`,
   repoId: repo.id,
   type: i % 2 === 0 ? 'issue' : 'pr',
-  number: 48768 - i,
-  title,
+  number: 120 - i,
+  title: `Sample result ${i + 1}: keep the workspace source list easy to browse`,
   state: 'open',
-  url: `https://github.com/stablyai/orca/issues/${48768 - i}`,
+  url: `https://github.com/stablyai/orca/issues/${120 - i}`,
   labels: [],
   updatedAt: '2026-11-12T00:00:00.000Z',
   author: 'dev'

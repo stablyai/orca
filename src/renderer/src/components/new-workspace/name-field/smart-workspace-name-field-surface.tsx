@@ -34,8 +34,10 @@ function SmartWorkspaceSourcePopover({
 }): React.JSX.Element {
   // Warm the children with the field. Radix must own dismissal even while the import is pending.
   useEffect(() => SourceResults.preload(), [])
-  const { localInputRef, tabsListRef, resultsRetryRef } = controller
+  const { localInputRef, mode, tabsListRef, resultsRetryRef } = controller
   const focusInput = () => localInputRef.current?.focus({ preventScroll: true })
+  // Why: results must not cover the dialog's submit footer while a workspace or branch name is typed.
+  const keepsFooterClear = mode === 'smart' || mode === 'branches'
 
   return (
     <PopoverContent
@@ -46,6 +48,11 @@ function SmartWorkspaceSourcePopover({
       avoidCollisions={false}
       scrollable
       className="flex w-[var(--radix-popover-trigger-width)] flex-col empty:invisible has-[>[role=status]:empty]:invisible"
+      style={
+        keepsFooterClear
+          ? { maxHeight: 'min(var(--radix-popover-content-available-height,7rem),7rem)' }
+          : undefined
+      }
       onOpenAutoFocus={(event) => event.preventDefault()}
       onEscapeKeyDown={(event) => {
         if (event.target === resultsRetryRef.current) {
