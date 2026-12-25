@@ -56,11 +56,13 @@ async function reattachRoute(
   send: GuestSessionCdpSender,
   route: PointerRoute
 ): Promise<PointerRoute> {
-  // A fresh target list prunes sessions of frames that are gone, so none of them is reused here.
-  await crossSiteFrameTargets(webContents, send, { refresh: true })
+  // A fresh list, since Chromium still attaches to a frame that is being removed.
+  const targets = await crossSiteFrameTargets(webContents, send, { refresh: true })
   const sessions: string[] = []
   for (const frameId of route.frameIds) {
-    const sessionId = await frameSessionFor(webContents, send, frameId)
+    const sessionId = targets.has(frameId)
+      ? await frameSessionFor(webContents, send, frameId)
+      : null
     if (!sessionId) {
       break
     }

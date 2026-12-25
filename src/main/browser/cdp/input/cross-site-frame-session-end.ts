@@ -19,12 +19,15 @@ export function endWithFrameSession(
       if (name !== 'Target.detachedFromTarget' || detail.sessionId !== sessionId) {
         return
       }
-      if (method.startsWith('Input.')) {
-        // The input went with its frame, often because it closed it; sending it again would click the page.
-        resolve({})
-      } else {
-        reject(new FrameSessionEndedError('The embedded frame was removed.'))
-      }
+      // A command sent to the session from inside its own detach event crashes Chromium; resume after it.
+      setImmediate(() => {
+        if (method.startsWith('Input.')) {
+          // The input went with its frame, often because it closed it; sending it again would click the page.
+          resolve({})
+        } else {
+          reject(new FrameSessionEndedError('The embedded frame was removed.'))
+        }
+      })
     }
     guestDebugger.on('message', onMessage)
     try {
