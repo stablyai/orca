@@ -17,8 +17,8 @@ const cases: BotItemAsk[] = [
 
 it.each(cases)('rebuilds the whole question comment from the item view', (ask) => {
   const data = { text: botItemAskText(ask), ask }
-  const question = botItemQuestionView('e5', data)
-  const event = botItemQuestionEvent(makeTestBotItem(1), question)
+  const question = botItemQuestionView('e5', data, false, 500)
+  const event = botItemQuestionEvent(makeTestBotItem(1, { updatedAt: 900 }), question)
   expect(botItemQuestionShape(event.data)).toEqual(botItemQuestionShape(data))
-  expect(event).toMatchObject({ id: 'e5', kind: 'commented', data: { text: data.text } })
+  expect(event).toMatchObject({ id: 'e5', kind: 'commented', at: 500, data: { text: data.text } })
 })

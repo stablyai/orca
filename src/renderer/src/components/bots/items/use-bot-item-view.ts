@@ -292,7 +292,8 @@ function withListed(item: BotItem, listed: BotItem): BotItem {
  *  for the item's own read, which replaces it. */
 function withListedQuestion(loaded: Loaded | null, listed: BotItem | undefined): Loaded | null {
   const question = listed?.status === 'needs_you' ? listed.question : null
-  if (!loaded || !listed || !question || question.partiallyAnswered) {
+  // An older host leaves out when it was asked: its card waits for the read, never with a wrong time.
+  if (!loaded || !listed || question?.at === undefined || question.partiallyAnswered) {
     return loaded
   }
   const isNewer =

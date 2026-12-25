@@ -68,6 +68,14 @@ function botItemQuestionLinesShown(card: HTMLElement, scroller: HTMLElement): bo
   return shown.top >= top && shown.bottom <= view.bottom - nativeChatDockFade(scroller)
 }
 
+function questionCard(root: ParentNode | null, questionId: string | undefined): HTMLElement | null {
+  return questionId === undefined
+    ? null
+    : (root?.querySelector<HTMLElement>(
+        `[${BOT_ITEM_COMMENT_ATTRIBUTE}="${CSS.escape(questionId)}"]`
+      ) ?? null)
+}
+
 export function revealBotItemComment(
   root: ParentNode | null | undefined,
   eventId: string,
@@ -171,11 +179,24 @@ export function useScrollToInitialBotItemQuestion(
   const settled = useRef<{ questionId: string | undefined; final: boolean } | null>(null)
   // Set once the reader scrolls, presses or types in the item; a fresh read then never moves them.
   const readerMoved = useRef(false)
+  // While its question shows alone: where the reader's last scroll left that card, null at the end.
+  const alone = useRef(false)
+  const leftAt = useRef<number | null>(null)
+  const noteScroll = useLatestHandler((scroller: HTMLElement): void => {
+    const card = alone.current ? questionCard(scroller, questionId) : null
+    const isAtEnd = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 1
+    leftAt.current =
+      card && !isAtEnd
+        ? card.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+        : null
+  })
   useEffect(() => {
     const scroller = scrollRef.current
     if (!scroller) {
       return
     }
+    const scrolled = (): void => noteScroll(scroller)
+    scroller.addEventListener('scroll', scrolled, { passive: true })
     const moved = (): void => {
       readerMoved.current = true
     }
@@ -186,18 +207,27 @@ export function useScrollToInitialBotItemQuestion(
     pane.addEventListener('pointerdown', moved)
     pane.addEventListener('keydown', moved)
     return () => {
+      scroller.removeEventListener('scroll', scrolled)
       scroller.removeEventListener('wheel', moved)
       scroller.removeEventListener('touchstart', moved)
       pane.removeEventListener('pointerdown', moved)
       pane.removeEventListener('keydown', moved)
     }
-  }, [scrollRef])
+  }, [scrollRef, noteScroll])
   useLayoutEffect(() => {
     const done = settled.current
-    if (done?.final || !eventsRead || !activityMounted) {
+    const wasAlone = alone.current
+    alone.current = !eventsRead || !activityMounted
+    if (done?.final || alone.current) {
       return
     }
     if (readerMoved.current) {
+      const scroller = scrollRef.current
+      const card = questionCard(scroller, questionId)
+      // The rest came in around the question: its card stays where the reader had it.
+      if (wasAlone && leftAt.current !== null && scroller && card) {
+        scrollMessageToTop(card, undefined, leftAt.current - stickyHeaderInset(scroller))
+      }
       settled.current = { questionId, final: true }
       return
     }
@@ -212,9 +242,7 @@ export function useScrollToInitialBotItemQuestion(
       }
       return
     }
-    const target = scrollRef.current?.querySelector<HTMLElement>(
-      `[${BOT_ITEM_COMMENT_ATTRIBUTE}="${CSS.escape(questionId)}"]`
-    )
+    const target = questionCard(scrollRef.current, questionId)
     if (!target) {
       if (!hasEarlier && refreshed) {
         settled.current = { questionId, final: true }

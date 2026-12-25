@@ -206,7 +206,7 @@ export function BotItemBody(
     isVisible: true,
     preserveReaderOnViewportResize: true,
     // The rest landing above the question is placed by the scroll to it; the anchor would move it twice.
-    disableReaderAnchor: !activityShown
+    disableReaderAnchor: activity !== null && !activityShown
   })
   const { scrollRef, contentRef, scrollerProps, showJump, jumpToLatest, leaveEnd } = follow
   // From the comment box or a quick reply: shown at once, then sent to the host.

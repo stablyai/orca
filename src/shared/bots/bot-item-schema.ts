@@ -176,6 +176,7 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
     question: z
       .looseObject({
         eventId: z.string(),
+        at: salvagedOptional('at', z.number()),
         text: z.string(),
         images: salvagedOptional(
           'images',

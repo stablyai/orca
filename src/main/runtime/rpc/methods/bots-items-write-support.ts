@@ -74,9 +74,7 @@ export async function resolveItem(store: BotItemsRemote, ref: string): Promise<B
 export async function writeResult(
   context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
   outcome: BotItemWriteOutcome,
-  writer: BotItemWriter,
-  /** The write moved the item to Needs you. */
-  asks = false
+  writer: BotItemWriter
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
   const store = runtime.botItems.store()
@@ -86,7 +84,7 @@ export async function writeResult(
   }
   runtime.botItems.numbers.saw(record.number)
   runtime.botItems.changed([record])
-  if (asks) {
+  if (outcome.asked) {
     runtime.hurryBotsChanged()
   }
   const [view] = await runtime.botItems.views([record])
@@ -114,7 +112,7 @@ export async function writeResult(
   }
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()
-  const { uid: _uid, eventId, ...rest } = outcome
+  const { uid: _uid, eventId, asked: _asked, ...rest } = outcome
   return { item: item!, eventId: eventId === null ? null : botItemEventId(eventId), ...rest }
 }
 

@@ -15,6 +15,8 @@ import {
 /** Needs you: the agent's comment asking the owner, carried on the item for list rows and hover cards. */
 export type BotItemQuestion = {
   eventId: string
+  /** When it was asked; absent from older hosts. */
+  at?: number
   text: string
   gist?: string
   decisions?: BotItemDecision[]
@@ -28,12 +30,14 @@ export type BotItemQuestion = {
 export function botItemQuestionView(
   eventId: string,
   data: Record<string, unknown>,
-  partiallyAnswered = false
+  partiallyAnswered = false,
+  at?: number
 ): BotItemQuestion {
   const shape = botItemQuestionShape(data)
   const images = botItemCommentImages(data)
   return {
     eventId,
+    ...(at === undefined ? {} : { at }),
     text: typeof data.text === 'string' ? data.text : '',
     gist: botItemQuestionLine(shape.body),
     ...(shape.decisions.length > 0 ? { decisions: shape.decisions } : {}),
@@ -59,7 +63,7 @@ export function botItemQuestionEvent(item: BotItem, question: BotItemQuestion): 
       ...(ask ? { ask: { ...ask, ...(context ? { context } : {}) } } : {}),
       ...(question.images ? { images: question.images } : {})
     },
-    at: item.updatedAt
+    at: question.at ?? item.updatedAt
   }
 }
 

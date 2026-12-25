@@ -63,7 +63,8 @@ export async function botItemViewsFromRows(
         ? botItemQuestionView(
             botItemEventId(question.id),
             question.data,
-            Boolean(rows.partiallyAnsweredQuestions?.[item.uid])
+            Boolean(rows.partiallyAnsweredQuestions?.[item.uid]),
+            question.createdAt
           )
         : null,
       ...(rows.waitingAsks[item.uid] ? { waitingAsk: rows.waitingAsks[item.uid] } : {}),

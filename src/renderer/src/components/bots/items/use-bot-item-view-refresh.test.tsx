@@ -130,6 +130,7 @@ const asking = (number: number, eventId: string, lastEventId: string): BotItem =
     lastEventId,
     question: {
       eventId,
+      at: 500,
       text: 'Which hall?\n   - North',
       decisions: [{ question: 'Which hall?', replies: [{ label: 'North', recommended: false }] }]
     }
@@ -142,6 +143,8 @@ it("shows the list row's question until the item's own read lands", async () => 
   const row = asking(20, 'e5', 'e6')
   const { result } = renderHook(() => useBotItemView(bot, row.uid, row))
   expect(ids(result.current.events)).toEqual(['e5'])
+  // When it was asked, not when the item last changed.
+  expect(result.current.events[0]?.at).toBe(500)
   expect(result.current.eventsRead).toBe(false)
   // Answered meanwhile: the read knows more than the row, so the old question is gone at once.
   const item = { ...row, status: 'working' as const, question: null, lastEventId: 'e8' }
@@ -170,4 +173,12 @@ it('adds a newer question to a kept read without skipping what came between', as
   const events = [comment('e4'), comment('e5', 'bot')]
   await act(async () => next.resolve({ item: row, events, earlierCursor: null }))
   expect(ids(result.current.events)).toEqual(['e2', 'e4', 'e5'])
+})
+
+it("waits for the read when an older host's row leaves out when it was asked", () => {
+  showBotItem.mockReset().mockReturnValue(new Promise(() => {}))
+  const row = asking(22, 'e5', 'e6')
+  const { at: _at, ...question } = row.question!
+  const { result } = renderHook(() => useBotItemView(bot, row.uid, { ...row, question }))
+  expect(result.current.events).toEqual([])
 })
