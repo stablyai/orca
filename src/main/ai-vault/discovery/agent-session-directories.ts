@@ -3,7 +3,7 @@ import { basename, join } from 'node:path'
 import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 
-// Accept Pi/OMP home, agent, or sessions paths; Pi and OMP expand leading `~` themselves.
+// Accept Pi/OMP home, agent, or sessions paths.
 export function normalizeAgentSessionsDir(
   rawValue: string,
   agentHomeDirName: '.pi' | '.omp',
@@ -18,7 +18,8 @@ export function normalizeAgentSessionsDir(
   if (leaf === 'sessions') {
     return normalized
   }
-  if (leaf === 'agent') {
+  // Home itself is an agent dir; as a sessions root it would be walked whole.
+  if (leaf === 'agent' || normalized === homeDir) {
     return join(normalized, 'sessions')
   }
   if (leaf === agentHomeDirName) {

@@ -10,11 +10,12 @@ import { readPiSessionHeader } from '../rpc/launch/rpc-launch-resolution'
 export const PI_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: () => piSessionHistorySessionsDir(),
   // Session History's host source is authoritative, including when the chat chose another home.
-  accountHomeCandidates: () => {
-    const home = homedir()
-    const configured = process.env.PI_CODING_AGENT_DIR?.trim()
-    return [configured ? expandLeadingHomePath(configured, home) : join(home, '.pi', 'agent')]
-  },
+  accountHomeCandidates: () => [
+    expandLeadingHomePath(
+      process.env.PI_CODING_AGENT_DIR?.trim() || join(homedir(), '.pi', 'agent'),
+      homedir()
+    )
+  ],
   findTranscript: async ({ providerSessionId, store, strictErrors }) => {
     const files = await walkSessionFiles(store, 'pi', [], {
       extensions: new Set(['.jsonl']),

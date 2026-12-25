@@ -4,7 +4,6 @@ import { join, normalize, parse, resolve, win32 } from 'node:path'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { normalizeAgentSessionsDir } from '../../discovery/agent-session-directories'
 import { normalizedOmpProfile } from '../../../../shared/agent-launch/startup/omp-profile'
-import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
 
 function safeRoot(value: string): string {
   const trimmed = value.trim()
@@ -50,14 +49,11 @@ export function resolveOmpSessionsDir(
   const defaultAgent = join(configRoot, 'agent')
   const inheritedProfile = normalizedOmpProfile(piProfile)
   const inheritedAgent = inheritedProfile
-    ? resolve(baseConfig, 'profiles', inheritedProfile, 'agent')
+    ? join(baseConfig, 'profiles', inheritedProfile, 'agent')
     : undefined
-  const rawAgentDir = readEnvironmentVariable(env, 'PI_CODING_AGENT_DIR', platform)?.trim()
-  const expandedAgentDir = rawAgentDir
-    ? resolve(expandLeadingHomePath(rawAgentDir, home))
-    : undefined
-  const override = !profile && expandedAgentDir !== inheritedAgent ? expandedAgentDir : undefined
-  const agentDir = override ?? defaultAgent
+  const piCodingAgentDir = readEnvironmentVariable(env, 'PI_CODING_AGENT_DIR', platform)
+  const override = !profile && piCodingAgentDir !== inheritedAgent ? piCodingAgentDir : undefined
+  const agentDir = override ? resolve(override) : defaultAgent
   if (!safeRoot(agentDir)) {
     return ''
   }
