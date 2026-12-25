@@ -20,6 +20,13 @@ export const RichMarkdownTaskItem = TaskItem.extend({
           ) {
             return
           }
+          // Parsed Markdown can hold bullets that don't start with a paragraph; lift and wrap throw on them.
+          for (let depth = itemDepth; depth > 0; depth--) {
+            const ancestor = $typed.node(depth)
+            if (!ancestor.type.validContent(ancestor.content)) {
+              return
+            }
+          }
           const tr = state.tr.delete(range.from, range.to)
           const $start = tr.doc.resolve(range.from)
           const item = $start.node(itemDepth)
