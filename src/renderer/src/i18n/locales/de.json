@@ -23985,7 +23985,11 @@
         "attach": "Dateien anhängen",
         "tooManyAttachments": "Eine Antwort kann bis zu {{count}} Dateien enthalten.",
         "noAttachments": "Diese Frage erlaubt nur eine Auswahl, daher können keine Dateien angehängt werden.",
-        "attachFolded": "Öffne die Frage, um Dateien an die Antwort anzuhängen."
+        "attachFolded": "Öffne die Frage, um Dateien an die Antwort anzuhängen.",
+        "backToDraft": "Zurück zum Entwurf",
+        "less": "Weniger",
+        "full": "Vollständig",
+        "question": "Frage"
       },
       "ask": {
         "awaiting": "Warten auf Benutzereingabe:",

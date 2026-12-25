@@ -22988,7 +22988,11 @@
         "attach": "Adjuntar archivos",
         "tooManyAttachments": "Una respuesta admite hasta {{count}} archivos.",
         "noAttachments": "Esta pregunta solo admite una opción, por lo que no se pueden adjuntar archivos.",
-        "attachFolded": "Abre la pregunta para adjuntar archivos a su respuesta."
+        "attachFolded": "Abre la pregunta para adjuntar archivos a su respuesta.",
+        "backToDraft": "Volver al borrador",
+        "less": "Menos",
+        "full": "Completa",
+        "question": "Pregunta"
       },
       "approval": {
         "title": "¿Permitir {{value0}}?",

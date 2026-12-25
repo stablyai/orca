@@ -22720,7 +22720,11 @@
         "attach": "ファイルを添付",
         "tooManyAttachments": "回答には最大 {{count}} 個のファイルを添付できます。",
         "noAttachments": "この質問は選択肢のみのため、ファイルは添付できません。",
-        "attachFolded": "回答にファイルを添付するには、質問を開いてください。"
+        "attachFolded": "回答にファイルを添付するには、質問を開いてください。",
+        "backToDraft": "下書きに戻る",
+        "less": "折りたたむ",
+        "full": "全文",
+        "question": "質問"
       },
       "approval": {
         "title": "{{value0}} を許可しますか?",

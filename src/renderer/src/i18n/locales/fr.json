@@ -23644,7 +23644,11 @@
         "attach": "Joindre des fichiers",
         "tooManyAttachments": "Une réponse peut inclure jusqu’à {{count}} fichiers.",
         "noAttachments": "Cette question n’accepte qu’un choix ; aucun fichier ne peut y être joint.",
-        "attachFolded": "Ouvrez la question pour joindre des fichiers à sa réponse."
+        "attachFolded": "Ouvrez la question pour joindre des fichiers à sa réponse.",
+        "backToDraft": "Retour au brouillon",
+        "less": "Moins",
+        "full": "En entier",
+        "question": "Question"
       },
       "approval": {
         "title": "Autoriser {{value0}} ?",
