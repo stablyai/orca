@@ -56,7 +56,7 @@ export function PrThreadScreen({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const keyboardHeight = useWindowBottomKeyboardHeight()
+  const keyboardHeight = useWindowBottomKeyboardHeight(bottomInset)
   if (!thread) {
     return (
       <ScreenFrame

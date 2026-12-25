@@ -1,12 +1,10 @@
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { hostOs } from '../host-os'
 import { useKeyboardOcclusion } from './keyboard-occlusion'
 
-// Android measures the keyboard from the navigation bar, so bars placed from the window's bottom edge add it back.
-export function useWindowBottomKeyboardHeight(): number {
+// Android measures the keyboard from the navigation bar, so add back the inset the caller's container still spans.
+export function useWindowBottomKeyboardHeight(bottomInset: number): number {
   const keyboardHeight = useKeyboardOcclusion()
-  const insets = useSafeAreaInsets()
   return keyboardHeight > 0 && hostOs() === 'android'
-    ? keyboardHeight + insets.bottom
+    ? keyboardHeight + bottomInset
     : keyboardHeight
 }

@@ -9,6 +9,7 @@ import {
   type TextInputInstance,
   type ViewStyle
 } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { X } from 'lucide-react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
@@ -57,6 +58,8 @@ type BottomSearchBarProps = {
   placeholder: string
   /** Bottom safe-area inset of the screen. */
   bottomInset: number
+  /** The container already ends above the navigation bar, e.g. Automations' padded screen. */
+  aboveNavigationBar?: boolean
   /** Usually filters or view options. Hidden while searching. */
   leading?: BarButton
   /** Filters that narrow a search, e.g. Tasks': the leading button returns once the keyboard is down. */
@@ -91,6 +94,7 @@ export function BottomSearchBar({
   onChangeText,
   placeholder,
   bottomInset,
+  aboveNavigationBar = false,
   leading,
   leadingWithSearch = false,
   primary,
@@ -110,7 +114,8 @@ export function BottomSearchBar({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const rawKeyboardHeight = useWindowBottomKeyboardHeight()
+  const insets = useSafeAreaInsets()
+  const rawKeyboardHeight = useWindowBottomKeyboardHeight(aboveNavigationBar ? 0 : insets.bottom)
   const keyboardHeight = hidden ? 0 : rawKeyboardHeight
   const keyboardUp = keyboardHeight > 0
   const fadeId = `bottom-search-bar-fade-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`

@@ -64,7 +64,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const threadPager = useOptionPager<'thread'>()
   const [openThreadId, setOpenThreadId] = useState<string | null>(null)
   const [focusReply, setFocusReply] = useState(false)
-  const keyboardHeight = useWindowBottomKeyboardHeight()
+  const keyboardHeight = useWindowBottomKeyboardHeight(bottomInset)
   const [limit, setLimit] = useState(COMMENT_PAGE)
   const threadShown = threadPager.page !== null && openThreadId !== null
   // A failed refresh leaves no details: drop the thread before paint so the list's error and Retry show.
