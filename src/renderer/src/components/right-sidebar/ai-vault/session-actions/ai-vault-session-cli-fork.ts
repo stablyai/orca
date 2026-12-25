@@ -40,10 +40,13 @@ export function aiVaultSessionCliForkWorktreeId(
   if (!session.structuredSession || resume.disabled || !resume.worktreeId) {
     return null
   }
+  // A copy made through the chat is of what it runs now, never of a conversation it has left.
+  const copiesThroughChat =
+    agentForksThroughChat(session.agent) && session.structuredSession.agent === undefined
   const providerSession = getAiVaultAgentProviderSession(session)
   return providerSession &&
     isResumableTuiAgent(session.agent) &&
-    (agentForksThroughChat(session.agent) || getAgentForkArgv(session.agent, providerSession))
+    (copiesThroughChat || getAgentForkArgv(session.agent, providerSession))
     ? resume.worktreeId
     : null
 }

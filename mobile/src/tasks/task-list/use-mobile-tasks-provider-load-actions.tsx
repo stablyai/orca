@@ -1,14 +1,10 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { translate } from '../../i18n/mobile-i18n'
 import type { RuntimeHydrationModel } from '../screen-state/use-mobile-tasks-runtime-hydration'
 import {
+  saveJiraAccount,
   readJiraConnection,
-  reconcileJiraConnection
+  reconcileJiraConnection,
+  type JiraRefreshOutcome
 } from '../providers/jira/jira-mobile-connection'
-import {
-  JiraConnectRefusedError,
-  jiraAccountConnect
-} from '../providers/jira/mobile-jira-operations'
 import {
   CROSS_REPO_DISPLAY_LIMIT,
   PER_REPO_FETCH_LIMIT,
@@ -21,19 +17,15 @@ import { useCallback } from 'react'
 import { GITHUB_REPO_CONCURRENCY } from './mobile-tasks-options'
 import type { LinearTeam, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import { mapWithConcurrency } from '../item-detail/mobile-tasks-item-mapping'
-import { reconcileTeamSelection } from '../item-detail/mobile-tasks-reviewer-linear'
 import { scopeGitHubTaskSearch } from '../../../../src/shared/work-items/task-github-search'
+import { githubWorkItemCountRead } from './mobile-task-list-operations'
+import { useLinearWorkspaceContext } from './use-linear-workspace-context'
 import {
-  githubWorkItemCountRead,
-  linearAccountStatusRead,
-  linearWorkspaceTeamListRead
-} from './mobile-task-list-operations'
-import { TrackerAccountDestinationError, trackerAccountWriteClient } from './tracker-account-host'
+  isCurrentTrackerTarget,
+  TrackerAccountDestinationError,
+  trackerAccountWriteClient
+} from './tracker-account-host'
 import { taskSettingsWrite } from '../screen-state/mobile-task-runtime-operations'
-import {
-  resolveLinearStatusWorkspaceId,
-  syncTaskHydrationLinearWorkspace
-} from '../screen-state/task-queries'
 import {
   fetchGitHubItemsBatchRequest,
   fetchGitHubItemsPageRequest,
@@ -83,34 +75,43 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     jiraAccountBindingRef,
     setJiraConnection,
     jiraStatusRequestIdRef,
-    setLinearConnected,
-    setLinearTeams,
-    setLinearWorkspaces,
-    setSelectedLinearTeamIds,
-    setSelectedLinearWorkspaceId,
     taskUiReady,
     tasksSupported
   } = model
-  const queryClient = useQueryClient()
   // Mobile needs explicit status refreshes to observe desktop connection changes.
   // Untagged like the issue lists, so both follow the same host; only a fresh connect reads its own.
   const refreshJiraConnection = useCallback(
-    async (statusClient?: RpcClient): Promise<void> => {
+    async (statusClient?: RpcClient, mode?: 'retry'): Promise<JiraRefreshOutcome> => {
       if (!client || connState !== 'connected' || !tasksSupported) {
-        return
+        return 'unavailable'
       }
       const requestId = ++jiraStatusRequestIdRef.current
-      const next = await readJiraConnection(statusClient ?? client)
-      if (clientRef.current === client && jiraStatusRequestIdRef.current === requestId) {
-        setJiraConnection((current) => reconcileJiraConnection(current, next))
+      const read = await readJiraConnection(statusClient ?? client).catch((error: unknown) => ({
+        error
+      }))
+      // Checked even after a failed read: the saved computer may be offline because Tasks left it.
+      if (
+        mode === 'retry' &&
+        statusClient &&
+        !(await isCurrentTrackerTarget(client, statusClient))
+      ) {
+        return 'moved'
       }
+      if ('error' in read) {
+        throw read.error
+      }
+      if (clientRef.current !== client || jiraStatusRequestIdRef.current !== requestId) {
+        return 'unavailable'
+      }
+      setJiraConnection((current) => reconcileJiraConnection(current, read))
+      return 'refreshed'
     },
     [client, clientRef, connState, tasksSupported, setJiraConnection, jiraStatusRequestIdRef]
   )
 
   // Throws the host's message (bad token, bad site URL) for the setup sheet to show.
   const connectJiraAccount = useCallback(
-    async (args: { siteUrl: string; email: string; apiToken: string }): Promise<void> => {
+    async (args: { siteUrl: string; email: string; apiToken: string }) => {
       if (!client || connState !== 'connected') {
         throw new Error('Not connected to this host')
       }
@@ -121,22 +122,11 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       if (clientRef.current !== client) {
         throw new TrackerAccountDestinationError('changed', true)
       }
-      const reply = await jiraAccountConnect.request(target, { ...args, authType: 'cloud' })
-      // An older tracker server refuses phone setup even when this desktop allows it.
-      if (!reply.ok && reply.error.code === 'forbidden') {
-        throw new JiraConnectRefusedError()
-      }
-      const result = jiraAccountConnect.interpret(reply)
-      if (result.ok === false) {
-        throw new Error(
-          result.error ?? translate('tasks.listErrors.connectJiraFailed', 'Failed to connect Jira')
-        )
-      }
-      if (clientRef.current !== client) {
-        return
-      }
-      // A failed status read keeps the sheet open with its error; Connect again re-saves the same site.
-      await refreshJiraConnection(target)
+      return saveJiraAccount(target, args, async () => {
+        if (clientRef.current === client) {
+          await refreshJiraConnection(target)
+        }
+      })
     },
     [
       client,
@@ -149,36 +139,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     ]
   )
 
-  const loadLinearContext = useCallback(async (): Promise<void> => {
-    if (!client || connState !== 'connected' || !tasksSupported) {
-      return
-    }
-    // Untagged like the team and issue reads, so all of them follow the same host; account writes only
-    // go out once the bound host is confirmed as that same tracker host.
-    const statusReply = await linearAccountStatusRead.request(client)
-    const status = linearAccountStatusRead.interpret(statusReply)
-    setLinearConnected(status.connected === true)
-    if (status.connected !== true) {
-      setLinearWorkspaces([])
-      setLinearTeams([])
-      setSelectedLinearTeamIds(new Set())
-      setSelectedLinearWorkspaceId(null)
-      syncTaskHydrationLinearWorkspace(queryClient, hostId, null)
-      return
-    }
-    const workspaces = status.workspaces ?? []
-    const workspaceId = resolveLinearStatusWorkspaceId(status)
-    setLinearWorkspaces(workspaces)
-    setSelectedLinearWorkspaceId(workspaceId)
-    syncTaskHydrationLinearWorkspace(queryClient, hostId, workspaceId)
-
-    const teamsReply = await linearWorkspaceTeamListRead.request(client, {
-      workspaceId: workspaceId ?? undefined
-    })
-    const teams = linearWorkspaceTeamListRead.interpret(teamsReply)
-    setLinearTeams(teams)
-    setSelectedLinearTeamIds(reconcileTeamSelection(teams, defaultLinearTeamSelectionRef.current))
-  }, [client, connState, hostId, queryClient, tasksSupported])
+  const { beginLinearWorkspaceSwitch, loadLinearContext } = useLinearWorkspaceContext(model)
 
   const persistLinearTeamSelection = useCallback(
     (teamIds: Set<string>, allTeams: LinearTeam[]) => {
@@ -286,6 +247,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     ...model,
     refreshJiraConnection,
     connectJiraAccount,
+    beginLinearWorkspaceSwitch,
     loadLinearContext,
     persistLinearTeamSelection,
     fetchGitHubItemsPage,

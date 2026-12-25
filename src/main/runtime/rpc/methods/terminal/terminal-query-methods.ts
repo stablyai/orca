@@ -112,7 +112,7 @@ export const TERMINAL_QUERY_METHODS = [
     share: 'not-shared',
     params: TerminalRecoverPane,
     handler: async (params, { runtime }) => ({
-      terminal: await runtime.recoverTerminalPane(
+      terminal: await runtime.terminalPaneRecovery.recover(
         params.paneKey,
         params.worktreeId,
         params.expectedTerminal

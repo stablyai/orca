@@ -7,10 +7,10 @@ import {
   getWorkspaceStatusGroupKey
 } from '../../workspace/status/workspace-statuses'
 import {
-  compareFolderWorkspacesForDisplay,
   getFolderWorkspaceLaneKey,
   type RenderableFolderWorkspace
 } from '../folders/folder-workspace-lanes'
+import { DONE_STATUS_ID, sortDoneLane } from '../sorting/done-lane-recency'
 import { PR_GROUP_ORDER, getPRLaneKey } from '../../workspace-view/workspace-pr-groups'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
 import { buildProjectSections, type ProjectGroupingIndex } from './project-section-grouping'
@@ -31,6 +31,7 @@ export function buildOrderedGroups(args: {
   repoMap: Map<string, Repo>
   prGroupOf: SidebarPRGroupReader
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
+  doneLaneOrder?: readonly string[]
   projectIndex: ProjectGroupingIndex | null
   displayRootByIdentity?: ReadonlyMap<string, Worktree>
   placeholderRepoIds: ReadonlySet<string>
@@ -47,6 +48,7 @@ export function buildOrderedGroups(args: {
     repoMap,
     prGroupOf,
     workspaceStatuses,
+    doneLaneOrder,
     projectIndex,
     displayRootByIdentity,
     placeholderRepoIds,
@@ -100,6 +102,12 @@ export function buildOrderedGroups(args: {
     group.items.push(w)
     group.repoIds.add(w.repoId)
   }
+  if (groupBy === 'workspace-status' && doneLaneOrder?.length) {
+    sortDoneLane(
+      grouped.get(getWorkspaceStatusGroupKey(DONE_STATUS_ID))?.items ?? [],
+      doneLaneOrder
+    )
+  }
   // Folder workspaces bypass the worktree loop; create their lanes even when they are the only occupants (#15362).
   for (const pair of folderWorkspaces) {
     const key = getFolderWorkspaceLaneKey(pair, groupBy, workspaceStatuses)
@@ -114,11 +122,6 @@ export function buildOrderedGroups(args: {
     const group = grouped.get(key)!
     group.folderWorkspaces ??= []
     group.folderWorkspaces.push(pair)
-  }
-  for (const group of grouped.values()) {
-    group.folderWorkspaces?.sort((left, right) =>
-      compareFolderWorkspacesForDisplay(left.folderWorkspace, right.folderWorkspace)
-    )
   }
   const orderedGroups: OrderedGroupEntry[] = []
   if (groupBy === 'pr-status') {

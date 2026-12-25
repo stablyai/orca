@@ -22,3 +22,16 @@ export async function initializeCodexAppServerConnection(
   connection.notify('initialized')
   return result
 }
+
+/** Fires `onInitialized` on `initialized`; returns true when a kept server skips re-sending it. */
+export function observeCodexInitialized(
+  method: string,
+  keptInitialize: unknown,
+  onInitialized?: () => void
+): boolean {
+  if (method !== 'initialized') {
+    return false
+  }
+  onInitialized?.()
+  return keptInitialize !== null
+}

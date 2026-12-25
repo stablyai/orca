@@ -1,5 +1,7 @@
+import { savedCodexUser } from './saved-codex-user'
+import { hasChatGptCredential, isNonEmptyString } from './codex-credential-fields'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { codexAuthMatchesManagedAccount, readCodexAuthIdentity } from './codex-auth-identity'
+import { type CodexAuthIdentity, readCodexAuthIdentity } from './codex-auth-identity'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -183,21 +185,6 @@ function hasIncompleteCredentialMaterial(auth: StoredCodexAuth): boolean {
   return hasChatGptTokenMaterial(auth.tokens) || hasAgentIdentityMaterial(auth.agent_identity)
 }
 
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0
-}
-
-function hasChatGptCredential(tokens: unknown): boolean {
-  if (!isPlainRecord(tokens)) {
-    return false
-  }
-  return (
-    isNonEmptyString(tokens.access_token) &&
-    isNonEmptyString(tokens.id_token) &&
-    isNonEmptyString(tokens.refresh_token)
-  )
-}
-
 function hasAgentIdentityCredential(value: unknown): boolean {
   if (isNonEmptyString(value)) {
     return true
@@ -249,11 +236,29 @@ export async function waitForNamedCodexAuth(
   return false
 }
 
-export function matchesNamedCodexLogin(contents: string, account: CodexManagedAccount): boolean {
-  return Boolean(
-    account.email.trim() &&
-    hasStoredCodexSubscription(contents) &&
-    codexAuthMatchesManagedAccount(contents, account, null) &&
-    readCodexAuthIdentity(contents)?.email === account.email.trim()
-  )
+export function readMatchedNamedCodexLogin(contents: string, account: CodexManagedAccount) {
+  if (!hasStoredCodexSubscription(contents)) {
+    return null
+  }
+  const identity = readCodexAuthIdentity(contents)
+  return identity && matchesNamedCodexIdentity(identity, account) ? identity : null
+}
+
+export function matchesNamedCodexIdentity(
+  identity: CodexAuthIdentity,
+  account: CodexManagedAccount
+): boolean {
+  const provider = account.providerAccountId?.trim()
+  const workspace = account.workspaceAccountId?.trim()
+  if (
+    (!provider && !workspace && (identity.providerAccountId || identity.workspaceAccountId)) ||
+    (provider && provider !== identity.providerAccountId) ||
+    (workspace && workspace !== identity.workspaceAccountId)
+  ) {
+    return false
+  }
+  const user = savedCodexUser(account)
+  return user
+    ? identity.chatgptUserId === user.id
+    : Boolean(identity.email && identity.email === account.email.trim())
 }

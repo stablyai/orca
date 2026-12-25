@@ -5,6 +5,7 @@ import {
   type WorktreeStatRequest
 } from './worktree-stat-protocol'
 import { WorktreeStatQueries } from './worktree-stat-queries'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 const statScope = (request: WorktreeStatRequest): string =>
   request.type === 'directory'
@@ -46,7 +47,7 @@ export function createWorktreeStatDispatcher(queries = new WorktreeStatQueries()
       const result = await queries.run(message, id, stop.signal)
       return { id, ok: true, result }
     } catch (error) {
-      return { id, ok: false, error: error instanceof Error ? error.message : String(error) }
+      return { id, ok: false, error: errorMessage(error) }
     } finally {
       scopes.delete(scope)
       inFlight.delete(id)
