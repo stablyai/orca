@@ -7,7 +7,7 @@ import {
   remainingBotFallbackEntries
 } from './bot-fallback-agents'
 import { applyBotUpdates } from '../rpc-contract/bots-params'
-import { makeTestBot } from './bot.test-fixture'
+import { makeTestBot } from './core/bot.test-fixture'
 
 const shared = { sharedFallbackAgents: ['gemini', 'claude', 'grok'] }
 const named = (...agents: string[]) => agents.map((agent) => ({ agent }))

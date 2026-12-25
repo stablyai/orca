@@ -1,5 +1,5 @@
 // A bot's fallback agents: where its chat moves when the current agent hits a usage limit.
-import { BOT_AGENTS } from './bot-agents'
+import { BOT_AGENTS } from './core/bot-agents'
 import {
   FALLBACK_AGENTS_MAX,
   type SharedFallbackAgentsSettings

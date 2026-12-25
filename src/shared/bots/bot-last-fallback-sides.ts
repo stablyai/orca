@@ -1,5 +1,5 @@
 // How a bot's last fallback names its two sides: the agent, and the model and effort it ran.
-import type { BotLastFallback } from './bot-record-schemas'
+import type { BotLastFallback } from './core/bot-record-schemas'
 
 const side = (agent: string, model?: string, effort?: string): string =>
   model ? `${agent} (${effort ? `${model}, ${effort}` : model})` : agent
