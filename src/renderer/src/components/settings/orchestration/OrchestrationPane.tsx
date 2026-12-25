@@ -76,6 +76,8 @@ export function OrchestrationPane({
     (plan: BundledSkillPlan | undefined) =>
       plan || activeSkillRuntime.agentRuntime?.runtime === 'wsl' ? (
         <OrchestrationSkillAgentCoverage
+          runtimeTarget={activeSkillRuntime.discoveryRuntimeTarget}
+          agentRuntime={activeSkillRuntime.agentRuntime}
           embedded
           plan={plan}
           skills={discoveredSkills}
@@ -85,6 +87,7 @@ export function OrchestrationPane({
       ) : null,
     [
       activeSkillRuntime.agentRuntime,
+      activeSkillRuntime.discoveryRuntimeTarget,
       discoveredSkills,
       discoveredSkillSources,
       orchestrationSkillLoading
