@@ -9,16 +9,18 @@ live in the generated references: [manifest](plugin-manifest.md), [catalog](plug
 ## 1. Write
 
 A plugin is a folder (in practice its own Git repository) with `orca-plugin.json` at the root.
-Start from one of these, or scaffold one with `orca plugin create` (see [Validate](#3-validate)).
-Add the `$schema` line from `orca-gleam-syntax` to your manifest for editor completion.
+Scaffold one with `orca plugin create <dir> --template <name>` (see [Validate](#3-validate)):
 
-| Example                               | Execution        | Shows                                                                                                                     |
-| ------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `examples/plugins/orca-gleam-syntax`  | `data`           | A syntax, no code                                                                                                         |
-| `examples/plugins/hello-tsx`          | `sandboxed-ui`   | A [components](plugin-declarative-ui.md) TSX panel with no build step                                                     |
-| `examples/plugins/hello-worker-panel` | `trusted-worker` | A TSX panel with its own worker, storage atom, settings and events ([Panels, workers and data](#panels-workers-and-data)) |
-| `examples/plugins/hello-components`   | `sandboxed-ui`   | The same kind of [components](plugin-declarative-ui.md) panel, bundled first                                              |
-| `examples/plugins/hello-orca`         | `trusted-worker` | A panel, a worker command and events                                                                                      |
+| Template       | Execution        | Shows                                                                                              |
+| -------------- | ---------------- | -------------------------------------------------------------------------------------------------- |
+| `syntax`       | `data`           | A syntax, no code                                                                                  |
+| `components`   | `sandboxed-ui`   | A [components](plugin-declarative-ui.md) TSX panel with no build step                              |
+| `worker-panel` | `trusted-worker` | A TSX panel with its own worker and storage ([Panels, workers and data](#panels-workers-and-data)) |
+
+`orca plugin create --help` lists the rest. Add the `$schema` line from the
+[manifest reference](plugin-manifest.md) to your manifest for editor completion. For complete published plugins, browse
+[stablyai/orca-plugins](https://github.com/stablyai/orca-plugins/tree/main/plugins), the source of
+Orca's official themes, syntaxes, icon themes, language packs and file editors.
 
 Leave `publisher` out. Orca names the publisher after where the plugin comes from, the way a
 [Go module path](https://go.dev/ref/mod#module-path) is its repository path: the owner of the
@@ -39,7 +41,7 @@ to the repository owner; `validate:plugin` warns about it either way. An install
 1.4.246 keeps its key, approvals and data. A local or development folder that still declares
 `publisher` keeps using it until you remove it.
 
-When copying the Gleam example, also drop its `stablyai` publisher and `orca-` id prefix: both are
+When copying an official plugin, also drop any `stablyai` publisher and `orca-` id prefix: both are
 reserved for Orca's own plugins, as are owners named `official`, `anthropic`, `openai`, `github`
 or starting with `orca`.
 

@@ -402,8 +402,6 @@ module.exports = {
     '!native{,/**/*}',
     '!skills{,/**/*}',
     '!tests{,/**/*}',
-    // Examples have no runtime consumer and include adversarial hostile-panel; ship only resources/plugins/launch.
-    '!examples{,/**/*}',
     // Exclude gitignored local screenshot evidence defensively so packaging cannot pick up stray captures.
     '!pr-evidence{,/**/*}',
     // Local build logs and rollback copies are never application resources.

@@ -7,7 +7,7 @@ Hand-written companion to the `orca-plugin-authoring` guide.
 A plugin's panels and its worker are one program. Use this when a panel needs Node, long work,
 secrets or state the worker also uses; a panel alone needs none of it. It needs `main`, so the
 plugin is `trusted-worker`. `ORCA plugin create <dir> --template worker-panel` scaffolds one
-(protocol, worker, panel and tests for both); example `hello-worker-panel` adds settings and events.
+(protocol, worker, panel and tests for both).
 
 - Declare the contract once in a file both include (`src/protocol.ts`):
   `declare module 'orca' { interface PluginRequests { 'todos.list': { input: { done?: boolean }; output: Todo[] } } interface PluginPanelEvents { 'todos.changed': { count: number } } }`.
