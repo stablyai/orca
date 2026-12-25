@@ -393,6 +393,7 @@
         "intercom": "Search conversations, contacts and articles",
         "neon": "Run SQL and manage Postgres branches",
         "netlify": "Deploy sites and check their builds",
+        "capgo": "Ship live updates and request native builds for Capacitor apps",
         "notion": "Search, read and edit pages",
         "posthog": "Query product analytics and feature flags",
         "sentry": "Look into errors and the events behind them",
