@@ -440,6 +440,12 @@ export function selectTypecheckProjects(files) {
   ).map(({ config }) => config)
 }
 
+const MAIN_BLOCKING_RATCHET_SCRIPTS = [
+  'check-main-blocking-api-ratchet.mjs',
+  'check-main-blocking-helper-ratchet.mjs',
+  'check-main-sync-fs-ratchet.mjs'
+]
+
 // Shared analysis modules select every ratchet built on them.
 const RATCHET_SHARED_MODULES = {
   'config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs': [
@@ -450,11 +456,19 @@ const RATCHET_SHARED_MODULES = {
     'check-main-sync-spawn-ratchet.mjs',
     'check-recurring-timer-ratchet.mjs'
   ],
-  'config/scripts/static-analysis/process-boundaries/main-blocking-import-graph.mjs': [
-    'check-main-blocking-api-ratchet.mjs',
-    'check-main-blocking-helper-ratchet.mjs',
-    'check-main-sync-fs-ratchet.mjs'
-  ],
+  ...Object.fromEntries(
+    [
+      'event-loop-source-facts.mjs',
+      'event-loop-source-text.mjs',
+      'main-blocking-declarations.mjs',
+      'main-blocking-import-graph.mjs',
+      'repo-source-resolver.mjs',
+      'source-import-scan.mjs'
+    ].map((module) => [
+      `config/scripts/static-analysis/process-boundaries/${module}`,
+      MAIN_BLOCKING_RATCHET_SCRIPTS
+    ])
+  ),
   'config/scripts/static-analysis/process-boundaries/main-blocking-helper-propagation.mjs': [
     'check-main-blocking-helper-ratchet.mjs'
   ],
@@ -469,6 +483,12 @@ const RATCHET_SHARED_MODULES = {
     ['check-mobile-react-compiler-hazard-ratchet.mjs'],
   'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-hazards.mjs': [
     'check-mobile-react-compiler-hazard-ratchet.mjs',
+    'check-react-compiler-compat-ratchet.mjs'
+  ],
+  'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-facts-cache.mjs': [
+    'check-react-compiler-compat-ratchet.mjs'
+  ],
+  'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-file-facts.mjs': [
     'check-react-compiler-compat-ratchet.mjs'
   ],
   'config/react-compiler-uncompiled-files.txt': ['check-react-compiler-compat-ratchet.mjs'],

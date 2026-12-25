@@ -23,8 +23,8 @@ import {
 import { showShutdownCheckpointFailureToast } from '../shutdown/shutdown-checkpoint-failure-toast'
 import { isPairedWebClientWindow } from '../chrome/desktop-window-chrome'
 import { createShutdownCheckpointPersist } from '../shutdown/shutdown-checkpoint-persist'
-import { filesWithUnsavedEdits } from '../../components/editor/save/flush/edits-dropped-on-close'
-import { shutdownBufferCaptures } from '../../components/terminal-pane/snapshots/shutdown-buffer-captures'
+import { filesWithUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
+import { shutdownBufferCaptures } from '@/store/terminals/sleep/shutdown-buffer-captures'
 import {
   dispatchWindowCloseRequest,
   isWindowCloseCheckpointInProgress
