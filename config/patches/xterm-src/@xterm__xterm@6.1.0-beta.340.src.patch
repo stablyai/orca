@@ -2177,7 +2177,7 @@ index df3628e10ed43f77a8e7725191140f7412bb3f3b..710c7f1fa9ad7dcac5db15aa92f74473
    }
  }
 diff --git a/src/browser/services/MouseService.ts b/src/browser/services/MouseService.ts
-index 58a26ff24d79150dfd8ac3ee0acc8eeb4c21bd79..161e19841998cbab0a3c2abb55fa9bf5cdf1cc14 100644
+index 58a26ff24d79150dfd8ac3ee0acc8eeb4c21bd79..a33d8ace68bdd315834f2769415e79abd90456fb 100644
 --- a/src/browser/services/MouseService.ts
 +++ b/src/browser/services/MouseService.ts
 @@ -241,6 +241,9 @@ export class MouseService implements IMouseService {
@@ -2190,8 +2190,19 @@ index 58a26ff24d79150dfd8ac3ee0acc8eeb4c21bd79..161e19841998cbab0a3c2abb55fa9bf5
      if (ctx.requestedEvents.mouseup) {
        ctx.mouseupListener.value = addDisposableListener(listenerDocument, 'mouseup', ctx.requestedEvents.mouseup);
      }
+@@ -539,7 +542,9 @@ export class MouseService implements IMouseService {
+       if (this._mouseStateService.isDefaultEncoding) {
+         this._coreService.triggerBinaryEvent(report);
+       } else {
+-        this._coreService.triggerDataEvent(report, true);
++        // A left press or wheel dismisses the selection like typing; hover and right-click reports keep it for copy
++        const clearsSelection = e.button === CoreMouseButton.WHEEL || (e.button === CoreMouseButton.LEFT && e.action === CoreMouseAction.DOWN);
++        this._coreService.triggerDataEvent(report, true, !clearsSelection);
+       }
+     }
+ 
 diff --git a/src/browser/services/SelectionService.ts b/src/browser/services/SelectionService.ts
-index 39d8dd76b638f655f6eddf48391481c7dc835894..47e6ede6a373d7dd37668ddcec4baf054b06c08d 100644
+index 39d8dd76b638f655f6eddf48391481c7dc835894..fa3cdcb09f7637bb352643c0122ed82d414d2b6d 100644
 --- a/src/browser/services/SelectionService.ts
 +++ b/src/browser/services/SelectionService.ts
 @@ -94,6 +94,7 @@ export class SelectionService extends Disposable implements ISelectionService {
@@ -2202,7 +2213,28 @@ index 39d8dd76b638f655f6eddf48391481c7dc835894..47e6ede6a373d7dd37668ddcec4baf05
  
    /**
     * Whether selection is enabled.
-@@ -150,6 +151,12 @@ export class SelectionService extends Disposable implements ISelectionService {
+@@ -104,6 +105,8 @@ export class SelectionService extends Disposable implements ISelectionService {
+   private _mouseUpListener: EventListener;
+   private readonly _trimListener = this._register(new MutableDisposable<IDisposable>());
+   private _workCell: CellData = new CellData();
++  /** Whether the selection is a word picked by right-click rather than one the user made. */
++  private _isRightClickWord: boolean = false;
+ 
+   private _mouseDownTimeStamp: number = 0;
+   private _oldHasSelection: boolean = false;
+@@ -136,8 +139,9 @@ export class SelectionService extends Disposable implements ISelectionService {
+     // Init listeners
+     this._mouseMoveListener = event => this._handleMouseMove(event as MouseEvent);
+     this._mouseUpListener = event => this._handleMouseUp(event as MouseEvent);
+-    this._coreService.onUserInput(() => {
+-      if (this.hasSelection) {
++    this._coreService.onUserInput(isMouseReport => {
++      // Mouse reports keep a dragged selection so copy still finds it, but not a right-click word
++      if (this.hasSelection && (isMouseReport !== true || this._isRightClickWord)) {
+         this.clearSelection();
+       }
+     });
+@@ -150,6 +154,12 @@ export class SelectionService extends Disposable implements ISelectionService {
      this._activeSelectionMode = SelectionMode.NORMAL;
  
      this._register(toDisposable(() => {
@@ -2215,7 +2247,15 @@ index 39d8dd76b638f655f6eddf48391481c7dc835894..47e6ede6a373d7dd37668ddcec4baf05
        this._removeMouseDownListeners();
      }));
  
-@@ -277,9 +284,13 @@ export class SelectionService extends Disposable implements ISelectionService {
+@@ -266,6 +276,7 @@ export class SelectionService extends Disposable implements ISelectionService {
+    */
+   public clearSelection(): void {
+     this._model.clearSelection();
++    this._isRightClickWord = false;
+     this._removeMouseDownListeners();
+     this.refresh();
+     this._onSelectionChange.fire();
+@@ -277,9 +288,13 @@ export class SelectionService extends Disposable implements ISelectionService {
     * selection on Linux.
     */
    public refresh(isLinuxMouseSelection?: boolean): void {
@@ -2231,7 +2271,7 @@ index 39d8dd76b638f655f6eddf48391481c7dc835894..47e6ede6a373d7dd37668ddcec4baf05
      }
  
      // If the platform is Linux and the refresh call comes from a mouse event,
-@@ -298,6 +309,7 @@ export class SelectionService extends Disposable implements ISelectionService {
+@@ -298,6 +313,7 @@ export class SelectionService extends Disposable implements ISelectionService {
     */
    private _refresh(): void {
      this._refreshAnimationFrame = undefined;
@@ -2239,6 +2279,46 @@ index 39d8dd76b638f655f6eddf48391481c7dc835894..47e6ede6a373d7dd37668ddcec4baf05
      this._onRedrawRequest.fire({
        start: this._model.finalSelectionStart,
        end: this._model.finalSelectionEnd,
+@@ -364,6 +380,7 @@ export class SelectionService extends Disposable implements ISelectionService {
+    * Selects all text within the terminal.
+    */
+   public selectAll(): void {
++    this._isRightClickWord = false;
+     this._model.isSelectAllActive = true;
+     this.refresh();
+     this._onSelectionChange.fire();
+@@ -371,6 +388,7 @@ export class SelectionService extends Disposable implements ISelectionService {
+ 
+   public selectLines(start: number, end: number): void {
+     this._model.clearSelection();
++    this._isRightClickWord = false;
+     start = Math.max(start, 0);
+     end = Math.min(end, this._bufferService.buffer.lines.length - 1);
+     this._model.selectionStart = [0, start];
+@@ -482,6 +500,7 @@ export class SelectionService extends Disposable implements ISelectionService {
+ 
+     // Reset drag scroll state
+     this._dragScrollAmount = 0;
++    this._isRightClickWord = false;
+ 
+     if (this._enabled && event.shiftKey) {
+       this._handleIncrementalClick(event);
+@@ -810,6 +829,7 @@ export class SelectionService extends Disposable implements ISelectionService {
+ 
+   public setSelection(col: number, row: number, length: number): void {
+     this._model.clearSelection();
++    this._isRightClickWord = false;
+     this._removeMouseDownListeners();
+     this._model.selectionStart = [col, row];
+     this._model.selectionStartLength = length;
+@@ -820,6 +840,7 @@ export class SelectionService extends Disposable implements ISelectionService {
+   public rightClickSelect(ev: MouseEvent): void {
+     if (!this._isClickInSelection(ev)) {
+       if (this._selectWordAtCursor(ev, false)) {
++        this._isRightClickWord = true;
+         this.refresh(true);
+       }
+       this._fireEventIfSelectionChanged();
 diff --git a/src/common/CircularList.ts b/src/common/CircularList.ts
 index b773391f9645e157801aa6d6b1c10a08972fc5f3..f6852e5bdde5b91f1470a1c2a58bcde307e1787f 100644
 --- a/src/common/CircularList.ts
@@ -3639,3 +3719,59 @@ index 3bd1f7e42df645b1a98af7feeb316784f06d754d..6e2988fce69cb4101f5befd7630a1ae2
      const buffer = this.buffer;
      if (disp < 0) {
        if (buffer.ydisp === 0) {
+diff --git a/src/common/services/CoreService.ts b/src/common/services/CoreService.ts
+index b3e04ebe6f27e7941a2808f96d10fb2700f7b735..a006f61f604676690843b2c018d6ba5e974e4d6c 100644
+--- a/src/common/services/CoreService.ts
++++ b/src/common/services/CoreService.ts
+@@ -46,7 +46,7 @@ export class CoreService extends Disposable implements ICoreService {
+ 
+   private readonly _onData = this._register(new Emitter<string>());
+   public readonly onData = this._onData.event;
+-  private readonly _onUserInput = this._register(new Emitter<void>());
++  private readonly _onUserInput = this._register(new Emitter<boolean | void>());
+   public readonly onUserInput = this._onUserInput.event;
+   private readonly _onBinary = this._register(new Emitter<string>());
+   public readonly onBinary = this._onBinary.event;
+@@ -71,7 +71,7 @@ export class CoreService extends Disposable implements ICoreService {
+     this.kittyKeyboard = DEFAULT_KITTY_KEYBOARD_STATE();
+   }
+ 
+-  public triggerDataEvent(data: string, wasUserInput: boolean = false): void {
++  public triggerDataEvent(data: string, wasUserInput: boolean = false, isMouseReport: boolean = false): void {
+     // Prevents all events to pty process if stdin is disabled
+     if (this._optionsService.rawOptions.disableStdin) {
+       return;
+@@ -85,7 +85,7 @@ export class CoreService extends Disposable implements ICoreService {
+ 
+     // Fire onUserInput so listeners can react as well (eg. clear selection)
+     if (wasUserInput) {
+-      this._onUserInput.fire();
++      this._onUserInput.fire(isMouseReport);
+     }
+ 
+     // Fire onData API
+diff --git a/src/common/services/Services.ts b/src/common/services/Services.ts
+index 8f0aeeed15d38aa8ab341577520db15d13788a52..70019b0c5fce0e7427f840940d47ef0a6771096b 100644
+--- a/src/common/services/Services.ts
++++ b/src/common/services/Services.ts
+@@ -72,7 +72,8 @@ export interface ICoreService {
+   readonly kittyKeyboard: IKittyKeyboardState;
+ 
+   readonly onData: IEvent<string>;
+-  readonly onUserInput: IEvent<void>;
++  /** Fires with `true` when the input is a mouse report. */
++  readonly onUserInput: IEvent<boolean | void>;
+   readonly onBinary: IEvent<string>;
+   readonly onRequestScrollToBottom: IEvent<void>;
+ 
+@@ -85,8 +86,9 @@ export interface ICoreService {
+    * resulting from parsing incoming data). When true this will also:
+    * - Scroll to the bottom of the buffer if option scrollOnUserInput is true.
+    * - Fire the `onUserInput` event (so selection can be cleared).
++   * @param isMouseReport Whether the data is a mouse report; forwarded to `onUserInput`.
+    */
+-  triggerDataEvent(data: string, wasUserInput?: boolean): void;
++  triggerDataEvent(data: string, wasUserInput?: boolean, isMouseReport?: boolean): void;
+ 
+   /**
+    * Triggers the onBinary event in the public API.
