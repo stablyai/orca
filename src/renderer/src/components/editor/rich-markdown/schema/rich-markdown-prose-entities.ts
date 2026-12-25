@@ -1,17 +1,13 @@
 import type { Editor, JSONContent } from '@tiptap/core'
 import { memoizeStringResult } from '../../../../../../shared/collections/string-result-cache'
 import { decodeHtmlTextCharacterReferences } from '../../markdown/source-scanning/html-character-reference-decoder'
-import { unescapeBareUrls } from './rich-markdown-bare-url-escapes'
 
 // Literal `&` only parses differently before an entity name, `<` unless spaced (HTML, autolinks, MDX JSX), and `>` at a
 // block-quote position or inside a bare URL; a `>` after a space that follows no list marker is neither.
 const REDUNDANT_ENTITY = /&amp;(?!#?[A-Za-z0-9]+;|$)|&lt;(?=[ \t])|(?<=[^\s*+\-.)][ \t]+)&gt;/g
 const LITERAL_BY_ENTITY: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>' }
 
-// Inside a link label no url is linked, and inside struck text `~` could close it.
-const ESCAPED_URL_MARKS = new Set(['link', 'strike'])
-
-/** Keep typed `&`, `<`, `>` and bare urls literal where encoding them cannot change how the Markdown parses. */
+/** Keep typed `&`, `<` and `>` literal where encoding them cannot change how the Markdown parses. */
 export function preserveLiteralProseEntities(editor: Editor): void {
   const manager = editor.markdown!
   // Depends on @tiptap/markdown's private per-text-node encoder; recheck on upgrade.
@@ -28,10 +24,7 @@ export function preserveLiteralProseEntities(editor: Editor): void {
       encoded === text
         ? encoded
         : encoded.replace(REDUNDANT_ENTITY, (entity) => LITERAL_BY_ENTITY[entity])
-    const keepsEscapes =
-      encoded === text || node.marks?.some((mark) => ESCAPED_URL_MARKS.has(mark.type))
-    const urls = keepsEscapes ? prose : unescapeBareUrls(prose)
-    return losesMarkedEdgeSpaces(node, parentNode) ? encodeEdgeSpaces(urls) : urls
+    return losesMarkedEdgeSpaces(node, parentNode) ? encodeEdgeSpaces(prose) : prose
   }
 }
 

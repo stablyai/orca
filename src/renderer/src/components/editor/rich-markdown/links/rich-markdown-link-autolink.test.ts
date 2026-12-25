@@ -5,7 +5,7 @@ import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 
-function typed(text: string): string {
+function saved(write: (editor: Editor) => void): string {
   const codec = createRichMarkdownEditorCodec()
   const element = document.createElement('div')
   document.body.append(element)
@@ -16,15 +16,21 @@ function typed(text: string): string {
     contentType: 'markdown'
   })
   try {
-    // One character per transaction, the way typing reaches the autolink plugin.
-    for (const char of text) {
-      editor.view.dispatch(editor.state.tr.insertText(char))
-    }
+    write(editor)
     return editor.getMarkdown().trimEnd()
   } finally {
     editor.destroy()
     element.remove()
   }
+}
+
+function typed(text: string): string {
+  return saved((editor) => {
+    // One character per transaction, the way typing reaches the autolink plugin.
+    for (const char of text) {
+      editor.view.dispatch(editor.state.tr.insertText(char))
+    }
+  })
 }
 
 describe('rich markdown typed urls left unlinked', () => {
@@ -50,11 +56,28 @@ describe('rich markdown typed urls left unlinked', () => {
     ['https://example.com/a_b。_c_', 'https://example.com/a_b。\\_c\\_'],
     ['https://example.com/a\\*b', 'https://example.com/a\\\\\\*b'],
     [
-      'https://example.com/a_, https://example.com/_b_',
-      'https://example.com/a\\_, https://example.com/\\_b\\_'
+      'https://example.com/a_, https://example.com/b_(c), ok',
+      'https://example.com/a\\_, https://example.com/b\\_(c), ok'
     ]
   ])('keeps the escapes %j needs', (text, saved) => {
     expect(typed(text)).toBe(saved)
+  })
+
+  it('leaves backslashes in code beside a typed url', () => {
+    const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+    const code = {
+      type: 'codeBlock',
+      content: [{ type: 'text', text: 'https://example.com/c\\_d, x' }]
+    }
+    const listItem = { type: 'listItem', content: [paragraph('https://example.com/a_b, x'), code] }
+    expect(
+      saved((editor) =>
+        editor.commands.setContent({
+          type: 'doc',
+          content: [{ type: 'bulletList', content: [listItem] }]
+        })
+      )
+    ).not.toContain('c_d')
   })
 
   it('still escapes markdown characters around the url', () => {
