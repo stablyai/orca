@@ -30,7 +30,14 @@ it.each([true, false])(
     registerAgentStatusListeners({
       unsubs: [],
       enqueueLiveAgentStatus: () => {},
-      drainQueuedLiveAgentStatusesForPane: () => {},
+      applyLiveAgentStatusBatch: () => false,
+      missedPanes: {
+        note: () => {},
+        settled: () => {},
+        voidRead: () => {},
+        onStoreUpdate: () => {},
+        dispose: () => {}
+      },
       pendingAgentStatusEvents: [],
       liveAgentStatusBurstQueue: [],
       transientClearWatermarkByConnectionId: new Map()

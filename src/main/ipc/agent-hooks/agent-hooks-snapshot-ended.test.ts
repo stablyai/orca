@@ -109,4 +109,47 @@ describe('agentStatus:getSnapshot after cold restart', () => {
     expect(snapshot.map((row) => row.paneKey)).toEqual([GOOD_PANE])
     expect(snapshot.find((row) => row.paneKey === PANE)).toBeUndefined()
   })
+
+  it('returns only requested pane keys and follows a pane authority move', async () => {
+    const movedPane = 'tab-moved:33333333-3333-4333-8333-333333333333'
+    const post = async (paneKey: string, tabId: string, sessionId: string, pid: number) => {
+      const agentProcess = JSON.stringify({
+        pid,
+        platform: process.platform,
+        startTime: `s-${pid}`
+      })
+      for (const hookEventName of ['SessionStart', 'UserPromptSubmit']) {
+        const res = await postHookEvent(
+          agentHookServer,
+          buildBody(
+            {
+              hook_event_name: hookEventName,
+              source: 'startup',
+              session_id: sessionId,
+              prompt: 'w'
+            },
+            { paneKey, tabId, agentProcess }
+          )
+        )
+        expect(res.status).toBe(204)
+      }
+    }
+    await post(PANE, 'tab-1', 'session-1', 4101)
+    await post(GOOD_PANE, 'tab-good', 'session-2', 4102)
+    agentHookServer.transferPaneAuthority(PANE, movedPane, 'pty-1', 1_700_000_000_000, {
+      authorityVerified: true
+    })
+
+    registerAgentHookHandlers(ipcMain)
+    const getSnapshot = handlers.get('agentStatus:getSnapshot')
+    const movedOnly = z
+      .array(z.looseObject({ paneKey: z.string() }))
+      .parse(getSnapshot?.({}, [PANE]))
+    const deduped = z
+      .array(z.looseObject({ paneKey: z.string() }))
+      .parse(getSnapshot?.({}, [GOOD_PANE, 42, GOOD_PANE]))
+
+    expect(movedOnly.map((row) => row.paneKey)).toEqual([movedPane])
+    expect(deduped.map((row) => row.paneKey)).toEqual([GOOD_PANE])
+  })
 })

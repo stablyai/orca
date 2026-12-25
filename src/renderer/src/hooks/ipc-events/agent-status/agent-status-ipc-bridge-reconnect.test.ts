@@ -1,13 +1,31 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+const dispatched = vi.hoisted((): { paneKey: string; state?: string }[] => [])
+vi.mock('../../../components/terminal-pane/notifications/dispatch-terminal-notification', () => ({
+  dispatchTerminalNotification: (
+    _wt: string,
+    event: {
+      paneKey: string
+      agentStatusSnapshot?: { state?: string }
+      onDispatchResult?: (result: { delivered: boolean }) => void
+    }
+  ) => {
+    dispatched.push({ paneKey: event.paneKey, state: event.agentStatusSnapshot?.state })
+    event.onDispatchResult?.({ delivered: true })
+  }
+}))
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import type {
+  AgentStatusClearIpcPayload,
+  AgentStatusIpcPayload
+} from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   forgetAgentPaneAuthorityAliasesByTabIds,
   transferAgentPaneAuthorityAlias
 } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
+import { resetAgentHookCompletionNotificationCoordinators } from '../../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { registerAgentStatusIpcBridge } from './agent-status-ipc-bridge'
 
 const STALE = makePaneKey('tab-r', '11111111-1111-4111-8111-111111111111')
@@ -132,6 +150,199 @@ describe('agent-status-ipc-bridge backend reconnect recovery', () => {
     } finally {
       bridge.disposeAsyncState()
       bridge.unsubscribeStore()
+    }
+  })
+})
+
+describe('agent-status-ipc-bridge missed panes', () => {
+  const initial = useAppStore.getInitialState()
+  const T = 1_700_000_000_000
+  const leaf = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+  const makeRow = (
+    paneKey: string,
+    state: 'working' | 'waiting' | 'done',
+    at = T
+  ): AgentStatusIpcPayload => ({
+    paneKey,
+    tabId: parsePaneKey(paneKey)!.tabId,
+    worktreeId: 'wt-m',
+    connectionId: null,
+    state,
+    agentType: 'claude',
+    prompt: 'p',
+    receivedAt: at,
+    stateStartedAt: at
+  })
+  const flushMicro = async () => {
+    for (let i = 0; i < 8; i += 1) {
+      await Promise.resolve()
+    }
+  }
+  const setTabs = (ids: string[]) =>
+    useAppStore.setState({
+      tabsByWorktree: { 'wt-m': ids.map((id) => makeTab({ id, worktreeId: 'wt-m' })) }
+    })
+  const setupBridge = () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(T)
+    dispatched.length = 0
+    useAppStore.setState({
+      ...initial,
+      workspaceSessionReady: true,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test populates only the notification flags read by the completion coordinator.
+      settings: {
+        notifications: { enabled: true, agentTaskComplete: true }
+      } as typeof initial.settings
+    })
+    resetAgentHookCompletionNotificationCoordinators()
+    const owner = new Map<string, AgentStatusIpcPayload>()
+    const ownerMoves = new Map<string, string>()
+    let onSet!: (data: AgentStatusIpcPayload) => void
+    let onClear!: (data: AgentStatusClearIpcPayload) => void
+    let onReady!: (inc: string) => void
+    const getSnapshot = vi.fn(async (paneKeys?: readonly string[]) => {
+      if (!Array.isArray(paneKeys)) {
+        return [...owner.values()]
+      }
+      const wanted = new Set(paneKeys.map((k) => ownerMoves.get(k) ?? k))
+      return [...owner.values()].filter((row) => wanted.has(row.paneKey))
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test installs only the window.api members the bridge reads.
+    ;(globalThis as unknown as { window: Record<string, unknown> }).window = {
+      api: {
+        agentStatus: {
+          onSet: (cb: (data: AgentStatusIpcPayload) => void) => ((onSet = cb), () => {}),
+          onClear: (cb: (data: AgentStatusClearIpcPayload) => void) => ((onClear = cb), () => {}),
+          getSnapshot,
+          getMigrationUnsupportedSnapshot: async () => [],
+          onBackendReady: (cb: (inc: string) => void) => ((onReady = cb), () => {})
+        }
+      }
+    }
+    const bridge = registerAgentStatusIpcBridge([])
+    const push = (row: AgentStatusIpcPayload) => (owner.set(row.paneKey, row), onSet(row))
+    const done = () => (bridge.disposeAsyncState(), bridge.unsubscribeStore())
+    return {
+      owner,
+      ownerMoves,
+      getSnapshot,
+      push,
+      clear: (d: AgentStatusClearIpcPayload) => onClear(d),
+      ready: (i: string) => onReady(i),
+      done
+    }
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    forgetAgentPaneAuthorityAliasesByTabIds(['m-from1', 'm-to1', 'm-from2', 'm-to2'])
+    useAppStore.setState(initial)
+  })
+
+  it('reconciles 101 unloaded panes together and after a minute with no read alerts', async () => {
+    for (const afterMinute of [false, true]) {
+      const env = setupBridge()
+      try {
+        await flushMicro()
+        const keys = Array.from({ length: 101 }, (_, i) => makePaneKey(`mt-${i}`, leaf(i + 1)))
+        keys.forEach((key) => env.push(makeRow(key, 'waiting', T)))
+        await vi.advanceTimersByTimeAsync(afterMinute ? 60_000 : 100)
+        await flushMicro()
+        setTabs(keys.map((_, i) => `mt-${i}`))
+        await vi.advanceTimersByTimeAsync(1000)
+        await flushMicro()
+        const rows = useAppStore.getState().agentStatusByPaneKey
+        expect(keys.every((key) => rows.get(key)?.state === 'waiting')).toBe(true)
+        expect(dispatched.filter((d) => afterMinute || d.paneKey === keys[0])).toEqual([])
+      } finally {
+        env.done()
+      }
+    }
+  })
+
+  it('lets a same-millisecond push, a clear, and a restart each win during an open read', async () => {
+    const env = setupBridge()
+    try {
+      await flushMicro()
+      const [p1, p2, p3, p4] = [1, 2, 3, 4].map((n) => makePaneKey(`mr-${n}`, leaf(n)))
+      ;[p1, p2, p3, p4].forEach((key) => env.push(makeRow(key, 'working', T)))
+      await vi.advanceTimersByTimeAsync(20_000)
+      await flushMicro()
+
+      const first = Promise.withResolvers<AgentStatusIpcPayload[]>()
+      env.getSnapshot.mockImplementationOnce(() => first.promise)
+      setTabs(['mr-1', 'mr-2', 'mr-3'])
+      await flushMicro()
+      env.push(makeRow(p1, 'done', T))
+      env.clear({ paneKey: p2 })
+      first.resolve([
+        makeRow(p1, 'working', T),
+        makeRow(p2, 'working', T),
+        makeRow(p3, 'working', T)
+      ])
+      await vi.advanceTimersByTimeAsync(200)
+      await flushMicro()
+      const rows = useAppStore.getState().agentStatusByPaneKey
+      expect([rows.get(p1)?.state, rows.get(p2)?.state, rows.get(p3)?.state]).toEqual([
+        'done',
+        undefined,
+        'working'
+      ])
+
+      const stale = Promise.withResolvers<AgentStatusIpcPayload[]>()
+      env.getSnapshot.mockImplementationOnce(() => stale.promise)
+      setTabs(['mr-1', 'mr-2', 'mr-3', 'mr-4'])
+      await flushMicro()
+      env.owner.set(p4, makeRow(p4, 'done', T))
+      env.ready('inc-restart')
+      await flushMicro()
+      stale.resolve([makeRow(p4, 'working', T)])
+      await flushMicro()
+      expect(useAppStore.getState().agentStatusByPaneKey.get(p4)?.state).toBe('done')
+    } finally {
+      env.done()
+    }
+  })
+
+  it('recovers moved panes in both orders and heals a failed read at the next event', async () => {
+    const env = setupBridge()
+    try {
+      await flushMicro()
+      const [from1, to1] = [makePaneKey('m-from1', leaf(11)), makePaneKey('m-to1', leaf(11))]
+      const [from2, to2] = [makePaneKey('m-from2', leaf(12)), makePaneKey('m-to2', leaf(12))]
+      const [failPane, trigPane] = [
+        makePaneKey('m-fail', leaf(13)),
+        makePaneKey('m-trig', leaf(14))
+      ]
+      ;[makeRow(from1, 'working'), makeRow(from2, 'waiting'), makeRow(failPane, 'working')].forEach(
+        env.push
+      )
+      await vi.advanceTimersByTimeAsync(20_000)
+      await flushMicro()
+
+      env.owner.delete(from1)
+      env.owner.set(to1, makeRow(to1, 'working', T))
+      env.owner.delete(from2)
+      env.owner.set(to2, makeRow(to2, 'waiting', T))
+      env.ownerMoves.set(from2, to2)
+      transferAgentPaneAuthorityAlias({ fromPaneKey: from1, toPaneKey: to1 })
+      setTabs(['m-to1', 'm-from2', 'm-to2', 'm-trig'])
+      await flushMicro()
+      expect(useAppStore.getState().agentStatusByPaneKey.get(to1)?.state).toBe('working')
+      expect(useAppStore.getState().agentStatusByPaneKey.get(to2)?.state).toBe('waiting')
+
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      env.getSnapshot.mockRejectedValueOnce(new Error('offline'))
+      setTabs(['m-to1', 'm-from2', 'm-to2', 'm-trig', 'm-fail'])
+      await flushMicro()
+      expect(useAppStore.getState().agentStatusByPaneKey.get(failPane)).toBeUndefined()
+      env.push(makeRow(trigPane, 'working', T + 25_000))
+      await vi.advanceTimersByTimeAsync(100)
+      await flushMicro()
+      expect(useAppStore.getState().agentStatusByPaneKey.get(failPane)?.state).toBe('working')
+    } finally {
+      env.done()
     }
   })
 })
