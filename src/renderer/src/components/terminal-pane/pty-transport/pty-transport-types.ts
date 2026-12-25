@@ -335,7 +335,7 @@ export type IpcPtyTransportOptions = {
   releasePreconnectInput?: () => boolean
   /** Keys typed before a remote pane bound its terminal were dropped for safety, unsent. */
   onTypingDiscardedBeforeBind?: () => void
-  /** Keys held for a bound remote pane were dropped because it moved to another terminal. */
+  /** A bound remote pane moved to another terminal, so keys held or never confirmed were dropped. */
   onTypingDiscardedAtReplacement?: () => void
   /** A bound remote pane moved to another terminal; the start of the current line stayed behind. */
   onTerminalReplaced?: () => void

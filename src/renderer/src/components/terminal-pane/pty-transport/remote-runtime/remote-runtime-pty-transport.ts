@@ -379,11 +379,7 @@ export function createRemoteRuntimePtyTransport(
         opts.onTypingDiscardedBeforeBind?.()
       }
     },
-    onTypingDiscardedAtReplacement: () => {
-      if (!destroyed) {
-        opts.onTypingDiscardedAtReplacement?.()
-      }
-    }
+    onTypingDiscardedAtReplacement: reportTypingLostToReplacement
   })
   let isFirstConnect = true
   // A reveal or key on a pane whose terminal is gone is the user's wake; recovery alone never wakes a slept one.
@@ -1882,6 +1878,7 @@ export function createRemoteRuntimePtyTransport(
           if (replacedPtyId !== remotePtyId) {
             replaceFitOverridePtyId(replacedPtyId, remotePtyId)
             replaceDriverPtyId(replacedPtyId, remotePtyId)
+            discardUnconfirmedInput()
             opts.onTerminalReplaced?.()
           }
           if (authoritativePtyIncarnationId) {
@@ -1988,7 +1985,26 @@ export function createRemoteRuntimePtyTransport(
   function discardPendingInput(replaced?: 'replaced'): void {
     heldInputRelease = null
     recoveryInputHold.discard(replaced)
+    if (replaced) {
+      discardUnconfirmedInput()
+    } else {
+      inputJournal.discard()
+    }
+  }
+
+  // Sent to the old terminal but never confirmed, so it may be lost; the new one must not get it.
+  function discardUnconfirmedInput(): void {
+    const mayBeLost = inputJournal.hasUnacknowledgedInput()
     inputJournal.discard()
+    if (mayBeLost) {
+      reportTypingLostToReplacement()
+    }
+  }
+
+  function reportTypingLostToReplacement(): void {
+    if (!destroyed) {
+      opts.onTypingDiscardedAtReplacement?.()
+    }
   }
 
   // Why: these bytes never reached a stream, so holding them for the reattach cannot duplicate them.
