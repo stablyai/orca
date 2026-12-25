@@ -113,23 +113,23 @@ test('a lost worker-start reply returns the original receipt without another sta
 
 test('a paired server completed receipt is not returned as a local start', async () => {
   const receipt = { dispatchId: 'dispatch:remote', taskId: 'task:remote', state: 'ready' }
-  const client = {
-    isRemote: false,
-    environmentSelector: undefined,
-    call: async () => ({
-      result: {
-        requestId: 'request-1',
-        method: 'orchestration.workerStart',
-        state: 'completed',
-        receipt
-      }
-    })
-  }
+  const client = new RuntimeClient(tmpdir(), 1_000, null, null)
+  vi.spyOn(client, 'call').mockResolvedValue({
+    id: 'show-1',
+    ok: true,
+    result: {
+      requestId: 'request-1',
+      method: 'orchestration.workerStart',
+      state: 'completed',
+      receipt
+    },
+    _meta: { runtimeId: 'local-runtime' }
+  })
   const error = new RuntimeClientError('runtime_timeout', 'timed out', {
     orchestrationRequestId: 'request-1',
     server: 'paired-server'
   })
   await expect(
-    reconcileWorkerStartTimeout(client as never, new Map([['on', 'paired-server']]), error)
+    reconcileWorkerStartTimeout(client, new Map([['on', 'paired-server']]), error)
   ).resolves.toBeUndefined()
 })
