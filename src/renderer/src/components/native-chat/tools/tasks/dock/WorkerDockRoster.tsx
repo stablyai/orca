@@ -181,7 +181,7 @@ export function WorkerDockRoster(props: {
       setHeld(null)
     }
   }
-  const drawnActions = `${shown && props.expanded}:${Boolean(props.stopAll)}:${clearable >= 2}`
+  const drawnActions = `${shown}:${props.expanded}:${Boolean(props.stopAll)}:${clearable >= 2}`
   useWorkerDockFooterFocus(root, pill, shown, drawnActions)
   const { focusRow, rememberFocus, forgetFocus } = useWorkerDockCardFocus({
     items,

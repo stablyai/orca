@@ -13407,11 +13407,11 @@
       "right": {
         "sidebar": {
           "SourceControl": {
+            "1406954883": "Limpar todas as notas...",
             "memberPushSkipped": "O commit foi criado localmente. Outra operação está em andamento. Faça push quando ela terminar.",
             "memberReviewChanged": "O repositório mudou. Atualize a visualização e revise as alterações antes de tentar novamente.",
             "incompleteTaskIndex": "O Controle de Código-Fonte não consegue mostrar todas as alterações. Reduza o conjunto de alterações e atualize a visualização antes de fazer o commit.",
             "createPrIntentReviewStaged": "Revise as alterações em staging e tente “Criar PR” novamente.",
-            "1406954883": "Limpar todas as notas...",
             "conflictsSection": "Conflitos",
             "cc05b2d088": "Abrir no Explorador de Arquivos",
             "03194cfff4": "Estado de sessão local derivado de um conflito que você abriu aqui.",
@@ -17910,7 +17910,8 @@
           "deleteFailed": "O Orca não conseguiu excluir isto do Cloud.",
           "deleted": "Excluído do Cloud",
           "moreActions": "Mais ações para {{name}}",
-          "deletePackage": "Excluir do Cloud"
+          "deletePackage": "Excluir do Cloud",
+          "deleteWithLinks": "Excluir com todos os links"
         },
         "SkillsSelectionHeader": {
           "exit": "Sair da seleção",
@@ -24920,9 +24921,6 @@
         "openTerminal": "Responder no terminal",
         "recommended": "Recomendado",
         "stepOf": "{{value0}} de {{value1}}",
-        "answered": "Respondida",
-        "previous": "Pergunta anterior",
-        "nextQuestion": "Próxima pergunta",
         "back": "Voltar",
         "skipAndSubmit": "Pular e enviar",
         "questionStepLabel": "{{value0}}, {{value1}} de {{value2}}",
@@ -26500,6 +26498,7 @@
         "workflowCount_many": "{{count}} fluxos de trabalho",
         "workflowsRegion": "Fluxos de trabalho",
         "tasksRegion": "Tarefas em segundo plano",
+        "doneCount": "Concluídos: {{count}}",
         "workflowAgentCount": "{{done}}/{{total}} agentes"
       },
       "webhookSetup": {
