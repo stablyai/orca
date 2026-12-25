@@ -1,8 +1,12 @@
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import {
+  getConnectionExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
-import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { isWslUncPath, toLinuxPath } from '../../../../../shared/file-access/wsl-paths'
 import { splitWorktreeIdForFilesystem } from '../../../../../shared/worktree/id'
 import {
   getAppEnvironment,
@@ -10,6 +14,7 @@ import {
 } from '../../../../../shared/app-lifecycle/app-environment'
 import { skipsLinuxOrcaCliRename } from '../../../../../shared/cli/orca-cli-command-name'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import {
   readStructuredAgentSessionRecord,
@@ -82,6 +87,8 @@ export type OrchestrationCliTarget = {
   runsInAntigravity?: boolean
   /** Resolved terminal/session agent when known, used to gate Windows pointer sandbox hints. */
   agent?: string
+  /** The agent's workspace folder as its own shell spells it; absent when unresolved or floating. */
+  worktreePath?: string
 }
 
 /** Prefer a live agent observed during admission over cached PTY fields, falling back to launch agent. */
@@ -128,29 +135,26 @@ function unresolvedTerminalCliTarget(): OrchestrationCliTarget {
   }
 }
 
-export function resolveStructuredSessionAgent(
+function resolveStructuredSession(
   handle: string,
   db: OrchestrationDb | null | undefined
-): string | null {
+): { agent: string | null; location?: AgentSessionExecutionLocation } {
   try {
     const sessionId = parseOrcaSessionAddress(handle)
-    if (sessionId) {
-      const running = structuredWorkerSession({ sessionId })
-      return running.kind !== 'unverifiable'
-        ? running.record.provider
-        : (readStructuredAgentSessionRecord(sessionId)?.provider ?? null)
-    }
-    const identity = resolveStructuredWorkerIdentity(handle, db)
+    const identity = sessionId
+      ? { sessionId, agent: null }
+      : resolveStructuredWorkerIdentity(handle, db)
     if (!identity) {
-      return null
+      return { agent: null }
     }
     const running = structuredWorkerSession(identity)
     if (running.kind !== 'unverifiable') {
-      return running.record.provider
+      return { agent: running.record.provider, location: running.record.location }
     }
-    return identity.agent ?? readStructuredAgentSessionRecord(identity.sessionId)?.provider ?? null
+    const record = readStructuredAgentSessionRecord(identity.sessionId)
+    return { agent: identity.agent ?? record?.provider ?? null, location: record?.location }
   } catch {
-    return null
+    return { agent: null }
   }
 }
 
@@ -162,19 +166,22 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
     getProjectRuntime: (
       pty: RuntimePtyWorktreeRecord
     ) => ProjectExecutionRuntimeResolution | undefined
+    getWorkspacePath: (workspaceId: string, hostId: ExecutionHostId) => string | undefined
     orchestrationDb?: OrchestrationDb | null
-    getStructuredAgent?: (handle: string) => string | null | undefined
   }
 ): OrchestrationCliTarget {
   // A structured session runs in this process: it is told what the structured mail lane types.
   if (isStructuredWorkerHandle(handle) || parseOrcaSessionAddress(handle)) {
-    const agent = source.getStructuredAgent
-      ? source.getStructuredAgent(handle)
-      : resolveStructuredSessionAgent(handle, source.orchestrationDb)
+    const { agent, location } = resolveStructuredSession(handle, source.orchestrationDb)
+    const worktreePath =
+      location && source.getWorkspacePath(location.workspaceId, location.executionHostId)
     return {
       cliCommand: localOrchestrationCliCommand(),
       runsOnNativeWindows: process.platform === 'win32',
-      ...(agent ? { agent, runsInAntigravity: agent === 'antigravity' } : {})
+      ...(agent ? { agent, runsInAntigravity: agent === 'antigravity' } : {}),
+      ...(worktreePath
+        ? { worktreePath: location.wslDistro ? toLinuxPath(worktreePath) : worktreePath }
+        : {})
     }
   }
   let pty: RuntimePtyWorktreeRecord | null = null
@@ -198,17 +205,27 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
     runtimeCliCommand: runtimeOrchestrationCliCommand()
   })
   const terminalAgent = pty.foregroundAgent ?? pty.launchAgent ?? pty.launchCommandAgent
+  // Native means this host, not SSH or WSL; dev builds name every pane orca-dev, so WSL is resolved without it.
+  const runsOnLocalWindows = process.platform === 'win32' && !pty.connectionId
+  const runsOnNativeWindows =
+    runsOnLocalWindows &&
+    (cliCommand === 'orca-dev' ? resolveTerminalOrchestrationCliCommand(terminal) : cliCommand) ===
+      'orca'
+  const worktreePath = source.getWorkspacePath(
+    pty.worktreeId,
+    getConnectionExecutionHostId(pty.connectionId)
+  )
   return {
     cliCommand,
-    // Native means this host, not SSH or WSL; dev builds name every pane orca-dev, so WSL is resolved without it.
-    runsOnNativeWindows:
-      process.platform === 'win32' &&
-      !pty.connectionId &&
-      (cliCommand === 'orca-dev'
-        ? resolveTerminalOrchestrationCliCommand(terminal)
-        : cliCommand) === 'orca',
+    runsOnNativeWindows,
     ...(terminalAgent
       ? { agent: terminalAgent, runsInAntigravity: terminalAgent === 'antigravity' }
+      : {}),
+    ...(worktreePath
+      ? {
+          worktreePath:
+            runsOnLocalWindows && !runsOnNativeWindows ? toLinuxPath(worktreePath) : worktreePath
+        }
       : {})
   }
 }

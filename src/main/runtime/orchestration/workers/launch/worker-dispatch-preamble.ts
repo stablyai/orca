@@ -20,6 +20,8 @@ export type PreambleParams = {
   /** The paired Orca's name when it coordinates this worker's Run from another computer. */
   coordinatedFrom?: string
   workerHandle: string
+  // Why: an absolute path in the task spec can silently move the work into another checkout (#21320).
+  worktreePath?: string
   devMode?: boolean
   // Packaged Linux desktops and WSL use orca-ide; other hosts retain their existing launcher.
   cliCommand?: OrchestrationCliCommand
@@ -62,6 +64,12 @@ function dispatchIdentityLines(params: PreambleParams): string {
     `Your task ID is: ${params.taskId}`,
     ...(isSessionHandle(params.workerHandle)
       ? [`Your Orca session ID is: ${params.workerHandle}`]
+      : []),
+    ...(params.worktreePath
+      ? [
+          `Your workspace path is: ${params.worktreePath}`,
+          'Make your changes there unless the task says to work elsewhere.'
+        ]
       : []),
     ...(configured
       ? [`Configured ${configured}. If asked, quote these settings without guessing.`]
