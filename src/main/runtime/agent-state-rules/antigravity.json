@@ -469,7 +469,7 @@
     },
     {
       "id": "composer_ready_custom_status_line",
-      "why": "A custom statusLine replaces the hint row, so `esc to cancel` never shows; agy 1.5.2 then marks a turn only with a braille spinner row above the composer. Status rows may not hold a rule run, a hint, a picker footer, or agy's own `[mode · ]model · effort` footer (with optional quota, reset, task, subagent, or needs-you segments), which drops its hint while the composer holds a draft. Pickers between the composer and status rows break the run. A custom row shaped like that footer holds; a mode-shaped draft above a custom statusLine still reads idle.",
+      "why": "A custom statusLine replaces the hint row, so `esc to cancel` never shows; agy 1.5.2 then marks a turn only with a braille spinner row above the composer. Status rows may not hold a rule run, a hint, or agy's own `[mode · ]model · effort` footer (with optional quota, reset, task, subagent, or needs-you segments), which drops its hint while the composer holds a draft. Pickers between the composer and status rows break the run. A custom row shaped like that footer holds; a mode-shaped draft above a custom statusLine still reads idle.",
       "priority": 400,
       "when": {
         "region": "screen",
@@ -555,7 +555,7 @@
     },
     {
       "id": "composer_ready_background_tasks_custom_status_line",
-      "why": "Combines agy's active background-task/subagent tray (1 to 4 `●`/`○` rows closed by a divider) with a replacing custom statusLine (1 to 3 rows without `? for shortcuts`). Keeps the braille-spinner and dismiss-banner guard above the composer, and rejects dividers, hints, pickers, and agy's built-in footer in the status rows.",
+      "why": "Combines agy's active background-task/subagent tray (1 to 4 `●`/`○` rows closed by a divider) with a replacing custom statusLine (1 to 3 rows without `? for shortcuts`). Holds under a dismiss banner or any braille spinner row above (a busy turn may put a `└ Tip:` row under its spinner), and rejects dividers, hints, pickers, and agy's built-in footer in the status rows.",
       "priority": 390,
       "when": {
         "region": "screen",
@@ -645,7 +645,8 @@
               }
             ]
           }
-        ]
+        ],
+        "noneAbove": { "regex": "^[\\u2800-\\u28ff]" }
       },
       "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
     },
@@ -730,7 +731,8 @@
               }
             ]
           }
-        ]
+        ],
+        "noneAbove": { "regex": "^[\\u2800-\\u28ff]" }
       },
       "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
     },

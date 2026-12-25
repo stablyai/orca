@@ -187,3 +187,42 @@ it('delivers queued mail to a statusless agy terminal with running background ta
     db.close()
   }
 })
+
+it.each([
+  { above: ['┃ esc to dismiss', '╰──────────────╯'], delivered: 0 },
+  { above: ['╭──────╮', '│ done │', '╰──────╯'], delivered: 1 }
+])(
+  'holds statusless agy mail under a bordered dismiss card but not under a drawn box: $above',
+  async ({ above, delivered }) => {
+    vi.useFakeTimers()
+    const { db, runtime, write } = await createBannerRuntime('orca-agy-mail-bordered-card-')
+    try {
+      const rule = '─'.repeat(60)
+      const screen = [
+        ...above,
+        rule,
+        '>',
+        rule,
+        '  ● [16:54:58] uv run seedv web --port 8088 running',
+        rule,
+        'Neon · High | ctx: 120K/512K'
+      ]
+      const promptRow = 10 + above.length + 1
+      runtime.onPtyData(
+        PTY_ID,
+        `\x1b[H\x1b[2J\x1b]0;Terminal 2\x07\x1b[10;1H${screen.join('\r\n')}\x1b[${promptRow};2H`,
+        1
+      )
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+      const run = createBoundRun(db, 'Row above an idle agy composer')
+      insertDirectRunMessage(db, run.id, 'Queued for agy')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      expect(pointerCount(write)).toBe(delivered)
+    } finally {
+      db.close()
+    }
+  }
+)

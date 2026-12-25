@@ -355,6 +355,9 @@ describe('Antigravity TUI readiness (issue #54349)', () => {
     const heldScreens: readonly (readonly string[])[] = [
       // Active turn spinner directly above composer.
       ['⣷ Running command...', RULE, '>', RULE, tasks[0], RULE, ...customStatus],
+      ['⣷ Running command...', RULE, '>', RULE, ...tasks, '  ↓ 2 more', RULE, ...customStatus],
+      // agy 1.4.11 puts a tip row between the spinner and the composer.
+      ['⣯ Running command...', '└ Tip: Use /context', RULE, '>', RULE, tasks[0], RULE, 'repo'],
       // Announcement dismiss card directly above composer.
       ['┃ esc to dismiss', RULE, '>', RULE, tasks[0], RULE, ...customStatus],
       // Unsent draft in composer.
