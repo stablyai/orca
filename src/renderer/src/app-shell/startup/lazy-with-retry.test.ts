@@ -196,9 +196,7 @@ it('reveals WithFallback right after a short import resolves without a 300 ms Su
     { retries: 0, canRecover: () => false }
   )
 
-  const globalAct = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-  const prevAct = globalAct.IS_REACT_ACT_ENVIRONMENT
-  globalAct.IS_REACT_ACT_ENVIRONMENT = false
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
@@ -217,7 +215,6 @@ it('reveals WithFallback right after a short import resolves without a 300 ms Su
   } finally {
     root.unmount()
     container.remove()
-    globalAct.IS_REACT_ACT_ENVIRONMENT = prevAct
   }
 })
 
