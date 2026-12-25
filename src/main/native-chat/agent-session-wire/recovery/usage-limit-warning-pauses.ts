@@ -10,11 +10,14 @@ import {
 // A reading can trail the reset it describes.
 const RESET_GRACE_MS = 60_000
 const RETRY_MS = 30_000
-// Usage can take a moment to load after Orca starts; some logins never report any.
+// Usage can take a moment to load when first asked for; some logins never report any.
 const FIRST_READING_MS = 2 * 60_000
 // One reset can free many chats; starting them all at once would load the computer.
-const CONTINUES_AT_ONCE = 2
+const CONTINUES_PER_CHECK = 2
 const MAX_FAILURES = 5
+
+/** How often continuing a chat failed, and since when no usage was found for it. */
+type PausedChat = { failures: number; unreadSince?: number }
 
 /** Chats that ended their turn early because Orca asked, each continued once its limit resets. */
 export function createUsageLimitPauses({
@@ -34,27 +37,33 @@ export function createUsageLimitPauses({
   /** Returns how long until a paused chat is worth another look; Infinity when none is. */
   continueDue: () => Promise<number>
 } {
-  /** By how often continuing the chat failed. Unset until the saved ones are listed. */
-  let paused: Map<string, number> | undefined
-  const startedAt = Date.now()
+  /** Unset until the saved ones are listed. */
+  let paused: Map<string, PausedChat> | undefined
 
   const save = (sessionId: string, pause: AgentSessionUsageLimitPause | null) =>
     ctx().deps.store.updateRecord(sessionId, { kind: 'usage-limit-pause', pause })
 
-  /** The turn that paused the chat, while it still rests there: nothing sent, queued, run or
-   *  cleared since. */
-  const restingTurn = async (sessionId: string, { turnId }: AgentSessionUsageLimitPause) => {
+  /** Whether the open chat still rests where it paused: nothing sent, queued, run or cleared
+   *  since, and no newer automation run in its place. */
+  const isResting = async (sessionId: string, { turnId }: AgentSessionUsageLimitPause) => {
+    const { store, usageLimitAutoContinue } = ctx().deps
     const { journal } = await ctx().conversation(sessionId)
     const [turn, pending, queued] = await Promise.all([
       journal.reads.newestTurn(),
       journal.reads.pendingSubmissions(),
       journal.queuedMessages.list()
     ])
-    return turn?.turnId === turnId && pending.length === 0 && queued.length === 0 ? turn : null
+    return (
+      turn?.turnId === turnId &&
+      pending.length === 0 &&
+      queued.length === 0 &&
+      isUsageLimitChatOpen(store, sessionId) &&
+      usageLimitAutoContinue?.isSupersededRun?.(sessionId, turn.completedAt) !== true
+    )
   }
 
   /** Returns whether it started the chat again, or how long until it is worth another look. */
-  const continuePaused = async (sessionId: string): Promise<boolean | number> => {
+  const continuePaused = async (sessionId: string, chat: PausedChat): Promise<boolean | number> => {
     const { store, usageLimitAutoContinue, usageLimitWarning } = ctx().deps
     const record = store.getRecord(sessionId)
     const pause = record?.usageLimitPause
@@ -75,7 +84,8 @@ export function createUsageLimitPauses({
       // 0 finds only the limits already spent.
       const percent = usageLimitWarning?.action() === 'stop' ? usageLimitWarning.percentLeft() : 0
       const others = await nearlySpent(sessionId, percent)
-      if (!others && Date.now() - startedAt < FIRST_READING_MS) {
+      chat.unreadSince = others ? undefined : (chat.unreadSince ?? Date.now())
+      if (chat.unreadSince && Date.now() - chat.unreadSince < FIRST_READING_MS) {
         return RETRY_MS
       }
       if (others?.length) {
@@ -83,16 +93,14 @@ export function createUsageLimitPauses({
         await save(sessionId, { ...pause, resetsAt })
         return resetsAt + RESET_GRACE_MS - ctx().now()
       }
-      const turn = await restingTurn(sessionId, pause)
-      if (turn && usageLimitAutoContinue?.isSupersededRun?.(sessionId, turn.completedAt) !== true) {
+      if (await isResting(sessionId, pause)) {
         await send(sessionId, USAGE_LIMIT_RESET_CONTINUE_MESSAGE, async () => {
-          continued =
-            isUsageLimitChatOpen(store, sessionId) && (await restingTurn(sessionId, pause)) !== null
+          continued = await isResting(sessionId, pause)
           return continued
         })
-        if (!continued && !isUsageLimitChatOpen(store, sessionId)) {
-          return RETRY_MS
-        }
+      }
+      if (!continued && !isUsageLimitChatOpen(store, sessionId)) {
+        return RETRY_MS
       }
     }
     paused?.delete(sessionId)
@@ -105,24 +113,24 @@ export function createUsageLimitPauses({
     add: async (sessionId, pause) => {
       // Listed only once saved: a look in between would find no pause and clear it.
       await save(sessionId, pause)
-      paused?.set(sessionId, 0)
+      paused?.set(sessionId, { failures: 0 })
     },
     continueDue: async () => {
       paused ??= new Map(
         ctx()
           .deps.store.listRecords()
-          .flatMap((record): [string, number][] =>
-            record.usageLimitPause ? [[record.sessionId, 0]] : []
+          .flatMap((record): [string, PausedChat][] =>
+            record.usageLimitPause ? [[record.sessionId, { failures: 0 }]] : []
           )
       )
       let started = 0
       let wait = Infinity
-      for (const [sessionId, failures] of paused) {
-        if (started >= CONTINUES_AT_ONCE) {
+      for (const [sessionId, chat] of paused) {
+        if (started >= CONTINUES_PER_CHECK) {
           return RETRY_MS
         }
         try {
-          const result = await continuePaused(sessionId)
+          const result = await continuePaused(sessionId, chat)
           if (typeof result === 'number') {
             wait = Math.min(wait, result)
           } else if (result) {
@@ -130,9 +138,9 @@ export function createUsageLimitPauses({
           }
         } catch (error) {
           warn('continuing a chat after its usage limit reset failed', error, sessionId)
-          if (failures + 1 < MAX_FAILURES) {
-            paused.set(sessionId, failures + 1)
-            wait = Math.min(wait, RETRY_MS * 2 ** failures)
+          if (chat.failures + 1 < MAX_FAILURES) {
+            wait = Math.min(wait, RETRY_MS * 2 ** chat.failures)
+            chat.failures += 1
           } else {
             paused.delete(sessionId)
           }

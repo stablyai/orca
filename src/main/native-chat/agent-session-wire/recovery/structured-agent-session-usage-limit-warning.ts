@@ -152,7 +152,8 @@ export function startStructuredAgentSessionUsageLimitWarning(
         const { journal } = await ctx().conversation(sessionId)
         const ended = endsTurn ? await journal.reads.newestTurn() : null
         waitsForTool = endsTurn && (await isToolRunning(sessionId))
-        if (waitsForTool || !running.has(sessionId)) {
+        // The choice was made for this turn; one that has begun since gets its own.
+        if (waitsForTool || running.get(sessionId) !== turn) {
           return false
         }
         due.forEach(({ key, resetsAt }) => warned.set(key, resetsAt))
