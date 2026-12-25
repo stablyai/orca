@@ -2,6 +2,7 @@ import { isCodebuddyNonInteractiveCommand } from './codebuddy-headless-command'
 import { isQoderHeadlessCommand } from './qoder-headless-command'
 import { isAnteHeadlessOneShotCommand } from './ante-headless-command'
 import { isDshNonInteractiveCommand } from './dsh-launch-command'
+import { isDeepAiCodeNonInteractiveCommand } from './deepai-code-non-interactive-command'
 import { isMuseHeadlessOneShotCommand } from './muse-headless-command'
 import { isDsbHeadlessOneShotCommand } from './dsb-headless-command'
 import { isZCodeHeadlessOneShotCommand } from './zcode-headless-command'
@@ -35,7 +36,8 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   dsh: isDshNonInteractiveCommand,
   dsb: isDsbHeadlessOneShotCommand,
   reasonix: isReasonixHeadlessOneShotCommand,
-  kiro: isKiroShellHookCommand
+  kiro: isKiroShellHookCommand,
+  'deepai-code': isDeepAiCodeNonInteractiveCommand
 }
 
 export function isHeadlessOneShotAgentCommand(
