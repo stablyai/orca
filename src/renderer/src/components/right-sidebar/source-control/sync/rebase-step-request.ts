@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
 import { continueRuntimeGitRebase } from '@/runtime/source-control/git/runtime-git-rebase-client'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import type { ContinueRebaseResult } from '../../../../../../shared/git/status/git-status-types'
@@ -91,12 +92,24 @@ export async function inspectRebaseStop(
   refreshStatus: () => Promise<void>
 ) {
   try {
+    const initialStop = operationStore.getState().rebaseStop
     const result = await continueRuntimeGitRebase(context, 'inspect')
     // A reading superseded by a newer HEAD's inspection must not overwrite that one.
     if (isCurrent()) {
       if (result.outcome === 'not_rebasing') {
         // Clearing an empty stop here would trigger another inspection before status catches up.
         await refreshStatus()
+        const { worktreeId } = context
+        const state = useAppStore.getState()
+        if (
+          isCurrent() &&
+          worktreeId &&
+          operationStore.getState().rebaseStop === initialStop &&
+          state.gitConflictOperationByWorktree[worktreeId] === 'rebase' &&
+          (state.gitStatusHeadByWorktree[worktreeId] ?? null) === statusHead
+        ) {
+          operationStore.setState({ rebaseStopInspectFailure: { head: statusHead, message: null } })
+        }
         return
       }
       if (result.outcome === 'failed') {
