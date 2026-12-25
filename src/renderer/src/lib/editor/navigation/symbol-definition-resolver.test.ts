@@ -344,9 +344,11 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     '/repo/a.cs': uses,
     '/repo/a.js': uses,
     '/repo/a.rb': uses,
+    '/repo/a.ts': `class Lane {\n  isDisposed(): boolean {\n  }\n}\n${'lane.isDisposed()\n'.repeat(400)}`,
     '/repo/z.cs': 'class Shop\n{\n  public async Task<int> Save(int id)\n  {\n  }\n}\n',
     '/repo/z.js': 'export const $el = 1\n',
-    '/repo/z.rb': 'class Shop::Order\n  def self.find(id) = id\n  def save! = 1\nend\n'
+    '/repo/z.rb': 'class Shop::Order\n  def self.find(id) = id\n  def save! = 1\nend\n',
+    '/repo/z.ts': 'export const isDisposed = false\n'
   }
   const host: DefinitionSearchHost = {
     searchFiles: async ({ query, useRegex, caseSensitive, maxResults = 0 }) => {
@@ -356,11 +358,14 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
       )
       const hits = lines.filter((line) => pattern.test(line.lineContent)).slice(0, maxResults)
       return {
-        files: hits.map(({ filePath, ...hit }) => ({
-          filePath,
-          relativePath: filePath.slice('/repo/'.length),
-          matches: [{ ...hit, column: 1, matchLength: 1 }]
-        })),
+        files: Object.keys(files).flatMap((filePath) => {
+          const matches = hits
+            .filter((hit) => hit.filePath === filePath)
+            .map(({ line, lineContent }) => ({ line, lineContent, column: 1, matchLength: 1 }))
+          return matches.length > 0
+            ? [{ filePath, relativePath: filePath.slice('/repo/'.length), matches }]
+            : []
+        }),
         totalMatches: hits.length,
         truncated: hits.length === maxResults
       }
@@ -370,20 +375,22 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
   }
 
   const declarations: [string, string, number][] = [
-    ['Save', 'cs', 3],
-    ['Order', 'rb', 1],
-    ['find', 'rb', 2],
-    ['save!', 'rb', 3],
-    ['$el', 'js', 1]
+    ['Save', 'z.cs', 3],
+    ['Order', 'z.rb', 1],
+    ['find', 'z.rb', 2],
+    ['save!', 'z.rb', 3],
+    ['$el', 'z.js', 1],
+    // The uses include the declaration itself, and z.ts declares the same name.
+    ['isDisposed', 'a.ts', 2]
   ]
-  for (const [symbolName, extension, line] of declarations) {
+  for (const [symbolName, relativePath, line] of declarations) {
     const [symbol] = await searchWorkspaceSymbols(
       { worktreePath: '/repo', query: symbolName },
       host
     )
-    expect(symbol).toMatchObject({ name: symbolName, relativePath: `z.${extension}`, line })
+    expect(symbol).toMatchObject({ name: symbolName, relativePath, line })
 
-    const caller = `caller.${extension}`
+    const caller = `caller${relativePath.slice(1)}`
     const definitions = await resolveSymbolDefinitions(
       {
         worktreePath: '/repo',
@@ -398,6 +405,6 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
       },
       host
     )
-    expect(definitions).toMatchObject([{ relativePath: `z.${extension}`, line }])
+    expect(definitions).toMatchObject([{ relativePath, line }])
   }
 })

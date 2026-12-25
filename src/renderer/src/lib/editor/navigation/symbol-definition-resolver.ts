@@ -1,4 +1,5 @@
 import type {
+  SearchFileResult,
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
@@ -264,9 +265,57 @@ export async function resolveSymbolDefinitions(
     maxResults: MAX_RIPGREP_RESULTS,
     searchLane: 'navigation'
   }
-  let searchResult = await host.searchFiles(textSearch, request.signal).catch(() => null)
+  let hadReadFailure = false
+  const readCandidates = new Set<string>()
+  const findInFiles = async (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> => {
+    const candidates = selectRankedCrossFileCandidates(
+      files.filter((file) => !readCandidates.has(file.filePath)),
+      request.filePath,
+      request.relativePath,
+      request.worktreePath,
+      grammar.family,
+      request.symbolName,
+      MAX_CANDIDATE_FILES
+    )
+    const perCandidateResults = await mapWithBoundedConcurrency(
+      candidates,
+      READ_CONCURRENCY,
+      async (candidate): Promise<SymbolDefinitionTarget[]> => {
+        if (request.signal?.aborted) {
+          return []
+        }
+        readCandidates.add(candidate.filePath)
+        const fileData = await host.readFile(candidate.filePath).catch(() => {
+          hadReadFailure = true
+          return null
+        })
+        if (
+          !fileData ||
+          fileData.isBinary ||
+          fileData.content.length > MAX_PARSE_BYTES ||
+          request.signal?.aborted
+        ) {
+          return []
+        }
+        const sites = await findDefs(candidate.grammar.id, fileData.content, request.symbolName)
+        return sites.map((site) => ({
+          filePath: candidate.filePath,
+          relativePath: candidate.relativePath,
+          ...site
+        }))
+      }
+    )
+    return perCandidateResults.flat()
+  }
+
+  const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
+  if (!mentions || mentions.files.length === 0 || request.signal?.aborted) {
+    return []
+  }
+  let results = await findInFiles(mentions.files)
+  const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
   // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
-  if (searchResult && searchResult.totalMatches >= MAX_RIPGREP_RESULTS) {
+  if (results.length === 0 && reachedCap && !request.signal?.aborted) {
     const declarationSearch: SearchOptions = {
       ...textSearch,
       query: buildDeclarationPattern(escapeRegex(request.symbolName)),
@@ -274,60 +323,16 @@ export async function resolveSymbolDefinitions(
       wholeWord: false,
       maxResults: MAX_DECLARATION_RESULTS
     }
-    const found = await host.searchFiles(declarationSearch, request.signal).catch(() => null)
-    searchResult = found?.files.length ? found : searchResult
-  }
-
-  if (!searchResult || searchResult.files.length === 0 || request.signal?.aborted) {
-    return []
-  }
-
-  const candidates = selectRankedCrossFileCandidates(
-    searchResult.files,
-    request.filePath,
-    request.relativePath,
-    request.worktreePath,
-    grammar.family,
-    request.symbolName,
-    MAX_CANDIDATE_FILES
-  )
-  if (candidates.length === 0) {
-    return []
-  }
-
-  let hadReadFailure = false
-  const perCandidateResults = await mapWithBoundedConcurrency(
-    candidates,
-    READ_CONCURRENCY,
-    async (candidate): Promise<SymbolDefinitionTarget[]> => {
-      if (request.signal?.aborted) {
-        return []
-      }
-      const fileData = await host.readFile(candidate.filePath).catch(() => {
-        hadReadFailure = true
-        return null
-      })
-      if (
-        !fileData ||
-        fileData.isBinary ||
-        fileData.content.length > MAX_PARSE_BYTES ||
-        request.signal?.aborted
-      ) {
-        return []
-      }
-      const sites = await findDefs(candidate.grammar.id, fileData.content, request.symbolName)
-      return sites.map((site) => ({
-        filePath: candidate.filePath,
-        relativePath: candidate.relativePath,
-        ...site
-      }))
+    const declarations = await host.searchFiles(declarationSearch, request.signal).catch(() => null)
+    if (!declarations) {
+      return []
     }
-  )
+    results = await findInFiles(declarations.files)
+  }
 
   if (request.signal?.aborted) {
     return []
   }
-  const results = perCandidateResults.flat()
   if (results.length > 0 || !hadReadFailure) {
     resolutionCache.set(cacheKey, results)
   }

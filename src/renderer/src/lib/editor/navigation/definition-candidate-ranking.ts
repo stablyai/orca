@@ -26,12 +26,14 @@ export function buildDeclarationPattern(name: string): string {
   // An indented const, let or var is mostly a local, and those would fill the cap again.
   const keyword = `(?:\\b(?:${NAMED_BLOCK_KEYWORDS})|(?:^|\\S\\s+)(?:${VARIABLE_KEYWORDS}))\\s+`
   const ownerOrReceiver = '(?:[\\w:.]*[:.]|\\([^)\\n]{0,160}\\)\\s*)?'
+  const typeParameters = '(?:<[^()\\n]{0,160}>)?'
+  const returnType = '(?::(?:[^;=\\n]|=>){0,160})?'
   const modifiersAndType = `\\b(?:${MEMBER_MODIFIERS})\\s(?:[^:;=(){}\\n]{0,160}[^\\w$.])?`
   // Not `[ \t]*` before the name: ripgrep expands it, loses its literal prefilter and takes 15 s.
   return [
     `${keyword}${ownerOrReceiver}(${name})(?::?$|:?[^\\w$:])`,
-    `${modifiersAndType}(${name})\\s*(?:[(;=:]|\\{\\s*(?:get|set|init)\\b)`,
-    `^\\s*(${name})\\s*\\([^)\\n]{0,160}\\)\\s*\\{`,
+    `${modifiersAndType}(${name})${typeParameters}\\s*(?:[(;=:]|\\{\\s*(?:get|set|init)\\b)`,
+    `^\\s*(?:(?:get|set)\\s+)?(${name})${typeParameters}\\s*\\([^)\\n]{0,160}\\)\\s*${returnType}\\{`,
     // A C function or method, whose brace may be on the next line.
     `^\\w[^;=(){}\\n]{0,160}[^\\w$.](${name})\\s*\\([^;\\n]*$`
   ].join('|')

@@ -34,9 +34,14 @@ export type WorkspaceSymbolSearchHost = {
 export type SearchWorkspaceSymbolsRequest = {
   worktreePath: string
   query: string
+  /** Applies to each search, so the final hits always include the first ones. */
   maxResults?: number
   signal?: AbortSignal
+  /** Receives the hits found so far when a slower search for more declarations follows. */
+  onFirstHits?: (hits: WorkspaceSymbolHit[]) => void
 }
+
+type ScoredSymbolHit = WorkspaceSymbolHit & { score: number }
 
 const ALL_CODE_EXTENSIONS_PATTERN = `*{${Array.from(
   new Set(GRAMMAR_SPECS.flatMap((spec) => spec.extensions))
@@ -94,38 +99,18 @@ export async function searchWorkspaceSymbols(
     return []
   }
 
-  const maxResults = request.maxResults ?? DEFAULT_MAX_RESULTS
-  const name = escapeRegex(query)
-  // With --ignore-case ripgrep can lose its literal prefilter here and use 10 to 20 times the CPU.
-  const anyCaseName = name.replace(/[a-z]/gi, (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`)
-  let files: SearchFileResult[]
+  const textSearch: SearchOptions = {
+    query,
+    rootPath: request.worktreePath,
+    caseSensitive: false,
+    wholeWord: false,
+    includePattern: ALL_CODE_EXTENSIONS_PATTERN || undefined,
+    maxResults: MAX_RIPGREP_RESULTS,
+    searchLane: 'quick-open'
+  }
+  let mentions: SearchResult
   try {
-    const textSearch: SearchOptions = {
-      query,
-      rootPath: request.worktreePath,
-      caseSensitive: false,
-      wholeWord: false,
-      includePattern: ALL_CODE_EXTENSIONS_PATTERN || undefined,
-      maxResults: MAX_RIPGREP_RESULTS,
-      searchLane: 'quick-open'
-    }
-    const mentions = await host.searchFiles(textSearch, request.signal)
-    files = mentions.files
-    // Uses alone can fill the cap. Declarations of longer names could too, so ask for the exact name.
-    if (mentions.totalMatches >= MAX_RIPGREP_RESULTS) {
-      const declarationSearch: SearchOptions = {
-        ...textSearch,
-        query: buildDeclarationPattern(anyCaseName),
-        useRegex: true,
-        caseSensitive: true,
-        maxResults: MAX_DECLARATION_RESULTS
-      }
-      const declarations = await host
-        .searchFiles(declarationSearch, request.signal)
-        .catch(() => null)
-      const found = [...files, ...(declarations?.files ?? [])]
-      files = [...new Map(found.map((file) => [file.filePath, file])).values()]
-    }
+    mentions = await host.searchFiles(textSearch, request.signal)
   } catch (error) {
     if (request.signal?.aborted) {
       return []
@@ -133,13 +118,58 @@ export async function searchWorkspaceSymbols(
     throw error
   }
 
-  if (files.length === 0 || request.signal?.aborted) {
+  const parsedFiles = new Set<string>()
+  const firstHits = await findSymbolsInFiles(mentions.files, query, parsedFiles, request, host)
+  if (request.signal?.aborted) {
     return []
   }
+  // Uses alone can fill the cap.
+  if (mentions.totalMatches < MAX_RIPGREP_RESULTS) {
+    return firstHits
+  }
+  if (firstHits.length > 0) {
+    request.onFirstHits?.(firstHits)
+  }
 
-  const declarationPattern = new RegExp(buildDeclarationPattern(`[\\w$]*${name}[\\w$]*`), 'i')
+  // With --ignore-case ripgrep can lose its literal prefilter here and use 10 to 20 times the CPU.
+  const anyCaseName = escapeRegex(query).replace(
+    /[a-z]/gi,
+    (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`
+  )
+  // Declarations of longer names could fill the cap too, so ask for the exact name.
+  const declarationSearch: SearchOptions = {
+    ...textSearch,
+    query: buildDeclarationPattern(anyCaseName),
+    useRegex: true,
+    caseSensitive: true,
+    maxResults: MAX_DECLARATION_RESULTS
+  }
+  const declarations = await host.searchFiles(declarationSearch, request.signal).catch(() => null)
+  const laterHits = declarations
+    ? await findSymbolsInFiles(declarations.files, query, parsedFiles, request, host)
+    : []
+  return request.signal?.aborted ? [] : [...firstHits, ...laterHits].sort(compareHits)
+}
+
+function compareHits(a: ScoredSymbolHit, b: ScoredSymbolHit): number {
+  return b.score - a.score || a.relativePath.localeCompare(b.relativePath) || a.line - b.line
+}
+
+/** Parses the best-ranked files not in `parsedFiles`, adds them to it, and returns their best hits. */
+async function findSymbolsInFiles(
+  files: readonly SearchFileResult[],
+  query: string,
+  parsedFiles: Set<string>,
+  request: SearchWorkspaceSymbolsRequest,
+  host: WorkspaceSymbolSearchHost
+): Promise<ScoredSymbolHit[]> {
+  const declarationPattern = new RegExp(
+    buildDeclarationPattern(`[\\w$]*${escapeRegex(query)}[\\w$]*`),
+    'i'
+  )
 
   const rankedFiles = files
+    .filter((file) => !parsedFiles.has(file.filePath))
     .map((file) => {
       // Why: on POSIX a backslash is a file-name character, so only Windows roots split on it.
       const normalizedRel = normalizeRelativePath(file.relativePath, request.worktreePath)
@@ -166,17 +196,14 @@ export async function searchWorkspaceSymbols(
     .sort((a, b) => b.fileScore - a.fileScore || (a.relativePath < b.relativePath ? -1 : 1))
     .slice(0, MAX_CANDIDATE_FILES)
 
-  if (rankedFiles.length === 0) {
-    return []
-  }
-
   const perFileHits = await mapWithBoundedConcurrency(
     rankedFiles,
     READ_CONCURRENCY,
-    async (candidate): Promise<(WorkspaceSymbolHit & { score: number })[]> => {
+    async (candidate): Promise<ScoredSymbolHit[]> => {
       if (request.signal?.aborted) {
         return []
       }
+      parsedFiles.add(candidate.filePath)
       const fileData = await host.readFile(candidate.filePath).catch(() => null)
       if (
         !fileData ||
@@ -191,7 +218,7 @@ export async function searchWorkspaceSymbols(
         return []
       }
       const testPenalty = TEST_FILE_PENALTY.test(candidate.relativePath) ? -40 : 0
-      const matched: (WorkspaceSymbolHit & { score: number })[] = []
+      const matched: ScoredSymbolHit[] = []
       for (const sym of symbols) {
         const matchScore = scoreWorkspaceSymbolMatch(sym.name, query)
         if (matchScore <= 0) {
@@ -212,15 +239,8 @@ export async function searchWorkspaceSymbols(
     }
   )
 
-  if (request.signal?.aborted) {
-    return []
-  }
-
   return perFileHits
     .flat()
-    .sort(
-      (a, b) => b.score - a.score || a.relativePath.localeCompare(b.relativePath) || a.line - b.line
-    )
-    .slice(0, maxResults)
-    .map(({ score: _score, ...hit }) => hit)
+    .sort(compareHits)
+    .slice(0, request.maxResults ?? DEFAULT_MAX_RESULTS)
 }
