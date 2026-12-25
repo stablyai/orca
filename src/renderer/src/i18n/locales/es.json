@@ -23778,7 +23778,7 @@
         "statusCanContinueNow": "{{agent}} ya puede continuar.",
         "titleCanContinueNow": "{{agent}} ya puede continuar",
         "turnOnAutoContinue": "Continuar automáticamente al restablecerse",
-        "titleLimitHit": "{{agent}} alcanzó el límite",
+        "titleLimitHit": "Límite de la cuenta alcanzado",
         "titleModelLimitHit": "Límite de {{model}} alcanzado",
         "titleUnnamedModelLimitHit": "Límite del modelo alcanzado",
         "titleIsBack": "{{agent}} vuelve a estar disponible",

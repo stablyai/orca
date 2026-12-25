@@ -23504,7 +23504,7 @@
         "statusCanContinueNow": "{{agent}}이(가) 지금 계속할 수 있습니다.",
         "titleCanContinueNow": "{{agent}}이(가) 지금 계속할 수 있습니다",
         "turnOnAutoContinue": "초기화 시 자동 계속",
-        "titleLimitHit": "{{agent}} 한도 도달",
+        "titleLimitHit": "계정 한도 도달",
         "titleModelLimitHit": "{{model}} 한도 도달",
         "titleUnnamedModelLimitHit": "모델 한도 도달",
         "titleIsBack": "{{agent}} 다시 사용 가능",
