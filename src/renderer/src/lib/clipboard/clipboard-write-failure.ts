@@ -1,7 +1,7 @@
 import {
   SupersededClipboardWriteError,
   isClipboardTextWriteTooLargeError
-} from '../../../../shared/clipboard/clipboard-text'
+} from '#shared/clipboard/clipboard-text'
 import { translate } from '@/i18n/i18n'
 
 /** A newer copy already replaced this pending web write: the older copy did not fail. */

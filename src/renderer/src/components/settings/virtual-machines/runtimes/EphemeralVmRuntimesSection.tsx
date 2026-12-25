@@ -9,7 +9,6 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { ephemeralVmCleanupErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
@@ -221,7 +220,7 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
         )
       }
     } catch (error) {
-      if (mountedRef.current && !isSupersededClipboardWriteError(error)) {
+      if (mountedRef.current) {
         toast.error(
           readIpcErrorDetail(error) ??
             t(

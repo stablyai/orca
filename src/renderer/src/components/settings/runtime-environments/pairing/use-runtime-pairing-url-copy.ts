@@ -1,10 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  describeClipboardWriteFailure,
-  isSupersededClipboardWriteError
-} from '@/lib/clipboard/clipboard-write-failure'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 
 type CopyTarget = 'web' | 'pairing'
 
@@ -53,11 +50,7 @@ export function useRuntimePairingUrlCopy(mountedRef: { current: boolean }): {
         }, 1400)
       }
     } catch (error) {
-      if (
-        !isSupersededClipboardWriteError(error) &&
-        mountedRef.current &&
-        write === latestWrite.current
-      ) {
+      if (mountedRef.current && write === latestWrite.current) {
         clearCopiedTargetResetTimer()
         setCopiedTarget(null)
         toast.error(

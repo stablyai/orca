@@ -12,7 +12,6 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 
 export function OrchestrationSkillPromptDialog(props: {
   command: string
@@ -33,9 +32,6 @@ export function OrchestrationSkillPromptDialog(props: {
       setCopied(true)
     } catch (error) {
       setCopied(false)
-      if (isSupersededClipboardWriteError(error)) {
-        return
-      }
       toast.error(
         error instanceof Error
           ? error.message

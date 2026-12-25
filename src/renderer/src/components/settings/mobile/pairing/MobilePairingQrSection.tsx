@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { Button } from '../../../ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../../ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 
 type MobilePairingQrSectionProps = {
   qrDataUrl: string | null
@@ -84,12 +83,10 @@ export function MobilePairingQrSection({
         codeCopiedResetTimerRef.current = null
         onCodeCopiedChange(false)
       }, 2000)
-    } catch (error) {
-      if (!isSupersededClipboardWriteError(error)) {
-        toast.error(
-          t('auto.components.settings.MobilePane.711231348f', 'Failed to copy pairing code')
-        )
-      }
+    } catch {
+      toast.error(
+        t('auto.components.settings.MobilePane.711231348f', 'Failed to copy pairing code')
+      )
     }
   }
 
