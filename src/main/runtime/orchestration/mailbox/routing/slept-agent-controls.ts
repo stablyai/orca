@@ -57,7 +57,7 @@ export function createSleptAgentControls(deps: AgentResumeDeps) {
         getCrew: () => orchestration.crewChanges,
         onClientEvent: (listener) =>
           events.clientEvents.on(listener, { consumesTerminalSideEffects: false }),
-        onAgentRowChanged: (listener) => host.inputs.subscribeAgentStatusRowChanges(listener)
+        onAgentRowChanged: (listener) => host.subscribeAgentStatusRowChanges(listener)
       }
     },
     paneRecords,
