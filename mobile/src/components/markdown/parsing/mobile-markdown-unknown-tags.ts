@@ -98,10 +98,18 @@ function hideTypedTags(block: string, env: MathEnv): string {
   // What an outer block's clean-up left can be a block itself, with tokens already in it.
   const html = showTags(block, env)
   const closed = new Set(html.match(/<\/[a-z][^\s<>]*/gi)?.map((tag) => tag.slice(2)))
+  const tokens = new Map<string, string>()
+  // Equal tags share a token, so `[a <Foo>]` still finds its `[a <Foo>]: address`.
   const hide = (typed: string): string => {
+    const known = tokens.get(typed)
+    if (known) {
+      return known
+    }
     const name = /^<([^\s<>/]+)/.exec(typed)?.[1]
     const kind = !name || closed.has(name) || /=|\/>$/.test(typed) ? 'c' : 'o'
-    return `${START}${kind}${tags.push(typed) - 1}\uE000>`
+    const token = `${START}${kind}${tags.push(typed) - 1}\uE000>`
+    tokens.set(typed, token)
+    return token
   }
   if (CODE_BLOCK.test(html)) {
     return hide(html.trimEnd())
