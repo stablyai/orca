@@ -3,11 +3,12 @@ import {
   getKeybindingDefinition,
   isKeybindingActionId,
   getLegacySearchBindings,
+  isDigitIndexActionId,
   LEGACY_TAB_SWITCH_BINDINGS
 } from './definitions'
-import { getDefaultBindings } from './effective'
+import { getDefaultBindings, getEffectiveKeybindingsForAction } from './effective'
 import { getKeybindingConflictIdentity, keybindingConflictIdentities } from './matching-key'
-import type { KeybindingActionId, KeybindingOverrides } from './types'
+import type { KeybindingActionId, KeybindingConflict, KeybindingOverrides } from './types'
 
 /** Ignored actions are inert: their overrides leave the resolved map and their defaults never conflict. */
 export function resolveKeybindingOverrides(
@@ -59,6 +60,65 @@ export function resolveKeybindingOverrides(
       return { ...inherited, ...explicitOverrides }
     }
   }
+}
+
+function usesChord(
+  actionId: KeybindingActionId,
+  binding: string,
+  chord: string,
+  platform: NodeJS.Platform
+): boolean {
+  return keybindingConflictIdentities(actionId, binding, platform).includes(
+    getKeybindingConflictIdentity(chord, platform)
+  )
+}
+
+/** A lone saved choice beats defaults, which lose only that chord; rival choices are both ignored. */
+export function settleKeybindingConflicts(
+  platform: NodeJS.Platform,
+  conflicts: readonly KeybindingConflict[],
+  overrides: KeybindingOverrides
+): { ignored: Set<KeybindingActionId>; yielded: KeybindingOverrides } {
+  const ignored = new Set<KeybindingActionId>()
+  const yielded: KeybindingOverrides = {}
+  for (const { binding: chord, actionIds } of conflicts) {
+    const custom = actionIds.filter((actionId) => Object.hasOwn(overrides, actionId))
+    const builtIn = actionIds.filter((actionId) => !Object.hasOwn(overrides, actionId))
+    // A 1-9 default is one entry, so it would lose nine keys for a single digit.
+    const costsDigitRange = builtIn.some(isDigitIndexActionId) && !custom.some(isDigitIndexActionId)
+    if (custom.length !== 1 || costsDigitRange) {
+      custom.forEach((actionId) => ignored.add(actionId))
+      continue
+    }
+    for (const actionId of builtIn) {
+      const definition = getKeybindingDefinition(actionId)
+      const bindings =
+        yielded[actionId] ?? (definition ? getDefaultBindings(definition, platform) : [])
+      yielded[actionId] = bindings.filter(
+        (binding) => !usesChord(actionId, binding, chord, platform)
+      )
+    }
+  }
+  return { ignored, yielded }
+}
+
+/** A chord that defaults already gave up to this action must not make its other edits fail. */
+export function keybindingConflictBlocksSave(
+  { binding: chord, actionIds }: KeybindingConflict,
+  actionId: KeybindingActionId,
+  platform: NodeJS.Platform,
+  currentOverrides: KeybindingOverrides
+): boolean {
+  const holdsChord = (id: KeybindingActionId): boolean =>
+    getEffectiveKeybindingsForAction(id, platform, currentOverrides).some((binding) =>
+      usesChord(id, binding, chord, platform)
+    )
+  return (
+    actionIds.includes(actionId) &&
+    !actionIds.every((id) =>
+      id === actionId ? holdsChord(id) : Object.hasOwn(currentOverrides, id) && !holdsChord(id)
+    )
+  )
 }
 
 export function getKeybindingResetBindings(

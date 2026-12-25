@@ -12,7 +12,7 @@ export type RunningTerminalCloseConfirmRequest = {
   agent?: AgentType
   worktreeId?: string
   /** A chat's display identity is distinct from its one-use consent token. */
-  chat?: { label: string; owner: ExecutionHostId | null }
+  chat?: { tabId: string; label: string; owner: ExecutionHostId | null }
   onConfirm: () => void
   onCancel?: () => void
 }

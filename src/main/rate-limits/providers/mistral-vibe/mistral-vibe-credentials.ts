@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { readMacOSKeychain, readMistralVibeKeyring } from './mistral-vibe-keyring'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Vibe stores secrets with Python keyring: API keys under (service, env var name), its OIDC sign-in in its own slot.
 const API_KEY_ENV = 'MISTRAL_API_KEY'
@@ -12,6 +13,8 @@ const OIDC_SERVICE = 'ai.mistral.vibe.oidc'
 const OIDC_ENTRY = 'cli-oidc:v1:tokens'
 // Mistral keys are opaque alphanumerics; Windows reads cannot check the entry's user, so shape gates it.
 const API_KEY_SHAPE = /^[A-Za-z0-9_-]{20,200}$/
+// Re-probe cached keyring misses on a slow cadence so keyring-only sign-ins are picked up automatically.
+const KEYRING_MISS_TTL_MS = 10 * 60 * 1000
 
 export type MistralVibeOidcSession = {
   idToken: string
@@ -42,15 +45,11 @@ export type ReadMistralVibeCredentialOptions = {
 
 type KeyringProbeCacheEntry =
   | { kind: 'confirmed' }
-  | { kind: 'missing'; fingerprint: string | null }
+  | { kind: 'missing'; fingerprint: string | null; cachedAt: number; wasConfirmed: boolean }
 
 // Avoid spawning keyring subprocesses on every automatic poll when Mistral Vibe is unconfigured.
 let keyringProbeCache: { home: string; entry: KeyringProbeCacheEntry } | null = null
 let keyringProbeGeneration = 0
-
-export function isJsonRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 export function getMistralVibeHome(env: NodeJS.ProcessEnv = process.env): string {
   const override = env.VIBE_HOME?.trim()
@@ -95,7 +94,7 @@ export function parseMistralVibeOidcTokens(raw: string): MistralVibeCredential |
   } catch {
     return null
   }
-  if (!isJsonRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const idToken = value.id_token
@@ -104,7 +103,7 @@ export function parseMistralVibeOidcTokens(raw: string): MistralVibeCredential |
   }
   const tenant = value.tenant
   if (
-    !isJsonRecord(tenant) ||
+    !isPlainRecord(tenant) ||
     typeof tenant.organization_id !== 'string' ||
     typeof tenant.workspace_id !== 'string' ||
     !tenant.organization_id.trim() ||
@@ -206,12 +205,17 @@ export async function readMistralVibeCredential(
   }
   const homeFingerprint = await readVibeHomeFingerprint(home)
   const cached = keyringProbeCache?.home === home ? keyringProbeCache.entry : null
+  const wasConfirmed =
+    cached?.kind === 'confirmed' || (cached?.kind === 'missing' && cached.wasConfirmed)
   if (!force) {
-    if (homeFingerprint === null && cached?.kind !== 'confirmed') {
+    if (homeFingerprint === null && !wasConfirmed) {
       return { status: 'missing' }
     }
     if (cached?.kind === 'missing' && cached.fingerprint === homeFingerprint) {
-      return { status: 'missing' }
+      const elapsed = Date.now() - cached.cachedAt
+      if (elapsed >= 0 && elapsed < KEYRING_MISS_TTL_MS) {
+        return { status: 'missing' }
+      }
     }
   }
   const generation = ++keyringProbeGeneration
@@ -235,7 +239,12 @@ export async function readMistralVibeCredential(
       entry:
         probe.result.status === 'ok'
           ? { kind: 'confirmed' }
-          : { kind: 'missing', fingerprint: homeFingerprint }
+          : {
+              kind: 'missing',
+              fingerprint: homeFingerprint,
+              cachedAt: Date.now(),
+              wasConfirmed
+            }
     }
   }
   return probe.result

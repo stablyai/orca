@@ -1,0 +1,168 @@
+import type { DelegatedPhone } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
+import {
+  pendingVmCheckouts,
+  publishPendingVmCheckoutRepoChanges
+} from '../../../ephemeral-vm/pending-vm-checkouts'
+import { createRecipeVmRelayLookups } from '../../mobile-desktop-relay/asleep-recipe-worktree-rows'
+import { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
+import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
+import { MobileRelayHostCatalog } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
+import { OnDemandServerWorktreeRows } from '../../mobile-desktop-relay/on-demand-server-worktree-rows'
+import { RelayedPhoneServers } from '../../mobile-desktop-relay/relayed-phone-servers'
+import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
+import type { HostPairingIdentity } from './pairing/host-pairing-identity'
+import { relayedPhoneRoster } from './relayed-device-roster'
+import { watchProjectWindowRows } from '../../window-ownership/project-window-rows'
+
+type PairedServerRelayHost = {
+  userDataPath: string
+  identity: Pick<HostPairingIdentity, 'deviceRegistry'>
+  nativeChatDefault: (agent: string) => boolean
+  runtime: Pick<
+    OrcaRuntimeService,
+    | 'activeWorkspaceContext'
+    | 'describeRecipeWorkspaceEnvironments'
+    | 'getStatus'
+    | 'getWorkspaceSessionForHost'
+    | 'notifyRelayHostRowsChanged'
+    | 'notifyRelayHostsChanged'
+    | 'notifyWorktreesChangedForRemoteClients'
+    | 'onClientEvent'
+    | 'ownershipRows'
+    | 'pairedServerRows'
+    | 'peekStore'
+    | 'readMachineName'
+    | 'requireStore'
+    | 'windowOwnership'
+  >
+}
+
+/** The servers this computer is paired to, reached by its own phones and paired clients through it. */
+export class PairedServerRelay {
+  // Why nullable: launch sets both for every runtime process; in-process test servers may not.
+  private desktopRelay: MobileDesktopRelay | null = null
+  private catalog: MobileRelayHostCatalog | null = null
+  private detachServerRows: (() => void) | null = null
+  private detachHostChanges: (() => void) | null = null
+  private phonesChangeQueued = false
+  readonly runtimeClients = new RelayedRuntimeClients()
+
+  constructor(private readonly host: PairedServerRelayHost) {}
+
+  get relay(): MobileDesktopRelay | null {
+    return this.desktopRelay
+  }
+
+  get hostCatalog(): MobileRelayHostCatalog | null {
+    return this.catalog
+  }
+
+  detach(): void {
+    this.detachServerRows?.()
+    this.detachServerRows = null
+    this.detachHostChanges?.()
+    this.detachHostChanges = null
+  }
+
+  // Deferred until the registry has taken the saved list.
+  readonly queuePhonesChanged = (): void => {
+    if (!this.phonesChangeQueued) {
+      this.phonesChangeQueued = true
+      queueMicrotask(() => {
+        this.phonesChangeQueued = false
+        this.desktopRelay?.phonesChanged()
+      })
+    }
+  }
+
+  setHosts(hosts: MobileDesktopRelayHosts | null): void {
+    this.desktopRelay?.dispose()
+    this.desktopRelay = hosts
+      ? new MobileDesktopRelay({
+          hosts,
+          listPhones: (environmentId) => this.listDevicesFor(environmentId),
+          runtimeClients: this.runtimeClients,
+          relayedPhoneServers: new RelayedPhoneServers(this.host.userDataPath),
+          // Share local stream allocator so relayed ids cannot collide on phone sockets.
+          allocateStreamId: allocateTerminalSubscriptionStreamId,
+          nativeChatDefault: (agent) => this.host.nativeChatDefault(agent),
+          sourceControlAiSettings: () => this.host.runtime.requireStore().getSettings(),
+          phoneConnectionMode: (deviceId) =>
+            this.host.identity.deviceRegistry?.getMobilePairingConnectionMode(deviceId) ===
+            'local-only'
+              ? 'local-only'
+              : 'automatic',
+          prepareBrowserHost: async (host) => {
+            if (this.host.runtime.getStatus().capabilities?.includes('browser.screencast.v1')) {
+              const placement = await hosts.prepareBrowserHost?.(
+                host,
+                this.host.runtime.requireStore().getSettings().browserClientHostedRemoteEnabled !==
+                  false
+              )
+              return placement?.kind === 'client' ? placement.browserHostClientId : null
+            }
+            return null
+          }
+        })
+      : null
+    const { ownershipRows, pairedServerRows, windowOwnership } = this.host.runtime
+    this.detachServerRows?.()
+    this.detachServerRows = hosts
+      ? (pairedServerRows?.attach(hosts) ??
+        watchProjectWindowRows(windowOwnership, ownershipRows, hosts))
+      : null
+    this.catalog = hosts
+      ? new MobileRelayHostCatalog({
+          hosts,
+          serverRows: pairedServerRows ?? new OnDemandServerWorktreeRows(hosts),
+          hostLabelOverrides: () =>
+            getHostDisplayLabelOverrides(this.host.runtime.requireStore().getSettings()),
+          getWorkspaceSession: (hostId) => this.host.runtime.getWorkspaceSessionForHost(hostId),
+          recipeEnvironmentsFor: (hostId) =>
+            this.host.runtime.describeRecipeWorkspaceEnvironments(hostId),
+          ...createRecipeVmRelayLookups(this.host.userDataPath, () =>
+            this.host.runtime.peekStore()?.getRepos()
+          ),
+          pendingVmCheckouts: () => pendingVmCheckouts.current()
+        })
+      : null
+    this.detachHostChanges?.()
+    const mobileRelayHostCatalog = this.catalog
+    const detachers = [
+      mobileRelayHostCatalog?.publishListChanges({
+        onClientEvent: (listener) =>
+          this.host.runtime.onClientEvent(listener, { consumesTerminalSideEffects: false }),
+        changed: () => this.host.runtime.notifyRelayHostsChanged()
+      }),
+      mobileRelayHostCatalog?.publishRowChanges((hostId) =>
+        this.host.runtime.notifyRelayHostRowsChanged(hostId)
+      ),
+      mobileRelayHostCatalog && (() => mobileRelayHostCatalog.disposeProjectCatalogs()),
+      // Phones filter pending VM checkouts when they read; a change makes them read again.
+      mobileRelayHostCatalog &&
+        publishPendingVmCheckoutRepoChanges(pendingVmCheckouts, (repoId) =>
+          this.host.runtime.notifyWorktreesChangedForRemoteClients(repoId)
+        )
+    ].filter((fn): fn is () => void => Boolean(fn))
+    this.detachHostChanges = detachers.length ? () => detachers.forEach((detach) => detach()) : null
+    this.host.runtime.activeWorkspaceContext.setPairedSource(this.catalog)
+  }
+
+  private listPhones(): DelegatedPhone[] | null {
+    return relayedPhoneRoster(
+      this.host.identity.deviceRegistry,
+      this.host.runtime.readMachineName()
+    )
+  }
+
+  // Phones first, so the sync cap never drops a phone for a relayed desktop/web client.
+  private listDevicesFor(environmentId: string): DelegatedPhone[] | null {
+    const phones = this.listPhones()
+    const devices = this.host.identity.deviceRegistry?.listDevices() ?? []
+    const name = this.host.runtime.readMachineName()
+    return phones && [...phones, ...this.runtimeClients.listFor(environmentId, devices, name)]
+  }
+}

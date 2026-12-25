@@ -1,7 +1,12 @@
 import * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
 import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../src/shared/agent-session/journal/codex-browser-completion'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import {
+  PI_GOAL_EVENT_PRESENTATION,
+  readPiGoalEventFrame
+} from '../../../../../../src/shared/native-chat/transcript/notices/pi-goal-event'
 import { MobileNativeChatNoticeRow } from '../notices/MobileNativeChatNoticeRow'
+import { MobileNativeChatPiGoalEventRow } from '../notices/MobileNativeChatPiGoalEventRow'
 import { MobileNativeChatPullRequestEventLine } from './MobileNativeChatPullRequestEventLine'
 import { MobileNativeChatBrowserCompletionRow } from './MobileNativeChatBrowserCompletionRow'
 
@@ -40,6 +45,21 @@ export function MobileNativeChatSystemLead({
         title={first.text}
         timestamp={message.timestamp}
         fontScale={fontScale}
+      />
+    )
+  }
+  const piGoalEvent = blocks.find(
+    (block): block is Chat.NativeChatTextBlock =>
+      Chat.isTextBlock(block) && block.presentation === PI_GOAL_EVENT_PRESENTATION
+  )
+  if (piGoalEvent) {
+    return (
+      <MobileNativeChatPiGoalEventRow
+        event={readPiGoalEventFrame(piGoalEvent.providerFrame)}
+        fallbackText={piGoalEvent.text}
+        timestamp={message.timestamp}
+        fontScale={fontScale}
+        onLongPress={onLongPress}
       />
     )
   }

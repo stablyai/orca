@@ -1,12 +1,12 @@
 // The item page's header: the item's number as its title until the page's own title scrolls away, then
-// that title; its status under it, and "4 of 6" too while the step row under the box is hidden. Back
-// returns to the list; tapping the title goes back to the top.
+// that title; its status under it, and "4 of 6" too while the step row under the box is hidden. Tapping
+// the title goes back to the top.
 import {
   formatBotItemNumber,
   isBotItemLive,
   type BotItem
-} from '../../../../src/shared/bots/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
+} from '../../../../src/shared/bots/items/bot-items'
+import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
@@ -16,6 +16,7 @@ export function MobileBotItemPageHeader({
   item,
   stepper,
   titleScrolledAway = false,
+  direct,
   onBack,
   onTitlePress
 }: {
@@ -24,6 +25,8 @@ export function MobileBotItemPageHeader({
   /** Only while the step row is hidden, so the place isn't shown twice. */
   stepper: PhoneBotItemStepper | null
   titleScrolledAway?: boolean
+  /** Opened with no list behind it, so Back names none. */
+  direct: boolean
   onBack: () => void
   onTitlePress?: () => void
 }) {
@@ -57,7 +60,9 @@ export function MobileBotItemPageHeader({
       }
       onTitlePress={onTitlePress}
       onBack={{
-        label: t('bots.panel.backTo', 'Back to {{name}}', { name: t('bots.items.tab', 'Items') }),
+        label: direct
+          ? t('common.back', 'Back')
+          : t('bots.panel.backTo', 'Back to {{name}}', { name: t('bots.items.tab', 'Items') }),
         onPress: onBack
       }}
     />
