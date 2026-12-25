@@ -3,6 +3,7 @@ import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexe
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { projectAgentSessionTabsFields } from '../../../../shared/remote-runtime/session-graph/agent-session-tabs-projection'
+import { HostTabPickOrder } from './host-tab-pick-order'
 import {
   mobileSnapshotValueEqual,
   mobileSnapshotVisibleContentUnchanged
@@ -117,6 +118,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   private readonly keysByIdentity = new Map<string, Set<string>>()
   private deliveryMarkSequence = 0
   private payingWorktreeId: string | null = null
+  readonly hostPicks = new HostTabPickOrder()
   private readonly changes = new KeyedChangeJournal(64)
   private readonly contentChanges = new KeyedChangeJournal(64)
 
@@ -219,6 +221,9 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
       previous.tabGroupLayout === value.tabGroupLayout &&
       previous.publicationEpoch === value.publicationEpoch
     const isVersionOnlyBump = isVersionOnlySnapshotBump(previous, value)
+    if (previous && previous.activeTabId !== value.activeTabId) {
+      this.hostPicks.noteShownTabChange(key)
+    }
     if (this.payingWorktreeId !== key) {
       this.deliveryMarks.delete(key)
       if (!previous || value.snapshotVersion > previous.snapshotVersion) {

@@ -2,6 +2,7 @@ import {
   retireMobileSessionTabSelection,
   resolveMobileSessionActiveTab
 } from '../layout/mobile-session-tab-selection'
+import { withSavedActiveSessionTab } from '../layout/saved-active-session-tab'
 /** Headless hosts project/retire persisted editors themselves; paired desktops mirror them without a publishing renderer. */
 import type {
   RuntimeMobileSessionFileTab,
@@ -222,36 +223,23 @@ export function retireHeadlessMobileSessionEditorTab(
       existing.tabs.filter((candidate) => candidate.id !== tab.id),
       new Set([tab.id])
     )
-    const active = resolveMobileSessionActiveTab(retired, retired.tabs)
-    const entries = next.unifiedTabs?.[worktreeId] ?? []
-    const savedId =
-      active?.type === 'terminal'
-        ? active.parentTabId
-        : active?.type === 'agent-session'
-          ? entries.find(
-              (entry) =>
-                entry.contentType === 'agent-session' && entry.entityId === active.sessionId
-            )?.id
-          : active?.type === 'browser'
-            ? entries.find(
-                (entry) =>
-                  entry.contentType === 'browser' && entry.entityId === active.browserWorkspaceId
-              )?.id
-            : active?.id
-    const owner = savedId
-      ? next.tabGroups?.[worktreeId]?.find((group) => group.tabOrder.includes(savedId))
-      : undefined
-    if (owner && savedId && resolveMobileSessionActiveTab(existing, existing.tabs)?.id === tab.id) {
-      saved = {
-        ...next,
-        tabGroups: {
-          ...next.tabGroups,
-          [worktreeId]: next.tabGroups![worktreeId]!.map((group) =>
-            group === owner ? { ...group, activeTabId: savedId } : group
-          )
-        },
-        activeGroupIdByWorktree: { ...next.activeGroupIdByWorktree, [worktreeId]: owner.id },
-        activeTabIdByWorktree: { ...next.activeTabIdByWorktree, [worktreeId]: savedId }
+    if (resolveMobileSessionActiveTab(existing, existing.tabs)?.id === tab.id) {
+      const picked = withSavedActiveSessionTab(
+        next,
+        worktreeId,
+        resolveMobileSessionActiveTab(retired, retired.tabs)
+      )
+      const group = picked.tabGroups?.[worktreeId]?.find(
+        (candidate) => candidate.id === picked.activeGroupIdByWorktree?.[worktreeId]
+      )
+      if (picked !== next && group) {
+        saved = {
+          ...picked,
+          activeTabIdByWorktree: {
+            ...picked.activeTabIdByWorktree,
+            [worktreeId]: group.activeTabId
+          }
+        }
       }
     }
     host.storeMobileSessionSnapshot(worktreeId, retired)

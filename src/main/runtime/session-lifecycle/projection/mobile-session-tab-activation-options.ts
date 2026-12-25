@@ -14,4 +14,6 @@ export type MobileSessionTabActivationOptions = {
   intent?: TabActivationIntent
   /** The client's saved conversation for the pane; resumed only when the host holds none. */
   resumeHint?: PaneResumeHint
+  /** The request's arrival order (`takeHostPickTicket`), taken before its first wait. */
+  hostPickTicket?: number
 }

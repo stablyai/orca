@@ -1,5 +1,6 @@
 import { assertBotLinkOpenAuthority } from '../../../../bots/connectors/bot-link-open-authority'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import { takeHostPickTicket } from '../../../session-tabs/publication/host-tab-pick-order'
 import { resolveChatTabActivation } from '../../../session-tabs/chat/agent-session-tab-identity'
 import { commitLeafMoveAndRekey } from '../../../../ipc/pty/ipc/leaf-move'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -28,6 +29,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
     params: BotLinkActivateTab,
     handler: async (params, context) => {
       const { runtime, clientKind, clientCapabilities } = context
+      const hostPickTicket = takeHostPickTicket()
       const tabTarget = await resolveSessionTabTarget(params, context)
       const botLinkTarget = params.botLinkTarget
       const inventory = await tabTarget.list()
@@ -44,6 +46,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
       }
       const result = await runtime.activateMobileSessionTab(params.worktree, tabId, params.leafId, {
         person: tabTarget.person,
+        hostPickTicket,
         // Mobile tab switching never consumes sender metadata; list and subscribe own sender sync.
         ...(clientKind === 'mobile' ? { includeAgentSenders: false } : {}),
         ...(botLinkTarget

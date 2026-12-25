@@ -302,7 +302,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     // Store adds retirement proofs; emit that snapshot because version-deduping subscribers would miss proofs from a pre-store frame.
     const stored = this.storeMobileSessionSnapshot(worktreeId, next)
     if (activate && this.headlessTerminalActivation.appliesTo(stored, tab)) {
-      this.savedHeadlessTabs.setActiveTerminal(worktreeId, tab, stored)
+      this.savedHeadlessTabs.setActiveTab(worktreeId, tab, stored)
     }
     const result = this.toMobileSessionTabsResult(stored)
     this.createMobileSessionTabsDelivery()(result, ++this.mobileSessionTabsChangeSequence)

@@ -25,6 +25,7 @@ import type {
   RuntimeMobileSessionTabActivationResult
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { navigationTargetsHost } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import { takeHostPickTicket } from '../../session-tabs/publication/host-tab-pick-order'
 import { isAutomaticTabActivation } from '../../../../shared/workspace-layout/tab-groups/tab-activation-intent'
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { sleptPaneAwaitsWake } from './slept-workspace-wake'
@@ -129,6 +130,7 @@ export abstract class OrcaRuntimeWithMobileSessionTabActivation extends OrcaRunt
   ): Promise<RuntimeMobileSessionTabActivationResult> {
     const navigation = opts.navigation ?? (opts.notifyClients === false ? 'caller' : 'all')
     const targetsHost = navigationTargetsHost(navigation)
+    const ticket = opts.hostPickTicket ?? takeHostPickTicket()
     const explicitWorktreeId = this.getExplicitSessionWorktreeIdSelector(worktreeSelector)
     let worktreeId =
       explicitWorktreeId ?? (await this.resolveWorkspaceSelector(worktreeSelector)).id
@@ -156,6 +158,9 @@ export abstract class OrcaRuntimeWithMobileSessionTabActivation extends OrcaRunt
     const check = (sessionId?: string, actualWorktreeId = worktreeId) =>
       opts.beforeActivate?.({ sessionId, worktreeId: toWireWorkspaceId(actualWorktreeId) })
     check(tab.type === 'agent-session' ? tab.sessionId : undefined)
+    if (targetsHost) {
+      this.mobileSessionTabsByWorktree.hostPicks.record(worktreeId, ticket)
+    }
     if (tab.type === 'terminal') {
       // Serve-created/restored tabs may lack renderer adoption; materialize locally even when phone-only navigation suppresses desktop focus.
       const automatic = isAutomaticTabActivation(opts.intent)
@@ -265,7 +270,7 @@ export abstract class OrcaRuntimeWithMobileSessionTabActivation extends OrcaRunt
           !targetTab.isActive &&
           this.headlessTerminalActivation.appliesTo(snapshot!, targetTab)
         ) {
-          this.headlessTerminalActivation.activate(worktreeId, snapshot!, targetTab)
+          this.headlessTerminalActivation.activate(worktreeId, targetTab, ticket)
         }
       } else if (focusHost) {
         this.notifier?.focusTerminal?.(targetTab.parentTabId, worktreeId, targetTab.leafId)
@@ -278,15 +283,15 @@ export abstract class OrcaRuntimeWithMobileSessionTabActivation extends OrcaRunt
         navigation,
         opts.clientNavigationId
       )
-    } else if (tab.type === 'browser') {
-      if (tab.browserPageId) {
-        await this.serveBrowserTabs.start(worktreeId, tab.browserPageId)
-      }
-      // Browser rows are renderer-owned; session-tab focus preserves desktop order/group authority.
-      if (targetsHost && windowOwns(worktreeId)) {
-        this.notifier?.focusEditorTab?.(tab.id, worktreeId)
-      }
-    } else if (targetsHost && windowOwns(worktreeId)) {
+    }
+    // A start that fails saves no pick.
+    if (tab.type === 'browser' && tab.browserPageId) {
+      await this.serveBrowserTabs.start(worktreeId, tab.browserPageId)
+    }
+    // A window owns desktop order/group authority; without one the host records the pick itself.
+    if (targetsHost && (!windowOwns(worktreeId) || !this.notifier?.focusEditorTab)) {
+      this.headlessTerminalActivation.pick(worktreeId, tab.id, ticket)
+    } else if (targetsHost) {
       this.notifier?.focusEditorTab?.(tab.id, worktreeId)
     }
     const current = await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {

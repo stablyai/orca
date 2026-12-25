@@ -2,11 +2,12 @@ import type {
   RuntimeMobileSessionTabGroup,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { cloneTerminalLayoutSnapshot } from '../../terminal/surface/mobile-session-layout-projection'
+import { withSavedShownTab } from './saved-active-session-tab'
 import { savedTabGroupsFromLive } from './headless-chat-tab-group-ids'
 import { paneLayoutEditIsNoOp, type HeadlessPaneLayoutEdit } from './headless-pane-layout-edit'
 
@@ -121,52 +122,16 @@ export class SavedHeadlessTabs {
     })
   }
 
-  setActiveTerminal(
+  /** Saves the tab the host shows; only a client's pick enters its group's history. */
+  setActiveTab(
     worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab,
-    snapshot: RuntimeMobileSessionTabsSnapshot
+    tab: RuntimeMobileSessionSnapshotTab,
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    cause: 'pick' | 'show' = 'show'
   ): void {
-    this.updateSession(worktreeId, (session) => {
-      const existingLayout = session.terminalLayoutsByTabId?.[tab.parentTabId]
-      const nextLayouts = existingLayout
-        ? {
-            ...session.terminalLayoutsByTabId,
-            [tab.parentTabId]: {
-              ...cloneTerminalLayoutSnapshot(existingLayout),
-              activeLeafId: tab.leafId
-            }
-          }
-        : session.terminalLayoutsByTabId
-      return {
-        ...session,
-        activeTabId: tab.parentTabId,
-        activeTabIdByWorktree: {
-          ...session.activeTabIdByWorktree,
-          [worktreeId]: tab.parentTabId
-        },
-        ...(session.tabGroups?.[worktreeId]
-          ? {
-              tabGroups: {
-                ...session.tabGroups,
-                [worktreeId]: session.tabGroups[worktreeId].map((group) =>
-                  group.id === snapshot.activeGroupId
-                    ? { ...group, activeTabId: tab.parentTabId }
-                    : group
-                )
-              }
-            }
-          : {}),
-        ...(snapshot.activeGroupId
-          ? {
-              activeGroupIdByWorktree: {
-                ...session.activeGroupIdByWorktree,
-                [worktreeId]: snapshot.activeGroupId
-              }
-            }
-          : {}),
-        terminalLayoutsByTabId: nextLayouts
-      }
-    })
+    this.updateSession(worktreeId, (session) =>
+      withSavedShownTab(session, worktreeId, tab, snapshot.activeGroupId, cause)
+    )
   }
 
   private updateSession(

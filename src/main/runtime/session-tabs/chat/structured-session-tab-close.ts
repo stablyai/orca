@@ -20,6 +20,7 @@ import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as PruneMobileSessionTabGroupLayoutMethods } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
 import type { SavedHeadlessTabs } from '../layout/saved-headless-tabs'
+import type { HeadlessTerminalActivation } from '../layout/headless-terminal-activation'
 import { LocalChatTabs } from './local-chat-tabs'
 import { OrcaRuntimeWithCloseMobileSessionTab } from '../../session-lifecycle/close/close-mobile-session-tab'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
@@ -61,6 +62,8 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
   ): Promise<T & { frameSeq: number }>
 
   protected abstract readonly savedHeadlessTabs: SavedHeadlessTabs
+
+  protected abstract readonly headlessTerminalActivation: HeadlessTerminalActivation
 
   protected abstract readonly explicitCloseStops: ExplicitClosePtyStops
 
@@ -288,7 +291,10 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
       eligible: () => this.localChatTabs.mayChangeSavedTab({ close: sessionId })
     })
 
-    this.queueChatTabChanges(changesNow)
+    void this.headlessTerminalActivation.saveCloseSuccessors(
+      this.queueChatTabChanges(changesNow),
+      targets.map((target) => target.worktreeId)
+    )
   }
 
   // A window saves its own layout whole, chat tabs included; only a host with none saves them here.
@@ -305,7 +311,11 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     eligible?: (change: ChatTabChange) => boolean
   ): Promise<void> {
     return StartupChatTabBatch.applyWindowlessChatTabEntries(entries, eligible, {
-      queue: (queued) => this.queueChatTabChanges(queued),
+      queue: (queued) =>
+        this.headlessTerminalActivation.saveCloseSuccessors(
+          this.queueChatTabChanges(queued),
+          queued.flatMap(({ worktreeId, change }) => ('close' in change ? [worktreeId] : []))
+        ),
       hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
       sessionFor: (id) => this.getWorkspaceSessionForWorktree(id),
       hostIdFor: (id) => this.getWorkspaceSessionHostIdForWorktree(id),

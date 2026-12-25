@@ -31,6 +31,9 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseH
         this.authoritativeWindowId !== null &&
         this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
         this.graphStatus === 'ready',
+      hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
+      getSnapshots: () => this.mobileSessionTabsByWorktree,
+      getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
       publish: (worktreeId, snapshot) => this.publishSessionTabs(worktreeId, snapshot)
     },
     this.savedHeadlessTabs
