@@ -7,6 +7,8 @@ export type ComponentFixture = {
   store?: Partial<AppState>
   /** Runs after the store and `window.api` bridge exist, before render (e.g. stub an api call). */
   setup?: () => void
+  /** Release fixture-owned listeners and bridge overrides after the root unmounts. */
+  teardown?: () => void
   /** Runs after first paint, e.g. click a trigger so an open popover is captured. */
   interact?: (frame: HTMLElement) => void | Promise<void>
   /** Frame width in CSS pixels; height always hugs the content. */

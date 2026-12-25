@@ -167,3 +167,89 @@ test('browser browse offers only its paired runtime as an actionable host', asyn
     'runtime:fixture-runtime'
   )
 })
+
+test('warm fixture rendering restores the desktop browser state', async ({ page }) => {
+  await page.goto(
+    '/fixtures.html?id=worktree-jump/WorktreeJumpPalette:sessionHistoryPairedBrowser&theme=dark',
+    { waitUntil: 'domcontentloaded' }
+  )
+  await page.waitForFunction(() => document.documentElement.dataset.fixtureState === 'ready')
+  await page.evaluate(async () => {
+    const host: { render: (id: string, theme: string) => Promise<void> } = Reflect.get(
+      window,
+      '__orcaComponentFixtureHost'
+    )
+    await host.render('worktree-jump/WorktreeJumpPalette:sessionHistoryUnresolvedHost', 'dark')
+  })
+  await page.waitForFunction(() => document.documentElement.dataset.fixtureState === 'ready')
+  await page.getByRole('option', { name: /Search Session History for/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Agent Session History' })
+  await dialog.getByRole('button', { name: /Choose host/ }).click()
+  await expect(page.getByRole('menuitemradio', { name: /This computer|Local/ })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-fixture-history-loaded-pair', '')
+})
+
+test('browser pairing revision changes require a fresh explicit search', async ({ page }) => {
+  await page.goto(
+    '/fixtures.html?id=worktree-jump/WorktreeJumpPalette:sessionHistoryPairedBrowser&theme=dark',
+    { waitUntil: 'domcontentloaded' }
+  )
+  await page.waitForFunction(() => document.documentElement.dataset.fixtureState === 'ready')
+  await page.getByRole('option', { name: /Search Session History for/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Agent Session History' })
+  await dialog.getByRole('button', { name: /Choose host/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Fixture paired host' }).click()
+  const input = dialog.getByRole('textbox', { name: 'Search sessions' })
+  await expect(input).toHaveValue('roadmap')
+  await expect(page.locator('html')).toHaveAttribute('data-fixture-history-search-query', 'roadmap')
+  const calls = await page.locator('html').getAttribute('data-fixture-history-search-count')
+  await page.evaluate(() => document.dispatchEvent(new Event('fixture-history-replace-pair')))
+  await expect(input).toHaveCount(0)
+  await expect(dialog.getByText('Choose another host and enter a new search.')).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-fixture-history-search-count',
+    calls ?? ''
+  )
+  await dialog.getByRole('button', { name: /Choose host/ }).click()
+  await expect(page.getByRole('menuitemradio')).toHaveCount(1)
+  await page.getByRole('menuitemradio', { name: 'Fixture paired host' }).click()
+  await expect(input).toHaveValue('')
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-fixture-history-search-count',
+    calls ?? ''
+  )
+  await input.fill('new query')
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-fixture-history-search-query',
+    'new query'
+  )
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-fixture-history-search-scope',
+    'runtime:fixture-runtime'
+  )
+  const newCalls = await page.locator('html').getAttribute('data-fixture-history-search-count')
+  await page.evaluate(() => document.dispatchEvent(new Event('fixture-history-remove-pair')))
+  await expect(input).toHaveCount(0)
+  await dialog.getByRole('button', { name: /Choose host/ }).click()
+  await expect(page.getByRole('menuitemradio')).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-fixture-history-search-count',
+    newCalls ?? ''
+  )
+})
+
+test('replacement request resets history inside the same modal slot', async ({ page }) => {
+  await page.goto(
+    '/fixtures.html?id=worktree-jump/WorktreeJumpPalette:sessionHistorySearch&theme=dark',
+    { waitUntil: 'domcontentloaded' }
+  )
+  await page.waitForFunction(() => document.documentElement.dataset.fixtureState === 'ready')
+  await page.getByRole('option', { name: /Search Session History for/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Agent Session History' })
+  const input = dialog.getByRole('textbox', { name: 'Search sessions' })
+  await expect(input).toHaveValue('roadmap')
+  await input.fill('first edited query')
+  await page.evaluate(() => document.dispatchEvent(new Event('fixture-history-replace-opening')))
+  await expect(input).toHaveValue('second request')
+  await expect(input).toBeFocused()
+})

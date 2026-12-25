@@ -47,3 +47,21 @@ describe('history row completion belongs to its opening', () => {
     expect(useAppStore.getState().activeModal).toBe('none')
   })
 })
+
+describe('same-mount history slot replacement', () => {
+  it('replaces the panel request and ignores the old opening callback', async () => {
+    open({ mode: 'browse', initialQuery: 'first' })
+    const completed = panel.props?.onSessionOpened
+    expect(completed).toBeTypeOf('function')
+    const nextData = { mode: 'browse', initialQuery: 'second' }
+    act(() => useAppStore.setState({ modalData: nextData }))
+    expect(panel.props?.initialQuery).toBe('second')
+    await act(async () => {
+      await Promise.resolve().then(completed)
+    })
+    expect(useAppStore.getState().modalData).toBe(nextData)
+    expect(useAppStore.getState().activeModal).toBe('agent-session-history')
+    act(() => panel.props?.onSessionOpened?.())
+    expect(useAppStore.getState().activeModal).toBe('none')
+  })
+})

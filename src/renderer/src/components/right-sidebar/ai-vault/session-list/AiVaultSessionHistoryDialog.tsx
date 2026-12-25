@@ -30,8 +30,20 @@ function selectVisibleTabs(state: AppState, chatWorkspaceId: string | null): str
 
 /** Cmd+J and /resume Session History each mount a fresh panel, apart from the sidebar's. */
 export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null {
-  const t = useTranslate()
   const modalData = useAppStoreKey('modalData')
+  const [opening, setOpening] = useState({ data: modalData, revision: 0 })
+  if (opening.data !== modalData) {
+    setOpening({ data: modalData, revision: opening.revision + 1 })
+  }
+  return <SessionHistoryOpening key={opening.revision} modalData={opening.data} />
+}
+
+function SessionHistoryOpening({
+  modalData
+}: {
+  modalData: Record<string, unknown>
+}): React.JSX.Element | null {
+  const t = useTranslate()
   const closeModal = useCallback(() => {
     const current = useAppStore.getState()
     // A pending row action may finish after this opening gave up the modal slot.
@@ -80,8 +92,11 @@ export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null 
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           // The chat keeps focus unless the user was taken to another tab.
-          const stayed = selectVisibleTabs(useAppStore.getState(), chatWorkspaceId) === openedOver
-          if (stayed && returnFocusTo?.isConnected) {
+          const current = useAppStore.getState()
+          const replaced =
+            current.activeModal === 'agent-session-history' && current.modalData !== modalData
+          const stayed = selectVisibleTabs(current, chatWorkspaceId) === openedOver
+          if (!replaced && stayed && returnFocusTo?.isConnected) {
             returnFocusTo.focus({ preventScroll: true })
           }
         }}

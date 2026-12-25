@@ -14,7 +14,12 @@ import type {
   AiVaultSearchResponse
 } from '#shared/ai-vault/search/ai-vault-search-types'
 import WorktreeJumpPalette from './WorktreeJumpPalette'
-import { registerActiveWebEnvironmentReader } from '@/web/runtime/client/web-active-environment-ref'
+import {
+  getActiveWebEnvironmentOrNull,
+  registerActiveWebEnvironmentReader
+} from '@/web/runtime/client/web-active-environment-ref'
+import { uncheckedRuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { StoredWebRuntimeEnvironment } from '@/web/pairing/web-runtime-environment'
 import { makeGroup } from './worktree-jump-palette-test-fixtures'
 
 function HistoryPaletteFixture() {
@@ -64,6 +69,7 @@ export function makeSessionHistoryPaletteFixture(
     name: 'Other fixture host',
     preferredEndpointId: 'fixture-other'
   }
+  let teardown: (() => void) | undefined
   return defineFixture({
     ...historySearchCase,
     store: {
@@ -89,14 +95,99 @@ export function makeSessionHistoryPaletteFixture(
       }
     },
     setup: () => {
+      const previousFlag = Reflect.getOwnPropertyDescriptor(window, '__ORCA_WEB_CLIENT__')
+      const previousRuntimeApi = window.api.runtimeEnvironments
+      const previousVaultApi = window.api.aiVault
+      const listeners = new AbortController()
+      let restoreReader = () => {}
+      let stopOrigin = () => {}
+      teardown = () => {
+        listeners.abort()
+        stopOrigin()
+        restoreReader()
+        if (previousFlag) {
+          Reflect.defineProperty(window, '__ORCA_WEB_CLIENT__', previousFlag)
+        } else {
+          Reflect.deleteProperty(window, '__ORCA_WEB_CLIENT__')
+        }
+        Reflect.set(window.api, 'runtimeEnvironments', previousRuntimeApi)
+        Reflect.set(window.api, 'aiVault', previousVaultApi)
+        const data = document.documentElement.dataset
+        delete data.fixtureHistoryOrigin
+        delete data.fixtureHistorySearchScope
+        delete data.fixtureHistorySearchQuery
+        delete data.fixtureHistorySearchCount
+        delete data.fixtureHistoryLoadedPair
+      }
       historySearchCase.setup?.()
       if (pairedBrowser) {
         Reflect.set(window, '__ORCA_WEB_CLIENT__', true)
-        registerActiveWebEnvironmentReader(() => runtime)
+        let current: StoredWebRuntimeEnvironment | null = runtime
+        const statusListeners = new Set<
+          Parameters<typeof window.api.runtimeEnvironments.onStatusChanged>[0]
+        >()
+        restoreReader = registerActiveWebEnvironmentReader(() => current)
+        const runtimeApi = window.api.runtimeEnvironments
+        Reflect.set(window.api, 'runtimeEnvironments', {
+          ...runtimeApi,
+          onStatusChanged: (callback: Parameters<typeof runtimeApi.onStatusChanged>[0]) => {
+            statusListeners.add(callback)
+            return () => {
+              statusListeners.delete(callback)
+            }
+          }
+        })
+        document.addEventListener(
+          'fixture-history-replace-pair',
+          () => {
+            current = { ...runtime, pairingRevision: 2 }
+            for (const callback of statusListeners) {
+              callback(
+                uncheckedRuntimeHostStatusSnapshot(
+                  { environmentId: runtime.id, pairingRevision: 2 },
+                  2
+                )
+              )
+            }
+          },
+          { signal: listeners.signal }
+        )
+        document.addEventListener(
+          'fixture-history-remove-pair',
+          () => {
+            current = null
+            for (const callback of statusListeners) {
+              callback({
+                ...uncheckedRuntimeHostStatusSnapshot(
+                  { environmentId: runtime.id, pairingRevision: 2 },
+                  3
+                ),
+                retired: true
+              })
+            }
+          },
+          { signal: listeners.signal }
+        )
       }
-      document.addEventListener('fixture-history-remove-runtime', () => {
-        useAppStore.setState({ runtimeEnvironments: [other] })
-      })
+      document.documentElement.dataset.fixtureHistoryLoadedPair =
+        getActiveWebEnvironmentOrNull('loaded')?.id ?? ''
+      document.addEventListener(
+        'fixture-history-replace-opening',
+        () => {
+          appStoreActions.openModal('agent-session-history', {
+            mode: 'browse',
+            initialQuery: 'second request'
+          })
+        },
+        { signal: listeners.signal }
+      )
+      document.addEventListener(
+        'fixture-history-remove-runtime',
+        () => {
+          useAppStore.setState({ runtimeEnvironments: [other] })
+        },
+        { signal: listeners.signal }
+      )
       const observeOrigin = (state: AppState) => {
         const id = state.activeWorktreeId
         const activeGroup = id
@@ -109,7 +200,7 @@ export function makeSessionHistoryPaletteFixture(
         )
       }
       observeOrigin(useAppStore.getState())
-      subscribeAppStoreKeys(
+      stopOrigin = subscribeAppStoreKeys(
         ['activeWorktreeId', 'groupsByWorktree', 'activeGroupIdByWorktree'],
         () => {
           observeOrigin(useAppStore.getState())
@@ -169,6 +260,11 @@ export function makeSessionHistoryPaletteFixture(
           }
         }
       })
+    },
+    teardown: () => {
+      teardown?.()
+      teardown = undefined
+      historySearchCase.teardown?.()
     },
     render: () => <HistoryPaletteFixture />,
     interact: async (frame) => {
