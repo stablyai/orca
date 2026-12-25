@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -8,10 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  AI_VAULT_AGENTS,
-  aiVaultHistoryAgents
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { AI_VAULT_AGENTS, aiVaultHistoryAgents } from '#shared/ai-vault/contracts/ai-vault-types'
 import AiVaultPanel from '../panel/AiVaultPanel'
 import type { AiVaultPanelHandle } from '../scope/ai-vault-panel-handle'
 import {
@@ -35,7 +32,13 @@ function selectVisibleTabs(state: AppState, chatWorkspaceId: string | null): str
 export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null {
   const t = useTranslate()
   const modalData = useAppStoreKey('modalData')
-  const closeModal = appStoreActions.closeModal
+  const closeModal = useCallback(() => {
+    const current = useAppStore.getState()
+    // A pending row action may finish after this opening gave up the modal slot.
+    if (current.activeModal === 'agent-session-history' && current.modalData === modalData) {
+      appStoreActions.closeModal()
+    }
+  }, [modalData])
   const confirm = useConfirmationDialog()
   const request = readAgentSessionHistoryModalRequest(modalData)
   const resumeRequest = request && 'workspace' in request ? request : null
@@ -111,12 +114,7 @@ export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null 
                     workspaceId: resumeRequest.workspace.worktreeId,
                     agent: resumeRequest.agent,
                     alongside: resumeRequest.alongside,
-                    // A refusal can settle after this opening closed and another modal took the slot.
-                    dismiss: () => {
-                      if (useAppStore.getState().modalData === modalData) {
-                        closeModal()
-                      }
-                    },
+                    dismiss: closeModal,
                     confirm
                   }
                 : undefined

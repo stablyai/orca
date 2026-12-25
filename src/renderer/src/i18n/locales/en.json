@@ -27988,6 +27988,7 @@
       "indexedHistory": "Indexed history",
       "chooseHost": "Choose host",
       "chooseHostBeforeSearch": "Choose a host to search Session History.",
+      "chooseHostAndSearchAgain": "Choose another host and enter a new search.",
       "hostsSkipped": "Not searched: {{value0}}",
       "sortRelevance": "Most relevant",
       "sortNewest": "Newest",

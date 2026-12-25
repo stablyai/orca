@@ -14,6 +14,7 @@ import type {
   AiVaultSearchResponse
 } from '#shared/ai-vault/search/ai-vault-search-types'
 import WorktreeJumpPalette from './WorktreeJumpPalette'
+import { registerActiveWebEnvironmentReader } from '@/web/runtime/client/web-active-environment-ref'
 import { makeGroup } from './worktree-jump-palette-test-fixtures'
 
 function HistoryPaletteFixture() {
@@ -43,14 +44,32 @@ function HistoryPaletteFixture() {
 export function makeSessionHistoryPaletteFixture(
   historySearchCase: ComponentFixture,
   tabs: readonly Tab[],
-  unresolved = false
+  unresolved = false,
+  pairedBrowser = false
 ): ComponentFixture {
   const store = historySearchCase.store ?? {}
+  const runtime = {
+    id: 'fixture-runtime',
+    name: 'Fixture paired host',
+    createdAt: 1,
+    updatedAt: 1,
+    lastUsedAt: null,
+    runtimeId: null,
+    endpoints: [],
+    preferredEndpointId: 'fixture-runtime'
+  }
+  const other = {
+    ...runtime,
+    id: 'fixture-other',
+    name: 'Other fixture host',
+    preferredEndpointId: 'fixture-other'
+  }
   return defineFixture({
     ...historySearchCase,
     store: {
       ...store,
       activeModal: 'none',
+      ...(unresolved ? { runtimeEnvironments: [runtime, other] } : {}),
       activeWorktreeId: unresolved ? 'wt-unresolved' : 'wt-cn',
       groupsByWorktree: {
         ...store.groupsByWorktree,
@@ -71,6 +90,13 @@ export function makeSessionHistoryPaletteFixture(
     },
     setup: () => {
       historySearchCase.setup?.()
+      if (pairedBrowser) {
+        Reflect.set(window, '__ORCA_WEB_CLIENT__', true)
+        registerActiveWebEnvironmentReader(() => runtime)
+      }
+      document.addEventListener('fixture-history-remove-runtime', () => {
+        useAppStore.setState({ runtimeEnvironments: [other] })
+      })
       const observeOrigin = (state: AppState) => {
         const id = state.activeWorktreeId
         const activeGroup = id
@@ -113,6 +139,12 @@ export function makeSessionHistoryPaletteFixture(
           scope: string
         ): Promise<AiVaultSearchResponse> => {
           document.documentElement.dataset.fixtureHistorySearchScope = scope
+          document.documentElement.dataset.fixtureHistorySearchQuery = request.query
+          const count = Number(document.documentElement.dataset.fixtureHistorySearchCount ?? '0')
+          document.documentElement.dataset.fixtureHistorySearchCount = String(count + 1)
+          if (pairedBrowser && scope !== 'runtime:fixture-runtime') {
+            return { kind: 'unavailable', reason: 'no-service' }
+          }
           return {
             kind: 'results',
             hits:

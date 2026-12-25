@@ -99,3 +99,71 @@ test('a browse query with no resolved workspace host waits for a host choice', a
   await expect(page.locator('html')).toHaveAttribute('data-fixture-history-search-scope', 'local')
   await expect(dialog.getByRole('textbox', { name: 'Search sessions' })).toBeFocused()
 })
+
+test('a vanished chosen host never revives discarded prefill on another host', async ({ page }) => {
+  await page.goto(
+    '/fixtures.html?id=worktree-jump/WorktreeJumpPalette:sessionHistoryUnresolvedHost&theme=dark',
+    { waitUntil: 'domcontentloaded' }
+  )
+  await page.waitForFunction(
+    () => document.documentElement.dataset.fixtureState === 'ready',
+    undefined,
+    { timeout: 30_000 }
+  )
+  await page.getByRole('option', { name: /Search Session History for/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Agent Session History' })
+  await dialog.getByRole('button', { name: /Choose host/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Fixture paired host' }).click()
+  const input = dialog.getByRole('textbox', { name: 'Search sessions' })
+  await expect(input).toHaveValue('roadmap')
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-fixture-history-search-scope',
+    'runtime:fixture-runtime'
+  )
+  await input.fill('billing')
+  await expect(page.locator('html')).toHaveAttribute('data-fixture-history-search-query', 'billing')
+  await input.fill('')
+  const count = await page.locator('html').getAttribute('data-fixture-history-search-count')
+  await page.evaluate(() => document.dispatchEvent(new Event('fixture-history-remove-runtime')))
+  await expect(input).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-fixture-history-search-count',
+    count ?? ''
+  )
+  await dialog.getByRole('button', { name: /Choose host/ }).click()
+  await page.getByRole('menuitemradio', { name: /This computer|Local/ }).click()
+  await expect(input).toHaveValue('')
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-fixture-history-search-count',
+    count ?? ''
+  )
+  await input.fill('new query')
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-fixture-history-search-query',
+    'new query'
+  )
+  await expect(page.locator('html')).toHaveAttribute('data-fixture-history-search-scope', 'local')
+})
+
+test('browser browse offers only its paired runtime as an actionable host', async ({ page }) => {
+  await page.goto(
+    '/fixtures.html?id=worktree-jump/WorktreeJumpPalette:sessionHistoryPairedBrowser&theme=dark',
+    { waitUntil: 'domcontentloaded' }
+  )
+  await page.waitForFunction(
+    () => document.documentElement.dataset.fixtureState === 'ready',
+    undefined,
+    { timeout: 30_000 }
+  )
+  await page.getByRole('option', { name: /Search Session History for/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Agent Session History' })
+  await expect(page.locator('html')).not.toHaveAttribute('data-fixture-history-search-scope', /.+/)
+  await dialog.getByRole('button', { name: /Choose host/ }).click()
+  await expect(page.getByRole('menuitemradio')).toHaveCount(1)
+  await page.getByRole('menuitemradio', { name: 'Fixture paired host' }).click()
+  await expect(dialog.getByRole('textbox', { name: 'Search sessions' })).toHaveValue('roadmap')
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-fixture-history-search-scope',
+    'runtime:fixture-runtime'
+  )
+})
