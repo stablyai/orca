@@ -134,15 +134,9 @@ export function createRemovePendingWorktreeCreation(
     if (!removedEntry.request.ephemeralVmRuntimeId || !window.api?.ephemeralVm?.cleanup) {
       return
     }
-    void cleanupFailedEphemeralVmWorkspace(removedEntry.request, {
-      deleteProjectHostSetup: (setupId, hostId) =>
-        get().deleteProjectHostSetup({ setupId, hostId }),
-      cleanupRuntime: (runtimeId) => window.api.ephemeralVm.cleanup({ runtimeId }),
-      reportSetupError: (error) =>
-        console.error('Failed to remove cancelled provisioned-root project setup:', error),
-      reportRuntimeError: (error) =>
-        console.error('Failed to clean up cancelled ephemeral VM runtime:', error)
-    }).then((cleanedUp) => settleVmCreateCheckoutAfterCleanup(creationId, cleanedUp))
+    void cleanupFailedEphemeralVmWorkspace(removedEntry.request, get().deleteProjectHostSetup).then(
+      (cleanedUp) => settleVmCreateCheckoutAfterCleanup(creationId, cleanedUp)
+    )
   }
 }
 

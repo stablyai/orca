@@ -233,18 +233,10 @@ export async function cleanupEphemeralVmRuntimeForFailedCreate(
   request: WorktreeCreationRequest,
   creationId: string
 ): Promise<void> {
-  const cleanedUp = await cleanupFailedEphemeralVmWorkspace(request, {
-    deleteProjectHostSetup: (setupId, hostId) =>
-      useAppStore.getState().deleteProjectHostSetup({ setupId, hostId }),
-    cleanupRuntime: (runtimeId) => window.api.ephemeralVm.cleanup({ runtimeId }),
-    reportSetupError: (error) =>
-      console.error('Failed to remove provisioned-root project setup:', error),
-    reportRuntimeError: (error) =>
-      console.error(
-        'Failed to clean up ephemeral VM runtime after workspace creation failed:',
-        error
-      )
-  })
+  const cleanedUp = await cleanupFailedEphemeralVmWorkspace(
+    request,
+    useAppStore.getState().deleteProjectHostSetup
+  )
   settleVmCreateCheckoutAfterCleanup(creationId, cleanedUp)
 }
 

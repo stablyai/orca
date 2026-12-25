@@ -8,7 +8,7 @@ export async function releaseEphemeralVmRuntimeEnvironments(
   userDataPath: string,
   runtime: Pick<EphemeralVmRuntimeRecord, 'runtimeEnvironmentId' | 'sshTargetId'>,
   // Same retirement as a Settings removal, so the host's session partition and transport go too.
-  retireRemovedEnvironment: (environmentId: string) => void,
+  retireRemovedEnvironment: (environmentId: string) => void | Promise<void>,
   expectedPairingRevision?: number
 ): Promise<void> {
   for (const environment of await listVmRuntimeEnvironments(userDataPath, runtime)) {
@@ -20,7 +20,7 @@ export async function releaseEphemeralVmRuntimeEnvironments(
     }
     if (!environment.orcadDeployment) {
       await removeEnvironment(userDataPath, environment.id, revision)
-      retireRemovedEnvironment(environment.id)
+      await retireRemovedEnvironment(environment.id)
       continue
     }
     const { captureOrcadManagedTunnelClose } =
@@ -28,7 +28,7 @@ export async function releaseEphemeralVmRuntimeEnvironments(
     const close = captureOrcadManagedTunnelClose(environment.id, revision)
     await removeManagedOrcadEnvironment(userDataPath, environment.id, revision)
     if (await close()) {
-      retireRemovedEnvironment(environment.id)
+      await retireRemovedEnvironment(environment.id)
     }
   }
 }

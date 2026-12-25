@@ -10,8 +10,7 @@ import { getProvisionedRootRecipeRepoUrl } from '../../../shared/remote-runtime/
 import { updateEphemeralVmRuntimeStatus } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
   requireEphemeralVmRecipeResult,
-  type EphemeralVmProvisionedRuntimeRecord,
-  type EphemeralVmRuntimeRecord
+  type EphemeralVmProvisionedRuntimeRecord
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { addEnvironmentFromPairingCode } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
@@ -20,7 +19,13 @@ import {
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { provisionEphemeralVmRuntime } from '../../ephemeral-vm/runtime-service'
 import { cleanupOwnedEphemeralVmRuntime } from '../../ephemeral-vm/owned-runtime-cleanup'
-import { connectRuntimeOwnedSshTarget } from '../../ephemeral-vm/runtime-ssh'
+import {
+  connectRuntimeOwnedSshTarget,
+  removeRuntimeOwnedSshTarget
+} from '../../ephemeral-vm/runtime-ssh'
+import { releaseEphemeralVmRuntimeEnvironments } from '../../ephemeral-vm/runtime-environment-release'
+import { invalidateRuntimeEnvironmentTransport as invalidateTransport } from '../runtime-environments/runtime-environments'
+import { retireRemovedRuntimeEnvironment } from '../runtime-environments/catalog/runtime-environment-removal-cleanup'
 import { getRecipeRepo, resolveRecipeForRepo } from './ephemeral-vm-recipe-context'
 import type { PluginService } from '../../plugins/plugin-service'
 import { getApprovedPluginVmRecipes } from '../../plugins/contributions/plugin-approved-vm-recipes'
@@ -38,26 +43,26 @@ import {
 import { errorMessage } from '../../../shared/errors/error-message'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 
-export type EphemeralVmProvisionIpcResult =
+type ProvisionedConnection =
   | {
-      ok: true
       connectionType: 'orca-server'
-      runtime: EphemeralVmProvisionedRuntimeRecord
       environment: PublicKnownRuntimeEnvironment
-      stderr: string
-      warnings: EphemeralVmRecipeResultWarning[]
     }
   | {
-      ok: true
       connectionType: 'ssh'
-      runtime: EphemeralVmProvisionedRuntimeRecord
       sshTargetId: string
       /** The managed Orca server the host runs; its workspace lives there. */
       environmentId?: string
       expectedRefHead?: string
+    }
+
+export type EphemeralVmProvisionIpcResult =
+  | ({
+      ok: true
+      runtime: EphemeralVmProvisionedRuntimeRecord
       stderr: string
       warnings: EphemeralVmRecipeResultWarning[]
-    }
+    } & ProvisionedConnection)
   | ({
       ok: false
       stderr: string
@@ -172,6 +177,7 @@ export async function handleEphemeralVmProvision(
       timeoutMs: 5_000
     })
     const userDataPath = app.getPath('userData')
+    const registryRoot = getRuntimeEnvironmentRegistryRoot()
     const result = await provisionEphemeralVmRuntime({
       userDataPath,
       repoPath: repo.repo.path,
@@ -190,94 +196,103 @@ export async function handleEphemeralVmProvision(
       onStdout: (chunk) => sendProvisionEvent('stdout', chunk),
       onStderr: (chunk) => sendProvisionEvent('stderr', chunk)
     })
-    const stderr = redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
+    const diagnostics = {
+      stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
+      stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
+    }
     if (!result.ok) {
+      const { recovery } = result
+      const detail =
+        recovery?.cleanupStatus === 'not_started'
+          ? 'Check Cloud VMs for resources left by this attempt.'
+          : (recovery?.cleanupLastError ?? 'VM destruction was not confirmed.')
       return {
         ok: false,
         error: result.start.error,
         ...pickEphemeralVmFailureCode(result.start),
-        ...(result.recovery ? { cleanupError: cleanupRecoveryMessage(result.recovery) } : {}),
-        stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
-        stderr
+        cleanupError: recovery
+          ? redactEphemeralVmRecipeDiagnosticText(`${recovery.id}: ${detail}`)
+          : undefined,
+        ...diagnostics
       }
     }
-    const cleanupAfterProvision = async (
-      failure: EphemeralVmFailure
-    ): Promise<EphemeralVmProvisionIpcResult> => {
-      let cleanupError: string | undefined
-      try {
-        const cleaned = await cleanupOwnedEphemeralVmRuntime(store, userDataPath, result.runtime.id)
-        if (cleaned.status !== 'cleaned' || cleaned.cleanupStatus !== 'succeeded') {
-          cleanupError = cleanupRecoveryMessage(cleaned)
-        }
-      } catch (error) {
-        cleanupError = cleanupRecoveryMessage({
-          id: result.runtime.id,
-          cleanupLastError: errorMessage(error)
-        })
-      }
-      const stdout = redactEphemeralVmRecipeDiagnosticText(result.start.stdout)
-      return { ok: false, ...failure, cleanupError, stdout, stderr }
-    }
-    if (signal?.aborted) {
-      return await cleanupAfterProvision(ephemeralVmFailure('provisionCancelled'))
-    }
-    const connection = getEphemeralVmRecipeResultConnection(result.start.result)
-    if (connection.type === 'ssh') {
-      try {
-        const ssh = await connectRuntimeOwnedSshTarget({
-          runtimeId: result.runtime.id,
-          connection
-        })
-        const runtime = requireEphemeralVmRecipeResult(
-          updateEphemeralVmRuntimeStatus(userDataPath, result.runtime.id, {
-            sshTargetId: ssh.targetId,
-            runtimeEnvironmentId: ssh.environmentId
-          })
-        )
-        if (signal?.aborted) {
-          return await cleanupAfterProvision(ephemeralVmFailure('provisionCancelled'))
-        }
-        return {
-          ok: true,
-          connectionType: 'ssh',
-          runtime,
-          sshTargetId: ssh.targetId,
-          environmentId: ssh.environmentId,
-          ...(expectedRefHead ? { expectedRefHead } : {}),
-          stderr,
-          warnings: getEphemeralVmRecipeResultWarnings(result.start.result)
-        }
-      } catch (error) {
-        return await cleanupAfterProvision({ error: errorMessage(error) })
-      }
-    }
-
-    let environment: Awaited<ReturnType<typeof addEnvironmentFromPairingCode>>
+    const { id } = result.runtime
+    // The VM store cannot recover a connection it did not record.
+    let uncommitted:
+      | { runtimeEnvironmentId: string; sshTargetId?: string; pairingRevision?: number }
+      | undefined
     try {
-      environment = await addEnvironmentFromPairingCode(getRuntimeEnvironmentRegistryRoot(), {
-        name: buildEphemeralEnvironmentName(repo.repo.displayName, result.runtime.id),
-        pairingCode: connection.pairingCode,
-        source: 'ephemeral-vm'
-      })
+      signal?.throwIfAborted()
+      const connection = getEphemeralVmRecipeResultConnection(result.start.result)
+      const registration =
+        connection.type === 'ssh'
+          ? await connectRuntimeOwnedSshTarget({ runtimeId: id, connection })
+          : await addEnvironmentFromPairingCode(registryRoot, {
+              name: `${repo.repo.displayName} VM ${id.slice(-8)}`,
+              pairingCode: connection.pairingCode,
+              source: 'ephemeral-vm'
+            })
+      uncommitted =
+        'targetId' in registration
+          ? { runtimeEnvironmentId: registration.environmentId, sshTargetId: registration.targetId }
+          : {
+              runtimeEnvironmentId: registration.id,
+              pairingRevision: registration.pairingRevision ?? registration.createdAt
+            }
+      const runtime = requireEphemeralVmRecipeResult(
+        updateEphemeralVmRuntimeStatus(userDataPath, id, uncommitted)
+      )
+      uncommitted = undefined
+      signal?.throwIfAborted()
+      return {
+        ok: true,
+        runtime,
+        stderr: diagnostics.stderr,
+        warnings: getEphemeralVmRecipeResultWarnings(result.start.result),
+        ...('targetId' in registration
+          ? {
+              connectionType: 'ssh' as const,
+              sshTargetId: registration.targetId,
+              environmentId: registration.environmentId,
+              ...(expectedRefHead ? { expectedRefHead } : {})
+            }
+          : {
+              connectionType: 'orca-server' as const,
+              environment: redactRuntimeEnvironment(registration)
+            })
+      }
     } catch (error) {
-      return await cleanupAfterProvision({ error: errorMessage(error) })
-    }
-    const runtime = requireEphemeralVmRecipeResult(
-      updateEphemeralVmRuntimeStatus(userDataPath, result.runtime.id, {
-        runtimeEnvironmentId: environment.id
-      })
-    )
-    if (signal?.aborted) {
-      return await cleanupAfterProvision(ephemeralVmFailure('provisionCancelled'))
-    }
-    return {
-      ok: true,
-      connectionType: 'orca-server',
-      runtime,
-      environment: redactRuntimeEnvironment(environment),
-      stderr,
-      warnings: getEphemeralVmRecipeResultWarnings(result.start.result)
+      const cleanupErrors: string[] = []
+      const recordCleanupError = (error: unknown) => void cleanupErrors.push(errorMessage(error))
+      const cleaned = await cleanupOwnedEphemeralVmRuntime(store, userDataPath, id).catch(
+        recordCleanupError
+      )
+      if (cleaned && (cleaned.status !== 'cleaned' || cleaned.cleanupStatus !== 'succeeded')) {
+        cleanupErrors.push(cleaned.cleanupLastError ?? 'VM destruction was not confirmed.')
+      }
+      if (uncommitted) {
+        const retire = (id: string) =>
+          retireRemovedRuntimeEnvironment(id, invalidateTransport, store, userDataPath).catch(
+            recordCleanupError
+          )
+        await releaseEphemeralVmRuntimeEnvironments(
+          registryRoot,
+          uncommitted,
+          retire,
+          uncommitted.pairingRevision
+        ).catch(recordCleanupError)
+        await removeRuntimeOwnedSshTarget(uncommitted.sshTargetId).catch(recordCleanupError)
+      }
+      return {
+        ok: false,
+        ...(signal?.aborted
+          ? ephemeralVmFailure('provisionCancelled')
+          : { error: errorMessage(error) }),
+        cleanupError: cleanupErrors.length
+          ? redactEphemeralVmRecipeDiagnosticText(`${id}: ${cleanupErrors.join('; ')}`)
+          : undefined,
+        ...diagnostics
+      }
     }
   } finally {
     releaseProvisionSlot?.()
@@ -285,18 +300,6 @@ export async function handleEphemeralVmProvision(
       activeProvisionControllers.delete(args.provisionId)
     }
   }
-}
-
-function cleanupRecoveryMessage(
-  runtime: Pick<EphemeralVmRuntimeRecord, 'id' | 'cleanupLastError'>
-): string {
-  return redactEphemeralVmRecipeDiagnosticText(
-    `${runtime.id}: ${runtime.cleanupLastError ?? 'VM destruction was not confirmed.'}`
-  )
-}
-
-function buildEphemeralEnvironmentName(repoName: string, runtimeId: string): string {
-  return `${repoName} VM ${runtimeId.slice(-8)}`
 }
 
 function provisionFailure(failure: EphemeralVmFailure): EphemeralVmProvisionIpcResult {
