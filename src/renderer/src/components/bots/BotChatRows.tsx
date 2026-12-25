@@ -42,8 +42,8 @@ export function BotChatRows({
   const lines = useRef(new Map<string, HTMLButtonElement | null>())
   const rows = useRef(new Map<string, HTMLDivElement | null>())
   const listed = useRef<string[]>([])
-  // A focused row that just folded away leaves the focus to the line that stands for it, and one that
-  // left the list (unpinned past the shown page, or deleted) to the row now in its place.
+  // A focused row that just folded away leaves the focus to the line that stands for it, and any
+  // other focus lost with a row goes to that row, or to the one now in its place.
   useLayoutEffect(() => {
     const before = listed.current
     listed.current = [...pinned, ...hits].map(({ chat }) => chat.chatId)
@@ -54,11 +54,7 @@ export function BotChatRows({
     if (behind?.olderRuns && document.activeElement === document.body) {
       lines.current.get(behind.chat.chatId)?.focus({ preventScroll: true })
       focusedChat.current = null
-    } else if (
-      lost !== -1 &&
-      !listed.current.includes(before[lost]!) &&
-      document.activeElement === document.body
-    ) {
+    } else if (lost !== -1 && document.activeElement === document.body) {
       const next = before.slice(lost).find((id) => listed.current.includes(id))
       const row = rows.current.get(next ?? listed.current.at(-1) ?? '')
       row?.querySelector('button')?.focus({ preventScroll: true })

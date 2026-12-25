@@ -73,6 +73,29 @@ it('moves the focus to the row in its place when the focused row leaves the list
   expect(document.activeElement).toBe(screen.getByText('x1'))
 })
 
+it('keeps the focus on a row that moves down, and on its row when the focused control goes', () => {
+  const view = (pinned: string[], rest: string[], menu: boolean) => (
+    <BotChatRows
+      pinned={pinned.map((id) => ({ chat: run(id), matches: null }))}
+      hits={rest.map((id) => ({ chat: run(id), matches: null }))}
+      searching={false}
+      renderChat={({ chatId }) => (
+        <>
+          <button>{chatId}</button>
+          {menu ? <button>{`${chatId} menu`}</button> : null}
+        </>
+      )}
+    />
+  )
+  const { rerender } = render(view(['x2'], ['x1', 'x3'], true))
+  const menu = screen.getByText('x2 menu')
+  menu.focus()
+  rerender(view([], ['x1', 'x2', 'x3'], true))
+  expect(document.activeElement).toBe(menu)
+  rerender(view([], ['x1', 'x2', 'x3'], false))
+  expect(document.activeElement).toBe(screen.getByText('x2'))
+})
+
 it('never takes the focus back once it has left the line', () => {
   const { show } = list(['a3', 'a2', 'a1'])
   screen.getByText('a3').focus()
