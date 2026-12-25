@@ -53,14 +53,19 @@ function neverRanOnHost(error: unknown): boolean {
   )
 }
 
+/** `unconfirmed` marks a repeated request whose first copy may still be running. */
+export type WorkspaceForkCarryRequest = { id: string; unconfirmed: boolean }
+
 export async function carryWorkspaceForkChanges(
   source: ResolvedSource,
-  targetWorktreeId: string
+  targetWorktreeId: string,
+  request: WorkspaceForkCarryRequest
 ): Promise<Extract<WorkingTreeCarryResult, { ok: true }> | WorkspaceForkCarryFailure> {
   let sent = false
   const params = {
     worktree: toRuntimeWorktreeSelector(targetWorktreeId),
-    sourceWorktree: toRuntimeWorktreeSelector(source.worktree.id)
+    sourceWorktree: toRuntimeWorktreeSelector(source.worktree.id),
+    clientMutationId: request.id
   }
   try {
     const receipt = await callRuntimeRpc<unknown>(
@@ -84,12 +89,18 @@ export async function carryWorkspaceForkChanges(
           : {})
       }
     )
-    return normalizeWorkingTreeCarryResult(receipt) ?? { ok: false, reason: 'outcome_unknown' }
+    const result = normalizeWorkingTreeCarryResult(receipt)
+    if (request.unconfirmed && result?.ok === false && result.reason === 'target_dirty') {
+      // A restarted host forgets the first copy, so these files may be what it left behind.
+      return { ...result, reason: 'partially_applied' }
+    }
+    return result ?? { ok: false, reason: 'outcome_unknown' }
   } catch (error) {
     console.warn('[workspace-fork] copying changes', error)
+    const mayBeRunning = request.unconfirmed || (sent && !neverRanOnHost(error))
     return {
       ok: false,
-      reason: sent && !neverRanOnHost(error) ? 'outcome_unknown' : 'apply_failed',
+      reason: mayBeRunning ? 'outcome_unknown' : 'apply_failed',
       detail: readIpcErrorDetail(error)
     }
   }

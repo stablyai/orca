@@ -14,12 +14,30 @@ import type { ConflictResolution } from '../../../../shared/source-control/listi
 import type { BulkDiscardReply } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
 
 import { carryLocalWorkingTreeChanges } from '../../../git/source-control/mutations/carry-working-tree-changes'
+import { WorktreeCreateIdempotencyLedger } from '../../workspaces/creation/worktree-create-idempotency'
 import type { WorkingTreeCarryResult } from '../../../../shared/git/working-tree-carry/working-tree-change-carry'
 
 export class RuntimeGitStagingCommands {
+  private readonly carryResults = new WorktreeCreateIdempotencyLedger()
+
   constructor(private readonly host: RuntimeGitCommandHost) {}
 
-  async carryRuntimeWorkingTreeChanges(
+  carryRuntimeWorkingTreeChanges(
+    sourceSelector: string,
+    targetSelector: string,
+    clientMutationId: string
+  ): Promise<WorkingTreeCarryResult> {
+    return this.carryResults.run(
+      {
+        scope: 'git.carryWorkingTreeChanges',
+        clientMutationId,
+        payload: { sourceSelector, targetSelector }
+      },
+      () => this.startWorkingTreeCarry(sourceSelector, targetSelector)
+    )
+  }
+
+  private async startWorkingTreeCarry(
     sourceSelector: string,
     targetSelector: string
   ): Promise<WorkingTreeCarryResult> {

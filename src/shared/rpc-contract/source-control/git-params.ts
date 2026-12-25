@@ -8,7 +8,11 @@ import { FullGitObjectId, WorktreeSelector } from './git-core-params'
 export * from './git-core-params'
 
 export const GitWorkingTreeCarry = lazyZodSchema(() =>
-  WorktreeSelector.extend({ sourceWorktree: z.string().min(1) })
+  WorktreeSelector.extend({
+    sourceWorktree: z.string().min(1),
+    // Repeating an ID asks for that copy's result instead of starting another.
+    clientMutationId: z.string().min(1).max(128)
+  })
 )
 
 export const CommitMessageModelCapability = lazyZodSchema(() =>

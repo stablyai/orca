@@ -8,12 +8,14 @@ import { RuntimeGitStagingCommands } from './runtime-git-staging-commands'
 
 describe.skipIf(process.platform === 'win32')('RuntimeGitStagingCommands (real Git)', () => {
   let repo: string
+  let child: string
 
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
   const read = (file: string) => readFileSync(join(repo, file), 'utf8')
 
   beforeEach(() => {
     repo = mkdtempSync(join(tmpdir(), 'orca-runtime-staging-'))
+    child = `${repo}-child`
     vi.stubEnv('GIT_CONFIG_GLOBAL', join(repo, 'no-global'))
     vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
     git('init', '-q')
@@ -31,6 +33,7 @@ describe.skipIf(process.platform === 'win32')('RuntimeGitStagingCommands (real G
   afterEach(() => {
     vi.unstubAllEnvs()
     rmSync(repo, { recursive: true, force: true })
+    rmSync(child, { recursive: true, force: true })
   })
 
   function commands(): RuntimeGitStagingCommands {
@@ -52,7 +55,10 @@ describe.skipIf(process.platform === 'win32')('RuntimeGitStagingCommands (real G
       lastActivityAt: 0
     }
     return new RuntimeGitStagingCommands({
-      resolveRuntimeGitTarget: async () => ({ worktree, executionHostId: 'local' }),
+      resolveRuntimeGitTarget: async (selector) => ({
+        worktree: selector === 'wt-child' ? { ...worktree, id: selector, path: child } : worktree,
+        executionHostId: 'local'
+      }),
       getRuntimeSettings: () => {
         throw new Error('not used')
       }
@@ -66,5 +72,16 @@ describe.skipIf(process.platform === 'win32')('RuntimeGitStagingCommands (real G
     git('reset', '-q')
     await commands().discardRuntimeGitPath('wt-1', 'a\\b.txt')
     expect([read('a\\b.txt'), read('a/b.txt')]).toEqual(['committed\n', 'edited\n'])
+  })
+
+  it('answers a repeated copy request with the first copy, so no agent starts while it runs', async () => {
+    git('worktree', 'add', '-q', '-b', 'child', child)
+    writeFileSync(join(repo, 'new.txt'), 'new\n')
+    const staging = commands()
+    const copy = () => staging.carryRuntimeWorkingTreeChanges('wt-1', 'wt-child', 'request-1')
+    const copied = { ok: true, trackedChanges: true, untrackedCopied: 1 }
+
+    expect(await Promise.all([copy(), copy()])).toEqual([copied, copied])
+    expect(await copy()).toEqual(copied)
   })
 })

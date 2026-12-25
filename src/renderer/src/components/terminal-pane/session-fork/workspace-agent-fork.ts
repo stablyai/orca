@@ -5,11 +5,13 @@ import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refre
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
 import { resolveCreatedWorkspaceOtherOwner } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import {
   carryWorkspaceForkChanges,
   readWorkspaceForkStatus,
-  type WorkspaceForkCarryFailure
+  type WorkspaceForkCarryFailure,
+  type WorkspaceForkCarryRequest
 } from './workspace-fork-git'
 import { openWorkspaceFork } from './workspace-fork-opening'
 import { resolveWorkspaceForkSource, type WorkspaceForkSource } from './workspace-fork-source'
@@ -62,9 +64,14 @@ async function carryChangesOrAsk(
   childId: string,
   hooks: WorkspaceAgentForkHooks
 ): Promise<boolean> {
+  const newRequest = (): WorkspaceForkCarryRequest => ({
+    id: createNonSecureContextUuid(),
+    unconfirmed: false
+  })
+  let request = newRequest()
   for (;;) {
     hooks.onPhase('copying')
-    const carried = await carryWorkspaceForkChanges(source, childId)
+    const carried = await carryWorkspaceForkChanges(source, childId, request)
     if (carried.ok) {
       if (carried.omitted) {
         notifyOmittedChanges(carried.omitted)
@@ -75,6 +82,8 @@ async function carryChangesOrAsk(
     if (decision !== 'retry') {
       return decision === 'continue'
     }
+    request =
+      carried.reason === 'outcome_unknown' ? { ...request, unconfirmed: true } : newRequest()
   }
 }
 

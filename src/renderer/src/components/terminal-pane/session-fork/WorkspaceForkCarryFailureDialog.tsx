@@ -16,7 +16,7 @@ function describeReason(reason: WorkspaceForkCarryFailure['reason'], t: Translat
     case 'outcome_unknown':
       return t(
         'components.agentSessionFork.carryOutcomeUnknown',
-        'The host has not confirmed that copying finished. Check the workspace before opening it.'
+        'The host has not confirmed the copy, so it may still be adding files.'
       )
     case 'partially_applied':
       return t(
@@ -64,17 +64,20 @@ export function WorkspaceForkCarryFailureDialog({
   onDecide: (decision: WorkspaceForkCarryDecision) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const mayHaveWritten =
-    failure.reason === 'outcome_unknown' || failure.reason === 'partially_applied'
-  const canRetry = !mayHaveWritten && failure.reason !== 'base_mismatch'
+  // Opening starts setup and the agent, so it waits until the host says the copy ended.
+  const unconfirmed = failure.reason === 'outcome_unknown'
+  const partial = failure.reason === 'partially_applied'
+  const canRetry = !partial && failure.reason !== 'base_mismatch'
   return (
     <Dialog open onOpenChange={(open) => !open && onDecide('stop')}>
       <DialogContent scrollable>
         <DialogHeader>
           <DialogTitle>
-            {mayHaveWritten
-              ? t('components.agentSessionFork.carryReviewTitle', 'Check the copied changes')
-              : t('components.agentSessionFork.carryFailedTitle', 'Changes were not copied')}
+            {unconfirmed
+              ? t('components.agentSessionFork.carryUnconfirmedTitle', 'Copy not confirmed')
+              : partial
+                ? t('components.agentSessionFork.carryReviewTitle', 'Check the copied changes')
+                : t('components.agentSessionFork.carryFailedTitle', 'Changes were not copied')}
           </DialogTitle>
           <DialogDescription>{describeReason(failure.reason, t)}</DialogDescription>
         </DialogHeader>
@@ -84,27 +87,36 @@ export function WorkspaceForkCarryFailureDialog({
           </pre>
         ) : null}
         <p className="text-sm">
-          {t(
-            'components.agentSessionFork.carryStartupPaused',
-            'The workspace was created. Its setup and agent start when you open it here.'
-          )}
+          {unconfirmed
+            ? t(
+                'components.agentSessionFork.carryStartupBlocked',
+                'The workspace was created. Its setup and agent cannot start until the host confirms.'
+              )
+            : t(
+                'components.agentSessionFork.carryStartupPaused',
+                'The workspace was created. Its setup and agent start when you open it here.'
+              )}
         </p>
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => onDecide('stop')}>
             {t('components.agentSessionFork.carryStop', 'Close')}
           </Button>
-          <Button
-            type="button"
-            variant={canRetry ? 'secondary' : 'default'}
-            onClick={() => onDecide('continue')}
-          >
-            {mayHaveWritten
-              ? t('components.agentSessionFork.carryContinueAnyway', 'Open anyway')
-              : t('components.agentSessionFork.carryContinue', 'Open without changes')}
-          </Button>
+          {unconfirmed ? null : (
+            <Button
+              type="button"
+              variant={canRetry ? 'secondary' : 'default'}
+              onClick={() => onDecide('continue')}
+            >
+              {partial
+                ? t('components.agentSessionFork.carryContinueAnyway', 'Open anyway')
+                : t('components.agentSessionFork.carryContinue', 'Open without changes')}
+            </Button>
+          )}
           {canRetry ? (
             <Button type="button" onClick={() => onDecide('retry')}>
-              {t('components.agentSessionFork.carryRetry', 'Try again')}
+              {unconfirmed
+                ? t('components.agentSessionFork.carryCheckAgain', 'Check again')
+                : t('components.agentSessionFork.carryRetry', 'Try again')}
             </Button>
           ) : null}
         </DialogFooter>
