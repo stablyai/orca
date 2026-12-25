@@ -4,7 +4,8 @@ import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-cont
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import {
   codexMessageInputOptions,
-  compileCodexMessageOptions
+  compileCodexMessageOptions,
+  effectiveCodexEffort
 } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { steerCodexTurn } from './codex-structured-turn-steer'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
@@ -104,20 +105,27 @@ export async function startCodexTurn(
         host.options.set(key, value)
       }
     }
+    const compilerInputs = captureCodexMessageCompilerInputs(host)
     requested = {
       interactionMode: 'default',
       ...compileCodexMessageOptions(
-        captureCodexMessageCompilerInputs(host),
+        compilerInputs,
         input.turnOptions ?? Object.fromEntries(host.options)
       )
     }
     const { interactionMode, ...nativeOptions } = requested
+    const settingsModel =
+      nativeOptions.model ?? previousApplied?.model ?? host.reportedOptions?.model
+    // Re-clamp after fallback so stale reported/previous efforts cannot revive on turn/start.
+    const settingsEffort = effectiveCodexEffort(
+      nativeOptions.effort ?? previousApplied?.effort ?? host.reportedOptions?.effort,
+      compilerInputs.models.find((entry) => entry.id === settingsModel)?.efforts
+    )
     const collaborationMode = {
       mode: interactionMode,
       settings: {
-        model: nativeOptions.model ?? previousApplied?.model ?? host.reportedOptions?.model,
-        reasoning_effort:
-          nativeOptions.effort ?? previousApplied?.effort ?? host.reportedOptions?.effort ?? null,
+        model: settingsModel,
+        reasoning_effort: settingsEffort ?? null,
         developer_instructions: null
       }
     }

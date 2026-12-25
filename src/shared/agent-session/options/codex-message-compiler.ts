@@ -4,6 +4,7 @@ import {
   effectiveServiceTier,
   STANDARD_SERVICE_TIER
 } from './reconciliation/structured-agent-session-effective-tier'
+import { effectiveAgentEffort } from './reconciliation/structured-agent-session-effective-effort'
 
 export const CODEX_MESSAGE_CONTROL_KEYS = [
   'model',
@@ -18,7 +19,12 @@ export type CodexMessageCompilerInputs = {
   active: AgentSessionExecutionOptions
   activeInput: AgentSessionExecutionOptions
   defaults: AgentSessionExecutionOptions
-  models: readonly { id: string; serviceTiers?: readonly string[]; fastServiceTier?: string }[]
+  models: readonly {
+    id: string
+    efforts?: readonly string[]
+    serviceTiers?: readonly string[]
+    fastServiceTier?: string
+  }[]
   listedServiceTiers: readonly string[]
   reportedServiceTier?: string | null
 }
@@ -46,12 +52,24 @@ export function codexServiceTierForFastMode(
   return fastMode ? (fastServiceTier ?? 'fast') : STANDARD_SERVICE_TIER
 }
 
+/** Reconcile an effort against a model's listed levels; unknown listings keep the value. */
+export function effectiveCodexEffort(
+  effort: string | undefined,
+  efforts: readonly string[] | undefined
+): string | undefined {
+  return effort && efforts?.length ? effectiveAgentEffort(effort, efforts) : effort
+}
+
 export function normalizeCodexMessageOptions(
   input: CodexMessageCompilerInputs,
   supplied: Readonly<Record<string, string>>
 ): Record<string, string> {
   const options = { ...supplied }
   const model = input.models.find((entry) => entry.id === (options.model ?? input.active.model))
+  const effort = effectiveCodexEffort(options.effort, model?.efforts)
+  if (effort !== undefined) {
+    options.effort = effort
+  }
   const tier = options.serviceTier
   if (tier && model?.serviceTiers) {
     options.serviceTier = effectiveServiceTier({

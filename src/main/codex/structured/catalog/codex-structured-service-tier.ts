@@ -146,6 +146,9 @@ export function captureCodexMessageCompilerInputs(
     defaults,
     models: capabilities.models.map((model) => ({
       id: model.id,
+      ...(model.effortsKnown === false || !model.efforts?.length
+        ? {}
+        : { efforts: model.efforts.map((choice) => choice.value) }),
       ...(model.serviceTiers === undefined
         ? {}
         : { serviceTiers: model.serviceTiers.map((tier) => tier.value) }),
