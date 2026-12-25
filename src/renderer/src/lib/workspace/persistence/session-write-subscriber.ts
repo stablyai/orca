@@ -1,6 +1,7 @@
 import type { AppState } from '../../../store/types'
 import { SESSION_RELEVANT_FIELDS, shouldPersistWorkspaceSession } from './workspace-session'
 import {
+  createBrowserSessionTabsProjection,
   createTerminalSessionTabsProjection,
   createUnifiedSessionTabsProjection,
   resolveSessionFieldChangeScope
@@ -75,12 +76,12 @@ export function createSessionWriteSubscriber({
   let prevUnifiedTabsSource: UnifiedTabsByWorktree | null = null
   let prevPtyIdsSource: AppState['ptyIdsByTabId'] | null = null
   let prevLastKnownRelaySource: AppState['lastKnownRelayPtyIdByTabId'] | null = null
-  let prevBrowserHandlesSource: AppState['remoteBrowserPageHandlesByPageId'] | null = null
-  let prevReposSource: AppState['repos'] | null = null
-  let prevWorktreesSource: AppState['worktreesByRepo'] | null = null
+  let prevSources: unknown[] = []
   const terminalTabsProjection = createTerminalSessionTabsProjection()
   const unifiedTabsProjection = createUnifiedSessionTabsProjection()
   const browserHandlesProjection = createBrowserSessionHandlesProjection()
+  const browserTabsProjection = createBrowserSessionTabsProjection()
+  const browserPagesProjection = createBrowserSessionTabsProjection()
   const reposOwnershipProjection = createReposSessionOwnershipProjection<AppState['repos']>()
   const worktreesOwnershipProjection =
     createWorktreesSessionOwnershipProjection<AppState['worktreesByRepo']>()
@@ -90,33 +91,10 @@ export function createSessionWriteSubscriber({
     if (prev === null) {
       return true
     }
-    const worktrees = selectWorktreesByRepo(state)
-    for (const key of SESSION_RELEVANT_FIELDS) {
-      const unchanged =
-        key === 'tabsByWorktree'
-          ? state.tabsByWorktree === prevTabsSource
-          : key === 'unifiedTabsByWorktree'
-            ? state.unifiedTabsByWorktree === prevUnifiedTabsSource
-            : key === PTY_IDS_SESSION_FIELD
-              ? state.ptyIdsByTabId === prevPtyIdsSource
-              : key === 'lastKnownRelayPtyIdByTabId'
-                ? state.lastKnownRelayPtyIdByTabId === prevLastKnownRelaySource
-                : key === 'remoteBrowserPageHandlesByPageId'
-                  ? state.remoteBrowserPageHandlesByPageId === prevBrowserHandlesSource
-                  : key === 'repos'
-                    ? state.repos === prevReposSource
-                    : key === 'worktreesByRepo'
-                      ? worktrees === prevWorktreesSource
-                      : prev[key] === state[key]
-      if (!unchanged) {
-        return true
-      }
-    }
-    return false
+    return SESSION_RELEVANT_FIELDS.some((key, index) => prevSources[index] !== state[key])
   }
 
   const projectState = (state: AppState) => {
-    const worktrees = selectWorktreesByRepo(state)
     const terminalTabs = terminalTabsProjection.project(state.tabsByWorktree)
     const unifiedTabs = unifiedTabsProjection.project(state.unifiedTabsByWorktree)
     const ptyIds = projectPtyIdsByTabIdForSession(prevPtyIdsSource, prevPtyIds, state.ptyIdsByTabId)
@@ -142,13 +120,17 @@ export function createSessionWriteSubscriber({
                 ? lastKnownRelay
                 : key === 'remoteBrowserPageHandlesByPageId'
                   ? browserHandlesProjection(state.remoteBrowserPageHandlesByPageId)
-                  : key === 'repos'
-                    ? reposOwnershipProjection(state.repos)
-                    : key === 'worktreesByRepo'
-                      ? worktreesOwnershipProjection(worktrees)
-                      : value
+                  : key === 'browserTabsByWorktree'
+                    ? browserTabsProjection.project(state.browserTabsByWorktree)
+                    : key === 'browserPagesByWorkspace'
+                      ? browserPagesProjection.project(state.browserPagesByWorkspace)
+                      : key === 'repos'
+                        ? reposOwnershipProjection(state.repos)
+                        : key === 'worktreesByRepo'
+                          ? worktreesOwnershipProjection(selectWorktreesByRepo(state))
+                          : value
     }
-    return { worktrees, terminalTabs, unifiedTabs, ptyIds, lastKnownRelay, next }
+    return { terminalTabs, unifiedTabs, ptyIds, lastKnownRelay, next }
   }
 
   const recordBaselineSources = (
@@ -163,9 +145,7 @@ export function createSessionWriteSubscriber({
     prevPtyIds = projected.ptyIds
     prevLastKnownRelaySource = state.lastKnownRelayPtyIdByTabId
     prevLastKnownRelay = projected.lastKnownRelay
-    prevBrowserHandlesSource = state.remoteBrowserPageHandlesByPageId
-    prevReposSource = state.repos
-    prevWorktreesSource = projected.worktrees
+    prevSources = SESSION_RELEVANT_FIELDS.map((key) => state[key])
   }
 
   const evaluateSessionState = (state: AppState): void => {
@@ -280,6 +260,7 @@ export function createSessionWriteSubscriber({
         }
         const unifiedTabs = unifiedTabsProjection.project(nextTabs)
         prevUnifiedTabsSource = nextTabs
+        prevSources[SESSION_RELEVANT_FIELDS.indexOf(UNIFIED_TITLE_SCOPE)] = nextTabs
         prevUnifiedTabs = unifiedTabs
         prev = { ...prev, [UNIFIED_TITLE_SCOPE]: unifiedTabs }
       }

@@ -1,5 +1,10 @@
 import type { AppState } from '../../../store/types'
 import { isDecorativeAgentTitleFrameChange } from '../../../../../shared/agent-status/title/agent-decorative-title-signature'
+import { areInlineFavicons } from '../../../../../shared/browser/browser-favicon-url'
+import type {
+  BrowserPage,
+  BrowserWorkspace
+} from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { createWorktreeTabBucketProjection } from '../tabs/worktree-tab-bucket-projection'
 import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'
 import type {
@@ -237,5 +242,16 @@ export function createUnifiedSessionTabsProjection() {
           (prev.contentType === 'terminal' &&
             next.contentType === 'terminal' &&
             isDecorativeAgentTitleFrameChange(prev.label, next.label))))
+  })
+}
+
+export function createBrowserSessionTabsProjection() {
+  type BrowserTab = BrowserPage | BrowserWorkspace
+  return createWorktreeTabBucketProjection<BrowserTab, BrowserTab>({
+    projectTab: (tab) => tab,
+    isSameProjectedTab: (prev, next) =>
+      prev === next ||
+      (areInlineFavicons(prev.faviconUrl, next.faviconUrl) &&
+        !changedOutsideTitle(prev, next, ['faviconUrl']))
   })
 }

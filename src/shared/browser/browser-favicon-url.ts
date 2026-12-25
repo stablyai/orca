@@ -6,13 +6,25 @@ import {
 
 // Chromium emits icon updates only when the URL list changes; rendering and navigation listeners must share origin/icon rules.
 
+function isInlineFavicon(faviconUrl: string | null | undefined): boolean {
+  return faviconUrl?.startsWith('data:image/') ?? false
+}
+
+/** A page can swap inline icons (a badge, an animation) several times a second, so a swap alone is not worth saving. */
+export function areInlineFavicons(
+  previous: string | null | undefined,
+  next: string | null | undefined
+): boolean {
+  return isInlineFavicon(previous) && isInlineFavicon(next)
+}
+
 export function displayableFaviconUrl(faviconUrl: string | null | undefined): string | null {
   const trimmed = faviconUrl?.trim()
   if (!trimmed) {
     return null
   }
   // Why not a plain `data:` check: Chromium reports `data:,` for a page that declares no icon.
-  if (trimmed.startsWith('data:image/')) {
+  if (isInlineFavicon(trimmed)) {
     return trimmed
   }
   try {

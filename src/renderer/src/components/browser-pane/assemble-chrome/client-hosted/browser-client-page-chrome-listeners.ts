@@ -53,7 +53,7 @@ export function bindBrowserClientPageChromeListeners(
     const reported = reportedBrowserGuestFavicons(webview)
     faviconSourceByGuest.set(webview, { documentUrl, guestReadUrl, reported })
     void browserGuestFaviconReaderFor(webview)
-      .read(guestReadUrl)
+      .read(guestReadUrl, documentUrl)
       .then((icon) => {
         // A navigation or newer icon event since the read started owns the tab now.
         if (

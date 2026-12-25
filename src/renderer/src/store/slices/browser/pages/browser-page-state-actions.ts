@@ -7,6 +7,7 @@ import {
   preserveBrowserPageLoadingOwner,
   revokeBrowserPageLoadingOwner
 } from '@/lib/browser/browser-page-loading-ownership'
+import { areInlineFavicons } from '../../../../../../shared/browser/browser-favicon-url'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import {
   browserWorkspaceMirrorFieldsEqual,
@@ -119,19 +120,23 @@ export function createBrowserPageStateActions(
         }
         const nextPages = currentPages.map((entry) => (entry.id === pageId ? nextPage : entry))
         const nextWorkspace = mirrorWorkspaceFromActivePage(workspace, nextPages)
-        const nextState: Partial<AppState> = {
-          browserPagesByWorkspace: {
-            ...s.browserPagesByWorkspace,
-            [workspace.id]: nextPages
-          }
+        const browserPagesByWorkspace = {
+          ...s.browserPagesByWorkspace,
+          [workspace.id]: nextPages
         }
+        const nextState: Partial<AppState> = { browserPagesByWorkspace }
+        linkRecordWrite(browserPagesByWorkspace, s.browserPagesByWorkspace, [workspace.id])
         if (updates.faviconUrl !== undefined && updates.faviconUrl !== page.faviconUrl) {
           const normalizedPageUrl = normalizeBrowserHistoryUrl(page.url)
           const historyIndex = s.browserUrlHistory.findIndex(
             (entry) => entry.normalizedUrl === normalizedPageUrl
           )
           const historyEntry = s.browserUrlHistory[historyIndex]
-          if (historyEntry && historyEntry.faviconUrl !== updates.faviconUrl) {
+          if (
+            historyEntry &&
+            historyEntry.faviconUrl !== updates.faviconUrl &&
+            !areInlineFavicons(historyEntry.faviconUrl, updates.faviconUrl)
+          ) {
             nextState.browserUrlHistory = s.browserUrlHistory.map((entry, index) =>
               index === historyIndex ? { ...entry, faviconUrl: updates.faviconUrl } : entry
             )
