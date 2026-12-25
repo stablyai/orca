@@ -12,6 +12,7 @@ import type { AgentResume } from '../agent-session/lifecycle/agent-resume-contra
 import type { RuntimeBrowser } from '../browser/runtime-browser-contract'
 import type { RuntimeNotifier } from '../client/events/runtime-notifier-contract'
 import type { WindowTarget } from '../client/runtime-client-state'
+import type { OrcaRuntimeService } from '../orca-runtime'
 import type { Late } from '../parts/late'
 import type { RuntimeProjects } from '../repositories/runtime-projects-contract'
 import type { WindowGraphAuthority } from '../session-graph/window-graph-authority'
@@ -51,6 +52,9 @@ export type RuntimeWindow = {
 }
 
 export type RuntimeWindowDeps = {
+  /** Only the key of the maps kept per runtime; the host, which offers it to other parts, is built later. */
+  service: OrcaRuntimeService
+
   records: Late<TerminalRecords, 'isOwnerPtyId' | 'tabWorkspaceOf' | 'terminalIdentity'>
   browser: Late<RuntimeBrowser, 'windowRelayLists'>
   layout: Late<WorkspaceLayouts, 'splitWorkspaces' | 'workspaceLayoutStream'>
