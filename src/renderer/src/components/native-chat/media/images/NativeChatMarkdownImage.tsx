@@ -54,8 +54,20 @@ import {
   type NativeChatImageReservation
 } from './native-chat-image-reservation'
 
-export { NativeChatMarkdownImageLinkContext }
 const IMAGE_ACCESS = chatImageAccess()
+
+export function openLinkedImageWebLink(
+  href: string,
+  fileLinkContext: ReturnType<typeof nativeChatImageFileLinkContext>
+): boolean {
+  const route = routeNativeChatHref(href)
+  if (route.kind !== 'web' || !/^https?:/i.test(route.url)) {
+    return false
+  }
+  const actions = nativeChatLinkActions(href, fileLinkContext)
+  void (actions ? actions.primary.run() : window.open(route.url, '_blank', 'noopener,noreferrer'))
+  return true
+}
 
 type MarkdownImageProps = {
   src?: string
@@ -356,15 +368,8 @@ function NativeChatMarkdownImagePreview({
       onAuxClick={(event) => {
         if (event.button === 1 && linkedHref) {
           event.stopPropagation()
-          const linkedRoute = routeNativeChatHref(linkedHref)
-          if (linkedRoute.kind === 'web' && /^https?:/i.test(linkedRoute.url)) {
+          if (openLinkedImageWebLink(linkedHref, fileLinkContext)) {
             event.preventDefault()
-            const actions = nativeChatLinkActions(linkedHref, fileLinkContext)
-            if (actions) {
-              void actions.primary.run()
-            } else {
-              window.open(linkedRoute.url, '_blank', 'noopener,noreferrer')
-            }
           } else {
             onLinkClick?.(event, linkedHref)
           }

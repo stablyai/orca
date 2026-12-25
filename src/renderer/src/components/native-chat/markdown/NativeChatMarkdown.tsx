@@ -29,10 +29,9 @@ import {
   useNativeChatFileLinkWindowsHost,
   useNativeChatFileLinkRootName
 } from '../links/actions/use-native-chat-file-link-existence'
-import {
-  NativeChatMarkdownImageLinkContext,
-  NativeChatMarkdownImage
-} from '../media/images/NativeChatMarkdownImage'
+import { NativeChatMarkdownImage } from '../media/images/NativeChatMarkdownImage'
+import { NativeChatMarkdownImageLinkContext } from '../media/images/native-chat-markdown-image-link-context'
+import { NativeChatLinkedImage } from '../media/images/NativeChatLinkedImage'
 import { NativeChatDeferredMarkdownImage } from '../media/images/NativeChatDeferredMarkdownImage'
 import {
   CommentMarkdownCarouselImageContext,
@@ -318,9 +317,9 @@ function createNativeChatImageExtension(
           }
           if (child.props.node?.tagName === 'img') {
             return (
-              <NativeChatMarkdownImageLinkContext.Provider value={props.href}>
-                <span data-native-chat-link-href={props.href}>{child}</span>
-              </NativeChatMarkdownImageLinkContext.Provider>
+              <NativeChatLinkedImage href={props.href} customRenderer={!autoLoad}>
+                {child}
+              </NativeChatLinkedImage>
             )
           }
           return cloneElement(child, {}, Children.map(child.props.children, renderChild))
