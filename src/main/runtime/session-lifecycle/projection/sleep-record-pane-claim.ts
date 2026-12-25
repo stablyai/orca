@@ -122,39 +122,45 @@ export function trackPaneResume(
     throw new Error('reboot_resume_unavailable')
   }
   let sessionId: string | null = null
-  let refused = false
+  let reported = false
   function onPtyCreated(ptyId: string, result: RuntimeTerminalCreate): void {
-    if (isSavedResumeRefused(result, startup)) {
-      refused = true
-      claim?.settleFailure(false)
+    const fresh = !result.isReattach && result.agentSessionDisposition !== 'adopted'
+    if (sleepWake && fresh && !reported) {
+      reported = true
+      const resumed =
+        resume !== null &&
+        !result.agentResumeRefused &&
+        !result.agentResumeUnavailable &&
+        agentProviderSessionsEqual(
+          sleepWake.agent,
+          result.resumeProviderSession,
+          resume.resumeProviderSession
+        )
+      const outcome =
+        sleepWake.result !== 'resumed' ? sleepWake.result : resumed ? 'resumed' : 'shell_other'
+      try {
+        track('terminal_agent_wake_outcome', {
+          result: outcome,
+          agent_kind: tuiAgentToAgentKind(sleepWake.agent)
+        })
+      } catch {}
+    }
+    if (!claim) {
       return
     }
-    refused ||= Boolean(result.agentResumeRefused)
-    claim?.bind(ptyId)
+    if (isSavedResumeRefused(result, startup)) {
+      claim.settleFailure(false)
+      return
+    }
+    claim.bind(ptyId)
     sessionId = resume?.resumeProviderSession.id ?? null
-    if (
-      !result.isReattach &&
-      result.agentSessionDisposition !== 'adopted' &&
-      !result.agentResumeRefused
-    ) {
+    if (fresh && !result.agentResumeRefused) {
       onResume?.(result)
     }
   }
-  function reportWake(livePty: boolean, skipped = false): void {
-    if (!sleepWake || skipped) {
-      return
-    }
-    try {
-      track('terminal_agent_wake_outcome', {
-        result: !livePty || refused ? 'shell_other' : sleepWake.result,
-        agent_kind: tuiAgentToAgentKind(sleepWake.agent)
-      })
-    } catch {}
-  }
   return {
     claim,
-    onPtyCreated: claim ? onPtyCreated : undefined,
-    sessionId: () => sessionId,
-    reportWake
+    onPtyCreated: claim || sleepWake ? onPtyCreated : undefined,
+    sessionId: () => sessionId
   }
 }

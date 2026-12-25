@@ -55,6 +55,20 @@ export type PaneOwnedResumeHost = {
   sessionEditsOf(worktreeId: string): Parameters<typeof claimSleepRecordForPane>[0]
 }
 
+function wakeResolution(
+  startup: PaneStartupResolution['startup'],
+  sleep: SleepingAgentSessionRecord | null,
+  result: TerminalAgentWakeResult,
+  reboot?: ResumedAgentSession,
+  worktreeSleepOnly = false
+): PaneStartupResolution {
+  const eligible =
+    !reboot &&
+    sleep &&
+    (worktreeSleepOnly ? sleep.origin === 'worktree-sleep' : isPaneSleepRecord(sleep))
+  return eligible ? { startup, sleepWake: { agent: sleep.agent, result } } : { startup }
+}
+
 /** Whether and how a pane restarts with the conversation it last ran. */
 export class PaneOwnedResume {
   constructor(
@@ -94,19 +108,16 @@ export class PaneOwnedResume {
     preKillResume?: PreKillPaneResume
   ): Promise<PaneStartupResolution> {
     const stored = this.recordOf(worktreeId, tab)
-    const sleepRecord =
-      !reboot && stored && isPaneSleepRecord(stored) && this.ownsRecord(stored) ? stored : null
-    const decide = (
-      startup: PaneStartupResolution['startup'],
-      result?: TerminalAgentWakeResult
-    ): PaneStartupResolution => ({
-      startup,
-      ...(sleepRecord && result ? { sleepWake: { agent: sleepRecord.agent, result } } : {})
-    })
     const stablePaneKey = makePaneKey(tab.parentTabId, tab.leafId)
     const identity = this.host.readPaneAgentIdentity(stablePaneKey, stored)
     if (refusesPaneResume(identity) || (preKillResume && 'refused' in preKillResume)) {
-      return decide({}, endedByUser(identity) ? 'shell_agent_ended' : 'shell_other')
+      return wakeResolution(
+        {},
+        stored,
+        endedByUser(identity) ? 'shell_agent_ended' : 'shell_other',
+        reboot,
+        true
+      )
     }
     const captured = preKillResume && !('refused' in preKillResume) ? preKillResume : undefined
     const liveRows = this.host.getPaneRows(stablePaneKey)
@@ -147,11 +158,12 @@ export class PaneOwnedResume {
         record.agent !== reboot.agent ||
         !agentProviderSessionsEqual(record.agent, record.providerSession, reboot.providerSession))
     ) {
-      return decide(undefined)
+      return { startup: undefined }
     }
     if (!record) {
-      return decide(undefined)
+      return { startup: undefined }
     }
+    const sleep = record === stored ? record : null
     const vetoed = stored ? {} : undefined
     // Records are unspent here; exclude aliases to prevent duplicate transcript writers.
     const records = this.host.getSession(worktreeId)?.sleepingAgentSessionsByPaneKey
@@ -166,7 +178,7 @@ export class PaneOwnedResume {
     // Claim before awaits so holder checks decide for this request.
     const resumeClaim = sharedWithAnotherPane ? null : this.claims.claim(record, stablePaneKey)
     if (!resumeClaim) {
-      return decide(vetoed, 'shell_other')
+      return wakeResolution(vetoed, sleep, 'shell_other', reboot)
     }
     // Unresumable here (including a WSL host's Windows-only CLI) restores a plain shell.
     const resume = await this.prepare(
@@ -178,9 +190,9 @@ export class PaneOwnedResume {
     ).catch(() => null)
     if (!resume) {
       resumeClaim.settleFailure(false)
-      return decide(vetoed, 'shell_other')
+      return wakeResolution(vetoed, sleep, 'shell_other', reboot)
     }
-    return decide({ ...resume, resumeClaim }, 'resumed')
+    return wakeResolution({ ...resume, resumeClaim }, sleep, 'resumed', reboot)
   }
 
   claimSleepRecord(worktreeId: string, record: SleepingAgentSessionRecord): Promise<boolean> {

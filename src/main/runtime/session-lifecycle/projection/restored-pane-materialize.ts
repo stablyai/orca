@@ -237,7 +237,11 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
         ? session?.sleepingAgentSessionsByPaneKey?.[paneKey]
         : undefined
     let agentStartup: MobileTerminalCommand | MobileTerminalResumeCommand = resumeStartup ?? {}
-    const resume = trackPaneResume(resumeStartup, trigger.reboot?.onResume, sleepWake)
+    const resume = trackPaneResume(
+      resumeStartup,
+      trigger.reboot?.onResume,
+      automatic ? undefined : sleepWake
+    )
     const home = `id:${holderOfTabList(worktreeId).home}`
     const resolveLaunchScope = () =>
       this.resolveTerminalWorkspaceLaunchScope(home, undefined, { wslUserAct })
@@ -318,13 +322,14 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           )
         }
       }
-      resume.reportWake(Boolean(created.tab.ptyId && this.ptysById.has(created.tab.ptyId)))
       return created
     } catch (err) {
       resume.claim?.settleFailure(dispatched, err)
-      const sleepingProbe = automatic && isWorktreeTerminalsSleepingError(err)
-      resume.reportWake(false, sleepingProbe)
-      if (!sleepingProbe && sessionId && parseAppSshPtyId(sessionId)) {
+      if (
+        !(automatic && isWorktreeTerminalsSleepingError(err)) &&
+        sessionId &&
+        parseAppSshPtyId(sessionId)
+      ) {
         // Expired SSH reattach clears durable bindings before this headless snapshot necessarily drops the old id.
         this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, { force: true })
       }
