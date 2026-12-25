@@ -184,6 +184,9 @@ const buttonVariants = cva(
         // `toolbar` that collapses to a 28px square icon button below 480px.
         'toolbar-responsive':
           'h-7 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2 max-[480px]:size-7 max-[480px]:px-0 max-[480px]:has-[>svg]:px-0',
+        // 32px toolbar button matching `icon-sm` siblings; collapses to a 32px square icon at 600px and below.
+        'sm-toolbar-responsive':
+          'h-8 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2 max-[601px]:size-8 max-[601px]:px-0 max-[601px]:has-[>svg]:px-0',
         'responsive-sm':
           'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 @max-xs:gap-1 @max-xs:px-1.5 @max-xs:text-xs @max-xs:has-[>svg]:px-1.5',
         pill: "h-7 gap-1.5 rounded-full px-3 text-xs [&_svg:not([class*='size-'])]:size-3",

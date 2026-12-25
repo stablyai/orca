@@ -8890,7 +8890,8 @@
           "deleteFailed": "Orca could not delete this from the Cloud.",
           "deleted": "Deleted from the Cloud",
           "moreActions": "More actions for {{name}}",
-          "deletePackage": "Delete from the Cloud"
+          "deletePackage": "Delete from the Cloud",
+          "deleteWithLinks": "Delete with all links"
         },
         "SkillSharedLinksView": {
           "loading": "Loading shared links…",
@@ -24057,9 +24058,6 @@
         "openTerminal": "Answer in terminal",
         "recommended": "Recommended",
         "stepOf": "{{value0}} of {{value1}}",
-        "answered": "Answered",
-        "previous": "Previous question",
-        "nextQuestion": "Next question",
         "back": "Back",
         "skipAndSubmit": "Skip and submit",
         "questionStepLabel": "{{value0}}, {{value1}} of {{value2}}",
@@ -25503,6 +25501,7 @@
         "workflowCount_other": "{{count}} workflows",
         "workflowsRegion": "Workflows",
         "tasksRegion": "Background tasks",
+        "doneCount": "{{count}} done",
         "workflowAgentCount": "{{done}}/{{total}} agents"
       },
       "webhookSetup": {

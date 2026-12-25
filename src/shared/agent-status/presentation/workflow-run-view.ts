@@ -198,6 +198,25 @@ export function workflowRunFailureCount(run: WorkflowRunView): number {
   return run.failed || (run.state === 'failed' ? 1 : 0)
 }
 
+/** What a summary says of finished work: how many of its agents are done, and its failures while
+ *  they are news. Once the user has sent something since, they are the row's to tell. */
+export function finishedWorkCounts(
+  view: AgentChildWorkView,
+  run: WorkflowRunView | null,
+  lastSendAt: number | undefined
+): { done: number; failed: number; seen: boolean } {
+  const seen = lastSendAt !== undefined && (view.settledAt ?? 0) <= lastSendAt
+  if (!run) {
+    return { done: 1, failed: 0, seen }
+  }
+  return {
+    // A run that dispatched nothing is itself what finished.
+    done: run.total === 0 && run.state === 'done' ? 1 : run.done,
+    failed: seen ? 0 : workflowRunFailureCount(run),
+    seen
+  }
+}
+
 export function workflowRunView(
   view: AgentChildWorkView,
   /** `unverifiable`: the row can no longer vouch for the run, whatever the record says. */
