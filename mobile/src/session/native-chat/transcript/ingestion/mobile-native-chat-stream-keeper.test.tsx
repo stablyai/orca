@@ -271,6 +271,23 @@ describe('a new connection the chat does not see as a disconnect', () => {
     expect(chat.read().status).toBe('ready')
   })
 
+  it('a path switch renews the retries of a live stream that had none left', async () => {
+    const relay = connection()
+    const lan = connection()
+    const client = createStableLogicalRpcClient(relay.client, 'relay')
+    mountChat(client)
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      relay.fail()
+      wait(31_000)
+    }
+    await act(async () => client.migrateTo(lan.client, 'lan'))
+    expect(lan.opens).toHaveLength(1)
+    exhaust(lan)
+    wait(600_000)
+    expect(relay.opens).toHaveLength(4)
+    expect(lan.opens).toHaveLength(4)
+  })
+
   it('a relayed server coming back opens one stream; an unchanged server list opens none', async () => {
     let relay = 'ready'
     const host = connection(async (method) =>

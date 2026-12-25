@@ -102,9 +102,11 @@ export function keepMobileNativeChatStreamOpen(args: {
   })
   // A path switch or returned server is a new connection the caller may not see as a disconnect.
   const stopStateWatch = client.onStateChange((state) => {
-    if (state === 'connected' && down) {
+    if (state === 'connected') {
       retries = 0
-      reopen()
+      if (down) {
+        reopen()
+      }
     }
   })
   open()
