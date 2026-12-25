@@ -423,6 +423,8 @@ process.stdin.on('data', (chunk) => {
         response: subtype === 'initialize' ? initializeResponse : {}
       }
     })
+    // QA: while this file exists the agent dies before it says that the chat is open, as after a crash in the first turn
+    if (fs.existsSync(qaP.join(qaP.dirname(launchLog), 'no-init'))) { if (subtype === 'initialize') turnLog('no init sent'); continue }
     if (subtype === 'initialize' && !initSent) {
       initSent = true
       write({

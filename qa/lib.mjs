@@ -29,7 +29,8 @@ export async function step(name, fn, max = 1800) {
 }
 export function hold(d) { spawn('wsl.exe', ['-d', d, '--', 'sleep', 'infinity'], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); execFileSync('ping', ['-n', '4', '127.0.0.1']) }
 // a leftover child can keep the old port, so every start takes a new pair
-const portFile = join(tmp, 'app.port')
+// `./lib.mjs?second` is a second copy of this file with an app of its own, for a paired computer
+const who = new URL(import.meta.url).search.slice(1), portFile = join(tmp, `app${who}.port`), pidFile = join(tmp, `app${who}.pid`)
 export let CDP = existsSync(portFile) ? Number(readFileSync(portFile, 'utf8')) : 9881, INSP = CDP + 1
 export const bin = join(tmp, 'stand-in'), agentLog = join(bin, 'claude-stand-in.jsonl.turns.log')
 export function buildAgent() { mkdirSync(bin, { recursive: true }); return sh(join(root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', join(here, 'stand-in-claude.cjs'), '--outfile', join(bin, 'claude.exe')], 120000).slice(-200) + ' version: ' + sh(join(bin, 'claude.exe'), ['--version']) }
@@ -45,7 +46,7 @@ export async function startApp(tag = 'a', extra = {}) {
   Object.assign(env, { PATH: `${bin};${process.env.PATH}`, USERPROFILE: h, HOME: h, APPDATA: join(h, 'AppData/Roaming'), LOCALAPPDATA: join(h, 'AppData/Local'), CLAUDE_CONFIG_DIR: join(h, '.claude'), CODEX_HOME: join(h, '.codex'), ORCA_BACKGROUND_LAUNCH: '1' }, extra)
   const f = openSync(join(out, `app-${tag}-${Date.now()}.log`), 'a')
   const p = spawn(join(root, 'node_modules/electron/dist/electron.exe'), [root, `--remote-debugging-port=${CDP}`, `--inspect=${INSP}`, `--user-data-dir=${ud}`], { cwd: root, env, detached: true, stdio: ['ignore', f, f] })
-  p.unref(); writeFileSync(join(tmp, 'app.pid'), String(p.pid))
+  p.unref(); writeFileSync(pidFile, String(p.pid))
   const end = Date.now() + 120000; while (Date.now() < end) { try { const l = await (await fetch(`http://127.0.0.1:${CDP}/json/list`, { signal: AbortSignal.timeout(4000) })).json(); if (l.some((x) => x.type === 'page' && /index\.html/.test(x.url))) { if (wanted) await Promise.race([pageFocus(true).catch((e) => { dropFocus(); return e.message }), sleep(10000)]); await sleep(6000); if (wanted) log(await pageFocus(true).catch((e) => 'page focus FAILED ' + e.message)); return `page up pid=${p.pid}` } } catch {} if (p.exitCode !== null) return `EXITED ${p.exitCode}`; await sleep(1000) }
   log('NO PAGE: ' + sh('cmd', ['/c', `tasklist /FI "PID eq ${p.pid}" & netstat -ano | findstr ":${CDP} :${INSP}"`])); try { log('main process answers: ' + JSON.stringify(await mainJs(`return [process.uptime(),require('electron').BrowserWindow.getAllWindows().length]`))) } catch (e) { log('main process does not answer: ' + e) }
   return 'NO PAGE'
@@ -58,7 +59,7 @@ export const dropFocus = () => { kept?.close(); kept = null }
 let wanted = true
 export const wantFocus = (v) => { wanted = v }
 export async function quitApp() {
-  const pid = readFileSync(join(tmp, 'app.pid'), 'utf8'); const alive = () => sh('tasklist', ['/FI', `PID eq ${pid}`]).includes(pid)
+  const pid = readFileSync(pidFile, 'utf8'); const alive = () => sh('tasklist', ['/FI', `PID eq ${pid}`]).includes(pid)
   await Promise.race([mainJs("setTimeout(()=>require('electron').app.quit(),200);return 'quit'").catch(() => {}), sleep(5000)])
   for (let i = 0; i < 40; i++) { if (!alive()) return `quit cleanly after ${i}s`; await sleep(1000) }
   return 'forced: ' + sh('taskkill', ['/PID', pid, '/T', '/F'])
@@ -141,7 +142,7 @@ export const winSnap = () => ps("Get-ChildItem C:\\decoy\\home\\u\\w4 -Directory
 export const allSnap = () => 'files\n' + snap('qarun', 'qastop') + '\n' + winSnap()
 export const letter = (l = 'R') => sh('pwsh', ['-NoProfile', '-File', join(here, 'letters.ps1'), l]) + ' | net use: ' + cmd('net use').split(/\r?\n/).filter((x) => /[A-Z]:/.test(x)).join(' ; ') + ' | subst: ' + cmd('subst')
 export async function clear(l) { const o = []; for (let i = 0; i < 6; i++) { const r = cmd(`net use ${l}: /delete /y`).replace(/\s+/g, ' '); o.push(r); if (/2250/.test(r)) break } o.push(cmd(`subst ${l}: /d`)); return o }
-export async function killApp() { const pid = readFileSync(join(tmp, 'app.pid'), 'utf8'); return sh('taskkill', ['/PID', pid, '/T', '/F']) }
+export async function killApp() { const pid = readFileSync(pidFile, 'utf8'); return sh('taskkill', ['/PID', pid, '/T', '/F']) }
 /** remove a mapped letter the way a script or Explorer does (WNetCancelConnection2), until Windows lists none */
 export function dropLetter(l) { return ps(`$w=New-Object -ComObject WScript.Network; for($i=0;$i -lt 6;$i++){ try{ $w.RemoveNetworkDrive('${l}:',$true,$true); 'removed' }catch{ $_.Exception.Message.Trim(); break } }`) + ' | ' + cmd(`subst ${l}: /d`) }
 /** app log lines since the newest start */
