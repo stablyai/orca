@@ -195,9 +195,8 @@ export function buildLayoutFrameStorePatch(
     const drawn = (wasShown || movedText !== undefined) && isDrawn(file.id)
     const recover = movedText !== undefined && !drawn && !isSplitAcrossWindows(file.worktreeId)
     if (recover) {
-      const stranded = (patch.strandedEditorDrafts ??= { ...state.strandedEditorDrafts })
-      const draft = movedDraft(file, movedText)
-      stranded[file.worktreeId] = [...(stranded[file.worktreeId] ?? []), draft]
+      const drafts = (patch.strandedEditorDrafts ??= { ...state.strandedEditorDrafts })
+      drafts[file.worktreeId] = [...(drafts[file.worktreeId] ?? []), movedDraft(file, movedText)]
     }
     if (drawn || (!wasShown && !recover)) {
       if (file.isUntitled === true && built.openFiles.length > 0) {
