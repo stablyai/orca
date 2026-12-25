@@ -33,6 +33,8 @@ export class DaemonPtySessions {
     }
     this.inputClosed.sync(sessionId, reply)
     this.hostLost.delete(sessionId)
+    // Its predecessor's: this terminal's own exit would have ended the spawn before here.
+    this.undecidedExits.delete(sessionId)
   }
 
   /** Records a spawn result's WSL distro (and its boot id), or clears it when `clear`. */

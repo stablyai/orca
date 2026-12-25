@@ -132,16 +132,15 @@ export class DaemonPtySessionExits {
     })
   }
 
-  /** Holds an exit while its host is checked; the claim fails if a respawn or host loss took over. */
+  /** Holds an exit while its host is checked; the claim fails once a respawn or another end took over. */
   private holdExit(sessionId: string, exit: Omit<DaemonPtyRouterExitEvent, 'id'>): () => boolean {
     this.parts.sessions.undecidedExits.set(sessionId, exit)
     return () => {
-      if (this.parts.sessions.undecidedExits.get(sessionId) !== exit) {
-        return false
+      const held = this.parts.sessions.undecidedExits.get(sessionId) === exit
+      if (held) {
+        this.parts.sessions.undecidedExits.delete(sessionId)
       }
-      this.parts.sessions.undecidedExits.delete(sessionId)
-      const current = this.parts.sessions.incarnations.get(sessionId)
-      return current === undefined || current === exit.incarnationId
+      return held
     }
   }
 

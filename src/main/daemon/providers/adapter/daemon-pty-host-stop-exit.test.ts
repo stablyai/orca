@@ -98,6 +98,7 @@ describe('terminals ending as their host goes down', () => {
       adapter,
       endAll: (code: number, cause?: TerminalExitCause) =>
         processes.forEach((end) => end(code, cause)),
+      endLatest: (code: number, cause?: TerminalExitCause) => processes.at(-1)!(code, cause),
       exits,
       historyIsRestorable: (id: string) =>
         new HistoryReader(join(dir, 'history')).hasRestorableHistory(id),
@@ -162,6 +163,46 @@ describe('terminals ending as their host goes down', () => {
     await setImmediate()
 
     expect(tabs.exits).toEqual([expect.objectContaining({ code: -1 })])
+  })
+
+  it('drops an exit being checked once a replacement terminal has ended too', async () => {
+    const answer = Promise.withResolvers<boolean>()
+    const readHostStopping = vi.fn(() => answer.promise)
+    const { adapter, endAll, endLatest, exits } = await runningTabs(1, readHostStopping)
+    endAll(0, SIGTERM)
+    await vi.waitFor(() => expect(readHostStopping).toHaveBeenCalled())
+    const replacement = await adapter.spawn({ sessionId: 'pty-1', cols: 80, rows: 24 })
+    endLatest(0, { kind: 'exited', exitCode: 0 })
+    await vi.waitFor(() => expect(exits).toHaveLength(1))
+
+    answer.resolve(true)
+    await setImmediate()
+
+    expect(exits).toEqual([
+      expect.objectContaining({ code: 0, incarnationId: replacement.incarnationId })
+    ])
+  })
+
+  it('keeps a replacement terminal running on a daemon that names no incarnations', async () => {
+    const { request } = DaemonClient.prototype
+    const spy = vi.spyOn(DaemonClient.prototype, 'request')
+    cleanups.push(() => spy.mockRestore())
+    spy.mockImplementation(async function (this: DaemonClient, type, ...args) {
+      const reply = await request.call(this, type, ...args)
+      return type === 'createOrAttach' ? { ...Object(reply), incarnationId: undefined } : reply
+    })
+    const answer = Promise.withResolvers<boolean>()
+    const readHostStopping = vi.fn(() => answer.promise)
+    const { adapter, endAll, exits } = await runningTabs(1, readHostStopping)
+    endAll(0, SIGTERM)
+    await vi.waitFor(() => expect(readHostStopping).toHaveBeenCalled())
+    await adapter.spawn({ sessionId: 'pty-1', cols: 80, rows: 24 })
+
+    answer.resolve(false)
+    await setImmediate()
+
+    expect(exits).toEqual([])
+    expect(adapter.hasPty('pty-1')).toBe(true)
   })
 
   it('keeps the history restorable after the adapter is disposed', async () => {
