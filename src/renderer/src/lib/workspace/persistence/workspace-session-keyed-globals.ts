@@ -1,4 +1,5 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { isMarkdownPreviewFileId } from '../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { normalizeBrowserHistoryEntries } from '../../../../../shared/workspace-session/workspace-session-browser-history'
 import { normalizeWorkspaceDocHistoryEntries } from '../../../../../shared/workspace-session/workspace-doc-history'
 import { hasTeammateViewGlobalPatchEntries } from '../../../../../shared/workspace-session/strip-teammate-view-session-entries'
@@ -21,13 +22,17 @@ import {
   WORKSPACE_DOC_HISTORY_KEYED_FIELD
 } from './workspace-session-keyed-scopes'
 
-export function hasEditOpenFile(
+export function hasRestorableOpenFile(
   openFiles: readonly OpenFile[],
   worktreeId: string,
   fileId: string | null | undefined
 ): boolean {
   if (!fileId) {
     return false
+  }
+  // A preview's saved tab brings its file back, with main's first frame.
+  if (isMarkdownPreviewFileId(fileId)) {
+    return true
   }
   return openFiles.some(
     (file) => file.mode === 'edit' && file.worktreeId === worktreeId && file.id === fileId

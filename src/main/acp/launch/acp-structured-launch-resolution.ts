@@ -199,7 +199,7 @@ export function acpStructuredLaunchPart(
     })
     const { tools, toolsOff } = mcp
     const unloaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
-    const own = await basis.instructions(linkedSkillsSection(linked.projects, unloaded))
+    const own = await basis.instructions(linkedSkillsSection(linked, unloaded))
     const delivered = await acpInstructionsWithVisuals(
       spec,
       deps,

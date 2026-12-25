@@ -1,4 +1,3 @@
-import { AGENT_STATUS_RUNS_RUNTIME_CAPABILITY } from './agent-status-run-capability'
 import { currentProducerAgentStatusLegacyIngressManifest } from '../transport/agent-status-legacy-ingress-manifest'
 
 export type AgentStatusServingReadiness = Readonly<{
@@ -24,12 +23,4 @@ export function isAgentStatusRunServingAdvertised(readiness: AgentStatusServingR
     readiness,
     currentProducerManifest: currentProducerAgentStatusLegacyIngressManifest()
   })
-}
-
-export function advertisedAgentStatusRunCapabilities(
-  readiness: AgentStatusServingReadiness
-): readonly string[] {
-  return isAgentStatusRunServingAdvertised(readiness)
-    ? Object.freeze([AGENT_STATUS_RUNS_RUNTIME_CAPABILITY])
-    : Object.freeze([])
 }

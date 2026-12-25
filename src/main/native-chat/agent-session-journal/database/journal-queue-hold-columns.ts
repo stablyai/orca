@@ -14,7 +14,8 @@ export function ensureJournalQueueHoldColumns(db: Database.Database): void {
   if (
     present('queue_held_sequence') &&
     present('queue_restart_released_sequence') &&
-    present('queue_mail_held_sequence')
+    present('queue_mail_held_sequence') &&
+    present('queue_lost_held_json')
   ) {
     return
   }
@@ -34,6 +35,9 @@ export function ensureJournalQueueHoldColumns(db: Database.Database): void {
       db.exec(
         'ALTER TABLE journal_chat_state ADD COLUMN queue_mail_held_sequence INTEGER NOT NULL DEFAULT 0'
       )
+    }
+    if (!present('queue_lost_held_json')) {
+      db.exec('ALTER TABLE journal_chat_state ADD COLUMN queue_lost_held_json TEXT')
     }
   })
 }
