@@ -151,7 +151,7 @@ export function useBotSidebarList(
   // permissions set is the folder question badge's own input, so G's needs-you keep rule (S-DOT-7)
   // judges the same badges it renders.
   const { visibleRows, visibleBots, folderProps, filterBar, collapseAllFolders, expandAllFolders } =
-    useFolderFilter(rows, grouped, permissions, foldersEnabled)
+    useFolderFilter(rows, grouped, permissions, foldersEnabled, pinned?.own)
   // The header's "N working" counts bots with a working session, the dot badge's own source.
   const botMembers = useMemo(() => all.filter((entry) => entry.kind === 'bot'), [all])
   const workingBots = useFolderRunning(botMembers).runningBots

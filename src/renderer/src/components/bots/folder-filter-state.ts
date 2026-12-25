@@ -181,11 +181,17 @@ export type NeedsYouProbe = (members: readonly Entry[]) => ReadonlySet<string>
  *  shared needs-you read is > 0. Keyed by entry id, the id the reader filters on. */
 export function needsYouProbe(
   permissions: ReadonlySet<string>,
-  countOf: (bot: Bot, permissions: ReadonlySet<string>) => number
+  countOf: (bot: Bot, permissions: ReadonlySet<string>) => number,
+  pinnedOwn?: ReadonlySet<string>
 ): NeedsYouProbe {
   return (members) => {
     const out = new Set<string>()
     for (const member of members) {
+      // A pinned bot shows its question badge on its own Pinned row, not on the folder row
+      // (BotFolderRow's `asking` excludes it), so it must not keep the folder under G either.
+      if (pinnedOwn?.has(member.id)) {
+        continue
+      }
       if (member.kind === 'bot' && !member.bot.paused && countOf(member.bot, permissions) > 0) {
         out.add(member.id)
       }

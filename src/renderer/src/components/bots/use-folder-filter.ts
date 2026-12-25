@@ -94,7 +94,8 @@ export function useFolderFilter(
   rows: readonly FolderListRow[],
   grouped?: FolderKeyIndex,
   permissions: ReadonlySet<string> = EMPTY_PERMISSIONS,
-  foldersEnabled = true
+  foldersEnabled = true,
+  pinnedOwn?: ReadonlySet<string>
 ) {
   const view = useAppStateView()
   const t = useTranslate()
@@ -290,8 +291,8 @@ export function useFolderFilter(
   )
   const read = useMemo(
     () =>
-      createRowsReader(view, rows, filter, grouped, needsYouProbe(permissions, botNeedsYouCount)),
-    [view, rows, filter, grouped, permissions]
+      createRowsReader(view, rows, filter, grouped, needsYouProbe(permissions, botNeedsYouCount, pinnedOwn)),
+    [view, rows, filter, grouped, permissions, pinnedOwn]
   )
   const visibleRows = useAppViewExternalStore(subscribe, read)
   /** The bot rows on screen: what keyboard cycling and drag follow (one stable array per result). */
