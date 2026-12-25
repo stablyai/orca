@@ -32,12 +32,24 @@ export type DaemonHelloRequest = {
 
 const REQUEST_BINARY_STREAM_BY_DEFAULT = process.env.ORCA_DAEMON_BINARY_STREAM !== '0'
 
+export type DaemonClientOptions = {
+  socketPath: string
+  tokenPath: string
+  protocolVersion?: number
+  assertControlIdentity?: (identity: DaemonEndpointIdentity | null) => void
+}
+
+export type DaemonControlCapabilities = {
+  readonly visibleProjectionSnapshots: boolean
+  readonly inputFocusClaim: boolean
+}
+
 export type DaemonHelloOutcome = {
   identity: DaemonEndpointIdentity | null
   streamFraming: DaemonStreamFraming
   /** Null for a daemon that predates reporting it, whose emulators resize as xterm does. */
   resizeModel: string | null
-  visibleProjectionSnapshots: boolean
+  capabilities: DaemonControlCapabilities
   /** Preserve bytes after hello for the next reader, including partial binary frames. */
   remainder: Buffer
 }
@@ -127,8 +139,11 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
             identity,
             streamFraming,
             resizeModel,
-            visibleProjectionSnapshots:
-              role === 'control' && response.visibleProjectionSnapshots === true,
+            capabilities: {
+              visibleProjectionSnapshots:
+                role === 'control' && response.visibleProjectionSnapshots === true,
+              inputFocusClaim: role === 'control' && response.inputFocusClaim === true
+            },
             remainder
           })
         } else {

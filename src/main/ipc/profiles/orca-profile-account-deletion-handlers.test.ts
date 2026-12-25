@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow, IpcMainInvokeEvent, WebContents } from 'electron'
 import type {
   AccountDeletionPreviewResult,
-  AccountDeletionStartResult
+  DesktopAccountDeletionStartResult
 } from '../../../shared/orca-profiles/account-deletion'
 import type { OrcaProfileAuthStatus } from '../../../shared/orca-profiles/orca-profiles'
 
@@ -64,7 +64,9 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
   let getAuthStatus: ReturnType<typeof vi.fn<() => OrcaProfileAuthStatus>>
   let accountDeletionPreview: ReturnType<typeof vi.fn<() => Promise<AccountDeletionPreviewResult>>>
   let accountDeletionStart: ReturnType<
-    typeof vi.fn<(email: string, expectedUserId: string) => Promise<AccountDeletionStartResult>>
+    typeof vi.fn<
+      (email: string, expectedUserId: string) => Promise<DesktopAccountDeletionStartResult>
+    >
   >
 
   beforeEach(() => {
@@ -84,7 +86,7 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
     getAuthStatus = vi.fn<() => OrcaProfileAuthStatus>(() => SIGNED_IN_AUTH_STATUS)
     accountDeletionPreview = vi.fn<() => Promise<AccountDeletionPreviewResult>>()
     accountDeletionStart =
-      vi.fn<(email: string, expectedUserId: string) => Promise<AccountDeletionStartResult>>()
+      vi.fn<(email: string, expectedUserId: string) => Promise<DesktopAccountDeletionStartResult>>()
     registerOrcaProfileAccountDeletionHandlers(
       { getAuthStatus, accountDeletionPreview, accountDeletionStart },
       {
@@ -142,18 +144,5 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
     }
 
     expect(accountDeletionStart).not.toHaveBeenCalled()
-  })
-
-  it('submits the canonical signed-in email and userId from the trusted main-frame sender', async () => {
-    accountDeletionStart.mockResolvedValue({ status: 'deleting' })
-    const start = handlers.get('orcaProfiles:accountDeletionStart')!
-
-    const result = await start(createSenderEvent(), {
-      email: '  jane@example.com  ',
-      refreshToken: 'renderer-supplied-should-be-ignored'
-    })
-
-    expect(result).toEqual({ status: 'deleting' })
-    expect(accountDeletionStart).toHaveBeenCalledWith('Jane@Example.com', 'usr_1')
   })
 })

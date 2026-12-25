@@ -5,6 +5,7 @@ import {
   resolveNativeChatTranscriptAgent,
   type NativeChatTranscriptAgent
 } from '../../shared/native-chat/native-chat-agent-support'
+import { resolveMuseSessionsDir } from '../../shared/agent-hook-listener/providers/muse/muse-session-log'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import {
   claudeProjectsHostDirs,
@@ -78,6 +79,7 @@ export type ResolveSessionFileOptions = {
   copilotSessionsDir?: string
   grokSessionsDir?: string
   ompSessionsDir?: string
+  museSessionsDir?: string
   /** Hook paths are authoritative: Claude filenames may differ from its reported session ID. */
   transcriptPath?: string
   /** Restrict exact-path resolution to this attested guest. */
@@ -227,6 +229,13 @@ async function resolveSessionFileById(
       strictErrors: options.strictErrors
     })
   }
+  if (transcriptAgent === 'muse') {
+    return resolveTiered('muse', trimmedId, [resolveMuseSessionsDir(options.museSessionsDir)], {
+      wslTier: false,
+      signal,
+      strictErrors: options.strictErrors
+    })
+  }
   transcriptAgent satisfies never
   return null
 }
@@ -248,7 +257,8 @@ async function resolveTiered(
   }
   const accountDirs = (options.accountDirs?.() ?? []).filter((dir) => !hostDirs.includes(dir))
   const accountHit = await findFirstInDirs(agent, sessionId, accountDirs, options)
-  if (accountHit || !options.wslTier) {
+  // Muse has no WSL tier: its root follows XDG_DATA_HOME.
+  if (accountHit || !options.wslTier || agent === 'muse') {
     return accountHit
   }
   signal?.throwIfAborted()

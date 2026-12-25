@@ -1,8 +1,8 @@
 diff --git a/src/SerializeAddon.ts b/src/SerializeAddon.ts
-index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c811338dc20ff 100644
+index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..2896e5f8c3f4c06cd7cc3f0ee4dfde5f533e57c2 100644
 --- a/src/SerializeAddon.ts
 +++ b/src/SerializeAddon.ts
-@@ -5,13 +5,59 @@
+@@ -5,13 +5,80 @@
   * (EXPERIMENTAL) This Addon is still under development
   */
  
@@ -51,6 +51,27 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
 +  return col === cols - 1 && line.length > cols && cell.getWidth() > 1;
 +}
 +
++type RawBufferLine = IBufferLine & {
++  getNoBgTrimmedLength?: () => number;
++  getWidth?: (col: number) => number;
++  getFg?: (col: number) => number;
++};
++
++const INVERSE_FG_FLAG = 0x4000000;
++
++// PATCH(orca): start of the unpainted cells that end [startCol, endCol); most scrollback is these.
++function findBlankTail(line: RawBufferLine, startCol: number, endCol: number): number {
++  if (!line.getNoBgTrimmedLength || !line.getWidth || !line.getFg) {
++    return endCol;
++  }
++  const trimmed = Math.max(startCol, line.getNoBgTrimmedLength());
++  let tail = endCol;
++  while (tail > trimmed && line.getWidth(tail - 1) === 1 && !(line.getFg(tail - 1) & INVERSE_FG_FLAG)) {
++    tail--;
++  }
++  return tail;
++}
++
 +// Width 1 with no codepoint (CellData.content layout). A width-0 stand-in would read as a
 +// wide glyph's trailer: skipped by _nextCell and treated as content by the wrap check.
 +const BLANK_CELL_CONTENT = 1 << 22;
@@ -63,11 +84,17 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
  function constrain(value: number, low: number, high: number): number {
    return Math.max(low, Math.min(value, high));
  }
-@@ -52,11 +98,14 @@ abstract class BaseSerializeHandler {
+@@ -51,12 +118,20 @@ abstract class BaseSerializeHandler {
+         const startLineColumn = row === range.start.y ? startColumn : 0;
          // A line can be longer than cols, so stop at the edge of the grid
          const endLineColumn = row === range.end.y ? endColumn : Math.min(line.length, this._terminal.cols);
++        const blankTail = findBlankTail(line, startLineColumn, endLineColumn);
          for (let col = startLineColumn; col < endLineColumn; col++) {
 -          const c = line.getCell(col, oldCell === cell1 ? cell2 : cell1);
++          // The first blank cell settles the background; the rest can only widen the pending move.
++          if (col > blankTail && this._skipBlankCells(endLineColumn - col)) {
++            break;
++          }
 +          let c = line.getCell(col, oldCell === cell1 ? cell2 : cell1);
            if (!c) {
              console.warn(`Can't get cell at row=${row}, col=${col}`);
@@ -79,7 +106,15 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
            this._nextCell(c, oldCell, row, col);
            oldCell = c;
          }
-@@ -130,6 +179,9 @@ function attributesEquals(cell1: IBufferCell | IAttributeData, cell2: IBufferCel
+@@ -70,6 +145,7 @@ abstract class BaseSerializeHandler {
+   }
+ 
+   protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number): void { }
++  protected _skipBlankCells(count: number): boolean { return false; }
+   protected _rowEnd(row: number, isLastRow: boolean): void { }
+   protected _beforeSerialize(rows: number, startRow: number, endRow: number): void { }
+   protected _afterSerialize(): void { }
+@@ -130,6 +206,9 @@ function attributesEquals(cell1: IBufferCell | IAttributeData, cell2: IBufferCel
      && equalFlags(cell1, cell2);
  }
  
@@ -89,7 +124,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
  class StringSerializeHandler extends BaseSerializeHandler {
    private _rowIndex: number = 0;
    private _allRows: string[] = new Array<string>();
-@@ -150,12 +202,16 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -150,12 +229,16 @@ class StringSerializeHandler extends BaseSerializeHandler {
  
    // this is a null cell for reference for checking whether background is empty or not
    private _backgroundCell: IBufferCell = this._buffer.getNullCell();
@@ -106,7 +141,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
  
    protected _beforeSerialize(rows: number, start: number, end: number): void {
      this._allRows = new Array<string>(rows);
-@@ -173,6 +229,9 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -173,6 +256,9 @@ class StringSerializeHandler extends BaseSerializeHandler {
      if (this._nullCellCount > 0 && !equalBg(this._cursorStyle, this._backgroundCell)) {
        // use clear right to set background.
        this._currentRow += `\u001b[${this._nullCellCount}X`;
@@ -116,7 +151,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
      }
  
      let rowSeparator = '';
-@@ -199,7 +258,10 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -199,7 +285,10 @@ class StringSerializeHandler extends BaseSerializeHandler {
          this._lastCursorCol = 0;
        } else {
          rowSeparator = '';
@@ -128,7 +163,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
          const thisRowLastSecondChar = currentLine.getCell(currentLineLength - 2, this._thisRowLastSecondChar)!;
          const nextRowFirstChar = nextLine.getCell(0, this._nextRowFirstChar)!;
          const isNextRowFirstCharDoubleWidth = nextRowFirstChar.getWidth() > 1;
-@@ -278,11 +340,11 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -278,11 +367,11 @@ class StringSerializeHandler extends BaseSerializeHandler {
      this._nullCellCount = 0;
    }
  
@@ -144,7 +179,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
      const fgChanged = !equalFg(cell, oldCell);
      const bgChanged = !equalBg(cell, oldCell);
      const flagsChanged = !equalFlags(cell, oldCell);
-@@ -313,7 +375,20 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -313,7 +402,20 @@ class StringSerializeHandler extends BaseSerializeHandler {
          }
          if (flagsChanged) {
            if (cell.isInverse() !== oldCell.isInverse()) { sgrSeq.push(cell.isInverse() ? 7 : 27); }
@@ -166,7 +201,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
            if (!equalUnderline(cell, oldCell)) {
              const style = cell.getUnderlineStyle();
              if (style === UnderlineStyle.NONE) {
-@@ -340,7 +415,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -340,7 +442,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
            if (cell.isBlink() !== oldCell.isBlink()) { sgrSeq.push(cell.isBlink() ? 5 : 25); }
            if (cell.isInvisible() !== oldCell.isInvisible()) { sgrSeq.push(cell.isInvisible() ? 8 : 28); }
            if (cell.isItalic() !== oldCell.isItalic()) { sgrSeq.push(cell.isItalic() ? 3 : 23); }
@@ -175,7 +210,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
            if (cell.isStrikethrough() !== oldCell.isStrikethrough()) { sgrSeq.push(cell.isStrikethrough() ? 9 : 29); }
          }
        }
-@@ -349,6 +424,20 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -349,6 +451,25 @@ class StringSerializeHandler extends BaseSerializeHandler {
      return sgrSeq;
    }
  
@@ -193,10 +228,15 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
 +    return sequence;
 +  }
 +
++  protected _skipBlankCells(count: number): boolean {
++    this._nullCellCount += count;
++    return true;
++  }
++
    protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number): void {
      // a width 0 cell don't need to be count because it is just a placeholder after a CJK character;
      const isPlaceHolderCell = cell.getWidth() === 0;
-@@ -358,13 +447,26 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -358,13 +479,26 @@ class StringSerializeHandler extends BaseSerializeHandler {
      }
  
      // this cell don't have content
@@ -229,7 +269,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
  
      /**
       *  handles style change
-@@ -398,7 +500,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -398,7 +532,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
      /**
       *  handles actual content
       */
@@ -238,7 +278,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
        this._nullCellCount += cell.getWidth();
      } else {
        if (this._nullCellCount > 0) {
-@@ -414,7 +516,22 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -414,7 +548,22 @@ class StringSerializeHandler extends BaseSerializeHandler {
          this._nullCellCount = 0;
        }
  
@@ -262,7 +302,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
  
        // update cursor
        this._lastContentCursorRow = this._lastCursorRow = row;
-@@ -428,6 +545,15 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -428,6 +577,15 @@ class StringSerializeHandler extends BaseSerializeHandler {
      // the fixup is only required for data without scrollback
      // because it will always be placed at last line otherwise
      if (this._buffer.length - this._firstRow <= this._terminal.rows) {
@@ -278,7 +318,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
        rowEnd = this._lastContentCursorRow + 1 - this._firstRow;
        this._lastCursorCol = this._lastContentCursorCol;
        this._lastCursorRow = this._lastContentCursorRow;
-@@ -442,6 +568,9 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -442,6 +600,9 @@ class StringSerializeHandler extends BaseSerializeHandler {
        }
      }
  
@@ -288,7 +328,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..234b0cc20407806f0f5cff3aa84c8113
      // restore the cursor
      if (!excludeFinalCursorPosition) {
        const realCursorRow = this._buffer.baseY + this._buffer.cursorY;
-@@ -619,6 +748,9 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
+@@ -619,6 +780,9 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
        content += this._serializeScrollRegion(this._terminal);
      }
  

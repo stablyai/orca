@@ -20,9 +20,9 @@ import type {
   WatcherProcessDeliveryOptions,
   WatcherProcessSubscribeOptions,
   WatcherToHostMessage
-} from './parcel-watcher-process-protocol'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { WATCHER_ROOT_DELETED } from './parcel-watcher-process-failure'
+import { WATCHER_ROOT_DELETED } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 
 type WatcherSubscription = {
   unsubscribe: () => Promise<void>

@@ -42,6 +42,10 @@ export type WorkspaceCleanupMergeEvidence = {
   aheadOfDefault: number
   /** Set only for a released orchestration worker's workspace: every change on HEAD is in its coordinator's branch. */
   headInCoordinatorBranch?: boolean
+  /** This evidence is a companion repo's, whose merged review is left out: its number and head are not the row's. */
+  companionMerged?: boolean
+  /** The row's own repo holds no commits, although a companion's evidence stands in for it here. */
+  anchorUnchanged?: boolean
 }
 
 export type WorkspaceCleanupInactivityInput = {
@@ -51,6 +55,7 @@ export type WorkspaceCleanupInactivityInput = {
 
 export type WorkspaceCleanupBlocker =
   | 'main-worktree'
+  | 'locked-by-git'
   | 'folder-repo'
   | 'pinned'
   | 'active-workspace'
@@ -64,7 +69,7 @@ export type WorkspaceCleanupBlocker =
   | 'bot-storage-unverified'
   | 'open-pr'
   | 'ssh-disconnected'
-  /** A refused repo's last-known row: its distro is stopped, so its Git state is unverified (E9). */
+  /** A refused repo's last-known row: its distro is stopped, so its Git state is unverified. */
   | 'wsl-stopped'
   | 'git-status-error'
   | 'dirty-files'
@@ -122,6 +127,8 @@ export type WorkspaceCleanupCandidate = {
     atRiskLocalFiles?: WorktreeAtRiskLocalFiles | null
     /** Verified absent unlocked prunable checkout directory on the owning host; absent from older hosts. */
     missingCheckout?: boolean
+    /** Multi-repo workspaces only, keyed by repo folder: approving one repo's risk does not cover another's. */
+    blockersByRepo?: Record<string, WorkspaceCleanupBlocker[]>
   }
   fingerprint: string
 }
@@ -132,6 +139,8 @@ export type WorkspaceCleanupScanArgs = {
   worktreeIds?: string[]
   skipGitWorktreeIds?: string[]
   scanId?: string
+  /** Only sequential target batches from one scan share a verified catalog. */
+  catalogPassId?: string
   // Old clients retain suggestion-only broad scans; full-list clients explicitly opt into every row.
   includeAllWorkspaces?: boolean
   /** Re-stat activity for targeted rows; removal preflight needs fresh, batched evidence scans do not. */
@@ -145,6 +154,7 @@ export type WorkspaceCleanupSnapshotPruneBatchArgs = {
 }
 
 export type WorkspaceCleanupSnapshotPruneRecordArgs = WorkspaceCleanupSnapshotPruneBatchArgs & {
+  pairing?: { environmentId: string; revision: number }
   worktreeId: string
   executionHostId?: ExecutionHostId
 }
@@ -188,6 +198,7 @@ export type WorkspaceCleanupDismissArgs = {
 
 const WORKSPACE_CLEANUP_QUEUE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'main-worktree',
+  'locked-by-git',
   'folder-repo',
   'ssh-disconnected',
   'wsl-stopped'
@@ -275,17 +286,6 @@ export function isWorkspaceCleanupHeadLanded(
   )
 }
 
-/** A workspace a worker start created, whose worker was released, and whose commits already landed or live on a remote. */
-export function getWorkspaceCleanupOrchestrationWorkerReasons(
-  releasedWorker: boolean,
-  merge: WorkspaceCleanupMergeEvidence | undefined,
-  headOnRemote = false
-): WorkspaceCleanupReason[] {
-  return releasedWorker && (isWorkspaceCleanupHeadLanded(merge) || headOnRemote)
-    ? ['orchestration-worker']
-    : []
-}
-
 export function getWorkspaceCleanupMergeReasons(
   merge: WorkspaceCleanupMergeEvidence | undefined
 ): WorkspaceCleanupReason[] {
@@ -295,6 +295,7 @@ export function getWorkspaceCleanupMergeReasons(
   // A Git-proved squash or rebase is a merge even when no review was cached for the branch.
   const merged =
     merge.mergedReview?.containsHead === true ||
+    merge.companionMerged === true ||
     (merge.headInDefaultBranch && (merge.aheadOfDefault > 0 || merge.mergedReview !== undefined))
   if (merged) {
     return ['merged']

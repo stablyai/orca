@@ -18,6 +18,7 @@ import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { PiRpcSessionStartup } from './rpc-session-startup'
+import { receivePiReloadOutcome } from './rpc-reload-outcome'
 import { PiHistoryCapture } from './history/rpc-history-capture'
 import {
   closeFailedPiSession,
@@ -29,7 +30,7 @@ import {
 import type { PiBackgroundCompactionController } from './compaction/rpc-background-compaction'
 import { trackPiProbeFolder } from './background-work/rpc-background-work-bridge'
 import type { PiRelayedProcess } from './relay/pi-relay-launch'
-import { piSessionKeptForQuit } from './relay/pi-relay-reattach'
+import { isPiRelayReplay, piSessionKeptForQuit } from './relay/pi-relay-reattach'
 
 export type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 
@@ -114,6 +115,7 @@ export class PiRpcSession {
       generation,
       reattached: relayed?.reattached === true,
       endedReplay: relayed?.agentExited === true,
+      replaying: relayed?.reattached ? () => isPiRelayReplay(relayed) : undefined,
       send: (frame) => this.connection.send(frame),
       request: (command, params, options) => this.connection.request(command, params, options),
       prepareStateObservation: () =>
@@ -148,10 +150,13 @@ export class PiRpcSession {
       ((spec, handlers) => new JsonlRpcAgentConnection(relayed?.managed ?? spec, handlers))
     )(launch, {
       peer: PI_RPC_PEER_OPTIONS,
-      onRecord: (frame) =>
-        frame.type === 'extension_ui_request'
-          ? this.dialogs.receive(frame)
-          : this.turns.receive(frame),
+      onRecord: (frame) => {
+        if (frame.type !== 'extension_ui_request') {
+          this.turns.receive(frame)
+        } else if (!receivePiReloadOutcome(frame, this)) {
+          this.dialogs.receive(frame)
+        }
+      },
       onOversizedEvent: (type, prefix) => this.turns.skipped(type, prefix),
       onClose: (error) => this.fail(error),
       onDiagnostic: (message) =>
