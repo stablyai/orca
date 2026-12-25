@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotRequestCardReading } from '../../../../../shared/bots/requests/bot-request-card'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   PairedServerAskList,
@@ -196,7 +195,7 @@ export function useHeldPairedServerAskState(
     }
     let live = true
     const check = () =>
-      void callRuntimeRpc<BotRequestCardReading>(botHostTarget(hostId), 'bots.request.outcome', {
+      void callRuntimeRpc(botHostTarget(hostId), 'bots.request.outcome', {
         messageId
       })
         .then((result) => {
