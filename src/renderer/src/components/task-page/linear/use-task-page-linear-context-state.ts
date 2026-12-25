@@ -1,8 +1,8 @@
+import type { TaskPageGroups } from '../task-page-groups'
 import { useLinearIssueListResult } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store'
-import type { TaskPageLinearViewStatePreludeModel } from './use-task-page-linear-view-state'
 import { useState, useRef } from 'react'
 import type { LinearCollectionResult } from '../../../../../shared/linear/workspace-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
@@ -11,8 +11,9 @@ import type {
   LinearProjectSummary
 } from '../../../../../shared/linear/project-types'
 import { LINEAR_ITEM_LIMIT } from '../task-page-source-context'
-import { useTaskPageLinearContextActions } from './use-task-page-linear-context-actions'
-export function useTaskPageLinearContextStatePrelude(model: TaskPageLinearViewStatePreludeModel) {
+export function useTaskPageLinearContextState(
+  groups: Pick<TaskPageGroups, 'taskPage' | 'sourceHosts'>
+) {
   const [linearCustomViewsResult, setLinearCustomViewsResult] = useState<
     LinearCollectionResult<LinearCustomViewSummary>
   >({
@@ -33,7 +34,8 @@ export function useTaskPageLinearContextStatePrelude(model: TaskPageLinearViewSt
   >({
     items: []
   })
-  const source = model.linearTaskSourceContext ?? defaultScopeSource(model.settings)
+  const source =
+    groups.sourceHosts.linearTaskSourceContext ?? defaultScopeSource(groups.taskPage.settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
   const linearCustomViewIssueResult = useLinearIssueListResult<LinearCollectionResult<LinearIssue>>(
     JSON.stringify([
@@ -65,48 +67,46 @@ export function useTaskPageLinearContextStatePrelude(model: TaskPageLinearViewSt
   } | null>(null)
   const landingLinearRefreshKeysRef = useRef<ReadonlySet<string>>(new Set())
   const linearContextResumeAttemptedRef = useRef(false)
-  const nextModel = Object.assign(model, {
-    linearCustomViewsResult,
-    setLinearCustomViewsResult,
-    linearCustomViewsLoading,
-    setLinearCustomViewsLoading,
-    linearCustomViewsError,
-    setLinearCustomViewsError,
-    selectedLinearCustomView,
-    setSelectedLinearCustomView,
-    linearProjectParentView,
-    setLinearProjectParentView,
-    linearCustomViewIssuesResult,
-    setLinearCustomViewIssuesResult,
-    linearCustomViewIssueLimit,
-    setLinearCustomViewIssueLimit,
-    linearCustomViewIssuePage,
-    setLinearCustomViewIssuePage,
-    linearCustomViewIssueLoadingTargetPage,
-    setLinearCustomViewIssueLoadingTargetPage,
-    linearCustomViewProjectsResult,
-    setLinearCustomViewProjectsResult,
-    linearCustomViewContentsLoading,
-    setLinearCustomViewContentsLoading,
-    linearCustomViewContentsError,
-    setLinearCustomViewContentsError,
-    linearBoardDraggingIssueId,
-    setLinearBoardDraggingIssueId,
-    linearBoardDragOverKey,
-    setLinearBoardDragOverKey,
-    linearBoardUpdatingIssueIds,
-    setLinearBoardUpdatingIssueIds,
-    lastLinearRequestRef,
-    landingLinearRefreshKeysRef,
-    linearContextResumeAttemptedRef,
-    linearCustomViewIssueResult
-  })
-  return nextModel
-}
-export type TaskPageLinearContextStatePreludeModel = ReturnType<
-  typeof useTaskPageLinearContextStatePrelude
->
-export function useTaskPageLinearContextState(model: TaskPageLinearViewStatePreludeModel) {
-  const stateModel = useTaskPageLinearContextStatePrelude(model)
-  return useTaskPageLinearContextActions(stateModel)
+  return {
+    linearBoardDrag: {
+      linearBoardDraggingIssueId,
+      setLinearBoardDraggingIssueId,
+      linearBoardDragOverKey,
+      setLinearBoardDragOverKey,
+      linearBoardUpdatingIssueIds,
+      setLinearBoardUpdatingIssueIds
+    },
+    linearRequests: {
+      lastLinearRequestRef,
+      landingLinearRefreshKeysRef,
+      linearContextResumeAttemptedRef
+    },
+    linearCustomViews: {
+      linearCustomViewsResult,
+      setLinearCustomViewsResult,
+      linearCustomViewsLoading,
+      setLinearCustomViewsLoading,
+      linearCustomViewsError,
+      setLinearCustomViewsError,
+      selectedLinearCustomView,
+      setSelectedLinearCustomView,
+      linearProjectParentView,
+      setLinearProjectParentView,
+      linearCustomViewIssuesResult,
+      setLinearCustomViewIssuesResult,
+      linearCustomViewIssueLimit,
+      setLinearCustomViewIssueLimit,
+      linearCustomViewIssuePage,
+      setLinearCustomViewIssuePage,
+      linearCustomViewIssueLoadingTargetPage,
+      setLinearCustomViewIssueLoadingTargetPage,
+      linearCustomViewProjectsResult,
+      setLinearCustomViewProjectsResult,
+      linearCustomViewContentsLoading,
+      setLinearCustomViewContentsLoading,
+      linearCustomViewContentsError,
+      setLinearCustomViewContentsError,
+      linearCustomViewIssueResult
+    }
+  }
 }

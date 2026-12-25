@@ -1,13 +1,14 @@
+import type { TaskPageGroups } from '../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { TaskPageJiraStatusFilters } from './filters/TaskPageJiraStatusFilters'
 import { TaskPageJiraSavedFilters } from './filters/TaskPageJiraSavedFilters'
 import { TaskPageJiraFavouriteFilters } from './filters/TaskPageJiraFavouriteFilters'
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { useRef } from 'react'
 import { RailPagePrimaryButton, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
 import { RailPageFilterButton, RailPageViews } from '@/components/rail-page/RailPageToolbar'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { TaskPageListBands } from '../ListBands'
+import { TaskPageListBands, type TaskPageListBandsGroups } from '../ListBands'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store/index'
 import { getJiraProjectSelectionKey } from '@/components/task-page/jira/task-page-jira-project-selection'
@@ -18,11 +19,23 @@ import { shouldSuppressEnterSubmit } from '@/lib/workspace/creation/new-workspac
 import { JiraProjectPicker } from '@/components/task-page/jira/project-selection/jira-project-picker'
 import { matchesJiraProject } from '../../../../../shared/jira/jira-project-reference'
 export function TaskPageJiraFilters({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    | 'jiraSavedFilterState'
+    | 'jiraFavouriteState'
+    | 'jiraQuickFilterState'
+    | 'jiraSearch'
+    | 'jiraProjectList'
+    | 'jiraProjectPick'
+    | 'newJiraIssue'
+    | 'newJiraIssueTarget'
+  > &
+    TaskPageListBandsGroups
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { jiraPresets } = groups.listOptions
   const {
     jiraSavedFilters,
     jiraActiveSavedFilterId,
@@ -35,28 +48,30 @@ export function TaskPageJiraFilters({
     createJiraSavedFilter,
     updateJiraSavedFilter,
     deleteJiraSavedFilter,
-    clearJiraSavedFilterSelection,
-    setTaskResumeState,
-    jiraPresets,
+    clearJiraSavedFilterSelection
+  } = groups.jiraSavedFilterState
+  const {
     jiraHasWorkspace,
     setJiraHasWorkspace,
-    jiraLoading,
     jiraSearchInput,
     setJiraSearchInput,
     setAppliedJiraSearch,
     activeJiraPreset,
-    setActiveJiraPreset,
-    setJiraRefreshNonce,
-    jiraProjectsLoading,
+    setActiveJiraPreset
+  } = groups.jiraSearch
+  const { jiraLoading, setJiraRefreshNonce } = groups.jiraLoad
+  const { jiraProjectsLoading } = groups.jiraProjectList
+  const {
     setNewJiraIssueOpen,
     setNewJiraIssueTitle,
     setNewJiraIssueBody,
     setNewJiraIssueProjectId,
     setNewJiraIssueProjectQuery,
     setNewJiraIssueProjectCommandValue,
-    setNewJiraIssueTypeId,
-    sortedAvailableJiraProjects
-  } = model
+    setNewJiraIssueTypeId
+  } = groups.newJiraIssue
+  const { sortedAvailableJiraProjects } = groups.newJiraIssueTarget
+  const { setTaskResumeState } = appStoreActions
   const inputRef = useRef<HTMLInputElement>(null)
   const selectView = (view: typeof activeJiraPreset | 'workspace'): void => {
     setJiraSearchInput('')
@@ -74,7 +89,7 @@ export function TaskPageJiraFilters({
   }
   const activeView = jiraHasWorkspace
     ? 'workspace'
-    : jiraSearchInput || model.jiraFavouriteFilter || jiraActiveSavedFilterId
+    : jiraSearchInput || groups.jiraFavouriteState.jiraFavouriteFilter || jiraActiveSavedFilterId
       ? null
       : activeJiraPreset
   const searchPlaceholder = jiraHasWorkspace
@@ -82,12 +97,12 @@ export function TaskPageJiraFilters({
     : t('auto.components.TaskPage.99c2755218', 'Search issues or enter JQL, e.g. project = ABC')
   return (
     <TaskPageListBands
-      model={model}
+      groups={groups}
       scope={
         <JiraProjectPicker
           projects={sortedAvailableJiraProjects}
-          value={model.jiraProjectFilter}
-          onChange={model.setJiraProjectFilter}
+          value={groups.jiraProjectPick.jiraProjectFilter}
+          onChange={groups.jiraProjectPick.setJiraProjectFilter}
           label={t('components.jiraProjectPicker.label', 'Jira project')}
           emptyLabel={t('components.jiraProjectPicker.all', 'All Jira projects')}
           triggerClassName="h-7 min-w-0 max-w-52 shrink"
@@ -117,7 +132,7 @@ export function TaskPageJiraFilters({
               const draft = useAppStore.getState().newJiraIssueDraft
               setNewJiraIssueTitle(draft?.title ?? '')
               setNewJiraIssueBody(draft?.body ?? '')
-              const projectFilter = model.jiraProjectFilter
+              const projectFilter = groups.jiraProjectPick.jiraProjectFilter
               const defaultProject = projectFilter
                 ? sortedAvailableJiraProjects.find((project) =>
                     matchesJiraProject(project, projectFilter)
@@ -151,7 +166,10 @@ export function TaskPageJiraFilters({
       }
       controls={
         <>
-          <TaskPageJiraFavouriteFilters key={model.jiraTaskSourceScopeKey} model={model} />
+          <TaskPageJiraFavouriteFilters
+            key={groups.sourceHosts.jiraTaskSourceScopeKey}
+            groups={groups}
+          />
           <TaskPageJiraSavedFilters
             filters={jiraSavedFilters}
             activeFilterId={jiraActiveSavedFilterId}
@@ -172,11 +190,13 @@ export function TaskPageJiraFilters({
           {!jiraHasWorkspace ? (
             <Popover>
               <PopoverTrigger asChild>
-                <RailPageFilterButton activeCount={model.selectedJiraStatuses.length} />
+                <RailPageFilterButton
+                  activeCount={groups.jiraQuickFilterState.selectedJiraStatuses.length}
+                />
               </PopoverTrigger>
               <PopoverContent align="end" className="w-80">
                 <div className="p-3">
-                  <TaskPageJiraStatusFilters model={model} />
+                  <TaskPageJiraStatusFilters groups={groups} />
                 </div>
               </PopoverContent>
             </Popover>
@@ -254,21 +274,25 @@ export function TaskPageJiraFilters({
         </>
       }
       notices={
-        jiraSavedFiltersError || (!jiraHasWorkspace && model.jiraQuickFiltersError) ? (
+        jiraSavedFiltersError ||
+        (!jiraHasWorkspace && groups.jiraQuickFilterState.jiraQuickFiltersError) ? (
           <>
             {jiraSavedFiltersError ? (
               <p role="alert" className="text-xs text-destructive">
                 {jiraSavedFiltersError}
               </p>
             ) : null}
-            {!jiraHasWorkspace && model.jiraQuickFiltersError ? (
+            {!jiraHasWorkspace && groups.jiraQuickFilterState.jiraQuickFiltersError ? (
               <div role="alert" className="flex items-center gap-2 text-xs text-destructive">
-                <span>{model.jiraQuickFiltersError}</span>
+                <span>{groups.jiraQuickFilterState.jiraQuickFiltersError}</span>
                 <Button
                   variant="ghost"
                   size="xs"
-                  disabled={model.jiraQuickFiltersLoading || model.jiraQuickFiltersPending}
-                  onClick={model.retryJiraQuickFilters}
+                  disabled={
+                    groups.jiraQuickFilterState.jiraQuickFiltersLoading ||
+                    groups.jiraQuickFilterState.jiraQuickFiltersPending
+                  }
+                  onClick={groups.jiraQuickFilterState.retryJiraQuickFilters}
                 >
                   {t('jira.savedFilters.retry', 'Retry')}
                 </Button>

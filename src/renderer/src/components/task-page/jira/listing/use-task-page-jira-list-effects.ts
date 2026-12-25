@@ -1,10 +1,11 @@
+import type { TaskPageGroups } from '../../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
 import { isRuntimeProviderSearchQueryWithinLimit } from '@/runtime/issue-search/runtime-provider-search-bounds'
 import {
   buildJiraStatusCatalog,
   getJiraStatusCatalogScopeKey
 } from '../filters/task-page-jira-status-catalog'
-import type { TaskPageLinearCollectionEffectsModel } from '../../linear/projects/use-task-page-linear-collection-effects'
 import { useEffect, useMemo, useRef } from 'react'
 import {
   getSingleJiraProjectScope,
@@ -21,47 +22,59 @@ import { readLinkedJiraIssues } from './task-page-jira-linked-issues'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { searchJiraPreset } from '../../../../../../shared/jira/jira-preset-jql'
 import { restrictJiraQueryToProject } from '../../../../../../shared/jira/jira-project-reference'
-export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffectsModel) {
+export function useTaskPageJiraListEffects(
+  groups: Pick<
+    TaskPageGroups,
+    | 'providerStatus'
+    | 'accountScope'
+    | 'sourceState'
+    | 'sourceHosts'
+    | 'resumeState'
+    | 'jiraDetail'
+    | 'jiraSavedFilterState'
+    | 'jiraFavouriteState'
+    | 'jiraQuickFilterState'
+    | 'jiraSearch'
+    | 'jiraView'
+    | 'jiraLoad'
+    | 'jiraProjectList'
+    | 'jiraProjectPick'
+    | 'jiraListing'
+  >
+) {
+  const { jiraConnected } = groups.providerStatus
+  const { selectedJiraSiteId } = groups.accountScope
+  const { taskSource } = groups.sourceState
+  const { accountBackedTaskSourceHostId, jiraTaskSourceContext, jiraTaskSourceScopeKey } =
+    groups.sourceHosts
+  const { jiraSearchPersistReadyRef, taskResumeApplied } = groups.resumeState
+  const { selectedJiraIssueKey, setSelectedJiraIssue } = groups.jiraDetail
+  const { jiraActiveSavedFilterId, jiraSavedFilters, jiraSavedFiltersLoading } =
+    groups.jiraSavedFilterState
+  const { jiraFavouriteFilter } = groups.jiraFavouriteState
+  const { selectedJiraStatuses, jiraQuickFiltersLoading, setJiraStatusCatalog } =
+    groups.jiraQuickFilterState
   const {
-    accountBackedTaskSourceHostId,
     jiraHasWorkspace,
-    linkedJiraIssueRefs,
-    linkedJiraIssueRefsSignature,
-    setTaskResumeState,
-    searchJiraIssues,
-    listJiraIssues,
-    jiraConnected,
-    selectedJiraSiteId,
-    taskSource,
-    jiraTaskSourceContext,
-    jiraTaskSourceScopeKey,
-    jiraSearchPersistReadyRef,
-    taskResumeApplied,
-    selectedJiraIssueKey,
-    setSelectedJiraIssue,
+    jiraSearchInput,
+    appliedJiraSearch,
+    setAppliedJiraSearch,
+    activeJiraPreset,
+    jiraCurrentSprint
+  } = groups.jiraSearch
+  const { setJiraProjectStatusOrder } = groups.jiraView
+  const {
     setJiraIssues,
     setJiraLoading,
     setJiraError,
     setJiraErrorDetailsOpen,
     setJiraJqlRejection,
-    jiraSearchInput,
-    appliedJiraSearch,
-    setAppliedJiraSearch,
-    activeJiraPreset,
-    jiraCurrentSprint,
-    jiraProjectFilter,
-    availableJiraProjects,
-    jiraProjectsLoading,
-    jiraRefreshNonce,
-    jiraActiveSavedFilterId,
-    jiraSavedFilters,
-    jiraSavedFiltersLoading,
-    selectedJiraStatuses,
-    jiraQuickFiltersLoading,
-    jiraFavouriteFilter,
-    setJiraStatusCatalog,
-    setJiraProjectStatusOrder
-  } = model
+    jiraRefreshNonce
+  } = groups.jiraLoad
+  const { availableJiraProjects, jiraProjectsLoading } = groups.jiraProjectList
+  const { jiraProjectFilter } = groups.jiraProjectPick
+  const { linkedJiraIssueRefs, linkedJiraIssueRefsSignature } = groups.jiraListing
+  const { setTaskResumeState, searchJiraIssues, listJiraIssues } = appStoreActions
   const statusOrderOwner = useMemo(
     () =>
       ipcOrRuntimeTargetForHostId(jiraTaskSourceContext?.hostId ?? accountBackedTaskSourceHostId),
@@ -276,6 +289,4 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
   }, [jiraConnected, selectedJiraIssueKey, setSelectedJiraIssue, taskResumeApplied, taskSource])
 
   // Linear string IDs need the provider-generic numeric placeholder 0.
-  return model
 }
-export type TaskPageJiraListEffectsModel = ReturnType<typeof useTaskPageJiraListEffects>

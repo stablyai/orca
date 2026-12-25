@@ -1,26 +1,25 @@
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { LinearProjectOverview } from '@/components/task-page/linear/projects/linear-project-view-surfaces'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function TaskPageLinearProjectOverview({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'linearView' | 'linearProject' | 'linearCustomViews'>
 }): React.JSX.Element | null {
+  const { setLinearMode, setLinearRefreshNonce } = groups.linearView
   const {
-    setTaskResumeState,
-    setLinearMode,
-    setLinearRefreshNonce,
     selectedLinearProject,
     setSelectedLinearProject,
     selectedLinearProjectDetail,
     setSelectedLinearProjectDetail,
     linearProjectDetailLoading,
     linearProjectDetailError,
-    setLinearProjectTab,
-    setSelectedLinearCustomView,
-    linearProjectParentView,
-    setLinearProjectParentView
-  } = model
+    setLinearProjectTab
+  } = groups.linearProject
+  const { setSelectedLinearCustomView, linearProjectParentView, setLinearProjectParentView } =
+    groups.linearCustomViews
+  const { setTaskResumeState } = appStoreActions
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden rounded-md rounded-t-none border border-t-0 border-border/50 bg-background shadow-sm">
       <LinearProjectOverview

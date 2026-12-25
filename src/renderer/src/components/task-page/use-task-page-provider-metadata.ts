@@ -1,24 +1,23 @@
-import type { TaskPageResumeRestorationModel } from './use-task-page-resume-restoration'
+import type { TaskPageGroups } from './task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { useState, useEffect } from 'react'
 import type { LinearTeam } from '../../../../shared/linear/workspace-types'
 import type { JiraProject } from '../../../../shared/jira/jira-types'
 import { jiraListProjects } from '@/runtime/jira/runtime-jira-client'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store'
-export function useTaskPageProviderMetadata(model: TaskPageResumeRestorationModel) {
-  const {
-    providerRuntimeContextKey,
-    getCachedLinearTeams,
-    listLinearTeams,
-    linearConnected,
-    jiraConnected,
-    selectedLinearWorkspaceId,
-    selectedJiraSiteId,
-    taskSource,
-    linearTaskSourceContext,
-    jiraTaskSourceContext,
-    taskResumeApplied
-  } = model
+export function useTaskPageProviderMetadata(
+  groups: Pick<
+    TaskPageGroups,
+    'providerStatus' | 'accountScope' | 'sourceState' | 'sourceHosts' | 'resumeState'
+  >
+) {
+  const { providerRuntimeContextKey, linearConnected, jiraConnected } = groups.providerStatus
+  const { selectedLinearWorkspaceId, selectedJiraSiteId } = groups.accountScope
+  const { taskSource } = groups.sourceState
+  const { linearTaskSourceContext, jiraTaskSourceContext } = groups.sourceHosts
+  const { taskResumeApplied } = groups.resumeState
+  const { getCachedLinearTeams, listLinearTeams } = appStoreActions
   // Fetch all teams; the current issue window may contain only a subset.
   const [availableTeams, setAvailableTeams] = useState<LinearTeam[]>([])
   const [linearTeamRefreshNonce, setLinearTeamRefreshNonce] = useState(0)
@@ -109,25 +108,8 @@ export function useTaskPageProviderMetadata(model: TaskPageResumeRestorationMode
     jiraTaskSourceContext
   ])
 
-  // Why: fetch GitLab Issues and MRs separately so errors stay isolated per tab (mirrors GitHub's split endpoints).
-  const nextModel = model as typeof model & {
-    availableTeams: typeof availableTeams
-    setAvailableTeams: typeof setAvailableTeams
-    linearTeamRefreshNonce: typeof linearTeamRefreshNonce
-    setLinearTeamRefreshNonce: typeof setLinearTeamRefreshNonce
-    availableJiraProjects: typeof availableJiraProjects
-    setAvailableJiraProjects: typeof setAvailableJiraProjects
-    jiraProjectsLoading: typeof jiraProjectsLoading
-    setJiraProjectsLoading: typeof setJiraProjectsLoading
+  return {
+    linearTeams: { availableTeams, setAvailableTeams, setLinearTeamRefreshNonce },
+    jiraProjectList: { availableJiraProjects, jiraProjectsLoading }
   }
-  nextModel.availableTeams = availableTeams
-  nextModel.setAvailableTeams = setAvailableTeams
-  nextModel.linearTeamRefreshNonce = linearTeamRefreshNonce
-  nextModel.setLinearTeamRefreshNonce = setLinearTeamRefreshNonce
-  nextModel.availableJiraProjects = availableJiraProjects
-  nextModel.setAvailableJiraProjects = setAvailableJiraProjects
-  nextModel.jiraProjectsLoading = jiraProjectsLoading
-  nextModel.setJiraProjectsLoading = setJiraProjectsLoading
-  return nextModel
 }
-export type TaskPageProviderMetadataModel = ReturnType<typeof useTaskPageProviderMetadata>

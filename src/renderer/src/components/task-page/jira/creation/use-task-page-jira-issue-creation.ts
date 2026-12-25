@@ -1,8 +1,8 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import {
   taskProviderErrorMessage,
   taskProviderErrorText
 } from '@/lib/work-items/task-provider-error-copy'
-import type { TaskPageLinearIssueCreationModel } from '../../linear/creation/use-task-page-linear-issue-creation'
 import { useCallback } from 'react'
 import {
   buildJiraCreateSubmission,
@@ -14,15 +14,26 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-export function useTaskPageJiraIssueCreation(model: TaskPageLinearIssueCreationModel) {
+export function useTaskPageJiraIssueCreation(
+  groups: Pick<
+    TaskPageGroups,
+    | 'taskPage'
+    | 'providerStatus'
+    | 'sourceHosts'
+    | 'jiraDetail'
+    | 'jiraLoad'
+    | 'jiraCreateOptions'
+    | 'newJiraIssue'
+    | 'newJiraIssueTarget'
+  >
+) {
+  const { settings } = groups.taskPage
+  const { providerRuntimeContextKey, providerRuntimeContextKeyRef } = groups.providerStatus
+  const { jiraTaskSourceContext } = groups.sourceHosts
+  const { setSelectedJiraIssue } = groups.jiraDetail
+  const { setJiraIssues, setJiraRefreshNonce } = groups.jiraLoad
+  const { jiraCreateFields, jiraCreateFieldsLoading } = groups.jiraCreateOptions
   const {
-    settings,
-    providerRuntimeContextKey,
-    providerRuntimeContextKeyRef,
-    jiraTaskSourceContext,
-    setSelectedJiraIssue,
-    setJiraIssues,
-    setJiraRefreshNonce,
     setNewJiraIssueOpen,
     newJiraIssueTitle,
     setNewJiraIssueTitle,
@@ -30,18 +41,18 @@ export function useTaskPageJiraIssueCreation(model: TaskPageLinearIssueCreationM
     setNewJiraIssueBody,
     newJiraIssueSubmitting,
     setNewJiraIssueSubmitting,
-    jiraCreateFields,
-    jiraCreateFieldsLoading,
     newJiraIssueCustomFieldValues,
     setNewJiraIssueCustomFieldValues,
+    discardNewJiraIssueDraft
+  } = groups.newJiraIssue
+  const {
     newJiraIssueAssignee,
     setNewJiraIssueAssignee,
-    discardNewJiraIssueDraft,
     newJiraIssueTargetProject,
     newJiraIssueTargetType,
     visibleJiraCreateFields,
     hasMissingJiraCreateField
-  } = model
+  } = groups.newJiraIssueTarget
   const handleCreateNewJiraIssue = useCallback(async (): Promise<void> => {
     if (!newJiraIssueTargetProject || !newJiraIssueTargetType) {
       return
@@ -154,10 +165,5 @@ export function useTaskPageJiraIssueCreation(model: TaskPageLinearIssueCreationM
     setNewJiraIssueAssignee,
     setNewJiraIssueSubmitting
   ])
-  const nextModel = model as typeof model & {
-    handleCreateNewJiraIssue: typeof handleCreateNewJiraIssue
-  }
-  nextModel.handleCreateNewJiraIssue = handleCreateNewJiraIssue
-  return nextModel
+  return { handleCreateNewJiraIssue }
 }
-export type TaskPageJiraIssueCreationModel = ReturnType<typeof useTaskPageJiraIssueCreation>

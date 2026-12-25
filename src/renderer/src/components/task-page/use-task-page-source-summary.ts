@@ -1,4 +1,4 @@
-import type { TaskPageSourceAvailabilityPreludeModel } from './use-task-page-source-availability'
+import type { TaskPageGroups } from './task-page-groups'
 import { useMemo } from 'react'
 import type { TaskProvider } from '../../../../shared/work-items/task-providers'
 import type {
@@ -11,23 +11,32 @@ import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-sou
 import { getRepoBackedProviderAvailability } from '@/components/task-page/source-selection/task-source-provider-availability'
 import { getTaskSourceAvailabilityNotice } from './source-selection/task-source-context-summary'
 import { getRepoBackedTaskEmptyState } from './task-page-empty-state'
-export function useTaskPageSourceSummary(model: TaskPageSourceAvailabilityPreludeModel) {
+export function useTaskPageSourceSummary(
+  groups: Pick<
+    TaskPageGroups,
+    'providerStatus' | 'repoScope' | 'listOptions' | 'sourceState' | 'taskHosts' | 'sourceHosts'
+  >
+) {
   const {
     preflightStatus,
     preflightStatusChecked,
     preflightStatusCurrent,
-    preflightDescribesDesktop,
-    selectedRepos,
-    sourceOptions,
-    taskSource,
+    preflightDescribesDesktop
+  } = groups.providerStatus
+  const { selectedRepos } = groups.repoScope
+  const { sourceOptions } = groups.listOptions
+  const { taskSource } = groups.sourceState
+  const {
     runtimePreflightStatusByHostId,
     taskSourceRepoContexts,
     hostRegistryById,
-    hostLabelById,
+    hostLabelById
+  } = groups.taskHosts
+  const {
     taskSourceHostAvailability,
     accountBackedTaskSourceHostId,
     accountBackedTaskSourceHostAvailability
-  } = model
+  } = groups.sourceHosts
   const taskSourceAvailabilityNoticeByProvider = useMemo<
     Partial<Record<TaskProvider, TaskSourceAvailabilityNotice>>
   >(() => {
@@ -140,13 +149,5 @@ export function useTaskPageSourceSummary(model: TaskPageSourceAvailabilityPrelud
       }),
     [selectedRepos.length]
   )
-  const nextModel = model as typeof model & {
-    taskSourceAvailabilityNoticeByProvider: typeof taskSourceAvailabilityNoticeByProvider
-    taskSourceAvailabilityNotice: typeof taskSourceAvailabilityNotice
-    githubEmptyState: typeof githubEmptyState
-  }
-  nextModel.taskSourceAvailabilityNoticeByProvider = taskSourceAvailabilityNoticeByProvider
-  nextModel.taskSourceAvailabilityNotice = taskSourceAvailabilityNotice
-  nextModel.githubEmptyState = githubEmptyState
-  return nextModel
+  return { taskSourceAvailabilityNoticeByProvider, taskSourceAvailabilityNotice, githubEmptyState }
 }

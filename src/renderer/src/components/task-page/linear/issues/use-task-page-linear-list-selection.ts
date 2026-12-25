@@ -1,5 +1,5 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { linearIssueReadError } from '@/lib/work-items/linear/linear-read-error'
-import type { TaskPageProviderMetadataModel } from '../../use-task-page-provider-metadata'
 import { useState, useMemo } from 'react'
 import { LINEAR_ISSUE_LIST_MAX } from '../../../../../../shared/linear/issue-read-limits'
 import { useTranslate } from '@/i18n/use-translate'
@@ -12,15 +12,21 @@ import {
   reconcileLinearTeamSelection,
   storedLinearTeamSelection
 } from '@/components/task-page/linear/issues/task-page-linear-team-selection'
-import { useTaskPageLinearFilterSelection } from './use-task-page-linear-filter-selection'
-export type TaskPageLinearListSelectionPreludeModel = ReturnType<
-  typeof useTaskPageLinearListSelectionPrelude
->
-export function useTaskPageLinearListSelectionPrelude(model: TaskPageProviderMetadataModel) {
+export function useTaskPageLinearListSelection(
+  groups: Pick<
+    TaskPageGroups,
+    | 'taskPage'
+    | 'providerStatus'
+    | 'linearIssueList'
+    | 'linearProject'
+    | 'linearCustomViews'
+    | 'linearTeams'
+  >
+) {
   const t = useTranslate()
+  const { settings } = groups.taskPage
+  const { linearStatus } = groups.providerStatus
   const {
-    settings,
-    linearStatus,
     linearIssues,
     linearIssueLimit,
     linearIssuePage,
@@ -28,7 +34,9 @@ export function useTaskPageLinearListSelectionPrelude(model: TaskPageProviderMet
     linearIssuesHasMore,
     linearLoading,
     linearError,
-    appliedLinearSearch,
+    appliedLinearSearch
+  } = groups.linearIssueList
+  const {
     selectedLinearProject,
     linearProjectTab,
     linearProjectIssuesResult,
@@ -36,16 +44,18 @@ export function useTaskPageLinearListSelectionPrelude(model: TaskPageProviderMet
     linearProjectIssuePage,
     linearProjectIssueLoadingTargetPage,
     linearProjectIssuesLoading,
-    linearProjectIssuesError,
+    linearProjectIssuesError
+  } = groups.linearProject
+  const {
     selectedLinearCustomView,
     linearCustomViewIssuesResult,
     linearCustomViewIssueLimit,
     linearCustomViewIssuePage,
     linearCustomViewIssueLoadingTargetPage,
     linearCustomViewContentsLoading,
-    linearCustomViewContentsError,
-    availableTeams
-  } = model
+    linearCustomViewContentsError
+  } = groups.linearCustomViews
+  const { availableTeams } = groups.linearTeams
   // Memoize normalized selection because its render-time reconcile would otherwise rerun on every render.
   const rawLinearTeamSelection = settings?.defaultLinearTeamSelection
   const defaultLinearTeamSelection = useMemo(
@@ -201,52 +211,24 @@ export function useTaskPageLinearListSelectionPrelude(model: TaskPageProviderMet
       reconcileLinearTeamSelection(linearTeamOptions, defaultLinearTeamSelection)
     )
   }
-  const nextModel = model as typeof model & {
-    defaultLinearTeamSelection: typeof defaultLinearTeamSelection
-    linearTeamSelection: typeof linearTeamSelection
-    setLinearTeamSelection: typeof setLinearTeamSelection
-    activeLinearIssues: typeof activeLinearIssues
-    activeLinearIssueLoading: typeof activeLinearIssueLoading
-    activeLinearIssueError: typeof activeLinearIssueError
-    activeLinearIssueCollectionErrors: typeof activeLinearIssueCollectionErrors
-    activeLinearIssueHasCollectionError: typeof activeLinearIssueHasCollectionError
-    activeLinearIssueContextLabel: typeof activeLinearIssueContextLabel
-    canLoadMorePlainLinearIssues: typeof canLoadMorePlainLinearIssues
-    canLoadMoreLinearProjectIssues: typeof canLoadMoreLinearProjectIssues
-    canLoadMoreLinearCustomViewIssues: typeof canLoadMoreLinearCustomViewIssues
-    activeLinearIssuePage: typeof activeLinearIssuePage
-    activeLinearIssueLoadingTargetPage: typeof activeLinearIssueLoadingTargetPage
-    activeLinearIssueCanLoadMore: typeof activeLinearIssueCanLoadMore
-    activeLinearIssueCanRequestMore: typeof activeLinearIssueCanRequestMore
-    activeLinearIssueLimit: typeof activeLinearIssueLimit
-    displayedLinearIssues: typeof displayedLinearIssues
-    linearIssueTeams: typeof linearIssueTeams
-    linearTeamOptions: typeof linearTeamOptions
+  return {
+    linearTeamPicker: {
+      defaultLinearTeamSelection,
+      linearTeamSelection,
+      setLinearTeamSelection,
+      linearTeamOptions
+    },
+    activeLinearList: {
+      activeLinearIssues,
+      activeLinearIssueLoading,
+      activeLinearIssueError,
+      activeLinearIssueHasCollectionError,
+      activeLinearIssueContextLabel,
+      activeLinearIssuePage,
+      activeLinearIssueLoadingTargetPage,
+      activeLinearIssueCanRequestMore,
+      activeLinearIssueLimit,
+      displayedLinearIssues
+    }
   }
-  nextModel.defaultLinearTeamSelection = defaultLinearTeamSelection
-  nextModel.linearTeamSelection = linearTeamSelection
-  nextModel.setLinearTeamSelection = setLinearTeamSelection
-  nextModel.activeLinearIssues = activeLinearIssues
-  nextModel.activeLinearIssueLoading = activeLinearIssueLoading
-  nextModel.activeLinearIssueError = activeLinearIssueError
-  nextModel.activeLinearIssueCollectionErrors = activeLinearIssueCollectionErrors
-  nextModel.activeLinearIssueHasCollectionError = activeLinearIssueHasCollectionError
-  nextModel.activeLinearIssueContextLabel = activeLinearIssueContextLabel
-  nextModel.canLoadMorePlainLinearIssues = canLoadMorePlainLinearIssues
-  nextModel.canLoadMoreLinearProjectIssues = canLoadMoreLinearProjectIssues
-  nextModel.canLoadMoreLinearCustomViewIssues = canLoadMoreLinearCustomViewIssues
-  nextModel.activeLinearIssuePage = activeLinearIssuePage
-  nextModel.activeLinearIssueLoadingTargetPage = activeLinearIssueLoadingTargetPage
-  nextModel.activeLinearIssueCanLoadMore = activeLinearIssueCanLoadMore
-  nextModel.activeLinearIssueCanRequestMore = activeLinearIssueCanRequestMore
-  nextModel.activeLinearIssueLimit = activeLinearIssueLimit
-  nextModel.displayedLinearIssues = displayedLinearIssues
-  nextModel.linearIssueTeams = linearIssueTeams
-  nextModel.linearTeamOptions = linearTeamOptions
-  return nextModel
 }
-export function useTaskPageLinearListSelection(model: TaskPageProviderMetadataModel) {
-  const preludeModel = useTaskPageLinearListSelectionPrelude(model)
-  return useTaskPageLinearFilterSelection(preludeModel)
-}
-export type TaskPageLinearListSelectionModel = ReturnType<typeof useTaskPageLinearListSelection>

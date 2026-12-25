@@ -1,26 +1,28 @@
-import type { TaskPageJiraCreationStateModel } from './use-task-page-jira-creation-state'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useEffect } from 'react'
 import { jiraListIssueTypes, jiraListCreateFields } from '@/runtime/jira/runtime-jira-client'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store'
-export function useTaskPageJiraCreationMetadata(model: TaskPageJiraCreationStateModel) {
+export function useTaskPageJiraCreationMetadata(
+  groups: Pick<
+    TaskPageGroups,
+    'providerStatus' | 'sourceHosts' | 'jiraCreateOptions' | 'newJiraIssue' | 'newJiraIssueTarget'
+  >
+) {
+  const { providerRuntimeContextKey, jiraConnected } = groups.providerStatus
+  const { jiraTaskSourceContext } = groups.sourceHosts
   const {
-    providerRuntimeContextKey,
-    jiraConnected,
-    jiraTaskSourceContext,
-    newJiraIssueOpen,
-    setNewJiraIssueTypeId,
     setAvailableJiraIssueTypes,
     setJiraIssueTypesLoading,
     setJiraCreateFields,
     setJiraCreateFieldsLoading,
-    setJiraCreateFieldsError,
-    setNewJiraIssueCustomFieldValues,
-    newJiraIssueTargetProject,
-    newJiraIssueTargetType
-  } = model
+    setJiraCreateFieldsError
+  } = groups.jiraCreateOptions
+  const { newJiraIssueOpen, setNewJiraIssueTypeId, setNewJiraIssueCustomFieldValues } =
+    groups.newJiraIssue
+  const { newJiraIssueTargetProject, newJiraIssueTargetType } = groups.newJiraIssueTarget
   // Why: the lists depend on the default host, not on every setting. Keying the effects on the
   // whole settings object reset the chosen issue type and the typed fields on any setting change.
   useEffect(() => {
@@ -131,6 +133,4 @@ export function useTaskPageJiraCreationMetadata(model: TaskPageJiraCreationState
   ])
 
   // Why: defense-in-depth — keep stale cache rows from leaking across the issue/PR split tabs.
-  return model
 }
-export type TaskPageJiraCreationMetadataModel = ReturnType<typeof useTaskPageJiraCreationMetadata>

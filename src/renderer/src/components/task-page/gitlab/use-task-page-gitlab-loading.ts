@@ -1,5 +1,6 @@
+import type { TaskPageGroups } from '../task-page-groups'
+import type { TaskPageGitLabFetch } from '../use-task-page-provider-state'
 import { mergeGitLabTaskRows } from './merge-gitlab-task-rows'
-import type { TaskPageProviderMetadataModel } from '../use-task-page-provider-metadata'
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
@@ -30,54 +31,38 @@ export function gitLabListQueryKey(
   return JSON.stringify([view, filter, view === 'mrs' ? involvement : null, reposKey, search])
 }
 
-type GitLabLoadingInput = Pick<
-  TaskPageProviderMetadataModel,
-  | 'selectedRepos'
-  | 'selectedReposKey'
-  | 'primaryRepo'
-  | 'taskSource'
-  | 'setGitlabItems'
-  | 'setGitlabLoading'
-  | 'setGitlabError'
-  | 'gitlabReloads'
-  | 'gitlabView'
-  | 'setGitlabTodos'
-  | 'setGitlabTodosLoading'
-  | 'setGitlabTodosError'
-  | 'activeGitlabFilter'
-  | 'gitlabMRInvolvement'
-  | 'appliedGitlabSearch'
-  | 'gitlabItems'
-  | 'gitlabError'
-  | 'gitlabLoading'
-  | 'displayedGitLabItems'
-  | 'gitlabListQueryKey'
-  | 'setGitlabListQueryKey'
-  | 'unreachableTaskSourceHostIds'
-  | 'unreachableTaskSourceHostKey'
-  | 'recheckUnreachableTaskSourceHosts'
->
-
-export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model: Model): Model {
+export function useTaskPageGitLabLoading(
+  groups: Pick<
+    TaskPageGroups,
+    'repoScope' | 'sourceState' | 'sourceHosts' | 'gitlabTodoList' | 'gitlabPage' | 'githubLoad'
+  > & { gitlabFetch: TaskPageGitLabFetch }
+) {
+  const { selectedRepos } = groups.repoScope
+  const { taskSource } = groups.sourceState
   const {
-    selectedRepos,
-    selectedReposKey,
-    taskSource,
+    unreachableTaskSourceHostIds,
+    unreachableTaskSourceHostKey,
+    recheckUnreachableTaskSourceHosts
+  } = groups.sourceHosts
+  const {
     setGitlabItems,
     setGitlabLoading,
     setGitlabError,
+    gitlabItems,
+    gitlabListQueryKey,
+    setGitlabListQueryKey,
+    displayedGitLabItems,
+    gitlabError,
+    gitlabLoading
+  } = groups.gitlabFetch
+  const {
     gitlabReloads,
     gitlabView,
     activeGitlabFilter,
     gitlabMRInvolvement,
-    appliedGitlabSearch,
-    gitlabItems,
-    gitlabListQueryKey,
-    setGitlabListQueryKey,
-    unreachableTaskSourceHostIds,
-    unreachableTaskSourceHostKey,
-    recheckUnreachableTaskSourceHosts
-  } = model
+    appliedGitlabSearch
+  } = groups.gitlabPage
+  const { selectedReposKey } = groups.githubLoad
   const { user: refreshNonce, itemsChanged: changeNonce, changedRepos } = gitlabReloads
   const gitlabQuery = appliedGitlabSearch.trim()
   const currentListQueryKey = gitLabListQueryKey(
@@ -313,12 +298,9 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     setGitlabListQueryKey
   ])
 
-  useTaskPageGitLabTodosLoading(model)
+  useTaskPageGitLabTodosLoading(groups)
   if (gitlabView !== 'todos' && gitlabListQueryKey !== currentListQueryKey) {
-    model.gitlabItems = []
-    model.displayedGitLabItems = []
-    model.gitlabError = null
-    model.gitlabLoading = true
+    return { gitlabItems: [], displayedGitLabItems: [], gitlabError: null, gitlabLoading: true }
   }
-  return model
+  return { gitlabItems, displayedGitLabItems, gitlabError, gitlabLoading }
 }
