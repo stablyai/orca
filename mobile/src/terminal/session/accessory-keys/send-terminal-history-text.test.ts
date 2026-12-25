@@ -35,19 +35,25 @@ function makeController({
     modes.set(activeHandle, makeModes(bracketedPasteMode))
   }
   const pasted: string[] = []
-  const toasts: Parameters<TerminalHistorySendController['showToast']>[0][] = []
+  const toasts: Parameters<TerminalHistorySendController['feedback']['showToast']>[0][] = []
   const controller: TerminalHistorySendController = {
-    activeHandle,
-    canSend,
-    ptyModesRef: { current: modes },
-    handlePaste: vi.fn<TerminalHistorySendController['handlePaste']>(async (text?: string) => {
-      if (text !== undefined) {
-        pasted.push(text)
-      }
-    }),
-    showToast: vi.fn<TerminalHistorySendController['showToast']>((toast) => {
-      toasts.push(toast)
-    })
+    tabState: { activeHandle },
+    liveInput: { canSend },
+    streams: { ptyModesRef: { current: modes } },
+    attachments: {
+      handlePaste: vi.fn<TerminalHistorySendController['attachments']['handlePaste']>(
+        async (text?: string) => {
+          if (text !== undefined) {
+            pasted.push(text)
+          }
+        }
+      )
+    },
+    feedback: {
+      showToast: vi.fn<TerminalHistorySendController['feedback']['showToast']>((toast) => {
+        toasts.push(toast)
+      })
+    }
   }
   return { controller, modes, pasted, toasts }
 }
