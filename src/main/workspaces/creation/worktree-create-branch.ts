@@ -146,6 +146,8 @@ export async function canCheckoutExistingLocalBranch(
 export async function resolveCandidateBranchConflict(args: {
   repoPath: string
   branchName: string
+  /** `branchName` before its prefix took the repo's stored case; a remote may hold that spelling. */
+  configuredBranchName: string
   baseBranch: string
   exactName: boolean
   preferExistingBranch: boolean
@@ -172,7 +174,13 @@ export async function resolveCandidateBranchConflict(args: {
     (await tryExistingBranch(args.branchName))
   if (args.exactName) {
     const conflict = exactNameBranchConflict(
-      await getBranchConflictKindStrict(args.repoPath, args.branchName, undefined, args.gitOptions),
+      await getBranchConflictKindStrict(
+        args.repoPath,
+        args.branchName,
+        undefined,
+        args.gitOptions,
+        [args.branchName, args.configuredBranchName]
+      ),
       args.branchName
     )
     return { branchName: args.branchName, conflict, checkoutExistingBranch }
@@ -182,7 +190,8 @@ export async function resolveCandidateBranchConflict(args: {
   }
   const resolved = await resolveBranchConflictOrFlatten({
     branchName: args.branchName,
-    checkConflict: (candidateBranch) =>
+    configuredBranchName: args.configuredBranchName,
+    checkConflict: (candidateBranch, configuredBranch) =>
       getBranchConflictKind(
         args.repoPath,
         candidateBranch,
@@ -191,7 +200,8 @@ export async function resolveCandidateBranchConflict(args: {
         args.allowImplicitReuse &&
           (!args.preferExistingBranch || candidateBranch !== args.branchName)
           ? () => tryExistingBranch(candidateBranch)
-          : undefined
+          : undefined,
+        [candidateBranch, configuredBranch]
       )
   })
   return { ...resolved, checkoutExistingBranch }

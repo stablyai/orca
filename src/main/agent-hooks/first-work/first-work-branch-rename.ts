@@ -228,7 +228,11 @@ async function runAutoRename(
     worktreePath,
     async (): Promise<FirstWorkRenameVerdict | string> => {
       const username = (await resolveLocalGitUsername(repo.path)) || null
-      const branchSettings = await withStoredBranchPrefixCase(exec, settings, username)
+      // Companions take this name too, and each repo may store the prefix in its own case.
+      const branchSettings =
+        companions.length > 0
+          ? settings
+          : await withStoredBranchPrefixCase(exec, settings, username)
       // Models may echo the configured prefix; strip it before capping words and adding the prefix ourselves.
       const slug = sanitizeBranchSlug(
         generated.rawOutput,

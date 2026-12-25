@@ -13,7 +13,10 @@ import type {
   RemoteFetchResult,
   RemoteTrackingBase
 } from '../../../../runtime/repositories/runtime-remote-fetch-controller'
-import { resolveProjectPrimaryMembersForWorktree } from '../../../../runtime/workspaces/task-folder/project-worktree-companion-members'
+import {
+  hasGitCompanion,
+  resolveProjectPrimaryMembersForWorktree
+} from '../../../../runtime/workspaces/task-folder/project-worktree-companion-members'
 import { taskFolderAnchorBases } from '../../../../runtime/workspaces/task-folder/task-folder-git'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../../../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
 import { resolveLocalWorktreeCreateBase } from '../../../../workspaces/creation/local-worktree-create-base'
@@ -48,7 +51,7 @@ export type StartedLocalCreateBase = {
 export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promise<{
   username: string
   /** The create's settings, with the branch prefix spelled as the repo stores it. */
-  settings: LocalWorktreeCreate['settings']
+  branchSettings: LocalWorktreeCreate['settings']
   chosenBase: ChosenBase
   taskFolderWorkspaceRoot: string | undefined
 }> {
@@ -58,16 +61,17 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
     !args.branchNameOverride && settings.branchPrefix === 'git-username'
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
-  const branchSettingsPromise = args.branchNameOverride
-    ? Promise.resolve(settings)
-    : usernamePromise.then((username) =>
-        withStoredBranchPrefixCase(
-          (argv) => gitExecFileAsync(argv, gitExecOptions),
-          settings,
-          username
-        )
-      )
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
+  const branchSettingsPromise =
+    args.branchNameOverride || hasGitCompanion(anchorMemberPlan)
+      ? Promise.resolve(settings)
+      : usernamePromise.then((username) =>
+          withStoredBranchPrefixCase(
+            (argv) => gitExecFileAsync(argv, gitExecOptions),
+            settings,
+            username
+          )
+        )
   // Refused before the fetch and any Git work; only multi-member creates resolve the root this early.
   const taskFolderWorkspaceRoot = anchorMemberPlan?.companions.length
     ? await computeWorkspaceRootAsync(repo.path, create.pathSettings)
@@ -101,7 +105,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
       'Could not resolve a default base ref for this repo. Pick a base branch explicitly and try again.'
     )
   }
-  return { username, settings: branchSettings, chosenBase, taskFolderWorkspaceRoot }
+  return { username, branchSettings, chosenBase, taskFolderWorkspaceRoot }
 }
 
 /** Starts the base's fetch, or falls back to a local branch when its tracking ref is missing. */

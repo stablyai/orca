@@ -298,5 +298,9 @@ describe('derived branch namespace conflicts with real Git', () => {
     expect(await git(f.repoPath, 'for-each-ref', '--format=%(refname)', 'refs/heads/team')).toBe(
       'refs/heads/team/foo/old\nrefs/heads/team/foo/two'
     )
+    // Packed refs match exact case only, so the configured spelling needs its own remote check.
+    await git(f.repoPath, 'update-ref', 'refs/remotes/origin/Team/Foo/three', 'HEAD')
+    await git(f.repoPath, 'pack-refs', '--all')
+    expect((await f.candidate({ ...request, name: 'three' })).branchName).toBe('team/foo/three-2')
   })
 })
