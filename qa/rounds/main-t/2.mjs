@@ -1,2 +1,2 @@
-import { run } from '../../edits.mjs'
-await run(['switching', true, { focus: null }], ['switching', false, { focus: null, wtFirst: true }])
+import { auto, cases } from '../../left-behind.mjs'
+await cases(['automatic move', () => auto('a1', 'w2')])

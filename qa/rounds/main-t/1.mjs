@@ -1,2 +1,2 @@
-import { run } from '../../edits.mjs'
-await run(['real', true])
+import { cases, manual } from '../../left-behind.mjs'
+await cases(['manual move', () => manual('m1', 'w1')])
