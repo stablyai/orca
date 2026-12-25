@@ -18,9 +18,7 @@ export function readFolderWorkspaceListing(
   const rootId = getRepoMainWorktreeId(repo)
   const hostId = getRepoExecutionHostId(repo)
   const metadata =
-    hostMetadata ??
-    store.getAllWorktreeMetaForHost?.(hostId, repo.id) ??
-    store.getAllWorktreeMeta()
+    hostMetadata ?? store.getAllWorktreeMetaForHost?.(hostId, repo.id) ?? store.getAllWorktreeMeta()
   const ids = [rootId]
   const indexed = getIndexedFolderWorkspaceInstanceIds(metadata, rootId)
   const owned = (id: string): boolean => ownerCount === 1 || metadata[id]?.hostId === hostId
