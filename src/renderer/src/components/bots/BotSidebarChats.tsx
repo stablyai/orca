@@ -11,8 +11,8 @@ import { botChatFoldKey } from '#shared/bots/bot-chat-tree'
 import {
   groupSidebarBotChatsByHierarchy,
   type BotSidebarChatHierarchyNode
-} from '../../../../shared/bots/bot-chat-hierarchy'
-import { OLDER_BOT_CHATS_MIN } from '../../../../shared/bots/bot-sidebar-older-chats'
+} from '#shared/bots/chats/bot-chat-hierarchy'
+import { OLDER_BOT_CHATS_MIN } from '#shared/bots/sidebar/bot-sidebar-older-chats'
 import {
   botLiveWorkspaceIds,
   botSidebarListedChats,
@@ -30,7 +30,7 @@ import {
   toRevealHeld,
   useBotsRevealRequest
 } from './sidebar/bots-sidebar-reveal-context'
-import { BotSidebarOlderToggle, olderRowView } from './sidebar/BotSidebarOlderChats'
+import { BotSidebarOlderToggle } from './sidebar/BotSidebarOlderChats'
 import {
   useBotHomeFrontTab,
   useBotSidebarOlderChats,
@@ -46,8 +46,8 @@ import {
   hierarchyEveryChatIn,
   hierarchyShowsChat,
   visibleNodeWorkers
-} from './BotSidebarChatItem'
-import { useBotChatHierarchyDrag } from './use-bot-chat-hierarchy-drag'
+} from './sidebar/BotSidebarChatItem'
+import { useBotChatHierarchyDrag } from './sidebar/use-bot-chat-hierarchy-drag'
 import { appStoreActions } from '@/store/actions'
 
 /** Not a chat id: chat ids are session ids. */

@@ -5,10 +5,10 @@ import {
   chatWaitingCount,
   type BotChatFold,
   type BotChatTreeChat
-} from './bot-chat-tree'
-import { OWNER_UNMADE_HOME_ID } from './bot-chat-tree-homes'
-import { botHomePlaceholderAccount } from './bot-home-of'
-import type { BotSidebarChatView } from './bot-sidebar-tree'
+} from '../bot-chat-tree'
+import { OWNER_UNMADE_HOME_ID } from '../chat-tree/bot-chat-tree-homes'
+import { botHomePlaceholderAccount } from '../bot-home-of'
+import type { BotSidebarChatView } from '../sidebar/bot-sidebar-tree'
 
 /** Walks `parents` from `startChatId` and returns true if `targetChatId` is reached or a loop exists. */
 export function wouldCreateBotChatParentCycle(

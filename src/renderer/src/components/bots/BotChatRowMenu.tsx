@@ -42,7 +42,7 @@ import {
   botChatCanHaveParent,
   botChatCanHaveSubchat,
   botChatParentCandidates
-} from '#shared/bots/bot-chat-hierarchy'
+} from '#shared/bots/chats/bot-chat-hierarchy'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { botErrorMessage } from './bot-presentation'
 import { startAndOpenBotChat } from './bot-session-open'

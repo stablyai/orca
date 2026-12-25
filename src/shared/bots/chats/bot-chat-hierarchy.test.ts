@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { BotChatTreeChat } from './bot-chat-tree'
-import type { BotSidebarChatView } from './bot-sidebar-tree'
+import type { BotChatTreeChat } from '../bot-chat-tree'
+import type { BotSidebarChatView } from '../sidebar/bot-sidebar-tree'
 import {
   botChatCanHaveParent,
   botChatCanHaveSubchat,

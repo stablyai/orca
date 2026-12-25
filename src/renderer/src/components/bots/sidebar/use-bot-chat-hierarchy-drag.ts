@@ -8,7 +8,7 @@ import {
   botChatCanHaveParent,
   botChatCanHaveSubchat,
   botChatDescendantIds
-} from '#shared/bots/bot-chat-hierarchy'
+} from '#shared/bots/chats/bot-chat-hierarchy'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 export const BOT_CHAT_DRAG_MIME = 'application/x-orca-bot-chat'

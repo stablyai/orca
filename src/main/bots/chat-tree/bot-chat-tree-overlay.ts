@@ -1,7 +1,7 @@
 // A bot's chats as a read shows them: its base's chats with live status, tabs, read state and seen
 // marks laid over them, read fresh on every read.
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { sanitizeBotChatParents } from '#shared/bots/bot-chat-hierarchy'
+import { sanitizeBotChatParents } from '#shared/bots/chats/bot-chat-hierarchy'
 import type { BotChatHostFacts } from '#shared/bots/chat-tree/bot-chat-tree-model'
 import type { BotChatBaseChat, BotChatInputs } from './bot-chat-tree-base'
 import { chatLive, terminalRunChats, type BotChatUnread } from './bot-chat-tree-rows'

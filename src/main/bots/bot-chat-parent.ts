@@ -7,8 +7,8 @@ import {
 } from '#shared/agent-session/identity/orca-session-address'
 import { BOT_CHAT_ID_PREFIX } from '#shared/bots/bot-chat-row'
 import { botHomeRoots } from '#shared/bots/bot-home-of'
-import { botOfHomeWorkspace } from '#shared/bots/bot-homes'
-import { wouldCreateBotChatParentCycle } from '#shared/bots/bot-chat-hierarchy'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
+import { wouldCreateBotChatParentCycle } from '#shared/bots/chats/bot-chat-hierarchy'
 import { quotePosixDoubleQuotedUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {

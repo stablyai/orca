@@ -35,6 +35,9 @@ describe('orca bot chats set-parent CLI handler', () => {
       '<parent-chat-id|self|none>'
     )
     expect(formatCommandScopedFlagHelp('orchestration send', 'parent')).toContain('<chatId|self>')
+    expect(formatCommandScopedFlagHelp('orchestration send', 'parent')).toContain(
+      'Not with --on or --on-client.'
+    )
     expect(FLAG_HELP_TEXT.parent).toBeUndefined()
     expect(formatCommandScopedFlagHelp('orchestration task-create', 'parent')).toBeUndefined()
     expect(formatCommandScopedFlagHelp('orchestration worker-start', 'parent')).toBeUndefined()
