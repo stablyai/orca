@@ -62,7 +62,7 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
     // Stands in for a login shell: announce, then run the line the host typed.
     writeFileSync(
       shell,
-      '#!/bin/sh\necho "STARTED:${ZDOTDIR-}|${ORCA_SHELL_FEATURES-}|"\nread line\necho "RAN:$line"\n'
+      '#!/bin/sh\necho "STARTED:${ZDOTDIR-}|${ORCA_ORIG_ZDOTDIR-}|${ORCA_SHELL_FEATURES-}|${ORCA_HISTFILE-}|"\nread line\necho "RAN:$line"\n'
     )
     chmodSync(shell, 0o755)
     return shell
@@ -92,25 +92,30 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
   it('hands only an exec to zsh to the zsh wrapper, and asks for one ready marker', () => {
     const wrapper = join(home, 'wrappers', 'zsh')
     const zsh = stubShell()
-    expect(run(`exec "${zsh}"\n`, 'claude\n')).toContain(
-      `STARTED:${wrapper}|overlay,markers,ready|`
+    // zsh must not adopt bash's history file: it would trim it to its own SAVEHIST.
+    expect(run(`exec "${zsh}"\n`, 'claude\n', { ORCA_HISTFILE: join(home, 'hist') })).toContain(
+      `STARTED:${wrapper}||overlay,markers,ready||`
     )
     // The exec guard already marked this one.
     const wsl = run(`exec "${zsh}"\n`, 'claude\n', { WSL_DISTRO_NAME: 'Ubuntu' })
     expect(markerCount(wsl)).toBe(1)
-    expect(wsl).toContain(`STARTED:${wrapper}|overlay,markers|`)
+    expect(wsl).toContain(`STARTED:${wrapper}||overlay,markers||`)
 
-    // fish never consumes the handoff, so it would keep Orca's ZDOTDIR for the whole session.
-    expect(run(`# not zsh\nexec "${stubShell('fish')}"\n`, 'claude\n')).toContain('STARTED:||')
-    // A profile that returns gives the user's ZDOTDIR back.
+    // A default set by a sourced file is the user's ZDOTDIR.
+    writeFileSync(join(home, 'env.sh'), 'export ZDOTDIR="${ZDOTDIR:-$HOME/zd}"\n')
+    expect(run('. "$HOME/env.sh"\nexec -a zsh -l $SHELL\n', 'claude\n', { SHELL: zsh })).toContain(
+      `STARTED:${wrapper}|${join(home, 'zd')}|overlay,markers,ready||`
+    )
+
+    // fish or tmux never consumes the handoff, so it would keep these variables for its whole session.
+    expect(run(`exec "${stubShell('tmux')}"\nexec zsh\n`, 'claude\n')).toContain('STARTED:||||')
+    // An exec that fails gives the user's ZDOTDIR back.
     expect(
       run(
-        `[ -n "" ] && exec "${zsh}"\n`,
-        'echo "BACK:$ZDOTDIR|${ORCA_SHELL_FEATURES-}|"\nexit 0\n',
-        {
-          ZDOTDIR: home
-        }
+        'shopt -s execfail\nexec /nonexistent/zsh\n',
+        'echo "BACK:$ZDOTDIR|${ORCA_ORIG_ZDOTDIR-}|${ORCA_SHELL_FEATURES-}|"\nexit 0\n',
+        { ZDOTDIR: home }
       )
-    ).toContain(`BACK:${home}||`)
+    ).toContain(`BACK:${home}|||`)
   })
 })

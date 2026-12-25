@@ -23,34 +23,6 @@ export const BASH_FEATURE_CHANNEL_BLOCK = `_orca_shell_features=",\${${SHELL_STA
 builtin unset ${SHELL_STARTUP_FEATURE_ENV}
 __orca_has_feature() { [[ "$_orca_shell_features" == *",$1,"* ]]; }`
 
-// Point ZDOTDIR at the sibling zsh wrapper while bash login files run, so an `exec zsh` in one keeps Orca's
-// integration. Armed only for files that exec zsh: exec'd fish or tmux would keep these variables for good.
-// A file that sets ZDOTDIR itself is left alone: ours would defeat a ${ZDOTDIR:-default}.
-export function getBashLoginProfileZshHandoffOpenBlock(features: string): string {
-  return `__orca_zsh_handoff_dir="\${BASH_SOURCE[0]%/bash/rcfile}/zsh"
-__orca_login_text=""
-for __orca_login_file in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" "$HOME/.bashrc"; do
-  [[ -f "$__orca_login_file" ]] && { __orca_login_text+="$(<"$__orca_login_file")"$'\\n'; } 2>/dev/null
-done
-__orca_exec_shell_line=$'exec[[:space:]][^\\n]*(zsh|SHELL)'
-if [[ "$__orca_login_text" == *zsh* && "$__orca_login_text" != *ZDOTDIR* && "$__orca_login_text" =~ $__orca_exec_shell_line && -f "$__orca_zsh_handoff_dir/.zshenv" ]]; then
-  export ORCA_ORIG_ZDOTDIR="\${ZDOTDIR:-}" ZDOTDIR="$__orca_zsh_handoff_dir"
-  export ${SHELL_STARTUP_FEATURE_ENV}="${features}\${${POSIX_SHELL_STARTUP_COMMAND_ENV}:+,startup}\${__orca_ready_marker:+,ready}"
-else
-  __orca_zsh_handoff_dir=""
-fi
-unset __orca_login_file __orca_login_text __orca_exec_shell_line`
-}
-
-export const BASH_LOGIN_PROFILE_ZSH_HANDOFF_CLOSE_BLOCK = `if [[ -n "$__orca_zsh_handoff_dir" ]]; then
-  if [[ "\${ZDOTDIR:-}" == "$__orca_zsh_handoff_dir" ]]; then
-    export ZDOTDIR="\${ORCA_ORIG_ZDOTDIR:-}"
-    [[ -n "$ZDOTDIR" ]] || unset ZDOTDIR
-  fi
-  unset ORCA_ORIG_ZDOTDIR ${SHELL_STARTUP_FEATURE_ENV}
-fi
-unset __orca_zsh_handoff_dir`
-
 export const SHELL_STARTUP_IDENTITY_MARKER_BLOCK = `__orca_has_feature identity && printf "\\033]777;orca-shell-start:%s\\007" "$$"`
 
 // Restore and consume ZDOTDIR before user startup files; reject stale Orca wrapper paths.
