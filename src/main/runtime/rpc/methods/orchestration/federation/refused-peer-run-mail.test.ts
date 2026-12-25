@@ -25,24 +25,24 @@ it('sends the coordinator on another Orca the refusal, never the mail that was r
     .spyOn(server.runtime, 'getTerminalProcessIncarnation')
     .mockReturnValue('test:worker:1')
   try {
-    const homeRun = home.createRun({
+    const homeRun = home.runs.createRun({
       objective: 'Build',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: null
     })
     const link = openRemoteRunLink(home, homeRun.id, paired)
-    const peer = server.db.admitPeerRun({
+    const peer = server.db.peerRuns.admitPeerRun({
       peerFingerprint: paired.homePeerFingerprint,
       peerRun: { runId: homeRun.id, conversationId: link.conversation_id, label: 'Home' }
     })
-    const task = server.db.createTask({ runId: peer.run_id, spec: 'Build' })
-    const { dispatch } = server.db.createStartingWorkerDispatch({
+    const task = server.db.tasks.createTask({ runId: peer.run_id, spec: 'Build' })
+    const { dispatch } = server.db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       taskId: task.id,
       maxDepth: 10,
       startOptions: { agent: 'codex' }
     })
-    server.db.prepareStartingWorkerAuthority({
+    server.db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle: 'term_worker',
       paneKey,
@@ -51,7 +51,7 @@ it('sends the coordinator on another Orca the refusal, never the mail that was r
       effects: [],
       setupState: 'not_applicable'
     })
-    server.db.markWorkerDispatchReady(dispatch.id)
+    server.db.workerDispatches.markWorkerDispatchReady(dispatch.id)
     const send = (type: string, subject: string, payload: object) =>
       harness.call(
         'orchestration.send',
@@ -72,7 +72,10 @@ it('sends the coordinator on another Orca the refusal, never the mail that was r
       dispatchId: dispatch.id,
       outcome: 'succeeded'
     })
-    for (const item of server.db.listPendingFederationRelay(link.conversation_id, 'to_home')) {
+    for (const item of server.db.relayAcks.listPendingFederationRelay(
+      link.conversation_id,
+      'to_home'
+    )) {
       expect(item.byte_count).toBe(item.payload.length)
       importRemoteOwnedItem(home, remoteServerPin(paired), {
         conversationId: item.dispatch_id,
@@ -83,7 +86,7 @@ it('sends the coordinator on another Orca the refusal, never the mail that was r
       })
     }
 
-    const mail = home.getUnreadMessages(`run:${homeRun.id}`)
+    const mail = home.inbox.getUnreadMessages(`run:${homeRun.id}`)
     expect(mail.map(({ type, subject, priority }) => ({ type, subject, priority }))).toEqual([
       { type: 'status', subject: 'Rejected decision_gate: Pick one', priority: 'high' },
       { type: 'decision_gate', subject: 'Real gate', priority: 'normal' },

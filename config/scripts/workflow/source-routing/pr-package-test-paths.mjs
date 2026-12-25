@@ -35,6 +35,7 @@ const NATIVE_RUNTIME_PREFIXES = [
 
 const SHARED_PACKAGE_PREFIXES = [
   '.npmrc',
+  'native/rust-toolchain.toml',
   'pnpm-workspace.yaml',
   'config/pnpmfile.cjs',
   '.github/actions/install-mobile-dependencies/',
@@ -200,7 +201,6 @@ export function isCloudStaticAnalysisInput(file) {
 
 // The package tests (windows) job's "Test Windows-specific boundaries" step runs exactly these files.
 export const WINDOWS_BOUNDARY_TESTS = [
-  'src/main/windows/crashpad-pipe-state.win32.test.ts',
   'src/main/windows/windows-job-suspended-child-pipe-access.win32.test.ts',
   'src/main/git/command-runner/git-inherited-output.win32.test.ts',
   'src/main/git/command-runner/git-worker-loss-fences.win32.test.ts',
@@ -211,11 +211,10 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/codex/hooks/installation/windows-hook-command.test.ts',
   'src/main/agent-hooks/installation/commands/windows-guarded-cmd-hook-command.test.ts',
   'src/main/agent-hooks/installation/testing/windows-batch-hook-launchers.test.ts',
+  'src/main/claude/hooks/claude-hook-plugin-guard.test.ts',
   'src/main/windows/windows-process-tree-command-line-patch.test.ts',
   'src/main/windows/windows-native-registry.test.ts',
   'src/main/windows-dpapi/current-user-unprotect.win32.test.ts',
-  'src/main/power/windows-power-request.win32.test.ts',
-  'src/main/daemon/provider-relay/testing/provider-relay-windows-exit.win32.test.ts',
   'src/main/git/worktrees/removal/worktree-removal-real-git.test.ts',
   'src/main/git/worktrees/removal/detached-worktree-removal-real-git.test.ts',
   'src/main/cli/wsl/wsl-cli-powershell-boundary.test.ts',
@@ -223,9 +222,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/shared/secure-storage/secure-path-windows-acl.win32.test.ts',
   'src/main/runtime/terminal/input/windows-antigravity-prompt-file.win32.test.ts',
   'src/main/runtime/rpc/server/pairing/unreadable-secret-store-preservation.win32.test.ts',
-  'src/main/runtime/rpc/server/pairing/network/windows-default-route-interfaces.test.ts',
   'src/main/browser/network/tunnels/remote-browser-socks-client-owner.test.ts',
-  'src/main/runtime/files/watch/windows-file-watch.win32.test.ts',
   'src/shared/agent-launch/startup/setup-agent-sequencing.windows.test.ts',
   'src/shared/shell/launch/agents/claude-shell-function.windows.test.ts',
   'src/main/windows/windows-cmd-shim-command.windows.test.ts',
@@ -291,12 +288,14 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/persistence/profile-state/',
   'src/main/plugins/workers/',
   'src/main/power/windows-power-request',
+  'src/main/pty/shell-startup/omp-shell-wrapper',
   'src/main/runtime/files/watch/windows-file-watch',
   'src/main/runtime/rpc/server/pairing/',
   'src/main/ssh/remote-exec/ssh-remote-powershell',
   'src/main/ssh/system-transport/system-ssh-termination',
   'src/main/windows/',
   'src/shared/agent-launch/startup/setup-agent-sequencing',
+  'src/shared/agent-launch/startup/windows-powershell-prompt-quotes',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands',
   'src/shared/file-watch/windows-',
   'src/shared/file-write/windows-',

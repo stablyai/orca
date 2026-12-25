@@ -7,7 +7,7 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { JOURNAL_READ_SNAPSHOT_SLOW_MS } from '../../../native-chat/agent-session-journal/journal-read-snapshot-span'
+import { JOURNAL_READ_SNAPSHOT_SLOW_MS } from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
 import { tableExists } from '../../../opencode-usage/schema-helpers'
 import { asRecord } from '../../parsing/session-record-fields'
 import {

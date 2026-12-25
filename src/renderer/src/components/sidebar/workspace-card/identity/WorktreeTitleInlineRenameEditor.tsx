@@ -5,10 +5,7 @@ import { Input } from '@/components/ui/input'
 import { WorkspaceEmojiSuggestionPopover } from '@/components/workspace-emoji/WorkspaceEmojiSuggestionPopover'
 import { useWorkspaceEmojiShortcodeInput } from '@/components/workspace-emoji/useWorkspaceEmojiShortcodeInput'
 import { cn } from '@/lib/class-names'
-import {
-  isAwaitingWorkspaceEmojiShortcodes,
-  resolveAwaitedWorkspaceEmojiShortcodes
-} from '@/lib/workspace/display/workspace-emoji-shortcodes'
+import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useBlurSaveOnUnmount } from '@/lib/text-input/focus/use-blur-save-on-unmount'
 import { translate } from '@/i18n/i18n'
@@ -46,11 +43,13 @@ export function WorktreeTitleInlineRenameEditor({
   const inputElementRef = useRef<HTMLInputElement | null>(null)
   const [value, setValue] = useState(displayName)
   const [saving, setSaving] = useState(false)
+  const [pendingShortcodes] = useState(() => new PendingWorkspaceEmojiShortcodes())
   const emojiInput = useWorkspaceEmojiShortcodeInput({
     disabled: saving,
     inputRef: inputElementRef,
     maxLength,
     onValueChange: setValue,
+    pendingShortcodes,
     value
   })
 
@@ -96,10 +95,10 @@ export function WorktreeTitleInlineRenameEditor({
       }
 
       let commit = getWorktreeTitleRenameCommit(displayName, value)
-      if (commit.kind === 'save' && isAwaitingWorkspaceEmojiShortcodes(value)) {
+      if (commit.kind === 'save' && pendingShortcodes.isAwaited(value)) {
         savingRef.current = true
         setSaving(true)
-        const resolved = await resolveAwaitedWorkspaceEmojiShortcodes(value, maxLength)
+        const resolved = await pendingShortcodes.resolve(value, maxLength)
         commit = getWorktreeTitleRenameCommit(displayName, resolved)
       }
       if (commit.kind === 'cancel') {
@@ -131,7 +130,7 @@ export function WorktreeTitleInlineRenameEditor({
         setSaving(false)
       }
     },
-    [cancelRename, displayName, maxLength, onClose, onRename, value]
+    [cancelRename, displayName, maxLength, onClose, onRename, pendingShortcodes, value]
   )
   useBlurSaveOnUnmount(() => activeRef.current, commitRename)
 

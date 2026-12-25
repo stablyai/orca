@@ -1,379 +1,374 @@
-import { AgentBrowserCaptureCommands } from './commands/agent-browser-capture-commands'
-import { AgentBrowserDialogCommands } from './commands/agent-browser-dialog-commands'
-import { AgentBrowserElementCommands } from './commands/agent-browser-element-commands'
-import { AgentBrowserEmulationCommands } from './commands/agent-browser-emulation-commands'
-import { AgentBrowserFileCommands } from './commands/agent-browser-file-commands'
-import { AgentBrowserKeyCommands } from './commands/agent-browser-key-commands'
-import { AgentBrowserMouseClickCommands } from './commands/agent-browser-mouse-click-commands'
-import { AgentBrowserNavigationCommands } from './commands/agent-browser-navigation-commands'
-import { AgentBrowserNetworkCommands } from './commands/agent-browser-network-commands'
-import { AgentBrowserPageMenuCommands } from './commands/agent-browser-page-menu-commands'
-import { AgentBrowserPageReadCommands } from './commands/agent-browser-page-read-commands'
-import { AgentBrowserPageViewCommands } from './commands/agent-browser-page-view-commands'
-import { AgentBrowserPassthroughCommands } from './commands/agent-browser-passthrough-commands'
-import { AgentBrowserPointerCommands } from './commands/agent-browser-pointer-commands'
-import { AgentBrowserStorageCommands } from './commands/agent-browser-storage-commands'
-import { AgentBrowserElementCalls } from './commands/agent-browser-element-calls'
-import type { AgentBrowserCommandExecutor } from './command-queue/agent-browser-command-executor'
-import { AgentBrowserBridgeQueue } from './command-queue/agent-browser-bridge-queue'
-
-export class AgentBrowserBridge extends AgentBrowserBridgeQueue {
-  private readonly executor: AgentBrowserCommandExecutor = {
-    browserManager: this.browserManager,
-    sessions: this.sessions,
-    pendingInterceptRestore: this.pendingInterceptRestore,
-    enqueueTargetedCommand: (...args) => this.enqueueTargetedCommand(...args),
-    enqueuePageAction: (...args) => this.enqueuePageAction(...args),
-    enqueueInertAction: (...args) => this.enqueueInertAction(...args),
-    execAgentBrowser: <Reply>(
-      ...args: Parameters<AgentBrowserCommandExecutor['execAgentBrowser']>
-    ) =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser fixes each command's --json data; the group that sends the command names its shape.
-      this.execAgentBrowser(...args) as Promise<Reply>,
-    ensureSession: (...args) => this.ensureSession(...args),
-    connectDeviceSession: (...args) => this.connectDeviceSession(...args),
-    assertCommandAdmission: (...args) => this.assertCommandAdmission(...args),
-    resolveCommandTarget: (...args) => this.resolveCommandTarget(...args),
-    getRegisteredPageWebContentsId: (...args) => this.getRegisteredPageWebContentsId(...args),
-    getWebContents: (...args) => this.getWebContents(...args),
-    requireTargetWebContents: (...args) => this.requireTargetWebContents(...args),
-    livePageUrls: (...args) => this.livePageUrls(...args),
-    createPageUnavailableError: (...args) => this.createPageUnavailableError(...args),
-    resolveAuthNoticeProfile: (...args) => this.resolveAuthNoticeProfile(...args),
-    forgetDeltaBaseline: (...args) => this.forgetDeltaBaseline(...args),
-    isSessionScopedToChildFrame: (...args) => this.isSessionScopedToChildFrame(...args),
-    notePassthroughFrameScope: (...args) => this.notePassthroughFrameScope(...args)
+import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
+import {
+  createAgentBrowserBridgeParts,
+  type AgentBrowserBridgeOptions,
+  type AgentBrowserBridgeParts as Parts
+} from './agent-browser-bridge-parts'
+import type { AgentBrowserCommandGroups as Groups } from './commands/agent-browser-command-groups'
+import type { AgentBrowserCleanupOptions } from './session-lifecycle/agent-browser-cleanup-options'
+
+type PageScope = [worktreeId?: string, browserPageId?: string]
+type TabPick = [webContentsId: number, worktreeId?: string]
+
+/** Runs agents' browser commands on Orca's pages through the agent-browser helper. */
+export class AgentBrowserBridge {
+  private readonly parts: Parts
+
+  constructor(
+    private readonly browser: BrowserManager,
+    options: AgentBrowserBridgeOptions = {}
+  ) {
+    this.parts = createAgentBrowserBridgeParts(browser, options)
   }
-  private readonly elementCalls = new AgentBrowserElementCalls(this.executor)
-  private readonly keys = new AgentBrowserKeyCommands(this.executor)
-  private readonly navigation = new AgentBrowserNavigationCommands(this.executor)
-  private readonly elements = new AgentBrowserElementCommands(
-    this.executor,
-    this.elementCalls,
-    this.keys
-  )
-  private readonly pointer = new AgentBrowserPointerCommands(this.executor)
-  private readonly mouseClicks = new AgentBrowserMouseClickCommands(this.executor)
-  private readonly files = new AgentBrowserFileCommands(this.executor, this.elementCalls)
-  private readonly pageRead = new AgentBrowserPageReadCommands(this.executor, this.elementCalls)
-  private readonly capture = new AgentBrowserCaptureCommands(this.executor)
-  private readonly emulation = new AgentBrowserEmulationCommands(this.executor)
-  private readonly storage = new AgentBrowserStorageCommands(this.executor)
-  private readonly network = new AgentBrowserNetworkCommands(this.executor)
-  private readonly dialogs = new AgentBrowserDialogCommands(this.executor)
-  private readonly pageView = new AgentBrowserPageViewCommands(this.executor)
-  private readonly pageMenu = new AgentBrowserPageMenuCommands(this.executor)
-  private readonly passthrough = new AgentBrowserPassthroughCommands(this.executor)
+
+  readonly setActiveTab = (...tab: TabPick) => this.parts.tabs.setActiveTab(...tab)
+  readonly onTabChanged = (...tab: TabPick) => this.parts.tabs.onTabChanged(...tab)
+  readonly tabList = (worktreeId?: string) => this.parts.tabs.tabList(worktreeId)
+  readonly tabSwitch = async (index: number | undefined, ...scope: PageScope) =>
+    this.parts.tabs.tabSwitch(index, ...scope)
+  readonly getPageRowFields = (pageId: string) => this.parts.tabs.getPageRowFields(pageId)
+
+  readonly isRoutedPage = (pageId: string) => this.parts.routing.isRoutedPage(pageId)
+  readonly isAgentUsingPage = (pageId: string) => this.browser.control.isAgentUsingPage(pageId)
+  readonly getActiveWebContentsId = () => this.parts.targets.getActiveWebContentsId()
+  readonly getRoutedPageId = (worktreeId?: string) => this.parts.targets.getRoutedPageId(worktreeId)
+  readonly getPageInfo = (...scope: PageScope) => this.parts.targets.getPageInfo(...scope)
+  readonly getActivePageId = (...scope: PageScope) => this.parts.targets.getActivePageId(...scope)
+
+  readonly getRegisteredTabs = (...args: Parameters<Parts['pages']['getRegisteredTabs']>) =>
+    this.parts.pages.getRegisteredTabs(...args)
+  readonly getRegisteredPageWebContentsId = (pageId: string, worktreeId?: string) =>
+    this.parts.pages.getRegisteredPageWebContentsId(pageId, worktreeId)
+  readonly tabWorktreeIds = () => this.parts.pages.tabWorktreeIds()
+  readonly getRemoteTabFaviconUrl = (pageId: string) =>
+    this.browser.rowState.getBrowserPageRemoteTabFaviconUrl(pageId)
+  readonly getPageNavigationState = (pageId: string) =>
+    this.browser.rowState.getBrowserPageNavigationState(pageId)
+  readonly isListedServerPopupPage = (pageId: string) =>
+    this.browser.isListedServerPopupPage(pageId)
+  readonly hasListedServerPopupPages = (worktreeId?: string) =>
+    this.browser.hasListedServerPopupPages(worktreeId)
+  readonly closePopupPage = (pageId: string) => this.browser.closePopupPage(pageId)
+
+  readonly onTabClosed = (guestId: number) => this.parts.lifecycle.onTabClosed(guestId)
+  readonly onPageClosed = (pageId: string) => this.parts.lifecycle.onPageClosed(pageId)
+  readonly onProcessSwap = (...args: Parameters<Parts['lifecycle']['onProcessSwap']>) =>
+    this.parts.lifecycle.onProcessSwap(...args)
+  readonly holdsPageNetworkState = (pageId: string) =>
+    this.parts.lifecycle.holdsPageNetworkState(pageId)
+  readonly sweepOrphanedSessions = () => this.parts.sessions.sweepOrphans()
+  readonly destroyAllSessions = (options?: AgentBrowserCleanupOptions) =>
+    this.parts.sessions.destroyAll(options)
 
-  goto(...args: Parameters<AgentBrowserNavigationCommands['goto']>) {
-    return this.navigation.goto(...args)
+  goto(...args: Parameters<Groups['navigation']['goto']>) {
+    return this.parts.groups.navigation.goto(...args)
   }
 
-  back(...args: Parameters<AgentBrowserNavigationCommands['back']>) {
-    return this.navigation.back(...args)
+  back(...args: Parameters<Groups['navigation']['back']>) {
+    return this.parts.groups.navigation.back(...args)
   }
 
-  forward(...args: Parameters<AgentBrowserNavigationCommands['forward']>) {
-    return this.navigation.forward(...args)
+  forward(...args: Parameters<Groups['navigation']['forward']>) {
+    return this.parts.groups.navigation.forward(...args)
   }
 
-  stop(...args: Parameters<AgentBrowserNavigationCommands['stop']>) {
-    return this.navigation.stop(...args)
+  stop(...args: Parameters<Groups['navigation']['stop']>) {
+    return this.parts.groups.navigation.stop(...args)
   }
 
-  reload(...args: Parameters<AgentBrowserNavigationCommands['reload']>) {
-    return this.navigation.reload(...args)
+  reload(...args: Parameters<Groups['navigation']['reload']>) {
+    return this.parts.groups.navigation.reload(...args)
   }
 
-  click(...args: Parameters<AgentBrowserElementCommands['click']>) {
-    return this.elements.click(...args)
+  click(...args: Parameters<Groups['elements']['click']>) {
+    return this.parts.groups.elements.click(...args)
   }
 
-  dblclick(...args: Parameters<AgentBrowserElementCommands['dblclick']>) {
-    return this.elements.dblclick(...args)
+  dblclick(...args: Parameters<Groups['elements']['dblclick']>) {
+    return this.parts.groups.elements.dblclick(...args)
   }
 
-  hover(...args: Parameters<AgentBrowserElementCommands['hover']>) {
-    return this.elements.hover(...args)
+  hover(...args: Parameters<Groups['elements']['hover']>) {
+    return this.parts.groups.elements.hover(...args)
   }
 
-  drag(...args: Parameters<AgentBrowserElementCommands['drag']>) {
-    return this.elements.drag(...args)
+  drag(...args: Parameters<Groups['elements']['drag']>) {
+    return this.parts.groups.elements.drag(...args)
   }
 
-  focus(...args: Parameters<AgentBrowserElementCommands['focus']>) {
-    return this.elements.focus(...args)
+  focus(...args: Parameters<Groups['elements']['focus']>) {
+    return this.parts.groups.elements.focus(...args)
   }
 
-  fill(...args: Parameters<AgentBrowserElementCommands['fill']>) {
-    return this.elements.fill(...args)
+  fill(...args: Parameters<Groups['elements']['fill']>) {
+    return this.parts.groups.elements.fill(...args)
   }
 
-  clear(...args: Parameters<AgentBrowserElementCommands['clear']>) {
-    return this.elements.clear(...args)
+  clear(...args: Parameters<Groups['elements']['clear']>) {
+    return this.parts.groups.elements.clear(...args)
   }
 
-  select(...args: Parameters<AgentBrowserElementCommands['select']>) {
-    return this.elements.select(...args)
+  select(...args: Parameters<Groups['elements']['select']>) {
+    return this.parts.groups.elements.select(...args)
   }
 
-  selectAll(...args: Parameters<AgentBrowserElementCommands['selectAll']>) {
-    return this.elements.selectAll(...args)
+  selectAll(...args: Parameters<Groups['elements']['selectAll']>) {
+    return this.parts.groups.elements.selectAll(...args)
   }
 
-  check(...args: Parameters<AgentBrowserElementCommands['check']>) {
-    return this.elements.check(...args)
+  check(...args: Parameters<Groups['elements']['check']>) {
+    return this.parts.groups.elements.check(...args)
   }
 
-  scroll(...args: Parameters<AgentBrowserElementCommands['scroll']>) {
-    return this.elements.scroll(...args)
+  scroll(...args: Parameters<Groups['elements']['scroll']>) {
+    return this.parts.groups.elements.scroll(...args)
   }
 
-  scrollIntoView(...args: Parameters<AgentBrowserElementCommands['scrollIntoView']>) {
-    return this.elements.scrollIntoView(...args)
+  scrollIntoView(...args: Parameters<Groups['elements']['scrollIntoView']>) {
+    return this.parts.groups.elements.scrollIntoView(...args)
   }
 
-  highlight(...args: Parameters<AgentBrowserElementCommands['highlight']>) {
-    return this.elements.highlight(...args)
+  highlight(...args: Parameters<Groups['elements']['highlight']>) {
+    return this.parts.groups.elements.highlight(...args)
   }
 
-  find(...args: Parameters<AgentBrowserElementCommands['find']>) {
-    return this.elements.find(...args)
+  find(...args: Parameters<Groups['elements']['find']>) {
+    return this.parts.groups.elements.find(...args)
   }
 
-  mouseMove(...args: Parameters<AgentBrowserPointerCommands['mouseMove']>) {
-    return this.pointer.mouseMove(...args)
+  mouseMove(...args: Parameters<Groups['pointer']['mouseMove']>) {
+    return this.parts.groups.pointer.mouseMove(...args)
   }
 
-  mouseDown(...args: Parameters<AgentBrowserPointerCommands['mouseDown']>) {
-    return this.pointer.mouseDown(...args)
+  mouseDown(...args: Parameters<Groups['pointer']['mouseDown']>) {
+    return this.parts.groups.pointer.mouseDown(...args)
   }
 
-  mouseUp(...args: Parameters<AgentBrowserPointerCommands['mouseUp']>) {
-    return this.pointer.mouseUp(...args)
+  mouseUp(...args: Parameters<Groups['pointer']['mouseUp']>) {
+    return this.parts.groups.pointer.mouseUp(...args)
   }
 
-  mouseWheel(...args: Parameters<AgentBrowserPointerCommands['mouseWheel']>) {
-    return this.pointer.mouseWheel(...args)
+  mouseWheel(...args: Parameters<Groups['pointer']['mouseWheel']>) {
+    return this.parts.groups.pointer.mouseWheel(...args)
   }
 
-  mouseClick(...args: Parameters<AgentBrowserMouseClickCommands['mouseClick']>) {
-    return this.mouseClicks.mouseClick(...args)
+  mouseClick(...args: Parameters<Groups['mouseClicks']['mouseClick']>) {
+    return this.parts.groups.mouseClicks.mouseClick(...args)
   }
 
-  keypress(...args: Parameters<AgentBrowserKeyCommands['keypress']>) {
-    return this.keys.keypress(...args)
+  keypress(...args: Parameters<Groups['keys']['keypress']>) {
+    return this.parts.groups.keys.keypress(...args)
   }
 
-  type(...args: Parameters<AgentBrowserKeyCommands['type']>) {
-    return this.keys.type(...args)
+  type(...args: Parameters<Groups['keys']['type']>) {
+    return this.parts.groups.keys.type(...args)
   }
 
-  keyboardInsertText(...args: Parameters<AgentBrowserKeyCommands['keyboardInsertText']>) {
-    return this.keys.keyboardInsertText(...args)
+  keyboardInsertText(...args: Parameters<Groups['keys']['keyboardInsertText']>) {
+    return this.parts.groups.keys.keyboardInsertText(...args)
   }
 
-  upload(...args: Parameters<AgentBrowserFileCommands['upload']>) {
-    return this.files.upload(...args)
+  upload(...args: Parameters<Groups['files']['upload']>) {
+    return this.parts.groups.files.upload(...args)
   }
 
-  download(...args: Parameters<AgentBrowserFileCommands['download']>) {
-    return this.files.download(...args)
+  download(...args: Parameters<Groups['files']['download']>) {
+    return this.parts.groups.files.download(...args)
   }
 
-  dropFiles(...args: Parameters<AgentBrowserFileCommands['dropFiles']>) {
-    return this.files.dropFiles(...args)
+  dropFiles(...args: Parameters<Groups['files']['dropFiles']>) {
+    return this.parts.groups.files.dropFiles(...args)
   }
 
-  snapshot(...args: Parameters<AgentBrowserPageReadCommands['snapshot']>) {
-    return this.pageRead.snapshot(...args)
+  snapshot(...args: Parameters<Groups['pageRead']['snapshot']>) {
+    return this.parts.groups.pageRead.snapshot(...args)
   }
 
-  get(...args: Parameters<AgentBrowserPageReadCommands['get']>) {
-    return this.pageRead.get(...args)
+  get(...args: Parameters<Groups['pageRead']['get']>) {
+    return this.parts.groups.pageRead.get(...args)
   }
 
-  is(...args: Parameters<AgentBrowserPageReadCommands['is']>) {
-    return this.pageRead.is(...args)
+  is(...args: Parameters<Groups['pageRead']['is']>) {
+    return this.parts.groups.pageRead.is(...args)
   }
 
-  wait(...args: Parameters<AgentBrowserPageReadCommands['wait']>) {
-    return this.pageRead.wait(...args)
+  wait(...args: Parameters<Groups['pageRead']['wait']>) {
+    return this.parts.groups.pageRead.wait(...args)
   }
 
-  screenshot(...args: Parameters<AgentBrowserCaptureCommands['screenshot']>) {
-    return this.capture.screenshot(...args)
+  screenshot(...args: Parameters<Groups['capture']['screenshot']>) {
+    return this.parts.groups.capture.screenshot(...args)
   }
 
-  fullPageScreenshot(...args: Parameters<AgentBrowserCaptureCommands['fullPageScreenshot']>) {
-    return this.capture.fullPageScreenshot(...args)
+  fullPageScreenshot(...args: Parameters<Groups['capture']['fullPageScreenshot']>) {
+    return this.parts.groups.capture.fullPageScreenshot(...args)
   }
 
-  evaluate(...args: Parameters<AgentBrowserCaptureCommands['evaluate']>) {
-    return this.capture.evaluate(...args)
+  evaluate(...args: Parameters<Groups['capture']['evaluate']>) {
+    return this.parts.groups.capture.evaluate(...args)
   }
 
-  pdf(...args: Parameters<AgentBrowserCaptureCommands['pdf']>) {
-    return this.capture.pdf(...args)
+  pdf(...args: Parameters<Groups['capture']['pdf']>) {
+    return this.parts.groups.capture.pdf(...args)
   }
 
-  setViewport(...args: Parameters<AgentBrowserEmulationCommands['setViewport']>) {
-    return this.emulation.setViewport(...args)
+  setViewport(...args: Parameters<Groups['emulation']['setViewport']>) {
+    return this.parts.groups.emulation.setViewport(...args)
   }
 
-  resetViewport(...args: Parameters<AgentBrowserEmulationCommands['resetViewport']>) {
-    return this.emulation.resetViewport(...args)
+  resetViewport(...args: Parameters<Groups['emulation']['resetViewport']>) {
+    return this.parts.groups.emulation.resetViewport(...args)
   }
 
-  setGeolocation(...args: Parameters<AgentBrowserEmulationCommands['setGeolocation']>) {
-    return this.emulation.setGeolocation(...args)
+  setGeolocation(...args: Parameters<Groups['emulation']['setGeolocation']>) {
+    return this.parts.groups.emulation.setGeolocation(...args)
   }
 
-  setDevice(...args: Parameters<AgentBrowserEmulationCommands['setDevice']>) {
-    return this.emulation.setDevice(...args)
+  setDevice(...args: Parameters<Groups['emulation']['setDevice']>) {
+    return this.parts.groups.emulation.setDevice(...args)
   }
 
-  setOffline(...args: Parameters<AgentBrowserEmulationCommands['setOffline']>) {
-    return this.emulation.setOffline(...args)
+  setOffline(...args: Parameters<Groups['emulation']['setOffline']>) {
+    return this.parts.groups.emulation.setOffline(...args)
   }
 
-  setHeaders(...args: Parameters<AgentBrowserEmulationCommands['setHeaders']>) {
-    return this.emulation.setHeaders(...args)
+  setHeaders(...args: Parameters<Groups['emulation']['setHeaders']>) {
+    return this.parts.groups.emulation.setHeaders(...args)
   }
 
-  setCredentials(...args: Parameters<AgentBrowserEmulationCommands['setCredentials']>) {
-    return this.emulation.setCredentials(...args)
+  setCredentials(...args: Parameters<Groups['emulation']['setCredentials']>) {
+    return this.parts.groups.emulation.setCredentials(...args)
   }
 
-  setMedia(...args: Parameters<AgentBrowserEmulationCommands['setMedia']>) {
-    return this.emulation.setMedia(...args)
+  setMedia(...args: Parameters<Groups['emulation']['setMedia']>) {
+    return this.parts.groups.emulation.setMedia(...args)
   }
 
-  cookieGet(...args: Parameters<AgentBrowserStorageCommands['cookieGet']>) {
-    return this.storage.cookieGet(...args)
+  cookieGet(...args: Parameters<Groups['storage']['cookieGet']>) {
+    return this.parts.groups.storage.cookieGet(...args)
   }
 
-  cookieSet(...args: Parameters<AgentBrowserStorageCommands['cookieSet']>) {
-    return this.storage.cookieSet(...args)
+  cookieSet(...args: Parameters<Groups['storage']['cookieSet']>) {
+    return this.parts.groups.storage.cookieSet(...args)
   }
 
-  cookieDelete(...args: Parameters<AgentBrowserStorageCommands['cookieDelete']>) {
-    return this.storage.cookieDelete(...args)
+  cookieDelete(...args: Parameters<Groups['storage']['cookieDelete']>) {
+    return this.parts.groups.storage.cookieDelete(...args)
   }
 
-  storageLocalGet(...args: Parameters<AgentBrowserStorageCommands['storageLocalGet']>) {
-    return this.storage.storageLocalGet(...args)
+  storageLocalGet(...args: Parameters<Groups['storage']['storageLocalGet']>) {
+    return this.parts.groups.storage.storageLocalGet(...args)
   }
 
-  storageLocalSet(...args: Parameters<AgentBrowserStorageCommands['storageLocalSet']>) {
-    return this.storage.storageLocalSet(...args)
+  storageLocalSet(...args: Parameters<Groups['storage']['storageLocalSet']>) {
+    return this.parts.groups.storage.storageLocalSet(...args)
   }
 
-  storageLocalClear(...args: Parameters<AgentBrowserStorageCommands['storageLocalClear']>) {
-    return this.storage.storageLocalClear(...args)
+  storageLocalClear(...args: Parameters<Groups['storage']['storageLocalClear']>) {
+    return this.parts.groups.storage.storageLocalClear(...args)
   }
 
-  storageSessionGet(...args: Parameters<AgentBrowserStorageCommands['storageSessionGet']>) {
-    return this.storage.storageSessionGet(...args)
+  storageSessionGet(...args: Parameters<Groups['storage']['storageSessionGet']>) {
+    return this.parts.groups.storage.storageSessionGet(...args)
   }
 
-  storageSessionSet(...args: Parameters<AgentBrowserStorageCommands['storageSessionSet']>) {
-    return this.storage.storageSessionSet(...args)
+  storageSessionSet(...args: Parameters<Groups['storage']['storageSessionSet']>) {
+    return this.parts.groups.storage.storageSessionSet(...args)
   }
 
-  storageSessionClear(...args: Parameters<AgentBrowserStorageCommands['storageSessionClear']>) {
-    return this.storage.storageSessionClear(...args)
+  storageSessionClear(...args: Parameters<Groups['storage']['storageSessionClear']>) {
+    return this.parts.groups.storage.storageSessionClear(...args)
   }
 
-  clipboardRead(...args: Parameters<AgentBrowserStorageCommands['clipboardRead']>) {
-    return this.storage.clipboardRead(...args)
+  clipboardRead(...args: Parameters<Groups['storage']['clipboardRead']>) {
+    return this.parts.groups.storage.clipboardRead(...args)
   }
 
-  clipboardWrite(...args: Parameters<AgentBrowserStorageCommands['clipboardWrite']>) {
-    return this.storage.clipboardWrite(...args)
+  clipboardWrite(...args: Parameters<Groups['storage']['clipboardWrite']>) {
+    return this.parts.groups.storage.clipboardWrite(...args)
   }
 
-  interceptEnable(...args: Parameters<AgentBrowserNetworkCommands['interceptEnable']>) {
-    return this.network.interceptEnable(...args)
+  interceptEnable(...args: Parameters<Groups['network']['interceptEnable']>) {
+    return this.parts.groups.network.interceptEnable(...args)
   }
 
-  interceptDisable(...args: Parameters<AgentBrowserNetworkCommands['interceptDisable']>) {
-    return this.network.interceptDisable(...args)
+  interceptDisable(...args: Parameters<Groups['network']['interceptDisable']>) {
+    return this.parts.groups.network.interceptDisable(...args)
   }
 
-  interceptList(...args: Parameters<AgentBrowserNetworkCommands['interceptList']>) {
-    return this.network.interceptList(...args)
+  interceptList(...args: Parameters<Groups['network']['interceptList']>) {
+    return this.parts.groups.network.interceptList(...args)
   }
 
-  captureStart(...args: Parameters<AgentBrowserNetworkCommands['captureStart']>) {
-    return this.network.captureStart(...args)
+  captureStart(...args: Parameters<Groups['network']['captureStart']>) {
+    return this.parts.groups.network.captureStart(...args)
   }
 
-  captureStop(...args: Parameters<AgentBrowserNetworkCommands['captureStop']>) {
-    return this.network.captureStop(...args)
+  captureStop(...args: Parameters<Groups['network']['captureStop']>) {
+    return this.parts.groups.network.captureStop(...args)
   }
 
-  consoleLog(...args: Parameters<AgentBrowserNetworkCommands['consoleLog']>) {
-    return this.network.consoleLog(...args)
+  consoleLog(...args: Parameters<Groups['network']['consoleLog']>) {
+    return this.parts.groups.network.consoleLog(...args)
   }
 
-  networkLog(...args: Parameters<AgentBrowserNetworkCommands['networkLog']>) {
-    return this.network.networkLog(...args)
+  networkLog(...args: Parameters<Groups['network']['networkLog']>) {
+    return this.parts.groups.network.networkLog(...args)
   }
 
-  dialogAccept(...args: Parameters<AgentBrowserDialogCommands['dialogAccept']>) {
-    return this.dialogs.dialogAccept(...args)
+  dialogAccept(...args: Parameters<Groups['dialogs']['dialogAccept']>) {
+    return this.parts.groups.dialogs.dialogAccept(...args)
   }
 
-  dialogDismiss(...args: Parameters<AgentBrowserDialogCommands['dialogDismiss']>) {
-    return this.dialogs.dialogDismiss(...args)
+  dialogDismiss(...args: Parameters<Groups['dialogs']['dialogDismiss']>) {
+    return this.parts.groups.dialogs.dialogDismiss(...args)
   }
 
-  zoom(...args: Parameters<AgentBrowserPageViewCommands['zoom']>) {
-    return this.pageView.zoom(...args)
+  zoom(...args: Parameters<Groups['pageView']['zoom']>) {
+    return this.parts.groups.pageView.zoom(...args)
   }
 
-  siteDisplay(...args: Parameters<AgentBrowserPageViewCommands['siteDisplay']>) {
-    return this.pageView.siteDisplay(...args)
+  siteDisplay(...args: Parameters<Groups['pageView']['siteDisplay']>) {
+    return this.parts.groups.pageView.siteDisplay(...args)
   }
 
-  setSiteColorScheme(...args: Parameters<AgentBrowserPageViewCommands['setSiteColorScheme']>) {
-    return this.pageView.setSiteColorScheme(...args)
+  setSiteColorScheme(...args: Parameters<Groups['pageView']['setSiteColorScheme']>) {
+    return this.parts.groups.pageView.setSiteColorScheme(...args)
   }
 
-  setSiteFitWidth(...args: Parameters<AgentBrowserPageViewCommands['setSiteFitWidth']>) {
-    return this.pageView.setSiteFitWidth(...args)
+  setSiteFitWidth(...args: Parameters<Groups['pageView']['setSiteFitWidth']>) {
+    return this.parts.groups.pageView.setSiteFitWidth(...args)
   }
 
-  findInPage(...args: Parameters<AgentBrowserPageViewCommands['findInPage']>) {
-    return this.pageView.findInPage(...args)
+  findInPage(...args: Parameters<Groups['pageView']['findInPage']>) {
+    return this.parts.groups.pageView.findInPage(...args)
   }
 
-  stopFindInPage(...args: Parameters<AgentBrowserPageViewCommands['stopFindInPage']>) {
-    return this.pageView.stopFindInPage(...args)
+  stopFindInPage(...args: Parameters<Groups['pageView']['stopFindInPage']>) {
+    return this.parts.groups.pageView.stopFindInPage(...args)
   }
 
-  setAudioMuted(...args: Parameters<AgentBrowserPageViewCommands['setAudioMuted']>) {
-    return this.pageView.setAudioMuted(...args)
+  setAudioMuted(...args: Parameters<Groups['pageView']['setAudioMuted']>) {
+    return this.parts.groups.pageView.setAudioMuted(...args)
   }
 
-  replaceMisspelling(...args: Parameters<AgentBrowserPageMenuCommands['replaceMisspelling']>) {
-    return this.pageMenu.replaceMisspelling(...args)
+  replaceMisspelling(...args: Parameters<Groups['pageMenu']['replaceMisspelling']>) {
+    return this.parts.groups.pageMenu.replaceMisspelling(...args)
   }
 
-  addWordToDictionary(...args: Parameters<AgentBrowserPageMenuCommands['addWordToDictionary']>) {
-    return this.pageMenu.addWordToDictionary(...args)
+  addWordToDictionary(...args: Parameters<Groups['pageMenu']['addWordToDictionary']>) {
+    return this.parts.groups.pageMenu.addWordToDictionary(...args)
   }
 
-  saveImage(...args: Parameters<AgentBrowserPageMenuCommands['saveImage']>) {
-    return this.pageMenu.saveImage(...args)
+  saveImage(...args: Parameters<Groups['pageMenu']['saveImage']>) {
+    return this.parts.groups.pageMenu.saveImage(...args)
   }
 
-  readImage(...args: Parameters<AgentBrowserPageMenuCommands['readImage']>) {
-    return this.pageMenu.readImage(...args)
+  readImage(...args: Parameters<Groups['pageMenu']['readImage']>) {
+    return this.parts.groups.pageMenu.readImage(...args)
   }
 
-  exec(...args: Parameters<AgentBrowserPassthroughCommands['exec']>) {
-    return this.passthrough.exec(...args)
+  exec(...args: Parameters<Groups['passthrough']['exec']>) {
+    return this.parts.groups.passthrough.exec(...args)
   }
 }

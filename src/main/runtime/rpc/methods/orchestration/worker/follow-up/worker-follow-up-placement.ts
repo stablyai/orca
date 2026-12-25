@@ -218,10 +218,10 @@ export function prepareRetainedWorkerChat(
       }
     },
     assertStarting: (dispatchId) => {
-      const custody = db.getWorkerTerminalResourceByOwner(dispatchId)
+      const custody = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
       if (
-        db.getWorkerDispatch(dispatchId)?.state !== 'starting' ||
-        db.getDispatchContextById(dispatchId)?.status !== 'pending' ||
+        db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'starting' ||
+        db.dispatches.getDispatchContextById(dispatchId)?.status !== 'pending' ||
         custody?.id !== selected.resourceId ||
         custody.ownership_state !== 'owned'
       ) {

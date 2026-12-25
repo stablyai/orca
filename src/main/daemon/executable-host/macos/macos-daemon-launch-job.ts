@@ -4,9 +4,9 @@ import {
   ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV
 } from '../../../../shared/runtime/desktop-bun-aot-runtime'
 import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract'
+import { MAC_BUN_DAEMON_MEMORY_ENV } from '../../launch/daemon-aot-runtime-relocation'
 import {
   buildDaemonScriptArgs,
-  JIT_DAEMON_MEMORY_ENV,
   type DaemonChildSpawnOptions
 } from '../../launch/daemon-launched-child-spawn'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
@@ -45,7 +45,7 @@ export function buildMacDaemonLaunchJob(
     const resources = join(dirname(bundle.execPath), '..', 'Resources')
     env[ORCA_APP_RESOURCES_PATH_ENV] = resources
     env.ORCA_TERMINAL_HOST_BIN = join(dirname(bundle.execPath), 'orca-terminal-host')
-    Object.assign(env, JIT_DAEMON_MEMORY_ENV)
+    Object.assign(env, MAC_BUN_DAEMON_MEMORY_ENV)
     delete env.BUN_BE_BUN
     delete env[ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV]
   }

@@ -8,7 +8,7 @@ import {
 import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
 
 const MAX_CACHED_APPS = 256
-const MAX_QUEUED_CAPTURES = 4
+export const MAX_QUEUED_CAPTURES = 4
 export const fileChecks = new PrioritySemaphore(4)
 
 type AppCall = { key: string; server: string; tool: string; references: number }
@@ -17,6 +17,7 @@ type QueuedCapture = {
   key: string
   load: () => Promise<AgentJournalMcpApp | null>
   repair: boolean
+  superseded?: 'replace' | 'enrich'
   retry?: () => Promise<void> | undefined
   attach: (app: AgentJournalMcpApp) => void
   done: PromiseWithResolvers<void>
@@ -47,9 +48,13 @@ export function cachedDocument(key: string) {
   return ready.get(key)?.app
 }
 
-export function forgetDocument(key: string) {
+export function forgetDocument(key: string, refresh?: QueuedCapture['superseded']) {
+  const job = refresh && inFlight.get(key)
+  if (job) {
+    job.superseded = refresh
+  }
   const entry = ready.get(key)
-  if (entry) {
+  if (entry && (refresh !== 'enrich' || !entry.app?.hasAppData)) {
     ready.delete(key)
     releaseCall(entry.call)
   }
@@ -201,6 +206,10 @@ export class CodexAppQueue {
           }
           throw error
         })
+        if (job.superseded === 'replace' || (job.superseded && !app?.hasAppData)) {
+          retry = job.retry
+          continue
+        }
         // A newer correction can itself be superseded while it waits behind another row.
         forgetDocument(job.key)
         retain(job.call)

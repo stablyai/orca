@@ -18,10 +18,10 @@ import {
   activationTreatsNoteAsFinished,
   isWorkspaceSleepRecord
 } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
-import {
-  isPaneResumingInPlace,
-  isPaneSpawnDeferred
-} from '../../../components/terminal-pane/session-restore/spawn-deferral/pane-spawn-deferral-registry'
+import { isTabOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { isPaneResumingInPlace, isPaneSpawnDeferred } from './pane-spawn-deferral-registry'
+import { isStructuredAgentSyntheticSleepingRecord } from './structured-agent-synthetic-sleeping-record'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -136,6 +136,30 @@ function findPreservedTabOwner(
   return tab && worktreeId ? { tab, worktreeId } : null
 }
 
+function tabIsGone(state: AppStoreState, worktreeId: string, tabId: string): boolean {
+  return (
+    !findPreservedTabOwner(state, worktreeId, tabId) &&
+    // Another window still shows this tab, and resumes its agent there.
+    isTabOwnedByThisWindow(worktreeId, tabId, getExecutionHostIdForWorktree(state, worktreeId))
+  )
+}
+
+/** Record and pane-key tab ids can drift apart, so every tab the record names must be gone. */
+export function sleepingRecordTabIsGone(
+  record: SleepingAgentSessionRecord,
+  state: AppStoreState
+): boolean {
+  // A structured session's tab id is synthetic and never names a terminal tab.
+  if (isStructuredAgentSyntheticSleepingRecord(record)) {
+    return false
+  }
+  const tabIds = [
+    record.tabId,
+    parsePaneKey(record.paneKey)?.tabId ?? parseLegacyNumericPaneKey(record.paneKey)?.tabId
+  ].filter((tabId) => tabId !== undefined)
+  return tabIds.length > 0 && tabIds.every((tabId) => tabIsGone(state, record.worktreeId, tabId))
+}
+
 /** A workspace sleep's record whose tab is gone: main has no pane to resume it in, so the window reopens it in a fresh tab (#22657). */
 export function isStrandedWorkspaceSleepRecord(
   record: SleepingAgentSessionRecord,
@@ -147,7 +171,7 @@ export function isStrandedWorkspaceSleepRecord(
     isWorkspaceSleepRecord(record) &&
     tabId !== undefined &&
     !getWorktreeTabIds?.().has(tabId) &&
-    !findPreservedTabOwner(state, record.worktreeId, tabId)
+    tabIsGone(state, record.worktreeId, tabId)
   )
 }
 

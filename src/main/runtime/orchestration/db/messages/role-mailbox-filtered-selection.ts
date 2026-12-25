@@ -2,6 +2,7 @@ import type { MessageRow, MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { exposeMessageListTimestamps } from '../utc-timestamp'
+import { compareMailQueuePosition, MAIL_PRIORITY_ORDER_SQL } from './message-priority-order'
 import type { AudienceBucket, CachedAudienceEntry } from './audience-bucket'
 
 export type AudienceDeliverySelection = {
@@ -65,12 +66,15 @@ export function selectUnfilteredMailboxMessageIds(
       return []
     }
   }
+  // Priority picks the batch; within it, a later message supersedes an earlier one.
   return db.db
     .prepare(
-      `SELECT id FROM messages
-       WHERE run_id = ? AND to_handle = ? AND read = 0
-         AND delivery_contract = 'current_delivery'
-       ORDER BY sequence ASC LIMIT ?`
+      `SELECT id FROM (
+         SELECT id, sequence FROM messages INDEXED BY idx_messages_unread_priority
+         WHERE run_id = ? AND to_handle = ? AND read = 0
+           AND delivery_contract = 'current_delivery'
+         ORDER BY ${MAIL_PRIORITY_ORDER_SQL} LIMIT ?
+       ) ORDER BY sequence`
     )
     .all(params.runId, params.mailboxHandle, limit)
     .flatMap((row) => (typeof row?.id === 'string' ? [row.id] : []))
@@ -94,11 +98,11 @@ export function* iterateTypedAudienceBucket(
     .map((iter) => ({ iter, next: iter.next() }))
   for (;;) {
     let bestIndex = -1
-    let bestSeq = Number.POSITIVE_INFINITY
+    let best: CachedAudienceEntry | undefined
     for (let i = 0; i < iterators.length; i++) {
       const state = iterators[i]!
-      if (!state.next.done && state.next.value.sequence < bestSeq) {
-        bestSeq = state.next.value.sequence
+      if (!state.next.done && (!best || compareMailQueuePosition(state.next.value, best) < 0)) {
+        best = state.next.value
         bestIndex = i
       }
     }

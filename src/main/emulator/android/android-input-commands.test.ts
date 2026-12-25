@@ -1,7 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { EMULATOR_KEY_NAMES } from '../../../shared/emulator/emulator-key-name'
-import { androidTypeText } from './android-input-commands'
-import { androidButtonKeycode, androidButtonNameForKey } from './android-input-mapping'
+import { androidRotate, androidTypeText } from './android-input-commands'
+
+async function writtenRotations(wmSizeStdout: string): Promise<string[]> {
+  const written: string[] = []
+  for (const orientation of [
+    'portrait',
+    'landscape_left',
+    'portrait_upside_down',
+    'landscape_right'
+  ]) {
+    await androidRotate(
+      async (_binary, args) => {
+        if (args.includes('user_rotation')) {
+          written.push(args.at(-1) ?? '')
+        }
+        return { stdout: args.includes('wm') ? wmSizeStdout : '', stderr: '', code: 0 }
+      },
+      { sdkRoot: null, adb: 'adb', emulator: null },
+      'emulator-5554',
+      orientation
+    )
+  }
+  return written
+}
+
+describe('androidRotate', () => {
+  it("counts user_rotation from the panel's natural orientation", async () => {
+    expect(await writtenRotations('Physical size: 1080x2400\n')).toEqual(['0', '1', '2', '3'])
+    expect(await writtenRotations('Physical size: 2560x1600\n')).toEqual(['3', '0', '1', '2'])
+  })
+})
 
 async function typedArgs(text: string): Promise<string[][]> {
   const calls: string[][] = []
@@ -18,24 +46,10 @@ async function typedArgs(text: string): Promise<string[][]> {
 }
 
 describe('androidTypeText', () => {
-  it('sends text without a typed %s in one call with spaces as %s', async () => {
-    expect(await typedArgs("it's hello world")).toEqual([
-      ['-s', 'emulator-5554', 'shell', 'input', 'text', "'it'\\''s%shello%sworld'"]
-    ])
-  })
-
   it('splits a typed %s across calls so the device keeps it literal', async () => {
     expect(await typedArgs('discount 50%sale')).toEqual([
       ['-s', 'emulator-5554', 'shell', 'input', 'text', "'discount%s50%'"],
       ['-s', 'emulator-5554', 'shell', 'input', 'text', "'sale'"]
     ])
-  })
-})
-
-describe('androidButtonNameForKey', () => {
-  it('maps every canonical emulator key to a valid Android keycode', () => {
-    for (const key of EMULATOR_KEY_NAMES) {
-      expect(androidButtonKeycode(androidButtonNameForKey(key)), key).toBeGreaterThan(0)
-    }
   })
 })

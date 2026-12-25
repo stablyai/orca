@@ -1,5 +1,5 @@
 /**
- * The profile state of UNC Windows-drive projects converted to their drive paths (D1c): each field
+ * The profile state of UNC Windows-drive projects converted to their drive paths: each field
  * that can name one is re-keyed by wsl-drive-unc-identity-rewrite.ts, and the projects switch to
  * Git for Windows with their terminals still in the distro. Pure; the caller writes the result.
  */
@@ -24,7 +24,7 @@ import { MARKDOWN_PREVIEW_ID_PREFIX } from '../../../shared/workspace-layout/edi
 import { withCrossStoreChildKey } from '../../../shared/worktree/lineage/cross-store-lineage-records'
 import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '../../../shared/wsl-move/wsl-drive-unc-state-dispositions'
 import { wslMoveDriveLetterOf } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-mapped-drives'
-import { wslMoveRepoPaths } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
+import { wslMoveRepoPaths } from '../../../shared/wsl-move/wsl-move-repo-folders'
 import {
   isLocalFolderWorkspace,
   isLocalRepo,

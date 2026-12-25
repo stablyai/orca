@@ -29,7 +29,7 @@ import {
   structuredSendAnswer
 } from '../delivery/structured-agent-session-queued-send-answer'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
-import type { JournalMailAttempt } from '../../agent-session-journal/journal-mail-observation'
+import type { JournalMailAttempt } from '../../agent-session-journal/submissions/journal-mail-observation'
 import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
 import {
   quitKeepsStartingStructuredAgent,
@@ -245,6 +245,9 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       const { runtimeState, sessions } = context()
       return runtimeState.startFlights.has(id) || sessions.get(id)?.child?.phase === 'starting'
     },
+    /** The send its attached agent was started for; undefined when no send started it. */
+    agentStartedFor: (id: string): string | undefined =>
+      context().sessions.get(id)?.child?.startedFor,
     hasRunningAgent: (agent: string): boolean => {
       const { runtimeState, sessions, deps } = context()
       const matches = (id: string) => {

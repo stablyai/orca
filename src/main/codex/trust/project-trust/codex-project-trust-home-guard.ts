@@ -10,7 +10,8 @@ import type { NamedCodexHomeGuard } from './codex-project-trust-worker-protocol'
 export function assertNamedCodexHome({
   account,
   managedAccountsRoot,
-  systemHome
+  systemHome,
+  ownershipOnly
 }: NamedCodexHomeGuard): void {
   const candidatePath = account.managedHomePath
   const file = join(candidatePath, 'auth.json')
@@ -22,8 +23,9 @@ export function assertNamedCodexHome({
       systemCodexHomePath: systemHome,
       expectedAccountId: account.id
     }).kind !== 'owned' ||
-    !lstatSync(file).isFile() ||
-    !readMatchedNamedCodexLogin(readAgentStateFileSync(file), account)
+    (!ownershipOnly &&
+      (!lstatSync(file).isFile() ||
+        !readMatchedNamedCodexLogin(readAgentStateFileSync(file), account)))
   ) {
     throw new Error('The requested Codex sign-in changed')
   }
