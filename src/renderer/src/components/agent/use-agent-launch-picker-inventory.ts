@@ -256,7 +256,7 @@ export function useAgentLaunchPickerInventorySource(
   const source = useMemo(
     () =>
       createAgentPickerInventorySource(
-        (open ? currentAgentPickerAcquisition(key) : undefined) ?? fallback
+        (open ? currentAgentPickerAcquisition(key, fallback) : undefined) ?? fallback
       ),
     [key, open, fallback]
   )

@@ -4,9 +4,12 @@ import {
   AgentPickerCatalogRetries,
   clearAgentPickerJobDemand,
   demandAgentPickerJobModel,
+  failedSupportRead,
   projectAgentPickerEntries,
   requeueAgentPickerCatalogs,
+  requeueSupportReads,
   resetAgentPickerJob,
+  startedSupportRead,
   updateAgentPickerCatalog,
   type AgentPickerCatalogJob,
   type AgentPickerSupportRead
@@ -16,6 +19,7 @@ import type {
   AgentPickerAcquisitionObserver as Observer,
   AgentPickerAcquisitionReads as Reads
 } from './agent-picker-inventory-source'
+import * as cache from './agent-launch-picker-settled-cache'
 
 /** Pending local IPC outlives observers; matching menus must retain its physical owner. */
 const pending = new Map<string, AgentPickerAcquisition>()
@@ -40,7 +44,7 @@ class AgentPickerAcquisition {
     private initial: AgentPickerEntry[],
     private reads: Reads
   ) {
-    this.entries = initial
+    this.entries = cache.seedSettledEntries(key, initial)
     this.jobs = agentPickerCatalogJobs(initial)
     for (const job of this.jobs) {
       this.entries = updateAgentPickerCatalog(this.entries, job, { catalogRead: 'pending' })
@@ -48,7 +52,7 @@ class AgentPickerAcquisition {
     this.defaults = initial
     for (const [i, entry] of initial.entries()) {
       if (entry.structuredDefaultsPending) {
-        this.supports.set(i, { state: 'queued' })
+        this.supports.set(i, cache.seedSettledSupportRead(key, entry.agent))
       }
     }
     this.queued = {
@@ -81,12 +85,7 @@ class AgentPickerAcquisition {
           view.catalog.unavailable !== undefined ||
           view.catalog.listingInProgress === true
       )
-      for (const [i, read] of this.supports) {
-        if (read.state === 'settled' || read.state === 'failed') {
-          this.supports.set(i, { state: 'queued' })
-          this.queued.support.add(i)
-        }
-      }
+      requeueSupportReads(this.supports, this.queued.support)
       if (!this.settingsPending && this.reads.settings) {
         this.defaults = this.initial
         this.readSettings(this.reads.settings)
@@ -199,10 +198,7 @@ class AgentPickerAcquisition {
       !signal.aborted &&
       this.observers.size > 0 &&
       (catalog.waitExpired === true || catalog.listingInProgress === true)
-    this.entries = updateAgentPickerCatalog(this.entries, job, {
-      catalog,
-      catalogRead: refresh ? 'pending' : 'settled'
-    })
+    this.entries = cache.settlePickerCatalog(this.key, this.entries, job, catalog, refresh)
     if (refresh) {
       this.queued.refresh.add(index)
     } else if (advanceAgentPickerJobModel(this.entries, this.jobs, index)) {
@@ -228,7 +224,7 @@ class AgentPickerAcquisition {
       outstanding[kind]++
       const entry = this.entries[kind !== 'support' ? this.jobs[index].index : index]
       if (kind === 'support') {
-        this.supports.set(index, { state: 'pending' })
+        this.supports.set(index, startedSupportRead(this.supports.get(index)))
       } else {
         this.physicalCatalogs++
       }
@@ -253,11 +249,11 @@ class AgentPickerAcquisition {
             })
           : this.reads.support(entry).then(
               (value) => {
-                this.supports.set(index, { state: 'settled', value })
+                this.supports.set(index, cache.rememberSupportRead(this.key, entry.agent, value))
                 this.entries = this.project()
               },
               () => {
-                this.supports.set(index, { state: 'failed' })
+                this.supports.set(index, failedSupportRead(this.supports.get(index)))
                 this.entries = this.project()
               }
             )
@@ -318,9 +314,12 @@ export function demandAgentPickerModelEfforts(key: string, agent: string, model:
   pending.get(key)?.demandModel(agent, model)
 }
 
-export function currentAgentPickerAcquisition(key: string) {
+export function currentAgentPickerAcquisition(key: string, entries?: AgentPickerEntry[]) {
   const resource = pending.get(key)
-  return resource?.currentEntries()
+  if (resource) {
+    return resource.currentEntries()
+  }
+  return entries ? cache.seedSettledEntries(key, entries) : undefined
 }
 
 export function agentPickerAcquisitionDiagnostics() {
