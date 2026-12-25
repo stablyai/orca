@@ -7,7 +7,6 @@
 14 src/main/ai-vault/parse-cache/session-resume-points-table.ts # scanner child only: resume_points side table created at database open, read on a restart restore, written per grown >=8 MB Codex rollout, deleted with its row; not Electron main
 13 src/main/ai-vault/parse-cache/session-scope-cwds-table.ts
 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
-26 src/main/bots/bot-items-reads.ts
 2 src/main/bots/chats/bot-launch-sync.ts
 8 src/main/bots/items/bot-items-edits.ts
 2 src/main/bots/items/bot-items-linked-worker-print-reads.ts
