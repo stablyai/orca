@@ -157,10 +157,10 @@ export function NativeChatResolvedView({
   const onOptimisticSend = useNativeChatOptimisticSend(record, setWorkingInterrupted)
   // Why stable: a per-frame identity would rebuild the session-options surface on every transcript update.
   const onSlashCommand = useLatestHandler((command: string, output?: string) => {
-    const remoteTranscript = runtimeEnvironmentId || isWebClientLocation() ? session.messages : null
-    setCommandMarkers(
-      appendCommandMarkerCache(commandMarkerScope, command, remoteTranscript, output)
-    )
+    const { messages, readPhase } = session
+    const remote = Boolean(runtimeEnvironmentId) || isWebClientLocation()
+    const transcript = { messages, readPhase, remote }
+    setCommandMarkers(appendCommandMarkerCache(commandMarkerScope, command, transcript, output))
   })
 
   const { launchPromptMessage, sessionAfterCommandBoundaries } = useNativeChatDeliveryProjection(

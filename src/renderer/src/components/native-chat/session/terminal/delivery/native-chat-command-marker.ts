@@ -4,13 +4,14 @@ import type { NativeChatMessage } from '../../../../../../../shared/native-chat/
 import { setBoundedScopeCacheEntry } from '../../../../../../../shared/native-chat/input/composer/native-chat-scope-cache'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import type { NativeChatLiveSession } from '../read/native-chat-live-session-contract'
 
 /** Local slash-command feedback replaces user-turn echoes for commands dispatched into the TUI. */
 export type NativeChatCommandMarker = {
   id: string
   command: string
   sentAt: number
-  /** For `/clear`: hides transcript rows up to this time on their host's clock; null hides none. */
+  /** For `/clear`: hides transcript rows up to this time; null hides none. */
   clearsThrough: number | null
   /** What the host answered, for a command the agent never saw. */
   output?: string
@@ -20,6 +21,15 @@ export type NativeChatCommandMarkerScope = {
   paneKey: string
   agent: string
   sessionId: string | null
+}
+
+/** The transcript as read when a command is sent. */
+export type NativeChatCommandMarkerTranscript = Pick<
+  NativeChatLiveSession,
+  'messages' | 'readPhase'
+> & {
+  /** True when another machine's clock stamps the rows. */
+  remote: boolean
 }
 
 const COMMAND_MARKER_LIMIT = 8
@@ -39,8 +49,7 @@ export function readCommandMarkerCache(
 export function appendCommandMarkerCache(
   scope: NativeChatCommandMarkerScope,
   command: string,
-  /** Set when another machine's clock stamps the transcript, so `/clear` cannot bound it by send time. */
-  remoteTranscript: readonly NativeChatMessage[] | null,
+  transcript: NativeChatCommandMarkerTranscript,
   output?: string
 ): NativeChatCommandMarker[] {
   const sentAt = Date.now()
@@ -53,7 +62,7 @@ export function appendCommandMarkerCache(
       id: `${sentAt}-${commandMarkerCounter}`,
       command,
       sentAt,
-      clearsThrough: isClearCommand(command) ? clearBoundary(remoteTranscript, sentAt) : null,
+      clearsThrough: isClearCommand(command) ? clearBoundary(transcript, sentAt) : null,
       ...(output === undefined ? {} : { output })
     }
   ].slice(-COMMAND_MARKER_LIMIT)
@@ -67,16 +76,17 @@ function isClearCommand(command: string): boolean {
 }
 
 function clearBoundary(
-  remoteTranscript: readonly NativeChatMessage[] | null,
+  { messages, readPhase, remote }: NativeChatCommandMarkerTranscript,
   sentAt: number
 ): number | null {
-  if (remoteTranscript === null) {
+  if (!remote) {
     return sentAt
   }
-  let latest: number | null = null
-  for (const message of remoteTranscript) {
-    if (message.timestamp !== null && (latest === null || message.timestamp > latest)) {
-      latest = message.timestamp
+  // Until the read settles, rows may be missing, so send time is the only bound that covers them.
+  let latest = readPhase === 'ready' ? null : sentAt
+  for (const { timestamp } of messages) {
+    if (timestamp !== null && (latest === null || timestamp > latest)) {
+      latest = timestamp
     }
   }
   return latest
@@ -91,7 +101,7 @@ export function applyCommandMarkerBoundaries(
   for (const marker of markers) {
     if (isClearCommand(marker.command)) {
       clearSentAt = Math.max(clearSentAt ?? marker.sentAt, marker.sentAt)
-      // Max, not last: a /clear sent while the transcript was loading must not undo an earlier one.
+      // Max, not last: a /clear that finds an empty transcript must not undo an earlier one.
       if (marker.clearsThrough !== null) {
         clearsThrough = Math.max(clearsThrough ?? marker.clearsThrough, marker.clearsThrough)
       }
