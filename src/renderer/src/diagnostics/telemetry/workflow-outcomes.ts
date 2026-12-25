@@ -78,26 +78,20 @@ const delMode = (o: DelOpts, p: DelOpts): DelP['mode'] =>
   (o?.allowFailedArchiveHook && 'archive_override') ||
   (p?.allowUnverifiedPtyStop && 'always_force') ||
   'confirmed'
-const FS_SYSCALL_PATH_RE =
-  /,\s*(?:open|l?stat|fstat|read|readdir|scandir|access|watch|unlink|realpath|rename|copyfile)\s+['"][^\r\n]*$/gm
-
-export function stripQuotedErrorPaths(text: string): string {
-  return text.replace(FS_SYSCALL_PATH_RE, '')
-}
 export function classifyTransportError(err: unknown, raw: string, code = '') {
   const rep = rpcErr.toRemoteRuntimeClientErrorLike(err)
-  const [c, msg] = [(code || rep.code || '').toLowerCase(), stripQuotedErrorPaths(raw)]
+  const c = (code || rep.code || '').toLowerCase()
   const isTime =
     gitErr.isExecKilledError(err) ||
     /^(?:timeout|runtime_timeout|etimedout)$/.test(c) ||
-    TIMEOUT_RE.test(msg)
+    TIMEOUT_RE.test(raw)
   const isNet =
     isWslDistroNotRunningRefusal(err) ||
     rpcErr.isRuntimeRpcQueueOverloadError(rep) ||
     rpcErr.isRecoverableRemoteRuntimeConnectionError(rep) ||
     /^(?:econnrefused|econnreset|enotfound|enetunreach|ehostunreach)$/.test(c) ||
-    NET_RE.test(msg)
-  const isPerm = /^(?:eacces|eperm|permission_denied|forbidden)$/.test(c) || PERM_RE.test(msg)
+    NET_RE.test(raw)
+  const isPerm = /^(?:eacces|eperm|permission_denied|forbidden)$/.test(c) || PERM_RE.test(raw)
   return isTime ? 'timeout' : isPerm ? 'permission' : isNet ? 'offline' : null
 }
 export function classifyGitRemoteOutcomeError(op: GitOp, st: GitSt, err: unknown) {

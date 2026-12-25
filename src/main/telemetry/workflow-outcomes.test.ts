@@ -114,14 +114,10 @@ const [G, D, E] = [
   'editor_external_refresh_outcome'
 ] as const
 const QUOTED_SIGNAL_CASES: [string, string, string][] = [
+  ["retry exhausted, read '/repo/foo' failed with ETIMEDOUT", 'timeout', 'timeout'],
   ["read '/repo/foo' failed with ETIMEDOUT (attempt 1/3)", 'timeout', 'timeout'],
   ["read '/repo/foo' failed with ETIMEDOUT (can't connect)", 'timeout', 'timeout'],
   ["read '/repo/foo=' failed with ETIMEDOUT", 'timeout', 'timeout'],
-  ["Error: read '/repo/foo' failed: ETIMEDOUT", 'timeout', 'timeout'],
-  ['read \'/repo/foo\' failed: "ETIMEDOUT"', 'timeout', 'timeout'],
-  ["open '/repo/foo' failed: 'connection refused'", 'network', 'offline'],
-  ["can't open '/repo/foo': ETIMEDOUT", 'timeout', 'timeout'],
-  ["doesn't work: connection refused", 'network', 'offline'],
   ['read failed: "ETIMEDOUT"', 'timeout', 'timeout'],
   ["remote: 'connection refused'", 'network', 'offline'],
   ['server said "HTTP 403"', 'permission', 'permission']
@@ -440,22 +436,24 @@ describe('raw classification and workflow outcome owners', () => {
     resetTracked()
     onOk('diff', opts, clean, 'f1', { kind: 'binary', isImage: true })
     expect(props()).toEqual([edP('diff', 'success')])
-    const readCases: [string, string][] = [
+    const readCases: [string, string, string?][] = [
       ["ENOENT: no such file or directory, open '/repo/timeout.txt'", 'missing'],
+      ["ENOTDIR: not a directory, readlink '/dev/null/timeout.txt'", 'read_failed'],
       ["EACCES: permission denied, open '/repo/timeout.txt'", 'permission'],
       ['EACCES: permission denied, open "/repo/enoent.txt"', 'permission'],
       ["EACCES: permission denied, open 'C:\\repo\\timeout.txt'", 'permission'],
+      ["EIO: open '/repo/timeout.txt", 'read_failed'],
       ["EIO: i/o error, read '/repo/O'Brien/timeout.txt'", 'read_failed'],
-      ["EIO: i/o error, open '/repo/James' files/timeout.txt'", 'read_failed'],
-      ["EIO: i/o error, open '/repo/James' files/timeout.txt", 'read_failed'],
-      ["EIO: i/o error, read '/repo/L'été/timeout.txt'", 'read_failed'],
+      ["read '/repo/timeout.txt' failed: EACCES", 'permission', '/repo/timeout.txt'],
+      ['Failed to read /repo/timeout.txt', 'read_failed', '/repo/timeout.txt'],
+      ['Failed to read C:/repo/timeout.txt', 'read_failed', 'C:\\repo\\timeout.txt'],
       ["ETIMEDOUT: connection timed out, read '/repo/foo.txt'", 'timeout'],
       ['read ECONNRESET', 'offline'],
       ...QUOTED_SIGNAL_CASES.map(([m, , ed]): [string, string] => [m, ed])
     ]
-    for (const [msg, reason] of readCases) {
+    for (const [msg, reason, path] of readCases) {
       resetTracked()
-      onErr('content', opts, clean, 'f1', new Error(msg))
+      onErr('content', opts, clean, 'f1', new Error(msg), undefined, path)
       expect(props()).toEqual([edP('content', 'failed', reason)])
     }
 

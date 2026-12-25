@@ -272,14 +272,14 @@ export function useEditorPanelFileContentLoader({
           requestCurrent() ? { ...prev, [id]: keepShownCsvPreview(prev[id], loaded) } : prev
         )
         stampCleanTabDiskBaseline(id, result)
-        noteExtOk('content', options, useAppStore.getState(), id, result)
+        noteExtOk('content', options, useAppStore.getState(), id, result, filePath)
       } catch (err) {
         if (!requestCurrent()) {
           return
         }
         const live = useAppStore.getState()
         const failure = getEditorFileLoadFailureContent(live, worktreeId, readConnectionId, err)
-        noteExtErr('content', options, live, id, err, failure.loadErrorCode)
+        noteExtErr('content', options, live, id, err, failure.loadErrorCode, filePath)
         applyEditorFileLoadFailure({
           error: err,
           fileId: id,
