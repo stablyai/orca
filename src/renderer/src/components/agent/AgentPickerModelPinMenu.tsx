@@ -10,8 +10,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { formatKeybindingList } from '../../../../shared/keybindings/formatting'
-import { stepPinnedModel } from '../../../../shared/settings/agent-pinned-models'
+import { formatKeybindingList } from '#shared/keybindings/formatting'
+import { stepPinnedModel } from '#shared/settings/agent-pinned-models'
 import { focusSetupSearch } from './agent-picker-search-rows'
 
 export type AgentPickerModelPinMenuProps = {

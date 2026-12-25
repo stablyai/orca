@@ -15,14 +15,14 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isCurrentModelFolded,
   type modelPickerSections
-} from '../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
-import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-session/options/model-catalog/legacy-agent-models'
+import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   MAX_PINNED_MODELS,
   stepPinnedModel,
   type AgentPinnedModels
-} from '../../../../shared/settings/agent-pinned-models'
+} from '#shared/settings/agent-pinned-models'
 import {
   getHostSettingUpdateFailedMessage,
   useHostSetting,
