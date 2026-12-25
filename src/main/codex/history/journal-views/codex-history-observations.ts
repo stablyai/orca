@@ -1,3 +1,4 @@
+import type { CodexHistoryHelper } from './codex-history-helper-import'
 import { resolveHistoryDependencies } from './codex-history-dependencies'
 import { codexHistoryAddresses } from './codex-history-addresses'
 import { savedTurnFacts, retainedSize } from './codex-history-workspace'
@@ -8,7 +9,7 @@ import {
   agentJournalSubmissionKey
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { JournalHistoryItems } from '../../../native-chat/agent-session-journal/journal-history-items'
+import type { JournalHistoryItems } from '../../../native-chat/agent-session-journal/history/journal-history-items'
 import {
   codexNonMessageIdentity,
   isCodexMessageItemType,
@@ -39,7 +40,7 @@ export function createCodexHistoryObservations(input: {
   retainedHelperBytes: () => number
   /** A helper's thread: its rows take the live translator's keys, so a later live frame and this
    *  import write one row. */
-  helper?: unknown
+  helper?: CodexHistoryHelper
 }) {
   const live = input.helper !== undefined
   let group: CodexHistoryObservedTurn | null = null
@@ -63,7 +64,10 @@ export function createCodexHistoryObservations(input: {
       group = null
       bytes = 0
     },
-    restore(turn: Record<string, unknown>) {
+    restore(
+      turn: Record<string, unknown>,
+      shifted?: ReadonlyMap<number, AgentJournalItemIdentity | null>
+    ) {
       input.check()
       const turnId = turn.id
       if (typeof turnId !== 'string' || !turnId) {
@@ -93,9 +97,13 @@ export function createCodexHistoryObservations(input: {
           .filter((key) => turn[key] != null)
           .map((key) => [key, turn[key]])
       )
-      // A saved start is Orca's receipt time, which rarely equals Codex's: its status still counts.
+      // A saved start is Orca's receipt time, which rarely equals Codex's: its status still counts,
+      // and a terminal turn may settle a running row, whose content is not final yet.
       target.reported = next.status ?? target.reported
-      const constraints = { ...target.source, ...savedTurnFacts(target.saved) }
+      const constraints = {
+        ...target.source,
+        ...savedTurnFacts(target.saved, terminalHistoryStatus(next.status))
+      }
       const validTurn =
         compatibleHistoryStatus(constraints.status, next.status) &&
         !(constraints.completedAt != null && next.status === 'inProgress') &&
@@ -126,10 +134,7 @@ export function createCodexHistoryObservations(input: {
         input.check()
         const record = readCodexJournalRecord(raw)
         const message = typeof record.type === 'string' && isCodexMessageItemType(record.type)
-        const slot = ordinal
-        if (message) {
-          ordinal++
-        }
+        const slot = message ? ordinal++ : ordinal
         if (typeof record.id !== 'string' || typeof record.type !== 'string') {
           continue
         }
@@ -171,7 +176,8 @@ export function createCodexHistoryObservations(input: {
           refusedInvocations.add(parsed.id)
           continue
         }
-        const resolved = address(identity, observed, target)
+        const at = identity.provider === 'codex' ? shifted?.get(identity.ordinal) : undefined
+        const resolved = at === null ? null : address(at ?? identity, observed, target)
         const previous = resolved ? target.items.get(resolved.key) : undefined
         const chosen = previous
           ? {
@@ -218,7 +224,9 @@ export function createCodexHistoryObservations(input: {
         if (!validTurn && chosen.saved && !previous && !historyItemFinality(observed)) {
           continue
         }
-        const constrained = native ? observed : constrainSavedHistoryItem(chosen.saved, observed)
+        const constrained = native
+          ? observed
+          : constrainSavedHistoryItem(chosen.saved, observed, turnId)
         const anchorOnly: CodexThreadItem = {
           ...historyInvocationFields(observed),
           type: observed.type,

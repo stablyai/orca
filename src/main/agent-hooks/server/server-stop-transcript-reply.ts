@@ -23,10 +23,13 @@ import {
   type IncomingAgentHookEvent,
   type NormalizedLocalHook
 } from './server-types'
+import { firstHookHeardObserver } from '../../telemetry/agent-hook-telemetry'
 
 /** One Stop's pending transcript reads. Each retries on its own timer and publishes its find at
  *  once; any later hook that changes the row ends them all. */
 type StopReplyClaim = {
+  readonly source: AgentHookSource
+  readonly body: unknown
   readonly paneKey: string
   readonly token: string
   readonly generation: number
@@ -77,15 +80,20 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
       return undefined
     }
     // A refused hook must not retry onto, or end the read of, the row it lost to.
-    if (enriched !== rowBefore && !normalized.stopTranscriptPath) {
-      this.scheduleAssistantMessageRetry(source, body, enriched)
+    if (enriched !== rowBefore) {
+      firstHookHeardObserver.onHook?.(enriched.payload.agentType, 'local', enriched.paneKey)
+      if (!normalized.stopTranscriptPath) {
+        this.scheduleAssistantMessageRetry(source, body, enriched)
+      }
     }
-    this.followStopReply(rowBefore, enriched, normalized)
+    this.followStopReply(source, body, rowBefore, enriched, normalized)
     return enriched
   }
 
   /** Spool replay applies with its recorded receipt, then follows up on a Stop's reply the same way. */
-  protected applyReplayedHookAndReply(
+  protected applyReplayAndReply(
+    source: AgentHookSource,
+    body: unknown,
     event: AgentHookEventPayload,
     normalized: NormalizedLocalHook,
     receivedAt: number
@@ -94,13 +102,15 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
     const replay = stampReplayedHookTimestamp(event, receivedAt, rowBefore)
     const enriched = this.applyObservedLocalHook(replay, normalized.onAccepted, receivedAt)
     if (enriched) {
-      this.followStopReply(rowBefore, enriched, normalized)
+      this.followStopReply(source, body, rowBefore, enriched, normalized)
     }
     return enriched
   }
 
   /** After every applied live hook: it ends the pane's pending reads, or starts them for its Stop. */
   protected followStopReply(
+    source: AgentHookSource,
+    body: unknown,
     rowBefore: AgentHookEventPayload | undefined,
     enriched: EnrichedAgentHookEventPayload,
     { stopTranscriptPath, droidVerdictTranscriptPath }: NormalizedLocalHook
@@ -144,6 +154,8 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
       return
     }
     const claim: StopReplyClaim = {
+      source,
+      body,
       paneKey: enriched.paneKey,
       token: this.token,
       generation: this.statusHookGeneration,
@@ -187,6 +199,7 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
       this.token === claim.token &&
       this.statusHookGeneration === claim.generation &&
       this.stopReplyClaims.get(claim.paneKey) === claim &&
+      this.acceptsHook(claim.source, claim.body, claim.paneKey) &&
       row &&
       !('paneSleep' in row && row.paneSleep) &&
       !('providerSessionOnly' in row && row.providerSessionOnly) &&
@@ -209,6 +222,10 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
     attempt = 1,
     progress: { scannedSize?: number } = {}
   ): void {
+    if (!this.currentStopRow(claim)) {
+      this.endStopReplyClaim(claim)
+      return
+    }
     const scan = async (): Promise<StopTranscriptFind | undefined> => {
       const size = await stat(transcriptPath).then(
         (stats) => stats.size,

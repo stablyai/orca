@@ -217,12 +217,12 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     expect(canvas.height).toBe(0)
     expect(onRelease).toHaveBeenCalledTimes(1)
 
-    // Restore synchronously with the updated dimensions once both hidden reasons clear.
+    // Restore synchronously at the last measured box, not the hidden regrowth's cell-grid size, once both hidden reasons clear.
     mod.setWebglChatCoverOccluded(terminal, false)
     expect(restore).not.toHaveBeenCalled()
     parkVisibility.visible = true
     parkVisibility.listeners.forEach((listener) => listener())
-    expect(restore).toHaveBeenCalledWith({ width: 1600, height: 900 })
+    expect(restore).toHaveBeenCalledWith({ width: 1280, height: 720 })
     expect(mod.isWebglCanvasBackingReleased(canvas)).toBe(false)
 
     // Reverse overlap: 4.5s chat-cover + window hide + chat close must wait full 30s of window hide.
@@ -232,7 +232,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     parkVisibility.listeners.forEach((listener) => listener())
     mod.setWebglChatCoverOccluded(terminal, false)
     await vi.advanceTimersByTimeAsync(1_000)
-    expect(canvas.width).toBe(1600)
+    expect(canvas.width).toBe(1280)
     await vi.advanceTimersByTimeAsync(29_000)
     expect(canvas.width).toBe(0)
 
@@ -247,23 +247,23 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     nativeShown = true
     systemResumedListeners.forEach((cb) => cb())
     await vi.advanceTimersByTimeAsync(0)
-    expect(restore).toHaveBeenCalledWith({ width: 1600, height: 900 })
-    expect(canvas.width).toBe(1600)
+    expect(restore).toHaveBeenCalledWith({ width: 1280, height: 720 })
+    expect(canvas.width).toBe(1280)
 
     // Active DEC-2026 frame defers collapse without forcing a 0x0 release while open, and collapses once settled.
     terminal.modes.synchronizedOutputMode = true
     mod.setWebglChatCoverOccluded(terminal, true)
     await vi.advanceTimersByTimeAsync(5_000)
-    expect(canvas.width).toBe(1600)
+    expect(canvas.width).toBe(1280)
     mod.setWebglPaneSuspended(terminal, true)
     mod.setWebglChatCoverOccluded(terminal, false)
     terminal.modes.synchronizedOutputMode = false
     await vi.advanceTimersByTimeAsync(29_500)
     terminal.modes.synchronizedOutputMode = true
     await vi.advanceTimersByTimeAsync(500)
-    expect(canvas.width).toBe(1600)
+    expect(canvas.width).toBe(1280)
     await vi.advanceTimersByTimeAsync(2_000)
-    expect(canvas.width).toBe(1600)
+    expect(canvas.width).toBe(1280)
     terminal.modes.synchronizedOutputMode = false
     await vi.advanceTimersByTimeAsync(250)
     expect(canvas.width).toBe(0)
@@ -447,7 +447,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
       mod.stopReleasingWebglCanvasBacking(c)
     }
 
-    // Finding #12: Measured hidden prewarm (real layout box, isVisible=false) registered before the visible pane
+    // Measured hidden prewarm (real layout box, isVisible=false) registered before the visible pane
     // defers after visible paint on unminimize, and promotes immediately on selection without waiting for resize.
     const measuredOrder: string[] = []
     let measuredVisible = false
@@ -636,7 +636,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
       expect(control.canLightResumePaneRendering((visit) => newer.some(visit))).toBe(true)
       control.resumeLightTabPaneRendering(newer, newer)
 
-      // P2 #7: With 6 synchronized owners A-F oldest-first, reclassifying A as full-hidden must evict A and B (retaining C,D,E,F).
+      // With 6 synchronized owners A-F oldest-first, reclassifying A as full-hidden must evict A and B (retaining C,D,E,F).
       const syncOwners = Array.from({ length: 6 }, () => ({
         owner: {},
         pane: createFakePane({ syncOutput: true })
@@ -718,7 +718,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     ).toBe(true)
     expect(speculativePrewarm.pane.webglAddon).toBeNull()
     expect(activeTabs.every((tab) => tab.pane.webglAddon !== null)).toBe(true)
-    // Finding #13: Still-leased keyboard neighbor (retain: 'spare-only') does NOT evict when full,
+    // Still-leased keyboard neighbor (retain: 'spare-only') does NOT evict when full,
     // stays warm when spare capacity exists, and yields first when a real tab needs the slot.
     const spareNeighborFull = { owner: {}, pane: createFakePane() }
     expect(
@@ -755,7 +755,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
       control.resumeLightTabPaneRendering([tab.pane], tab.owner)
     }
 
-    // Finding #14: Synchronized speculative neighbor yields BEFORE blocking or evicting a real active tab.
+    // Synchronized speculative neighbor yields BEFORE blocking or evicting a real active tab.
     const realSyncTabs = Array.from({ length: 5 }, () => ({
       owner: {},
       pane: createFakePane({ syncOutput: true })
@@ -787,7 +787,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     expect(incomingRealOrdinary.pane.webglAddon).not.toBeNull()
     expect(realSyncTabs.every((tab) => tab.pane.webglAddon !== null)).toBe(true)
 
-    // Finding #15: Reduced full-hide cap (6->4) trims existing entries even when incoming admission fails (pruning speculative first).
+    // Reduced full-hide cap (6->4) trims existing entries even when incoming admission fails (pruning speculative first).
     control.resumeLightTabPaneRendering([incomingRealOrdinary.pane], incomingRealOrdinary.owner)
     const specForTrim = { owner: {}, pane: createFakePane({ syncOutput: true }) }
     expect(

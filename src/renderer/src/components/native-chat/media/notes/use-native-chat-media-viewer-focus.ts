@@ -44,16 +44,15 @@ function enterBody(session: NativeChatMediaViewerFocusSession): () => void {
 
 // The control the pointer last pressed. A mouse click on a tile may leave focus on the page (macOS
 // does not focus buttons on click), and that control is still what opened the viewer.
-let pressed: WeakRef<Element> | null = null
+let pressed: Element | null = null
 if (typeof document !== 'undefined') {
   document.addEventListener(
     'pointerdown',
     (event) => {
-      const control =
+      pressed =
         event.target instanceof Element
           ? event.target.closest('button, a[href], [tabindex]:not([tabindex="-1"])')
           : null
-      pressed = control ? new WeakRef(control) : null
     },
     true
   )
@@ -86,9 +85,7 @@ function openBody(session: NativeChatMediaViewerFocusSession, event: Event): voi
   // The first image records the opener; a stepped-to image finds focus already inside the viewer.
   if (session.opener === null) {
     const active = document.activeElement
-    session.opener =
-      nominated ?? (active && active !== document.body ? active : (pressed?.deref() ?? null))
-    pressed = null
+    session.opener = nominated ?? (active && active !== document.body ? active : pressed)
     nominated = null
     session.around = []
     for (
@@ -112,16 +109,12 @@ function closeBody(session: NativeChatMediaViewerFocusSession, event: Event): vo
   const around = session.around
   session.opener = null
   session.around = []
-  const replacementId = replacement
-  replacement = null
-  if (event.defaultPrevented) {
-    return
-  }
-  const replacedBy = replacementId
+  const replacedBy = replacement
     ? document.querySelector<HTMLElement>(
-        `[data-native-chat-attachment-id="${CSS.escape(replacementId)}"]`
+        `[data-native-chat-attachment-id="${CSS.escape(replacement)}"]`
       )
     : null
+  replacement = null
   const target =
     previous instanceof HTMLElement && previous.isConnected
       ? previous

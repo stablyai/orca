@@ -92,6 +92,8 @@ describe('deferred desktop daemon startup and lazy single-flight initialization'
 
   beforeEach(async () => {
     userDataDir = await mkdtemp(join(os.tmpdir(), 'orca-deferred-daemon-'))
+    // Retained Codex panes use the hook user-data path outside Electron.
+    vi.stubEnv('ORCA_USER_DATA_PATH', userDataDir)
     setAppEnvironment({
       isPackaged: () => false,
       getPath: () => userDataDir,
@@ -116,6 +118,7 @@ describe('deferred desktop daemon startup and lazy single-flight initialization'
       await liveServer.shutdown().catch(() => {})
       liveServer = null
     }
+    vi.unstubAllEnvs()
     vi.restoreAllMocks()
     await rm(userDataDir, { recursive: true, force: true })
   })

@@ -2,42 +2,63 @@
 
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import type { AppState } from '@/store/types'
+import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
+import { followFramePaneMoves, recoverFramePaneDrafts } from './frame-moved-terminal-panes'
 
-type MountedPaneTreeReconciler = () => void
+type MountedPaneTreeReconciler = {
+  reconcile: () => void
+  /** The tab still shows a pane its tree dropped; only another tab's frame can say it moved there. */
+  awaitsMovedPane: () => boolean
+}
 
 const reconcilersByTabId = new Map<string, MountedPaneTreeReconciler>()
 
 /** Register a mounted TerminalPane's frame-tree reconciler; returns its cleanup. */
 export function registerMountedPaneTreeReconciler(
   tabId: string,
-  reconcile: MountedPaneTreeReconciler
+  reconciler: MountedPaneTreeReconciler
 ): () => void {
-  reconcilersByTabId.set(tabId, reconcile)
+  reconcilersByTabId.set(tabId, reconciler)
   return () => {
-    if (reconcilersByTabId.get(tabId) === reconcile) {
+    if (reconcilersByTabId.get(tabId) === reconciler) {
       reconcilersByTabId.delete(tabId)
     }
   }
 }
 
-/** Reconcile mounted tabs whose stored terminal layout changed during this frame flush. */
-export function reconcileMountedPaneTreesAfterFlush(
-  before: AppState['terminalLayoutsByTabId'],
-  after: AppState['terminalLayoutsByTabId']
+function changedPaneTree(previous: AppState, current: AppState, ids: Iterable<string>): boolean {
+  for (const id of ids) {
+    const oldRoot = previous.terminalLayoutsByTabId[id]?.root
+    if (oldRoot && oldRoot !== current.terminalLayoutsByTabId[id]?.root) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Transfer pane state even for unmounted tabs, then update the affected managers. */
+export function reconcileFramePanes(
+  previous: AppState,
+  current: AppState,
+  cache: WorkspaceLayoutCache,
+  changed: readonly string[],
+  streamOpen: boolean
 ): void {
-  if (before === after || reconcilersByTabId.size === 0) {
+  if (streamOpen && changed.length) {
+    recoverFramePaneDrafts(cache, changed, current.transferAgentPaneAuthority)
+  }
+  const before = previous.terminalLayoutsByTabId
+  const after = current.terminalLayoutsByTabId
+  if (before === after) {
     return
   }
   const changes = readRecordChanges(after, before)
-  if (changes?.kind === 'addressed') {
-    for (const tabId of changes.keys) {
-      reconcilersByTabId.get(tabId)?.()
-    }
-    return
+  if (changes?.kind !== 'addressed' || changedPaneTree(previous, current, changes.keys)) {
+    followFramePaneMoves(previous, current, cache, changed)
   }
-  for (const tabId of reconcilersByTabId.keys()) {
-    if (after[tabId] !== before[tabId]) {
-      reconcilersByTabId.get(tabId)?.()
+  for (const [tabId, { reconcile, awaitsMovedPane }] of reconcilersByTabId) {
+    if (after[tabId] !== before[tabId] || awaitsMovedPane()) {
+      reconcile()
     }
   }
 }

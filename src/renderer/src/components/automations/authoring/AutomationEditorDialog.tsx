@@ -34,6 +34,7 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { closeUnfocusedMonacoFindOrPreventDialogDismiss } from '@/components/editor/monaco/monaco-find-widget'
+import { botTargetError } from './automation-validation'
 import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictNotice'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
@@ -97,6 +98,8 @@ type AutomationEditorDialogProps = {
   launchAuthority?: AutomationAuthorityRef
   open: boolean
   isEditing: boolean
+  targetEdited?: boolean
+  recordedTargetSelected?: boolean
   isSaving: boolean
   canSave: boolean
   repos: readonly Repo[]
@@ -130,6 +133,8 @@ export function AutomationEditorDialog({
   launchAuthority,
   open,
   isEditing,
+  targetEdited = false,
+  recordedTargetSelected = false,
   isSaving,
   canSave,
   repos,
@@ -164,8 +169,15 @@ export function AutomationEditorDialog({
   } | null>(null)
   const lastEditorFocus = React.useRef<HTMLElement>(null)
   const templateButtonRef = React.useRef<HTMLButtonElement>(null)
+  const promptRef = React.useRef<{ focus: () => void }>(null)
   const dialogContentRef = React.useRef<HTMLDivElement>(null)
   const isCreateMode = !isEditing
+  const missingWorkspace =
+    (isCreateMode || targetEdited) &&
+    !draft.bot &&
+    draft.workspaceMode === 'existing' &&
+    (!draft.workspaceId ||
+      (!recordedTargetSelected && !worktrees.some((worktree) => worktree.id === draft.workspaceId)))
   const selectedDestination = isCreateMode ? createDestination : editDestination
   const hostKey =
     selectedDestination?.resolution.status === 'ready'
@@ -291,12 +303,14 @@ export function AutomationEditorDialog({
           className="flex min-h-0 flex-1 flex-col scrollbar-sleek @max-[35rem]:overflow-y-auto @min-[35rem]:flex-row"
         >
           <AutomationEditorPromptSection
+            promptRef={promptRef}
             invalid={attempted && !draft.prompt.trim()}
             draft={draft}
             onDraftChange={handleDraftChange}
             onDismiss={() => requestOpenChange(false)}
           />
           <AutomationEditorSettingsSidebar
+            workspaceInvalid={attempted && missingWorkspace}
             attempted={attempted}
             launchWorkspace={launchWorkspace}
             launchAuthority={launchAuthority}
@@ -340,9 +354,24 @@ export function AutomationEditorDialog({
           onOpenChange={requestOpenChange}
           onSave={() => {
             setAttempted(true)
-            if (draft.prompt.trim()) {
-              onSave()
+            if (
+              !draft.prompt.trim() ||
+              (draft.bot && botTargetError(draft.bot)) ||
+              missingWorkspace
+            ) {
+              requestAnimationFrame(() => {
+                const field =
+                  dialogContentRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
+                field?.scrollIntoView({ block: 'center' })
+                if (!draft.prompt.trim()) {
+                  promptRef.current?.focus()
+                } else {
+                  field?.focus({ preventScroll: true })
+                }
+              })
+              return
             }
+            onSave()
           }}
         />
         {decision && (

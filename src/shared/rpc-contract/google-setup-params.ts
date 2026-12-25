@@ -77,6 +77,8 @@ export const GoogleSetupStart = lazyZodSchema(() =>
 export const GoogleSetupAnswer = lazyZodSchema(() =>
   z.object({
     botId: Text(200),
+    runId: Text(80).optional(),
+    copy: z.number().int().nonnegative().optional(),
     card: z.enum(GOOGLE_SETUP_CARDS),
     values: Values
   })
@@ -90,6 +92,7 @@ export type GoogleSetupKeyCandidate = { name: string; id: string; savedAt: numbe
 export const GoogleSetupImportHostKey = lazyZodSchema(() =>
   z.object({
     botId: Text(200),
+    runId: Text(80).optional(),
     file: z.object({ name: Text(255), id: Text(200) }).optional()
   })
 )

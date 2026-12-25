@@ -2,8 +2,17 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { NATIVE_CHAT_APPEARANCE_ROOT_CLASS } from '../appearance/native-chat-appearance-style'
 import { NativeChatComposerNotices } from '../composer/controls/NativeChatComposerNotices'
 import { structuredSessionNotices } from '../messages/notices/native-chat-structured-session-notices'
-import type { NativeChatHostSetup } from './native-chat-host-setup'
+import { NativeChatHostSetupContext, type NativeChatHostSetup } from './native-chat-host-setup'
+import { NativeChatTranscriptSignInNotice } from './NativeChatSignInRow'
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
+
+const RAN_ON_ANOTHER_ACCOUNT = [false, true].map((signedIn): NativeChatHostSetup => ({
+  signIn: { signingIn: false, signedIn, signIn: () => {} },
+  install: null,
+  host: { kind: 'local' },
+  signInAccountLabel: 'Work',
+  nextAccountLabel: 'Personal'
+}))
 
 function Composer({
   agentLabel,
@@ -71,6 +80,20 @@ function NamedAccountNotices() {
           account="managed"
           setup={{ ...managedBase, signInAccountLabel: 'Work' }}
         />
+      </section>
+      <section className="space-y-2">
+        <h3 className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
+          Transcript · turn ran on another account, then signed in
+        </h3>
+        {RAN_ON_ANOTHER_ACCOUNT.map((setup) => (
+          <NativeChatHostSetupContext.Provider key={String(setup.signIn?.signedIn)} value={setup}>
+            <NativeChatTranscriptSignInNotice
+              agentName="Claude"
+              account="managed"
+              fallback={() => null}
+            />
+          </NativeChatHostSetupContext.Provider>
+        ))}
       </section>
       <section className="space-y-2">
         <h3 className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">

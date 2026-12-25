@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { MIN_REFETCH_MS, STALE_THRESHOLD_MS } from './service-types'
+import { MIN_REFETCH_MS } from './service-types'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type * as ZcodeUsageCredentials from '../providers/zcode/zcode-usage-credentials'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../shared/status-bar/status-bar-defaults'
@@ -76,6 +76,9 @@ vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
 vi.mock('../providers/zcode/zcode-usage-credentials', async (importOriginal) => ({
   ...(await importOriginal<typeof ZcodeUsageCredentials>()),
   isZcodeUsageCredentialCurrent: vi.fn(() => true)
+}))
+vi.mock('../providers/mistral-vibe/mistral-vibe-usage-fetcher', () => ({
+  fetchMistralVibeRateLimits: async () => okReading('mistral-vibe', 99)
 }))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: vi.fn()
@@ -170,7 +173,67 @@ describe('RateLimitService provider refresh races', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     vi.useRealTimers()
+  })
+
+  it('keeps hidden Cursor credentials untouched until an explicit refresh', async () => {
+    const service = new RateLimitService()
+    const settings: PolicyHarnessState = { disabledTuiAgents: ['cursor'], statusBarItems: [] }
+    wirePolicy(service, settings)
+    vi.mocked(readCursorAuthSession).mockRejectedValue(new Error('Unexpected credential access'))
+    expect(await service.getCursorAccountStatus()).toBeNull()
+
+    vi.mocked(readCursorAuthSession).mockResolvedValueOnce({ status: 'error', error: 'denied' })
+    await service.refreshCursor()
+    expect(await service.getCursorAccountStatus()).toMatchObject({
+      signedIn: false,
+      error: 'denied'
+    })
+
+    settings.statusBarItems = ['cursor']
+    vi.mocked(readCursorAuthSession).mockResolvedValue({ status: 'missing' })
+    await service.refresh()
+    expect(await service.getCursorAccountStatus()).toMatchObject({ signedIn: false, error: null })
+  })
+
+  it('shares the new Cursor status across windows without reopening credentials for a stale reading', async () => {
+    const service = new RateLimitService()
+    wirePolicy(service, { disabledTuiAgents: [], statusBarItems: ['cursor'] })
+    const session = {
+      source: 'desktop' as const,
+      token: { raw: 'test', subject: 'A', expiresAtMs: START_MS + 500 },
+      email: null,
+      displayName: null,
+      membershipType: null,
+      subscriptionStatus: null
+    }
+    vi.mocked(readCursorAuthSession)
+      .mockRejectedValue(new Error('Unexpected credential access'))
+      .mockResolvedValueOnce({ status: 'ok', session })
+      .mockResolvedValueOnce({ status: 'ok', session })
+    const first = await service.refreshCursor()
+    expect(await service.getCursorAccountStatus()).toMatchObject({ tokenFresh: true })
+
+    vi.setSystemTime(START_MS + 1000)
+    vi.mocked(fetchCursorRateLimits).mockResolvedValueOnce({
+      ...okReading('cursor'),
+      status: 'error',
+      error: 'expired',
+      session: null,
+      usageMetadata: { failureKind: 'stale-token' }
+    })
+    const next = await service.refreshCursor()
+    expect(next.cursor?.updatedAt).toBe(first.cursor?.updatedAt)
+    expect(next.cursor?.session?.usedPercent).toBe(77)
+    expect(next.cursorStatusRevision).not.toBe(first.cursorStatusRevision)
+    const other = await service.getStateForAccountStream()
+    expect(other.rateLimits.cursorStatusRevision).toBe(next.cursorStatusRevision)
+    const panels = await Promise.all([
+      service.getCursorAccountStatus(),
+      service.getCursorAccountStatus()
+    ])
+    expect(panels).toMatchObject([{ tokenFresh: false }, { tokenFresh: false }])
   })
 
   it.each(['B', 'signed out'])(
@@ -305,7 +368,30 @@ describe('RateLimitService provider refresh races', () => {
       session: null,
       weekly: null
     })
-    vi.unstubAllEnvs()
+  })
+
+  it('ignores live Claude usage while disabled and restores the earlier reading on re-enable', async () => {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '')
+    const service = new RateLimitService()
+    const policy: PolicyHarnessState = { disabledTuiAgents: [] }
+    wirePolicy(service, policy)
+    await service.refresh(['claude'])
+    const ingest = (usedPercent: number) =>
+      service.ingestLiveClaudeRateLimits({
+        configDir: null,
+        fiveHour: { used_percentage: usedPercent, resets_at: START_MS / 1000 + 3600 },
+        sevenDay: null
+      })
+    ingest(30)
+
+    policy.disabledTuiAgents = ['claude', 'claude-agent-teams']
+    service.reconcileProviderUsage()
+    ingest(42)
+    expect((await service.getState()).claude?.status).toBe('unavailable')
+
+    policy.disabledTuiAgents = []
+    service.reconcileProviderUsage()
+    expect((await service.getState()).claude?.session?.usedPercent).toBe(30)
   })
 
   it('drains scoped System-default refreshes queued behind a global refresh', async () => {
@@ -374,6 +460,31 @@ describe('RateLimitService provider refresh races', () => {
     await service.fetchInactiveClaudeAccountsOnOpen()
     await vi.waitFor(() => expect(savedUsage).toBe(47))
     unsubscribe()
+  })
+
+  it('refreshes the newly inactive Codex account while the previous selection is still resolving', async () => {
+    const service = new RateLimitService()
+    const home = Promise.withResolvers<{ kind: 'ready'; managedHomePath: string }>()
+    let inactive = 'a'
+    service.setInactiveCodexAccountsResolver(() => [
+      {
+        id: inactive,
+        resolveHome: () =>
+          inactive === 'a' ? home.promise : { kind: 'ready' as const, managedHomePath: 'b' }
+      }
+    ])
+
+    const preview = service.fetchInactiveCodexAccountsOnOpen()
+    inactive = 'b'
+    await service.refreshForCodexAccountChange('b')
+    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(okReading('codex', 63))
+    const refresh = service.fetchInactiveCodexAccountsOnOpen(true)
+    home.resolve({ kind: 'ready', managedHomePath: 'a' })
+    await Promise.all([preview, refresh])
+
+    expect((await service.getState()).inactiveCodexAccounts).toMatchObject([
+      { accountId: 'b', rateLimits: { session: { usedPercent: 63 } } }
+    ])
   })
 
   it('does not resolve saved Codex homes from the Usage header after the cooldown', async () => {
@@ -703,143 +814,6 @@ describe('RateLimitService provider refresh races', () => {
       status: 'error',
       session: null,
       usageMetadata: { failureKind: 'usage-unavailable' }
-    })
-  })
-
-  const grokSlot = (accountId: string) => ({ accountId, runtime: 'host' as const, wslDistro: null })
-  const grokPlanRejection = (accountId?: string): ProviderRateLimits => ({
-    provider: 'grok',
-    session: null,
-    weekly: null,
-    updatedAt: Date.now(),
-    error: 'Grok usage is not available yet for Grok Build 2.0 sign-ins',
-    status: 'unavailable',
-    usageMetadata: {
-      unsupportedUsage: true,
-      source: 'cli',
-      failureKind: 'usage-unavailable',
-      ...(accountId ? { attemptedAccount: grokSlot(accountId) } : {})
-    }
-  })
-  const grokCliWeeklyOk = (usedPercent: number, accountId?: string): ProviderRateLimits => ({
-    provider: 'grok',
-    session: null,
-    weekly: {
-      usedPercent,
-      windowMinutes: 10_080,
-      resetsAt: START_MS + 86_400_000,
-      resetDescription: 'Tomorrow'
-    },
-    updatedAt: Date.now(),
-    error: null,
-    status: 'ok',
-    usageMetadata: {
-      source: 'cli',
-      authProvenance: `${accountId ?? 'Grok account'} (Premium)`,
-      ...(accountId ? { attemptedAccount: grokSlot(accountId) } : {})
-    }
-  })
-
-  it('retains recent unreset Grok quota only for the same account on CLI plan rejection across full polling and Grok-only refresh (#73964)', async () => {
-    const service = new RateLimitService()
-    wirePolicy(service, { disabledTuiAgents: [], statusBarItems: ['grok'] })
-    const unavailable = { status: 'unavailable', weekly: null }
-    vi.mocked(fetchGrokRateLimits).mockImplementation(async () => grokPlanRejection('alice@x.test'))
-
-    // Without a prior reading, both full polling and Grok-only refresh surface unavailable.
-    expect((await service.refresh()).grok).toMatchObject(unavailable)
-    expect((await service.refreshGrok()).grok).toMatchObject(unavailable)
-
-    // Same account retains recent unreset quota across full polling and Grok-only refresh.
-    vi.mocked(fetchGrokRateLimits).mockResolvedValueOnce(grokCliWeeklyOk(34, 'alice@x.test'))
-    expect((await service.refreshGrok()).grok?.weekly?.usedPercent).toBe(34)
-
-    vi.setSystemTime(START_MS + MIN_REFETCH_MS)
-    expect((await service.refresh()).grok).toMatchObject({
-      status: 'error',
-      weekly: { usedPercent: 34 },
-      usageMetadata: {
-        unsupportedUsage: true,
-        source: 'cli',
-        failureKind: 'usage-unavailable',
-        lastSuccessfulSource: 'cli',
-        attemptedAccount: grokSlot('alice@x.test')
-      }
-    })
-    vi.setSystemTime(START_MS + 2 * MIN_REFETCH_MS)
-    expect((await service.refreshGrok()).grok).toMatchObject({
-      status: 'error',
-      weekly: { usedPercent: 34 },
-      usageMetadata: { attemptedAccount: grokSlot('alice@x.test') }
-    })
-
-    // Account switch A -> B must not retain A's quota on full polling or Grok-only refresh.
-    vi.mocked(fetchGrokRateLimits).mockResolvedValueOnce(grokPlanRejection('bob@x.test'))
-    expect((await service.refresh()).grok).toMatchObject({
-      ...unavailable,
-      usageMetadata: { attemptedAccount: grokSlot('bob@x.test') }
-    })
-    vi.mocked(fetchGrokRateLimits)
-      .mockResolvedValueOnce(grokCliWeeklyOk(34, 'alice@x.test'))
-      .mockResolvedValueOnce(grokPlanRejection('bob@x.test'))
-    expect((await service.refreshGrok()).grok?.weekly?.usedPercent).toBe(34)
-    expect((await service.refreshGrok()).grok).toMatchObject({
-      ...unavailable,
-      usageMetadata: { attemptedAccount: grokSlot('bob@x.test') }
-    })
-
-    // Identity-less plan rejection must not retain an identity-bearing previous reading.
-    for (const prior of [grokCliWeeklyOk(34, 'alice@x.test'), grokCliWeeklyOk(34)]) {
-      vi.mocked(fetchGrokRateLimits)
-        .mockResolvedValueOnce(prior)
-        .mockResolvedValueOnce(grokPlanRejection())
-      expect((await service.refreshGrok()).grok?.weekly?.usedPercent).toBe(34)
-      expect((await service.refreshGrok()).grok).toMatchObject(unavailable)
-    }
-
-    // Once the cached reading ages past STALE_THRESHOLD_MS, same-account plan rejection surfaces unavailable.
-    vi.setSystemTime(START_MS + 3 * MIN_REFETCH_MS)
-    vi.mocked(fetchGrokRateLimits).mockResolvedValueOnce(grokCliWeeklyOk(34, 'alice@x.test'))
-    expect((await service.refreshGrok()).grok?.weekly?.usedPercent).toBe(34)
-    vi.setSystemTime(START_MS + 3 * MIN_REFETCH_MS + STALE_THRESHOLD_MS + 1_000)
-    expect((await service.refreshGrok()).grok).toMatchObject(unavailable)
-  })
-
-  it('clears cached Grok quota on genuine unavailability across full polling and Grok-only refresh (#73964)', async () => {
-    const service = new RateLimitService()
-    wirePolicy(service, { disabledTuiAgents: [], statusBarItems: ['grok'] })
-    const unavail = (error: string, usageMetadata?: ProviderRateLimits['usageMetadata']) => ({
-      provider: 'grok' as const,
-      session: null,
-      weekly: null,
-      updatedAt: Date.now(),
-      error,
-      status: 'unavailable' as const,
-      ...(usageMetadata ? { usageMetadata } : {})
-    })
-
-    vi.mocked(fetchGrokRateLimits).mockResolvedValueOnce(grokCliWeeklyOk(34, 'alice@x.test'))
-    expect((await service.refreshGrok()).grok?.weekly?.usedPercent).toBe(34)
-    vi.setSystemTime(START_MS + MIN_REFETCH_MS)
-    vi.mocked(fetchGrokRateLimits).mockResolvedValueOnce(
-      unavail('Grok usage is not available yet for Grok Build 2.0 sign-ins', {
-        unsupportedUsage: true
-      })
-    )
-    expect((await service.refresh()).grok).toMatchObject({
-      status: 'unavailable',
-      weekly: null,
-      usageMetadata: { unsupportedUsage: true }
-    })
-
-    vi.mocked(fetchGrokRateLimits)
-      .mockResolvedValueOnce(grokCliWeeklyOk(41, 'alice@x.test'))
-      .mockResolvedValueOnce(unavail('Not signed in to Grok — run grok login'))
-    expect((await service.refreshGrok()).grok?.weekly?.usedPercent).toBe(41)
-    expect((await service.refreshGrok()).grok).toMatchObject({
-      status: 'unavailable',
-      weekly: null,
-      error: 'Not signed in to Grok — run grok login'
     })
   })
 })

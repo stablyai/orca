@@ -1,6 +1,6 @@
 // The active worktree's session.tabs stream on a relayed WSL host its machine stopped idle was
 // retried on backoff, refused each time, logging "subscription failed" every 30 s. It now holds,
-// with no call while the host sleeps (E9: nothing here wakes it), and subscribes once listed awake.
+// with no call while the host sleeps (nothing here wakes it), and subscribes once listed awake.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
