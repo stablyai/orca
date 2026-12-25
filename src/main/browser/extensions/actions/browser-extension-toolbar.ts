@@ -52,6 +52,7 @@ import {
   parseChromeExtensionUrl,
   resolveBrowserExtensionRequestedUrl
 } from '../../../../shared/browser/extensions/browser-extension-url'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 const TOOLBAR_CHANGED_DELAY_MS = 50
 
@@ -222,7 +223,7 @@ export function activateBrowserExtensionAction(args: {
     }
     return { ok: true }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
 }
 

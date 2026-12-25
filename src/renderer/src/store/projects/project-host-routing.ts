@@ -137,12 +137,7 @@ export async function fetchProjectHostSetupCompatibility(
         params,
         CATALOG_READ_TIMEOUTS
       ),
-      callRuntimeRpc<{ setups: ProjectHostSetup[] }>(
-        target,
-        'projectHostSetup.list',
-        undefined,
-        CATALOG_READ_TIMEOUTS
-      )
+      callRuntimeRpc(target, 'projectHostSetup.list', undefined, CATALOG_READ_TIMEOUTS)
     ])
     return {
       ...adoptEndpointProjectCatalog(target, projectResponse.projects, setupResponse.setups),

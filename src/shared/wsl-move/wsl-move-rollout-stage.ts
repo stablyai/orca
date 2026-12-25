@@ -10,7 +10,8 @@
 import type { WslHostsAutoMove } from '../remote-runtime/wsl-hosts/wsl-hosts-policy'
 
 /** The percent of installs (by their 0–99 bucket) that Stage 2 reaches; 0 is off, 100 everyone. */
-export const WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT = 100
+// 0 until a move keeps unsaved edits reachable in the window; back to 100 with that fix.
+export const WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT = 0
 
 /**
  * The bridge's end state (local `\\wsl.localhost` projects offline), staged the same way and by the
@@ -20,10 +21,10 @@ export const WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT = 100
 export const WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT = 25
 
 /**
- * Slice 9e: a finished move's retained local rows leave once their host holds the project and the
+ * A finished move's retained local rows leave once their host holds the project and the
  * grace has passed. Staged by the same bucket; dormant at 0 until a release raises it. Its kill
  * switch is a patch release setting 0: rows already purged stay purged, and nothing else changes.
- * Downgrade floor: raise it only once every downgrade target carries #74345 (and so 9a-9d).
+ * Downgrade floor: raise it only once every downgrade target carries #74345.
  */
 export const WSL_MOVED_ROW_PURGE_DEFAULT_ROLLOUT_PERCENT = 0
 
