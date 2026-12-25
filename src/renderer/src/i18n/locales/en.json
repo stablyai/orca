@@ -1326,6 +1326,13 @@
       }
     },
     "appearance": {
+      "showCalendarButton": {
+        "label": "Show Calendar & To-Do button",
+        "description": "Show the Calendar & To-Do shortcut in the left navigation rail.",
+        "keywordCalendar": "calendar",
+        "keywordTodo": "todo",
+        "keywordSchedule": "schedule"
+      },
       "language": {
         "title": "Language",
         "description": "Choose the language used by the Orca interface.",
@@ -36001,6 +36008,7 @@
     "navigationLabel": "App navigation",
     "toolsLabel": "App tools",
     "workspaces": "Workspaces",
+    "calendar": "Calendar & To-Do",
     "more": "More",
     "resources": "Resources",
     "customize": "Customize",
@@ -36037,6 +36045,135 @@
       "openSettings": "Open Settings",
       "declinedTitle": "App rail stays off",
       "declinedDescription": "You can turn on App rail anytime in Settings › Appearance."
+    }
+  },
+  "railCalendar": {
+    "title": "Calendar & To-Do",
+    "close": "Close Calendar & To-Do",
+    "defaultBotOwner": "Orca Automation",
+    "defaultPerson": "Self",
+    "todayButton": "Today",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "newTodo": "New to-do",
+    "allDay": "All day",
+    "lunarPrefix": "Lunar {{label}}",
+    "sideHandler": "Assignee: {{name}}",
+    "quickAddPlaceholder": "Add a to-do for this day...",
+    "weekday": {
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat",
+      "sun": "Sun"
+    },
+    "holiday": {
+      "rest": "Off",
+      "work": "Work"
+    },
+    "weather": {
+      "addCity": "Weather",
+      "clearCity": "Turn off",
+      "switchCity": "Switch weather city",
+      "cityPickerTitle": "Weather city",
+      "cityPlaceholder": "Enter city name...",
+      "cityNotFound": "City not found or offline. Try a preset city.",
+      "noForecast": "No forecast for this date",
+      "tempShort": "{{value}}°C",
+      "range": "{{min}}–{{max}}°C",
+      "humidity": "Humidity {{value}}%"
+    },
+    "source": {
+      "ariaLabel": "Filter by source",
+      "all": "All",
+      "personal": "Personal",
+      "bot": "Bot summary"
+    },
+    "section": {
+      "personal": "Personal to-dos",
+      "bot": "Bot summary"
+    },
+    "empty": {
+      "personal": "No personal to-dos for this day",
+      "bot": "No Bot items for this day"
+    },
+    "priority": {
+      "high": "High priority",
+      "medium": "Medium priority",
+      "low": "Low priority"
+    },
+    "actions": {
+      "toggleComplete": "Toggle complete",
+      "edit": "Edit",
+      "delete": "Delete",
+      "cancel": "Cancel",
+      "saveChanges": "Save changes",
+      "addTodo": "Add to-do"
+    },
+    "detail": {
+      "heading": "Item details",
+      "expandToTop": "Expand to top",
+      "collapseToBottom": "Collapse to bottom",
+      "restoreDefault": "Restore default view",
+      "showDetails": "Show item details",
+      "holidayRest": "Statutory holiday",
+      "holidayWork": "Adjusted workday",
+      "statusDone": "Completed",
+      "kindPersonal": "Personal to-do",
+      "markOpen": "Mark open",
+      "markDone": "Mark done",
+      "openTarget": "Open",
+      "dateLabel": "Date:",
+      "weatherLabel": "Weather:",
+      "itemLabel": "Item:",
+      "assignerLabel": "Assigned by:",
+      "handlerLabel": "Assignee:",
+      "emptyDay": "No items scheduled for this day",
+      "pointsHeading": "Details & key points",
+      "noPoints": "No additional details yet.",
+      "reminderMeta": "Reminder: {{value}}",
+      "attrMeta": "Attribute: {{value}}",
+      "noReminder": "Not set",
+      "todoReminder": "{{time}} local desktop notification (0 tokens)",
+      "botAutoReminder": "Runs automatically at {{time}}",
+      "botAutoDefault": "Managed by Orca automation schedule",
+      "botItemSync": "Live read-only sync from Bot items",
+      "readOnlySync": "Read-only sync"
+    },
+    "dialog": {
+      "createTitle": "New personal to-do",
+      "editTitle": "Edit to-do",
+      "description": "Saved locally on this device. Optional reminders trigger a local desktop notification."
+    },
+    "form": {
+      "title": "Title",
+      "titlePlaceholder": "What needs to be done?",
+      "titleRequired": "Please enter a title.",
+      "date": "Date",
+      "reminderTime": "Reminder",
+      "inOneMinute": "+1 min",
+      "clearTime": "Clear",
+      "assigner": "Assigned by",
+      "handler": "Assignee",
+      "priority": "Priority",
+      "notes": "Notes & details",
+      "notesPlaceholder": "Add details or bullet points (one per line for expanded view)..."
+    },
+    "quickDate": {
+      "today": "Today",
+      "tomorrow": "Tomorrow"
+    },
+    "botKind": {
+      "automation": "Scheduled task",
+      "item": "Bot item"
+    },
+    "reminder": {
+      "defaultTitle": "Calendar reminder",
+      "defaultBody": "A scheduled personal to-do is due now.",
+      "dueAt": "Scheduled for {{time}}",
+      "notificationTitle": "To-Do Reminder: {{title}}"
     }
   },
   "chats": {

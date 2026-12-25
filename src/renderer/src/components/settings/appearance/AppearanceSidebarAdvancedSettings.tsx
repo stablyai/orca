@@ -10,6 +10,7 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
 import { getShowPinnedWorktreesInGroupsEntry, getSidebarEntries } from './appearance-sidebar-search'
+import { CalendarRailEntrySetting } from './CalendarRailEntrySetting'
 
 export function AppearanceSidebarAdvancedSettings({
   settings,
@@ -96,6 +97,8 @@ export function AppearanceSidebarAdvancedSettings({
           }
         />
       </SearchableSetting>
+
+      <CalendarRailEntrySetting settings={settings} updateSettings={updateSettings} />
 
       <SearchableSetting
         title={t('auto.components.settings.AppearancePane.d2b4ddbea0', 'Show Orca Mobile button')}

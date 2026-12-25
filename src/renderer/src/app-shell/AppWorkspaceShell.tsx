@@ -2,7 +2,8 @@ import { appStoreActions } from '@/store/actions'
 import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithLocalRetry, lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { isRailDestinationShown } from '@/components/app-rail/app-rail-destinations'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
 import { showsFloatingRightSidebarToggle } from '@/store/slices/right-sidebar/right-sidebar-visibility'
@@ -47,6 +48,12 @@ const ArtifactsPage = lazy(() => import('../components/artifacts/ArtifactsPage')
 const WorkspaceSpacePage = lazy(() => import('../components/workspace-space/WorkspaceSpacePage'))
 const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
 const PluginsPage = lazy(() => import('../components/plugins/PluginsPage'))
+const RailCalendarPage = lazy(() => import('../components/rail-calendar/RailCalendarPage'))
+const CalendarReminderHost = lazy(() =>
+  import('../components/rail-calendar/CalendarReminderHost').then((module) => ({
+    default: module.CalendarReminderHost
+  }))
+)
 const Terminal = lazy(
   withTerminalWebglPrime(() => import('../components/terminal/workbench/Terminal'))
 )
@@ -117,6 +124,29 @@ function SkillsPageRoute(): React.JSX.Element | null {
   return available ? <SkillsPage /> : null
 }
 
+function CalendarRailRuntimeHost({
+  activeView
+}: {
+  activeView: AppChromeLayout['activeView']
+}): React.JSX.Element | null {
+  const calendarRailEnabled = useAppStoreFields(['settings', 'appRailPreview'], (state) =>
+    isRailDestinationShown(state, 'calendar')
+  )
+  useEffect(() => {
+    if (!calendarRailEnabled && activeView === 'calendar') {
+      appStoreActions.closeCalendarPage()
+    }
+  }, [calendarRailEnabled, activeView])
+  if (!calendarRailEnabled) {
+    return null
+  }
+  return (
+    <Suspense fallback={null}>
+      <CalendarReminderHost />
+    </Suspense>
+  )
+}
+
 function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
   const { activeView, activePendingCreationId, creationLayoutActive } = layout
   return (
@@ -130,6 +160,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'space' ? <WorkspaceSpacePage /> : null}
       {activeView === 'mobile' ? <MobilePage /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
+      {activeView === 'calendar' ? <RailCalendarPage /> : null}
       <BotDialogMounts />
       {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
         <PendingCreationSurface
@@ -310,6 +341,7 @@ export function AppWorkspaceShell(props: {
                       </RecoverableRenderErrorBoundary>
                     </Suspense>
                     <SharedBotPendingPageHost />
+                    <CalendarRailRuntimeHost activeView={layout.activeView} />
                   </div>
                 </div>
               </div>

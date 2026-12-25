@@ -200,6 +200,7 @@ export function createNotificationDeliveryService(
         !alreadyRead &&
         deps.dispatchMobileNotification &&
         request.source !== 'test' &&
+        request.source !== 'calendar-reminder' &&
         reserveNotificationCooldown(
           recentMobileNotifications,
           JSON.stringify([
@@ -259,6 +260,7 @@ export function createNotificationDeliveryService(
 
       const browserWindow = deps.findActiveWindow(request)
       if (
+        request.source !== 'calendar-reminder' &&
         settings.suppressWhenFocused &&
         request.isActiveWorktree &&
         browserWindow &&

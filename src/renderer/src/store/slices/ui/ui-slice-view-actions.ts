@@ -194,6 +194,21 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
       set((state) => ({
         activeView: state.previousViewBeforePlugins
       })),
+    openCalendarPage: () => {
+      if (!isMainWindow()) {
+        routeAppViewToMainWindow({ view: 'calendar' })
+        return
+      }
+      set((state) => ({
+        activeView: 'calendar',
+        previousViewBeforeCalendar:
+          state.activeView === 'calendar' ? state.previousViewBeforeCalendar : state.activeView
+      }))
+    },
+    closeCalendarPage: () =>
+      set((state) => ({
+        activeView: state.previousViewBeforeCalendar
+      })),
     setNewWorkspaceDraft: (draft) => set({ newWorkspaceDraft: draft }),
     clearNewWorkspaceDraft: () => set({ newWorkspaceDraft: null })
   }

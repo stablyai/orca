@@ -34,6 +34,7 @@ import {
 const APPEARANCE_MENU_KEYS: readonly (keyof GlobalSettings)[] = [
   'showTasksButton',
   'showAutomationsButton',
+  'showCalendarButton',
   'showMobileButton',
   'showTitlebarAppName'
 ]

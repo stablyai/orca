@@ -4,6 +4,7 @@
 @import 'tw-animate-css';
 @import './terminal.css';
 @import './text-shimmer.css';
+@import './rail-calendar.css';
 @import '../../../shared/styles/scrollbar-sleek.css';
 
 @font-face {

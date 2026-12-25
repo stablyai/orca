@@ -102,6 +102,21 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getShowCalendarButtonEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.appearance.showCalendarButton.label', 'Show Calendar & To-Do button'),
+  description: translate(
+    'settings.appearance.showCalendarButton.description',
+    'Show the Calendar & To-Do shortcut in the left navigation rail.'
+  ),
+  keywords: searchKeywords([
+    ['settings.appearance.showCalendarButton.keywordCalendar', 'calendar'],
+    ['settings.appearance.showCalendarButton.keywordTodo', 'todo'],
+    ['settings.appearance.showCalendarButton.keywordSchedule', 'schedule'],
+    ['auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'],
+    ['auto.components.settings.appearance.search.6cf5f54ce1', 'button']
+  ])
+}))
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show Tasks button'),
@@ -157,6 +172,7 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
       ['auto.components.settings.appearance.search.839fb1e3ed', 'toolbox']
     ])
   },
+  getShowCalendarButtonEntry(),
   getSidebarSectionsEntry(),
   getShowPinnedWorktreesInGroupsEntry()
 ])

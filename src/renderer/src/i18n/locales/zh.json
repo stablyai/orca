@@ -220,6 +220,13 @@
       }
     },
     "appearance": {
+      "showCalendarButton": {
+        "label": "显示日历与待办入口",
+        "description": "在最左侧导航栏显示日历与待办快捷入口。",
+        "keywordCalendar": "日历",
+        "keywordTodo": "待办",
+        "keywordSchedule": "定时"
+      },
       "language": {
         "title": "语言",
         "description": "选择 Orca 界面使用的语言",
@@ -35939,6 +35946,7 @@
     "navigationLabel": "应用导航",
     "toolsLabel": "应用工具",
     "workspaces": "工作区",
+    "calendar": "日历与待办",
     "more": "更多",
     "resources": "资源",
     "customize": "自定义",
@@ -35975,6 +35983,135 @@
       "openSettings": "打开设置",
       "declinedTitle": "应用栏保持关闭",
       "declinedDescription": "你可以随时在“设置 › 外观”中开启应用栏。"
+    }
+  },
+  "railCalendar": {
+    "title": "日历与待办",
+    "close": "关闭日历与待办",
+    "defaultBotOwner": "Orca 自动化",
+    "defaultPerson": "本人",
+    "todayButton": "今天",
+    "prevMonth": "上个月",
+    "nextMonth": "下个月",
+    "newTodo": "新建待办",
+    "allDay": "全天",
+    "lunarPrefix": "农历 {{label}}",
+    "sideHandler": "经办：{{name}}",
+    "quickAddPlaceholder": "添加当日待办…",
+    "weekday": {
+      "mon": "周一",
+      "tue": "周二",
+      "wed": "周三",
+      "thu": "周四",
+      "fri": "周五",
+      "sat": "周六",
+      "sun": "周日"
+    },
+    "holiday": {
+      "rest": "休",
+      "work": "班"
+    },
+    "weather": {
+      "addCity": "天气",
+      "clearCity": "关闭",
+      "switchCity": "切换天气城市",
+      "cityPickerTitle": "切换天气城市",
+      "cityPlaceholder": "输入城市名并回车…",
+      "cityNotFound": "未找到该城市或当前离线，可选择常用城市。",
+      "noForecast": "暂无当日预报",
+      "tempShort": "{{value}}°C",
+      "range": "{{min}}°C ~ {{max}}°C",
+      "humidity": "湿度 {{value}}%"
+    },
+    "source": {
+      "ariaLabel": "按来源筛选",
+      "all": "全部",
+      "personal": "个人待办",
+      "bot": "Bot 汇总"
+    },
+    "section": {
+      "personal": "个人待办",
+      "bot": "Bot 汇总"
+    },
+    "empty": {
+      "personal": "当天暂无个人待办",
+      "bot": "当天无 Bot 汇总"
+    },
+    "priority": {
+      "high": "高优先级",
+      "medium": "中优先级",
+      "low": "低优先级"
+    },
+    "actions": {
+      "toggleComplete": "切换完成状态",
+      "edit": "编辑",
+      "delete": "删除",
+      "cancel": "取消",
+      "saveChanges": "保存修改",
+      "addTodo": "添加待办"
+    },
+    "detail": {
+      "heading": "事项详情",
+      "expandToTop": "展开到顶",
+      "collapseToBottom": "收缩到底",
+      "restoreDefault": "恢复默认视图",
+      "showDetails": "展开事项详情",
+      "holidayRest": "法定假日",
+      "holidayWork": "调休补班",
+      "statusDone": "已完成",
+      "kindPersonal": "个人待办",
+      "markOpen": "标为未完成",
+      "markDone": "标记完成",
+      "openTarget": "前往查看",
+      "dateLabel": "日期：",
+      "weatherLabel": "天气：",
+      "itemLabel": "事项：",
+      "assignerLabel": "交办人：",
+      "handlerLabel": "经办人：",
+      "emptyDay": "当天暂无安排",
+      "pointsHeading": "详细说明与要点",
+      "noPoints": "暂无补充要点",
+      "reminderMeta": "提醒方式：{{value}}",
+      "attrMeta": "属性：{{value}}",
+      "noReminder": "未设置",
+      "todoReminder": "{{time}} 本地桌面弹窗（零 Token）",
+      "botAutoReminder": "每天 {{time}} 自动执行",
+      "botAutoDefault": "由 Orca 定时自动化自动执行",
+      "botItemSync": "实时同步自 Bot 事项",
+      "readOnlySync": "只读同步"
+    },
+    "dialog": {
+      "createTitle": "新建个人待办",
+      "editTitle": "编辑个人待办",
+      "description": "纯本地持久化保存，不消耗任何模型 Token；设置提醒时间后到点自动弹出桌面通知。"
+    },
+    "form": {
+      "title": "待办标题",
+      "titlePlaceholder": "请输入需要处理的事项…",
+      "titleRequired": "请先填写待办标题。",
+      "date": "日期",
+      "reminderTime": "提醒时间",
+      "inOneMinute": "1 分钟后",
+      "clearTime": "清除",
+      "assigner": "交办人",
+      "handler": "经办人",
+      "priority": "优先级",
+      "notes": "备注 / 详细说明",
+      "notesPlaceholder": "可补充背景说明与检查要点（每行一条要点，展开后自动排版）…"
+    },
+    "quickDate": {
+      "today": "今天",
+      "tomorrow": "明天"
+    },
+    "botKind": {
+      "automation": "定时任务",
+      "item": "Bot 事项"
+    },
+    "reminder": {
+      "defaultTitle": "日历待办提醒",
+      "defaultBody": "您有一条个人待办已到提醒时间。",
+      "dueAt": "设定提醒时间：{{time}}",
+      "notificationTitle": "待办提醒：{{title}}"
     }
   },
   "chats": {

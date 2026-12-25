@@ -1,0 +1,133 @@
+/* Palette 1: Clear Sky Blue (清爽晴空蓝) tokens for Rail Calendar & To-Do, with harmonious dark mode. */
+@theme inline {
+  --color-cal-canvas: var(--cal-canvas);
+  --color-cal-topbar: var(--cal-topbar);
+  --color-cal-rail-active-bg: var(--cal-rail-active-bg);
+  --color-cal-rail-active-fg: var(--cal-rail-active-fg);
+  --color-cal-surface: var(--cal-surface);
+  --color-cal-surface-soft: var(--cal-surface-soft);
+  --color-cal-weekend: var(--cal-weekend);
+  --color-cal-border: var(--cal-border);
+  --color-cal-border-soft: var(--cal-border-soft);
+  --color-cal-text: var(--cal-text);
+  --color-cal-text-sub: var(--cal-text-sub);
+  --color-cal-accent: var(--cal-accent);
+  --color-cal-accent-hover: var(--cal-accent-hover);
+  --color-cal-accent-fg: var(--cal-accent-fg);
+  --color-cal-selected-bg: var(--cal-selected-bg);
+  --color-cal-selected-ring: var(--cal-selected-ring);
+  --color-cal-todo-bg: var(--cal-todo-bg);
+  --color-cal-todo-border: var(--cal-todo-border);
+  --color-cal-todo-fg: var(--cal-todo-fg);
+  --color-cal-high-bg: var(--cal-high-bg);
+  --color-cal-high-border: var(--cal-high-border);
+  --color-cal-high-fg: var(--cal-high-fg);
+  --color-cal-bot-bg: var(--cal-bot-bg);
+  --color-cal-bot-border: var(--cal-bot-border);
+  --color-cal-bot-fg: var(--cal-bot-fg);
+  --color-cal-rest-bg: var(--cal-rest-bg);
+  --color-cal-rest-fg: var(--cal-rest-fg);
+  --color-cal-work-bg: var(--cal-work-bg);
+  --color-cal-work-fg: var(--cal-work-fg);
+  --color-cal-fest: var(--cal-fest);
+  --color-cal-term: var(--cal-term);
+  --color-cal-chip-bg: var(--cal-chip-bg);
+  --color-cal-chip-border: var(--cal-chip-border);
+  --color-cal-handle-bg: var(--cal-handle-bg);
+  --color-cal-handle-hover: var(--cal-handle-hover);
+  --color-cal-handle-fg: var(--cal-handle-fg);
+  --color-cal-seg-bg: var(--cal-seg-bg);
+}
+
+:root {
+  --cal-canvas: #ffffff;
+  --cal-topbar: #f8fafc;
+  --cal-rail-active-bg: #dbeafe;
+  --cal-rail-active-fg: #1d4ed8;
+  --cal-surface: #ffffff;
+  --cal-surface-soft: #f8fafc;
+  --cal-weekend: #fafbfd;
+  --cal-border: #e2e8f0;
+  --cal-border-soft: #eef2f6;
+  --cal-text: #0f172a;
+  --cal-text-sub: #64748b;
+  --cal-accent: #2563eb;
+  --cal-accent-hover: #1d4ed8;
+  --cal-accent-fg: #ffffff;
+  --cal-selected-bg: #eff6ff;
+  --cal-selected-ring: #60a5fa;
+  --cal-todo-bg: #eff6ff;
+  --cal-todo-border: #3b82f6;
+  --cal-todo-fg: #1e40af;
+  --cal-high-bg: #fef2f2;
+  --cal-high-border: #f87171;
+  --cal-high-fg: #b91c1c;
+  --cal-bot-bg: #f5f3ff;
+  --cal-bot-border: #c4b5fd;
+  --cal-bot-fg: #5b21b6;
+  --cal-rest-bg: #ecfdf5;
+  --cal-rest-fg: #059669;
+  --cal-work-bg: #fffbeb;
+  --cal-work-fg: #b45309;
+  --cal-fest: #e11d48;
+  --cal-term: #0d9488;
+  --cal-chip-bg: #ffffff;
+  --cal-chip-border: #cbd5e1;
+  --cal-handle-bg: #f1f5f9;
+  --cal-handle-hover: #dbeafe;
+  --cal-handle-fg: #2563eb;
+  --cal-seg-bg: #f1f5f9;
+}
+
+.dark {
+  --cal-canvas: #0f172a;
+  --cal-topbar: #111c33;
+  --cal-rail-active-bg: rgb(59 130 246 / 0.22);
+  --cal-rail-active-fg: #93c5fd;
+  --cal-surface: #131f37;
+  --cal-surface-soft: #111b30;
+  --cal-weekend: #16233d;
+  --cal-border: #25344f;
+  --cal-border-soft: #1d2b44;
+  --cal-text: #f1f5f9;
+  --cal-text-sub: #94a3b8;
+  --cal-accent: #3b82f6;
+  --cal-accent-hover: #2563eb;
+  --cal-accent-fg: #ffffff;
+  --cal-selected-bg: rgb(59 130 246 / 0.16);
+  --cal-selected-ring: #60a5fa;
+  --cal-todo-bg: rgb(59 130 246 / 0.16);
+  --cal-todo-border: #60a5fa;
+  --cal-todo-fg: #bfdbfe;
+  --cal-high-bg: rgb(248 113 113 / 0.14);
+  --cal-high-border: #f87171;
+  --cal-high-fg: #fca5a5;
+  --cal-bot-bg: rgb(167 139 250 / 0.16);
+  --cal-bot-border: #8b5cf6;
+  --cal-bot-fg: #ddd6fe;
+  --cal-rest-bg: rgb(16 185 129 / 0.18);
+  --cal-rest-fg: #6ee7b7;
+  --cal-work-bg: rgb(245 158 11 / 0.18);
+  --cal-work-fg: #fcd34d;
+  --cal-fest: #fb7185;
+  --cal-term: #2dd4bf;
+  --cal-chip-bg: #182640;
+  --cal-chip-border: #334768;
+  --cal-handle-bg: #17253e;
+  --cal-handle-hover: rgb(59 130 246 / 0.24);
+  --cal-handle-fg: #93c5fd;
+  --cal-seg-bg: #17253e;
+}
+
+/* Scopes shadcn primitives (Button, Input, Textarea) inside Calendar surfaces to Sky Blue without restyling props. */
+.cal-sky-surface {
+  --primary: var(--cal-accent);
+  --primary-foreground: var(--cal-accent-fg);
+  --ring: var(--cal-selected-ring);
+  --border: var(--cal-border);
+  --input: var(--cal-border);
+  --accent: var(--cal-selected-bg);
+  --accent-foreground: var(--cal-accent);
+  --foreground: var(--cal-text);
+  --muted-foreground: var(--cal-text-sub);
+}

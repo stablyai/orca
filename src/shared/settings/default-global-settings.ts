@@ -166,6 +166,7 @@ export function buildDefaultSettings(args: {
     linuxTilingWindowMode: false,
     showTasksButton: true,
     showAutomationsButton: true,
+    showCalendarButton: false,
     artifactsEnabled: true,
     // New profiles only; stored profiles without the key load as false (normalizeLoadedGlobalSettings).
     artifactSharingEnabled: true,
