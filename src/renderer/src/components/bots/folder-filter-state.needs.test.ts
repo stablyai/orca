@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import type { AppStateView } from '@/store/retained-views/app-state-view'
+import type { AppState } from '@/store/types'
 import type { AgentStatusEntry, AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
@@ -13,7 +14,7 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
-import type { FolderRow } from './bot-sidebar-folders'
+import type { BotFolder, FolderRow } from './bot-sidebar-folders'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 import { botNeedsYouCount } from './bot-needs-you-read'
 import {
@@ -66,7 +67,8 @@ const viewWithSessions = (sessions: Record<string, AgentStatusState[]>): AppStat
     })
   }
   const store = createTestStore()
-  store.setState({ tabsByWorktree: tabsByWorktree as never, agentStatusByPaneKey: acceptedAgentStatuses(rows) })
+  // tabsByWorktree 的 Tab 形状只用到 worktreeId/panes；setState 的 state 参数是可写 patch，无需强转
+  store.setState({ tabsByWorktree: tabsByWorktree as AppState['tabsByWorktree'], agentStatusByPaneKey: acceptedAgentStatuses(rows) })
   return store as unknown as AppStateView
 }
 
@@ -78,17 +80,20 @@ const bot = (id: string, homeId: string, opts: { paused?: boolean } = {}): Entry
     home: makeFolderWorkspace({ id: homeId, folderPath: `/bots/${id}` })
   }) as Entry
 
-const folder = (id: string, members: Entry[], opts: { folded?: boolean } = {}): FolderRow<Entry> => ({
-  kind: 'folder',
-  id: `folder:${id}`,
-  folder: { id, name: id, icon: 'Layers', folded: opts.folded ?? false, keys: members.map((m) => m.id) } as never,
-  members
-})
+const folder = (id: string, members: Entry[], opts: { folded?: boolean } = {}): FolderRow<Entry> => {
+  const folder: BotFolder = {
+    id,
+    name: id,
+    icon: 'Layers',
+    folded: opts.folded ?? false,
+    keys: members.map((m) => m.id)
+  }
+  return { kind: 'folder', id: `folder:${id}`, folder, members }
+}
 
 const filter = (global: boolean, folders: string[] = []): FolderFilterState => ({
   global,
-  folders: new Set(folders),
-  snap: null
+  folders: new Set(folders)
 })
 
 const names = (rows: readonly FolderListRow[]) =>
@@ -120,7 +125,7 @@ describe('S-DOT-7: G keeps a folder with a needs-you badge and no working bot', 
     const c = bot('c', 'h-c')
     const rows: FolderListRow[] = [folder('f-a', [a]), folder('f-b', [b]), folder('f-c', [c])]
     const { probe } = mutableProbe(['a']) // f-a needs you but has no working bot
-    const out = createRowsReader(view, rows as never, filter(true), undefined, probe)()
+    const out = createRowsReader(view, rows, filter(true), undefined, probe)()
     expect(names(out)).toEqual(['[folder:f-a:]', '[folder:f-b:b]'])
     const kept = out[0]!
     expect(kept.kind).toBe('folder')
@@ -139,7 +144,7 @@ describe('S-DOT-7: G keeps a folder with a needs-you badge and no working bot', 
     const foldedRow = folder('f-fold', [a], { folded: true })
     const openRow = folder('f-open', [a])
     const { probe } = mutableProbe(['a'])
-    const out = createRowsReader(view, [foldedRow, openRow] as never, filter(true), undefined, probe)()
+    const out = createRowsReader(view, [foldedRow, openRow], filter(true), undefined, probe)()
     expect(out.map((row) => (row.kind === 'folder' ? row.folder.folded : null))).toEqual([true, false])
     // hitFolderIds stays working-only: neither folder is unfolded/replayed by G (④).
     expect(hitFolderIds(view, out).size).toBe(0)
@@ -150,7 +155,7 @@ describe('S-DOT-7: G keeps a folder with a needs-you badge and no working bot', 
     const l = bot('l', 'h-l')
     const w = bot('w', 'h-w')
     const { probe } = mutableProbe(['l'])
-    const out = createRowsReader(view, [l, w] as never, filter(true), undefined, probe)()
+    const out = createRowsReader(view, [l, w], filter(true), undefined, probe)()
     expect(names(out)).toEqual(['w'])
   })
 
@@ -159,7 +164,7 @@ describe('S-DOT-7: G keeps a folder with a needs-you badge and no working bot', 
     const a = bot('a', 'h-a')
     const rows: FolderListRow[] = [folder('f-a', [a])]
     const { probe, set } = mutableProbe(['a'])
-    const read = createRowsReader(view, rows as never, filter(true), undefined, probe)
+    const read = createRowsReader(view, rows, filter(true), undefined, probe)
     expect(names(read())).toEqual(['[folder:f-a:]'])
     set([])
     expect(names(read())).toEqual([])
@@ -175,11 +180,11 @@ describe('S-DOT-7: G keeps a folder with a needs-you badge and no working bot', 
     const { probe } = mutableProbe(['a'])
     const rows: FolderListRow[] = [folder('f-a', [a], { folded: true }), folder('f-b', [b])]
     // F(a) alone
-    expect(names(createRowsReader(view, rows as never, filter(false, ['f-a']), undefined, probe)())).toEqual([
+    expect(names(createRowsReader(view, rows, filter(false, ['f-a']), undefined, probe)())).toEqual([
       '[folder:f-b:b]'
     ])
     // G + F(a): a follows F (hidden); f-b follows G and has a working bot, so it stays.
-    expect(names(createRowsReader(view, rows as never, filter(true, ['f-a']), undefined, probe)())).toEqual([
+    expect(names(createRowsReader(view, rows, filter(true, ['f-a']), undefined, probe)())).toEqual([
       '[folder:f-b:b]'
     ])
   })
@@ -190,17 +195,30 @@ describe('S-DOT-7: G keeps a folder with a needs-you badge and no working bot', 
     const b = bot('b', 'h-b')
     const rows: FolderListRow[] = [folder('f-a', [a]), folder('f-b', [b])]
     const { probe } = mutableProbe(['a', 'b'])
-    expect(names(createRowsReader(view, rows as never, filter(true, ['f-a']), undefined, probe)())).toEqual([
+    expect(names(createRowsReader(view, rows, filter(true, ['f-a']), undefined, probe)())).toEqual([
       '[folder:f-b:]'
     ])
   })
 
-  it('a paused needs-you bot does not keep its folder (the shared probe skips paused bots, like the badge)', () => {
+  it('a paused needs-you bot does not keep its folder — the real needsYouProbe skips paused bots even with a permission key', () => {
     const view = viewWithSessions({ 'h-a': ['done'] })
     const a = bot('a', 'h-a', { paused: true })
-    const probe: NeedsYouProbe = (members) =>
-      new Set(members.filter((m) => m.kind === 'bot' && !m.bot.paused && m.bot).map((m) => m.id))
-    expect(createRowsReader(view, [folder('f-a', [a])] as never, filter(true), undefined, probe)()).toEqual([])
+    if (a.kind !== 'bot') {
+      throw new Error('expected bot')
+    }
+    // The bot holds a permission prompt (count would be 1 for an unpaused bot); only the paused skip can drop it.
+    const probe = needsYouProbe(new Set([botRefKey(a.bot)]), botNeedsYouCount)
+    expect(createRowsReader(view, [folder('f-a', [a])], filter(true), undefined, probe)()).toEqual([])
+    // paired with the counter-case: the same probe keeps an unpaused bot with that key in the same folder shape.
+    const running = bot('b', 'h-b')
+    if (running.kind !== 'bot') {
+      throw new Error('expected bot')
+    }
+    const probeRunning = needsYouProbe(new Set([botRefKey(running.bot)]), botNeedsYouCount)
+    const view2 = viewWithSessions({ 'h-b': ['done'] })
+    expect(names(createRowsReader(view2, [folder('f-b', [running])], filter(true), undefined, probeRunning)())).toEqual([
+      '[folder:f-b:]'
+    ])
   })
 
   it('the same-source probe (botNeedsYouCount + permissions) keeps a folder whose bot holds a permission prompt', () => {
@@ -212,9 +230,9 @@ describe('S-DOT-7: G keeps a folder with a needs-you badge and no working bot', 
       throw new Error('expected bot')
     }
     const probe = needsYouProbe(new Set([botRefKey(a.bot)]), botNeedsYouCount)
-    expect(names(createRowsReader(view, rows as never, filter(true), undefined, probe)())).toEqual(['[folder:f-a:]'])
+    expect(names(createRowsReader(view, rows, filter(true), undefined, probe)())).toEqual(['[folder:f-a:]'])
     const none = needsYouProbe(new Set<string>(), botNeedsYouCount)
-    expect(createRowsReader(view, rows as never, filter(true), undefined, none)()).toEqual([])
+    expect(createRowsReader(view, rows, filter(true), undefined, none)()).toEqual([])
   })
 })
 
@@ -246,7 +264,7 @@ describe('WB-2: a home owned by another window is judged from the host feed', ()
     const m = bot('m', homeId)
     const rows: FolderListRow[] = [folder('f-m', [m])]
     expect([...workingBotIds(view, [m])]).toEqual(['m'])
-    expect(names(createRowsReader(view, rows as never, filter(true))())).toEqual(['[folder:f-m:m]'])
+    expect(names(createRowsReader(view, rows, filter(true))())).toEqual(['[folder:f-m:m]'])
     expect([...hitFolderIds(view, rows)]).toEqual(['f-m'])
   })
 
@@ -262,6 +280,6 @@ describe('WB-2: a home owned by another window is judged from the host feed', ()
     const m = bot('m', homeId)
     const rows: FolderListRow[] = [folder('f-m', [m])]
     expect(workingBotIds(view, [m]).size).toBe(0)
-    expect(createRowsReader(view, rows as never, filter(true))()).toEqual([])
+    expect(createRowsReader(view, rows, filter(true))()).toEqual([])
   })
 })

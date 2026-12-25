@@ -165,3 +165,31 @@ describe('BotFolderRow badges', () => {
     expect(screen.queryByText('1 bot')).toBeNull()
   })
 })
+
+describe('BotFolderRow on an S-DOT-7 badge-only row (members=[], all=every member)', () => {
+  it('keeps the full size from `all`, shows the needs-you badge, hides dot/bell, and renders no "no match" line', () => {
+    needsYou.count = 1
+    attention.running = { sessions: 0, runningBots: 0, doneUnread: 0 }
+    const a = entry('a')
+    const b = entry('b')
+    const c = entry('c')
+    const badgeOnly = makeRow([], { all: [a, b, c] }) as unknown as FolderRow<Entry>
+    renderRow({ filtered: true }, badgeOnly)
+    // S-DOT-7 ②: 「N 个机器人」 does not shrink — reads `all`, not the empty visible members.
+    expect(screen.getByText('3 bots')).toBeTruthy()
+    expect(screen.queryByText('0 bots')).toBeNull()
+    // The needs-you badge is shown; the dot needs a working bot and there is none; no bell.
+    expect(badge('needs')).not.toBeNull()
+    expect(badge('running-bots')).toBeNull()
+    expect(badge('done-unread')).toBeNull()
+    // S-DOT-7 ③: the badge is an action, never pressed.
+    expect(badge('needs')!.getAttribute('aria-pressed')).toBeNull()
+    // A kept row with no member rows is not an empty filtered folder: no "no match" line even when open.
+    expect(screen.queryByText('No bots match these filters.')).toBeNull()
+  })
+
+  it('counter-case: a plain folder with zero members under a filter still shows the no-match line', () => {
+    renderRow({ filtered: true }, makeRow([]))
+    expect(screen.getByText('No bots match these filters.')).toBeTruthy()
+  })
+})

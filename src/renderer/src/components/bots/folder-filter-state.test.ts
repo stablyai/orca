@@ -98,8 +98,7 @@ const folder = (
 
 const filter = (global: boolean, folders: string[] = []): FolderFilterState => ({
   global,
-  folders: new Set(folders),
-  snap: null
+  folders: new Set(folders)
 })
 
 const allOf = (row: unknown): Entry[] => {

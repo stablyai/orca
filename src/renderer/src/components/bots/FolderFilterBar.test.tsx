@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CollapseAllFoldersButton, FolderFilterBar } from './FolderFilterBar'
+import {
+  CollapseAllFoldersButton,
+  ExpandAllFoldersButton,
+  FolderFilterBar
+} from './FolderFilterBar'
 
 afterEach(cleanup)
 
@@ -92,5 +96,39 @@ describe('CollapseAllFoldersButton', () => {
     expect(button.getAttribute('aria-expanded')).toBeNull()
     fireEvent.click(button)
     expect(onCollapse).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ExpandAllFoldersButton (S-COL-1 / S-COL-4 / S-COL-15 / S-COL-20 / S-COL-30)', () => {
+  it('is an always-enabled icon button named by aria-label and title, never a toggle, and calls onExpand once', () => {
+    const onExpand = vi.fn()
+    render(<ExpandAllFoldersButton onExpand={onExpand} label="Expand all folders" />)
+    const button = screen.getByRole('button', { name: 'Expand all folders' })
+    expect(button.getAttribute('title')).toBe('Expand all folders')
+    expect(button.getAttribute('aria-pressed')).toBeNull()
+    expect(button.getAttribute('aria-expanded')).toBeNull()
+    expect(button.hasAttribute('disabled')).toBe(false)
+    // Icon-only: no visible text other than the svg glyph.
+    expect(button.textContent ?? '').toBe('')
+    // ChevronsDown paths (lucide), not ChevronsUp.
+    expect(Array.from(button.querySelectorAll('path')).map((p) => p.getAttribute('d'))).toEqual([
+      'm7 6 5 5 5-5',
+      'm7 13 5 5 5-5'
+    ])
+    fireEvent.click(button)
+    expect(onExpand).toHaveBeenCalledTimes(1)
+    // Clicking a second time is still the same action (idempotent, not a swap to collapse).
+    fireEvent.click(button)
+    expect(onExpand).toHaveBeenCalledTimes(2)
+  })
+
+  it('counter-case: 全部收起 is the mirror icon (ChevronsUp) and shares no aria state with 全部展开', () => {
+    render(<CollapseAllFoldersButton onCollapse={vi.fn()} label="Collapse all folders" />)
+    const button = screen.getByRole('button', { name: 'Collapse all folders' })
+    expect(Array.from(button.querySelectorAll('path')).map((p) => p.getAttribute('d'))).toEqual([
+      'm17 11-5-5-5 5',
+      'm17 18-5-5-5 5'
+    ])
+    expect(button.hasAttribute('disabled')).toBe(false)
   })
 })
