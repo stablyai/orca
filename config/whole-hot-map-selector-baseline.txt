@@ -520,7 +520,6 @@
 1 src/renderer/src/lib/workspace/ownership/worktree-host-connection-phase.ts:wildcard
 1 src/renderer/src/runtime/activity-marks/activity-mark-host-sync.ts:wildcard
 1 src/renderer/src/runtime/agent-orchestration/remote-agent-orchestration.ts:wildcard
-1 src/renderer/src/runtime/agent-orchestration/worker-auto-close.ts:wildcard
 1 src/renderer/src/runtime/browser/creation/web-runtime-browser-creation-context.ts:wildcard
 1 src/renderer/src/runtime/browser/creation/web-runtime-browser-materialization-wait.ts:wildcard
 1 src/renderer/src/runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey.ts:wildcard
