@@ -11,7 +11,7 @@ import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
-import { waitForNextTabRegistration } from './browser-tab-registration-wait'
+import { waitForNextTabRegistration } from '../../browser/guest-lifecycle/browser-tab-registration-wait'
 import { isBrowserDomNavDirection } from '../../../shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserSetGrabModeArgs,
