@@ -41,7 +41,7 @@ import { showFileLinkUnresolvedToast } from '../../native-chat/links/actions/nat
 import { nativeChatFileOpenDeps } from '../../native-chat/links/actions/native-chat-link-target-actions'
 import { nativeChatPlainLinkClickBehavior } from '../../native-chat/links/actions/native-chat-link-click-behavior'
 import type { NativeChatLinkActionRequestHost } from '../../native-chat/links/actions/native-chat-link-click-context'
-import { resolveNativeChatHttpLinkSourceOwner } from '../../native-chat/links/actions/native-chat-http-link-source-owner'
+import { resolveNativeChatHttpLinkSourceOwner } from '@/lib/browser/navigation/native-chat-http-link-source-owner'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotOpenFileTarget } from '../../../../../shared/window-ownership/bot-open-request'
 

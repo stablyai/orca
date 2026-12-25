@@ -11,9 +11,10 @@
  * rebinds it: a manifest taken before Sleep would carry scrollback Sleep then rewrites.
  */
 import type { WslMoveRequest, WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
-import type {
-  WslMoveCutover,
-  WslMoveFocusBeforePause
+import {
+  wslMoveRewriteDrives,
+  type WslMoveCutover,
+  type WslMoveFocusBeforePause
 } from '../../../shared/wsl-move/wsl-move-cutover'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
@@ -75,7 +76,7 @@ export async function moveProjectsToWslHost(
   running.migrationId = migrationId
   let pausedFocus: WslMoveFocusBeforePause | null = null
   // Anything unforeseen: back to zero without the host, which never resets a possible commit.
-  // The run may read a bridge project that is offline (slice 10): moving it is the way out.
+  // The run may read a bridge project that is offline: moving it is the way out.
   return runAsWslBridgeMove(() =>
     reportWslMoveRunEnd(
       deps,
@@ -143,7 +144,7 @@ async function runMove(
     migrationId,
     scope.workspaceIds,
     request.sleptPanes,
-    prepared.plan.mappedDrives
+    wslMoveRewriteDrives(prepared.plan)
   )
   try {
     const journaled = await journalSleptWslMove(

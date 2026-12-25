@@ -1,6 +1,8 @@
 import { EventEmitter } from 'node:events'
 import type * as ChildProcess from 'node:child_process'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AndroidBootOwnership } from './android-boot-ownership'
+import { EmulatorBridge } from '../emulator-bridge'
 import { AndroidEmulatorBackend } from '../backends/android-emulator-backend'
 
 type Instance = { serial: string; avd: string; transport: number; booted: boolean }
@@ -119,5 +121,87 @@ describe('which Android emulators Orca powers off', () => {
     start('Tablet', true, 'emulator-5556')
     await android.shutdownDevicesBootedByOrca()
     expect(host.instances).toMatchObject([{ avd: 'Tablet' }])
+  })
+
+  it('leaves a second instance of the same AVD running across managed quit and serial reuse', async () => {
+    const android = backend()
+    await android.ensureBooted('Pixel')
+    const other = start('Pixel', true, 'emulator-5556')
+    const bridge = new EmulatorBridge()
+    bridge.listBackends().splice(0, bridge.listBackends().length, android)
+    for (const { serial } of host.instances) {
+      bridge.registerActiveEmulator(
+        serial,
+        { deviceUdid: serial, wsUrl: '', streamUrl: '' },
+        { managed: true, backend: 'android' }
+      )
+    }
+    await bridge.destroyAllSessions()
+    expect(host.instances).toEqual([other])
+    child.emit('exit', 0, null)
+    const replacement = start('Pixel')
+    await android.shutdownDevicesBootedByOrca()
+    await closePane(android)
+    expect(host.instances).toEqual([other, replacement])
+  })
+
+  it('powers off its live emulator after an adb restart renumbered every connection', async () => {
+    const android = backend()
+    await android.ensureBooted('Pixel')
+    const other = start('Pixel', true, 'emulator-5556')
+    for (const instance of host.instances) {
+      instance.transport = host.nextTransport++
+    }
+    await android.shutdownDevicesBootedByOrca()
+    expect(host.instances).toEqual([other])
+  })
+
+  it('powers off only its own live emulator when no emulator answers its name query', async () => {
+    const own = { serial: 'emulator-5554', state: 'device', isEmulator: true }
+    const sdk = { sdkRoot: '/sdk', adb: 'adb', emulator: 'emulator' }
+    const unnamed: typeof runner = async (program, args) => {
+      const result = await runner(program, args)
+      return args.includes('name') ? { code: 1, stdout: '', stderr: '' } : result
+    }
+    for (const quit of [false, true]) {
+      host.instances = []
+      start('Pixel')
+      const other = start('Tablet', true, 'emulator-5556')
+      const ownership = new AndroidBootOwnership()
+      ownership.record('Pixel', () => 'running').connectedAs(own)
+      ownership.record('Tablet', () => 'running')
+      if (quit) {
+        await ownership.powerOffOwned(unnamed, () => sdk)
+      } else {
+        for (const serial of [other.serial, own.serial]) {
+          await ownership.powerOff(unnamed, sdk, serial, { onlyIfBootedByOrca: true })
+        }
+      }
+      expect(host.instances).toEqual([other])
+    }
+  })
+
+  it('requires fresh successful inventory after a partial adb failure', async () => {
+    const ownership = new AndroidBootOwnership()
+    const serial = 'emulator-5554'
+    const instance = start('Pixel')
+    ownership
+      .record('Pixel', () => 'exited')
+      .connectedAs({
+        serial,
+        state: 'device',
+        isEmulator: true,
+        transportId: String(instance.transport)
+      })
+    const sdk = () => ({ sdkRoot: '/sdk', adb: 'adb', emulator: 'emulator' })
+    for (const failure of ['devices', 'name']) {
+      await ownership.powerOffOwned(async (program, args) => {
+        const result = await runner(program, args)
+        return args.includes(failure) ? { ...result, code: 1 } : result
+      }, sdk)
+      expect(host.instances).toEqual([instance])
+    }
+    await ownership.powerOffOwned(runner, sdk)
+    expect(host.instances).toEqual([])
   })
 })

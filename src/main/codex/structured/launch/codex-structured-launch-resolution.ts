@@ -62,7 +62,7 @@ import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-root
 import {
   nothingExchangedOn,
   type SavedProviderTurnReads
-} from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
+} from '../../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
 import { readWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 
 export type CodexStructuredLaunchPartDeps = {

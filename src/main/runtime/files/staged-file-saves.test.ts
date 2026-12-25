@@ -135,7 +135,7 @@ it('lets an explicit staged save recreate a file whose folder was deleted', asyn
   expect(readFileSync(target, 'utf8')).toBe('mine\n')
 })
 
-// E7: a 5 MB lockfile opened from a remote host could be edited but not saved (720 KB cap).
+// A 5 MB lockfile opened from a remote host could be edited but not saved (720 KB cap).
 describe('a staged save', () => {
   void '"node_modules/pkg": { "version": "1.0.0" },\n'.repeat(120_000)
 

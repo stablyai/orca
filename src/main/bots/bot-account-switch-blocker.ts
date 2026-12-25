@@ -2,7 +2,7 @@ import type { AccountBoundLinks } from '../orca-profiles/orca-account-service'
 import type { BotController } from './bot-controller'
 import { botLinkOwners } from '../../shared/bot-link-owners'
 
-/** D5: a bot's Slack, Linear and GitHub links belong to the account that made them, so no other
+/** A bot's Slack, Linear and GitHub links belong to the account that made them, so no other
  * account may become the host's account while they exist. Sign-out stays allowed. */
 export function botAccountSwitchBlocker(args: {
   bots: () => Pick<BotController, 'list'> | null

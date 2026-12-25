@@ -1,6 +1,7 @@
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { hostWorkerTurnStopDeps } from '../orchestration/workers/turn-stops/worker-turn-stop-host-deps'
 import { CrewChanges } from '../orchestration/crew/crew-changes'
+import { CrewDatabaseWatch } from '../orchestration/crew/crew-database-watch'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 
 import { createStructuredMailboxPointerHost } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
@@ -18,9 +19,8 @@ import { RuntimeClientEventBus } from '../client/events/runtime-client-event-bus
 import { RuntimeNativeChatDraftResolutions } from '../agent-session/launch/runtime-native-chat-draft-resolutions'
 import { RuntimeWorktreeLifecycleEvents } from '../workspaces/lifecycle/runtime-worktree-lifecycle-events'
 import type { RuntimeWorktreeLifecycleEvent } from '../workspaces/lifecycle/worktree-lifecycle-event'
-import type { AgentBrowserBridge } from '../../browser/agent-browser/agent-browser-bridge'
-import type { BrowserBackend } from '../../browser/browser-backend'
-import type { EmulatorBridge } from '../../emulator/emulator-bridge'
+import { RuntimeBrowserHostBindings } from '../browser/installation/runtime-browser-host-bindings'
+import { RuntimeEmulatorBinding } from '../emulator/runtime-emulator-binding'
 import { RuntimeResolvedWorktreeCache } from '../workspaces/catalog/runtime-resolved-worktree-cache'
 import { BotWorktreeLineageController } from '../workspaces/lineage/runtime-bot-worktree-lineage-controller'
 import { createRuntimeAgentProjections } from './runtime-agent-projections'
@@ -52,10 +52,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     worktreeId?: string,
     handles?: readonly string[]
   ): Iterable<RuntimeLeafRecord>
-  protected abstract alternateScreenGridPreview(ptyId: string | null, preview: string): string
   protected readonly stopRequestedPtyIds = new Set<string>()
-
-  protected readonly ptyExitListenersByPtyId = new Map<string, Set<() => void>>()
 
   protected readonly terminalAgentPresence = new LazyTerminalIo.LazyRuntimeTerminalAgentPresence({
     isLiveStructuredAgent: (handle) =>
@@ -94,11 +91,9 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   protected readonly worktreeLifecycleEvents =
     new RuntimeWorktreeLifecycleEvents<RuntimeWorktreeLifecycleEvent>()
 
-  protected agentBrowserBridge: AgentBrowserBridge | null = null
+  protected readonly browserHostBindings = new RuntimeBrowserHostBindings()
 
-  protected offscreenBrowserBackend: BrowserBackend | null = null
-
-  protected emulatorBridge: EmulatorBridge | null = null
+  protected readonly emulatorBinding = new RuntimeEmulatorBinding()
 
   protected readonly resolvedWorktrees = new RuntimeResolvedWorktreeCache()
 
@@ -134,12 +129,13 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     buildLeafSummary: (leaf, worktrees, livePtyIds) =>
       this.buildTerminalSummary(leaf, worktrees, livePtyIds),
     buildPtySummary: (pty, worktrees) => this.buildPtyTerminalSummary(pty, worktrees),
-    alternateScreenGridPreview: (ptyId, preview) => this.alternateScreenGridPreview(ptyId, preview),
+    alternateScreenGridPreview: (ptyId, preview) =>
+      this.terminalScreens.alternateScreenGridPreview(ptyId, preview),
     getSnapshots: () => this.mobileSessionTabsByWorktree,
     getTabTitle: (tabId) => this.tabs.get(tabId)?.title ?? null,
     getTopologyRevision: (worktreeId) => this.getTerminalTopologyRevision(worktreeId),
     buildHostScope: (targetWorktreeId, terminals, worktrees, queriedHostIds) =>
-      this.buildTerminalListHostScope(targetWorktreeId, terminals, worktrees, queriedHostIds),
+      this.terminalHostScope.build(targetWorktreeId, terminals, worktrees, queriedHostIds),
     isSleptAgentLeaf: (leaf) => this.isSleptAgentLeaf(leaf),
     unmountedSleptAgents: (worktreeId, handles) => this.unmountedSleptAgents(worktreeId, handles),
     listsEveryPane: (id) => mainListsEveryPane(this, id)
@@ -152,7 +148,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     selectRepos: (selector) => this.selectReposBySelector(selector),
     // listDetected prunes metadata, so its scans carry the pre-scan hygiene claim.
     scanRepo: (repo) => this.listRepoWorktreesForListing(repo, undefined, { claimsHygiene: true }),
-    listKnownHostIds: () => this.listKnownExecutionHostIds()
+    listKnownHostIds: () => this.terminalHostScope.knownHostIds()
   })
 
   protected abstract readonly ptyForegroundAgent: RuntimePtyForegroundAgent
@@ -202,13 +198,15 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   })
 
   readonly crewChanges = new CrewChanges()
+  // Here because the database can bind while an outer class is still constructing.
+  protected readonly crewDatabaseWatch = new CrewDatabaseWatch(this.crewChanges)
   /** Hook rows whose clocks moved with no row change (repeated waits); only crew reads note them. */
   readonly crewStatusFreshness = new CrewChanges()
   protected _orchestrationDb: OrchestrationDb | null = null
 
   protected readonly orchestrationMailboxOwner = new OrchestrationMailboxOwner({
     getDb: () => this._orchestrationDb,
-    getTerminal: (ptyId) => this.getOrchestrationMailboxTerminal(ptyId),
+    getTerminal: (ptyId) => this.mailboxTerminals.forPty(ptyId),
     getTerminalProcessIncarnation: (handle) => this.getTerminalProcessIncarnation(handle),
     onRoutedMessageTypes: (mailboxHandle, types) =>
       this.messageWaiters.notifyRouted(mailboxHandle, types),
@@ -218,8 +216,8 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
 
   protected readonly orchestrationMailboxDeliveryTarget = new OrchestrationMailboxDeliveryTarget({
     getDb: () => this._orchestrationDb,
-    getMailboxTerminalForPaneKey: (paneKey) => this.getMailboxTerminalForPaneKey(paneKey),
-    getTerminalForHandle: (handle) => this.getOrchestrationMailboxTerminalForHandle(handle),
+    getMailboxTerminalForPaneKey: (paneKey) => this.mailboxTerminals.forPaneKey(paneKey),
+    getTerminalForHandle: (handle) => this.mailboxTerminals.forHandle(handle),
     hasTerminalHandle: (handle) => this.hasMailboxTerminalHandle(handle),
     isStructuredSessionOwner: (handle) =>
       isStructuredWorkerHandle(handle) || handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX),
@@ -234,7 +232,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     mailboxOwner: this.orchestrationMailboxOwner,
     deliveryTarget: this.orchestrationMailboxDeliveryTarget,
     getDb: () => this._orchestrationDb,
-    getTerminal: (ptyId) => this.getOrchestrationMailboxTerminal(ptyId),
+    getTerminal: (ptyId) => this.mailboxTerminals.forPty(ptyId),
     isAgentSettledForDelivery: this.checkDeliverySettledAndArmRecheck.bind(this),
     isPtyAwaitingUserInput: (ptyId) => this.isPtyAwaitingUserInput(ptyId),
     getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
@@ -285,7 +283,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       pointerDelivery: this.orchestrationMailboxPointerDelivery,
       structuredPointerDelivery: this.orchestrationStructuredMailboxPointerDelivery,
       getDb: () => this._orchestrationDb,
-      getTerminalForHandle: (handle) => this.getOrchestrationMailboxTerminalForHandle(handle),
+      getTerminalForHandle: (handle) => this.mailboxTerminals.forHandle(handle),
       getPaneKeyForHandle: (handle) => {
         const record = this.handles.get(handle)
         return record ? `${record.tabId}:${record.leafId}` : undefined
