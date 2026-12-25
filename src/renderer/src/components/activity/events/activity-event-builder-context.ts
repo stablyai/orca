@@ -10,7 +10,6 @@ import {
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {
   projectedStructuredChatTabSavedName,
@@ -266,7 +265,10 @@ export function resolveActivityExecutionHostId(
     return toRuntimeExecutionHostId(runtimeEnvironmentId)
   }
   // A mirrored row's connectionId is its server's own, so it names no host here.
-  if (entry.connectionId !== undefined && !isWebTerminalSurfaceTabId(tabId)) {
+  if (entry.mirroredFromHostId) {
+    return entry.mirroredFromHostId
+  }
+  if (entry.connectionId !== undefined) {
     return getConnectionExecutionHostId(entry.connectionId)
   }
   const connectionId = parseAppSshPtyId(terminalPtyId ?? '')?.connectionId
