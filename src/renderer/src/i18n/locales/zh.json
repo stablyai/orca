@@ -3892,9 +3892,9 @@
       },
       "useMacosTccPromptNotice": {
         "dismiss": "不再显示",
-        "titleOne": "macOS 刚刚显示了一个文件访问提示",
+        "fileAccessTitle": "macOS 请求了文件访问权限",
         "titleMany": "macOS 显示了 {{count}} 次文件访问提示",
-        "subtitle": "开启完全磁盘访问权限后，就不会再弹出这些文件访问提示",
+        "subtitle": "开启完全磁盘访问权限可减少这类提示。",
         "enable": "开启完全磁盘访问权限",
         "close": "关闭"
       },
@@ -22664,7 +22664,11 @@
         "attach": "添加附件",
         "tooManyAttachments": "每个回答最多可附加 {{count}} 个文件。",
         "noAttachments": "此问题仅允许选择选项，不能附加文件。",
-        "attachFolded": "请展开问题以在回答中添加附件。"
+        "attachFolded": "请展开问题以在回答中添加附件。",
+        "backToDraft": "返回草稿",
+        "less": "收起",
+        "full": "全文",
+        "question": "问题"
       },
       "approval": {
         "title": "允许 {{value0}}？",
@@ -24718,7 +24722,8 @@
         "copyOrcaSessionId": "复制 Orca 会话 ID",
         "orcaSessionIdTooltip": "Orca 为此智能体分配的 ID，与智能体 CLI 自身的会话 ID 不同，智能体之间通过 Orca 用它来指代彼此",
         "orcaSessionIdCopied": "已复制 Orca 会话 ID",
-        "orcaSessionIdCopyFailed": "复制 Orca 会话 ID 失败"
+        "orcaSessionIdCopyFailed": "复制 Orca 会话 ID 失败",
+        "copyId": "复制 ID"
       },
       "hostFile": {
         "updateHostForOutsideFiles": "更新 {{value0}} 上的 Orca 以打开其工作区之外的文件"
@@ -30550,7 +30555,8 @@
       "autoMovedNoticeSkipped_other": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
       "autoMovedNoticeSkippedNamed_one": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目：{{names}}。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
       "autoMovedNoticeSkippedNamed_other": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目：{{names}}。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} 及其他 {{others}} 个"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} 及其他 {{others}} 个",
+      "distroReplacedWindowNotSaved": "未移动任何内容。请检查每个窗口中未保存的更改，并在再次尝试“移到主机”前保留每个版本的副本。"
     },
     "bridgePrompt": {
       "label": "将项目移至 {{distro}} 主机",
@@ -35442,11 +35448,19 @@
       "last": "此文件夹中的最后一个待决定事项",
       "unavailable": "暂无待决定的事项。",
       "activity": "查看活动",
-      "loadFailed": "无法加载待决定的事项。"
+      "loadFailed": "无法加载待决定的事项。",
+      "hiddenByHost": "“主机”筛选器隐藏了 {{name}}。"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "仅限此聊天",
       "defaultStays": "{{name}} 的默认智能体仍为 {{agent}}。如需更改，请在主聊天中切换。"
+    },
+    "pins": {
+      "saveFailed": "无法在此设备上保存置顶。",
+      "removed": "已取消置顶 {{name}}",
+      "position": "{{name}}，第 {{at}} 个，共 {{count}} 个",
+      "also": "其他置顶：",
+      "last": "最后一个待决定事项"
     }
   },
   "speechModelUpdate": {
