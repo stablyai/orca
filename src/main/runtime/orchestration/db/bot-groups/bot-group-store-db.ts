@@ -9,7 +9,7 @@ import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-
 import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/bot-group'
 import { botGroupRoomMailAddress } from '../../../../../shared/bots/groups/bot-group-room-mail'
 import type { OrchestrationDb } from '../orchestration-db'
-import { withoutClearedRoster } from '../../../../bots/bot-group-store-tables'
+import { withoutClearedRoster } from '../../../../bots/groups/bot-group-store-tables'
 import { BotGroupMessageStore, runBotGroupTransaction } from './bot-group-messages-db'
 import { parseRecord, readRecords } from './bot-group-records-db'
 import { BotGroupMailStore, botGroupStorageState, hasBotGroupTable } from './bot-group-peer-mail-db'
