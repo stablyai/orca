@@ -1,2 +1,2 @@
 import { run } from '../../moved-reads.mjs'
-await run()
+await run('wsl', 'windows')
