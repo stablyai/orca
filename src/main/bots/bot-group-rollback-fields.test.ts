@@ -203,24 +203,52 @@ describe('a remote answer arriving', () => {
     expect(groups.store.messages(group.id).map(({ id }) => id)).toEqual(['post-1'])
   })
 
-  it('shows the others a later answer, and its author what was written before it', () => {
+  it('posts waiting later answers to several questions in arrival order, without old marks', () => {
+    const { groups, group, ask, arrive } = room()
+    ask('post-2', 'q-2')
+    arrive('q-1', 'One.')
+    arrive('q-2', 'Two.')
+    remoteRoomMailArrived(groups, group.id)
+    const post = groups.store.message('post-1')!
+    const marked = { ...post.remoteAsks![0], stopped: true as const, error: 'Timed out' }
+    groups.store.update({ ...post, remoteAsks: [marked] })
+    arrive('q-1', 'One b.', 'a')
+    arrive('q-2', 'Two b.', 'b')
+    arrive('q-1', 'One c.', 'c')
+    remoteRoomMailArrived(groups, group.id)
+    const lines = groups.store.messages(group.id).slice(2)
+    expect(lines.map(({ id }) => id)).toEqual(['remote:a', 'remote:b', 'remote:c'])
+    expect(lines[0].remoteAsks![0]).not.toHaveProperty('stopped')
+    expect(lines[0].remoteAsks![0]).not.toHaveProperty('error')
+  })
+
+  it('shows the others a later answer to an old question, and its author what came before it', () => {
     const { groups, group, ask, arrive } = room()
     arrive('q-1', 'On it.')
     remoteRoomMailArrived(groups, group.id)
-    ask('post-2', 'q-2')
-    groups.store.update({
-      ...groups.store.message('post-2')!,
-      text: 'Ship on Friday.',
-      remoteAsks: [{ ...ATLAS, botId: 'bot-1', requestId: 'q-2', state: 'sent' }]
-    })
+    for (let index = 2; index <= 42; index += 1) {
+      const id = `post-${index}`
+      ask(id, `q-${index}`)
+      groups.store.update({ ...groups.store.message(id)!, text: `Note ${index}.`, remoteAsks: [] })
+    }
     arrive('q-1', 'Green on main.', 'later')
     remoteRoomMailArrived(groups, group.id)
-    const history = groups.store.messages(group.id)
-    const remoteKey = botGroupRemoteKey(ATLAS)
-    expect(botGroupContext(history, new Map(), { remoteKey })).toContain('Ship on Friday.')
-    const other = botGroupRemoteKey({ ...ATLAS, botId: 'bot-1' })
-    const seen = remoteVisibleHistory(history, ATLAS)
-    expect(botGroupContext(seen, new Map(), { remoteKey: other })).toContain('Green on main.')
+    const history = remoteVisibleHistory(groups.store.messages(group.id), ATLAS)
+    const contextOf = (botId: string) =>
+      botGroupContext(history, new Map(), { remoteKey: botGroupRemoteKey({ ...ATLAS, botId }) })
+    expect(contextOf('bot-1')).toContain('Green on main.')
+    expect(contextOf(ATLAS.botId)).toContain('Note 42.')
+  })
+
+  it('gives a member an answer that arrived while its room was being read', () => {
+    const { groups, group, arrive } = room()
+    const read = groups.store.messages(group.id)
+    arrive('q-1', 'Green on main.')
+    remoteRoomMailArrived(groups, group.id)
+    expect(collectRemoteAnswers(groups, read)[0].remoteAsks![0].reply).toEqual({
+      kind: 'answer',
+      text: 'Green on main.'
+    })
   })
 
   it('indexes questions asked before the index existed, past damaged posts', () => {

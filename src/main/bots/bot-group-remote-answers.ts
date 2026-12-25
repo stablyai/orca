@@ -139,11 +139,12 @@ export function collectRemoteAnswers(
         }
         return ask
       })
+      const next = { ...current, remoteAsks }
       if (changed) {
-        const next = { ...current, remoteAsks }
         groups.store.update(next)
-        updated.set(candidate.id, next)
       }
+      // Its answer may have been placed since the caller read this post.
+      updated.set(candidate.id, next)
     }
     // With the posts: an answer already placed but still unread would be posted again as a later one.
     if (read.length > 0) {
@@ -161,37 +162,35 @@ function savedAnswer({ body }: Pick<MessageRow, 'body'>) {
   }
 }
 
-/** Unread answers to a post that holds its first one: each becomes a line of its own at the room's
- *  end, saved together with its read mark, so it is posted once. */
-function postLaterAnswers(groups: BotGroupRuntime, post: BotGroupMessage): void {
-  const { groupId, threadId, sequence: rootSequence } = post
+/** Unread answers to posts that hold their first one: each becomes a line of its own at the room's
+ *  end, in the order they arrived, saved together with its read mark, so it is posted once. */
+function postLaterAnswers(groups: BotGroupRuntime, posts: { post: BotGroupMessage }[]): void {
   const db = groups.runtime.getOrchestrationDb()
-  const address = botGroupRoomMailAddress(groupId)
-  for (const ask of post.remoteAsks ?? []) {
-    for (const row of db.listBotGroupRemoteAnswerMessages(
-      address,
-      ask.environmentId,
-      ask.requestId
-    )) {
-      if (row.read !== 0 || !isBotAnswer(row, ask.requestId)) {
-        continue
-      }
-      groups.store.transaction(() => {
-        groups.store.append({
-          id: `remote:${row.id}`,
-          groupId,
-          ...(threadId ? { threadId } : {}),
-          author: { kind: 'bot', id: botGroupRemoteKey(ask), name: ask.name },
-          text: `${ask.name} followed up`,
-          createdAt: Date.now(),
-          // Without a root id, which would move the line up under its question.
-          rootSequence,
-          turns: [],
-          remoteAsks: [{ ...ask, state: 'sent', reply: savedAnswer(row) }]
-        })
-        db.markAsRead([row.id], { kind: 'orca' })
+  const later = posts.flatMap(({ post: { groupId, threadId, remoteAsks = [] } }) => {
+    const address = botGroupRoomMailAddress(groupId)
+    return remoteAsks.flatMap(({ stopped: _stopped, error: _error, failure: _failure, ...ask }) =>
+      db
+        .listBotGroupRemoteAnswerMessages(address, ask.environmentId, ask.requestId)
+        .filter((row) => row.read === 0 && isBotAnswer(row, ask.requestId))
+        .map((row) => ({ row, ask, groupId, threadId }))
+    )
+  })
+  later.sort((a, b) => a.row.sequence - b.row.sequence)
+  for (const { row, ask, groupId, threadId } of later) {
+    groups.store.transaction(() => {
+      groups.store.append({
+        id: `remote:${row.id}`,
+        groupId,
+        threadId,
+        author: { kind: 'bot', id: botGroupRemoteKey(ask), name: ask.name },
+        text: `${ask.name} followed up`,
+        createdAt: Date.now(),
+        turns: [],
+        // Not `sent`, which would say its author has read the room to here.
+        remoteAsks: [{ ...ask, requestId: row.id, state: 'unknown', reply: savedAnswer(row) }]
       })
-    }
+      db.markAsRead([row.id], { kind: 'orca' })
+    })
   }
 }
 
@@ -272,12 +271,13 @@ export function remoteRoomMailArrived(groups: BotGroupRuntime, groupId: string):
     for (const { post, mail } of posts.values()) {
       try {
         collectRemoteAnswers(groups, [post])
-        postLaterAnswers(groups, post)
         settled.push(...mail)
       } catch (error) {
+        posts.delete(post.id)
         console.warn('[bot-groups] could not read a remote member answer', error)
       }
     }
+    postLaterAnswers(groups, [...posts.values()])
     if (settled.length > 0) {
       db.markAsRead(settled, { kind: 'orca' })
     }
