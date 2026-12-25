@@ -37,9 +37,28 @@ export function matchQuickOpenSeparatorAlternatives(
   return Number.isFinite(score) ? score : null
 }
 
+/** Whether `filename` contains `query` with its separators dropped or swapped for one another. */
+export function filenameMatchesWithSeparators(
+  filename: string,
+  query: string,
+  queryWithoutSeparators: string
+): boolean {
+  return (
+    filename.includes(queryWithoutSeparators) || filenameContainsSeparatorVariant(filename, query)
+  )
+}
+
 /** Whether `filename` contains `query` with any of -, _ or space standing in for each separator. */
-export function filenameContainsSeparatorVariant(filename: string, query: string): boolean {
-  for (let start = 0; start <= filename.length - query.length; start++) {
+function filenameContainsSeparatorVariant(filename: string, query: string): boolean {
+  const startsWithSeparator = query[0] === '-' || query[0] === '_'
+  const lastStart = filename.length - query.length
+  for (let start = 0; start <= lastStart; start++) {
+    if (!startsWithSeparator) {
+      start = filename.indexOf(query[0], start)
+      if (start === -1 || start > lastStart) {
+        return false
+      }
+    }
     let offset = 0
     while (offset < query.length) {
       const expected = query[offset]
@@ -67,11 +86,7 @@ export function filenameContainsSeparatorVariant(filename: string, query: string
  * matched character are skipped, past any trailing separators; -1 when it is not a prefix.
  * Walks indexes so no stripped copy is made.
  */
-export function separatorEquivalentPrefixEnd(
-  filename: string,
-  query: string,
-  start: number
-): number {
+function separatorEquivalentPrefixEnd(filename: string, query: string, start: number): number {
   let qi = 0
   for (let fi = start; fi <= filename.length; fi++) {
     // charCodeAt is NaN at the end, so the last step always returns.
