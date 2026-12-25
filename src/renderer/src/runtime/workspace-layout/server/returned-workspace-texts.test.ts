@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
 import { showClosedUnsavedFilesToast } from '@/components/editor/model-lifetime/retention/closed-unsaved-files-toast'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
@@ -104,7 +105,7 @@ it('still calls a workspace missing whose files close with a later change', () =
     debounceMs: 0,
     sendPatch: (_env, patch) => patches.push(patch)
   })
-  const shows = (state: Parameters<typeof useAppStore.setState>[0]): void => {
+  const shows = (state: Partial<AppState>): void => {
     useAppStore.setState(state)
     sync(useAppStore.getState())
   }
