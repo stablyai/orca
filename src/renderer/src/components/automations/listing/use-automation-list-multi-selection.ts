@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type React from 'react'
 import { useListMultiSelection } from '@/lib/list-interaction/use-list-multi-selection'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { AutomationRowAction } from '../hosts/automation-captured-owner'
@@ -63,11 +64,11 @@ export function useAutomationListMultiSelection({
         return
       }
       event.preventDefault()
-      event.stopPropagation()
+      event.stopImmediatePropagation()
       clearSelection()
     }
-    window.addEventListener('keydown', clearOnEscape, { capture: true })
-    return () => window.removeEventListener('keydown', clearOnEscape, { capture: true })
+    addAppKeyListener('keydown', clearOnEscape, { first: true })
+    return () => removeAppKeyListener('keydown', clearOnEscape)
   }, [selectedKeys.size, clearSelection])
 
   const selectedKeysRef = useRef(selectedKeys)
@@ -101,8 +102,9 @@ export function useAutomationListMultiSelection({
   )
   const onBulkSetEnabled = useCallback(
     (rows: readonly AutomationListRow[], enabled: boolean): void => {
+      const startingSelection = selectedKeysRef.current
       void Promise.resolve(setAutomationsEnabled?.(rows, enabled)).then((updated) => {
-        if (updated !== false) {
+        if (updated === true && selectedKeysRef.current === startingSelection) {
           clearSelection()
         }
       })

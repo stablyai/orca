@@ -12,13 +12,14 @@ import {
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
 import type { AutomationsPageActionContext } from '../automations-page-action-context'
 
-export function createAutomationBulkActions(
-  { local, destination, pageRefresh }: AutomationsPageActionContext,
-  requestSingleDelete: (row: AutomationListRow) => void
-) {
+export function createAutomationBulkActions({
+  local,
+  destination,
+  pageRefresh
+}: AutomationsPageActionContext) {
   const {
     selectAutomationId,
-    selectedRowKey,
+    selectedRowKeyRef,
     setSelectedAutomationRunPageId,
     setActivePaneTab,
     setIsDetailOpen,
@@ -60,7 +61,13 @@ export function createAutomationBulkActions(
           invalidateRowHost(row.key, 'definition')
         } else {
           failedCount += 1
-          firstFailure ??= { rowKey: row.key, notice: result.notice }
+          // Prefer surfacing an owner/recovery notice over a generic write failure.
+          if (
+            !firstFailure ||
+            (firstFailure.notice.severity !== 'owner' && result.notice.severity === 'owner')
+          ) {
+            firstFailure = { rowKey: row.key, notice: result.notice }
+          }
         }
       }
       if (firstFailure) {
@@ -102,7 +109,7 @@ export function createAutomationBulkActions(
               )
         )
       }
-      return succeededCount > 0
+      return succeededCount > 0 && failedCount === 0
     } finally {
       bulkActionInFlightRef.current = false
       setIsBulkActionPending(false)
@@ -111,10 +118,6 @@ export function createAutomationBulkActions(
 
   const requestBulkDeleteAutomations = (rows: readonly AutomationListRow[]): void => {
     if (rows.length === 0 || bulkActionInFlightRef.current) {
-      return
-    }
-    if (rows.length === 1) {
-      requestSingleDelete(rows[0]!)
       return
     }
     setBulkDeleteTargets([...rows])
@@ -140,7 +143,7 @@ export function createAutomationBulkActions(
         )
         if (result.ok) {
           succeededCount += 1
-          if (selectedRowKey === row.key) {
+          if (selectedRowKeyRef.current === row.key) {
             selectAutomationId(null)
             setIsDetailOpen(false)
             setSelectedAutomationRunPageId(null)
@@ -149,7 +152,12 @@ export function createAutomationBulkActions(
           invalidateRowHost(row.key, 'definition')
         } else {
           failedCount += 1
-          firstFailure ??= { rowKey: row.key, notice: result.notice }
+          if (
+            !firstFailure ||
+            (firstFailure.notice.severity !== 'owner' && result.notice.severity === 'owner')
+          ) {
+            firstFailure = { rowKey: row.key, notice: result.notice }
+          }
         }
       }
       if (firstFailure) {
