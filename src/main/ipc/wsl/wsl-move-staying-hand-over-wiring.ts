@@ -30,9 +30,9 @@ const TabsAnswerSchema = lazyZodSchema(() =>
     notTaken: z
       .array(
         z.object({
-          kind: z.enum(['file', 'terminal', 'browser']),
+          kind: z.enum(['file', 'terminal', 'browser', 'text', 'other']),
           id: z.string(),
-          reason: z.enum(['already-open', 'has-own-tabs'])
+          reason: z.enum(['already-open', 'has-own-tabs', 'unsaved-text', 'unsupported', 'invalid'])
         })
       )
       .optional()

@@ -247,7 +247,12 @@ it.each<[string, OrcadStayedTabsImportResult, object]>([
     { state: 'imported', notTaken: [{ kind: 'file', id: HOST_FILE, reason: 'already-open' }] },
     { outputKept: true }
   ],
-  ['it can not say, after a repeat', { state: 'already-imported' }, { tabsKept: 'not-taken' }]
+  ['it can not say, after a repeat', { state: 'already-imported' }, { tabsKept: 'not-taken' }],
+  [
+    'it says after a lost answer that it took all',
+    { state: 'already-imported', notTaken: [] },
+    { outputKept: true }
+  ]
 ])('says what the host took, not more: %s', async (_name, answer, said) => {
   sendTabs.mockResolvedValue(answer)
   await hostLists()
@@ -255,6 +260,25 @@ it.each<[string, OrcadStayedTabsImportResult, object]>([
   const line = { ...said, textOpensAtNextStart: true, chatsKept: true }
   expect(notes).toEqual([line, line])
   expect(sendTabs).toHaveBeenCalledTimes(1)
+
+  // What the host left out stays visible after a restart; the rest is told once.
+  await launch()
+  await hostLists()
+  expect(notes.at(-1)).toEqual('tabsKept' in said ? { tabsKept: 'not-taken' } : {})
+})
+
+it('keeps the text of a file the host already shows without one, and opens it at the next start', async () => {
+  sendTabs.mockResolvedValue({
+    state: 'imported',
+    notTaken: [{ kind: 'file', id: HOST_FILE, reason: 'already-open' }]
+  })
+  await hostLists()
+  await launch()
+  const texts = overlay.getMerged(ENV)?.openFilesWithDrafts?.[HOST_ID] ?? []
+  expect(texts.map((file) => [file.filePath, file.dirtyDraftContent])).toEqual([
+    [HOST_FILE, 'typed before the move']
+  ])
+  expect(session).toBe(saved)
 })
 
 it('leaves rows the host would refuse here, and sends the rest', async () => {

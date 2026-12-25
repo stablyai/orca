@@ -1,5 +1,4 @@
 /** The tabs of one workspace that stayed at the move, as its host takes them: no process, output or draft. */
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { editorTabShowsFile } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
@@ -11,7 +10,7 @@ import {
   rewriteOrcadMigrationSessionPaths,
   type OrcadMigrationPathRewriter
 } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
-import type { OrcadMigrationLocalWslSourceScope } from '../../migrating-orcad-catalog/source/catalog/orcad-source-scope'
+import { localProjectScope } from '../../migrating-orcad-catalog/source/catalog/orcad-source-scope'
 import { withoutLeftBehindSessionRows } from '../../migrating-orcad-catalog/source/sessions/orcad-source-left-behind-session-rows'
 import { withoutOrcadMigrationDrafts } from '../../migrating-orcad-catalog/source/worktrees/orcad-source-draft-rename'
 import { oneEntryPerOpenFile } from '../manifest-scope/wsl-move-open-file-entries'
@@ -36,17 +35,6 @@ const listsOf = (session: WorkspaceSessionState) => [
 const countOf = (session: WorkspaceSessionState, key: string): number =>
   listsOf(session).reduce((sum, byOwner) => sum + (byOwner?.[key]?.length ?? 0), 0)
 
-/** Only the project of `localId`, whose rows here are this computer's whoever else has the id. */
-const projectScope = (localId: string): OrcadMigrationLocalWslSourceScope => ({
-  kind: 'local-wsl',
-  targetId: null,
-  targetGeneration: null,
-  hostId: LOCAL_EXECUTION_HOST_ID,
-  repoIds: new Set([getRepoIdFromWorktreeId(localId)]),
-  folderWorkspaceKeys: new Set(),
-  sharedRepoIds: new Set()
-})
-
 export function wslMoveStayedTabs(
   saved: WorkspaceSessionState,
   localIds: readonly string[],
@@ -63,9 +51,14 @@ export function wslMoveStayedTabs(
     return { session: null, hasTerminals: false, hasChats: false, leavesSome: false }
   }
   const localId = normalizeWorkspaceSessionKeyToWorkspaceId(owner)
-  const movable = withoutLeftBehindSessionRows(saved, projectScope(localId), true, {
-    leaveDrafts: true
-  })
+  const movable = withoutLeftBehindSessionRows(
+    saved,
+    localProjectScope(getRepoIdFromWorktreeId(localId)),
+    true,
+    {
+      leaveDrafts: true
+    }
+  )
   const own = extractSessionOwnersForTransfer(movable, {
     mapOwnerKey: (key) => (key === owner ? localId : null),
     mapWorktreeId: () => localId

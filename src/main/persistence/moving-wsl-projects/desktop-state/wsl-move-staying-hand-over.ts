@@ -74,7 +74,7 @@ function newestMoveOf(
 /** What still keeps a workspace here after a listing; null when nothing does. */
 export type StayingHandOverWait = 'move-unfinished' | 'folder-missing' | null
 
-type HandOverPart = 'text' | 'name' | 'tabs' | 'chats'
+type HandOverPart = 'text' | 'name' | 'tabs' | 'output' | 'chats'
 
 // A migration id holds no colon.
 const handOverId = (migrationId: string, part: HandOverPart, hostWorktreeId: string): string =>
@@ -218,35 +218,38 @@ async function handOver(workspace: StayedWorkspace): Promise<WslMoveStayedWorksp
     }
     return {}
   })
-  // Told once: they are in the sidebar's list whatever happens to the tabs.
-  if (!isDone(workspace, 'tabs')) {
-    await once(workspace, 'chats', () => (stayedTabsOf(workspace).hasChats ? {} : null))
-  }
+  const tabsKept = await handOverTabs(workspace)
   const wentNow = (part: HandOverPart): boolean =>
     stagedInThisRun.has(handOverId(owner.migrationId, part, listed.id))
   return {
     ...onHost(workspace),
-    ...(await handOverTabs(workspace)),
+    ...(tabsKept ? { tabsKept } : {}),
     ...(wentNow('text') ? { textOpensAtNextStart: true } : {}),
+    ...(wentNow('output') ? { outputKept: true } : {}),
     ...(wentNow('chats') ? { chatsKept: true } : {})
   }
 }
 
-type TabsOutcome = Pick<WslMoveStayedWorkspace, 'tabsKept' | 'outputKept'>
-/** What this run's hand-over left here, by its id. */
-const tabsOutcomes = new Map<string, TabsOutcome>()
+type TabsKept = WslMoveStayedWorkspace['tabsKept']
+/** Hand-overs a host answered in this run but left something out of; the next start asks it again. */
+const leftOutInThisRun = new Set<string>()
 
-async function handOverTabs(workspace: StayedWorkspace): Promise<TabsOutcome> {
+async function handOverTabs(workspace: StayedWorkspace): Promise<TabsKept> {
   const { ports, owner, listed } = workspace
   const { migrationId, destinationEnvironmentId } = owner
   const id = handOverId(migrationId, 'tabs', listed.id)
+  if (leftOutInThisRun.has(id)) {
+    return 'not-taken'
+  }
   // Another listing sending them now says how that went.
   if (isDone(workspace, 'tabs') || inFlight.has(id)) {
-    return tabsOutcomes.get(id) ?? {}
+    return undefined
   }
-  const { session, hasTerminals, leavesSome } = stayedTabsOf(workspace)
+  const { session, hasTerminals, hasChats, leavesSome } = stayedTabsOf(workspace)
+  // Told once: they are in the sidebar's list whatever happens to the tabs.
+  await once(workspace, 'chats', () => (hasChats ? {} : null))
   if (!session) {
-    return leavesSome ? { tabsKept: 'not-taken' } : {}
+    return leavesSome ? 'not-taken' : undefined
   }
   let isOutdated = false
   await once(workspace, 'tabs', async () => {
@@ -259,19 +262,20 @@ async function handOverTabs(workspace: StayedWorkspace): Promise<TabsOutcome> {
       isOutdated = true
       return null
     }
-    // Without a list the host can't say what it took, so nothing is claimed to have gone over.
     const { notTaken } = answer
-    const isKept = !notTaken || notTaken.some(({ reason }) => reason !== 'already-open')
     const tookTerminals = notTaken?.every(({ kind }) => kind !== 'terminal') === true
-    tabsOutcomes.set(id, {
-      ...(isKept || leavesSome ? { tabsKept: 'not-taken' } : {}),
-      ...(hasTerminals && tookTerminals ? { outputKept: true } : {})
-    })
+    await once(workspace, 'output', () => (hasTerminals && tookTerminals ? {} : null))
+    // Without a list the host can't say what it took, so all of it counts as still here.
+    if (!notTaken || leavesSome || notTaken.some(({ reason }) => reason !== 'already-open')) {
+      leftOutInThisRun.add(id)
+      return null
+    }
     return {}
   })
-  return isDone(workspace, 'tabs')
-    ? (tabsOutcomes.get(id) ?? {})
-    : { tabsKept: isOutdated ? 'host-outdated' : 'not-taken' }
+  if (isDone(workspace, 'tabs')) {
+    return undefined
+  }
+  return isOutdated ? 'host-outdated' : 'not-taken'
 }
 
 type Drafts = ReturnType<typeof wslMoveUnsavedEdits>
