@@ -8,6 +8,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { wslHostWindowsDriveRefusalMessage } from '../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { PROJECT_HANDLERS } from './project'
 import { REPO_HANDLERS } from './repo'
+import { isRecord } from '#shared/validation/record'
 
 const CWD = join(tmpdir(), 'orca-project-cli-cwd')
 const REFUSAL = 'requires --path to be an absolute path on the remote server'
@@ -22,10 +23,6 @@ const COMMANDS: SetupCommand[] = [
   'project setup-create',
   'project setup-update'
 ]
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function createClient({
   setupHostId = 'local',
