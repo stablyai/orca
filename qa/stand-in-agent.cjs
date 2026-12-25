@@ -268,6 +268,12 @@ function startTurn(frame) {
     turnTimer = setTimeout(() => finishTurn(`Finished turn-${timed[1]}.`), Number(timed[1]) * 1000)
     return
   }
+  if (prompt.includes('show-paths')) {
+    // the project folder is this folder; its worktree "in" is beside it
+    const here = process.cwd(), beside = here.replace(/[^\\/]+$/, 'in'), md = (x) => x.replaceAll('\\', '\\\\')
+    turnTimer = setTimeout(() => finishTurn(`Finished turn-paths. See [link-project](<${md(here + '\\proj.txt')}>) and [link-worktree](<${md(beside + '\\tree.txt')}>).\n\nAlso \`${here}\\proj.txt\` and \`${beside}\\tree.txt\`.`), 500)
+    return
+  }
   if (prompt.includes('show-links')) {
     turnLog('start links')
     turnTimer = setTimeout(() => finishTurn('Finished turn-links. See [a.txt](a.txt) and `a.txt`.\n\n![pic](pic.png)'), 500)
