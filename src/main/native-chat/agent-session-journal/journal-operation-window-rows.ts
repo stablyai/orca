@@ -39,7 +39,7 @@ const LANDED_PATCH_HEAD = `CASE WHEN lifecycle_state IS NOT 'running' AND lifecy
 const WITHOUT_TOOL_OUTPUT = `CASE WHEN kind='tool-call' AND json_valid(payload_json)
   AND json_extract(payload_json,'$.body.name') IS NOT 'Diff'
   THEN json_remove(json_replace(payload_json,'$.body.output.head',${LANDED_PATCH_HEAD},
-    '$.body.output.truncated',json('true')),'$.body.output.stored')
+    '$.body.output.truncated',json('true')),'$.body.output.stored','$.body.editPatch')
   ELSE payload_json END`
 
 // A cut stored row comes back as its preview: without the marker, decoding leaves it as is.

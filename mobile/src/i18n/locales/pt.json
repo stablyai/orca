@@ -1029,11 +1029,6 @@
       "switchAccount": "Trocar conta",
       "accounts": "Contas",
       "accountUnavailable": "Este chat não pode ser transferido para outra conta. Passe-o para outro agente.",
-      "title": "Limite de uso",
-      "titleSession": "Limite da sessão",
-      "titleWeekly": "Limite semanal",
-      "titleWeeklyModel": "Limite semanal do modelo",
-      "titleCredits": "Limite de uso extra",
       "metaReset": "Limite redefinido",
       "metaResets": "Redefinição: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -2354,7 +2349,8 @@
         "permissionAcceptEditsDescription": "Aprova edições e comandos de arquivo; pede aprovação para o restante",
         "permissionAutoDescription": "Analisa os pedidos de aprovação por você",
         "permissionFullAccessCodexDescription": "Nunca pede aprovação; pode editar qualquer arquivo e usar a rede",
-        "permissionFullAccessDescription": "Nunca pede aprovação antes de edições ou comandos",
+        "permissionFullAccessDescription": "Nunca pede aprovação; nos chats, nem para suas regras ask e hooks",
+        "permissionFullAccessSharedDescription": "Nunca pede aprovação antes de edições ou comandos",
         "permissionAgentSettings": "Configurações do {{agent}}",
         "permissionFromAgentSettings": "{{mode}}, conforme as configurações do {{agent}}",
         "mcpSkillConnecting": "Conectando… as skills aparecem assim que estiver pronto.",
@@ -3810,8 +3806,7 @@
       "stateClosed": "Fechado",
       "stateDraft": "Rascunho",
       "stateMerged": "Mergeado",
-      "stateOpen": "Aberto",
-      "unavailable": "Verificações indisponíveis"
+      "stateOpen": "Aberto"
     },
     "prSidebarCreateEmptyState": {
       "branchNotLinked": "{{branch}} não está vinculada a um PR aberto.",
@@ -4126,22 +4121,6 @@
     "backgroundTask": {
       "agent": "Agente em segundo plano",
       "command": "Comando em segundo plano",
-      "countAgents_many": "{{count}} agentes",
-      "countAgents_one": "{{count}} agente",
-      "countAgents_other": "{{count}} agentes",
-      "countMonitors_many": "{{count}} monitores",
-      "countMonitors_one": "{{count}} monitor",
-      "countMonitors_other": "{{count}} monitores",
-      "countShellCommandOne": "1 comando de shell",
-      "countShell_many": "{{count}} shells",
-      "countShell_one": "{{count}} shell",
-      "countShell_other": "{{count}} shells",
-      "countTasks_many": "{{count}} tarefas",
-      "countTasks_one": "{{count}} tarefa",
-      "countTasks_other": "{{count}} tarefas",
-      "countWorkflows_many": "{{count}} fluxos de trabalho",
-      "countWorkflows_one": "{{count}} fluxo de trabalho",
-      "countWorkflows_other": "{{count}} fluxos de trabalho",
       "detailsUnavailable": "Os detalhes da tarefa não estão disponíveis para esta sessão.",
       "outputFile": "Saída: {{value0}}",
       "groupAgents": "Agentes",
@@ -4149,43 +4128,17 @@
       "groupShell": "Shell",
       "groupTasks": "Tarefas",
       "groupWorkflows": "Fluxos de Trabalho",
-      "headerTotalCount_many": "{{count}} tarefas em segundo plano",
-      "headerTotalCount_one": "{{count}} tarefa em segundo plano",
-      "headerTotalCount_other": "{{count}} tarefas em segundo plano",
       "monitor": "Monitor em segundo plano",
-      "monitoring": "Monitorando tarefas em segundo plano",
       "reasonBlocked": "falhou",
       "reasonWaiting": "precisa de aprovação",
       "stateBlocked": "bloqueado",
-      "stateBlockedCount_many": "Bloqueado: {{value0}}",
-      "stateBlockedCount_one": "Bloqueado: {{value0}}",
-      "stateBlockedCount_other": "Bloqueado: {{value0}}",
       "stateDone": "concluído",
-      "stateDoneCount_many": "Concluído: {{value0}}",
-      "stateDoneCount_one": "Concluído: {{value0}}",
-      "stateDoneCount_other": "Concluído: {{value0}}",
       "stateIdle": "parado",
-      "stateIdleCount_many": "Parado: {{value0}}",
-      "stateIdleCount_one": "Parado: {{value0}}",
-      "stateIdleCount_other": "Parado: {{value0}}",
       "stateMonitoring": "monitorando",
-      "stateMonitoringCount_many": "Monitorando: {{value0}}",
-      "stateMonitoringCount_one": "Monitorando: {{value0}}",
-      "stateMonitoringCount_other": "Monitorando: {{value0}}",
       "stateUnverifiable": "não verificável",
-      "stateUnverifiableCount_many": "Status indisponível: {{value0}}",
-      "stateUnverifiableCount_one": "Status indisponível: {{value0}}",
-      "stateUnverifiableCount_other": "Status indisponível: {{value0}}",
       "stateWaiting": "aguardando",
-      "stateWaitingCount_many": "Aguardando: {{value0}}",
-      "stateWaitingCount_one": "Aguardando: {{value0}}",
-      "stateWaitingCount_other": "Aguardando: {{value0}}",
       "stateWorking": "trabalhando",
-      "stateWorkingCount_many": "Trabalhando: {{value0}}",
-      "stateWorkingCount_one": "Trabalhando: {{value0}}",
-      "stateWorkingCount_other": "Trabalhando: {{value0}}",
       "stop": "Parar",
-      "stopAll": "Parar tarefas em segundo plano",
       "stopTask": "Parar {{value0}}",
       "task": "Tarefa em segundo plano",
       "workflow": "Fluxo de trabalho em segundo plano"
@@ -4466,7 +4419,7 @@
       "workspaceFile": "Arquivo do espaço de trabalho"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Continuar no terminal"
+      "continueInTerminal": "Abrir uma cópia no terminal"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Rolar até o conteúdo mais recente"
@@ -5078,7 +5031,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Outro chat ou terminal está sendo aberto. Aguarde e tente novamente.",
-      "continueInChat": "Continuar no chat",
+      "continueInChat": "Retomar em novo chat",
       "failed": "Não foi possível continuar no chat. {{detail}}",
       "failedAfterClose": "Não foi possível continuar no chat. {{detail}} A conversa está no Histórico de Agentes.",
       "otherJob": "{{process}} está em execução neste terminal. Encerre-o e continue no chat.",
@@ -5088,11 +5041,6 @@
       "uncheckable": "O Orca não conseguiu verificar o que está em execução neste terminal. Tente novamente.",
       "unconfirmed": "O Orca não conseguiu confirmar que o chat foi aberto. Verifique suas abas antes de tentar novamente.",
       "workerTaskOpen": "Este terminal ainda tem uma tarefa de worker aberta. Tente novamente quando ela terminar."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Texto do chat",
-      "size": "Tamanho",
-      "moreChat": "Mais configurações de texto"
     },
     "terminalToolbar": {
       "directionPad": "Direcional",
@@ -5494,7 +5442,8 @@
     },
     "commitRunners": {
       "actionFailed": "Falha na ação de controle de versão",
-      "commitFailed": "Falha no commit"
+      "commitFailed": "Falha no commit",
+      "unconfirmed": "Não confirmado. Verifique os commits antes de fazer commit novamente."
     },
     "conflictAbort": {
       "abortMerge": "Abortar merge",
@@ -5670,6 +5619,7 @@
       "discardButton": "Descartar",
       "discardConfirmMessage": "Descartar alterações em \"{{path}}\"? Esta ação não pode ser desfeita.",
       "discardTitle": "Descartar alteração?",
+      "loadBranchesFailed": "Não foi possível carregar as branches",
       "openPrMessage": "Abrir no seu navegador?",
       "openPrWithWarning": "Abrir no seu navegador?\n\n{{warning}}",
       "prCreatedTitle": "Pull Request Criado",
@@ -6605,6 +6555,7 @@
     "listErrors": {
       "connectJiraFailed": "Falha ao conectar o Jira",
       "connectLinearFailed": "Falha ao conectar o Linear",
+      "createIssueUnconfirmed": "Não confirmado. Verifique as issues antes de criar novamente.",
       "createLinearIssueFailed": "Falha ao criar issue no Linear",
       "createProviderIssueFailed": "Falha ao criar issue no {{provider}}",
       "createTaskFailed": "Falha ao criar tarefa",
@@ -7261,6 +7212,11 @@
                 "message": "O uso do Codex será atualizado na próxima vez que ele for executado."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "Ainda sem uso nesta janela"
+              }
+            },
             "1804cd8c3f": "Atualizando login",
             "bf2e739f18": "Login indisponível",
             "f8f0f9d8cc": "Problema de rede",
@@ -7307,6 +7263,9 @@
           },
           "StatusBar": {
             "c676918adc": "Padrão do sistema"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Leitura anterior de {{time}}"
           }
         }
       }
@@ -7407,6 +7366,7 @@
           "museApiKeySignIn": "O uso do Muse está indisponível. O Muse está conectado com uma chave de API, não com uma assinatura.",
           "museNoAllowance": "O uso do Muse está indisponível. Esta conta não possui cota de assinatura do Muse.",
           "museAllowanceNotReported": "O uso do Muse está indisponível. O Muse não informou uma cota de assinatura.",
+          "museUsageNotReported": "O Muse ainda não informou o uso nesta janela. Ele aparecerá depois que você usar o Muse novamente.",
           "opencodeGoFailedStatus": "Falha na solicitação de uso do OpenCode Go ({{status}})",
           "opencodeGoFailedNetwork": "Falha na solicitação de uso do OpenCode Go (erro de rede)",
           "opencodeGoFailedErrorName": "Falha na solicitação de uso do OpenCode Go ({{errorName}})",
@@ -7431,6 +7391,7 @@
           "antigravityNoQuotaReported": "O uso do Antigravity não está disponível. O Antigravity CLI não informou nenhuma cota.",
           "antigravityNoQuotaReportedExit": "O uso do Antigravity não está disponível. O Antigravity CLI não informou nenhuma cota (código {{code}}).",
           "antigravitySignedOut": "O uso do Antigravity não está disponível. Faça login com `agy` para informar a cota desta conta.",
+          "antigravityAccountUnconfirmed": "O uso do Antigravity não está disponível. O Orca não conseguiu confirmar a qual conta ele pertence. Atualize o uso para tentar novamente.",
           "antigravityRefreshCancelled": "A atualização de uso do Antigravity foi cancelada.",
           "antigravityCliTooOld": "O uso do Antigravity requer o agy {{minVersion}} ou mais recente (versão encontrada: {{detectedVersion}}). Atualize a agy CLI para mostrar a cota na barra de status.",
           "antigravityCliVersionUnreadable": "O uso do Antigravity não está disponível porque não foi possível ler a versão da agy CLI. Atualize o agy para {{minVersion}} ou mais recente.",
@@ -9824,7 +9785,8 @@
         "ask": "Pedir ao admin",
         "asked": "Seu admin do Slack foi notificado.",
         "check": "Verificar novamente",
-        "denied": "O Slack não permitiu isso. Só o seu admin do Slack pode mudar isso."
+        "denied": "O Slack não permitiu isso. Só o seu admin do Slack pode mudar isso.",
+        "noAnswer": "Seu admin do Slack ainda não respondeu."
       }
     },
     "cloudSignIn": {

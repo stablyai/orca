@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   diffCommentSendKey,
   isNoteInFlight
-} from '@/components/notes/delivery/notes-send-in-flight'
+} from '@/store/slices/diff-comments/notes-send-in-flight'
 import { createStore, host, note, OWNER, shown, WT } from './diff-comment-host.test-fixture'
 
 type ToastOptions = { action?: { label: string; onClick: () => void } }

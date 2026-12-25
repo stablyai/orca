@@ -54,7 +54,6 @@ export function sessionStartupMountAdapters(
         useStartup(
           mountFixture<Parameters<typeof useStartup>[0]>({
             ...routeResetDeps,
-            hostId: HOST_ID,
             worktreeId,
             created,
             isFloatingWorkspaceRoute,
@@ -90,6 +89,7 @@ export function sessionStartupMountAdapters(
             activeHandleRef,
             activeSessionTabTypeRef: { current: 'terminal' },
             pendingSelectionRef: { current: null },
+            tabSwitchSeqRef: { current: 0 },
             selectedSessionTabIdRef: { current: null },
             pendingBrowserFocusPageIdRef: { current: null },
             pendingTerminalActivationAttemptRef: { current: null },

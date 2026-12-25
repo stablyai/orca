@@ -10,6 +10,7 @@ import {
 import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { linkMarkdownPreviewSources } from '../../slices/editor/file-ids/markdown-preview-source-links'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
 import type { AppState } from '../../types'
 import { frameFocusedGroupId } from './workspace-layout-frame-focused-group'
@@ -135,21 +136,25 @@ export function buildLayoutFrameStorePatch(
   keyed('activeGroupIdByWorktree', (key) => frameFocusedGroupId(state, built, key))
   keyed('activeTabIdByWorktree', (key) => heldOr(key, 'terminal', built.activeTabIdByWorktree[key]))
   const pendingEntities = withoutSupersededOpens(state, built, keys, pendingEditorEntityIds())
-  // A file the window selected on open stays selected until main's frame draws its tab, unless main
-  // already replaced that tab.
-  const openingFileId = (key: string): string | null => {
+  // The window's selected file stays while its tab is drawn or still opening: a rebuild restores only
+  // files a restart would, so it would drop a selected diff.
+  const selectedFileId = (key: string): string | null => {
     const fileId = state.activeFileIdByWorktree[key]
-    return fileId && pendingEntities.has(fileId) && isEntityOpenPending(key, fileId) ? fileId : null
+    const isDrawn = built.unifiedTabsByWorktree[key]?.some(
+      (tab) => tab.entityId === fileId && isEditorTabContentType(tab.contentType)
+    )
+    const isOpening = fileId && pendingEntities.has(fileId) && isEntityOpenPending(key, fileId)
+    return fileId && (isDrawn || isOpening) ? fileId : null
   }
   keyed(
     'activeFileIdByWorktree',
-    (key) => openingFileId(key) ?? heldOr(key, 'file', built.activeFileIdByWorktree[key])
+    (key) => selectedFileId(key) ?? heldOr(key, 'file', built.activeFileIdByWorktree[key])
   )
   keyed('activeBrowserTabIdByWorktree', (key) =>
     heldOr(key, 'browser', built.activeBrowserTabIdByWorktree[key])
   )
   keyed('activeTabTypeByWorktree', (key) =>
-    openingFileId(key) && state.activeTabTypeByWorktree[key] === 'editor'
+    selectedFileId(key) && state.activeTabTypeByWorktree[key] === 'editor'
       ? 'editor'
       : heldOr(key, 'tabType', built.activeTabTypeByWorktree[key])
   )
@@ -209,13 +214,14 @@ export function buildLayoutFrameStorePatch(
     }
   }
   const addedFiles = built.openFiles.filter((file) => !heldFileIds.has(file.id))
-  const { files, patch: editorPatch } = buildLayoutFrameEditorDraftPatch({
+  const { files: patchedFiles, patch: editorPatch } = buildLayoutFrameEditorDraftPatch({
     state,
     built,
     keptFiles,
     addedFiles,
     droppedFileIds
   })
+  const files = linkMarkdownPreviewSources(patchedFiles)
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
     verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities)
   }

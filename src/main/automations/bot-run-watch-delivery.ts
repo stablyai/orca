@@ -85,6 +85,7 @@ export async function watchAndDeliverBotRun({
               automationId: automation.id,
               bot,
               scheduledFor: run.scheduledFor,
+              rerun: run.rerun !== undefined,
               succeeded: completionSucceeded
             }
           : undefined

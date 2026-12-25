@@ -9,7 +9,7 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing
 import { botChatTakingMail, botChatTakingMailNow } from '../runtime/rpc/methods/bots-chats'
 import { runtimeBotChats } from './bot-chat-session'
 import { handOverBotChatToHome, isBotHandoverSuppressed } from './bot-side-chat-handover'
-import { botHomeOfChat } from './bot-conversation-acts-for'
+import { botHomeOfChat } from './access/bot-conversation-acts-for'
 import { botHome } from '../../shared/bots/bot-home-of'
 
 /** The session mail for `chatId` reaches; its person's Home Chat once that chat takes none (a room
