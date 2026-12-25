@@ -2,6 +2,7 @@ import type React from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { getJiraSourceStatusMessage } from '../../../new-workspace/source-search/jira-source-status-message'
+import { hasUsableLinearAccess } from '../../../../../../shared/linear/linear-usable-access'
 import type { WorkItemSourceSearch } from '../../../new-workspace/source-search/use-work-item-source-search'
 
 export function WorkspaceAttachmentSourceStatus({
@@ -18,8 +19,10 @@ export function WorkspaceAttachmentSourceStatus({
   onRetry: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const linearUsable = hasUsableLinearAccess(controller.linearStatus)
   // The result list owns credential and generic Linear read messages.
-  const linearReadFailed = controller.mode === 'linear' && Boolean(controller.linearReadError)
+  const linearReadFailed =
+    controller.mode === 'linear' && linearUsable && Boolean(controller.linearReadError)
   let message: string | null =
     error ?? t('workspace.links.inlineSearchHint', 'Select a result to attach it.')
   let retry: (() => void) | null = null
@@ -42,7 +45,7 @@ export function WorkspaceAttachmentSourceStatus({
       retry = () => controller.setMode('linear')
     } else if (!controller.linearStatusChecked) {
       message = t('workspace.links.loadingLinear', 'Loading Linear issue…')
-    } else if (!controller.linearStatus.connected) {
+    } else if (!linearUsable) {
       message = t(
         'workspace.links.linearConnectRequired',
         'Connect Linear in Settings to link this issue.'

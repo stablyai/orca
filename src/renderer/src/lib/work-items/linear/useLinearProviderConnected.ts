@@ -1,5 +1,6 @@
 import { useEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { hasUsableLinearAccess } from '../../../../../shared/linear/linear-usable-access'
 
 // Share visibility policy between Settings nav/page and reject another runtime’s cached status.
 export function useLinearProviderConnected(): boolean {
@@ -11,6 +12,7 @@ export function useLinearProviderConnected(): boolean {
   const contextKey = useEnvironmentRuntimeContextKey(environmentId)
   return useAppStoreFields(
     ['linearStatusContextKey', 'linearStatus'],
-    (state) => state.linearStatusContextKey === contextKey && state.linearStatus.connected
+    (state) =>
+      state.linearStatusContextKey === contextKey && hasUsableLinearAccess(state.linearStatus)
   )
 }

@@ -3,6 +3,7 @@ import type { LinearIssueRequest } from './linear-issue-read-lifecycle'
 import { openLinearIssueRead } from './linear-issue-read'
 import {
   canPublishLinearScopeCache,
+  getLinearReadScope,
   isCurrentLinearRuntimeContext,
   type LinearReadScope
 } from './linear-slice-scope'
@@ -78,11 +79,14 @@ export function openStoreLinearIssueRead<T extends LinearIssueData>(args: {
       }
     },
     onSettled: (data, error) => {
-      if (scope.explicitSource || !canPublishLinearScopeCache(scope, get().settings)) {
-        return
-      }
-      if (linearIssueReadOutdatesStatus(data, error, workspaceId, get().linearStatus)) {
-        void readLinearAccountStatus(set, get, scope)
+      const defaultScope = getLinearReadScope(get().settings)
+      // The status belongs to the default host, whichever source on that host was read.
+      if (
+        scope.isCurrentRuntime() &&
+        scope.runtimeContextKey === defaultScope.runtimeContextKey &&
+        linearIssueReadOutdatesStatus(data, error, workspaceId, get().linearStatus)
+      ) {
+        void readLinearAccountStatus(set, get, defaultScope)
       }
     }
   })
