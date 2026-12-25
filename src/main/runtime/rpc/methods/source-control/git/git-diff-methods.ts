@@ -68,7 +68,8 @@ export const GIT_DIFF_METHODS = [
           commitOid: params.commitOid,
           parentOid: params.parentOid,
           filePath: params.filePath,
-          oldPath: params.oldPath
+          oldPath: params.oldPath,
+          repoSubpath: params.repoSubpath
         },
         remoteDiffContentBudget(clientKind, requestId),
         params.encoding,

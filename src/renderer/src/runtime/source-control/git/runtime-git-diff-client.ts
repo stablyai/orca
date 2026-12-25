@@ -1,6 +1,7 @@
 import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
+  GitCommitDiffArgs,
   GitDiffResult
 } from '../../../../../shared/git/diff/git-diff-compare-types'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
@@ -130,15 +131,19 @@ export async function getRuntimeGitBranchCompare(
   )
 }
 
+/** `repoSubpath`: a nested repo inside the worktree that owns the commit; the server joins it. */
 export async function getRuntimeGitCommitCompare(
   context: RuntimeGitContext,
-  commitId: string
+  commitId: string,
+  repoSubpath?: string
 ): Promise<GitCommitCompareResult> {
   const target = context.target
+  const nested = repoSubpath ? { repoSubpath } : {}
   if (target.kind === 'local' || !context.worktreeId) {
     return window.api.git.commitCompare({
       worktreePath: resolveLocalWorktreePath(context),
       commitId,
+      ...nested,
       connectionId: context.connectionId
     })
   }
@@ -146,7 +151,12 @@ export async function getRuntimeGitCommitCompare(
     target,
     'git.commitCompare',
     // Only opening a commit asks, a user act; the local twin is ungated.
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId, wakeWslDistro: true },
+    {
+      worktree: toRuntimeWorktreeSelector(context.worktreeId),
+      commitId,
+      wakeWslDistro: true,
+      ...nested
+    },
     { timeoutMs: 15_000 }
   )
 }
@@ -191,12 +201,7 @@ export async function getRuntimeGitBranchDiff(
 
 export async function getRuntimeGitCommitDiff(
   context: RuntimeGitContext,
-  args: {
-    commitOid: string
-    parentOid?: string | null
-    filePath: string
-    oldPath?: string
-  },
+  args: GitCommitDiffArgs,
   options?: GitDiffReadOptions
 ): Promise<GitDiffResult> {
   const target = context.target
@@ -208,6 +213,7 @@ export async function getRuntimeGitCommitDiff(
         parentOid: args.parentOid,
         filePath: args.filePath,
         oldPath: args.oldPath,
+        ...(args.repoSubpath ? { repoSubpath: args.repoSubpath } : {}),
         connectionId: context.connectionId,
         ...encodingArgs(options),
         ...localWakeArgs(context, options)

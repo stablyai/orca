@@ -164,8 +164,8 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
         ...base,
         admissionTier: compareOptions?.admissionTier ?? 'interactive'
       }),
-    getCommitCompare: (worktreePath, commitId) =>
-      getCommitCompare(worktreePath, commitId, interactive),
+    getCommitCompare: (worktreePath, commitId, repoSubpath) =>
+      getCommitCompare(worktreePath, commitId, interactive, repoSubpath),
     getUpstreamStatus: (worktreePath, pushTarget, upstreamOptions) =>
       getUpstreamStatus(worktreePath, pushTarget, {
         ...base,
