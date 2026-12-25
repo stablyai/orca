@@ -103,7 +103,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
         return (
           confirmed &&
           this.headlessTerminals.get(ptyId) === constructed &&
-          this.ptyLifecycleGenerationById.get(ptyId) === lifecycleGeneration
+          this.isCurrentGeneration(ptyId, lifecycleGeneration)
         )
       })
     }
