@@ -157,7 +157,8 @@ export function createClaudeCodeProcessSpawn(
               keep: claudeRelayKeepFor(
                 args,
                 await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => ''),
-                launch?.options?.perTaskStopAffordance
+                launch?.options?.perTaskStopAffordance,
+                true
               ),
               inheritedEnv,
               only: 'spawn',

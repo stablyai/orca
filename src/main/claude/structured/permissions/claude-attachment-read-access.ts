@@ -8,7 +8,7 @@ import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-sessi
 
 export type ClaudeAttachmentReadStore = Pick<
   AgentSessionAttachmentStore,
-  'rootDir' | 'whenWritten' | 'claimingSessions'
+  'rootDir' | 'whenWritten' | 'uploaderSession'
 >
 
 function hasParentTraversalSegment(filePath: string): boolean {
@@ -38,7 +38,8 @@ export function candidateSessionAttachmentReadPath(
     : null
 }
 
-/** True only for a canonical committed regular file in the store claimed by `sessionId`. */
+/** True only for a canonical committed regular file uploaded directly for `sessionId` this launch.
+ *  Journal retention claims are ignored because a message naming another chat's path creates one. */
 export async function isClaudeSessionClaimedAttachmentRead(
   filePath: string,
   sessionId: string,
@@ -58,8 +59,7 @@ export async function isClaudeSessionClaimedAttachmentRead(
     if (!info.isFile()) {
       return false
     }
-    const claiming = await store.claimingSessions(join(store.rootDir, stored.uploadId, stored.name))
-    return claiming.includes(sessionId)
+    return store.uploaderSession(join(store.rootDir, stored.uploadId, stored.name)) === sessionId
   } catch {
     return false
   }

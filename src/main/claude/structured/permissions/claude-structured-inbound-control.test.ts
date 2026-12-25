@@ -99,12 +99,28 @@ function askWithStore(input: {
   return { result, prompted, cancelled, prompts, emit }
 }
 
+async function uploadForSession(
+  store: AgentSessionAttachmentStore,
+  sessionId: string,
+  name: string,
+  content: Buffer
+): Promise<string> {
+  const { uploadId } = await store.startUpload({
+    callerKey: 'c1',
+    sessionId,
+    name,
+    byteLength: content.byteLength
+  })
+  await store.appendBytes({ callerKey: 'c1', uploadId }, 0, content)
+  return (await store.commitUpload({ callerKey: 'c1', uploadId })).path
+}
+
 describe('Claude per-session attachment isolation (#53896)', () => {
   it('omits the shared attachment store directory from Claude discovery options', () => {
     expect(claudeDiscoveryOptions({ configuredArgs: [] }).additionalDirectories).toEqual([])
   })
 
-  it('auto-allows only canonical committed regular files claimed by the session', async () => {
+  it('auto-allows only canonical committed regular files uploaded for the session, ignoring journal claims', async () => {
     const tempDir = await mkdtemp(join(tmpdir(), 'orca-claude-attach-'))
     try {
       const storeRoot = join(tempDir, 'agent-session-attachments')
@@ -113,59 +129,64 @@ describe('Claude per-session attachment isolation (#53896)', () => {
         hasSession: () => true,
         claimingSessions: async (uploadId) => claims.get(uploadId) ?? []
       })
-      const sharedFile = await store.storeFile('shared.txt', Buffer.from('shared'))
-      const otherFile = await store.storeFile('other.txt', Buffer.from('secret'))
+      const ownedFile = await uploadForSession(store, 's1', 'owned.txt', Buffer.from('owned'))
+      const otherFile = await uploadForSession(store, 's2', 'other.txt', Buffer.from('secret'))
+      const unownedClaimedFile = await store.storeFile('claimed.txt', Buffer.from('claimed'))
       const outsideFile = join(tempDir, 'outside.txt')
       await writeFile(outsideFile, 'outside')
-      const sharedDir = dirname(sharedFile)
-      const partFile = join(sharedDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
+      const ownedDir = dirname(ownedFile)
+      const partFile = join(ownedDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
       await writeFile(partFile, 'partial')
-      const sharedUploadId = sharedDir.slice(storeRoot.length + 1)
+      const ownedUploadId = ownedDir.slice(storeRoot.length + 1)
       const otherUploadId = dirname(otherFile).slice(storeRoot.length + 1)
-      claims.set(sharedUploadId, ['s1', 's2'])
-      claims.set(otherUploadId, ['s2'])
+      const unownedUploadId = dirname(unownedClaimedFile).slice(storeRoot.length + 1)
+      // Simulate journal retention records naming s1 (e.g. a message citing another chat's path).
+      claims.set(ownedUploadId, ['s1', 's2'])
+      claims.set(otherUploadId, ['s1', 's2'])
+      claims.set(unownedUploadId, ['s1'])
 
-      // Own claimed attachment (and shared fork/group claim) auto-allows without prompting.
-      for (const sid of ['s1', 's2']) {
-        const check = askWithStore({
-          sessionId: sid,
-          toolName: 'Read',
-          toolInput: { file_path: sharedFile },
-          store
-        })
-        expect(await check.result).toEqual({
-          behavior: 'allow',
-          updatedInput: { file_path: sharedFile },
-          toolUseID: 't1'
-        })
-        expect(check.prompted()).toBe(false)
-      }
+      // The session that actually uploaded the file auto-allows without prompting.
+      const ownCheck = askWithStore({
+        sessionId: 's1',
+        toolName: 'Read',
+        toolInput: { file_path: ownedFile },
+        store
+      })
+      expect(await ownCheck.result).toEqual({
+        behavior: 'allow',
+        updatedInput: { file_path: ownedFile },
+        toolUseID: 't1'
+      })
+      expect(ownCheck.prompted()).toBe(false)
 
-      // Unclaimed/other-session attachment, traversal, uncommitted part, dirs, and non-Read tools must prompt.
+      // Journal retention claims alone, other-session uploads, traversal, uncommitted part, dirs,
+      // and non-Read tools must prompt.
       const mustPrompt: { sessionId: string; toolName: string; filePath: string }[] = [
-        { sessionId: 's3', toolName: 'Read', filePath: sharedFile },
+        { sessionId: 's2', toolName: 'Read', filePath: ownedFile },
+        { sessionId: 's3', toolName: 'Read', filePath: ownedFile },
         { sessionId: 's1', toolName: 'Read', filePath: otherFile },
+        { sessionId: 's1', toolName: 'Read', filePath: unownedClaimedFile },
         {
           sessionId: 's1',
           toolName: 'Read',
-          filePath: `${sharedDir}${sep}..${sep}${sharedUploadId}${sep}shared.txt`
+          filePath: `${ownedDir}${sep}..${sep}${ownedUploadId}${sep}owned.txt`
         },
         {
           sessionId: 's1',
           toolName: 'Read',
-          filePath: `${sharedDir}/../${sharedUploadId}/shared.txt`
+          filePath: `${ownedDir}/../${ownedUploadId}/owned.txt`
         },
         {
           sessionId: 's1',
           toolName: 'Read',
-          filePath: `${sharedDir}${sep}..${sep}${otherUploadId}${sep}other.txt`
+          filePath: `${ownedDir}${sep}..${sep}${otherUploadId}${sep}other.txt`
         },
         { sessionId: 's1', toolName: 'Read', filePath: partFile },
         { sessionId: 's1', toolName: 'Read', filePath: storeRoot },
-        { sessionId: 's1', toolName: 'Read', filePath: sharedDir },
-        { sessionId: 's1', toolName: 'Glob', filePath: sharedFile },
-        { sessionId: 's1', toolName: 'Grep', filePath: sharedFile },
-        { sessionId: 's1', toolName: 'Bash', filePath: sharedFile }
+        { sessionId: 's1', toolName: 'Read', filePath: ownedDir },
+        { sessionId: 's1', toolName: 'Glob', filePath: ownedFile },
+        { sessionId: 's1', toolName: 'Grep', filePath: ownedFile },
+        { sessionId: 's1', toolName: 'Bash', filePath: ownedFile }
       ]
       for (const target of mustPrompt) {
         const controller = new AbortController()
@@ -183,15 +204,15 @@ describe('Claude per-session attachment isolation (#53896)', () => {
 
       expect(
         await isClaudeSessionClaimedAttachmentRead(
-          `${sharedDir}/../${sharedUploadId}/shared.txt`,
+          `${ownedDir}/../${ownedUploadId}/owned.txt`,
           's1',
           store
         )
       ).toBe(false)
 
       // Symlinks escaping to another session's upload or outside the store must prompt when OS permits symlinks.
-      const otherLink = join(sharedDir, 'link-other.txt')
-      const outsideLink = join(sharedDir, 'link-outside.txt')
+      const otherLink = join(ownedDir, 'link-other.txt')
+      const outsideLink = join(ownedDir, 'link-outside.txt')
       let symlinksCreated = false
       try {
         await symlink(otherFile, otherLink, 'file')
@@ -220,26 +241,26 @@ describe('Claude per-session attachment isolation (#53896)', () => {
         }
       }
 
-      // Explicit ask rule still prompts even for a claimed attachment.
+      // Explicit ask rule still prompts even for an owned attachment.
       const askRuleController = new AbortController()
       const askRuleCheck = askWithStore({
         sessionId: 's1',
         toolName: 'Read',
-        toolInput: { file_path: sharedFile },
+        toolInput: { file_path: ownedFile },
         store,
-        matchedAskRule: { source: 'user', toolName: 'Read', ruleContent: sharedFile },
+        matchedAskRule: { source: 'user', toolName: 'Read', ruleContent: ownedFile },
         signal: askRuleController.signal
       })
       expect(askRuleCheck.prompted()).toBe(true)
       askRuleController.abort()
       expect(await askRuleCheck.result).toBeNull()
 
-      // Read-only sessions deny immediately even for a claimed attachment.
+      // Read-only sessions deny immediately even for an owned attachment.
       for (const mode of ['look-around', 'reply-only'] as const) {
         const roCheck = askWithStore({
           sessionId: 's1',
           toolName: 'Read',
-          toolInput: { file_path: sharedFile },
+          toolInput: { file_path: ownedFile },
           store,
           readOnly: mode
         })
@@ -251,19 +272,21 @@ describe('Claude per-session attachment isolation (#53896)', () => {
     }
   })
 
-  it('returns null without prompting or cancelling if aborted while claim check is pending', async () => {
+  it('returns null without prompting or cancelling if aborted while attachment lookup is pending', async () => {
     const tempDir = await mkdtemp(join(tmpdir(), 'orca-claude-attach-abort-'))
     try {
       const storeRoot = join(tempDir, 'agent-session-attachments')
-      const gate: { release: ((sessions: readonly string[]) => void) | null } = { release: null }
-      const store = new AgentSessionAttachmentStore(storeRoot, {
-        hasSession: () => true,
-        claimingSessions: () =>
-          new Promise<readonly string[]>((resolve) => {
+      const baseStore = new AgentSessionAttachmentStore(storeRoot, { hasSession: () => true })
+      const file = await uploadForSession(baseStore, 's1', 'pending.txt', Buffer.from('hello'))
+      const gate: { release: (() => void) | null } = { release: null }
+      const store: ClaudeAttachmentReadStore = {
+        rootDir: baseStore.rootDir,
+        whenWritten: () =>
+          new Promise<void>((resolve) => {
             gate.release = resolve
-          })
-      })
-      const file = await store.storeFile('pending.txt', Buffer.from('hello'))
+          }),
+        uploaderSession: (target) => baseStore.uploaderSession(target)
+      }
       const controller = new AbortController()
       const check = askWithStore({
         sessionId: 's1',
@@ -277,7 +300,7 @@ describe('Claude per-session attachment isolation (#53896)', () => {
       expect(await check.result).toBeNull()
       expect(check.prompted()).toBe(false)
       expect(check.cancelled()).toBe(false)
-      gate.release?.(['s1'])
+      gate.release?.()
     } finally {
       await rm(tempDir, { recursive: true, force: true })
     }

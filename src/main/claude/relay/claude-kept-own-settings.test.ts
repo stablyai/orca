@@ -5,6 +5,8 @@ import { claudeStructuredPermissionOptions } from '../structured/launch/claude-s
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import {
   CLAUDE_RELAY_KEEP,
+  claudeKeptLaunchOutgrown,
+  claudeLaunchToolsKey,
   claudeRelayKeepFor,
   feedClaudeKeptModeLines
 } from './claude-relay-kept-mode'
@@ -76,5 +78,26 @@ describe('a kept Claude agent and "your Claude settings"', () => {
         }
       }
     }
+  })
+
+  it('retires pre-upgrade kept agents lacking isolated-attachments and keeps post-upgrade ones', async () => {
+    const toolsKey = await claudeLaunchToolsKey(undefined)
+    const keptChild = (launchNote: string | undefined) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: outgrown reads only attachResult and replay state
+      ({
+        attachResult: { kept: [], launchNote },
+        replayAcked: () => true,
+        settle: async () => undefined,
+        scheduleReplayAck: () => {}
+      }) as unknown as RelayedProviderChild
+
+    const preUpgradeNote = claudeRelayKeepFor([], toolsKey, true).note
+    const preUpgrade = await claudeKeptLaunchOutgrown(keptChild(preUpgradeNote), {})
+    expect(await preUpgrade(false, async () => true)).toBe(false)
+    expect(await preUpgrade(false, async () => false)).toBe(true)
+
+    const postUpgradeNote = claudeRelayKeepFor([], toolsKey, true, true).note
+    const postUpgrade = await claudeKeptLaunchOutgrown(keptChild(postUpgradeNote), {})
+    expect(await postUpgrade(false, async () => false)).toBeUndefined()
   })
 })
