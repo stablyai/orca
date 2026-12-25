@@ -149,16 +149,21 @@ const fakeAgyChild = () =>
   })
 
 describe('account_sign_in_result telemetry', () => {
-  const savedEnv = {
-    CI: process.env.CI,
-    DO_NOT_TRACK: process.env.DO_NOT_TRACK,
-    ORCA_TELEMETRY_DISABLED: process.env.ORCA_TELEMETRY_DISABLED
-  }
-
   beforeEach(async () => {
-    delete process.env.CI
-    delete process.env.DO_NOT_TRACK
-    delete process.env.ORCA_TELEMETRY_DISABLED
+    for (const envVar of [
+      'DO_NOT_TRACK',
+      'ORCA_TELEMETRY_DISABLED',
+      'CI',
+      'GITHUB_ACTIONS',
+      'GITLAB_CI',
+      'CIRCLECI',
+      'TRAVIS',
+      'BUILDKITE',
+      'JENKINS_URL',
+      'TEAMCITY_VERSION'
+    ]) {
+      vi.stubEnv(envVar, '')
+    }
     captured.length = 0
     const starts: (() => void)[] = []
     initTelemetry(makeStore(true), (fn) => {
@@ -175,13 +180,7 @@ describe('account_sign_in_result telemetry', () => {
     await antigravitySignInReleased()
     await shutdownTelemetry()
     roots.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }))
-    for (const [k, v] of Object.entries(savedEnv)) {
-      if (v === undefined) {
-        delete process.env[k]
-      } else {
-        process.env[k] = v
-      }
-    }
+    vi.unstubAllEnvs()
     vi.restoreAllMocks()
   })
 
