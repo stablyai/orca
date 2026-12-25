@@ -249,24 +249,19 @@ export class BrowserClientPageMetadataPublisher {
     }
     // Until a retry commits, the guest still names the document from before the failure.
     const url = state.failed?.url || guest.url || 'about:blank'
-    if (isBlankBrowserUrl(url)) {
-      const known = page.pendingRestoreUrl ?? state.addressBefore
-      // Still opening the address it is known by, which the blank document would erase.
-      if (!state.hasAddress && known && !isBlankBrowserUrl(known)) {
-        return null
-      }
-    } else {
-      state.hasAddress = true
+    state.hasAddress ||= !isBlankBrowserUrl(url)
+    const opening = namedAddress(guest.openingUrl)
+    // Its first, blank document would erase the address it is known by or still opening.
+    const held =
+      !state.hasAddress &&
+      Boolean(opening ?? namedAddress(page.pendingRestoreUrl ?? state.addressBefore))
+    const reopenAt = opening ?? (held || url.length > MAX_URL_LENGTH ? null : url)
+    if (reopenAt) {
+      page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, reopenAt)
     }
-    if (url.length > MAX_URL_LENGTH) {
+    if (held || url.length > MAX_URL_LENGTH) {
       return null
     }
-    const { openingUrl } = guest
-    const reopenAt =
-      openingUrl && openingUrl.length <= MAX_URL_LENGTH && !isBlankBrowserUrl(openingUrl)
-        ? openingUrl
-        : url
-    page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, reopenAt)
     // Left out, the server keeps the icon it has: the same site's, read by a guest since replaced.
     const icon =
       guest.icon === undefined && browserNavigationLeavesFaviconOrigin(state.addressBefore, url)
@@ -310,6 +305,10 @@ export class BrowserClientPageMetadataPublisher {
     }
     return state
   }
+}
+
+function namedAddress(url: string | null | undefined): string | null {
+  return url && !isBlankBrowserUrl(url) && url.length <= MAX_URL_LENGTH ? url : null
 }
 
 function fullBudget({ burst }: SendRate): SendBudget {
