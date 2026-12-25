@@ -77,47 +77,44 @@ export function createDesktopPresenceReporter(
       return
     }
     const at = now()
-    const recoveryAt = recoveryNow()
-    const lockElapsedMs = lockedAt === null ? 0 : recoveryAt - lockedAt
-    const lockGraceMs =
-      platform === 'darwin' || platform === 'win32' ? SAMPLE_INTERVAL_MS : RECOVERY_WINDOW_MS
-    // Only fresh input on an awake desktop can stand in for a missed unlock.
-    const recentInputSeconds =
-      lockedAt !== null && lockElapsedMs >= lockGraceMs ? RECOVERY_WINDOW_MS / 1000 : undefined
-    // Sample before checking latches so a wedged lock-screen can self-heal once the OS reports active.
-    const sampledAway = deps.readAway(recentInputSeconds)
-    if (lockedAt !== null) {
-      if (lockElapsedMs < 0) {
-        lockedAt = recoveryAt
-      } else if (sampledAway === false) {
-        if (platform === 'darwin' || platform === 'win32') {
-          if (lockElapsedMs >= lockGraceMs) {
+    const systemSuspended = suspended || getSystemPowerState() === 'suspended'
+    let away = true
+    if (!systemSuspended) {
+      const recoveryAt = recoveryNow()
+      const lockElapsedMs = lockedAt === null ? 0 : recoveryAt - lockedAt
+      const lockGraceMs =
+        platform === 'darwin' || platform === 'win32' ? SAMPLE_INTERVAL_MS : RECOVERY_WINDOW_MS
+      // macOS/Windows report 'locked' explicitly; past grace, 15s recent input keeps 'unknown' states away.
+      const recentInputSeconds =
+        lockedAt !== null && lockElapsedMs >= lockGraceMs ? RECOVERY_WINDOW_MS / 1000 : undefined
+      // Sample before checking latches so a wedged lock-screen can self-heal once the OS reports active.
+      const sampledAway = deps.readAway(recentInputSeconds)
+      if (lockedAt !== null) {
+        if (lockElapsedMs < 0) {
+          lockedAt = recoveryAt
+        } else if (platform === 'darwin' || platform === 'win32') {
+          if (sampledAway === false && lockElapsedMs >= lockGraceMs) {
             clearLock()
           }
         } else {
           const idle = deps.readIdleSeconds?.()
-          if (
-            lockElapsedMs >= lockGraceMs &&
-            idle !== undefined &&
-            lockedIdleSeconds !== undefined &&
-            idle < lockedIdleSeconds
-          ) {
-            clearLock()
-          } else if (
-            idle !== undefined &&
-            (lockedIdleSeconds === undefined || idle > lockedIdleSeconds)
-          ) {
-            lockedIdleSeconds = idle
+          if (idle !== undefined) {
+            if (
+              sampledAway === false &&
+              lockElapsedMs >= lockGraceMs &&
+              lockedIdleSeconds !== undefined &&
+              idle < lockedIdleSeconds
+            ) {
+              clearLock()
+            } else if (lockedIdleSeconds === undefined || idle > lockedIdleSeconds) {
+              lockedIdleSeconds = idle
+            }
           }
         }
       }
+      // Unknown presence must not silence a phone.
+      away = lockedAt !== null || sampledAway !== false
     }
-    // Unknown presence must not silence a phone.
-    const away =
-      suspended ||
-      getSystemPowerState() === 'suspended' ||
-      lockedAt !== null ||
-      sampledAway !== false
     const live = new Set(targets.map((target) => target.environmentId))
     for (const environmentId of sent.keys()) {
       if (!live.has(environmentId)) {
@@ -160,8 +157,10 @@ export function createDesktopPresenceReporter(
     },
     setLocked: (locked) => {
       if (locked) {
-        lockedAt = recoveryNow()
-        lockedIdleSeconds = deps.readIdleSeconds?.()
+        if (lockedAt === null) {
+          lockedAt = recoveryNow()
+          lockedIdleSeconds = deps.readIdleSeconds?.()
+        }
       } else {
         clearLock()
       }

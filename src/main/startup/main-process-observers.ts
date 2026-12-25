@@ -94,7 +94,6 @@ export function initializeMainProcessObservers(store: Store): void {
       const unsubscribePower = subscribeSystemPowerLifecycle({ onSuspend, onResume })
       powerMonitor.on('lock-screen', onLock)
       powerMonitor.on('unlock-screen', onUnlock)
-      app.on('browser-window-focus', onUnlock)
       if (process.platform === 'darwin') {
         powerMonitor.on('user-did-become-active', onUnlock)
       }
@@ -102,13 +101,13 @@ export function initializeMainProcessObservers(store: Store): void {
         unsubscribePower()
         powerMonitor.off('lock-screen', onLock)
         powerMonitor.off('unlock-screen', onUnlock)
-        app.off('browser-window-focus', onUnlock)
         if (process.platform === 'darwin') {
           powerMonitor.off('user-did-become-active', onUnlock)
         }
       }
     },
     subscribeReady: (onReady) => {
+      app.on('browser-window-focus', onReady)
       const unsubscribeReady = onRemoteRuntimeConnectionReady(onReady)
       const unsubscribeStatus = onRuntimeEnvironmentStatusPublished((snapshot) => {
         if (
@@ -118,6 +117,7 @@ export function initializeMainProcessObservers(store: Store): void {
         }
       })
       return () => {
+        app.off('browser-window-focus', onReady)
         unsubscribeReady()
         unsubscribeStatus()
       }

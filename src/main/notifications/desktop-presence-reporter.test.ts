@@ -3,6 +3,7 @@ import {
   createDesktopPresenceReporter,
   startDesktopPresenceReporter
 } from './desktop-presence-reporter'
+import { publishSystemResume, publishSystemSuspend } from '../power/system-power-lifecycle'
 import type { ReadySharedControlSocket } from '../ipc/runtime-environments/connections/runtime-environment-shared-control-answers'
 
 type RecordedCall = { method: string; params: unknown; timeoutMs: number }
@@ -33,6 +34,7 @@ async function flushMicrotasks(): Promise<void> {
 
 describe('desktop-presence-reporter', () => {
   afterEach(() => {
+    publishSystemResume()
     vi.useRealTimers()
   })
 
@@ -315,5 +317,147 @@ describe('desktop-presence-reporter', () => {
     vi.advanceTimersByTime(60_000)
     await flushMicrotasks()
     expect(calls).toHaveLength(callsBeforeAdvance)
+  })
+
+  it('does not sample readAway or clear lockedAt while suspended or before onResume', async () => {
+    let nowMs = 60_000
+    const { target, calls } = createMockTarget('env-suspend-lock', '1:1')
+    const readAway = vi.fn(() => false)
+
+    const reporter = createDesktopPresenceReporter({
+      platform: 'darwin',
+      now: () => nowMs,
+      readAway,
+      listTargets: () => [target]
+    })
+
+    reporter.setLocked(true)
+    reporter.setSuspended(true)
+    await flushMicrotasks()
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.params).toEqual({ away: true })
+
+    // Tick past lockGraceMs while suspended must neither sample nor clear lockedAt (keepalive stays away: true).
+    const readCallsDuringLock = readAway.mock.calls.length
+    nowMs += 30_000
+    reporter.tick()
+    await flushMicrotasks()
+    expect(readAway).toHaveBeenCalledTimes(readCallsDuringLock)
+    expect(calls.at(-1)?.params).toEqual({ away: true })
+
+    // Pre-onResume global power state also gates readAway and clearLock.
+    reporter.setSuspended(false)
+    reporter.setLocked(false)
+    await flushMicrotasks()
+    expect(calls.at(-1)?.params).toEqual({ away: false })
+
+    reporter.setLocked(true)
+    publishSystemSuspend()
+    const readCallsBeforeGlobalSuspendTick = readAway.mock.calls.length
+    nowMs += 30_000
+    reporter.tick()
+    await flushMicrotasks()
+    expect(readAway).toHaveBeenCalledTimes(readCallsBeforeGlobalSuspendTick)
+    expect(calls.at(-1)?.params).toEqual({ away: true })
+
+    // Immediately upon resume, lockedAt must still be held until the post-wake sample clears it.
+    readAway.mockReturnValueOnce(true)
+    publishSystemResume()
+    reporter.tick()
+    await flushMicrotasks()
+    expect(calls.at(-1)?.params).toEqual({ away: true })
+  })
+
+  it('updates Linux lockedIdleSeconds peak while sampledAway is true and clears once active with lower idle', async () => {
+    let nowMs = 70_000
+    let awayState: boolean | undefined = true
+    let idleSeconds: number | undefined = 12
+    const { target, calls } = createMockTarget('env-linux-peak', '1:1')
+
+    const reporter = createDesktopPresenceReporter({
+      platform: 'linux',
+      now: () => nowMs,
+      readAway: () => awayState,
+      readIdleSeconds: () => idleSeconds,
+      listTargets: () => [target]
+    })
+
+    reporter.setLocked(true)
+    await flushMicrotasks()
+    expect(calls.at(-1)?.params).toEqual({ away: true })
+
+    // Idle rises while sampledAway is still true; peak must advance from 12 to 25.
+    idleSeconds = 25
+    nowMs += 10_000
+    reporter.tick()
+    await flushMicrotasks()
+    expect(calls).toHaveLength(1)
+
+    // Active again past the 15s grace window with idle 20 (above initial 12, below peak 25) clears lock.
+    awayState = false
+    idleSeconds = 20
+    nowMs += 5_000
+    reporter.tick()
+    await flushMicrotasks()
+    expect(calls).toHaveLength(2)
+    expect(calls.at(-1)?.params).toEqual({ away: false })
+  })
+
+  it('ignores duplicate setLocked(true) so neither grace window nor Linux idle peak resets', async () => {
+    let nowMs = 80_000
+    const { target, calls } = createMockTarget('env-dup-lock', '1:1')
+
+    const darwinReporter = createDesktopPresenceReporter({
+      platform: 'darwin',
+      now: () => nowMs,
+      readAway: () => false,
+      listTargets: () => [target]
+    })
+
+    darwinReporter.setLocked(true)
+    await flushMicrotasks()
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.params).toEqual({ away: true })
+
+    // Duplicate lock at +4s must not push the 5s grace window out to +9s.
+    nowMs += 4_000
+    darwinReporter.setLocked(true)
+    await flushMicrotasks()
+    expect(calls).toHaveLength(1)
+
+    nowMs += 1_000
+    darwinReporter.tick()
+    await flushMicrotasks()
+    expect(calls).toHaveLength(2)
+    expect(calls.at(-1)?.params).toEqual({ away: false })
+
+    // Linux duplicate lock with a lower idle reading must not lower lockedIdleSeconds.
+    let linuxIdle = 20
+    const linuxMock = createMockTarget('env-dup-linux', '1:1')
+    const linuxReporter = createDesktopPresenceReporter({
+      platform: 'linux',
+      now: () => nowMs,
+      readAway: () => false,
+      readIdleSeconds: () => linuxIdle,
+      listTargets: () => [linuxMock.target]
+    })
+
+    linuxReporter.setLocked(true)
+    await flushMicrotasks()
+    expect(linuxMock.calls).toHaveLength(1)
+
+    linuxIdle = 5
+    nowMs += 5_000
+    linuxReporter.setLocked(true)
+    await flushMicrotasks()
+    expect(linuxMock.calls).toHaveLength(1)
+
+    // Past 15s grace, idle=10 is below original peak 20 (even though above duplicate 5) and clears.
+    linuxIdle = 10
+    nowMs += 10_000
+    linuxReporter.tick()
+    await flushMicrotasks()
+    expect(linuxMock.calls).toHaveLength(2)
+    expect(linuxMock.calls.at(-1)?.params).toEqual({ away: false })
   })
 })
