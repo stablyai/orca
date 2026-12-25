@@ -1,0 +1,2671 @@
+diff --git a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal.ts b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b062ff08a47f4674090712b725f6cd3639b24560
+--- /dev/null
++++ b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal.ts
+@@ -0,0 +1,46 @@
++/**
++ * A moved project's saved layout stays as the move left it, so a change to it is refused. Its
++ * native chats still run on this computer: closing one there is saved, or its tab would be back
++ * after every restart.
++ */
++import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
++import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
++import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
++import {
++  isWslMoveWorkspaceHostOwned,
++  isWslMoveWorkspaceSessionFrozen
++} from '../quiescence/wsl-move-scope-guard'
++
++export function isWslMoveChatTabChangeRefused(workspaceId: string, isClose: boolean): boolean {
++  return (
++    isWslMoveWorkspaceSessionFrozen(workspaceId) &&
++    !(isClose && isWslMoveWorkspaceHostOwned(workspaceId))
++  )
++}
++
++export function isWslMoveLayoutCommandRefused(
++  command: LayoutCommand,
++  store: {
++    getWorkspaceSession?: (hostId: typeof LOCAL_EXECUTION_HOST_ID) => WorkspaceSessionState
++  }
++): boolean {
++  // Refuse a dropped target write before source gives up its tab.
++  if (
++    command.type === 'moveTabToWorkspace' &&
++    isWslMoveWorkspaceSessionFrozen(command.toWorkspace)
++  ) {
++    return true
++  }
++  if (!isWslMoveWorkspaceSessionFrozen(command.workspace)) {
++    return false
++  }
++  const closing = command.type === 'closeTabs' ? new Set(command.tabIds) : null
++  const closed = closing
++    ? (
++        store.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID).unifiedTabs?.[command.workspace] ?? []
++      ).filter((tab) => closing.has(tab.id))
++    : []
++  const closesChats =
++    closed.length > 0 && closed.every(({ contentType }) => contentType === 'agent-session')
++  return isWslMoveChatTabChangeRefused(command.workspace, closesChats)
++}
+diff --git a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits.test.ts b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits.test.ts
+index 30695421b38211f9e7d4bf3a0e75a453b2b1099c..8f4f6445273f3e0a7a072622192c61b7bedca7a9 100644
+--- a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits.test.ts
++++ b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits.test.ts
+@@ -373,3 +373,33 @@ it('takes up text first typed during the commit when another workspace was remov
+   commit(partitions, 'move-1')
+   expect(read(partitions)).toEqual([[HOST_FILE, 'late']])
+ })
++
++it("hands over a folder workspace's unsaved text, whose key is the same on the host", () => {
++  const folder = 'folder:notes'
++  const cutover = wslMoveCutoverFixture(
++    'move-1',
++    'destination-committed',
++    { rewrittenStores: ['ui-routing', 'host-session-seed'] },
++    { repoIds: [], folderWorkspaceIds: ['notes'] }
++  )
++  seedWslMoveCutover(profileDir, cutover)
++  const text = {
++    ...draft('typed', '\\\\wsl.localhost\\Ubuntu\\srv\\notes\\a.txt'),
++    worktreeId: folder
++  }
++  const session = {
++    ...getDefaultWorkspaceSession(),
++    openFilesByWorktree: { [folder]: [text], 'folder:other': [text] }
++  }
++  const handed = readKeptWslMoveUnsavedEdits(
++    { getWorkspaceSession: () => session },
++    profileDir,
++    'move-1'
++  )
++  expect(handed).toMatchObject({
++    [folder]: [
++      { filePath: '/srv/notes/a.txt', dirtyDraftContent: 'typed', runtimeEnvironmentId: ENV }
++    ]
++  })
++  expect(handed).not.toHaveProperty(['folder:other'])
++})
+diff --git a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-moved-folder-chat-ids.test.ts b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-moved-folder-chat-ids.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..26087cc14bbc203098b566b3cee83d125093438a
+--- /dev/null
++++ b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-moved-folder-chat-ids.test.ts
+@@ -0,0 +1,24 @@
++import { expect, it } from 'vitest'
++import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
++import { withLocalWslMovedChatIds } from './wsl-moved-local-chat-ids'
++
++it("lists a moved folder workspace's chats kept here, apart from a project with the same id", async () => {
++  const folder: WslMovedProject = {
++    kind: 'folder',
++    id: 'notes',
++    displayName: 'Notes',
++    path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\notes',
++    distro: 'Ubuntu'
++  }
++  const repo: WslMovedProject = { ...folder, kind: 'repo' }
++  const chat = (sessionId: string, executionHostId: 'local' | 'runtime:wsl-ubuntu') => ({
++    sessionId,
++    location: { executionHostId, workspaceId: 'folder:notes' }
++  })
++  await expect(
++    withLocalWslMovedChatIds([repo, folder], async () => [
++      chat('kept', 'local'),
++      chat('on-host', 'runtime:wsl-ubuntu')
++    ])
++  ).resolves.toEqual([repo, { ...folder, localChatIds: ['kept'] }])
++})
+diff --git a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-moved-local-chat-ids.ts b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-moved-local-chat-ids.ts
+index 904e71fa193eb8d02cbe385e7c78efd4a9569cf6..911332638643c931490f59f621ca570b8fb722b0 100644
+--- a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-moved-local-chat-ids.ts
++++ b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-moved-local-chat-ids.ts
+@@ -7,6 +7,7 @@ import {
+   localWindowsWorktreeRepoId,
+   type WslMovedProject
+ } from '../../../../shared/wsl-move/wsl-moved-project'
++import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+ 
+ type SavedChat = {
+   sessionId: string
+@@ -32,18 +33,18 @@ export async function withLocalWslMovedChatIds(
+     SAVED_CHATS_TIMEOUT_MS,
+     []
+   )
+-  let repos: Map<string, WslMovedProject> | undefined
++  let projects: Map<string, WslMovedProject> | undefined
+   const idsByProject = new Map<WslMovedProject, string[]>()
+   for (const { sessionId, location } of chats) {
+     if (location.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+       continue
+     }
+-    const repoId = localWindowsWorktreeRepoId(location.workspaceId)
+-    if (repoId === null) {
++    const key = movedProjectKeyOfLocalChat(location.workspaceId)
++    if (key === null) {
+       continue
+     }
+-    repos ??= indexMovedRepos(moved)
+-    const project = repos.get(repoId)
++    projects ??= indexMovedProjects(moved)
++    const project = projects.get(key)
+     if (!project) {
+       continue
+     }
+@@ -60,15 +61,24 @@ export async function withLocalWslMovedChatIds(
+   })
+ }
+ 
+-function indexMovedRepos(moved: readonly WslMovedProject[]): Map<string, WslMovedProject> {
+-  const repos = new Map<string, WslMovedProject>()
++const movedProjectKey = (kind: WslMovedProject['kind'], id: string): string => `${kind}:${id}`
++
++function movedProjectKeyOfLocalChat(workspaceId: string): string | null {
++  const scope = parseWorkspaceKey(workspaceId)
++  if (scope?.type === 'folder') {
++    return movedProjectKey('folder', scope.folderWorkspaceId)
++  }
++  const repoId = localWindowsWorktreeRepoId(workspaceId)
++  return repoId === null ? null : movedProjectKey('repo', repoId)
++}
++
++function indexMovedProjects(moved: readonly WslMovedProject[]): Map<string, WslMovedProject> {
++  const projects = new Map<string, WslMovedProject>()
+   for (const project of moved) {
+-    if (project.kind === 'repo') {
+-      const { id } = project
+-      if (!repos.has(id)) {
+-        repos.set(id, project)
+-      }
++    const key = movedProjectKey(project.kind, project.id)
++    if (!projects.has(key)) {
++      projects.set(key, project)
+     }
+   }
+-  return repos
++  return projects
+ }
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-folder-tabs-export.test.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-folder-tabs-export.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b852712346bb23ffe4691fb0a7090b3fc8037820
+--- /dev/null
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-folder-tabs-export.test.ts
+@@ -0,0 +1,99 @@
++import { expect, it } from 'vitest'
++import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
++import { Store } from '../../loading-store/store'
++import { exportWslMoveManifest } from './wsl-move-manifest-export'
++
++const HOME = '\\\\wsl.localhost\\Ubuntu\\home\\dev'
++const KEY = 'folder:notes'
++const NOTE = `${HOME}\\notes\\note.txt`
++
++it("moves a folder workspace's file tab and leaves its chat tab here", () => {
++  const state = getDefaultPersistedState('/home/dev')
++  const row = { groupId: 'g1', worktreeId: KEY, customLabel: null, color: null, createdAt: 0 }
++  const store = new Store({
++    serializedState: JSON.stringify({
++      ...state,
++      projectGroups: [
++        {
++          id: 'g',
++          name: 'g',
++          parentPath: HOME,
++          parentGroupId: null,
++          createdFrom: 'manual',
++          tabOrder: 0,
++          isCollapsed: false,
++          color: null,
++          createdAt: 0,
++          updatedAt: 0
++        }
++      ],
++      folderWorkspaces: [
++        {
++          id: 'notes',
++          projectGroupId: 'g',
++          name: 'Notes',
++          folderPath: `${HOME}\\notes`,
++          linkedTask: null,
++          comment: '',
++          isArchived: false,
++          isUnread: false,
++          isPinned: false,
++          sortOrder: 0,
++          lastActivityAt: 0,
++          createdAt: 0,
++          updatedAt: 0
++        }
++      ],
++      workspaceSession: {
++        ...state.workspaceSession,
++        openFilesByWorktree: {
++          [KEY]: [
++            {
++              filePath: NOTE,
++              relativePath: 'note.txt',
++              worktreeId: KEY,
++              language: 'plaintext'
++            }
++          ]
++        },
++        unifiedTabs: {
++          [KEY]: [
++            {
++              ...row,
++              id: 'file',
++              entityId: NOTE,
++              contentType: 'editor',
++              label: 'note.txt',
++              sortOrder: 0
++            },
++            {
++              ...row,
++              id: 'chat',
++              entityId: 'session-1',
++              contentType: 'agent-session',
++              agentSessionAgent: 'claude',
++              label: 'Claude Chat',
++              sortOrder: 1
++            }
++          ]
++        },
++        tabGroups: {
++          [KEY]: [{ id: 'g1', worktreeId: KEY, activeTabId: 'chat', tabOrder: ['file', 'chat'] }]
++        },
++        tabGroupLayouts: { [KEY]: { type: 'leaf', groupId: 'g1' } }
++      }
++    })
++  })
++  const { manifest, chatCount } = exportWslMoveManifest(store, {
++    migrationId: 'm1',
++    now: () => new Date(0),
++    distro: 'Ubuntu',
++    destinationEnvironmentId: 'wsl:Ubuntu',
++    generation: 1,
++    repoIds: [],
++    folderWorkspaceIds: ['notes']
++  })
++  const moved = manifest.payload.dormantState?.workspaceSession
++  expect(moved?.unifiedTabs?.[KEY]?.map(({ id }) => id)).toEqual(['file'])
++  expect(chatCount).toBe(1)
++})
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export.ts
+index c0b60d92a346e75708d93c97daae45f599e9462b..2062c950b3047659dd49d4a593f395493c2fcb32 100644
+--- a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export.ts
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export.ts
+@@ -24,7 +24,6 @@ import {
+ import { withoutOrcadRetainedMarker } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
+ import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+ import type { Repo } from '../../../../shared/repository/repo-types'
+-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+ import { computeOrcadMigrationManifestSha256 } from '../../../orcad/migration/orcad-migration-manifest-digest'
+ import { hasDormantState } from '../../migrating-orcad-catalog/source/dormancy/orcad-migration-dormant-state'
+ import {
+@@ -207,16 +206,12 @@ export function exportWslMoveManifest(
+     withoutWslMoveWorkspacesAt(inspection.payload, unmoved)
+   )
+   // Desktop PTY ids name no host terminal: a moved pane bound to one never reads its history.
+-  // Chats stay here with their records, so a tab for one on the host could never open. A folder
+-  // keeps its tab: both sides share its key, so the host's tabs replace this computer's.
++  // Chats stay here with their records, so a tab for one on the host could never open.
+   const workspaceSession =
+     inspection.payload.workspaceSession &&
+     withoutDesktopFocus(
+       withoutWindowsShellChoices(
+-        withoutChatTabs(
+-          withoutPtyBindings(inspection.payload.workspaceSession),
+-          (owner) => parseWorkspaceKey(owner)?.type === 'folder'
+-        )
++        withoutChatTabs(withoutPtyBindings(inspection.payload.workspaceSession))
+       )
+     )
+   const dormantState = workspaceSession
+diff --git a/src/main/persistence/moving-wsl-projects/terminal-state/wsl-move-session-rewrite.ts b/src/main/persistence/moving-wsl-projects/terminal-state/wsl-move-session-rewrite.ts
+index 1f779f6c3b5c9cd982a3659c0532a56c990ed250..a067228ab6decbdb3d094c0138ebeef44d2f98d2 100644
+--- a/src/main/persistence/moving-wsl-projects/terminal-state/wsl-move-session-rewrite.ts
++++ b/src/main/persistence/moving-wsl-projects/terminal-state/wsl-move-session-rewrite.ts
+@@ -191,22 +191,16 @@ function isChatTab(tab: Pick<Tab, 'contentType'>): boolean {
+ }
+ 
+ /** Chat tabs, and the groups, focus and sleeping records that name them; they stay local. */
+-export function withoutChatTabs(
+-  session: WorkspaceSessionState,
+-  keepsChats: (owner: string) => boolean = () => false
+-): WorkspaceSessionState {
++export function withoutChatTabs(session: WorkspaceSessionState): WorkspaceSessionState {
+   const chatIds = new Set(
+-    Object.entries(session.unifiedTabs ?? {}).flatMap(([owner, tabs]) =>
+-      keepsChats(owner) ? [] : tabs.filter(isChatTab).map((tab) => tab.id)
++    Object.values(session.unifiedTabs ?? {}).flatMap((tabs) =>
++      tabs.filter(isChatTab).map((tab) => tab.id)
+     )
+   )
+   if (chatIds.size === 0) {
+     return session
+   }
+-  const filtered = filterWorkspaceSessionTabs(
+-    session,
+-    (owner, tab) => !isChatTab(tab) || keepsChats(owner)
+-  )
++  const filtered = filterWorkspaceSessionTabs(session, (_owner, tab) => !isChatTab(tab))
+   return {
+     ...filtered,
+     ...(session.sleepingAgentSessionsByPaneKey
+diff --git a/src/main/runtime/session-tabs/chat/startup-chat-tab-batch.ts b/src/main/runtime/session-tabs/chat/startup-chat-tab-batch.ts
+index 50406db87af759c04ab42c08d0f94440c08cac6f..d75736ac9df9245796b3463a404742fc704261c9 100644
+--- a/src/main/runtime/session-tabs/chat/startup-chat-tab-batch.ts
++++ b/src/main/runtime/session-tabs/chat/startup-chat-tab-batch.ts
+@@ -11,7 +11,7 @@ import {
+ } from '../../../../shared/workspace/identity/workspace-scope'
+ import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+ import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
+-import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
++import { isWslMoveChatTabChangeRefused } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal'
+ import { isRecordedWslMovedFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+ import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+ import type {
+@@ -103,7 +103,7 @@ export function buildPartitionChatTabBatches(
+   for (const queued of changes) {
+     const { worktreeId, change, eligible } = queued
+     const kind = 'open' in change ? 'openAgentSessionTab' : 'closeTabs'
+-    if (isWslMoveWorkspaceSessionFrozen(worktreeId)) {
++    if (isWslMoveChatTabChangeRefused(worktreeId, 'close' in change)) {
+       console.warn(`[agent-session-tabs] ${kind} refused:`, 'wsl_move_in_progress')
+       continue
+     }
+diff --git a/src/main/runtime/session-tabs/chat/wsl-moved-chat-tab-close.test.ts b/src/main/runtime/session-tabs/chat/wsl-moved-chat-tab-close.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8ee069bedc88821c7b4b3b66d945aa1d4ac57262
+--- /dev/null
++++ b/src/main/runtime/session-tabs/chat/wsl-moved-chat-tab-close.test.ts
+@@ -0,0 +1,154 @@
++// Closing a moved project's kept chat is saved; everything else the move left in its session stays.
++import { mkdtempSync, rmSync } from 'node:fs'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { afterEach, expect, it, vi } from 'vitest'
++import { seedRecordedWslMove } from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
++import {
++  closeTrackedTopologyStores,
++  emptyTerminalSessionProfile,
++  openTopologyStore,
++  reopenTopologyStore
++} from '../../../persistence/terminal-topology/testing/terminal-topology-profile-fixture'
++import { isWslMoveLayoutCommandRefused } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal'
++import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
++import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
++import { applyWindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
++import { RuntimeWorkspaceSessionController } from '../../workspaces/session-hosts/runtime-workspace-session-controller'
++import { createRuntimeChatTabLayoutQueue } from './startup-chat-tab-batch'
++
++const KEY = 'folder:folder-1'
++const TABS = ['term-1', 'chat-1', 'chat-2', 'chat-3']
++
++function profileWithMovedFolder(): string {
++  const profile = JSON.parse(emptyTerminalSessionProfile())
++  const tab = (id: string, sortOrder: number) => ({
++    id,
++    entityId: id.replace('chat-', 'session-'),
++    groupId: 'group-1',
++    worktreeId: KEY,
++    contentType: id.startsWith('chat-') ? 'agent-session' : 'terminal',
++    label: id,
++    customLabel: null,
++    color: null,
++    sortOrder,
++    createdAt: 0,
++    executionHostId: 'local'
++  })
++  return JSON.stringify({
++    ...profile,
++    projectGroups: [{ id: 'g', name: 'notes', parentGroupId: null }],
++    folderWorkspaces: [
++      { id: 'folder-1', projectGroupId: 'g', name: 'notes', folderPath: '/home/dev/notes' }
++    ],
++    workspaceSession: {
++      ...profile.workspaceSession,
++      tabsByWorktree: {
++        [KEY]: [
++          {
++            id: 'term-1',
++            ptyId: null,
++            worktreeId: KEY,
++            title: 'Terminal',
++            customTitle: null,
++            color: null,
++            sortOrder: 0,
++            createdAt: 0
++          }
++        ]
++      },
++      unifiedTabs: { [KEY]: TABS.map(tab) },
++      tabGroups: {
++        [KEY]: [{ id: 'group-1', worktreeId: KEY, activeTabId: 'term-1', tabOrder: TABS }]
++      },
++      tabGroupLayouts: { [KEY]: { type: 'leaf', groupId: 'group-1' } }
++    }
++  })
++}
++
++const cleanups: (() => void)[] = []
++afterEach(async () => {
++  await closeTrackedTopologyStores()
++  cleanups.splice(0).forEach((cleanup) => cleanup())
++  vi.restoreAllMocks()
++})
++
++const MOVED_FOLDER: WslMovedProject = {
++  kind: 'folder',
++  id: 'folder-1',
++  displayName: 'notes',
++  path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\notes',
++  distro: 'Ubuntu'
++}
++
++it('saves the close of a kept chat once the host owns the project, and refuses to close a tab the move left', async () => {
++  const moving = await seedRecordedWslMove(MOVED_FOLDER, { phase: 'quiesced' })
++  const directory = mkdtempSync(join(tmpdir(), 'orca-moved-chat-close-'))
++  cleanups.push(moving.cleanup, () => rmSync(directory, { recursive: true, force: true }))
++  let store = await openTopologyStore(directory, profileWithMovedFolder())
++  const local = (): [typeof LOCAL_EXECUTION_HOST_ID] => [LOCAL_EXECUTION_HOST_ID]
++  const savedOrder = () =>
++    store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).tabGroups?.[KEY]?.map((g) => g.tabOrder)
++  const queue = createRuntimeChatTabLayoutQueue({
++    store: () => store,
++    sessionOf: () => store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID),
++    hostIdOf: () => LOCAL_EXECUTION_HOST_ID,
++    hostIdsForTab: local,
++    tryHostIdForWorktree: () => LOCAL_EXECUTION_HOST_ID,
++    ownerPlacementVisibilityFor: () => undefined,
++    apply: (command, run) => applyWindowLayoutCommand(store, local, command, {}, run),
++    answerLayoutWrite: async (request) => ({ ...(await request()), frameSeq: 1 })
++  })
++  const close = (n: number) => ({
++    worktreeId: KEY,
++    change: { close: `session-${n}`, tabId: `chat-${n}` }
++  })
++  const closeInWindow = (tabId: string) =>
++    applyWindowLayoutCommand(store, local, { type: 'closeTabs', workspace: KEY, tabIds: [tabId] })
++  const refused = { ok: false, code: 'wsl_move_in_progress' }
++
++  expect(await closeInWindow('chat-1')).toEqual(refused)
++  expect(savedOrder()).toEqual([TABS])
++
++  const seeded = await seedRecordedWslMove(MOVED_FOLDER)
++  cleanups.push(seeded.cleanup)
++  await queue([close(1)])
++  expect(savedOrder()).toEqual([['term-1', 'chat-2', 'chat-3']])
++
++  expect(await closeInWindow('term-1')).toEqual(refused)
++  expect(
++    isWslMoveLayoutCommandRefused(
++      { type: 'closeTabs', workspace: KEY, tabIds: ['chat-2', 'term-1'] },
++      store
++    )
++  ).toBe(true)
++  expect(savedOrder()).toEqual([['term-1', 'chat-2', 'chat-3']])
++
++  await queue([close(2), close(3)])
++  store = await reopenTopologyStore(store, directory)
++  expect(savedOrder()).toEqual([['term-1']])
++  expect(
++    store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).tabsByWorktree[KEY]?.map(({ id }) => id)
++  ).toEqual(['term-1'])
++})
++
++it('saves the close of a kept chat after the moved folder’s own row is gone', async () => {
++  const seeded = await seedRecordedWslMove(MOVED_FOLDER)
++  const directory = mkdtempSync(join(tmpdir(), 'orca-moved-chat-close-'))
++  cleanups.push(seeded.cleanup, () => rmSync(directory, { recursive: true, force: true }))
++  const profile = { ...JSON.parse(profileWithMovedFolder()), folderWorkspaces: [] }
++  let store = await openTopologyStore(directory, JSON.stringify(profile))
++  const sessions = new RuntimeWorkspaceSessionController({
++    getStore: () => store,
++    hasRuntimeOwnedPtyCandidate: () => false
++  })
++  await applyWindowLayoutCommand(
++    store,
++    (key, tabId) => sessions.getHostIdsForTab(key, tabId ?? ''),
++    { type: 'closeTabs', workspace: KEY, tabIds: ['chat-1'] }
++  )
++  store = await reopenTopologyStore(store, directory)
++  expect(
++    store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).tabGroups?.[KEY]?.map((g) => g.tabOrder)
++  ).toEqual([['term-1', 'chat-2', 'chat-3']])
++})
+diff --git a/src/main/runtime/terminal/layout/runtime-layout-apply.ts b/src/main/runtime/terminal/layout/runtime-layout-apply.ts
+index f27e42ce7ef0e01cc214d68f6de3b15bbe95a655..85c9716d968ce3de626fbbcea53fd1fb45f8d41b 100644
+--- a/src/main/runtime/terminal/layout/runtime-layout-apply.ts
++++ b/src/main/runtime/terminal/layout/runtime-layout-apply.ts
+@@ -13,6 +13,7 @@ import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layou
+ import type { LayoutEffects } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-outcomes'
+ import { renameTabCommandsOf } from '../../../../shared/workspace-layout/workspace-layout-commands'
+ import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
++import { isWslMoveLayoutCommandRefused } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal'
+ import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+ import { applyWindowPaneMove } from './runtime-layout-pane-move'
+ import type { RuntimeStore } from '../../construction/runtime-store-contract'
+@@ -73,11 +74,7 @@ export async function applyWindowLayoutCommand(
+   if (command.type === 'renameTabs') {
+     return renameTabs(store, hostIdsFor, command)
+   }
+-  if (
+-    isWslMoveWorkspaceSessionFrozen(command.workspace) ||
+-    // Refuse a dropped target write before source gives up its tab.
+-    (command.type === 'moveTabToWorkspace' && isWslMoveWorkspaceSessionFrozen(command.toWorkspace))
+-  ) {
++  if (isWslMoveLayoutCommandRefused(command, store)) {
+     return { ok: false, code: 'wsl_move_in_progress' }
+   }
+   if (command.type === 'moveTabToWorkspace') {
+diff --git a/src/main/runtime/window-ownership/moved-folder-window-owner.test.ts b/src/main/runtime/window-ownership/moved-folder-window-owner.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..43b29ef840b379b428f99001b3fc104009df5bfa
+--- /dev/null
++++ b/src/main/runtime/window-ownership/moved-folder-window-owner.test.ts
+@@ -0,0 +1,104 @@
++import { mkdtempSync, rmSync } from 'node:fs'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { afterEach, beforeEach, expect, it } from 'vitest'
++import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
++import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
++import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
++import { wt } from '../../../shared/window-ownership/window-ownership.test-fixture'
++import { wslMoveCutoverFixture } from '../../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
++import { seedWslMoveCutover } from '../../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
++import { WSL_MOVER_DISTRO } from '../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
++import { loadWslMoveFence } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
++import { projectWindowSessionForRead } from './window-view-session-read-projection'
++import { WindowOwnershipService } from './window-ownership'
++import { createNoopWindowOwnershipPorts } from './window-ownership-validation'
++
++const HOST = `runtime:wsl%3A${WSL_MOVER_DISTRO.toLowerCase()}` as const
++const KEY = 'folder:folder-1'
++let userDataPath: string
++
++beforeEach(() => {
++  userDataPath = mkdtempSync(join(tmpdir(), 'moved-folder-window-'))
++  seedWslMoveCutover(
++    userDataPath,
++    wslMoveCutoverFixture(
++      'move-1',
++      'retained',
++      {},
++      { repoIds: [], folderWorkspaceIds: ['folder-1'] }
++    )
++  )
++  loadWslMoveFence(userDataPath)
++})
++afterEach(() => {
++  loadWslMoveFence(mkdtempSync(join(tmpdir(), 'moved-folder-window-empty-')))
++  rmSync(userDataPath, { recursive: true, force: true })
++})
++
++it('gives a moved folder’s chats on this computer to the window that has the folder', async () => {
++  const live = new Set([MAIN_WINDOW_KEY])
++  const ports = createNoopWindowOwnershipPorts()
++  const ownership = new WindowOwnershipService({
++    ...ports,
++    windows: {
++      ...ports.windows,
++      isLive: (key) => live.has(key),
++      isReady: (key) => live.has(key),
++      openWindow: ({ windowKey }) => Boolean(live.add(windowKey)),
++      closeWindow: (key) => void live.delete(key),
++      waitUntilReady: async () => true,
++      requestRelease: async (_key, { transferId }) => ({ transferId, heldInput: {} }),
++      listRegisteredWindowKeys: () => [...live]
++    },
++    catalog: {
++      ...ports.catalog,
++      getMembershipInput: () => ({ rows: [wt(KEY, 'folder-group:g', { hostId: HOST })] })
++    }
++  })
++  const saved: WorkspaceSessionState = {
++    ...getDefaultWorkspaceSession(),
++    unifiedTabs: {
++      [KEY]: [
++        {
++          id: 'tab-kept',
++          entityId: 'kept',
++          groupId: 'group-1',
++          worktreeId: KEY,
++          contentType: 'agent-session',
++          label: 'Claude Chat',
++          customLabel: null,
++          color: null,
++          sortOrder: 0,
++          createdAt: 0
++        }
++      ]
++    }
++  }
++  const chatsReadBy = (windowKey: string): string[] =>
++    (
++      projectWindowSessionForRead(
++        saved,
++        'local',
++        windowKey,
++        ownership.ownerOf,
++        ownership.hasSecondaryClaims(),
++        undefined,
++        ownership.shareOf,
++        new Set([KEY])
++      ).unifiedTabs?.[KEY] ?? []
++    ).map(({ id }) => id)
++
++  expect(chatsReadBy(MAIN_WINDOW_KEY)).toEqual(['tab-kept'])
++  const claimed = await ownership.claim(
++    { kind: 'workspace', hostId: HOST, workspaceKey: KEY },
++    'new-window',
++    { cause: 'user' }
++  )
++  if (!claimed.ok) {
++    throw new Error('the folder did not move to a new window')
++  }
++  expect([chatsReadBy(claimed.windowKey), chatsReadBy(MAIN_WINDOW_KEY)]).toEqual([['tab-kept'], []])
++  await ownership.release(claimed.windowKey)
++  expect(chatsReadBy(MAIN_WINDOW_KEY)).toEqual(['tab-kept'])
++})
+diff --git a/src/main/runtime/window-ownership/moved-folder-window-owner.ts b/src/main/runtime/window-ownership/moved-folder-window-owner.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..21318c10ba1241db891630f1712050a31ceeddeb
+--- /dev/null
++++ b/src/main/runtime/window-ownership/moved-folder-window-owner.ts
+@@ -0,0 +1,37 @@
++import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
++import {
++  MAIN_WINDOW_KEY,
++  workspaceIdentityOf,
++  type WorkspaceIdentity
++} from '../../../shared/window-ownership/window-claims'
++import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
++import { getWorktreeIdFromHostIdentity } from '../../../shared/worktree/host-qualified-identity'
++import { wslMoveHostDistro } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
++import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environment-id'
++
++export function ownerWindowOf(
++  owners: ReadonlyMap<WorkspaceIdentity, string>,
++  ws: WorkspaceIdentity
++): string {
++  const owner = owners.size > 0 ? owners.get(movedFolderHostWorkspace(ws) ?? ws) : undefined
++  return owner ?? MAIN_WINDOW_KEY
++}
++
++/** The host's workspace for this computer's copy of a moved folder: its kept chats draw in the window that has the folder. */
++function movedFolderHostWorkspace(ws: WorkspaceIdentity): WorkspaceIdentity | null {
++  if (!ws.startsWith('local|')) {
++    return null
++  }
++  const workspaceKey = getWorktreeIdFromHostIdentity(ws)
++  const scope = parseWorkspaceKey(workspaceKey)
++  const distro =
++    scope?.type === 'folder'
++      ? wslMoveHostDistro({ folderWorkspaceId: scope.folderWorkspaceId })
++      : null
++  return distro
++    ? workspaceIdentityOf(
++        toRuntimeExecutionHostId(defaultWslOrcadEnvironmentId(distro)),
++        workspaceKey
++      )
++    : null
++}
+diff --git a/src/main/runtime/window-ownership/window-group-ownership.ts b/src/main/runtime/window-ownership/window-group-ownership.ts
+index dffc976b862ffe0aa412d2b6c1d2d32f83d8f458..f150ce35df06412b3d9768241a0c325edf911978 100644
+--- a/src/main/runtime/window-ownership/window-group-ownership.ts
++++ b/src/main/runtime/window-ownership/window-group-ownership.ts
+@@ -1,5 +1,6 @@
+ // Main's group level beside the workspace level: who draws each tab of a split workspace, and whose PTYs follow.
+ 
++import { ownerWindowOf } from './moved-folder-window-owner'
+ import { isStructuredAgentSessionHostTabId } from '../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+ import {
+   filterWindowClaims,
+@@ -62,7 +63,7 @@ export function ownerOfTab(
+   ws: WorkspaceIdentity,
+   tabId: string | undefined
+ ): string {
+-  const owner = state.applied.get(ws) ?? MAIN_WINDOW_KEY
++  const owner = ownerWindowOf(state.applied, ws)
+   if (tabId === undefined || !state.appliedGroups.has(ws)) {
+     return owner
+   }
+@@ -88,9 +89,7 @@ export function shareOf(
+   ws: WorkspaceIdentity
+ ): WorkspaceShare {
+   if (!state.appliedGroups.has(ws)) {
+-    return (state.applied.get(ws) ?? MAIN_WINDOW_KEY) === windowKey
+-      ? { kind: 'all' }
+-      : { kind: 'none' }
++    return { kind: ownerWindowOf(state.applied, ws) === windowKey ? 'all' : 'none' }
+   }
+   const groupIds = read(ws)?.groups.map((group) => group.id) ?? []
+   return workspaceShareOf(ownershipLevelsOf(state), windowKey, ws, groupIds)
+diff --git a/src/main/runtime/window-ownership/window-ownership.ts b/src/main/runtime/window-ownership/window-ownership.ts
+index 6cca60bf6511f493b111cd887fa47fc5524acc10..5aec250b6257f44d5d430281c78b43f5e35f0244 100644
+--- a/src/main/runtime/window-ownership/window-ownership.ts
++++ b/src/main/runtime/window-ownership/window-ownership.ts
+@@ -138,7 +138,7 @@ export class WindowOwnershipService {
+   }
+   hasSecondaryClaims = (): boolean => this.state.hasSecondaryClaims()
+   hasNonMainOwners = (): boolean => this.state.hasNonMainOwners()
+-  ownerOf = (ws: WorkspaceIdentity): string => this.state.applied.get(ws) ?? MAIN_WINDOW_KEY
++  ownerOf = (ws: WorkspaceIdentity): string => this.groups.ownerOfTab(ws, null)
+   shareOf = (windowKey: string, ws: WorkspaceIdentity) => this.groups.shareOf(windowKey, ws)
+   isWindowClosing = (windowKey: string): boolean => this.state.closingWindows.has(windowKey)
+   waitForOwnershipSettled = (): Promise<void> => this.mutationQueue
+diff --git a/src/main/runtime/workspace-layout/remote-server-draft-hand-off.test.ts b/src/main/runtime/workspace-layout/remote-server-draft-hand-off.test.ts
+index 72cf62cd8f7a11bc1362267b6da79bba7331ed47..bdfd47a5311b051f7d3b3acc6d98fc8c9c05d28a 100644
+--- a/src/main/runtime/workspace-layout/remote-server-draft-hand-off.test.ts
++++ b/src/main/runtime/workspace-layout/remote-server-draft-hand-off.test.ts
+@@ -144,6 +144,17 @@ it('forgets a removed text whose file this window still shows, or no window show
+   expect(keptText()).toBeUndefined()
+ })
+ 
++it('keeps a moved text no tab shows for the window that has the workspace now', () => {
++  showFileIn()
++  shares = { [MAIN_WINDOW_KEY]: { kind: 'none' }, [POP_OUT]: { kind: 'all' } }
++  const moved = { ...file, dirtyDraftContent: 'moved', fromProjectMove: true as const }
++  send(MAIN_WINDOW_KEY, { draftsSet: { [KEY]: moved } })
++  leave(MAIN_WINDOW_KEY)
++  expect(keptText()).toBe('moved')
++  saveOrDiscard(POP_OUT)
++  expect(keptText()).toBeUndefined()
++})
++
+ it('forgets a removed text in the window that shows the whole workspace', () => {
+   showFileIn('g-1')
+   shares = { [MAIN_WINDOW_KEY]: { kind: 'all' } }
+diff --git a/src/main/runtime/workspace-layout/remote-server-draft-held-elsewhere.ts b/src/main/runtime/workspace-layout/remote-server-draft-held-elsewhere.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f409e3721796a83476d68b322ab9e5780b01d092
+--- /dev/null
++++ b/src/main/runtime/workspace-layout/remote-server-draft-held-elsewhere.ts
+@@ -0,0 +1,47 @@
++import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
++import {
++  workspaceIdentityOf,
++  type WorkspaceIdentity
++} from '../../../shared/window-ownership/window-claims'
++import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
++import { projectLayoutGroups } from '../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
++import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
++import type { RemoteServerLayoutCache } from './remote-server-layout-cache'
++
++/** Whether a file's tab is still on the server outside `windowKey`'s share, so its unsaved text went along. */
++export function createDraftHeldOutsideWindowCheck(
++  cache: RemoteServerLayoutCache | undefined,
++  shareForWindow: (windowKey: string, ws: WorkspaceIdentity) => WorkspaceShare,
++  envId: string,
++  windowKey: string,
++  isMovedText: (workspaceKey: string, filePath: string | undefined) => boolean
++): ((draftTabKey: string) => boolean) | undefined {
++  return (draftTabKey) => {
++    const [workspaceKey = '', filePath] = draftTabKey.split('\0')
++    const layout = cache?.get(workspaceKey)
++    const share = shareForWindow(
++      windowKey,
++      workspaceIdentityOf(toRuntimeExecutionHostId(envId), workspaceKey)
++    )
++    if (!layout) {
++      // Not connected since the start: a window without the workspace lost it to another one.
++      return !cache?.hadLiveSnapshot && share.kind === 'none'
++    }
++    if (share.kind === 'all') {
++      return false
++    }
++    const shows = (groups: PublishedWorkspaceLayout['groups']): boolean =>
++      projectLayoutGroups(layout, new Set(groups.map((group) => group.id))).editorFiles.some(
++        (file) => file.filePath === filePath
++      )
++    // The server may never have listed a moved text's tab, and the window that has it now may not have read it.
++    if (share.kind === 'none') {
++      return shows(layout.groups) || isMovedText(workspaceKey, filePath)
++    }
++    // Still here too: the text was saved or discarded, not moved.
++    return (
++      !shows(layout.groups.filter((group) => share.groupIds.has(group.id))) &&
++      shows(layout.groups.filter((group) => !share.groupIds.has(group.id)))
++    )
++  }
++}
+diff --git a/src/main/runtime/workspace-layout/remote-server-overlay-drafts.ts b/src/main/runtime/workspace-layout/remote-server-overlay-drafts.ts
+index efa0eb9cd3db461b9001e4480090da4e94093f3a..69c6aeeb47417f9e4dcc914bc62ccb7e39954b28 100644
+--- a/src/main/runtime/workspace-layout/remote-server-overlay-drafts.ts
++++ b/src/main/runtime/workspace-layout/remote-server-overlay-drafts.ts
+@@ -8,7 +8,6 @@ import {
+   type WorkspaceIdentity
+ } from '../../../shared/window-ownership/window-claims'
+ import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
+-import { projectLayoutGroups } from '../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
+ import {
+   EDITOR_DRAFT_FIELDS,
+   type EditorDraft
+@@ -27,6 +26,7 @@ import type { PersistedBrowserPage } from '../../../shared/workspace-session/wor
+ import { ownedEditorFileId } from '../../../shared/workspace-session/workspace-session-pane-ownership'
+ import { attachEditorDrafts } from '../terminal/surface/window-layout-editor-drafts'
+ import type { createWindowShareFrames } from '../terminal/surface/window-layout-share-frames'
++import { createDraftHeldOutsideWindowCheck } from './remote-server-draft-held-elsewhere'
+ import type { RemoteServerLayoutCache } from './remote-server-layout-cache'
+ import type { RemoteServerLayoutManager } from './remote-server-layout-client'
+ import type {
+@@ -190,42 +190,6 @@ export function createDesktopOnlyHeldOutsideWindowCheck(
+   }
+ }
+ 
+-/** Whether a file's tab is still on the server outside `windowKey`'s share, so its unsaved text went along. */
+-function createDraftHeldOutsideWindowCheck(
+-  cache: RemoteServerLayoutCache | undefined,
+-  shareForWindow: (windowKey: string, ws: WorkspaceIdentity) => WorkspaceShare,
+-  envId: string,
+-  windowKey: string
+-): ((draftTabKey: string) => boolean) | undefined {
+-  return (draftTabKey) => {
+-    const [workspaceKey = '', filePath] = draftTabKey.split('\0')
+-    const layout = cache?.get(workspaceKey)
+-    const share = shareForWindow(
+-      windowKey,
+-      workspaceIdentityOf(toRuntimeExecutionHostId(envId), workspaceKey)
+-    )
+-    if (!layout) {
+-      // Not connected since the start: a window without the workspace lost it to another one.
+-      return !cache?.hadLiveSnapshot && share.kind === 'none'
+-    }
+-    if (share.kind === 'all') {
+-      return false
+-    }
+-    const shows = (groups: PublishedWorkspaceLayout['groups']): boolean =>
+-      projectLayoutGroups(layout, new Set(groups.map((group) => group.id))).editorFiles.some(
+-        (file) => file.filePath === filePath
+-      )
+-    if (share.kind === 'none') {
+-      return shows(layout.groups)
+-    }
+-    // Still here too: the text was saved or discarded, not moved.
+-    return (
+-      !shows(layout.groups.filter((group) => share.groupIds.has(group.id))) &&
+-      shows(layout.groups.filter((group) => !share.groupIds.has(group.id)))
+-    )
+-  }
+-}
+-
+ export function isHiddenDesktopOnlyOverviewTab(
+   published: PublishedWorkspaceLayout,
+   browserTab: PublishedWorkspaceLayout['browserTabs'][number] | undefined,
+@@ -305,9 +269,18 @@ export function applyRemoteDesktopOverlayPatch(
+ ): boolean {
+   const hasBrowserRemoval =
+     (patch.browserPagesRemove?.length ?? 0) > 0 || (patch.browserTabMetaRemove?.length ?? 0) > 0
++  const texts = patch.draftsRemove?.length
++    ? layouts.partitions.readDesktopOverlay(envId)?.openFilesWithDrafts
++    : undefined
++  const isMovedText = (workspaceKey: string, filePath: string | undefined): boolean =>
++    texts?.[workspaceKey]?.some(
++      (file) => file.filePath === filePath && file.fromProjectMove === true
++    ) ?? false
+   const window = [layouts.cacheFor(envId), layouts.shareForWindow, envId, windowKey] as const
+   return layouts.partitions.applyDesktopOverlayPatch(envId, windowKey, patch, {
+     browserTab: hasBrowserRemoval ? createDesktopOnlyHeldOutsideWindowCheck(...window) : undefined,
+-    draft: patch.draftsRemove?.length ? createDraftHeldOutsideWindowCheck(...window) : undefined
++    draft: patch.draftsRemove?.length
++      ? createDraftHeldOutsideWindowCheck(...window, isMovedText)
++      : undefined
+   })
+ }
+diff --git a/src/main/runtime/workspaces/session-hosts/runtime-workspace-session-controller.ts b/src/main/runtime/workspaces/session-hosts/runtime-workspace-session-controller.ts
+index df834b6a409999a1c6a3dfdb495033206dd59302..5b15da66c84f554103473edbb004b74d91672af6 100644
+--- a/src/main/runtime/workspaces/session-hosts/runtime-workspace-session-controller.ts
++++ b/src/main/runtime/workspaces/session-hosts/runtime-workspace-session-controller.ts
+@@ -12,6 +12,7 @@ import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/wor
+ import { workspaceSessionPartitionHostId } from '../../../../shared/workspace-session/workspace-session-partition-owner'
+ import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+ import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
++import { isRecordedWslMovedFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+ import type { RuntimeStore } from '../../construction/runtime-store-contract'
+ import { PartitionRuntimeOwnedPtyCandidateCache } from '../../session-lifecycle/projection/runtime-owned-pty-candidate-cache'
+ import { resolveTwinRepoSessionHostId, type CachedWorktreeHost } from './twin-repo-session-host'
+@@ -59,7 +60,8 @@ export class RuntimeWorkspaceSessionController {
+     if (scope?.type === 'folder') {
+       const workspace = store.getFolderWorkspace?.(scope.folderWorkspaceId)
+       if (!workspace) {
+-        return null
++        // A moved folder's saved chats outlive its row, as a moved repo's do.
++        return isRecordedWslMovedFolder(scope.folderWorkspaceId) ? LOCAL_EXECUTION_HOST_ID : null
+       }
+ 
+       return layoutOwnerFolderHostId(workspace, store)
+diff --git a/src/renderer/src/app-shell/storage/use-app-session-persistence.ts b/src/renderer/src/app-shell/storage/use-app-session-persistence.ts
+index 7e5e949f948df8a4883ce00b1f5486074d4ba78d..311c0eff0afb4f05a93196d8a23035dedd2eb4f4 100644
+--- a/src/renderer/src/app-shell/storage/use-app-session-persistence.ts
++++ b/src/renderer/src/app-shell/storage/use-app-session-persistence.ts
+@@ -2,6 +2,12 @@ import { forgetWindowLayoutCopies } from '../../lib/workspace/persistence/main-o
+ import { registerSessionWriteBaselineRunner } from '../../lib/workspace/persistence/window-layout-copy-state'
+ import { useEffect } from 'react'
+ import { useAppStore } from '../../store/index'
++import { dropDepartedWslMovedFolderChats } from '../../store/repos/wsl-moved-folder-chat-departure'
++import {
++  readMovedInWslHostSession,
++  showMovedInWslFolderChats,
++  wslMovedFoldersUnsavedOnHost
++} from '../../store/repos/wsl-moved-local-session-rows'
+ import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
+ import { createWindowOwnershipMoveInRehydrator } from '../../runtime/window-ownership/window-ownership-move-in-rehydrator'
+ import { installWindowOwnershipReleaseListener } from '../../runtime/window-ownership/window-ownership-release-listener'
+@@ -58,7 +64,18 @@ export function useAppSessionPersistence(): void {
+     let runHydration: (apply: () => void) => void = (apply) => apply()
+     const moveInRehydrator = createWindowOwnershipMoveInRehydrator({
+       store: useAppStore,
+-      getSession: (hostId, options) => window.api.session.get(hostId, options),
++      getSession: (hostId, options) =>
++        readMovedInWslHostSession(useAppStore.getState().wslMovedProjects, hostId, options),
++      unsaved: {
++        among: (session, workspaceKeys) =>
++          wslMovedFoldersUnsavedOnHost(
++            useAppStore.getState().wslMovedProjects,
++            session,
++            workspaceKeys
++          ),
++        show: (hostId, workspaceKeys) =>
++          showMovedInWslFolderChats(useAppStore.getState, hostId, workspaceKeys)
++      },
+       confirmRehydration: (hostId, workspaceKeys) =>
+         window.api.session.confirmRehydration?.(hostId, workspaceKeys) ?? Promise.resolve(),
+       releaseRehydrationBarrier: (hostId) =>
+@@ -89,7 +106,9 @@ export function useAppSessionPersistence(): void {
+     const unsubscribeRelease = installWindowOwnershipReleaseListener({
+       flushPendingSessionWrite: () => flushPendingSessionWrite()
+     })
++    const stopDroppingDeparted = dropDepartedWslMovedFolderChats(useAppStore.getState)
+     return () => {
++      stopDroppingDeparted()
+       registerSessionWriteBaselineRunner(null)
+       unsubscribeRelease()
+       unsubscribePersistence()
+diff --git a/src/renderer/src/lib/workspace/activation/wsl-moved-chat-activation.ts b/src/renderer/src/lib/workspace/activation/wsl-moved-chat-activation.ts
+index 4aa3e3cdbf9a59708d1dbed0bdb63c1fe4cfddde..4d45344b1f8c60c4f7d1a4f4c0e3c1c10f20f3ab 100644
+--- a/src/renderer/src/lib/workspace/activation/wsl-moved-chat-activation.ts
++++ b/src/renderer/src/lib/workspace/activation/wsl-moved-chat-activation.ts
+@@ -1,5 +1,6 @@
+ import { useAppStore } from '@/store/index'
+ import { findWslMovedProjectForWorkspace } from '@/store/repos/wsl-moved-projects'
++import { isWslMovedFolderChat } from '@/store/repos/wsl-moved-folder-chats'
+ import { activateStructuredAgentSessionTab } from '../../agent-session/structured-agent-session-tab-activation'
+ 
+ /**
+@@ -9,7 +10,11 @@ import { activateStructuredAgentSessionTab } from '../../agent-session/structure
+  */
+ export function activateWslMovedWorkspace(workspaceKey: string, chatTabId?: string): boolean {
+   const state = useAppStore.getState()
+-  if (!findWslMovedProjectForWorkspace(state, workspaceKey)) {
++  const chat = state.unifiedTabsByWorktree[workspaceKey]?.find((tab) => tab.id === chatTabId)
++  if (
++    !findWslMovedProjectForWorkspace(state, workspaceKey) &&
++    !(chat && isWslMovedFolderChat(state.wslMovedProjects, workspaceKey, chat))
++  ) {
+     return false
+   }
+   if (state.activeView !== 'terminal') {
+diff --git a/src/renderer/src/lib/workspace/persistence/workspace-session-host-entries-write.ts b/src/renderer/src/lib/workspace/persistence/workspace-session-host-entries-write.ts
+index dc23feef6bedd5f9e8520027614507cab22f46a8..d80dcf8aea066367757a41a95ece2fb4c04b6548 100644
+--- a/src/renderer/src/lib/workspace/persistence/workspace-session-host-entries-write.ts
++++ b/src/renderer/src/lib/workspace/persistence/workspace-session-host-entries-write.ts
+@@ -31,6 +31,7 @@ import {
+ } from './main-owned-session-saves'
+ import type { TeammateViewFocusState } from './workspace-session-view-routing'
+ import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
++import type { WslMovedProject } from '../../../../../shared/wsl-move/wsl-moved-project'
+ import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+ 
+ export type HostPersistenceState = WorkspaceTabOwnerCatalog & {
+@@ -51,6 +52,7 @@ export type HostPersistenceState = WorkspaceTabOwnerCatalog & {
+    *  to their own partition instead of re-deriving an owner the read never agreed to. */
+   contestedPrimaryHostBySessionKey?: Record<string, ExecutionHostId>
+   activeWorkspaceKey?: WorkspaceKey | PersonWorkspaceKey | null
++  wslMovedProjects?: readonly WslMovedProject[]
+ } & TeammateViewFocusState
+ 
+ export type SessionApi = {
+diff --git a/src/renderer/src/lib/workspace/persistence/workspace-session-host-hydration.ts b/src/renderer/src/lib/workspace/persistence/workspace-session-host-hydration.ts
+index 6728c856dd764deeac0a65680ceb421378323fd1..5f984ee1715ec6ea677c2a20eb4412b125c37d4e 100644
+--- a/src/renderer/src/lib/workspace/persistence/workspace-session-host-hydration.ts
++++ b/src/renderer/src/lib/workspace/persistence/workspace-session-host-hydration.ts
+@@ -37,6 +37,8 @@ type SessionReadApi = {
+   listHostIds?: () => Promise<ExecutionHostId[]>
+   /** Pure-client paired servers whose runtime:* partition is frozen (offline last-seen or settled handover). */
+   listPureClientFrozen?: () => Promise<string[]>
++  /** Moves rows between the partitions read, before each contested key picks its primary. */
++  arrange?: (slices: HostSessionSlices) => HostSessionSlices
+ }
+ 
+ export type WorkspaceSessionHostRead = {
+@@ -196,7 +198,7 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
+       [...sshHostIds].sort().map(async (hostId) => [hostId, await readPartition(hostId)] as const)
+     )
+   ])
+-  const merged = mergeWorkspaceSessionsWithHostShadow(slices)
++  const merged = mergeWorkspaceSessionsWithHostShadow(api.arrange?.(slices) ?? slices)
+   // Keep SSH out of rival contention splitting: local/ssh are often legacy halves of one workspace. Reunite afterwards, adopting empty session gaps instead of treating them as deletions (#12721).
+   let session = merged.session
+   // Widen contention evidence during SSH adoption, the only point those excluded partitions meet rival bare IDs.
+diff --git a/src/renderer/src/lib/workspace/persistence/workspace-session-host-persistence.ts b/src/renderer/src/lib/workspace/persistence/workspace-session-host-persistence.ts
+index 37784ed49fb770d55e150016d70c60f68fed0b27..5f0c3bc8d707ad4393cabe089f4379f4e31d02c8 100644
+--- a/src/renderer/src/lib/workspace/persistence/workspace-session-host-persistence.ts
++++ b/src/renderer/src/lib/workspace/persistence/workspace-session-host-persistence.ts
+@@ -61,6 +61,8 @@ import {
+   withoutUnownedSecondaryPartitions
+ } from './secondary-window-session-patch'
+ 
++import { dropWslMovedFolderChats } from '@/store/repos/wsl-moved-folder-chats'
++
+ export type { SessionApi, HostPersistenceState }
+ 
+ type DurableSessionApi = SessionApi & SnapshotSetApi & { flush: () => Promise<void> }
+@@ -113,6 +115,11 @@ export function splitWorkspaceSessionForWrite(
+     worktreeIdByTabId,
+     emptyContainerHostIds
+   })
++  if (state.wslMovedProjects?.length) {
++    for (const [, slice] of nonLocalHostSessionEntries(slices)) {
++      dropWslMovedFolderChats(slice, state.wslMovedProjects)
++    }
++  }
+   attachHostSessionShadow(slices, state.contestedHostWorkspaceSessions, routing.claims, mode)
+   return withoutTeammateViewSlices(slices)
+ }
+diff --git a/src/renderer/src/lib/workspace/persistence/workspace-session-keyed-host-write.ts b/src/renderer/src/lib/workspace/persistence/workspace-session-keyed-host-write.ts
+index a5aa609936e7433276e8ea9e2f1e5e7c1d0b4e6a..ae91dc4a45eda7f70724e053acde9f645e8730b0 100644
+--- a/src/renderer/src/lib/workspace/persistence/workspace-session-keyed-host-write.ts
++++ b/src/renderer/src/lib/workspace/persistence/workspace-session-keyed-host-write.ts
+@@ -36,6 +36,7 @@ import {
+ } from './secondary-window-session-patch'
+ import { TERMINAL_LAYOUTS_KEYED_FIELD } from './workspace-session-keyed-scopes'
+ import { worktreeIdForTerminalLayoutTab } from './main-owned-terminal-layout-keyed'
++import { holdsWslMovedFolderChat } from '@/store/repos/wsl-moved-folder-chats'
+ import { verifyKeyedSessionWriteOracle } from './workspace-session-keyed-write-oracle'
+ 
+ function isContestedWorkspace(
+@@ -160,7 +161,9 @@ export function patchWorkspaceSessionEntriesByHost(
+       if (
+         isTeammateViewHostId(hostId) ||
+         !hostIds.has(hostId) ||
+-        isContestedWorkspace(state, routing, field, worktreeId, key)
++        isContestedWorkspace(state, routing, field, worktreeId, key) ||
++        // Only the whole split leaves a moved folder's kept chats out of the host's partition.
++        holdsWslMovedFolderChat(state, worktreeId)
+       ) {
+         return declineKeyedWrite()
+       }
+diff --git a/src/renderer/src/runtime/window-ownership/window-ownership-move-in-rehydrator.ts b/src/renderer/src/runtime/window-ownership/window-ownership-move-in-rehydrator.ts
+index 4b66f5a1b8f532c19d0bb415699a3ed496473424..fc8a0820abd83d4424d542d774c691eb68cfc1a7 100644
+--- a/src/renderer/src/runtime/window-ownership/window-ownership-move-in-rehydrator.ts
++++ b/src/renderer/src/runtime/window-ownership/window-ownership-move-in-rehydrator.ts
+@@ -44,6 +44,14 @@ export type WindowOwnershipMoveInRehydratorDeps = {
+       readonly deferHydrationConfirm?: boolean
+     }
+   ) => Promise<WorkspaceSessionState>
++  /** Workspaces the read has nothing saved for: their live tabs stay, joined by what `show` reads elsewhere. */
++  readonly unsaved?: {
++    readonly among: (
++      session: WorkspaceSessionState,
++      workspaceKeys: readonly string[]
++    ) => readonly string[]
++    readonly show: (hostId: ExecutionHostId, workspaceKeys: readonly string[]) => Promise<void>
++  }
+   readonly confirmRehydration?: (
+     hostId: ExecutionHostId,
+     workspaceKeys: readonly string[]
+@@ -128,7 +136,7 @@ export function createWindowOwnershipMoveInRehydrator(
+     hostId: ExecutionHostId,
+     entries: readonly MovedInRuntimeWorkspace[],
+     session: WorkspaceSessionState
+-  ): readonly string[] | 'empty-default' | null => {
++  ): { readonly applied: readonly string[]; readonly unsaved: readonly string[] } | null => {
+     const stillOwned = ownedWorkspaceKeysOf(entries)
+     if (stillOwned.length === 0) {
+       return null
+@@ -136,7 +144,13 @@ export function createWindowOwnershipMoveInRehydrator(
+     if (isEmptyDefaultWorkspaceSession(session)) {
+       // Never wipe live tabs with an empty-default / unpersisted partition read; leave main's unhydrated guard armed.
+       deps.acknowledged.forget(hostId)
+-      return 'empty-default'
++      return { applied: [], unsaved: stillOwned }
++    }
++    const unsaved = deps.unsaved?.among(session, stillOwned) ?? []
++    const applied = stillOwned.filter((key) => !unsaved.includes(key))
++    if (applied.length === 0) {
++      deps.acknowledged.forget(hostId)
++      return { applied, unsaved }
+     }
+     const isRuntimePartition = parseExecutionHostId(hostId)?.kind === 'runtime'
+     deps.runHydration(() => {
+@@ -145,12 +159,12 @@ export function createWindowOwnershipMoveInRehydrator(
+         isRuntimePartition,
+         snapshot: getSnapshot(),
+         entries,
+-        stillOwned,
++        stillOwned: applied,
+         session
+       })
+       deps.acknowledged.forget(hostId)
+     })
+-    return stillOwned
++    return { applied, unsaved }
+   }
+ 
+   const rehydrateHostWithRetry = async (
+@@ -184,12 +198,19 @@ export function createWindowOwnershipMoveInRehydrator(
+         if (disposed) {
+           return
+         }
+-        const applied = applyHostRehydration(hostId, entries, session)
+-        if (applied === 'empty-default') {
+-          await releaseBarrierBounded(hostId)
++        const result = applyHostRehydration(hostId, entries, session)
++        if (!result) {
+           return
+         }
+-        if (applied && deps.confirmRehydration) {
++        const { applied, unsaved } = result
++        if (unsaved.length > 0 && deps.unsaved) {
++          await timers.raceWithTimeout(
++            deps.unsaved.show(hostId, unsaved),
++            Math.max(1, deadline - Date.now()),
++            'move-in without saved tabs'
++          )
++        }
++        if (applied.length > 0 && deps.confirmRehydration) {
+           try {
+             await timers.raceWithTimeout(
+               deps.confirmRehydration(hostId, applied),
+@@ -201,6 +222,9 @@ export function createWindowOwnershipMoveInRehydrator(
+             await releaseBarrierBounded(hostId)
+           }
+         }
++        if (unsaved.length > 0) {
++          await releaseBarrierBounded(hostId)
++        }
+         return
+       } catch (error) {
+         lastError = error
+diff --git a/src/renderer/src/runtime/workspace-layout/frames/layout-frame-source-holds.ts b/src/renderer/src/runtime/workspace-layout/frames/layout-frame-source-holds.ts
+index 49c4400d5c315e7177809a825f3628cbeb48bfd4..e7e3cd625132b8da1babda485c1495e08e81942f 100644
+--- a/src/renderer/src/runtime/workspace-layout/frames/layout-frame-source-holds.ts
++++ b/src/renderer/src/runtime/workspace-layout/frames/layout-frame-source-holds.ts
+@@ -2,6 +2,8 @@
+ 
+ import {
+   getWindowOwnershipSnapshot,
++  hasWindowOwnershipSnapshotHydrated,
++  isWorkspaceOwnedByThisWindow,
+   workspaceIdentityForRenderer
+ } from '@/lib/workspace/ownership/window-ownership-client'
+ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+@@ -33,10 +35,14 @@ export function layoutFrameSourceHolds(
+     bindsRows: isRemote,
+     draftsOnArrivalOnly: isRemote,
+     arrivingFiles: source.arrivingFiles,
+-    isSplitAcrossWindows: (key) => {
++    isShownInAnotherWindow: (key) => {
+       const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : null
+       const { splitByWorkspace } = getWindowOwnershipSnapshot()
+-      return Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length)
++      return (
++        // Until it knows the owners, a second window counts every workspace as not its own.
++        (hasWindowOwnershipSnapshotHydrated() && !isWorkspaceOwnedByThisWindow(key, hostId)) ||
++        Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length)
++      )
+     },
+     newRowFields: (tabId) => {
+       const fields = takeTabRowFields(tabId)
+diff --git a/src/renderer/src/runtime/workspace-layout/frames/workspace-layout-frame-builds.ts b/src/renderer/src/runtime/workspace-layout/frames/workspace-layout-frame-builds.ts
+index 0d7c807db9b0538260ea58b1e43e327b589fada7..36ca3407b5d3326ea62329358d1c6c7709efe93e 100644
+--- a/src/renderer/src/runtime/workspace-layout/frames/workspace-layout-frame-builds.ts
++++ b/src/renderer/src/runtime/workspace-layout/frames/workspace-layout-frame-builds.ts
+@@ -62,7 +62,7 @@ export type LayoutFrameBuildHolds = {
+   /** A paired server's frames bring an unsaved text only when its tab arrives from another window. */
+   draftsOnArrivalOnly?: boolean
+   arrivingFiles?: LayoutFrameSource['arrivingFiles']
+-  isSplitAcrossWindows?: (workspaceKey: string) => boolean
++  isShownInAnotherWindow?: (workspaceKey: string) => boolean
+ }
+ 
+ export type LayoutFrameBuildPatch = Partial<AppState>
+@@ -125,7 +125,7 @@ function patchFromSlices(
+         keys,
+         holds.arrivingFiles
+       ),
+-    holds.isSplitAcrossWindows
++    holds.isShownInAnotherWindow
+   )
+ }
+ 
+diff --git a/src/renderer/src/runtime/workspace-layout/server/server-layout-frames.ts b/src/renderer/src/runtime/workspace-layout/server/server-layout-frames.ts
+index 7e4af14337fbe564ad5a1a7909273d3aa36918b1..a13a75459c70601848bd30e17851f50dc47af0e3 100644
+--- a/src/renderer/src/runtime/workspace-layout/server/server-layout-frames.ts
++++ b/src/renderer/src/runtime/workspace-layout/server/server-layout-frames.ts
+@@ -8,7 +8,7 @@ import type { AppState } from '@/store/types'
+ import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+ import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
+ import { followServerHandles } from './server-handle-wait'
+-import { wslMovedLocalChatIds } from '@/store/repos/wsl-moved-host-chat-copies'
++import { heldServerTabs } from '@/store/repos/wsl-moved-folder-chats'
+ import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
+ import { createFrameFilter, routingInputs, sameValues } from './server-layout-frame-routing-inputs'
+ import {
+@@ -27,7 +27,6 @@ import {
+   type RuntimeStatuses
+ } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+ import {
+-  DESKTOP_CREATED_SERVER_TAB_HOLDS,
+   forgetPublishedServerTabs,
+   pruneDesktopCreatedServerTabs
+ } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
+@@ -39,7 +38,7 @@ import { createPureClientFreezeController } from './pure-client-freeze-controlle
+ import { createServerEditorHandover } from './server-layout-editor-handover'
+ import { applyPendingBrowserActivity } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-browser-activity'
+ import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
+-import { createMovedChatRebinder } from './server-layout-moved-chats'
++import { createMovedChatRebinder, keptChatIds } from './server-layout-moved-chats'
+ import { createOrphanedDesktopOnlyTabPruner } from './prune-orphaned-desktop-only-tabs'
+ import {
+   isFrameDrawnServerWorkspace,
+@@ -66,7 +65,7 @@ function openServerFrames(
+   onRefused: () => void
+ ): ServerLayoutStreamHandle {
+   const translator = createServerLayoutFrameTranslator(environmentId, Date.now, () =>
+-    wslMovedLocalChatIds(store.getState().wslMovedProjects)
++    keptChatIds(store.getState())
+   )
+   const draws = serverDraws(environmentId)
+   const owns = (key: string): boolean => draws(store.getState())(key)
+@@ -184,7 +183,7 @@ function openServerFrames(
+       const ours = draws(state)
+       return (key) => gated.has(key) && ours(key)
+     },
+-    heldTabs: DESKTOP_CREATED_SERVER_TAB_HOLDS,
++    heldTabs: heldServerTabs(store.getState),
+     translate: (frame) => {
+       const translated = translator.translate(frame)
+       // A tab this desktop created that the server now lists is the server's from here on.
+diff --git a/src/renderer/src/runtime/workspace-layout/server/server-layout-moved-chats.ts b/src/renderer/src/runtime/workspace-layout/server/server-layout-moved-chats.ts
+index 81104d8cc352e89813d90b837f6f6be307379c16..be564b11532c61528f92b07c27e5ba56806a4a09 100644
+--- a/src/renderer/src/runtime/workspace-layout/server/server-layout-moved-chats.ts
++++ b/src/renderer/src/runtime/workspace-layout/server/server-layout-moved-chats.ts
+@@ -3,6 +3,11 @@ import { wslMovedLocalChatIds } from '@/store/repos/wsl-moved-host-chat-copies'
+ import type { WorkspaceLayoutRecordsFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+ import type { ServerLayoutFrameTranslator } from './server-layout-frame-ids'
+ 
++/** The moved projects' chats this computer keeps: the server's frames must not draw their copies. */
++export function keptChatIds(state: Pick<AppState, 'wslMovedProjects'>): ReadonlySet<string> {
++  return wslMovedLocalChatIds(state.wslMovedProjects)
++}
++
+ /** Redraws the server's workspaces when the list of chats kept here arrives after its frames drew. */
+ export function createMovedChatRebinder(
+   translator: Pick<ServerLayoutFrameTranslator, 'keys' | 'rebind'>,
+diff --git a/src/renderer/src/runtime/workspace-layout/server/testing/server-layout-editor-handover.test-fixture.ts b/src/renderer/src/runtime/workspace-layout/server/testing/server-layout-editor-handover.test-fixture.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..706084b9d91a1163cee4e5603a9703b6a3b01e9c
+--- /dev/null
++++ b/src/renderer/src/runtime/workspace-layout/server/testing/server-layout-editor-handover.test-fixture.ts
+@@ -0,0 +1,70 @@
++// A server's main running the real layout commands. It publishes the frame before it answers.
++
++import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
++import { applyLayoutCommand } from '../../../../../../shared/workspace-layout/workspace-layout-commands'
++import type {
++  LayoutApplyReply,
++  LayoutCommand
++} from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
++import { workspaceLayoutModelFromPublished } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
++import {
++  publishWorkspaceLayout,
++  type PublishedWorkspaceLayout
++} from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
++import { mainLayoutFrameSender } from '../../testing/main-loaded-layout-frames.test-fixture'
++import type { FakeLayoutStream, createFakeLayoutStreams } from './server-layout-frames.test-fixture'
++import { senderSnapshot } from './server-layout-frames.test-fixture'
++
++export function createFakeServerMain(
++  streams: ReturnType<typeof createFakeLayoutStreams>,
++  layouts: Record<string, PublishedWorkspaceLayout>
++) {
++  let model = workspaceLayoutModelFromPublished('local', layouts)
++  let seq = 1
++  let stream: FakeLayoutStream | null = null
++  const frames = mainLayoutFrameSender()
++  const published = (): Record<string, PublishedWorkspaceLayout> =>
++    Object.fromEntries(
++      Object.entries(model.workspaces).map(([key, workspace]) => [
++        key,
++        publishWorkspaceLayout(workspace, 'local')
++      ])
++    )
++  const publish = (key: string, layout: PublishedWorkspaceLayout): void => {
++    seq += 1
++    if (stream && !stream.closed) {
++      streams.send(stream, frames.records(key, layout, seq))
++    }
++  }
++  const sent: LayoutCommand[] = []
++  return {
++    /** Every command the desktop sent this server, as sent. */
++    sent,
++    /** Opens the desktop's stream to this server with its snapshot. */
++    connect: (to: FakeLayoutStream): void => {
++      stream = to
++      streams.send(to, senderSnapshot(frames, published(), seq))
++    },
++    /** Publishes a change made on the server itself. */
++    change: (key: string, layout: PublishedWorkspaceLayout): void => {
++      model = workspaceLayoutModelFromPublished('local', { ...published(), [key]: layout })
++      publish(key, layout)
++    },
++    reply: async (command: LayoutCommand): Promise<LayoutApplyReply> => {
++      sent.push(command)
++      // Never inside the send: the window is mid-frame when it hands tabs over.
++      await Promise.resolve()
++      const applied = applyLayoutCommand(model, command, {
++        mintId: createBrowserUuid,
++        mintLeafId: createBrowserUuid,
++        now: () => 5
++      })
++      if (!applied.ok) {
++        return applied
++      }
++      model = applied.model
++      publish(command.workspace, published()[command.workspace]!)
++      return { ok: true, result: applied.result, frameSeq: seq }
++    }
++  }
++}
+diff --git a/src/renderer/src/runtime/workspace-layout/testing/renderer-open-files-oracle-harness.ts b/src/renderer/src/runtime/workspace-layout/testing/renderer-open-files-oracle-harness.ts
+index 36ef3bacb7feaa21e93f066488f8f21f13c81e6b..18c86af90211a1000f138bc54a29c42529b15671 100644
+--- a/src/renderer/src/runtime/workspace-layout/testing/renderer-open-files-oracle-harness.ts
++++ b/src/renderer/src/runtime/workspace-layout/testing/renderer-open-files-oracle-harness.ts
+@@ -57,7 +57,7 @@ export function verifyOpenFilesLazyScan(
+   keys: readonly string[],
+   actualFiles: readonly AppState['openFiles'][number][],
+   pendingEntities: ReadonlySet<string>,
+-  isSplitAcrossWindows: (key: string) => boolean
++  isShownInAnotherWindow: (key: string) => boolean
+ ): void {
+   if (
+     !isRendererLayoutCacheOracleEnabled() ||
+@@ -98,7 +98,7 @@ export function verifyOpenFilesLazyScan(
+         (!shown.has(file.id) &&
+           (built.groupsByWorktree[file.worktreeId] === undefined ||
+             unseenMovedText(file, state.editorDrafts) === undefined ||
+-            isSplitAcrossWindows(file.worktreeId)))
++            isShownInAnotherWindow(file.worktreeId)))
+     ),
+     ...built.openFiles.filter((file) => !heldFileIds.has(file.id))
+   ]
+diff --git a/src/renderer/src/store/folder-workspaces/folder-workspace-removal.ts b/src/renderer/src/store/folder-workspaces/folder-workspace-removal.ts
+index 7b0eb213124d7ffd2255c4fd0c8e75f03679af94..437591faf718b60b3e255f26ae0eaa7205d816e5 100644
+--- a/src/renderer/src/store/folder-workspaces/folder-workspace-removal.ts
++++ b/src/renderer/src/store/folder-workspaces/folder-workspace-removal.ts
+@@ -11,6 +11,7 @@ import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
+ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+ import {
+   getRepoExecutionHostId,
++  LOCAL_EXECUTION_HOST_ID,
+   type ExecutionHostId
+ } from '../../../../shared/execution-host/execution-host'
+ import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+@@ -38,6 +39,7 @@ import {
+ } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
+ import { folderWorkspaceOwnerTarget } from './folder-workspace-routing'
+ import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
++import { wslMovedFolderChatSession } from '../repos/wsl-moved-folder-chats'
+ import { errorMessage } from '../../../../shared/errors/error-message'
+ import { forgetNativeChatCliForkOriginsForWorktree } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-origins'
+ 
+@@ -101,7 +103,18 @@ export function createFolderWorkspaceDeleteAction(
+         await Promise.resolve(get().shutdownWorktreeBrowsers(workspaceKey))
+         // Why here too: a server-hosted folder's local pages use this desktop's profile, which the server can't reach.
+         void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: workspaceKey })
++        const keptChats =
++          ownerHostId === LOCAL_EXECUTION_HOST_ID
++            ? null
++            : wslMovedFolderChatSession(get(), workspaceKey)
+         get().purgeWorktreeTerminalState([workspaceKey])
++        if (keptChats) {
++          const keys = [workspaceKey]
++          get().hydrateTabsSession(keptChats, {
++            replaceWorkspaceKeys: keys,
++            wslMovedChatWorkspaceKeys: keys
++          })
++        }
+         forgetNativeChatCliForkOriginsForWorktree(workspaceKey)
+         chatDrafts.deleteWorkspaceChatDrafts(chatDraftKeys)
+       }
+diff --git a/src/renderer/src/store/repos/wsl-moved-folder-chat-departure.ts b/src/renderer/src/store/repos/wsl-moved-folder-chat-departure.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..70d1e14067420f3bb48fd8bf6c6530050d72ef4d
+--- /dev/null
++++ b/src/renderer/src/store/repos/wsl-moved-folder-chat-departure.ts
+@@ -0,0 +1,43 @@
++import type { AppState } from '../types'
++import {
++  isWorkspaceKey,
++  worktreeWorkspaceKey
++} from '../../../../shared/workspace/identity/workspace-scope'
++import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
++import { diffWindowOwnershipArrivals } from '@/runtime/workspace-layout/frames/workspace-layout-frame-drawn-workspaces'
++import {
++  currentWindowKey,
++  getWindowOwnershipSnapshot,
++  subscribeWindowOwnershipSnapshot
++} from '@/lib/workspace/ownership/window-ownership-client'
++import {
++  drawnTabsSession,
++  holdsWslMovedFolderChat,
++  isWslMovedFolderChat
++} from './wsl-moved-folder-chats'
++
++/** Drops a moved folder's kept chats here once another window has the folder: that window draws them. */
++export function dropDepartedWslMovedFolderChats(getState: () => AppState): () => void {
++  let previous = getWindowOwnershipSnapshot()
++  return subscribeWindowOwnershipSnapshot(() => {
++    const next = getWindowOwnershipSnapshot()
++    const { departed } = diffWindowOwnershipArrivals(previous, next, currentWindowKey())
++    previous = next
++    for (const key of departed) {
++      const state = getState()
++      if (!holdsWslMovedFolderChat(state, key)) {
++        continue
++      }
++      state.hydrateTabsSession(
++        filterWorkspaceSessionTabs(
++          drawnTabsSession(state, key),
++          (owner, tab) => !isWslMovedFolderChat(state.wslMovedProjects, owner, tab)
++        ),
++        {
++          replaceWorkspaceKeys: [key],
++          additionalValidWorkspaceKeys: [isWorkspaceKey(key) ? key : worktreeWorkspaceKey(key)]
++        }
++      )
++    }
++  })
++}
+diff --git a/src/renderer/src/store/repos/wsl-moved-folder-chats.test.ts b/src/renderer/src/store/repos/wsl-moved-folder-chats.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4f6ed9bd814740ebbfa3e6b2d2c118ca8321b69d
+--- /dev/null
++++ b/src/renderer/src/store/repos/wsl-moved-folder-chats.test.ts
+@@ -0,0 +1,612 @@
++// A moved folder workspace has one key on both computers: its host's tabs and the chats kept here.
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
++import {
++  createFakeLayoutStreams,
++  runtimeEnvironment,
++  runtimeStatusEntry,
++  serverLayout,
++  settle
++} from '../../runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
++import { createFakeServerMain } from '../../runtime/workspace-layout/server/testing/server-layout-editor-handover.test-fixture'
++import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
++
++type Mocks = {
++  streams: ReturnType<typeof createFakeLayoutStreams> | null
++  server: ReturnType<typeof createFakeServerMain> | null
++  calls: [target: string, tabId?: string][]
++  closedInSavedLayout: string[]
++  /** This computer's main has no chat host, and its tab list is from before the close. */
++  noChatHost: boolean
++}
++const mocks = vi.hoisted((): Mocks => ({
++  streams: null,
++  server: null,
++  calls: [],
++  closedInSavedLayout: [],
++  noChatHost: false
++}))
++vi.mock('../../runtime/workspace-layout/frames/runtime-layout-client', () => ({
++  subscribeRuntimeLayout: (
++    ...args: Parameters<ReturnType<typeof createFakeLayoutStreams>['subscribe']>
++  ) => mocks.streams!.subscribe(...args)
++}))
++vi.mock('../../runtime/rpc/calls/runtime-rpc-call', async (original) => ({
++  ...(await original<object>()),
++  callRuntimeRpc: async (
++    target: { kind: string },
++    method: string,
++    params: { command: LayoutCommand; tabId?: string }
++  ) => {
++    if (method === 'layout.apply' && target.kind === 'environment') {
++      return mocks.server!.reply(params.command)
++    }
++    if (method === 'layout.apply' && params.command.type === 'closeTabs') {
++      mocks.closedInSavedLayout.push(...params.command.tabIds)
++    }
++    if (method === 'session.tabs.close' || method === 'agentSession.close') {
++      mocks.calls.push([target.kind, params.tabId])
++    }
++    if (mocks.noChatHost && method !== 'layout.apply') {
++      if (method !== 'session.tabs.list') {
++        throw new Error('structured_agent_session_unsupported')
++      }
++      return {
++        worktree: 'folder:notes',
++        publicationEpoch: 'before-the-close',
++        snapshotVersion: 1,
++        tabs: [{ type: 'agent-session', sessionId: 'kept', agent: 'claude', title: 'Claude Chat' }]
++      }
++    }
++    return { closed: true }
++  }
++}))
++import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
++import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
++import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
++import type { PublishedTab } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
++import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
++import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
++import { installServerLayoutFrames } from '../../runtime/workspace-layout/server/server-layout-frames'
++import { fetchWorkspaceSessionWithRuntimeHostOwners } from '../../lib/workspace/persistence/workspace-session-host-hydration'
++import { buildWorkspaceSessionHostSnapshots } from '../../lib/workspace/persistence/workspace-session-host-persistence'
++import { buildWorkspaceSessionPayload } from '../../lib/workspace/persistence/workspace-session'
++import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
++import { AcknowledgedWorkspaceSessionEntries } from '../../lib/workspace/persistence/workspace-session-acknowledged-entries'
++import { activateWslMovedWorkspace } from '../../lib/workspace/activation/wsl-moved-chat-activation'
++import { createWorkspaceTabCloseCommands } from '../../lib/workspace/tabs/close/workspace-tab-close-commands'
++import { captureWorkspaceChatDraftKeys } from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
++import { useAppStore } from '../index'
++import { createWindowOwnershipMoveInRehydrator } from '../../runtime/window-ownership/window-ownership-move-in-rehydrator'
++import { setWindowOwnershipSnapshot } from '../../lib/workspace/ownership/window-ownership-client'
++import { dropDepartedWslMovedFolderChats } from './wsl-moved-folder-chat-departure'
++import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
++import {
++  readMovedInWslHostSession,
++  showMovedInWslFolderChats,
++  wslMovedFoldersUnsavedOnHost,
++  wslMovedSessionReadApi
++} from './wsl-moved-local-session-rows'
++import {
++  collectWslMovedWorkspaceKeysFromSession,
++  selectWslMovedChatWorkspaces
++} from './wsl-moved-projects'
++
++const HOST: ExecutionHostId = 'runtime:wsl%3AUbuntu'
++const KEY = 'folder:notes'
++const moved: WslMovedProject = {
++  kind: 'folder',
++  id: 'notes',
++  displayName: 'Notes',
++  path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\notes',
++  distro: 'Ubuntu',
++  localChatIds: ['kept']
++}
++
++function partition(host: ExecutionHostId, chats: string[]): WorkspaceSessionState {
++  return {
++    activeRepoId: null,
++    activeWorktreeId: null,
++    activeTabId: null,
++    tabsByWorktree: { [KEY]: [] },
++    terminalLayoutsByTabId: {},
++    unifiedTabs: {
++      [KEY]: chats.map((entityId, sortOrder) => ({
++        id: `tab-${entityId}`,
++        entityId,
++        groupId: `group-${host}`,
++        worktreeId: KEY,
++        contentType: 'agent-session' as const,
++        agentSessionAgent: 'claude' as const,
++        label: 'Claude Chat',
++        customLabel: null,
++        color: null,
++        sortOrder,
++        createdAt: 0,
++        executionHostId: host
++      }))
++    },
++    tabGroups: {
++      [KEY]: [
++        {
++          id: `group-${host}`,
++          worktreeId: KEY,
++          activeTabId: `tab-${chats[0]}`,
++          tabOrder: chats.map((id) => `tab-${id}`)
++        }
++      ]
++    },
++    tabGroupLayouts: { [KEY]: { type: 'leaf', groupId: `group-${host}` } }
++  }
++}
++
++const hostChat = (entityId: string): PublishedTab => ({
++  id: `tab-${entityId}`,
++  kind: 'agent-session',
++  entityId,
++  executionHostId: 'local',
++  customTitle: null,
++  color: null,
++  createdAt: 0
++})
++const hostLayout = (...chats: string[]) => ({
++  ...serverLayout(chats.map(hostChat)),
++  worktreeId: KEY
++})
++const splitHostLayout = () => ({
++  ...hostLayout('host-1', 'host-2'),
++  groups: [
++    { id: 'group-a', tabIds: ['tab-host-1'] },
++    { id: 'group-b', tabIds: ['tab-host-2'] }
++  ],
++  groupLayout: {
++    type: 'split' as const,
++    direction: 'horizontal' as const,
++    first: { type: 'leaf' as const, groupId: 'group-a' },
++    second: { type: 'leaf' as const, groupId: 'group-b' }
++  }
++})
++/** This computer's saved rows: the kept chat and a terminal the move left behind. */
++function localRowsWithTerminal(): WorkspaceSessionState {
++  const local = partition('local', ['old', 'kept'])
++  local.unifiedTabs![KEY]![0]!.contentType = 'terminal'
++  return local
++}
++const ownedBy = (windowKey: string, hydrated = true) =>
++  setWindowOwnershipSnapshot(
++    { claims: [], ownerByWorkspace: { [`${HOST}|${KEY}`]: windowKey } },
++    { hydrated }
++  )
++/** Each group's tab order. */
++const chatsHere = () =>
++  (useAppStore.getState().groupsByWorktree[KEY] ?? []).map(({ tabOrder }) => tabOrder)
++
++let uninstall = (): void => {}
++
++async function hydrate(
++  onHost = () => partition(HOST, ['host-1', 'host-2']),
++  local = () => partition('local', ['kept'])
++): Promise<void> {
++  const group: ProjectGroup = {
++    id: 'g',
++    name: 'g',
++    parentPath: null,
++    parentGroupId: null,
++    createdFrom: 'manual',
++    tabOrder: 0,
++    isCollapsed: false,
++    color: null,
++    createdAt: 0,
++    updatedAt: 0,
++    executionHostId: HOST
++  }
++  const folder: FolderWorkspace = {
++    id: 'notes',
++    projectGroupId: 'g',
++    name: 'Notes',
++    folderPath: '/home/dev/notes',
++    linkedTask: null,
++    comment: '',
++    isArchived: false,
++    isUnread: false,
++    isPinned: false,
++    sortOrder: 0,
++    lastActivityAt: 0,
++    createdAt: 0,
++    updatedAt: 0,
++    executionHostId: HOST
++  }
++  useAppStore.setState({
++    wslMovedProjects: [moved],
++    projectGroups: [group],
++    folderWorkspaces: [folder],
++    runtimeEnvironments: [runtimeEnvironment('wsl:Ubuntu', 'r1', 1)]
++  })
++  const read = await fetchWorkspaceSessionWithRuntimeHostOwners(
++    wslMovedSessionReadApi([moved], {
++      get: async (hostId) => (hostId ? onHost() : local())
++    }),
++    [],
++    [HOST]
++  )
++  const options = {
++    wslMovedChatWorkspaceKeys: collectWslMovedWorkspaceKeysFromSession(
++      read.session,
++      [moved],
++      read.runtimeHostIdByWorkspaceSessionKey
++    )
++  }
++  useAppStore.getState().hydrateWorkspaceSession(read.session, { ...read, ...options })
++  useAppStore.getState().hydrateEditorSession(read.session)
++  useAppStore.getState().hydrateTabsSession(read.session, options)
++}
++
++async function connect(): Promise<void> {
++  uninstall = installServerLayoutFrames(useAppStore)
++  useAppStore.setState({
++    runtimeStatusByEnvironmentId: new Map([['wsl:Ubuntu', runtimeStatusEntry('r1', true)]])
++  })
++  await settle()
++  mocks.server!.connect(mocks.streams!.openTo('wsl:Ubuntu'))
++  await settle()
++}
++
++beforeEach(() => {
++  vi.stubGlobal('window', {
++    api: {},
++    dispatchEvent: () => true,
++    addEventListener: () => {},
++    removeEventListener: () => {}
++  })
++  mocks.streams = createFakeLayoutStreams()
++  mocks.server = createFakeServerMain(mocks.streams, { [KEY]: hostLayout('host-1', 'host-2') })
++  mocks.calls = []
++  mocks.closedInSavedLayout = []
++  mocks.noChatHost = false
++})
++
++afterEach(() => {
++  uninstall()
++  uninstall = () => {}
++  ownedBy('main')
++  vi.unstubAllGlobals()
++  useAppStore.setState(useAppStore.getInitialState(), true)
++})
++
++describe('a moved folder workspace', () => {
++  it('shows the host’s tabs in order with the chat kept here, before and after the host answers', async () => {
++    await hydrate()
++    expect(chatsHere()).toEqual([['tab-host-1', 'tab-host-2', 'tab-kept']])
++    await connect()
++    expect(chatsHere()).toEqual([['tab-host-1', 'tab-host-2', 'tab-kept']])
++    mocks.server!.change(KEY, hostLayout('host-2', 'host-1', 'host-3'))
++    await settle()
++    expect(
++      chatsHere()
++        .flat()
++        .filter((id) => id !== 'tab-kept')
++    ).toEqual(['tab-host-2', 'tab-host-1', 'tab-host-3'])
++    expect(chatsHere().flat()).toContain('tab-kept')
++  })
++
++  it.each([
++    ['no second copy once another window has the folder', 'window-2', true, []],
++    ['the text again while this window has the folder', 'main', true, ['typed']],
++    ['the text again until the owners are known', 'window-2', false, ['typed']]
++  ])(
++    'shows the text the move handed over beside the kept chat; when its tab goes, %s',
++    async (_name, owner, ownersKnown, recovered) => {
++      const NOTE = '/home/dev/notes/note.txt'
++      const environment = 'wsl:Ubuntu'
++      const note = { relativePath: 'note.txt', worktreeId: KEY, language: 'plaintext' }
++      const onHost = partition(HOST, ['host-1'])
++      onHost.unifiedTabs![KEY]!.push({
++        ...onHost.unifiedTabs![KEY]![0]!,
++        id: 'tab-note',
++        entityId: NOTE,
++        contentType: 'editor',
++        label: 'note.txt',
++        sortOrder: 1
++      })
++      onHost.tabGroups![KEY]![0]!.tabOrder.push('tab-note')
++      onHost.openFilesByWorktree = {
++        [KEY]: [
++          {
++            ...note,
++            filePath: NOTE,
++            runtimeEnvironmentId: environment,
++            dirtyDraftContent: 'typed',
++            fromProjectMove: true
++          }
++        ]
++      }
++      const local = partition('local', ['kept'])
++      // What this computer keeps on disk for a downgrade.
++      local.openFilesByWorktree = {
++        [KEY]: [{ ...note, filePath: `${moved.path}\\note.txt`, dirtyDraftContent: 'typed' }]
++      }
++      const layout = hostLayout('host-1')
++      const listed: PublishedTab = { ...hostChat('note'), kind: 'editor', entityId: NOTE }
++      mocks.server = createFakeServerMain(mocks.streams!, {
++        [KEY]: {
++          ...layout,
++          tabs: [...layout.tabs, listed],
++          groups: [{ ...layout.groups[0]!, tabIds: ['tab-host-1', 'tab-note'] }],
++          editorFiles: [{ filePath: NOTE, relativePath: 'note.txt', language: 'plaintext' }]
++        }
++      })
++      const texts = () => {
++        const { openFiles, editorDrafts } = useAppStore.getState()
++        return openFiles.map(({ id, filePath }) => [filePath, editorDrafts[id]])
++      }
++      await hydrate(
++        () => onHost,
++        () => local
++      )
++      expect(texts()).toEqual([[NOTE, 'typed']])
++      await connect()
++      expect(texts()).toEqual([[NOTE, 'typed']])
++      expect(chatsHere()).toEqual([['tab-host-1', 'tab-note', 'tab-kept']])
++
++      ownedBy(owner, ownersKnown)
++      mocks.server.change(KEY, layout)
++      await settle()
++      expect(texts()).toEqual([])
++      expect(
++        Object.values(useAppStore.getState().strandedEditorDrafts)
++          .flat()
++          .map(({ dirtyDraftContent }) => dirtyDraftContent)
++      ).toEqual(recovered)
++    }
++  )
++
++  it('saves the kept chat in no host partition, on quit or as tabs change', async () => {
++    await hydrate()
++    const patched: string[] = []
++    const record = async (patch: object, hostId?: ExecutionHostId) => {
++      if (hostId === HOST) {
++        patched.push(JSON.stringify(patch))
++      }
++    }
++    let flushNow = async (): Promise<void> => {}
++    const stop = subscribeWorkspaceSessionHostWrites({
++      store: useAppStore,
++      api: {
++        get: async () => partition(HOST, []),
++        patch: record,
++        patchEntries: async (patch, hostId) => {
++          await record(patch, hostId)
++          return { status: 'applied' }
++        }
++      },
++      acknowledged: new AcknowledgedWorkspaceSessionEntries(),
++      onReady: (controls) => {
++        flushNow = controls.flushNow
++      }
++    })
++    useAppStore.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
++    await flushNow()
++    useAppStore.getState().activateTab('tab-host-2', { worktreeId: KEY })
++    await flushNow()
++    stop()
++    expect(patched.join()).toContain('tab-host-2')
++    expect(patched.join()).not.toContain('tab-kept')
++
++    const state = useAppStore.getState()
++    const { snapshots } = buildWorkspaceSessionHostSnapshots(
++      buildWorkspaceSessionPayload(state),
++      state
++    )
++    const saved = snapshots.find(({ hostId }) => hostId === HOST)!.state
++    expect(saved.unifiedTabs?.[KEY]?.map(({ id }) => id)).toEqual(['tab-host-1', 'tab-host-2'])
++    expect(saved.tabGroups?.[KEY]?.map(({ tabOrder }) => tabOrder)).toEqual([
++      ['tab-host-1', 'tab-host-2']
++    ])
++  })
++
++  it('lists only the chat kept here under the moved project, and opens it', async () => {
++    await hydrate()
++    expect(
++      selectWslMovedChatWorkspaces(useAppStore.getState()).flatMap(({ workspaces }) =>
++        workspaces.flatMap(({ chats }) => chats.map(({ id }) => id))
++      )
++    ).toEqual(['tab-kept'])
++    expect(activateWslMovedWorkspace(KEY, 'tab-kept')).toBe(true)
++    expect(useAppStore.getState().groupsByWorktree[KEY]?.[0]?.activeTabId).toBe('tab-kept')
++    const chat = partition('local', ['kept']).unifiedTabs![KEY]![0]!
++    useAppStore.setState({ unifiedTabsByWorktree: { 'folder:other': [chat] } })
++    expect(activateWslMovedWorkspace('folder:other', 'tab-kept')).toBe(false)
++  })
++
++  it('closes the kept chat on this computer only', async () => {
++    await hydrate()
++    await connect()
++    useAppStore.getState().closeUnifiedTab('tab-kept')
++    await settle()
++    expect(chatsHere()).toEqual([['tab-host-1', 'tab-host-2']])
++    expect(mocks.server!.sent).toEqual([])
++    expect(mocks.calls).toEqual([['local', 'agent-session:kept']])
++    expect(mocks.closedInSavedLayout).toEqual(['tab-kept'])
++  })
++
++  it('keeps a chat that never started closed when this computer still lists it', async () => {
++    mocks.noChatHost = true
++    await hydrate()
++    await connect()
++    useAppStore.getState().closeUnifiedTab('tab-kept')
++    // The reopen loads its module first.
++    await import('../../lib/agent-session/launch/structured-agent-session-launch-surface')
++    await settle()
++    expect(chatsHere()).toEqual([['tab-host-1', 'tab-host-2']])
++  })
++
++  // Close others and close all send one close per tab, as the tab bar does.
++  it.each([
++    ['a host tab', ['host-1'], ['tab-host-2', 'tab-kept']],
++    ['the others of the kept chat', ['host-1', 'host-2'], ['tab-kept']],
++    ['every tab', ['host-1', 'host-2', 'kept'], []]
++  ])('closes %s on each tab’s own computer', async (_name, closing, left) => {
++    await hydrate()
++    await connect()
++    const { closeItem } = createWorkspaceTabCloseCommands({
++      worktreeId: KEY,
++      groupTabs: useAppStore.getState().unifiedTabsByWorktree[KEY]!
++    })
++    for (const id of closing) {
++      closeItem(`tab-${id}`, { skipRunningProcessConfirm: true })
++    }
++    await settle()
++    expect(chatsHere().flat()).toEqual(left)
++    expect(mocks.calls).toEqual(
++      closing.map((id) => [id === 'kept' ? 'local' : 'environment', `agent-session:${id}`])
++    )
++    expect(mocks.closedInSavedLayout).toEqual(closing.includes('kept') ? ['tab-kept'] : [])
++  })
++
++  const hostTabs = ['tab-host-1', 'tab-host-2']
++  it.each([
++    ['its saved tabs', () => partition(HOST, ['host-1', 'host-2']), [[...hostTabs, 'tab-kept']]],
++    [
++      'its saved tabs and a dead copy of the chat',
++      () => partition(HOST, ['kept', 'host-1', 'host-2']),
++      [[...hostTabs, 'tab-kept']]
++    ],
++    ['nothing saved', getDefaultWorkspaceSession, [['tab-host-1'], ['tab-host-2', 'tab-kept']]],
++    [
++      'only another workspace saved',
++      () => ({ ...getDefaultWorkspaceSession(), tabsByWorktree: { 'folder:other': [] } }),
++      [['tab-host-1'], ['tab-host-2', 'tab-kept']]
++    ]
++  ])(
++    'moves the kept chat to another window and back, the host having %s',
++    async (_name, onHost, back) => {
++      await hydrate()
++      await connect()
++      mocks.server!.change(KEY, splitHostLayout())
++      await settle()
++      useAppStore.getState().focusGroup(KEY, 'group-b')
++      useAppStore.setState({ workspaceSessionReady: true })
++      const stopDeparture = dropDepartedWslMovedFolderChats(useAppStore.getState)
++      const read = {
++        get: async (id?: ExecutionHostId) => (id === HOST ? onHost() : localRowsWithTerminal())
++      }
++      const rehydrator = createWindowOwnershipMoveInRehydrator({
++        store: useAppStore,
++        getSession: (hostId, options) => readMovedInWslHostSession([moved], hostId, options, read),
++        unsaved: {
++          among: (session, keys) => wslMovedFoldersUnsavedOnHost([moved], session, keys),
++          show: (hostId, keys) =>
++            showMovedInWslFolderChats(useAppStore.getState, hostId, keys, read)
++        },
++        acknowledged: new AcknowledgedWorkspaceSessionEntries(),
++        onResumeAfterHold: () => {},
++        runHydration: (apply) => apply()
++      })
++      try {
++        ownedBy('window-2')
++        await settle()
++        expect(chatsHere()).toEqual([['tab-host-1'], ['tab-host-2']])
++        expect(useAppStore.getState().activeGroupIdByWorktree[KEY]).toBe('group-b')
++        ownedBy('main')
++        await rehydrator.waitForWriteHold()
++        await settle()
++        expect(chatsHere()).toEqual(back)
++        expect(useAppStore.getState().activeGroupIdByWorktree[KEY]).toBe(
++          back.length > 1 ? 'group-b' : `group-${HOST}`
++        )
++        useAppStore.getState().closeUnifiedTab('tab-kept')
++        await settle()
++        expect(mocks.calls).toEqual([['local', 'agent-session:kept']])
++      } finally {
++        rehydrator.dispose()
++        stopDeparture()
++        ownedBy('main')
++      }
++    }
++  )
++
++  it('drops the live tabs of a workspace that was not moved when the host has none saved', async () => {
++    await hydrate()
++    useAppStore.setState({ wslMovedProjects: [], workspaceSessionReady: true })
++    const otherWorkspace = {
++      ...getDefaultWorkspaceSession(),
++      tabsByWorktree: { 'folder:other': [] }
++    }
++    const rehydrator = createWindowOwnershipMoveInRehydrator({
++      store: useAppStore,
++      getSession: async () => otherWorkspace,
++      unsaved: {
++        among: (session, keys) => wslMovedFoldersUnsavedOnHost([], session, keys),
++        show: async () => {}
++      },
++      acknowledged: new AcknowledgedWorkspaceSessionEntries(),
++      onResumeAfterHold: () => {},
++      runHydration: (apply) => apply()
++    })
++    try {
++      ownedBy('window-2')
++      await settle()
++      ownedBy('main')
++      await rehydrator.waitForWriteHold()
++      await settle()
++      expect(chatsHere()).toEqual([])
++    } finally {
++      rehydrator.dispose()
++      ownedBy('main')
++    }
++  })
++
++  it('leaves a kept chat it already draws in place, and adds none once another window has the folder', async () => {
++    await hydrate()
++    await connect()
++    const show = (read: () => Promise<WorkspaceSessionState>) =>
++      showMovedInWslFolderChats(useAppStore.getState, HOST, [KEY], { get: read })
++    mocks.server!.change(KEY, splitHostLayout())
++    await settle()
++    const drawn = chatsHere()
++    const beside = drawn[0]!.includes('tab-kept') ? 'group-b' : 'group-a'
++    useAppStore.getState().focusGroup(KEY, beside)
++    useAppStore.getState().setTabCustomLabel('tab-kept', 'Renamed')
++    await show(async () => partition('local', ['kept']))
++    expect(chatsHere()).toEqual(drawn)
++    expect(
++      useAppStore.getState().unifiedTabsByWorktree[KEY]?.find(({ id }) => id === 'tab-kept')
++    ).toMatchObject({ customLabel: 'Renamed' })
++
++    const stopDeparture = dropDepartedWslMovedFolderChats(useAppStore.getState)
++    try {
++      await show(async () => {
++        ownedBy('window-2')
++        return partition('local', ['kept'])
++      })
++      expect(chatsHere()).toEqual([['tab-host-1'], ['tab-host-2']])
++    } finally {
++      stopDeparture()
++      ownedBy('main')
++    }
++  })
++
++  it('shows a kept chat once when the host lists its own copy', async () => {
++    await hydrate()
++    // A chat this computer could not list as kept here.
++    useAppStore.setState({ wslMovedProjects: [{ ...moved, localChatIds: undefined }] })
++    mocks.server = createFakeServerMain(mocks.streams!, { [KEY]: hostLayout('host-1', 'kept') })
++    await connect()
++    expect(chatsHere()).toEqual([['tab-host-1', 'tab-kept']])
++  })
++
++  it('keeps the chat when the host’s workspace is deleted', async () => {
++    await hydrate()
++    await connect()
++    expect(
++      captureWorkspaceChatDraftKeys(useAppStore.getState(), [
++        { workspaceId: KEY, executionHostId: HOST }
++      ]).conversations
++    ).toHaveLength(2)
++    await useAppStore.getState().deleteFolderWorkspace('notes', {
++      executionHostId: HOST,
++      remove: async () => true
++    })
++    expect(chatsHere()).toEqual([['tab-kept']])
++    expect(mocks.calls).toEqual([])
++  })
++})
+diff --git a/src/renderer/src/store/repos/wsl-moved-folder-chats.ts b/src/renderer/src/store/repos/wsl-moved-folder-chats.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..cb1c82b5b51576c0217a170bc144a43d467a7726
+--- /dev/null
++++ b/src/renderer/src/store/repos/wsl-moved-folder-chats.ts
+@@ -0,0 +1,117 @@
++/**
++ * A moved folder workspace has one key on both computers, so its bucket holds the host's tabs and
++ * the chats that stayed here. Each chat's own `executionHostId` tells them apart.
++ */
++import type { AppState } from '../types'
++import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
++import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
++import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
++import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
++import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
++import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
++import { DESKTOP_CREATED_SERVER_TAB_HOLDS } from '../workspace-layout/frames/desktop-created-server-tabs'
++import {
++  eitherHeld,
++  type HeldDrawnTabs
++} from '../workspace-layout/frames/workspace-layout-frame-held-tabs'
++
++type ChatTabOwner = Pick<Tab, 'id'> & Partial<Pick<Tab, 'contentType' | 'executionHostId'>>
++type MovedProjects = Pick<AppState, 'wslMovedProjects'>
++
++/** True for a chat running on this computer, in a folder workspace a WSL host now owns. */
++export function isWslMovedFolderChat(
++  projects: AppState['wslMovedProjects'] | undefined,
++  workspaceKey: string,
++  tab: ChatTabOwner
++): boolean {
++  if (
++    !projects?.length ||
++    tab.contentType !== 'agent-session' ||
++    tab.executionHostId !== LOCAL_EXECUTION_HOST_ID
++  ) {
++    return false
++  }
++  const scope = parseWorkspaceKey(workspaceKey)
++  return (
++    scope?.type === 'folder' &&
++    projects.some(({ kind, id }) => kind === 'folder' && id === scope.folderWorkspaceId)
++  )
++}
++
++export function holdsWslMovedFolderChat(
++  state: {
++    wslMovedProjects?: AppState['wslMovedProjects']
++    unifiedTabsByWorktree?: Readonly<Record<string, readonly ChatTabOwner[]>>
++  },
++  workspaceKey: string
++): boolean {
++  return (
++    Boolean(state.wslMovedProjects?.length) &&
++    (state.unifiedTabsByWorktree?.[workspaceKey] ?? []).some((tab) =>
++      isWslMovedFolderChat(state.wslMovedProjects, workspaceKey, tab)
++    )
++  )
++}
++
++/** Tabs a server's frames never list, kept as the window draws them: its own new ones and these chats. */
++export function heldServerTabs(
++  getState: () => MovedProjects & Pick<AppState, 'unifiedTabsByWorktree'>
++): HeldDrawnTabs {
++  const isHeld = (workspace: string, id: string): boolean => {
++    const { wslMovedProjects, unifiedTabsByWorktree } = getState()
++    return (
++      wslMovedProjects.length > 0 &&
++      (unifiedTabsByWorktree[workspace] ?? []).some(
++        (tab) =>
++          (tab.id === id || tab.entityId === id) &&
++          isWslMovedFolderChat(wslMovedProjects, workspace, tab)
++      )
++    )
++  }
++  return eitherHeld(DESKTOP_CREATED_SERVER_TAB_HOLDS, {
++    isTabHeld: isHeld,
++    isGroupLayoutHeld: () => false,
++    keepsInMainGroups: isHeld
++  })
++}
++
++/** Leaves this computer's chats out of a host's partition about to be saved: only the local one holds them. */
++export function dropWslMovedFolderChats(
++  slice: WorkspaceSessionState,
++  projects: AppState['wslMovedProjects']
++): void {
++  Object.assign(
++    slice,
++    filterWorkspaceSessionTabs(slice, (owner, tab) => !isWslMovedFolderChat(projects, owner, tab))
++  )
++}
++
++type DrawnTabs = Pick<
++  AppState,
++  'unifiedTabsByWorktree' | 'groupsByWorktree' | 'layoutByWorktree' | 'activeGroupIdByWorktree'
++>
++
++/** The workspace's tab bar as this window draws it now, in the form a hydration takes. */
++export function drawnTabsSession(state: DrawnTabs, workspaceKey: string): WorkspaceSessionState {
++  const layout = state.layoutByWorktree[workspaceKey]
++  return {
++    ...getDefaultWorkspaceSession(),
++    unifiedTabs: { [workspaceKey]: state.unifiedTabsByWorktree[workspaceKey] ?? [] },
++    tabGroups: { [workspaceKey]: state.groupsByWorktree[workspaceKey] ?? [] },
++    ...(layout ? { tabGroupLayouts: { [workspaceKey]: layout } } : {}),
++    activeGroupIdByWorktree: state.activeGroupIdByWorktree
++  }
++}
++
++/** The workspace's saved tabs with only its kept chats, to show again once the host's copy is deleted. */
++export function wslMovedFolderChatSession(
++  state: MovedProjects & DrawnTabs,
++  workspaceKey: string
++): WorkspaceSessionState | null {
++  if (!holdsWslMovedFolderChat(state, workspaceKey)) {
++    return null
++  }
++  return filterWorkspaceSessionTabs(drawnTabsSession(state, workspaceKey), (owner, tab) =>
++    isWslMovedFolderChat(state.wslMovedProjects, owner, tab)
++  )
++}
+diff --git a/src/renderer/src/store/repos/wsl-moved-local-session-rows.ts b/src/renderer/src/store/repos/wsl-moved-local-session-rows.ts
+index 88d65c0c8e9c5a6434a68e5a4f56f93d5eae5573..0655625dc0d4ba7135230dac13bd3b37a012f96a 100644
+--- a/src/renderer/src/store/repos/wsl-moved-local-session-rows.ts
++++ b/src/renderer/src/store/repos/wsl-moved-local-session-rows.ts
+@@ -5,8 +5,18 @@
+  * copies under the same tab ids, so they must leave before the host partitions merge in.
+  */
+ import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
++import {
++  LOCAL_EXECUTION_HOST_ID,
++  parseExecutionHostId,
++  type ExecutionHostId
++} from '../../../../shared/execution-host/execution-host'
++import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
++import type { HostSessionSlices } from '../../lib/workspace/persistence/workspace-session-host-split'
++import {
++  folderWorkspaceKey,
++  isWorkspaceKey,
++  normalizeWorkspaceSessionKeyToWorkspaceId
++} from '../../../../shared/workspace/identity/workspace-scope'
+ import {
+   filterWorkspaceRows,
+   workspaceIdsNamedByPartition
+@@ -14,6 +24,9 @@ import {
+ import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
+ import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+ import { mergeWorkspaceSessionRecordField } from '../../../../shared/workspace-session/workspace-session-host-records'
++import type { AppState } from '../types'
++import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
++import { drawnTabsSession } from './wsl-moved-folder-chats'
+ import { wslMovedLocalChatIds } from './wsl-moved-host-chat-copies'
+ import { isWslMovedChatTab, movedProjectForKey } from './wsl-moved-projects'
+ 
+@@ -72,8 +85,78 @@ function withoutHostChatCopies(
+     : session
+ }
+ 
++/**
++ * A moved folder's kept chats join the tab bar of the host partition naming the same key. Left in
++ * the local partition they would win that key and park the host's tabs.
++ */
++export function withWslMovedFolderChatsOnHosts(
++  slices: HostSessionSlices,
++  projects: readonly WslMovedProject[]
++): HostSessionSlices {
++  const local = slices[LOCAL_EXECUTION_HOST_ID]
++  if (!local) {
++    return slices
++  }
++  const next = { ...slices }
++  const placed = new Set<string>()
++  for (const [key, tabs] of Object.entries(local.unifiedTabs ?? {})) {
++    if (movedProjectForKey(projects, key)?.kind !== 'folder') {
++      continue
++    }
++    const hostId = Object.keys(slices)
++      .map((id) => parseExecutionHostId(id))
++      .find((host) => {
++        const slice = host?.kind === 'runtime' ? slices[host.id] : undefined
++        return slice !== undefined && workspaceIdsNamedByPartition(slice).has(key)
++      })?.id
++    if (hostId) {
++      next[hostId] = withChatsInTabBar(next[hostId]!, local, key, tabs)
++      placed.add(key)
++    }
++  }
++  return placed.size > 0
++    ? { ...next, local: filterWorkspaceRows(local, (workspaceId) => !placed.has(workspaceId)) }
++    : slices
++}
++
++function withChatsInTabBar(
++  host: WorkspaceSessionState,
++  local: WorkspaceSessionState,
++  key: string,
++  tabs: readonly Tab[]
++): WorkspaceSessionState {
++  const groups = host.tabGroups?.[key] ?? []
++  const group = groups.find(({ id }) => id === host.activeGroupIdByWorktree?.[key]) ?? groups[0]
++  const chats = tabs.map((tab): Tab => ({
++    ...tab,
++    executionHostId: LOCAL_EXECUTION_HOST_ID,
++    groupId: group?.id ?? tab.groupId
++  }))
++  const layout = local.tabGroupLayouts?.[key]
++  return {
++    ...host,
++    unifiedTabs: { ...host.unifiedTabs, [key]: [...(host.unifiedTabs?.[key] ?? []), ...chats] },
++    tabGroups: {
++      ...host.tabGroups,
++      [key]: group
++        ? groups.map((entry) =>
++            entry === group
++              ? { ...group, tabOrder: [...group.tabOrder, ...chats.map(({ id }) => id)] }
++              : entry
++          )
++        : (local.tabGroups?.[key] ?? [])
++    },
++    ...(!group && layout ? { tabGroupLayouts: { ...host.tabGroupLayouts, [key]: layout } } : {})
++  }
++}
++
++type SessionReadOptions = {
++  readonly workspaceKeys?: readonly string[]
++  readonly deferHydrationConfirm?: boolean
++}
++
+ type SessionRead = {
+-  get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
++  get: (hostId?: ExecutionHostId, options?: SessionReadOptions) => Promise<WorkspaceSessionState>
+   listPureClientFrozen?: () => Promise<string[]>
+ }
+ 
+@@ -81,8 +164,9 @@ type SessionRead = {
+ export function wslMovedSessionReadApi(
+   projects: readonly WslMovedProject[],
+   api: SessionRead = window.api.session
+-): SessionRead {
++): SessionRead & { arrange: (slices: HostSessionSlices) => HostSessionSlices } {
+   return {
++    arrange: (slices) => withWslMovedFolderChatsOnHosts(slices, projects),
+     ...(api.listPureClientFrozen
+       ? { listPureClientFrozen: () => api.listPureClientFrozen!() }
+       : {}),
+@@ -92,3 +176,94 @@ export function wslMovedSessionReadApi(
+         : withoutHostChatCopies(await api.get(hostId), projects)
+   }
+ }
++
++/** This computer's partition with only the chats it keeps for the moved folders `keys` names. */
++async function readMovedFolderChats(
++  projects: readonly WslMovedProject[],
++  keys: readonly string[],
++  api: SessionRead
++): Promise<WorkspaceSessionState> {
++  return withoutWslMovedLocalRows(
++    await api.get(LOCAL_EXECUTION_HOST_ID, { workspaceKeys: keys, deferHydrationConfirm: true }),
++    projects
++  )
++}
++
++/**
++ * The kept chats of moved folders that came into this window when their host had nothing saved for
++ * them: they join whatever the window draws there, since that read must not replace its tabs.
++ */
++export async function showMovedInWslFolderChats(
++  getState: () => AppState,
++  hostId: ExecutionHostId,
++  keys: readonly string[],
++  api: SessionRead = window.api.session
++): Promise<void> {
++  const projects = getState().wslMovedProjects
++  const folderKeys = keys
++    .filter(isWorkspaceKey)
++    .filter((key) => movedProjectForKey(projects, key)?.kind === 'folder')
++  if (folderKeys.length === 0) {
++    return
++  }
++  const local = await readMovedFolderChats(projects, folderKeys, api)
++  for (const key of folderKeys) {
++    const state = getState()
++    const chats = local.unifiedTabs?.[key] ?? []
++    if (chats.length === 0 || !isWorkspaceOwnedByThisWindow(key, hostId)) {
++      continue
++    }
++    state.hydrateTabsSession(withChatsInTabBar(drawnTabsSession(state, key), local, key, chats), {
++      replaceWorkspaceKeys: [key],
++      additionalValidWorkspaceKeys: [key]
++    })
++  }
++}
++
++function hasSavedTabs(session: WorkspaceSessionState, key: string): boolean {
++  return [
++    session.unifiedTabs,
++    session.tabsByWorktree,
++    session.openFilesByWorktree,
++    session.browserTabsByWorktree
++  ].some((rows) => rows !== undefined && Object.hasOwn(rows, key))
++}
++
++/** The moved folders among `keys` that a host's partition has no tabs saved for. */
++export function wslMovedFoldersUnsavedOnHost(
++  projects: readonly WslMovedProject[],
++  session: WorkspaceSessionState,
++  keys: readonly string[]
++): string[] {
++  return keys.filter(
++    (key) => movedProjectForKey(projects, key)?.kind === 'folder' && !hasSavedTabs(session, key)
++  )
++}
++
++/** A host's partition read for workspaces that just moved into this window, with their kept chats. */
++export async function readMovedInWslHostSession(
++  projects: readonly WslMovedProject[],
++  hostId: ExecutionHostId,
++  options?: SessionReadOptions,
++  api: SessionRead = window.api.session
++): Promise<WorkspaceSessionState> {
++  const session = await api.get(hostId, options)
++  if (projects.length === 0 || parseExecutionHostId(hostId)?.kind !== 'runtime') {
++    return session
++  }
++  // Added to a read without the folder's tabs, the chats would replace the ones the window draws there.
++  const folderKeys = projects
++    .flatMap(({ kind, id }) => (kind === 'folder' ? [folderWorkspaceKey(id)] : []))
++    .filter((key) => hasSavedTabs(session, key))
++  if (folderKeys.length === 0) {
++    return session
++  }
++  const local = await readMovedFolderChats(projects, folderKeys, api)
++  return folderKeys.reduce(
++    (host, key) => {
++      const chats = local.unifiedTabs?.[key] ?? []
++      return chats.length > 0 ? withChatsInTabBar(host, local, key, chats) : host
++    },
++    withoutHostChatCopies(session, projects)
++  )
++}
+diff --git a/src/renderer/src/store/repos/wsl-moved-projects.ts b/src/renderer/src/store/repos/wsl-moved-projects.ts
+index 68607d4eeb5977905845a1142f0bf64c5277d698..2beba0f33728ddced85c76b98da846ae8131d455 100644
+--- a/src/renderer/src/store/repos/wsl-moved-projects.ts
++++ b/src/renderer/src/store/repos/wsl-moved-projects.ts
+@@ -31,6 +31,7 @@ import {
+   selectWorktreesByRepo
+ } from '../workspaces/catalog/workspace-record-fields'
+ import { ownWorkspaceEntries } from '../../lib/workspace/ownership/own-workspace-entries'
++import { isWslMovedFolderChat } from './wsl-moved-folder-chats'
+ import { wslMovedProjectHostRegistered } from './wsl-moved-project-host-row'
+ 
+ export { wslMovedProjectHasHostRow, wslMovedProjectOnHost } from './wsl-moved-project-host-row'
+@@ -146,8 +147,14 @@ export function selectWslMovedChatWorkspaces(
+   }
+   const byProject = new Map<WslMovedProject, WslMovedChatWorkspace[]>()
+   for (const [key, tabs] of ownWorkspaceEntries(tabsByWorkspace)) {
+-    const chats = tabs.filter(isWslMovedChatTab)
+-    const project = chats.length > 0 ? findWslMovedProjectForWorkspace(state, key) : null
++    const own = tabs.filter(isWslMovedChatTab)
++    const unlisted = own.length > 0 ? findWslMovedProjectForWorkspace(state, key) : null
++    // A folder the host lists shares its key, so only its chats running here are this entry's.
++    const chats = unlisted
++      ? own
++      : own.filter((tab) => isWslMovedFolderChat(state.wslMovedProjects, key, tab))
++    const project =
++      unlisted ?? (chats.length > 0 ? movedProjectForKey(state.wslMovedProjects, key) : null)
+     if (project) {
+       byProject.set(project, [...(byProject.get(project) ?? []), { key, chats }])
+     }
+diff --git a/src/renderer/src/store/slices/tabs/content-tab-close-through-layout-owner.ts b/src/renderer/src/store/slices/tabs/content-tab-close-through-layout-owner.ts
+index e4b1263bae922ea5481fafe3fcc1121e1083d5b7..3d2a9152efd2d050bcdee35fb9d0e82b0ec5330d 100644
+--- a/src/renderer/src/store/slices/tabs/content-tab-close-through-layout-owner.ts
++++ b/src/renderer/src/store/slices/tabs/content-tab-close-through-layout-owner.ts
+@@ -1,6 +1,7 @@
+ // Main decides content closes; wait for its frame before cleanup and selection, preserving refused tabs and notifying close waiters.
+ 
+ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
++import { callLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-call'
+ import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
+ import {
+   afterPendingTab,
+@@ -9,6 +10,7 @@ import {
+   isTabClosePending
+ } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+ import type { AppState } from '../../types'
++import { isWslMovedFolderChat } from '../../repos/wsl-moved-folder-chats'
+ import { pickNextActiveTab } from './tab-selection-history'
+ import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
+ 
+@@ -72,7 +74,7 @@ export type ContentTabClose = {
+ /** Return false for kinds/layouts main does not own, allowing caller-local close. */
+ export function closeContentTabThroughLayoutOwner(
+   get: () => AppState,
+-  tab: Pick<Tab, 'id' | 'entityId' | 'worktreeId' | 'groupId' | 'contentType'>,
++  tab: Pick<Tab, 'id' | 'entityId' | 'worktreeId' | 'groupId' | 'contentType' | 'executionHostId'>,
+   close: ContentTabClose
+ ): boolean {
+   // Today's close of a twin's tab closes its tab-bar entry as today too.
+@@ -146,6 +148,11 @@ export function closeContentTabThroughLayoutOwner(
+   )
+   if (!sent) {
+     settle(null)
++    // The host owns this layout, but this computer saved the chat's tab, even one that never started.
++    if (isWslMovedFolderChat(get().wslMovedProjects, tab.worktreeId, tab)) {
++      const tabIds: [string] = [tab.id]
++      callLayoutApply({ kind: 'local' }, tab.worktreeId, { type: 'closeTabs', tabIds }, () => {})
++    }
+   }
+   return sent
+ }
+diff --git a/src/renderer/src/store/slices/tabs/tabs-close-actions.ts b/src/renderer/src/store/slices/tabs/tabs-close-actions.ts
+index 4a7bff399349c96e2acaabc8aa01bb99a7569e15..37a3d4f554e21a14943b198ae7f1fc7a4f24514d 100644
+--- a/src/renderer/src/store/slices/tabs/tabs-close-actions.ts
++++ b/src/renderer/src/store/slices/tabs/tabs-close-actions.ts
+@@ -33,6 +33,7 @@ import {
+ import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
+ import { removeTabsAttention } from '../workspace-attention/subject-attention-transitions'
+ import { settleAttentionRemovedBy } from '../workspace-attention/attention-removal-follow-up'
++import { isWslMovedFolderChat } from '../../repos/wsl-moved-folder-chats'
+ import { closeContentTabThroughLayoutOwner } from './content-tab-close-through-layout-owner'
+ import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
+ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+@@ -118,8 +119,9 @@ export function createTabsCloseActions(
+             tabId: tab.id,
+             provisional,
+             layoutOwner: state,
+-            // Main's frames draw this machine's chats, so main opens it again.
++            // Main's frames draw this machine's chats, so main opens it again; not a moved folder's.
+             ...(target.kind === 'local' &&
++            !isWslMovedFolderChat(state.wslMovedProjects, worktreeId, tab) &&
+             tab.agentSessionAgent &&
+             isTuiAgent(tab.agentSessionAgent)
+               ? { reopen: reopenChatTab(worktreeId, tab.entityId, tab.agentSessionAgent) }
+diff --git a/src/renderer/src/store/slices/worktrees/teardown/removed-worktree-chat-drafts.ts b/src/renderer/src/store/slices/worktrees/teardown/removed-worktree-chat-drafts.ts
+index 8161f566c0a6c552fc1b2dfd28fbf95c61a11ff0..1df1836aafa971352d91ef0f1740e8941ed2345a 100644
+--- a/src/renderer/src/store/slices/worktrees/teardown/removed-worktree-chat-drafts.ts
++++ b/src/renderer/src/store/slices/worktrees/teardown/removed-worktree-chat-drafts.ts
+@@ -5,7 +5,11 @@ import {
+ } from '@/components/native-chat/drafts/native-chat-launch-draft-source'
+ import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+ import type { AppState } from '../../../types'
+-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
++import {
++  LOCAL_EXECUTION_HOST_ID,
++  type ExecutionHostId
++} from '../../../../../../shared/execution-host/execution-host'
++import { isWslMovedFolderChat } from '../../../repos/wsl-moved-folder-chats'
+ import type { NativeChatComposerDraftOwner } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
+ import {
+   deleteNativeChatComposerDraft,
+@@ -28,7 +32,8 @@ export type WorkspaceChatDraftKeys = {
+ 
+ /** Capture before delete RPC; host announcements may purge tab lists before the reply. */
+ export function captureWorkspaceChatDraftKeys(
+-  state: Pick<AppState, 'tabsByWorktree' | 'unifiedTabsByWorktree'>,
++  state: Pick<AppState, 'tabsByWorktree' | 'unifiedTabsByWorktree'> &
++    Partial<Pick<AppState, 'wslMovedProjects'>>,
+   workspaces: readonly {
+     readonly workspaceId: string
+     readonly executionHostId: ExecutionHostId | null | undefined
+@@ -45,7 +50,13 @@ export function captureWorkspaceChatDraftKeys(
+       owners.push({ workspaceId, executionHostId })
+     }
+     for (const tab of state.unifiedTabsByWorktree[workspaceId] ?? []) {
+-      if (tab.contentType === 'agent-session' && included(tab.entityId)) {
++      if (
++        tab.contentType === 'agent-session' &&
++        included(tab.entityId) &&
++        // Deleting the host's workspace keeps the chats that run on this computer.
++        (executionHostId === LOCAL_EXECUTION_HOST_ID ||
++          !isWslMovedFolderChat(state.wslMovedProjects, workspaceId, tab))
++      ) {
+         conversations.push(structuredAgentSessionDraftScopeKey(tab.entityId))
+       }
+     }
+diff --git a/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-editor-drafts.test.ts b/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-editor-drafts.test.ts
+index 9b1de6e1603994ed42147bb39c9aa26834d34bec..b54f46a296ac91c152d0ba9be50276f5287e3b90 100644
+--- a/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-editor-drafts.test.ts
++++ b/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-editor-drafts.test.ts
+@@ -649,7 +649,7 @@ describe('layout-frame editor draft hydration across window moves', () => {
+       seen === 'opening' ? beginPendingTab('opening', WS_KEY, id, { kind: 'open' }) : undefined
+     try {
+       vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+-      const holds = { ...NO_HOLDS, isSplitAcrossWindows: () => seen === 'elsewhere' }
++      const holds = { ...NO_HOLDS, isShownInAnotherWindow: () => seen === 'elsewhere' }
+       for (const name of ['new.ts', 'another.ts']) {
+         deliverRecordsUpdate(
+           win,
+diff --git a/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-held-tab-groups.ts b/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-held-tab-groups.ts
+index 620b6936d16928724bcab563e5f15cbda13bd645..7d7ff9adbdafb9dfdb38b049d78882ba928be00c 100644
+--- a/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-held-tab-groups.ts
++++ b/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-held-tab-groups.ts
+@@ -81,24 +81,19 @@ export function heldTabsInMainGroups(
+     activeGroup?.activeTabId && strays.has(activeGroup.activeTabId)
+       ? activeGroup.activeTabId
+       : undefined
+-  const withMoved = (group: TabGroup, tabOrder: readonly string[]): TabGroup => ({
++  const withMoved = (group: TabGroup): TabGroup => ({
+     ...group,
+-    tabOrder: [...tabOrder, ...into(group.id)]
++    tabOrder: [...group.tabOrder.filter((id) => !strays.has(id)), ...into(group.id)]
+   })
+   return {
+     tabGroupIdById: strays,
+     groups: [
+-      ...drawn.groups.map((group) =>
+-        withMoved(
+-          group,
+-          group.tabOrder.filter((id) => !strays.has(id))
+-        )
+-      ),
++      ...drawn.groups.map(withMoved),
+       // A main group the window does not draw yet: drawn as main has it, plus the tabs moved in.
+       ...mainGroups
+         .filter((group) => !drawn.groups.some((candidate) => candidate.id === group.id))
+         .filter((group) => into(group.id).length > 0)
+-        .map((group) => withMoved(group, group.tabOrder))
++        .map(withMoved)
+     ],
+     shownTabId: shownId
+   }
+diff --git a/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.ts b/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.ts
+index 06dd5a5d40fdc815d24a06a1bbf86c73fac72e27..e4584e466b0f0ce0fd35d6260881d44655224ddf 100644
+--- a/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.ts
++++ b/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.ts
+@@ -84,8 +84,8 @@ export function buildLayoutFrameStorePatch(
+   held: HeldDrawnTabs = NO_HELD_TABS,
+   /** Set when frames bring a text only with the file's tab. */
+   arrivingFileIds: ReadonlySet<string> | false = false,
+-  /** Another window shows some of the workspace's tabs, with their unsaved text. */
+-  isSplitAcrossWindows: (key: string) => boolean = () => false
++  /** Another window shows the workspace or some of its tabs, with their unsaved text. */
++  isShownInAnotherWindow: (key: string) => boolean = () => false
+ ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
+   advanceFrameOutsideIndexesIfWarm(state)
+   const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
+@@ -195,7 +195,7 @@ export function buildLayoutFrameStorePatch(
+         ? unseenMovedText(file, state.editorDrafts)
+         : undefined
+     const drawn = (wasShown || movedText !== undefined) && isDrawn(file.id)
+-    const recover = movedText !== undefined && !drawn && !isSplitAcrossWindows(file.worktreeId)
++    const recover = movedText !== undefined && !drawn && !isShownInAnotherWindow(file.worktreeId)
+     if (recover) {
+       const drafts = (patch.strandedEditorDrafts ??= { ...state.strandedEditorDrafts })
+       drafts[file.worktreeId] = [...(drafts[file.worktreeId] ?? []), movedDraft(file, movedText)]
+@@ -225,7 +225,7 @@ export function buildLayoutFrameStorePatch(
+   })
+   const files = linkMarkdownPreviewSources(patchedFiles)
+   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+-    verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities, isSplitAcrossWindows)
++    verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities, isShownInAnotherWindow)
+   }
+   if (
+     files.length !== state.openFiles.length ||
