@@ -3,7 +3,7 @@
 // A group's open item reopened as the panel remounts, through the real member readers, merge and walk
 // memory. Only each member's item read is faked: a kept list is the read cache's hit, a missing one its
 // eviction, and the host listing says which computers are online.
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
@@ -13,11 +13,9 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
-import { BotGroupItemsPanel, resetBotGroupHeldWalkForTests } from './BotGroupItemsPanel'
-import {
-  OPEN_BOT_ITEM_STORAGE_KEY,
-  resetBotItemWalkMemoryForTests
-} from './items/use-bot-item-walk'
+import { BotGroupItemsPanel } from './BotGroupItemsPanel'
+import { openBotItem } from './items/bot-item-open'
+import { OPEN_BOT_ITEM_STORAGE_KEY, type BotItemRestoreResult } from './items/use-bot-item-walk'
 
 type Read = {
   read: BotItemsListRead | null
@@ -29,7 +27,16 @@ const store = vi.hoisted(() => {
   const reads = new Map<string, Read>()
   const bots: unknown[] = []
   const callBotRpc = vi.fn<(...args: unknown[]) => Promise<null>>(async () => null)
-  return { reads, bots, callBotRpc }
+  let onColdOutcome: ((result: BotItemRestoreResult) => void) | undefined
+  return {
+    reads,
+    bots,
+    callBotRpc,
+    setOnColdOutcome: (fn: ((result: BotItemRestoreResult) => void) | undefined) => {
+      onColdOutcome = fn
+    },
+    getOnColdOutcome: () => onColdOutcome
+  }
 })
 
 const NOW = { needs: [], ownNeeds: [], stoppedForSignIn: [], working: 0, needsYou: 0 }
@@ -120,7 +127,7 @@ vi.mock('./items/bot-group-face-pictures', async () => {
     useBotGroupFacePictures: () => FACES
   }
 })
-// Each listed row opens its item; the pane says whose it is.
+// Each listed row opens its item; the pane says whose it is and exposes cold-restore phase.
 vi.mock('./items/BotItemsList', () => ({
   BotItemsList: ({
     groups,
@@ -141,20 +148,35 @@ vi.mock('./items/BotItemPane', async () => {
   const { useContext } = await import('react')
   const { BotItemRoomContext } = await import('./items/bot-item-link-context')
   return {
-    BotItemPane: ({ bot, offline }: { bot: Bot; offline: boolean }) => (
-      <div
-        data-testid="pane"
-        data-bot={bot.id}
-        data-offline={String(offline)}
-        data-room={useContext(BotItemRoomContext)?.id}
-      />
-    )
+    BotItemPane: ({
+      bot,
+      offline,
+      walk,
+      onColdRestoreOutcome
+    }: {
+      bot: Bot
+      offline: boolean
+      walk: { coldPhase?: string | null }
+      onColdRestoreOutcome?: (result: BotItemRestoreResult) => void
+    }) => {
+      store.setOnColdOutcome(onColdRestoreOutcome)
+      return (
+        <div
+          data-testid="pane"
+          data-bot={bot.id}
+          data-offline={String(offline)}
+          data-cold-phase={walk.coldPhase ?? ''}
+          data-room={useContext(BotItemRoomContext)?.id}
+        />
+      )
+    }
   }
 })
 
 // Only what the panel and its readers read of a bot.
 type TestBot = BotRef & { name: string; avatar: null; paused: boolean }
 const local: TestBot = { id: 'a', name: 'Release bot', hostId: 'local', avatar: null, paused: true }
+const localB: TestBot = { ...local, id: 'b', name: 'Docs bot' }
 const paired: TestBot = { ...local, id: 'p', name: 'Paired bot', hostId: 'runtime:env-1' }
 const remote = {
   environmentId: 'env-1',
@@ -201,7 +223,7 @@ const evicted: Read = { read: null, state: 'failed', landed: false }
 
 // A fresh group per test: the walk keeps its open item by group for the app session.
 let groups = 0
-function makeGroup(): BotGroup {
+function makeGroup(extraMembers: BotGroup['members'] = []): BotGroup {
   return {
     id: `restore-${++groups}`,
     name: 'Release crew',
@@ -211,9 +233,16 @@ function makeGroup(): BotGroup {
     folder: 'release-crew',
     folderWorkspaceId: 'workspace',
     replyMode: { kind: 'mentions' },
-    members: [{ botId: 'a', sessionId: 'room-a' }],
+    members: [{ botId: 'a', sessionId: 'room-a' }, ...extraMembers],
     remoteMembers: [remote]
   }
+}
+
+function seedSavedGroupItem(group: BotGroup, uid: string, owner: BotRef): void {
+  localStorage.setItem(
+    OPEN_BOT_ITEM_STORAGE_KEY,
+    JSON.stringify({ [`group:${botRefKey(group)}`]: { uid, ownerKey: botRefKey(owner) } })
+  )
 }
 
 function mount(group: BotGroup): void {
@@ -236,15 +265,15 @@ const telemetryTrack = vi.fn(async () => true)
 
 beforeEach(() => {
   store.reads.clear()
-  store.bots = [paired, local]
+  store.bots = [paired, local, localB]
   store.callBotRpc.mockClear()
+  store.setOnColdOutcome(undefined)
   telemetryTrack.mockClear()
   vi.stubGlobal('api', { telemetryTrack })
   localStorage.clear()
-  resetBotItemWalkMemoryForTests()
-  resetBotGroupHeldWalkForTests()
   hosts('live')
   read(local, landed([localItem]))
+  read(localB, landed([]))
   read(paired, landed([pairedItem]))
 })
 
@@ -252,8 +281,6 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   localStorage.clear()
-  resetBotItemWalkMemoryForTests()
-  resetBotGroupHeldWalkForTests()
 })
 
 it('reopens a paired member’s item from its kept list while its computer is offline', async () => {
@@ -283,24 +310,43 @@ it('closes it when its list was let go, and leaves the local members’ list usa
   expect(pane()?.dataset.room).toBe(group.id)
 })
 
-it('cold-restores an off-page group item using saved ownerKey without all-host fan-out', async () => {
-  const group = makeGroup()
-  await openThenLeave(group, pairedItem.title)
-  // Simulate cold restart with paired item absent from page 1 (older Closed item).
-  resetBotItemWalkMemoryForTests()
-  resetBotGroupHeldWalkForTests()
-  read(paired, landed([]))
+it('cold-restores an off-page group item across mid-load remount and same-host reassignment without all-host fan-out', async () => {
+  const group = makeGroup([{ botId: 'b', sessionId: 'room-b' }])
+  seedSavedGroupItem(group, localItem.uid, local)
+  // Same-host reassignment A -> B already visible in B's list while cold restore has not settled.
+  const reassigned = { ...localItem, owner: { botId: 'b', name: 'Docs bot' } }
+  read(local, landed([]))
+  read(localB, landed([reassigned]))
 
   mount(group)
-  await waitFor(() => expect(pane()?.dataset.bot).toBe('p'))
+  await waitFor(() => expect(pane()?.dataset.bot).toBe('b'))
+  expect(pane()?.dataset.coldPhase).toBe('cold_pending')
   expect(store.callBotRpc).not.toHaveBeenCalled()
+
+  // Unmount mid-load (before shown settles) and remount with the item now off-page.
+  cleanup()
+  read(localB, landed([]))
+  mount(group)
+  await waitFor(() => expect(pane()?.dataset.bot).toBe('b'))
+  expect(pane()?.dataset.coldPhase).toBe('cold_pending')
+  expect(store.callBotRpc).not.toHaveBeenCalled()
+})
+
+it('invalidates prior saved old/A when a pending explicit group switch cannot resolve', async () => {
+  const group = makeGroup()
+  seedSavedGroupItem(group, pairedItem.uid, paired)
+  openBotItem(group, 'uid-unowned-chip')
+
+  mount(group)
+  expect(await screen.findByText(localItem.title)).toBeTruthy()
+  expect(pane()).toBeNull()
+  expect(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY)).toBeNull()
+  expect(telemetryTrack).not.toHaveBeenCalled()
 })
 
 it('handles cold restore member_removed by clearing storage and leaving the list usable', async () => {
   const group = makeGroup()
-  await openThenLeave(group, pairedItem.title)
-  resetBotItemWalkMemoryForTests()
-  resetBotGroupHeldWalkForTests()
+  seedSavedGroupItem(group, pairedItem.uid, paired)
 
   // Member was removed from the group while Orca was closed.
   const withoutRemote: BotGroup = { ...group, remoteMembers: [] }
@@ -316,11 +362,9 @@ it('handles cold restore member_removed by clearing storage and leaving the list
   expect(store.callBotRpc).not.toHaveBeenCalled()
 })
 
-it('handles cold restore offline by keeping the list usable and preserving the hint for reconnect', async () => {
+it('defers cold restore offline, recovers on live reconnect without remount, and reports once total', async () => {
   const group = makeGroup()
-  await openThenLeave(group, pairedItem.title)
-  resetBotItemWalkMemoryForTests()
-  resetBotGroupHeldWalkForTests()
+  seedSavedGroupItem(group, pairedItem.uid, paired)
   hosts('offline')
   read(paired, evicted)
 
@@ -332,14 +376,16 @@ it('handles cold restore offline by keeping the list usable and preserving the h
     panel: 'group',
     result: 'offline'
   })
-  // Stored hint is retained on disk for a later reconnect.
   expect(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY)).toContain(pairedItem.uid)
   expect(store.callBotRpc).not.toHaveBeenCalled()
 
-  // Next mount after reconnect reopens the saved item.
-  cleanup()
-  hosts('live')
+  // Reconnect while still mounted reopens the deferred item automatically without a second event.
   read(paired, landed([pairedItem]))
-  mount(group)
+  act(() => hosts('live'))
   await waitFor(() => expect(pane()?.dataset.bot).toBe('p'))
+  expect(pane()?.dataset.coldPhase).toBe('cold_pending')
+
+  act(() => store.getOnColdOutcome()?.('shown'))
+  expect(pane()?.dataset.coldPhase).toBe('settled')
+  expect(telemetryTrack).toHaveBeenCalledTimes(1)
 })

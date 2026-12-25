@@ -67,7 +67,7 @@ import {
   useBotItemWalk,
   type BotItemWalkList
 } from './items/use-bot-item-walk'
-import { useColdOfflineFallback } from './items/bot-item-cold-restore'
+import { useColdRestoreReconnect } from './items/bot-item-cold-restore'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import {
   botItemsShownReadState,
@@ -236,10 +236,11 @@ function BotActivityTab({
       read?.items.find((item) => item.uid === openUid))
     : undefined
   const coldOffline = Boolean(
-    walk.coldRestored && !listedOpenItem && (hostDown === 'offline' || hostDown === 'full')
+    walk.coldPhase === 'cold_pending' &&
+    !listedOpenItem &&
+    (hostDown === 'offline' || hostDown === 'full')
   )
-  const { settleColdRestore } = walk
-  useColdOfflineFallback(coldOffline, settleColdRestore)
+  useColdRestoreReconnect(bot.hostId, walk, coldOffline)
   useMarkBotItemsOpened(
     bot,
     read,
@@ -303,7 +304,9 @@ function BotActivityTab({
         walk={walk}
         offline={offline}
         onBack={back}
-        onColdRestoreOutcome={walk.coldRestored ? settleColdRestore : undefined}
+        onColdRestoreOutcome={
+          walk.coldPhase === 'cold_pending' ? walk.settleColdRestore : undefined
+        }
       />
     )
   }

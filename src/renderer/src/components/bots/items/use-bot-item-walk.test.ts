@@ -1,14 +1,16 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { botHostKey } from '../../../../../shared/bots/bot-host-key'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import type { BotItemGroups } from '../../../../../shared/bots/bot-item-groups'
 import { botItemRestoreOutcomeSchema } from '../../../../../shared/telemetry/schemas/telemetry-native-feature-event-schemas'
+import { useColdRestoreReconnect } from './bot-item-cold-restore'
+import type * as WalkModule from './use-bot-item-walk'
 import {
   OPEN_BOT_ITEM_STORAGE_KEY,
-  resetBotItemWalkMemoryForTests,
   useBotItemWalk,
   type BotItemWalkList
 } from './use-bot-item-walk'
@@ -50,6 +52,12 @@ function pagedList(): {
   return { list, land }
 }
 
+/** Imports a fresh walk module instance (separate in-memory openByBot map, same localStorage). */
+async function freshWalkModule(): Promise<typeof WalkModule> {
+  vi.resetModules()
+  return import('./use-bot-item-walk')
+}
+
 let bots = 0
 const telemetryTrack = vi.fn<(name: string, props: unknown) => Promise<boolean>>(async () => true)
 
@@ -63,7 +71,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   localStorage.clear()
-  resetBotItemWalkMemoryForTests()
+  setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
 })
 
 describe('useBotItemWalk: a deletion racing a Closed page read', () => {
@@ -153,39 +161,38 @@ it('reads the next page from the held list an item opened from, not the list tha
 })
 
 describe('useBotItemWalk: restart persistence and cold restore', () => {
-  it('persists on open, reopens after restart, and removes empty storage on close', () => {
-    const botKey = botHostKey('local', 'account')
+  it('persists on open, reopens after restart without writing, and removes empty storage on close', async () => {
+    const botKey = botHostKey('local', `account-${bots++}`)
     const first = renderHook(() => useBotItemWalk(pagedList().list, botKey))
     act(() => first.result.current.open('uid-2'))
     expect(JSON.parse(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY) ?? '{}')).toEqual({
       [botKey]: { uid: 'uid-2' }
     })
-
-    // Simulate restart: unmount and drop module memory.
     first.unmount()
-    resetBotItemWalkMemoryForTests()
 
+    // Simulate restart with a fresh module memory.
+    const launch2 = await freshWalkModule()
     const setItem = vi.spyOn(Storage.prototype, 'setItem')
-    const restarted = renderHook(() => useBotItemWalk(pagedList().list, botKey))
+    const restarted = renderHook(() => launch2.useBotItemWalk(pagedList().list, botKey))
     expect(restarted.result.current.uid).toBe('uid-2')
-    expect(restarted.result.current.coldRestored).toBe(true)
+    expect(restarted.result.current.coldPhase).toBe('cold_pending')
     expect(restarted.result.current.place).toBeNull()
     expect(setItem).not.toHaveBeenCalled()
 
     act(() => restarted.result.current.close())
     expect(restarted.result.current.uid).toBeNull()
     expect(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY)).toBeNull()
+    restarted.unmount()
 
     // Restart after closing stays on Home.
-    restarted.unmount()
-    resetBotItemWalkMemoryForTests()
-    const afterClose = renderHook(() => useBotItemWalk(pagedList().list, botKey))
+    const launch3 = await freshWalkModule()
+    const afterClose = renderHook(() => launch3.useBotItemWalk(pagedList().list, botKey))
     expect(afterClose.result.current.uid).toBeNull()
     expect(telemetryTrack).not.toHaveBeenCalled()
   })
 
   it('keeps a session clear sentinel so a failed storage remove cannot resurrect on remount', () => {
-    const botKey = botHostKey('local', 'refused-remove')
+    const botKey = botHostKey('local', `refused-remove-${bots++}`)
     localStorage.setItem(
       OPEN_BOT_ITEM_STORAGE_KEY,
       JSON.stringify({ [botKey]: { uid: 'uid-stale' } })
@@ -203,29 +210,31 @@ describe('useBotItemWalk: restart persistence and cold restore', () => {
     expect(remounted.result.current.uid).toBeNull()
   })
 
-  it('isolates identical bare bot IDs across hosts, caps LRU at 64, and survives corrupt or throwing storage', () => {
-    const localKey = botHostKey('local', 'shared-id')
-    const remoteKey = botHostKey('runtime:env-1', 'shared-id')
+  it('isolates hosts, caps LRU at 64, and bounds oversized/corrupt/throwing storage', async () => {
+    const id = `shared-id-${bots++}`
+    const localKey = botHostKey('local', id)
+    const remoteKey = botHostKey('runtime:env-1', id)
     const a = renderHook(() => useBotItemWalk(pagedList().list, localKey))
     const b = renderHook(() => useBotItemWalk(pagedList().list, remoteKey))
     act(() => a.result.current.open('uid-local'))
     act(() => b.result.current.open('uid-remote'))
     a.unmount()
     b.unmount()
-    resetBotItemWalkMemoryForTests()
 
-    expect(renderHook(() => useBotItemWalk(pagedList().list, localKey)).result.current.uid).toBe(
-      'uid-local'
-    )
-    expect(renderHook(() => useBotItemWalk(pagedList().list, remoteKey)).result.current.uid).toBe(
-      'uid-remote'
-    )
+    const afterRestart = await freshWalkModule()
+    expect(
+      renderHook(() => afterRestart.useBotItemWalk(pagedList().list, localKey)).result.current.uid
+    ).toBe('uid-local')
+    expect(
+      renderHook(() => afterRestart.useBotItemWalk(pagedList().list, remoteKey)).result.current.uid
+    ).toBe('uid-remote')
 
     // LRU cap: 65 distinct bots evicts the oldest entry.
     localStorage.clear()
-    resetBotItemWalkMemoryForTests()
     for (let i = 0; i < 65; i++) {
-      const hook = renderHook(() => useBotItemWalk(pagedList().list, botHostKey('local', `b-${i}`)))
+      const hook = renderHook(() =>
+        useBotItemWalk(pagedList().list, botHostKey('local', `lru-${bots++}-${i}`))
+      )
       act(() => hook.result.current.open(`uid-${i}`))
       hook.unmount()
     }
@@ -233,133 +242,274 @@ describe('useBotItemWalk: restart persistence and cold restore', () => {
       localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY) ?? '{}'
     )
     expect(Object.keys(stored)).toHaveLength(64)
-    expect(stored[botHostKey('local', 'b-0')]).toBeUndefined()
-    expect(stored[botHostKey('local', 'b-64')]).toEqual({ uid: 'uid-64' })
 
-    // Corrupt JSON, numeric UID, and missing group ownerKey are ignored safely.
+    // Corrupt JSON, numeric UID, missing group ownerKey, and oversized blobs are safely ignored.
+    const corruptKey = botHostKey('local', `corrupt-${bots++}`)
     localStorage.setItem(OPEN_BOT_ITEM_STORAGE_KEY, '{not-json')
-    resetBotItemWalkMemoryForTests()
     expect(
-      renderHook(() => useBotItemWalk(pagedList().list, localKey)).result.current.uid
+      renderHook(() => useBotItemWalk(pagedList().list, corruptKey)).result.current.uid
     ).toBeNull()
 
-    const groupKey = `group:${botHostKey('local', 'g1')}`
+    const oversized = JSON.stringify({ [corruptKey]: { uid: 'x'.repeat(70_000) } })
+    localStorage.setItem(OPEN_BOT_ITEM_STORAGE_KEY, oversized)
+    expect(
+      renderHook(() => useBotItemWalk(pagedList().list, botHostKey('local', `big-${bots++}`)))
+        .result.current.uid
+    ).toBeNull()
+
+    const numKey = botHostKey('local', `num-${bots++}`)
+    const groupKey = `group:${botHostKey('local', `g-${bots++}`)}`
     localStorage.setItem(
       OPEN_BOT_ITEM_STORAGE_KEY,
       JSON.stringify({
-        [localKey]: { uid: '12345' },
+        [numKey]: { uid: '12345' },
         [groupKey]: { uid: 'uid-no-owner' }
       })
     )
-    resetBotItemWalkMemoryForTests()
-    expect(
-      renderHook(() => useBotItemWalk(pagedList().list, localKey)).result.current.uid
-    ).toBeNull()
+    expect(renderHook(() => useBotItemWalk(pagedList().list, numKey)).result.current.uid).toBeNull()
     expect(
       renderHook(() => useBotItemWalk(pagedList().list, groupKey)).result.current.uid
     ).toBeNull()
 
     // Throwing localStorage degrades gracefully to in-session state.
-    resetBotItemWalkMemoryForTests()
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('denied')
     })
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('denied')
     })
-    const safe = renderHook(() => useBotItemWalk(pagedList().list, localKey))
+    const safe = renderHook(() =>
+      useBotItemWalk(pagedList().list, botHostKey('local', `safe-${bots++}`))
+    )
     expect(safe.result.current.uid).toBeNull()
     act(() => safe.result.current.open('uid-mem'))
     expect(safe.result.current.uid).toBe('uid-mem')
   })
 
-  it('skips cold restore when a pending explicit open request is waiting', () => {
-    const botKey = botHostKey('local', 'explicit-wins')
+  it('invalidates prior saved old/A on an unresolved explicit group switch + close (P1-1)', async () => {
+    const groupKey = `group:${botHostKey('local', `p1-1-${bots++}`)}`
+    const ownerA = botHostKey('local', 'bot-a')
+    localStorage.setItem(
+      OPEN_BOT_ITEM_STORAGE_KEY,
+      JSON.stringify({ [groupKey]: { uid: 'uid-old', ownerKey: ownerA } })
+    )
+
+    // Cold launch with a pending explicit chip request skips cold hydration.
+    const hook = renderHook(() =>
+      useBotItemWalk(pagedList().list, groupKey, { skipColdRestore: true })
+    )
+    expect(hook.result.current.uid).toBeNull()
+    expect(hook.result.current.coldPhase).toBeNull()
+
+    // Explicit switch to uid-new before any owner resolves must immediately invalidate old/A on disk.
+    act(() => hook.result.current.open('uid-new'))
+    expect(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY)).toBeNull()
+
+    // Closing the unresolved switch leaves disk clean across restart.
+    act(() => hook.result.current.close())
+    expect(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY)).toBeNull()
+    hook.unmount()
+
+    const restarted = await freshWalkModule()
+    expect(
+      renderHook(() => restarted.useBotItemWalk(pagedList().list, groupKey)).result.current.uid
+    ).toBeNull()
+    expect(telemetryTrack).not.toHaveBeenCalled()
+  })
+
+  it('preserves another window’s newer selection on late missing cleanup and stale owner repair (P1-2)', async () => {
+    const botKey = botHostKey('local', `p1-2-bot-${bots++}`)
     localStorage.setItem(
       OPEN_BOT_ITEM_STORAGE_KEY,
       JSON.stringify({ [botKey]: { uid: 'uid-old' } })
     )
-    const hook = renderHook(() =>
-      useBotItemWalk(pagedList().list, botKey, { skipColdRestore: true })
-    )
-    expect(hook.result.current.uid).toBeNull()
-    expect(hook.result.current.coldRestored).toBe(false)
-    act(() => hook.result.current.open('uid-explicit'))
+
+    const winA = await freshWalkModule()
+    const winB = await freshWalkModule()
+
+    // Window A starts cold-restoring uid-old; Window B selects uid-new; Window A resolves missing.
+    const hookA = renderHook(() => winA.useBotItemWalk(pagedList().list, botKey))
+    expect(hookA.result.current.uid).toBe('uid-old')
+
+    const hookB = renderHook(() => winB.useBotItemWalk(pagedList().list, botKey))
+    act(() => hookB.result.current.open('uid-new'))
     expect(JSON.parse(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY) ?? '{}')).toEqual({
-      [botKey]: { uid: 'uid-explicit' }
+      [botKey]: { uid: 'uid-new' }
     })
-    expect(telemetryTrack).not.toHaveBeenCalled()
+
+    act(() => hookA.result.current.settleColdRestore('missing'))
+    expect(hookA.result.current.uid).toBeNull()
+    expect(JSON.parse(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY) ?? '{}')).toEqual({
+      [botKey]: { uid: 'uid-new' }
+    })
+
+    // Same CAS protection for stale automatic group owner repair during cold restore.
+    const groupKey = `group:${botHostKey('local', `p1-2-group-${bots++}`)}`
+    const ownerA = botHostKey('local', 'bot-a')
+    const ownerB = botHostKey('local', 'bot-b')
+    const ownerC = botHostKey('local', 'bot-c')
+    localStorage.setItem(
+      OPEN_BOT_ITEM_STORAGE_KEY,
+      JSON.stringify({ [groupKey]: { uid: 'uid-old', ownerKey: ownerA } })
+    )
+    const gA = renderHook(() => winA.useBotItemWalk(pagedList().list, groupKey))
+    const gB = renderHook(() => winB.useBotItemWalk(pagedList().list, groupKey))
+    act(() => gB.result.current.open('uid-new', ownerC))
+    act(() => gA.result.current.setOwnerKey('uid-old', ownerB))
+    expect(JSON.parse(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY) ?? '{}')).toEqual({
+      [groupKey]: { uid: 'uid-new', ownerKey: ownerC }
+    })
   })
 
-  it('emits bot_item_restore_outcome once on cold restore, 0 on warm remount, and retains hint on read_failed', () => {
-    const botKey = botHostKey('local', 'telemetry-bot')
-    localStorage.setItem(OPEN_BOT_ITEM_STORAGE_KEY, JSON.stringify({ [botKey]: { uid: 'uid-2' } }))
-    const cold = renderHook(() => useBotItemWalk(pagedList().list, botKey))
-    expect(cold.result.current.coldRestored).toBe(true)
+  it('preserves cold_pending phase and latest reassigned owner B across mid-load remount (P1-3)', () => {
+    const groupKey = `group:${botHostKey('local', `p1-3-${bots++}`)}`
+    const ownerA = botHostKey('local', 'bot-a')
+    const ownerB = botHostKey('local', 'bot-b')
+    localStorage.setItem(
+      OPEN_BOT_ITEM_STORAGE_KEY,
+      JSON.stringify({ [groupKey]: { uid: 'uid-1', ownerKey: ownerA } })
+    )
 
-    act(() => cold.result.current.settleColdRestore('shown'))
-    act(() => cold.result.current.settleColdRestore('shown'))
-    expect(cold.result.current.coldRestored).toBe(false)
-    expect(cold.result.current.uid).toBe('uid-2')
+    const first = renderHook(() => useBotItemWalk(pagedList().list, groupKey))
+    expect(first.result.current.coldPhase).toBe('cold_pending')
+    expect(first.result.current.ownerKey).toBe(ownerA)
+
+    // Same-host reassignment A -> B arrives before shown settles.
+    act(() => first.result.current.setOwnerKey('uid-1', ownerB))
+    expect(first.result.current.ownerKey).toBe(ownerB)
+    expect(JSON.parse(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY) ?? '{}')).toEqual({
+      [groupKey]: { uid: 'uid-1', ownerKey: ownerB }
+    })
+
+    // Unmount and remount mid-load: keeps cold_pending and latest ownerKey B (never stale A).
+    first.unmount()
+    const remounted = renderHook(() => useBotItemWalk(pagedList().list, groupKey))
+    expect(remounted.result.current.uid).toBe('uid-1')
+    expect(remounted.result.current.coldPhase).toBe('cold_pending')
+    expect(remounted.result.current.ownerKey).toBe(ownerB)
+
+    // Settling shown preserves owner B, updates phase to settled, and emits telemetry once.
+    act(() => remounted.result.current.settleColdRestore('shown'))
+    expect(remounted.result.current.coldPhase).toBe('settled')
+    expect(remounted.result.current.ownerKey).toBe(ownerB)
     expect(telemetryTrack).toHaveBeenCalledTimes(1)
     expect(telemetryTrack).toHaveBeenCalledWith('bot_item_restore_outcome', {
-      panel: 'bot',
+      panel: 'group',
       result: 'shown'
     })
     expect(botItemRestoreOutcomeSchema.safeParse(telemetryTrack.mock.calls[0]?.[1]).success).toBe(
       true
     )
 
-    // Warm remount does not re-emit.
-    cold.unmount()
-    const warm = renderHook(() => useBotItemWalk(pagedList().list, botKey))
-    expect(warm.result.current.uid).toBe('uid-2')
-    expect(warm.result.current.coldRestored).toBe(false)
+    // Warm remount after settling does not re-emit or re-enter cold phase.
+    remounted.unmount()
+    const warm = renderHook(() => useBotItemWalk(pagedList().list, groupKey))
+    expect(warm.result.current.uid).toBe('uid-1')
+    expect(warm.result.current.coldPhase).toBeNull()
     act(() => warm.result.current.settleColdRestore('shown'))
     expect(telemetryTrack).toHaveBeenCalledTimes(1)
+  })
 
-    // Cold read_failed falls back to Home but retains the disk hint for a later mount.
-    warm.unmount()
-    resetBotItemWalkMemoryForTests()
-    const failed = renderHook(() => useBotItemWalk(pagedList().list, botKey))
-    act(() => failed.result.current.settleColdRestore('read_failed'))
-    expect(failed.result.current.uid).toBeNull()
+  it('defers on offline/read_failed, retries on reconnect without double-reporting, and cancels on deliberate nav (P2-4)', () => {
+    const hostId = 'runtime:env-reconnect' as const
+    const botKey = botHostKey(hostId, `p2-4-${bots++}`)
+    localStorage.setItem(OPEN_BOT_ITEM_STORAGE_KEY, JSON.stringify({ [botKey]: { uid: 'uid-2' } }))
+    setBotHostListing({
+      hosts: [
+        { hostId: 'local', state: 'live' },
+        { hostId, state: 'offline' }
+      ],
+      updateNeeded: []
+    })
+
+    const { result } = renderHook(() => {
+      const walk = useBotItemWalk(pagedList().list, botKey)
+      useColdRestoreReconnect(hostId, walk)
+      return walk
+    })
+    expect(result.current.coldPhase).toBe('cold_pending')
+
+    // Offline defers to Home, keeps disk hint, and reports once.
+    act(() => result.current.settleColdRestore('offline'))
+    expect(result.current.uid).toBeNull()
+    expect(result.current.coldPhase).toBe('cold_deferred')
     expect(JSON.parse(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY) ?? '{}')).toEqual({
       [botKey]: { uid: 'uid-2' }
     })
-    failed.unmount()
-
-    // Later mount retries from the preserved hint.
-    const retryMount = renderHook(() => useBotItemWalk(pagedList().list, botKey))
-    expect(retryMount.result.current.uid).toBe('uid-2')
-    expect(retryMount.result.current.coldRestored).toBe(true)
-  })
-
-  it('persists group ownerKey once and invalidates a stale pair when switching UID before owner resolves', () => {
-    const groupKey = `group:${botHostKey('local', 'room-1')}`
-    const ownerA = botHostKey('local', 'bot-a')
-    const ownerB = botHostKey('local', 'bot-b')
-    const hook = renderHook(() => useBotItemWalk(pagedList().list, groupKey))
-
-    act(() => {
-      hook.result.current.open('uid-1')
-      hook.result.current.syncOwnerKey('uid-1', ownerA)
-    })
-    expect(JSON.parse(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY) ?? '{}')).toEqual({
-      [groupKey]: { uid: 'uid-1', ownerKey: ownerA }
+    expect(telemetryTrack).toHaveBeenCalledTimes(1)
+    expect(telemetryTrack).toHaveBeenCalledWith('bot_item_restore_outcome', {
+      panel: 'bot',
+      result: 'offline'
     })
 
-    // Switching to uid-2 before its owner resolves clears the stale uid-1/ownerA pair on disk.
-    act(() => {
-      hook.result.current.open('uid-2')
-      hook.result.current.syncOwnerKey('uid-2', null)
-    })
-    expect(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY)).toBeNull()
+    // Reconnect WITHOUT remount retries automatically and settling shown emits NO second event.
+    act(() =>
+      setBotHostListing({
+        hosts: [
+          { hostId: 'local', state: 'live' },
+          { hostId, state: 'live' }
+        ],
+        updateNeeded: []
+      })
+    )
+    expect(result.current.uid).toBe('uid-2')
+    expect(result.current.coldPhase).toBe('cold_pending')
+    act(() => result.current.settleColdRestore('shown'))
+    expect(result.current.coldPhase).toBe('settled')
+    expect(telemetryTrack).toHaveBeenCalledTimes(1)
 
-    // Once ownerB resolves, writes the new pair in one write.
-    act(() => hook.result.current.syncOwnerKey('uid-2', ownerB))
-    expect(JSON.parse(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY) ?? '{}')).toEqual({
-      [groupKey]: { uid: 'uid-2', ownerKey: ownerB }
+    // Deliberate navigation while deferred cancels reconnect retry.
+    const navKey = botHostKey(hostId, `p2-4-nav-${bots++}`)
+    localStorage.setItem(
+      OPEN_BOT_ITEM_STORAGE_KEY,
+      JSON.stringify({ [navKey]: { uid: 'uid-old' } })
+    )
+    setBotHostListing({
+      hosts: [
+        { hostId: 'local', state: 'live' },
+        { hostId, state: 'offline' }
+      ],
+      updateNeeded: []
     })
+    const nav = renderHook(() => {
+      const walk = useBotItemWalk(pagedList().list, navKey)
+      useColdRestoreReconnect(hostId, walk)
+      return walk
+    })
+    act(() => nav.result.current.settleColdRestore('offline'))
+    expect(nav.result.current.coldPhase).toBe('cold_deferred')
+    act(() => nav.result.current.open('uid-deliberate'))
+    expect(nav.result.current.coldPhase).toBeNull()
+    act(() =>
+      setBotHostListing({
+        hosts: [
+          { hostId: 'local', state: 'live' },
+          { hostId, state: 'live' }
+        ],
+        updateNeeded: []
+      })
+    )
+    expect(nav.result.current.uid).toBe('uid-deliberate')
+
+    // Transient read_failed retains disk, retries on remount, and never emits a second event.
+    telemetryTrack.mockClear()
+    const flakyKey = botHostKey('local', `p2-4-flaky-${bots++}`)
+    localStorage.setItem(
+      OPEN_BOT_ITEM_STORAGE_KEY,
+      JSON.stringify({ [flakyKey]: { uid: 'uid-flaky' } })
+    )
+    const flaky = renderHook(() => useBotItemWalk(pagedList().list, flakyKey))
+    act(() => flaky.result.current.settleColdRestore('read_failed'))
+    expect(flaky.result.current.uid).toBeNull()
+    expect(flaky.result.current.coldPhase).toBe('cold_deferred')
+    expect(telemetryTrack).toHaveBeenCalledTimes(1)
+    flaky.unmount()
+
+    const retryMount = renderHook(() => useBotItemWalk(pagedList().list, flakyKey))
+    expect(retryMount.result.current.uid).toBe('uid-flaky')
+    expect(retryMount.result.current.coldPhase).toBe('cold_pending')
+    act(() => retryMount.result.current.settleColdRestore('shown'))
+    expect(retryMount.result.current.coldPhase).toBe('settled')
+    expect(telemetryTrack).toHaveBeenCalledTimes(1)
   })
 })

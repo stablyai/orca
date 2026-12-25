@@ -55,16 +55,8 @@ export function BotItemPane({
   named?: boolean
   onColdRestoreOutcome?: (result: BotItemRestoreResult) => void
 }): React.JSX.Element {
-  // Keep the cold-restored UID until another item opens or steps, so a delayed load or settling
-  // `coldRestored` cannot steal focus from chat.
-  const [coldRestoredUid, setColdRestoredUid] = useState<string | null>(() =>
-    walk.coldRestored ? uid : null
-  )
-  if (coldRestoredUid !== null && uid !== coldRestoredUid) {
-    setColdRestoredUid(null)
-  }
-  const suppressAutoFocus = coldRestoredUid !== null && coldRestoredUid === uid
-  const takeFocus = useLatestHandler(() => !suppressAutoFocus && canBotItemPaneTakeFocus())
+  // Suppress auto-focus throughout a cold restore so reopening after restart never steals focus from chat.
+  const takeFocus = useLatestHandler(() => !walk.coldPhase && canBotItemPaneTakeFocus())
   return (
     <BotItemPaneFrame walk={walk} offline={offline} onBack={onBack} owner={named ? bot : null}>
       {(slots) => (
@@ -162,11 +154,11 @@ export function BotItemPaneFrame({
   })
   const loading = useSlowPending(walk.pending)
   useBotItemChords(root, { back: onBack, step })
-  const initialColdRestored = useRef(Boolean(walk.coldRestored))
+  const suppressMountFocus = useRef(Boolean(walk.coldPhase))
   // Open: focus here, so Esc works while the item reads; the item takes it once it shows.
   // Skip on cold restore so reopening a saved item after restart does not steal focus from chat.
   useEffect(() => {
-    if (!initialColdRestored.current) {
+    if (!suppressMountFocus.current) {
       root.current?.focus({ preventScroll: true })
     }
   }, [])

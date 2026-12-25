@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey, callBotRpc, isSameBot } from '@/lib/bot-hosts'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useNow } from '@/lib/window-activity/use-now'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Bot } from '../../../../shared/bot-types'
 import { botGroupSessionIds, type BotGroup } from '../../../../shared/bots/bot-group'
 import {
@@ -47,10 +48,6 @@ import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/r
 // workspace switch remounts the panel, and a paired member whose computer is offline is read only
 // while held.
 const heldByWalk = new Map<string, string>()
-
-export function resetBotGroupHeldWalkForTests(): void {
-  heldByWalk.clear()
-}
 
 export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.Element {
   const t = useTranslate()
@@ -128,10 +125,13 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     walkKey,
     { skipColdRestore: hasPendingBotItemOpenRequest(group) }
   )
-  const openItem = (uid: string, ownerBotId?: string, ownerHostId?: string): void => {
+  const openItem = (uid: string, ownerBotId?: string, ownerHostId?: ExecutionHostId): void => {
     setReturnTo(null)
     setOpenOwner(ownerBotId ? { uid, botId: ownerBotId, hostId: ownerHostId } : null)
-    walk.open(uid)
+    walk.open(
+      uid,
+      ownerBotId && ownerHostId ? botRefKey({ hostId: ownerHostId, id: ownerBotId }) : undefined
+    )
   }
   useBotItemOpenRequest(group, openItem)
   const back = (): void => {
@@ -152,7 +152,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     ...(filteredBots.length > 0 ? [filteredBots.map((bot) => bot.name).join(', ')] : []),
     ...(filter.needsYou ? [t('bots.items.filter.needsYou', 'Needs you only')] : [])
   ].join(' · ')
-  const { uid: openUid, close, settleColdRestore } = walk
+  const { uid: openUid, coldPhase, close, settleColdRestore } = walk
   const rowBot = openUid ? merged.botOfUid(openUid) : null
   const { owner, listed, openBot } = useGroupOpenItemOwner(
     group,
@@ -175,7 +175,8 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   useBotItemBackFocus(openBot !== null, scroll)
   // An item outside the loaded pages (an older Closed one) asks each member's computer whose it is
   // before falling back to the list. Cold restores bypass all-host fan-out using the saved ownerKey.
-  const unowned = openUid !== null && openBot === null && !walk.coldRestored && merged.ready
+  const unowned =
+    openUid !== null && openBot === null && coldPhase !== 'cold_pending' && merged.ready
   const ownerAsked = owner !== null
   // Read through effect events: `close` and `members` change on unrelated renders, and re-running
   // the effect on those would cancel and repeat every ask.
@@ -315,7 +316,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               offline={merged.reads.some((read) => isSameBot(read.bot, openBot) && read.offline)}
               onBack={back}
               named
-              onColdRestoreOutcome={walk.coldRestored ? settleColdRestore : undefined}
+              onColdRestoreOutcome={coldPhase === 'cold_pending' ? settleColdRestore : undefined}
             />
           </BotItemRoomContext>
         </BotItemOwnerCheck>
