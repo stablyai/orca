@@ -60,12 +60,16 @@ export class HeadlessTerminalSnapshots {
       // negotiated state after the frame, even if replay skips the normal-buffer prefix.
       const image = snapshot.rehydrateSequences + snapshot.snapshotAnsi
       const paste = snapshot.modes?.bracketedPaste
-      const data =
-        image && paste !== undefined ? image + (paste ? '\x1b[?2004h' : '\x1b[?2004l') : image
+      const pasteModeAnsi = paste === undefined ? '' : paste ? '\x1b[?2004h' : '\x1b[?2004l'
+      const data = image && pasteModeAnsi ? image + pasteModeAnsi : image
+      // Width-mismatch replay writes frameRestoreAnsi instead of data; that frame enables paste but does not clear it.
+      const frameRestoreAnsi = snapshot.frameRestoreAnsi
+        ? snapshot.frameRestoreAnsi + pasteModeAnsi
+        : snapshot.frameRestoreAnsi
       return data.length > 0 || opts.includeEmpty === true
         ? this.titles.preferForSnapshot(ptyId, {
             data,
-            frameRestoreAnsi: snapshot.frameRestoreAnsi,
+            frameRestoreAnsi,
             cols: snapshot.cols,
             rows: snapshot.rows,
             cwd: snapshot.cwd ?? this.terminalCwds.cwdOf(ptyId),

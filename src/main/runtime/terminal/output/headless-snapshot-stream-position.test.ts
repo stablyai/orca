@@ -54,6 +54,22 @@ it.each([true, false])(
   }
 )
 
+it('restores disabled paste mode when replay skips the alternate frame', async () => {
+  const runtime = createRuntime()
+  const restored = new HeadlessEmulator(grid)
+  try {
+    await restored.write('\x1b[?2004h')
+    runtime.onPtyData('pty-paste-alt', '\x1b[?1049h\x1b[?2004lframe', 1)
+    const snapshot = await runtime.serializeHiddenOutputRecoveryBuffer('pty-paste-alt')
+    assert(snapshot?.frameRestoreAnsi)
+    await restored.write(snapshot.frameRestoreAnsi)
+    expect(restored.getSnapshot().modes.bracketedPaste).toBe(false)
+  } finally {
+    restored.dispose()
+    await runtime.onPtyExit('pty-paste-alt', 0)
+  }
+})
+
 it('restores a screen and live suffix without repainting a consumed escape continuation', async () => {
   const runtime = createRuntime()
   const continuation = '1002h\x1b[>4;2m'
