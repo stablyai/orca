@@ -35278,6 +35278,7 @@
     },
     "homeAgentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
+      "titleWithModel": "{{name}} zu {{agent}} · {{model}} wechseln?",
       "action": "Zu {{agent}} wechseln",
       "body": "Der Home-Chat, neue Chats und Automatisierungen verwenden {{agent}}. Andere Chats und Slack-Threads bleiben unverändert."
     },
