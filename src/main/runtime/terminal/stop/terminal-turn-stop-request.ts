@@ -262,7 +262,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     }
     return [
       pty.incarnationId,
-      this.getPtyLifecycleGeneration(target.ptyId),
+      this.ptyGenerations.of(target.ptyId),
       this.agentPromptLifecycles.get(target.ptyId)?.workingSequence ?? 0,
       turnStartedAt
     ].join('|')
