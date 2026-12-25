@@ -33,6 +33,7 @@ export abstract class RuntimeAgentLaunchServices extends OrcaRuntimeWithWriteTer
     getPtyIdForHandle: (handle) => this.getTerminalPtyIdForHandle(handle),
     completionTokens: this.setupCompletionTokenByPtyId,
     readRecentOutput: (ptyId) => this.recentPtyOutputs.read(ptyId),
+    readRecordedExitCode: (ptyId) => this.ptysById.get(ptyId)?.lastExitCode ?? null,
     subscribeToTerminalData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),
     waitForTerminal: (handle, options) => this.waitForTerminal(handle, options)
   })
