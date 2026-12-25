@@ -5,11 +5,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CLAUDE_MANAGED_HOOK_COMMAND_PATTERN } from '../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
-import {
-  createManagedCommandMatcher,
-  hookHasManagedCommand
-} from '../../agent-hooks/installation/commands/managed-hook-command-matching'
 import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import type { HookDefinition } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import { readHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-read'
@@ -24,10 +19,11 @@ vi.mock('node:os', async () => {
 import { claudeHookService } from '../hook-service'
 import { getClaudeHookPluginDir } from './claude-hook-plugin'
 import {
-  getManagedScriptFileName,
+  getManagedScriptPath,
   getRemoteManagedEventCommand,
   getWindowsManagedLifecycleHook
 } from './hook-settings'
+import { getManagedEventHook } from './claude-managed-event-hook'
 
 // The pane's claude shell function greps settings.json text with this pattern so it never loads Orca's hooks twice.
 const detects = (command: string): boolean =>
@@ -64,30 +60,32 @@ describe('CLAUDE_MANAGED_HOOK_COMMAND_PATTERN', () => {
 })
 
 const CORE_EVENTS = [
-  'PostToolUse',
-  'PreToolUse',
   'SessionStart',
+  'UserPromptSubmit',
   'Stop',
   'SubagentStop',
-  'UserPromptSubmit'
+  'PreToolUse',
+  'PostToolUse'
 ]
 
-function managedEventsIn(hooks: Record<string, HookDefinition[]>): string[] {
-  const isManaged = createManagedCommandMatcher(getManagedScriptFileName())
-  return Object.entries(hooks)
-    .filter(
-      ([, definitions]) =>
-        Array.isArray(definitions) &&
-        definitions.some(
-          (definition) =>
-            isPlainRecord(definition) &&
-            Array.isArray(definition.hooks) &&
-            definition.hooks.some((hook) => hookHasManagedCommand(hook, isManaged))
-        )
-    )
-    .map(([eventName]) => eventName)
-    .sort()
-}
+const ALL_EVENTS = [
+  'SessionStart',
+  'UserPromptSubmit',
+  'Stop',
+  'StopFailure',
+  'SubagentStart',
+  'SubagentStop',
+  'TeammateIdle',
+  'PreToolUse',
+  'PostToolUse',
+  'PostToolUseFailure',
+  'PermissionRequest',
+  'PostCompact',
+  'Elicitation',
+  'ElicitationResult',
+  'SessionEnd',
+  'PostToolBatch'
+]
 
 describe('ClaudeHookService plugin publication', () => {
   let home = ''
@@ -128,13 +126,18 @@ describe('ClaudeHookService plugin publication', () => {
       matcher: '*',
       hooks: [{ type: 'command', command: '/home/dev/bin/perm-log.sh' }]
     }
+    const userLookalikePermDef: HookDefinition = {
+      hooks: [{ type: 'command', command: '/home/dev/agent-hooks/claude-hook.sh' }]
+    }
+    const expectedPermHook = getManagedEventHook('PermissionRequest', getManagedScriptPath())
+    const expectedStopHook = getManagedEventHook('Stop', getManagedScriptPath())
     mkdirSync(settingsDir, { recursive: true })
     writeFileSync(
       settingsPath,
       JSON.stringify({
         hooks: {
           UserPromptSubmit: [userPromptDef],
-          PermissionRequest: [userPermDef]
+          PermissionRequest: [userPermDef, userLookalikePermDef]
         }
       })
     )
@@ -152,26 +155,65 @@ describe('ClaudeHookService plugin publication', () => {
     }
 
     const freshUnknown = await publish()
-    expect(Object.keys(freshUnknown.plugin).sort()).toEqual(CORE_EVENTS)
-    expect(Object.keys(freshUnknown.plugin).sort()).toEqual(managedEventsIn(freshUnknown.settings))
+    expect(Object.keys(freshUnknown.plugin)).toEqual(CORE_EVENTS)
+    expect(freshUnknown.plugin.Stop).toEqual([{ hooks: [expectedStopHook] }])
     expect(freshUnknown.plugin.PermissionRequest).toBeUndefined()
+    expect(freshUnknown.settings.PermissionRequest).toEqual([userPermDef, userLookalikePermDef])
 
     const knownNew = await publish('2.1.325')
-    expect(Object.keys(knownNew.plugin)).toHaveLength(16)
-    expect(Object.keys(knownNew.plugin).sort()).toEqual(managedEventsIn(knownNew.settings))
-    expect(knownNew.plugin.PermissionRequest).toHaveLength(1)
-    expect(knownNew.plugin.PermissionRequest?.[0]?.hooks).toHaveLength(1)
+    expect(Object.keys(knownNew.plugin)).toEqual(ALL_EVENTS)
+    expect(knownNew.plugin.PermissionRequest).toEqual([{ matcher: '*', hooks: [expectedPermHook] }])
     expect(knownNew.plugin.UserPromptSubmit?.[0]?.hooks?.[0]?.async).toBe(true)
 
     const afterUnknown = await publish()
-    expect(Object.keys(afterUnknown.plugin)).toHaveLength(16)
-    expect(Object.keys(afterUnknown.plugin).sort()).toEqual(managedEventsIn(afterUnknown.settings))
-    expect(afterUnknown.plugin.PermissionRequest).toEqual(knownNew.plugin.PermissionRequest)
+    expect(Object.keys(afterUnknown.plugin)).toEqual(ALL_EVENTS)
+    expect(afterUnknown.plugin.PermissionRequest).toEqual([
+      { matcher: '*', hooks: [expectedPermHook] }
+    ])
     expect(afterUnknown.plugin.UserPromptSubmit?.[0]?.hooks?.[0]?.async).toBe(true)
 
+    const currentSettings = readHooksJson(settingsPath)
+    writeFileSync(
+      settingsPath,
+      JSON.stringify({
+        ...currentSettings,
+        hooks: {
+          ...currentSettings?.hooks,
+          PermissionRequest: [
+            userPermDef,
+            {
+              matcher: 99,
+              command: 'user-script',
+              foreignDefField: 'drop-me',
+              hooks: [
+                { type: 'command', command: '/home/dev/bin/perm-log.sh' },
+                { ...expectedPermHook, async: false, foreignHookField: 'drop-me' },
+                { type: 'prompt', command: expectedPermHook.command, prompt: 'ignore me' }
+              ]
+            },
+            userLookalikePermDef
+          ]
+        }
+      })
+    )
+    const mixedUnknown = await publish()
+    expect(Object.keys(mixedUnknown.plugin)).toEqual(ALL_EVENTS)
+    expect(mixedUnknown.plugin.PermissionRequest).toEqual([
+      { matcher: '*', hooks: [{ ...expectedPermHook, async: false }] }
+    ])
+
+    writeFileSync(
+      settingsPath,
+      JSON.stringify({
+        ...readHooksJson(settingsPath),
+        hooks: {
+          ...readHooksJson(settingsPath)?.hooks,
+          PermissionRequest: [userPermDef, { matcher: '*', hooks: [expectedPermHook] }]
+        }
+      })
+    )
     const knownOld = await publish('1.0.64')
-    expect(Object.keys(knownOld.plugin).sort()).toEqual(CORE_EVENTS)
-    expect(Object.keys(knownOld.plugin).sort()).toEqual(managedEventsIn(knownOld.settings))
+    expect(Object.keys(knownOld.plugin)).toEqual(CORE_EVENTS)
     expect(knownOld.plugin.PermissionRequest).toBeUndefined()
     expect(knownOld.settings.PermissionRequest).toEqual([userPermDef])
     expect(knownOld.plugin.UserPromptSubmit?.[0]?.hooks?.[0]?.async).toBeUndefined()
@@ -180,7 +222,9 @@ describe('ClaudeHookService plugin publication', () => {
     await vi.waitFor(() => {
       expect(existsSync(pluginDir)).toBe(false)
     })
-    expect(managedEventsIn(readHooksJson(settingsPath)?.hooks ?? {})).toEqual([])
-    expect(readHooksJson(settingsPath)?.hooks?.PermissionRequest).toEqual([userPermDef])
+    expect(readHooksJson(settingsPath)?.hooks).toEqual({
+      UserPromptSubmit: [userPromptDef],
+      PermissionRequest: [userPermDef]
+    })
   })
 })

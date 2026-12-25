@@ -4,16 +4,14 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { CLAUDE_HOOK_PLUGIN_NAME } from '../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
-import {
-  createManagedCommandMatcher,
-  hookHasManagedCommand
-} from '../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type {
-  HookDefinition,
+  HookCommandConfig,
   HooksConfig
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import { writeHooksJsonAsync } from '../../agent-hooks/installation/configuration/hooks-json-write-async'
+import { claudeManagedHookForms } from './claude-async-permission-request'
 import { CLAUDE_MANAGED_EVENTS, type ClaudeManagedHookPlan } from './claude-managed-hook-events'
+import { hasSameManagedHookInvocation } from './hook-settings'
 
 const PLUGIN_MANIFEST = {
   name: CLAUDE_HOOK_PLUGIN_NAME,
@@ -54,27 +52,28 @@ export function getClaudeHookPluginDir(userDataPath: string): string {
 export function buildClaudeHookPluginHooks(
   merged: NonNullable<HooksConfig['hooks']>,
   plan: ClaudeManagedHookPlan,
-  scriptFileName: string
+  formsFor: (eventName: string) => HookCommandConfig[]
 ): NonNullable<HooksConfig['hooks']> {
-  const hooks: Record<string, HookDefinition[]> = {}
-  for (const { eventName } of plan.install) {
-    hooks[eventName] = merged[eventName].slice(-1)
-  }
-  if (plan.install.length + plan.retire.length < CLAUDE_MANAGED_EVENTS.length) {
-    const isManaged = createManagedCommandMatcher(scriptFileName)
-    for (const { eventName } of CLAUDE_MANAGED_EVENTS) {
-      if (Object.hasOwn(hooks, eventName) || !Array.isArray(merged[eventName])) {
-        continue
-      }
-      const kept = merged[eventName].flatMap((def) => {
-        const owned =
-          isPlainRecord(def) && Array.isArray(def.hooks)
-            ? def.hooks.filter((hook) => hookHasManagedCommand(hook, isManaged))
-            : []
-        return owned.length > 0 ? [{ ...def, hooks: owned.slice(-1) }] : []
-      })
-      if (kept.length > 0) {
-        hooks[eventName] = kept.slice(-1)
+  const hooks: NonNullable<HooksConfig['hooks']> = {}
+  for (const { eventName, definition } of CLAUDE_MANAGED_EVENTS) {
+    const rows = merged[eventName]
+    if (plan.install.some((e) => e.eventName === eventName)) {
+      hooks[eventName] = rows.slice(-1)
+    } else if (!plan.retire.some((e) => e.eventName === eventName) && Array.isArray(rows)) {
+      const forms = claudeManagedHookForms(eventName, formsFor(eventName))
+      for (let i = rows.length - 1; i >= 0 && !hooks[eventName]; i -= 1) {
+        const row = rows[i]
+        const nested = isPlainRecord(row) && Array.isArray(row.hooks) ? row.hooks : []
+        for (let j = nested.length - 1; j >= 0 && !hooks[eventName]; j -= 1) {
+          const hook = nested[j]
+          if (isPlainRecord(hook) && hook.type === 'command') {
+            const form = forms.find((f) => hasSameManagedHookInvocation(hook, f))
+            if (form) {
+              const kept = typeof hook.async === 'boolean' ? { ...form, async: hook.async } : form
+              hooks[eventName] = [{ ...definition, hooks: [kept] }]
+            }
+          }
+        }
       }
     }
   }

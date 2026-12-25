@@ -206,12 +206,11 @@ export class ClaudeHookService {
     const plan = this.managedHookPlan(options)
     const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
     const execForm = claudeAcceptsExecFormHooks(options.claudeVersion)
-    const scriptFileName = getManagedScriptFileName(this.options.settings)
     let nextConfig = applyManagedHooks(
       config,
       (eventName) =>
         getManagedEventHook(eventName, scriptPath, this.options.settings, exePath, { execForm }),
-      scriptFileName,
+      getManagedScriptFileName(this.options.settings),
       plan,
       process.platform !== 'win32'
     )
@@ -224,7 +223,9 @@ export class ClaudeHookService {
     if (options.configDir === undefined) {
       const merged = nextConfig.hooks ?? {}
       publishClaudeHookPlugin(this.options.agent, () =>
-        buildClaudeHookPluginHooks(merged, plan, scriptFileName)
+        buildClaudeHookPluginHooks(merged, plan, (eventName) =>
+          getInstalledManagedEventHookForms(eventName, scriptPath, this.options.settings, exePath)
+        )
       )
     }
     // Profiles inherit statusLine from the default-home settings copy.
