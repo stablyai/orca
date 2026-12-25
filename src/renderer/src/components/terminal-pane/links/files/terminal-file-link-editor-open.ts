@@ -42,7 +42,8 @@ export function openLinkedFileInEditor(
   file: Omit<OpenFile, 'id' | 'isDirty' | 'language' | 'mode'>,
   intent: EditorOpenLinkIntent | null,
   position: { line: number | null; column: number | null },
-  isCurrentRequest: () => boolean
+  isCurrentRequest: () => boolean,
+  executionHostId?: ExecutionHostId
 ) {
   const language = detectLanguage(file.filePath)
   const existingViews = useAppStore.getState().unifiedTabsByWorktree?.[file.worktreeId] ?? []
@@ -81,7 +82,7 @@ export function openLinkedFileInEditor(
     .getState()
     .openFileForLink(
       { ...file, language, mode: 'edit' },
-      { forceContentReload: true },
+      { forceContentReload: true, ...(executionHostId ? { executionHostId } : {}) },
       intent,
       reveal,
       isCurrentRequest

@@ -220,3 +220,20 @@ describe('file opens in the owning window', () => {
     expect(openInOwnerWindow).not.toHaveBeenCalled()
   })
 })
+
+describe('openDetectedFilePath selected host', () => {
+  // Activation can be refused, leaving a same-id twin active to claim the file.
+  it('opens the editor on the selected host, not the active one', async () => {
+    vi.mocked(statUserOpenedPath).mockResolvedValue({ isDirectory: false, escapesWorktree: false })
+
+    openDetectedFilePath('/bots/cos/notes.md', null, null, {
+      worktreeId: 'folder:fw-cos',
+      worktreePath: '/bots/cos',
+      runtimeEnvironmentId: null,
+      hostId: 'local'
+    })
+    await flush()
+
+    expect(vi.mocked(openLinkedFileInEditor).mock.calls[0]?.[4]).toBe('local')
+  })
+})

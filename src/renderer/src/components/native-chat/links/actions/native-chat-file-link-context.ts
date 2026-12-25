@@ -1,7 +1,4 @@
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/files/terminal-file-open-deps'
 import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
@@ -126,7 +123,8 @@ function workspaceContext(
       worktreeId: resolved.worktreeId,
       worktreePath: resolved.worktreePath,
       runtimeEnvironmentId: resolved.runtimeEnvironmentId,
-      hostId: LOCAL_EXECUTION_HOST_ID
+      hostId,
+      ...(resolved.pathBase ? { pathBase: resolved.pathBase } : {})
     }
   )
 }

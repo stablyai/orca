@@ -318,7 +318,9 @@ export function openDetectedFilePath(
       },
       linkIntent,
       { line, column },
-      isCurrentRequest
+      isCurrentRequest,
+      // Why: a refused activation leaves a same-id twin active, which would own the tab.
+      hostId ? targetExecutionHostId : undefined
     )
     if (opened === null) {
       refuseExplicitNonEditorRoute()
