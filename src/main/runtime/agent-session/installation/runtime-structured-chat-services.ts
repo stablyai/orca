@@ -1,3 +1,16 @@
+import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
+import { StructuredSessionLocations } from '../../session-tabs/chat/structured-session-locations'
+import { ModelCatalogWorkspaceFolder } from '../../session-tabs/chat/model-catalog-workspace-folder'
+import { WorkspaceChatRecords } from '../../session-tabs/chat/workspace-chat-records'
+import { structuredAgentCreateSupportAt } from '../launch/structured-agent-create-support-at'
+import type { RuntimeAutomationTarget } from '../../integrations/automations/runtime-automation-target'
+import { prepareStructuredWorkspaceAuthority } from '../../session-tabs/chat/structured-workspace-authority'
+import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
+import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace-catalog'
+import type { RuntimeWorkspaceSelectors } from '../../workspaces/workspace-selectors'
+import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentSessionStoreOnDisk } from '../records/agent-session-record-store-slot'
+import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import type { AdmittedMessage } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { StructuredAgentCliSourceRoute } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
@@ -16,6 +29,56 @@ import { RuntimeStructuredAgentHost } from './runtime-structured-agent-host'
 
 /** What the structured-chat host borrows from this runtime's accounts, terminals and Runs. */
 export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAgentHost {
+  protected abstract resolveFolderWorkspaceSelector(
+    ...args: Parameters<
+      OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceSelector']
+    >
+  ): ReturnType<
+    OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceSelector']
+  >
+
+  protected abstract buildResolvedWorktreeForHost(
+    ...args: Parameters<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
+  ): ReturnType<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
+
+  protected abstract listRepoWorktreesForResolution(
+    ...args: Parameters<RuntimeWorkspaceCatalog['listRepoWorktreesForResolution']>
+  ): ReturnType<RuntimeWorkspaceCatalog['listRepoWorktreesForResolution']>
+
+  readonly structuredSessionLocations = new StructuredSessionLocations({
+    getStore: () => this.store,
+    requireStore: () => this.requireStore(),
+    resolveFileTarget: (selector) => this.resolveRuntimeFileTarget(selector)
+  })
+
+  readonly modelCatalogWorkspaceFolder = new ModelCatalogWorkspaceFolder(
+    {
+      resolveFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
+      targetOf: (worktree) => this.runtimeFileTargets.forWorktree(worktree),
+      resolveFolder: (selector) => this.resolveFolderWorkspaceSelector(selector),
+      folderToWorktree: (folder) => this.folderWorkspaceToResolvedWorktree(folder),
+      folderConnectionId: (folder) => this.resolveFolderWorkspaceConnectionId(folder),
+      explicitWorktreeId: (selector) => this.getValidatedExplicitWorktreeIdSelector(selector),
+      selectRepos: (selector) => this.selectReposBySelector(selector),
+      buildWorktree: (worktreeId) => this.buildResolvedWorktreeFromId(worktreeId)
+    },
+    this.structuredSessionLocations
+  )
+
+  readonly workspaceChatRecords = new WorkspaceChatRecords(
+    {
+      getStore: () => this.store,
+      hasSavedRecords: () => this.hasPersistedStructuredAgentSessionStore(),
+      openRecords: () => this.openAgentSessionRecordStore(),
+      findLocalWorktree: (worktreeId) =>
+        this.buildResolvedWorktreeForHost(worktreeId, LOCAL_EXECUTION_HOST_ID) ??
+        this.buildResolvedWorktreeFromId(worktreeId),
+      targetOf: (worktree) => this.runtimeFileTargets.forWorktree(worktree),
+      migrateTabSelections: (worktreeIds) => this.migrateClientSessionTabSelections(worktreeIds)
+    },
+    this.structuredSessionLocations
+  )
+
   readonly structuredAccountHomes = new StructuredAgentAccountHomes({
     getAccounts: () => this.accounts,
     getCodexLaunchPreparer: () => this.prepareCodexStructuredLaunchFn,
@@ -73,6 +136,40 @@ export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAge
 
   /** A message a chat took; the connector seam keeps its turn's source for the chat's thread. */
   abstract onChatMessageAdmitted(message: AdmittedMessage): void
+
+  protected hasPersistedStructuredAgentSessionStore(): boolean {
+    return hasPersistedStructuredAgentSessionStoreOnDisk(getProfileUserDataPath())
+  }
+
+  prepareStructuredAgentSessionRevealWorkspace(location: AgentSessionExecutionLocation) {
+    return prepareStructuredWorkspaceAuthority(this.requireStore(), location, (repo) =>
+      this.listRepoWorktreesForResolution(repo)
+    )
+  }
+
+  async supportsAutomationChat(
+    { repo, workspace }: RuntimeAutomationTarget,
+    agent: string
+  ): Promise<boolean> {
+    if (!repo) {
+      return false
+    }
+    const support = await structuredAgentCreateSupportAt({
+      agent,
+      runtime: this,
+      location: this.structuredSessionLocations.ofRepo(repo, workspace),
+      workspacePath: async () => workspace?.path ?? repo.path,
+      accountHome: () => this.resolveStructuredAgentAccountHome(agent, 'read'),
+      requireInstalledChatProgram: true
+    })
+    return support.supported
+  }
+
+  abstract openAgentSessionRecordStore(): Promise<AgentSessionRecordStore>
+
+  migrateClientSessionTabSelections(worktreeIds: readonly (readonly [string, string])[]): void {
+    this.clientSessionTabSelections.migrateWorktrees(worktreeIds)
+  }
 
   resolveStructuredAgentAccountHome(
     ...args: Parameters<StructuredAgentAccountHomes['resolve']>
