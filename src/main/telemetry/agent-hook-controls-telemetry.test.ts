@@ -67,9 +67,7 @@ vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => unknown) => {
       ipcHandlers.set(channel, handler)
-    },
-    on: () => {},
-    off: () => {}
+    }
   }
 }))
 

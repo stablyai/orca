@@ -106,6 +106,7 @@ function createOpenPaintWatch(opts: {
     const elapsed = performance.now() - opts.startedAt
     const visible = isVisibleWindow()
     dispose()
+    // Drop only when the timer or settlement arrived far late (sleep/suspend); a visible page without a frame after 10 s counts as a stall.
     if (visible && elapsed <= OPEN_STALE_MS) {
       callback(elapsed)
     }
@@ -119,7 +120,6 @@ function createOpenPaintWatch(opts: {
 
   document.addEventListener('visibilitychange', onVisibilityChange)
   timeoutId = window.setTimeout(() => {
-    // Drop only when the timer fired far late (sleep/suspend); a visible page without a frame after 10 s counts as a stall.
     finishIfVisible(() => opts.onResult(null))
   }, OPEN_TIMEOUT_MS)
 

@@ -8,7 +8,6 @@ import type { Store } from '../persistence/loading-store/store'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { consumeBurstToken, resetBurstCapsForSession } from './burst-cap'
 import {
-  isHealthSampled,
   noteTelemetryEventQueued,
   resetEventSamplingForSession,
   telemetryEventSampleRate
@@ -25,13 +24,7 @@ import {
   telemetryWithOptIn
 } from './consent'
 import * as postHogStart from './posthog-client-start'
-import {
-  buildCommonProps,
-  createPostHogClient,
-  isPostHogSdkLoaded,
-  loadPostHogSdk,
-  observeTeamPolicyConsentSync
-} from './posthog-transport'
+import * as transport from './posthog-transport'
 import { captureOptOutThenOptOutSdk } from './opt-out-capture'
 import { flushPickerAccepts, rollUpPickerAccept } from './picker-accept-rollup'
 import * as remote from './remote-outcome-rollup'
@@ -44,7 +37,6 @@ import {
 import { commonPropsSchema, validate } from './validator'
 import { mergeAppOpenedProps, withAppOpenedSigningProvider } from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
-import { BUILD_IDENTITY, IS_OFFICIAL_BUILD, WRITE_KEY } from './telemetry-build-identity'
 import { createListenerSet } from '../../shared/collections/listener-set'
 
 export { shouldOptOutSdkAtInit } from './posthog-transport'
@@ -52,6 +44,20 @@ export { shouldOptOutSdkAtInit } from './posthog-transport'
 // Compile-time feature flag, independent of the build-identity gate — both must be satisfied to transmit.
 // NOTE: config/scripts/desktop-build/telemetry-contracts/verify-telemetry-constants.mjs greps `const TELEMETRY_ENABLED = true|false`; keep that shape or update its regex.
 const TELEMETRY_ENABLED = true
+
+// Require both CI-injected official build identity and write key; contributor builds fail closed. Vitest bypasses defines and uses globalThis fallbacks.
+const BUILD_IDENTITY: 'stable' | 'rc' | null =
+  typeof ORCA_BUILD_IDENTITY !== 'undefined'
+    ? ORCA_BUILD_IDENTITY
+    : ((globalThis as { ORCA_BUILD_IDENTITY?: 'stable' | 'rc' | null }).ORCA_BUILD_IDENTITY ?? null)
+const WRITE_KEY: string | null =
+  typeof ORCA_POSTHOG_WRITE_KEY !== 'undefined'
+    ? ORCA_POSTHOG_WRITE_KEY
+    : ((globalThis as { ORCA_POSTHOG_WRITE_KEY?: string | null }).ORCA_POSTHOG_WRITE_KEY ?? null)
+const IS_OFFICIAL_BUILD: boolean =
+  (BUILD_IDENTITY === 'stable' || BUILD_IDENTITY === 'rc') &&
+  typeof WRITE_KEY === 'string' &&
+  WRITE_KEY.length > 0
 
 let posthog: PostHog | null = null
 let commonProps: events.CommonProps | null = null
@@ -101,7 +107,7 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
     return
   }
 
-  commonProps = buildCommonProps(installId, randomUUID(), BUILD_IDENTITY)
+  commonProps = transport.buildCommonProps(installId, randomUUID(), BUILD_IDENTITY)
 
   // Official builds only; contributor builds retain the original announcement behavior.
   Object.assign(commonProps, experimentCohortProps(store))
@@ -115,7 +121,7 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   }
 
   posthog = null
-  stopObservingTeamCapabilities = observeTeamPolicyConsentSync({
+  stopObservingTeamCapabilities = transport.observeTeamPolicyConsentSync({
     getClient: () => posthog,
     getStore: () => (shuttingDown ? null : storeRef),
     isStartDeferred: postHogStart.isStartDeferred,
@@ -123,17 +129,14 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
     onTelemetryDisabled: syncFirstHookHeardListener
   })
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
-  openPerformanceSummary.bindOpenPerformanceSummary({
-    isEligible: () => isTelemetryEnabled() && isHealthSampled(telemetrySettings()?.installId),
-    emit: (row) => track('open_performance_summary', row)
-  })
+  openPerformanceSummary.bindOpenPerformanceSummary(store, isTelemetryEnabled, track)
   telemetryAdmissionListeners.notify()
 }
 
 /** Load the SDK chunk, then claim the deferred start; captures stay held while it loads. */
 async function startPostHogClient(): Promise<PostHog | null> {
   if (!posthog && postHogStart.isStartDeferred()) {
-    await loadPostHogSdk().catch((err: unknown) => {
+    await transport.loadPostHogSdk().catch((err: unknown) => {
       // Terminal for the session: stop holding captures that could never drain.
       postHogStart.resetStart()
       console.warn('[telemetry] PostHog SDK failed to load:', err)
@@ -144,13 +147,13 @@ async function startPostHogClient(): Promise<PostHog | null> {
 
 function ensurePostHogClient(): PostHog | null {
   // Without the SDK, keep the start deferred so held captures survive until it loads.
-  const start = posthog || !isPostHogSdkLoaded() ? null : postHogStart.takeStart()
+  const start = posthog || !transport.isPostHogSdkLoaded() ? null : postHogStart.takeStart()
   if (!start || !storeRef) {
     return posthog
   }
   try {
     // Apply consent as it stands now; the live per-event check already gated each held capture.
-    posthog = createPostHogClient(start.writeKey, resolveConsent(storeRef.getSettings()))
+    posthog = transport.createPostHogClient(start.writeKey, resolveConsent(storeRef.getSettings()))
     if (optOutPending) {
       start.held = start.held.filter((m) => m.event !== 'remote_outcomes_daily')
     }
@@ -278,10 +281,8 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
   if (!storeRef) {
     return
   }
-  if (!optedIn) {
-    openPerformanceSummary.clearOpenPerformanceSummary()
-  }
   optOutPending ||= !optedIn
+  void (!optedIn && openPerformanceSummary.clearOpenPerformanceSummary())
   void (!optedIn && syncFirstHookHeardListener())
   void (!optedIn && remote.clearRemoteOutcomes())
   try {

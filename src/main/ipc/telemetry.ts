@@ -89,19 +89,16 @@ function deriveOptInVia(store: Store, incomingOptedIn: boolean): OptInVia {
   return 'settings'
 }
 
-const onCountOpen = (event: Electron.IpcMainEvent, payload: unknown): void => {
-  if (!isTrustedBrowserRenderer(event.sender)) {
-    return
-  }
-  recordOpenPerformanceCount(payload)
-}
-
 export function registerTelemetryHandlers(store: Store): void {
   storeRef = store
   bannerInitializedStore = null
 
-  ipcMain.off('telemetry:countOpen', onCountOpen)
-  ipcMain.on('telemetry:countOpen', onCountOpen)
+  ipcMain.handle('telemetry:countOpen', (event, payload: unknown): void => {
+    if (!isTrustedBrowserRenderer(event.sender)) {
+      return
+    }
+    recordOpenPerformanceCount(payload)
+  })
 
   ipcMain.handle(
     'telemetry:assignBrowserExtensionsBanner',

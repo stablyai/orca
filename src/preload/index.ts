@@ -120,8 +120,9 @@ const telemetryAssignBrowserExtensionsBannerApi: PreloadApi['telemetryAssignBrow
 const telemetryGetConsentStateApi: PreloadApi['telemetryGetConsentState'] = () =>
   ipcRenderer.invoke('telemetry:getConsentState')
 const healthSampled = process.argv.includes('--orca-health-sample')
-const telemetryCountOpenApi: NonNullable<PreloadApi['telemetryCountOpen']> = (count) =>
-  ipcRenderer.send('telemetry:countOpen', count)
+const telemetryCountOpenApi: NonNullable<PreloadApi['telemetryCountOpen']> = (count) => {
+  void ipcRenderer.invoke('telemetry:countOpen', count).catch(() => {})
+}
 
 const api = {
   app: appApi,

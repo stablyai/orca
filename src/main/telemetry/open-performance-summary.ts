@@ -5,7 +5,8 @@ import {
   type OpenPerformanceCountKey,
   type OpenWorkspaceCountBucket
 } from '../../shared/telemetry/schemas/telemetry-open-performance-schemas'
-import { HEALTH_SAMPLE_RATE } from './event-sampling'
+import type { Store } from '../persistence/loading-store/store'
+import { HEALTH_SAMPLE_RATE, isHealthSampled } from './event-sampling'
 
 type SummaryRow = EventProps<'open_performance_summary'>
 type SummarySession = {
@@ -21,8 +22,16 @@ let seenChatLoad = false
 
 const utcDayString = (now: number): string => new Date(now).toISOString().slice(0, 10)
 
-export function bindOpenPerformanceSummary(nextSession: SummarySession): void {
-  session = nextSession
+export function bindOpenPerformanceSummary(
+  store: Store,
+  isTelemetryEnabled: () => boolean,
+  track: (name: 'open_performance_summary', props: SummaryRow) => boolean
+): void {
+  session = {
+    isEligible: () =>
+      isTelemetryEnabled() && isHealthSampled(store.getSettings().telemetry?.installId),
+    emit: (row) => track('open_performance_summary', row)
+  }
 }
 
 export function clearOpenPerformanceSummary(): void {
