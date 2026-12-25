@@ -131,6 +131,13 @@ export default function ActivityInbox({
     () => new Map(sources.bots.map(({ bot }) => [botRefKey(bot), bot])),
     [sources.bots]
   )
+  // An opened item outlives its bot's count: the bot's reader stays with it, not with a row that can scroll away.
+  const keptItemBot =
+    opened?.kind === 'item' && !countedBotsByKey.has(botRefKey(opened.bot)) ? opened.bot : null
+  const readerBots = useMemo(
+    () => [...countedBotsByKey.values(), ...(keptItemBot ? [keptItemBot] : [])],
+    [countedBotsByKey, keptItemBot]
+  )
   const entries = useMemo(
     () =>
       recomputeOn([seenVersion], () => {
@@ -358,8 +365,13 @@ export default function ActivityInbox({
         target={countTarget}
         pending={itemsPending}
       />
-      {sources.bots.map(({ bot }) => (
-        <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
+      {readerBots.map((bot) => (
+        <ActivityInboxBotItemsReader
+          key={botRefKey(bot)}
+          bot={bot}
+          onItems={onItems}
+          offerRetry={bot !== keptItemBot}
+        />
       ))}
       {hasRows || statusFilter !== 'all' ? (
         <ActivityInboxToolbar

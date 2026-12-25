@@ -78,14 +78,15 @@ export function useActivityInboxActions(inputs: Inputs) {
   }, [])
 
   const clear = useCallback((entries: readonly ActivityInboxEntry[]): boolean => {
-    const { openedKey, setOpened, itemsByBot } = ref.current
+    const { openedKey, setOpened, setPopoverItem, itemsByBot } = ref.current
     const cleared = entries.filter(isActivityInboxEntryClearable)
     if (clearActivityInboxEntries(cleared, itemsByBot) === 0) {
       return false
     }
-    // The opened row would otherwise come back as a kept, gone row.
+    // The opened row would otherwise come back as a kept, gone row, and new activity would reopen its reply.
     if (cleared.some((entry) => entry.key === openedKey)) {
       setOpened(null)
+      setPopoverItem(null)
     }
     return true
   }, [])
