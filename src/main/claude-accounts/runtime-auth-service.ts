@@ -157,9 +157,12 @@ export class ClaudeRuntimeAuthService {
   async removeAccountFolder(
     accountId: string,
     target: ClaudeAccountSelectionTarget,
-    verifiedWslHome?: string
+    verifiedWslHome?: string | null
   ): Promise<ClaudeAccountFolderRemoval> {
     const wsl = this.wslRouteFor(target)
+    if (!wsl && verifiedWslHome === null) {
+      return 'unchecked'
+    }
     if (!wsl) {
       const keychainLeft = await this.router.removeAccount(accountId)
       return keychainLeft.length > 0 ? { keychainLeft } : 'removed'

@@ -109,9 +109,6 @@ export async function removeClaudeAccountFolderOrRestore(
   restore: false | (() => Promise<void>),
   verifiedWslHome?: string | null
 ): Promise<ClaudeAccountFolderRemoval> {
-  if (verifiedWslHome === null) {
-    return 'unchecked'
-  }
   try {
     return await runtimeAuth.removeAccountFolder(accountId, target, verifiedWslHome)
   } catch (error) {
