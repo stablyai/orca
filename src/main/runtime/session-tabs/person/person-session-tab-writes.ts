@@ -115,7 +115,10 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
 
   readonly teammateWorkspaceFrames = new TeammateWorkspaceFrames({
     getStore: () => this.store,
-    hydrate: (list) => this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list),
+    hydrate: (list) => {
+      this.browserMetadataChanges.flush(list)
+      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list)
+    },
     getRows: (list) => this.mobileSessionTabsByWorktree.get(list),
     storeRows: (list, rows) => this.storeMobileSessionSnapshot(list, rows),
     emptyResult: (...empty) => this.emptyMobileSessionTabsResult(...empty),

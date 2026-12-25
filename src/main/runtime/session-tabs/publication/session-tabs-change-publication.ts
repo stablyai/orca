@@ -200,6 +200,8 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Ru
       if (own) {
         return own
       }
+      // A new subscriber's initial frame already includes the latest browser metadata.
+      this.browserMetadataChanges.flush(worktreeId)
       const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
       const baseResult = snapshot
         ? this.toMobileSessionTabsFrame(snapshot, options?.includeAgentSenders)
