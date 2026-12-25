@@ -1,4 +1,5 @@
 /** The scripts an editor's HTML document runs, read as Chromium would for `orca plugin check`. */
+import { htmlStartTagEnd } from '../../../shared/text/html-start-tag-end'
 
 export type HtmlScript = { text: string; module: boolean; lineOffset: number }
 export type HtmlScriptSrc = { src: string; module: boolean; line: number; column: number }
@@ -21,16 +22,31 @@ const JS_TYPES = new Set([
   'text/x-javascript'
 ])
 
+const HTML_SCRIPT_NAME = /script(?=[\t\n\f\r />])/iy
+const HTML_RAW_TEXT_NAME = /(style|textarea|title)(?=[\t\n\f\r />])/iy
+const HTML_ATTRIBUTE =
+  /([^\t\n\f\r /=>]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\t\n\f\r >]*)))?/g
+
 export function lineColumn(text: string, offset: number): { line: number; column: number } {
   const before = text.slice(0, offset).split('\n')
   return { line: before.length, column: (before.at(-1)?.length ?? 0) + 1 }
 }
 
-function attribute(attributes: string, name: string): string | null {
-  const match = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(
-    attributes
-  )
-  return match ? (match[1] ?? match[2] ?? match[3] ?? '') : null
+function readAttributes(attributes: string): Map<string, string> {
+  const result = new Map<string, string>()
+  for (const match of attributes.matchAll(HTML_ATTRIBUTE)) {
+    const name = match[1]!.toLowerCase()
+    if (!result.has(name)) {
+      result.set(name, match[2] ?? match[3] ?? match[4] ?? '')
+    }
+  }
+  return result
+}
+
+function findCloseTag(html: string, tag: string, from: number): RegExpExecArray | null {
+  const pattern = new RegExp(`</${tag}(?=[\\t\\n\\f\\r />])[^>]*>`, 'gi')
+  pattern.lastIndex = from
+  return pattern.exec(html)
 }
 
 function importsOf(json: string): HtmlImportMap {
@@ -60,23 +76,63 @@ export function readHtmlScripts(html: string): {
   const inline: HtmlScript[] = []
   const srcs: HtmlScriptSrc[] = []
   const importMap: HtmlImportMap = {}
-  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
-    const type = (attribute(match[1], 'type') ?? '').trim().toLowerCase()
-    if (type === 'importmap') {
-      Object.assign(importMap, importsOf(match[2]))
+  for (let i = 0; i < html.length;) {
+    const lt = html.indexOf('<', i)
+    if (lt === -1) {
+      break
+    }
+    if (html.startsWith('<!--', lt)) {
+      const close = html.indexOf('-->', lt + 4)
+      if (close === -1) {
+        break
+      }
+      i = close + 3
       continue
     }
-    if (!JS_TYPES.has(type)) {
+    if (!/[a-z]/i.test(html[lt + 1] ?? '')) {
+      i = lt + 1
       continue
     }
-    const module = type === 'module'
-    const src = attribute(match[1], 'src')
-    if (src !== null) {
-      srcs.push({ src, module, ...lineColumn(html, match.index) })
-    } else if (match[2].trim()) {
-      const contentStart = match.index + match[0].indexOf('>') + 1
-      inline.push({ text: match[2], module, lineOffset: lineColumn(html, contentStart).line - 1 })
+    const tagEnd = htmlStartTagEnd(html, lt + 1)
+    if (tagEnd === -1) {
+      break
     }
+    HTML_SCRIPT_NAME.lastIndex = lt + 1
+    if (HTML_SCRIPT_NAME.test(html)) {
+      const bodyStart = tagEnd + 1
+      const close = findCloseTag(html, 'script', bodyStart)
+      if (!close) {
+        break
+      }
+      const attrs = readAttributes(html.slice(lt + '<script'.length, tagEnd))
+      const body = html.slice(bodyStart, close.index)
+      const type = (attrs.get('type') ?? '').trim().toLowerCase()
+      if (type === 'importmap') {
+        Object.assign(importMap, importsOf(body))
+      } else if (JS_TYPES.has(type)) {
+        const module = type === 'module'
+        const src = attrs.get('src') ?? null
+        if (src !== null) {
+          srcs.push({ src, module, ...lineColumn(html, lt) })
+        } else if (body.trim()) {
+          inline.push({ text: body, module, lineOffset: lineColumn(html, bodyStart).line - 1 })
+        }
+      }
+      i = close.index + close[0].length
+      continue
+    }
+    // Why skip `/>`: in inline SVG `<style/>` is self-closing and must not swallow later scripts.
+    HTML_RAW_TEXT_NAME.lastIndex = lt + 1
+    const rawTag = html[tagEnd - 1] !== '/' ? HTML_RAW_TEXT_NAME.exec(html) : null
+    if (rawTag) {
+      const close = findCloseTag(html, rawTag[1]!, tagEnd + 1)
+      if (!close) {
+        break
+      }
+      i = close.index + close[0].length
+      continue
+    }
+    i = tagEnd + 1
   }
   return { inline, srcs, importMap }
 }
