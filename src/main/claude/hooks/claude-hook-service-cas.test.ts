@@ -200,7 +200,7 @@ describe('ClaudeHookService CAS retries (#18092)', () => {
         injectSentinel(configPath)
       }
     }
-    expect(service.install({ claudeVersion: '2.1.300' }).state).toBe('installed')
+    expect((await service.install({ claudeVersion: '2.1.300' })).state).toBe('installed')
     expect(installInjected).toBe(true)
     expect(markerExistedOnFailedAttempt).toBe(false)
     expect(existsSync(markerPath)).toBe(true)
@@ -219,7 +219,7 @@ describe('ClaudeHookService CAS retries (#18092)', () => {
         injectSentinel(configPath, { after_retire_race: true }, ['statusLine'])
       }
     }
-    expect(service.install({ claudeVersion: '1.0.63' }).state).toBe('installed')
+    expect((await service.install({ claudeVersion: '1.0.63' })).state).toBe('installed')
     expect(retireInjected).toBe(true)
     expect(existsSync(markerPath)).toBe(false)
     expect(readJson(configPath)).toMatchObject({

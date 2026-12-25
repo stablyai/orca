@@ -65,9 +65,9 @@ describe('paired-server ask admission and Off races', () => {
   it('rolls back delivery atomically if the switch turns Off after name lookup before SQLite commit', async () => {
     await allowed()
     const db = rig.computer.db
-    const originalAdmit = db.admitBotRequest.bind(db)
+    const originalAdmit = db.botRequests.admitBotRequest.bind(db.botRequests)
     let flipped = false
-    vi.spyOn(db, 'admitBotRequest').mockImplementationOnce((input) => {
+    vi.spyOn(db.botRequests, 'admitBotRequest').mockImplementationOnce((input) => {
       // Simulate Off landing right before the admission savepoint commits.
       if (input.message.id) {
         db.db
@@ -85,7 +85,7 @@ describe('paired-server ask admission and Off races', () => {
     )
 
     expect(db.getUnreadMessages(DOCS_HOME)).toEqual([])
-    expect(db.getBotRequest(sent.message.id)).toBeUndefined()
+    expect(db.botRequests.getBotRequest(sent.message.id)).toBeUndefined()
     expect(db.getMessageById(sent.message.id)).toBeUndefined()
     expect(getPairedServerAsk(db, sent.message.id)?.state).toBe('card')
   })
