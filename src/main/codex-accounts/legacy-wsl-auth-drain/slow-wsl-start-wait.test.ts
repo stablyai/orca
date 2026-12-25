@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { createSettings } from '../runtime-home/runtime-home-settings-test-fixtures'
 import {
+  createCodexAuthJson,
   setupRuntimeHomeTest,
   teardownRuntimeHomeTest,
   testState
@@ -96,17 +97,28 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it('refuses Codex when an old login may exist and the repeated drain hits a WSL host error', async () => {
+const login = (id: string) =>
+  Buffer.from(createCodexAuthJson(`${id}@synthetic.test`, id, id)).toString('base64')
+const repeats: [string, Awaited<ReturnType<typeof wsl>>[], string | null][] = [
+  [
+    'refuses Codex when the repeated drain hits a WSL host error',
+    [{ code: 0xffffffff, timedOut: false }],
+    'inspect failed (timeout)'
+  ],
+  [
+    'starts Codex when the old login belongs to no current account',
+    [`ORCA_DRAIN_INSPECT_STARTED\n${login('old')}\nmissing\n`, `present:${login('current')}\n`],
+    null
+  ]
+]
+it.each(repeats)('after a slow WSL start, %s', async (_name, repeat, refusal) => {
   setupRuntimeHomeTest()
   installFakeAppEnvironment({ getPath: () => testState.userDataDir })
   const scripts: string[] = []
   wsl = async ({ script }) => {
     scripts.push(script!)
-    return scripts.length === 1
-      ? { code: null, timedOut: true }
-      : scripts.length === 2
-        ? 'ORCA_OLD_CODEX_LOGIN'
-        : { code: 0xffffffff, timedOut: false }
+    const answers = [{ code: null, timedOut: true }, 'ORCA_OLD_CODEX_LOGIN', ...repeat]
+    return answers[scripts.length - 1] ?? ''
   }
   // After the setup, which resets the modules.
   const { CodexRuntimeHomeService } = await import('../runtime-home-service')
@@ -119,14 +131,15 @@ it('refuses Codex when an old login may exist and the repeated drain hits a WSL 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the closed-pane check reads an empty store as holding no pane.
   const paneStartWatch = watchPaneStart({} as never, { paneKey, worktreeId })!
 
-  await expect(
-    runAsWslLaunchUserAct({ isWsl: true, passiveRestore: false, distro: 'd' }, () =>
-      service.prepareForCodexLaunchAsync({ runtime: 'wsl', wslDistro: 'd' }, undefined, {
-        paneStartWatch
-      })
-    )
-  ).rejects.toThrow('inspect failed (timeout)')
-  expect(scripts).toHaveLength(3)
+  const launch = runAsWslLaunchUserAct({ isWsl: true, passiveRestore: false, distro: 'd' }, () =>
+    service.prepareForCodexLaunchAsync({ runtime: 'wsl', wslDistro: 'd' }, undefined, {
+      paneStartWatch
+    })
+  )
+  await (refusal
+    ? expect(launch).rejects.toThrow(refusal)
+    : expect(launch).resolves.toContain('.codex'))
+  expect(scripts.length).toBeGreaterThanOrEqual(2 + repeat.length)
   expect(scripts[2]).toBe(scripts[0])
   paneStartWatch.stop()
   vi.restoreAllMocks()

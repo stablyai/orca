@@ -24,17 +24,14 @@ import {
   SOURCE_AUTH_ABSENT_EXIT
 } from './legacy-wsl-runtime-auth-drain-exit-codes'
 import {
-  legacyWslAuthDrainInconclusive,
   noteLegacyWslAuthDrainOutcome,
-  type LegacyWslAuthDrainOutcome
+  type LegacyWslAuthDrainOutcome,
+  type LegacyWslAuthDrainStartOptions,
+  type LegacyWslAuthDrainStatus,
+  type LegacyWslRuntimeAuthDestinationResult
 } from './legacy-wsl-auth-drain-outcomes'
 
 const DRAIN_MARKER_NAME = 'direct-home-auth-drain-v1.json'
-
-export type LegacyWslRuntimeAuthDestination = {
-  authContents: string
-  linuxHomePath: string
-}
 
 type LegacyWslRuntimeAuthDrainOptions = {
   distro: string
@@ -42,7 +39,7 @@ type LegacyWslRuntimeAuthDrainOptions = {
   legacyPanePresent: boolean
   resolveDestination: (
     runtimeAuthContents: string
-  ) => LegacyWslRuntimeAuthDestination | null | Promise<LegacyWslRuntimeAuthDestination | null>
+  ) => LegacyWslRuntimeAuthDestinationResult | Promise<LegacyWslRuntimeAuthDestinationResult>
 }
 
 /**
@@ -51,7 +48,7 @@ type LegacyWslRuntimeAuthDrainOptions = {
  */
 class LegacyWslAuthInspectUnavailableError extends Error {}
 
-const drainQueueByDistro = new Map<string, Promise<void>>()
+const drainQueueByDistro = new Map<string, Promise<LegacyWslAuthDrainStatus>>()
 const completedDistroKeys = new Set<string>()
 const pendingSessionBridgeRouteByDistro = new Map<string, string>()
 const MAX_DRAIN_DISTRO_ENTRIES = 128
@@ -80,38 +77,27 @@ function rememberPendingRoute(key: string, route: string): void {
   }
 }
 
-export type LegacyWslAuthDrainStartOptions = {
-  throwOnFailure?: boolean
-  /** Rejects with this, rather than let Codex start, when the drain could not settle the login. */
-  inconclusiveError?: unknown
-}
-
 export function startLegacyWslRuntimeAuthDrain(
   options: LegacyWslRuntimeAuthDrainOptions,
   startOptions: LegacyWslAuthDrainStartOptions = {}
 ): Promise<void> {
   const key = options.distro.trim().toLowerCase()
-  if (startOptions.inconclusiveError) {
-    const { inconclusiveError, ...rest } = startOptions
-    return startLegacyWslRuntimeAuthDrain(options, rest).then(() => {
-      if (legacyWslAuthDrainInconclusive(key)) {
-        throw inconclusiveError
-      }
-    })
-  }
   if (completedDistroKeys.has(key)) {
     return Promise.resolve()
   }
   // Coalesce callers so polling a pending migration cannot build an unbounded promise chain.
   const inFlight = drainQueueByDistro.get(key)
   if (inFlight) {
-    return startOptions.throwOnFailure ? logInspectUnavailable(inFlight) : logDrainFailure(inFlight)
+    return startOptions.throwOnFailure
+      ? logInspectUnavailable(inFlight, startOptions.unknownError)
+      : logDrainFailure(inFlight)
   }
   const next = drainLegacyWslRuntimeAuth(options).then(
     (status) => {
       if (status === 'complete') {
         rememberCompletedDistro(key)
       }
+      return status
     },
     (error: unknown) => {
       noteLegacyWslAuthDrainOutcome(
@@ -128,32 +114,47 @@ export function startLegacyWslRuntimeAuthDrain(
     }
   }
   void next.then(clearQueue, clearQueue)
-  return startOptions.throwOnFailure ? logInspectUnavailable(next) : logDrainFailure(next)
+  return startOptions.throwOnFailure
+    ? logInspectUnavailable(next, startOptions.unknownError)
+    : logDrainFailure(next)
 }
 
 /** The drain now running for a distro, whoever asked for it. */
-export function runningLegacyWslRuntimeAuthDrain(distro: string): Promise<void> | undefined {
+export function runningLegacyWslRuntimeAuthDrain(distro: string): Promise<unknown> | undefined {
   return drainQueueByDistro.get(distro.trim().toLowerCase())
 }
 
-function logInspectUnavailable(task: Promise<void>): Promise<void> {
-  return task.catch((error) => {
-    if (!(error instanceof LegacyWslAuthInspectUnavailableError)) {
-      throw error
+function logInspectUnavailable(
+  task: Promise<LegacyWslAuthDrainStatus>,
+  unknownError: unknown
+): Promise<void> {
+  return task.then(
+    (status) => {
+      if (status === 'unknown' && unknownError) {
+        throw unknownError
+      }
+    },
+    (error) => {
+      if (!(error instanceof LegacyWslAuthInspectUnavailableError)) {
+        throw error
+      }
+      if (unknownError) {
+        throw unknownError
+      }
+      console.warn('[codex-wsl-auth-drain] Legacy runtime auth drain deferred:', error.message)
     }
-    console.warn('[codex-wsl-auth-drain] Legacy runtime auth drain deferred:', error.message)
-  })
+  )
 }
 
-function logDrainFailure(task: Promise<void>): Promise<void> {
-  return task.catch((error) => {
+async function logDrainFailure(task: Promise<unknown>): Promise<void> {
+  await task.catch((error) => {
     console.warn('[codex-wsl-auth-drain] Failed to drain legacy runtime auth:', error)
   })
 }
 
 export async function drainLegacyWslRuntimeAuth(
   options: LegacyWslRuntimeAuthDrainOptions
-): Promise<'complete' | 'pending'> {
+): Promise<LegacyWslAuthDrainStatus> {
   const distroKey = options.distro.trim().toLowerCase()
   const paths = resolveLegacyRuntimePaths(options.guestHomeLinuxPath)
   const inspection = await runWslProcess({
@@ -196,12 +197,12 @@ export async function drainLegacyWslRuntimeAuth(
   const inspected = payload === null ? null : parseLegacyRuntimeInspection(payload)
   if (!inspected) {
     note('deferred')
-    return 'pending'
+    return 'unknown'
   }
   const destination = await options.resolveDestination(inspected.authContents)
-  if (!destination) {
+  if (!destination || destination === 'no-matching-login') {
     note('deferred')
-    return 'pending'
+    return destination ? 'pending' : 'unknown'
   }
   const freshness = compareCodexAuthFreshness(inspected.authContents, destination.authContents)
   const promoteAuth =
@@ -239,7 +240,7 @@ export async function drainLegacyWslRuntimeAuth(
     // A marker found on recovery means the apply finished despite its exit; a throw notes failed.
     const recovered = await recoverAfterFailedApply(options.distro, paths)
     note(recovered === 'complete' ? 'drained' : 'failed')
-    return recovered
+    return recovered === 'complete' ? recovered : 'unknown'
   }
   note('drained')
   if (!deleteSource) {

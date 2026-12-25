@@ -14,8 +14,8 @@ import { hasRecordedLegacyWslCodexPane } from '../../../codex/configuration/home
 import type { PaneStartWatch } from '../../legacy-wsl-auth-drain/pane-start-watch'
 import type {
   LegacyWslAuthDrainStartOptions,
-  LegacyWslRuntimeAuthDestination
-} from '../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'
+  LegacyWslRuntimeAuthDestinationResult
+} from '../../legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
 import type { WslCodexAuthRead } from './wsl-codex-auth-batch-reader'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { CodexRateLimitHomeResolution } from '../runtime-home-service-types'
@@ -180,7 +180,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
     if (drainNeeded) {
       await this.startLegacyWslAuthDrain(target, {
         throwOnFailure: true,
-        inconclusiveError: failed.error
+        unknownError: failed.error
       })
     }
     failed.watch.signal.throwIfAborted()
@@ -189,7 +189,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
   protected async resolveLegacyWslAuthDestination(
     distro: string,
     runtimeAuthContents: string
-  ): Promise<LegacyWslRuntimeAuthDestination | null> {
+  ): Promise<LegacyWslRuntimeAuthDestinationResult> {
     const accountHomes = this.store.getSettings().codexManagedAccounts.flatMap((account) => {
       const wslHome = getWslManagedHomeIdentity(account)
       return wslHome?.distro.toLowerCase() === distro.toLowerCase()
@@ -235,11 +235,11 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
     }
     const systemAuth = reads[accountHomes.length] ?? { kind: 'unreadable' }
     if (systemAuth.kind !== 'present') {
-      return null
+      return systemAuth.kind === 'missing' ? 'no-matching-login' : null
     }
     return codexAuthMatchesSystemDefaultIdentity(runtimeAuthContents, systemAuth.contents)
       ? { authContents: systemAuth.contents, linuxHomePath: parsedSystemHome.linuxPath }
-      : null
+      : 'no-matching-login'
   }
 
   protected joinWslPath(basePath: string, ...segments: string[]): string {

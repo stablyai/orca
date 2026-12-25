@@ -2,6 +2,26 @@
 export const LEGACY_WSL_AUTH_DRAIN_OUTCOMES = ['nothing', 'drained', 'deferred', 'failed'] as const
 export type LegacyWslAuthDrainOutcome = (typeof LEGACY_WSL_AUTH_DRAIN_OUTCOMES)[number]
 
+type LegacyWslRuntimeAuthDestination = {
+  authContents: string
+  linuxHomePath: string
+}
+
+/** `null`: whose login it is could not be told. */
+export type LegacyWslRuntimeAuthDestinationResult =
+  | LegacyWslRuntimeAuthDestination
+  | 'no-matching-login'
+  | null
+
+/** `unknown`: Codex may still have an older copy of the login. */
+export type LegacyWslAuthDrainStatus = 'complete' | 'pending' | 'unknown'
+
+export type LegacyWslAuthDrainStartOptions = {
+  throwOnFailure?: boolean
+  /** Rejects with this, rather than let Codex start, when the drain ends `unknown`. */
+  unknownError?: unknown
+}
+
 const MAX_DISTROS = 128
 const byDistro = new Map<string, LegacyWslAuthDrainOutcome>()
 
@@ -14,12 +34,6 @@ export function noteLegacyWslAuthDrainOutcome(
   if (byDistro.size > MAX_DISTROS) {
     byDistro.delete(byDistro.keys().next().value!)
   }
-}
-
-/** Whether the distro's last drain ended without knowing that Codex has its newest login. */
-export function legacyWslAuthDrainInconclusive(distroKey: string): boolean {
-  const outcome = byDistro.get(distroKey)
-  return outcome === 'deferred' || outcome === 'failed'
 }
 
 /** Distros per outcome; null before any drain ran this launch. */

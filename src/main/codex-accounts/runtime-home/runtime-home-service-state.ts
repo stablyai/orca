@@ -13,7 +13,7 @@ import type {
   CodexSelfContainedManagedHomeResolution
 } from './runtime-home-service-types'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
-import type { LegacyWslRuntimeAuthDestination } from '../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'
+import type { LegacyWslRuntimeAuthDestinationResult } from '../legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
 
 export abstract class CodexRuntimeHomeState {
   // Mirror baseline owner; null means system default.
@@ -144,7 +144,7 @@ export abstract class CodexRuntimeHomeState {
   protected abstract resolveLegacyWslAuthDestination(
     distro: string,
     runtimeAuthContents: string
-  ): Promise<LegacyWslRuntimeAuthDestination | null>
+  ): Promise<LegacyWslRuntimeAuthDestinationResult>
   protected abstract joinWslPath(basePath: string, ...segments: string[]): string
   protected abstract resolveWslDefaultTarget(
     target: CodexAccountSelectionTarget
