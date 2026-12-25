@@ -8,12 +8,12 @@ import {
 } from '../../shared/composio/composio-apps'
 import { freeBotToolName, type BotToolServer } from '../../shared/bot-tools'
 import { addBotTool, takenAgentToolNames, type BotToolsHome } from '../bots/bot-tools-host'
-import { changeBotToolServers, readBotToolServers } from '../bots/bot-tools-file'
+import { changeBotToolServers, readBotToolServers } from '../bots/tools/bot-tools-file'
 import {
   newBotToolCredentialId,
   readBotToolCredential,
   type BotToolCredential
-} from '../bots/bot-tool-credentials'
+} from '../bots/tools/bot-tool-credentials'
 import type { ComposioApi } from './composio-api'
 
 export const composioServerOf = (servers: readonly BotToolServer[]) =>

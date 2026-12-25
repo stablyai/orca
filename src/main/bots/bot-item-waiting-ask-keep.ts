@@ -14,7 +14,7 @@ import {
   parseBotItemEventId,
   type BotItemActor
 } from '../../shared/bots/items/bot-items'
-import { eventRecordOf, eventViewOf, optionalInteger } from './bot-items-rows'
+import { eventRecordOf, eventViewOf, optionalInteger } from './items/bot-items-rows'
 
 /** The pairing rules a kept ask was worked out by; bump it with any change to what
  *  `botItemQuestionPairing` pairs. Kept asks are also keyed by the build (its commit, or on the server,

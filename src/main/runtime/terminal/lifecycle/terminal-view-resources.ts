@@ -1,4 +1,5 @@
 import type { TerminalSizeControl } from '../layout/terminal-size-control'
+import type { SidebarFacts } from '../../sidebar-inputs/sidebar-facts'
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { RuntimePtyForegroundAgent } from './runtime-pty-foreground-agent'
@@ -44,6 +45,7 @@ import { PtyOutputSequences } from '../output/pty-output-sequences'
 import { PtyEscapeTails } from '../output/pty-escape-tails'
 
 export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWithStopRequestedPtyIds {
+  abstract readonly sidebarFacts: SidebarFacts | null
   protected readonly terminalIdentity = createCrewNotifiedTerminalIdentity(this.crewChanges)
   ownerWindowKeyForWorkspaceKey(_workspaceKey: string): string | null {
     return null
@@ -95,13 +97,10 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   protected abstract recheckHookAgentPresenceForPty(ptyId: string): Promise<unknown>
   protected abstract deliverPendingMessagesForPty(ptyId: string): void
 
-  /** A terminal went out of contact, came back or ended. */
-  protected onPtyLivenessChanged(_ptyId: string): void {}
-
   protected readonly ptyLiveness = new PtyLiveness(this.terminalIdentity, {
     hasPane: (ptyId) => this.leafExistsForPty(ptyId),
     recheckAgentPresence: (ptyId) => this.recheckHookAgentPresenceForPty(ptyId),
-    statusChanged: (ptyId) => this.onPtyLivenessChanged(ptyId)
+    statusChanged: (ptyId) => this.sidebarFacts?.workspaceActivity.refreshPty(ptyId)
   })
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
   protected abstract markPaneLiveTitlesDirty(ref: string): void
