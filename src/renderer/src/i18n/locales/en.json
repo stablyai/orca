@@ -29777,6 +29777,7 @@
       "cancel": "Cancel",
       "distroReplacedFoldersUnreadable": "Couldn't check which project folders are in {{distro}}, so nothing was moved. Try Move to host again.",
       "distroReplacedRegistryUnreadable": "Couldn't read Windows' list of WSL distros, so nothing was moved. Try Move to host again.",
+      "distroReplacedWindowNotSaved": "Nothing was moved. Check unsaved changes in every window and keep a copy of each version before trying Move to host again.",
       "distroReplacedMoveRunning": "A move to the {{distro}} host is already running. Try Move to host again when it finishes.",
       "deferred": "Finishing your move to the {{distro}} host: some terminals or chats are still busy.",
       "waitingConnectFailed": "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
@@ -35447,7 +35448,6 @@
     },
     "pins": {
       "saveFailed": "Could not save pins on this device.",
-      "added": "{{name}} pinned",
       "removed": "{{name}} unpinned",
       "position": "{{name}}, {{at}} of {{count}}",
       "also": "Also pinned:",
