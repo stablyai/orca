@@ -204,11 +204,7 @@ it('serves reads, quick open, search, and outside-root/symlink refusals over rea
   const f = await openBackend('reads-parity-')
   expect(BACKEND_FILESYSTEM_READ_IPC_INVOKE_CHANNELS).toHaveLength(20)
   expect(f.registered).toEqual(new Set(BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS))
-  expect(
-    ['fs:writeFile', 'fs:prepareDroppedPaths', 'fs:downloadFile', 'notebook:start'].some((ch) =>
-      f.registered.has(ch)
-    )
-  ).toBe(false)
+  expect(['fs:downloadFile', 'notebook:start'].some((ch) => f.registered.has(ch))).toBe(false)
 
   const outsideDir = join(f.dir, 'outside')
   const mainFile = join(f.repoDir, 'src', 'hello.ts')

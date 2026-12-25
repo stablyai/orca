@@ -301,6 +301,40 @@ describe('backend core IPC forwarding and host', () => {
     expect(ipcHandles.size).toBe(0)
   })
 
+  it('does not abort a requested file write when its window closes or reloads right after', async () => {
+    const signals = new Map<string, AbortSignal>()
+    const release = Promise.withResolvers<void>()
+    const callRuntimeControl = vi.fn(
+      async (_method: string, params: unknown, signal?: AbortSignal) => {
+        const { channel } = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
+        signals.set(channel, signal!)
+        await release.promise
+        return { ok: true }
+      }
+    )
+    const forwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
+    )
+    forwarder.register()
+    const sender = createFakeSender(77)
+    const writeCall = ipcHandles.get('fs:writeFile')!(
+      { sender, senderFrame: sender.mainFrame },
+      { filePath: '/repo/a.ts', content: 'saved' }
+    )
+    const readCall = ipcHandles.get('fs:readFile')!(
+      { sender, senderFrame: sender.mainFrame },
+      { filePath: '/repo/a.ts' }
+    )
+    sender.destroy()
+    expect(signals.get('fs:writeFile')?.aborted).toBe(false)
+    expect(signals.get('fs:readFile')?.aborted).toBe(true)
+    release.resolve()
+    await expect(writeCall).resolves.toEqual({ ok: true })
+    await expect(readCall).resolves.toEqual({ ok: true })
+    forwarder.dispose()
+  })
+
   it('forwards allow-listed invokes, handles host send/trash callbacks, and maps backend death to backend_unavailable', async () => {
     const host = createBackendCoreIpcHost()
     host.registrar.handle('stats:summary', () => ({ totalSessions: 42 }))
@@ -369,6 +403,13 @@ describe('backend core IPC forwarding and host', () => {
       path: '/tmp/session.jsonl'
     })
     expect(trashItem).toHaveBeenCalledWith('/tmp/session.jsonl')
+    trashItem.mockRejectedValueOnce(Object.assign(new Error('Failed to move'), { code: 'ENOENT' }))
+    await expect(
+      runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
+        op: 'trash',
+        path: '/tmp/missing.jsonl'
+      })
+    ).rejects.toThrow(/ENOENT: no such file or directory/)
 
     // Backend death mid-call fails once with backend_unavailable and next call succeeds after restart.
     backendAlive = false

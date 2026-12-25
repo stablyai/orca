@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { FILESYSTEM_WRITE_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import type { Store } from '../../persistence/loading-store/store'
 import type * as LazyIpcHandleGroup from '../lazy-ipc-handle-group'
 
@@ -61,6 +62,7 @@ it('serves content search and its cancel on first invoke, before any file listin
 })
 
 it('installs every lazily loaded channel only through its own group entry point', async () => {
+  expect(groups.some((group) => group.channels === FILESYSTEM_WRITE_CHANNELS)).toBe(true)
   const eager = new Set(handlers.keys())
   for (const { channels, load } of groups) {
     const registered: string[] = []

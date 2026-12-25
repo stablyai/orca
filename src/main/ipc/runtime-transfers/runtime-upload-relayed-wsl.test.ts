@@ -6,6 +6,12 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  getAppEnvironment,
+  hasAppEnvironment,
+  setAppEnvironment
+} from '../../../shared/app-lifecycle/app-environment'
+import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { toRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
@@ -22,20 +28,28 @@ type OwnSocketCall = [
 ]
 
 const { handlers, snapshots, disconnected, relayed, ownSocket } = vi.hoisted(() => ({
-  handlers: new Map<string, (event: unknown, args: unknown) => Promise<unknown>>(),
+  handlers: new Map<string, IpcHandleListener>(),
   snapshots: new Map<string, unknown>(),
   disconnected: new Set<string>(),
   relayed: new Array<{ method: string; params: unknown; envelope: unknown; send: unknown }>(),
   ownSocket: new Array<OwnSocketCall>()
 }))
 
-vi.mock('electron', () => ({
-  app: { getPath: () => '/data' },
-  ipcMain: {
-    handle: (channel: string, listener: (event: unknown, args: unknown) => Promise<unknown>) =>
-      handlers.set(channel, listener)
+const ipc: IpcHandleRegistrar = {
+  handle: (channel, listener) => {
+    handlers.set(channel, listener)
   }
-}))
+}
+const previousEnv = hasAppEnvironment() ? getAppEnvironment() : null
+setAppEnvironment({
+  getPath: () => '/data',
+  getAppPath: () => '/app',
+  getVersion: () => '1.0.0',
+  isPackaged: () => false,
+  onWillQuit: () => {},
+  exit: () => {},
+  getAppMetrics: () => []
+})
 vi.mock('../runtime-environments/connections/runtime-environment-request-connections', () => ({
   getRuntimeEnvironmentStatusSnapshot: (id: string) => snapshots.get(id) ?? null
 }))
@@ -97,7 +111,12 @@ const environmentId = toRelayedWslHostEnvironmentId({
 const dir = mkdtempSync(join(tmpdir(), 'orca-relayed-upload-'))
 const source = join(dir, 'photo.png')
 writeFileSync(source, 'png bytes')
-afterAll(() => rmSync(dir, { recursive: true, force: true }))
+afterAll(() => {
+  if (previousEnv) {
+    setAppEnvironment(previousEnv)
+  }
+  rmSync(dir, { recursive: true, force: true })
+})
 
 function request(id = environmentId) {
   const stat = statSync(source)
@@ -118,9 +137,15 @@ function request(id = environmentId) {
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the upload handler never reads the store.
-registerFilesystemMutationHandlers({} as never)
+registerFilesystemMutationHandlers({} as never, ipc)
 const upload = (id = environmentId) =>
-  handlers.get('fs:uploadExternalFileToRuntime')!({ sender: new EventEmitter() }, request(id))
+  Promise.resolve(
+    handlers.get('fs:uploadExternalFileToRuntime')!(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: upload handler reads only event.sender lifetime hooks.
+      { sender: new EventEmitter() } as never,
+      request(id)
+    )
+  )
 
 beforeEach(() => {
   snapshots.clear()
