@@ -16,7 +16,11 @@ import { nonLocalHostSessionEntries, type HostSessionSlices } from './workspace-
 import type { SessionRelevantField } from './workspace-session'
 
 /** A write main accepted but could not fully apply (a fenced partition): resend these fields later. */
-export type SessionWriteOutcome = { pendingFields?: readonly SessionRelevantField[] }
+export type SessionWriteOutcome = {
+  pendingFields?: readonly SessionRelevantField[]
+  /** Main stored none of a partition's whole fields, which is how unsaved texts are sent. */
+  isSkipped?: boolean
+}
 
 export function planAcknowledgedHostPatch(
   api: SessionApi,
