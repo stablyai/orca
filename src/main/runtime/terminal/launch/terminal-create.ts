@@ -245,14 +245,14 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
             )
             this.rememberSavedTerminalLaunchResult(result.id, result)
           }
-          this.watchLaunchedAgent(pty, launched)
+          this.daemonLaunchNotes.watch(pty, launched)
           recordPtySurface(id, pty)
         }
         const handle = pty ? this.issuePtyHandle(pty) : preAllocatedHandle
         const executionHostMetadata = this.getPtyExecutionHostMetadata(result.id)
         const launchIncarnationId = result.incarnationId ?? executionHostMetadata.incarnationId
         if (pty && !launch.adoptedStablePane && launchOpts.deferMobileSessionPublish !== true) {
-          this.publishPtyBackedMobileSessionTerminal(list, pty, {
+          this.ptyBackedSessionTabs.publish(list, pty, {
             tabId,
             leafId,
             title: launch.effectiveTitle ?? null,

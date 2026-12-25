@@ -11,7 +11,7 @@ import type {
   WorkspaceBotOwner
 } from '../../../shared/worktree/types'
 import type { CreateWorktreeResult } from '../../../shared/worktree/create-types'
-import { RuntimeRemoteFetchOperations } from '../repositories/runtime-remote-fetch-operations'
+import { OrcaRuntimeWithCreateManagedWorktree } from './creation/workspace-creation'
 import type { RuntimeGitHubWorktreeBaseArgs } from '../integrations/github/runtime-github-worktree-base'
 import type { RuntimeGitLabWorktreeBaseArgs } from '../integrations/gitlab/runtime-gitlab-worktree-base'
 import { RuntimeProvisionedWorkspaceAdoption } from './creation/runtime-provisioned-workspace-adoption'
@@ -44,7 +44,7 @@ function writesWorkspaceRecords(domains: readonly string[] | undefined): boolean
   return domains === undefined || WORKSPACE_RECORD_DOMAINS.some((d) => domains.includes(d))
 }
 
-export abstract class RuntimeWorkspaceMetadata extends RuntimeRemoteFetchOperations {
+export abstract class RuntimeWorkspaceMetadata extends OrcaRuntimeWithCreateManagedWorktree {
   private readonly reviewBase = new RuntimeWorktreeReviewBase({
     getStore: () => this.store,
     resolveRepoSelector: (selector) => this.resolveRepoSelector(selector)
@@ -137,9 +137,9 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeRemoteFetchOperati
       store: this.store ? this.requireStore() : null,
       resolveWorktree: (selector) => this.resolveGitWorktreeSelector(selector),
       resolveRemoteTrackingBase: (repoPath, base, options) =>
-        this.resolveRemoteTrackingBase(repoPath, base, options),
+        this.remoteFetches.resolveRemoteTrackingBase(repoPath, base, options),
       fetchRemote: (repoPath, remote, options) =>
-        this.fetchRemoteWithCache(repoPath, remote, options)
+        this.remoteFetches.fetchRemoteWithCache(repoPath, remote, options)
     })
   }
 
