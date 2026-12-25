@@ -5,6 +5,7 @@ import { linuxAgent } from './paired.mjs'
 import { folder } from './kept-folder-chats.mjs'
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
+import { readFileSync, writeFileSync } from 'node:fs'
 const { step, log, js, guest, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 1800) => JSON.stringify(x)?.slice(0, n), sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex')
 const put = (o, p, v) => { if (!p.length) return v; o ??= {}; o[p[0]] = put(o[p[0]], p.slice(1), v); return o }
 // without edit: only says what the saved chat rows of the folder look like
@@ -15,6 +16,8 @@ function rows(tag, t, edit) {
     let did = 0; const walk = (x, at) => { if (!x || typeof x !== 'object' || at.length > 3) return; if (x.unifiedTabs) { const host = /wsl|runtime/.test(at.slice(1).join('/')); for (const [k, l] of Object.entries(x.unifiedTabs)) if (/^folder:/.test(k)) { log(`ROWS ${t}, ${at.join('/')}: ${short(l.map((y) => [y.contentType, y.id?.slice(-6), y.executionHostId ?? 'no name']))}`); if (edit && !host) for (const y of l) if (y.contentType === 'agent-session' && y.executionHostId) { delete y.executionHostId; did++ } } if (edit && host) for (const f of Object.values(x)) if (f && typeof f === 'object' && !Array.isArray(f)) for (const k of Object.keys(f)) if (/^folder:/.test(k)) { delete f[k]; did++ } } for (const [k, y] of Object.entries(x)) if (k !== 'unifiedTabs') walk(y, [...at, k]) }; walk(v, [doc.domain])
     if (did) { const text = JSON.stringify(v), rev = Number(db.prepare("select value from profile_state_meta where key='revision'").get().value) + 1; db.exec('begin'); db.prepare("update profile_state_meta set value=? where key='revision'").run(String(rev)); db.prepare('update profile_state_documents set payload=?,revision=?,content_hash=?,updated_at=? where domain=?').run(text, rev, sha(text), Date.now(), doc.domain); db.exec('commit; pragma wal_checkpoint(truncate)'); log(`EDITED BY HAND ${doc.domain}: ${did} places`) }
   } db.close()
+  // the host's tabs seen last are read too: without them the host has nothing saved for the folder
+  for (const f of q.stateFiles(tag).filter((f) => /remote-server-last-seen\.json$/.test(f))) { const j = JSON.parse(readFileSync(f, 'utf8')); let n = 0; for (const x of Object.values(j.servers ?? {})) for (const k of Object.keys(x.workspaces ?? {})) if (/^folder:/.test(k)) { n++; if (edit) delete x.workspaces[k] } if (edit && n) writeFileSync(f, JSON.stringify(j)); log(`LAST SEEN ${t}: ${n} entries of the folder${edit && n ? ', removed by hand' : ''}`) }
 }
 const look = async (t, tag, chat) => { const r = await js(`const s=g(),k=Object.keys(s.unifiedTabsByWorktree).filter(k=>/^folder:/.test(k));return {hosts:(await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.distro+'='+x.state),tabs:k.map(k=>s.unifiedTabsByWorktree[k].map(t=>[t.contentType,t.label.slice(0,30),t.id.slice(-6),t.executionHostId||'no name'])),strip:[...document.querySelectorAll('[data-tab-id]')].filter(e=>e.offsetParent).map(e=>[e.innerText.trim().slice(0,30),e.getAttribute('data-tab-id').slice(-6)])}`).catch(String); await q.shot(`${tag}-${t.replace(/\W+/g, '-')}`); log(`RESULT ${t}: the chat's tab is in the tab bar ${r.strip?.filter((x) => x[1] === chat).length} times | ${short(r)}`); return r }
 export async function run() {
