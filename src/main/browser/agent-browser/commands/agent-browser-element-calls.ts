@@ -6,6 +6,7 @@ import type { WebContents } from 'electron'
 import type { CapturedElement } from '../../cdp/commands/cdp-element-capture'
 import { readRecord, readString } from '../../cdp/input/guest-frame-input-sessions'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type CapturedTarget = { wc: WebContents; captured: CapturedElement }
 
@@ -146,10 +147,7 @@ export class AgentBrowserElementCalls {
       if (!session || !this.executor.getWebContents(session.webContentsId)) {
         throw this.executor.createPageUnavailableError(sessionName)
       }
-      throw new BrowserError(
-        'browser_cdp_error',
-        error instanceof Error ? error.message : String(error)
-      )
+      throw new BrowserError('browser_cdp_error', errorMessage(error))
     })
   }
 }

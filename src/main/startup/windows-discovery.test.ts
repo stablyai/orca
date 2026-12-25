@@ -1,5 +1,5 @@
 import { launchProcessSpecOnWindowsWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
-import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
+import { buildLocalPreflightEnv } from '../preflight/preflight-local-env'
 import { EventEmitter } from 'node:events'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

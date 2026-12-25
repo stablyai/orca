@@ -1,4 +1,4 @@
-/** D2c/C6 classify watch exits against fresh running lists and guest incarnation, publishing through onChange. Boot only for visible demand; background work waits for running evidence. Use monotonic timers and reverify after resume. */
+/** Classifies watch exits against fresh running lists and guest incarnation, publishing through onChange. Boot only for visible demand; background work waits for running evidence. Use monotonic timers and reverify after resume. */
 import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import { settleExitedDistroRunning } from './wsl-orcad-liveness-stopping-poll'
 import { settleFailedSupervisedConnect } from './wsl-orcad-liveness-connect-failure'
@@ -137,7 +137,7 @@ export class WslOrcadLivenessSupervisor {
     await Promise.all([...this.supervised.values()].map((entry) => this.stop(entry.distro)))
   }
 
-  /** E9: a poll must wait for this distro's verdict rather than reconnect (see the helper). */
+  /** A poll must wait for this distro's verdict rather than reconnect (see the helper). */
   isSettling(distro: string): boolean {
     return isSupervisedSettling(this.supervised.get(wslDistroHolderKey(distro)), this.now())
   }
@@ -247,7 +247,7 @@ export class WslOrcadLivenessSupervisor {
       return
     }
     if (isWatchOrHolderExit(trigger) && confirmsRunning(running, entry.key)) {
-      // Stopping distros can still appear running; exec into one could boot it again (E9).
+      // Stopping distros can still appear running; exec into one could boot it again.
       const current = (): boolean => entry.generation === generation
       running = await settleExitedDistroRunning(entry, this.deps, current, this.now, this.schedule)
       if (!current()) {

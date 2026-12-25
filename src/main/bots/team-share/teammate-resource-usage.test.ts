@@ -24,7 +24,7 @@ import {
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type { DaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-routing'
 import type { SessionInfo } from '../../daemon/protocol/daemon-session-info'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../ipc/pty/provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../providers/pty/registry'
 import { installPtySessionListingIpcHandler } from '../../ipc/pty/ipc/session-listing'
 import {
   noopPtyIpcSurface,

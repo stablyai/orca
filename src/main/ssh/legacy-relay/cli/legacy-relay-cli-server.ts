@@ -185,7 +185,7 @@ async function dispatchAsCaller(
 ): Promise<RpcResponse> {
   const methods = await loadLegacyRelayOrchestrationMethods()
   // Attach verified identity because the runtime no longer hosts this legacy terminal.
-  const authority = runtime.registerOrchestrationCompatibilitySshAttachment(
+  const authority = runtime.orchestrationSshAttachments.register(
     deps.targetId,
     `legacy-relay:${randomUUID()}`,
     {
@@ -219,7 +219,7 @@ async function dispatchAsCaller(
       { signal, authenticatedCallerFingerprint: fingerprint }
     )
   } finally {
-    runtime.releaseOrchestrationCompatibilitySshAttachment(authority.attachmentId)
+    runtime.orchestrationSshAttachments.release(authority.attachmentId)
   }
 }
 

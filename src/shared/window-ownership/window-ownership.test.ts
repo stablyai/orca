@@ -97,7 +97,7 @@ describe('window-ownership pure model', () => {
     expect(applyDiff(desiredPopped, desiredReturned)).toEqual(desiredReturned)
   })
 
-  it('2. N1: workspace popped out of a popped-out project', () => {
+  it('2. workspace popped out of a popped-out project', () => {
     const [a1, a2] = [
       wt('repoA::/a1', 'repoA', { instanceId: 'i1' }),
       wt('repoA::/a2', 'repoA', { instanceId: 'i2' })
@@ -111,7 +111,7 @@ describe('window-ownership pure model', () => {
       [id1]: 'win-proj-a',
       [id2]: 'win-proj-a'
     })
-    // F1: missing root entries never silently fall back to the row's own repo.
+    // Missing root entries never silently fall back to the row's own repo.
     expect(ownerOf(desiredOwners(proj.windows, rows, EMPTY_ROOTS), id1)).toBe('main')
 
     const nested = assignWindowClaim(proj.windows, 'win-ws-a1', wsClaim(a1.id, 'i1'))
@@ -133,7 +133,7 @@ describe('window-ownership pure model', () => {
     ])
   })
 
-  it('3. N2: pop out a project whose workspace already has a window', () => {
+  it('3. pop out a project whose workspace already has a window', () => {
     const [a1, a2] = [
       wt('repoA::/a1', 'repoA', { instanceId: 'i1' }),
       wt('repoA::/a2', 'repoA', { instanceId: 'i2' })
@@ -154,7 +154,7 @@ describe('window-ownership pure model', () => {
     ])
   })
 
-  it('4. N3: close project window with nested workspace open; multi-batch diff splits by (from, to)', () => {
+  it('4. close project window with nested workspace open; multi-batch diff splits by (from, to)', () => {
     const rows = [
       wt('repoA::/a1', 'repoA', { instanceId: 'i1' }),
       wt('repoA::/a2', 'repoA', { instanceId: 'i2' }),
@@ -178,7 +178,7 @@ describe('window-ownership pure model', () => {
     expect(diffWorkspaceOwners(appliedBefore, desiredAfter).batches).toEqual([
       { fromWindowKey: 'win-proj-a', toWindowKey: 'main', workspaces: [id2, id3] }
     ])
-    // F4: diff with multiple (from, to) pairs groups each pair into its own batch.
+    // Diff with multiple (from, to) pairs groups each pair into its own batch.
     expect(diffWorkspaceOwners(appliedProj, desiredAfter).batches).toEqual([
       { fromWindowKey: 'win-proj-a', toWindowKey: 'win-ws-a1', workspaces: [id1] },
       { fromWindowKey: 'win-proj-a', toWindowKey: 'main', workspaces: [id2, id3] }
@@ -186,7 +186,7 @@ describe('window-ownership pure model', () => {
     expect(applyDiff(appliedProj, desiredAfter)).toEqual(desiredAfter)
   })
 
-  it('5. W1-W3: child in B under parent in A follows A when popping A, B, or both (and cycles self-root)', () => {
+  it('5. child in B under parent in A follows A when popping A, B, or both (and cycles self-root)', () => {
     const parentA = wt('repoA::/p', 'repoA', { instanceId: 'pa' })
     const childB = wt('repoB::/c', 'repoB', { instanceId: 'cb' })
     const grandChildC = wt('repoC::/gc', 'repoC', { instanceId: 'gc' })
@@ -281,7 +281,7 @@ describe('window-ownership pure model', () => {
     })
   })
 
-  it('7. W6: re-parent changes root; re-sorting changes nothing (I6) and archived parents carry edges', () => {
+  it('7. re-parent changes root; re-sorting changes nothing and archived parents carry edges', () => {
     const parentA = wt('repoA::/p', 'repoA', { instanceId: 'pa' })
     const archivedMid = wt('repoB::/mid', 'repoB', { instanceId: 'mid', isArchived: true })
     const parentB = wt('repoB::/p', 'repoB', { instanceId: 'pb' })
@@ -327,7 +327,7 @@ describe('window-ownership pure model', () => {
     ])
   })
 
-  it('8. N6: new workspace in a claimed project (with and without cross-project parent) starts in project window', () => {
+  it('8. new workspace in a claimed project (with and without cross-project parent) starts in project window', () => {
     const parentA = wt('repoA::/p', 'repoA', { instanceId: 'pa' })
     const newInA = wt('repoA::/new', 'repoA', { instanceId: 'na' })
     const newChildInB = wt('repoB::/new-child', 'repoB', { instanceId: 'nb' })
@@ -354,7 +354,7 @@ describe('window-ownership pure model', () => {
     ])
   })
 
-  it('9. W10: folder root and floating terminal are never taken by a project window', () => {
+  it('9. folder root and floating terminal are never taken by a project window', () => {
     const folder = folderRow('notes')
     const childInRepoA = wt('repoA::/under-folder', 'repoA', { instanceId: 'uf' })
     const floating = wt(FLOATING_TERMINAL_WORKTREE_ID, '')
@@ -404,7 +404,7 @@ describe('window-ownership pure model', () => {
     })
   })
 
-  it('10. W12 & W15: same repo/workspace key on two hosts stay isolated; cross-store child follows root', () => {
+  it('10. same repo/workspace key on two hosts stay isolated; cross-store child follows root', () => {
     const sharedKey = 'orca::/same-path'
     const localW = wt(sharedKey, 'orca', { hostId: 'local', instanceId: 'loc-1' })
     const sshW = wt(sharedKey, 'orca', { hostId: 'ssh:build-box', instanceId: 'ssh-1' })
@@ -444,7 +444,7 @@ describe('window-ownership pure model', () => {
     ])
     const roots = resolveWorkspaceMembershipRoots({ rows, crossStoreLineage })
 
-    // F3: workspace claims with identical workspaceKey on two hosts stay distinct and never steal each other.
+    // Workspace claims with identical workspaceKey on two hosts stay distinct and never steal each other.
     const wsLocal = assignWindowClaim([], 'win-ws-local', wsClaim(sharedKey, 'loc-1', 'local'))
     const wsBothHosts = assignWindowClaim(
       wsLocal.windows,
@@ -476,7 +476,7 @@ describe('window-ownership pure model', () => {
     })
   })
 
-  it('11. W16: archiving drops workspace claim and removes project membership', () => {
+  it('11. archiving drops workspace claim and removes project membership', () => {
     const rows = [
       wt('repoA::/a1', 'repoA', { instanceId: 'i1', isArchived: true }),
       wt('repoA::/a2', 'repoA', { instanceId: 'i2', isArchived: true }),
@@ -502,7 +502,7 @@ describe('window-ownership pure model', () => {
     checkState(pruned.windows, unarchivedRows, roots, { [id1]: 'win-proj-a', [id2]: 'win-proj-a' })
   })
 
-  it('12. W20: same path with new instance id fails desiredOwners rule 1, drops claim, and places by membership', () => {
+  it('12. same path with new instance id fails desiredOwners rule 1, drops claim, and places by membership', () => {
     const recreated = wt('repoA::/a1', 'repoA', { instanceId: 'inst-2' })
     const noInstanceRow = wt('repoA::/legacy', 'repoA')
     const rows = [recreated, noInstanceRow]
@@ -516,7 +516,7 @@ describe('window-ownership pure model', () => {
       wsClaim(noInstanceRow.id, 'inst-old')
     ).windows
 
-    // F2: before pruning, desiredOwners rule 1 rejects the mismatched instanceId directly.
+    // Before pruning, desiredOwners rule 1 rejects the mismatched instanceId directly.
     expectOwners(desiredOwners(claims, rows, roots), {
       [idRecreated]: 'main',
       [idLegacy]: 'win-ws-legacy'
@@ -539,7 +539,7 @@ describe('window-ownership pure model', () => {
     })
   })
 
-  it('13. N8/W18: repo removed drops project and nested workspace claims on that host only', () => {
+  it('13. repo removed drops project and nested workspace claims on that host only', () => {
     const [a1, a2, b1] = [
       wt('repoA::/a1', 'repoA', { instanceId: 'i1' }),
       wt('repoA::/a2', 'repoA', { instanceId: 'i2' }),
@@ -553,7 +553,7 @@ describe('window-ownership pure model', () => {
     claims = assignWindowClaim(claims, 'win-ws-a2', wsClaim(a2.id, 'i2')).windows
     claims = assignWindowClaim(claims, 'win-ws-b1', wsClaim(b1.id, 'b1')).windows
     claims = assignWindowClaim(claims, 'win-ssh-proj-a', projClaim('repoA', 'ssh:box')).windows
-    // F3: SSH workspace claim with the same repoId and workspaceKey survives local repo removal.
+    // SSH workspace claim with the same repoId and workspaceKey survives local repo removal.
     claims = assignWindowClaim(claims, 'win-ssh-ws-a1', wsClaim(sshA1.id, 'sa1', 'ssh:box')).windows
 
     const afterRemove = dropClaimsForItemGone(claims, {
@@ -619,7 +619,7 @@ describe('window-ownership pure model', () => {
     ])
   })
 
-  it('14. N7: restore pruning runs parents first, drops dangling/archived/group/bad-version/mismatched records', () => {
+  it('14. restore pruning runs parents first, drops dangling/archived/group/bad-version/mismatched records', () => {
     const catalog: RestoreCatalogSnapshot = {
       registeredProjects: new Set([projectIdentityOf('local', 'repoA')]),
       existingFolderWorkspaces: new Set([wsId(folderWorkspaceKey('f-live'))]),
@@ -667,7 +667,7 @@ describe('window-ownership pure model', () => {
       'win-child-orphan',
       'win-folder-live'
     ])
-    // W11: secondary floating-terminal claim is stripped on restore while the primary project window survives.
+    // Secondary floating-terminal claim is stripped on restore while the primary project window survives.
     expect(result.restorable.find((r) => r.windowKey === 'win-proj-ok')?.payload.claims).toEqual([
       projClaim('repoA')
     ])
@@ -718,7 +718,7 @@ describe('window-ownership pure model', () => {
     let state = assignWindowClaim([], 'win-1', wsClaim(a1.id, 'i1')).windows
     state = assignWindowClaim(state, 'win-1', wsClaim(FLOATING_TERMINAL_WORKTREE_ID)).windows
 
-    // F5: releasing only a secondary claim keeps win-1 open; dropping or stealing the primary closes win-1.
+    // Releasing only a secondary claim keeps win-1 open; dropping or stealing the primary closes win-1.
     const releasedSec = releaseWindowClaims(state, 'win-1', wsClaim(FLOATING_TERMINAL_WORKTREE_ID))
     expect(releasedSec.windowsToClose).toEqual([])
     expect(releasedSec.windows).toEqual([{ windowKey: 'win-1', claims: [wsClaim(a1.id, 'i1')] }])
@@ -748,7 +748,7 @@ describe('window-ownership pure model', () => {
       desiredOwners([{ windowKey: MAIN_WINDOW_KEY, claims: [wsClaim(a1.id)] }], rows, EMPTY_ROOTS)
         .size
     ).toBe(0)
-    // S3: a group claim never joins a project or workspace window.
+    // A group claim never joins a project or workspace window.
     expect(
       assignWindowClaim(movedPrimary.windows, 'win-3', {
         kind: 'group',

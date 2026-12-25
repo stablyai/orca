@@ -127,16 +127,23 @@ async function runningRoot(suffix?: string) {
   return { input, journal, itemId: turn.itemId }
 }
 
-it('matches the saved turn end and epoch, with timestamp fallback limited to indexed evidence', () => {
+it('matches the saved turn end and epoch', () => {
   const failure = { at: failedAt, resetsAt, message: 'Quota hit' }
-  expect(findMatchedUsageLimitEnd(`partial\n${rollout}`, 'root', NOW, false)).toEqual(failure)
-  expect(findMatchedUsageLimitEnd(token, 'root', NOW)).toBeNull()
-  expect(findMatchedUsageLimitEnd(rollout, 'different', NOW)).toBeNull()
+  expect(findMatchedUsageLimitEnd(`partial\n${rollout}`, 'root')).toEqual(failure)
+  expect(findMatchedUsageLimitEnd(token, 'root')).toBeNull()
+  expect(findMatchedUsageLimitEnd(rollout, 'different')).toBeNull()
   const newerStart = row({ type: 'task_started' }, failedAt + 1)
-  expect(findMatchedUsageLimitEnd(`${rollout}\n${newerStart}`, 'root', NOW)).toBeNull()
-  expect(findMatchedUsageLimitEnd(`${token}\n${end()}`, 'root', NOW)).toEqual(failure)
-  expect(findMatchedUsageLimitEnd(`${token}\n${end()}`, 'root', NOW, false)).toBeNull()
-  expect(findMatchedUsageLimitEnd(`${token}\n${end()}`, 'root', 0)).toBeNull()
+  expect(findMatchedUsageLimitEnd(`${rollout}\n${newerStart}`, 'root')).toBeNull()
+})
+
+it('never settles the saved turn with an end that names no turn', async () => {
+  const { input, journal } = await runningRoot(hint)
+  createDb(home, `/sessions/${hint}`).close()
+  const laterTurn = row({ type: 'task_started', turn_id: 'later' }, failedAt - 1)
+  writeRollout(hint, `${laterTurn}\n${token}\n${end()}`)
+  await expect(catchUpCodexGoneRun(input)).resolves.toBeUndefined()
+  expect(await journal.reads.usageLimitCut()).toBeNull()
+  expect(await journal.reads.runningTurn({ root: true })).not.toBeNull()
 })
 
 it('keeps only a validated relative suffix through provider link storage', () => {

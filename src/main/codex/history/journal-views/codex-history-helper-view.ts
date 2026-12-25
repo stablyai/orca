@@ -11,6 +11,7 @@ export function helperView(input: {
   epoch: string
   known: ReadonlySet<string>
   assistants: ReadonlySet<string>
+  replySlots?: ReadonlyMap<string, number>
   latest: string | null
   latestPosition: AgentJournalPosition | null
   hasRows: boolean

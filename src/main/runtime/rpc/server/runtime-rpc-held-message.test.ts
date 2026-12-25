@@ -23,7 +23,7 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import type { BotShareDevice } from './pairing/bot-share-device-store'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
 import type * as ChatSession from '../../../bots/bot-chat-session'
-import type * as ChatTreeHost from '../../../bots/bot-chat-tree-host'
+import type * as ChatTreeHost from '../../../bots/chat-tree/bot-chat-tree-host'
 import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
 
 withTeamSharingOn()
@@ -40,7 +40,7 @@ vi.mock('../../../bots/bot-chat-session', async (importOriginal) => ({
     }
   )
 }))
-vi.mock('../../../bots/bot-chat-tree-host', async (importOriginal) => ({
+vi.mock('../../../bots/chat-tree/bot-chat-tree-host', async (importOriginal) => ({
   ...(await importOriginal<typeof ChatTreeHost>()),
   openEmptyBotChat: vi.fn(async () => null)
 }))
@@ -214,7 +214,7 @@ describe('a held message through the dispatcher', () => {
       outcome: 'accepted'
     })
     // It won the phone no time: a live call still needs its pass.
-    expect(server['teammatePhones'].refuses(accountPhone, 'agentSession.send')).toBe(true)
+    expect(server['teammateDevices'].phones.refuses(accountPhone, 'agentSession.send')).toBe(true)
 
     teammates.heard(['rtf_alice'])
     expect(await deliverHeld('acct-alice', { sessionId: OWN_CHAT }, 'msg-2')).toEqual({

@@ -2,6 +2,7 @@ import { GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY } from '../../../../sr
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { GitHubRepoSources, RepoSummary } from '../mobile-tasks-provider-detail-types'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 export const NOOP = () => {}
 export const GITHUB_REPO: RepoSummary = {
@@ -24,9 +25,6 @@ export type GitHubTestRecord = {
   assignedToMe: boolean
   reviewRequested?: boolean
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 export const makeGitHubRecord = (
   number: number,

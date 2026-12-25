@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { LookAroundRun } from './bot-background-run-history'
+import type { LookAroundRun } from './automations/bot-background-run-history'
 import { tidyUpFailureIsQuiet, tidyUpTurnedOff } from './bot-memory-tidy-up-failures'
 
 const SINCE = 1_000

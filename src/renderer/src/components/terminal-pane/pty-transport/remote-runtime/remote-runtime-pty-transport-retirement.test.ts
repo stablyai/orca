@@ -1,3 +1,8 @@
+import {
+  decodeTerminalStreamFrame,
+  decodeTerminalStreamJson,
+  TerminalStreamOpcode
+} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { getEventListeners } from 'node:events'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -198,5 +203,96 @@ it.each(['detach', 'destroy', 'pending destroy'])(
     const before = transport.getRecoveryState?.().phase
     replaceParent()
     expect(transport.getRecoveryState?.().phase).toBe(before)
+  }
+)
+
+async function openPanesOnOlderHost(count: number) {
+  const panes = await Promise.all(
+    Array.from({ length: count }, (_, index) => createPane(wsl, true, `tab-${index}`))
+  )
+  const transports = panes.map(({ transport }) => transport)
+  onTestFinished(() => transports.forEach((transport) => transport.destroy?.()))
+  const { getRemoteRuntimeTerminalMultiplexer } =
+    await import('@/runtime/hosted-terminals/streams/registry/remote-runtime-terminal-multiplexer-registry')
+  const release = getRemoteRuntimeTerminalMultiplexer(wsl).prewarm()
+  callbacks?.onResponse({ ok: true, result: { type: 'end', streamId: 1, closedChannel: true } })
+  callbacks?.onClose?.()
+  release()
+  type Channel = { terminals: string[]; closed: boolean; end: () => void }
+  const channels: Channel[] = []
+  bridge.runtimeSubscribe.mockImplementation(async (_, cb) => {
+    const channel: Channel = {
+      terminals: [],
+      closed: false,
+      end: () => {
+        cb.onResponse({ ok: true, result: { type: 'end', streamId: 1, closedChannel: true } })
+        cb.onClose()
+      }
+    }
+    channels.push(channel)
+    cb.onResponse({ ok: true, result: { type: 'ready' } })
+    return {
+      unsubscribe: () => {
+        channel.closed = true
+      },
+      sendBinary(bytes: Uint8Array<ArrayBufferLike>) {
+        const frame = decodeTerminalStreamFrame(bytes)
+        if (frame?.opcode === TerminalStreamOpcode.Subscribe) {
+          const request = decodeTerminalStreamJson<{ terminal: string }>(frame.payload)!
+          channel.terminals.push(request.terminal)
+        }
+      }
+    }
+  })
+  return { transports, channels }
+}
+
+it('gives each concurrent create only its own prewarmed channel on an older host', async () => {
+  const { transports, channels } = await openPanesOnOlderHost(3)
+  let created = 0
+  bridge.runtimeCall.mockImplementation(async ({ method }) =>
+    method === 'terminal.create'
+      ? { ok: true, result: { terminal: { handle: `terminal-${++created}` } } }
+      : { ok: false, error: { code: 'remote_runtime_unavailable', message: 'lost' } }
+  )
+  await Promise.all(transports.map((pane) => pane.connect({ url: '', callbacks: {} })))
+  expect(channels.map(({ terminals }) => terminals)).toEqual([
+    ['terminal-1'],
+    ['terminal-2'],
+    ['terminal-3']
+  ])
+
+  channels[0]!.end()
+  expect(channels.slice(1, 3).map(({ closed }) => closed)).toEqual([false, false])
+  expect(transports.slice(1).map((pane) => pane.getPtyId())).toEqual([
+    toRemoteRuntimePtyId('terminal-2', wsl),
+    toRemoteRuntimePtyId('terminal-3', wsl)
+  ])
+})
+
+it('attaches a restored host session on its prewarmed channel', async () => {
+  const { transports, channels } = await openPanesOnOlderHost(1)
+  await transports[0]!.connect({ url: '', sessionId: 'host-native-pty', callbacks: {} })
+  expect(channels.map(({ terminals }) => terminals)).toEqual([['terminal-1']])
+})
+
+it.each(['fails', 'is cancelled'])(
+  'closes the prewarmed channel when its create %s',
+  async (outcome) => {
+    const { transports, channels } = await openPanesOnOlderHost(1)
+    const create = Promise.withResolvers<unknown>()
+    bridge.runtimeCall.mockImplementation(async ({ method }) =>
+      method === 'terminal.create' ? create.promise : { ok: true, result: {} }
+    )
+    const connecting = transports[0]!.connect({ url: '', callbacks: {} })
+    await vi.waitFor(() => expect(channels).toHaveLength(1))
+    if (outcome === 'fails') {
+      create.resolve({ ok: false, error: { code: 'invalid_argument', message: 'no shell' } })
+    } else {
+      transports[0]!.destroy?.()
+      create.resolve({ ok: true, result: { terminal: { handle: 'terminal-1' } } })
+    }
+    await connecting
+    expect(channels).toMatchObject([{ terminals: [], closed: true }])
   }
 )

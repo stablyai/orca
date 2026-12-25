@@ -65,7 +65,7 @@ class ResubmitTestRuntime extends OrcaRuntimeService {
       heldBudgetMs: number
     }
   ): Promise<number> {
-    return this.resubmitHeldAgentPromptForSend(PTY_ID, generation, options, held)
+    return this.heldPromptRetries.resubmitForSend(PTY_ID, generation, options, held)
   }
 
   runWriteTerminalAgentPrompt(
@@ -77,7 +77,7 @@ class ResubmitTestRuntime extends OrcaRuntimeService {
   }
 }
 
-describe('resubmitHeldAgentPrompt single-miss resilience and renderGate ordering', () => {
+describe('held agent prompt retry single-miss resilience and renderGate ordering', () => {
   const stagedFiles: string[] = []
 
   afterEach(async () => {
@@ -105,7 +105,7 @@ describe('resubmitHeldAgentPrompt single-miss resilience and renderGate ordering
     })
     runtime.setupAgentPty('codex')
 
-    // Sequence of readHeldPromptDraft reads:
+    // Sequence of held-draft reads:
     // Retry 1: holds (main check) -> holds (post-beforeWrite recheck) => writes Enter #1 (gatedResubmits = 1)
     // Check 2: undefined (single transient repaint miss!) => must NOT exit (consecutiveGoneReads = 1)
     // Check 3: holds (main check) -> holds (post-beforeWrite recheck) => resets counter, writes Enter #2 (gatedResubmits = 2)

@@ -300,7 +300,7 @@ describe('BOT_LARK_METHODS', () => {
       value: { status: 'domain_switched', region: 'lark', nextIntervalSec: 2 }
     })
 
-    // Save failure must preserve the QR session and completed credentials for retry (A1).
+    // Save failure must preserve the QR session and completed credentials for retry.
     vi.spyOn(store, 'saveApp').mockRejectedValueOnce(new Error('disk_busy'))
     const [failedSave, overlappingPoll] = await Promise.all([
       callMethod('bots.lark.pollQr', { sessionId }, ctx),
@@ -494,7 +494,7 @@ describe('BOT_LARK_METHODS', () => {
     })
     const authedGetSpy = vi.spyOn(LarkRestClient.prototype, 'authedGet')
 
-    // A3: initial WS connect error does not abort setup and retries with backoff.
+    // Initial WS connect error does not abort setup and retries with backoff.
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const wsSpy = vi.spyOn(host.wsManager, 'connectApp')
     wsSpy.mockRejectedValueOnce(new Error('ws_blip')).mockResolvedValue(true)

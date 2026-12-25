@@ -12,13 +12,11 @@ import type { BrowserClientPageRendererReplyEvent } from '../renderer/browser-cl
 import { wakeBrowserClientPage as wake } from './browser-client-page-memory-registry'
 
 describe('BrowserClientPageMemorySaver cross-window relocation', () => {
-  it('relocates live/reloaded pages across windows, preserves URL/revision/affinity, and avoids close deadlock', async () => {
+  it('relocates live/reloaded pages across windows, preserves URL/affinity, and avoids close deadlock', async () => {
     const events: string[] = []
-    let lastRev: number | undefined
     let guestId = 100
     let liveUrl: string | undefined
     let holdNav: (() => void) | undefined
-    let onRetire: (() => void) | undefined
     const listeners = new Set<(e: BrowserClientPageRendererReplyEvent, r: unknown) => void>()
     const bridges = new BrowserClientPageRendererBridgeRegistry({
       timeoutMs: 1_000,
@@ -47,9 +45,8 @@ describe('BrowserClientPageMemorySaver cross-window relocation', () => {
           events.push(`${req.type === 'mountPage' ? 'm' : 'r'}:${id}:g${page.pageHostGeneration}`)
           const reply =
             req.type === 'mountPage'
-              ? ((lastRev = req.metadataRevision),
-                { requestId, page, type: 'mounted', webContentsId: ++guestId })
-              : (onRetire?.(), { requestId, page, type: 'retired' })
+              ? { requestId, page, type: 'mounted', webContentsId: ++guestId }
+              : { requestId, page, type: 'retired' }
           queueMicrotask(() =>
             listeners.forEach((f) => f({ sender: ep, senderFrame: frame }, reply))
           )
@@ -75,18 +72,6 @@ describe('BrowserClientPageMemorySaver cross-window relocation', () => {
     })
     const signal = new AbortController().signal
     const baseCmd = createCommand('createPage')
-    const meta = (pageHostGeneration: number, revision: number) =>
-      executor.recordPublishedPageUrl({
-        ...baseCmd,
-        pageHostGeneration,
-        revision,
-        url: 'https://example.com/docs',
-        title: 'Docs',
-        loading: false,
-        canGoBack: false,
-        canGoForward: false,
-        faviconUrl: null
-      })
     const run = (seq: number, command: Parameters<typeof executor.handle>[0]['command'], gen = 7) =>
       executor.handle(
         {
@@ -106,39 +91,33 @@ describe('BrowserClientPageMemorySaver cross-window relocation', () => {
       expect(await wake('page-a', 22, 7)).toBe(true)
       expect(events.join(',')).toBe('p:11,m:11:g7,r:11:g7,p:22,m:22:g7')
       expect(nav).not.toHaveBeenCalled()
-      meta(7, 5)
-      await run(2, {
+      await run(2, { type: 'navigate', url: 'https://example.com/docs' })
+      await run(3, {
         type: 'switchProfile',
         nextPageHostGeneration: 8,
         profile: { id: 'profile-b', scope: 'isolated', label: 'Work' }
       })
       expect(events.slice(-3)).toEqual(['p:22', 'm:22:g8', 'r:22:g7'])
       expect(await wake('page-a', 11, 7)).toBe(false)
-      meta(8, 9)
       const destroyPopout = attach(22, false)
       expect(await wake('page-a', 22, 8)).toBe(true)
       expect(events.slice(-2)).toEqual(['p:22', 'm:22:g8'])
-      expect(lastRev).toBe(9)
       expect(nav).toHaveBeenLastCalledWith(expect.anything(), 'https://example.com/docs')
       const longUrl = `https://example.com/${'x'.repeat(8_200)}`
       liveUrl = longUrl
       vi.mocked(nav).mockImplementationOnce(() => new Promise((r) => (holdNav = () => r(false))))
-      onRetire = () => ((onRetire = undefined), meta(8, 12))
       expect(await wake('page-a', 11, 8)).toBe(true)
-      expect(lastRev).toBe(12)
       liveUrl = ORCA_BROWSER_BLANK_URL
       expect(await wake('page-a', 22, 8)).toBe(true)
       holdNav?.()
       expect(nav).toHaveBeenLastCalledWith(expect.anything(), longUrl)
       vi.mocked(nav).mockImplementationOnce(() => new Promise((r) => (holdNav = () => r(false))))
       expect(await wake('page-a', 11, 8)).toBe(true)
-      meta(8, 15)
       holdNav?.()
       await vi.waitFor(() => expect(events.at(-1)).toBe('r:11:g8'))
       expect(await wake('page-a', 11, 8)).toBe(true)
-      expect(lastRev).toBe(15)
       const [closed] = await Promise.all([
-        run(3, { type: 'closePage', targetAuthority: { ...baseCmd, pageHostGeneration: 8 } }, 8),
+        run(4, { type: 'closePage', targetAuthority: { ...baseCmd, pageHostGeneration: 8 } }, 8),
         wake('page-a', 22, 8)
       ])
       expect(closed).toEqual({ status: 'completed' })

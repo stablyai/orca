@@ -58,24 +58,26 @@ export function createUpdateWorktreesMeta(
       }
     }
 
-    set((s) => {
-      const nextWorktrees = applyWorktreeUpdateBatch(s.worktreesByRepo, gitWorktreeUpdates)
-      const nextDetectedWorktrees = applyDetectedWorktreeUpdateBatch(
-        s.detectedWorktreesByRepo,
-        gitWorktreeUpdates
-      )
-      return nextWorktrees === s.worktreesByRepo &&
-        nextDetectedWorktrees === s.detectedWorktreesByRepo
-        ? s
-        : {
-            ...(nextWorktrees !== s.worktreesByRepo
-              ? { worktreesByRepo: nextWorktrees, sortEpoch: s.sortEpoch + 1 }
-              : {}),
-            ...(nextDetectedWorktrees !== s.detectedWorktreesByRepo
-              ? { detectedWorktreesByRepo: nextDetectedWorktrees }
-              : {})
-          }
-    })
+    if (gitWorktreeUpdates.length > 0) {
+      set((s) => {
+        const nextWorktrees = applyWorktreeUpdateBatch(s.worktreesByRepo, gitWorktreeUpdates)
+        const nextDetectedWorktrees = applyDetectedWorktreeUpdateBatch(
+          s.detectedWorktreesByRepo,
+          gitWorktreeUpdates
+        )
+        return nextWorktrees === s.worktreesByRepo &&
+          nextDetectedWorktrees === s.detectedWorktreesByRepo
+          ? s
+          : {
+              ...(nextWorktrees !== s.worktreesByRepo
+                ? { worktreesByRepo: nextWorktrees, sortEpoch: s.sortEpoch + 1 }
+                : {}),
+              ...(nextDetectedWorktrees !== s.detectedWorktreesByRepo
+                ? { detectedWorktreesByRepo: nextDetectedWorktrees }
+                : {})
+            }
+      })
+    }
 
     await Promise.all([
       ...folderWorkspaceUpdates.map(({ folderWorkspaceId, updates }) =>

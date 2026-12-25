@@ -4,7 +4,7 @@ import type { HookDefinition } from '../agent-hooks/installation/configuration/h
 import { findActiveJsonNode } from '../mcp-servers/agent-configs/json-property-removal'
 import { splitByteOrderMark } from '../../shared/text/byte-order-mark'
 import {
-  ANTIGRAVITY_EVENTS,
+  ANTIGRAVITY_REPAIRED_EVENTS,
   ANTIGRAVITY_HOOK_BUNDLE_NAME,
   type AntigravityEvent
 } from './hook-events'
@@ -206,7 +206,7 @@ export function refreshAntigravityHookEntries(
       edits.push({ offset: node.offset, length: node.length, content: JSON.stringify(command) })
     }
   }
-  for (const event of ANTIGRAVITY_EVENTS) {
+  for (const event of ANTIGRAVITY_REPAIRED_EVENTS) {
     const definitions = findActiveJsonNode(bundle, [event.eventName])
     if (definitions?.type !== 'array') {
       continue

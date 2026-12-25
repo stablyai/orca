@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
+import { stubBots } from '../../../component-fixtures/fixture-bots'
+import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import { BotItemPane } from './BotItemPane'
 import type { BotItemWalkState } from './use-bot-item-walk'
 
@@ -26,12 +28,22 @@ function pendingRead(): void {
   })
 }
 
+function pendingActivityRead(): void {
+  stubBots([fixtureCos])
+  pendingRead()
+}
+
+const listedItem = makeTestBotItem(6, { title: 'Ship the share dialog' })
+
 function PendingPane({
   height = 600,
-  stepping = false
+  stepping = false,
+  listed = false
 }: {
   height?: number
   stepping?: boolean
+  /** Opened from its list row: only its Activity is still being read. */
+  listed?: boolean
 }): React.JSX.Element {
   const [home, setHome] = useState(false)
   const [index, setIndex] = useState(0)
@@ -52,7 +64,8 @@ function PendingPane({
       ) : (
         <BotItemPane
           bot={fixtureCos}
-          uid={uid}
+          uid={listed ? listedItem.uid : uid}
+          listed={listed ? listedItem : undefined}
           walk={state}
           offline={false}
           onBack={() => setHome(true)}
@@ -90,4 +103,23 @@ export const stepping = defineFixture({
   width: 312,
   setup: pendingRead,
   render: () => <PendingPane stepping />
+})
+
+export const activity = defineFixture({
+  width: 392,
+  setup: pendingActivityRead,
+  render: () => <PendingPane listed />
+})
+
+export const activityWide = defineFixture({
+  width: 600,
+  setup: pendingActivityRead,
+  render: () => <PendingPane listed />
+})
+
+// Too short for the bars: they are cut at the comment box and the page does not scroll.
+export const activityShort = defineFixture({
+  width: 312,
+  setup: pendingActivityRead,
+  render: () => <PendingPane listed height={440} />
 })

@@ -10,7 +10,7 @@ import { showBotSessionTab } from '../bot-session-tab-show'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { bindPaneFirst } from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import { botShareAsker } from './bot-share-chats'
-import { readBotConversationActsFor } from '../bot-conversation-acts-for'
+import { readBotConversationActsFor } from '../access/bot-conversation-acts-for'
 import { setRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
@@ -384,6 +384,32 @@ it('leaves the owner’s list as it was when a teammate starts a new Home Chat',
   expect(sessions(await r.list('owner-desk'))).toEqual(sessions(before))
   expect(await r.hostChats()).toEqual([home])
   expect(r.mine().chats).not.toContain(home)
+})
+
+it('moves only the devices that showed the owner’s Home Chat to the new one', async () => {
+  const r = await rig()
+  const Opened = z.object({ sessionId: z.string() })
+  stubUserData()
+  const home = Opened.parse(
+    await r.call('owner-desk', 'bots.chat.open', { botId: TEAMMATE.botId })
+  ).sessionId
+  const side = await r.create('owner-desk')
+  for (const [device, last] of [
+    ['owner-phone', home],
+    ['owner-other', side]
+  ]) {
+    await r.reveal(device, side)
+    await r.reveal(device, home)
+    await r.activate(device, last)
+  }
+
+  const next = Opened.parse(
+    await r.call('owner-desk', 'bots.chat.reset', { botId: TEAMMATE.botId })
+  ).sessionId
+  await chatTabCommandsSettled()
+
+  expect((await r.list('owner-phone')).activeTabId).toBe(`agent-session:${next}`)
+  expect((await r.list('owner-other')).activeTabId).toBe(`agent-session:${side}`)
 })
 
 it('renames a teammate’s terminal in a worker workspace through the host window, as for anyone', async () => {

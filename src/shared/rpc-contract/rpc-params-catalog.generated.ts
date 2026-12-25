@@ -247,6 +247,7 @@ import {
 } from './bots-connector-setup-params'
 import { BotImportDoneCard, BotImportPlanCard, BotImportSources } from './bots-import-params'
 import {
+  BotItemChatOpenTarget,
   BotItemsAdd,
   BotItemsCancel,
   BotItemsComment,
@@ -444,6 +445,7 @@ import { UiSetWorkspaceNotificationMuted } from './client-ui/client-ui-notificat
 import { FeatureInteractionIdParam, UiUpdate } from './client-ui/client-ui-params'
 import { ClientWorkspaceViewParams } from './client-ui/client-workspace-view-params'
 import { SidebarSessionBeginParams } from './client-ui/sidebar-session-params'
+import { ClientWriteAnswer } from './client-writes/client-write-params'
 import {
   AbortImageUpload,
   AppendImageUploadChunk,
@@ -483,15 +485,20 @@ import {
   ConnectorWakeReplyPlace
 } from './connectors/connector-params'
 import {
+  AddFileParams,
   AttachParams as AttachParamsOfEmulatorParams,
   AxParams,
   ButtonParams,
+  CloseEmulatorTabParams,
   EmulatorAvailabilityParams,
+  EmulatorKeyboardParams,
   EmulatorListDevicesParams,
   EmulatorListSimulatorsParams,
+  EmulatorRepairInputParams,
   EmulatorUnregisterActiveParams,
   ExecParams,
   GestureParams,
+  KeyParams,
   KillParams,
   LaunchParams,
   ListParams,
@@ -939,6 +946,7 @@ import {
   RepoCloneCancellable,
   RepoCloneTarget,
   RepoCreate,
+  RepoEnclosingGitRepo,
   RepoHooksCheck,
   RepoHooksRead,
   RepoIssueCommandWrite,
@@ -1098,6 +1106,7 @@ import {
   CreateSupportParams,
   OptionsParams,
   QueuedMessageActionParams,
+  QueuedMessageSendParams,
   QueuedMessagesResumeParams,
   QueuedMessagesSendAllParams,
   RespondParams,
@@ -1136,7 +1145,8 @@ import {
   SubscribeTurnCompletionsParams,
   ThreadGoalParams,
   ToolCallerParams,
-  UnsubscribeParams
+  UnsubscribeParams,
+  WorkflowAgentTranscriptParams
 } from './structured-agent-session/structured-agent-session-params'
 import { RespondToQuestionParams } from './structured-agent-session/structured-agent-session-question-params'
 import {
@@ -1144,7 +1154,10 @@ import {
   QueuedMessageMoveParams,
   QueuedMessageUpdateParams
 } from './structured-agent-session/structured-agent-session-queued-edit-params'
-import { RenameParams } from './structured-agent-session/structured-agent-session-rename-params'
+import {
+  AdoptCodexThreadNamesParams,
+  RenameParams
+} from './structured-agent-session/structured-agent-session-rename-params'
 import {
   EarlierOperationsParams,
   SendRecordedParams
@@ -1397,6 +1410,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentHooks.status': null,
   'agentSession.accountUsage': OptionsParams,
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
+  'agentSession.adoptCodexThreadNames': AdoptCodexThreadNamesParams,
   'agentSession.agents': AgentsParams,
   'agentSession.approveAutoReviewDenial': AutoReviewApprovalParams,
   'agentSession.backgroundCommand': BackgroundCommandParams,
@@ -1430,7 +1444,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.queuedMessageDelete': QueuedMessageActionParams,
   'agentSession.queuedMessageEditHold': QueuedMessageEditHoldParams,
   'agentSession.queuedMessageMove': QueuedMessageMoveParams,
-  'agentSession.queuedMessageSend': QueuedMessageActionParams,
+  'agentSession.queuedMessageSend': QueuedMessageSendParams,
   'agentSession.queuedMessageUpdate': QueuedMessageUpdateParams,
   'agentSession.queuedMessagesResume': QueuedMessagesResumeParams,
   'agentSession.queuedMessagesSendAll': QueuedMessagesSendAllParams,
@@ -1464,6 +1478,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.threadGoal': ThreadGoalParams,
   'agentSession.toolCaller': ToolCallerParams,
   'agentSession.unsubscribe': UnsubscribeParams,
+  'agentSession.workflowAgentTranscript': WorkflowAgentTranscriptParams,
   'agentSessionAttachment.read': AttachmentReadParams,
   'agentSessionAttachment.readTextChunk': AttachmentTextReadParams,
   'agentSessionAttachment.uploadAbort': AttachmentUploadIdParams,
@@ -1589,6 +1604,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.import.sources': BotImportSources,
   'bots.items.add': BotItemsAdd,
   'bots.items.cancel': BotItemsCancel,
+  'bots.items.chatOpenTarget': BotItemChatOpenTarget,
   'bots.items.comment': BotItemsComment,
   'bots.items.done': BotItemsDone,
   'bots.items.link': BotItemsLink,
@@ -1836,6 +1852,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.viewport': Viewport,
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
+  'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,
   'clipboard.commitImageUpload': CommitImageUpload,
@@ -1876,22 +1893,28 @@ export const RPC_PARAMS_BY_METHOD = {
   'desktopBrowserBridge.resultChunk': DesktopBrowserBridgeResultChunkParams,
   'desktopBrowserBridge.setUnroutedStatus': DesktopBrowserBridgeSetUnroutedStatusParams,
   'diagnostics.memory': DiagnosticsMemoryParams,
+  'emulator.addFile': AddFileParams,
   'emulator.attach': AttachParamsOfEmulatorParams,
   'emulator.availability': EmulatorAvailabilityParams,
   'emulator.ax': AxParams,
   'emulator.button': ButtonParams,
   'emulator.checkInput': ListParams,
+  'emulator.closeTab': CloseEmulatorTabParams,
   'emulator.exec': ExecParams,
   'emulator.gesture': GestureParams,
+  'emulator.key': KeyParams,
+  'emulator.keyboard': EmulatorKeyboardParams,
   'emulator.kill': KillParams,
   'emulator.launch': LaunchParams,
   'emulator.list': ListParams,
   'emulator.listDevices': EmulatorListDevicesParams,
   'emulator.listSimulators': EmulatorListSimulatorsParams,
+  'emulator.listTabs': ListParams,
   'emulator.logcat': LogcatParams,
   'emulator.openUrl': OpenUrlParams,
   'emulator.permissions': PermissionsParams,
   'emulator.readCapture': ReadCaptureParams,
+  'emulator.repairInput': EmulatorRepairInputParams,
   'emulator.rotate': RotateParams,
   'emulator.screenshot': AxParams,
   'emulator.shutdown': ShutdownParams,
@@ -2338,6 +2361,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.runShow': RunShowParams,
   'orchestration.runStop': RunStopParams,
   'orchestration.runUse': RunUseParams,
+  'orchestration.sessionActiveRuns': SessionAddressParams,
   'orchestration.sessionAddress': SessionAddressParams,
   'orchestration.sessionWorkers': SessionWorkersParams,
   'orchestration.taskCreate': TaskCreateParams,
@@ -2448,6 +2472,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'repo.cloneCancellable': RepoCloneCancellable,
   'repo.create': RepoCreate,
   'repo.defaultCreateParent': null,
+  'repo.enclosingGitRepo': RepoEnclosingGitRepo,
   'repo.gitAvailable': null,
   'repo.hooks': RepoHooksRead,
   'repo.hooksCheck': RepoHooksCheck,

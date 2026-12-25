@@ -53,7 +53,7 @@ import {
 const ESC = '\u001b'
 
 // ============================================================================
-// Frozen pre-change oracle (origin/main before M4 ring/fast-path changes).
+// Frozen pre-change oracle (origin/main before the ring/fast-path changes).
 // Kept verbatim so tests catch any semantic drift in normalization, controls,
 // ring caps, transcript retention, or lazy previews.
 // ============================================================================
