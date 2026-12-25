@@ -6,8 +6,8 @@ import type {
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
-import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
-import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/native-account-inactive-usage'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
+import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/accounts/native-account-inactive-usage'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import {
   fetchInactiveAntigravityAccountUsage,

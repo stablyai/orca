@@ -11,7 +11,7 @@ import { AgentTransitionDetector } from '../../agent-hooks/observations/agent-tr
 import {
   followAgentPhasesForBots,
   followWorktreeLifecycleForBots
-} from '../../bots/bot-change-notices'
+} from '../../bots/core/bot-change-notices'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import { botsCloudClient } from '../../connector-cloud/bots-cloud-client'
 import type { ConnectorCloudFeature } from '../../../shared/connectors/connector-cloud-contract'

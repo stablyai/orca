@@ -42,8 +42,8 @@ export function withoutLeadingSetup(script: string): string {
   }
 }
 
-/** The command with one leading `NAME=value` dropped, the value read past quotes and nested `$(…)`,
- *  with any `;` or `&&` after it; unchanged when it doesn't start with one. */
+/** The command with one leading `NAME=value` dropped, the value read past quotes, backticks and
+ *  nested `$(…)`, with any `;` or `&&` after it; unchanged when it doesn't start with one. */
 function withoutLeadingAssignment(text: string): string {
   const name = ASSIGNMENT_NAME.exec(text)
   if (!name) {
@@ -58,7 +58,7 @@ function withoutLeadingAssignment(text: string): string {
       at++
     } else if (quote) {
       quote = char === quote ? null : quote
-    } else if (char === '"' || char === "'") {
+    } else if (char === '"' || char === "'" || char === '`') {
       quote = char
     } else if (char === '(') {
       depth++

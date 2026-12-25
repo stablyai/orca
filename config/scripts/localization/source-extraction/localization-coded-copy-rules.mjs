@@ -19,7 +19,7 @@ export const CATALOG_DATA_KEYS = [
     // An event's name is keyed by its trigger and action parts, never whole.
     skipUnder: new Set(['events'])
   },
-  { prefix: 'src/shared/bots/bot-mcp-apps.ts', keys: new Set(['line']) },
+  { prefix: 'src/shared/bots/connectors/bot-mcp-apps.ts', keys: new Set(['line']) },
   { prefix: 'src/shared/composio/composio-curated-apps.ts', keys: new Set(['line']) }
 ]
 

@@ -70,7 +70,7 @@ export type Thresholds = {
 export const DIRECTOR_PATHS = ['regions', 'assign', 'resolve', 'connect'] as const
 export type DirectorPath = (typeof DIRECTOR_PATHS)[number]
 // 'director' labels under a path prefix that are not a request's status: the host object's own
-// records of an assign (host-relay-director.ts) and the Worker's of a resolve for a host not held
+// records of an assign (host-relay/director-placement.ts) and the Worker's of a resolve for a host not held
 // here (director.ts). Each such request is also recorded with its status ('assign:503',
 // 'assign:200', 'resolve:503'), so they are left out of the path's request count.
 export const DIRECTOR_NON_STATUS_LABELS = ['assign:elsewhere', 'assign:take_back', 'resolve:unassigned']
@@ -255,7 +255,7 @@ const DIRECTOR_RULES: Rule[] = [
   // limits, rare from shipped clients, so a small share means a contract or limiter problem.
   ...DIRECTOR_PATHS.map((path) => directorShareRule(path, '4xx')),
   {
-    // An assign for a host whose row names another relay (host-relay-director.ts): the desktop is
+    // An assign for a host whose row names another relay (host-relay/director-placement.ts): the desktop is
     // told to retry and keeps reaching a director that will not place it.
     id: 'director-assign-elsewhere',
     breach: (c, t) => (c.director_assign_elsewhere ?? 0) >= t.directorElsewhereMin,
@@ -326,7 +326,7 @@ export const RULES: Rule[] = [
     describe: (c) => `4401 refusals ${c.refuse_4401} in ${WINDOW_MIN} min at low volume (${hellos(c)} hellos)`
   },
   {
-    // Controls kept past their token's expiry because relay keys are unavailable (host-relay.ts):
+    // Controls kept past their token's expiry because relay keys are unavailable (host-relay/control-liveness.ts):
     // the hold hides the outage from the 4401 rules until it runs out. Unjudged refreshes keep it
     // firing for the whole outage once new holds stop (each token is held once).
     id: 'auth-keys-unavailable',
