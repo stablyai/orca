@@ -1,7 +1,7 @@
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TerminalSurfaceCloseTarget } from '../../../shared/terminal-surface-close-target'
-import { makeRepo } from '../../persistence-test-harness'
+import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import { makeRepo } from '../persistence-test-harness'
 import {
   closeMoveTestStores,
   MOVED,
@@ -13,7 +13,7 @@ import {
   TARGET,
   tabsHoldingLeaf,
   WT
-} from './terminal-leaf-move-fixture'
+} from './testing/terminal-leaf-move-fixture'
 import { closeLeafOrTab } from './terminal-topology-commit'
 
 vi.mock('electron', () => ({
@@ -53,7 +53,8 @@ async function rendererClose(
       ownerMatches: () => true,
       hostIds: () => ['local'],
       getSession: (hostId) => store.getWorkspaceSession(hostId),
-      setSession: (session, hostId) => store.setWorkspaceSession(session, hostId),
+      setSession: (session, hostId) =>
+        store.parts.sessionSnapshots.setWorkspaceSession(session, hostId),
       onClosed: () => {}
     })
   )
@@ -64,7 +65,7 @@ async function openMovedStore() {
   const store = openStore(dataFile)
   store.addRepo(makeRepo({ id: 'repo-1', path: '/tmp/move-worktree' }))
   await seedSplitSource(store)
-  await expect(store.moveTerminalLeafToNewTab(request)).resolves.toMatchObject({
+  await expect(store.parts.ptyBindings.moveTerminalLeafToNewTab(request)).resolves.toMatchObject({
     status: 'moved'
   })
   return { dataFile, store }
@@ -108,8 +109,8 @@ describe('a close that lands while main commits the move', () => {
 it('grafts a late spawn result for the moved leaf back into its source tab', async () => {
   const store = openStore(newDataFile())
   await seedSplitSource(store)
-  await store.moveTerminalLeafToNewTab({ ...request, ptyId: null })
-  await store.persistPtyBinding({
+  await store.parts.ptyBindings.moveTerminalLeafToNewTab({ ...request, ptyId: null })
+  await store.parts.ptyBindings.persistPtyBinding({
     worktreeId: WT,
     tabId: SOURCE,
     leafId: MOVED,

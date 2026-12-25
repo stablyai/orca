@@ -1,54 +1,86 @@
 'use client'
 
 import * as React from 'react'
-import { cva, type VariantProps } from 'class-variance-authority'
+import type { VariantProps } from 'class-variance-authority'
 import { Command as CommandPrimitive } from 'cmdk'
 import { SearchIcon } from 'lucide-react'
 import * as DialogPrimitive from 'radix-ui/dialog'
 
-import { cn } from '@/lib/utils'
-import { handleImeOverlayEscape } from '@/lib/ime-overlay-escape'
-import { useImeTextFieldProps } from '@/lib/ime-text-field'
+import { usePortalContainer } from './portal-container-context'
+import { useInsidePopover } from './popover-layer-context'
+import { cn } from '@/lib/class-names'
+import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
+import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
+import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
+import { useTranslate } from '@/i18n/use-translate'
+import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
+import { useImeTextFieldProps } from '@/lib/text-input/ime/ime-text-field'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
+import { DialogOverlay } from '@/components/ui/dialog'
+import { observeCommandPaletteScrollbarGutter } from './command-palette-gutter'
+import {
+  COMMAND_ITEM_BASE_CLASS,
+  commandGroupVariants,
+  commandInputVariants,
+  commandItemVariants,
+  commandListVariants,
+  commandSeparatorVariants,
+  commandVariants
+} from './command-list-variants'
+import { nonLatinCmdkVimLetter } from './command-vim-keys'
 
-const commandVariants = cva('flex h-full w-full flex-col overflow-hidden rounded-md', {
-  variants: {
-    surface: {
-      default: 'bg-popover text-popover-foreground',
-      inline: 'bg-transparent text-foreground'
-    },
-    density: {
-      default: '',
-      // Why: matches DropdownMenuItem type so a searchable picker reads like its sibling menus.
-      menu: '[&_[cmdk-empty]]:text-[12px] [&_[cmdk-input-wrapper]_svg]:size-3.5 [&_[cmdk-input]]:h-8 [&_[cmdk-input]]:text-[12px] [&_[cmdk-item]]:rounded-md [&_[cmdk-item]]:py-[4px] [&_[cmdk-item]]:text-[12px] [&_[cmdk-item]]:leading-[17px] [&_[cmdk-item]]:font-[450]'
-    }
-  },
-  defaultVariants: { surface: 'default', density: 'default' }
-})
-
-function Command({
+export function Command({
   className,
   surface,
   density,
+  vimBindings = true,
+  onKeyDown,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive> & VariantProps<typeof commandVariants>) {
   return (
     <CommandPrimitive
       data-slot="command"
       className={cn(commandVariants({ surface, density }), className)}
+      vimBindings={vimBindings}
+      onKeyDown={(event) => {
+        onKeyDown?.(event)
+        if (!vimBindings || event.defaultPrevented || isImeCompositionKeyDown(event)) {
+          return
+        }
+        const letter = nonLatinCmdkVimLetter(event)
+        if (!letter) {
+          return
+        }
+        event.preventDefault()
+        // cmdk only reads Latin letters in `key`, so replay the press as the Ctrl+letter a Latin layout sends,
+        // from the original target so text-field shortcut policies still see the focused input.
+        event.target.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: letter,
+            code: event.code,
+            ctrlKey: true,
+            repeat: event.repeat,
+            bubbles: true,
+            cancelable: true
+          })
+        )
+      }}
       {...props}
     />
   )
 }
 
-function CommandDialog({
+export function CommandDialog({
   children,
-  title = 'Command Palette',
-  description = 'Search for a command to run...',
+  title,
+  description,
   shouldFilter,
   onOpenAutoFocus,
   onCloseAutoFocus,
   contentClassName,
   overlayClassName,
+  surface = 'default',
   commandProps,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root> & {
@@ -59,120 +91,181 @@ function CommandDialog({
   onCloseAutoFocus?: (e: Event) => void
   contentClassName?: string
   overlayClassName?: string
+  /** `palette` is the larger full-search surface (worktree jump palette). */
+  surface?: 'default' | 'palette'
   commandProps?: React.ComponentProps<typeof CommandPrimitive>
 }) {
+  const t = useTranslate()
+  const insidePopover = useInsidePopover()
+  const { ref: focusScopeRef, scope } = useOverlayFocusScope()
   const { className: commandClassName, ...commandRootProps } = commandProps ?? {}
 
   return (
     <DialogPrimitive.Root {...props}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay
-          // Why: matches the DialogOverlay recipe — deeper scrim + 2px backdrop
-          // blur so the dark canvas lifts off the command palette. A flat
-          // bg-black/50 disappears in dark mode.
-          className={cn(
-            'fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
-            overlayClassName
-          )}
-        />
-        <DialogPrimitive.Content
-          // Why: matches the DialogContent recipe — translucent surface, solid
-          // 14% border, dual shadow, and 2xl backdrop blur. bg-popover equals
-          // the canvas in dark mode (#171717 vs #0a0a0a) and the previous
-          // border-border + shadow-lg was barely visible against the dark
-          // canvas.
-          className={cn(
-            'fixed top-[20%] left-[50%] z-50 w-[660px] max-w-[90vw] translate-x-[-50%] rounded-lg border border-black/14 bg-background/96 text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl outline-none dark:border-white/14 dark:bg-[rgba(23,23,23,0.96)] dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
-            contentClassName
-          )}
-          onEscapeKeyDown={(event) => handleImeOverlayEscape(event)}
-          onOpenAutoFocus={onOpenAutoFocus}
-          onCloseAutoFocus={onCloseAutoFocus}
-        >
-          <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
-          <DialogPrimitive.Description className="sr-only">
-            {description}
-          </DialogPrimitive.Description>
-          <Command
-            shouldFilter={shouldFilter}
+      {/* Radix needs the content ref on a direct portal child to wait for its exit animation. */}
+      <OverlayFocusScope value={scope}>
+        <DialogPrimitive.Portal container={usePortalContainer() ?? undefined}>
+          <DialogOverlay data-command-dialog-surface={surface} className={overlayClassName} />
+          <DialogPrimitive.Content
+            data-slot="command-dialog-content"
+            data-command-dialog-surface={surface}
+            ref={focusScopeRef}
+            // Match DialogContent’s surface/border/shadow recipe so the palette remains distinct in dark mode.
             className={cn(
-              '[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3',
-              commandClassName
+              'fixed top-[20%] left-[50%] z-50 w-[660px] max-w-[90vw] translate-x-[-50%] rounded-lg border border-floating-border bg-dialog-surface text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)]',
+              insidePopover && 'z-[65]',
+              surface === 'palette'
+                ? 'rounded-xl border-floating-border/70 shadow-[0_26px_84px_rgba(0,0,0,0.32)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95'
+                : 'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+              contentClassName
             )}
-            {...commandRootProps}
+            onEscapeKeyDown={(event) => handleImeOverlayEscape(event)}
+            onOpenAutoFocus={onOpenAutoFocus}
+            onCloseAutoFocus={(event) => handleOverlayCloseAutoFocus(event, onCloseAutoFocus)}
           >
-            {children}
-          </Command>
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
+            <DialogPrimitive.Title className="sr-only">
+              {title ?? t('auto.components.ui.command.paletteTitle', 'Command Palette')}
+            </DialogPrimitive.Title>
+            <DialogPrimitive.Description className="sr-only">
+              {description ??
+                t(
+                  'auto.components.ui.command.paletteDescription',
+                  'Search for a command to run...'
+                )}
+            </DialogPrimitive.Description>
+            <Command
+              shouldFilter={shouldFilter}
+              className={cn(
+                '[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3',
+                commandClassName
+              )}
+              {...commandRootProps}
+            >
+              {children}
+            </Command>
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </OverlayFocusScope>
     </DialogPrimitive.Root>
   )
 }
 
-const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1', {
-  variants: {
-    variant: {
-      default: 'border-b border-border',
-      framed: 'rounded-md border border-input'
-    }
-  },
-  defaultVariants: { variant: 'default' }
-})
+function withoutTrailingEllipsis(value: string | undefined): string | undefined {
+  return value
+    ?.trim()
+    .replace(/(?:\.{3}|…)$/, '')
+    .trimEnd()
+}
 
-function CommandInput({
+export function CommandInput({
   className,
   variant,
   wrapperClassName,
   iconClassName,
+  leading,
   trailing,
+  truncatePlaceholder = false,
   ref,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input> &
-  VariantProps<typeof commandInputVariants> & {
-    wrapperClassName?: string
-    iconClassName?: string
-    /** Rendered after the field, inside the input frame (e.g. a filter control). */
-    trailing?: React.ReactNode
-  }) {
+}: React.ComponentProps<typeof CommandPrimitive.Input> & {
+  variant?: VariantProps<typeof commandInputVariants>['variant'] | 'switcher'
+  wrapperClassName?: string
+  iconClassName?: string
+  leading?: React.ReactNode
+  trailing?: React.ReactNode
+  truncatePlaceholder?: boolean
+}) {
   const imeProps = useImeTextFieldProps<HTMLInputElement>(props)
+  const placeholderHint = truncatePlaceholder ? props.placeholder : props['aria-placeholder']
+  // Why: cmdk always points aria-labelledby at its own label, which is empty unless Command gets `label`.
+  const accessibleName = props['aria-label'] ?? props.placeholder
+  const repeatsName =
+    withoutTrailingEllipsis(placeholderHint) === withoutTrailingEllipsis(accessibleName)
+  const input = (
+    <CommandPrimitive.Input
+      ref={ref}
+      data-slot="command-input"
+      className={cn(
+        'flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50',
+        variant === 'menu' && 'h-8 py-0 text-[13px]',
+        (variant === 'pill' || variant === 'picker') && 'h-full py-0 text-[13px]',
+        variant === 'switcher' &&
+          'h-9 min-w-0 flex-1 rounded-none py-0 text-[13px] leading-[18.57px]',
+        className
+      )}
+      {...props}
+      {...imeProps}
+      onKeyDown={(event) => {
+        // Why: cmdk's root handler would preventDefault these and jump the list instead.
+        if (isCommandInputCaretKey(event)) {
+          event.stopPropagation()
+        }
+        imeProps.onKeyDown?.(event)
+      }}
+      placeholder={truncatePlaceholder ? undefined : props.placeholder}
+      aria-label={accessibleName}
+      aria-placeholder={repeatsName ? undefined : placeholderHint}
+    />
+  )
   return (
     <div
-      className={cn(commandInputVariants({ variant }), wrapperClassName)}
+      className={cn(
+        variant === 'switcher'
+          ? 'flex h-[38px] shrink-0 items-center gap-2 border-b border-border bg-transparent px-[11px] py-0'
+          : commandInputVariants({ variant }),
+        wrapperClassName
+      )}
       data-cmdk-input-wrapper=""
     >
-      <SearchIcon className={cn('mr-2 h-4 w-4 shrink-0 opacity-50', iconClassName)} />
-      <CommandPrimitive.Input
-        ref={ref}
-        data-slot="command-input"
+      <SearchIcon
         className={cn(
-          'flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50',
-          className
+          'mr-2 h-4 w-4 shrink-0 opacity-50',
+          variant === 'menu' && 'hidden',
+          variant === 'pill' && 'mr-2 size-3.5 text-muted-foreground opacity-70',
+          variant === 'switcher' && 'mr-0 size-3.5 opacity-50',
+          variant === 'palette' &&
+            'mr-3 text-muted-foreground opacity-60 forced-colors:opacity-100',
+          variant === 'picker' && 'size-3.5 text-muted-foreground opacity-100',
+          iconClassName
         )}
-        {...props}
-        {...imeProps}
       />
+      {leading}
+      {truncatePlaceholder ? (
+        <div className="relative flex min-w-0 flex-1">
+          {input}
+          {props.value === '' && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex items-center"
+            >
+              <span className="truncate text-sm text-muted-foreground">{props.placeholder}</span>
+            </span>
+          )}
+        </div>
+      ) : (
+        input
+      )}
       {trailing}
     </div>
   )
 }
 
-function CommandList({
+export function CommandList({
   className,
   animateHeight = false,
+  variant = 'default',
+  label,
   ref,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.List> & {
-  /** Glide to the filtered height (cmdk publishes it) instead of jumping. */
-  animateHeight?: boolean
-}) {
+}: React.ComponentProps<typeof CommandPrimitive.List> &
+  VariantProps<typeof commandListVariants> & {
+    /** Glide to the filtered height (cmdk publishes it) instead of jumping. */
+    animateHeight?: boolean
+  }) {
+  const t = useTranslate()
   const internalRef = React.useRef<HTMLDivElement>(null)
 
-  // Why: Radix Dialog applies react-remove-scroll which calls preventDefault()
-  // on wheel events for portaled elements (e.g. Popover) outside the Dialog's
-  // DOM tree. The scrollbar renders (CSS overflow works) but the browser never
-  // scrolls because the native event is cancelled. A non-passive wheel listener
-  // directly on the list takes over scrolling manually so it works regardless
-  // of whether a scroll-lock is active.
+  // Radix dialog scroll-lock cancels wheel defaults on external portals; a non-passive list listener restores scrolling.
   React.useEffect(() => {
     const el = internalRef.current
     if (!el) {
@@ -183,11 +276,17 @@ function CommandList({
         return
       }
       e.preventDefault()
-      el.scrollTop += e.deltaY
+      el.scrollTop += getWheelScrollDeltaY(e, el.clientHeight)
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
   }, [])
+
+  // Mount-scoped (variant is static per instance) so cmdk's per-render composeRefs never rebuilds the observer.
+  React.useLayoutEffect(() => {
+    const el = variant === 'palette' ? internalRef.current : null
+    return el ? (observeCommandPaletteScrollbarGutter(el) ?? undefined) : undefined
+  }, [variant])
 
   const mergedRef = React.useCallback(
     (node: HTMLDivElement | null) => {
@@ -205,8 +304,9 @@ function CommandList({
     <CommandPrimitive.List
       ref={mergedRef}
       data-slot="command-list"
+      label={label ?? t('auto.components.ui.command.suggestions', 'Suggestions')}
       className={cn(
-        'max-h-[min(400px,60vh)] overflow-y-auto overflow-x-hidden scrollbar-sleek scroll-pb-4 scroll-pt-4',
+        commandListVariants({ variant }),
         animateHeight &&
           'h-[min(var(--cmdk-list-height),400px,60vh)] transition-[height] duration-150 ease-out motion-reduce:transition-none',
         className
@@ -216,7 +316,7 @@ function CommandList({
   )
 }
 
-function CommandEmpty({
+export function CommandEmpty({
   className,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Empty>) {
@@ -229,30 +329,27 @@ function CommandEmpty({
   )
 }
 
-function CommandGroup({
+export function CommandGroup({
   className,
+  variant,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Group>) {
+}: React.ComponentProps<typeof CommandPrimitive.Group> &
+  VariantProps<typeof commandGroupVariants>) {
   return (
     <CommandPrimitive.Group
       data-slot="command-group"
-      className={cn(
-        'overflow-hidden p-1 text-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground',
-        className
-      )}
+      className={cn(commandGroupVariants({ variant }), className)}
       {...props}
     />
   )
 }
 
-const commandItemVariants = cva('', {
-  variants: { selection: { default: '', palette: 'jump-palette-item' } },
-  defaultVariants: { selection: 'default' }
-})
-
-function CommandItem({
+export function CommandItem({
   className,
   selection,
+  density,
+  emphasis,
+  shape,
   ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Item> & VariantProps<typeof commandItemVariants>) {
@@ -261,8 +358,8 @@ function CommandItem({
       ref={ref}
       data-slot="command-item"
       className={cn(
-        'relative flex cursor-default gap-2 select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4',
-        commandItemVariants({ selection }),
+        COMMAND_ITEM_BASE_CLASS,
+        commandItemVariants({ selection, density, emphasis, shape }),
         className
       )}
       {...props}
@@ -270,26 +367,63 @@ function CommandItem({
   )
 }
 
-function CommandSeparator({
+type CommandOptionProps = Omit<React.ComponentProps<'div'>, 'onSelect'> &
+  VariantProps<typeof commandItemVariants> & {
+    selected: boolean
+    /** Rendered as `data-value`, the identity automation reads from command rows. */
+    value?: string
+    disabled?: boolean
+    onHighlight?: () => void
+    onSelect?: () => void
+  }
+
+/** A listbox option cmdk never sees, for windowed lists that own selection; omitting `cmdk-item` keeps cmdk's DOM queries off it. */
+export function CommandOption({
   className,
+  selection,
+  density,
+  emphasis,
+  shape,
+  selected,
+  value,
+  disabled = false,
+  onHighlight,
+  onSelect,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Separator>) {
+}: CommandOptionProps): React.JSX.Element {
   return (
-    <CommandPrimitive.Separator
-      data-slot="command-separator"
-      className={cn('-mx-1 h-px bg-border', className)}
+    <div
+      data-slot="command-item"
+      data-value={value}
+      role="option"
+      aria-selected={selected}
+      data-selected={selected}
+      aria-disabled={disabled}
+      data-disabled={disabled}
+      // Like cmdk, moving over the already-highlighted option does no work.
+      onPointerMove={disabled || selected ? undefined : onHighlight}
+      onClick={disabled ? undefined : onSelect}
+      className={cn(
+        COMMAND_ITEM_BASE_CLASS,
+        commandItemVariants({ selection, density, emphasis, shape }),
+        className
+      )}
       {...props}
     />
   )
 }
 
-export {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator
+export function CommandSeparator({
+  className,
+  variant,
+  ...props
+}: React.ComponentProps<typeof CommandPrimitive.Separator> &
+  VariantProps<typeof commandSeparatorVariants>) {
+  return (
+    <CommandPrimitive.Separator
+      data-slot="command-separator"
+      className={cn(commandSeparatorVariants({ variant }), className)}
+      {...props}
+    />
+  )
 }

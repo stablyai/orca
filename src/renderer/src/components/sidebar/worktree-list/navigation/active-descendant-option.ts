@@ -1,41 +1,20 @@
-import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspace-worktree'
 import type { RenderRow } from '../listing/render-row'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
 import {
-  getWorktreeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host'
-import type { PinnedWorktreeDisplayPolicy } from '../grouping/row-types'
-import { isPinnedWorktreeRow } from '../listing/renderable-rows'
-import { getRenderRowWorktreeItem, renderRowContainsWorktree } from './render-row-lookup'
+  isPinnedWorktreeRow,
+  isWorkspaceItemRow,
+  workspaceRowKey
+} from '../listing/renderable-rows'
+import { renderRowContainsWorktree } from './render-row-lookup'
 import { getWorktreeOptionId } from '../rows/option-dom'
 
 export function getRenderRowOptionId(
   row: RenderRow | undefined,
-  worktreeId?: string | null,
-  executionHostId?: ExecutionHostId
+  _worktreeId?: string | null,
+  _executionHostId?: ExecutionHostId
 ): string | undefined {
-  if (!row) {
-    return undefined
-  }
-  if (row.type === 'lineage-group') {
-    // Hostless legacy state cannot disambiguate, but an aria pointer should still target a row.
-    const targetRow = worktreeId
-      ? row.rows.find(
-          (item) =>
-            item.worktree.id === worktreeId &&
-            (executionHostId === undefined ||
-              getWorktreeExecutionHostId(item.worktree, item.repo) === executionHostId)
-        )
-      : null
-    return getWorktreeOptionId((targetRow ?? row.rows[0])?.rowKey ?? row.key)
-  }
-  if (row.type === 'item') {
-    return getWorktreeOptionId(row.rowKey)
-  }
-  if (row.type === 'folder-workspace') {
-    return getWorktreeOptionId(getFolderWorkspaceHostIdentity(row.folderWorkspace))
-  }
-  return undefined
+  return row && isWorkspaceItemRow(row) ? getWorktreeOptionId(workspaceRowKey(row)) : undefined
 }
 
 export function getActiveDescendantOptionId(args: {
@@ -55,6 +34,11 @@ export function getActiveDescendantOptionId(args: {
       const row = args.renderRows[item.index]
       if (
         row &&
+        renderRowContainsWorktree(
+          row,
+          args.activeWorktreeId,
+          args.activeWorkspaceExecutionHostId ?? undefined
+        ) &&
         getRenderRowOptionId(
           row,
           args.activeWorktreeId,
@@ -84,15 +68,10 @@ export function getActiveDescendantOptionId(args: {
       if (!optionId) {
         continue
       }
-      const itemRow = getRenderRowWorktreeItem(
-        row,
-        args.activeWorktreeId,
-        args.activeWorkspaceExecutionHostId ?? undefined
-      )
       if (
         args.pinnedDisplayPolicy === 'duplicate-in-groups' &&
-        itemRow &&
-        !isPinnedWorktreeRow(itemRow)
+        isWorkspaceItemRow(row) &&
+        !isPinnedWorktreeRow(row)
       ) {
         return optionId
       }

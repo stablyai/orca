@@ -1,6 +1,6 @@
 ---
 title: Install
-description: Download Orca for macOS, Windows, or Linux, and opt into RC builds.
+description: Download and install Orca for macOS, Windows (x64 and ARM64), or Linux, configure automatic updates, or opt into RC prerelease builds.
 ---
 
 import { Callout } from '@/components/docs/prose'
@@ -26,8 +26,10 @@ import { Callout } from '@/components/docs/prose'
     [Intel](https://github.com/stablyai/orca/releases/latest/download/orca-macos-x64.dmg)
   </li>
   <li>
-    **Windows:**
-    [installer](https://github.com/stablyai/orca/releases/latest/download/orca-windows-setup.exe)
+    **Windows:** [x64
+    installer](https://github.com/stablyai/orca/releases/latest/download/orca-windows-setup.exe) ·
+    [ARM64
+    installer](https://github.com/stablyai/orca/releases/latest/download/orca-windows-setup-arm64.exe)
   </li>
   <li>
     **Linux:** AppImage
@@ -47,7 +49,7 @@ Orca is also published as a Homebrew cask, auto-bumped on every stable release:
 brew install --cask stablyai/orca/orca
 ```
 
-`brew upgrade --cask orca` picks up new stable builds. The cask tracks the stable channel — for RC builds, use the GitHub Releases links above or the in-app **Check for Updates** flow described under [Updates](#updates).
+`brew upgrade --cask stablyai/orca/orca` picks up new stable builds. Always use the full name: bare `orca` is an unrelated Plotly cask. The cask tracks the stable channel — for RC builds, use the GitHub Releases links above or the in-app **Check for Updates** flow described under [Updates](#updates).
 
 ## First launch
 
@@ -59,7 +61,11 @@ On first launch Orca will:
 
 ## Updates
 
-Orca auto-updates by default, tracking the **stable** channel. Stable releases are vetted; **RC (release candidate)** builds ship new features first, often daily.
+Orca checks the **stable** channel for updates. Under **Settings → General → Updates**, choose **Check** to check without automatic installation, **Install** to download, install, and relaunch automatically, or **Off** to stop background checks. Check is the default for existing installs. With Off, you can still check manually unless a team policy disables it; required team updates can override the local setting. Automatic installation follows your check cadence, channel, and update delay. Orca waits if installation would terminate a live or launching in-process terminal, a WSL move is active, or window state cannot be saved. Agent CLI update checks have a separate switch under **Settings → Agents**.
+
+When agents need to resume or updates need attention, the status bar shows a pill. Open it to find agent resume actions and updates for Orca, servers, skills, and agent CLIs.
+
+Stable releases are vetted; **RC (release candidate)** builds ship new features first, often daily.
 
 On Linux, whether Orca can apply an update itself depends on which package you installed. See [Linux](#linux) before you pick one.
 
@@ -83,11 +89,23 @@ You can still download any build directly from the [GitHub Releases page](https:
 
 ### macOS
 
-Signed and notarized. On first launch, macOS may still ask you to confirm — that's normal for Electron-based apps.
+Orca requires macOS 13.4 or later. Older Macs remain on their last compatible version through the in-app updater; macOS 13.0–13.3 users can update macOS before upgrading Orca. Orca is signed and notarized. On first launch, macOS may still ask you to confirm — that's normal for Electron-based apps.
 
 ### Windows
 
-The default shell can be set to PowerShell or CMD under [Settings → Terminal](/docs/settings). Most users want PowerShell.
+The default shell can be set to PowerShell or CMD under [Settings → Terminal](/docs/settings). Most users want PowerShell. The bundled `orca` command is a native program, so it runs without the Visual C++ Redistributable.
+
+On Windows on Arm, use the ARM64 installer for a native build. Its automatic updates stay on the ARM64 update channel.
+
+The installer asks where to put Orca. If you pick a folder that already has other files in it, Orca goes in an `Orca` subfolder. Updates stay in the folder you chose. To move Orca later, run the installer again and pick a new folder.
+
+For a silent install, pass the folder with `/D=`. It must be the last argument, without quotes, even if the path has spaces:
+
+```powershell
+.\orca-windows-setup.exe /S /D=D:\Apps\Orca
+```
+
+Orca still keeps its settings, update downloads, and a copy of its terminal host in your Windows user profile.
 
 ### Linux
 
@@ -105,10 +123,10 @@ The AppImage has a stable download link per architecture — [`orca-linux.AppIma
 
 **The AppImage self-updates.** Choose it if you want automatic updates. Orca checks for a new release, you click **Update**, and it replaces the AppImage in place — the same flow as macOS and Windows.
 
-**The `.deb` and `.rpm` do not self-update.** Orca still notices the new version and downloads the package, then gives you a **Copy Install Command** button. Copy it rather than retyping it: Orca resolves every program to an absolute path in a trusted system directory and single-quotes the package path, so what you paste looks like this:
+**The `.deb` and `.rpm` do not self-update.** Orca still notices the new version and downloads the package, then gives you a **Copy command** button. Copy it rather than retyping it: Orca resolves every program to an absolute path in a trusted system directory and single-quotes the package path, so what you paste looks like this:
 
 ```
-/usr/bin/sudo /usr/bin/apt install -- '/home/you/.cache/orca-updater/pending/orca-ide_1.4.194_amd64.deb'
+/usr/bin/sudo /usr/bin/apt -o Binary::file::APT::Sandbox::User=root install -- '/home/you/.cache/orca-updater/pending/orca-ide_1.4.194_amd64.deb'
 ```
 
 Which package manager appears depends on what your system actually has: `apt`, else `dpkg -i`, for a `.deb`; `zypper`, `dnf`, `yum`, then `rpm -Uvh` for an `.rpm`. The download directory follows `XDG_CACHE_HOME` when that is set and falls back to `~/.cache` when it is not.
@@ -137,3 +155,9 @@ Do not verify with `command -v orca`: on a GNOME desktop that succeeds and resol
 ```
 ln -s "$(command -v orca-ide)" ~/.local/bin/orca
 ```
+
+## Next steps
+
+- [Your first 3-agent session](/docs/first-session) — add a repository, launch three parallel agents, and review your first diff.
+- [Supported agents](/docs/agents/supported) — see every preconfigured coding CLI and its permission defaults.
+- [Ways to run Orca](/docs/ways-to-run) — run agents over SSH, on a Remote Orca Server, or in Cloud VMs.

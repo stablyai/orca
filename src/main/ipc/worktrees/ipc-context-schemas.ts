@@ -1,15 +1,16 @@
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { CreateWorktreeArgs } from '../../../shared/worktree/create-types'
 import type {
   AutomationWorkspaceProvenance,
   CliWorkspaceProvenance
 } from '../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../shared/execution-host'
-import type { NestedWorktreeRemovalApproval } from '../../../shared/worktree/nested-removal'
-import type { ListDetectedWorktreesArgs } from '../../../shared/detected-worktree-provider-contract'
-import { WorkspaceLinkedItemSchema } from '../../../shared/workspace-linked-item-schema'
-import { WorkspaceAttachmentsSchema } from '../../../shared/workspace-attachment-schema'
-import { TaskSourceContextSchema } from '../../../shared/task-source-context-schema'
-import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspace-linked-item-source-context'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { NestedWorktreeRemovalApproval } from '../../../shared/worktree/removal/nested-removal'
+import type { ListDetectedWorktreesArgs } from '../../../shared/worktree/catalog/detected-worktree-provider-contract'
+import { WorkspaceLinkedItemSchema } from '../../../shared/workspace-attachments/workspace-linked-item-schema'
+import { WorkspaceAttachmentsSchema } from '../../../shared/workspace-attachments/workspace-attachment-schema'
+import { TaskSourceContextSchema } from '../../../shared/work-items/task-source-context-schema'
+import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspace-attachments/workspace-linked-item-source-context'
 
 export type CreateWorktreeArgsWithSystemProvenance = CreateWorktreeArgs & {
   automationProvenance?: AutomationWorkspaceProvenance
@@ -25,16 +26,21 @@ export type RemoveWorktreeArgs = {
   /** Explicit Force Delete only — `force` alone is set by the ordinary confirmation (#11960). */
   allowUnverifiedPtyStop?: boolean
   skipArchive?: boolean
-  /** Explicit waiver for a FAILED archive hook (#19334). Distinct from `skipArchive`, which
-   *  never runs the hook at all, and never implied by `force`. */
+  /** Explicit failed-archive waiver; skipArchive bypasses execution, and force grants neither permission. */
   allowFailedArchiveHook?: boolean
   snapshotPruneBatchId?: string
+  /** Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. */
+  requireMissingCheckout?: boolean
 }
 
 export type DetectedWorktreeRequestArgs = { repoId: string } | ListDetectedWorktreesArgs
 
-export const NullableWorkspaceLinkedItemSchema = WorkspaceLinkedItemSchema.nullable()
-export const NullableTaskSourceContextSchema = TaskSourceContextSchema.nullable()
+export const NullableWorkspaceLinkedItemSchema = lazyZodSchema(() =>
+  WorkspaceLinkedItemSchema.nullable()
+)
+export const NullableTaskSourceContextSchema = lazyZodSchema(() =>
+  TaskSourceContextSchema.nullable()
+)
 
 export function normalizeLinkedWorkItemFields<
   T extends {

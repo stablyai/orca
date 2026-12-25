@@ -1,164 +1,71 @@
-import { OrcaRuntimeWithReclaimTerminalForDesktop } from './terminal-desktop-reclaim'
-import type { ApplyLayoutResult, PtyLayoutState, PtyLayoutTarget } from '../../orca-runtime-core'
+import type { ApplyLayoutResult, LayoutQueueEntry, PtyLayoutTarget } from './terminal-layout-state'
 
-export abstract class OrcaRuntimeWithPickMostRecentActor extends OrcaRuntimeWithReclaimTerminalForDesktop {
-  protected abstract applyLayout(ptyId: string, target: PtyLayoutTarget): Promise<ApplyLayoutResult>
+export type TerminalLayoutQueueHost = {
+  /** False once the PTY has exited. */
+  acceptsLayout(ptyId: string): boolean
+  isCurrentModeChoice(ptyId: string, modeChoice: symbol): boolean
+  apply(ptyId: string, target: PtyLayoutTarget): Promise<ApplyLayoutResult>
+}
 
-  // Why: with multiple subscribers, the active phone-fit dims follow the
-  // most recent mobile actor (argmax(lastActedAt)). See
-  // docs/mobile-presence-lock.md "Active phone-fit dim selection".
-  protected pickMostRecentActor(
-    inner: Map<string, { clientId: string; lastActedAt: number }>
-  ): { clientId: string; lastActedAt: number } | null {
-    let best: { clientId: string; lastActedAt: number } | null = null
-    for (const sub of inner.values()) {
-      if (best === null || sub.lastActedAt > best.lastActedAt) {
-        best = sub
-      }
-    }
-    return best
-  }
+/** Applies each PTY's layouts one at a time, so resize awaits cannot reorder wire seq. */
+export class TerminalLayoutQueue {
+  private readonly queues = new Map<string, LayoutQueueEntry>()
 
-  // Why: restore-target selection on last-subscriber-leaves picks the
-  // earliest-by-subscribe-time subscriber AMONG those with non-null
-  // previousCols/Rows. Desktop-mode joins carry null and are skipped — they
-  // never captured pre-fit dims by design.
-  protected pickEarliestRestoreTarget(
-    inner: Map<
-      string,
-      { subscribedAt: number; previousCols: number | null; previousRows: number | null }
-    >
-  ): { previousCols: number; previousRows: number } | null {
-    let best: { subscribedAt: number; previousCols: number; previousRows: number } | null = null
-    for (const sub of inner.values()) {
-      if (sub.previousCols == null || sub.previousRows == null) {
-        continue
-      }
-      if (best === null || sub.subscribedAt < best.subscribedAt) {
-        best = {
-          subscribedAt: sub.subscribedAt,
-          previousCols: sub.previousCols,
-          previousRows: sub.previousRows
-        }
-      }
-    }
-    return best ? { previousCols: best.previousCols, previousRows: best.previousRows } : null
-  }
+  constructor(private readonly host: TerminalLayoutQueueHost) {}
 
-  // ─── Layout state machine ─────────────────────────────────────────
-  //
-  // See docs/mobile-terminal-layout-state-machine.md.
-  //
-  // applyLayout is the SOLE writer of:
-  //   - this.layouts
-  //   - this.terminalFitOverrides (except the sanctioned dead-pty cleanups in
-  //     onPtyExit and reclaimTerminalForDesktop's orphan branch, which delete)
-  //   - this.ptyController.resize (i.e. the actual PTY dims)
-  //
-  // Every trigger that wants to change PTY dims or flip mode goes through
-  // enqueueLayout, which serializes calls behind a per-PTY async queue
-  // (the await on ptyController.resize would otherwise let seq bumps reach
-  // the wire out of order).
-
-  getLayout(ptyId: string): PtyLayoutState | null {
-    return this.layouts.get(ptyId) ?? null
-  }
-
-  // Why: `enqueueLayout`'s "no layouts entry" short-circuit must not fire
-  // on the very first transition for a PTY (where the entry doesn't exist
-  // yet *because* we're about to create it). handleMobileSubscribe adds
-  // the ptyId to `freshSubscribeGuard` before calling enqueueLayout and
-  // removes it in a finally block.
-  protected isFreshSubscribe(ptyId: string): boolean {
-    return this.freshSubscribeGuard.has(ptyId)
-  }
-
-  // Why: four-step fallback chain for desktop-restore targets. Always
-  // returns a value; the terminal {80,24} branch is reached only under
-  // bug. Wrapping the chain as a single helper prevents callsite drift.
-  protected resolveDesktopRestoreTarget(ptyId: string): { cols: number; rows: number } {
-    // 1. Earliest-by-subscribedAt subscriber with non-null baseline.
-    const inner = this.mobileSubscribers.get(ptyId)
-    if (inner) {
-      const earliest = this.pickEarliestRestoreTarget(inner)
-      if (earliest) {
-        return { cols: earliest.previousCols, rows: earliest.previousRows }
-      }
-    }
-    // 2. Most-recent desktop renderer geometry report.
-    const renderer = this.lastRendererSizes.get(ptyId)
-    if (renderer) {
-      return { cols: renderer.cols, rows: renderer.rows }
-    }
-    // 3. Current PTY size.
-    const size = this.getTerminalSize(ptyId)
-    if (size) {
-      return { cols: size.cols, rows: size.rows }
-    }
-    // 4. Hard default.
-    return { cols: 80, rows: 24 }
-  }
-
-  // Why: a new viewport-only update from the same owner supersedes a
-  // queued same-shape tail. Mode flips, owner changes, and take-back
-  // append (losing a take-floor to a viewport tick would be a fairness
-  // hole — see "enqueueLayout coalescing" in the design doc).
-  protected coalescesWith(prev: PtyLayoutTarget, next: PtyLayoutTarget): boolean {
-    if (prev.kind !== next.kind) {
-      return false
-    }
-    if (prev.kind === 'phone' && next.kind === 'phone') {
-      return prev.ownerClientId === next.ownerClientId
-    }
-    if (prev.kind === 'remote-desktop' && next.kind === 'remote-desktop') {
-      // Why: each owner's claim promise gates its following input. Sharing a
-      // waiter across owners could release A's input only after B's grid lands.
-      return prev.ownerSubscriptionKey === next.ownerSubscriptionKey
-    }
-    return true
-  }
-
-  protected enqueueLayout(ptyId: string, target: PtyLayoutTarget): Promise<ApplyLayoutResult> {
-    // Why: PTY-exit short-circuit. Fresh-subscribe gate lets the very first
-    // transition through even though `layouts` has no entry yet.
-    if (!this.layouts.has(ptyId) && !this.isFreshSubscribe(ptyId)) {
+  enqueue(ptyId: string, target: PtyLayoutTarget, modeChoice?: symbol): Promise<ApplyLayoutResult> {
+    // Missing layout means exit unless this is the first subscribe transition.
+    if (!this.host.acceptsLayout(ptyId)) {
       return Promise.resolve({ ok: false, reason: 'pty-exited' })
     }
 
-    let entry = this.layoutQueues.get(ptyId)
+    let entry = this.queues.get(ptyId)
     if (!entry) {
       entry = { running: null, pending: [] }
-      this.layoutQueues.set(ptyId, entry)
+      this.queues.set(ptyId, entry)
     }
     const queue = entry
 
     return new Promise<ApplyLayoutResult>((resolve) => {
       if (!queue.running) {
-        queue.running = this.runLayoutSlot(ptyId, target, [resolve])
+        queue.running = this.runSlot(ptyId, target, [resolve], modeChoice)
         return
       }
       const tail = queue.pending.at(-1)
-      if (tail && this.coalescesWith(tail.target, target)) {
+      if (tail && tail.modeChoice === modeChoice && coalescesWith(tail.target, target)) {
         tail.target = target
         tail.waiters.push(resolve)
         return
       }
-      queue.pending.push({ target, waiters: [resolve] })
+      queue.pending.push({ target, waiters: [resolve], modeChoice })
     })
   }
 
-  protected async runLayoutSlot(
+  /** Settles queued layout work as pty-exited; the running slot settles its own waiters. */
+  drop(ptyId: string): void {
+    const queue = this.queues.get(ptyId)
+    this.queues.delete(ptyId)
+    for (const { waiters } of queue?.pending ?? []) {
+      for (const waiter of waiters) {
+        waiter({ ok: false, reason: 'pty-exited' })
+      }
+    }
+  }
+
+  private async runSlot(
     ptyId: string,
     target: PtyLayoutTarget,
-    waiters: ((r: ApplyLayoutResult) => void)[]
+    waiters: ((r: ApplyLayoutResult) => void)[],
+    modeChoice?: symbol
   ): Promise<ApplyLayoutResult> {
     let result: ApplyLayoutResult
     try {
-      result = await this.applyLayout(ptyId, target)
+      result =
+        modeChoice && !this.host.isCurrentModeChoice(ptyId, modeChoice)
+          ? { ok: false, reason: 'resize-failed' }
+          : await this.host.apply(ptyId, target)
     } catch (err) {
-      // Why: defensive — applyLayout itself catches resize errors, but a
-      // throw from one of the synchronous map writes (e.g. notifier hook)
-      // must not jam the queue forever.
+      // Synchronous notifier/map failures must not jam the queue even though applyLayout already catches resize errors.
       console.error('[layout] applyLayout threw', { ptyId, err })
       result = { ok: false, reason: 'resize-failed' }
     }
@@ -166,19 +73,38 @@ export abstract class OrcaRuntimeWithPickMostRecentActor extends OrcaRuntimeWith
       w(result)
     }
 
-    const queue = this.layoutQueues.get(ptyId)
+    const queue = this.queues.get(ptyId)
     if (!queue) {
       return result
     }
     const next = queue.pending.shift()
     if (next) {
-      queue.running = this.runLayoutSlot(ptyId, next.target, next.waiters)
+      queue.running = this.runSlot(ptyId, next.target, next.waiters, next.modeChoice)
     } else {
       queue.running = null
-      // Why: drop the entry once empty so the map doesn't grow without bound
-      // across short-lived PTYs.
-      this.layoutQueues.delete(ptyId)
+      // Drop empty queues so short-lived PTYs do not accumulate entries.
+      this.queues.delete(ptyId)
     }
     return result
   }
+
+  hasPendingPhoneFit(ptyId: string): boolean {
+    return this.queues.get(ptyId)?.pending.some(({ target }) => target.kind === 'phone') === true
+  }
+}
+
+// Coalesce viewport ticks only for the same kind/owner; append mode, floor and owner changes to preserve fairness.
+function coalescesWith(prev: PtyLayoutTarget, next: PtyLayoutTarget): boolean {
+  if (prev.kind !== next.kind) {
+    return false
+  }
+  if (prev.kind === 'phone' && next.kind === 'phone') {
+    return prev.ownerClientId === next.ownerClientId
+  }
+  if (prev.kind === 'remote-desktop' && next.kind === 'remote-desktop') {
+    // Why: each owner's claim promise gates its following input. Sharing a
+    // waiter across owners could release A's input only after B's grid lands.
+    return prev.ownerSubscriptionKey === next.ownerSubscriptionKey
+  }
+  return true
 }

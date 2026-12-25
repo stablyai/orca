@@ -1,8 +1,6 @@
-// Why: when Cmd+J closes it must hand focus back to whatever the user was
-// doing. Prefer the exact element focused before the palette opened (e.g. the
-// specific terminal textarea they were typing in); the querySelector fallbacks
-// grab the first match in the DOM, which can be a background worktree's
-// mounted-but-hidden terminal rather than the visible one.
+import { useCallback, useEffect, type MutableRefObject } from 'react'
+
+// Prefer the exact pre-palette focus target; querySelector fallbacks may pick a retained background terminal.
 export function resolvePaletteFocusRestoreTarget(
   preferredTarget: HTMLElement | null,
   doc: Document = document
@@ -16,4 +14,36 @@ export function resolvePaletteFocusRestoreTarget(
   }
   const monaco = doc.querySelector('.monaco-editor textarea')
   return monaco instanceof HTMLElement ? monaco : null
+}
+
+export function usePaletteFallbackFocus(
+  outerFrameRef: MutableRefObject<number | null>,
+  innerFrameRef: MutableRefObject<number | null>
+): (preferredTarget?: HTMLElement | null) => void {
+  const cancelFrames = useCallback((): void => {
+    if (outerFrameRef.current !== null) {
+      cancelAnimationFrame(outerFrameRef.current)
+      outerFrameRef.current = null
+    }
+    if (innerFrameRef.current !== null) {
+      cancelAnimationFrame(innerFrameRef.current)
+      innerFrameRef.current = null
+    }
+  }, [innerFrameRef, outerFrameRef])
+
+  useEffect(() => cancelFrames, [cancelFrames])
+
+  return useCallback(
+    (preferredTarget?: HTMLElement | null) => {
+      cancelFrames()
+      outerFrameRef.current = requestAnimationFrame(() => {
+        outerFrameRef.current = null
+        innerFrameRef.current = requestAnimationFrame(() => {
+          innerFrameRef.current = null
+          resolvePaletteFocusRestoreTarget(preferredTarget ?? null)?.focus({ preventScroll: true })
+        })
+      })
+    },
+    [cancelFrames, innerFrameRef, outerFrameRef]
+  )
 }

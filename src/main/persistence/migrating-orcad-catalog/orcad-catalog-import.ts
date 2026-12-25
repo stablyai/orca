@@ -1,32 +1,41 @@
-import {
-  MAX_ORCAD_MIGRATION_STAGED_CATALOGS,
-  ORCAD_MIGRATION_MANIFEST_VERSION,
-  type OrcadMigrationCatalogAbortResult,
-  type OrcadMigrationCatalogState,
-  type OrcadMigrationImportReceipt,
-  type OrcadMigrationManifest
-} from '../../../shared/orcad-migration-manifest'
+import { MAX_ORCAD_MIGRATION_STAGED_CATALOGS } from '../../../shared/orcad-migration/orcad-migration-staged-catalog-validation'
+import { ORCAD_CATALOG_COMMIT_DOMAINS } from './catalog-commit/orcad-catalog-commit-domains'
+import { ORCAD_MIGRATION_MANIFEST_VERSION } from '../../../shared/orcad-migration/orcad-migration-manifest-validation'
+import type {
+  OrcadMigrationCatalogAbortResult,
+  OrcadMigrationCatalogReference,
+  OrcadMigrationCatalogReferenceAbortResult,
+  OrcadMigrationCatalogState,
+  OrcadMigrationImportReceipt,
+  OrcadMigrationManifest
+} from '../../../shared/orcad-migration/orcad-migration-manifest'
 import type {
   OrcadMigrationSnapshotChunkRequest,
   OrcadMigrationSnapshotChunkResult
-} from '../../../shared/orcad-migration-scrollback'
-import type { RepoLifecycleOperations } from '../loading-store/repo-lifecycle-operations'
+} from '../../../shared/orcad-migration/orcad-migration-scrollback'
+import type {
+  OrcadMigrationBlobChunkRequest,
+  OrcadMigrationBlobChunkResult,
+  OrcadMigrationBlobDescriptor
+} from '../../../shared/orcad-migration/orcad-migration-blob-transfer'
+import type { RepoCatalog } from '../loading-store/project-catalog/repo-catalog'
+import type { OrcadCommitDurability } from './catalog-commit/orcad-commit-durability'
 import type { StoreRuntimeState } from '../loading-store/store-runtime-state'
-import type { WriteSchedulingOperations } from '../loading-store/write-scheduling'
-import { scheduleSave } from '../loading-store/write-scheduling'
+
+import type { WriteSchedulingOperations } from '../loading-store/profile-writing/write-scheduling'
 import {
   applyPreparedOrcadMigrationCatalog,
   assertOrcadMigrationReceiptMatchesManifest,
   assertSameOrcadMigrationManifest,
   prepareOrcadMigrationCatalog,
   type PreparedOrcadMigrationCatalog
-} from './orcad-catalog-records'
+} from './catalog-commit/orcad-catalog-records'
 import {
   expireOrcadMigrationStages,
   findOrcadMigrationImportReceipt,
   isLiveOrcadMigrationStage,
   recordOrcadMigrationImportReceipt
-} from './orcad-catalog-receipt-ledger'
+} from './catalog-commit/orcad-catalog-receipt-ledger'
 import {
   abortOrcadMigrationSnapshots,
   assertOrcadMigrationSnapshotsReady,
@@ -34,63 +43,70 @@ import {
   inspectOrcadMigrationSnapshotUploads,
   pruneOrcadMigrationSnapshotStaging,
   stageOrcadMigrationSnapshotChunk
-} from './orcad-scrollback-snapshot-transfer'
+} from './terminal-history/orcad-scrollback-snapshot-transfer'
+import {
+  abortOrcadMigrationBlobs,
+  assertOrcadMigrationBlobSetMatches,
+  assertOrcadMigrationBlobsReady,
+  commitOrcadMigrationBlobs,
+  inspectOrcadMigrationBlobUploads,
+  pruneOrcadMigrationBlobStaging,
+  stageOrcadMigrationBlobChunk
+} from './blob-transfer/orcad-migration-blob-staging'
+import { withStagedAutomationRunHistory } from './catalog-commit/orcad-staged-automation-run-history'
+import { assertOrcadMigrationBlobContentsValid } from './blob-transfer/orcad-migration-blob-installers'
+import {
+  abortOrcadMigrationCatalogByReference,
+  committedMigrations,
+  stagedManifests
+} from './catalog-commit/orcad-catalog-reference-abort'
 
 type OrcadCatalogImportRuntime = Pick<
   StoreRuntimeState,
-  'state' | 'terminalScrollbackSnapshotStorage'
+  'changes' | 'state' | 'terminalScrollbackSnapshotStorage' | 'orcadMigrationBlobRoot'
 >
 
-const orcadCatalogImportContext = Symbol('OrcadCatalogImportPersistence')
-type OrcadCatalogImportContext = {
-  runtime: OrcadCatalogImportRuntime
-  repos: RepoLifecycleOperations
-  scheduling: WriteSchedulingOperations
-}
-
 // Manifests arrive parsed; the RPC boundary verified the digest over the bytes as sent.
-export class OrcadCatalogImportPersistence {
-  readonly [orcadCatalogImportContext]: OrcadCatalogImportContext
 
+export class OrcadCatalogImportPersistence {
   constructor(
-    runtime: OrcadCatalogImportRuntime,
-    repos: RepoLifecycleOperations,
-    scheduling: WriteSchedulingOperations
-  ) {
-    this[orcadCatalogImportContext] = { runtime, repos, scheduling }
-  }
+    private readonly runtime: OrcadCatalogImportRuntime,
+    private readonly repoCatalog: RepoCatalog,
+    private readonly scheduling: WriteSchedulingOperations,
+    private readonly commits: OrcadCommitDurability
+  ) {}
 
   stageOrcadMigrationCatalog(
     manifest: OrcadMigrationManifest,
     options: { now?: () => Date } = {}
   ): OrcadMigrationCatalogState {
-    const context = this[orcadCatalogImportContext]
     const now = options.now ?? (() => new Date())
-    if (expireOrcadMigrationStages(context.runtime.state, now().getTime())) {
-      scheduleSave(context.scheduling)
+    if (expireOrcadMigrationStages(this.runtime.state, now().getTime())) {
+      this.scheduling.scheduleSave(['orcadMigrationStagedCatalogs'])
     }
     pruneOrcadMigrationSnapshotStaging(
-      stagedManifests(context.runtime.state),
-      context.runtime.terminalScrollbackSnapshotStorage
+      stagedManifests(this.runtime.state),
+      this.runtime.terminalScrollbackSnapshotStorage
     )
-    const current = migrationCatalogState(
-      context.runtime.state,
-      manifest,
-      context.runtime.terminalScrollbackSnapshotStorage
+    pruneOrcadMigrationBlobStaging(
+      stagedManifests(this.runtime.state),
+      committedMigrations(this.runtime.state),
+      this.runtime.orcadMigrationBlobRoot
     )
+    const current = migrationCatalogState(this.runtime, manifest)
     if (current.state === 'committed') {
       return current
     }
-    prepareOrcadMigrationCatalog(manifest, context.runtime.state)
+    prepareOrcadMigrationCatalog(manifest, this.runtime.state)
     if (current.state === 'staged') {
       return current
     }
-    const staged = context.runtime.state.orcadMigrationStagedCatalogs ?? []
+    const staged = this.runtime.state.orcadMigrationStagedCatalogs ?? []
     if (staged.length >= MAX_ORCAD_MIGRATION_STAGED_CATALOGS) {
       throw new Error('orcad_migration_staging_capacity_exceeded')
     }
     const stagedAt = now().toISOString()
-    context.runtime.state.orcadMigrationStagedCatalogs = [
+    this.runtime.state.orcadMigrationStagedCatalogs = [
       ...staged,
       {
         version: ORCAD_MIGRATION_MANIFEST_VERSION,
@@ -98,115 +114,133 @@ export class OrcadCatalogImportPersistence {
         stagedAt
       }
     ]
-    scheduleSave(context.scheduling)
-    return stagedCatalogState(manifest, stagedAt, context.runtime.terminalScrollbackSnapshotStorage)
+    this.scheduling.scheduleSave(['orcadMigrationStagedCatalogs'])
+    return stagedCatalogState(manifest, stagedAt, this.runtime)
   }
 
   stageOrcadMigrationSnapshotChunk(
     request: OrcadMigrationSnapshotChunkRequest
   ): OrcadMigrationSnapshotChunkResult {
-    const context = this[orcadCatalogImportContext]
     return stageOrcadMigrationSnapshotChunk({
       stagedManifest:
-        stagedManifests(context.runtime.state).find(
+        stagedManifests(this.runtime.state).find(
           (manifest) => manifest.migrationId === request.migrationId
         ) ?? null,
-      storage: context.runtime.terminalScrollbackSnapshotStorage,
+      storage: this.runtime.terminalScrollbackSnapshotStorage,
       request
     })
   }
 
+  stageOrcadMigrationBlobChunk(
+    request: OrcadMigrationBlobChunkRequest
+  ): OrcadMigrationBlobChunkResult {
+    return stageOrcadMigrationBlobChunk({
+      stagedManifest:
+        stagedManifests(this.runtime.state).find(
+          (manifest) => manifest.migrationId === request.migrationId
+        ) ?? null,
+      root: this.runtime.orcadMigrationBlobRoot,
+      request
+    })
+  }
+
+  /** Omitted expectedBlobs preserves older senders' commit behavior. */
   commitStagedOrcadMigrationCatalog(
     manifest: OrcadMigrationManifest,
-    options: { now?: () => Date } = {}
+    options: { now?: () => Date; expectedBlobs?: readonly OrcadMigrationBlobDescriptor[] } = {}
   ): OrcadMigrationCatalogState {
-    const context = this[orcadCatalogImportContext]
-    const current = migrationCatalogState(
-      context.runtime.state,
-      manifest,
-      context.runtime.terminalScrollbackSnapshotStorage
-    )
+    const current = migrationCatalogState(this.runtime, manifest)
     if (current.state === 'committed') {
       return current
     }
     if (current.state !== 'staged') {
       throw new Error('orcad_migration_catalog_not_staged')
     }
-    const prepared = prepareOrcadMigrationCatalog(manifest, context.runtime.state)
-    assertOrcadMigrationSnapshotsReady(manifest, context.runtime.terminalScrollbackSnapshotStorage)
-    commitOrcadMigrationSnapshots(manifest, context.runtime.terminalScrollbackSnapshotStorage)
-    const receipt = commitPreparedCatalog(context, manifest, prepared, options.now)
-    scheduleSave(context.scheduling)
+    const blobRoot = this.runtime.orcadMigrationBlobRoot
+    assertOrcadMigrationSnapshotsReady(manifest, this.runtime.terminalScrollbackSnapshotStorage)
+    if (options.expectedBlobs) {
+      assertOrcadMigrationBlobSetMatches(manifest, blobRoot, options.expectedBlobs)
+    }
+    assertOrcadMigrationBlobsReady(manifest, blobRoot)
+    assertOrcadMigrationBlobContentsValid(manifest, blobRoot)
+    const prepared = prepareOrcadMigrationCatalog(
+      withStagedAutomationRunHistory(manifest, blobRoot),
+      this.runtime.state
+    )
+    commitOrcadMigrationSnapshots(manifest, this.runtime.terminalScrollbackSnapshotStorage)
+    commitOrcadMigrationBlobs(manifest, blobRoot)
+    const receipt = this.commitPreparedCatalog(manifest, prepared, options.now)
+    const generationBefore = this.runtime.changes.generation
+    this.scheduling.scheduleSave(ORCAD_CATALOG_COMMIT_DOMAINS)
+    this.commits.recordCommit(manifest, generationBefore)
     return committedCatalogState(receipt)
   }
 
   abortStagedOrcadMigrationCatalog(
     manifest: OrcadMigrationManifest
   ): OrcadMigrationCatalogAbortResult {
-    const context = this[orcadCatalogImportContext]
-    const current = migrationCatalogState(
-      context.runtime.state,
-      manifest,
-      context.runtime.terminalScrollbackSnapshotStorage
-    )
+    const current = migrationCatalogState(this.runtime, manifest)
     if (current.state === 'committed' || current.state === 'absent') {
       return { ...current, aborted: false }
     }
-    // Dormant import only: nothing but this stage references the staged rows before commit.
-    context.runtime.state.orcadMigrationStagedCatalogs = (
-      context.runtime.state.orcadMigrationStagedCatalogs ?? []
+    // Staged rows are dormant and unreferenced outside this stage.
+    this.runtime.state.orcadMigrationStagedCatalogs = (
+      this.runtime.state.orcadMigrationStagedCatalogs ?? []
     ).filter((entry) => entry.manifest.migrationId !== manifest.migrationId)
-    abortOrcadMigrationSnapshots(manifest, context.runtime.terminalScrollbackSnapshotStorage)
-    scheduleSave(context.scheduling)
+    abortOrcadMigrationSnapshots(manifest, this.runtime.terminalScrollbackSnapshotStorage)
+    abortOrcadMigrationBlobs(manifest, this.runtime.orcadMigrationBlobRoot)
+    this.scheduling.scheduleSave(['orcadMigrationStagedCatalogs'])
     return { ...absentCatalogState(manifest), aborted: true }
   }
 
+  /** Use the stored manifest when the source cannot send one. */
+  abortStagedOrcadMigrationCatalogByReference(
+    reference: OrcadMigrationCatalogReference
+  ): OrcadMigrationCatalogReferenceAbortResult {
+    return abortOrcadMigrationCatalogByReference(this.runtime.state, reference, (manifest) =>
+      this.abortStagedOrcadMigrationCatalog(manifest)
+    )
+  }
+
   getOrcadMigrationCatalogState(manifest: OrcadMigrationManifest): OrcadMigrationCatalogState {
-    const context = this[orcadCatalogImportContext]
-    return migrationCatalogState(
-      context.runtime.state,
-      manifest,
-      context.runtime.terminalScrollbackSnapshotStorage
-    )
+    return migrationCatalogState(this.runtime, manifest)
   }
 
-  /** A migration into this server staged recently and neither committed nor aborted. */
   hasStagedOrcadMigrationCatalog(now: number = Date.now()): boolean {
-    return (this[orcadCatalogImportContext].runtime.state.orcadMigrationStagedCatalogs ?? []).some(
-      (entry) => isLiveOrcadMigrationStage(entry.stagedAt, now)
+    return (this.runtime.state.orcadMigrationStagedCatalogs ?? []).some((entry) =>
+      isLiveOrcadMigrationStage(entry.stagedAt, now)
     )
   }
-}
 
-function commitPreparedCatalog(
-  context: OrcadCatalogImportContext,
-  manifest: OrcadMigrationManifest,
-  prepared: PreparedOrcadMigrationCatalog,
-  now?: () => Date
-): OrcadMigrationImportReceipt {
-  applyPreparedOrcadMigrationCatalog(prepared, context.runtime.state, context.repos)
-  const receipt: OrcadMigrationImportReceipt = {
-    version: ORCAD_MIGRATION_MANIFEST_VERSION,
-    migrationId: manifest.migrationId,
-    manifestSha256: manifest.manifestSha256,
-    source: structuredClone(manifest.source),
-    importedAt: (now ?? (() => new Date()))().toISOString(),
-    repositoryIds: prepared.repositories.map((repo) => repo.id),
-    projectGroupIds: prepared.projectGroups.map((group) => group.id),
-    folderWorkspaceIds: prepared.folderWorkspaces.map((workspace) => workspace.id)
+  private commitPreparedCatalog(
+    manifest: OrcadMigrationManifest,
+    prepared: PreparedOrcadMigrationCatalog,
+    now?: () => Date
+  ): OrcadMigrationImportReceipt {
+    applyPreparedOrcadMigrationCatalog(prepared, this.runtime.state, this.repoCatalog)
+    const receipt: OrcadMigrationImportReceipt = {
+      version: ORCAD_MIGRATION_MANIFEST_VERSION,
+      migrationId: manifest.migrationId,
+      manifestSha256: manifest.manifestSha256,
+      source: structuredClone(manifest.source),
+      importedAt: (now ?? (() => new Date()))().toISOString(),
+      repositoryIds: prepared.repositories.map((repo) => repo.id),
+      projectGroupIds: prepared.projectGroups.map((group) => group.id),
+      folderWorkspaceIds: prepared.folderWorkspaces.map((workspace) => workspace.id)
+    }
+    this.runtime.state.orcadMigrationStagedCatalogs = (
+      this.runtime.state.orcadMigrationStagedCatalogs ?? []
+    ).filter((entry) => entry.manifest.migrationId !== manifest.migrationId)
+    recordOrcadMigrationImportReceipt(this.runtime.state, receipt)
+    return receipt
   }
-  context.runtime.state.orcadMigrationStagedCatalogs = (
-    context.runtime.state.orcadMigrationStagedCatalogs ?? []
-  ).filter((entry) => entry.manifest.migrationId !== manifest.migrationId)
-  recordOrcadMigrationImportReceipt(context.runtime.state, receipt)
-  return receipt
 }
 
 function migrationCatalogState(
-  state: StoreRuntimeState['state'],
-  manifest: OrcadMigrationManifest,
-  storage?: StoreRuntimeState['terminalScrollbackSnapshotStorage']
+  runtime: OrcadCatalogImportRuntime,
+  manifest: OrcadMigrationManifest
 ): OrcadMigrationCatalogState {
+  const { state } = runtime
   const receipt = findOrcadMigrationImportReceipt(state, manifest)
   if (receipt) {
     assertCommittedReceipt(receipt, manifest)
@@ -219,17 +253,10 @@ function migrationCatalogState(
     return absentCatalogState(manifest)
   }
   assertSameOrcadMigrationManifest(staged.manifest, manifest)
-  return stagedCatalogState(manifest, staged.stagedAt, storage)
+  return stagedCatalogState(manifest, staged.stagedAt, runtime)
 }
 
-function stagedManifests(state: StoreRuntimeState['state']): OrcadMigrationManifest[] {
-  return (state.orcadMigrationStagedCatalogs ?? []).map((entry) => entry.manifest)
-}
-
-/**
- * The receipt alone proves the commit: the server is live afterwards, so its rows and snapshot
- * files may legitimately change, and a later read must still say "committed".
- */
+// A committed receipt stays authoritative even after live rows and snapshots change.
 function assertCommittedReceipt(
   receipt: OrcadMigrationImportReceipt,
   manifest: OrcadMigrationManifest
@@ -251,17 +278,21 @@ function absentCatalogState(manifest: OrcadMigrationManifest): OrcadMigrationCat
 function stagedCatalogState(
   manifest: OrcadMigrationManifest,
   stagedAt: string,
-  storage?: StoreRuntimeState['terminalScrollbackSnapshotStorage']
+  runtime: OrcadCatalogImportRuntime
 ): OrcadMigrationCatalogState {
-  const snapshotUploads = storage
-    ? inspectOrcadMigrationSnapshotUploads(manifest, storage)
-    : undefined
+  const snapshotUploads = inspectOrcadMigrationSnapshotUploads(
+    manifest,
+    runtime.terminalScrollbackSnapshotStorage
+  )
+  // Omit absent uploads to preserve older hosts' response shape.
+  const blobUploads = inspectOrcadMigrationBlobUploads(manifest, runtime.orcadMigrationBlobRoot)
   return {
     state: 'staged',
     migrationId: manifest.migrationId,
     manifestSha256: manifest.manifestSha256,
     stagedAt,
-    ...(snapshotUploads ? { snapshotUploads } : {})
+    ...(snapshotUploads ? { snapshotUploads } : {}),
+    ...(blobUploads ? { blobUploads } : {})
   }
 }
 
