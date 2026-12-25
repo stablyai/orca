@@ -30113,7 +30113,7 @@
     "pet": {
       "openOrca": "Orca 열기",
       "moveInside": "Orca 안으로 다시 이동",
-      "hide": "펫 숨기기"
+      "hide": "애완동물 숨기기"
     }
   },
   "taskProviders": {
