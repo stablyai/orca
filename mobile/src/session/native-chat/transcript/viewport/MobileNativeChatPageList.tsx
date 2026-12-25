@@ -29,7 +29,7 @@ import * as chatWindow from './mobile-native-chat-windowing'
 import type { MobileNativeChatListHandle } from './use-mobile-native-chat-tail-follow'
 import type { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
 import { scrollWritesStopMomentum } from './mobile-native-chat-scroll-motion'
-import { createMobileNativeChatSpacerSlack } from './mobile-native-chat-spacer-slack'
+import { useMobileNativeChatSpacerSlack } from './use-mobile-native-chat-spacer-slack'
 import type { MobileNativeChatScrollEventTarget } from './mobile-native-chat-scroll-gesture'
 import {
   savedMobileNativeChatDrawn,
@@ -126,7 +126,6 @@ export function MobileNativeChatPageList({
   const liveSnap: Held = { rows: liveRows, footer: liveFooter, renderItem, resolveRow, layoutKey }
   const readerScrolledAt = useRef(0)
   const [stepGate] = useState(chatWindow.createWindowStepGate)
-  const [slack] = useState(createMobileNativeChatSpacerSlack)
   const onSettledRef = useRef<(s: Scroller) => void>(() => {})
   const onHoldDispose = useCallback(() => stepGate.reset(), [stepGate])
   const { heldRef, held, touching, growth, resting, hold, unhold } = useMobileNativeChatScrollHold({
@@ -171,6 +170,7 @@ export function MobileNativeChatPageList({
     [held, resolveRow, heldFrom, heldAt]
   )
   const bottomSpacerHeight = chatWindow.sumBottomSpacerHeight(keys, rows, last, rowHeights, resolve)
+  const slack = useMobileNativeChatSpacerSlack(bottomSpacerHeight)
   const own = useRef<number | null>(null)
   const scrollMotion = useRef<chatWindow.ScrollMotion>({ scope: '', top: 0, dir: 'idle', width: 0 })
   chatWindow.syncScrollMotion(scrollMotion.current, rowKeys.scope)

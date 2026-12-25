@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest'
-import { createMobileNativeChatSpacerSlack } from './mobile-native-chat-spacer-slack'
+import { createMobileNativeChatSpacerSlack } from './use-mobile-native-chat-spacer-slack'
 
 /** Rows and the spacer below them; a drawn row takes its 100px estimate out of the spacer. */
 function chat(undrawn: number) {
@@ -28,19 +28,24 @@ function chat(undrawn: number) {
   const reading = box.firstElementChild!
   const slack = createMobileNativeChatSpacerSlack()
   slack.layout(box, spacer, true)
+  // The scroll is measured from the end, so this is what keeps the reader's row still.
+  const belowReader = () =>
+    bottomOf(box.lastElementChild!) -
+    bottomOf(reading) +
+    (Number.parseFloat(box.style.marginBottom) || 0) +
+    spacer
   return {
     slack,
     drawNext: (height: number) => {
+      const before = belowReader()
       draw(height)
       spacer -= 100
+      slack.reserve(spacer)
+      // Any shorter, even before the row is measured, and the browser clamps a reader near the top.
+      expect(belowReader()).toBeGreaterThanOrEqual(before)
       return slack.layout(box, spacer, true)
     },
-    // The scroll is measured from the end, so this is what keeps the reader's row still.
-    belowReader: () =>
-      bottomOf(box.lastElementChild!) -
-      bottomOf(reading) +
-      (Number.parseFloat(box.style.marginBottom) || 0) +
-      spacer
+    belowReader
   }
 }
 
@@ -57,14 +62,27 @@ it('keeps the height below a moving reader while drawn rows differ from their es
   expect(drawNext(20)).toBe(false)
   expect(belowReader()).toBe(260 + 30 + 240 + 100)
   // All rows are drawn, so the 80px left below them is past the chat's real end.
-  const s = { scrollTop: -81 }
+  let scrollTop = -81
+  // A pinned message's room keeps the chat at least 600px tall.
+  const s = {
+    get scrollTop() {
+      return scrollTop
+    },
+    set scrollTop(to) {
+      scrollTop = to
+    },
+    get scrollHeight() {
+      return Math.max(600, belowReader())
+    }
+  }
   const write = (_: typeof s, to: number) => {
-    s.scrollTop = to
+    scrollTop = Math.min(0, to)
   }
   slack.landAtEnd(s, write)
-  expect(s.scrollTop).toBe(-81)
-  s.scrollTop = -80
+  expect(scrollTop).toBe(-81)
+  scrollTop = -80
   slack.landAtEnd(s, write)
-  expect(s.scrollTop).toBe(0)
   expect(belowReader()).toBe(260 + 30 + 240 + 20)
+  // 630px became 600px, not 550px: the reader is still 50px from the end.
+  expect(scrollTop).toBe(-50)
 })
