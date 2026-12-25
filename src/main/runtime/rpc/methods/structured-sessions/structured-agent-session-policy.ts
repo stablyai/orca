@@ -17,7 +17,15 @@ import type { RpcContext } from '../../core'
 import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
 
 export function canEndAgentForSwitch(context: RpcContext): boolean {
-  return context.clientKind === 'runtime' && isConsentDesktop(context)
+  // Only local IPC attributes a registered window. Paired clients declare their own capabilities.
+  return (
+    context.clientKind === 'runtime' &&
+    context.caller?.kind === 'desktop' &&
+    context.clientId === 'desktop-renderer' &&
+    context.pairedDeviceId === undefined &&
+    !!context.windowKey &&
+    isConsentDesktop(context)
+  )
 }
 
 export function clientReadsOptionsWithoutModel(

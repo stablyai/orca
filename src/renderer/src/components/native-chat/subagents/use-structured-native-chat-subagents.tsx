@@ -76,7 +76,9 @@ export function useStructuredNativeChatSubagents({
     />
   )
   const recovery = useStructuredAgentSessionHostCapabilityState(
-    isVisible && background.isMonitoring && !isWebClientLocation() ? target : null,
+    isVisible && target.kind === 'local' && background.isMonitoring && !isWebClientLocation()
+      ? target
+      : null,
     AGENT_SESSION_SWITCH_RECOVERY_RUNTIME_CAPABILITY
   )
   const { children, finishedRuns } = background

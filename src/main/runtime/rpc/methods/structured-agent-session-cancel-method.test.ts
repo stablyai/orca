@@ -37,9 +37,14 @@ const reviewed = CancelParams.parse({
   }
 })
 
-it('requires desktop consent to end the agent without restricting ordinary Stop', async () => {
+it('requires a local owner window to end the agent without restricting ordinary Stop', async () => {
   expect(CancelParams.safeParse({ ...reviewed, canEndForSwitch: true }).success).toBe(false)
-  const desktop = desktopRuntimeDispatchOptions('window', new AbortController().signal, cancel.name)
+  const signal = new AbortController().signal
+  const desktop = {
+    ...desktopRuntimeDispatchOptions('window', signal, cancel.name),
+    windowKey: 'main'
+  }
+  const reader = { ...desktopRuntimeDispatchOptions('window', signal), windowKey: 'main' }
   const paired = {
     caller: { kind: 'paired-device', deviceId: 'pair' },
     callerScope: { kind: 'runtime-paired', grants: [] },
@@ -65,6 +70,14 @@ it('requires desktop consent to end the agent without restricting ordinary Stop'
     return project ? project(roster) : roster
   }
   for (const caller of [
+    // Pairing and the person capability cannot prove a click in the host's window.
+    paired,
+    { ...paired, clientId: 'desktop-renderer', windowKey: 'main' },
+    { ...desktop, pairedDeviceId: 'pair' },
+    { ...desktop, windowKey: undefined },
+    { ...desktop, clientId: 'other' },
+    { ...desktop, clientKind: 'mobile' },
+    { ...desktop, callerScope: paired.callerScope },
     agent,
     {
       ...paired,
@@ -88,17 +101,16 @@ it('requires desktop consent to end the agent without restricting ordinary Stop'
     expect(visible(context(caller))).toEqual({ state: 'monitoring', supportsTaskStop: true })
     await expect(cancel.handler(reviewed, context(caller))).rejects.toThrow(InvalidArgumentError)
   }
-  // Authorized calls reach normal host lookup, including ordinary Stop from the same paired agent.
-  expect(
-    visible(context(desktopRuntimeDispatchOptions('window', new AbortController().signal)))
-  ).toEqual(roster)
-  for (const caller of [desktop, paired]) {
-    expect(visible(context(caller))).toEqual(roster)
-    await expect(cancel.handler(reviewed, context(caller))).rejects.toThrow(
+  // Reads use implicit owner scope, but cancellation requires explicit scope.
+  expect(visible(context(reader))).toEqual(roster)
+  await expect(cancel.handler(reviewed, context(reader))).rejects.toThrow(InvalidArgumentError)
+  expect(visible(context(desktop))).toEqual(roster)
+  await expect(cancel.handler(reviewed, context(desktop))).rejects.toThrow(
+    'structured_agent_session_unsupported'
+  )
+  for (const caller of [paired, agent]) {
+    await expect(cancel.handler({ envelope }, context(caller))).rejects.toThrow(
       'structured_agent_session_unsupported'
     )
   }
-  await expect(cancel.handler({ envelope }, context(agent))).rejects.toThrow(
-    'structured_agent_session_unsupported'
-  )
 })

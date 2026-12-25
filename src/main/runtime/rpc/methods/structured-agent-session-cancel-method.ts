@@ -20,7 +20,7 @@ export const STRUCTURED_AGENT_SESSION_CANCEL_METHOD = defineMethod({
     const canEndForSwitch = !!params.endForSwitch && canEndAgentForSwitch(ctx)
     if (params.endForSwitch && !canEndForSwitch) {
       throw new InvalidArgumentError(
-        'Only a person using Orca desktop can end the agent for a queued switch.'
+        'Only the local Orca desktop window can end the agent for a queued switch.'
       )
     }
     assertBotGroupSessionAccess(ctx.runtime, params.envelope.sessionId)
