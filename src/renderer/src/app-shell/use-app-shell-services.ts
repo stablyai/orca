@@ -4,6 +4,7 @@ import { useIpcEvents } from '../hooks/useIpcEvents'
 import { useAppMenuPaste } from '../hooks/clipboard/menu/useAppMenuPaste'
 import { useAppMenuSelectionActions } from '../hooks/app-commands/useAppMenuSelectionActions'
 import { useMouseHistoryButtons } from '../hooks/app-commands/mouse-history-buttons'
+import { useMiddleClickAutoscroll } from '../hooks/app-commands/middle-click-autoscroll'
 import { useLargeTextControlPaste } from '../hooks/text-input/paste/useLargeTextControlPaste'
 import {
   resolvePrimarySelectionMiddleClickPaste,
@@ -40,6 +41,7 @@ export function useAppShellServices(): void {
   useTerminalViewerColorPublication()
   useAppMenuPaste()
   useAppMenuSelectionActions()
+  useMiddleClickAutoscroll()
   useMouseHistoryButtons()
   useLargeTextControlPaste()
   usePrimarySelectionPaste(primarySelectionMiddleClickPaste)
