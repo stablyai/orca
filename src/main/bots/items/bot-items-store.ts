@@ -9,7 +9,6 @@ import {
 import type { BotPrWatchPatch } from '../automations/bot-pr-watch-triggers'
 import { hasKeptWaitingAsks } from '../bot-item-waiting-ask-keep'
 import { BotItemsReads, type BotItemListQuery } from '../bot-items-reads'
-import { BotItemError } from './bot-item-error'
 import { BotItemMailOutbox } from './bot-item-mail-outbox'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
 import { BotItemOrcaWrites } from './bot-item-orca-writes'
@@ -23,8 +22,6 @@ import { BotItemsOwner } from './bot-items-owner'
 import { BotItemsTables } from './bot-items-tables'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
 import { BotItemsWrites } from './bot-items-writes'
-
-export { BotItemError }
 
 /** The items file's calls, each answered by the part that owns it; `BOT_ITEMS_OPS` names those a worker runs. */
 export class BotItemsStore {

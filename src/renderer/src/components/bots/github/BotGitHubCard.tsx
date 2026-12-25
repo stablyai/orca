@@ -24,8 +24,6 @@ import { GhSignedOutLine, ghSignedOutStatus, useGhSignedOutHost } from './GhSign
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { gitHubCardFace, gitHubInstallationFace, type GitHubCardFace } from './bot-github-card-face'
 
-export { gitHubCardFace }
-
 /** One GitHub row's state and its people, for the row and for Who can ask; `ghHost`: where gh is
  *  signed out, when it is. */
 export function useGitHubCard(
