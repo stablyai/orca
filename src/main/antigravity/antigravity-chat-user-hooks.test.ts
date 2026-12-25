@@ -15,6 +15,7 @@ import { afterEach, expect, it } from 'vitest'
 import { antigravityChatHooksJson, copyAntigravityUserHooks } from './antigravity-chat-user-hooks'
 import { getAntigravityPosixManagedCommand } from './hook-command'
 import { ANTIGRAVITY_EVENTS } from './hook-events'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const folders: string[] = []
 afterEach(() => {
@@ -34,17 +35,13 @@ type HookGroup = {
   PreToolUse?: unknown
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isHookEntry(value: unknown): value is HookEntry {
-  return isRecord(value) && typeof value.command === 'string'
+  return isPlainRecord(value) && typeof value.command === 'string'
 }
 
 function isHookGroup(value: unknown): value is HookGroup {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     (value.enabled === undefined || typeof value.enabled === 'boolean') &&
     (value.PreInvocation === undefined ||
       (Array.isArray(value.PreInvocation) && value.PreInvocation.every(isHookEntry)))
@@ -53,7 +50,7 @@ function isHookGroup(value: unknown): value is HookGroup {
 
 function parseHooksJson(raw: string): Record<string, HookGroup> {
   const parsed: unknown = JSON.parse(raw)
-  if (!isRecord(parsed)) {
+  if (!isPlainRecord(parsed)) {
     throw new Error('Expected hooks JSON object')
   }
   const hooks: Record<string, HookGroup> = {}
