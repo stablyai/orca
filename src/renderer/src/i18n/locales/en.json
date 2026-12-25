@@ -29710,7 +29710,8 @@
       "mappedDriveUnverifiable": "Orca could not check a drive letter some projects are saved on. Make sure the drive is connected, then try again.",
       "nothingMovable": "None of these projects can move to the {{distro}} host yet. Each one says why.",
       "unsavedTextNotKept": "Nothing was moved, because the move could not keep the unsaved changes in these files. Save or close them, then try again:",
-      "windowNotSaved": "Nothing was moved, because an Orca window could not save its unsaved text in time. Try again."
+      "windowNotSaved": "Nothing was moved, because an Orca window could not save its unsaved text in time. Try again.",
+      "windowNotPaused": "Nothing was moved, because Orca could not pause its window “{{window}}”. Try again. If this keeps happening, close that window first."
     },
     "step": {
       "preparing": "Preparing",
