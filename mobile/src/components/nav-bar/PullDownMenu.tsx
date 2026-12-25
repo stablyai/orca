@@ -26,6 +26,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../sheets/ActionSheetModal'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
+import { useCloseWhileLockEnabled } from '../../app-lock/use-close-while-lock-enabled'
 import { placePullDownMenu, type PullDownMenuPlacement } from './pull-down-menu-placement'
 import { useMotionState } from '../motion/page-motion'
 import { MotionView } from '../motion/css-transition'
@@ -96,6 +97,8 @@ export function PullDownMenu({
     setClosedOn(null)
   }
   const frozen = visible ? null : closedOn
+  // A native modal draws above the lock overlay, so the menu closes with the other sheets.
+  useCloseWhileLockEnabled(onClose, presented)
 
   useLayoutEffect(() => {
     if (!visible) {

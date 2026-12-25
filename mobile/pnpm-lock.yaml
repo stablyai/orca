@@ -270,6 +270,9 @@ importers:
       expo-linking:
         specifier: ~58.0.17
         version: 58.0.17(@types/babel__core@7.20.5)(@types/react@19.3.4)(expo@58.1.3)(react-native@0.88.2(patch_hash=421ceb99c80d69a601533b52fddf89690883eec999872e23e6d55ee25da30665)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)(supports-color@8.1.1)(typescript@7.0.2)
+      expo-local-authentication:
+        specifier: ~58.0.3
+        version: 58.0.3(expo@58.1.3)
       expo-localization:
         specifier: ~58.0.5
         version: 58.0.5(@types/react@19.3.4)(expo@58.1.3)(react@19.3.1)
@@ -4725,6 +4728,15 @@ packages:
       '@types/react':
         optional: true
       '@types/react-native':
+        optional: true
+
+  expo-local-authentication@58.0.3:
+    resolution: {integrity: sha512-noeEnLGIjzawKsNF1mdzx6hUTihaD89AsiWdZGhZFfktwFU9P0dCEn9ed3D3E8WmEGNoejWnNUfImEB3HwIznQ==}
+    peerDependencies:
+      '@types/expo': '*'
+      expo: '*'
+    peerDependenciesMeta:
+      '@types/expo':
         optional: true
 
   expo-localization@58.0.5:
@@ -12203,6 +12215,11 @@ snapshots:
       - '@types/typescript'
       - supports-color
       - typescript
+
+  expo-local-authentication@58.0.3(expo@58.1.3):
+    dependencies:
+      expo: 58.1.3(0664416b6d2b8de66a8167b62a0fedba)
+      invariant: 2.2.4
 
   expo-localization@58.0.5(@types/react@19.3.4)(expo@58.1.3)(react@19.3.1):
     dependencies:
