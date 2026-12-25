@@ -8,7 +8,7 @@ import { botHomeActsFor, botShareAskerOf } from '../../../shared/bots/bot-home-o
 import type { BotShare } from '../../../shared/bots/bot-team-shares'
 import { postSlackMirrorMessage } from '../../external-conversations/slack-mirror-cloud'
 import { journalCloseLabel } from '../bot-memory-journal'
-import { askedByLine } from '../bot-owner-writes'
+import { askedByLine } from '../access/bot-owner-writes'
 import { botTurnAskerLine, botTurnAudienceOf } from '../bot-turn-audience'
 import { makeTestBot } from '../bot.test-fixture'
 import { installOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'

@@ -19,7 +19,7 @@ function isStrictAncestor(root: string, target: string): boolean {
   return fromRoot !== '' && !leavesRoot && !isAbsolute(fromRoot)
 }
 
-function hostHomes(): string[] {
+export function hostHomes(): string[] {
   // A host may run with HOME pointed at a separate profile; the account's own Library still holds other apps' data.
   const homes: string[] = []
   for (const read of [() => homedir(), () => userInfo().homedir]) {

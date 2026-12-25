@@ -9,6 +9,8 @@ export type EmulatorHostPreferences = Pick<
   | 'mobileEmulatorOpeningMode'
   | 'mobileEmulatorDefaultDeviceUdid'
   | 'mobileEmulatorAndroidClipboardSync'
+  | 'mobileEmulatorIosClipboardSync'
+  | 'mobileEmulatorAndroidGpu'
   | 'androidSdkPath'
 >
 
@@ -23,6 +25,8 @@ export function emulatorHostPreferences(
     mobileEmulatorOpeningMode,
     mobileEmulatorDefaultDeviceUdid,
     mobileEmulatorAndroidClipboardSync,
+    mobileEmulatorIosClipboardSync,
+    mobileEmulatorAndroidGpu,
     androidSdkPath
   } = settings
   return {
@@ -33,6 +37,8 @@ export function emulatorHostPreferences(
     mobileEmulatorOpeningMode,
     mobileEmulatorDefaultDeviceUdid,
     mobileEmulatorAndroidClipboardSync,
+    mobileEmulatorIosClipboardSync,
+    mobileEmulatorAndroidGpu,
     androidSdkPath
   }
 }

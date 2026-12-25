@@ -134,11 +134,12 @@ export function useEmulatorPaneSession({
 
   const markStreamLost = useEmulatorStreamLost(worktreeId, liveTargetRef, setSession, setError)
 
+  /** Resolves true once the pane shows the device it asked for. */
   const attach = useCallback(
-    async (deviceTarget?: string, automatic = false) => {
+    async (deviceTarget?: string, automatic = false): Promise<boolean> => {
       const paired = pairedAndroidRoute(deviceTarget)
       if (loading) {
-        return
+        return false
       }
       const request = ++attachRequestRef.current
       suppressAutoAttachRef.current = false
@@ -157,7 +158,7 @@ export function useEmulatorPaneSession({
         const supportsPreferences =
           !paired && (await supportsEmulatorOpeningPreferences(runtimeTarget))
         if (request !== attachRequestRef.current) {
-          return
+          return false
         }
         if (!supportsPreferences && list.length === 0 && !deviceTarget && !configuredDefaultUdid) {
           throw noEmulatorDevicesError()
@@ -166,9 +167,11 @@ export function useEmulatorPaneSession({
           deviceTarget ||
           (!automatic ? (selectedUdid ?? configuredDefaultUdid ?? undefined) : undefined)
         requestedTarget = target
-        await assertEmulatorDeviceShownHere(runtimeTarget, list, target)
+        if (!paired) {
+          await assertEmulatorDeviceShownHere(runtimeTarget, list, target)
+        }
         if (request !== attachRequestRef.current) {
-          return
+          return false
         }
         if (target) {
           setSelectedUdid(target)
@@ -191,19 +194,19 @@ export function useEmulatorPaneSession({
           )
         )
         if (request !== attachRequestRef.current) {
-          return
+          return false
         }
         if (!mountedRef.current) {
           // Attach may finish after unmount cleanup ran before the session was registered.
           await shutdownManagedSimulatorIfNoPane(worktreeId, tabId)
-          return
+          return false
         }
         if (res.selectionRequired) {
           suppressAutoAttachRef.current = true
           setSelectionRequired(res.selectionRequired)
           setSelectedUdid(null)
           setEmulatorTabLabel(tabId, SIMULATOR_DEFAULT_TAB_LABEL)
-          return
+          return false
         }
         const attached = !!res?.attached
         const bootedTarget = res?.info?.deviceUdid || res?.info?.device || target
@@ -211,12 +214,13 @@ export function useEmulatorPaneSession({
         if (attached) {
           void refreshDevices(bootedTarget)
         }
+        return attached
       } catch (e: unknown) {
-        if (
-          request !== attachRequestRef.current ||
-          (requestedTarget && liveTargetRef.current === requestedTarget)
-        ) {
-          return
+        if (request !== attachRequestRef.current) {
+          return false
+        }
+        if (requestedTarget && liveTargetRef.current === requestedTarget) {
+          return false
         }
         // Prevent mount auto-attach from erasing actionable setup errors.
         suppressAutoAttachRef.current = true
@@ -225,6 +229,7 @@ export function useEmulatorPaneSession({
         setSelectedUdid((selected) => liveTargetRef.current ?? selected)
         const label = liveTargetRef.current ? session?.info?.displayName : undefined
         setEmulatorTabLabel(tabId, label ?? SIMULATOR_DEFAULT_TAB_LABEL)
+        return false
       } finally {
         if (mountedRef.current && request === attachRequestRef.current) {
           setLoading(false)

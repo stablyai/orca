@@ -41,12 +41,21 @@ function toolbarFixture(width: number, isLive: boolean, platform: EmulatorPlatfo
           onSelectDevice={() => {}}
           onAttach={() => {}}
           onShutdown={() => {}}
+          frame="match"
+          onFrameChange={() => {}}
           platform={platform}
+          keyboard={{
+            worktreeId: 'fixture-worktree',
+            deviceId: device.udid,
+            captureRef: { current: null },
+            onSendEscape: () => {}
+          }}
           actions={{
             busy: false,
             onButton: () => {},
             onRotate: () => {},
             onShake: () => {},
+            onRepairInput: platform === 'ios' ? () => {} : undefined,
             onScreenshot: () => {},
             onOpenUrl: () => Promise.resolve('No app on this device can open that link.')
           }}

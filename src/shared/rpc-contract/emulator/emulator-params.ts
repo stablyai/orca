@@ -1,8 +1,10 @@
 import { AndroidApkPart } from '../../emulator/android-apk-transfer'
 import { z } from 'zod'
+import { ANDROID_GPU_MODES } from '../../emulator/emulator-boot-settings'
 import { EMULATOR_CAPTURE_CHUNK_BYTES } from '../../emulator/emulator-capture'
 import { EMULATOR_KEY_NAMES, normalizeEmulatorKeyName } from '../../emulator/emulator-key-name'
 import { parseEmulatorUrl } from '../../emulator/emulator-url'
+import { isRuntimePathAbsolute } from '../../file-access/cross-platform-path'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const WorktreeParam = lazyZodSchema(() =>
@@ -44,6 +46,8 @@ export const TypeParams = lazyZodSchema(() =>
     text: z.string(),
     // The pane's paste: one pasteboard insert that keeps newlines as text.
     paste: z.boolean().optional(),
+    /** Fail instead of letting the text reach a process's arguments or the device's clipboard. */
+    sensitive: z.boolean().optional(),
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional()
@@ -186,9 +190,21 @@ export const LogcatParams = lazyZodSchema(() =>
   })
 )
 
+export const AddFileParams = lazyZodSchema(() =>
+  z.object({
+    path: z.string().refine((value) => isRuntimePathAbsolute(value), {
+      message: 'path must be absolute'
+    }),
+    device: z.string().optional(),
+    emulator: z.string().optional(),
+    worktree: z.string().optional()
+  })
+)
+
 export const AttachParams = lazyZodSchema(() =>
   z.object({
     userInitiated: z.boolean().optional(),
+    gpu: z.enum(ANDROID_GPU_MODES).optional(),
     device: z.string().optional(),
     /** Request the paired video transport when the host advertises Android streaming. */
     pairedAndroidVideo: z.boolean().optional(),
@@ -282,5 +298,21 @@ export const AndroidProjectParams = lazyZodSchema(() =>
 export const AndroidProjectOpenParams = lazyZodSchema(() =>
   AndroidProjectParams.extend({
     device: z.string().min(1)
+  })
+)
+
+export const EmulatorRepairInputParams = lazyZodSchema(() =>
+  z.object({
+    /** The device the user confirmed; the host refuses when the workspace has moved to another. */
+    device: z.string(),
+    worktree: z.string()
+  })
+)
+
+export const EmulatorKeyboardParams = lazyZodSchema(() =>
+  z.object({
+    action: z.enum(['status', 'toggle-software', 'connect-hardware', 'disconnect-hardware']),
+    device: z.string(),
+    worktree: z.string()
   })
 )

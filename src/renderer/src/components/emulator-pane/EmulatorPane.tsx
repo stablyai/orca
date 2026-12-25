@@ -8,11 +8,16 @@ import { emulatorOpeningMessage } from './session/emulator-opening-message'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { EmulatorPaneToolbar } from './devices/emulator-pane-toolbar'
 import { EmulatorDeviceFrame } from './frame/emulator-device-frame'
+import { useEmulatorFrameChoice } from './frame/emulator-frame-choice'
 import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulatorAgentSetupGuideLayer'
+import { useEmulatorFileDrop } from './drop/use-emulator-file-drop'
 import { useEmulatorDeviceActions } from './session/use-emulator-device-actions'
 import { useEmulatorPaneSession } from './session/use-emulator-pane-session'
 import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-url'
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
+import { useSimulatorInputRepair } from './input/use-simulator-input-repair'
+import { EmulatorPaneNotice } from './emulator-pane-notice'
+import type { EmulatorKeyboardCapture } from './input/emulator-keyboard-submenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { EmulatorStreamOrientation } from './frame/emulator-device-frame-layout'
@@ -66,14 +71,22 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     isLive && !deviceRoute && !shared && !sharedIos ? (previewUrl ?? null) : null,
     streamKey
   )
+  const [frame, setFrame] = useEmulatorFrameChoice(tab?.id)
   const streamsFromAndroid =
     scrcpyDeviceIdFromStreamUrl(previewUrl) !== null || previewUrl?.endsWith('/stream.scrcpy')
   const isAndroid =
     streamsFromAndroid ||
     devices.find((device) => device.udid === (deviceId ?? selectedUdid))?.backend === 'android'
   const platform = isAndroid ? 'android' : 'ios'
-  const drop = useAndroidApkDrop(worktreeId, isLive && streamsFromAndroid ? deviceId : undefined)
+  const pairedApkDrop =
+    streamsFromAndroid &&
+    (deviceRoute ||
+      shared ||
+      previewUrl?.endsWith('/stream.scrcpy') ||
+      emulatorRuntimeTarget(worktreeId).kind === 'environment')
+  const drop = useAndroidApkDrop(worktreeId, isLive && pairedApkDrop ? deviceId : undefined)
   const reportedOrientationRef = useRef<EmulatorStreamOrientation | null>(null)
+  const keyboardCaptureRef = useRef<EmulatorKeyboardCapture | null>(null)
   const { busy, pressButton, rotate, shake, takeScreenshot, openUrl } = useEmulatorDeviceActions({
     worktreeId,
     deviceId,
@@ -81,9 +94,20 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     sendButton,
     sendRotate: (direction) => sendRotate(platform, reportedOrientationRef.current, direction)
   })
+  const dropRootProps = useEmulatorFileDrop({
+    worktreeId,
+    deviceId: isLive && !sharedIos ? deviceId : null,
+    deviceName: displayName
+  })
   // Physical Android phones have no emulator console to fake the accelerometer with.
   const canShake = !isAndroid || Boolean(deviceId?.startsWith('emulator-'))
-  const visibleError = error ?? inputError
+  const { repairing, repairError, dismissRepairError, repairInput } = useSimulatorInputRepair({
+    worktreeId,
+    deviceId,
+    selectedUdid,
+    deviceName: displayName,
+    reattach: attach
+  })
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
   useEffect(() => {
@@ -98,15 +122,15 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
 
   return (
     <div
-      ref={drop}
       data-emulator-pane
+      {...(pairedApkDrop ? { ref: drop } : dropRootProps)}
       className="flex h-full min-h-0 flex-col bg-background text-sm text-foreground"
     >
       <EmulatorPaneToolbar
         displayName={paired.rows.find((row) => row.udid === deviceId)?.name ?? displayName}
         disconnect={!!deviceRoute || !!sharedIos || previewUrl?.endsWith('/stream.scrcpy')}
         isLive={isLive}
-        loading={loading}
+        loading={loading || repairing}
         devices={[...devices, ...paired.rows]}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
@@ -116,10 +140,19 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         openPickerOnMount={asksForDevice}
         isActive={isActive}
         onSelectDevice={(udid) => {
+          dismissRepairError()
           void attach(udid)
         }}
-        onAttach={() => void attach(selectedUdid ?? undefined)}
-        onShutdown={() => void shutdown(selectedUdid ?? undefined)}
+        onAttach={() => {
+          dismissRepairError()
+          void attach(selectedUdid ?? undefined)
+        }}
+        onShutdown={() => {
+          dismissRepairError()
+          void shutdown(selectedUdid ?? undefined)
+        }}
+        frame={frame}
+        onFrameChange={setFrame}
         onSharedHome={
           shared
             ? () => {
@@ -146,9 +179,16 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
                 onRotate: rotate,
                 onShake: !deviceRoute && canShake ? shake : undefined,
                 onScreenshot: takeScreenshot,
-                onOpenUrl: openUrl
+                onOpenUrl: openUrl,
+                onRepairInput: isAndroid || deviceRoute ? undefined : () => void repairInput()
               }
         }
+        keyboard={{
+          worktreeId,
+          deviceId,
+          captureRef: keyboardCaptureRef,
+          onSendEscape: () => pressButton('escape')
+        }}
       />
 
       {selectionRequired && (
@@ -156,14 +196,11 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
           {emulatorOpeningMessage(selectionRequired, t, serverLabel)}
         </p>
       )}
-      {visibleError ? (
-        <div
-          data-emulator-error=""
-          className="wrap-anywhere border-b border-border bg-destructive/10 px-3 py-2 text-xs text-destructive"
-        >
-          {visibleError}
-        </div>
-      ) : null}
+      <EmulatorPaneNotice
+        error={[repairError, error ?? inputError].filter(Boolean).join('\n') || null}
+        repairing={repairing}
+        onRepairInput={!error && inputError && !loading ? () => void repairInput() : undefined}
+      />
 
       <div
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-muted px-3 py-6"
@@ -173,7 +210,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onPasteCapture={checkOnInteraction}
       >
         <MobileEmulatorAgentSetupGuideLayer isActive={isActive}>
-          {!isLive && !loading ? (
+          {!isLive && !loading && !repairing ? (
             <p className="mb-4 text-center text-xs text-muted-foreground">
               {t('auto.components.emulator.pane.EmulatorPane.59b08fa031', 'No emulator connected')}
             </p>
@@ -190,6 +227,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             isLive={isLive}
             visualOrientation={visualOrientation}
             reportedOrientationRef={reportedOrientationRef}
+            keyboardCaptureRef={keyboardCaptureRef}
+            frameStyle={frame === 'match' ? platform : frame}
             isActive={isActive}
             onTap={(x, y) => {
               if (!shared && !sharedIos) {

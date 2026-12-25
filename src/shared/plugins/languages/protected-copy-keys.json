@@ -1387,6 +1387,7 @@
     "bots.slack.admin.asked",
     "bots.slack.admin.check",
     "bots.slack.admin.denied",
+    "bots.slack.admin.noAnswer",
     "bots.slack.approve.copied",
     "bots.slack.approve.copyFailed",
     "bots.slack.approve.linkLabel",

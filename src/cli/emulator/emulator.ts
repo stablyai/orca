@@ -2,9 +2,11 @@ import { emulatorReverse } from './emulator-reverse'
 import { listEmulatorDevices } from './list-emulator-devices'
 import { installEmulatorApk } from './install-emulator-apk'
 import type { CommandHandler } from '../dispatch/dispatch'
+import { attachEmulator } from './emulator-attach-command'
 import { pressEmulatorKey } from './emulator-key-command'
 import { tapEmulatorLabel, waitForEmulatorLabel } from './emulator-label-commands'
 import { formatLogcat } from './emulator-logcat-format'
+import { typeEmulatorText } from './emulator-type-command'
 import { parseEmulatorPermissionRequest } from './emulator-permissions-args'
 import { printResult } from '../output/command-result-output'
 import {
@@ -13,22 +15,12 @@ import {
   getRequiredFiniteNumber,
   getRequiredStringFlag
 } from '../arguments/flags'
-import { EMULATOR_TAB_HANDLERS, getAttachSplitParam } from './emulator-tabs'
+import { EMULATOR_TAB_HANDLERS } from './emulator-tabs'
 import { getEmulatorCommandTarget } from './emulator-command-target'
 import { EMULATOR_DEVICE_ACTION_HANDLERS } from './emulator-device-actions'
 import { EMULATOR_STOP_HANDLERS } from './emulator-stop-commands'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '../../shared/emulator/emulator-attach-timeouts'
 import { EMULATOR_LAUNCH_RPC_TIMEOUT_MS } from '../../shared/emulator/simulator-app-timeouts'
-
-type EmulatorAttachResult = {
-  info?: {
-    deviceUdid?: string
-    streamUrl?: string
-  }
-  deviceUdid?: string
-  streamUrl?: string
-}
 
 type EmulatorGesturePoint = {
   edge?: number
@@ -116,27 +108,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
   },
   'emulator devices': listEmulatorDevices,
   'emulator reverse': emulatorReverse,
-  'emulator attach': async ({ flags, client, cwd, json }) => {
-    const { device, worktree } = await getEmulatorCommandTarget(flags, cwd, client)
-    const focus = flags.get('focus') === true
-    // Cold boots and wedged-simulator recovery can exceed the normal RPC timeout.
-    const res = await client.call(
-      device && /^shared-(android|ios):/.test(device)
-        ? 'emulator.openSharedAndroid'
-        : 'emulator.attach',
-      device && /^shared-(android|ios):/.test(device)
-        ? { device }
-        : { device, worktree, focus, ...(await getAttachSplitParam(flags, client)) },
-      { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS }
-    )
-    printResult(res, json, (r: unknown) => {
-      const result = r as EmulatorAttachResult
-      const info = result.info ?? result
-      const udid = info?.deviceUdid || device || 'default emulator'
-      const stream = info?.streamUrl
-      return `Attached to ${udid}${stream ? ` (preview: ${stream})` : ''}`
-    })
-  },
+  'emulator attach': attachEmulator,
   'emulator tap': async (context) => {
     const { flags, client, cwd, json } = context
     if (flags.has('label')) {
@@ -151,17 +123,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     printResult(res, json, () => `Tapped (${x}, ${y})`)
   },
   'emulator wait': waitForEmulatorLabel,
-  'emulator type': async ({ flags, client, cwd, json }) => {
-    const target = await getEmulatorCommandTarget(flags, cwd, client)
-    const text = getRequiredStringFlag(flags, 'text')
-    const res = await client.call('emulator.type', {
-      text,
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
-    printResult(res, json, () => 'Typed text')
-  },
+  'emulator type': typeEmulatorText,
   'emulator key': pressEmulatorKey,
   'emulator gesture': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)

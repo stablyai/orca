@@ -79,11 +79,6 @@ vi.mock('../workspaces/paths/worktree-logic', async (importOriginal) => ({
 
 import { _resetWorktreeCreatePreparationsForTests } from '../workspaces/creation/preparation/worktree-create-preparation'
 
-// Evictions and retries are fire-and-forget, so let them settle before asserting.
-export function flushBackgroundWork(ms = 0): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
 const EXISTING_REFS = new Set([
   'refs/heads/main',
   'refs/remotes/origin/main',

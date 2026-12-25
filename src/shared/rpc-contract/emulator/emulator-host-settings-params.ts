@@ -1,3 +1,4 @@
+import { ANDROID_GPU_MODES } from '../../emulator/emulator-boot-settings'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 const identifier = lazyZodSchema(() => z.string().min(1).max(4096))
@@ -24,6 +25,7 @@ export const EmulatorHostUpdate = lazyZodSchema(() =>
     mobileEmulatorEnabled: z.boolean().optional(),
     mobileEmulatorOpeningMode: z.enum(['last-used', 'ask', 'specific']).optional(),
     mobileEmulatorDefaultDeviceUdid: identifier.nullable().optional(),
+    mobileEmulatorAndroidGpu: z.enum(ANDROID_GPU_MODES).optional(),
     mobileEmulatorAndroidClipboardSync: z.boolean().optional()
   })
 )

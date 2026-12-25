@@ -1,12 +1,14 @@
 import {
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
   type ClipboardEvent,
   type FocusEvent,
-  type KeyboardEvent
+  type KeyboardEvent,
+  type RefObject
 } from 'react'
 import {
   showSharedSimulatorTextUnavailable,
@@ -15,6 +17,7 @@ import {
 import { syncSimulatorKeyboardLayout, typeEmulatorText } from './emulator-keyboard-runtime'
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import type { ServeSimKeyboardFrame } from '../../../../../shared/emulator/emulator-keyboard-frame'
+import type { EmulatorKeyboardCapture } from './emulator-keyboard-submenu'
 import { sendAndroidKey } from './android-keyboard-input'
 import {
   KEYBOARD_FRAME_DELAY_MS,
@@ -32,6 +35,8 @@ import { useEmulatorKeyboardProxy } from './use-emulator-keyboard-proxy'
 type UseEmulatorScreenKeyboardArgs = {
   cancelKeyboardFrames: () => void
   canInteract: boolean
+  /** Lets the toolbar's menu read the capture and give it back. */
+  captureRef: RefObject<EmulatorKeyboardCapture | null>
   /** Set for Android panes, which have no serve-sim socket for HID frames. */
   scrcpyKeyboard: ScrcpyKeyboard | null
   sendSimulatorText: (text: string) => boolean
@@ -43,6 +48,7 @@ type UseEmulatorScreenKeyboardArgs = {
 export function useEmulatorScreenKeyboard({
   cancelKeyboardFrames,
   canInteract,
+  captureRef,
   scrcpyKeyboard,
   sendSimulatorText,
   sendKeyboardFrames,
@@ -161,6 +167,12 @@ export function useEmulatorScreenKeyboard({
       setCaptureActive(true)
     }
   }, [canInteract, keyboardProxyRef, setCaptureActive])
+
+  useImperativeHandle(
+    captureRef,
+    () => ({ active: keyboardCaptureActive, start: enableKeyboardCapture }),
+    [enableKeyboardCapture, keyboardCaptureActive]
+  )
 
   const handleBlur = useCallback(
     (event: FocusEvent<HTMLElement>) => {

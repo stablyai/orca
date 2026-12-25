@@ -9,37 +9,17 @@ import {
 } from '../../emulator/emulator-opening-preference'
 import type { RuntimeEmulatorCommandHost } from './runtime-emulator-commands'
 import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
-import { resolveEmulatorTabSplit, type EmulatorSplitRequest } from './emulator-tabs'
+import { resolveEmulatorTabSplit } from './emulator-tabs'
 import { assertEmulatorEnabled, namesDevice, otherBackendError } from './runtime-emulator-inventory'
 import type { EmulatorBackendKind, EmulatorSessionInfo } from '../../emulator/emulator-types'
-import {
-  getEmulatorOpeningMode,
-  type EmulatorSelectionRequired
-} from '../../../shared/emulator/emulator-opening-preferences'
+import { getEmulatorOpeningMode } from '../../../shared/emulator/emulator-opening-preferences'
 
-export type RuntimeEmulatorAttachParams = {
-  device?: string
-  /** Request the H.264 transport for an Android session on a paired desktop. */
-  pairedAndroidVideo?: boolean
-  androidAudience?: {
-    peer: string
-    access(device: ListedDevice, workspace?: string): AndroidViewerAccess
-  }
-  backend?: EmulatorBackendKind
-  worktree?: string
-  focus?: boolean
-  userInitiated?: boolean
-  split?: EmulatorSplitRequest
-}
-type Result = {
-  access?: AndroidViewerAccess
-  attached: boolean
-  info?: EmulatorSessionInfo
-  selectionRequired?: EmulatorSelectionRequired
-}
-
-type ListedDevice = Awaited<ReturnType<EmulatorBridge['listAllDevices']>>[number]
-
+import type {
+  ListedDevice,
+  RuntimeEmulatorAttachParams,
+  RuntimeEmulatorAttachResult as Result
+} from './runtime-emulator-attach-types'
+export type { RuntimeEmulatorAttachParams } from './runtime-emulator-attach-types'
 export class RuntimeEmulatorAttach {
   private readonly matchingStarts = new Map<
     string | undefined,
@@ -74,6 +54,8 @@ export class RuntimeEmulatorAttach {
     const key = JSON.stringify([
       params.device,
       params.backend,
+      params.gpu,
+      params.pairedAndroidVideo,
       params.focus,
       params.split,
       showsHostWindow,
@@ -105,6 +87,12 @@ export class RuntimeEmulatorAttach {
         : this.notify(worktreeId, info, false, false)
     const settings = this.host.getSettings()
     assertEmulatorEnabled(settings)
+    if (params.gpu && !params.device?.trim()) {
+      throw new EmulatorError(
+        'emulator_device_not_found',
+        'GPU selection requires an Android AVD name.'
+      )
+    }
     const ofBackend = (item: { backend?: EmulatorBackendKind }) =>
       !params.backend || item.backend === params.backend
     const choiceGeneration =
@@ -195,9 +183,18 @@ export class RuntimeEmulatorAttach {
         }
       }
       const explicit = device
-      if (explicit && params.backend) {
+      if (explicit && (params.backend || params.gpu)) {
         const named = (await listAll()).find((item) => namesDevice(item, explicit))
         assertCurrent()
+        if (
+          params.gpu &&
+          (named?.backend !== 'android' || !['avd', 'emulator'].includes(named.detail ?? ''))
+        ) {
+          throw new EmulatorError(
+            'emulator_backend_unsupported',
+            'GPU selection requires an Android virtual device.'
+          )
+        }
         if (named && !ofBackend(named)) {
           throw otherBackendError(named.backend)
         }
@@ -275,7 +272,9 @@ export class RuntimeEmulatorAttach {
         await bridge.stopActiveForSwitch(worktreeId)
         assertCurrent(access)
       }
-      const lease = await bridge.acquireHelperForDevice(device)
+      const lease = await bridge.acquireHelperForDevice(device, {
+        gpu: params.gpu ?? settings.mobileEmulatorAndroidGpu
+      })
       const { info } = lease
       try {
         assertCurrent(access)
