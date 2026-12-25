@@ -15,6 +15,7 @@ import {
   type BotRowBox
 } from './bot-multi-drag-target'
 import { planFolderDrop } from './bot-folder-drop-plan'
+import { resolvePinDrop } from './bot-pins'
 import type { FolderDrag } from './use-bot-folder-drag'
 
 export type FolderListDrag = FolderDrag & {
@@ -43,11 +44,13 @@ function readRowBoxes(list: HTMLElement, lifted: LiftedRows): BotRowBox[] {
   for (const row of rows?.querySelectorAll<HTMLElement>(':scope > [data-bot-row]') ?? []) {
     const id = row.dataset.botRow
     if (id && !lifted.has(id)) {
+      // The gap after Pinned is no part of the row, so nothing drops there.
+      const gap = Number.parseFloat(row.style.paddingTop) || 0
       boxes.push({
         id,
         // Unlike a client rect, this ignores the shift that opens the gap.
-        top: row.offsetTop,
-        height: row.offsetHeight,
+        top: row.offsetTop + gap,
+        height: row.offsetHeight - gap,
         headerHeight: row.querySelector<HTMLElement>('[data-bot-folder-header]')?.offsetHeight
       })
     }
@@ -60,14 +63,18 @@ function planAt(
   target: BotDropTarget | null,
   folderDrag: FolderListDrag | undefined,
   keys: readonly string[],
-  manual: boolean
+  manual: boolean,
+  grabbedId: string
 ) {
   const kept = target && !target.start && folderDrag && keepBotDropTarget(target, folderDrag.rows)
-  if (!kept) {
+  // The same target object means the pointer is on that row; anything else is a fallback.
+  const release = kept && { target: kept, keys, grabbedId, direct: kept === target && !kept.own }
+  const allowed = release && resolvePinDrop(release)
+  if (!allowed) {
     return null
   }
-  const drop = planFolderDrop(folderDrag.layout, kept, keys, manual)
-  return kept.own && drop.place.relativeTo === undefined ? null : { ...drop, target: kept }
+  const drop = planFolderDrop(folderDrag.layout, allowed.target, allowed.keys, manual)
+  return kept.own && drop.place.relativeTo === undefined ? null : { ...drop, ...allowed, release }
 }
 
 /** Dragging several bots or group chats: one plan says which rows leave the list and where they land. */
@@ -88,8 +95,8 @@ export function useBotMultiDrag(args: {
   const active = grabbedId !== null
   const { outside, target } = active ? hover : NOWHERE
   const plan = useMemo(
-    () => planAt(target, folderDrag, keys, manual),
-    [folderDrag, keys, manual, target]
+    () => (grabbedId === null ? null : planAt(target, folderDrag, keys, manual, grabbedId)),
+    [folderDrag, grabbedId, keys, manual, target]
   )
 
   const inHand = !active
@@ -186,9 +193,9 @@ export function useBotMultiDrag(args: {
   }
 
   /** What a release here drops on, or null when it does nothing. */
-  function dropAt(point: DragPoint): BotDropTarget | null {
+  function dropAt(point: DragPoint) {
     const target = targetAt(point)
-    return planAt(target, latest.current.folderDrag, keys, manual)?.target ?? null
+    return grabbedId && planAt(target, latest.current.folderDrag, keys, manual, grabbedId)
   }
 
   useLayoutEffect(() => {

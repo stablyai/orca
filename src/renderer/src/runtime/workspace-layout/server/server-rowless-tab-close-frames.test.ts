@@ -8,7 +8,7 @@ import type {
 import type { EditorTabView } from '../../../../../shared/editor/views/editor-tab-view-types'
 import type { LayoutCommand } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { resetMirroredTerminalHandlesForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
+import { resetMirroredTerminalTabsForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
 import {
   CAPABLE,
   createFakeLayoutStreams,
@@ -131,13 +131,13 @@ beforeEach(() => {
   mocks.sessionCloses.length = 0
   mocks.localApplies.length = 0
   setFrameDrawnServerWorkspaces(ENV, new Set())
-  resetMirroredTerminalHandlesForTests()
+  resetMirroredTerminalTabsForTests()
 })
 
 afterEach(() => {
   harness.uninstallAll()
   setFrameDrawnServerWorkspaces(ENV, new Set())
-  resetMirroredTerminalHandlesForTests()
+  resetMirroredTerminalTabsForTests()
   vi.unstubAllGlobals()
 })
 
