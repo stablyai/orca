@@ -3,7 +3,7 @@ import {
   isBotItemSnoozed,
   parseBotItemEventId,
   type BotItem
-} from '../../../../../shared/bots/bot-items'
+} from '../../../../../shared/bots/items/bot-items'
 import { botItemChatTarget } from '@/components/bots/items/bot-item-chat-target'
 
 function askedAt(item: BotItem): number {

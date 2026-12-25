@@ -5,7 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   createBotItemSendingCueHook,
   type BotItemPendingCommentNotice
-} from '../../../../../shared/bots/bot-item-pending-comment-row'
+} from '../../../../../shared/bots/items/bot-item-pending-comment-row'
 
 const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })
 

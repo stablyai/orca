@@ -11,9 +11,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/bot-items'
-import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
-import type { BotItemPendingCommentNotice } from '../../../../../shared/bots/bot-item-pending-comment-row'
+import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/items/bot-items'
+import { botItemCommentFiles } from '../../../../../shared/bots/items/bot-item-comment-files'
+import type { BotItemPendingCommentNotice } from '../../../../../shared/bots/items/bot-item-pending-comment-row'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
@@ -23,13 +23,16 @@ import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/t
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemMarkdown } from './BotItemMarkdown'
-import type { BotItemActivityEntry } from '../../../../../shared/bots/bot-item-activity'
+import type { BotItemActivityEntry } from '../../../../../shared/bots/items/bot-item-activity'
 import {
   botItemActorName,
   showsBotItemSenderHeader
-} from '../../../../../shared/bots/bot-item-actor-name'
-import { botItemQuestionLine, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
-import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
+} from '../../../../../shared/bots/items/bot-item-actor-name'
+import {
+  botItemQuestionLine,
+  botItemQuestionShape
+} from '../../../../../shared/bots/items/bot-item-ask'
+import { botItemAnswerWords } from '../../../../../shared/bots/items/bot-item-answer-lines'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
 import { BotItemPendingNotice } from './BotItemPendingNotice'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'

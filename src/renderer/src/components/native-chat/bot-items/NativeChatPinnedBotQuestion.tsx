@@ -22,17 +22,17 @@ import { useBotItemPendingComments } from '@/components/bots/items/use-bot-item-
 import { useBotItemQuestionSteps } from '@/components/bots/items/use-bot-item-question-steps'
 import { useBotItemView } from '@/components/bots/items/use-bot-item-view'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemHeldAnswer,
   type BotItemHeldAnswer
-} from '../../../../../shared/bots/bot-item-held-answers'
+} from '../../../../../shared/bots/items/bot-item-held-answers'
 import {
   botItemQuestionPairing,
   botItemWaitingAsk
-} from '../../../../../shared/bots/bot-item-question-answers'
-import { botItemPendingCommentNotice } from '../../../../../shared/bots/bot-item-pending-comment-row'
-import { startBotItemReplyDraft } from '../../../../../shared/bots/bot-item-reply-target'
+} from '../../../../../shared/bots/items/bot-item-question-answers'
+import { botItemPendingCommentNotice } from '../../../../../shared/bots/items/bot-item-pending-comment-row'
+import { startBotItemReplyDraft } from '../../../../../shared/bots/items/bot-item-reply-target'
 import { NativeChatCardFrame } from '../NativeChatCardFrame'
 
 /** One item's open question in the pinned dock: the item view's own question lines, answered the same

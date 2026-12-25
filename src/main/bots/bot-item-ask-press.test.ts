@@ -10,9 +10,9 @@ import {
   parseBotItemAskChoice,
   type BotItemAskPressDeps
 } from './bot-item-ask-press'
-import { botItemQuestionPairing } from '../../shared/bots/bot-item-question-answers'
-import { botItemAnswerWords } from '../../shared/bots/bot-item-answer-lines'
-import { botItemEventId } from '../../shared/bots/bot-items'
+import { botItemQuestionPairing } from '../../shared/bots/items/bot-item-question-answers'
+import { botItemAnswerWords } from '../../shared/bots/items/bot-item-answer-lines'
+import { botItemEventId } from '../../shared/bots/items/bot-items'
 import type { ConnectorItemAnswerDelivery } from '../../shared/connector-item-ask-contract'
 import { eventViewOf } from './bot-items-rows'
 import { botItemQuestionPostId } from './bot-item-question-origin-card'

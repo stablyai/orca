@@ -8,7 +8,7 @@ import { BotItemOfflineContext } from '@/components/bots/items/bot-item-offline-
 import { useBotItems } from '@/components/bots/items/use-bot-items'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useNativeChatHostOutage } from '../host-access/use-native-chat-host-outage'
 import { NativeChatPinnedBotQuestion } from './NativeChatPinnedBotQuestion'

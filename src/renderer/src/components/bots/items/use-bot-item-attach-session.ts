@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { useBotItemViewFileContext } from './bot-item-link-context'
 import { useBotItemCommentAttachments } from './use-bot-item-comment-attachments'
 import type { BotItemPendingCommentAttachSession } from './use-bot-item-pending-comments'
