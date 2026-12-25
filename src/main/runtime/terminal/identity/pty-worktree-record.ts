@@ -145,7 +145,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       if (state.title) {
         this.setPtyManagementTitleFromObservedTitle(pty, state.title, titleObservedAt ?? 0)
       }
-      this.prunedRemoteScreens.restore(pty)
+      this.settlePrunedRemoteScreen(pty)
       pty = this.terminalIdentity.createPty(pty)
       if (wslDistro) {
         this.wslDistroByPtyId.set(ptyId, wslDistro)
@@ -194,9 +194,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         this.wslDistroByPtyId.delete(ptyId)
       }
     }
-    if (state.incarnationId !== undefined || state.connectionId !== undefined) {
-      this.prunedRemoteScreens.restore(pty)
-    }
+    this.settlePrunedRemoteScreen(pty)
     if (pty.worktreeId !== previousWorktreeId || pty.connectionId !== previousConnectionId) {
       this.onPtyWorkspaceAssigned(pty)
     }
@@ -259,6 +257,22 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       )
     }
     return pty
+  }
+
+  /** Keeps a pruned remote terminal's screen for its own process; an unknown process id proves nothing yet. */
+  private settlePrunedRemoteScreen(pty: RuntimePtyWorktreeRecord): void {
+    const model = this.headlessTerminals.get(pty.ptyId)
+    const owner = model?.prunedRemote
+    if (!model || !owner) {
+      return
+    }
+    if (owner.connectionId !== pty.connectionId) {
+      this.disposeHeadlessTerminal(pty.ptyId)
+    } else if (!owner.incarnationId || owner.incarnationId === pty.incarnationId) {
+      delete model.prunedRemote
+    } else if (pty.incarnationId) {
+      this.disposeHeadlessTerminal(pty.ptyId)
+    }
   }
 
   /** Moves agent status keyed by a re-homed terminal's exported pane key to the pane it is in. */
