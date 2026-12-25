@@ -1,6 +1,10 @@
 // Detect in-turn wakeups after a visible reply for ACP dialects whose wire events
 // distinguish a completed words-only step from pre-tool narration (agy acp, omp acp).
 
+import {
+  SYSTEM_MESSAGE_OPEN,
+  SYSTEM_MESSAGE_PREAMBLE
+} from '../../../shared/agent-session/view/messages/antigravity-task-notice-parser'
 import { agentSessionReplyBoundaryBody } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type {
   ProviderTimelineEvent,
@@ -10,9 +14,25 @@ import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { ACP_ANONYMOUS_TEXT_STREAM, type AcpTurnMessages } from './acp-turn-messages'
 
+// Enough for agy's preamble, opening tag and hook marker even when split across chunks.
+const MAX_WAKEUP_PREFIX = 256
+
+function isAntigravityStopFeedback(prefix: string): boolean {
+  let text = prefix.trimStart()
+  if (text.startsWith(SYSTEM_MESSAGE_PREAMBLE)) {
+    text = text.slice(SYSTEM_MESSAGE_PREAMBLE.length).trimStart()
+  }
+  if (!text.startsWith(SYSTEM_MESSAGE_OPEN)) {
+    return false
+  }
+  const body = text.slice(SYSTEM_MESSAGE_OPEN.length).trimStart()
+  return body.startsWith('Stop hook blocked termination:')
+}
+
 type StepState = {
   phase: 'idle' | 'replying' | 'reply-ended' | 'wakeup-after-reply'
   boundaries: number
+  wakeupPrefix?: string
 }
 
 export class AcpTurnStepBoundaries {
@@ -72,6 +92,21 @@ export class AcpTurnStepBoundaries {
       // A wakeup user/system message ends the prior reply step, so any following tool call opens a new step.
       if (state.phase === 'replying' || state.phase === 'reply-ended') {
         state.phase = 'wakeup-after-reply'
+        state.wakeupPrefix = this.dialect.usageEndsModelStep ? '' : undefined
+      }
+      if (state.wakeupPrefix === undefined || update.content.type !== 'text') {
+        state.wakeupPrefix = undefined
+        return null
+      }
+      const prefix =
+        state.wakeupPrefix +
+        update.content.text.slice(0, MAX_WAKEUP_PREFIX - state.wakeupPrefix.length)
+      // A blocked Stop sends the model back to work on the same reply, even after usage_update.
+      if (isAntigravityStopFeedback(prefix)) {
+        state.phase = 'idle'
+        state.wakeupPrefix = undefined
+      } else {
+        state.wakeupPrefix = prefix.length < MAX_WAKEUP_PREFIX ? prefix : undefined
       }
       return null
     }
@@ -117,6 +152,7 @@ export class AcpTurnStepBoundaries {
   }
 
   private bound(state: StepState, phase: StepState['phase']): number {
+    state.wakeupPrefix = undefined
     state.boundaries += 1
     state.phase = phase
     return state.boundaries

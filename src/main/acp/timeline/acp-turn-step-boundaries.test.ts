@@ -28,6 +28,63 @@ function boundaryItems(events: ReturnType<typeof run>) {
 }
 
 describe('AcpTurnStepBoundaries (Antigravity in-turn wakeups)', () => {
+  const user = (value: string) =>
+    update({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text: value } })
+  const tool = update({ sessionUpdate: 'tool_call', toolCallId: 'check', title: 'Verify' })
+  const thought = update({
+    sessionUpdate: 'agent_thought_chunk',
+    content: { type: 'text', text: 'Checking' }
+  })
+
+  it('keeps a Stop hook verification in the reply, then bounds a real wakeup', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: SESSION,
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      numbersMessages: true
+    })
+    lane.openPrompt('send-1', 1)
+    const events = run(lane, [
+      text('Done.'),
+      usage(1000),
+      user(
+        'The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.\n\n'
+      ),
+      user('<SYSTEM_MESSAGE>\nStop hook blocked '),
+      user('termination: Verify the result.\n</SYSTEM_MESSAGE>'),
+      thought,
+      tool,
+      text('Done and verified.'),
+      usage(1200)
+    ])
+    expect(boundaryItems(events)).toHaveLength(0)
+    expect(
+      events.flatMap((event) =>
+        event.type === 'text.delta' && event.channel === 'assistant' ? [event.text] : []
+      )
+    ).toEqual(['Done.', 'Done and verified.'])
+    expect(
+      boundaryItems(
+        run(lane, [
+          user(
+            '<SYSTEM_MESSAGE>\n[Message] sender=task-1 content=Task finished.\n</SYSTEM_MESSAGE>'
+          ),
+          thought
+        ])
+      )
+    ).toHaveLength(1)
+  })
+
+  it.each([
+    ['<SYSTEM_MESSAGE> Stop hook blocked termination: Verify. </SYSTEM_MESSAGE>', 0],
+    ['Stop hook blocked termination: What does this mean?', 1],
+    ['Explain "Stop hook blocked termination: Verify."', 1],
+    ['Please check again.', 1]
+  ])('preserves the step distinction for %s before a tool', (message, count) => {
+    const lane = new AcpTimelineTranslator({ sessionId: SESSION, dialect: ANTIGRAVITY_ACP_DIALECT })
+    lane.openPrompt('send-1', 1)
+    expect(boundaryItems(run(lane, [text('Done.'), user(message), tool]))).toHaveLength(count)
+  })
+
   it('produces identical deterministic keys on kept-agent replay and does not affect generic dialects', () => {
     const frames = [text('First reply.'), usage(1000), text('\n\nSecond reply.'), usage(1200)]
 
