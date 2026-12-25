@@ -153,11 +153,29 @@ function suggestFlags(flag: string, validFlags: string[]): string[] {
     : ranked
 }
 
-export function unknownFlagData(flag: string, validFlags: string[]): FlagErrorData {
+// Flags borrowed from sibling commands can be closer in spelling to unrelated switches.
+const FLAG_ALTERNATIVES = new Map([
+  ['repo list --on', 'environment'],
+  ['bot item done --comment', 'note']
+])
+
+export function unknownFlagData(
+  flag: string,
+  validFlags: string[],
+  command: string
+): FlagErrorData {
   const sortedValid = [...validFlags].sort((a, b) => a.localeCompare(b))
-  const suggestions = suggestFlags(flag, sortedValid)
+  const alternative = FLAG_ALTERNATIVES.get(`${command} --${flag}`)
+  const suggestions =
+    alternative && validFlags.includes(alternative)
+      ? [alternative]
+      : suggestFlags(flag, sortedValid)
   const nextSteps: string[] = []
-  if (suggestions.length > 0) {
+  if (command === 'automations list' && flag === 'bot' && validFlags.includes('json')) {
+    nextSteps.push(
+      'List all automations with --json instead of --bot, then match the bot ID in result.automations[].bot.botId.'
+    )
+  } else if (suggestions.length > 0) {
     nextSteps.push(`Did you mean: ${suggestions.map((name) => `--${name}`).join(', ')}`)
   }
   nextSteps.push(`Valid flags: ${sortedValid.map((name) => `--${name}`).join(', ')}`)
