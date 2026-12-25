@@ -19,6 +19,9 @@ import type { WslMoveRefusedProject } from '../../../../shared/wsl-move/wsl-move
 import { getPersistedWorktreeOwnerId } from '../../restoring-sessions/session-worktree-ownership'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 
+/** A folder that stays here while the distro's Git still lists it, so the host can show it later. */
+export type WslMoveStayingFolder = { repoId: string; folder: string; linuxPath: string }
+
 export type WslMoveSessionTabs = Pick<
   WorkspaceSessionState,
   'unifiedTabs' | 'tabsByWorktree' | 'openFilesByWorktree' | 'browserTabsByWorktree'
@@ -55,6 +58,7 @@ export type WslMoveProjectDriveWorkspaces =
       driveFolders: WslMoveDriveFolder[]
       /** Saved under a path the host won't list; their rows stay here. */
       unmovedPaths: string[]
+      stayingFolders?: Omit<WslMoveStayingFolder, 'repoId'>[]
       /** Every path looked at, so tabs opened in another one since show up before the commit. */
       settledPaths: string[]
     }
@@ -145,13 +149,15 @@ export async function readWslMoveDriveWorkspaces(
     await mapWithConcurrency(
       affected,
       REPOS_AT_ONCE,
-      async ({ repo, linuxPath, paths, onDrive }) => {
+      async ({
+        repo,
+        linuxPath,
+        paths,
+        onDrive
+      }): Promise<readonly [string, WslMoveProjectDriveWorkspaces]> => {
         // A plain folder lists no worktrees, so nobody can open these any more.
         if (isFolderRepo(repo)) {
-          return [
-            repo.id,
-            { driveFolders: [], unmovedPaths: onDrive, settledPaths: onDrive }
-          ] as const
+          return [repo.id, { driveFolders: [], unmovedPaths: onDrive, settledPaths: onDrive }]
         }
         const letters = [...new Set(onDrive.map((path) => path[0].toUpperCase()))].sort()
         const guest = await ports.guestWorktrees(distro, linuxPath, letters).catch(() => null)
@@ -169,7 +175,7 @@ export async function readWslMoveDriveWorkspaces(
                   : toWindowsWslPath(linux, distro)
             })
           : { refusal: { reason: 'git-unreadable' } }
-        return [repo.id, settled] as const
+        return [repo.id, settled]
       }
     )
   )
@@ -195,13 +201,14 @@ async function settleDriveWorkspaces(
   const toLinux = (path: string): string | null =>
     wslMoveSourcePathToLinux(path, distro, [...project.mappedDrives, ...mounted])
   const reachable = new Set(guest.worktrees.filter((row) => row.exists).map((row) => row.path))
-  const missingShown = new Set(
+  const missingShown = new Map(
     guest.worktrees
       .filter((row) => !row.exists)
-      .map((row) => withForwardSlashes(toWindowsWslPath(row.path, distro)))
+      .map((row) => [withForwardSlashes(toWindowsWslPath(row.path, distro)), row.path])
   )
   const carried = new Map<string, string>()
   const unmoved = new Set<string>()
+  const stayingFolders: Omit<WslMoveStayingFolder, 'repoId'>[] = []
   const unreachable: string[] = []
   const settled = new Set(project.onDrive)
   for (const path of project.onDrive) {
@@ -220,7 +227,9 @@ async function settleDriveWorkspaces(
     }
     unmoved.add(path)
     // Git still lists the folder but the distro can't see it: its drive isn't mounted there.
-    if (missingShown.has(withForwardSlashes(path))) {
+    const listedAs = missingShown.get(withForwardSlashes(path))
+    if (listedAs) {
+      stayingFolders.push({ folder: path, linuxPath: listedAs })
       if (!openPaths.has(path)) {
         settled.delete(path)
       } else if (await ports.windowsFolderExists(path)) {
@@ -241,6 +250,7 @@ async function settleDriveWorkspaces(
           .map((drive) => ({ ...drive, folder }))
       ),
     unmovedPaths: [...unmoved].sort(),
+    stayingFolders,
     settledPaths: [...settled]
   }
 }
@@ -249,17 +259,23 @@ async function settleDriveWorkspaces(
 export function wslMovePlannedDriveWorkspaces(
   workspaces: WslMoveDriveWorkspaces,
   repoIds: readonly string[]
-): { driveFolders: WslMoveDriveFolder[]; unmovedPaths: string[] } {
+): {
+  driveFolders: WslMoveDriveFolder[]
+  unmovedPaths: string[]
+  stayingFolders: WslMoveStayingFolder[]
+} {
   const driveFolders: WslMoveDriveFolder[] = []
+  const stayingFolders: WslMoveStayingFolder[] = []
   const unmovedPaths = new Set<string>()
   for (const repoId of repoIds) {
     const project = workspaces.get(repoId)
     if (project && 'driveFolders' in project) {
       driveFolders.push(...project.driveFolders)
       project.unmovedPaths.forEach((path) => unmovedPaths.add(path))
+      project.stayingFolders?.forEach((row) => stayingFolders.push({ repoId, ...row }))
     }
   }
-  return { driveFolders, unmovedPaths: [...unmovedPaths].sort() }
+  return { driveFolders, unmovedPaths: [...unmovedPaths].sort(), stayingFolders }
 }
 
 export function settledWslMoveDrivePaths(
