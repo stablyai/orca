@@ -191,6 +191,7 @@
         "alreadyAdded": "{{distro}} is already a host.",
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
+        "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "wsl1": "{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}",
         "notRegistered": "{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.",
         "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet."
@@ -26755,6 +26756,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "This switch covers only this computer. Servers Orca sets up over WSL or SSH don’t send anonymous usage data themselves. Another computer running the Orca app has its own switch.",
+        "diagnosticsThisComputer": "The file covers Orca on this computer, not on {{host}}.",
         "loadFailed": "Could not load settings for this host.",
         "updateHostToChange": "Update Orca on {{host}} to change this setting there.",
         "updateFailed": "Couldn't update the setting on {{host}}.",
@@ -29779,6 +29782,7 @@
       "cancel": "Cancel",
       "distroReplacedFoldersUnreadable": "Couldn't check which project folders are in {{distro}}, so nothing was moved. Try Move to host again.",
       "distroReplacedRegistryUnreadable": "Couldn't read Windows' list of WSL distros, so nothing was moved. Try Move to host again.",
+      "distroReplacedWindowNotSaved": "Nothing was moved. Check unsaved changes in every window and keep a copy of each version before trying Move to host again.",
       "distroReplacedMoveRunning": "A move to the {{distro}} host is already running. Try Move to host again when it finishes.",
       "deferred": "Finishing your move to the {{distro}} host: some terminals or chats are still busy.",
       "waitingConnectFailed": "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
@@ -35449,7 +35453,6 @@
     },
     "pins": {
       "saveFailed": "Could not save pins on this device.",
-      "added": "{{name}} pinned",
       "removed": "{{name}} unpinned",
       "position": "{{name}}, {{at}} of {{count}}",
       "also": "Also pinned:",
@@ -35461,6 +35464,7 @@
       "new": "New folder",
       "rename": "Rename folder",
       "icon": "Change icon",
+      "hiddenByHost": "The Hosts filter hides {{name}}.",
       "add": "Add bots or group chats",
       "delete": "Delete folder",
       "keep": "Delete “{{name}}”? Bots and group chats return to the top level. All conversations are kept.",
@@ -35995,6 +35999,7 @@
     "toolsLabel": "App tools",
     "workspaces": "Workspaces",
     "more": "More",
+    "resources": "Resources",
     "customize": "Customize",
     "pageRegion": "Page",
     "account": "Account",

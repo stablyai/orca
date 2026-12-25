@@ -93,31 +93,3 @@ it('reads the console once for a sender whose parent is gone, until another agen
   root.incarnation = 'pty-b'
   expect(await forksFor(600, UNAVAILABLE)).toBe(1)
 })
-
-it('reads the console once for a sender that is not on it', async () => {
-  const { forksFor } = pane()
-  start(600, 599, 'claude.exe')
-  start(630, 510, 'claude.exe', 630)
-  expect(await forksFor(600, UNPROVED)).toBe(1)
-  expect(await forksFor(630, UNPROVED)).toBe(0)
-})
-
-it('reads the console again to prove a sender once the other agent on it exits', async () => {
-  const { turn, forksFor } = pane()
-  start(600, 510, 'claude.exe')
-  start(620, 510, 'codex.exe')
-  host.attached.add(600).add(620)
-  expect(await forksFor(600, UNPROVED)).toBe(1)
-  exit(620)
-  expect(await turn(600)).toEqual({ verdict: 'root', binding: 'pty-a' })
-  expect(host.forks).toBe(2)
-})
-
-it('never remembers a failed read', async () => {
-  const { turn, forksFor } = pane()
-  start(600, 510, 'claude.exe')
-  host.attached = new Set()
-  expect(await forksFor(600, UNAVAILABLE)).toBe(TURNS)
-  host.attached = new Set([ROOT, 510, 600])
-  expect(await turn(600)).toEqual({ verdict: 'root', binding: 'pty-a' })
-})

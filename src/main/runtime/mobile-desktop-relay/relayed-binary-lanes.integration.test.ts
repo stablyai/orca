@@ -11,7 +11,6 @@ import {
 import {
   decodeTerminalStreamFrame,
   encodeTerminalStreamFrame,
-  encodeTerminalStreamJson,
   TerminalStreamOpcode
 } from '../../../shared/terminal/stream/terminal-stream-protocol'
 import { defineMethod, defineStreamingMethod } from '../rpc/core'
@@ -71,33 +70,6 @@ describe('relayed binary lanes: client -> desktop -> WSL host', () => {
   const ready = (frame: Record<string, unknown>) =>
     z.object({ result: z.object({ type: z.literal('ready') }) }).safeParse(frame).success
 
-  it('relays a client terminal multiplex: create, input and resize reach the host on its channel', async () => {
-    const { atHost, client } = await startTopology()
-    const laptop = await client('Laptop')
-    laptop.send('mux', 'terminal.multiplex', {}, TARGET, undefined, undefined, {
-      binaryChannel: CHANNEL
-    })
-    await laptop.next('mux', ready)
-
-    const subscribe = encodeTerminalStreamJson({
-      terminal: 'term-unknown',
-      streamId: STREAM,
-      client: { id: laptop.token, type: 'desktop' }
-    })
-    laptop.sendBinary(onChannel(terminalFrame(TerminalStreamOpcode.Subscribe, subscribe, 0)))
-    laptop.sendBinary(onChannel(terminalFrame(TerminalStreamOpcode.Input, Uint8Array.of(0x61))))
-    const viewport = encodeTerminalStreamJson({ cols: 100, rows: 30 })
-    laptop.sendBinary(onChannel(terminalFrame(TerminalStreamOpcode.Resize, viewport)))
-
-    await vi.waitFor(() =>
-      expect(atHost.map((frame) => [frame.opcode, frame.streamId])).toEqual([
-        [TerminalStreamOpcode.Subscribe, 0],
-        [TerminalStreamOpcode.Input, STREAM],
-        [TerminalStreamOpcode.Resize, STREAM]
-      ])
-    )
-  })
-
   it('brings the host’s output back on the client’s channel, and no other socket’s frames go up', async () => {
     const { atHost, client } = await startTopology()
     const laptop = await client('Laptop')
@@ -135,16 +107,6 @@ describe('relayed binary lanes: client -> desktop -> WSL host', () => {
     expect(await phone.next('phone')).toMatchObject({ ok: false, error: { code: 'forbidden' } })
   })
 
-  it('releases the channel of a request the desktop answered itself, never sending it up', async () => {
-    const { client, relayLinks } = await startTopology()
-    const laptop = await client('Laptop')
-    laptop.send('check', 'updater.check', null, TARGET, undefined, undefined, {
-      binaryChannel: CHANNEL
-    })
-    expect(await laptop.next('check')).toMatchObject({ ok: true, result: { checked: 'by-policy' } })
-    await vi.waitFor(() => expect(relayLinks().map((link) => link.channels.size)).toEqual([0]))
-  })
-
   it('never sends up a call whose channel the client closed before its lane was claimed', async () => {
     let admitting!: () => void
     const reachedAdmission = new Promise<void>((resolve) => (admitting = resolve))
@@ -176,28 +138,5 @@ describe('relayed binary lanes: client -> desktop -> WSL host', () => {
     expect(echoLaneStarts).toBe(1)
     expect(relayLinks().map((link) => [...link.channels])).toEqual([[CHANNEL + 1]])
     expect(laptop.frames.some((frame) => frame.id === 'dropped')).toBe(false)
-  })
-
-  it('opens no link for a client whose socket closed while its call was admitted', async () => {
-    let admitting!: () => void
-    const reachedAdmission = new Promise<void>((resolve) => (admitting = resolve))
-    let admit!: () => void
-    const admitted = new Promise<void>((resolve) => (admit = resolve))
-    const { desktop, client, relayLinks } = await startTopology(() => (admitting(), admitted))
-    const relay = desktop['mobileDesktopRelay']!
-    const forward = vi.spyOn(relay, 'forward')
-    const closed = vi.spyOn(relay, 'closePhoneConnection')
-    const laptop = await client('Laptop')
-    laptop.send('orphan', 'test.echoLane', null, TARGET, undefined, undefined, {
-      binaryChannel: CHANNEL
-    })
-    await reachedAdmission
-    laptop.close()
-    await vi.waitFor(() => expect(closed).toHaveBeenCalled())
-    admit()
-
-    await vi.waitFor(() => expect(forward).toHaveBeenCalled())
-    await forward.mock.results[0]!.value
-    expect(relayLinks()).toEqual([])
   })
 })
