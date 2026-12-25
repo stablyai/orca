@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { Editor } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
 import { describe, expect, it } from 'vitest'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
@@ -172,6 +173,22 @@ describe('rich markdown typed links', () => {
       `[${label}](u)`
     )
     expect(markdown).toBe(expected)
+  })
+
+  it('completes a typed opener restored by undoing its replacement', () => {
+    const markdown = withEditor(
+      (editor) => {
+        editor.commands.setTextSelection(6)
+        type(editor, ' **a')
+        editor.view.dispatch(closeHistory(editor.state.tr).insertText('x', 7, 9))
+        editor.commands.undo()
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+        type(editor, '**')
+      },
+      readMarkdown,
+      '[guide](u)'
+    )
+    expect(markdown).toBe('[guide **a**](u)')
   })
 
   it('completes a typed opener restored by redo', () => {

@@ -1,4 +1,4 @@
-import { isHistoryTransaction, redoDepth } from '@tiptap/pm/history'
+import { isHistoryTransaction, redoDepth, undoDepth } from '@tiptap/pm/history'
 import { InputRule, Extension } from '@tiptap/core'
 import type { MarkType } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
@@ -43,21 +43,29 @@ function delimitersAreProtected({ state, range, match }: InputRuleProps): boolea
 }
 
 // Once text joins an active link its marks cannot distinguish typed openers from literal label text.
-type Openers = { positions: number[]; redo: number[][] }
+type Openers = { positions: number[]; undo: number[][]; redo: number[][] }
 const openerKey = new PluginKey<Openers>('richMarkdownTypedLinkOpeners')
 
 const typedLinkOpeners = new Plugin<Openers>({
   key: openerKey,
   state: {
-    init: () => ({ positions: [], redo: [] }),
+    init: () => ({ positions: [], undo: [], redo: [] }),
     apply(tr, current, oldState, newState) {
       if (!tr.docChanged) {
         return current
       }
-      const { positions, redo } = current
-      const depth = redoDepth(newState)
-      if (isHistoryTransaction(tr) && depth < redoDepth(oldState)) {
-        return { positions: redo[depth] ?? [], redo: redo.slice(0, depth) }
+      const { positions, undo, redo } = current
+      const depth = undoDepth(newState)
+      const previousDepth = undoDepth(oldState)
+      if (isHistoryTransaction(tr)) {
+        if (depth < previousDepth) {
+          return {
+            positions: undo.at(-1) ?? [],
+            undo: undo.slice(0, -1),
+            redo: [...redo, positions]
+          }
+        }
+        return { positions: redo.at(-1) ?? [], undo: [...undo, positions], redo: redo.slice(0, -1) }
       }
       const opener: unknown = tr.getMeta(openerKey)
       const mapped = positions.flatMap((pos) => {
@@ -69,13 +77,15 @@ const typedLinkOpeners = new Plugin<Openers>({
       }
       return {
         positions: mapped,
-        redo: depth > redo.length ? [...redo, positions] : redo.slice(0, depth)
+        // A new event can lower the depth when history drops its oldest events.
+        undo: depth === previousDepth ? undo : [...undo, positions].slice(-depth),
+        redo: redoDepth(newState) ? redo : []
       }
     }
   }
 })
 
-// Read redo depth after the history plugin has applied the transaction.
+// Read history depth after the history plugin has applied the transaction.
 export const TypedLinkOpeners = Extension.create({
   name: 'typedLinkOpeners',
   priority: 50,
