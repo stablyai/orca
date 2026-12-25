@@ -4,12 +4,7 @@ import type {
   ConnectorContextItem
 } from '../../shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
-import {
-  LARK_WORKING_STATUS_TEXT,
-  buildNoteCard,
-  buildStatusCard,
-  type LarkCard2
-} from './lark-cards'
+import { buildNoteCard, buildStatusCard, type LarkCard2 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
 import { isLarkTransientError, LarkApiError } from './lark-http-transport'
 import { larkMentionNote } from './lark-mentions'
@@ -204,7 +199,6 @@ export async function openLarkGroupThread(
   const provisionalExternalId = larkConversationExternalId(routed.app.appId, initialContainerId)
   const buildInitialCard = (externalId: string) =>
     buildStatusCard({
-      statusText: LARK_WORKING_STATUS_TEXT,
       canStop: true,
       stopValue: { action: 'stop', externalId }
     })
