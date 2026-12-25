@@ -4,6 +4,7 @@ import {
   normalizeCodexAccountSelectionTarget
 } from '../../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexAccountSelectionTarget } from '../../../../../shared/agent-accounts/codex/codex-selection-lane'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { resolveTerminalStartupCwd } from '../../../../../shared/shell/launch/terminal-startup-cwd'
@@ -38,6 +39,34 @@ const SSH_CONNECTION_LANE_KEY = 'ssh-connection'
 const UNATTRIBUTED_REMOTE_LANE_KEY = 'remote-runtime'
 const HOST_LANE_KEY = 'host'
 const WSL_LANE_PREFIX = 'wsl:'
+
+type CodexAccountSelectionSettings = Pick<
+  GlobalSettings,
+  'activeCodexManagedAccountId' | 'activeCodexManagedAccountIdsByRuntime'
+>
+
+export function selectedCodexHostAccountId(
+  settings: CodexAccountSelectionSettings | null | undefined
+): string | null {
+  return (
+    settings?.activeCodexManagedAccountIdsByRuntime?.host ??
+    settings?.activeCodexManagedAccountId ??
+    null
+  )
+}
+
+export function selectedCodexAccountIdForLane(
+  settings: CodexAccountSelectionSettings | null | undefined,
+  laneKey: string
+): string | null {
+  if (laneKey === HOST_LANE_KEY) {
+    return selectedCodexHostAccountId(settings)
+  }
+  return (
+    settings?.activeCodexManagedAccountIdsByRuntime?.wsl?.[laneKey.slice(WSL_LANE_PREFIX.length)] ??
+    null
+  )
+}
 
 export function isLocalCodexSelectionLaneKey(laneKey: string): boolean {
   return laneKey === HOST_LANE_KEY || laneKey.startsWith(WSL_LANE_PREFIX)

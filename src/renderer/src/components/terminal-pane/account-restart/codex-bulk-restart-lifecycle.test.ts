@@ -579,6 +579,128 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     expect(useAppStore.getState().codexRestartNoticeByPtyId[ptyId]).toBeUndefined()
   })
 
+  it('suppresses the kept-old sweep only while the selection still matches the answered target', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue('win32')
+    vi.spyOn(toast, 'error').mockImplementation(() => 'err-toast')
+    const ptyId = 'pty-kept-old-target-moved'
+    const settings = {
+      ...getDefaultSettings('/tmp'),
+      activeCodexManagedAccountId: 'acct-b',
+      activeCodexManagedAccountIdsByRuntime: { host: 'acct-b', wsl: {} }
+    }
+    useAppStore.setState({
+      settings,
+      tabsByWorktree: { 'wt-a': [makeTab('tab-target', 'wt-a', ptyId)] },
+      ptyIdsByTabId: { 'tab-target': [ptyId] },
+      terminalLayoutsByTabId: { 'tab-target': makeLayout(LEAF_1, ptyId) },
+      codexRestartNoticeByPtyId: {},
+      pendingPaneAccountRestarts: {}
+    })
+    const listStalePanes = vi.fn(async () => [
+      { ptyId, launchAccountId: 'acct-a', activeAccountId: 'acct-c' }
+    ])
+    vi.stubGlobal('window', {
+      api: {
+        codexAccounts: {
+          listRecordedPaneLanes: vi.fn(async () => ({})),
+          listStalePanes,
+          list: vi.fn(async () => ({
+            accounts: [
+              { id: 'acct-a', email: 'a@example.test' },
+              { id: 'acct-b', email: 'b@example.test' },
+              { id: 'acct-c', email: 'c@example.test' }
+            ]
+          }))
+        }
+      }
+    })
+    vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockResolvedValue({
+      foregroundProcess: 'codex',
+      hasChildProcesses: true
+    })
+
+    expect(notifyWindowsCodexRestartKeptOldAccount(ptyId, 'codex', true, 'acct-b')).toBe(true)
+    useAppStore.setState({
+      settings: {
+        ...settings,
+        activeCodexManagedAccountId: 'acct-c',
+        activeCodexManagedAccountIdsByRuntime: { host: 'acct-c', wsl: {} }
+      }
+    })
+    notifyCodexPaneBoundForStaleSweep(ptyId)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(listStalePanes).toHaveBeenCalledTimes(1)
+    expect(useAppStore.getState().codexRestartNoticeByPtyId[ptyId]).toMatchObject({
+      previousAccountId: 'acct-a',
+      nextAccountId: 'acct-c'
+    })
+  })
+
+  it('defers the stale notice when the selection changes while main lists stale panes', async () => {
+    vi.useFakeTimers()
+    const ptyId = 'pty-selection-change-race'
+    const settingsB = {
+      ...getDefaultSettings('/tmp'),
+      activeCodexManagedAccountId: 'acct-b',
+      activeCodexManagedAccountIdsByRuntime: { host: 'acct-b', wsl: {} }
+    }
+    useAppStore.setState({
+      settings: settingsB,
+      tabsByWorktree: { 'wt-a': [makeTab('tab-race', 'wt-a', ptyId)] },
+      ptyIdsByTabId: { 'tab-race': [ptyId] },
+      terminalLayoutsByTabId: { 'tab-race': makeLayout(LEAF_1, ptyId) },
+      codexRestartNoticeByPtyId: {},
+      pendingPaneAccountRestarts: {}
+    })
+    const stalePanes =
+      Promise.withResolvers<{ ptyId: string; launchAccountId: string; activeAccountId: string }[]>()
+    const listStalePanes = vi
+      .fn()
+      .mockReturnValueOnce(stalePanes.promise)
+      .mockResolvedValueOnce([{ ptyId, launchAccountId: 'acct-a', activeAccountId: 'acct-c' }])
+    vi.stubGlobal('window', {
+      api: {
+        codexAccounts: {
+          listRecordedPaneLanes: vi.fn(async () => ({})),
+          listStalePanes,
+          list: vi.fn(async () => ({
+            accounts: [
+              { id: 'acct-a', email: 'a@example.test' },
+              { id: 'acct-b', email: 'b@example.test' },
+              { id: 'acct-c', email: 'c@example.test' }
+            ]
+          }))
+        }
+      }
+    })
+    vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockResolvedValue({
+      foregroundProcess: 'codex',
+      hasChildProcesses: true
+    })
+
+    notifyCodexPaneBoundForStaleSweep(ptyId)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(listStalePanes).toHaveBeenCalledTimes(1)
+    useAppStore.setState({
+      settings: {
+        ...settingsB,
+        activeCodexManagedAccountId: 'acct-c',
+        activeCodexManagedAccountIdsByRuntime: { host: 'acct-c', wsl: {} }
+      }
+    })
+    stalePanes.resolve([{ ptyId, launchAccountId: 'acct-a', activeAccountId: 'acct-b' }])
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(useAppStore.getState().codexRestartNoticeByPtyId[ptyId]).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(listStalePanes).toHaveBeenCalledTimes(2)
+    expect(useAppStore.getState().codexRestartNoticeByPtyId[ptyId]).toMatchObject({
+      previousAccountId: 'acct-a',
+      nextAccountId: 'acct-c'
+    })
+  })
+
   it('shows a retry toast only for an actual Windows Codex kept-old replacement', () => {
     vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue('win32')
     const toastError = vi.spyOn(toast, 'error').mockImplementation(() => 'err-toast')

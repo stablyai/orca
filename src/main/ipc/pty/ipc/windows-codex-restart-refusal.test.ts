@@ -95,6 +95,12 @@ it('restarts the old session in its original home when the post-stop lock wait f
     await writeFile(transcriptPath, '{}\n')
     await mkdir(join(home, writerLocks.WRITER_LOCKS), { recursive: true })
     await mkdir(target, { recursive: true })
+    const lockLinkType = process.platform === 'win32' ? 'junction' : 'dir'
+    await symlink(
+      join(home, writerLocks.WRITER_LOCKS),
+      join(target, writerLocks.WRITER_LOCKS),
+      lockLinkType
+    )
     await symlink(sharedSessions, join(home, 'sessions'), 'junction')
     await symlink(sharedSessions, join(target, 'sessions'), 'junction')
     const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({

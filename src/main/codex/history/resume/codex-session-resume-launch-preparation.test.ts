@@ -1,14 +1,28 @@
-import { link, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  link,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../shared/agent-accounts/host-system-default-usage'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { resolveCodexPaneLaunchAccount } from '../../configuration/homes/codex-pane-launch-account'
 import * as writerLocks from '../shared-store/codex-thread-writer-locks'
+import { legacyCopyLocks } from '../bridges/codex-legacy-session-copy-lock-holder'
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../ipc/pty/host-env/codex-home'
-import { prepareCodexResumeHome } from '../../../ipc/pty/host-env/codex-resume'
+import {
+  CODEX_WINDOWS_RESTART_UNAVAILABLE,
+  prepareCodexResumeHome
+} from '../../../ipc/pty/host-env/codex-resume'
 import { prepareWindowsCodexAccountRestart } from '../../../ipc/pty/host-env/codex-restart-runtime'
 import { createCodexSessionResumeLaunchPreparation } from './codex-session-resume-launch-preparation'
 import {
@@ -32,7 +46,10 @@ afterEach(async () => {
   }
 })
 
-async function setupSeededHomes(overrides: Partial<GlobalSettings> = {}) {
+async function setupSeededHomes(
+  overrides: Partial<GlobalSettings> = {},
+  options: { linkWriterLocks?: boolean } = {}
+) {
   const root = await mkdtemp(join(tmpdir(), 'orca-r1490-'))
   dirsToClean.push(root)
   vi.stubEnv('ORCA_USER_DATA_PATH', root)
@@ -45,6 +62,16 @@ async function setupSeededHomes(overrides: Partial<GlobalSettings> = {}) {
   const homeC = join(root, 'account-c')
   vi.stubEnv('CODEX_HOME', systemHome)
   await Promise.all([systemHome, homeA, homeB, homeC].map((h) => mkdir(h, { recursive: true })))
+  const storeLocks = join(systemHome, writerLocks.WRITER_LOCKS)
+  await mkdir(storeLocks, { recursive: true })
+  const lockLinkType = process.platform === 'win32' ? 'junction' : 'dir'
+  await Promise.all(
+    [homeA, homeB, homeC].map((home) =>
+      options.linkWriterLocks === false
+        ? mkdir(join(home, writerLocks.WRITER_LOCKS), { recursive: true })
+        : symlink(storeLocks, join(home, writerLocks.WRITER_LOCKS), lockLinkType)
+    )
+  )
   const rolloutA = join(homeA, 'sessions', DAY_REL)
   await mkdir(join(homeA, 'sessions', '2026', '12', '14'), { recursive: true })
   await writeFile(rolloutA, ROLLOUT_BYTES)
@@ -102,6 +129,7 @@ async function setupSeededHomes(overrides: Partial<GlobalSettings> = {}) {
     homeB,
     homeC,
     rolloutA,
+    storeLocks,
     getSettings: () => settings,
     setSettings: (patch: Partial<GlobalSettings>) => {
       settings = { ...settings, ...patch }
@@ -361,7 +389,6 @@ describe('R1490 real-start Codex resume routing', () => {
 
   it('uses homes captured before exit for a certified Windows layout account move', async () => {
     const env = await setupSeededHomes()
-    await mkdir(join(env.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
     vi.spyOn(writerLocks, 'startCodexThreadLockProbe')
       .mockResolvedValueOnce({ answer: 'idle' })
       .mockResolvedValueOnce({ answer: 'idle' })
@@ -398,14 +425,9 @@ describe('R1490 real-start Codex resume routing', () => {
       })
       expect(prepared).toMatchObject({ outcome: 'resume', codexHomePath: env.homeB })
       expect(stopped).toBe(1)
-      expect(holdLock).toHaveBeenCalledWith(
-        expect.arrayContaining([
-          await realpath(join(env.homeA, writerLocks.WRITER_LOCKS)),
-          await realpath(join(env.homeB, writerLocks.WRITER_LOCKS))
-        ]),
-        undefined,
-        [THREAD_ID]
-      )
+      expect(holdLock).toHaveBeenCalledWith([await realpath(env.storeLocks)], undefined, [
+        THREAD_ID
+      ])
       expect(prepared?.outcome === 'resume' && prepared.releaseWindowsWriterHold).toBeTypeOf(
         'function'
       )
@@ -420,7 +442,6 @@ describe('R1490 real-start Codex resume routing', () => {
 
   it('binds an automatic Windows account restart to the destination selected before its writer probe', async () => {
     const env = await setupSeededHomes()
-    await mkdir(join(env.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
     vi.spyOn(writerLocks, 'startCodexThreadLockProbe')
       .mockResolvedValueOnce({ answer: 'idle' })
       .mockResolvedValueOnce({ answer: 'idle' })
@@ -458,14 +479,9 @@ describe('R1490 real-start Codex resume routing', () => {
         })
       ).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
       expect(stopped).toBe(1)
-      expect(holdLock).toHaveBeenCalledWith(
-        expect.arrayContaining([
-          await realpath(join(env.homeA, writerLocks.WRITER_LOCKS)),
-          await realpath(join(env.homeB, writerLocks.WRITER_LOCKS))
-        ]),
-        undefined,
-        [THREAD_ID]
-      )
+      expect(holdLock).toHaveBeenCalledWith([await realpath(env.storeLocks)], undefined, [
+        THREAD_ID
+      ])
       expect(releaseHold).toHaveBeenCalledTimes(1)
       await expect(stat(join(env.homeC, 'sessions', DAY_REL))).rejects.toThrow()
     } finally {
@@ -475,7 +491,6 @@ describe('R1490 real-start Codex resume routing', () => {
 
   it('does not keep the abandoned destination expectation when a post-stop fallback stays on the old account', async () => {
     const env = await setupSeededHomes()
-    await mkdir(join(env.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
     vi.spyOn(writerLocks, 'startCodexThreadLockProbe')
       .mockResolvedValueOnce({ answer: 'held' })
       .mockResolvedValueOnce(null)
@@ -522,7 +537,6 @@ describe('R1490 real-start Codex resume routing', () => {
     vi.spyOn(writerLocks, 'startCodexThreadLockProbe')
       .mockResolvedValueOnce({ answer: 'held' })
       .mockResolvedValueOnce(null)
-    await mkdir(join(env.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
     const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
       getRuntimeHome: () => env.runtimeHome,
       getSettings: env.getSettings,
@@ -547,6 +561,118 @@ describe('R1490 real-start Codex resume routing', () => {
       ).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
       expect(stopped).toBe(true)
     } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+    }
+  })
+
+  it('declines a Windows account move when destination writer locks are separate', async () => {
+    const env = await setupSeededHomes({}, { linkWriterLocks: false })
+    vi.spyOn(writerLocks, 'startCodexThreadLockProbe').mockResolvedValueOnce({ answer: 'idle' })
+    const holdLock = vi.spyOn(writerLocks, 'holdThreadLockFolders')
+    const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
+      getRuntimeHome: () => env.runtimeHome,
+      getSettings: env.getSettings,
+      now: () => NOW
+    })
+    let stopped = 0
+    const realPlatform = process.platform
+    try {
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+      await expect(
+        prepareCodexSessionResumeForLaunch({
+          providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
+          target: { runtime: 'host' },
+          useSelectedAccount: true,
+          accountRestart: {
+            ptyId: 'pty-old',
+            homeRoute: 'account-home',
+            originalHomePaths: [env.homeA],
+            certifiedExited: true,
+            stop: async () => {
+              stopped += 1
+            }
+          }
+        })
+      ).rejects.toThrow(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+      expect(stopped).toBe(1)
+      expect(holdLock).not.toHaveBeenCalled()
+      await expect(stat(join(env.homeB, 'sessions', DAY_REL))).rejects.toThrow()
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+    }
+  })
+
+  it('declines publishing a legacy copy that cannot refresh under the Windows writer hold', async () => {
+    const env = await setupSeededHomes()
+    const legacyHome = getOrcaManagedCodexHomePath()
+    const storeLocks = join(env.systemHome, writerLocks.WRITER_LOCKS)
+    const lockLinkType = process.platform === 'win32' ? 'junction' : 'dir'
+    await symlink(storeLocks, join(legacyHome, writerLocks.WRITER_LOCKS), lockLinkType)
+    const copyPath = join(legacyHome, 'sessions', DAY_REL)
+    await mkdir(dirname(copyPath), { recursive: true })
+    await writeFile(copyPath, '{"legacy":true}\n')
+    const markerPath = join(legacyHome, '.orca-session-copies', `${DAY_REL}.json`)
+    await mkdir(dirname(markerPath), { recursive: true })
+    const [source, copy] = await Promise.all([stat(env.rolloutA), stat(copyPath)])
+    await writeFile(
+      markerPath,
+      JSON.stringify({
+        sourcePath: env.rolloutA,
+        sourceSize: source.size,
+        sourceMtimeMs: source.mtimeMs,
+        targetSize: copy.size,
+        targetMtimeMs: copy.mtimeMs
+      })
+    )
+    vi.spyOn(writerLocks, 'startCodexThreadLockProbe')
+      .mockResolvedValueOnce({ answer: 'idle' })
+      .mockResolvedValueOnce({ answer: 'idle' })
+    const releaseHold = vi.fn(async () => {})
+    const holdLock = vi
+      .spyOn(writerLocks, 'holdThreadLockFolders')
+      .mockResolvedValue({ stillHeld: () => true, release: releaseHold })
+    const whileUnlocked = vi
+      .spyOn(legacyCopyLocks, 'whileUnlocked')
+      .mockImplementation(async () => 'busy')
+    const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
+      getRuntimeHome: () => ({
+        ...env.runtimeHome,
+        getHostCodexHomePathsForSessionDiscovery: () => [
+          ...env.runtimeHome.getHostCodexHomePathsForSessionDiscovery(),
+          legacyHome
+        ]
+      }),
+      getSettings: env.getSettings,
+      now: () => NOW
+    })
+    let stopped = 0
+    const realPlatform = process.platform
+    try {
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+      await expect(
+        prepareCodexSessionResumeForLaunch({
+          providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: copyPath },
+          target: { runtime: 'host' },
+          useSelectedAccount: true,
+          accountRestart: {
+            ptyId: 'pty-old',
+            homeRoute: 'shared-home',
+            originalHomePaths: [legacyHome],
+            certifiedExited: true,
+            stop: async () => {
+              stopped += 1
+            }
+          }
+        })
+      ).rejects.toThrow('Retry resume')
+      expect(stopped).toBe(1)
+      expect(whileUnlocked).toHaveBeenCalled()
+      expect(holdLock).toHaveBeenCalledWith([await realpath(storeLocks)], undefined, [THREAD_ID])
+      expect(releaseHold).toHaveBeenCalledTimes(1)
+      expect(await readFile(copyPath, 'utf8')).toBe('{"legacy":true}\n')
+      await expect(stat(join(env.homeB, 'sessions', DAY_REL))).rejects.toThrow()
+    } finally {
+      whileUnlocked.mockRestore()
       Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
     }
   })

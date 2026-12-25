@@ -90,7 +90,8 @@ async function restoreStaleCodexRestartNotice(ptyId: string): Promise<boolean> {
 export function notifyWindowsCodexRestartKeptOldAccount(
   ptyId: string,
   agent: unknown = 'codex',
-  keptOldAccount = false
+  keptOldAccount = false,
+  answeredAccountId?: string | null
 ): boolean {
   if (
     keptOldAccount !== true ||
@@ -114,7 +115,7 @@ export function notifyWindowsCodexRestartKeptOldAccount(
       }
     }
   })
-  suppressCodexPaneStaleSweepForKeptOldAccount(ptyId)
+  suppressCodexPaneStaleSweepForKeptOldAccount(ptyId, answeredAccountId)
   return true
 }
 
@@ -122,12 +123,16 @@ export function notifyKeptOldAccount(
   ptyId: string,
   keptOldAccount: boolean,
   startup: { agent?: unknown; launchAgent?: unknown } | null | undefined,
-  transportOptions?: { launchAgent?: unknown }
+  session: {
+    transportOptions?: { launchAgent?: unknown }
+    codexRestartTargetAccountId?: string | null
+  }
 ): boolean {
   return notifyWindowsCodexRestartKeptOldAccount(
     ptyId,
-    startup?.agent ?? startup?.launchAgent ?? transportOptions?.launchAgent,
-    keptOldAccount
+    startup?.agent ?? startup?.launchAgent ?? session.transportOptions?.launchAgent,
+    keptOldAccount,
+    session.codexRestartTargetAccountId
   )
 }
 

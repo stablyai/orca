@@ -248,7 +248,7 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
       if (replacedPtyId !== null && ptyId) {
         session.mainRestartReplacedPtyId = null
         if (keptOldAccount) {
-          notifyKeptOldAccount(ptyId, true, session.paneStartup, session.transportOptions)
+          notifyKeptOldAccount(ptyId, true, session.paneStartup, session)
         }
       }
       writeStartupCwdFallbackNotice(session, result)

@@ -35,6 +35,8 @@ export type ConnectPanePtySession = {
   ) => string | null
   admitRecoveryBytes: (data: string) => string
   predictiveEcho?: PanePredictiveEchoController
+  /** Host account selected when this pane's restart was requested. */
+  codexRestartTargetAccountId?: string | null
   // oxlint-disable-next-line typescript/no-explicit-any -- session bag for mechanical extract
   [key: string]: any
 }

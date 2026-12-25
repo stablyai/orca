@@ -6,12 +6,17 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/i
 import { isEphemeralSetupTerminalWorktreeId } from '../../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 import { isLocalExecutionHost } from '../../../../../shared/execution-host/execution-host'
 import { settleTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
+import { selectedCodexHostAccountId } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
 export function initializePaneConnectionContext(
   session: ConnectPanePtySession,
   initialState: AppState
 ): void {
+  if (session.pendingReplacedPtyId !== null || session.deps.restartsPane === true) {
+    // Suppress the stale sweep only for the account switch this restart answered.
+    session.codexRestartTargetAccountId = selectedCodexHostAccountId(initialState.settings)
+  }
   // Inject opaque ORCA_PANE_KEY matching tabId:leafId so global hooks can attribute callbacks without cwd lookup.
   session.parsedWorkspaceKey = parseWorkspaceKey(session.deps.worktreeId)
   session.restoredPtyIdForTransport =

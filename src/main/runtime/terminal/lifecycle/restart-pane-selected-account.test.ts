@@ -176,6 +176,10 @@ async function codexAccountHomes(repoPath: string) {
   await mkdir(join(sharedSessions, '2026', '12', '16'), { recursive: true })
   await mkdir(homeA)
   await mkdir(homeB)
+  const sharedLocks = join(dataDir, 'shared-codex-locks')
+  await mkdir(sharedLocks)
+  await symlink(sharedLocks, join(homeA, writerLocks.WRITER_LOCKS), linkType)
+  await symlink(sharedLocks, join(homeB, writerLocks.WRITER_LOCKS), linkType)
   await symlink(sharedSessions, join(homeA, 'sessions'), linkType)
   await symlink(sharedSessions, join(homeB, 'sessions'), linkType)
   await writeFile(
@@ -482,7 +486,6 @@ async function runningCodexPane(
 describe('main restarting a Codex pane after a manual account switch', () => {
   it('moves a Windows main-restarted Codex pane to the selected account when no writer holds the thread', async () => {
     const codexPane = await runningCodexPane(true)
-    await mkdir(join(codexPane.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
     vi.spyOn(writerLocks, 'startCodexThreadLockProbe').mockResolvedValue({ answer: 'idle' })
     const releaseHold = vi.fn(async () => {})
     const holdLock = vi
@@ -498,10 +501,7 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     expect(codexPane.spawned.codexHome).toBe(codexPane.homeB)
     expect(codexPane.spawned.command).toContain(THREAD_ID)
     expect(holdLock).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        await realpath(join(codexPane.homeA, writerLocks.WRITER_LOCKS)),
-        await realpath(join(codexPane.homeB, writerLocks.WRITER_LOCKS))
-      ]),
+      [await realpath(join(codexPane.homeA, writerLocks.WRITER_LOCKS))],
       undefined,
       [THREAD_ID]
     )
@@ -511,7 +511,6 @@ describe('main restarting a Codex pane after a manual account switch', () => {
 
   it('keeps a Windows main-restarted Codex pane on its account when another writer holds the thread', async () => {
     const codexPane = await runningCodexPane(true)
-    await mkdir(join(codexPane.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
     recordCodexPaneAccount(OLD_PTY, {
       selectionKey: 'host',
       accountId: 'acc-a',

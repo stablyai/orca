@@ -23,6 +23,7 @@ import type { RateLimitService } from '../../../rate-limits/service/rate-limit-s
 import {
   WindowsWriterHold,
   holdIdleWindowsWriterExclusion,
+  requireSharedWindowsWriterLockDirs,
   probeWindowsCodexThreadWriter,
   resolveWriterLockDirs
 } from './windows-codex-restart-writer-locks'
@@ -170,16 +171,14 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             if (!acceptedPreStop) {
               throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
             }
-            const destinationHomes = [sessionSource.homePath, targetHome]
-            if (!(await resolveWriterLockDirs(destinationHomes, true).catch(() => null))) {
-              throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
-            }
-            await stop()
-            const writerDirs = await resolveWriterLockDirs(
-              [...originalHomes, ...destinationHomes],
-              false
-            ).catch(() => [])
-            // Keep the checked homes' coordination locked through rollout prep and the replacement launch.
+            const writerDirs = await requireSharedWindowsWriterLockDirs({
+              originalHomes,
+              destinationHomes: [sessionSource.homePath, targetHome],
+              beforeStop: stop,
+              prepareHistory: (home) => runtimeHome.prepareAccountHistoryForPinnedHome(home),
+              failureMessage: CODEX_WINDOWS_RESTART_UNAVAILABLE
+            })
+            // Keep the shared lock namespace held through rollout prep and the replacement launch.
             writerHold.set(await holdIdleWindowsWriterExclusion(writerDirs, threadIds))
             if (!writerHold.active) {
               if (automaticSwitching) {
@@ -250,7 +249,8 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
                 sourceHome: sessionSource.homePath,
                 transcriptPath: sessionSource.transcriptPath,
                 targetHome,
-                systemCodexHomePath: systemHomePath
+                systemCodexHomePath: systemHomePath,
+                requireFreshLegacyCopy: writerHold.active
               })
             : migrated.useRealCodexHome
               ? systemHomePath

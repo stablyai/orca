@@ -8,6 +8,7 @@ import { tabStartRunsInMain } from '@/store/terminals/tabs/creation/window-tab-s
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { releaseReplacedCodexPanePty } from './detached-pane-restart-pty-release'
 import { notifyWindowsCodexRestartKeptOldAccount } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
+import { selectedCodexHostAccountId } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
@@ -50,6 +51,7 @@ export async function restartsDetachedPaneInMain(
     return false
   }
   const launchAgent = agent === 'codex' || agent === 'antigravity' ? agent : undefined
+  const restartTargetAccountId = selectedCodexHostAccountId(state.settings)
   const outcome = await new Promise<'restarted' | 'refused' | 'as-today'>((resolve) => {
     const sent = sendLayoutApply(
       useAppStore.getState(),
@@ -75,7 +77,14 @@ export async function restartsDetachedPaneInMain(
   } else if (outcome === 'restarted') {
     releaseReplacedCodexPanePty(replacedPtyId)
     useAppStore.getState().clearCodexRestartNotice(replacedPtyId)
-    adoptMainReplacement(tab.worktreeId, tab.id, leafId, replacedPtyId, agent)
+    adoptMainReplacement(
+      tab.worktreeId,
+      tab.id,
+      leafId,
+      replacedPtyId,
+      agent,
+      restartTargetAccountId
+    )
   }
   return outcome !== 'as-today'
 }
@@ -86,7 +95,8 @@ function adoptMainReplacement(
   tabId: string,
   leafId: string,
   replacedPtyId: string,
-  agent?: AccountRestartAgent
+  agent: AccountRestartAgent | undefined,
+  restartTargetAccountId: string | null
 ): void {
   const adopt = (): boolean => {
     const pane = layoutFrameTerminalTab(worktreeId, tabId)?.terminal?.panes?.find(
@@ -105,7 +115,7 @@ function adoptMainReplacement(
     // Rebinding migrates the old notice onto the replacement.
     useAppStore.getState().clearCodexRestartNotice(pane.ptyId)
     if (agent === 'codex' && pane.codexRestartKeptOldAccount === true) {
-      notifyWindowsCodexRestartKeptOldAccount(pane.ptyId, 'codex', true)
+      notifyWindowsCodexRestartKeptOldAccount(pane.ptyId, 'codex', true, restartTargetAccountId)
     }
     return true
   }

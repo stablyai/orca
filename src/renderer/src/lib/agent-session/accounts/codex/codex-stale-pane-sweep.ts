@@ -2,7 +2,8 @@ import { markRestoredStaleCodexSessionsForRestart } from './codex-session-restar
 import type { CodexPaneScanResult } from './codex-session-restart'
 import {
   isForeignMachineCodexPtyId,
-  resolveCodexPaneSelectionLaneKey
+  resolveCodexPaneSelectionLaneKey,
+  selectedCodexAccountIdForLane
 } from '../codex-pane-selection-lane'
 import { useAppStore } from '@/store/index'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
@@ -21,8 +22,11 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null
 let flushTimerDueAt: number | null = null
 
 /** Remember the selection that answered a kept-old toast so its queued sweep cannot repeat the prompt. */
-export function suppressCodexPaneStaleSweepForKeptOldAccount(ptyId: string): void {
-  const selection = paneSelectionSnapshot(useAppStore.getState(), ptyId)
+export function suppressCodexPaneStaleSweepForKeptOldAccount(
+  ptyId: string,
+  answeredAccountId?: string | null
+): void {
+  const selection = paneSelectionSnapshot(useAppStore.getState(), ptyId, answeredAccountId)
   if (selection === undefined) {
     return
   }
@@ -36,7 +40,11 @@ export function suppressCodexPaneStaleSweepForKeptOldAccount(ptyId: string): voi
   }
 }
 
-function paneSelectionSnapshot(state: AppState, ptyId: string): string | undefined {
+function paneSelectionSnapshot(
+  state: AppState,
+  ptyId: string,
+  answeredAccountId?: string | null
+): string | undefined {
   for (const [, tabs] of ownWorkspaceEntries(state.tabsByWorktree ?? {})) {
     for (const tab of tabs) {
       const leafPtyIds = state.terminalLayoutsByTabId?.[tab.id]?.ptyIdsByLeafId
@@ -49,11 +57,10 @@ function paneSelectionSnapshot(state: AppState, ptyId: string): string | undefin
       }
       try {
         const laneKey = resolveCodexPaneSelectionLaneKey({ state, tab, ptyId })
-        const byRuntime = state.settings?.activeCodexManagedAccountIdsByRuntime
         const accountId =
-          laneKey === 'host'
-            ? (byRuntime?.host ?? state.settings?.activeCodexManagedAccountId ?? null)
-            : (byRuntime?.wsl?.[laneKey.slice('wsl:'.length)] ?? null)
+          laneKey === 'host' && answeredAccountId !== undefined
+            ? answeredAccountId
+            : selectedCodexAccountIdForLane(state.settings, laneKey)
         return `${laneKey}\0${accountId ?? ''}`
       } catch {
         return undefined
@@ -154,8 +161,8 @@ function takeDuePtyIds(): string[] {
 }
 
 function shouldRetry(scan: CodexPaneScanResult): boolean {
-  // Only unusable reads or mid-reattach Codex shell sightings warrant retry; eligible-but-unlisted is authoritatively not stale.
-  return !scan.eligible && (scan.inconclusive || scan.launchedCodex)
+  // A race with selection changes must be re-read; otherwise only unusable reads or mid-reattach Codex shell sightings warrant retry.
+  return scan.retry === true || (!scan.eligible && (scan.inconclusive || scan.launchedCodex))
 }
 
 function queueNextRung(ptyId: string): void {

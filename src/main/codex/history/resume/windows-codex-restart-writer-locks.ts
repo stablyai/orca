@@ -22,6 +22,32 @@ export async function resolveWriterLockDirs(homes: readonly string[], create: bo
   return [...dirs.values()]
 }
 
+/** Links history after stopping writers and requires every home to resolve to one writer-lock folder. */
+export async function requireSharedWindowsWriterLockDirs(args: {
+  originalHomes: readonly string[]
+  destinationHomes: readonly string[]
+  beforeStop: () => Promise<void>
+  prepareHistory: (home: string) => Promise<void>
+  failureMessage: string
+}): Promise<string[]> {
+  if (!(await resolveWriterLockDirs(args.destinationHomes, true).catch(() => null))) {
+    throw new Error(args.failureMessage)
+  }
+  const homes = new Map<string, string>()
+  for (const home of [...args.originalHomes, ...args.destinationHomes]) {
+    homes.set(normalizeRuntimePathForComparison(home), home)
+  }
+  await args.beforeStop()
+  for (const home of homes.values()) {
+    await args.prepareHistory(home).catch(() => {})
+  }
+  const dirs = await resolveWriterLockDirs([...homes.values()], true).catch(() => null)
+  if (!dirs || dirs.length !== 1) {
+    throw new Error(args.failureMessage)
+  }
+  return dirs
+}
+
 export async function probeWindowsCodexThreadWriter(
   dirs: string[],
   threadIds: string[],

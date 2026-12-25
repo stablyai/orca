@@ -1,5 +1,4 @@
 /** Execute accepted Codex/Claude account restarts for unmounted local panes so input cannot stay blocked until reveal. */
-import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store/index'
 import { singlePaneLayoutSnapshot } from '@/store/terminals/layout/terminal-single-pane-layout'
 import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
@@ -10,7 +9,10 @@ import {
   notifyWindowsCodexRestartKeptOldAccount,
   showWindowsCodexRestartRefusal
 } from '@/lib/agent-session/accounts/agent-account-restart-startup'
-import { isForeignMachineCodexPtyId } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
+import {
+  isForeignMachineCodexPtyId,
+  selectedCodexHostAccountId
+} from '@/lib/agent-session/accounts/codex-pane-selection-lane'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import {
   getCachedWindowsTerminalCapabilities,
@@ -29,11 +31,12 @@ import {
   releaseReplacedCodexPanePty
 } from './detached-pane-restart-pty-release'
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import type { LocatedCodexPane } from './located-codex-pane'
+import { locateCodexPane, type LocatedCodexPane } from './located-codex-pane'
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
-import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { allowDetachedCodexPaneClaim } from '../codex-bulk-restart-claim'
+
+export { locateCodexPane }
 
 const inFlightPtyIds = new Set<string>()
 
@@ -112,32 +115,6 @@ async function restartUnclaimedPane(ptyId: string, onSettled?: () => void): Prom
   }
 }
 
-export function locateCodexPane(state: AppState, ptyId: string): LocatedCodexPane | null {
-  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.tabsByWorktree)) {
-    for (const tab of tabs) {
-      const leafEntry = Object.entries(
-        state.terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId ?? {}
-      ).find(([, boundPtyId]) => boundPtyId === ptyId)
-      if (
-        tab.ptyId !== ptyId &&
-        !(state.ptyIdsByTabId[tab.id] ?? []).includes(ptyId) &&
-        leafEntry === undefined
-      ) {
-        continue
-      }
-      const leafId = leafEntry?.[0] ?? null
-      // Reject legacy numeric leaves because pane-key environment and main binding require UUIDs.
-      return {
-        worktreeId,
-        tab,
-        leafId: leafId !== null && isTerminalLeafId(leafId) ? leafId : null,
-        generation: tab.generation ?? 0
-      }
-    }
-  }
-  return null
-}
-
 async function executeDetachedCodexPaneRestart(
   located: LocatedCodexPane,
   ptyId: string,
@@ -145,6 +122,7 @@ async function executeDetachedCodexPaneRestart(
 ): Promise<void> {
   const state = useAppStore.getState()
   const { worktreeId, tab, leafId } = located
+  const restartTargetAccountId = selectedCodexHostAccountId(state.settings)
   if (!isLocatedCodexPaneCurrent(state, located, ptyId)) {
     reopenCurrentCodexRestartPrompt(located, ptyId)
     return
@@ -249,7 +227,7 @@ async function executeDetachedCodexPaneRestart(
   store.clearCodexRestartNotice(spawned.id)
   store.clearCodexRestartNotice(ptyId)
   if (agent === 'codex' && spawned.codexRestartKeptOldAccount === true) {
-    notifyWindowsCodexRestartKeptOldAccount(spawned.id, 'codex', true)
+    notifyWindowsCodexRestartKeptOldAccount(spawned.id, 'codex', true, restartTargetAccountId)
   }
   releaseReplacedCodexPanePty(ptyId)
 }

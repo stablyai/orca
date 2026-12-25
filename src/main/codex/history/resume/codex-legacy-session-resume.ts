@@ -24,7 +24,8 @@ import { codexDatedRolloutRelativePath } from './codex-session-resume-home'
 import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
 import {
   settleLegacySessionCopyName,
-  swapLegacySessionCopy
+  swapLegacySessionCopy,
+  type LegacySessionCopySwap
 } from '../bridges/codex-legacy-session-copy'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { legacyCopyLocks } from '../bridges/codex-legacy-session-copy-lock-holder'
@@ -127,9 +128,9 @@ export async function prepareLegacySharedCodexSessionResume(
 async function swapLegacySessionCopyBeforeCodex(args: {
   managedHome: string
   relativePath: string
-}): Promise<void> {
+}): Promise<LegacySessionCopySwap> {
   try {
-    await swapLegacySessionCopy(args)
+    return await swapLegacySessionCopy(args)
   } finally {
     await legacyCopyLocks.releaseIfIdle()
   }
@@ -142,6 +143,8 @@ export async function prepareCodexAccountRestartResume(args: {
   targetHome: string
   checkNamed?: () => Promise<void>
   systemCodexHomePath: string
+  /** Refuse the move when the copy refresh could not run under another writer hold. */
+  requireFreshLegacyCopy?: boolean
 }): Promise<string> {
   if (sameRuntimePath(args.sourceHome, args.targetHome)) {
     return args.targetHome
@@ -167,7 +170,14 @@ export async function prepareCodexAccountRestartResume(args: {
     if (args.checkNamed) {
       await args.checkNamed()
     }
-    await swapLegacySessionCopyBeforeCodex({ managedHome: legacyCodexHomePath, relativePath })
+    const swapped = await swapLegacySessionCopyBeforeCodex({
+      managedHome: legacyCodexHomePath,
+      relativePath
+    })
+    if (swapped === 'deferred' && args.requireFreshLegacyCopy) {
+      // Publishing the unrefreshed copy would mark it as independent history once the replacement writes.
+      throw new Error(RETRYABLE_RESUME_ERROR)
+    }
   }
   await materializeLegacyRollout(
     args.transcriptPath,

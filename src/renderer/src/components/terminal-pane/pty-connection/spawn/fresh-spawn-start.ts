@@ -257,7 +257,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           resolvedPtyId,
           connectResult?.codexRestartKeptOldAccount === true,
           activeStartup,
-          session.transportOptions
+          session
         )
         session.reconcilePtySizeAfterSpawn(resolvedPtyId, cols, rows)
         const gen = await preSignalPromise
