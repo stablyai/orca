@@ -1,3 +1,4 @@
+import { mermaidSourceKey } from '../code-blocks/rich-markdown-mermaid-source'
 import { richMarkdownViewport } from '../viewport/rich-markdown-viewport'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
@@ -189,6 +190,7 @@ export function useRichMarkdownReviewRailController({
         return
       }
       setActiveReviewCommentId(comment.id)
+      editor.commands.setMeta(mermaidSourceKey, bounds)
       viewport.scroll(() => {
         const maxPos = editor.state.doc.content.size
         const startCoords = editor.view.coordsAtPos(Math.max(1, Math.min(bounds.from, maxPos)))
@@ -222,10 +224,18 @@ export function useRichMarkdownReviewRailController({
       return
     }
     const update = (): void => requestSyncNotePositions()
+    // A diagram that appears or folds its source moves the text without a scroll or an edit.
+    const folds = new MutationObserver(update)
+    folds.observe(container, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ['aria-expanded']
+    })
     container.addEventListener('scroll', update, { passive: true })
     window.addEventListener('resize', update)
     requestSyncNotePositions()
     return () => {
+      folds.disconnect()
       container.removeEventListener('scroll', update)
       window.removeEventListener('resize', update)
     }

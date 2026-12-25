@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/react'
+import { mermaidSourceKey } from '../code-blocks/rich-markdown-mermaid-source'
 
 /** Guard lazy mounts against stealing focus; force claims explicit handoffs immediately, and shouldFocus expires pending requests. */
 export function autoFocusRichEditor(
@@ -33,7 +34,11 @@ export function autoFocusRichEditor(
       return
     }
     // Use start for a TextSelection instead of an empty document’s AllSelection; disable scrolling to preserve tab-switch restoration.
-    nextEditor.commands.focus(position, { scrollIntoView: false })
+    nextEditor
+      .chain()
+      .setMeta(mermaidSourceKey, 'leave')
+      .focus(position, { scrollIntoView: false })
+      .run()
   })
   return () => {
     if (frameId !== null) {

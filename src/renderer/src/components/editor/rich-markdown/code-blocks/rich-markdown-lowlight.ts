@@ -9,6 +9,7 @@ import {
   isPierreHighlightsReady,
   subscribePierreHighlightsReady
 } from '@/lib/syntax-highlighting/pierre-highlights-loader'
+import { createMermaidSourcePlugin } from './rich-markdown-mermaid-source'
 
 type RichMarkdownCodeBlockOptions = CodeBlockOptions & {
   defaultLanguage: string | null | undefined
@@ -253,7 +254,8 @@ export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<RichMarkdownCodeBl
       createRichMarkdownHighlightPlugin({
         name: this.name,
         defaultLanguage: this.options.defaultLanguage
-      })
+      }),
+      createMermaidSourcePlugin()
     ]
   }
 })

@@ -10,12 +10,14 @@ import { flushSync } from 'react-dom'
 import type { Editor } from '@tiptap/core'
 import { NodeViewContent, NodeViewWrapper } from '@tiptap/react'
 import type { NodeViewProps } from '@tiptap/react'
-import { Copy, Check } from 'lucide-react'
+import { Check, ChevronRight, Copy } from 'lucide-react'
 import MermaidBlock from '../../diagrams/MermaidBlock'
 import { useMermaidDiagramExpand } from '../../diagrams/use-mermaid-diagram-expand'
 import { DocumentMarkdownImageCarousel } from '../../document-images/MarkdownImageCarousel'
 import { resolveDocumentCarouselSrc } from '../../document-images/markdown-image-carousel-export'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
 import { recomputeOn } from '@/lib/recompute-on'
 import {
@@ -32,6 +34,11 @@ import {
   getCodeBlockLanguages,
   isKnownCodeBlockLanguage
 } from './rich-markdown-code-block-languages'
+import {
+  isMermaidCodeBlock,
+  isMermaidSourceShown,
+  mermaidSourceKey
+} from './rich-markdown-mermaid-source'
 
 const CAROUSEL_EDIT_DEBOUNCE_MS = 250
 
@@ -81,6 +88,8 @@ function RichMarkdownCarouselPreview({
 export function RichMarkdownCodeBlock({
   editor,
   node,
+  decorations,
+  getPos,
   updateAttributes
 }: NodeViewProps): React.JSX.Element {
   const t = useTranslate()
@@ -93,8 +102,27 @@ export function RichMarkdownCodeBlock({
   const isMountedRef = useRef(false)
   const expandMermaidDiagram = useMermaidDiagramExpand()
 
-  const isMermaid = language === 'mermaid'
+  const isMermaid = isMermaidCodeBlock(node)
+  const mermaidSource = isMermaid ? node.textContent.trim() : ''
   const isCarousel = isMarkdownCarouselLanguage(language)
+
+  const [diagramShown, setDiagramShown] = useState(false)
+  const [sourceOpen, setSourceOpen] = useState(false)
+  const sourceShown = isMermaidSourceShown(decorations)
+  // Source that the caret or a review note opened stays open until it is folded by hand.
+  if (sourceShown && !sourceOpen) {
+    setSourceOpen(true)
+  }
+  const canFoldSource = mermaidSource !== '' && diagramShown
+  const sourceFolded = canFoldSource && !sourceOpen
+
+  const toggleSource = useCallback(() => {
+    const fold = getPos()
+    if (sourceShown && fold !== undefined) {
+      editor.commands.setMeta(mermaidSourceKey, { fold })
+    }
+    setSourceOpen(!sourceOpen)
+  }, [editor, getPos, sourceOpen, sourceShown])
 
   const clearCopiedResetTimer = useCallback((): void => {
     if (copiedResetTimerRef.current !== null) {
@@ -152,7 +180,13 @@ export function RichMarkdownCodeBlock({
   )
 
   return (
-    <NodeViewWrapper className="rich-markdown-code-block-wrapper">
+    <NodeViewWrapper
+      className={cn(
+        'rich-markdown-code-block-wrapper',
+        isMermaid && 'is-mermaid',
+        sourceFolded && 'is-source-folded'
+      )}
+    >
       <select
         className="rich-markdown-code-block-lang"
         contentEditable={false}
@@ -199,11 +233,30 @@ export function RichMarkdownCodeBlock({
           <Copy size={14} />
         )}
       </button>
-      <NodeViewContent<'pre'> as="pre" />
+      {canFoldSource && (
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="xs-tight"
+          className="absolute top-1 left-3"
+          contentEditable={false}
+          data-orca-export-hide="true"
+          aria-expanded={sourceOpen}
+          onClick={toggleSource}
+        >
+          <ChevronRight className={cn(sourceOpen && 'rotate-90')} />
+          {t('auto.components.editor.EditorViewToggle.4d6ccb7ba6', 'Source')}
+        </Button>
+      )}
+      <NodeViewContent<'pre'> as="pre" aria-hidden={sourceFolded || undefined} />
       {/* Keep Mermaid and carousel source editable; the rendered view below is read-only output. */}
-      {isMermaid && node.textContent.trim() && (
+      {mermaidSource && (
         <div contentEditable={false} className="mermaid-preview">
-          <MermaidBlock content={node.textContent.trim()} onExpand={expandMermaidDiagram} />
+          <MermaidBlock
+            content={mermaidSource}
+            onDiagramShownChange={setDiagramShown}
+            onExpand={expandMermaidDiagram}
+          />
         </div>
       )}
       {isCarousel && <RichMarkdownCarouselPreview editor={editor} source={node.textContent} />}
