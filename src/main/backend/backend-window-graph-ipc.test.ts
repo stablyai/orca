@@ -232,8 +232,8 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     const runtime = createRealRuntime()
     publishHeadlessRuntimeGraph(runtime, { permanentHeadless: false })
     const h = createHarness(runtime)
-    const unavailableSpy = vi.spyOn(runtime, 'markGraphUnavailable')
-    const reloadFailedSpy = vi.spyOn(runtime, 'markGraphReloadFailed')
+    const unavailableSpy = vi.spyOn(runtime.graphLifecycle, 'markGraphUnavailable')
+    const reloadFailedSpy = vi.spyOn(runtime.graphLifecycle, 'markGraphReloadFailed')
     const mainWin = makeFakeWindow(41, 'main', MAIN_WINDOW_KEY)
     try {
       await h.invoke('runtime:syncWindowGraph', mainWin.event, {
