@@ -29,7 +29,7 @@ import { followedByPicture, useNewBotDialogPicture } from '../avatars/use-new-bo
 import { useNewBotAgentMenu } from '../settings-view/use-bot-agent-choices'
 import { useBotOfferHostChoice } from '../requests/use-bot-offer-host-choice'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { useBotAgentSetup } from '../settings-view/use-bot-agent-setup'
+import { offeredBotAccess, useBotAgentSetup } from '../settings-view/use-bot-agent-setup'
 import { botAgentChoices } from '../../../../../shared/bots/settings/bot-agent-choices'
 import { proposalCreateParams } from '../../../../../shared/bots/create/bot-proposal'
 import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
@@ -113,7 +113,9 @@ export function NewBotDialogBody({
     agentAskedBy || (offerAcceptance && initialSetup)
       ? botAgentChoices(menu.model, undefined, true)
       : undefined
-  const agentSetup = useBotAgentSetup(menu, hostId, initialSetup, fromShare && 'ask', runnable)
+  const keptPermission = fromShare ? 'ask' : proposal?.permissionMode
+  const agentSetup = useBotAgentSetup(menu, hostId, initialSetup, keptPermission, runnable)
+  const offeredAccess = proposal?.permissionMode ? offeredBotAccess(agentSetup) : undefined
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
@@ -140,7 +142,7 @@ export function NewBotDialogBody({
 
   const projectField = useNewBotProjectField(
     hostId,
-    initialProjectId,
+    initialProjectId ?? proposal?.project?.id,
     offerAcceptance?.sourceHostId,
     nameRef
   )
@@ -194,7 +196,7 @@ export function NewBotDialogBody({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
-    if (createInFlight.current || hostChoice.busy) {
+    if (createInFlight.current || hostChoice.busy || offeredAccess?.blocked) {
       return
     }
     if (!trimmedName || purposeTooLong || blocked || !menu.choices.length || intake.reading) {
@@ -344,11 +346,8 @@ export function NewBotDialogBody({
             onManageHosts={handleManageHosts}
             disabled={creating}
             showSubmitFeedback={submitted}
-            agentAsked={
-              agentAskedBy && initialSetup && agentSetup.initial
-                ? { by: agentAskedBy, agent: initialSetup.agent, on: agentSetup.initial }
-                : undefined
-            }
+            agentAsked={agentSetup.initial(agentAskedBy)}
+            offeredAccess={offeredAccess}
           />
           <BotProjectPicker
             hostId={hostId}
@@ -384,7 +383,7 @@ export function NewBotDialogBody({
           shareSource={fromShare}
           onShareBack={fromShare ? () => confirmIfIdle(fromShare.onBack) : undefined}
           creating={creating}
-          hostBusy={hostChoice.busy}
+          hostBusy={hostChoice.busy || Boolean(offeredAccess?.blocked)}
         />
       </form>
     </>

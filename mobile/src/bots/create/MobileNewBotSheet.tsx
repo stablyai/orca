@@ -12,7 +12,7 @@ import { SettingsNote } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '../../../../src/shared/bot-avatar'
+import { mascotAvatar, randomMascotAvatar } from '../../../../src/shared/bot-avatar'
 import {
   BOT_PURPOSE_MAX_LENGTH,
   proposalCreateParams,
@@ -44,9 +44,11 @@ import {
   NewBotPurposeUpdateNotice,
   isOlderHostPurposeRefusal,
   NewBotRunsOnRow,
+  seedAvatar,
   useNewBotAgentChoices,
   useOtherOrcaAccount
 } from './MobileNewBotPickers'
+import { newBotOfferAccessRows, useOfferedProposal } from './NewBotOfferAccessRows'
 
 type NewBotSheetProps = {
   visible: boolean
@@ -95,18 +97,14 @@ function NewBotForm(props: NewBotSheetProps) {
   const [computerId, setComputerId] = useState(props.computerId)
   // The owner's own pick; until then the seed's agent (`keptAgent`).
   const [picked, setPicked] = useState<BotAgent | undefined>()
-  const [draftAvatar, setDraftAvatar] = useState(() =>
-    seed?.proposal.mascot && isBotMascotId(seed.proposal.mascot)
-      ? mascotAvatar(seed.proposal.mascot)
-      : randomMascotAvatar(null)
-  )
+  const [draftAvatar, setDraftAvatar] = useState(() => seedAvatar(seed))
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // The computer refused a longer purpose because its Orca is older: the update notice, not an error.
   const [purposeRefusedBy, setPurposeRefusedBy] = useState<string | null>(null)
   // Keep the draft intact while trying a template. An offer or handover stays pinned.
   const [choice, setChoice] = useState<{ proposal: BotProposal; avatar: string } | null>(null)
-  const proposal = seed?.proposal ?? choice?.proposal
+  const { proposal, ...offered } = useOfferedProposal(seed?.proposal, choice?.proposal)
   const name = typedName ?? proposal?.name ?? ''
   const avatar = choice?.avatar ?? draftAvatar
   const [picking, setPicking] = useState<'template' | 'computer' | 'agent' | null>(null)
@@ -149,7 +147,8 @@ function NewBotForm(props: NewBotSheetProps) {
   const template = botTemplate(proposal?.templateId)
   // Until the computer says which agents it has, or when it has none, it makes no bot, as the desktop's New bot.
   const agentsReady = client !== null && choices !== null && choices.length > 0
-  const ready = trimmed.length > 0 && agentsReady
+  const unpicked = offered.unpicked(agent, picked ?? seed?.agent)
+  const ready = trimmed.length > 0 && agentsReady && !unpicked
 
   // An import names its bot on its own page.
   const create = async (imported?: { name: string; importFrom: BotImportFrom }) => {
@@ -241,10 +240,12 @@ function NewBotForm(props: NewBotSheetProps) {
     <NewBotAgentRow
       key="agent"
       agent={agentsReady ? agent : null}
+      unpicked={unpicked}
       loading={client !== null && choices === null}
       busy={creating}
       onPick={() => pick('agent')}
-    />
+    />,
+    ...newBotOfferAccessRows(proposal, unpicked ? null : agent, creating, offered.removeProject)
   ]
   const note =
     computer?.refusal ??

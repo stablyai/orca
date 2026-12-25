@@ -1685,7 +1685,7 @@ const ORCA_CLI_TAKEOVER_REFERENCE_MARKDOWN = [
   "",
   "## Proposing a new bot, Look around, fresh Home Chat & forgetting work",
   "",
-  "- **Propose a new bot**: when your owner asks for a new bot, or work fits no bot `ORCA bot list` shows, run `ORCA bot create --offer --name '<name>' --purpose '<one sentence>' [--template <id>] [--worktree id:<id>]` (repeat `--worktree` for each workspace it is for). Orca shows a card and creates nothing until they press **Create bot**.",
+  "- **Propose a new bot**: when your owner asks for a new bot, or work fits no bot `ORCA bot list` shows, run `ORCA bot create --offer --name '<name>' --purpose '<one sentence>' [--template <id>] [--permission <mode>] [--project <id or name>] [--worktree id:<id>]` (repeat `--worktree` for each workspace it is for; add `--permission` or `--project` when your owner named one). Orca shows a card and creates nothing until they press **Create bot**.",
   "- **Look around / Suggestions**: a separate read-only run suggests next steps for your owner's Suggestions list. Change it **only when your owner asks**: `ORCA bot look-around set --off | --on | --every <interval> | --focus '...'`.",
   "- **Fresh Home Chat (`bot new-chat`)**:",
   "  - Single-owner (team sharing off): only when your owner asks to start fresh, run `ORCA bot new-chat` from your Home Chat. Never run it for anyone else.",

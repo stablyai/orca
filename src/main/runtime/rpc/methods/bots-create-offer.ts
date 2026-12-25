@@ -17,6 +17,7 @@ import {
   type BotCreateOfferRecord,
   type BotOfferDestination
 } from '../../../../shared/bots/create/bot-proposal'
+import { botOfferAccessText } from '#shared/bots/create/bot-offer-access'
 import { RuntimeHostDescriptorSchema } from '../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
 import { RuntimeEnvironmentStoreError } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
@@ -25,6 +26,7 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { refuseBotGroupRoomCard } from '../../../bots/groups/bot-group-session-access'
+import { assertOfferPermission } from '../../../bots/requests/bot-offer-access'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
@@ -208,7 +210,7 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
   permission: 'workspace',
   share: 'not-shared',
   params: BotCreateOfferRequest,
-  handler: async ({ callerSessionId, on, ...proposal }, { runtime, pairedDeviceId }) => {
+  handler: async ({ callerSessionId, on, project, ...proposal }, { runtime, pairedDeviceId }) => {
     runtime.bots.assertEnabled()
     // A session id names a chat only on its own host.
     const bot = pairedDeviceId === undefined ? botOfSession(runtime.bots, callerSessionId) : null
@@ -241,6 +243,10 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     if (refusal) {
       throw new InvalidArgumentError(refusal)
     }
+    if (proposal.permissionMode) {
+      assertOfferPermission(agent, proposal.permissionMode)
+    }
+    const bound = project ? await runtime.bots.offers.project(project) : null
     const remote =
       on === undefined ? null : await checkBotOfferDestination(runtime, on, proposal.name, agent)
     if (remote?.nameTaken) {
@@ -257,7 +263,8 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
       offerId,
       proposal: {
         ...proposal,
-        ...(proposal.launch ? { agent } : {}),
+        ...(proposal.launch || proposal.permissionMode ? { agent } : {}),
+        ...(bound ? { project: bound } : {}),
         ...(mascot?.kind === 'mascot' ? { mascot: mascot.id } : {})
       },
       offeredAt
@@ -286,9 +293,10 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     }
     const setup = botCreateOfferRunText(offer.proposal)
     const agentLabel = setup ? ` on ${setup}` : ''
+    const access = botOfferAccessText(offer.proposal)
     return {
       offered: true,
-      message: `Your owner now sees a card proposing ${proposal.name}${agentLabel}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}.`
+      message: `Your owner now sees a card proposing ${proposal.name}${agentLabel}.${access && ` ${access}`} Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}.`
     }
   }
 })

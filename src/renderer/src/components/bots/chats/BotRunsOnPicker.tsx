@@ -27,6 +27,8 @@ import type { BotPermissionIntent } from '../settings-view/use-bot-agent-setup'
 import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 import { BotWslSetupCard } from '../hosts/BotWslSetupCard'
 import { BotWslNoAgentHint } from '../create/BotWslNoAgentHint'
+import type { AgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { NativeChatPermissionModeName } from '../../native-chat/session/options/controls/NativeChatPermissionModePicker'
 
 function computerErrorLabel(blocked: BotCreateHostBlock, updatable: boolean, t: Translate): string {
   switch (blocked) {
@@ -39,6 +41,19 @@ function computerErrorLabel(blocked: BotCreateHostBlock, updatable: boolean, t: 
     case 'needs-server':
       return t('bots.new.hostNeedsServer', 'Needs Orca server')
   }
+}
+
+function OfferedPermission({ mode }: { mode: AgentChatPermissionMode | null }) {
+  const t = useTranslate()
+  return (
+    <div className="text-2xs text-muted-foreground">
+      {mode ? (
+        <NativeChatPermissionModeName mode={mode} />
+      ) : (
+        t('components.native-chat.composer.notSet', 'Not set')
+      )}
+    </div>
+  )
 }
 
 export function BotRunsOnPicker({
@@ -54,6 +69,7 @@ export function BotRunsOnPicker({
   showSubmitFeedback = false,
   chatDefault,
   agentAsked,
+  offeredAccess,
   disabled = false
 }: {
   /** The computer it runs on (`useBotCreateHost`). */
@@ -76,6 +92,8 @@ export function BotRunsOnPicker({
   /** The agent a bot's card asked for, until the owner picks one: kept, or swapped for this
    *  computer's own as it can't run it (`useBotAgentSetup`'s `initial`). */
   agentAsked?: { by: string; agent: BotAgent; on: 'kept' | 'swapped' }
+  /** From a card that proposes a permission: shows `mode`, once an agent is picked. */
+  offeredAccess?: { unpicked: boolean; mode: AgentChatPermissionMode | null }
   disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -188,6 +206,7 @@ export function BotRunsOnPicker({
               model={model}
               choices={choices.length ? choices : [chosen]}
               value={setup}
+              unpicked={offeredAccess?.unpicked}
               onChange={onSetupChange}
               keptPermission={keptPermission}
               showChatDefaultHint={false}
@@ -195,6 +214,9 @@ export function BotRunsOnPicker({
             />
           )}
         </div>
+        {offeredAccess?.unpicked === false && !noAgents ? (
+          <OfferedPermission mode={offeredAccess.mode} />
+        ) : null}
         {agentInvalid ? (
           <p id={agentErrorId} role="alert" className="text-2xs text-destructive">
             {t('bots.new.validation.noAgentsAvailable', 'No agents available')}

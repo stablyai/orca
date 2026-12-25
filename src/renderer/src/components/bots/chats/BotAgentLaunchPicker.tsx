@@ -207,6 +207,8 @@ type BotAgentLaunchPickerProps = {
   /** The agents the host has. */
   choices: readonly BotAgent[]
   value: BotAgentSetup
+  /** The owner has yet to pick an agent, `value`'s included. */
+  unpicked?: boolean
   variant?: AgentPickerRailVariant
   /** The bot's folder workspace, where agents such as OMP list their models; none before the bot exists. */
   worktreeId?: string
@@ -272,6 +274,7 @@ function BotAgentLaunchPickerInner({
   model,
   choices,
   value,
+  unpicked,
   variant,
   worktreeId,
   defaultModelHint,
@@ -336,24 +339,25 @@ function BotAgentLaunchPickerInner({
   const scope = useAgentPickerDraftScope(JSON.stringify(value))
   const onPick = useCallback<ComponentProps<typeof AgentLaunchPicker>['onPick']>(
     (agent, draft, _entry, _surface, permissionPicked) => {
-      if (!isBotAgent(agent)) {
+      // A model or an effort alone picks no agent.
+      if (!isBotAgent(agent) || (unpicked && draft && !permissionPicked)) {
         return
       }
       if (draft) {
         onChange(botAgentSetupFromDraft(agent, draft), permissionPicked)
-      } else if (agent !== value.agent) {
+      } else if (unpicked || agent !== value.agent) {
         // Another agent's row: its own defaults, and the bot's permission where it offers it.
         const permissionMode = permissionOn(agent, carried)
         onChange({ agent, ...(permissionMode ? { permissionMode } : {}) })
       }
     },
-    [onChange, value.agent, carried]
+    [onChange, value.agent, unpicked, carried]
   )
   const resetLabel = t('bots.new.useChatDefaults', 'Use chat defaults')
   const defaults =
     !chatDefault && !inherit ? botAgentSetupOnDefaults(value, withPermission) : undefined
   const chatDefaultLabel = t('bots.new.chatDefault', 'Chat default')
-  const chatDefaultChosen = Boolean(chatDefault?.chosen)
+  const chatDefaultChosen = Boolean(chatDefault?.chosen && !unpicked)
   const chatDefaultChoice = chatDefault
     ? {
         id: 'chat-default',
@@ -379,7 +383,7 @@ function BotAgentLaunchPickerInner({
         variant={variant}
         entries={entries}
         defaultModelLabel={hintedModel?.label}
-        agent={inherit?.chosen ? (inherit.agent ?? null) : value.agent}
+        agent={inherit?.chosen ? (inherit.agent ?? null) : unpicked ? null : value.agent}
         {...(inherit?.chosen
           ? {
               triggerLabel: inherit.label,

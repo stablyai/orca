@@ -157,6 +157,8 @@ export const BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY = 'bots.offer-answer.v1' as co
 // would make the bot on its proposer's agent, so the CLI sends it only where this is advertised.
 export const BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY = 'bots.create-offer-agent.v1' as const
 export const BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY = 'bots.create-offer-launch.v1' as const
+// Permission and project: an older host drops them, and the bot could get more access than proposed.
+export const BOTS_CREATE_OFFER_ACCESS_RUNTIME_CAPABILITY = 'bots.create-offer-access.v1' as const
 
 // Older proposers drop `on` and would show a local offer.
 export const BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY =
@@ -222,6 +224,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY,
+  BOTS_CREATE_OFFER_ACCESS_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
   BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY,
   BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY,

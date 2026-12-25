@@ -16,6 +16,7 @@ import { botErrorMessage } from '../bots/bot-presentation'
 import { useBotOfferCard } from '../bots/requests/use-bot-offer-card'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { NativeChatBotOfferAccess } from './NativeChatBotOfferAccess'
 import { BotOfferWarning, NativeChatBotOfferHost } from './NativeChatBotOfferHost'
 import { isBotMascotId } from '../../../../shared/bot-avatar'
 import { botInitial } from '../../../../shared/bots/avatars/bot-avatar-fallback'
@@ -313,6 +314,7 @@ function OfferCard({
             </div>
           </div>
         ) : null}
+        {view.open ? <NativeChatBotOfferAccess proposal={proposal} /> : null}
         <div className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           <p className={hasDetails && !open ? 'line-clamp-2' : undefined}>{view.purpose}</p>
           {view.takeover ? <p>{view.takeover}</p> : null}
