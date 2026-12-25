@@ -222,7 +222,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
           if (
             existing &&
             (existing.ptyId !== ptyId || existing.ptyGeneration !== ptyGeneration) &&
-            !this.retainLeafHandle(nextLeaf, existing.ptyId, ptyId, ptyGeneration)
+            !this.sleptLeafHandles.retain(nextLeaf, existing.ptyId, ptyId, ptyGeneration)
           ) {
             this.invalidateLeafHandle(leafKey)
           }
@@ -242,7 +242,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
             getHandleByLeafKey: (leafKey) => this.handleByLeafKey.get(leafKey),
             onProcesslessLeafDropped: this.leafRecordReuse.noteProcesslessChange,
             unbindLeaf: (leafKey) => this.terminalIdentity.unbindLeaf(leafKey),
-            carrySleptLeafHandle: (leafKey, leaves) => this.carrySleptLeafHandle(leafKey, leaves),
+            carrySleptLeafHandle: (leafKey, leaves) => this.sleptLeafHandles.carry(leafKey, leaves),
             onReloadPreservedLeaf: (leafKey) => this.provisionalRetainedLeafKeys.add(leafKey),
             invalidateLeafHandle: (leafKey) => this.invalidateLeafHandle(leafKey)
           })
@@ -259,7 +259,6 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
         )
         const leavesChanged = this.leaves !== previousLeaves
         this.leafRecordReuse.settle(nextLeaves, this.leaves)
-        this.pruneSleptLeafHandles()
         if (leavesChanged) {
           this.rebuildLeafPtyIndex()
         }

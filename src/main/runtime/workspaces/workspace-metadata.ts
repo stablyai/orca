@@ -170,7 +170,7 @@ export abstract class RuntimeWorkspaceMetadata extends OrcaRuntimeWithCreateMana
     const folder =
       (lineage?.noParent === true || handedOverBotOwner !== undefined || isUnread !== undefined) &&
       Object.values(gitOnly).every((value) => value === undefined)
-        ? this.resolveFolderWorkspaceSelector(worktreeSelector)
+        ? this.workspaceSelection.resolveFolder(worktreeSelector)
         : null
     if (folder) {
       if (isUnread !== undefined) {

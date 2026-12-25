@@ -40,9 +40,6 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
   ): string | null
 
   abstract assertGraphReady(): void
-  protected abstract sleptAgentPaneForHandle(
-    handle: string
-  ): { paneKey: string; worktreeId: string } | null
 
   protected async adoptTerminalOrphansFromInventoryUnderMutation(
     request: RuntimeTerminalOrphanAdoptionRequest,
@@ -286,7 +283,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
       return structured.identity.paneKey
     }
     // An Agent-slept terminal keeps its pane mailbox: delivery wakes it in place.
-    const slept = this.sleptAgentPaneForHandle(handle)
+    const slept = this.sleptAgents.paneForHandle(handle)
     if (slept) {
       return slept.paneKey
     }

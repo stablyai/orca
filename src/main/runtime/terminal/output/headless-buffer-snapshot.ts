@@ -247,7 +247,7 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     if (
       record.ptyId !== null &&
       (leaf.ptyId !== record.ptyId || leaf.ptyGeneration !== record.ptyGeneration) &&
-      !this.isSleptLeafBinding(handle, leaf)
+      !this.sleptLeafHandles.isSleptBinding(handle, leaf)
     ) {
       throw new Error('terminal_handle_stale')
     }

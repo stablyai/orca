@@ -143,7 +143,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     // An unmounted slept agent's pane carries its saved name; minting one would bind a placeholder.
     const handle = unmountedSleptLeafHandle(leaf) ?? this.issueHandle(leaf)
     // Agent Sleep's stopped process stands in for the idle agent it will resume.
-    const sleptAgent = this.sleptAgentHandle(handle)
+    const sleptAgent = this.sleptAgents.find(handle)
     const slept = sleptAgent ? (sleptAgent.pty ?? null) : undefined
 
     const pty =

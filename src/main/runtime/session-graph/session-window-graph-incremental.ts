@@ -1,6 +1,6 @@
 // Incremental window-graph install and shared post-install finalization for OrcaRuntimeWithSyncWindowGraph.
 
-import { OrcaRuntimeWithSleptLeafHandles } from './slept-leaf-handles'
+import { OrcaRuntimeWithAdmitWindowPublisher } from './session-window-publisher'
 import {
   HEADLESS_RUNTIME_WINDOW_ID,
   type RuntimeRendererSyncWindowGraph,
@@ -20,7 +20,7 @@ import * as windowGraphLeaves from './window-graph-stale-leaves'
 
 type Graph = RuntimeSyncWindowGraph
 
-export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeWithSleptLeafHandles {
+export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeWithAdmitWindowPublisher {
   protected readonly leafRecordReuse = new LeafRecordReuse()
   protected lastInstalledGraphToken: symbol | null = null
   protected lastInstalledGraphStructureVersion = -1
@@ -238,7 +238,7 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
         )
       },
       retainOrInvalidateLeafHandle: (leafKey, nextLeaf, previousPtyId, ptyId, ptyGeneration) => {
-        if (!this.retainLeafHandle(nextLeaf, previousPtyId, ptyId, ptyGeneration)) {
+        if (!this.sleptLeafHandles.retain(nextLeaf, previousPtyId, ptyId, ptyGeneration)) {
           this.invalidateLeafHandle(leafKey)
         }
       },
@@ -255,10 +255,9 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
           onProcesslessLeafDropped: this.leafRecordReuse.noteProcesslessChange,
           unbindLeaf: (leafKey) => this.terminalIdentity.unbindLeaf(leafKey),
           carrySleptLeafHandle: (leafKey) =>
-            this.carrySleptLeafHandleIncremental(leafKey, upsertedRecords, removedSet),
+            this.sleptLeafHandles.carryIncremental(leafKey, upsertedRecords, removedSet),
           invalidateLeafHandle: (leafKey) => this.invalidateLeafHandle(leafKey)
         }),
-      pruneSleptLeafHandles: () => this.pruneSleptLeafHandles(),
       followExportedPaneKeys: () => this.followExportedPaneKeys(),
       reconcilePtyIncarnationHandles: () => this.reconcilePtyIncarnationHandles(),
       bumpGraphOnlyMobileChangedWorktrees: (visibleChanged, changedMobile) =>

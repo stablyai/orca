@@ -4,6 +4,7 @@ import {
   type AgentPromptRenderGate,
   type AgentPromptRenderGateHost
 } from './agent-prompt-render-gate'
+import type { SleptAgentWakes } from '../../orchestration/mailbox/routing/slept-agent-wakes'
 import type { TerminalWaiter } from '../wait/terminal-waiter'
 import { TuiIdleVisibleReadProbe } from '../wait/tui-idle-visible-read-probe'
 import {
@@ -39,15 +40,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     evidence: this.tuiIdleEvidenceSource
   })
 
-  /** A wait on an Agent-slept pane, answered as for an idle agent; null when the handle isn't slept. */
-  protected abstract waitForSleptAgent(
-    handle: string,
-    options?: {
-      condition?: RuntimeTerminalWaitCondition
-      timeoutMs?: number
-      signal?: AbortSignal
-    }
-  ): Promise<RuntimeTerminalWait> | null
+  protected abstract readonly sleptAgentWakes: SleptAgentWakes
 
   protected createAgentPromptRenderGate(
     ptyId: string,
@@ -98,7 +91,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     }
   ): Promise<RuntimeTerminalWait> {
     // A slept agent waits as an idle one rather than waking for a read.
-    const slept = this.waitForSleptAgent(handle, options)
+    const slept = this.sleptAgentWakes.wait(handle, options)
     if (slept) {
       return slept
     }
@@ -129,7 +122,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
       : settled.then(
           (result) =>
             (result.status === 'exited' &&
-              this.waitForSleptAgent(handle, {
+              this.sleptAgentWakes.wait(handle, {
                 condition,
                 signal: options?.signal,
                 ...(deadline === null ? {} : { timeoutMs: Math.max(1, deadline - Date.now()) })

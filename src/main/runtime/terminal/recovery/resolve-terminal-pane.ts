@@ -153,7 +153,7 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
 
   async showTerminal(handle: string): Promise<RuntimeTerminalShow> {
     // A slept agent shows as the idle agent in its pane, not as its stopped process.
-    const pty = this.sleptAgentHandle(handle) ? null : this.getLivePtyForHandle(handle)
+    const pty = this.sleptAgents.find(handle) ? null : this.getLivePtyForHandle(handle)
     if (pty) {
       const worktreesById = await this.getResolvedWorktreeMap()
       const summary = this.buildPtyTerminalSummary(pty.pty, worktreesById)
@@ -175,7 +175,7 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
     const graphEpoch = this.captureReadyGraphEpoch()
     const worktreesById = await this.getResolvedWorktreeMap()
     this.assertStableReadyGraph(graphEpoch)
-    const leaf = this.unmountedSleptAgentLeaf(handle) ?? this.getLiveLeafForHandle(handle).leaf
+    const leaf = this.sleptAgents.unmountedLeaf(handle) ?? this.getLiveLeafForHandle(handle).leaf
     const summary = this.buildTerminalSummary(leaf, worktreesById)
     const preview = leaf.ptyId
       ? await this.paintedReads.preview(leaf.ptyId, summary.preview)
@@ -212,7 +212,7 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
       return { ...structured, source: opts.screen ? 'screen-unavailable' : 'stream' }
     }
     // A slept agent reads as idle, without waking.
-    const slept = this.sleptAgentHandle(handle)
+    const slept = this.sleptAgents.find(handle)
     if (slept) {
       return readSleptAgentTerminal(handle, slept, opts, (pty) =>
         this.readPtyTerminal(handle, pty, opts)

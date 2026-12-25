@@ -95,7 +95,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     // An idle agent ignores a bare interrupt; a slept one is not woken for it, nor for a terminal's
     // query reply, which answers the stopped process and is refused as on a disconnected pane.
     const queryReply = options.inputKind === 'query-reply'
-    if ((queryReply || (!action.text && !action.enter)) && this.sleptAgentHandle(handle)) {
+    if ((queryReply || (!action.text && !action.enter)) && this.sleptAgents.find(handle)) {
       return { handle, accepted: !queryReply, bytesWritten: 0 }
     }
     // A slept agent wakes first; with the switch, a saved pane main holds with no terminal starts first (once, shared).

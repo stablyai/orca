@@ -1,4 +1,3 @@
-import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState as TransitionGraphReloadToTerminalStateMethods } from './session-graph-authority'
 import { OrcaRuntimeWithSessionTitleAuthority } from '../session-tabs/publication/session-title-publisher'
 import type { RuntimeRendererReloadFence } from './renderer-reload-fence'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -14,12 +13,6 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     }
   }
 
-  protected abstract assertStableReadyGraph(
-    ...args: Parameters<TransitionGraphReloadToTerminalStateMethods['assertStableReadyGraph']>
-  ): ReturnType<TransitionGraphReloadToTerminalStateMethods['assertStableReadyGraph']>
-  protected abstract captureReadyGraphEpoch(
-    ...args: Parameters<TransitionGraphReloadToTerminalStateMethods['captureReadyGraphEpoch']>
-  ): ReturnType<TransitionGraphReloadToTerminalStateMethods['captureReadyGraphEpoch']>
   protected abstract clearPtyIncarnationHandles(): void
   protected abstract invalidatePtyIncarnationHandle(ptyId: string): void
   protected abstract refreshWritableFlags(): void
@@ -27,23 +20,6 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
   protected abstract restoreHeadlessGraphAuthority(): void
   protected abstract shouldRestoreHeadlessGraph(windowId: number): boolean
   protected abstract transitionGraphReloadToTerminalState(windowId: number): void
-
-  async hasTerminalsForWorktree(worktreeSelector: string): Promise<boolean> {
-    const graphEpoch = this.captureReadyGraphEpoch()
-    const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
-    this.assertStableReadyGraph(graphEpoch)
-    for (const leaf of this.leaves.values()) {
-      if (leaf.worktreeId === worktree.id && leaf.ptyId) {
-        return true
-      }
-    }
-    for (const pty of this.ptysById.values()) {
-      if (pty.worktreeId === worktree.id && pty.connected) {
-        return true
-      }
-    }
-    return false
-  }
 
   private dropSecondaryOrPromote(windowId: number, remaining: AttachedWindowPublisher): void {
     const isPromotion = windowId === this.authoritativeWindowId
@@ -284,7 +260,6 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     this.clearPtyIncarnationHandles()
     // Keep pre-allocated CLI handles for reconnect adoption.
     this.terminalWaiters.rejectRendererBound('terminal_handle_stale')
-    this.onSleptLeafGraphSynced()
     this.releaseUnseededPhoneFrames()
     windowStatusReplicaPool(this).dropWindow(windowId)
     this.republishSessionTitleAuthorityChanges(titleAuthority, this.republishBrowserSessionTabs())

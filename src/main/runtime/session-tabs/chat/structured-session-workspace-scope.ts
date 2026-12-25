@@ -22,7 +22,6 @@ import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspa
 import { composeWorktreeId, splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { resolveWorktreeHostRouting } from '../../workspaces/catalog/worktree-launch-host-repo'
 import type { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
-import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
 import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace-catalog'
 import type { RuntimeWorkspaceSelectors } from '../../workspaces/workspace-selectors'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -41,14 +40,6 @@ function workspaceIdOfSelector(selector: string): string {
 }
 
 export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithGetWorktreePs {
-  protected abstract resolveFolderWorkspaceSelector(
-    ...args: Parameters<
-      OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceSelector']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceSelector']
-  >
-
   protected abstract buildResolvedWorktreeFromId(
     ...args: Parameters<RuntimeWorkspaceSelectors['buildResolvedWorktreeFromId']>
   ): ReturnType<RuntimeWorkspaceSelectors['buildResolvedWorktreeFromId']>
@@ -288,12 +279,12 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithGet
   /** The one workspace a catalog read names, derived from its selector and the repo rows without
    *  listing worktrees: a model picker's cost must not grow with the fleet. */
   private structuredAgentCatalogTarget(selector: string) {
-    const folder = this.resolveFolderWorkspaceSelector(selector)
+    const folder = this.workspaceSelection.resolveFolder(selector)
     if (folder) {
       return {
         worktree: this.folderWorkspaceToResolvedWorktree(folder),
         executionHostId: getConnectionExecutionHostId(
-          this.resolveFolderWorkspaceConnectionId(folder)
+          this.workspaceSelection.folderConnectionId(folder)
         )
       }
     }
