@@ -58,8 +58,9 @@ export async function readMessageProgress(id: string, from: string | undefined, 
   ])
   const stored = await readSeen(db, message)
   const seen = stored.state !== 'yes' && done.state === 'yes' ? done : stored
-  // A Run bound again after Seen may name another session now.
-  const moved = !!run && !!seen.at && Date.parse(run.updated_at) >= Date.parse(seen.at)
+  // Read again: the Run may name another session since Seen. Its time has whole seconds.
+  const bound = db.getRun(runId)
+  const moved = !!bound && !!seen.at && Date.parse(bound.updated_at) + 999 >= Date.parse(seen.at)
   return { id, to, sentAt, seen, working: moved ? UNKNOWN : readWorking(ctx, message, seen), done }
 }
 
