@@ -18,7 +18,7 @@ export function agentLaunchCallerNavigationId(context: Pick<RpcContext, 'caller'
 
 /** Bookkeeping, never a gate: the agent already runs, so a failure here only leaves the view as it was. */
 async function selectAgentLaunchTabForCaller(
-  runtime: Pick<OrcaRuntimeService, 'selectCreatedMobileSessionTabForClient'>,
+  runtime: Pick<OrcaRuntimeService, 'clientTabNavigation'>,
   surface: AgentLaunchPublishedSurface,
   clientNavigationId: string
 ): Promise<void> {
@@ -35,7 +35,7 @@ async function selectAgentLaunchTabForCaller(
   }
   try {
     if (
-      !(await runtime.selectCreatedMobileSessionTabForClient(
+      !(await runtime.clientTabNavigation.selectCreated(
         surface.worktreeId,
         selector,
         clientNavigationId

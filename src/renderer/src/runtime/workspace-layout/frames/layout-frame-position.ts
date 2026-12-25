@@ -12,7 +12,7 @@ type Waiter = {
 
 /** Bounded no-progress wait before resyncing a stalled local layout stream. */
 export const LOCAL_LAYOUT_FRAME_WAIT_TIMEOUT_MS = 5_000
-/** Bounded wait for remote server stream positions so dropped/mismatched frames never wedge tab holds (M1). */
+/** Bounded wait for remote server stream positions so dropped/mismatched frames never wedge tab holds. */
 export const REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS = 5_000
 
 type StreamPosition = {
@@ -23,7 +23,7 @@ type StreamPosition = {
   /** The publishing process's stream identity: a restarted main counts its positions anew. */
   epoch?: string
   /** Requests a read-only resync from the stream's owner when waiting makes no progress. */
-  resync?: () => void
+  resync?: (reason?: string) => void
   waiters: Waiter[]
 }
 
@@ -64,18 +64,24 @@ function release(entry: StreamPosition, ready: (waiter: Waiter) => boolean): voi
   }
 }
 
-const frameWatches = new Set<() => boolean>()
+const frameWatches = new Map<() => boolean, string>()
 
-/** Checks `shows` after every applied frame of this window's own main until it returns true; the returned stop ends it early. */
-export function watchLayoutFrames(shows: () => boolean): () => void {
-  frameWatches.add(shows)
+/** Checks `shows` after every applied frame of the stream (default: this window's own main's) until it returns true; the returned stop ends it early. */
+export function watchLayoutFrames(
+  shows: () => boolean,
+  key: string = LOCAL_LAYOUT_STREAM
+): () => void {
+  frameWatches.set(shows, key)
   return () => {
     frameWatches.delete(shows)
   }
 }
 
-function runFrameWatches(): void {
-  for (const shows of frameWatches) {
+function runFrameWatches(key: string): void {
+  for (const [shows, watched] of frameWatches) {
+    if (watched !== key) {
+      continue
+    }
     let done = true
     try {
       done = shows()
@@ -135,10 +141,8 @@ export function noteLayoutFramePosition(
   key: string = LOCAL_LAYOUT_STREAM,
   options?: { readonly snapshot?: boolean }
 ): void {
-  if (key === LOCAL_LAYOUT_STREAM) {
-    runFrameWatches()
-  }
   if (seq === undefined) {
+    runFrameWatches(key)
     return
   }
   const entry = streamOf(key)
@@ -146,6 +150,7 @@ export function noteLayoutFramePosition(
   const progressed = entry.position === null || seq > entry.position
   entry.position = entry.position === null ? seq : Math.max(entry.position, seq)
   const reached = entry.position
+  runFrameWatches(key)
   release(
     entry,
     (waiter) => waiter.seq <= reached || (options?.snapshot === true && waiter.resynced === true)
@@ -174,6 +179,12 @@ export function noteLayoutFrameEpoch(
   entry.epoch = epoch
 }
 
+/** Which boot of the stream's main sent the last applied frame; undefined before the first. */
+export function appliedLayoutFrameEpoch(key: string): string | undefined {
+  const entry = streams.get(key)
+  return entry && entry.position !== null ? entry.epoch : undefined
+}
+
 /** Whether main's frames will come: from when the window opens its stream until it ends. */
 export function layoutFramesFlowing(key: string = LOCAL_LAYOUT_STREAM): boolean {
   return streams.get(key)?.stream === 'coming'
@@ -182,13 +193,18 @@ export function layoutFramesFlowing(key: string = LOCAL_LAYOUT_STREAM): boolean 
 /** The window opened its stream: replies wait for its frames, even before the first. */
 export function beginLayoutFramePositions(
   key: string = LOCAL_LAYOUT_STREAM,
-  onStall?: () => void
+  onStall?: (reason?: string) => void
 ): void {
   const entry = streamOf(key)
   entry.stream = 'coming'
   if (onStall !== undefined) {
     entry.resync = onStall
   }
+}
+
+/** Asks the stream's owner for a fresh snapshot, with the texts and pages main holds now. */
+export function resyncLayoutFrames(key: string, reason: string): void {
+  streams.get(key)?.resync?.(reason)
 }
 
 /** Detach a closing stream's stall-resync hook without clearing a newer stream's hook. */

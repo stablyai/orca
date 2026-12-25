@@ -9,7 +9,8 @@ import {
 } from './editor-autosave'
 import { editorFileHoldKey, pathMutationHoldKeys } from './editor-autosave-holds'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { flushPendingEditorBuffer } from '../save/flush/editor-pending-flush'
+import { flushPendingEditorBuffer } from '@/store/slices/editor/buffers/editor-pending-flush'
+import { dropEditsOnClose } from '../save/flush/discard-editor-file-changes'
 import {
   autosaveSubscriberInputsEqual,
   getAutosaveSubscriberInputs
@@ -32,6 +33,7 @@ import {
   ORCA_APP_RESTART_ABORTED_EVENT,
   ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT
 } from '../../../../../shared/updater/updater-renderer-events'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 const NOT_SAVED_MESSAGE = "The file wasn't saved. Try saving again."
 // Hot-exit prep clears scheduled autosaves; re-arm them when the restart or reload is abandoned.
@@ -57,7 +59,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     if (!(event instanceof CustomEvent)) {
       return
     }
-    const { fileId, tabId, onNotClosed }: EditorSaveAndCloseDetail = event.detail
+    const { fileId, tabId, onNotClosed, onSavedOpen }: EditorSaveAndCloseDetail = event.detail
     const file = store.getState().openFiles.find((openFile) => openFile.id === fileId)
     if (!file) {
       return
@@ -78,6 +80,13 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
         onNotClosed?.('not-saved')
         return
       }
+    } else if (onSavedOpen) {
+      // The unsaved text is only on the host, so the file stays dirty here; don't ask again.
+      dropEditsOnClose(fileId)
+    }
+    if (onSavedOpen) {
+      onSavedOpen()
+      return
     }
     if (tabId) {
       store.getState().closeUnifiedTab(tabId)
@@ -159,7 +168,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     } catch (error) {
       // Settle failures must reject discard and release its hold rather than strand it.
       release?.()
-      detail.reject?.(error instanceof Error ? error.message : String(error))
+      detail.reject?.(errorMessage(error))
       return
     }
     if (release) {

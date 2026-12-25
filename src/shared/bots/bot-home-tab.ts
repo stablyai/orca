@@ -6,7 +6,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../execution-host/execution-host'
-import { workspaceHomeSessionId, workspaceMatchesHostedChatTab } from './workspace-agent-resolution'
+import {
+  workspaceHomeSessionId,
+  workspaceMatchesHostedChatTab
+} from './work/workspace-agent-resolution'
 import { isPersonWorkspaceKey } from '../workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 
