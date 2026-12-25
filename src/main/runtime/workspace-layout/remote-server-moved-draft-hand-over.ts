@@ -59,11 +59,7 @@ export class MovedDraftHandOver {
     }
   }
 
-  private write(
-    environmentId: string,
-    entry: PersistedServerOverlay,
-    takeBack: () => void
-  ): void {
+  private write(environmentId: string, entry: PersistedServerOverlay, takeBack: () => void): void {
     const { file, onChanged } = this.overlay
     onChanged(environmentId)
     if (isOverlayEntryEmpty(entry)) {
