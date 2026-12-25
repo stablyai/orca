@@ -110,8 +110,8 @@ export function wslDistroOf(
 }
 
 /**
- * Orca's Git already runs on Windows, terminals kept in WSL by choice (D1c, or Use Git for Windows):
- * the card would only offer to move it again.
+ * Orca's Git already runs on Windows, terminals kept in WSL by choice (converted from a UNC
+ * drive path, or Use Git for Windows): the card would only offer to move it again.
  */
 function runsWindowsGit(project: AskProject): boolean {
   // Normalized, as the runtime reads it: a malformed WSL pin runs Git in WSL after all.

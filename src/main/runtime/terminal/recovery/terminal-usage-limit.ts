@@ -1,3 +1,4 @@
+import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
@@ -76,7 +77,7 @@ export class TerminalUsageLimit {
       this.deps.paneMover()?.clearHolderSnapshots()
     }
     if (isRestored) {
-      this.pendingOnwardByPane.delete(change.paneKey)
+      this.pendingOnwardByPane.delete(paneIdentityKey(change.paneKey))
     }
     if (!isTurnEnd && !isRestored) {
       return

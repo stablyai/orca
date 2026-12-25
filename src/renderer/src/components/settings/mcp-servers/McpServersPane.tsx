@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
+import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
 import type { BotToolInput } from '../../../../../shared/bot-tools'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {

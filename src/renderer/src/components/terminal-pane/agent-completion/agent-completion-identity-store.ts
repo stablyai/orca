@@ -215,28 +215,3 @@ export function createAgentCompletionIdentityScope(
     }
   }
 }
-
-export function resetAgentCompletionIdentityStoreForTest(): void {
-  lastCompletionByPane.clear()
-  panesWithTurnSinceLastCompletion.clear()
-  handledTurnCompletedAtsByPane.clear()
-  pendingStampedTailByPane.clear()
-  workingBoundaryByPane.clear()
-  coordinatorCountByPane.clear()
-  nextCoordinatorId = 1
-}
-
-export function getAgentCompletionIdentityStoreSizeForTest(): number {
-  return new Set([
-    ...lastCompletionByPane.keys(),
-    ...panesWithTurnSinceLastCompletion,
-    ...handledTurnCompletedAtsByPane.keys(),
-    ...pendingStampedTailByPane.keys(),
-    ...workingBoundaryByPane.keys()
-  ]).size
-}
-
-export const resetAgentCompletionCoordinatorIdentitiesForTest =
-  resetAgentCompletionIdentityStoreForTest
-export const getAgentCompletionCoordinatorIdentityCountForTest =
-  getAgentCompletionIdentityStoreSizeForTest

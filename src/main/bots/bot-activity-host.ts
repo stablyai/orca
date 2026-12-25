@@ -12,26 +12,25 @@ import {
   type BotActivityStatus,
   type BotRecordedWorker,
   type BotWorkerObservation
-} from '../../shared/bots/bot-activity-model'
+} from '../../shared/bots/work/bot-activity-model'
 import { worktreesUnderHomes } from './bot-handed-workspaces'
 import { readLocalWorkspaceOriginChats } from './bot-workspace-origin-chats'
 import { readPairedHandedAgents } from './bot-paired-handed-agents'
-import type { BotHandedAgentObservation } from '../../shared/bots/bot-activity-handed-agents'
+import type { BotHandedAgentObservation } from '../../shared/bots/work/bot-activity-handed-agents'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { latestLiveAgentStatusRowsByPaneKey } from '../../shared/agent-status/live-agent-status-rows'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { BotUpNext } from '../../shared/bots/bot-look-around'
+import type { BotUpNext } from '../../shared/bots/look-around/bot-look-around'
 import { lookAroundUpNext } from './bot-look-around-up-next'
 import { lookAroundDueAt, lookAroundNextAt } from './bot-look-around-schedule'
-import { botLookAround } from '../../shared/bots/bot-look-around'
-import { createSharedBotBuilds } from './shared-bot-builds'
-import type { BotActivityRead } from '../../shared/bots/bot-activity-schema'
+import { createSharedBotBuilds } from './shared-with-me/shared-bot-builds'
+import type { BotActivityRead } from '../../shared/bots/work/bot-activity-schema'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { recordedAutomationChatNames } from './bot-chat-automation-origin'
-import type { BotChatInputs } from './bot-chat-tree-base'
+import { recordedAutomationChatNames } from './automations/bot-chat-automation-origin'
+import type { BotChatInputs } from './chat-tree/bot-chat-tree-base'
 
 /** The chats and panes whose Dispatches are the bot's workers. */
 export type BotWorkerCreators = { orcaSessionIds: string[]; paneKeys: string[] }
@@ -63,6 +62,8 @@ export type BotActivityHost = {
   upNext?: (bot: Bot) => BotUpNext | undefined
   /** Origin chat sessions stamped on local workspaces under the bot's home. */
   workspaceOriginChats?: (bot: Bot, workspaceIds: ReadonlySet<string>) => Record<string, string>
+  /** Whether this computer still has the workspace. */
+  workspaceExists?: (worktreeId: string) => boolean
   /** Open run chats no saved run names: the name the chats tree gives each, by session id. */
   automationChats?: (inputs: BotChatInputs) => ReadonlyMap<string, string>
 }
@@ -277,6 +278,7 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
       )
     },
     workspaceOriginChats: (bot, ids) => readLocalWorkspaceOriginChats(runtime, bot, ids),
+    workspaceExists: (id) => runtime.requireStore().getWorktreeMeta(id) !== undefined,
     // Before the record store opens, the index would keep a base with no chats.
     automationChats: (inputs) =>
       recordedAutomationChatNames(
@@ -285,11 +287,10 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
       ),
     upNext: (bot) => {
       const now = Date.now()
-      const setting = botLookAround(bot)
       const state = runtime.lookAround.get(bot.id)
       const selected = selectedSavedAccount(bot.agent)
-      const nextAt = lookAroundNextAt(setting, state, now, selected)
-      const dueNow = !bot.paused && lookAroundDueAt(setting, state, now, false, selected) !== null
+      const nextAt = lookAroundNextAt(bot, state, now, selected)
+      const dueNow = !bot.paused && lookAroundDueAt(bot, state, now, false, selected) !== null
       return lookAroundUpNext(runtime.lookAround, bot, now, nextAt, dueNow)
     },
     automations: () => runtime.listAutomationsForScope().automations,

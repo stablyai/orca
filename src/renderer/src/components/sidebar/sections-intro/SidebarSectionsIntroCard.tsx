@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from 'react'
 import { ArrowRight, Sparkles, type LucideIcon } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
@@ -13,6 +14,7 @@ export type SidebarSectionsIntroRow = {
   id: string
   icon: LucideIcon
   label: string
+  badge?: string
   checked: boolean
   disabled: boolean
   onChange: (checked: boolean) => void
@@ -162,10 +164,13 @@ export function SidebarSectionsIntroCard({
                 <label
                   key={row.id}
                   htmlFor={`${HEADING_ID}-${row.id}`}
-                  className="flex h-9 items-center gap-2.5 text-[13px]"
+                  className="flex min-h-9 items-center gap-2.5 py-1 text-[13px]"
                 >
                   <row.icon className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 truncate">{row.label}</span>
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="min-w-0 truncate">{row.label}</span>
+                    {row.badge ? <Badge variant="warning">{row.badge}</Badge> : null}
+                  </span>
                   <Switch
                     id={`${HEADING_ID}-${row.id}`}
                     className="ml-auto"

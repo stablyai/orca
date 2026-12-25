@@ -1,14 +1,5 @@
 import type { NativeChatComposerImageAttachment } from './native-chat-image-attachment'
-import {
-  readNativeChatComposerDraft,
-  appendToNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
-
-export function readNativeChatAttachmentCache(
-  scopeKey: string
-): NativeChatComposerImageAttachment[] {
-  return readNativeChatComposerDraft(scopeKey).images.map((image) => ({ ...image }))
-}
+import { appendToNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 
 /** Persist returned images immediately; only explicit user reattachment replaces same-named unavailable placeholders. */
 export function appendNativeChatAttachmentCache(

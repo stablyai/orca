@@ -73,7 +73,7 @@ export function SheetHeader({
   const side = [styles.side, narrow && styles.sideNarrow, hasTextAction && styles.textSide]
   const center = [styles.center, !hasTextAction && styles.centerFill]
   return (
-    <NavBarButtonOnSheetContext value={true}>
+    <NavBarButtonOnSheetContext value>
       <View>
         {titleAboveActions ? (
           <View style={styles.heading}>

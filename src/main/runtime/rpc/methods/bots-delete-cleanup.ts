@@ -96,11 +96,11 @@ export async function cleanupDeletedBotOrchestration(
     if (!db) {
       return
     }
-    db.deleteBotConversationActsFor({
+    db.botConversationActsFor.deleteBotConversationActsFor({
       sessionIds,
       listHolderPrefix: teammateTabListKey({ botId, accountId: '' })
     })
-    db.pruneSettledBotRequests(botId)
+    db.botRequests.pruneSettledBotRequests(botId)
     if (sessionIds.length === 0) {
       return
     }
@@ -142,13 +142,17 @@ export async function deleteBotHandler(
     await forgetDeletedBotTools(runtime, bot)
   }
   const deleted = await runtime.bots.delete(params)
+  const cleanup = googleSetupRuns()
+    .forget(params.botId)
+    .catch((error) => {
+      console.warn('[bots] could not clear deleted bot Google setup', error)
+    })
   if (bot) {
     releaseDeletedBotLinks(runtime, bot)
     await composioBotsOf(runtime).forget(bot.id)
   }
   await dropUnreadBotRequests(runtime, params.botId, 'deleted')
   await cleanupDeletedBotOrchestration(runtime, params.botId, sessionIds)
-  googleSetupRuns().forget(params.botId)
-  await composioSetupHomes().forget(params.botId)
+  await Promise.all([cleanup, composioSetupHomes().forget(params.botId)])
   return deleted
 }

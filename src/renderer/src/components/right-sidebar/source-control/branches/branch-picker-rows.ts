@@ -4,6 +4,7 @@ import type {
 } from '../../../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { BranchSwitchTarget } from '../../../../../../shared/git/branch-switch-target'
 import { isBranchNameValid } from '../../../../../../shared/git/branch-switch-target'
+import { branchRefLabel } from '../../../../../../shared/git/refs/branch-ref-label'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 
 export const LOCAL_BRANCH_WINDOW = 50
@@ -75,7 +76,7 @@ export function branchPickerRows(
   const canCreate =
     isBranchNameValid(name) &&
     !localNames.has(name) &&
-    !remoteRows.some((ref) => ref.localBranchName === name || ref.refName === name)
+    !remoteRows.some((ref) => ref.localBranchName === name || branchRefLabel(ref.refName) === name)
   for (const ref of remoteRows) {
     if (ref.refName.startsWith('refs/heads/') || localNames.has(ref.localBranchName)) {
       continue

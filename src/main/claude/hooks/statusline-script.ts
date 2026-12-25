@@ -4,6 +4,8 @@ import {
 } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
 import { buildPosixFormHookPostCommand } from '../../agent-hooks/installation/scripts/hook-post-command'
 import {
+  buildPosixPaneEarlyExitCommand,
+  buildWindowsCmdPaneEarlyExitLine,
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   WINDOWS_HOOK_STDIN_READER
 } from '../../agent-hooks/installation/scripts/hook-stdin-contract'
@@ -11,20 +13,17 @@ import {
   CLAUDE_STATUSLINE_MIN_POST_INTERVAL_SECONDS,
   CLAUDE_STATUSLINE_PATHNAME
 } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
-import { buildWindowsGuardedCmdHookCommand } from '../../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { getManagedCommand } from './hook-settings'
 
 const STATUSLINE_CLEANUP_LABEL = 'orca_statusline_cleanup'
 const STATUSLINE_PROBE_LABEL = 'orca_statusline_probe'
 
-// Guard cmd-safe paths across Git Bash and PowerShell without per-tick PowerShell startup; unsafe paths stay non-draining on runtime-home.
+// PowerShell needs a bare safe path; unsafe paths keep runtime HOME to avoid per-tick PowerShell spawns.
 export function getManagedStatusLineCommand(scriptPath: string): string {
-  if (process.platform !== 'win32') {
-    return getManagedCommand(scriptPath)
-  }
   return (
-    buildWindowsGuardedCmdHookCommand(scriptPath, { quoting: 'shell-neutral' }) ??
-    getManagedCommand(scriptPath, { stdinMayStayOpen: true })
+    (process.platform === 'win32' ? wrapWindowsDirectCmdHookCommand(scriptPath) : null) ??
+    getManagedCommand(scriptPath)
   )
 }
 
@@ -34,9 +33,9 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
+      // Endpoint refresh never sets the pane key, so this guard precedes background checks and stdin capture.
+      buildWindowsCmdPaneEarlyExitLine(),
       WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
-      // Endpoint refresh never sets the pane key, so this guard can precede stdin capture.
-      'if "%ORCA_PANE_KEY%"=="" exit /b 0',
       // UUID suffixes and sanitized legacy delimiters keep filenames safe.
       'set "ORCA_STATUSLINE_PANE_ID=%ORCA_PANE_KEY:~-36%"',
       'set "ORCA_STATUSLINE_PANE_ID=%ORCA_STATUSLINE_PANE_ID::=_%"',
@@ -109,6 +108,7 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
 
   return [
     '#!/bin/sh',
+    buildPosixPaneEarlyExitCommand(),
     // Builtin capture avoids per-tick cat spawns.
     'payload=',
     'while IFS= read -r orca_statusline_line || [ -n "$orca_statusline_line" ]; do',

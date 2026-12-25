@@ -3,9 +3,9 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type {
   BotRequestCard,
   BotRequestCardReading
-} from '../../../../shared/bots/bot-request-card'
-import type { PairedServerHostRead } from '@/components/bots/paired-server-host-match'
-import { hostWithInstallation } from '@/components/bots/paired-server-host-match'
+} from '../../../../shared/bots/requests/bot-request-card'
+import type { PairedServerHostRead } from '@/components/bots/hosts/paired-server-host-match'
+import { hostWithInstallation } from '@/components/bots/hosts/paired-server-host-match'
 
 export type ClientAskCardTarget = {
   /** The agent host of this app the ask went to, when it is one of its own. */

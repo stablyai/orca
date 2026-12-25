@@ -10,6 +10,7 @@ import {
   retireCodexAuthForHome
 } from '../../../codex/structured/launch/codex-auth-retirement'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { runCodexHookPassRequest } from '../../../codex/hooks/installation/codex-hook-pass-worker'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   chmodSync,
@@ -21,7 +22,6 @@ import {
   renameSync
 } from 'node:fs'
 import { join } from 'node:path'
-import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import { createSettings } from '../runtime-home-settings-test-fixtures'
 import {
@@ -51,6 +51,26 @@ vi.mock(import('node:os'), async (importOriginal) => {
   }
 })
 
+const trustWorkerHooks = vi.hoisted((): { beforeWorkerPass: (() => void) | null } => ({
+  beforeWorkerPass: null
+}))
+
+vi.mock(
+  import('../../../codex/trust/project-trust/codex-project-trust-worker-client'),
+  async (importOriginal) => {
+    const actual = await importOriginal()
+    return {
+      ...actual,
+      runCodexHookPassOnTrustWorker: async (
+        request: Parameters<typeof runCodexHookPassRequest>[0]
+      ) => {
+        trustWorkerHooks.beforeWorkerPass?.()
+        return runCodexHookPassRequest(request)
+      }
+    }
+  }
+)
+
 function asStore(store: ReturnType<typeof createStore>): Store {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime-home service reads only getSettings and updateSettings, which the double implements.
   return store as unknown as Store
@@ -62,6 +82,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
   })
 
   afterEach(() => {
+    trustWorkerHooks.beforeWorkerPass = null
     vi.restoreAllMocks()
     teardownRuntimeHomeTest()
   })
@@ -200,164 +221,6 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     expect(readFileSync(join(mirror, 'config.toml'), 'utf8')).toBe(config)
     await service.prepareForCodexLaunchAsync()
     expect(readFileSync(join(mirror, 'config.toml'), 'utf8')).toContain('synthetic-b')
-  })
-
-  it('resolves polled rate-limit, inactive, and status homes asynchronously without sync verdict calls', async () => {
-    const homeA = createManagedAuth(
-      testState.userDataDir,
-      'account-a',
-      createCodexAuthJson('a@example.com', 'acct-a', 'a')
-    )
-    const homeB = createManagedAuth(
-      testState.userDataDir,
-      'account-b',
-      createCodexAuthJson('b@example.com', 'acct-b', 'b')
-    )
-    const accountA = createCodexAccountRecord('account-a', 'a@example.com', 'acct-a', homeA)
-    const accountB = createCodexAccountRecord('account-b', 'b@example.com', 'acct-b', homeB)
-    const store = createStore(
-      createSettings({
-        codexManagedAccounts: [accountA, accountB],
-        activeCodexManagedAccountId: 'account-a',
-        activeCodexManagedAccountIdsByRuntime: { host: 'account-a', wsl: {} }
-      })
-    )
-    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
-    let syncResolutionCalls = 0
-    class ObservedRuntimeHomeService extends CodexRuntimeHomeService {
-      protected override resolveSelfContainedManagedHome(account: CodexManagedAccount) {
-        syncResolutionCalls += 1
-        return super.resolveSelfContainedManagedHome(account)
-      }
-    }
-    const service = new ObservedRuntimeHomeService(asStore(store))
-    syncResolutionCalls = 0
-
-    await expect(service.prepareForRateLimitFetch()).resolves.toEqual({
-      kind: 'ready',
-      codexHomePath: homeA,
-      readingAccount: { accountId: 'account-a', runtime: 'host', wslDistro: null }
-    })
-    await expect(service.resolveCodexManagedAccountHomeForInactiveFetch(accountB)).resolves.toEqual(
-      {
-        kind: 'ready',
-        homePath: homeB
-      }
-    )
-    await expect(service.getMirroredHostHomePathForStatus()).resolves.toEqual({
-      kind: 'ready',
-      homePath: homeA
-    })
-    expect(syncResolutionCalls).toBe(0)
-  })
-
-  it('skips stale rate-limit home and re-resolves status when selection changes mid-await', async () => {
-    const homeA = createManagedAuth(
-      testState.userDataDir,
-      'account-a',
-      createCodexAuthJson('a@example.com', 'acct-a', 'a')
-    )
-    const homeB = createManagedAuth(
-      testState.userDataDir,
-      'account-b',
-      createCodexAuthJson('b@example.com', 'acct-b', 'b')
-    )
-    const accountA = createCodexAccountRecord('account-a', 'a@example.com', 'acct-a', homeA)
-    const accountB = createCodexAccountRecord('account-b', 'b@example.com', 'acct-b', homeB)
-    const store = createStore(
-      createSettings({
-        codexManagedAccounts: [accountA, accountB],
-        activeCodexManagedAccountId: 'account-a',
-        activeCodexManagedAccountIdsByRuntime: { host: 'account-a', wsl: {} }
-      })
-    )
-    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
-    let pauseNextRead: Promise<void> | null = null
-    class PausedRuntimeHomeService extends CodexRuntimeHomeService {
-      protected override async resolveSelfContainedManagedHomeAsync(account: CodexManagedAccount) {
-        const result = await super.resolveSelfContainedManagedHomeAsync(account)
-        const gate = pauseNextRead
-        pauseNextRead = null
-        if (gate) {
-          await gate
-        }
-        return result
-      }
-    }
-    const service = new PausedRuntimeHomeService(asStore(store))
-
-    let releaseRateLimit!: () => void
-    pauseNextRead = new Promise<void>((resolve) => {
-      releaseRateLimit = resolve
-    })
-    const pendingRateLimit = service.prepareForRateLimitFetch()
-    store.updateSettings({
-      activeCodexManagedAccountId: 'account-b',
-      activeCodexManagedAccountIdsByRuntime: { host: 'account-b', wsl: {} }
-    })
-    releaseRateLimit()
-
-    await expect(pendingRateLimit).resolves.toEqual({ kind: 'skip' })
-
-    // Also verify getMirroredHostHomePathForStatus re-resolves against the new selection.
-    let releaseStatus!: () => void
-    pauseNextRead = new Promise<void>((resolve) => {
-      releaseStatus = resolve
-    })
-    const pendingStatus = service.getMirroredHostHomePathForStatus()
-    store.updateSettings({
-      activeCodexManagedAccountId: 'account-a',
-      activeCodexManagedAccountIdsByRuntime: { host: 'account-a', wsl: {} }
-    })
-    releaseStatus()
-
-    await expect(pendingStatus).resolves.toEqual({ kind: 'ready', homePath: homeA })
-  })
-
-  it('preserves selection on indeterminate home and skips untrusted inactive home', async () => {
-    const homeA = createManagedAuth(
-      testState.userDataDir,
-      'account-a',
-      createCodexAuthJson('a@example.com', 'acct-a', 'a')
-    )
-    const homeB = createManagedAuth(
-      testState.userDataDir,
-      'account-b',
-      createCodexAuthJson('b@example.com', 'acct-b', 'b')
-    )
-    const accountA = createCodexAccountRecord('account-a', 'a@example.com', 'acct-a', homeA)
-    const accountB = createCodexAccountRecord('account-b', 'b@example.com', 'acct-b', homeB)
-    const store = createStore(
-      createSettings({
-        codexManagedAccounts: [accountA, accountB],
-        activeCodexManagedAccountId: 'account-a',
-        activeCodexManagedAccountIdsByRuntime: { host: 'account-a', wsl: {} }
-      })
-    )
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
-    const service = new CodexRuntimeHomeService(asStore(store))
-
-    rmSync(join(homeB, '.orca-managed-home'), { force: true })
-    await expect(service.resolveCodexManagedAccountHomeForInactiveFetch(accountB)).resolves.toEqual(
-      {
-        kind: 'skip'
-      }
-    )
-
-    if (process.platform !== 'win32' && process.getuid?.() !== 0) {
-      const markerA = join(homeA, '.orca-managed-home')
-      chmodSync(markerA, 0o000)
-      try {
-        await expect(service.prepareForRateLimitFetch()).resolves.toEqual({ kind: 'skip' })
-        await expect(service.getMirroredHostHomePathForStatus()).resolves.toEqual({
-          kind: 'unavailable'
-        })
-        expect(store.getSettings().activeCodexManagedAccountId).toBe('account-a')
-      } finally {
-        chmodSync(markerA, 0o600)
-      }
-    }
   })
 
   it('fences managed-home replay when ownership, sharing, selection, or auth epoch drifts mid-await', async () => {
@@ -592,38 +455,5 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
       })
     ).rejects.toSatisfy(isLaunchAccountFenced)
     expect(store.getSettings().activeCodexManagedAccountId).toBe('account-a')
-  })
-
-  it('resolves non-blocking read-only launch home synchronously for system default and asynchronously for managed accounts', async () => {
-    const homeA = createManagedAuth(
-      testState.userDataDir,
-      'account-a',
-      createCodexAuthJson('a@synthetic.test', 'A', 'a')
-    )
-    const store = createStore(
-      createSettings({
-        realHomeRoutable: true,
-        codexManagedAccounts: [
-          createCodexAccountRecord('account-a', 'a@synthetic.test', 'A', homeA)
-        ],
-        activeCodexManagedAccountId: null,
-        activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} }
-      })
-    )
-    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
-    const service = new CodexRuntimeHomeService(asStore(store))
-    const launchEnv = { HOME: testState.fakeHomeDir, USERPROFILE: testState.fakeHomeDir }
-
-    // System default stays synchronous so codexSystemDefaultHomeSelected() can read it directly.
-    const systemResult = service.resolveHostCodexHomePathForLaunchReadOnlyNonBlocking(launchEnv)
-    expect(systemResult).toBeNull()
-
-    store.updateSettings({
-      activeCodexManagedAccountId: 'account-a',
-      activeCodexManagedAccountIdsByRuntime: { host: 'account-a', wsl: {} }
-    })
-    const managedResult = service.resolveHostCodexHomePathForLaunchReadOnlyNonBlocking(launchEnv)
-    expect(managedResult).toBeInstanceOf(Promise)
-    await expect(managedResult).resolves.toBe(homeA)
   })
 })

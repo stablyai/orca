@@ -1,10 +1,11 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { FolderPlus, Plus } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useTranslate } from '@/i18n/use-translate'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
 import {
@@ -92,6 +93,7 @@ function NewWorkspaceButton({
           aria-label={label}
           data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
           data-contextual-tour-target="workspace-create-control"
+          {...keepPaneFocusPressProps}
           onClick={handleCreateWorkspace}
         >
           <Plus className="size-3.5" strokeWidth={2.25} />
@@ -143,6 +145,15 @@ export function SidebarHeaderActions({
     },
     [onWorkspaceBoardMenuOpenChange]
   )
+  // Menus unmounted while open never report their close, which would leave the board ignoring Escape.
+  useEffect(() => {
+    const openMenus = openMenusRef.current
+    return () => {
+      if (openMenus.options || openMenus.addProject) {
+        onWorkspaceBoardMenuOpenChange(false)
+      }
+    }
+  }, [onWorkspaceBoardMenuOpenChange])
 
   const actionsPinned = optionsOpen || addProjectOpen || keptHintOpen
   const reveal = cn(
