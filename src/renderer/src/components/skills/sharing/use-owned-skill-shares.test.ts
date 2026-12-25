@@ -129,6 +129,27 @@ it('shows sign-in guidance over a revoke error from the same refresh', async () 
   expect(result.current.error).toBe('Sign in again to manage shared links.')
 })
 
+it('keeps sign-in guidance when a revoke fails after the refresh needs reconnection', async () => {
+  const revoke = Promise.withResolvers<SkillCloudOperation<void>>()
+  const result = await renderLoadedShares({
+    listOwnedShares: vi
+      .fn()
+      .mockResolvedValueOnce(inventory)
+      .mockResolvedValueOnce(reconnectRequired),
+    revokeShare: () => revoke.promise
+  })
+
+  await act(async () => {
+    void result.current.revoke(firstShare)
+    result.current.refresh()
+  })
+  expect(result.current.error).toBe('Sign in again to manage shared links.')
+
+  await act(async () => revoke.reject(new Error('Offline')))
+  expect(result.current.busyShareIds).toEqual(new Set())
+  expect(result.current.error).toBe('Sign in again to manage shared links.')
+})
+
 it.each(['refresh', 'revoke'] as const)(
   'keeps a failed post-delete refresh visible when the %s settles first',
   async (firstToSettle) => {

@@ -38,7 +38,7 @@ export type OwnedSkillShares = {
   revoke: (share: SkillCloudOwnedShare) => Promise<void>
 }
 
-type SharedLinksError = { generation: number; message: string }
+type SharedLinksError = { generation: number; message: string; needsSignIn: boolean }
 
 export function useOwnedSkillShares(): OwnedSkillShares {
   const [shares, setShares] = useState<SkillCloudOwnedShare[]>([])
@@ -57,11 +57,11 @@ export function useOwnedSkillShares(): OwnedSkillShares {
       if (generation.current === current) {
         const message = refreshStatusError(status)
         // Sign-in guidance outranks a same-generation revoke error; only signing in fixes both.
-        const keepPrevious = status !== 'reconnect-required'
+        const needsSignIn = status === 'reconnect-required'
         setError((previous) =>
-          keepPrevious && previous?.generation === current
+          !needsSignIn && previous?.generation === current
             ? previous
-            : { generation: current, message }
+            : { generation: current, message, needsSignIn }
         )
       }
     }
@@ -103,26 +103,31 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     }
     pending.add(share.id)
     setBusyShareIds(new Set(pending))
+    const reportError = (message: string, needsSignIn: boolean): void => {
+      const current = generation.current
+      setError((previous) =>
+        previous?.needsSignIn && previous.generation === current
+          ? previous
+          : { generation: current, message, needsSignIn }
+      )
+    }
     try {
       const operation = await window.api.skills.revokeShare(share.id)
       if (operation.status !== 'ok') {
-        setError({
-          generation: generation.current,
-          message: revokeStatusError(operation.status)
-        })
+        reportError(revokeStatusError(operation.status), operation.status === 'reconnect-required')
         return
       }
       revokedDuringLoad.current?.add(share.id)
       setShares((current) => current.filter((candidate) => candidate.id !== share.id))
       toast.success(translate('auto.components.settings.shareSkills.linkRevoked', 'Link revoked'))
     } catch {
-      setError({
-        generation: generation.current,
-        message: translate(
+      reportError(
+        translate(
           'auto.components.settings.shareSkills.revokeFailed',
           'Orca could not revoke this link.'
-        )
-      })
+        ),
+        false
+      )
     } finally {
       pending.delete(share.id)
       setBusyShareIds(new Set(pending))
