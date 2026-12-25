@@ -3102,7 +3102,8 @@
         "retry": "Yeniden dene",
         "skipDelay": "Gecikmeyi atla",
         "restart": "Yeniden başlat",
-        "checkForUpdates": "Güncellemeleri denetle"
+        "checkForUpdates": "Güncellemeleri denetle",
+        "checkNow": "Şimdi denetle"
       },
       "channel": {
         "unknownVersion": "Orca {{version}} bir sürüm derlemesi değil, bu yüzden kanalı burada değiştirilemez.",
@@ -15032,13 +15033,14 @@
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} eşleştirilmiş sunucu",
           "currentCount": "{{value0}} güncel",
-          "manualCount": "{{value0}} manuel",
           "offlineCount": "{{value0}} çevrimdışı",
           "description": "Bu istemciden eşleştirilmiş Orca sunucularını kontrol edin ve güncelleyin.",
           "serverCountOne": "1 eşleştirilmiş sunucu",
           "fdd271abf0": "Uzak Orca Sunucuları",
           "newerCount": "{{value0}} tanesi bu uygulamadan daha yeni",
-          "olderCount": "{{value0}} tanesi bu uygulamadan daha eski"
+          "olderCount": "{{value0}} tanesi bu uygulamadan daha eski",
+          "manualNeedsUpdate_one": "{{count}} tanesi manuel güncelleme gerektiriyor",
+          "manualNeedsUpdate_other": "{{count}} tanesi manuel güncelleme gerektiriyor"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Sürüm kullanılamıyor",

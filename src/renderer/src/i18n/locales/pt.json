@@ -4167,7 +4167,8 @@
         "retry": "Repetir",
         "skipDelay": "Pular atraso",
         "restart": "Reiniciar",
-        "checkForUpdates": "Verificar atualizações"
+        "checkForUpdates": "Verificar atualizações",
+        "checkNow": "Verificar agora"
       },
       "channel": {
         "unknownVersion": "O Orca {{version}} não é uma versão de lançamento, então o canal não pode ser alterado aqui.",
@@ -11346,13 +11347,15 @@
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} servidores pareados",
           "currentCount": "{{value0}} atualizados",
-          "manualCount": "{{value0}} manual(is)",
           "offlineCount": "{{value0}} off-line",
           "description": "Verifique e atualize servidores Orca pareados a partir deste cliente.",
           "serverCountOne": "1 servidor pareado",
           "fdd271abf0": "Servidores Orca Remotos",
           "newerCount": "{{value0}} com versão mais recente que a deste aplicativo",
-          "olderCount": "{{value0}} com versão mais antiga que a deste aplicativo"
+          "olderCount": "{{value0}} com versão mais antiga que a deste aplicativo",
+          "manualNeedsUpdate_one": "{{count}} precisa de atualização manual",
+          "manualNeedsUpdate_many": "{{count}} precisam de atualização manual",
+          "manualNeedsUpdate_other": "{{count}} precisam de atualização manual"
         },
         "BrowserTerminalLinkActionsSetting": {
           "titleV2": "Cliques em links de arquivos e URLs",

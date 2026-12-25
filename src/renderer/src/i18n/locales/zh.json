@@ -2015,7 +2015,8 @@
         "retry": "重试",
         "skipDelay": "跳过延迟",
         "restart": "重启",
-        "checkForUpdates": "检查更新"
+        "checkForUpdates": "检查更新",
+        "checkNow": "立即检查"
       },
       "channel": {
         "unknownVersion": "Orca {{version}} 不是正式发布版本，因此无法在此更改其渠道。",
@@ -14009,13 +14010,13 @@
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} 台已配对服务器",
           "currentCount": "{{value0}} 个已是最新",
-          "manualCount": "{{value0}} 台需手动更新",
           "offlineCount": "{{value0}} 台离线",
           "description": "从此客户端检查和更新已配对的 Orca 服务器",
           "serverCountOne": "1 台已配对服务器",
           "fdd271abf0": "远程 Orca 服务器",
           "newerCount": "{{value0}} 台服务器的版本比此应用更新",
-          "olderCount": "{{value0}} 台服务器的版本比此应用更旧"
+          "olderCount": "{{value0}} 台服务器的版本比此应用更旧",
+          "manualNeedsUpdate_other": "{{count}} 台需手动更新"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "版本不可用",

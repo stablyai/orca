@@ -142,48 +142,51 @@ export function GeneralUpdateSettingsSection({
   })
 
   return (
-    <SettingsGroup
-      key="updates"
-      title={t('settings.general.about.title', 'Updates')}
-      action={
-        // The header sits 4px in; this lines a ghost action's text up with the rows' 20px right edge.
-        headerAction ? <div className="pe-2">{headerAction}</div> : undefined
-      }
-      onHeaderClick={(event) => {
-        // Only the title reveals channels; an Option-click on the header's Star must stay a star.
-        const onAction = event.target instanceof Element && event.target.closest('button')
-        if (event.altKey && !onAction) {
-          setChannelSwitcherRevealed((revealed) => !revealed)
+    <div key="updates" className="space-y-3">
+      <SettingsGroup
+        title={t('settings.general.about.title', 'Updates')}
+        action={
+          // The header sits 4px in; this lines a ghost action's text up with the rows' 20px right edge.
+          headerAction ? <div className="pe-2">{headerAction}</div> : undefined
         }
-      }}
-    >
-      <SearchableSetting
-        title={t(
-          'auto.components.settings.GeneralUpdateSettingsSection.6d27bd46e3',
-          'Check for updates'
-        )}
-        description={t(
-          'auto.components.settings.GeneralUpdateSettingsSection.ceb579abaf',
-          'Check for app updates and install a newer Orca version.'
-        )}
-        keywords={getCheckForUpdatesSearchEntry().keywords}
-        forceVisible={showAllRows}
+        onHeaderClick={(event) => {
+          // Only the title reveals channels; an Option-click on the header's Star must stay a star.
+          const onAction = event.target instanceof Element && event.target.closest('button')
+          if (event.altKey && !onAction) {
+            setChannelSwitcherRevealed((revealed) => !revealed)
+          }
+        }}
       >
-        <UpdateStatusRow
-          model={model}
-          status={updateStatus}
-          appVersion={appVersion}
-          iconUrl={getBuiltInAppIconUrl(appIcon)}
-          onDownload={handleDownload}
-          onRestart={handleRestartToUpdate}
-        />
-      </SearchableSetting>
-      {isWebClientLocation() ? null : (
-        <AutomaticUpdatesSetting appVersion={appVersion} forceVisible={showAllRows} />
-      )}
-      {showUpdateDelay ? <UpdateDelaySetting forceVisible={showAllRows} /> : null}
-      {channelSwitcherRevealed ? <ReleaseChannelSection /> : null}
-      <GeneralRemoteServerUpdates forceVisible={showAllRows} />
-    </SettingsGroup>
+        <SearchableSetting
+          title={t(
+            'auto.components.settings.GeneralUpdateSettingsSection.6d27bd46e3',
+            'Check for updates'
+          )}
+          description={t(
+            'auto.components.settings.GeneralUpdateSettingsSection.ceb579abaf',
+            'Check for app updates and install a newer Orca version.'
+          )}
+          keywords={getCheckForUpdatesSearchEntry().keywords}
+          forceVisible={showAllRows}
+        >
+          <UpdateStatusRow
+            model={model}
+            status={updateStatus}
+            appVersion={appVersion}
+            iconUrl={getBuiltInAppIconUrl(appIcon)}
+            onDownload={handleDownload}
+            onRestart={handleRestartToUpdate}
+          />
+        </SearchableSetting>
+        <GeneralRemoteServerUpdates forceVisible={showAllRows} />
+      </SettingsGroup>
+      <SettingsGroup>
+        {isWebClientLocation() ? null : (
+          <AutomaticUpdatesSetting appVersion={appVersion} forceVisible={showAllRows} />
+        )}
+        {showUpdateDelay ? <UpdateDelaySetting forceVisible={showAllRows} /> : null}
+        {channelSwitcherRevealed ? <ReleaseChannelSection /> : null}
+      </SettingsGroup>
+    </div>
   )
 }

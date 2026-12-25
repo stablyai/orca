@@ -2025,7 +2025,8 @@
         "retry": "再試行",
         "skipDelay": "遅延をスキップ",
         "restart": "再起動",
-        "checkForUpdates": "アップデートを確認"
+        "checkForUpdates": "アップデートを確認",
+        "checkNow": "今すぐ確認"
       },
       "channel": {
         "unknownVersion": "Orca {{version}} はリリースビルドではないため、ここではチャンネルを変更できません。",
@@ -13978,13 +13979,13 @@
         "GeneralRemoteServerUpdates": {
           "serverCount": "ペアリング済みサーバー {{value0}} 台",
           "currentCount": "最新 {{value0}} 台",
-          "manualCount": "手動更新 {{value0}} 台",
           "offlineCount": "オフライン {{value0}} 台",
           "description": "ペアリング済みの Orca サーバーを、このクライアントから確認・更新します。",
           "serverCountOne": "ペアリング済みサーバー 1 台",
           "fdd271abf0": "リモート Orca サーバー",
           "newerCount": "このアプリより新しいサーバー {{value0}} 台",
-          "olderCount": "このアプリより古いサーバー {{value0}} 台"
+          "olderCount": "このアプリより古いサーバー {{value0}} 台",
+          "manualNeedsUpdate_other": "{{count}} 台は手動更新が必要"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "バージョンを取得できません",

@@ -17,6 +17,7 @@ type ServerRestartButtonProps = {
   /** Armed, but the update can't start yet (its fresh check is still running). */
   confirmBlocked?: boolean
   disabledReason?: string
+  restingVariant?: 'outline' | 'theme-accent'
   /** The full host name, shown on hover and keyboard focus. */
   target?: string
   /** Resting accessible name when the visible label alone is ambiguous, e.g. "Update build-box". */
@@ -40,6 +41,7 @@ export function ServerRestartButton({
   disabled,
   confirmBlocked = false,
   disabledReason,
+  restingVariant = 'outline',
   target,
   restingName,
   describedBy,
@@ -80,7 +82,7 @@ export function ServerRestartButton({
     <Button
       ref={ref}
       type="button"
-      variant={armed ? 'default' : 'outline'}
+      variant={armed ? 'default' : restingVariant}
       size="sm"
       className="h-7"
       disabled={!armed && disabled}

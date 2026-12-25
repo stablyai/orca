@@ -3138,7 +3138,8 @@
         "retry": "重試",
         "skipDelay": "略過延遲",
         "restart": "重新啟動",
-        "checkForUpdates": "檢查更新"
+        "checkForUpdates": "檢查更新",
+        "checkNow": "立即檢查"
       },
       "channel": {
         "unknownVersion": "Orca {{version}} 不是正式發行版本，因此無法在此變更其管道。",
@@ -15115,13 +15116,13 @@
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} 台已配對的伺服器",
           "currentCount": "{{value0}} 個已是最新",
-          "manualCount": "{{value0}} 台需手動更新",
           "offlineCount": "{{value0}} 台離線",
           "description": "從此用戶端檢查和更新已配對的 Orca 伺服器。",
           "serverCountOne": "1 台已配對的伺服器",
           "fdd271abf0": "遠端 Orca 伺服器",
           "newerCount": "{{value0}} 台伺服器的版本比此應用程式更新",
-          "olderCount": "{{value0}} 台伺服器的版本比此應用程式更舊"
+          "olderCount": "{{value0}} 台伺服器的版本比此應用程式更舊",
+          "manualNeedsUpdate_other": "{{count}} 台需手動更新"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "無法取得版本資訊",

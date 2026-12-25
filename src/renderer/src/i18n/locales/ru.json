@@ -3351,7 +3351,8 @@
         "retry": "Повторить",
         "skipDelay": "Пропустить задержку",
         "restart": "Перезапуск",
-        "checkForUpdates": "Проверить обновления"
+        "checkForUpdates": "Проверить обновления",
+        "checkNow": "Проверить сейчас"
       },
       "channel": {
         "unknownVersion": "Orca {{version}} — не релизная сборка, поэтому канал здесь изменить нельзя.",
@@ -15659,13 +15660,16 @@
         "GeneralRemoteServerUpdates": {
           "serverCount": "Сопряжённых серверов: {{value0}}",
           "currentCount": "Актуальны: {{value0}}",
-          "manualCount": "Вручную: {{value0}}",
           "offlineCount": "Не в сети: {{value0}}",
           "description": "Проверяйте и обновляйте сопряжённые серверы Orca из этого клиента.",
           "serverCountOne": "Сопряжённых серверов: 1",
           "fdd271abf0": "Удалённые серверы Orca",
           "newerCount": "{{value0}} с версией новее, чем у приложения",
-          "olderCount": "{{value0}} с версией старее, чем у приложения"
+          "olderCount": "{{value0}} с версией старее, чем у приложения",
+          "manualNeedsUpdate_one": "{{count}} требует ручного обновления",
+          "manualNeedsUpdate_few": "{{count}} требуют ручного обновления",
+          "manualNeedsUpdate_many": "{{count}} требуют ручного обновления",
+          "manualNeedsUpdate_other": "{{count}} требуют ручного обновления"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Версия недоступна",

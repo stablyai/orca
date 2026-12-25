@@ -5,7 +5,9 @@ import { cn } from '@/lib/class-names'
 import { SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 
 type AboutDisclosureRowProps = {
+  icon?: React.ReactNode
   label: React.ReactNode
+  labelClassName?: string
   /** One muted status line under the label; `@max-xs/about-row:` variants can shorten it when narrow. */
   summary?: React.ReactNode
   open: boolean
@@ -18,7 +20,9 @@ type AboutDisclosureRowProps = {
 
 /** A card row whose label folds sub-rows open in place, with its own control on the right. */
 export function AboutDisclosureRow({
+  icon,
   label,
+  labelClassName,
   summary,
   open,
   onOpenChange,
@@ -27,20 +31,33 @@ export function AboutDisclosureRow({
   children
 }: AboutDisclosureRowProps): React.JSX.Element {
   const summaryId = useId()
+  const hasIcon = Boolean(icon)
   return (
     <>
       <div data-settings-row="" className="@container/about-row">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+        <div
+          className={cn(
+            'grid items-center',
+            hasIcon
+              ? 'grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 py-1 @max-xs/about-row:gap-x-2'
+              : 'grid-cols-[minmax(0,1fr)_auto] gap-x-3'
+          )}
+        >
+          {icon ? <div className="col-start-1 row-start-1 row-end-3 shrink-0">{icon}</div> : null}
           <button
             ref={toggleRef}
             type="button"
             aria-expanded={open}
             aria-describedby={summary ? summaryId : undefined}
             onClick={() => onOpenChange(!open)}
-            // Hugs the label and chevron, with an inset ring, so its focus ring never reaches the summary.
-            className="col-start-1 row-start-1 -mx-1 -my-0.5 flex min-w-0 items-center gap-1.5 justify-self-start rounded-sm px-1 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+            className={cn(
+              'row-start-1 -mx-1 -my-0.5 flex min-w-0 items-center gap-1.5 justify-self-start rounded-sm px-1 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
+              hasIcon ? 'col-start-2' : 'col-start-1'
+            )}
           >
-            <span className="min-w-0 truncate text-sm font-medium">{label}</span>
+            <span className={cn('min-w-0 truncate text-sm font-medium', labelClassName)}>
+              {label}
+            </span>
             <ChevronRight
               aria-hidden
               className={cn(
@@ -52,7 +69,12 @@ export function AboutDisclosureRow({
           {summary ? (
             <span
               id={summaryId}
-              className="col-start-1 row-start-2 truncate text-settings-detail text-muted-foreground @max-xs/about-row:col-end-3"
+              className={cn(
+                'row-start-2 min-w-0 truncate text-settings-detail text-muted-foreground',
+                hasIcon
+                  ? 'col-start-2 @max-xs/about-row:col-end-4'
+                  : 'col-start-1 @max-xs/about-row:col-end-3'
+              )}
             >
               {summary}
             </span>
@@ -60,7 +82,8 @@ export function AboutDisclosureRow({
           {control ? (
             <div
               className={cn(
-                'col-start-2 row-start-1',
+                'row-start-1',
+                hasIcon ? 'col-start-3' : 'col-start-2',
                 summary && 'row-end-3 @max-xs/about-row:row-end-2'
               )}
             >
@@ -69,7 +92,13 @@ export function AboutDisclosureRow({
           ) : null}
         </div>
       </div>
-      {open ? <SettingsGroupNestedRows>{children}</SettingsGroupNestedRows> : null}
+      {open ? (
+        <SettingsGroupNestedRows
+          className={hasIcon ? 'pl-[2.875rem] @max-xs/about-servers:pl-0' : undefined}
+        >
+          {children}
+        </SettingsGroupNestedRows>
+      ) : null}
     </>
   )
 }

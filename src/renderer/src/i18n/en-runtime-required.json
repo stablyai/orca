@@ -754,6 +754,10 @@
           "4d03dec2d0": "Read app interface trees and perform requested actions.",
           "6b5a2cd3a5": "Accessibility"
         },
+        "GeneralRemoteServerUpdates": {
+          "manualNeedsUpdate_one": "{{count}} needs a manual update",
+          "manualNeedsUpdate_other": "{{count}} need a manual update"
+        },
         "McpConfigSection": {
           "detectedServers_one": "{{detected}} detected · {{count}} server",
           "detectedServers_other": "{{detected}} detected · {{count}} servers"
@@ -3655,6 +3659,26 @@
     }
   },
   "settings": {
+    "about": {
+      "servers": {
+        "headlineDeferred_one": "{{count}} server update deferred",
+        "headlineDeferred_other": "{{count}} server updates deferred",
+        "headlineFailed_one": "{{count}} server update failed",
+        "headlineFailed_other": "{{count}} server updates failed",
+        "headlineManual_one": "{{count}} server needs a manual update",
+        "headlineManual_other": "{{count}} servers need a manual update",
+        "headlineOffline_one": "{{count}} server offline",
+        "headlineOffline_other": "{{count}} servers offline",
+        "headlineOlder_one": "{{count}} server behind this app",
+        "headlineOlder_other": "{{count}} servers behind this app",
+        "headlineReady_one": "{{count}} server ready to update",
+        "headlineReady_other": "{{count}} servers ready to update",
+        "headlineUpToDate_one": "{{count}} server up to date",
+        "headlineUpToDate_other": "{{count}} servers up to date",
+        "headlineUpdating_one": "Updating {{count}} server",
+        "headlineUpdating_other": "Updating {{count}} servers"
+      }
+    },
     "agents": {
       "defaultSurfaceKeptChat_one": "{{agents}} stays as a chat, as you set.",
       "defaultSurfaceKeptChat_other": "{{agents}} stay as chats, as you set.",

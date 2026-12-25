@@ -2729,7 +2729,8 @@
         "retry": "Réessayer",
         "skipDelay": "Ignorer le délai",
         "restart": "Redémarrer",
-        "checkForUpdates": "Rechercher des mises à jour"
+        "checkForUpdates": "Rechercher des mises à jour",
+        "checkNow": "Vérifier maintenant"
       },
       "channel": {
         "unknownVersion": "Orca {{version}} n'est pas une version publiée, son canal ne peut donc pas être changé ici.",
@@ -14841,13 +14842,15 @@
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} serveurs jumelés",
           "currentCount": "{{value0}} à jour",
-          "manualCount": "{{value0}} manuels",
           "offlineCount": "{{value0}} hors ligne",
           "description": "Vérifiez et mettez à jour les serveurs Orca jumelés depuis ce client.",
           "serverCountOne": "1 serveur jumelé",
           "fdd271abf0": "Serveurs Orca distants",
           "newerCount": "Serveurs plus récents que cette application : {{value0}}",
-          "olderCount": "Serveurs plus anciens que cette application : {{value0}}"
+          "olderCount": "Serveurs plus anciens que cette application : {{value0}}",
+          "manualNeedsUpdate_one": "{{count}} nécessite une mise à jour manuelle",
+          "manualNeedsUpdate_many": "{{count}} nécessitent une mise à jour manuelle",
+          "manualNeedsUpdate_other": "{{count}} nécessitent une mise à jour manuelle"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Version indisponible",
