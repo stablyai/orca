@@ -7092,12 +7092,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "Angehefteten Tab schließen?",
-            "0d1963f4a6": "Dieser Tab ist angeheftet. Wirklich schließen?",
-            "dont_ask_again": "Bei angehefteten Tabs nicht erneut fragen",
             "0b38ee2f86": "Abbrechen",
             "c337c9d75c": "Schließen",
             "unsent_notes_title": "Nicht gesendete Notizen verwerfen?",
-            "unsent_notes_description": "Dieser Tab enthält Notizen, die du noch nicht gesendet hast. Beim Schließen werden sie verworfen."
+            "unsent_notes_discard": "Verwerfen"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "Authentifizierung für {{value0}} fehlgeschlagen. Erneut verbinden, um diese Terminal-Sitzung fortzusetzen.",

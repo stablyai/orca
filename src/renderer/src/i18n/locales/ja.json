@@ -5934,12 +5934,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "ピン留めしたタブを閉じますか？",
-            "0d1963f4a6": "このタブはピン留めされています。本当に閉じますか？",
-            "dont_ask_again": "ピン留めしたタブについて今後確認しない",
             "0b38ee2f86": "キャンセル",
             "c337c9d75c": "閉じる",
             "unsent_notes_title": "未送信のノートを破棄しますか？",
-            "unsent_notes_description": "このタブには未送信のノートがあります。閉じるとノートは破棄されます。"
+            "unsent_notes_discard": "破棄"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} の認証に失敗しました。このターミナルセッションを続行するには再接続してください。",
