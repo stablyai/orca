@@ -11,7 +11,8 @@ const RecordedStartOptions = lazyZodSchema(() =>
           .looseObject({
             agent: z.string().nullish(),
             model: z.string().nullish(),
-            effort: z.string().nullish()
+            effort: z.string().nullish(),
+            ownerEffort: z.literal(true).optional().catch(undefined)
           })
           .nullish(),
         effective: z
@@ -30,6 +31,7 @@ export type RecordedWorkerLaunchOptions = {
   requestedAgent?: string
   model?: string
   effort?: string
+  ownerEffort?: true
   effective?: { model?: string; effort?: string }
   resolvedWorktreeId?: string
 }
@@ -56,6 +58,7 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
     requestedAgent,
     model: nonEmptyOption(requested?.model),
     effort: nonEmptyOption(requested?.effort),
+    ...(requested?.ownerEffort ? { ownerEffort: true } : {}),
     effective: {
       model: nonEmptyOption(effective?.model),
       effort: nonEmptyOption(effective?.effort)

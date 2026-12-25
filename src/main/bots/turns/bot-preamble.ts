@@ -290,7 +290,7 @@ export function botRulesBlock(
 }
 
 const effortRangeRule = (range: BotAgentEffortRange): string =>
-  `**Effort for agents you start:** your owner set ${describeEffortRange(range)}. For each worker, subagent and workflow agent you start, choose an effort in that range by how hard its task is, and set it as you start it. This counts as your owner asking for an effort and for the \`--model\` that \`worker-start --effort\` requires: pass both, whatever a guide says about adding them only when asked, with the model you would otherwise use. If you know no model id for that agent, leave both out; Orca starts the worker in this range anyway.`
+  `**Effort for agents you start:** your owner set ${describeEffortRange(range)}. For each worker, subagent and workflow agent you start, choose an effort in that range by how hard its task is, and set it as you start it. This counts as your owner asking for an effort and for the \`--model\` that \`worker-start --effort\` requires: pass both, whatever a guide says about adding them only when asked, with the model you would otherwise use. If you know no model id for that agent, leave both out; Orca starts the worker in this range anyway. Only when your owner names an effort for that very work, pass it with \`--owner-effort\`, even outside the range; never add that flag on your own judgment.`
 
 export type BotHomeFiles = { soul: string | null; memory: string | null }
 

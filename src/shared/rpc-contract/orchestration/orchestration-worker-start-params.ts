@@ -40,6 +40,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       agent: OptionalString,
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
+      /** The caller says the bot's owner named this effort, so the bot's effort range leaves it alone. */
+      ownerEffort: z.literal(true).optional(),
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),
@@ -74,6 +76,13 @@ export const WorkerStartParams = lazyZodSchema(() =>
           code: z.ZodIssueCode.custom,
           path: ['spec'],
           message: '--task and --spec are mutually exclusive'
+        })
+      }
+      if (params.ownerEffort && !params.effort) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ownerEffort'],
+          message: '--owner-effort needs --effort <level> with the effort your owner named'
         })
       }
       // spec creates a new Task, so retryOf cannot refer to a prior Dispatch for it.

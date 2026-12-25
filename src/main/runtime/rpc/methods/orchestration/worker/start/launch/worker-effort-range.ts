@@ -36,12 +36,16 @@ type Surface = 'structured' | 'terminal'
 type WorkerLaunch = Awaited<ReturnType<typeof preflightWorkerLaunchMode>>['launch']
 type OfferedEfforts = { levels: readonly string[]; standard?: string }
 
-/** The range this start is under: its own bot's, or the one a paired Orca sent for its bot. */
+/** The range this start is under: its own bot's, or the one a paired Orca sent for its bot. An effort
+ *  the owner named is under none. */
 export function workerStartEffortRange(
   runtime: Pick<OrcaRuntimeService, 'bots'>,
-  params: Pick<WorkerStartInput, 'agentEffortRange'>,
+  params: Pick<WorkerStartInput, 'agentEffortRange' | 'effort' | 'ownerEffort'>,
   caller: OrchestrationEntryCaller | undefined
 ): BotAgentEffortRange | undefined {
+  if (params.ownerEffort && params.effort) {
+    return undefined
+  }
   return caller?.kind === 'peer'
     ? params.agentEffortRange
     : botOfHome(runtime.bots, sessionCallerOf(caller))?.agentEffortRange
@@ -98,7 +102,10 @@ export async function withWorkerEffortInRange(args: {
 
 /** A server too old to take the range: an effort named here moves here, and one left out can't be set. */
 export function withEffortForOlderServer<
-  T extends Pick<WorkerStartInput, 'agent' | 'model' | 'effort' | 'terminal' | 'agentEffortRange'>
+  T extends Pick<
+    WorkerStartInput,
+    'agent' | 'model' | 'effort' | 'ownerEffort' | 'terminal' | 'agentEffortRange'
+  >
 >(
   runtime: Pick<OrcaRuntimeService, 'bots'>,
   params: T,

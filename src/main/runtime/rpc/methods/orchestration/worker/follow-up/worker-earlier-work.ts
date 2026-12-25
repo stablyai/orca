@@ -29,12 +29,14 @@ export function parseStartOptions(raw: string): {
   agent?: string
   model?: string
   effort?: string
+  ownerEffort?: true
 } {
   const parsed = parseRecordedWorkerLaunchOptions(raw)
   return {
     agent: isTuiAgent(parsed.agent) ? parsed.agent : undefined,
     model: parsed.model,
-    effort: parsed.effort
+    effort: parsed.effort,
+    ownerEffort: parsed.ownerEffort
   }
 }
 

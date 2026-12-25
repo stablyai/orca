@@ -19,7 +19,8 @@ export type OrchestrationWorkerLaunchSelection = {
 }
 
 export type OrchestrationWorkerLaunchReceipt = {
-  requested: OrchestrationWorkerLaunchSelection
+  /** `ownerEffort`: the caller said the bot's owner named this effort (`--owner-effort`). */
+  requested: OrchestrationWorkerLaunchSelection & { ownerEffort?: true }
   effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
   /** Where a reused worker's model and effort were read; absent for a launch and on older hosts. */
   effectiveSource?: 'session' | 'unavailable'
@@ -36,6 +37,16 @@ export function createWorkerLaunchReceipt(args: {
     effort: args.effort ?? null
   }
   return { requested: selection, effective: { ...selection } }
+}
+
+/** Kept with the start, so a retry of it is outside the bot's effort range too. */
+export function withOwnerEffort(
+  receipt: OrchestrationWorkerLaunchReceipt,
+  ownerEffort: true | undefined
+): OrchestrationWorkerLaunchReceipt {
+  return ownerEffort && receipt.requested.effort
+    ? { ...receipt, requested: { ...receipt.requested, ownerEffort } }
+    : receipt
 }
 
 /** A chat worker launches with the model and effort its session was seeded with, not only those the caller asked for. */
@@ -203,6 +214,7 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     agent?: string
     model?: string
     effort?: string
+    ownerEffort?: true
     inheritedLaunchPreferences?: boolean
   }
   createsWorktree: boolean
@@ -251,7 +263,10 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
   return {
     model,
     effort,
-    requestedLaunch: createPendingWorkerLaunchReceipt({ agent: tuiAgent, model, effort }),
+    requestedLaunch: withOwnerEffort(
+      createPendingWorkerLaunchReceipt({ agent: tuiAgent, model, effort }),
+      params.ownerEffort
+    ),
     ...(warning ? { warning } : {})
   }
 }

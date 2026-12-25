@@ -29,7 +29,8 @@ import {
 import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
 import {
   joinWorkerStartWarnings,
-  reusedWorkerLaunchReceipt
+  reusedWorkerLaunchReceipt,
+  withOwnerEffort
 } from './launch/worker-launch-preferences'
 import {
   startsWorkerProcess,
@@ -129,7 +130,10 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
         ...ranged.launch,
         receipt: reusedWorkerLaunchReceipt(runtime, ranged.launch.receipt, terminal)
       }
-    : ranged.launch
+    : {
+        ...ranged.launch,
+        receipt: withOwnerEffort(ranged.launch.receipt, params.ownerEffort)
+      }
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,
