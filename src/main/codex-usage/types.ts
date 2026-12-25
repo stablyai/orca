@@ -26,6 +26,8 @@ export type CodexUsageParseResumeState = {
   /** dev:ino or null; inode reuse means this alone cannot detect rotation. */
   physicalFileId: string | null
   sessionId: string
+  /** Absent in older caches, like null: the thread's root is unknown. */
+  rootSessionId?: string | null
   sessionCwd: string | null
   currentCwd: string | null
   currentModel: string | null
@@ -76,6 +78,8 @@ export type CodexUsageLocationModelBreakdown = {
 
 export type CodexUsageSession = {
   sessionId: string
+  /** The thread that started this one's tree, itself for a top-level thread; absent or null when unknown. */
+  rootSessionId?: string | null
   firstTimestamp: string
   lastTimestamp: string
   primaryModel: string | null
@@ -139,6 +143,7 @@ export type CodexUsagePersistedState = {
 
 export type CodexUsageParsedEvent = {
   sessionId: string
+  rootSessionId: string | null
   timestamp: string
   /** Timestamp and usage tuples, excluding session IDs that forks rewrite. */
   eventKey: string

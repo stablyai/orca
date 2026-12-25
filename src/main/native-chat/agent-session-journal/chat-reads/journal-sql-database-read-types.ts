@@ -8,6 +8,7 @@ import type { StoredAgentSessionBackground } from '../../../runtime/agent-sessio
 import type { readCommandReceipt } from '../writing/command-receipt-table'
 import type { CommandReceiptScope } from '../writing/command-receipt-schema'
 import type { AutomationQueuedCard, AutomationQueuedPrompts } from './journal-message-chats'
+import type { JournalRunOnlyChat } from './journal-sql-run-only-chats'
 import type { JournalLegacyCompare } from '../database/journal-legacy-compare'
 import type { JournalLegacyAbsorbedSource } from '../database/journal-legacy-source-receipt'
 import type { DeletedChat } from '../../chat-deletion/deleted-chats'
@@ -112,7 +113,7 @@ export type JournalSqlDatabaseReadResult =
   | JournalStoredOutputPreparedRow
   | { kind: 'usage-limit-chats'; sessionIds: string[] | null }
   | { kind: 'running-root-chats'; sessionIds: string[] | null }
-  | { kind: 'run-only-chats'; chats: [string, string][] }
+  | { kind: 'run-only-chats'; chats: [sessionId: string, chat: JournalRunOnlyChat][] }
   | { kind: 'async-question-chats'; sessionIds: string[] | null }
   | { kind: 'turns-ran-since'; sessionIds: string[]; unconverted: string[] }
   | { kind: 'bot-memory-sources-batch'; sources: BotMemorySources; unconverted: string[] }

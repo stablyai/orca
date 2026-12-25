@@ -38,10 +38,16 @@ export type BotRecentChat = {
 /** The other chats a turn hears of, whoever it is for: newest first, within the window. */
 export function visibleBotRecentChats(
   chats: readonly BotRecentChat[],
-  now: number
+  now: number,
+  quietRunChatIds?: ReadonlySet<string>
 ): BotRecentChat[] {
   return chats
-    .filter((chat) => !chat.self && now - chat.lastActivityAt <= BOT_RECENT_CHATS.windowMs)
+    .filter(
+      (chat) =>
+        !chat.self &&
+        now - chat.lastActivityAt <= BOT_RECENT_CHATS.windowMs &&
+        !quietRunChatIds?.has(chat.id)
+    )
     .toSorted((a, b) => b.lastActivityAt - a.lastActivityAt)
     .slice(0, BOT_RECENT_CHATS.max)
 }
@@ -120,8 +126,7 @@ export async function readBotRecentChats(
     workers: [],
     self: row.self
   }))
-  const shown = visibleBotRecentChats(candidates, now)
-  if (shown.length === 0) {
+  if (visibleBotRecentChats(candidates, now).length === 0) {
     return null
   }
   // Leave room in the turn's read budget for the chats even if the worker lookup stalls.
@@ -134,6 +139,7 @@ export async function readBotRecentChats(
           null
         )
       : null
+  const shown = visibleBotRecentChats(candidates, now, parts?.quietRunChatIds)
   const running = new Map(parts?.tree.chats.map((chat) => [chat.chatId, chat.running]))
   let partial = !parts
   const rowsWithWorkers = shown.map((chat) => {
