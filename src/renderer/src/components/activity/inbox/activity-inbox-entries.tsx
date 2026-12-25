@@ -6,7 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-requests'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
@@ -32,7 +32,6 @@ import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
   activityThreadRowCopy,
-  activityThreadRowIdentity,
   activityThreadStatusId,
   threadAgentStateLabel
 } from '../threads/activity-thread-presentation'
@@ -100,7 +99,7 @@ type EntryRowProps = {
   isFirst?: boolean
   selected: boolean
   popoverOpen?: boolean
-  onPopoverOpenChange?: (key: string, open: boolean) => void
+  onPopoverOpenChange?: (key: string, open: boolean, restoreFocus?: boolean) => void
   onClosePopover?: () => void
   onOpened: (entry: ActivityInboxEntry) => void
   onOpenThread: (thread: AgentPaneThread) => void
@@ -254,8 +253,7 @@ function AgentEntryRow({
   const { thread, bot } = entry
   const t = useTranslate()
   const { taskTitle, statusLine, statusKind, workspaceLabel } = activityThreadRowCopy(thread, t)
-  const { showWorkspace } = activityThreadRowIdentity(thread, 'none')
-  const where = bot ? taskTitle : showWorkspace ? workspaceLabel : null
+  const where = bot ? taskTitle : workspaceLabel
   const controls = useActivityInboxRowControls(entry)
   return (
     <ActivityInboxRow
@@ -263,7 +261,6 @@ function AgentEntryRow({
       isFirst={isFirst}
       {...controls}
       avatar={bot ? botAvatar(bot) : <ThreadProjectMark thread={thread} />}
-      eyebrow={bot ? undefined : thread.repo?.displayName.trim()}
       title={bot ? bot.name : taskTitle}
       timestamp={thread.latestTimestamp}
       line={statusKind === 'message' ? markdownPlainText(statusLine) : statusLine}
@@ -303,7 +300,7 @@ function ItemEntryRow({
   onOpened
 }: RowProps<'item'> & {
   popoverOpen: boolean
-  onPopoverOpenChange?: (key: string, open: boolean) => void
+  onPopoverOpenChange?: (key: string, open: boolean, restoreFocus?: boolean) => void
   onClosePopover?: () => void
 }): React.JSX.Element {
   const { bot, item } = entry
@@ -348,7 +345,9 @@ function ItemEntryRow({
       item={item}
       open={popoverOpen}
       canOpenInBot={canOpenInBot}
-      onOpenChange={(nextOpen) => onPopoverOpenChange?.(entry.key, nextOpen)}
+      onOpenChange={(nextOpen, restoreFocus) =>
+        onPopoverOpenChange?.(entry.key, nextOpen, restoreFocus)
+      }
       onOpenInBot={openFullInBot}
       renderAnchor={(controlsId, anchorRef) => (
         <ActivityInboxRow
@@ -378,7 +377,7 @@ function ItemEntryRow({
               openFullInBot()
               return
             }
-            onPopoverOpenChange?.(entry.key, !popoverOpen)
+            onPopoverOpenChange?.(entry.key, !popoverOpen, popoverOpen)
           }}
         />
       )}

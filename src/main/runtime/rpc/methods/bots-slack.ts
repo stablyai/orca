@@ -52,7 +52,7 @@ export function withHostCloudClient<T>(
 
 async function setUpSlackApp(
   context: RpcContext,
-  { botId, teamId, viaOrca }: { botId: string; teamId: string; viaOrca?: true },
+  { botId, teamId, viaOrca, adminRequest }: BotSlackSetUp,
   expectedAccountId?: string
 ) {
   const { runtime } = context
@@ -77,7 +77,7 @@ async function setUpSlackApp(
       client.setUpSlackApp(
         botId,
         teamId,
-        mayUseOrca,
+        mayUseOrca ? { viaOrca: true, adminRequest } : undefined,
         expectedAccountId === undefined
           ? undefined
           : () =>
@@ -97,7 +97,8 @@ async function setUpSlackApp(
       const { value } = result
       if ('appId' in value) {
         await recordSlack(runtime, botId, { set: { appId: value.appId, teamId } })
-      } else if (value.state !== 'installed') {
+      } else if (value.state === 'allow' || value.state === 'adding') {
+        // 'busy' started nothing, so nothing waits yet.
         await recordSlack(runtime, botId, {
           pending: teamId,
           accountChanged: () => (cloud?.signedInAccount() ?? null) !== account

@@ -1,4 +1,4 @@
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import {
   isCodexAppServerRequestError,
   isCodexAppServerUnsupportedError

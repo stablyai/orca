@@ -32,6 +32,8 @@ export type StructuredMessageSteeringInputs =
       compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'> & {
         fastServiceTier?: string
       }
+      /** A steer now would cut off the answer the model is writing. */
+      writingAnswer?: true
     }
 
 export function codexServiceTierForFastMode(

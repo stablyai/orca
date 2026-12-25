@@ -1,5 +1,5 @@
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
 type Restore = () => Promise<void>

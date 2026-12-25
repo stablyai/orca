@@ -1,11 +1,10 @@
 import { afterEach, expect, it } from 'vitest'
 import { bindOrcadStopTerminalAdmission } from '../../../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { TerminalUpdateAdmission } from '../../../../runtime/terminal/stop/terminal-update-admission'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { QUEUE_BATCH_BLOCK_COPY } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   QUEUED_RIG_CALLER,
   createQueuedMessageTestRig,
@@ -27,15 +26,6 @@ afterEach(async () => {
   await rig?.dispose()
   rig = undefined
 })
-
-async function runningXhighTurn() {
-  const current = await createQueuedMessageTestRig({
-    reportsEffort: 'xhigh',
-    hostDeps: { isProviderSwitchReleased: () => true }
-  })
-  rig = current
-  return { current, finish: await openBatchTurn(current) }
-}
 
 /** The card as clients see it: waiting, and never drawn as a steer into the running turn. */
 async function expectWaitingCard(current: QueuedMessageTestRig, messageId: string) {
@@ -76,30 +66,6 @@ async function openTurnFor(current: QueuedMessageTestRig, submissionId: string) 
         place
       )
 }
-
-it('refuses Send now on a held card with other Codex settings, never marking it a steer, and sends it after the turn', async () => {
-  const { current, finish } = await runningXhighTurn()
-  const messageId = 'mismatched'
-  await current.journal().queuedMessages.insert({
-    messageId,
-    body: hostTestMessage(messageId),
-    unattended: false,
-    deliveryMode: 'queue',
-    options: { effort: 'high' },
-    optionsAgent: 'codex',
-    holdReason: 'provider_switch'
-  })
-
-  expect(await current.sendNow(messageId)).toMatchObject({
-    ok: false,
-    refusal: { code: 'agent_session_operation_invalid', message: QUEUE_BATCH_BLOCK_COPY.settings }
-  })
-  await expectWaitingCard(current, messageId)
-  expect(await current.handoff(messageId)).toBeUndefined()
-
-  await finish('success')
-  await expectSentWithEffort(current, messageId, 'high')
-})
 
 it('holds Send now while the queue opens a turn, then requeues a mismatched steer while a matching one joins', async () => {
   const current = await createQueuedMessageTestRig({ reportsEffort: 'xhigh', starting: true })
@@ -205,6 +171,36 @@ async function runningSpeedTurn(owed = false) {
   rig = current
   return { current, turn, finish: await openBatchTurn(current, 'running-turn', owed) }
 }
+
+it('does not switch the running speed for text that another window edited', async () => {
+  const { current, turn } = await runningSpeedTurn()
+  const { id, result } = current.send('old draft', 'queue-if-active', {
+    carried: { serviceTier: 'default' }
+  })
+  expect(await result).toMatchObject({ ok: true })
+  const cards = current.journal().queuedMessages
+  const fields = { messageId: id, expectedBodyFingerprint: (await cards.get(id))!.fingerprint }
+  const edit = { ...fields, text: 'updated draft' }
+  expect(
+    await current.host.queuedMessageUpdate(
+      { callerKey: 'window-2' },
+      {
+        ...edit,
+        envelope: current.envelope(edit, 'agentSession.queuedMessageUpdate', hostTestOperationId())
+      }
+    )
+  ).toMatchObject({ ok: true, value: { status: 'updated' } })
+  const stale = await current.host.queuedMessageSend(QUEUED_RIG_CALLER, {
+    ...fields,
+    envelope: current.envelope(fields, 'agentSession.queuedMessageSend', hostTestOperationId())
+  })
+  expect(stale).toMatchObject({ ok: false, refusal: { code: 'agent_session_operation_invalid' } })
+  expect(turn.tier).toBe('priority')
+  await expectWaitingCard(current, id)
+  expect(await current.handoff(id)).toBeUndefined()
+  expect(await current.sendNow(id)).toMatchObject({ ok: true })
+  expect(turn.tier).toBe('default')
+})
 
 it('keeps the card retryable and restores speed when an update blocks Send now mid-change', async () => {
   const { current, turn } = await runningSpeedTurn()

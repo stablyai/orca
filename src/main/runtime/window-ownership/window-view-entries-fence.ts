@@ -33,10 +33,7 @@ import {
 } from './window-view-save-fence'
 import { withSharedSplitSelection } from './window-view-shared-split'
 import type { WorkspaceShareLookup } from './window-view-split-fence'
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** Fence a session:patch-entries payload before applying it to the stored partition. */
 export function fenceWindowSessionEntriesPatch(

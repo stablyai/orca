@@ -49,7 +49,6 @@ export function BotRowMarkGlyph({ mark }: { mark: BotRowMark }): React.JSX.Eleme
  *  controls lie over the ends of both, always in the middle. */
 export function BotRowText({
   children,
-  beforeEnd = null,
   value = null,
   mark = null,
   secondLine = null,
@@ -58,8 +57,6 @@ export function BotRowText({
   menu = null
 }: {
   children: React.ReactNode
-  /** Right before the time, such as a shared bot's people icon. */
-  beforeEnd?: React.ReactNode
   /** The time, or what stands in for it. */
   value?: React.ReactNode
   mark?: BotRowMark | null
@@ -86,10 +83,7 @@ export function BotRowText({
       <div className={cn('flex flex-col', controls && covered)}>
         <div className={cn('flex min-w-0 items-center gap-1.5', !controls && covered)}>
           <span className="flex min-w-0 flex-1 items-center gap-1.5">{children}</span>
-          {beforeEnd ? (
-            <span className={cn('flex shrink-0', underControls)}>{beforeEnd}</span>
-          ) : null}
-          {value || mark || beforeEnd ? (
+          {value || mark ? (
             <span
               className={cn(
                 CARD_TIME_SLOT_CLASS_NAME,

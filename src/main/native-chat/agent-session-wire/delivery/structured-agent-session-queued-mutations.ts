@@ -4,7 +4,6 @@
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { trackCodexTierChange } from './structured-agent-session-tier-rollback'
 import { isSystemMailWithdrawalCaller } from '../../agent-session-journal/writing/mail-withdrawal-receipts'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult,
@@ -12,9 +11,10 @@ import type {
   AgentSessionSendResult
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
-import type {
-  AgentSessionQueuedMessageDeleteResult,
-  AgentSessionQueuedMessagesResumeResult
+import {
+  QUEUE_BATCH_BLOCK_COPY,
+  type AgentSessionQueuedMessageDeleteResult,
+  type AgentSessionQueuedMessagesResumeResult
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   QueuedMessageNotConsumableError,
@@ -57,18 +57,11 @@ function queuedReceipt(card: QueuedMessageRow): AgentSessionQueuedSendReceipt {
   return { messageId: card.messageId, position: card.position, state: card.state }
 }
 
-function submissionRowReceipt(
-  ctx: AgentSessionTurnContext,
-  submission: AgentJournalSubmission | undefined
-): CommandReceiptResult {
-  if (submission?.submittedSequence === undefined) {
+function submissionReceipt(ctx: AgentSessionTurnContext, sequence?: number): CommandReceiptResult {
+  if (sequence === undefined) {
     throw new Error('an acknowledged hand-off requires its submission row')
   }
-  return {
-    kind: 'journal-row',
-    epoch: ctx.journal.cursor().epoch,
-    sequence: submission.submittedSequence
-  }
+  return { kind: 'journal-row', epoch: ctx.journal.cursor().epoch, sequence }
 }
 
 export function mutateQueued<TValue>(
@@ -86,19 +79,21 @@ export function mutateQueued<TValue>(
   )
 }
 
+type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string }
+
 /** Override FIFO/hold/working policy only, never send/prompt safety gates; link via queuedMessageId. */
 export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  params: { envelope: AgentSessionMutationEnvelope; messageId: string }
+  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string }
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
-  const { messageId, envelope } = params
-  const operationId = params.envelope.clientOperationId
+  const { messageId, expectedBodyFingerprint } = fields
+  const operationId = envelope.clientOperationId
   /** Sending a pick now while a turn runs ends that turn once the card is marked to go next. */
   let interruptTurnId: string | null = null
   const plan: MutationPlan<AgentSessionSendResult> = {
     method: 'agentSession.queuedMessageSend',
-    fields: { messageId },
+    fields,
     conversationWrite: true,
     commandReceipt: {
       result: (row) => journalRowReceiptResult(row, 'submission'),
@@ -106,7 +101,7 @@ export async function sendQueuedStructuredAgentMessage(
       unwritten: (value, ctx) =>
         'queued' in value
           ? { kind: 'queued-draft', messageId }
-          : submissionRowReceipt(ctx, value.submission)
+          : submissionReceipt(ctx, value.submission?.submittedSequence)
     },
     run: async (ctx): Promise<TurnOutcome<AgentSessionSendResult>> => {
       // Send-now overrides working/FIFO/stored holds, preserving stronger gates.
@@ -133,6 +128,9 @@ export async function sendQueuedStructuredAgentMessage(
           ? { ok: true, value: { clientMessageId: submission.clientMessageId, submission } }
           : invalid('This queued message was already sent.')
       }
+      if (expectedBodyFingerprint !== undefined && row.fingerprint !== expectedBodyFingerprint) {
+        return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
+      }
       // Commands cannot steer; enforce idle-only Send even for older clients.
       if (row.body.command && work.working()) {
         return invalid("A command can't be sent while the agent is working.")
@@ -149,6 +147,9 @@ export async function sendQueuedStructuredAgentMessage(
       if (prepared.kind === 'refused') {
         return { ok: false, refusal: prepared.refusal }
       }
+      const rollback =
+        prepared.kind === 'send' &&
+        trackCodexTierChange(ctx.journal, envelope.clientOperationId, prepared.rollback)
       if (prepared.kind === 'wait') {
         interruptTurnId = prepared.interruptTurnId
         return {
@@ -157,7 +158,6 @@ export async function sendQueuedStructuredAgentMessage(
         }
       }
       const submissionId = operationId
-      const rollback = trackCodexTierChange(ctx.journal, submissionId, prepared.rollback)
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
         await ctx.journal.appendSubmission(
@@ -236,7 +236,7 @@ export async function sendQueuedStructuredAgentMessage(
         : null
     }
   }
-  const result = await mutateQueued(context, caller, params.envelope, plan)
+  const result = await mutateQueued(context, caller, envelope, plan)
   // Outside the lane, once the card is marked: the turn's end is written on that lane.
   queuedPick.interruptTurnForPick(context, envelope.sessionId, result.ok ? interruptTurnId : null)
   return result
@@ -246,7 +246,7 @@ export async function sendQueuedStructuredAgentMessage(
 export function deleteQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  params: { envelope: AgentSessionMutationEnvelope; messageId: string }
+  params: QueuedAction
 ): Promise<AgentSessionMutationResult<AgentSessionQueuedMessageDeleteResult>> {
   const { messageId } = params
   const plan: MutationPlan<AgentSessionQueuedMessageDeleteResult> = {

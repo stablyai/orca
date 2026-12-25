@@ -4,6 +4,7 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
+import { getNativeChatSendShortcutKeys } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -21,7 +22,6 @@ import {
   nativeChatEnterAction,
   nativeChatSendShortcut
 } from '../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
-import { formatKeybinding } from '../../../../shared/keybindings/formatting'
 import { AgentLaunchModelButton } from './AgentLaunchModelButton'
 import { agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
 import { terminalPendingLabel } from './launch-menu/new-tab-agent-menu-model'
@@ -50,7 +50,7 @@ function AgentLaunchSurfaceButtons({
 }): React.JSX.Element {
   const t = useTranslate()
   const platform = getShortcutPlatform()
-  const bindings = NATIVE_CHAT_SEND_BINDINGS[useAppStoreKey('settings', nativeChatSendShortcut)]
+  const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   return (
     <div className="ml-auto flex max-w-full flex-wrap justify-end gap-1">
       {agentPickerButtonOrder(entry).map((surface) => {
@@ -60,7 +60,8 @@ function AgentLaunchSurfaceButtons({
             ? t('agentPicker.launchChat', 'Launch chat')
             : t('agentPicker.launchTerminal', 'Launch terminal')
         const blocked = surface === 'terminal' && terminalBlocked
-        const binding = primary ? bindings.send : bindings.alternate
+        const sends = primary ? 'send' : 'alternate'
+        const binding = NATIVE_CHAT_SEND_BINDINGS[sendShortcut][sends]
         return (
           <Button
             key={surface}
@@ -76,7 +77,7 @@ function AgentLaunchSurfaceButtons({
             {primary ? name : agentSurfaceName(surface, t)}
             <span aria-hidden="true">
               <ShortcutKeyCombo
-                keys={formatKeybinding(binding, platform)}
+                keys={getNativeChatSendShortcutKeys(sendShortcut, sends)}
                 renderKey={(key) => (key === 'Enter' ? <CornerDownLeft className="size-3" /> : key)}
                 className="gap-0.5 opacity-60"
                 keyCapClassName="min-w-0 border-0 bg-transparent p-0 text-2xs text-current shadow-none"

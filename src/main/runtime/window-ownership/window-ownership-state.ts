@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { WorkspaceTransferLocks } from './workspace-transfer-locks'
 import { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import {
@@ -13,6 +14,7 @@ import {
   encodeWindowOwnershipPayload,
   hasMembershipClaim,
   isFloatingTerminalWindowClaim,
+  persistedKindForWindowClaims,
   type ClaimItemIdentity,
   type WindowClaim,
   type WindowClaims,
@@ -23,10 +25,10 @@ import {
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import { sharedParentWindowKeyOfClaims } from '../../../shared/window-ownership/window-claim-batch-mutations'
+import { releaseOwnersByWorkspaceOf } from '../../../shared/window-ownership/window-release-owners'
 import {
   diffWorkspaceOwners,
   ownerByWorkspaceRecord,
-  type OwnershipWorkspaceRow,
   type WorkspaceOwnerDiff
 } from '../../../shared/window-ownership/window-owner-resolution'
 import type { ProjectRootLookup, WindowOwnershipPorts } from './window-ownership-ports'
@@ -39,6 +41,9 @@ export const EMPTY_VIEW: WindowOwnershipView = {
   activeRepoId: null
 }
 
+const sparseRecord = <T extends string>(map?: ReadonlyMap<WorkspaceIdentity, T>) =>
+  map?.size ? Object.fromEntries(map) : undefined
+
 export class WindowOwnershipState {
   claimsByWindow = new Map<string, WindowClaim[]>()
   claimByItem = new Map<ClaimItemIdentity, string>()
@@ -49,6 +54,9 @@ export class WindowOwnershipState {
   viewsByWindow = new Map<string, WindowOwnershipView>()
   windowNumberByKey = new Map<string, number>()
   parentWindowKeyByWindow = new Map<string, string>()
+  /** Replaced as a whole, never changed in place: snapshots hand it out. */
+  nesting: Pick<WindowOwnershipSnapshot, 'releaseOwnerByWorkspace' | 'enclosingClaimByWorkspace'> =
+    {}
 
   readonly workspaceByPty = new Map<string, WorkspaceIdentity>()
   readonly ptysByWorkspace = new Map<WorkspaceIdentity, Set<string>>()
@@ -56,7 +64,6 @@ export class WindowOwnershipState {
   readonly tabByPty = new Map<string, string>()
   /** Where each bound PTY's holder was last put, so a group commit moves only the ones that change. */
   readonly holderByPty = new Map<string, string>()
-  private readonly transferLocks = new WorkspaceTransferLocks()
   readonly closingWindows = new Set<string>()
   readonly restoredRecordsByKey = new Map<string, RestoredWindowClaimRecord>()
   readonly runtimeRehydration = new RuntimeRehydrationBarrier()
@@ -71,6 +78,8 @@ export class WindowOwnershipState {
   private hadClaims = false
   private onHasClaimsChanged: ((hasClaims: boolean) => void) | null = null
   private readonly stateChangeListeners = new Set<() => void>()
+
+  constructor(private readonly transferLocks = new WorkspaceTransferLocks()) {}
 
   onStateChanged(listener: () => void): () => void {
     this.stateChangeListeners.add(listener)
@@ -198,22 +207,24 @@ export class WindowOwnershipState {
     }
   }
 
-  /** Recompute each secondary window's nesting parent window from O1's roots; returns true if changed. */
+  /** Recompute each secondary window's nesting parent window and per-item non-main release owners; returns true if changed. */
   syncParentWindowKeys(roots: ProjectRootLookup): boolean {
     const windows = this.currentWindowClaims()
     const next = new Map<string, string>()
-    let changed = false
+    const nesting = {
+      releaseOwnerByWorkspace: sparseRecord(releaseOwnersByWorkspaceOf(windows, roots)),
+      enclosingClaimByWorkspace: sparseRecord(roots.enclosingClaimAnchorByIdentity)
+    }
     for (const entry of windows) {
       const parent = sharedParentWindowKeyOfClaims(entry.claims, windows, roots, entry.windowKey)
       if (parent) {
         next.set(entry.windowKey, parent)
       }
-      changed ||= this.parentWindowKeyByWindow.get(entry.windowKey) !== parent
     }
-    changed ||= next.size !== this.parentWindowKeyByWindow.size
-    if (changed) {
-      this.parentWindowKeyByWindow = next
-    }
+    const before = [this.nesting, this.parentWindowKeyByWindow]
+    const changed = !isDeepStrictEqual([nesting, next], before)
+    this.nesting = nesting
+    this.parentWindowKeyByWindow = next
     return changed
   }
 
@@ -231,7 +242,8 @@ export class WindowOwnershipState {
       ownerByWorkspace: ownerByWorkspaceRecord(this.applied),
       ...(this.appliedGroups.size > 0
         ? { splitByWorkspace: splitByWorkspaceOf(this, this.readWorkspace) }
-        : {})
+        : {}),
+      ...this.nesting
     }
   }
 
@@ -249,16 +261,7 @@ export class WindowOwnershipState {
     this.claimByWorkspace = next
   }
 
-  planMutation(
-    ports: WindowOwnershipPorts,
-    windows: readonly WindowClaims[]
-  ): {
-    readonly rows: readonly OwnershipWorkspaceRow[]
-    readonly roots: ProjectRootLookup
-    readonly claimByWorkspace: Map<WorkspaceIdentity, ClaimItemIdentity>
-    readonly desired: Map<WorkspaceIdentity, string>
-    readonly diff: WorkspaceOwnerDiff
-  } {
+  planMutation(ports: WindowOwnershipPorts, windows: readonly WindowClaims[]) {
     const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
     const membership = planWindowMembership(windows, membershipInput, this)
     const diff = diffWorkspaceOwners(this.applied, membership.desired)
@@ -281,9 +284,9 @@ export class WindowOwnershipState {
     windowKey: string,
     roots?: ProjectRootLookup
   ): void {
-    const rawClaims = this.claimsByWindow.get(windowKey)
-    // W11: floating terminal ownership never persists across restart/restore.
-    const claims = rawClaims?.filter((claim) => !isFloatingTerminalWindowClaim(claim))
+    const claims = this.claimsByWindow
+      .get(windowKey)
+      ?.filter((claim) => !isFloatingTerminalWindowClaim(claim))
     if (!claims || claims.length === 0) {
       return
     }
@@ -303,7 +306,8 @@ export class WindowOwnershipState {
             roots ?? this.computeRootsForClaims(ports, windows),
             windowKey
           )
-    ports.persistence.setWindowPayload(windowKey, payload, { parentWindowKey })
+    const kind = persistedKindForWindowClaims(claims)
+    ports.persistence.setWindowPayload(windowKey, payload, { parentWindowKey, kind })
   }
 
   updateWindowView(

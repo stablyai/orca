@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { structuredMessageSteeringOptionsDiffer } from '../../../../shared/agent-session/options/codex-message-compiler'
+import { structuredMessageSteeringOptionsDiffer } from '#shared/agent-session/options/codex-message-compiler'
 import {
   CodexAppServerRequestError,
   CodexAppServerTimeoutError
@@ -70,6 +70,27 @@ it('uses the running model’s Fast tier for a legacy toggle and recognizes it o
   expect(
     structuredMessageSteeringOptionsDiffer(live, { fastMode: 'true', serviceTier: 'default' })
   ).toBe(true)
+})
+
+it('keeps an in-progress answer protected when the live speed changes and rolls back', async () => {
+  const turn = runningTurn(async () => {})
+  turn.session.writingAnswer = true
+  const change = await turn.change('priority')
+  if (!change) {
+    throw new Error('expected a confirmed change')
+  }
+  const live = () => readCodexMessageSteeringInputs(turn.session, binding)
+  expect(live()).toMatchObject({
+    writingAnswer: true,
+    compiler: { activeInput: { serviceTier: 'priority' } }
+  })
+  await change.rollback()
+  expect(live()).toMatchObject({
+    writingAnswer: true,
+    compiler: { activeInput: { serviceTier: 'default' } }
+  })
+  turn.session.writingAnswer = false
+  expect(live()).not.toHaveProperty('writingAnswer')
 })
 
 it('compensates a lost update reply and retries an unacknowledged restore once', async () => {

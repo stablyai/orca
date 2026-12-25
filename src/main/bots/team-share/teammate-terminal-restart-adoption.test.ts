@@ -11,7 +11,7 @@ import { adoptStablePane } from '../../ipc/pty/pane/adopt-stable'
 import { persistFreshPaneBinding } from '../../ipc/pty/pane/fresh-pane-binding'
 import { resolveStablePaneOwner } from '../../ipc/pty/pane/stable-owner'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../ipc/pty/provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../providers/pty/registry'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {

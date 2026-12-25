@@ -1,9 +1,10 @@
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
 import { AGENT_HOOK_INSTALL_PLUGINS_METHOD } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { selectOpenCodePluginSources } from '../installation/opencode-plugin-settings'
 import type { ManagedHookDetectionSettings } from '../installation/managed-hook-detection-commands'
 import type { PluginSources } from '../../../wsl-guest/plugins/installation/plugin-sources'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type GuestPluginInstallDeps = {
   pluginSources: () => PluginSources
@@ -37,7 +38,7 @@ export async function requestGuestOpenCodeOverlayDir(
       ...(launchKind ? { launchKind } : {})
     })
     const overlayDirs: Record<string, unknown> =
-      isRecord(res) && isRecord(res.overlayDirs) ? res.overlayDirs : {}
+      isPlainRecord(res) && isPlainRecord(res.overlayDirs) ? res.overlayDirs : {}
     const dir = overlayDirs.opencode
     const dir2 = overlayDirs.opencode2
     const piDir = overlayDirs.pi
@@ -66,13 +67,11 @@ export async function requestGuestOpenCodeOverlayDir(
       : { kind: 'none' }
   } catch (err) {
     // Older guests lack the handler (-32601); connection loss and disposal are routine teardown.
-    const code = isRecord(err) ? err.code : undefined
+    const code = isPlainRecord(err) ? err.code : undefined
     if (code === -32601 || code === 'CONNECTION_LOST' || code === 'DISPOSED' || mux.isDisposed()) {
       return { kind: 'unavailable' }
     }
-    deps.warn(
-      `[agent-hooks] WSL installPlugins for '${distro}' failed: ${err instanceof Error ? err.message : String(err)}`
-    )
+    deps.warn(`[agent-hooks] WSL installPlugins for '${distro}' failed: ${errorMessage(err)}`)
     return { kind: 'unavailable' }
   }
 }

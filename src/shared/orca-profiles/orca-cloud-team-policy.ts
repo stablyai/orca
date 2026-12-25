@@ -13,6 +13,7 @@ export const ORCA_CLOUD_TEAM_POLICY_FLAGS = {
   mobileRelay: 'relay.use',
   bots: 'desktop.bots',
   computerUse: 'desktop.computerUse',
+  agentFullAccess: 'agents.fullAccess',
   browserUse: 'desktop.browserUse',
   browserCookieImport: 'browser.cookieImport',
   browserPasswordImport: 'browser.passwordImport',

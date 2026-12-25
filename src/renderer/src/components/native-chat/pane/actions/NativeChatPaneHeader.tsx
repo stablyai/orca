@@ -73,7 +73,7 @@ export function NativeChatPaneHeader({
   const light = colorScheme ? colorScheme === 'light' : !documentDark
   const handOffLabel = t(
     'components.agentSessionContinuation.handOffToAnotherAgent',
-    'Hand off to agent'
+    'Hand Off to Agent'
   )
   // Whose Home this chat is: on a shared agent the Home slot is the viewer's own.
   const homeOf = hostedChat && homeRule && bot ? botHomeOfSession(bot, nativeChat.sessionId) : null

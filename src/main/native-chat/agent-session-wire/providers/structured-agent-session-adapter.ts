@@ -157,6 +157,7 @@ export type StructuredAgentSessionAcquireInput = Pick<
 
 type SteeringTarget = { sessionId: string; fence: number; acquisitionGeneration: string | null }
 type TierChange = { turnId: string; serviceTier: string; legacyFast?: true }
+type TierUpdate = SteeringTarget & TierChange & { onTierRestored?: () => void }
 
 export type StructuredAgentSessionSetOptionInput = {
   sessionId: string
@@ -320,9 +321,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   noteModelPick?(input: { sessionId: string; fence: number }): void
   /** Finite live compiler facts for this exact child, without a proposed card. */
   captureMessageSteeringInputs?(input: SteeringTarget): StructuredMessageSteeringInputs
-  updateTurnServiceTier?(
-    input: SteeringTarget & TierChange & { onTierRestored?: () => void }
-  ): Promise<false | { rollback: () => Promise<void> }>
+  updateTurnServiceTier?(input: TierUpdate): Promise<false | { rollback: () => Promise<void> }>
   /** Synchronous capability projection; never acquires inventory or changes saved intent. */
   projectOptions?(
     sessionId: string,
@@ -338,6 +337,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     agent: string
     accountHome: AgentSessionAccountHome
     prompt: string
+    purpose?: 'conversation-name' | 'prompt-suggestion'
+    model?: string
+    signal?: AbortSignal
     shouldExecute?: () => boolean
   }): Promise<string | null>
   /** Copy the provider conversation without changing the chat’s ID; omit for CLI-based forks. */

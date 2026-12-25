@@ -1,4 +1,4 @@
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
@@ -18,7 +18,6 @@ import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-s
 import {
   CODEX_MESSAGE_CONTROL_KEYS,
   compileCodexMessageOptions,
-  codexMessageInputOptions,
   type StructuredMessageSteeringInputs
 } from '../../../../shared/agent-session/options/codex-message-compiler'
 
@@ -45,39 +44,6 @@ function withRunningTier(session: CodexSession, options: AgentSessionExecutionOp
   return tier && tier.serviceTier !== null && session.activeTurnIds?.has(tier.turnId)
     ? { ...options, serviceTier: tier.serviceTier }
     : { ...options }
-}
-
-/** Intent belongs to this exact acquisition; catalog/readback differences are not send barriers. */
-export function readCodexAppliedInputOptions(
-  session: CodexSession | undefined,
-  input: {
-    fence: number
-    acquisitionGeneration: string | null
-    next: AgentSessionExecutionOptions | undefined
-  }
-): { active: AgentSessionExecutionOptions; next: AgentSessionExecutionOptions } | null {
-  if (
-    !session ||
-    session.ended ||
-    session.connection.closed ||
-    session.fence !== input.fence ||
-    session.acquisitionGeneration !== input.acquisitionGeneration ||
-    !session.appliedTurnInputOptions ||
-    tierUnconfirmed(session)
-  ) {
-    return null
-  }
-  const active = withRunningTier(session, session.appliedTurnInputOptions)
-  const requested = input.next ?? Object.fromEntries(session.options)
-  return {
-    active,
-    next: codexMessageInputOptions(
-      requested,
-      active,
-      session.appliedTurnOptions,
-      runningFastTier(session)
-    )
-  }
 }
 
 function runningFastTier(session: CodexSession): string | undefined {
@@ -117,7 +83,8 @@ export function readCodexMessageSteeringInputs(
       fastServiceTier: runningFastTier(session),
       active: withRunningTier(session, session.appliedTurnOptions),
       activeInput: withRunningTier(session, session.appliedTurnInputOptions)
-    }
+    },
+    ...(session.writingAnswer ? { writingAnswer: true as const } : {})
   }
 }
 

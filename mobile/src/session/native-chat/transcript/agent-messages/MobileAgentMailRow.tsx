@@ -89,9 +89,7 @@ export function MobileAgentMailRow({
         count={count}
         title={title}
         preview={preview}
-        trailing={
-          waiting ? t('chat.agentMessage.row.notTakenYet', 'Not taken yet') : (time?.short ?? null)
-        }
+        trailing={waiting ? t('chat.agentMessage.row.notTakenYet', 'Not taken yet') : null}
         dimmed={waiting}
         onPress={details ? () => setOpen(true) : undefined}
         onLongPress={details ? onLongPress : undefined}
@@ -108,7 +106,7 @@ export function MobileAgentMailRow({
             after?.()
           }}
           title={sheetTitle}
-          subtitle={sheetSubtitle}
+          subtitle={[sheetSubtitle, time?.short].filter(Boolean).join(' · ')}
         >
           {details(close)}
         </MobileNativeChatEventSheet>

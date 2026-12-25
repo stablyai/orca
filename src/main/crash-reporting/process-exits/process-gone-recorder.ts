@@ -9,6 +9,7 @@ import {
 } from '../../../shared/crash-reporting/posix-wait-status'
 import { describeWindowsExitCode } from '../../../shared/crash-reporting/crash-report-exit-code'
 import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { CrashReportStore } from '../reports/crash-report-store'
 import { getCrashBreadcrumbSnapshot } from '../breadcrumbs/crash-breadcrumb-store'
 import {
@@ -120,7 +121,7 @@ function persistFailureData(event: ProcessGoneCrashEvent, error: unknown) {
   return {
     ...buildSuppressedProcessGoneBreadcrumbData(event),
     errorName: error instanceof Error ? error.name : typeof error,
-    errorMessage: sanitizeCrashReportString(error instanceof Error ? error.message : String(error)),
+    errorMessage: sanitizeCrashReportString(errorMessage(error)),
     ...(errorCode ? { errorCode } : {})
   }
 }
@@ -161,12 +162,11 @@ export function recordProcessGoneCrash(
     // Coalesce recoverable crash loops to bound breadcrumb, span and forced-flush traffic.
     const suppressedData = buildSuppressedProcessGoneBreadcrumbData(event)
     const origin = processGoneRendererOrigin(event)
+    const coalesceKey = suppressedProcessGoneCoalesceKey(suppressedData)
     recordCoalescedDurableCrashBreadcrumb({
       name: 'process_gone_suppressed',
       data: suppressedData,
-      coalesceKey: origin
-        ? `${origin}\u0000${suppressedProcessGoneCoalesceKey(suppressedData)}`
-        : suppressedProcessGoneCoalesceKey(suppressedData),
+      coalesceKey: origin ? `${origin}\u0000${coalesceKey}` : coalesceKey,
       minIntervalMs: SUPPRESSED_PROCESS_GONE_COALESCE_MS,
       ...(origin ? { origin } : {})
     })
@@ -298,13 +298,13 @@ export function recordProcessGoneCrash(
         crashedAtMs,
         expectedProcessType,
         capture,
-        event.exitCode
+        event
       ).catch((error) => {
         console.error('[crash-reporting] Failed to attach minidump signature:', error)
         recordDurableCrashBreadcrumb(
           'minidump_signature_attach_failed',
           buildSuppressedProcessGoneBreadcrumbData(event),
-          error instanceof Error ? error.message : String(error),
+          errorMessage(error),
           processGoneRendererOrigin(event)
         )
       })
