@@ -11,6 +11,7 @@ import {
   botGroupAnsweredOperation,
   botGroupLatestOperation,
   botGroupTurnContinued,
+  botGroupTurnOpenedBy,
   botGroupTurnOperation
 } from './bot-group-turn-operations'
 
@@ -194,4 +195,53 @@ it("gives a cut answer the turns Orca's own continue carries it on in", () => {
   expect(read(chain.items).turn.outcome).toBe('failure')
   expect(botGroupAnsweredOperation({ items, submissions }, 'turn-2')).toBe('room')
   expect(botGroupAnsweredOperation({ items, submissions }, 'turn-3')).toBe('next')
+})
+
+it('finds the turn an operation opened, whichever way its send names it', () => {
+  const chain = botGroupTurnChain(['plain', 'card-send', 'steered-into', 'shared', 'taken-back'])
+  const [plain, cardSend, steeredInto, shared, takenBack] = chain.submissions
+  const steer = (clientMessageId: string, turnItemId: string, providerItemId: string | null) => ({
+    ...plain,
+    clientMessageId,
+    providerItemId,
+    answeredInTurn: { turnItemId, via: 'steer' as const }
+  })
+  const snapshot = {
+    items: chain.items.map((item) => {
+      if (item.body.kind !== 'turn') {
+        return item.itemId === agentJournalSubmissionKey('shared')
+          ? { ...item, itemId: 'provider-shared' }
+          : item
+      }
+      const userItemId = { 'turn-3': 'provider-shared', 'turn-4': 'never-echoed' }[item.itemId]
+      return userItemId ? { ...item, body: { ...item.body, userItemId } } : item
+    }),
+    submissions: [
+      steer('steer', 'turn-2', null),
+      steer('shared-steer', 'turn-3', 'provider-shared'),
+      { ...plain, answeredInTurn: undefined },
+      { ...cardSend, queuedMessageId: 'card', answeredInTurn: undefined },
+      { ...steeredInto, answeredInTurn: undefined },
+      { ...shared, providerItemId: 'provider-shared', answeredInTurn: undefined },
+      {
+        ...takenBack,
+        dispatchState: 'rejected' as const,
+        rejection: { kind: 'cancelled' }
+      }
+    ]
+  }
+  const opened = {
+    plain: 'turn-0',
+    card: 'turn-1',
+    'steered-into': 'turn-2',
+    shared: 'turn-3',
+    'taken-back': 'turn-4'
+  }
+  for (const [operationId, turnItemId] of Object.entries(opened)) {
+    expect(botGroupTurnOpenedBy(snapshot, operationId)?.itemId).toBe(turnItemId)
+    expect(botGroupTurnOperation(snapshot, turnItemId)).toBe(operationId)
+  }
+  for (const operationId of ['card-send', 'steer', 'shared-steer', 'unknown']) {
+    expect(botGroupTurnOpenedBy(snapshot, operationId)).toBeUndefined()
+  }
 })

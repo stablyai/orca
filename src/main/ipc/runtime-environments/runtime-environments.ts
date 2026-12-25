@@ -11,6 +11,7 @@ import { getRuntimeEnvironmentRegistryRoot } from './catalog/runtime-environment
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { Store } from '../../persistence/loading-store/store'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
+import { noteWslHostWorktreeListing } from '../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
 import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import {
   registerRuntimeEnvironmentConnectivityHandlers,
@@ -300,13 +301,15 @@ export async function registerRuntimeEnvironmentHandlers(
   registerRuntimeEnvironmentPassiveHandlers(
     getUserDataPath,
     readDesktopConnectorAccount,
-    (environment, method, response) =>
+    (environment, method, response) => {
       recordHostRepoCatalogAnswer(
         store.parts.hostRepoCatalogSnapshots,
         environment,
         method,
         response
-      ),
+      )
+      noteWslHostWorktreeListing(environment, method, response)
+    },
     store
   )
   registerLazyRuntimeEnvironmentHandlers({
