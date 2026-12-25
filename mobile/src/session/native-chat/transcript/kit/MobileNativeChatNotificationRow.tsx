@@ -129,28 +129,15 @@ export function MobileNativeChatNotificationRow({
           ) : null}
         </View>
         {listed ? (
-          <View style={styles.listedWords}>
-            <Text numberOfLines={2} style={[styles.title, rowType, dimmed && styles.dimmed]}>
-              {title}
-            </Text>
-            {trailing ? (
-              <Text style={[styles.listedDetail, chatMetaType(fontScale)]}>{trailing}</Text>
-            ) : null}
-            {preview || warning ? (
-              <Text
-                numberOfLines={listed.failed || warning ? undefined : 1}
-                style={[
-                  styles.listedDetail,
-                  listed.failed && styles.warning,
-                  chatMetaType(fontScale)
-                ]}
-              >
-                {preview}
-                {preview && warning ? ' · ' : null}
-                {warning ? <Text style={styles.warning}>{warning}</Text> : null}
-              </Text>
-            ) : null}
-          </View>
+          <ListedWords
+            title={title}
+            state={trailing}
+            preview={preview}
+            warning={warning}
+            failed={listed.failed}
+            dimmed={dimmed}
+            fontScale={fontScale}
+          />
         ) : (
           <Text
             numberOfLines={wraps ? (onPress ? 3 : undefined) : 1}
@@ -197,6 +184,43 @@ export function MobileNativeChatNotificationRow({
             {action.label}
           </Text>
         </Pressable>
+      ) : null}
+    </View>
+  )
+}
+
+/** A listed row's words: its title, then a state such as "Not taken yet", then its detail. */
+function ListedWords({
+  title,
+  state,
+  preview,
+  warning,
+  failed,
+  dimmed,
+  fontScale
+}: Pick<
+  MobileNativeChatNotificationRowProps,
+  'title' | 'preview' | 'warning' | 'dimmed' | 'fontScale'
+> & { state?: string | null; failed: boolean }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <View style={styles.listedWords}>
+      <Text
+        numberOfLines={2}
+        style={[styles.title, chatRowType(fontScale), dimmed && styles.dimmed]}
+      >
+        {title}
+      </Text>
+      {state ? <Text style={[styles.listedDetail, chatMetaType(fontScale)]}>{state}</Text> : null}
+      {preview || warning ? (
+        <Text
+          numberOfLines={failed || warning ? undefined : 1}
+          style={[styles.listedDetail, failed && styles.warning, chatMetaType(fontScale)]}
+        >
+          {preview}
+          {preview && warning ? ' · ' : null}
+          {warning ? <Text style={styles.warning}>{warning}</Text> : null}
+        </Text>
       ) : null}
     </View>
   )
