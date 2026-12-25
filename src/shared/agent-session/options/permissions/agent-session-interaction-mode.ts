@@ -98,15 +98,7 @@ export function agentSessionInteractionCommand(
 export function structuredAgentSessionComposerSnapshot(
   snapshot: SessionOptionDescriptor[],
   switchingAgent: boolean
-): SessionOptionDescriptor[]
-export function structuredAgentSessionComposerSnapshot(
-  snapshot: readonly SessionOptionDescriptor[],
-  switchingAgent: boolean
-): readonly SessionOptionDescriptor[]
-export function structuredAgentSessionComposerSnapshot(
-  snapshot: readonly SessionOptionDescriptor[],
-  switchingAgent: boolean
-): readonly SessionOptionDescriptor[] {
+): SessionOptionDescriptor[] {
   return switchingAgent && snapshot.some((entry) => entry.id === 'interactionMode')
     ? snapshot.filter((entry) => entry.id !== 'interactionMode')
     : snapshot
