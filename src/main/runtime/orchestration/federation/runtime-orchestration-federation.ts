@@ -111,27 +111,18 @@ export class RuntimeOrchestrationFederation {
         expectedEnvironmentPairingRevision,
         { ...sendOptions, expectedRuntimeId }
       )
-    if (replayOnly) {
-      // Releases without a contract fence ignore the version. Pin the send to the runtime we probed.
-      const { runtimeId } = await this.verifyWorkerServerContract(
-        transport,
-        selector,
-        timeoutMs,
-        internal,
-        true
-      )
-      return sendResult(await send(runtimeId))
-    }
     const response =
-      isOrchestrationMutation(method, params) && !contractVerified
+      replayOnly || (isOrchestrationMutation(method, params) && !contractVerified)
         ? await sendOnVerifiedFederationRuntime({
             selector,
             method,
             params,
             verifiedRuntimeIds: this.contractVerifiedRuntimeIds,
+            requireFreshVerification: replayOnly,
             verifiedInterruptSupport: this.verifiedInterruptSupport,
             send,
-            verify: () => this.verifyWorkerServerContract(transport, selector, timeoutMs, internal)
+            verify: () =>
+              this.verifyWorkerServerContract(transport, selector, timeoutMs, internal, replayOnly)
           })
         : await send()
     return sendResult(response)

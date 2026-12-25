@@ -1,3 +1,4 @@
+import { RESERVE_REMOTE_PLACEMENT_SQL } from './remote-owned-schema-sql'
 import type { TaskRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { OrchestrationError } from '../../orchestration-error'
@@ -25,6 +26,7 @@ import {
 import { getOpenRemoteRunLink, type RemoteRunLinkRow } from './remote-run-links'
 import {
   acceptRemotePlacement,
+  placementRoom,
   getLiveRemotePlacement,
   getRemotePlacement,
   noteRemoteRunLinkPeerRun,
@@ -42,7 +44,7 @@ type TaskCreation = Omit<Parameters<OrchestrationDb['createTask']>[0], 'id' | 'r
 /**
  * Claims the Task for a start on the link's server before the start is sent: the Task is
  * dispatched here and fenced from every other start until the server answers. A same-key retry
- * finds its own reservation and clears its never-sent mark before it sends. `nothingSent` says no
+ * finds its own reservation. Room starts clear the never-sent mark at the socket. `nothingSent` says no
  * earlier send under this key can have reached the server. Creates the Task (under its adopted ID)
  * when `create` is given.
  */
@@ -53,6 +55,7 @@ export function reserveRemotePlacement(
     taskId: string
     requestKey: string
     roomOperationId?: string | null
+    botWorkJson?: string | null
     create?: TaskCreation
     retryOf?: string
     retriesAttemptHere?: boolean
@@ -100,39 +103,24 @@ export function reserveRemotePlacement(
     const { retryOf, retriesAttemptHere } = params
     claimTaskForStart(db, task, { retryOf, retriesAttemptHere, onServer: link.environment_id })
     const creator = resolveRemotePlacementCreator(db, link.run_id, params)
-    db.db
-      .prepare(
-        `INSERT INTO remote_placements (
-           task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status,
-           dispatch_id, send_attempt, creator_orca_session_id, creator_pane_key, creator_handle,
-           creator_turn_source, room_operation_id, room_request_key
-         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(task_id) DO UPDATE SET
-           run_id = excluded.run_id, environment_id = excluded.environment_id,
-           conversation_id = excluded.conversation_id, state = 'reserved', asker_unproven = 0,
-           request_key = excluded.request_key, prior_task_status = excluded.prior_task_status,
-           dispatch_id = excluded.dispatch_id, never_sent_at = NULL, send_attempt = 1,
-           creator_orca_session_id = excluded.creator_orca_session_id,
-           creator_pane_key = excluded.creator_pane_key, creator_handle = excluded.creator_handle,
-           creator_turn_source = excluded.creator_turn_source, room_operation_id = excluded.room_operation_id,
-           room_request_key = excluded.room_request_key`
-      )
-      .run(
-        task.id,
-        link.run_id,
-        link.environment_id,
-        link.conversation_id,
-        params.requestKey,
-        task.status,
-        // An attempt that ran here is not the server's, so a refusal there leaves no placement.
-        retriesAttemptHere ? null : (retryOf ?? null),
-        creator.creatorOrcaSessionId,
-        creator.creatorPaneKey,
-        creator.creatorHandle,
-        creator.creatorTurnSource,
-        params.roomOperationId ?? null,
-        params.roomOperationId ? params.requestKey : null
-      )
+    db.db.prepare(RESERVE_REMOTE_PLACEMENT_SQL).run(
+      task.id,
+      link.run_id,
+      link.environment_id,
+      link.conversation_id,
+      params.requestKey,
+      task.status,
+      // An attempt that ran here is not the server's, so a refusal there leaves no placement.
+      retriesAttemptHere ? null : (retryOf ?? null),
+      creator.creatorOrcaSessionId,
+      creator.creatorPaneKey,
+      creator.creatorHandle,
+      creator.creatorTurnSource,
+      params.roomOperationId ?? null,
+      params.roomOperationId ? params.requestKey : null,
+      params.botWorkJson ?? null,
+      params.roomOperationId ?? null
+    )
     transitionLifecycleWithDb(db.db, {
       entity: 'task',
       id: task.id,
@@ -171,7 +159,8 @@ export function releaseRemotePlacement(
       // A refused retry leaves the attempt it retried as the Task's current one.
       if (placement.dispatch_id) {
         db.db
-          .prepare(`UPDATE remote_placements SET state = 'accepted' WHERE task_id = ?`)
+          .prepare(`UPDATE remote_placements SET state = 'accepted', never_sent_at = NULL,
+            room_operation_id = NULL, room_request_key = NULL, bot_work_json = NULL WHERE task_id = ?`)
           .run(taskId)
       } else {
         db.db.prepare('DELETE FROM remote_placements WHERE task_id = ?').run(taskId)
@@ -222,6 +211,11 @@ export function recordRemoteStart(
     // This Orca's own receipt of the start it sent: its asker is the attempt's, as a local creator.
     if (adopted && placement?.request_key === params.requestKey && !placement.asker_unproven) {
       markRemoteAskerProven(db, adopted.dispatch_id, placement)
+      // Older relays accepted the receipt without restoring its room binding.
+      const room = placementRoom(placement)
+      if (room && placement.state === 'accepted' && placement.dispatch_id === adopted.dispatch_id) {
+        db.bindBotGroupWorker(adopted.dispatch_id, room)
+      }
     }
     const record = link && adopted ? settleRemoteStartAnswer(db, link, adopted, params) : undefined
     if (record && params.peerRunId) {

@@ -58,7 +58,7 @@ export class BotWorkRecord {
    *  conversation's workers records nothing. */
   async started(
     turn: BotTurnAddress,
-    start: { taskId: string; dispatchId: string; host: BotWorkHost }
+    start: { taskId: string; dispatchId: string; host: BotWorkHost; recoveredAtStart?: number }
   ): Promise<void> {
     const bind = { ...turn, ...start }
     const store = this.deps.store()

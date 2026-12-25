@@ -138,27 +138,33 @@ describe('worker_done retry after a possibly delivered timeout', () => {
   it('refuses a peer worker start without a retained receipt before creating a Task', async () => {
     const { dispatcher, db, activeRunId } = setupWorker()
     const adoptTaskId = 'task_123456abcdef'
-    const result = await dispatcher.dispatch(
-      {
-        id: 'retry',
-        authToken: '',
-        method: 'orchestration.workerStart',
-        params: {
-          adoptTaskId,
-          spec: 'recover only',
-          agent: 'codex',
-          worktree: 'id:repo::worktree'
-        },
-        orchestrationPeerRun: {
-          runId: activeRunId,
-          conversationId: 'peerconv_123456abcdef',
-          label: 'home'
-        },
-        orchestrationRequestId: 'peer-start',
-        orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
+    const request = {
+      id: 'retry',
+      authToken: '',
+      method: 'orchestration.workerStart',
+      params: {
+        adoptTaskId,
+        spec: 'recover only',
+        agent: 'codex',
+        worktree: 'id:repo::worktree'
       },
-      { clientKind: 'runtime', pairedDeviceId: 'paired', authenticatedCallerFingerprint: 'fp_home' }
-    )
+      orchestrationPeerRun: {
+        runId: activeRunId,
+        conversationId: 'peerconv_123456abcdef',
+        label: 'home'
+      },
+      orchestrationRequestId: 'peer-start',
+      orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
+    }
+    await expect(dispatcher.dispatch(request)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'mail_requires_server_pairing' }
+    })
+    const result = await dispatcher.dispatch(request, {
+      clientKind: 'runtime',
+      pairedDeviceId: 'paired',
+      authenticatedCallerFingerprint: 'fp_home'
+    })
     expect(result).toMatchObject({ ok: false, error: { code: 'retry_not_replayable' } })
     expect(db.getTask(adoptTaskId)).toBeUndefined()
   })

@@ -1,3 +1,4 @@
+import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
 import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { createHash } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -38,6 +39,7 @@ export async function callRemoteOwnedServer(
     params: unknown
     timeoutMs: number
     replayOnly?: boolean
+    beforeSend?: () => void
     requestId?: string
     asPerson?: boolean
     whileLink: readonly RemoteRunLinkRow['state'][]
@@ -103,6 +105,7 @@ export async function callRemoteOwnedServer(
       ) {
         throw pairingChanged(now)
       }
+      call.beforeSend?.()
       return true
     }
   }
@@ -140,4 +143,22 @@ export async function callRemoteOwnedServer(
 /** The server sees every caller here as one pairing, so the key is scoped to the caller first: two callers reusing an ID never collide there, and one caller retrying gets its first answer. */
 export function remoteForwardRequestId(callerNamespace: string, requestId: string): string {
   return `fwd:${createHash('sha256').update(`${callerNamespace}\n${requestId}`).digest('hex').slice(0, 40)}`
+}
+
+/** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the
+ *  caller made itself, stay here. */
+export function serverStartOptions(params: WorkerStartInput) {
+  const {
+    from: _from,
+    run: _run,
+    on: _on,
+    task: _task,
+    deps: _deps,
+    parent: _parent,
+    chatLineage: _chatLineage,
+    inheritedLaunchPreferences: _inheritedLaunchPreferences,
+    inheritedWorktree: _inheritedWorktree,
+    ...options
+  } = params
+  return options
 }

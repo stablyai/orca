@@ -26,6 +26,8 @@ export async function sendOnVerifiedFederationRuntime(args: {
   selector: string
   method: string
   params: unknown
+  // A cached runtime may not have proved replay-only support.
+  requireFreshVerification?: boolean
   verifiedRuntimeIds: Map<string, string>
   verifiedInterruptSupport: Map<string, boolean>
   send: (expectedRuntimeId: string, params: unknown) => Promise<RuntimeRpcResponse<unknown>>
@@ -48,7 +50,11 @@ export async function sendOnVerifiedFederationRuntime(args: {
   }
   const cachedSupportsInterrupt = verifiedInterruptSupport.get(selector) === true
 
-  if (verifiedRuntimeId && (!needsInterrupt || cachedSupportsInterrupt)) {
+  if (
+    !args.requireFreshVerification &&
+    verifiedRuntimeId &&
+    (!needsInterrupt || cachedSupportsInterrupt)
+  ) {
     const response = await send(verifiedRuntimeId, params)
     if (response.ok || response.error.code !== 'runtime_environment_changed') {
       return response

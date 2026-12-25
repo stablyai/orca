@@ -10,7 +10,11 @@ import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
 import { importRemoteOwnedItem } from './remote-owned-import'
 import { recordRemoteStart, reserveRemotePlacement } from './remote-placements'
-import { getRemotePlacement, markRemotePlacementNeverSent } from './remote-placement-hold'
+import {
+  beginRoomSend,
+  getRemotePlacement,
+  markRemotePlacementNeverSent
+} from './remote-placement-hold'
 import { openRemoteRunLink, remoteServerPin } from './remote-run-links'
 import { getRemoteDispatch } from './remote-dispatch-records'
 import {
@@ -615,7 +619,22 @@ it('binds a worker to the original room when the relay beats a lost start receip
   run.fail(id, 'never-ready')
   run.pull()
   expect(run.roomOf(id)).toBe('original-turn')
-  run.reserve(BOT_THREAD_TURN, KEY, undefined, 'later-turn')
+  expect(() => run.reserve(BOT_THREAD_TURN, KEY, undefined, 'later-turn')).toThrow(
+    /already in flight/
+  )
+  run.receive(id)
+  expect(run.roomOf(id)).toBe('original-turn')
+})
+
+it('repairs the original room when an older relay accepted the dispatch without binding it', () => {
+  const run = pairedRun(BOT_THREAD_TURN)
+  run.reserve(BOT_THREAD_TURN, KEY, undefined, 'original-turn')
+  const id = run.start()
+  run.fail(id, 'never-ready')
+  run.pull()
+  run.home.db.prepare('DELETE FROM bot_group_worker_operations WHERE dispatch_id = ?').run(id)
+  run.receive(id, 'different-key')
+  expect(run.roomOf(id)).toBeNull()
   run.receive(id)
   expect(run.roomOf(id)).toBe('original-turn')
 })
@@ -631,6 +650,22 @@ it('ignores room columns left by a legacy writer replacing a reservation', () =>
   run.pull()
   expect(getRemotePlacement(run.home, TASK)?.dispatch_id).toBe(id)
   expect(run.roomOf(id)).toBeNull()
+})
+
+it('allows recovery after a crash before sending but fences the superseded sender', () => {
+  const run = pairedRun(BOT_THREAD_TURN)
+  run.reserve(BOT_THREAD_TURN, KEY, undefined, 'abandoned-turn')
+  expect(getRemotePlacement(run.home, TASK)?.never_sent_at).toBeTruthy()
+  run.reserve(BOT_THREAD_TURN, KEY, undefined, 'new-turn')
+  expect(() => beginRoomSend(run.home, TASK, KEY, 1)).toThrow(/superseded/)
+  beginRoomSend(run.home, TASK, KEY, 2)
+  expect(getRemotePlacement(run.home, TASK)?.never_sent_at).toBeNull()
+  expect(() => run.reserve(BOT_THREAD_TURN, KEY, undefined, 'later-turn')).toThrow(
+    /already in flight/
+  )
+  const id = run.start()
+  run.receive(id)
+  expect(run.roomOf(id)).toBe('new-turn')
 })
 
 it('captures a fresh turn on the first actual send after a never-sent attempt', () => {

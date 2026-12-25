@@ -1,3 +1,4 @@
+import { pairedOrchestrationPeers } from '../../../../../orchestration/federation/environment-transport'
 import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { startRemoteOwnedWorker } from '../../../../../orchestration/federation/remote-owned/remote-owned-start'
@@ -213,11 +214,15 @@ async function askFromRoomWorker(wakes: number, { directSend = false } = {}) {
   if (directSend) {
     await expect(start).rejects.toMatchObject({ code: 'invalid_argument' })
     expect(db.getDispatchContext(task.id)).toBeUndefined()
+    const connection = {
+      endpoint: 'ws://localhost',
+      hostPublicKeyB64: 'cGVlcg==',
+      credential: { kind: 'token', deviceToken: 'test-token' }
+    } as const
     vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue({
       environmentId: 'env_server',
       name: 'server',
-      peerFingerprint: 'fp_server',
-      homePeerFingerprint: 'fp_home',
+      ...pairedOrchestrationPeers(connection.hostPublicKeyB64, connection.credential.deviceToken),
       pairingRevision: 1
     })
     vi.spyOn(runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
@@ -246,7 +251,13 @@ async function askFromRoomWorker(wakes: number, { directSend = false } = {}) {
     expect(getRemotePlacement(db, task.id)).toBeUndefined()
     expect(db.getTask(task.id)?.status).toBe(task.status)
     const capture = vi.spyOn(groups, 'captureLiveOperation').mockResolvedValueOnce(operationId)
-    remote.mockRejectedValueOnce(new OrchestrationError('operation_unknown', 'lost reply'))
+    remote.mockImplementationOnce(async (...args) => {
+      expect(getRemotePlacement(db, task.id)?.never_sent_at).toBeTruthy()
+      const guard = await args[5]?.prepareGuard?.(connection)
+      expect(guard?.()).toBe(true)
+      expect(getRemotePlacement(db, task.id)?.never_sent_at).toBeNull()
+      throw new OrchestrationError('operation_unknown', 'lost reply')
+    })
     await expect(startRemote()).rejects.toMatchObject({ code: 'operation_unknown' })
     expect(getRemotePlacement(db, task.id)?.state).toBe('reserved')
     const receipt = { state: 'ready', dispatchId: 'ctx_123456abcdef', taskId: task.id }

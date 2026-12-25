@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import SyncDatabase from '../sqlite/sync-database'
 import { BotWorkRecord, type BotTurnAddress, type BotWorkWorker } from './bot-work-record'
-import { prepareBotWorkerStart } from './bot-work-start'
+import { prepareBotWorkerStart, recoverBotWorkerStart } from './bot-work-start'
 import { botWorkStoreFile } from './bot-work-ops'
 import { BotWorkStore } from './bot-work-store'
 import { workerBotWork } from './bot-work-worker.test-fixture'
@@ -102,6 +102,25 @@ describe('the work record across a bot chats', () => {
     await start(ROOM, 'd-room')
     expect(await record.list('bot-1')).toMatchObject([
       { dispatchId: 'd-room', source: { source: 'app', title: 'Release room' } }
+    ])
+  })
+
+  it('recovers a lost response under the original connector after the turn ends', async () => {
+    const { record, store } = setup({ botId: BOT.id, address: THREAD })
+    record.handedOver(HOME.sessionId, { origin: 'connector' })
+    const capture = prepareBotWorkerStart(
+      { bots: { list: () => [BOT] }, botWork: record, hostOf: () => 'remote' },
+      HOME
+    )
+    const snapshot = JSON.stringify({ requestKey: 'key', startedAt: 100, turn: await capture.turn })
+    record.turnEnded(HOME.sessionId)
+    const start = { taskId: 'task', dispatchId: 'd-remote', host: 'remote' }
+    await recoverBotWorkerStart(record, snapshot, 'different-key', start)
+    expect(await store.liveRows()).toEqual([])
+    await recoverBotWorkerStart(record, snapshot, 'key', start)
+    await recoverBotWorkerStart(record, snapshot, 'key', start)
+    expect(await store.liveRows()).toMatchObject([
+      { address: THREAD, current: true, dispatchId: 'd-remote' }
     ])
   })
 

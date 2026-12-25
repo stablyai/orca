@@ -1,4 +1,7 @@
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
+import { recoverBotWorkerStart } from '../../../../bots/bot-work-start'
+import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { BOT_WORK_NOTE_TIMEOUT_MS } from '../../../../bots/bot-work-record'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
 import { createHash, randomUUID } from 'node:crypto'
 import type { z } from 'zod'
@@ -13,7 +16,6 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
 import { prepareCodeWorkTip } from '../../../rpc/methods/orchestration/worker/start/worker-code-work-tip'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
-import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
 import {
   callRemoteStartWithRetryLaunchFallback,
   prepareRemoteOwnedRetryLaunch,
@@ -22,10 +24,7 @@ import {
 import { resolveFederatedWorkerStartBudgets } from '../../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
 import { OrchestrationError } from '../../orchestration-error'
 import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
-import {
-  prepareWorkerBotWork,
-  prepareWorkerStartCard
-} from '../../workers/launch/worker-start-card'
+import { prepareWorkerStartCard } from '../../workers/launch/worker-start-card'
 import { workerLaunchAgent } from '../../workers/launch/worker-launch-observation'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import {
@@ -34,25 +33,26 @@ import {
   reserveRemotePlacement
 } from '../../db/remote-owned/remote-placements'
 import {
+  beginRoomSend,
+  markRemotePlacementNeverSent,
   getLiveRemotePlacement,
   placementRoom,
-  markRemotePlacementNeverSent,
   refuseTaskOfClosedPairing
 } from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { serverSupports } from './remote-owned-capabilities'
-import { callRemoteOwnedServer } from './remote-owned-calls'
+import { callRemoteOwnedServer, serverStartOptions } from './remote-owned-calls'
 import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
 import { remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
-  answeredWorktreeId,
   errorData,
   failedBeforeSending,
+  serverNeverAnswered,
+  answeredWorktreeId,
   failedStartOutcome,
   inServerTerms,
-  serverNeverAnswered,
   StartedOnServer
 } from './remote-owned-answers'
 
@@ -83,24 +83,6 @@ export async function forwardedChatLineage(
     (await serverSupports(runtime, server, ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY))
     ? { chatLineage: true }
     : {}
-}
-
-/** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the
- *  caller made itself, stay here. */
-export function serverStartOptions(params: WorkerStartInput) {
-  const {
-    from: _from,
-    run: _run,
-    on: _on,
-    task: _task,
-    deps: _deps,
-    parent: _parent,
-    chatLineage: _chatLineage,
-    inheritedLaunchPreferences: _inheritedLaunchPreferences,
-    inheritedWorktree: _inheritedWorktree,
-    ...options
-  } = params
-  return options
 }
 
 /** One ID for the Task here and the start there, from the start's retry key, so a retry finds both. */
@@ -150,10 +132,11 @@ export async function startRemoteOwnedWorker(
     prior.environment_id === server.environmentId &&
     prior.never_sent_at === null &&
     (prior.state === 'accepted' || Boolean(placementRoom(prior)))
-  const recoverBotWork = replay ? prepareWorkerBotWork(runtime, ctx.orchestrationCaller) : undefined
+  const startedAt = Date.now()
   const startCard = replay
     ? undefined
     : await prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
+  const turn = startCard && (await withTimeout(startCard.botTurn, BOT_WORK_NOTE_TIMEOUT_MS, null))
   const { run } = bindRun()
   const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
   // Before any link is written: a Task an earlier pairing with this server placed is not reused there.
@@ -168,6 +151,7 @@ export async function startRemoteOwnedWorker(
         taskId,
         requestKey: forward.key,
         roomOperationId: startCard?.roomOperationId,
+        botWorkJson: turn ? JSON.stringify({ requestKey: forward.key, startedAt, turn }) : null,
         retryOf: params.retryOf,
         retriesAttemptHere: attemptHere !== undefined,
         creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
@@ -227,6 +211,9 @@ export async function startRemoteOwnedWorker(
           timeoutMs: budgets.attachDeadlineMs,
           requestId: forward.key,
           replayOnly: replay,
+          beforeSend: startCard?.roomOperationId
+            ? () => beginRoomSend(db, taskId, forward.key, sendAttempt)
+            : undefined,
           whileLink: ['open']
         })
     })
@@ -270,7 +257,13 @@ export async function startRemoteOwnedWorker(
         { server: server.name }
       )
     }
-    void recoverBotWork?.({ taskId, dispatchId: started.data.dispatchId })
+    if (replay) {
+      void recoverBotWorkerStart(runtime.botWork, prior.bot_work_json, forward.key, {
+        taskId,
+        dispatchId: started.data.dispatchId,
+        host: server.environmentId
+      })
+    }
     startCard?.recordStart({
       // As local and attached starts do: a start the server could not ready leaves no card.
       ready: started.data.state === 'ready',
@@ -319,9 +312,11 @@ function settleUnansweredStart(
     (serverNeverAnswered(error) && data?.effectsApplied !== false)
   if (named) {
     recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
-  } else if (!outcomeUnknown) {
-    releaseRemotePlacement(db, taskId, key, { createdByStart })
-  } else if (nothingSent && failedBeforeSending(error)) {
-    markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
+  } else if (getLiveRemotePlacement(db, taskId)?.send_attempt === sendAttempt) {
+    if (!outcomeUnknown) {
+      releaseRemotePlacement(db, taskId, key, { createdByStart })
+    } else if (nothingSent && failedBeforeSending(error)) {
+      markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
+    }
   }
 }

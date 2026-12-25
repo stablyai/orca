@@ -86,8 +86,7 @@ export function dispatchWorkerStarted(
   return { ready, dispatchId, taskId: task.id, workerAddress, task: task.spec, agent }
 }
 
-/** Receipt recovery restores bot work without publishing another card or capturing a later room. */
-export function prepareWorkerBotWork(
+function prepareWorkerBotWork(
   runtime: OrcaRuntimeService,
   caller: OrchestrationEntryCaller | undefined
 ) {
@@ -105,7 +104,7 @@ export function prepareWorkerBotWork(
 export async function prepareWorkerStartCard(
   runtime: OrcaRuntimeService,
   caller: OrchestrationEntryCaller | undefined
-): Promise<{ recordStart: (args: WorkerStarted) => void; roomOperationId: string | null }> {
+) {
   // A paired Orca has no chat here to show the card in, and is no bot here.
   const callerSession = sessionCallerOf(caller)
   const sessionId = callerSession?.sessionId
@@ -162,7 +161,7 @@ export async function prepareWorkerStartCard(
       void botWork(args)
     }
   }
-  return { recordStart, roomOperationId: operationId }
+  return { recordStart, roomOperationId: operationId, botTurn: botWork.turn }
 }
 
 function logStartCardFailure(error: unknown): void {

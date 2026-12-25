@@ -272,6 +272,43 @@ describe('remote-owned orchestration.send --interrupt', () => {
     }
   })
 
+  it('rechecks replay support if the worker server restarts before the send', async () => {
+    let incarnation = 0
+    const call: OrchestrationEnvironmentTransport['call'] = async (_id, method) => {
+      if (method === 'status.get') {
+        incarnation++
+        return {
+          id: 'probe',
+          ok: true,
+          result: {
+            capabilities: [
+              ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+              ...(incarnation === 1 ? [ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY] : [])
+            ]
+          },
+          _meta: { runtimeId: `rt_${incarnation}` }
+        }
+      }
+      return {
+        id: 'start',
+        ok: false,
+        error: { code: 'runtime_environment_changed', message: 'restarted' },
+        _meta: { runtimeId: 'rt_2' }
+      }
+    }
+    const federation = new RuntimeOrchestrationFederation(runtime, { resolve: () => SERVER, call })
+    try {
+      await expect(
+        federation.callWorkerServer('env_peer', 'orchestration.workerStart', {}, 1000, {
+          orchestrationRequestId: 'req_start',
+          orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
+        })
+      ).rejects.toMatchObject({ code: 'orchestration_migration_required' })
+    } finally {
+      federation.stopRelay()
+    }
+  })
+
   it('clears cached host verification and interrupt support immediately on host removal without waiting for a failed relay', async () => {
     const removedListeners = new Set<(id: string) => void>()
     let statusCalls = 0
