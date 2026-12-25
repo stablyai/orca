@@ -244,7 +244,7 @@
     ${else}
       StrCpy $1 ""
     ${endIf}
-    ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "$1"
+    !insertmacro ORCA_START_APP "$launchLink" "$1"
   FunctionEnd
 
   ; An update relaunches Orca by itself instead of waiting for a click on Finish.

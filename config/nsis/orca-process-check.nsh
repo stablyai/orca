@@ -299,9 +299,9 @@
             !insertmacro ORCA_WRITE_UPDATE_BLOCKED_MARKER $7 $8
           ${EndIf}
           !insertmacro ORCA_RELEASE_OWNED_INSTALL_LOCK
-          ; Relaunch only when a successful install would, unelevated even from a per-machine installer.
+          ; Relaunch only when a successful install would, and with rights only the app itself had.
           ${If} ${isForceRun}
-            ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" ""
+            !insertmacro ORCA_START_APP "$INSTDIR\${APP_EXECUTABLE_FILENAME}" ""
           ${EndIf}
           Quit
         ${EndIf}

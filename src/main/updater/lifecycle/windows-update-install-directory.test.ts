@@ -1,7 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { NsisUpdater } from 'electron-updater'
+import { prepareWindowsUpdateRelaunch } from './windows-administrator-update'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveWindowsUpdateInstallDirectory } from './windows-update-install-directory'
 
 const roots: string[] = []
@@ -55,4 +57,33 @@ describe('resolveWindowsUpdateInstallDirectory', () => {
       ).toBeUndefined()
     }
   })
+})
+
+vi.mock('electron', () => ({ app: {} }))
+
+const KEPT = ['--updated', '--orca-keep-administrator', '/S', '--force-run', '/D=D:\\Apps\\Orca']
+const DROPPED = ['--updated', '/S', '--force-run', '/D=D:\\Apps\\Orca']
+
+async function installerArgs(...answers: (boolean | null)[]): Promise<string[]> {
+  const launched: string[][] = []
+  const updater = Object.assign(Object.create(NsisUpdater.prototype), {
+    installDirectory: 'D:\\Apps\\Orca',
+    downloadedUpdateHelper: { file: 'C:\\cache\\orca-setup.exe', packageFile: null },
+    spawnLog: async (_command: string, args: string[]) => {
+      launched.push(args)
+      return true
+    }
+  })
+  for (const answer of answers) {
+    await prepareWindowsUpdateRelaunch(updater, async () => answer)
+  }
+  updater.doInstall({ isSilent: true, isForceRunAfter: true, isAdminRightsRequired: false })
+  return launched[0]!
+}
+
+it('keeps /D= last and preserves only confirmed administrator rights across an update', async () => {
+  expect(await installerArgs(null, true)).toEqual(KEPT)
+  expect(await installerArgs(true, true)).toEqual(KEPT)
+  expect(await installerArgs(false)).toEqual(DROPPED)
+  expect(await installerArgs(null)).toEqual(DROPPED)
 })

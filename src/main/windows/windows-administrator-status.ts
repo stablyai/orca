@@ -10,7 +10,16 @@ export function getWindowsAdministratorStatus(): Promise<boolean | null> {
     return Promise.resolve(null)
   }
   // The desktop's token does not change during its lifetime; never poll or prompt for elevation.
-  return (status ??= readStatus().catch(() => null))
+  status ??= readStatus()
+    .catch(() => null)
+    .then((answer) => {
+      // A busy start can leave the question unanswered; the next caller asks again.
+      if (answer === null) {
+        status = undefined
+      }
+      return answer
+    })
+  return status
 }
 
 async function readStatus(): Promise<boolean | null> {

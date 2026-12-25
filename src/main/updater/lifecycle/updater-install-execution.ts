@@ -10,6 +10,7 @@ import {
 } from '../mac-install/updater-mac-install'
 import { getMacUpdateRunningInstances } from '../mac-install/macos-update-running-instances'
 import { commitServeSupervisorPark } from './serve-supervisor-install-park'
+import { prepareWindowsUpdateRelaunch } from './windows-administrator-update'
 import { armUpdateInstallExitWatchdog } from '../update-install-exit-watchdog'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
@@ -119,6 +120,10 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
         }
         if (!canProceed()) {
           return
+        }
+        if (process.platform === 'win32') {
+          // Retry an inconclusive startup check before handing off to NSIS.
+          await prepareWindowsUpdateRelaunch(this.getAutoUpdater())
         }
         await commitServeSupervisorPark(() => getMacUpdateRunningInstances())
         // Deferred staging begins inside the native install call below.

@@ -1,5 +1,6 @@
 ; electron-builder accepts one nsis.include; keep every customInstall/customUnInstall hook here.
 
+!include "${__FILEDIR__}\orca-relaunch.nsh"
 !include "${__FILEDIR__}\orca-process-check.nsh"
 !include "${__FILEDIR__}\orca-user-path-cleanup.nsh"
 !include "${__FILEDIR__}\orca-other-install-check.nsh"
@@ -154,6 +155,9 @@
     ${endIf}
   !endif
   !insertmacro ORCA_REMOVE_INSTALL_LOCK
+  !ifndef BUILD_UNINSTALLER
+    !insertmacro ORCA_SILENT_ADMINISTRATOR_RELAUNCH
+  !endif
 !macroend
 
 ; Relocated hosts escape $INSTDIR’s process/file sweep, surviving updates but requiring real-uninstall cleanup.
