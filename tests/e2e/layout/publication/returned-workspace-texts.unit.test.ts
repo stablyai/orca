@@ -569,18 +569,20 @@ it('shows the text of a closed second window once this one discarded its own whi
 })
 
 it('forgets the text of a second window that stayed open over Disconnect once it discards it', async () => {
-  shares = { [SECOND]: { kind: 'all' } }
+  discardShownTexts()
+  await vi.waitFor(() => expect(allKeptTexts()).toEqual([]))
+  shares = { [MAIN_WINDOW_KEY]: { kind: 'none' }, [SECOND]: { kind: 'all' } }
+  fanout.publishOwnerChange([workspaceIdentityOf(HOST, AWAY)])
+  await vi.waitFor(() => expect(shownTexts().tabs).toEqual([]))
   typeInSecondWindow()
   await disconnect()
-  patches.length = 0
   await connectAgain()
-  await vi.waitFor(() => expect(patches).not.toHaveLength(0))
   // The open window sends what it still shows.
   typeInSecondWindow()
-  expect(allKeptTexts()).toEqual(expect.arrayContaining(['typed', 'typed in the second window']))
+  expect(allKeptTexts()).toEqual(['typed in the second window'])
 
   applyRemoteDesktopOverlayPatch(layouts, ENV, SECOND, {
     draftsRemove: [pureClientDraftTabKey(AWAY, FILE)]
   })
-  expect(allKeptTexts()).toEqual(['typed'])
+  expect(allKeptTexts()).toEqual([])
 })
