@@ -2,6 +2,7 @@ import type { TerminalDocumentScope } from '../document-scope'
 import { notify } from '../host-bridge/host-notify'
 import { cancelSelect } from './selection-mode'
 import { repositionOverlay } from './selection-overlay'
+import { selectAllOutput } from './selection-range'
 
 export function startSelectionMenuButtons(scope: TerminalDocumentScope) {
   scope.btnCopy!.addEventListener('click', function (e) {
@@ -24,13 +25,7 @@ export function startSelectionMenuButtons(scope: TerminalDocumentScope) {
       return
     }
     try {
-      scope.term.selectAll()
-      const b = scope.term.buffer.active
-      scope.sel = {
-        anchor: { col: 0, row: 0 },
-        focus: { col: scope.term.cols - 1, row: b.length - 1 },
-        activeHandle: null
-      }
+      selectAllOutput(scope)
       repositionOverlay(scope)
     } catch {}
   })
