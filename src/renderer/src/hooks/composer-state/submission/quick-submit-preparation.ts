@@ -12,8 +12,13 @@ import {
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { resolveComposerBranchNameOverrideForCreate } from '../../../../../shared/new-workspace/composer-branch-selection'
-import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
+import {
+  resolveClientHookSettingsSupported,
+  resolveFolderSetupSupported
+} from '@/lib/workspace/creation/setup/folder-setup-support'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store/index'
+import { withClientSetupSettings } from '@/store/slices/worktrees/create/client-hook-settings'
 import { resolveWorktreeCreateBaseBranch } from '@/runtime/source-control/worktree-creation/worktree-create-base'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { resolveParentBranchBase } from '../workspace-start-point/parent-branch-start-point'
@@ -47,8 +52,13 @@ export function useQuickSubmitPreparation(
   const { branchAutoNameRef, checkedHooksContextKey, revealSetupChoice, setupDecision } =
     groups.asyncComposerState
   const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.providerRuntimeSync
-  const { resolvedSetupDecision, setupConfig, setupSupport, setupPolicy } =
-    groups.derivedComposerState
+  const {
+    clientHookSettingsSupport,
+    resolvedSetupDecision,
+    setupConfig,
+    setupSupport,
+    setupPolicy
+  } = groups.derivedComposerState
   const { prepareQuickSubmitSource } = groups.quickSubmitSourcePreparation
 
   const prepareQuickSubmit = useCallback(
@@ -78,6 +88,7 @@ export function useQuickSubmitPreparation(
       } = source
 
       let submitSetupConfig = setupConfig
+      let submitSetupPolicy = setupPolicy
 
       let submitResolvedSetupDecision = resolvedSetupDecision
 
@@ -103,9 +114,13 @@ export function useQuickSubmitPreparation(
 
       if (
         submitSetupSupported &&
-        (setupSupport !== 'supported' || setupPolicy === 'ask') &&
+        (clientHookSettingsSupport === 'pending' ||
+          setupSupport !== 'supported' ||
+          setupPolicy === 'ask') &&
         selectedRepoHookContextKey &&
-        (setupSupport !== 'supported' || checkedHooksContextKey !== selectedRepoHookContextKey)
+        (clientHookSettingsSupport === 'pending' ||
+          setupSupport !== 'supported' ||
+          checkedHooksContextKey !== selectedRepoHookContextKey)
       ) {
         const outcome = await readWorkspaceSetupInspection(
           () => loadHookCheckForRepo(repoId),
@@ -115,16 +130,23 @@ export function useQuickSubmitPreparation(
         if (!commit || !commitHookCheckIfCurrent(selectedRepoHookContextKey, commit.hooks)) {
           return null
         }
+        const clientHookSettingsSupported = await resolveClientHookSettingsSupported(
+          selectedRepo
+        ).catch(() => false)
+        const submitSetupRepo = clientHookSettingsSupported
+          ? withClientSetupSettings(selectedRepo, useAppStore.getState().repos)
+          : selectedRepo
         const submitSetup = deriveWorkspaceSetupState(
-          selectedRepo,
-          getSetupConfig(selectedRepo, commit.hooks),
+          submitSetupRepo,
+          getSetupConfig(submitSetupRepo, commit.hooks),
           setupDecision
         )
         submitSetupConfig = submitSetup.setupConfig
+        submitSetupPolicy = submitSetup.setupPolicy
         submitResolvedSetupDecision = submitSetup.resolvedSetupDecision
       }
 
-      if (submitSetupConfig && setupPolicy === 'ask' && !setupDecision) {
+      if (submitSetupConfig && submitSetupPolicy === 'ask' && !setupDecision) {
         revealSetupChoice()
         return null
       }
@@ -250,6 +272,7 @@ export function useQuickSubmitPreparation(
       branchNameOverridePreservesNameEdits,
       branchIntent,
       checkedHooksContextKey,
+      clientHookSettingsSupport,
       commitHookCheckIfCurrent,
       enableIssueAutomation,
       isSubmissionCancelled,

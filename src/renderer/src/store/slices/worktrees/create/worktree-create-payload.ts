@@ -10,7 +10,10 @@ import type {
 } from '../../../../../../shared/worktree/create-types'
 import type { Project, ProjectHostSetup } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { PersistedTrustedOrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type {
+  PersistedTrustedOrcaHooks,
+  ShippedRepoHookSettings
+} from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { approvedOrcaHookContentHashes } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import {
   getRepoExecutionHostId,
@@ -252,7 +255,8 @@ export function buildRuntimeWorktreeCreateParams(
   request: WorktreeCreateRequest,
   attempt: WorktreeCreateAttempt,
   hostAgentLaunch?: HostAgentLaunch,
-  creationAgentLaunch?: CreateWorktreeCallOptions['creationAgentLaunch']
+  creationAgentLaunch?: CreateWorktreeCallOptions['creationAgentLaunch'],
+  clientHookSettings?: ShippedRepoHookSettings
 ): Record<string, unknown> {
   const { startup, options } = request
   return {
@@ -264,10 +268,14 @@ export function buildRuntimeWorktreeCreateParams(
       : attempt.parentWorkspace || attempt.crossStoreParent
         ? { parentWorkspaceOrigin: 'manual' }
         : {}),
+    // Use the stable creation id as the runtime ledger key so timed-out retries replay the result.
+    ...(request.creationId ? { clientMutationId: request.creationId } : {}),
     // Switch point: a host lists the window's creation under its id only on the dark path.
     ...(ORCA_SIDEBAR_INPUTS_IS_MAIN && request.creationId
       ? { creationId: request.creationId }
       : {}),
+    // Local Settings scripts live in this machine's store; a capable host merges them for this create.
+    ...(clientHookSettings ? { hookSettings: clientHookSettings } : {}),
     ...(options?.startupDraft ? { startupDraft: options.startupDraft } : {}),
     ...(creationAgentLaunch
       ? {

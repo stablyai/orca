@@ -225,10 +225,11 @@ export async function callRuntimeResult<TResult>(
 export async function callRuntimeResultWithOwner<TResult>(
   method: string,
   params?: unknown,
-  timeoutMs?: number
+  timeoutMs?: number,
+  responseTimeoutMs?: number
 ): Promise<{ result: TResult; hostId: ExecutionHostId; environmentId: string }> {
   const environmentId = requireActiveEnvironment().id
-  const result = await callRuntimeResult<TResult>(method, params, timeoutMs)
+  const result = await callRuntimeResult<TResult>(method, params, timeoutMs, responseTimeoutMs)
   return { result, hostId: toRuntimeExecutionHostId(environmentId), environmentId }
 }
 

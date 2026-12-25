@@ -22,6 +22,9 @@ vi.mock('sonner', () => ({
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (...args: unknown[]) => callRuntimeRpcMock(...args)
 }))
+vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
+  runtimeEnvironmentSupportsCapability: vi.fn(async () => true)
+}))
 
 function readAlwaysTrustRepoId(params: unknown): string | null {
   if (
