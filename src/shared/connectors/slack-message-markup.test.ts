@@ -86,7 +86,7 @@ describe('slackMarkupShownText', () => {
 
   it('draws code as Slack does, and text that gets out of its code never as HTML', () => {
     const shown = slackMarkupShownText(
-      'It`s off.\n`a &amp;&amp; <@U1|Ann>`\n```git tag v2\ngit push```\n[x](`b) &lt;img&gt;`'
+      'It`s off.\n`a &amp;&amp; <@U1|Ann>`\n```git tag v2\ngit push```\n```md\nUse ``` &amp;\nend\n```\n[x](`b) &lt;img&gt;`'
     )
     const tree = unified().use(remarkParse).parse(shown!.markdown)
     showSlackCodeEscapes(tree)
@@ -100,6 +100,7 @@ describe('slackMarkupShownText', () => {
       ['text', 'It`s off.\n'],
       ['inlineCode', 'a && @Ann'],
       ['code', 'git tag v2\ngit push'],
+      ['code', 'Use ``` &\nend'],
       ['text', 'x'],
       ['text', ' <img>`']
     ])

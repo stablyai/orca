@@ -14,6 +14,12 @@ export type SlackPeople = ReadonlyMap<string, string>
 
 // A token holds no `<` or `>`; Slack escapes those inside it.
 const TOKEN_OR_CODE = /<([^<>]+)>|```[\s\S]+?```|`[^`\n]+`/g
+// A block whose opening fence has its own line ends at a fence that ends a line, not at one inside it.
+const TOKEN_OR_FENCED_CODE = new RegExp(
+  `^\`\`\`[\\w+#.-]*\\n[^]*?\`\`\`(?=[ \\t]*$)|${TOKEN_OR_CODE.source}`,
+  'gm'
+)
+const LINE_END_FENCE = /```[ \t]*$/gm
 const TOKEN = /<([^<>]+)>/g
 const SAFE_LINK = /^(?:https?:\/\/|mailto:)/i
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i
@@ -92,8 +98,16 @@ function codeText(code: string): string {
 /** A Slack message split at its `<…>` tokens and its code, in order. */
 export function slackMarkupSegments(text: string): SlackMarkupSegment[] {
   const segments: SlackMarkupSegment[] = []
+  const lastFence = [...text.matchAll(LINE_END_FENCE)].at(-1)?.index ?? 0
   let last = 0
-  for (const match of text.matchAll(TOKEN_OR_CODE)) {
+  while (last < text.length) {
+    // Past the last such fence, each opening one would search the whole rest in vain.
+    const pattern = last < lastFence ? TOKEN_OR_FENCED_CODE : TOKEN_OR_CODE
+    pattern.lastIndex = last
+    const match = pattern.exec(text)
+    if (!match) {
+      break
+    }
     if (match.index > last) {
       segments.push({ kind: 'text', text: text.slice(last, match.index) })
     }
