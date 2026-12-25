@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { z } from 'zod'
 import type { OrcadStayedTabsImport } from '../../../shared/orcad-migration/orcad-stayed-tabs-import'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { ORCAD_MIGRATION_STAYED_TABS_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import {
   readHostWorktreeListing,
@@ -19,7 +20,9 @@ import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime
 
 const HOST_CALL_TIMEOUT_MS = 15_000
 
-const HostCapabilitiesSchema = z.object({ capabilities: z.array(z.string()).optional() })
+const HostCapabilitiesSchema = lazyZodSchema(() =>
+  z.object({ capabilities: z.array(z.string()).optional() })
+)
 
 let stopFollowing: (() => void) | null = null
 

@@ -195,6 +195,7 @@ it('sends what the host accepts: Linux paths, no chat, process, output or unsave
   expect(taken.tabsByWorktree[HOST_ID]).toMatchObject([
     { id: 'shell', ptyId: null, startupCwd: '/mnt/z/trees/wt/src' }
   ])
+  expect(taken.activeWorktreeId).toBeNull()
   expect(JSON.stringify(taken)).not.toMatch(/old output|typed before|wsl\.exe|Z:/)
   expect(notes).toEqual([{ textOpensAtNextStart: true, outputKept: true, chatsKept: true }])
 })
