@@ -53,73 +53,80 @@ export function NativeChatQuestionCardHeader({
   const t = useTranslate()
   const total = steps.length
   const current = steps[index]!
+  const hasActions = total > 1 || Boolean(onCollapse) || Boolean(onCancel)
   return (
     <div
       data-native-chat-dock-pinned
       // Its icon buttons take the options' focus outline, not the shared ring.
-      className="flex min-h-9 shrink-0 flex-wrap items-start gap-1.5 bg-primary/9 py-2 pr-1.5 pl-3.5 text-xs text-foreground [&_button:focus-visible]:ring-0 [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-foreground/45 [&_button:focus-visible]:outline-solid"
+      className="flex min-h-9 shrink-0 items-start gap-1.5 bg-primary/9 py-2 pr-1.5 pl-3.5 text-xs text-foreground [&_button:focus-visible]:ring-0 [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-foreground/45 [&_button:focus-visible]:outline-solid"
     >
       {icon ? (
         <MessageCircleQuestionMark aria-hidden className="mt-0.75 size-3.5 shrink-0 text-primary" />
       ) : null}
-      {/* The question gets the room it needs: capping it (and fading the overflow) hid the reason it was asked. */}
+      {/* Float header actions so wrapped question lines use the full card width underneath them. */}
       <div
         data-native-chat-dock-floor-lines={2}
-        className="native-chat-question-card-question min-h-[1lh] min-w-[min(24ch,calc(100%-var(--spacing)*5))] flex-1 overflow-y-auto text-sm font-medium text-foreground scrollbar-sleek"
+        className="native-chat-question-card-question flow-root min-h-[1lh] min-w-0 flex-1 text-sm font-medium text-foreground"
       >
-        <div data-native-chat-dock-content data-testid="native-chat-question-card-title">
+        {hasActions ? (
+          <div className="float-end mb-0.5 ms-2 flex max-w-full flex-wrap items-center justify-end gap-1 text-xs">
+            {total > 1 && current.answered ? (
+              <Check
+                aria-label={t('components.native-chat.question.answered', 'Answered')}
+                className="size-3 shrink-0 text-status-success"
+                strokeWidth={3}
+              />
+            ) : null}
+            {total > 1 ? (
+              <span className="shrink-0 font-medium whitespace-nowrap text-muted-foreground">
+                {t('components.native-chat.question.stepOf', '{{value0}} of {{value1}}', {
+                  value0: index + 1,
+                  value1: total
+                })}
+              </span>
+            ) : null}
+            {total > 1 ? (
+              <>
+                <StepButton
+                  label={t('components.native-chat.question.previous', 'Previous question')}
+                  disabled={disabled || index === 0}
+                  onClick={() => onGoTo(index - 1)}
+                >
+                  <ChevronLeft />
+                </StepButton>
+                <StepButton
+                  label={t('components.native-chat.question.nextQuestion', 'Next question')}
+                  disabled={disabled || index === total - 1}
+                  onClick={() => onGoTo(index + 1)}
+                >
+                  <ChevronRight />
+                </StepButton>
+              </>
+            ) : null}
+            {onCollapse ? (
+              <NativeChatPromptCollapseToggle expanded disabled={disabled} onToggle={onCollapse} />
+            ) : null}
+            {onCancel ? (
+              <Button
+                type="button"
+                variant="muted-field-icon"
+                size="icon-xs"
+                onClick={onCancel}
+                disabled={cancelDisabled}
+                aria-label={t('components.native-chat.question.cancel', 'Cancel')}
+              >
+                <X />
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        <div
+          data-native-chat-dock-content
+          data-testid="native-chat-question-card-title"
+          className="pr-2"
+        >
           {question}
         </div>
-      </div>
-      <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1">
-        {total > 1 && current.answered ? (
-          <Check
-            aria-label={t('components.native-chat.question.answered', 'Answered')}
-            className="size-3 shrink-0 text-status-success"
-            strokeWidth={3}
-          />
-        ) : null}
-        {total > 1 ? (
-          <span className="shrink-0 font-medium whitespace-nowrap text-muted-foreground">
-            {t('components.native-chat.question.stepOf', '{{value0}} of {{value1}}', {
-              value0: index + 1,
-              value1: total
-            })}
-          </span>
-        ) : null}
-        {total > 1 ? (
-          <>
-            <StepButton
-              label={t('components.native-chat.question.previous', 'Previous question')}
-              disabled={disabled || index === 0}
-              onClick={() => onGoTo(index - 1)}
-            >
-              <ChevronLeft />
-            </StepButton>
-            <StepButton
-              label={t('components.native-chat.question.nextQuestion', 'Next question')}
-              disabled={disabled || index === total - 1}
-              onClick={() => onGoTo(index + 1)}
-            >
-              <ChevronRight />
-            </StepButton>
-          </>
-        ) : null}
-        {onCollapse ? (
-          <NativeChatPromptCollapseToggle expanded disabled={disabled} onToggle={onCollapse} />
-        ) : null}
-        {onCancel ? (
-          <Button
-            type="button"
-            variant="muted-field-icon"
-            size="icon-xs"
-            onClick={onCancel}
-            disabled={cancelDisabled}
-            aria-label={t('components.native-chat.question.cancel', 'Cancel')}
-          >
-            <X />
-          </Button>
-        ) : null}
       </div>
     </div>
   )

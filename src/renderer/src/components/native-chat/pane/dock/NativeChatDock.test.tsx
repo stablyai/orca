@@ -4,10 +4,16 @@ import React from 'react'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { NativeChatDock } from './NativeChatDock'
+import * as dockFit from './native-chat-dock-fit'
 import { NATIVE_CHAT_DOCK_FIT_ATTRIBUTE } from './native-chat-dock-fit'
 
 // Records what each fit watcher observes and whether it was torn down.
-type Watcher = { observed: Element[]; disconnected: boolean }
+type Watcher = {
+  observed: Element[]
+  disconnected: boolean
+  callback: ResizeObserverCallback
+  observer: ResizeObserver
+}
 const watchers: Watcher[] = []
 
 beforeEach(() => {
@@ -15,8 +21,14 @@ beforeEach(() => {
   vi.stubGlobal(
     'ResizeObserver',
     class {
-      private readonly watcher: Watcher = { observed: [], disconnected: false }
-      constructor() {
+      private readonly watcher: Watcher
+      constructor(callback: ResizeObserverCallback) {
+        this.watcher = {
+          observed: [],
+          disconnected: false,
+          callback,
+          observer: this as unknown as ResizeObserver
+        }
         watchers.push(this.watcher)
       }
       observe(target: Element): void {
@@ -32,6 +44,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -68,4 +81,61 @@ it('stops fitting a hidden dock, clears its level, and fits it again when shown'
   view.rerender(pane(true))
   expect(live()).toHaveLength(1)
   expect(live()[0]!.observed).toContain(dock())
+})
+
+it('avoids duplicate dock-fit passes for uncapped answer fields while keeping capped composer input refits', async () => {
+  render(
+    <div data-native-chat-root="true">
+      <NativeChatDock shown>
+        <textarea data-native-chat-answer-field="" data-native-chat-dock-content="" />
+        <textarea data-composer-field="" />
+      </NativeChatDock>
+    </div>
+  )
+  const answer = document.querySelector<HTMLTextAreaElement>('[data-native-chat-answer-field]')!
+  const composer = document.querySelector<HTMLTextAreaElement>('[data-composer-field]')!
+  root().setAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE, 'queue composer card')
+
+  const fitSpy = vi.spyOn(dockFit, 'runNativeChatDockFit').mockReturnValue(3)
+
+  // Shrinking an uncapped answer field from line 20 to 19 triggers only the ResizeObserver pass, not input.
+  let answerHeight = 400
+  vi.spyOn(answer, 'scrollHeight', 'get').mockImplementation(() => answerHeight)
+  const watcher = live()[0]!
+  const triggerResize = (target: Element, height: number): void => {
+    watcher.callback(
+      [
+        {
+          target,
+          contentRect: new DOMRect(0, 0, 300, height),
+          borderBoxSize: [{ blockSize: height, inlineSize: 300 }]
+        } as unknown as ResizeObserverEntry
+      ],
+      watcher.observer
+    )
+  }
+  triggerResize(answer, 400)
+  fitSpy.mockClear()
+
+  answerHeight = 380
+  answer.dispatchEvent(new Event('input', { bubbles: true }))
+  await Promise.resolve()
+  expect(fitSpy).not.toHaveBeenCalled()
+
+  triggerResize(answer, 380)
+  expect(fitSpy).toHaveBeenCalledTimes(1)
+  expect(fitSpy).toHaveBeenLastCalledWith(root(), dock(), 0)
+
+  // Capped composer fields keep their box height, so input scrollHeight shrinks must still schedule a fit pass.
+  fitSpy.mockClear()
+  let composerScroll = 160
+  vi.spyOn(composer, 'scrollHeight', 'get').mockImplementation(() => composerScroll)
+  composer.dispatchEvent(new Event('input', { bubbles: true }))
+  await Promise.resolve()
+  expect(fitSpy).toHaveBeenCalledTimes(1)
+  composerScroll = 120
+  composer.dispatchEvent(new Event('input', { bubbles: true }))
+  await Promise.resolve()
+  expect(fitSpy).toHaveBeenCalledTimes(2)
+  expect(fitSpy).toHaveBeenLastCalledWith(root(), dock(), 0)
 })
