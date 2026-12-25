@@ -89,12 +89,6 @@ export const FolderWorkspaceUpdateArgs = lazyZodSchema(() =>
   })
 )
 
-export const FolderWorkspaceSelectorArgs = lazyZodSchema(() =>
-  z.object({
-    folderWorkspaceId: z.string().min(1)
-  })
-)
-
 export const FolderWorkspaceDeleteArgs = FolderWorkspaceDelete
 
 export const FolderWorkspaceGetArgs = FolderWorkspaceSelector

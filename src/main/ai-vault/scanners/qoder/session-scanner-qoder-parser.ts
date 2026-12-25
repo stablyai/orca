@@ -15,10 +15,6 @@ import {
 import { asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
-import {
-  remoteSessionContentLines,
-  type RemoteSessionContent
-} from '../../transcripts/remote-session-content-lines'
 import type { FileWithMtime, ResumableSessionParseState } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 
@@ -94,16 +90,6 @@ export async function parseQoderSessionFile(
     lines.close()
     stream.destroy()
   }
-}
-
-export async function parseQoderSessionContent(
-  file: FileWithMtime,
-  content: RemoteSessionContent,
-  platform: NodeJS.Platform = process.platform,
-  options: ParserOptions = {},
-  signal?: AbortSignal
-) {
-  return parseLines(file, remoteSessionContentLines(content, signal), platform, options)
 }
 
 async function parseLines(

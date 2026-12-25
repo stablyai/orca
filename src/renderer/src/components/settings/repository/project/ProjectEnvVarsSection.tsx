@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Plus, Upload, Variable } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { Button } from '../../../ui/button'
@@ -65,17 +66,23 @@ export function ProjectEnvVarsSection({
     label: t('common.undo', 'Undo'),
     onClick: () => {
       void saveChanges(changes).catch((err: unknown) => {
-        toast.error(err instanceof Error ? err.message : String(err))
+        toast.error(errorMessage(err))
       })
     }
   })
 
-  const importDotenvText = async (text: string): Promise<void> => {
+  const importDotenvText = async (text: string, source: 'file' | 'paste'): Promise<void> => {
     const { entries: parsed } = parseDotenvBlock(text)
     if (parsed.length === 0) {
-      toast.error(
-        t('settings.project.env.importEmpty', 'No valid KEY=VALUE pairs found in .env text.')
+      const message = t(
+        'settings.project.env.importEmpty',
+        'No valid KEY=VALUE pairs found in .env text.'
       )
+      if (source === 'paste') {
+        setFieldError(message)
+      } else {
+        toast.error(message)
+      }
       return
     }
     setFieldError(null)
@@ -93,7 +100,7 @@ export function ProjectEnvVarsSection({
         undo.length ? { action: undoAction(undo) } : undefined
       )
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     }
   }
 
@@ -127,7 +134,7 @@ export function ProjectEnvVarsSection({
       setSavingKey(null)
     } catch (error) {
       setSavingKey(null)
-      setFieldError(error instanceof Error ? error.message : String(error))
+      setFieldError(errorMessage(error))
     }
   }
 
@@ -149,7 +156,7 @@ export function ProjectEnvVarsSection({
       setSavingKey(null)
     } catch (error) {
       setSavingKey(null)
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     }
   }
 
@@ -169,7 +176,7 @@ export function ProjectEnvVarsSection({
       }
     } catch (error) {
       setSavingKey(null)
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     }
   }
 
@@ -185,18 +192,11 @@ export function ProjectEnvVarsSection({
       description={sectionDescription}
       keywords={searchKeywords(
         [
-          {
-            key: 'auto.components.settings.repository.search.0a3a582794',
-            fallback: 'env',
-            aliases: ['dotenv']
-          },
-          {
-            key: 'auto.components.settings.runtime.environments.search.ebd5369acf',
-            fallback: 'environment'
-          },
-          { key: 'settings.project.env.title', fallback: 'Environment variables' },
-          { key: 'settings.project.search.variables', fallback: 'variables' },
-          { key: 'auto.components.settings.agents.search.042c551bc5', fallback: 'config' }
+          ['auto.components.settings.repository.search.0a3a582794', 'env', { aliases: ['dotenv'] }],
+          ['auto.components.settings.runtime.environments.search.ebd5369acf', 'environment'],
+          ['settings.project.env.title', 'Environment variables'],
+          ['settings.project.search.variables', 'variables'],
+          ['auto.components.settings.agents.search.042c551bc5', 'config']
         ],
         t
       )}
@@ -225,9 +225,9 @@ export function ProjectEnvVarsSection({
                 }
                 void file
                   .text()
-                  .then((text) => importDotenvText(text))
+                  .then((text) => importDotenvText(text, 'file'))
                   .catch((err: unknown) => {
-                    toast.error(err instanceof Error ? err.message : String(err))
+                    toast.error(errorMessage(err))
                   })
               }}
             />
@@ -303,7 +303,7 @@ export function ProjectEnvVarsSection({
                   }
                 }}
                 onValueChange={setNewValue}
-                onPasteDotenv={(text) => void importDotenvText(text)}
+                onPasteDotenv={(text) => void importDotenvText(text, 'paste')}
                 onSubmit={(keepOpen) => void handleAdd(keepOpen)}
                 onCancel={() => {
                   setAdding(false)

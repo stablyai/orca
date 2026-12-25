@@ -12,6 +12,11 @@
 }
 
 [data-sidebar-content-viewport]:active-view-transition-type(sidebar-fold)
+  [data-sidebar-threads-split] {
+  view-transition-name: sidebar-fold-threads;
+}
+
+[data-sidebar-content-viewport]:active-view-transition-type(sidebar-fold)
   :is([data-sidebar-section-header='projects'], [data-sidebar-section-header='workspaces']) {
   view-transition-name: sidebar-fold-workspaces-header;
 }
@@ -35,6 +40,7 @@
 }
 
 [data-sidebar-content-viewport]::view-transition-image-pair(sidebar-fold-bots),
+[data-sidebar-content-viewport]::view-transition-image-pair(sidebar-fold-threads),
 [data-sidebar-content-viewport]::view-transition-image-pair(sidebar-fold-workspaces-list) {
   overflow: clip;
 }

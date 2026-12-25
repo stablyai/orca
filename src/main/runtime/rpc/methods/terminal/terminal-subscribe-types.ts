@@ -23,6 +23,7 @@ export type TerminalSubscriptionArgs = {
   // The authenticated device, whose departure ends this view; request ids are client-declared.
   viewer: RemoteTerminalViewer
   pairedDeviceId: string | undefined
+  getDesktopBridgeRequesterPeerKey?: () => string | undefined
   isMobile: boolean
   supportsDesktopViewportClaims: boolean
   supportsWriteUnavailable: boolean

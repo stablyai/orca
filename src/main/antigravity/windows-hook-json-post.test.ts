@@ -144,9 +144,9 @@ it('bounds oversized payloads, encoded bodies, absent endpoints and stalled HTTP
           JSON.stringify({
             text:
               payloadCase === 'oversized'
-                ? 'x'.repeat(1_000_001)
+                ? 'x'.repeat(1_600_000)
                 : payloadCase === 'encoded-oversized'
-                  ? '日'.repeat(150_000)
+                  ? '日'.repeat(200_000)
                   : 'hung-request'
           })
         )

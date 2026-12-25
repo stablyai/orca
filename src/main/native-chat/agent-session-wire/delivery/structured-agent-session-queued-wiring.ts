@@ -1,3 +1,4 @@
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
   StructuredAgentSessionCaller,
@@ -29,19 +30,6 @@ import {
 } from '../../../provider-relay/app-provider-relays'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
-/** Whether queued mail joins a running turn instead of waiting for turn end. */
-export function mailJoinsStructuredTurn(
-  deps: Pick<StructuredAgentSessionMutationContext['deps'], 'store' | 'adapter' | 'agents'>,
-  sessionId: string
-): boolean {
-  const record = deps.store.getRecord(sessionId)
-  return (
-    !record ||
-    (deps.adapter.steeringMode?.(sessionId) ??
-      deps.agents.capabilities(record.provider)?.steering) !== 'queue'
-  )
-}
-
 /** Read host context lazily during field initialization; session touch renews idle activity. */
 export function wireStructuredAgentSessionQueuedMessages(
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession> & {
@@ -58,6 +46,7 @@ export function wireStructuredAgentSessionQueuedMessages(
       (await providerRelayRunLiveness(record)) !== 'gone'
     )
   }
+  let restartContinued = false
   const drain = new StructuredAgentSessionQueuedMessageDrain({
     sessions,
     assertQueuedMessageAllowed: (sessionId, messageId) =>
@@ -68,6 +57,7 @@ export function wireStructuredAgentSessionQueuedMessages(
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
     keptAgentPending,
+    restartContinued: () => restartContinued,
     // Claiming a pick while the chat owes work would stage a switch that blocks that very work.
     owedWork: async (sessionId) => {
       const session = sessions.get(sessionId)
@@ -80,16 +70,18 @@ export function wireStructuredAgentSessionQueuedMessages(
       const released =
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       const queueBoundary = ctx.deps.adapter.queueBoundaryState?.(sessionId)
+      const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record?.provider)
       return {
-        ...captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record?.provider),
+        ...live,
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.
-        mailJoinsTurn: mailJoinsStructuredTurn(ctx.deps, sessionId),
+        // One writing its answer gets it at the turn's next step, unless it is urgent.
+        mailJoinsTurn:
+          !record ||
+          ((ctx.deps.adapter.steeringMode?.(sessionId) ??
+            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue' &&
+            (live.steering.kind === 'codex' && live.steering.writingAnswer ? 'urgent' : true)),
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),
-        ...(record ? { provider: record.provider } : {}),
-        ...(record?.providerSwitchedAtFence !== undefined
-          ? { providerSwitchedAtFence: record.providerSwitchedAtFence }
-          : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
         ...(released && record ? { picks: { owner: record.provider } } : {})
       }
@@ -131,6 +123,15 @@ export function wireStructuredAgentSessionQueuedMessages(
       }
     }
   )
+  // Deferred past the host's own field setup. A chat opened later looks for itself.
+  void Promise.resolve().then(async () => {
+    const settled = context().deps.restartContinued?.()
+    if (settled) {
+      await settled
+      restartContinued = true
+      ;[...sessions.keys()].filter(isBotGroupMemberSession).forEach(refresh)
+    }
+  })
   return {
     drain,
     refresh,

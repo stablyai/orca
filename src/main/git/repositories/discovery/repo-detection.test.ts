@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   inspectFolderToGitConversion,
@@ -88,4 +88,22 @@ it('keeps the .git marker fallback when the folder Git runs in WSL', async () =>
   expect(await inspectFolderToGitConversion(root)).toEqual({
     conversion: { updates: { folderUpgradeGitRootPath: root }, rootSpellingMatches: true }
   })
+})
+
+it('registers the long name when Git fails on a Windows 8.3 short path', async () => {
+  vi.mocked(localGitRuntimeDistro).mockReturnValue('Ubuntu')
+  // A symlink stands in for the short name; both resolve through realpath.
+  const shortPath = join(mkdtempSync(join(tmpdir(), 'orca-short-name-')), 'ORCA~1')
+  symlinkSync(root, shortPath, 'junction')
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+  try {
+    expect(await inspectGitRepoForRegistrationAsync(shortPath)).toMatchObject({
+      isRepo: true,
+      rootPath: realpathSync(root)
+    })
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+    rmSync(dirname(shortPath), { recursive: true, force: true })
+  }
 })

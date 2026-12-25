@@ -8,6 +8,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
+import type { BotGroupCountedSessions } from '../../../../shared/bots/bot-group-status'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { publishBotGroups, readBotGroups } from '@/lib/bot-group-catalog-snapshot'
@@ -45,6 +46,7 @@ const NEXT: BotQuietFacts = {
 }
 const RUNNING: BotQuietFacts = { running: 'Mentions triage', next: null }
 const NOTHING: BotQuietFacts = { running: null, next: null }
+const NO_COUNTED_SESSIONS: BotGroupCountedSessions = { needsYou: new Set(), working: new Set() }
 const noPicture: Parameters<typeof BotPanelHeader>[0]['picture'] = {
   value: { kind: 'mascot', index: 0 },
   custom: null,
@@ -218,7 +220,13 @@ function stampCrew(): void {
 const crew = (hostId: ExecutionHostId): BotGroup => stampedCrews.get(hostId) ?? CREW
 
 function groupRows(width: number): React.JSX.Element {
-  const groups: { label: string; group: BotGroup; members: Bot[]; working: number }[] = [
+  const groups: {
+    label: string
+    group: BotGroup
+    members: Bot[]
+    working: number
+    everywhere?: boolean
+  }[] = [
     {
       label: 'group · this computer (unchanged)',
       group: crew('local'),
@@ -227,6 +235,13 @@ function groupRows(width: number): React.JSX.Element {
     },
     { label: 'group · Work Mac, idle', group: crew(M4), members: [on(M4)], working: 0 },
     { label: 'group · Work Mac, working', group: crew(M4), members: [on(M4)], working: 2 },
+    {
+      label: 'group · Everywhere, items filter',
+      group: crew(M4),
+      members: [on(M4)],
+      working: 2,
+      everywhere: true
+    },
     {
       label: 'group · Work Mac, disconnected',
       group: crew(M4_DOWN),
@@ -251,9 +266,11 @@ function groupRows(width: number): React.JSX.Element {
               members={row.members}
               needsYou={0}
               working={row.working}
+              countedSessions={NO_COUNTED_SESSIONS}
               next={{ bot: on(row.group.hostId), at: now + 2 * 3_600_000 }}
               now={now}
-              filter={null}
+              onReturnToGroup={row.everywhere ? () => {} : undefined}
+              filter={row.everywhere ? filterButton : null}
             />
           </PanelFrame>
         </div>
@@ -314,6 +331,7 @@ function groupChats(state: { open: boolean; threads: number; hostId?: ExecutionH
               members={[fixtureCos]}
               needsYou={0}
               working={0}
+              countedSessions={NO_COUNTED_SESSIONS}
               next={null}
               now={now}
               filter={filterButton}

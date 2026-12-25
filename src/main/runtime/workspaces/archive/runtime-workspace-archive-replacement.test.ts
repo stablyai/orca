@@ -32,23 +32,24 @@ vi.mock('./workspace-archive-checkout', async (importOriginal) => {
 
 const target = { id: 'repo-1::/tmp/checkout', repoId: 'repo-1', path: '/tmp/checkout' }
 
-function archiveRuntime(
+function workspaceArchive(
   store: ReturnType<typeof partialRuntimeStore>,
   removal: RemoveWorktreeResult
-): Pick<RuntimeWorkspaceArchive, 'archiveManagedWorktree'> {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Object.create instantiates the prototype with test stubs for archiveManagedWorktree.
-  const runtime = Object.create(RuntimeWorkspaceArchive.prototype) as {
-    requireStore: () => typeof store
-    resolveWorktreeRemovalTarget: () => Promise<typeof target>
-    exclusiveArchiveOperation: <T>(_id: string, fn: () => Promise<T>) => Promise<T>
-    removeManagedWorktree: () => Promise<RemoveWorktreeResult>
-    archiveManagedWorktree: RuntimeWorkspaceArchive['archiveManagedWorktree']
+): RuntimeWorkspaceArchive {
+  const unused = (): never => {
+    throw new Error('archiving does not reach this')
   }
-  runtime.requireStore = () => store
-  runtime.resolveWorktreeRemovalTarget = async () => target
-  runtime.exclusiveArchiveOperation = async (_id, fn) => fn()
-  runtime.removeManagedWorktree = async () => removal
-  return runtime
+  return new RuntimeWorkspaceArchive({
+    requireStore: () => store,
+    resolveRemovalTarget: async () => target,
+    removeManagedWorktree: async () => removal,
+    getLocalGitExecutionOptionArgs: unused,
+    readSetupTrust: unused,
+    invalidateScan: unused,
+    notifyWorktreesChanged: unused,
+    showManagedWorktree: unused,
+    emitWorktreeLifecycle: unused
+  })
 }
 
 it('clears archivedCheckout on replacementCheckoutAtPath even when the follow-up Git listing fails', async () => {
@@ -68,9 +69,9 @@ it('clears archivedCheckout on replacementCheckoutAtPath even when the follow-up
       }) as unknown as WorktreeMeta,
     setWorktreeMeta
   })
-  const runtime = archiveRuntime(store, { replacementCheckoutAtPath: true })
+  const archive = workspaceArchive(store, { replacementCheckoutAtPath: true })
 
-  await expect(runtime.archiveManagedWorktree(`id:${target.id}`)).rejects.toThrow(
+  await expect(archive.archive(`id:${target.id}`)).rejects.toThrow(
     'A replacement checkout appeared at this path, so the workspace was not archived.'
   )
   expect(setWorktreeMeta).toHaveBeenCalledWith(
@@ -94,12 +95,12 @@ it('rolls the tentative archive mark back when Git could not confirm the vacated
       return meta
     }
   })
-  const runtime = archiveRuntime(store, {
+  const archive = workspaceArchive(store, {
     replacementCheckoutAtPath: true,
     replacementCheckoutUnconfirmed: true
   })
 
-  await expect(runtime.archiveManagedWorktree(`id:${target.id}`)).rejects.toThrow()
+  await expect(archive.archive(`id:${target.id}`)).rejects.toThrow()
 
   expect(meta.archivedCheckout).toBeUndefined()
   expect(meta.isArchived).toBe(true)

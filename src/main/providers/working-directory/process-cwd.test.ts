@@ -30,7 +30,7 @@ it.runIf(process.platform === 'darwin')(
     for (const name of ['LANG', 'LC_ALL', 'LC_CTYPE']) {
       vi.stubEnv(name, undefined)
     }
-    child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+    child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], {
       cwd,
       stdio: 'ignore'
     })

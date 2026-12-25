@@ -60,6 +60,19 @@ describe('workspace cleanup presets', () => {
     expect(rows[0].candidate.displayName).toBe('idle')
   })
 
+  it("locks a stopped distro's row only when nothing else holds it", () => {
+    const built = buildWorkspaceCleanupPickRows(
+      [
+        make('wsl-kept', { blockers: ['wsl-stopped'] }),
+        make('wsl-main', { blockers: ['main-worktree', 'wsl-stopped'] })
+      ],
+      FACET_NOW
+    )
+    expect(built.map((row) => [row.candidate.displayName, row.locked])).toEqual([
+      ['wsl-kept', true]
+    ])
+  })
+
   it('places each row in the presets its evidence supports', () => {
     expect(presetsOf('fresh')).toEqual(['all', 'clean'])
     expect(presetsOf('idle')).toEqual(['all', 'clean', 'idle'])

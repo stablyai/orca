@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { releaseCreatedTabOnExit } from '../../../session/tabs/unlisted-created-tab'
 import { isTerminalOscLinkRanges } from '../../../../../src/shared/terminal/links/terminal-osc-link-ranges'
 import * as nativeChatTerminalStream from '../../../session/native-chat/conversation/mobile-native-chat-terminal-stream'
 import {
@@ -19,11 +20,12 @@ import { acceptTerminalLayoutSeq } from './terminal-stream-layout'
 import { wrapDisplayModeAdopter } from './terminal-display-mode-restore'
 import { createTerminalStreamResumeCursor } from './terminal-stream-resume'
 import type { MobileSessionTerminalSubscriptionFoundationModel } from './use-mobile-session-terminal-subscription-foundation'
+import type { MobileSessionTerminalSubscriptionScope } from './mobile-session-terminal-subscription-scope'
 
 const snapshotByteBudget = mobileTerminalSnapshotByteBudget()
 
 export function useMobileSessionTerminalSubscription(
-  scope: MobileSessionTerminalSubscriptionFoundationModel
+  scope: MobileSessionTerminalSubscriptionScope
 ) {
   const {
     client,
@@ -151,6 +153,7 @@ export function useMobileSessionTerminalSubscription(
           diagnostics.firstStreamEvent(handle, seq, data.type)
           if (data.type === 'end' || data.type === 'error') {
             resume.ended(data.type)
+            releaseCreatedTabOnExit(scope, handle, data.type)
             lifetime.end()
             return
           }
@@ -313,9 +316,7 @@ export function useMobileSessionTerminalSubscription(
       signalTerminalInventoryRecovery
     ]
   )
-  return {
-    subscribeToTerminal
-  }
+  return { subscribeToTerminal }
 }
 
 export type MobileSessionTerminalSubscriptionModel =

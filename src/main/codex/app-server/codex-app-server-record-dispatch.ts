@@ -4,7 +4,6 @@ import {
   CodexAppServerFrameSizeError,
   oversizedLineError
 } from './codex-app-server-frame-size-error'
-import { isProviderRecord } from '../../provider-process/provider-json-record'
 import { CodexAppServerRequestError } from './codex-app-server-request-error'
 import {
   CodexAppServerUnsupportedError,
@@ -15,6 +14,7 @@ import {
   type JsonRpcPrefix
 } from '../../../shared/json-stream/json-rpc-record-prefix'
 import { readOversizedResponse } from '../../../shared/json-stream/json-rpc-oversized-response'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const OVERSIZED_REQUEST_ERROR_CODE = -32001
 const MAX_REMEMBERED_TIMEOUTS = 64
@@ -96,7 +96,7 @@ export function createCodexAppServerRecordDispatcher(input: {
       // Late/unmatched replies belong in diagnostics; no waiting call can interpret them.
       const timedOutMethod = timedOutMethods.get(message.id)
       timedOutMethods.delete(message.id)
-      const error = isProviderRecord(message.error) ? message.error.message : undefined
+      const error = isPlainRecord(message.error) ? message.error.message : undefined
       console.warn(
         timedOutMethod
           ? `[codex-app-server] late reply to ${timedOutMethod} after timeout (id ${message.id})`
@@ -108,8 +108,8 @@ export function createCodexAppServerRecordDispatcher(input: {
     pending.delete(message.id)
     clearTimeout(waiter.timer)
     const error = message.error
-    waiter.onReply?.(isProviderRecord(error) ? undefined : message.result)
-    if (isProviderRecord(error)) {
+    waiter.onReply?.(isPlainRecord(error) ? undefined : message.result)
+    if (isPlainRecord(error)) {
       const detail = typeof error.message === 'string' ? error.message : 'unknown error'
       // The daemon relay dropped this reply for size: the same failure as an unrelayed one.
       const oversized = readOversizedResponse(error)

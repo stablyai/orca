@@ -8,7 +8,7 @@ import { installFakeAppEnvironment } from '../../../../../config/scripts/test-ru
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { BotRemoteOfferReservation } from '../../../../shared/rpc-contract/bot-remote-offer-params'
 import { BotController } from '../../../bots/bot-controller'
-import { deleteAutomationsOfBot } from '../../../bots/bot-automations-removal'
+import { deleteAutomationsOfBot } from '../../../bots/automations/bot-automations-removal'
 import { type botHomeFolder, localBotHomeFilesystem } from '../../../bots/bot-home'
 import { Store } from '../../../persistence/loading-store/store'
 import {

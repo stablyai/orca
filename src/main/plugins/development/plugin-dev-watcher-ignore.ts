@@ -14,13 +14,16 @@ export function pluginDevWatchIgnoreOptions(): ParcelWatcherIgnoreOptions {
   return buildParcelWatcherIgnoreOptions(IGNORED_DEV_DIRECTORIES)
 }
 
-export function isIgnoredPluginDevPath(root: string, path: string): boolean {
-  if (OS_JUNK_FILE_NAMES.has(basename(path))) {
-    return true
-  }
+/** The names from `root` down to `path`; none for the root itself or a path outside it. */
+export function pluginDevPathSegments(root: string, path: string): string[] {
   const fromRoot = relative(root, path)
-  if (!fromRoot || fromRoot.startsWith('..') || isAbsolute(fromRoot)) {
-    return false
-  }
-  return fromRoot.split(sep).some((segment) => IGNORED_DEV_DIRECTORIES.includes(segment))
+  const segments = fromRoot ? fromRoot.split(sep) : []
+  return segments[0] === '..' || isAbsolute(fromRoot) ? [] : segments
+}
+
+export function isIgnoredPluginDevPath(root: string, path: string): boolean {
+  return (
+    OS_JUNK_FILE_NAMES.has(basename(path)) ||
+    pluginDevPathSegments(root, path).some((segment) => IGNORED_DEV_DIRECTORIES.includes(segment))
+  )
 }

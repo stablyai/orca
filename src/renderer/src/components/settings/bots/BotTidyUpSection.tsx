@@ -1,7 +1,7 @@
 import { botCodedText } from '../../../../../shared/bots/bot-failure-copy'
 import { useState } from 'react'
-import { BotTidyUpReview, tidyUpRunMeta } from '@/components/bots/BotTidyUpReview'
-import { useBotTidyUp } from '@/components/bots/use-bot-tidy-up'
+import { BotTidyUpReview, tidyUpRunMeta } from '@/components/bots/soul-memory/BotTidyUpReview'
+import { useBotTidyUp } from '@/components/bots/soul-memory/use-bot-tidy-up'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -63,8 +63,9 @@ export function BotTidyUpSection({
   const timeChoices = tidyUpTimeChoices(setting.at)
   const last = view?.last ?? null
   return (
-    <section className="space-y-4">
+    <section className="space-y-1 wrap-anywhere">
       <SettingsSubsectionHeader
+        className="flex-nowrap pb-2"
         title={t('settings.bots.tidyUp.title', 'Memory upkeep')}
         description={
           setting.on

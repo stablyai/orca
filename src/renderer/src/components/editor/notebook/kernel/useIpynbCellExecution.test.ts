@@ -43,6 +43,7 @@ it('drops a finished run whose cell was converted to markdown mid-run, keeping c
 
   renderHook(() =>
     useIpynbCellExecution({
+      fileId: filePath,
       filePath,
       worktreeId: 'worktree',
       rootPath: null,
@@ -64,4 +65,35 @@ it('drops a finished run whose cell was converted to markdown mid-run, keeping c
     outputs: [{ output_type: 'stream', name: 'stdout', text: ['7\n'] }]
   })
   expect(getSession(filePath).runs.converted?.committed).toBe(true)
+})
+
+it('keeps the completed output when two panes observe the same finished run', () => {
+  const filePath = '/project/split.ipynb'
+  const initial = JSON.stringify({
+    cells: [{ cell_type: 'code', id: 'a', source: [], outputs: [], execution_count: null }]
+  })
+  const run = startRun()
+  run.outputs = [{ output_type: 'stream', name: 'stdout', text: '42\n' }]
+  run.executionCount = 1
+  run.finishedAt = run.startedAt
+  updateSession(filePath, () => ({ runs: { a: run } }))
+  let document = initial
+  const pane = {
+    fileId: filePath,
+    filePath,
+    worktreeId: 'worktree',
+    rootPath: null,
+    flushSourceDrafts: () => initial,
+    applyContent: (content: string) => {
+      document = content
+    }
+  }
+  renderHook(() => {
+    useIpynbCellExecution(pane)
+    useIpynbCellExecution(pane)
+  })
+  expect(JSON.parse(document).cells[0]).toMatchObject({
+    execution_count: 1,
+    outputs: [{ output_type: 'stream', name: 'stdout', text: ['42\n'] }]
+  })
 })

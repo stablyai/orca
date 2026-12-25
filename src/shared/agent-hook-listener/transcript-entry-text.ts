@@ -1,7 +1,7 @@
-import { isRecord } from '../agent-status/child-work/agent-status-child-work-value-guards'
 import { unwrapAntigravityAssistantEchoText } from '../agent-session/view/messages/antigravity-task-notice-echo-display-text'
 import { parseAgentHookJson } from './request-body'
 import { claudeMessageWithoutSyntheticText } from './providers/claude/transcripts/claude-synthetic-message'
+import { isPlainRecord } from '../validation/plain-record'
 
 export function parseTranscriptRecord(line: string): Record<string, unknown> | undefined {
   let entry: unknown
@@ -10,7 +10,7 @@ export function parseTranscriptRecord(line: string): Record<string, unknown> | u
   } catch {
     return undefined
   }
-  return isRecord(entry) ? entry : undefined
+  return isPlainRecord(entry) ? entry : undefined
 }
 
 export function extractAssistantTextFromLine(line: string): string | undefined {
@@ -20,7 +20,7 @@ export function extractAssistantTextFromLine(line: string): string | undefined {
   }
   if (record.type === 'assistant.message') {
     const data = record.data
-    if (isRecord(data)) {
+    if (isPlainRecord(data)) {
       const text = extractAssistantContentText(data.content)
       if (text) {
         return text
@@ -40,7 +40,7 @@ export function extractAssistantTextFromLine(line: string): string | undefined {
   if (!effective) {
     return undefined
   }
-  const nestedMessage = isRecord(effective.message) ? effective.message : undefined
+  const nestedMessage = isPlainRecord(effective.message) ? effective.message : undefined
   const role =
     effective.role ??
     nestedMessage?.role ??
@@ -58,7 +58,7 @@ export function extractAssistantContentText(content: unknown): string | undefine
   }
   if (Array.isArray(content)) {
     for (const part of content) {
-      if (isRecord(part)) {
+      if (isPlainRecord(part)) {
         const text = part.text
         if (typeof text === 'string' && text.trim().length > 0) {
           return text

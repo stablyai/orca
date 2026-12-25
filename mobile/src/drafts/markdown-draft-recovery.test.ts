@@ -1,3 +1,5 @@
+import { createElement } from 'react'
+import { act, create } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hashMarkdownContent } from '../../../src/shared/editor/markdown/mobile-markdown-document'
 import { renameEditorFiles } from '../../../src/shared/workspace-layout/editor-tabs/workspace-layout-editor-rekey'
@@ -16,7 +18,16 @@ import {
   saveDocumentEditDraft
 } from './document-edit-draft-rows'
 import { markdownDraftIndexKey } from './markdown-draft-index'
+import {
+  matchOrphanedMarkdownDraftByBaseHash,
+  orphanedMarkdownDraftTabs
+} from '../files/session-documents/orphaned-markdown-draft-tabs'
+import {
+  useOrphanedMarkdownDrafts,
+  type OrphanedMarkdownDraftsScope
+} from '../files/session-documents/use-orphaned-markdown-drafts'
 import { publishPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
+import type { MobileSessionTab } from '../session/tabs/mobile-session-tabs'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -25,10 +36,17 @@ function installStore() {
   const opsLog: string[] = []
   let unavailableKey: string | undefined
   let failWriteKey: string | undefined
+  let gateReadKey: string | undefined
+  let releaseGate: (() => void) | undefined
   publishPageDeviceStore({
     available: () => true,
     read: async (_table, keys) => {
       opsLog.push(`read:${keys.join(',')}`)
+      if (gateReadKey !== undefined && keys.includes(gateReadKey)) {
+        await new Promise<void>((resolve) => {
+          releaseGate = resolve
+        })
+      }
       return unavailableKey !== undefined && keys.includes(unavailableKey)
         ? { status: 'unavailable' }
         : { status: 'ok', values: keys.map((k) => rows.get(k)?.value ?? null) }
@@ -56,6 +74,14 @@ function installStore() {
     },
     setFailWrite: (key: string | undefined) => {
       failWriteKey = key
+    },
+    gateRead: (key: string | undefined) => {
+      gateReadKey = key
+    },
+    releaseRead: () => {
+      gateReadKey = undefined
+      releaseGate?.()
+      releaseGate = undefined
     },
     expireOlderThan: (ttlMs: number) => {
       for (const [key, row] of rows) {
@@ -213,6 +239,11 @@ describe('markdown draft recovery across host-side renames', () => {
     const recovered = await loadOrphanedWorkspaceMarkdownDrafts(scope, openTabIds)
     expect(recovered).toHaveLength(1)
     expect(recovered?.[0]).toMatchObject({ tabId: oldId, title: 'checklist.md', ...refreshed })
+    expect(matchOrphanedMarkdownDraftByBaseHash(base, recovered ?? [])?.tabId).toBe(oldId)
+    expect(
+      matchOrphanedMarkdownDraftByBaseHash('# Edited on desktop\n', recovered ?? [])
+    ).toBeNull()
+    expect(matchOrphanedMarkdownDraftByBaseHash('', recovered ?? [])).toBeNull()
 
     // Failed discard without an active slot must keep the draft + index metadata and not leak a slot.
     store.setFailWrite(oldKey)
@@ -235,10 +266,219 @@ describe('markdown draft recovery across host-side renames', () => {
     expect(await discardMarkdownTabDraft(scope, oldId, refreshed)).toBe(true)
     expect(await loadOrphanedWorkspaceMarkdownDrafts(scope, openTabIds)).toEqual([])
     expect(await loadDocumentEditDraft(openKey, openLoc)).toMatchObject({ content: 'Status note' })
+  })
 
-    // Dropping the last remaining open draft removes the workspace index row.
-    dropDocumentEditDraft(openKey, openLoc)
+  it('keeps offered live tabs across rename, drops stale index entries without re-reading, and never resurrects closed tabs', async () => {
+    vi.useFakeTimers()
+    const store = installStore()
+    const scope = { hostId: 'win-box', executionHost: undefined, worktreeId: 'wt-live' }
+    const oldTab: MobileSessionTab = {
+      type: 'markdown',
+      id: 'C:\\repo\\docs\\checklist.md',
+      title: 'checklist.md',
+      filePath: 'C:\\repo\\docs\\checklist.md',
+      relativePath: 'docs\\checklist.md',
+      isDirty: false,
+      isActive: true,
+      documentVersion: 'v1'
+    }
+    const newTab: MobileSessionTab = {
+      ...oldTab,
+      id: 'C:\\repo\\docs\\release.md',
+      title: 'release.md'
+    }
+    const liveTab: MobileSessionTab = {
+      type: 'terminal',
+      id: 'term-1',
+      title: 'Shell',
+      isActive: false,
+      terminal: 'h1'
+    }
+    const oldKey = markdownTabDraftKey(scope, oldTab.id)
+    const staleId = 'C:\\repo\\docs\\expired.md'
+    const staleKey = markdownTabDraftKey(scope, staleId)
+    const loc = {
+      scope,
+      tabId: oldTab.id,
+      title: '',
+      relativePath: oldTab.relativePath,
+      filePath: oldTab.filePath
+    }
+    const staleLoc = {
+      scope,
+      tabId: staleId,
+      title: 'expired.md',
+      relativePath: 'docs\\expired.md',
+      filePath: staleId
+    }
+
+    await Promise.all([
+      loadDocumentEditDraft(oldKey, loc),
+      loadDocumentEditDraft(staleKey, staleLoc)
+    ])
+    saveDocumentEditDraft(
+      oldKey,
+      { content: '# Checklist\n- phone edit', baseHash: 'h1', savedAt: 50 },
+      loc
+    )
+    saveDocumentEditDraft(staleKey, { content: 'stale', baseHash: 'h2', savedAt: 40 }, staleLoc)
+    holdDocumentEditDraftOffer(oldKey, true)
     await vi.runAllTimersAsync()
-    expect(store.rows.has(indexKey)).toBe(false)
+
+    // Live offered tab stays orphaned even when doc.isDirty is false; Windows basename fallback works.
+    const cleanDocs = new Map([
+      [
+        oldTab.id,
+        {
+          status: 'ready' as const,
+          content: '# Checklist',
+          localContent: '# Checklist',
+          baseVersion: 'v1',
+          isDirty: false,
+          editable: true
+        }
+      ]
+    ])
+    expect(
+      orphanedMarkdownDraftTabs([newTab], [oldTab], cleanDocs, oldTab.id, {
+        hasActiveDraft: (id) => hasActiveDocumentEditDraft(markdownTabDraftKey(scope, id))
+      }).map((t) => t.id)
+    ).toEqual([oldTab.id])
+    expect(
+      orphanedMarkdownDraftTabs([], [], new Map(), null, { persistedDrafts: [loc] })[0]?.title
+    ).toBe('checklist.md')
+
+    // Simulate restart where staleId's draft row disappeared while its index entry remained.
+    store.rows.delete(staleKey)
+    resetDocumentEditDraftRowsForTests()
+
+    let sessionTabs: MobileSessionTab[] = [newTab, liveTab]
+    const sessionTabsRef = { current: sessionTabs }
+    const activeSessionTabIdRef: { current: string | null } = { current: newTab.id }
+    const selectedSessionTabIdRef: { current: string | null } = { current: newTab.id }
+    const activeSessionTabTypeRef: OrphanedMarkdownDraftsScope['activeSessionTabTypeRef'] = {
+      current: 'markdown'
+    }
+    const hookScope: OrphanedMarkdownDraftsScope = {
+      hostId: scope.hostId,
+      worktreeId: scope.worktreeId,
+      sessionTabsRef,
+      setSessionTabs: (updater) => {
+        sessionTabs = typeof updater === 'function' ? updater(sessionTabs) : updater
+        sessionTabsRef.current = sessionTabs
+      },
+      markdownDocsRef: { current: new Map() },
+      setMarkdownDocs: vi.fn(),
+      activeSessionTabIdRef,
+      selectedSessionTabIdRef,
+      activeSessionTabTypeRef,
+      setActiveSessionTabId: (updater) => {
+        activeSessionTabIdRef.current =
+          typeof updater === 'function' ? updater(activeSessionTabIdRef.current) : updater
+      },
+      appliedSessionTabsRevisionRef: { current: 0 },
+      switchSessionTabRef: { current: null }
+    }
+
+    let hook!: ReturnType<typeof useOrphanedMarkdownDrafts>
+    function Harness() {
+      hook = useOrphanedMarkdownDrafts(hookScope)
+      return null
+    }
+
+    // Mount with discovery in flight, apply first snapshot, close liveTab locally, then let discovery settle — must NOT resurrect liveTab.
+    store.gateRead(markdownDraftIndexKey(scope))
+    let renderer!: ReturnType<typeof create>
+    await act(async () => {
+      renderer = create(createElement(Harness))
+    })
+    await act(async () => {
+      hookScope.appliedSessionTabsRevisionRef.current = 1
+      hook.mergeOrphanedMarkdownTabs([newTab, liveTab], [newTab, liveTab])
+      sessionTabs = [newTab]
+      sessionTabsRef.current = sessionTabs
+      store.releaseRead()
+      await vi.runAllTimersAsync()
+    })
+
+    expect(sessionTabs.map((t) => t.id)).toEqual([oldTab.id, newTab.id])
+
+    // Subsequent snapshots must NOT re-read the pruned staleId draft row.
+    store.opsLog.length = 0
+    await act(async () => {
+      hook.mergeOrphanedMarkdownTabs([newTab], sessionTabs)
+      await vi.runAllTimersAsync()
+    })
+    expect(store.opsLog.filter((op) => op.includes(staleKey))).toEqual([])
+
+    // Cleanup on drop removes the workspace index row.
+    await act(async () => {
+      expect(await hook.discardOrphanedMarkdownDraft(oldTab.id)).toBe(true)
+    })
+    expect(sessionTabs.map((t) => t.id)).toEqual([newTab.id])
+    expect(store.rows.has(markdownDraftIndexKey(scope))).toBe(false)
+
+    // Multiple newly-disappeared drafts load in one batched read, and store outage respects backoff across snapshots.
+    const batchA = 'C:\\repo\\docs\\a.md'
+    const batchB = 'C:\\repo\\docs\\b.md'
+    const keyA = markdownTabDraftKey(scope, batchA)
+    const keyB = markdownTabDraftKey(scope, batchB)
+    const locA = {
+      scope,
+      tabId: batchA,
+      title: 'a.md',
+      relativePath: 'docs\\a.md',
+      filePath: batchA
+    }
+    const locB = {
+      scope,
+      tabId: batchB,
+      title: 'b.md',
+      relativePath: 'docs\\b.md',
+      filePath: batchB
+    }
+    await Promise.all([loadDocumentEditDraft(keyA, locA), loadDocumentEditDraft(keyB, locB)])
+    saveDocumentEditDraft(keyA, { content: 'A', baseHash: 'ha', savedAt: 70 }, locA)
+    saveDocumentEditDraft(keyB, { content: 'B', baseHash: 'hb', savedAt: 71 }, locB)
+    await vi.runAllTimersAsync()
+    await act(async () => {
+      renderer.unmount()
+    })
+    resetDocumentEditDraftRowsForTests()
+    store.setUnavailable(keyA)
+    store.opsLog.length = 0
+    await act(async () => {
+      renderer = create(createElement(Harness))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await act(async () => {
+      hookScope.appliedSessionTabsRevisionRef.current += 1
+      hook.mergeOrphanedMarkdownTabs([newTab], [newTab])
+      await Promise.resolve()
+    })
+    // Both keys batched into one read; the snapshot during backoff must not trigger another read.
+    expect(store.opsLog.filter((op) => op.startsWith('read:') && op.includes(keyA))).toHaveLength(1)
+    expect(store.opsLog.find((op) => op.includes(keyA))).toContain(keyB)
+    store.setUnavailable(undefined)
+    await act(async () => {
+      await vi.runAllTimersAsync()
+    })
+    expect(sessionTabs.map((t) => t.id)).toEqual([batchB, batchA, newTab.id])
+    await act(async () => {
+      expect(await hook.discardOrphanedMarkdownDraft(batchA)).toBe(true)
+      expect(await hook.discardOrphanedMarkdownDraft(batchB)).toBe(true)
+    })
+
+    // Drop on an open tab also clears the index row.
+    await loadDocumentEditDraft(oldKey, loc)
+    saveDocumentEditDraft(oldKey, { content: 'temp', baseHash: 'h3', savedAt: 60 }, loc)
+    await vi.runAllTimersAsync()
+    dropDocumentEditDraft(oldKey, loc)
+    await vi.runAllTimersAsync()
+    expect(store.rows.has(markdownDraftIndexKey(scope))).toBe(false)
+    await act(async () => {
+      renderer.unmount()
+    })
   })
 })

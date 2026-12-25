@@ -224,6 +224,7 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
       if (deleted) {
         statusChanged = true
         this.commitStatusRowMutation(deleted, undefined)
+        this.state.claudeClearSessionByPaneKey.delete(paneKey)
         if (deleted.payload.agentType === 'codex') {
           discardCodexPaneOwner(this.state, paneKey)
         } else if (deleted.payload.agentType === 'claude') {
@@ -275,7 +276,7 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
     this.runtimeObservedStatusPaneKeys.delete(resolvedPaneKey)
     this.currentAuthorityObservations.delete(resolvedPaneKey)
     if (existing.payload.state === 'done') {
-      this.promptSentDedupeByPaneKey.delete(resolvedPaneKey)
+      this.promptSentTelemetry.forget(resolvedPaneKey)
     }
     return existing
   }

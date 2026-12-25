@@ -7,7 +7,7 @@ import { createServer, type Server, type Socket } from 'node:net'
 import { afterEach, expect, it } from 'vitest'
 import { z } from 'zod'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
@@ -65,6 +65,7 @@ async function simulatorOnTheHost(r: Awaited<ReturnType<typeof rig>>) {
     listAllDevices: async () => [
       { id: 'SIM-1', name: 'iPhone 16', backend: 'ios', state: 'booted', isAvailable: true }
     ],
+    isDeviceOccupiedByOther: () => false,
     stopActiveForSwitch: async () => null,
     acquireHelperForDevice: async () => ({ info, release: async () => {} }),
     registerActiveEmulator: (worktreeId: string, session: EmulatorSessionInfo) =>
@@ -85,7 +86,7 @@ const Reply = z.looseObject({
 })
 
 function desktops(r: Awaited<ReturnType<typeof rig>>) {
-  const dispatcher = new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+  const dispatcher = new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   const context = (deviceId: string) => ({
     pairedDeviceId: deviceId,
     connectionId: `socket-${deviceId}`,

@@ -1,393 +1,277 @@
-// Item changes in a bot chat: the desktop's quiet line (its words from the shared note lines), with the
-// phone's wrap: several items list one chip per line, a long lead on its own line above them. Chips open
-// the item where the screen can open one; the owner's comment is their own message under the item's chip.
-import { useContext, useState } from 'react'
+// Item changes in a bot chat. A question waiting on the owner is a card; one item's change is a line with
+// where it ended; several are "3 items added", opening the list. The owner's comments are quoted under
+// their item, since they are the owner's own words.
+import { useContext } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ListTodo, MessageSquare } from 'lucide-react-native'
+import { ChevronRight, ListTodo } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { isBotItemMail } from '../../../../../../src/shared/bots/bot-item-note-runs'
-import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
-import type {
-  BotItemNoteItem,
-  BotItemNoteView
-} from '../../../../../../src/shared/bots/bot-item-note'
-import {
-  botItemNoteLines,
-  botItemNoteRunLine,
-  type BotItemNoteLine,
-  type BotItemNoteLineChat
-} from '../../../../../../src/shared/bots/bot-item-note-lines'
-import { botItemStatusName } from '../../../../../../src/shared/bots/bot-item-status-name'
-import { BotChatOpenContext, BotItemOpenContext } from '../../../../bots/bot-item-open'
+import type { BotItemNoteView } from '../../../../../../src/shared/bots/bot-item-note'
+import { BotChatOpenContext, BotItemOpenContext } from '../../../../bots/items/bot-item-open'
 import { MobileBotItemCommentImages } from '../../../../bots/items/MobileBotItemCommentAttachments'
 import { MobileBotItemStatusIcon } from '../../../../bots/items/MobileBotItemStatusIcon'
-import { MobileNativeChatBotItemAskPreview } from './MobileNativeChatBotItemAskPreview'
-import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
+import { chatReadingSize } from '../../../../theme/chat-reading-size'
+import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import {
+  MobileNativeChatDetailsSheet,
+  useMobileNativeChatDetailsSheet
+} from '../kit/MobileNativeChatDetailsSheet'
+import {
+  MobileNativeChatNotificationRow,
+  NOTIFICATION_MARK
+} from '../kit/MobileNativeChatNotificationRow'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { Prose } from '../message-content/MobileNativeChatProse'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
 import { useMobileNativeChatRowVisible } from '../viewport/mobile-native-chat-row-visibility'
+import { MobileNativeChatBotItemAskRow } from './MobileNativeChatBotItemAskRow'
+import { MobileNativeChatBotItemList } from './MobileNativeChatBotItemList'
 import {
-  chipLook,
-  mobileNativeChatBotItemNoteStyles as stylesThemedSheet
-} from './mobile-native-chat-bot-item-note-styles'
-import {
-  chatRowType,
-  scaledTranscriptGlyphSize,
-  scaledType,
-  stylesSheet
-} from './mobile-native-chat-message-styles'
+  botItemsCardChat,
+  botItemsCardOthers,
+  botItemsCardRows,
+  botItemsCardState,
+  botItemsCardSummary,
+  botItemsCardWaits,
+  type BotItemsCardChat,
+  type BotItemsCardComment,
+  type BotItemsCardRow
+} from './mobile-native-chat-bot-items-card'
+import { mobileNativeChatBotItemNoteStyles as stylesSheet } from './mobile-native-chat-bot-item-note-styles'
+import { chatMetaType, TRANSCRIPT_CHEVRON_SIZE } from './mobile-native-chat-message-styles'
 
-/** Chips a bulk line shows before "+N more", as on the desktop. */
-const CHIPS_SHOWN = 3
-/** Longer leads ("You moved 3 items to Planned:") take their own line so the chips keep their width. */
-const LEAD_BESIDE_CHIPS_MAX = 16
+/** The owner's comment reads a step below the chat's body text, quoted under its item. */
+const quoteScale = (): number => 15 / chatReadingSize().body
 
-function ItemChip({
-  item,
-  fontScale,
-  open
-}: {
-  item: BotItemNoteItem
-  fontScale: number
-  open: ((itemUid: string) => void) | null
-}): React.JSX.Element {
-  const styles = useThemedStyles(stylesThemedSheet)
-  const t = useMobileTranslation()
-  const { minHeight, type } = chipLook(fontScale)
-  const body = (
-    <>
-      <MobileBotItemStatusIcon status={item.status} />
-      <Text numberOfLines={1} style={[styles.chipText, type]}>
-        {item.title}
-      </Text>
-    </>
-  )
-  const chip = [styles.chip, { minHeight }]
-  // The glyph alone shows the status, so the chip says it.
-  const label = t('bots.items.chat.chipLabel', '{{title}}, {{status}}', {
-    title: item.title,
-    status: botItemStatusName(item.status, t)
-  })
-  return open ? (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={t('bots.items.chat.opensInItems', 'Opens in Items')}
-      onPress={() => open(item.uid)}
-      style={({ pressed }) => [chip, pressed && pressedStyle]}
-    >
-      {body}
-    </Pressable>
-  ) : (
-    <View accessible accessibilityLabel={label} style={chip}>
-      {body}
-    </View>
-  )
-}
-
-/** The chat that made a change, opening that chat where the screen can. */
-function ChatChip({
-  chat,
+function CommentQuote({
+  comment,
+  rowId,
   fontScale
 }: {
-  chat: BotItemNoteLineChat
-  fontScale: number
-}): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesThemedSheet)
-  const t = useMobileTranslation()
-  const open = useContext(BotChatOpenContext)
-  const { minHeight, type } = chipLook(fontScale)
-  const body = (
-    <>
-      <MessageSquare size={12 * fontScale} strokeWidth={2} color={colors.textSecondary} />
-      <Text numberOfLines={1} style={[styles.chipText, type]}>
-        {chat.name}
-      </Text>
-    </>
-  )
-  const chip = [styles.chip, { minHeight }]
-  return open ? (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t('bots.items.chat.openChat', 'Open {{chat}}', { chat: chat.name })}
-      onPress={() => open(chat)}
-      style={({ pressed }) => [chip, pressed && pressedStyle]}
-    >
-      {body}
-    </Pressable>
-  ) : (
-    <View accessible accessibilityLabel={chat.name} style={chip}>
-      {body}
-    </View>
-  )
-}
-
-/** The words before the items' chips: the lead, the acting chat's chip with its words, and a linked worker. */
-function Lead({
-  line,
-  type,
-  fontScale
-}: {
-  line: BotItemNoteLine & { kind: 'line' }
-  type: ReturnType<typeof scaledType>
-  fontScale: number
-}): React.JSX.Element {
-  const styles = useThemedStyles(stylesThemedSheet)
-  const { chat } = line
-  const before = chat ? chat.after : line.lead
-  const words = [before, line.link?.name, line.link?.after].filter(Boolean).join(' ')
-  return (
-    <>
-      {chat && line.lead ? <Text style={[styles.text, type]}>{line.lead}</Text> : null}
-      {chat ? <ChatChip chat={chat} fontScale={fontScale} /> : null}
-      {words ? <Text style={[styles.text, type]}>{words}</Text> : null}
-    </>
-  )
-}
-
-/** What follows the chips ("to In progress", "done: Merged", "Planned → In progress"). */
-function lineEnd(line: BotItemNoteLine & { kind: 'line' }): string {
-  return [line.tail, line.detail].filter(Boolean).join(': ')
-}
-
-function leadLength({ lead, chat, link }: BotItemNoteLine & { kind: 'line' }): number {
-  return (
-    lead.length +
-    (chat ? chat.name.length + chat.after.length + 2 : 0) +
-    (link ? link.name.length + link.after.length + 2 : 0)
-  )
-}
-
-function QuietLine({
-  line,
-  rowId,
-  fontScale,
-  ownerName
-}: {
-  line: BotItemNoteLine & { kind: 'line' }
+  comment: BotItemsCardComment
   rowId: string
   fontScale: number
-  ownerName?: string | null
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesThemedSheet)
-  const t = useMobileTranslation()
-  const open = useContext(BotItemOpenContext)
-  const [allChips, setAllChips] = useState(false)
-  const type = chatRowType(fontScale)
-  const chips = allChips ? line.items : line.items.slice(0, CHIPS_SHOWN)
-  const hiddenChips = line.items.length - chips.length
-  const end = lineEnd(line)
-  const ownerBadge = ownerName ? <OwnerBadge name={ownerName} type={type} /> : null
-  // A detail's colon stays on the chip's line when the rest wraps.
-  const glued = !line.tail && line.detail ? ':' : null
-  const icon = (
-    <View style={[styles.icon, { height: type.lineHeight }]}>
-      <ListTodo
-        size={scaledTranscriptGlyphSize(fontScale)}
-        strokeWidth={2}
-        color={colors.textMuted}
-      />
-    </View>
-  )
-  if (line.items.length === 1) {
-    const onlyItem = line.items[0]!
-    if (line.askPreview) {
-      return (
-        <View style={styles.ask}>
-          <View style={styles.line}>
-            {icon}
-            <View style={styles.flow}>
-              <Lead line={line} type={type} fontScale={fontScale} />
-              {end ? (
-                <>
-                  <ItemChip item={onlyItem} fontScale={fontScale} open={open} />
-                  <Text style={[styles.text, type]}>{end}</Text>
-                </>
-              ) : null}
-              {ownerBadge}
-            </View>
-          </View>
-          <MobileNativeChatBotItemAskPreview
-            item={onlyItem}
-            showTitle={!end}
-            preview={line.askPreview}
-            rowId={rowId}
-            fontScale={fontScale}
-            open={open}
-          />
-        </View>
-      )
-    }
-    return (
-      <View style={styles.line}>
-        {icon}
-        <View style={styles.lineColumn}>
-          <View style={styles.columnFlow}>
-            <Lead line={line} type={type} fontScale={fontScale} />
-            <View style={styles.flowChip}>
-              <ItemChip item={onlyItem} fontScale={fontScale} open={open} />
-              {glued ? <Text style={[styles.text, styles.lead, type]}>{glued}</Text> : null}
-            </View>
-            {end ? <Text style={[styles.text, type]}>{end}</Text> : null}
-            {ownerBadge}
-          </View>
-        </View>
-      </View>
-    )
-  }
-  const stacked = leadLength(line) > LEAD_BESIDE_CHIPS_MAX
-  return (
-    <View style={styles.line}>
-      {icon}
-      <View style={stacked ? styles.stacked : styles.beside}>
-        {line.chat || line.link ? (
-          <View style={stacked ? styles.columnFlow : styles.flow}>
-            <Lead line={line} type={type} fontScale={fontScale} />
-          </View>
-        ) : line.lead ? (
-          <Text style={[styles.text, styles.lead, type]}>{line.lead}</Text>
-        ) : null}
-        <View style={styles.chips}>
-          {chips.map((item) => (
-            <ItemChip key={item.uid} item={item} fontScale={fontScale} open={open} />
-          ))}
-          {hiddenChips > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={spacing.sm}
-              onPress={() => setAllChips(true)}
-              style={({ pressed }) => pressed && pressedStyle}
-            >
-              <Text style={[styles.more, type]}>
-                {t('bots.items.chat.moreItems', '+{{count}} more', { count: hiddenChips })}
-              </Text>
-            </Pressable>
-          ) : null}
-          {end ? <Text style={[styles.text, type]}>{end}</Text> : null}
-          {ownerBadge}
-        </View>
-      </View>
-    </View>
-  )
-}
-
-function CommentLine({
-  line,
-  rowId,
-  fontScale,
-  belowAnother,
-  ownerName
-}: {
-  line: BotItemNoteLine & { kind: 'comment' }
-  rowId: string
-  fontScale: number
-  belowAnother: boolean
-  ownerName?: string | null
-}): React.JSX.Element {
-  const messageStyles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesThemedSheet)
-  const t = useMobileTranslation()
-  const open = useContext(BotItemOpenContext)
+  const styles = useThemedStyles(stylesSheet)
   const { imageSource } = useContext(MobileNativeChatRowOverlaysContext)
-  const images = line.images?.length ? line.images : null
+  const images = comment.images?.length ? comment.images : null
   const visible = useMobileNativeChatRowVisible(images ? rowId : null)
   // The comment's images go with its mail, so the [Image #N] its send wrote go, as on desktop.
-  const text = stripSentImagePromptMarkers(line.text, line.images?.length ?? 0)
+  const text = stripSentImagePromptMarkers(comment.text, comment.images?.length ?? 0)
   return (
-    // A message, so a row gap below what the note drew above it, not the lines' 3 pt.
-    <View style={[styles.commentColumn, belowAnother && styles.belowAnother]}>
+    <View style={styles.quote}>
       {images ? (
-        <View style={styles.commentImages}>
-          <MobileBotItemCommentImages
-            images={images}
-            source={imageSource ?? null}
-            inChat
-            visible={visible}
-          />
-        </View>
+        <MobileBotItemCommentImages
+          images={images}
+          source={imageSource ?? null}
+          inChat
+          visible={visible}
+        />
       ) : null}
-      <View style={[messageStyles.userBubble, styles.comment]}>
-        <View style={styles.commentOn}>
-          <ListTodo size={12 * fontScale} strokeWidth={2} color={colors.textMuted} />
-          <Text style={[styles.text, scaledType(typography.metaSize, fontScale)]}>
-            {t('bots.items.chat.commentOn', 'On')}
-          </Text>
-          <ItemChip item={line.item} fontScale={fontScale} open={open} />
-          {ownerName ? (
-            <OwnerBadge name={ownerName} type={scaledType(typography.metaSize, fontScale)} />
-          ) : null}
-        </View>
-        {text.trim() ? (
-          <Prose block={{ type: 'text', text }} text={text} userMessage fontScale={fontScale} />
-        ) : null}
-      </View>
+      {text.trim() ? (
+        <Prose
+          block={{ type: 'text', text }}
+          text={text}
+          userMessage
+          fontScale={fontScale * quoteScale()}
+        />
+      ) : null}
     </View>
   )
 }
 
-function OwnerBadge({ name, type }: { name: string; type: ReturnType<typeof scaledType> }) {
-  const styles = useThemedStyles(stylesThemedSheet)
+/** One item: its state's mark, its title, and where it ended up. */
+function ItemLine({
+  row,
+  note,
+  rowId,
+  fontScale,
+  omitChat
+}: {
+  row: BotItemsCardRow
+  note: BotItemNoteView
+  rowId: string
+  fontScale: number
+  omitChat: boolean
+}): React.JSX.Element {
   const t = useMobileTranslation()
+  const open = useContext(BotItemOpenContext)
   return (
-    <Text style={[styles.text, type]}>
-      {`· ${t('bots.items.chat.forBotLead', 'For')} `}
-      <Text style={styles.ownerName}>{name}</Text>
-    </Text>
+    <View>
+      <MobileNativeChatNotificationRow
+        leading={<MobileBotItemStatusIcon status={row.item.status} size={NOTIFICATION_MARK - 2} />}
+        title={row.item.title}
+        preview={botItemsCardState(row, note, t, { omitChat }).text}
+        onPress={open ? () => open(row.item.uid) : undefined}
+        fontScale={fontScale}
+      />
+      {row.comments.map((comment) => (
+        <CommentQuote key={comment.key} comment={comment} rowId={rowId} fontScale={fontScale} />
+      ))}
+    </View>
   )
 }
 
-function noteLines(note: BotItemNoteView, t: Translate): BotItemNoteLine[] {
-  return note.run
-    ? [botItemNoteRunLine(note.run, t)]
-    : botItemNoteLines(note, t, { separateQuestions: true })
+/** Several items at once: how many and what happened, opening the list. */
+function ItemsLine({
+  rows,
+  note,
+  fontScale,
+  chat,
+  openOriginChat
+}: {
+  rows: readonly BotItemsCardRow[]
+  note: BotItemNoteView
+  fontScale: number
+  chat: BotItemsCardChat | null
+  openOriginChat: (() => void) | null
+}): React.JSX.Element {
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const open = useContext(BotItemOpenContext)
+  const sheet = useMobileNativeChatDetailsSheet()
+  const label = botItemsCardSummary(rows, t) ?? ''
+  const preview =
+    chat && !openOriginChat
+      ? t('bots.items.chat.card.inChat', 'in {{chat}}', { chat: chat.name })
+      : undefined
+  return (
+    <>
+      <MobileNativeChatNotificationRow
+        leading={<ListTodo size={NOTIFICATION_MARK} strokeWidth={2} color={colors.textMuted} />}
+        title={label}
+        preview={preview}
+        onPress={sheet.show}
+        fontScale={fontScale}
+      />
+      <MobileNativeChatDetailsSheet sheet={sheet} title={label}>
+        <MobileNativeChatBotItemList
+          rows={rows}
+          note={note}
+          open={open ? (uid) => sheet.close(() => open(uid)) : null}
+          openChat={
+            chat && openOriginChat
+              ? {
+                  label: t('bots.items.menu.openChat', 'Open {{chat}}', { chat: chat.name }),
+                  onPress: () => sheet.close(openOriginChat)
+                }
+              : null
+          }
+        />
+      </MobileNativeChatDetailsSheet>
+    </>
+  )
+}
+
+function NoteOriginChatLink({
+  chat,
+  onPress,
+  fontScale
+}: {
+  chat: BotItemsCardChat
+  onPress: () => void
+  fontScale: number
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const label = t('bots.items.chat.card.fromChat', 'From {{chat}}', { chat: chat.name })
+  return (
+    <View style={styles.originChatRow}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={t('bots.items.menu.openChat', 'Open {{chat}}', { chat: chat.name })}
+        onPress={onPress}
+        style={({ pressed }) => [styles.originChatLink, pressed && pressedStyle]}
+        testID="bot-item-chat-note-from-chat"
+      >
+        <Text numberOfLines={1} style={[styles.originChatText, chatMetaType(fontScale)]}>
+          {label}
+        </Text>
+        <ChevronRight
+          size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+          strokeWidth={2}
+          color={colors.textMuted}
+        />
+      </Pressable>
+    </View>
+  )
 }
 
 export function MobileNativeChatBotItemNoteRow({
   note,
   rowId,
-  fontScale
+  fontScale,
+  othersInReply = false
 }: {
   note: BotItemNoteView
   rowId: string
   fontScale: number
+  /** The turn's reply says what else changed, so only the questions draw here. */
+  othersInReply?: boolean
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesThemedSheet)
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const lines = noteLines(note, t)
-  const ownerName = resolveBotItemOwnerName(note.owner)
-  const firstActivityIndex = lines.findIndex((line) => line.kind === 'line')
+  const open = useContext(BotItemOpenContext)
+  const openChat = useContext(BotChatOpenContext)
+  const chat = botItemsCardChat(note, t)
+  const openOriginChat =
+    chat && openChat && (chat.chatId || chat.home) ? () => openChat(chat) : null
+  const rows = botItemsCardRows(note, t)
+  const asks = rows.filter(botItemsCardWaits)
+  const others = botItemsCardOthers(rows)
+  // A question that was answered, and an item the owner wrote on, each keep a line.
+  const lines = rows.filter((row) => !asks.includes(row) && !others.includes(row))
+  const single = others.length === 1 ? others : []
+  const drawnOthers = othersInReply ? [] : others
   return (
     <View style={styles.row} testID={mobileNativeChatRowId(rowId)}>
-      {lines.map((line, index) =>
-        line.kind === 'comment' ? (
-          <CommentLine
-            key={`comment:${line.item.uid}`}
-            line={line}
-            rowId={rowId}
-            fontScale={fontScale}
-            belowAnother={index > 0}
-            ownerName={firstActivityIndex === -1 && index === 0 ? ownerName : null}
-          />
-        ) : (
-          <QuietLine
-            key={`line:${line.items[0]!.uid}:${line.askPreview?.questionId ?? ''}`}
-            line={line}
-            rowId={rowId}
-            fontScale={fontScale}
-            ownerName={index === firstActivityIndex ? ownerName : null}
-          />
-        )
-      )}
+      {asks.length > 0 ? (
+        <View style={styles.asks}>
+          {asks.map((row) => (
+            <MobileNativeChatBotItemAskRow
+              key={row.key}
+              row={row}
+              note={note}
+              rowId={rowId}
+              fontScale={fontScale}
+              open={open}
+            />
+          ))}
+        </View>
+      ) : null}
+      {lines.length + drawnOthers.length > 0 ? (
+        <View style={asks.length > 0 ? styles.linesUnderAsks : undefined}>
+          {[...lines, ...(othersInReply ? [] : single)].map((row) => (
+            <ItemLine
+              key={row.key}
+              row={row}
+              note={note}
+              rowId={rowId}
+              fontScale={fontScale}
+              omitChat={openOriginChat !== null}
+            />
+          ))}
+          {drawnOthers.length > 1 ? (
+            <ItemsLine
+              rows={drawnOthers}
+              note={note}
+              fontScale={fontScale}
+              chat={chat}
+              openOriginChat={openOriginChat}
+            />
+          ) : null}
+          {openOriginChat && chat ? (
+            <NoteOriginChatLink chat={chat} onPress={openOriginChat} fontScale={fontScale} />
+          ) : null}
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -397,7 +281,8 @@ export function MobileNativeChatBotItemNoteRow({
 export function mobileNativeChatBotItemRow(
   message: NativeChatMessage,
   rowId: string,
-  fontScale: number
+  fontScale: number,
+  othersInReply: boolean
 ): React.JSX.Element | null {
   if (message.botItemNote) {
     return (
@@ -405,6 +290,7 @@ export function mobileNativeChatBotItemRow(
         note={message.botItemNote}
         rowId={rowId}
         fontScale={fontScale}
+        othersInReply={othersInReply}
       />
     )
   }

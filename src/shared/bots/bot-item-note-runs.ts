@@ -1,6 +1,8 @@
 // How a chat draws item changes: the item mail the bot reads stays hidden, the agent's note that
 // only links workers to items joins those workers' Started rows next to it, the agent's own item
 // status notes and asks stay, and owner/teammate comments and moves leave the chat.
+import type { AgentJournalItemBody } from '../agent-session/journal/agent-session-journal-types'
+import { orchestrationMailNotice } from '../agent-session/journal/agent-session-message-source'
 import type { NativeChatMessage } from '../native-chat/native-chat-types'
 import { isNativeChatOrcaCard } from '../native-chat/native-chat-orca-card'
 import { nativeChatRowRendersContent } from '../native-chat/transcript/row-content/native-chat-row-content'
@@ -23,7 +25,7 @@ export function isBotItemMail(message: NativeChatMessage): boolean {
 export function rowDrawsNothing(message: NativeChatMessage): boolean {
   return (
     isBotItemMail(message) ||
-    (!isNativeChatOrcaCard(message) && !nativeChatRowRendersContent(message.blocks))
+    (!nativeChatRowRendersContent(message.blocks) && !isNativeChatOrcaCard(message))
   )
 }
 
@@ -172,4 +174,14 @@ function linkedItems(note: BotItemNoteView, ref: string): BotItemNoteItem[] {
     }
   }
   return [...items.values()]
+}
+
+/** The item events (`e41`) a chat message brought as item mail. */
+export function botItemMailEvents(body: AgentJournalItemBody | undefined): string[] {
+  const notice = body?.kind === 'message' ? orchestrationMailNotice(body.from) : null
+  return (notice?.messages ?? []).flatMap(({ messageId }) =>
+    messageId?.startsWith(BOT_ITEM_MAIL_ID_PREFIX)
+      ? [messageId.slice(BOT_ITEM_MAIL_ID_PREFIX.length)]
+      : []
+  )
 }

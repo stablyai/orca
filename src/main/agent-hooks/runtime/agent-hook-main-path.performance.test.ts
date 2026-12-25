@@ -88,7 +88,7 @@ describe('agent hook main-path perf contracts', () => {
       ]
     })
 
-    const beforeSnapshot = (await runtime.listAllMobileSessionTabs()).find(
+    const beforeSnapshot = (await runtime.sessionTabsInventory.listAll()).find(
       (snap) => snap.worktree === workspaceId
     )
     const versionBefore = beforeSnapshot?.snapshotVersion ?? 0
@@ -128,7 +128,7 @@ describe('agent hook main-path perf contracts', () => {
       expect(chatTabPersonSpy).toHaveBeenCalledTimes(0)
 
       // Even with no listener attached, the workspace snapshot owes a version bump so a later reader updates.
-      const afterSnapshot = (await runtime.listAllMobileSessionTabs()).find(
+      const afterSnapshot = (await runtime.sessionTabsInventory.listAll()).find(
         (snap) => snap.worktree === workspaceId
       )
       expect(afterSnapshot?.snapshotVersion).toBe(versionBefore + 1)
@@ -274,7 +274,7 @@ describe('agent hook main-path perf contracts', () => {
     await vi.waitFor(() => expect(emitEvent).toHaveBeenCalledTimes(1))
   })
 
-  it('caps multi-chunk body allocation to the 4 KiB initial step even when content-length declares 1 MB', async () => {
+  it('caps multi-chunk body allocation to the 4 KiB initial step even when content-length declares the maximum', async () => {
     const req = new IncomingMessage(new Socket())
     req.headers = {
       'content-type': 'application/json',

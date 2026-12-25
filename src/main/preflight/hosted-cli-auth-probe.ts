@@ -1,8 +1,5 @@
-import type { WslPreflightTarget } from '../ipc/preflight/preflight-wsl-agent-detection'
-import {
-  execCommandInWslOrThrow,
-  execLocalPreflightCommandOrThrow
-} from '../ipc/preflight/preflight-command-exec'
+import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
+import { execCommandInWslOrThrow, execLocalPreflightCommandOrThrow } from './preflight-command-exec'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import {
   getGhRateLimitBlockedUntilMs,
@@ -14,6 +11,7 @@ import { GH_NOT_LOGGED_IN } from '../git/command-runner/hosted-cli/github-cli-ho
 import { extractExecError } from '../git/command-runner/process-capture/exec-error'
 import { noteRepositoryRateLimitSpend } from '../github/api/rate-limit'
 import { DEFAULT_GITLAB_HOSTS } from '../gitlab/projects/project-ref-parser'
+import { isRejectedGlabToken } from '../gitlab/requests/glab-error-classification'
 
 export type HostedCliAuthProbeTarget = {
   wslTarget?: WslPreflightTarget | null
@@ -146,16 +144,22 @@ async function hasGlabStoredToken(binary: string): Promise<boolean> {
   return (await readToken(defaultHost)) ?? false
 }
 
+function glabStatusReportsSignedOut(output: string): boolean {
+  return isRejectedGlabToken(output) || /no token|not logged in/i.test(output)
+}
+
 // glab versions split auth status across stdout/stderr; inspect both.
 export async function isGlabAuthenticated(probe: HostedCliAuthProbeTarget): Promise<boolean> {
   try {
-    await (probe.wslTarget
+    const { stdout, stderr } = await (probe.wslTarget
       ? execCommandInWslOrThrow(probe.wslTarget, `${quotePosixShell('glab')} auth status`)
       : execLocalPreflightCommandOrThrow(probe.binary ?? 'glab', ['auth', 'status'], {
           configuredProxy: true,
           terminationBarrier: true
         }))
-    return true
+    // glab 1.36 exits 0 with every host failing (`x No token provided`, a 401): only a login counts then.
+    const output = `${stdout}\n${stderr}`
+    return output.includes('Logged in') || !glabStatusReportsSignedOut(output)
   } catch (error) {
     if (isTimeout(error)) {
       if (probe.wslTarget) {

@@ -1,4 +1,4 @@
-import { BadgeCheck } from 'lucide-react'
+import { BadgeCheck, Info } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -34,10 +34,7 @@ export function BotTemplateDetail({
         <div className="flex items-center gap-3">
           <BotTemplateMascot template={template} className="size-14 shrink-0 rounded-xl" />
           <div className="min-w-0">
-            <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-semibold text-foreground">
-              <span>{name}</span>
-              {template.needsSetup ? <BotTemplateNeedsSetupBadge /> : null}
-            </h2>
+            <h2 className="text-lg leading-snug font-semibold">{name}</h2>
             <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
               <span>{botTemplateCategoryLabel(template.category, t)}</span>
               <span className="inline-flex items-center gap-1">
@@ -52,10 +49,22 @@ export function BotTemplateDetail({
             </p>
           </div>
         </div>
-        <p className="text-sm text-foreground">{botTemplateWord(template, 'line', t)}</p>
-        <div className="rounded-lg border border-border bg-muted/40 p-3">
-          <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-            <BotTemplateMascot template={template} className="size-4 rounded" />
+        <p className="text-sm text-pretty">{botTemplateWord(template, 'line', t)}</p>
+        {template.needsSetup ? (
+          <section className="flex gap-2.5">
+            <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <div>
+              <h3 className="mb-1 text-sm font-medium">
+                {t('bots.templates.needsSetup', 'Needs setup')}
+              </h3>
+              <p className="text-sm text-pretty text-muted-foreground">
+                {botTemplateWord(template, 'needsSetup', t)}
+              </p>
+            </div>
+          </section>
+        ) : null}
+        <div className="rounded-md border border-border bg-muted/40 p-3">
+          <p className="flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
             <span className="font-medium text-foreground">{name}</span>
             {t('bots.templates.inItsChat', 'in its chat')}
           </p>
@@ -69,12 +78,6 @@ export function BotTemplateDetail({
           <h3 className={SECTION_TITLE}>{t('bots.templates.firstChat', 'What it does first')}</h3>
           <p className="text-sm text-foreground">{botTemplateWord(template, 'firstChat', t)}</p>
         </section>
-        {template.needsSetup ? (
-          <section className="rounded-md border border-border bg-muted/40 p-3">
-            <h3 className={SECTION_TITLE}>{t('bots.templates.needsSetup', 'Needs setup')}</h3>
-            <p className="text-sm text-foreground">{botTemplateWord(template, 'needsSetup', t)}</p>
-          </section>
-        ) : null}
         <section>
           <BotTemplateComesWithHeading />
           <BotTemplateComesWith template={template} />

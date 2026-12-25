@@ -68,7 +68,7 @@ export class CellReserveClient {
   }
 
   private async send(target: ReserveTarget, dryRun: boolean, items: Pending[]): Promise<void> {
-    let results: Array<{ outcome: string; epoch?: number }> | null = null
+    let results: { outcome: string; epoch?: number }[] | null = null
     try {
       const response = await this.post(target, CELL_RESERVE_PATH, {
         v: 1,

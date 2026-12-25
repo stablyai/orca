@@ -14,6 +14,7 @@ type Context = Parameters<typeof list.handler>[1]
 /** The host's connector cloud over a fake Orca Cloud, through the real request and schema parsing. */
 function host(answer: (method: string, path: string) => Response) {
   const calls: { method: string; path: string }[] = []
+  const notifyConnectorStatusChanged = vi.fn()
   const cloud = {
     call: (
       path: string,
@@ -35,11 +36,15 @@ function host(answer: (method: string, path: string) => Response) {
         schema
       )
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only getConnectorCloud and bots.assertEnabled.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only the connector cloud and bots.assertEnabled.
   const context = {
-    runtime: { getConnectorCloud: () => cloud, bots: { assertEnabled: () => {} } }
+    runtime: {
+      getConnectorCloud: () => cloud,
+      notifyConnectorStatusChanged,
+      bots: { assertEnabled: () => {} }
+    }
   } as unknown as Context
-  return { calls, context }
+  return { calls, context, notifyConnectorStatusChanged }
 }
 
 const json = (body: unknown, status = 200): Response =>
@@ -71,6 +76,16 @@ describe('bots.links.* with team sharing off', () => {
 
 describe('bots.links.*', () => {
   withTeamSharingOn()
+  it('tells every client of a change, and of no read', async () => {
+    const { context, notifyConnectorStatusChanged } = host((method) =>
+      method === 'GET' ? json({ links: [] }) : new Response(null, { status: 204 })
+    )
+    await list.handler(undefined, context)
+    expect(notifyConnectorStatusChanged).not.toHaveBeenCalled()
+    await unlink.handler({ source: 'slack', workspaceId: 'T1', userId: 'U1' }, context)
+    expect(notifyConnectorStatusChanged).toHaveBeenCalledTimes(1)
+  })
+
   it('lists several links per source and skips a source this build does not know', async () => {
     const { context } = host(() =>
       json({

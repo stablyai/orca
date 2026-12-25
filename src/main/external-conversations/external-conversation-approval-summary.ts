@@ -88,7 +88,7 @@ function formatCodeBlock(text: string, maxBytes: number): string {
   return `${bestFence}\n${bestInner}\n${bestFence}`
 }
 
-/** Builds a bounded approval summary: shell commands render fenced on markdown connectors and plain on Telegram. */
+/** Builds a bounded approval summary: shell commands render fenced on markdown connectors and plain on Telegram and iMessage. */
 export function formatConnectorApprovalSummary(
   body: ApprovalBody,
   tool: string,

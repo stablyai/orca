@@ -1,3 +1,4 @@
+import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -11,8 +12,8 @@ import { holdSidebarBotsHeightForSearch } from '@/components/sidebar/SidebarBots
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { createBotSidebarSearchIndex } from '../../../../shared/bots/bot-sidebar-search'
-import { getBotPurpose, useBotPurposeReader } from './bot-purpose-cache'
-import { refreshBotPurposes, useKnownBotPurposes } from './use-bot-purposes'
+import { getBotPurpose, useBotPurposeReader } from './create/bot-purpose-cache'
+import { refreshBotPurposes, useKnownBotPurposes } from './create/use-bot-purposes'
 import {
   BotSearchResultRow,
   useBotSearchMenuActions,
@@ -80,11 +81,13 @@ type SearchPanelProps = {
 /** Holds the Bots list in one place whether or not search is open, so typing never remounts its rows or chats. */
 export function BotSidebarSearchHost({
   search,
+  isDragArmed,
   panel,
   fillHeight = false,
   children
 }: {
   search: BotSidebarSearchState
+  isDragArmed: () => boolean
   panel: SearchPanelProps
   fillHeight?: boolean
   children: React.ReactNode
@@ -114,6 +117,7 @@ export function BotSidebarSearchHost({
           !open ||
           event.defaultPrevented ||
           event.key !== 'Escape' ||
+          isDragArmed() ||
           event.nativeEvent.isComposing ||
           event.keyCode === 229
         ) {
@@ -202,12 +206,30 @@ function BotSidebarSearchPanel({
       }),
     [entries, allEntries, hidePaused]
   )
+  const memberNames = useMemo(
+    () =>
+      new Map(
+        allEntries.flatMap((entry) =>
+          entry.kind === 'group'
+            ? [
+                [
+                  entry.group,
+                  botGroupMemberBots(entry.group, bots)
+                    .map((bot) => bot.name)
+                    .join(', ')
+                ] as const
+              ]
+            : []
+        )
+      ),
+    [allEntries, bots]
+  )
   const readPurpose = useCallback(
     (entry: BotSearchEntry) =>
       entry.kind === 'bot'
         ? (readRowPurpose(entry.id) ?? rosterPurposes.get(botRefKey(entry.bot)) ?? null)
-        : null,
-    [readRowPurpose, rosterPurposes]
+        : (memberNames.get(entry.group) ?? null),
+    [readRowPurpose, rosterPurposes, memberNames]
   )
   const result = useMemo(() => search(query, readPurpose), [search, query, readPurpose])
   // Before the first paint, so the open field never shows at a height typing would then change.
@@ -245,7 +267,11 @@ function BotSidebarSearchPanel({
       // The split holds the section's height: a field-only panel must not shrink, or the field spills onto the list.
       // With results it is the only thing shown and shrinks so they scroll under the field; fewer leave the rest empty.
       // Only an empty result grows to fill: a growing panel as the list comes back would clamp its kept scroll.
-      className={cn('flex flex-col', hasQuery ? 'min-h-0' : 'shrink-0', empty && 'grow')}
+      className={cn(
+        'group/bot-search flex flex-col',
+        hasQuery ? 'min-h-0' : 'shrink-0',
+        empty && 'grow'
+      )}
       data-bot-sidebar-search={entries.length <= 1 ? 'single-row' : 'multiple-rows'}
     >
       {/* Insets match the list's and a row's, so the field's glyph sits over the bots' pictures.
@@ -316,6 +342,7 @@ function BotSidebarSearchPanel({
             <BotSearchResultRow
               key={match.entry.id}
               match={match}
+              enterTarget={match === first && result.matches.length > 1}
               // A name match still shows what the bot is for, as its row does.
               purposeLine={match.purpose ? null : readPurpose(match.entry)}
               bots={bots}

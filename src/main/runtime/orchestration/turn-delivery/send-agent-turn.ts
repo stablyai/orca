@@ -42,7 +42,7 @@ export type StructuredSessionTurn = {
   delivery: AgentTurnDelivery
   targetSelection?: StructuredAgentSessionTargetSelection
   /** Host-local admission for an automated send. */
-  beforeRun?: () => void | Promise<void>
+  beforeRun?: () => void
   /** A pure check asked again inside the admission write, right before it commits; throws to refuse. */
   admitting?: () => void
   /** Called once the host admitted it, queued or sent, before waiting for the agent to take it. */
@@ -83,7 +83,12 @@ export type TerminalTurn = {
 /** The writer's opt-in options a terminal turn may carry. */
 type TerminalTurnWriteOptions = Pick<
   RuntimeAgentPromptWriteOptions,
-  'signal' | 'onPermission' | 'expectedBinding' | 'withholdSubmitOnDialog'
+  | 'signal'
+  | 'onPermission'
+  | 'expectedBinding'
+  | 'withholdSubmitOnDialog'
+  | 'refuseComposerDraft'
+  | 'onHeldPromptRetry'
 >
 
 /** Method syntax on purpose: the runtime's own signature takes the wider write options. */
@@ -130,7 +135,9 @@ export function sendAgentTurn<TReceipt>(
         ...(send.signal ? { signal: send.signal } : {}),
         ...(send.onPermission ? { onPermission: send.onPermission } : {}),
         ...(send.expectedBinding ? { expectedBinding: send.expectedBinding } : {}),
-        ...(send.withholdSubmitOnDialog ? { withholdSubmitOnDialog: true } : {})
+        ...(send.withholdSubmitOnDialog ? { withholdSubmitOnDialog: true } : {}),
+        ...(send.refuseComposerDraft ? { refuseComposerDraft: true } : {}),
+        ...(send.onHeldPromptRetry ? { onHeldPromptRetry: send.onHeldPromptRetry } : {})
       })
   }
 }
