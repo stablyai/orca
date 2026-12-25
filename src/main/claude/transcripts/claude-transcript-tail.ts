@@ -11,6 +11,8 @@ let detachedReads = 0
 const CHUNK_BYTES = 64 * 1024
 /** One read's budget; an outside stretch larger than this is not caught up. */
 export const CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES = 16 * 1024 * 1024
+/** Linking a cut tail's rows is synchronous, so a budget full of tiny rows must not stall main. */
+const NEWEST_CHAIN_MAX_ROWS = 8_192
 
 export type ClaudeTranscriptTail = {
   /** The main chain from the saved leaf (exclusive) to the newest row, oldest first. */
@@ -35,7 +37,7 @@ export async function readClaudeTranscriptTail(input: {
   onInvalidSuffix?: () => void
   check: () => void
   onLeafAbsent?: () => void
-  /** Past the budget, return the main chain read so far (`partial` unless it reaches the leaf). */
+  /** Past the budget, return the newest main chain read (`partial` unless it reaches the leaf). */
   newestWindow?: boolean
   /** Instead of `leafUuid`: a message whose saved text may be partial (a streamed block's), so the
    *  tail starts at its own rows, read again. */
@@ -118,7 +120,7 @@ export async function readClaudeTranscriptTail(input: {
     const newestChain = (): ClaudeTranscriptTail => {
       const through = seen.through ? parentOf(seen.through) : ''
       const leaf = input.throughMessage === undefined ? input.leafUuid : through
-      const tail = mainChain(newestFirst.toReversed(), leaf)
+      const tail = mainChain(newestFirst.slice(0, NEWEST_CHAIN_MAX_ROWS).toReversed(), leaf)
       // Past the budget a chain that stops short was cut, not rewound.
       return tail.rewound || !tail.rows.length
         ? { rows: tail.rows, rewound: false, partial: true }
