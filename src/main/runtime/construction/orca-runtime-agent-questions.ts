@@ -108,7 +108,7 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
           ? {
               ptyId: terminal.ptyId,
               paneKeys: terminal.paneKeys,
-              asking: this.isPtyAwaitingUserInput(terminal.ptyId),
+              asking: this.terminalInputHolds.isAwaitingUserInput(terminal.ptyId),
               takesInput: isMailboxTerminalTakingInput(terminal),
               working: terminal.paneKeys.some(
                 (paneKey) => this.agentTransitions.phaseOf(paneKey) === 'working'
@@ -116,7 +116,12 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
             }
           : null
       },
-      terminalHandingOver: (ptyId) => this.orchestrationMailboxPointerDelivery.handingOver(ptyId)
+      terminalHandingOver: (ptyId) => this.orchestrationMailboxPointerDelivery.handingOver(ptyId),
+      botDeleted: (botId) => {
+        // Not `bots.list()`: it is also empty while no store is loaded.
+        const bots = this.store?.getBots?.()
+        return bots !== undefined && !bots.some((bot) => bot.id === botId)
+      }
     }
   }
 }

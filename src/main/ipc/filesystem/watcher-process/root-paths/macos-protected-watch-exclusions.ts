@@ -1,8 +1,8 @@
 /** Keep recursive macOS watches out of other apps' data stores, which macOS guards with a privacy prompt. */
 import { homedir, userInfo } from 'node:os'
 import { isAbsolute, join, relative, sep } from 'node:path'
-import { MACOS_FSEVENTS_EXCLUSION_PATH_LIMIT } from '../../watchers/filesystem-watcher-ignore'
-import type { WatcherProcessSubscribeOptions } from '../parcel-watcher-process-protocol'
+import { MACOS_FSEVENTS_EXCLUSION_PATH_LIMIT } from '../../../../filesystem/watcher-process/filesystem-watcher-ignore'
+import type { WatcherProcessSubscribeOptions } from '../../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 
 type ProtectedExclusionDeps = {
   platform?: NodeJS.Platform

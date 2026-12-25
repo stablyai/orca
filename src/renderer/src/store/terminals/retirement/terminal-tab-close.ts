@@ -1,7 +1,7 @@
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
-} from '@/components/terminal-pane/provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { sweepRetiredTerminalTabState } from './retired-terminal-tab-state-sweep'
 import { getRecentlyClosedTabPosition } from '../../slices/tabs/recently-closed-tab-position'
