@@ -50,14 +50,11 @@ function activeLegacyRunFor(
 
 /** Durable Run membership identifies the creator; live incarnation/handle checks only decide mutation authority. */
 function createdWithinRun(
-  task: ProjectedTask,
+  task: NonNullable<ProjectedTask>,
+  creatorPaneKey: string,
   owningRun: OwningRun,
   scope: ProjectionScope
 ): boolean {
-  if (!task?.created_by_pane_key) {
-    return false
-  }
-  const creatorPaneKey = task.created_by_pane_key
   const paneRuns = scope.paneRuns(creatorPaneKey)
   if (owningRun?.legacy !== 0 || task.created_by_run_generation !== owningRun.consumer_generation) {
     return false
@@ -89,11 +86,13 @@ function terminalCreatorOf(
   const creatorPaneKey = task.created_by_pane_key
   const handle = deps.getHandleForPaneKey(creatorPaneKey)
   const authority = handle ? deps.getDispatchAuthority(handle) : null
-  if (!createdWithinRun(task, owningRun, scope)) {
+  if (!createdWithinRun(task, creatorPaneKey, owningRun, scope)) {
     return undefined
   }
   const livePaneKey =
-    authority?.processIncarnation === task.created_by_process_incarnation ? authority.paneKey : null
+    authority && authority.processIncarnation === task.created_by_process_incarnation
+      ? authority.paneKey
+      : null
   return {
     handle,
     paneKey:
