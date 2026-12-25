@@ -396,6 +396,11 @@ function FileExplorerFiles(): React.JSX.Element {
           worktreePath={displayRootPath ?? worktreePath}
           displayDepth={displayDepth}
           onStartNew={inlineInputState.startNew}
+          onPaste={
+            paneState.paste.canPasteUI && displayRootPath
+              ? () => void paneState.paste.pasteInto(displayRootPath)
+              : undefined
+          }
         />
       )}
     </>

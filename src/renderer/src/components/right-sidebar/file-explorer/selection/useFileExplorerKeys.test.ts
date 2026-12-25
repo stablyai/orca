@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import { cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
+import { dispatchAppMenuPasteEvent } from '@/lib/clipboard/menu/app-menu-paste'
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { useFileExplorerKeys } from './useFileExplorerKeys'
@@ -14,6 +16,52 @@ function setUserAgent(value: string): void {
     value,
     configurable: true
   })
+}
+
+function buildWorkspaceDom(): {
+  shell: HTMLDivElement
+  viewport: HTMLDivElement
+  rowButton: HTMLButtonElement
+  filterInput: HTMLInputElement
+  chatPrompt: HTMLDivElement
+  terminalTextarea: HTMLTextAreaElement
+  editorTextarea: HTMLTextAreaElement
+} {
+  const shell = document.createElement('div')
+  shell.setAttribute('data-orca-explorer-shell', '')
+  const filterWrap = document.createElement('div')
+  filterWrap.setAttribute('data-ignore-file-explorer-keys', 'true')
+  const filterInput = document.createElement('input')
+  filterWrap.appendChild(filterInput)
+  const viewport = document.createElement('div')
+  viewport.tabIndex = -1
+  const rowButton = document.createElement('button')
+  viewport.appendChild(rowButton)
+  shell.append(filterWrap, viewport)
+
+  const chatRoot = document.createElement('div')
+  chatRoot.setAttribute('data-native-chat-root', '')
+  const chatPrompt = document.createElement('div')
+  chatPrompt.setAttribute('data-native-chat-prompt-editor', '')
+  chatPrompt.contentEditable = 'true'
+  chatRoot.appendChild(chatPrompt)
+
+  const terminalTextarea = document.createElement('textarea')
+  terminalTextarea.className = 'xterm-helper-textarea'
+
+  const editorTextarea = document.createElement('textarea')
+  editorTextarea.className = 'inputarea'
+
+  document.body.append(shell, chatRoot, terminalTextarea, editorTextarea)
+  return {
+    shell,
+    viewport,
+    rowButton,
+    filterInput,
+    chatPrompt,
+    terminalTextarea,
+    editorTextarea
+  }
 }
 
 function renderExplorerKeys(
@@ -36,6 +84,7 @@ function renderExplorerKeys(
         startRename: () => {},
         requestDelete: () => {},
         requestDeleteAll: () => {},
+        onPasteShortcut: () => {},
         scrollToIndex: () => {},
         activeWorktreeId: 'wt-1',
         pathOwner: 'unresolved',
@@ -127,5 +176,170 @@ describe('useFileExplorerKeys delete target', () => {
 
   it('does not fall back to the focused row when only outside rows are selected', () => {
     expect(pressDelete(['o'], 'x')).not.toHaveBeenCalled()
+  })
+})
+
+describe('useFileExplorerKeys paste shortcut', () => {
+  beforeEach(() => {
+    useAppStore.setState(initialStoreState, true)
+    useAppStore.setState({
+      settings: {
+        ...(initialStoreState.settings ?? getDefaultSettings('/fixture-home')),
+        terminalShortcutPolicy: 'orca-first'
+      },
+      rightSidebarOpen: true,
+      rightSidebarTab: 'explorer',
+      rightSidebarExplorerView: 'files',
+      activeWorktreeId: 'wt-1',
+      showDotfilesByWorktree: {},
+      keybindings: {}
+    })
+    setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')
+  })
+
+  afterEach(() => {
+    cleanup()
+    document.body.innerHTML = ''
+    setUserAgent(originalUserAgent)
+    vi.restoreAllMocks()
+  })
+
+  it('pastes through the shortcut when the explorer is focused', () => {
+    const { shell, rowButton } = buildWorkspaceDom()
+    const onPasteShortcut = vi.fn()
+    const { unmount } = renderExplorerKeys(shell, { onPasteShortcut })
+
+    rowButton.focus()
+    const event = dispatchKey(rowButton, { key: 'v', code: 'KeyV', metaKey: true })
+    expect(event.defaultPrevented).toBe(true)
+    expect(onPasteShortcut).toHaveBeenCalledTimes(1)
+    unmount()
+  })
+
+  it('ignores paste while the name filter input is focused', () => {
+    const { shell, filterInput } = buildWorkspaceDom()
+    const onPasteShortcut = vi.fn()
+    const { unmount } = renderExplorerKeys(shell, { onPasteShortcut })
+
+    filterInput.focus()
+    const event = dispatchKey(filterInput, { key: 'v', code: 'KeyV', metaKey: true })
+    expect(event.defaultPrevented).toBe(false)
+    expect(onPasteShortcut).not.toHaveBeenCalled()
+    unmount()
+  })
+
+  it('ignores paste while an inline rename input is active', () => {
+    const { shell, rowButton } = buildWorkspaceDom()
+    const onPasteShortcut = vi.fn()
+    const { rerender, unmount } = renderExplorerKeys(shell, { onPasteShortcut })
+
+    rerender({ inlineInput: { type: 'file', parentPath: '/repo', depth: 0 } })
+    rowButton.focus()
+    const event = dispatchKey(rowButton, { key: 'v', code: 'KeyV', metaKey: true })
+    expect(event.defaultPrevented).toBe(false)
+    expect(onPasteShortcut).not.toHaveBeenCalled()
+    unmount()
+  })
+
+  it('ignores paste when the sidebar is closed or the explorer view is inactive', () => {
+    const { shell, rowButton } = buildWorkspaceDom()
+    const onPasteShortcut = vi.fn()
+    const { unmount } = renderExplorerKeys(shell, { onPasteShortcut })
+
+    rowButton.focus()
+    act(() => {
+      useAppStore.setState({ rightSidebarOpen: false })
+    })
+    const closedEvent = dispatchKey(rowButton, { key: 'v', code: 'KeyV', metaKey: true })
+    expect(closedEvent.defaultPrevented).toBe(false)
+    expect(onPasteShortcut).not.toHaveBeenCalled()
+
+    act(() => {
+      useAppStore.setState({ rightSidebarOpen: true, rightSidebarExplorerView: 'search' })
+    })
+    const searchEvent = dispatchKey(rowButton, { key: 'v', code: 'KeyV', metaKey: true })
+    expect(searchEvent.defaultPrevented).toBe(false)
+    expect(onPasteShortcut).not.toHaveBeenCalled()
+    unmount()
+  })
+
+  it('ignores paste when focus is outside the explorer', () => {
+    const { shell, chatPrompt, terminalTextarea, editorTextarea } = buildWorkspaceDom()
+    const onPasteShortcut = vi.fn()
+    const { unmount } = renderExplorerKeys(shell, { onPasteShortcut })
+
+    for (const outsideTarget of [chatPrompt, terminalTextarea, editorTextarea]) {
+      outsideTarget.focus()
+      const event = dispatchKey(outsideTarget, { key: 'v', code: 'KeyV', metaKey: true })
+      expect(event.defaultPrevented).toBe(false)
+    }
+    expect(onPasteShortcut).not.toHaveBeenCalled()
+    unmount()
+  })
+})
+
+describe('useFileExplorerKeys app-menu paste event', () => {
+  beforeEach(() => {
+    useAppStore.setState(initialStoreState, true)
+    useAppStore.setState({
+      settings: {
+        ...(initialStoreState.settings ?? getDefaultSettings('/fixture-home')),
+        terminalShortcutPolicy: 'orca-first'
+      },
+      rightSidebarOpen: true,
+      rightSidebarTab: 'explorer',
+      rightSidebarExplorerView: 'files',
+      activeWorktreeId: 'wt-1',
+      showDotfilesByWorktree: {},
+      keybindings: {}
+    })
+    setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')
+  })
+
+  afterEach(() => {
+    cleanup()
+    document.body.innerHTML = ''
+    setUserAgent(originalUserAgent)
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('claims the app-menu paste event when the explorer is focused', () => {
+    const { shell, rowButton } = buildWorkspaceDom()
+    const onPasteShortcut = vi.fn()
+    const { unmount } = renderExplorerKeys(shell, { onPasteShortcut })
+
+    rowButton.focus()
+    const claimed = dispatchAppMenuPasteEvent()
+    expect(claimed).toBe(true)
+    expect(onPasteShortcut).toHaveBeenCalledTimes(1)
+    unmount()
+  })
+
+  it('yields the app-menu paste event to an editable focus inside or outside the explorer', () => {
+    const { shell, filterInput, chatPrompt, editorTextarea } = buildWorkspaceDom()
+    const onPasteShortcut = vi.fn()
+    const { unmount } = renderExplorerKeys(shell, { onPasteShortcut })
+
+    for (const editableTarget of [filterInput, chatPrompt, editorTextarea]) {
+      editableTarget.focus()
+      const claimed = dispatchAppMenuPasteEvent()
+      expect(claimed).toBe(false)
+    }
+    expect(onPasteShortcut).not.toHaveBeenCalled()
+    unmount()
+  })
+
+  it('does not subscribe to the app-menu paste event on the web client', () => {
+    vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
+    const { shell, rowButton } = buildWorkspaceDom()
+    const onPasteShortcut = vi.fn()
+    const { unmount } = renderExplorerKeys(shell, { onPasteShortcut })
+
+    rowButton.focus()
+    const claimed = dispatchAppMenuPasteEvent()
+    expect(claimed).toBe(false)
+    expect(onPasteShortcut).not.toHaveBeenCalled()
+    unmount()
   })
 })

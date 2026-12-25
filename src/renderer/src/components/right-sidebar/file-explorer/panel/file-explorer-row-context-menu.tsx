@@ -2,6 +2,7 @@ import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
 import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
 import React, { useCallback } from 'react'
 import {
+  ClipboardPaste,
   Copy,
   Download,
   ExternalLink,
@@ -34,6 +35,9 @@ import {
   openFileInBrowserTab
 } from '@/lib/browser/documents/file-preview'
 import { useTranslate } from '@/i18n/use-translate'
+// useShortcutLabel localizes the unbound sentinel, so compare through this
+// helper instead of the raw English value.
+import { isUnassignedShortcutLabel } from '@/i18n/unassigned-label'
 import { LocalOnlyMenuHint } from '@/components/ui/local-only-menu-hint'
 import {
   getRevealInFileManagerLabel,
@@ -71,6 +75,7 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'selectionSize'
   | 'onViewFile'
   | 'onCopyPaths'
+  | 'onPasteIntoDir'
   | 'onStartNew'
   | 'onStartRename'
   | 'onDuplicate'
@@ -109,6 +114,7 @@ function FileExplorerRowActions({
   selectionSize,
   onViewFile,
   onCopyPaths,
+  onPasteIntoDir,
   onStartNew,
   onStartRename,
   onDuplicate,
@@ -123,6 +129,7 @@ function FileExplorerRowActions({
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
+  const pasteShortcutLabel = useShortcutLabel('fileExplorer.paste')
   const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')
   const showRemoteDownloadAction = shouldShowRemoteDownloadAction(
     node,
@@ -195,12 +202,21 @@ function FileExplorerRowActions({
           {t('auto.components.right.sidebar.FileExplorerRow.98a79948b3', 'Copy')}
         </ContextMenuItem>
       )}
+      {onPasteIntoDir && selectionSize === 1 && (
+        <ContextMenuItem disabled={writesBlocked} onSelect={() => onPasteIntoDir(targetDir)}>
+          <ClipboardPaste />
+          {t('auto.components.right.sidebar.FileExplorerRow.paste', 'Paste')}
+          {!isUnassignedShortcutLabel(pasteShortcutLabel) ? (
+            <ContextMenuShortcut>{pasteShortcutLabel}</ContextMenuShortcut>
+          ) : null}
+        </ContextMenuItem>
+      )}
       <ContextMenuItem onSelect={() => onCopyPaths('absolute')}>
         <Copy />
         {selectionSize > 1
           ? t('auto.components.right.sidebar.FileExplorerRow.f9d7ca753d', 'Copy Paths')
           : t('auto.components.right.sidebar.FileExplorerRow.b5d436aa30', 'Copy Path')}
-        {copyPathShortcutLabel !== 'Unassigned' ? (
+        {!isUnassignedShortcutLabel(copyPathShortcutLabel) ? (
           <ContextMenuShortcut>{copyPathShortcutLabel}</ContextMenuShortcut>
         ) : null}
       </ContextMenuItem>
@@ -209,7 +225,7 @@ function FileExplorerRowActions({
         {selectionSize > 1
           ? t('auto.components.right.sidebar.FileExplorerRow.42e10cbf57', 'Copy Relative Paths')
           : t('auto.components.right.sidebar.FileExplorerRow.66a29dde82', 'Copy Relative Path')}
-        {copyRelativePathShortcutLabel !== 'Unassigned' ? (
+        {!isUnassignedShortcutLabel(copyRelativePathShortcutLabel) ? (
           <ContextMenuShortcut>{copyRelativePathShortcutLabel}</ContextMenuShortcut>
         ) : null}
       </ContextMenuItem>
@@ -276,7 +292,7 @@ function FileExplorerRowActions({
         <ContextMenuItem onSelect={onFindInFolder}>
           <Search />
           {t('auto.components.right.sidebar.FileExplorerRow.0df0e5abac', 'Find in Folder')}
-          {findInFolderShortcutLabel !== 'Unassigned' ? (
+          {!isUnassignedShortcutLabel(findInFolderShortcutLabel) ? (
             <ContextMenuShortcut>{findInFolderShortcutLabel}</ContextMenuShortcut>
           ) : null}
         </ContextMenuItem>
