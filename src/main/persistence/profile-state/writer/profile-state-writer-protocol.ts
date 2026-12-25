@@ -1,8 +1,8 @@
 import type { ProfileStateDomainReplacement } from '../../loading-store/profile-writing/profile-state-authority'
 import type { ProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-model'
 import { isProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-patch-codec'
-import { isRecord } from '../documents/profile-state-document-validation'
 import type { ProfileStateDomainPatch } from '../documents/profile-state-domain-patches'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type ProfileStateWriterInitialization = {
   databasePath: string
@@ -62,7 +62,7 @@ export function isProfileStateWriterInitialization(
   value: unknown
 ): value is ProfileStateWriterInitialization {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.databasePath === 'string' &&
     value.databasePath.length > 0 &&
     typeof value.profileId === 'string' &&
@@ -73,7 +73,7 @@ export function isProfileStateWriterInitialization(
 
 function isReplacement(value: unknown): value is ProfileStateDomainReplacement {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.domain === 'string' &&
     value.domain.length > 0 &&
     (typeof value.payload === 'string' || value.payload === null)
@@ -81,7 +81,7 @@ function isReplacement(value: unknown): value is ProfileStateDomainReplacement {
 }
 
 export function isProfileStateWriterRequest(value: unknown): value is ProfileStateWriterRequest {
-  if (!isRecord(value) || !isProfileStateRevision(value.id) || value.id === 0) {
+  if (!isPlainRecord(value) || !isProfileStateRevision(value.id) || value.id === 0) {
     return false
   }
   switch (value.command) {
@@ -124,7 +124,7 @@ export function isProfileStateWriterRequest(value: unknown): value is ProfileSta
 
 function isErrorData(value: unknown): value is ProfileStateWriterErrorData {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.code === 'string' &&
     typeof value.message === 'string' &&
     (value.outcome === 'known-failure' || value.outcome === 'indeterminate') &&
@@ -137,7 +137,7 @@ function isErrorData(value: unknown): value is ProfileStateWriterErrorData {
 
 function isErrorCauseData(value: unknown): boolean {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.message === 'string' &&
     (value.code === undefined || typeof value.code === 'string') &&
     (value.errcode === undefined || typeof value.errcode === 'number')
@@ -145,7 +145,7 @@ function isErrorCauseData(value: unknown): boolean {
 }
 
 export function isProfileStateWriterResponse(value: unknown): value is ProfileStateWriterResponse {
-  if (!isRecord(value) || !isProfileStateRevision(value.id)) {
+  if (!isPlainRecord(value) || !isProfileStateRevision(value.id)) {
     return false
   }
   return value.ok === true

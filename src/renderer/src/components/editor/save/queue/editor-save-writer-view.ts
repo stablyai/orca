@@ -88,12 +88,6 @@ export function liveEditorSaveWriter(
   )
 }
 
-/** The first open view of `viewIds`, writable first: only a writable view can mark the record clean. */
-export function liveEditorRecordView(state: AppState, viewIds: readonly string[]): OpenFile | null {
-  const open = viewIds.flatMap((id) => state.openFiles.find((file) => file.id === id) ?? [])
-  return open.find(isEditorWritableView) ?? open[0] ?? null
-}
-
 export function captureEditorSave(
   store: AppStoreApi,
   file: OpenFile,

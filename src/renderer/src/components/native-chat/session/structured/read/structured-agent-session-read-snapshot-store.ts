@@ -1,4 +1,5 @@
 import { STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-coalescer'
+import { runChatReadListener } from './chat-read-listener-guard'
 import { markDocumentHeldDrawn } from './document-viewer-visibility'
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
@@ -156,7 +157,8 @@ export function createReadOwnerStaging({
     if (markHeldDrawn && store.isStaging()) {
       // Flush coalesced live-tail frames into this staged commit; keep stageCurrentSeen set so apply() cannot re-arm stageTimer.
       stageCurrentSeen = true
-      flushPending()
+      // The hold must end even when a held frame cannot be read.
+      runChatReadListener('held-frames', flushPending)
       clearStageTimer()
     }
     stageCurrentSeen = false

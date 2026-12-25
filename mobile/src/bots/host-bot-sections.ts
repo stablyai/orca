@@ -1,7 +1,7 @@
 import {
   arrangeBotSidebarEntries,
   DEFAULT_BOT_SIDEBAR_VIEW
-} from '../../../src/shared/bots/bot-sidebar-view'
+} from '../../../src/shared/bots/sidebar/bot-sidebar-view'
 import { groupedBy } from '../../../src/shared/collections/grouped-by'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -28,7 +28,7 @@ import {
   type DrawnBotEntry,
   type HostBotSectionInputs
 } from './host-bot-entries'
-import { lazyHostBotLineage } from './host-bot-worker-lines'
+import { lazyHostBotLineage } from './work/host-bot-worker-lines'
 import type { Translate } from '../i18n/mobile-i18n'
 import { capHostBotEntries, type HostBotsCap } from './host-bots-cap'
 
@@ -188,8 +188,10 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       text: t('bots.list.discoveryFailed', 'Couldn’t check servers. Pull to retry.')
     })
   }
-  const suppressEmptyActions = total === 0 && loading
-  const newBotHostId = suppressEmptyActions ? null : defaultNewBotHostId(listings)
+  const newBotDefault = defaultNewBotHostId(listings)
+  // This computer always comes first, so only a server's turn waits for the reads still out.
+  const waitsForReads = total === 0 && loading && newBotDefault !== LOCAL_EXECUTION_HOST_ID
+  const newBotHostId = waitsForReads ? null : newBotDefault
   if (total === 0 && !newBotHostId && endLines.length === 0 && !showLoading) {
     return { sections: [], listedIdentities }
   }
