@@ -23,7 +23,7 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { AppState } from '@/store/types'
-import { hostTerminalTabIdTaken } from './workspace/floating-workspace-host-terminal'
+import { canOpenHostTerminal } from './workspace/floating-workspace-host-terminal'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { orderAgentLaunchPickerAgents } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -77,7 +77,7 @@ function useHostFloatingTerminals(
     ['tabsByWorktree', 'closedTerminalTabTombstonesByTabId'],
     (state) =>
       terminals
-        .filter((terminal) => !hostTerminalTabIdTaken(state, terminal.tabId))
+        .filter((terminal) => canOpenHostTerminal(state, terminal))
         .map((terminal) => terminal.handle)
         .join('\n')
   )

@@ -8,7 +8,7 @@ import { errorMessage } from '../../../../../shared/errors/error-message'
 import { openDocumentInFloatingWorkspace } from './open-document-in-floating-workspace'
 import {
   floatingWorkspaceHostExecutionFacts,
-  hostTerminalTabIdTaken
+  canOpenHostTerminal
 } from './floating-workspace-host-terminal'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -51,7 +51,7 @@ export const floatingTerminalCreateActions = {
     if (
       host?.kind !== 'runtime' ||
       !executionFacts ||
-      hostTerminalTabIdTaken(useAppStore.getState(), terminal.tabId)
+      !canOpenHostTerminal(useAppStore.getState(), terminal)
     ) {
       return
     }

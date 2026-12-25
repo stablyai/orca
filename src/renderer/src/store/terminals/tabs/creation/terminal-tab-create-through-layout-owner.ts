@@ -153,7 +153,12 @@ export function recordCreatedTerminalTabInLayoutOwner(
     // A paired server may hold it: the pane starts its own terminal, as today.
     asToday: windowStarts,
     // Main refused the tab: it closes, so nobody starts it; its close drops the pane's latch.
-    refused: () => state.closeTab(command.tabId, { reason: 'cleanup' }),
+    refused: () =>
+      state.closeTab(command.tabId, {
+        reason: 'cleanup',
+        // An attach borrowed a terminal its server already ran: the rollback drops the tab, not the process.
+        remoteCloseOwnedByHost: Boolean(command.creation?.executionHostId && start?.tab.ptyId)
+      }),
     drawn: true,
     ...(start && startsInMain && !atFirstConnect
       ? { call: () => createWindowTabInMain(start.store, start.tab, command, startup) }
