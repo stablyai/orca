@@ -1,3 +1,4 @@
+import { continuedRequest } from './bot-group-late-answer'
 import {
   botGroupOrcaContinue,
   botGroupSendOperation,
@@ -248,7 +249,7 @@ export function reserveGroupMailTurn(
     ...(mailFollowUp ? { mailFollowUp: true as const } : {}),
     ...(ownRequest === 'reports' ? { fromReports: true as const } : {}),
     ...(ownRequest === 'chat' ? { fromChat: true as const } : {}),
-    ...(ownRequest ? {} : { rootRequestId: first.rootRequestId, rootSequence: first.rootSequence }),
+    ...(ownRequest ? {} : continuedRequest(groups, first)),
     ...(requester
       ? { requester: { id: requester.id, name: requester.name, ...(told ? { told: true } : {}) } }
       : {}),
@@ -263,7 +264,8 @@ export function reserveGroupMailTurn(
         ...(bot.avatarOutfit ? { avatarOutfit: bot.avatarOutfit } : {}),
         agent: bot.agent,
         sessionId: member.sessionId,
-        mailbox: true
+        mailbox: true,
+        placed: true
       }
     ]
   })

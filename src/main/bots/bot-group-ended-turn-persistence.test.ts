@@ -18,7 +18,6 @@ import { readBotGroup } from './bot-group-delivery'
 import { makeBot } from './bot-finished-chat-close.test-fixture'
 import { noteBotGroupMemberReply } from './bot-group-latest'
 import { runtimeBotGroups } from './bot-group-runtime'
-import { readBotGroupReplies } from './bot-group-transcript-read'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { journalSubmission } from './bot-journal-submission.test-fixture'
 
@@ -370,7 +369,9 @@ describe('ended group turn persistence and bounded room reads', () => {
     db.close()
     const reopened = openRuntime().groups
     const page = readBotGroup(reopened, 'room-1')
-    const byId = new Map(page.messages.map((message) => [message.id, message.turns[0]!]))
+    const byId = new Map(
+      page.messages.flatMap(({ turns }) => turns.map((turn) => [turn.operationId, turn]))
+    )
 
     expect(byId.get('op-long')).toMatchObject({
       reply: `${'A'.repeat(4_000)}\u2026`,
@@ -505,6 +506,7 @@ describe('ended group turn persistence and bounded room reads', () => {
     expect(journal).toHaveBeenCalledWith(
       {
         operationIds: ['op-thread'],
+        itemIds: ['op-thread'],
         throughAnchoredTurns: true,
         anchorsOnly: true,
         withoutToolOutput: true
@@ -520,41 +522,6 @@ describe('ended group turn persistence and bounded room reads', () => {
       call({ groupId: 'room-1', threadId: 'thread-1', operationId: 'op-thread' }, aborted.signal)
     ).rejects.toThrow()
     expect(journal).not.toHaveBeenCalled()
-  })
-
-  it('persists outcome and durationMs onto detached reply excerpts for records exceeding 32 KiB', async () => {
-    const { groups } = openRuntime()
-    seedGroup(groups)
-    const wake = groups.store.append({
-      id: 'mail:large-follow-up',
-      groupId: 'room-1',
-      author: { kind: 'bot', id: TURN.botId, name: TURN.botName },
-      text: 'x'.repeat(36_000),
-      createdAt: 10,
-      mailFollowUp: true,
-      turns: [{ ...TURN, operationId: 'op-detached', mailbox: true }]
-    })
-    journal.mockResolvedValueOnce({
-      snapshot: turnSnapshot(
-        'op-detached',
-        { outcome: 'success', durationMs: 45_000 },
-        say('Finished follow-up')
-      )
-    })
-    await noteBotGroupMemberReply(groups.runtime, SESSION, 'op-detached')
-
-    const cursor = groups.store.roomReplies.latestBotGroupReplyId('room-1', undefined)
-    const detached = readBotGroupReplies(groups, 'room-1', undefined, {
-      first: wake.sequence,
-      last: wake.sequence,
-      throughId: cursor
-    })
-    expect(detached.replies?.[0]?.turn).toMatchObject({
-      operationId: 'op-detached',
-      reply: 'Finished follow-up',
-      outcome: 'success',
-      durationMs: 45_000
-    })
   })
 
   it('quotes the posts a member missed when its last turn was refused before reaching its chat', async () => {

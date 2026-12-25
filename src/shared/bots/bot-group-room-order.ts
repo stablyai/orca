@@ -30,11 +30,79 @@ export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
   ]
 }
 
-export type BotGroupRoomRow = BotGroupMessage & { detached?: true }
+export type BotGroupRoomRow = BotGroupMessage & {
+  detached?: true
+  /** The post an answer serves, when something else stands between them. */
+  question?: { id: string; text: string }
+}
 
+/** Each turn on its newest line only: an answer posted below leaves its mark on the post, or a page
+ *  loaded before that still holds it there. */
+function withoutMovedTurns(messages: readonly BotGroupMessage[]): readonly BotGroupMessage[] {
+  const answers = new Map(
+    messages.flatMap(({ id, turns }) =>
+      id.startsWith('reply:') ? turns.map((turn) => [turn.operationId, id]) : []
+    )
+  )
+  if (!answers.size) {
+    return messages
+  }
+  return messages.flatMap((message) => {
+    const turns = message.turns.filter(
+      ({ operationId }) => (answers.get(operationId) ?? message.id) === message.id
+    )
+    if (turns.length === message.turns.length) {
+      return [message]
+    }
+    // The answer names who asked, so a member's line has nothing left to say.
+    return turns.length || message.author.kind === 'owner' ? [{ ...message, turns }] : []
+  })
+}
+
+/** A line a member's own work made, which no other member asked for. */
+export const isOwnLine = ({ author, requester, answeredBy }: BotGroupMessage) =>
+  author.kind === 'bot' && !requester && !answeredBy
+
+/** A member's own line whose turns ended without a word, which draws nothing. */
+const drawsNothing = (message: BotGroupMessage) =>
+  isOwnLine(message) &&
+  message.turns.length > 0 &&
+  message.turns.every(
+    ({ reply, outcome, answer }) => reply === null && outcome === 'success' && answer === undefined
+  )
+
+/** Names an answer's post where a line of another request stands between the two. */
+function withNeededQuestions(rows: readonly BotGroupRoomRow[]): BotGroupRoomRow[] {
+  let above: string | undefined
+  return rows.map((row) => {
+    if (drawsNothing(row)) {
+      return row
+    }
+    const request = row.serves?.id ?? row.rootRequestId ?? row.id
+    if (request === row.id || request === above) {
+      above = request
+      return row
+    }
+    above = undefined
+    const { id, text = '' } = row.serves ?? {}
+    // Who answers is named beside it already.
+    const mention = `@${row.turns[0]?.botName} `
+    const words = text.startsWith(mention) ? text.slice(mention.length) : text
+    return id && words ? { ...row, question: { id, text: words } } : row
+  })
+}
+
+/** A room page as it is read: every line where it was posted, older lines under their post. */
 export function botGroupRoomTimeline(
   messages: readonly BotGroupMessage[],
   replies: readonly BotGroupPostedReply[] = []
+): BotGroupRoomRow[] {
+  return withNeededQuestions(withPostedReplies(withoutMovedTurns(messages), replies))
+}
+
+function withPostedReplies(
+  messages: readonly BotGroupMessage[],
+  replies: readonly BotGroupPostedReply[]
 ): BotGroupRoomRow[] {
   const ordered = botGroupRoomOrder(messages)
   if (!replies.length) {

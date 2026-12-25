@@ -19,6 +19,7 @@ import {
   findBotGroupRoom,
   type BotGroupMessage
 } from '../../../../shared/bots/bot-group'
+import { requestNativeChatMessageReveal } from '../native-chat/composer/reply/native-chat-reply-context'
 import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
 import { NativeChatPaneFileDropSurface } from '../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import { useBotGroupComposerRoom, useBotGroupRoomNotices } from './use-bot-group-composer-room'
@@ -88,7 +89,7 @@ export function BotGroupChat({
 
   const { notices, setError } = useBotGroupRoomNotices(placeGroup)
   const { sessions, report } = useBotGroupSessions()
-  const { data, apply, loadEarlier } = useBotGroupTranscript(
+  const { data, apply, loadEarlier, loadEarlierUntil, stopLoading } = useBotGroupTranscript(
     place?.group,
     threadId,
     isVisible,
@@ -143,8 +144,11 @@ export function BotGroupChat({
   )
   const ownerRowList = useMemo(() => [...ownerRows.values()], [ownerRows])
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)
+  const revealRow = useRef<((messageId: string) => boolean) | null>(null)
   const follow = useBotTranscriptFollow({
     rows,
+    revealRow,
+    onReaderScroll: stopLoading,
     itemCount: messages.reduce(
       (count, message) =>
         count +
@@ -176,9 +180,22 @@ export function BotGroupChat({
     sessionHistory: 'workspace'
   })
   const { onLinkClick } = surface
+  const { scrollRef } = follow
+  const openQuestion = useCallback(
+    (messageId: string) =>
+      loadEarlierUntil(() =>
+        requestNativeChatMessageReveal(scrollRef.current, { messageId }, { probe: false })
+      ),
+    [loadEarlierUntil, scrollRef]
+  )
   const roomLinks = useMemo<BotGroupRoomLinks>(
-    () => ({ onLinkClick, request: surface.requestLinkActions, rootRef: surface.rootRef }),
-    [onLinkClick, surface.requestLinkActions, surface.rootRef]
+    () => ({
+      onLinkClick,
+      request: surface.requestLinkActions,
+      rootRef: surface.rootRef,
+      openQuestion
+    }),
+    [onLinkClick, surface.requestLinkActions, surface.rootRef, openQuestion]
   )
   const stop = useCallback(
     (botId?: string) => {
@@ -321,6 +338,7 @@ export function BotGroupChat({
                       sessions={sessions}
                       onStop={stop}
                       onReply={reply}
+                      revealRef={revealRow}
                       scrollMessageToTop={scrollMessageToTop}
                       unaskedOwnerIds={unaskedOwnerIds}
                     />

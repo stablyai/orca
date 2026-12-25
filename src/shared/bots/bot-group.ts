@@ -194,7 +194,7 @@ export function botGroupContext(
       : remoteMemberAsked(message, remoteKey)
   )
   const lines = messages.slice(Math.max(seen, 0)).flatMap((message, index) => [
-    ...(seen !== -1 && index === 0
+    ...((seen !== -1 && index === 0) || !(message.text || message.images?.length)
       ? []
       : [
           {

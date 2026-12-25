@@ -32658,7 +32658,6 @@
       "whoAnswers": "Varsayılan olarak kim yanıtlar?",
       "peerAsked": "{{from}}, {{to}} botuna sordu",
       "peerTold": "{{from}}, {{to}} botuna bildirdi",
-      "peerFollowedUp": "{{bot}} takip mesajı gönderdi",
       "peerReadItems": "{{bot}}, öğeleriyle ilgili bir güncellemeyi okudu",
       "peerReplyRead": "{{reader}}, {{peer}} tarafından verilen yanıtı okudu",
       "deleteTitle": "{{name}} silinsin mi?",

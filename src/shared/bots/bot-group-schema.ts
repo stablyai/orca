@@ -43,6 +43,8 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     agent: z.enum(BOT_AGENTS),
     sessionId: z.string(),
     mailbox: z.literal(true).optional(),
+    /** Its end is saved where the room then stands; absent on turns older builds started. */
+    placed: z.literal(true).optional().catch(undefined),
     /** Read from the worker relation, never stored on the message. */
     workerDispatchIds: z.array(z.string()).optional(),
     error: z.string().optional(),
@@ -140,6 +142,11 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     rootRequestId: z.string().optional(),
     rootSequence: z.number().optional(),
+    /** On a line that stands where it was posted: the request it continues, by its first words. A room
+     *  page carries this in place of the two root fields, which older lines are grouped by. */
+    serves: z.object({ id: z.string(), text: z.string().optional() }).optional().catch(undefined),
+    /** A person's post was answered here, below newer lines; its turn still takes over as theirs. */
+    answersPerson: z.literal(true).optional().catch(undefined),
     /** The member whose explicit peer request this mail turn answers; `told` when it was only status. */
     requester: z
       .object({ id: z.string(), name: z.string(), told: z.literal(true).optional() })

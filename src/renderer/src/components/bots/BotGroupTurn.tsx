@@ -27,10 +27,11 @@ import {
   botGroupSavedTurnStatus,
   botGroupTurnHasSavedEnd,
   readBotGroupDisplayTurn,
-  type BotGroupMessage,
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../shared/bots/bot-group'
+import { isOwnLine, type BotGroupRoomRow } from '../../../../shared/bots/bot-group-room-order'
+import { BotGroupQuestionLink } from './BotGroupQuestionLink'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { NativeChatTurnStatus } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
@@ -59,8 +60,8 @@ type BotGroupTurnProps = {
   groupId?: string
   threadId?: string
   turn: Turn
-  line?: BotGroupMessage
-  detached?: true
+  /** The member's own line, with nobody's post above its turn, so a quiet end draws nothing. */
+  line?: BotGroupRoomRow
   files: ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context>
     ? Context | null
     : never
@@ -99,7 +100,6 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   threadId,
   turn,
   line,
-  detached,
   journalItems,
   openerKeepsTurn,
   workingElsewhere,
@@ -148,11 +148,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     hasFrozenItems: turn.frozenItems !== undefined,
     journalItems
   })
-  const canHide = Boolean(line || detached)
-  const quiet = useMemo(
-    () => canHide && isQuietBotGroupWake(turn, items, detached),
-    [canHide, turn, items, detached]
-  )
+  const quiet = !!line && isOwnLine(line) && isQuietBotGroupWake(turn, items, true)
   const canonical = items.find((item) => item.body.kind === 'turn')
   const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
   const settledLifecycle = lifecycle && lifecycle.state !== 'running' ? lifecycle : null
@@ -358,6 +354,11 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
             expanded={expanded}
             onToggleExpanded={
               lifecycle || savedStatus || (turn.revoked && groupId) ? toggleExpanded : undefined
+            }
+            link={
+              line?.question && roomLinks.openQuestion ? (
+                <BotGroupQuestionLink question={line.question} onOpen={roomLinks.openQuestion} />
+              ) : null
             }
             actions={
               <>

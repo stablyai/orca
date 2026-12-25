@@ -66,7 +66,9 @@ async function answering() {
       text,
       revision: store.get(group.id).revision
     })
-    const read = () => store.message(id)!.turns[0]!
+    const question = store.message(id)!.turns[0]?.operationId ?? ''
+    const read = () =>
+      store.operationMessage(question)!.turns.find((turn) => turn.operationId === question)!
     return {
       read,
       get id() {
@@ -114,7 +116,7 @@ async function answering() {
   return { rig, groups, store, asked, post, turn, flush, settled, unread }
 }
 
-it('saves an answer that ended while a follow-up waited, in its own place, and wakes who it names', async () => {
+it('saves an answer that ended while a follow-up waited, below what came since, and wakes who it names', async () => {
   const { rig, groups, store, asked, post, turn, flush, settled } = await answering()
   const latest = () => store.listing()[0]!.latest?.text
   // Another reply's failed save starts recovery as soon as this one's place is saved.
@@ -141,7 +143,7 @@ it('saves an answer that ended while a follow-up waited, in its own place, and w
   await Promise.all(settled)
   expect(settled).toHaveLength(1)
   expect(asked.read()).toMatchObject({ reply: ANSWER, outcome: 'success', handedOff: ['sage'] })
-  expect(latest()).toBe('@Scout And the docs?')
+  expect(latest()).toBe(ANSWER)
 })
 
 it('settles a waiting answer once, below a newer post, when the follow-up opens no turn', async () => {
@@ -163,5 +165,5 @@ it('settles a waiting answer once, below a newer post, when the follow-up opens 
   expect(askedOfSage).toHaveLength(1)
   // The refused follow-up is news of its own.
   expect(unread.filter((turnId) => turnId === 'answer')).toHaveLength(1)
-  expect(store.listing()[0]!.latest?.text).toBe('Thanks, both.')
+  expect(store.listing()[0]!.latest?.text).toBe(ANSWER)
 })

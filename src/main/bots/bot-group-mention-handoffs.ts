@@ -10,6 +10,8 @@ import { startsBotGroupRequest } from '../../shared/bots/bot-group-schema'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { blankMarkdown } from '../../shared/markdown/blank-markdown'
 import { deliverTurn } from './bot-group-delivery'
+import { continuedRequest } from './bot-group-late-answer'
+import { rootOf } from './bot-group-mail-root'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
@@ -25,8 +27,7 @@ export async function handOffGroupMentions(
   reply: GroupMemberReply,
   isCurrent: () => boolean
 ): Promise<void> {
-  const rootRequestId = message.rootRequestId ?? message.id
-  const rootSequence = message.rootSequence ?? message.sequence
+  const { rootRequestId, rootSequence } = rootOf(message)
   const { groupId, threadId } = message
   const woken = await runKeyedSerializedOperation(groups.queues, groupId, async () => {
     if (!isCurrent()) {
@@ -93,7 +94,11 @@ export async function handOffGroupMentions(
         contexts.set(woken.operationId, withNamingReply(context, turn, reply, start))
       }
     }
-    const place = { groupId, ...(threadId ? { threadId } : {}), rootRequestId, rootSequence }
+    const place = {
+      groupId,
+      ...(threadId ? { threadId } : {}),
+      ...continuedRequest(groups, { rootRequestId, rootSequence })
+    }
     const speaker = { kind: 'bot' as const, id: turn.botId, name: turn.botName }
     const stored: BotGroupMessage[] = []
     // The marker and each woken line with its owed delivery commit together.

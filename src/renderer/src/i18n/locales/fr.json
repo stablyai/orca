@@ -33931,7 +33931,6 @@
       "whoAnswers": "Qui répond par défaut",
       "peerAsked": "{{from}} a sollicité {{to}}",
       "peerTold": "{{from}} a informé {{to}}",
-      "peerFollowedUp": "{{bot}} a relancé",
       "handoffsPaused": "En pause après {{count}} transferts. Répondez pour continuer.",
       "peerReplyRead": "{{reader}} a lu la réponse de {{peer}}",
       "deleteTitle": "Supprimer {{name}} ?",

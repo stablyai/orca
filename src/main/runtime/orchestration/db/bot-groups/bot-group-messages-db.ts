@@ -152,6 +152,16 @@ export function appendBotGroupMessage(
   return stored
 }
 
+export function releaseBotGroupMessage(
+  this: OrchestrationDbConnection,
+  { id, turns }: Pick<BotGroupMessage, 'id' | 'turns'>
+): void {
+  this.db.prepare('DELETE FROM bot_group_messages WHERE id = ?').run(id)
+  for (const { operationId } of turns) {
+    this.db.prepare('DELETE FROM bot_group_operations WHERE operation_id = ?').run(operationId)
+  }
+}
+
 export function updateBotGroupMessage(
   this: OrchestrationDbConnection,
   { sequence: _sequence, ...message }: BotGroupMessage

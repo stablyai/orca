@@ -14,6 +14,11 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 
 const BOT_GROUP_PAGE_REPLY_LIMIT = 4_000
 
+const MOVED = ':moved'
+
+/** What a turn leaves on its post once its answer is a line of its own; clients read both as one. */
+export const movedGroupTurnId = (operationId: string): string => `${operationId}${MOVED}`
+
 /** Keep archived journals behind turnRows while preserving old records' reply and end summaries. */
 function presentBotGroupPageTurn({ frozenItems, ...turn }: BotGroupTurn): BotGroupTurn {
   const lifecycle = frozenItems?.find((item) => item.body.kind === 'turn')?.body
@@ -29,6 +34,9 @@ function presentBotGroupPageTurn({ frozenItems, ...turn }: BotGroupTurn): BotGro
       turn.durationMs = end.durationMs
     }
   }
+  if (turn.operationId.endsWith(MOVED)) {
+    turn.operationId = turn.operationId.slice(0, -MOVED.length)
+  }
   if (typeof turn.reply !== 'string') {
     return turn
   }
@@ -42,7 +50,11 @@ export function presentBotGroupPageMessage({
   mailFollowUp: _mailFollowUp,
   ...message
 }: BotGroupMessage): BotGroupMessage {
-  return { ...message, turns: message.turns.map(presentBotGroupPageTurn) }
+  const { rootRequestId: _root, rootSequence: _sequence, ...standing } = message
+  return {
+    ...(message.serves ? standing : message),
+    turns: message.turns.map(presentBotGroupPageTurn)
+  }
 }
 
 /** One turn's journal rows, resolved through the room's stored operation rather than a client sessionId. */

@@ -95,7 +95,8 @@ export async function sendBotGroupMessage(
       history,
       completed,
       { id: input.messageId, text: input.text, images, ...(command ? { command } : {}) },
-      groups.store.get(group.id).name
+      groups.store.get(group.id).name,
+      (id) => groups.store.message(id)
     )
     const stored = groups.store.append(
       {

@@ -99,7 +99,9 @@ function buildBotGroupJournalIndex(
       openedBy.get(promptKey) ??
       rowTurn ??
       (providerId ? openedBy.get(providerId) : undefined) ??
-      submission?.answeredInTurn?.turnItemId
+      submission?.answeredInTurn?.turnItemId ??
+      // A turn no message opened is its own operation.
+      (items.get(operationId)?.body.kind === 'turn' ? operationId : undefined)
     return { submission, prompt, turnId }
   }
   const continues = snapshot.submissions.filter(botGroupOrcaContinue)
@@ -122,19 +124,17 @@ function buildBotGroupJournalIndex(
     return recorded
   }
   const continuationOwners = new Map<string, string>()
-  const answeredTurns = continues.length ? indexAnsweredTurns(turnAnchors, openers) : undefined
+  const answeredTurns = continues.length && indexAnsweredTurns(turnAnchors, openers, items)
   for (const send of continues) {
     const { turnId } = readOperation(send.clientMessageId)
-    const answered = turnId && answeredTurns?.get(turnId)
+    const answered = turnId && answeredTurns && answeredTurns.get(turnId)
     const opener = answered && openers.get(answered)
     if (opener) {
       const takeover = takeoversOf(answered, byTurn.get(answered) ?? []).at(-1)
       const operation = takeover?.operationId ?? botGroupSendOperation(opener)
       const rows = byTurn.get(turnId)
       if (rows) {
-        const turns = carriedOn.get(operation) ?? []
-        turns.push(rows)
-        carriedOn.set(operation, turns)
+        carriedOn.set(operation, [...(carriedOn.get(operation) ?? []), rows])
       }
       continuationOwners.set(turnId, operation)
     }

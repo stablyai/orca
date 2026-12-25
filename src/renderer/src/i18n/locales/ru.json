@@ -34136,7 +34136,6 @@
       "whoAnswers": "Кто отвечает по умолчанию",
       "peerAsked": "{{from}} спросил(а) {{to}}",
       "peerTold": "{{from}} сообщил(а) {{to}}",
-      "peerFollowedUp": "{{bot}} уточнил(а)",
       "peerReadItems": "{{bot}} прочитал обновление своих элементов",
       "peerReplyRead": "{{reader}} прочитал(а) ответ {{peer}}",
       "deleteTitle": "Удалить {{name}}?",
