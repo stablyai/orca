@@ -17,7 +17,7 @@ import type { Img } from './raster'
 import { resize } from './resample'
 import { dieCut } from './styles-stamp'
 import { at, putLayer } from './styles-tile'
-import { CORNER } from './helpers'
+import { CORNER } from './style-parts'
 
 const fixture = (name: string): Img => {
   const png = PNG.sync.read(readFileSync(join(__dirname, '__fixtures__', name)))

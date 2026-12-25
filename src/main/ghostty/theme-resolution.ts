@@ -3,6 +3,7 @@ import path from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import { ghosttyConfigHome } from './discovery'
 import { parseGhosttyConfig } from './parser'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 // Bound theme reads to keep large or misidentified files out of main-process memory.
 const MAX_THEME_BYTES = 262_144
@@ -21,7 +22,8 @@ const THEME_COLOR_KEYS = new Set([
   'cursor-text',
   'selection-background',
   'selection-foreground',
-  'bold-color'
+  'bold-color',
+  'split-divider-color'
 ])
 
 function userThemeDirs(home: string, plat: NodeJS.Platform): string[] {
@@ -29,7 +31,7 @@ function userThemeDirs(home: string, plat: NodeJS.Platform): string[] {
 }
 
 // Keeps lookups testable for every platform regardless of the host running the tests.
-function pathFor(plat: NodeJS.Platform): path.PlatformPath {
+export function pathFor(plat: NodeJS.Platform): path.PlatformPath {
   return plat === 'win32' ? path.win32 : path.posix
 }
 
@@ -70,14 +72,6 @@ export function getGhosttyThemeSearchDirs(pickedConfigDir?: string): string[] {
   ]
 }
 
-function isMissingThemeError(err: unknown): boolean {
-  if (typeof err !== 'object' || err === null || !('code' in err)) {
-    return false
-  }
-  const code = (err as { code?: unknown }).code
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
-
 function isRelativeThemeName(name: string): boolean {
   return !name.includes('/') && !name.includes('\\') && name !== '..' && name !== '.'
 }
@@ -102,7 +96,7 @@ async function readThemeColors(themePath: string): Promise<ThemeReadResult> {
     }
     content = await readFile(themePath, 'utf-8')
   } catch (err) {
-    return { status: isMissingThemeError(err) ? 'missing' : 'invalid' }
+    return { status: isDefinitiveAbsence(err) ? 'missing' : 'invalid' }
   }
 
   return { status: 'found', colors: themeColorsFromContent(content) }

@@ -20,7 +20,9 @@ const FAILED_CONCLUSIONS = new Set([
   'error',
   'startup_failure',
   'timed_out',
-  'cancelled'
+  'cancelled',
+  // GitHub marks a run stale after it sat incomplete too long; it never finishes, so it must be rerun.
+  'stale'
 ])
 
 /** The single provider-neutral verdict for one check; every check surface must route through it. */
@@ -45,6 +47,14 @@ export function classifyCheckOutcome(check: CheckOutcomeInput): CheckOutcome {
     return 'pending'
   }
   return 'neutral'
+}
+
+/** Precedence resolveProviderCheckState applies: a check ranked at or below another never changes the state. */
+export const CHECK_OUTCOME_RANK: Record<CheckOutcome, number> = {
+  neutral: 0,
+  passed: 1,
+  pending: 2,
+  failed: 3
 }
 
 /** Rolls up counted outcomes; passing checks win over neutral ones so one neutral cannot demote a green PR. */
@@ -177,38 +187,4 @@ export function getProviderChecksOutcome(
     return 'cancelled'
   }
   return state
-}
-
-const PIPELINE_CHECKS_LABEL: Record<ProviderCheckSummary['state'], string> = {
-  success: 'Pipeline passed',
-  failure: 'Pipeline failed',
-  pending: 'Pipeline pending',
-  neutral: 'Pipeline unresolved',
-  none: 'No checks'
-}
-
-/** The one checks-pill label; it keys off `state` so the text can never contradict the pill's tone or icon. */
-export function getProviderChecksLabel(summary: ProviderCheckSummary | undefined): string {
-  if (!summary) {
-    return 'Checks'
-  }
-  if (summary.scope === 'pipeline') {
-    return PIPELINE_CHECKS_LABEL[summary.state]
-  }
-  if (summary.total === 0) {
-    return 'No checks'
-  }
-  const outcome = getProviderChecksOutcome(summary)
-  if (outcome === 'failure') {
-    return `${summary.failed - (getCancelledCheckCount(summary) ?? 0)} failing`
-  }
-  if (outcome === 'pending') {
-    return `${summary.pending} pending`
-  }
-  if (outcome === 'cancelled') {
-    return 'Cancelled'
-  }
-  return summary.state === 'neutral'
-    ? 'Unresolved checks'
-    : `${summary.passed}/${summary.total} passed`
 }

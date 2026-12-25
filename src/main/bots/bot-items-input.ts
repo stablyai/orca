@@ -7,18 +7,28 @@ import {
   type BotItemCommentImage,
   type BotItemLinkKind,
   type BotItemStatus
-} from '../../shared/bots/bot-items'
-import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
-import { BotItemError } from './bot-item-error'
-import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
+} from '../../shared/bots/items/bot-items'
+import {
+  BotItemAskSchema,
+  botItemAskText,
+  type BotItemAsk
+} from '../../shared/bots/items/bot-item-ask'
+import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
+import { BotItemError } from './items/bot-item-error'
+import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './items/bot-items-schema'
+import type { BotItemSlackOrigin } from './items/bot-item-slack-origin'
 
 /** A bot writing from one of its own chats; the author is always the caller's bot. */
 export type BotItemBotActor = Extract<BotItemActor, { kind: 'bot' }>
 
 export type BotItemOwnerActor = Extract<BotItemActor, { kind: 'owner' }>
 
-export type BotItemLinkInput = { kind: BotItemLinkKind; ref: string }
+export type BotItemLinkInput = {
+  kind: BotItemLinkKind
+  ref: string
+  /** A pasted PR URL that earlier versions stored verbatim. Used only for matching. */
+  legacyUrl?: string
+}
 
 export type BotItemCloseOptions = {
   force?: boolean
@@ -107,8 +117,24 @@ export type BotItemAddInput = {
   links: BotItemLinkInput[]
   /** The thread, issue or pull request the adding turn's work started in, kept on its `made` event. */
   startedIn?: string
+  /** Immutable Slack binding recorded on `made` only for verified direct human Slack openers. */
+  slackOrigin?: BotItemSlackOrigin
   /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
   actsFor?: readonly BotRequestAsker[]
+}
+
+/** A chat's async question (its journal row) that a bot's item ask carries. */
+export type BotItemChatQuestion = { sessionId: string; itemId: string }
+
+export function isBotItemChatQuestion(value: unknown): value is BotItemChatQuestion {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'sessionId' in value &&
+    typeof value.sessionId === 'string' &&
+    'itemId' in value &&
+    typeof value.itemId === 'string'
+  )
 }
 
 export type BotItemSetInput = {
@@ -132,6 +158,12 @@ export type BotItemSetInput = {
   /** Set by the host, never a client: the chat whose conversation's turn asked `ask`, so the
    *  owner's answer goes back to that conversation. */
   askedInConversation?: string
+  /** Set by the host, never a client: the asking chat's open async question, which the owner's
+   *  answer to this ask (or to a later ask replacing it) settles in that chat. */
+  chatQuestion?: BotItemChatQuestion
+  /** Set by the host, never a client: suppresses opening a Slack origin card for this ask (and
+   *  retires any prior open controls) when the asking turn is private, automated, or differently sourced. */
+  suppressSlackOriginCard?: true
   /** Set by the host, never a client: whom the chat that closes the item acts for, kept on the
    *  close so the journal says whose work it was. */
   closedFor?: readonly BotRequestAsker[]
@@ -204,11 +236,18 @@ export function botItemCommentData(
 }
 
 /** Each link once, first spelling kept: what an add checks and then stores. */
-export function uniqueBotItemLinks(links: readonly BotItemLinkInput[]): BotItemLinkInput[] {
-  const seen = new Set<string>()
+export function uniqueBotItemLinks(
+  links: readonly BotItemLinkInput[],
+  existing: readonly BotItemLinkInput[] = []
+): BotItemLinkInput[] {
+  const seen = new Set(existing.map(linkWords))
   return links.filter((link) => {
     const key = linkWords(link)
-    return seen.has(key) ? false : (seen.add(key), true)
+    if (seen.has(key) || (link.legacyUrl && seen.has(`url:${link.legacyUrl}`))) {
+      return false
+    }
+    seen.add(key)
+    return true
   })
 }
 

@@ -1,4 +1,4 @@
-import type { BotAgentSkillsFolder } from './bot-package'
+import type { BotAgentSkillsFolder } from './sharing/bot-package'
 
 /** A linked project's skills as Settings shows them. */
 export type BotSkillProjectView = {
@@ -51,5 +51,7 @@ export const BOT_AGENTS_LISTING_LINKED_SKILLS: readonly string[] = [
   'cline',
   'devin',
   'codebuddy',
-  'dsh'
+  'muse',
+  'dsh',
+  'qoder-cn'
 ]

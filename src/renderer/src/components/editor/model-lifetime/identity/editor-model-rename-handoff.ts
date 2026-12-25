@@ -4,8 +4,8 @@ import {
   snapshotBufferLineEnding,
   type BufferLineEndingSnapshot
 } from '../buffer-text/existing-file-line-ending'
-import { getEditorModelOwnerKey } from './editor-model-owner'
-import { toEditorModelUri } from './editor-model-uri'
+import { getEditorModelOwnerKey } from '@/lib/editor/monaco/editor-model-owner'
+import { toEditorModelUriWith } from '@/lib/editor/monaco/editor-model-uri-core'
 
 /** New tab id → the unsaved buffer's line ending, until that tab's editor mounts or it closes. */
 const renamedLineEndingByViewId = new Map<string, BufferLineEndingSnapshot>()
@@ -33,7 +33,9 @@ export function handOffRenamedEditorModels(
       return []
     }
     const model = registry.editor.getModel(
-      registry.Uri.parse(toEditorModelUri(file.filePath, getEditorModelOwnerKey(file, state)))
+      registry.Uri.parse(
+        toEditorModelUriWith(registry.Uri, file.filePath, getEditorModelOwnerKey(file, state))
+      )
     )
     return model && !model.isDisposed()
       ? [{ oldFileId, newFileId, snapshot: snapshotBufferLineEnding(model) }]

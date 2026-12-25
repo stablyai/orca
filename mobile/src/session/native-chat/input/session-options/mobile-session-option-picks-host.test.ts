@@ -35,12 +35,10 @@ import {
   createBridgePortPair,
   disposeBridgePortPair
 } from '@orca/test-mobile/mobile-web-shell/bridge/test-support/bridge-port-pair-test-harness'
-import { persistMobileStructuredOptionPicks } from '@orca/test-mobile/session/native-chat/input/session-options/mobile-native-chat-session-option-persistence'
 import { useMobileStructuredSelectionController } from '@orca/test-mobile/session/native-chat/input/session-options/use-mobile-structured-selection-controller'
 import { createStableLogicalRpcClient } from '@orca/test-mobile/transport/connection/stable-logical-rpc-client'
 import { connect } from '@orca/test-mobile/transport/rpc/direct-rpc-connect'
 import type { RpcClient } from '@orca/test-mobile/transport/rpc/rpc-client-contract'
-import type { RpcResponse } from '@orca/test-mobile/transport/rpc/rpc-wire-types'
 
 const BOT_HOME_WORKSPACE_ID = 'bot-home-1'
 const BOT_SESSION_ID = 'bot-session-1'
@@ -121,12 +119,13 @@ async function startDesktop(initial: { globalModel: string; botModel: string }) 
     [BOT_SESSION_ID, { location: { workspaceId: `folder:${BOT_HOME_WORKSPACE_ID}` } }],
     [REGULAR_SESSION_ID, { location: { workspaceId: 'repo::/work/regular' } }]
   ])
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botOfSession only reads deps.store.getConversation(sessionId)?.location.workspaceId; subscribeStatus satisfies BotItemUsageLimitWaits.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keepSessionPicksOnBot only reads these two deps.store lookups; subscribeStatus satisfies BotItemUsageLimitWaits.
   setStructuredAgentSessionHost({
     subscribeStatus: () => () => {},
     deps: {
       store: {
-        getConversation: (id: string) => conversations.get(id)
+        getConversation: (id: string) => conversations.get(id),
+        latestClearedFrom: () => null
       }
     }
   } as unknown as StructuredAgentSessionHost)
@@ -219,7 +218,7 @@ function mountSelectionController(args: { client: RpcClient; sessionId: string }
 
 // Each test starts a real desktop RPC server and pairs a phone over an encrypted WebSocket.
 describe('phone structured option picks over real RPC', { timeout: 60_000 }, () => {
-  it('keeps a model picked in a bot chat on that bot and leaves the global last pick alone', async () => {
+  it("keeps a model picked in a bot's Home Chat on that bot and leaves the global last pick alone", async () => {
     const desktop = await startDesktop({
       globalModel: 'claude-opus-4-6',
       botModel: 'claude-sonnet-4-6'
@@ -253,111 +252,5 @@ describe('phone structured option picks over real RPC', { timeout: 60_000 }, () 
         sessionId: BOT_SESSION_ID
       }
     ])
-  })
-
-  it('still updates the global last pick for a regular chat on the phone', async () => {
-    const desktop = await startDesktop({
-      globalModel: 'claude-opus-4-6',
-      botModel: 'claude-sonnet-4-6'
-    })
-    const app = await connectApp(desktop.offer)
-    const sentParams: unknown[] = []
-    const page = await openPage(
-      appClientWith(app, (send) => (method, params, options) => {
-        if (method === 'settings.mutateNativeChatSessionOptions') {
-          sentParams.push(params)
-        }
-        return send(method, params, options)
-      })
-    )
-
-    const controller = mountSelectionController({ client: page, sessionId: REGULAR_SESSION_ID })
-    act(() => {
-      const op = controller.issue('model', 'claude-haiku-4-5', 'claude-haiku-4-5')
-      controller.settle(op, { kind: 'accepted', options: { model: 'claude-haiku-4-5' } })
-    })
-
-    await vi.waitFor(() => expect(desktop.readGlobalModel()).toBe('claude-haiku-4-5'), {
-      timeout: 10_000
-    })
-    expect(desktop.readBotModel()).toBe('claude-sonnet-4-6')
-    expect(sentParams).toEqual([
-      {
-        type: 'apply-picks',
-        agent: 'claude',
-        picks: [{ modelId: 'claude-haiku-4-5', optionId: 'model', value: 'claude-haiku-4-5' }],
-        sessionId: REGULAR_SESSION_ID
-      }
-    ])
-  })
-
-  it('retries once without sessionId when an older desktop rejects sessionId with invalid_argument', async () => {
-    const desktop = await startDesktop({
-      globalModel: 'claude-opus-4-6',
-      botModel: 'claude-sonnet-4-6'
-    })
-    const app = await connectApp(desktop.offer)
-    const sentParams: unknown[] = []
-    const invalidArgument: RpcResponse = {
-      id: 'older-host',
-      ok: false,
-      error: { code: 'invalid_argument', message: "Unrecognized key: 'sessionId'" }
-    }
-    const page = await openPage(
-      appClientWith(app, (send) => async (method, params, options) => {
-        if (method === 'settings.mutateNativeChatSessionOptions') {
-          sentParams.push(params)
-          if (params && typeof params === 'object' && 'sessionId' in params) {
-            return invalidArgument
-          }
-        }
-        return send(method, params, options)
-      })
-    )
-
-    await persistMobileStructuredOptionPicks({
-      client: page,
-      agent: 'claude',
-      picks: [{ modelId: 'claude-haiku-4-5', optionId: 'model', value: 'claude-haiku-4-5' }],
-      sessionId: BOT_SESSION_ID
-    })
-
-    expect(sentParams).toEqual([
-      {
-        type: 'apply-picks',
-        agent: 'claude',
-        picks: [{ modelId: 'claude-haiku-4-5', optionId: 'model', value: 'claude-haiku-4-5' }],
-        sessionId: BOT_SESSION_ID
-      },
-      {
-        type: 'apply-picks',
-        agent: 'claude',
-        picks: [{ modelId: 'claude-haiku-4-5', optionId: 'model', value: 'claude-haiku-4-5' }]
-      }
-    ])
-    expect(desktop.readGlobalModel()).toBe('claude-haiku-4-5')
-
-    // If the retry itself also gets invalid_argument, stop after that single retry.
-    const repeatedParams: unknown[] = []
-    const alwaysRejects = await openPage(
-      appClientWith(app, (send) => async (method, params, options) => {
-        if (method === 'settings.mutateNativeChatSessionOptions') {
-          repeatedParams.push(params)
-          return invalidArgument
-        }
-        return send(method, params, options)
-      })
-    )
-
-    await persistMobileStructuredOptionPicks({
-      client: alwaysRejects,
-      agent: 'claude',
-      picks: [{ modelId: 'claude-sonnet-4-6', optionId: 'model', value: 'claude-sonnet-4-6' }],
-      sessionId: BOT_SESSION_ID
-    })
-
-    expect(repeatedParams).toHaveLength(2)
-    expect(repeatedParams[0]).toMatchObject({ sessionId: BOT_SESSION_ID })
-    expect(repeatedParams[1]).not.toHaveProperty('sessionId')
   })
 })

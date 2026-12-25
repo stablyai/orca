@@ -1,5 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import {
+  AI_VAULT_SEARCH_HISTORY_DAYS_MAX,
+  normalizeAiVaultSearchHistoryDays
+} from './ai-vault-search-history-days'
 
 /** Recorded opt-in precedes indexer construction, database open or transcript reads. Immutable indexers have no paused state; policy changes close/reconstruct them (session-search-instance.ts). */
 export type AiVaultSearchSettings = {
@@ -13,23 +17,12 @@ export const DEFAULT_AI_VAULT_SEARCH_SETTINGS: AiVaultSearchSettings = {
   historyDays: null
 }
 
-const HISTORY_DAYS_MAX = 3_650
-
 export const AiVaultSearchSettingsSchema: z.ZodType<AiVaultSearchSettings> = lazyZodSchema(() =>
   z.object({
     enabled: z.boolean(),
-    historyDays: z.number().int().positive().max(HISTORY_DAYS_MAX).nullable()
+    historyDays: z.number().int().positive().max(AI_VAULT_SEARCH_HISTORY_DAYS_MAX).nullable()
   })
 )
-
-export function normalizeAiVaultSearchHistoryDays(value: unknown): number | null {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    return null
-  }
-  // Normalize fractional days consistently: floor-to-zero cannot mean all history on one side and now on another.
-  const days = Math.floor(value)
-  return days <= 0 ? null : Math.min(HISTORY_DAYS_MAX, days)
-}
 
 /** Sanitize unknown stored profiles, including missing fields and values no supported version wrote. */
 export function resolveAiVaultSearchSettings(
@@ -45,10 +38,7 @@ export function resolveAiVaultSearchSettings(
   }
 }
 
-export function sameAiVaultSearchSettings(
-  a: AiVaultSearchSettings,
-  b: AiVaultSearchSettings
-): boolean {
+function sameAiVaultSearchSettings(a: AiVaultSearchSettings, b: AiVaultSearchSettings): boolean {
   return a.enabled === b.enabled && a.historyDays === b.historyDays
 }
 

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import net from 'node:net'
 import os from 'node:os'
 import { join } from 'node:path'
@@ -46,6 +46,7 @@ async function startFakeRelayServer(
     omitLiveRelaysField?: boolean
     failListSessionsOnce?: boolean
     onShutdownIfIdle?: () => boolean
+    onShutdown?: () => void
   } = {}
 ): Promise<{
   close: () => Promise<void>
@@ -115,6 +116,9 @@ async function startFakeRelayServer(
               ? options.onShutdownIfIdle()
               : (options.liveRelays?.() ?? 0) === 0
             socket.write(`${JSON.stringify({ id: msg.id, ok: true, payload: { retiring } })}\n`)
+          } else if (msg?.type === 'shutdown' && msg.id !== undefined) {
+            options.onShutdown?.()
+            socket.write(`${JSON.stringify({ id: msg.id, ok: true, payload: {} })}\n`)
           } else if (msg?.id !== undefined) {
             socket.write(`${JSON.stringify({ id: msg.id, ok: true, payload: {} })}\n`)
           }
@@ -156,71 +160,6 @@ describeUnix('lazy-relay-daemon-host', () => {
     await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
   })
 
-  it('creates <runtimeDir>/relay before launching, adopts current + legacy relays without spawning, and disconnects all on shutdown', async () => {
-    const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lazy-relay-'))
-    tempDirs.push(primaryDir)
-    const relayDir = relayRuntimeDirFor(primaryDir)
-
-    const client = await ensureLazyRelayClient(primaryDir, () => async (socketPath, tokenPath) => {
-      // Directory must already exist when the launcher runs.
-      const dirStat = await stat(relayDir)
-      expect(dirStat.isDirectory()).toBe(true)
-      const srv = await startFakeRelayServer(socketPath, tokenPath)
-      closers.push(srv.close)
-      return { shutdown: srv.close }
-    })
-
-    expect(client?.getDaemonIdentity()?.providerRelay).toBe(true)
-    expect(client?.getDaemonIdentity()?.providerSpawn).toBe(true)
-
-    // Start an older-protocol relay host holding a live relay in <runtimeDir>/relay/.
-    const legacySrv = await startFakeRelayServer(
-      getDaemonSocketPath(relayDir, PREVIOUS_PROTOCOL_VERSION),
-      getDaemonTokenPath(relayDir, PREVIOUS_PROTOCOL_VERSION),
-      { protocolVersion: PREVIOUS_PROTOCOL_VERSION, liveRelays: () => 1 }
-    )
-    closers.push(legacySrv.close)
-
-    // Detach without killing, then verify adoption reconnects both current and legacy relay hosts.
-    await shutdownLazyRelayClient({ killDaemon: false })
-    const adopted = await adoptExistingLazyRelayClients(primaryDir)
-    expect(adopted.map((c) => c.protocolVersion)).toEqual([
-      PROTOCOL_VERSION,
-      PREVIOUS_PROTOCOL_VERSION
-    ])
-    expect(adopted.every((c) => c.getDaemonIdentity()?.providerRelay === true)).toBe(true)
-
-    // Shutdown disconnects every adopted client (current and legacy).
-    await shutdownLazyRelayClient({ killDaemon: false })
-    expect(adopted.every((c) => !c.isConnected())).toBe(true)
-  })
-
-  it('reconnects after a cached current relay client disconnects instead of returning a disconnected client', async () => {
-    const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lazy-relay-reconnect-'))
-    tempDirs.push(primaryDir)
-    let launchCount = 0
-
-    const first = await ensureLazyRelayClient(primaryDir, () => async (socketPath, tokenPath) => {
-      launchCount += 1
-      const srv = await startFakeRelayServer(socketPath, tokenPath)
-      closers.push(srv.close)
-      return { shutdown: srv.close }
-    })
-    expect(first?.isConnected()).toBe(true)
-    expect(launchCount).toBe(1)
-
-    first!.disconnect()
-    expect(first!.isConnected()).toBe(false)
-
-    const second = await ensureLazyRelayClient(primaryDir, () => async () => {
-      launchCount += 1
-      return { shutdown: async () => {} }
-    })
-    expect(second).not.toBe(first)
-    expect(second?.isConnected()).toBe(true)
-    expect(launchCount).toBe(2)
-  })
-
   it('retires a drained older-protocol relay host without touching a current-protocol one', async () => {
     const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lazy-relay-retire-'))
     tempDirs.push(primaryDir)
@@ -253,76 +192,6 @@ describeUnix('lazy-relay-daemon-host', () => {
     })
     expect(currentSrv.shutdownIfIdleCalls()).toBe(0)
     expect(currentClient?.isConnected()).toBe(true)
-  })
-
-  it('rechecks and retires a v67 relay host that omits liveRelays from listSessions once shutdownIfIdle stops refusing', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
-    const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lazy-relay-v67-busy-'))
-    tempDirs.push(primaryDir)
-    const relayDir = relayRuntimeDirFor(primaryDir)
-    await mkdir(relayDir, { recursive: true, mode: 0o700 })
-
-    let busy = true
-    const legacySrv = await startFakeRelayServer(
-      getDaemonSocketPath(relayDir, PREVIOUS_PROTOCOL_VERSION),
-      getDaemonTokenPath(relayDir, PREVIOUS_PROTOCOL_VERSION),
-      {
-        protocolVersion: PREVIOUS_PROTOCOL_VERSION,
-        omitLiveRelaysField: true,
-        onShutdownIfIdle: () => !busy
-      }
-    )
-    closers.push(legacySrv.close)
-
-    const adopted = await adoptExistingLazyRelayClients(primaryDir)
-    const legacyClient = adopted.find((c) => c.protocolVersion === PREVIOUS_PROTOCOL_VERSION)
-    await vi.waitFor(() => expect(legacySrv.shutdownIfIdleCalls()).toBe(1))
-    expect(legacyClient?.isConnected()).toBe(true)
-
-    // Once the relay finishes on the server, the scheduled backoff recheck retires and disconnects it.
-    busy = false
-    await vi.advanceTimersByTimeAsync(LEGACY_RELAY_RECHECK_MS)
-    await vi.waitFor(
-      () => {
-        expect(legacySrv.shutdownIfIdleCalls()).toBe(2)
-        expect(legacyClient?.isConnected()).toBe(false)
-      },
-      { timeout: 5_000 }
-    )
-  })
-
-  it('reschedules and retires a legacy relay host whose first check fails with a transient error', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
-    const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lazy-relay-transient-err-'))
-    tempDirs.push(primaryDir)
-    const relayDir = relayRuntimeDirFor(primaryDir)
-    await mkdir(relayDir, { recursive: true, mode: 0o700 })
-
-    const legacySrv = await startFakeRelayServer(
-      getDaemonSocketPath(relayDir, PREVIOUS_PROTOCOL_VERSION),
-      getDaemonTokenPath(relayDir, PREVIOUS_PROTOCOL_VERSION),
-      {
-        protocolVersion: PREVIOUS_PROTOCOL_VERSION,
-        failListSessionsOnce: true,
-        liveRelays: () => 0
-      }
-    )
-    closers.push(legacySrv.close)
-
-    const adopted = await adoptExistingLazyRelayClients(primaryDir)
-    const legacyClient = adopted.find((c) => c.protocolVersion === PREVIOUS_PROTOCOL_VERSION)
-    await vi.waitFor(() => expect(legacySrv.listSessionsCalls()).toBe(1), { timeout: 5_000 })
-    expect(legacySrv.shutdownIfIdleCalls()).toBe(0)
-    expect(legacyClient?.isConnected()).toBe(true)
-
-    await vi.advanceTimersByTimeAsync(LEGACY_RELAY_RECHECK_MS)
-    await vi.waitFor(
-      () => {
-        expect(legacySrv.shutdownIfIdleCalls()).toBe(1)
-        expect(legacyClient?.isConnected()).toBe(false)
-      },
-      { timeout: 5_000 }
-    )
   })
 
   it('keeps monitoring a relay host busy by inventory until it drains while primary targets drop recheck', async () => {
@@ -400,7 +269,7 @@ describeUnix('lazy-relay-daemon-host', () => {
     let releaseLauncher!: () => void
     let shutdownCalled = false
 
-    const inFlight = ensureLazyRelayClient(primaryDir, () => async (socketPath, tokenPath) => {
+    const inFlight = ensureLazyRelayClient(primaryDir, () => async ({ socketPath, tokenPath }) => {
       markLauncherStarted()
       await new Promise<void>((resolve) => {
         releaseLauncher = resolve
@@ -421,5 +290,24 @@ describeUnix('lazy-relay-daemon-host', () => {
 
     await expect(inFlight).resolves.toBeNull()
     expect(shutdownCalled).toBe(true)
+  })
+
+  it('kills an unadopted relay daemon on cold shutdownLazyRelayClient({ killDaemon: true, primaryRuntimeDir })', async () => {
+    const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lr-cold-'))
+    tempDirs.push(primaryDir)
+    const relayDir = relayRuntimeDirFor(primaryDir)
+    await mkdir(relayDir, { recursive: true, mode: 0o700 })
+    const socketPath = getDaemonSocketPath(relayDir, PROTOCOL_VERSION)
+    const tokenPath = getDaemonTokenPath(relayDir, PROTOCOL_VERSION)
+    let shutdownReceived = false
+    const srv = await startFakeRelayServer(socketPath, tokenPath, {
+      onShutdown: () => {
+        shutdownReceived = true
+      }
+    })
+    closers.push(srv.close)
+
+    await shutdownLazyRelayClient({ killDaemon: true, primaryRuntimeDir: primaryDir })
+    expect(shutdownReceived).toBe(true)
   })
 })

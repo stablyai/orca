@@ -94,7 +94,8 @@ export async function startAcpSharedServer(
           spec.launch,
           input.dataDirectory,
           input.agent,
-          input.logger
+          input.logger,
+          input.isolatedCwd
         )
       : undefined
   let server: AcpSharedServer | undefined

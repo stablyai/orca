@@ -71,9 +71,9 @@ export function applyFitScale(scope: TerminalDocumentScope, reason: string) {
     lastScrollWidth = w
     if (attempts >= FIT_RETRY_MAX_FRAMES) {
       flog(scope, 'commit-timeout', {
-        reason: reason,
-        attempts: attempts,
-        cellW: cellW,
+        reason,
+        attempts,
+        cellW,
         scrollWidth: w,
         cols: scope.term.cols
       })
@@ -115,14 +115,14 @@ export function commitFitScale(
   const suspect = scope.currentScale === 1 && scope.term.cols > 0 && expectedW > vpW + 1
   if (suspect) {
     flog(scope, 'commit-SUSPECT', {
-      reason: reason,
-      attempts: attempts,
-      gate: gate,
-      preSnapScale: preSnapScale,
+      reason,
+      attempts,
+      gate,
+      preSnapScale,
       finalScale: scope.currentScale,
-      cellW: cellW,
+      cellW,
       cols: scope.term.cols,
-      expectedW: expectedW,
+      expectedW,
       scrollWidth: sw,
       vpWidth: vpW
     })

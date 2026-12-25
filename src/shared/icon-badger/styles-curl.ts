@@ -9,7 +9,7 @@ import { resize } from './resample'
 import { type Pt, clip, interp, pyRound, ss_, u8 } from './py'
 import type { Logo } from './logo'
 import { APPLE_SHADOW, S, masks, shadow } from './normalize'
-import { CORNER as C, DD, R2, VV, bez, edgeRing, fromChannels, paper } from './helpers'
+import { CORNER as C, DD, R2, VV, bez, edgeRing, fromChannels, paper } from './style-parts'
 
 const gray = (data: Float64Array): Img => ({
   width: S,

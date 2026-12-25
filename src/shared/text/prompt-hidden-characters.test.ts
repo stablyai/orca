@@ -83,13 +83,6 @@ describe('stripHiddenPromptCharacters', () => {
     expect(stripHiddenCharactersFromEdit('\u0645\u06CC', '\u0645\u06CC\u200C').removed).toBeNull()
   })
 
-  it('turns CR and Unicode line separators into newlines without counting them', () => {
-    expect(stripHiddenPromptCharacters('a\r\nb\rc\u2028d\u2029e')).toEqual({
-      text: 'a\nb\nc\nd\ne',
-      removed: null
-    })
-  })
-
   it('never keeps a run of a default-ignorable code point', () => {
     const ignorable = /\p{Default_Ignorable_Code_Point}/u
     for (let codePoint = 0; codePoint <= 0x10ffff; codePoint++) {

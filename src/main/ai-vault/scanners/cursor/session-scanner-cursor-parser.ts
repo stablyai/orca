@@ -1,9 +1,5 @@
-import {
-  remoteSessionContentLines,
-  type RemoteSessionContent
-} from '../../transcripts/remote-session-content-lines'
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { createInterface } from 'node:readline'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type {
@@ -21,7 +17,10 @@ import {
 import { addSessionContent } from '../../parsing/session-scanner-messages'
 import { asRecord } from '../../parsing/session-record-fields'
 import { extractContentText } from '../../parsing/session-scanner-text-normalization'
-import { stripGrokUserQueryEnvelope } from '../grok/session-scanner-grok-user-text'
+import {
+  isGrokNonPromptUserRecord,
+  stripGrokUserQueryEnvelope
+} from '../grok/session-scanner-grok-user-text'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 
@@ -35,26 +34,10 @@ export async function parseCursorSessionFile(
   platform: NodeJS.Platform = process.platform,
   messages?: TranscriptMessageSink
 ): Promise<AiVaultSession | null> {
-  const lines = createInterface({
-    input: openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan'),
-    crlfDelay: Infinity
-  })
+  const lines = readTranscriptLines(
+    openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan')
+  )
   return parseCursorSessionLines({ file, lines, platform, messages })
-}
-
-export async function parseCursorSessionContent(
-  file: FileWithMtime,
-  content: RemoteSessionContent,
-  platform: NodeJS.Platform = process.platform,
-  options: ParserSessionOptions = {},
-  signal?: AbortSignal
-): Promise<AiVaultSession | null> {
-  return parseCursorSessionLines({
-    file,
-    lines: remoteSessionContentLines(content, signal),
-    platform,
-    options
-  })
 }
 
 function consumeCursorRecordLine(accumulator: SessionAccumulator, line: string): void {
@@ -65,8 +48,15 @@ function consumeCursorRecordLine(accumulator: SessionAccumulator, line: string):
   updateTimeline(accumulator, extractString(record.timestamp))
   const role = extractString(record.role)
   if (role === 'user' || role === 'assistant') {
-    accumulator.messageCount++
     const rawContent = asRecord(record.message)?.content ?? record.content
+    if (
+      accumulator.agent === 'grok' &&
+      role === 'user' &&
+      isGrokNonPromptUserRecord(record, rawContent)
+    ) {
+      return
+    }
+    accumulator.messageCount++
     const content = role === 'user' ? unwrapCursorUserContent(rawContent) : rawContent
     if (role === 'user') {
       accumulator.title ??= extractContentText(content)
@@ -112,11 +102,12 @@ function unwrapCursorUserContent(content: unknown): unknown {
 
 export function createCursorSessionResumeState(
   file: FileWithMtime,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  agent: 'cursor' | 'grok' = 'cursor'
 ): ResumableSessionParseState {
   return accumulatorFoldResumeState(
     createAccumulator({
-      agent: 'cursor',
+      agent,
       file,
       sessionId: sessionIdFromFileName(file.path),
       messages

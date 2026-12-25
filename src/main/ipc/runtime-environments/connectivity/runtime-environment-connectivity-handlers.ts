@@ -1,9 +1,11 @@
 import { connectRelayedWslHost, relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { listRelayedWslHosts } from '../relayed-wsl/relayed-wsl-host-list'
+import { onRelayedWslHostListStale } from '../relayed-wsl/relayed-wsl-host-connection'
+import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-list-channel'
 import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
-import { ipcMain } from 'electron'
+import { BrowserWindow, ipcMain } from 'electron'
 import {
   bindPairedTeammateView,
   clearPairedTeammateViews
@@ -44,7 +46,11 @@ import {
 import {
   answerSharedHostFirst,
   sharedHostEndedAnswer
-} from '../requests/runtime-environment-shared-hosts'
+} from '../../../bots/shared-with-me/runtime-environment-shared-hosts'
+import {
+  prepareSharedHostOutboundParams,
+  scopeSharedHostWindowResponse
+} from '../shared-host-folder-scope'
 import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
 import {
   answerTeammateViewCall,
@@ -87,9 +93,18 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
   ipcMain.handle('runtimeEnvironments:getStatusSnapshots', () =>
     getRuntimeEnvironmentStatusSnapshots()
   )
-  ipcMain.handle('runtimeEnvironments:listRelayedWslHosts', () =>
-    listRelayedWslHosts(getUserDataPath())
+  ipcMain.handle(
+    'runtimeEnvironments:listRelayedWslHosts',
+    (_event, pairedEnvironmentId?: string) =>
+      listRelayedWslHosts(getUserDataPath(), pairedEnvironmentId)
   )
+  onRelayedWslHostListStale((pairedEnvironmentId) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send(RELAYED_WSL_HOST_LIST_STALE_CHANNEL, pairedEnvironmentId)
+      }
+    }
+  })
   ipcMain.handle('runtimeEnvironments:list', async () => {
     const environments = (await listEnvironments(getUserDataPath())).filter(
       (environment) => !isGatedOffWslHost(environment)
@@ -251,19 +266,31 @@ function registerPassiveCallHandler(
 ): void {
   ipcMain.handle(
     'runtimeEnvironments:call',
-    async (event, args: WindowCallArgs): Promise<RuntimeRpcResponse<unknown>> =>
-      isTeammateViewSelector(args.selector)
-        ? answerTeammateViewCall(args, isHostWindowDocument(event))
-        : (relayedWslHostCall(getUserDataPath(), args) ??
-          // A shared agent's share answers first, before its host is resolved (an ended one isn't).
-          answerSharedHostFirst(args.selector, args.method, args.params, (method, params) =>
-            callFromWindow(
-              getUserDataPath,
-              recordAnswer,
-              { ...args, method, params },
-              settingsReader,
-              readDesktopConnectorAccount
-            )
-          ))
+    async (event, args: WindowCallArgs): Promise<RuntimeRpcResponse<unknown>> => {
+      if (isTeammateViewSelector(args.selector)) {
+        return answerTeammateViewCall(args, isHostWindowDocument(event))
+      }
+      const relayed = relayedWslHostCall(getUserDataPath(), args)
+      if (relayed) {
+        return relayed
+      }
+      // Un-scope before answerSharedHostFirst and main-side observers so held sends and records stay raw.
+      const rawParams = prepareSharedHostOutboundParams(args.selector, args.method, args.params)
+      // A shared agent's share answers first, before its host is resolved (an ended one isn't).
+      const response = await answerSharedHostFirst(
+        args.selector,
+        args.method,
+        rawParams,
+        (method, params) =>
+          callFromWindow(
+            getUserDataPath,
+            recordAnswer,
+            { ...args, method, params },
+            settingsReader,
+            readDesktopConnectorAccount
+          )
+      )
+      return scopeSharedHostWindowResponse(args.selector, args.method, response)
+    }
   )
 }

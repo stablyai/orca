@@ -16,7 +16,7 @@ import {
 import { gaussianBlur, resize } from './resample'
 import { pyRound } from './py'
 import type { Logo, RGB } from './logo'
-import { B, CORNER, edgeRing } from './helpers'
+import { B, CORNER, edgeRing } from './style-parts'
 import { fillEllipse, outlineRect, rotate } from './draw'
 import { at, putLayer, solid } from './styles-tile'
 

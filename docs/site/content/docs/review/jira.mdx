@@ -47,9 +47,11 @@ If you don't use Jira at all, hide it from the source picker via [Settings → T
 ## Using Jira
 
 - The task drawer shows GitHub, Linear, and Jira issues in a unified list once each source is enabled.
+- The search box accepts plain words, not only JQL. Input without JQL operators searches issue text (partial words match), and a key-shaped input like `ABC-1` looks up that exact issue first, then falls back to text. If Jira rejects a JQL-looking query with a 400, Orca shows text matches instead and keeps Jira's reason behind **Details**.
 - Open an issue to see the full description, comments, and metadata in a side drawer. Edit status (via available transitions), priority, assignee, and custom fields inline.
 - Add a comment from the drawer's comment composer.
 - **New Jira issue** keeps title and description if you dismiss the dialog by accident — Escape, Cancel, outside click, or close. Text restores when you reopen the dialog in the same app session; drafts clear after a successful create and do not survive an app restart. Issue type and other pickers still use their usual open-time defaults.
+- The same dialog lets you set the assignee up front — **Automatic** (the project default), **me**, or search for any assignable user. The picker appears only when Jira's create screen accepts an assignee, and it's scoped to the selected project and site.
 - Creating a worktree from a Jira issue pre-fills the task name and links the worktree to the issue, so the review and the issue stay tied together.
 - From the **Create workspace** dialog you can also paste a Jira issue URL (`https://…/browse/ABC-123`) into the name field, or switch the field to **Jira** search and pick an issue by text. Orca fills the workspace name, links the issue, and shows the key + summary on the worktree card with **View on Jira**. Paste is multi-site aware: when more than one connected site matches the URL origin, Orca asks which site to use; when none match, it says the site is not connected.
 - Orca remembers your last-used task source per repo, so a Jira-driven repo defaults to Jira on next open.
@@ -59,6 +61,10 @@ If you don't use Jira at all, hide it from the source picker via [Settings → T
   locally — they're only used to call your configured Jira site. Revoke tokens from Atlassian
   account settings if you stop using Orca.
 </Callout>
+
+## Response language
+
+Jira can use the request language for names and messages, for example when the account has no saved language. When Orca's own Node server (orcad) sends Jira requests, Orca asks for English. To ask for a different language, set `ORCA_JIRA_ACCEPT_LANGUAGE` in the environment of the process that sends the Jira requests, for example `ORCA_JIRA_ACCEPT_LANGUAGE=de`. For a remote host, set the variable in the environment of the server process on that host, for example orcad. The variable in the desktop environment does not reach the remote host. The variable also applies to the desktop app. Without it, the desktop app sends the Chromium locale, which comes from the operating system. The language that you select in Orca's settings does not change this header.
 
 ## Next steps
 

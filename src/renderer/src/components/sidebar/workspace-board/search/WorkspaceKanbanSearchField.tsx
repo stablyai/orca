@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 const ANNOUNCE_DEBOUNCE_MS = 400
 // Reserve counter width in ch units so multi-digit overlays cannot collide with input text across fonts/platforms.
@@ -115,7 +116,7 @@ export default function WorkspaceKanbanSearchField({
         onChange={(event) => onQueryChange(event.target.value)}
         onKeyDown={(event) => {
           // The panel defers Escape here; handle clear/close while leaving composition Escape to the IME.
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing) {
+          if (event.key !== 'Escape' || isImeOwnedKeyboardEvent(event)) {
             return
           }
           event.preventDefault()

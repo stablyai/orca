@@ -109,7 +109,8 @@ export function replaceMobileMarkdownPairedMarkupTags(
   tagNames: readonly string[],
   replacement: (name: string, inner: string) => string
 ): string {
-  const lowerValue = value.toLowerCase()
+  // ASCII only: toLowerCase turns İ into two code units, and these offsets also index `value`.
+  const lowerValue = value.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
   const activeNames = new Set(tagNames)
   const nextStarts = new Map<string, number>()
   const nextClosingStarts = new Map<string, number>()

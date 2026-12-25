@@ -1,5 +1,6 @@
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import type { ResolvedRuntimeFileTarget, ResolvedRuntimeFileWorktree } from './file-target'
+import type { ResolvedRuntimeFileTarget } from './file-target'
+import type { RuntimeGitTarget } from '../integrations/git/runtime-git-command-target'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { RuntimeFileOpenPosition } from '../../../shared/file-access/runtime-editor-file-open'
@@ -10,6 +11,8 @@ import type {
 
 export type RuntimeFileCommandHost = {
   getRuntimeId(): string
+  /** Before a local file save: what records it once it lands (a bot's MEMORY.md); null for others. */
+  beforeEditorSave?(path: string): Promise<((saved: string) => void) | null>
   requireStore(): RuntimeStore
   resolveRuntimeFileTarget(selector: string): Promise<ResolvedRuntimeFileTarget>
   resolveKnownWorkspaceFileTarget?(
@@ -22,9 +25,7 @@ export type RuntimeFileCommandHost = {
     request: NativeChatMediaPathRequest
   ): Promise<NativeChatMediaPathResolution>
   // executionHostId distinguishes runtime/local hosts; connectionId cannot. See runtime-git/file-command-target.
-  resolveRuntimeGitTarget(
-    selector: string
-  ): Promise<{ worktree: ResolvedRuntimeFileWorktree; executionHostId: ExecutionHostId }>
+  resolveRuntimeGitTarget(selector: string): Promise<RuntimeGitTarget>
   openFile(
     worktreeId: string,
     filePath: string,

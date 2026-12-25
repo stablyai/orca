@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { defineFixture, type ComponentFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { BotItemCommentBox } from './BotItemCommentBox'
 import { BotItemNavRow, BotItemStepper } from './BotItemStepper'

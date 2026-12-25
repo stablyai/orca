@@ -19,7 +19,7 @@ import { clip, linspace } from './py'
 import { squircleMask } from './squircle'
 import { type Logo, type RGB, tint } from './logo'
 import { S, shadow } from './normalize'
-import { B, CORNER, edgeRing, fromChannels } from './helpers'
+import { B, CORNER, edgeRing, fromChannels } from './style-parts'
 import { fillEllipse } from './draw'
 
 export type Shadow = readonly [number, number, number, number]

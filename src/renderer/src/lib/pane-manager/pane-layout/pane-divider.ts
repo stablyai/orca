@@ -4,7 +4,7 @@ import { attachDividerDrag, disposeDividerDrag, type DividerCallbacks } from './
 export function createDivider(isVertical: boolean, callbacks: DividerCallbacks): HTMLElement {
   const divider = document.createElement('div')
   divider.className = `pane-divider ${isVertical ? 'is-vertical' : 'is-horizontal'}`
-  // CSS sizes the gap and widens the grab area over a neighbor.
+  // CSS sizes the line (the divider thickness setting) and widens the grab area over a neighbor.
   divider.style.cursor = isVertical ? 'col-resize' : 'row-resize'
   divider.style.flex = 'none'
   divider.style.position = 'relative'
@@ -50,5 +50,14 @@ export function applyRootBackground(root: HTMLElement, styleOptions: PaneStyleOp
   }
   if (styleOptions.paddingY !== undefined) {
     root.style.setProperty('--pane-padding-y', `${styleOptions.paddingY}px`)
+  }
+  // Divider thickness setting; terminal.css sizes every .pane-divider (and its crossing joins) from this.
+  if (styleOptions.dividerThicknessPx !== undefined) {
+    root.style.setProperty(
+      '--orca-terminal-divider-thickness',
+      `${styleOptions.dividerThicknessPx}px`
+    )
+  } else {
+    root.style.removeProperty('--orca-terminal-divider-thickness')
   }
 }

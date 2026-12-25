@@ -250,6 +250,11 @@ enum MacosBackend {
     ShallowKqueue(Option<crate::macos_shallow_kqueue::MacosShallowKqueue>),
 }
 
+enum Subscription {
+    Tree(ActiveSubscription),
+    File(crate::file_watch::FileWatch),
+}
+
 struct ActiveSubscription {
     #[cfg(target_os = "macos")]
     backend: MacosBackend,
@@ -291,7 +296,7 @@ pub fn run_watch_loop() -> io::Result<()> {
         }
     };
 
-    let subscriptions: Arc<Mutex<HashMap<u64, ActiveSubscription>>> =
+    let subscriptions: Arc<Mutex<HashMap<u64, Subscription>>> =
         Arc::new(Mutex::new(HashMap::new()));
     let in_flight: Arc<Mutex<HashMap<u64, Arc<InFlightSetup>>>> =
         Arc::new(Mutex::new(HashMap::new()));
@@ -376,16 +381,28 @@ pub fn run_watch_loop() -> io::Result<()> {
                     .name(format!("orca-sub-{id}"))
                     .spawn(move || {
                         let cancel = setup_ref.cancel.clone();
-                        let res = start_subscription(
-                            id,
-                            gen_id,
-                            PathBuf::from(dir),
-                            opts,
-                            delivery,
-                            emitter_ref.clone(),
-                            cancel.clone(),
-                            canary_ref.clone(),
-                        );
+                        let res = if opts.mode.as_deref() == Some("file") {
+                            crate::file_watch::start_file_watch(
+                                id,
+                                gen_id,
+                                PathBuf::from(dir),
+                                emitter_ref.clone(),
+                                canary_ref.clone(),
+                            )
+                            .map(Subscription::File)
+                        } else {
+                            start_subscription(
+                                id,
+                                gen_id,
+                                PathBuf::from(dir),
+                                opts,
+                                delivery,
+                                emitter_ref.clone(),
+                                cancel.clone(),
+                                canary_ref.clone(),
+                            )
+                            .map(Subscription::Tree)
+                        };
                         // Hold in_flight -> subscriptions in a fixed lock order across commit,
                         // canary count update, and Subscribed/SubscribeFailed emission so
                         // Unsubscribe can never race readiness or receive a stale SubscribeFailed.
@@ -549,7 +566,7 @@ pub fn run_watch_loop() -> io::Result<()> {
         let _ = s.wait_done_bounded(Duration::from_millis(500));
     }
     if let Ok(mut subs) = subscriptions.lock() {
-        let drained: Vec<ActiveSubscription> = subs.drain().map(|(_, s)| s).collect();
+        let drained: Vec<Subscription> = subs.drain().map(|(_, s)| s).collect();
         drop(subs);
         for sub in drained {
             let _ = teardown_subscription(sub);
@@ -565,7 +582,14 @@ pub fn run_watch_loop() -> io::Result<()> {
     Ok(())
 }
 
-fn teardown_subscription(mut sub: ActiveSubscription) -> bool {
+fn teardown_subscription(sub: Subscription) -> bool {
+    match sub {
+        Subscription::File(watch) => watch.stop(),
+        Subscription::Tree(tree) => teardown_tree(tree),
+    }
+}
+
+fn teardown_tree(mut sub: ActiveSubscription) -> bool {
     sub.stop.store(true, Ordering::Release);
     #[cfg(target_os = "macos")]
     let handles_closed = match &mut sub.backend {
@@ -819,6 +843,11 @@ fn probe_path_fs(
                 kind,
                 EventKind::Modify(ModifyKind::Name(_)) | EventKind::Remove(_)
             );
+            // `RenameMode::From` is only synthesized for `ROOT_CHANGED` on macOS FSEvents.
+            let is_root_change = matches!(
+                kind,
+                EventKind::Modify(ModifyKind::Name(RenameMode::From))
+            );
             if lmeta.is_file() {
                 let version = FileVersion {
                     identity,
@@ -828,8 +857,9 @@ fn probe_path_fs(
                     owner: (lmeta.uid(), lmeta.gid()),
                 };
                 let previous = versions.insert(&path.to_string_lossy(), version);
-                // FSEvents repeats data/create flags on later xattr writes; ctime alone is not an edit.
-                if !structural && version.mtime.1 != 0 && previous == Some(version) {
+                // FSEvents repeats create/data/rename/remove flags on later xattr writes; ctime alone is not an edit.
+                // Real deletes hit NotFound below; real renames and atomic replacements change path or inode/version.
+                if !is_root_change && version.mtime.1 != 0 && previous == Some(version) {
                     return PathProbe::Unchanged;
                 }
             } else if structural {
@@ -1376,6 +1406,10 @@ fn normalize_event_kind_no_stat(
             }
         }
         EventKind::Modify(ModifyKind::Name(_)) => Some("rename"),
+        // Pure xattr and FinderInfo changes never modify content, permissions, or ownership.
+        EventKind::Modify(ModifyKind::Metadata(
+            notify::event::MetadataKind::Extended | notify::event::MetadataKind::Other,
+        )) => None,
         EventKind::Modify(_) => Some("update"),
         _ => None,
     }
@@ -1922,6 +1956,8 @@ mod tests {
         for kind in [
             EventKind::Modify(ModifyKind::Metadata(notify::event::MetadataKind::Extended)),
             EventKind::Modify(ModifyKind::Metadata(notify::event::MetadataKind::Any)),
+            EventKind::Modify(ModifyKind::Name(RenameMode::Any)),
+            EventKind::Remove(notify::event::RemoveKind::File),
             data,
             EventKind::Create(CreateKind::File),
         ] {
@@ -1930,6 +1966,22 @@ mod tests {
                 PathProbe::Unchanged
             );
         }
+        assert_eq!(
+            normalize_event_kind_no_stat(
+                &EventKind::Modify(ModifyKind::Metadata(notify::event::MetadataKind::Extended)),
+                0,
+                1,
+            ),
+            None
+        );
+        assert_eq!(
+            normalize_event_kind_no_stat(
+                &EventKind::Modify(ModifyKind::Metadata(notify::event::MetadataKind::Other)),
+                0,
+                1,
+            ),
+            None
+        );
         fs::write(&path, "edited").unwrap();
         assert!(matches!(
             probe_path_fs(&path, false, &data, &mut versions),
@@ -1940,11 +1992,28 @@ mod tests {
             probe_path_fs(&path, false, &data, &mut versions),
             PathProbe::Exists { .. }
         ));
+        // Real rename away + back delivers both sides even with unchanged metadata.
         let rename = EventKind::Modify(ModifyKind::Name(RenameMode::Any));
+        let moved = root.join("moved.md");
+        fs::rename(&path, &moved).unwrap();
+        assert_eq!(
+            probe_path_fs(&path, false, &rename, &mut versions),
+            PathProbe::NotFound
+        );
+        assert!(matches!(
+            probe_path_fs(&moved, false, &rename, &mut versions),
+            PathProbe::Exists { .. }
+        ));
+        fs::rename(&moved, &path).unwrap();
         assert!(matches!(
             probe_path_fs(&path, false, &rename, &mut versions),
             PathProbe::Exists { .. }
         ));
+        // Sticky ItemRenamed echo after xattr on the renamed file is suppressed.
+        assert_eq!(
+            probe_path_fs(&path, false, &rename, &mut versions),
+            PathProbe::Unchanged
+        );
         let previous = fs::metadata(&path).unwrap();
         let replacement = root.join("replacement.md");
         fs::write(&replacement, "atomic").unwrap();
@@ -1952,9 +2021,13 @@ mod tests {
         fs::set_permissions(&replacement, previous.permissions()).unwrap();
         fs::rename(&replacement, &path).unwrap();
         assert!(matches!(
-            probe_path_fs(&path, false, &data, &mut versions),
+            probe_path_fs(&path, false, &rename, &mut versions),
             PathProbe::Exists { .. }
         ));
+        assert_eq!(
+            probe_path_fs(&path, false, &rename, &mut versions),
+            PathProbe::Unchanged
+        );
         set_mtime(&path, UNIX_EPOCH + Duration::from_secs(1_700_000_000));
         assert!(matches!(
             probe_path_fs(&path, false, &data, &mut versions),

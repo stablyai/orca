@@ -1,5 +1,6 @@
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   readHooksJsonRemoteWithRaw,
   writeHooksJsonRemote
@@ -8,6 +9,7 @@ import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/ma
 import type { AntigravityEvent } from './hook-events'
 import { getManagedScript } from './hook-script'
 import { buildInstalledConfig, createAntigravityManagedCommandMatcher } from './hooks-json-bundle'
+import { installRemoteAntigravityTuiStateSettings } from './tui-state-settings'
 
 const MAX_REMOTE_INSTALL_CAS_ATTEMPTS = 3
 
@@ -50,6 +52,7 @@ export async function installAntigravityHooksRemote(
         computedFrom: snapshot.raw
       })
       if (wrote) {
+        await installRemoteAntigravityTuiStateSettings(sftp, remoteHome)
         return {
           agent: 'antigravity',
           state: 'installed',
@@ -64,6 +67,6 @@ export async function installAntigravityHooksRemote(
       `${remoteConfigPath} kept changing while Orca updated it`
     )
   } catch (err) {
-    return remoteErrorStatus(remoteConfigPath, err instanceof Error ? err.message : String(err))
+    return remoteErrorStatus(remoteConfigPath, errorMessage(err))
   }
 }

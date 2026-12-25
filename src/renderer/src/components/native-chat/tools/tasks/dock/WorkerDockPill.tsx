@@ -3,10 +3,9 @@ import { useEffect, useLayoutEffect, type KeyboardEvent, type RefObject } from '
 import { ChevronUp } from 'lucide-react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
-import { WorkerDockGlyph } from './WorkerDockGlyph'
+import { WorkerDockGlyph, type WorkerDockChipMark as ChipMark } from './WorkerDockGlyph'
 import { workerChipAnchor } from './worker-chip-slot'
 import type { WorkerDockGlyph as Glyph } from './worker-dock-card-order'
-import { botChatOpenQuestionCountLabel } from '../../../bot-items/bot-chat-open-questions'
 
 // Where Jump to latest rests: above the chip, or 8px above the open panel.
 const JUMP_LIFT = '--native-chat-worker-jump-lift'
@@ -21,28 +20,7 @@ const CHIP_ROOM = '--native-chat-worker-chip-room'
 const CHIP_FLOOR = '--native-chat-worker-chip-floor'
 // Raised over the transcript, opaque even when the chat's message-box surface is translucent.
 export const WORKER_DOCK_SURFACE_CLASS =
-  'pointer-events-auto border border-border bg-chat-canvas bg-[linear-gradient(var(--color-chat-composer-surface),var(--color-chat-composer-surface))] text-foreground'
-
-/** The chip's one dot: the worst state among the workers. Red needs you, the dot grid while
- *  work runs, yellow waiting, green done; false (nothing could be read) is a grey ring. */
-function WorkerDockChipDot({ glyph, terminal }: { glyph: Glyph | false; terminal: boolean }) {
-  if (glyph === 'running') {
-    return <WorkerDockGlyph glyph="running" chip terminal={terminal} />
-  }
-  return (
-    <span aria-hidden="true" className="inline-flex size-3 shrink-0 items-center justify-center">
-      <span
-        className={cn(
-          'block size-2 rounded-full',
-          (glyph === 'ask' || glyph === 'failed') && 'bg-destructive',
-          glyph === 'queued' && 'bg-status-warning',
-          glyph === 'done' && 'bg-status-success',
-          glyph === false && 'border-[1.5px] border-muted-foreground'
-        )}
-      />
-    </span>
-  )
-}
+  'pointer-events-auto border border-border bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))] text-foreground'
 
 /** The chip's text. Short of room, what needs you or runs ("2 needs you") stays whole and the
  *  worker count after it ("· 5 workers") drops out whole, onto a hidden second line, rather than
@@ -60,27 +38,20 @@ function WorkerDockChipLabel({ label }: { label: string }) {
   )
 }
 
-export type WorkerDockPillQuestions = {
-  count: number
-  text: string
-  hasWorkers: boolean
-}
-
-/** The worker chip ("3 running"), or integrated with open questions when present. It stays put while the panel opens above it. */
+/** The worker chip ("3 running"). It stays put while the panel opens above it. */
 export function WorkerDockPill({
   pill,
   glyph,
   label,
   spokenLabel = label,
   ariaLabel,
-  commandsOnly = false,
+  mark,
   latest,
   total,
   expanded,
   listId,
   onToggle,
-  onEnterList,
-  questions
+  onEnterList
 }: {
   pill: RefObject<HTMLButtonElement | null>
   glyph: Glyph | false
@@ -90,8 +61,8 @@ export function WorkerDockPill({
   spokenLabel?: string
   /** The chip's whole accessible name, when it lists no worker of this chat (Other chats only). */
   ariaLabel?: string
-  /** Only background commands are listed: the running chip draws a terminal, not the worker grid. */
-  commandsOnly?: boolean
+  /** Only commands, or only workflows, are listed: the running chip draws that mark, not the grid. */
+  mark?: ChipMark
   /** The most relevant worker's title, for assistive technology. */
   latest: string
   total: number
@@ -101,30 +72,8 @@ export function WorkerDockPill({
   onToggle: (by: 'pointer' | 'key') => void
   /** Moves focus into the open panel's first row. */
   onEnterList: () => void
-  /** Present only while live items have open, unanswered questions. */
-  questions?: WorkerDockPillQuestions
 }) {
   const t = useTranslate()
-  const questionAriaLabel = questions
-    ? questions.hasWorkers
-      ? t(
-          'components.native-chat.workerDock.questionsAndWorkersLabel',
-          '{{count}} open questions: {{question}}, {{workers}}',
-          {
-            count: questions.count,
-            question: questions.text,
-            workers: spokenLabel
-          }
-        )
-      : t(
-          'components.native-chat.workerDock.questionsLabel',
-          '{{count}} open questions: {{question}}',
-          {
-            count: questions.count,
-            question: questions.text
-          }
-        )
-    : undefined
   return (
     <button
       ref={pill}
@@ -134,7 +83,6 @@ export function WorkerDockPill({
       aria-controls={expanded ? listId : undefined}
       // The visible text leads the name; the latest worker's title follows it.
       aria-label={
-        questionAriaLabel ??
         ariaLabel ??
         (total === 0 || label === latest
           ? undefined
@@ -144,9 +92,7 @@ export function WorkerDockPill({
             }))
       }
       className={cn(
-        questions
-          ? 'flex h-7 w-full min-w-0 items-center justify-start gap-[7px] rounded-[inherit] pr-2.5 pl-2 text-xs whitespace-nowrap hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
-          : 'flex h-6 w-full min-w-0 items-center justify-start gap-2 rounded-[inherit] pr-2.5 pl-3 text-xs whitespace-nowrap hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+        'flex h-6 w-full min-w-0 items-center justify-start gap-2 rounded-[inherit] pr-2.5 pl-3 text-xs whitespace-nowrap hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
         expanded && 'bg-accent'
       )}
       onClick={(event) => onToggle(event.detail === 0 ? 'key' : 'pointer')}
@@ -158,41 +104,9 @@ export function WorkerDockPill({
         }
       }}
     >
-      {questions ? (
-        <>
-          <span
-            data-bot-question-pill-count=""
-            className={cn(
-              'inline-flex h-[17px] min-w-[17px] shrink-0 items-center justify-center rounded-full bg-agent-question text-2xs leading-none font-semibold tabular-nums text-primary-foreground',
-              questions.count >= 10 ? 'px-1.5' : 'px-1'
-            )}
-          >
-            {botChatOpenQuestionCountLabel(questions.count)}
-          </span>
-          <span
-            data-bot-question-pill-text=""
-            className="min-w-0 max-w-[340px] truncate font-medium text-foreground"
-          >
-            {questions.text}
-          </span>
-          {questions.hasWorkers ? (
-            <>
-              <span aria-hidden="true" className="shrink-0 text-muted-foreground/65">
-                ·
-              </span>
-              <span className="inline-flex shrink-0 items-center gap-1.5 text-muted-foreground">
-                <WorkerDockChipDot glyph={glyph} terminal={commandsOnly} />
-                <WorkerDockChipLabel label={label} />
-              </span>
-            </>
-          ) : null}
-        </>
-      ) : (
-        <>
-          <WorkerDockChipDot glyph={glyph} terminal={commandsOnly} />
-          <WorkerDockChipLabel label={label} />
-        </>
-      )}
+      {/* The worst state among the workers, marked as its row is; unread draws the hollow ring. */}
+      <WorkerDockGlyph glyph={glyph || 'queued'} chip mark={mark} />
+      <WorkerDockChipLabel label={label} />
       <ChevronUp
         aria-hidden="true"
         className={cn(
@@ -206,7 +120,7 @@ export function WorkerDockPill({
 
 // A dialog, menu or toast a row opened is portalled out of the card but still belongs to it.
 const KEEPS_CARD_OPEN =
-  '[role="dialog"],[role="alertdialog"],[data-radix-popper-content-wrapper],[data-sonner-toaster]'
+  '[role="dialog"],[role="alertdialog"],[data-radix-popper-content-wrapper],[data-sonner-toaster],[data-native-chat-subagent-scrim]'
 
 /** While the card is open, a press anywhere outside the pill and the card folds it, as Escape does. */
 export function useWorkerDockOutsidePress(

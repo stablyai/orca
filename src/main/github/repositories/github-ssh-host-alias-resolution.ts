@@ -9,7 +9,7 @@ import {
 } from './github-remote-identity-parsing'
 
 /** `indeterminate` means SSH alias expansion failed and must remain retryable. */
-export type GitHubOwnerRepoResolution =
+type GitHubOwnerRepoResolution =
   | { kind: 'github'; ownerRepo: GitHubOwnerRepo }
   | { kind: 'not-github'; cacheWithGitConfigSignature: boolean }
   | { kind: 'indeterminate' }
@@ -33,12 +33,6 @@ type SshHostnameCacheEntry = {
 
 const sshHostnameCache = new Map<string, SshHostnameCacheEntry>()
 const sshHostnameInFlight = new Map<string, Promise<SshHostnameCacheEntry>>()
-
-/** @internal - tests only */
-export function _resetSshHostnameResolutionCache(): void {
-  sshHostnameCache.clear()
-  sshHostnameInFlight.clear()
-}
 
 function pruneSshHostnameCache(now: number): void {
   for (const [key, entry] of sshHostnameCache) {
@@ -162,12 +156,4 @@ export async function classifyGitHubOwnerRepoFromRemoteUrl(
   return ownerRepo
     ? { kind: 'github', ownerRepo }
     : { kind: 'not-github', cacheWithGitConfigSignature: false }
-}
-
-export async function resolveGitHubOwnerRepoFromRemoteUrl(
-  remoteUrl: string,
-  context: SshConfigResolutionContext = { repoPath: '' }
-): Promise<GitHubOwnerRepo | null> {
-  const result = await classifyGitHubOwnerRepoFromRemoteUrl(remoteUrl, context)
-  return result.kind === 'github' ? result.ownerRepo : null
 }

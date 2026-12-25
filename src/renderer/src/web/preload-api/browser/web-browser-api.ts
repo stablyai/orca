@@ -16,7 +16,9 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial stub; withFallback in web-preload-api answers every browser member it omits.
   return {
     preparePageAttach: () => Promise.reject(new Error('Browser pages require desktop')),
+    onPageAttachFailed: () => () => {},
     reportGuestVisibility: () => {},
+    reportGuestReadFavicon: () => {},
     refuseGuestIdleDiscard: () => {},
     onGuestIdleDiscardDue: () => () => {},
     reserveGuestDiscard: async () => false,
@@ -32,12 +34,14 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     setViewportOverride: () => Promise.resolve(false),
     reportViewportScrollState: () => {},
     setAnnotationViewportBridge: () => Promise.resolve(false),
-    // A web client never hosts pages, so it has no lease to publish over.
-    publishClientPageMetadata: () => Promise.resolve({ status: 'refused' as const }),
     onGuestLoadFailed: () => noopUnsubscribe,
     onCertificateFailureChanged: () => noopUnsubscribe,
     onPasskeyRequestChanged: () => noopUnsubscribe,
+    listPasskeyRequests: () => Promise.resolve([]),
     cancelPasskeyRequest: () => Promise.resolve(false),
+    onSignInImportOfferChanged: () => noopUnsubscribe,
+    listSignInImportOffers: () => Promise.resolve([]),
+    respondSignInImportOffer: () => Promise.resolve(false),
     proceedCertificate: () => Promise.resolve({ ok: false, reason: 'missing' }),
     onPermissionDenied: () => noopUnsubscribe,
     onPopup: () => noopUnsubscribe,
@@ -101,12 +105,14 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     onGrabActionShortcut: () => noopUnsubscribe,
     onGuestEscape: () => noopUnsubscribe,
     sessionListProfiles: () => Promise.resolve([]),
+    sessionGetDefaultProfile: () => Promise.resolve(null),
     onSessionProfilesChanged: () => noopUnsubscribe,
     // Web clients render remote workspaces through the server; no local SSH routing exists.
     prepareSshWorkspacePartition: () =>
       Promise.reject(new Error('browser_local_route_unavailable')),
     sessionCreateProfile: () => Promise.resolve(null),
     sessionDeleteProfile: () => Promise.resolve(false),
+    sessionSetDefaultProfile: () => Promise.resolve(null),
     sessionImportCookies: () =>
       Promise.resolve({
         ok: false,
@@ -129,6 +135,36 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
         error: translate(
           'auto.web.web.preload.api.67ec964791',
           'Cookie import is unavailable in the web client.'
+        )
+      }),
+    sessionListSourceSites: () =>
+      Promise.resolve({
+        ok: false as const,
+        reason: translate(
+          'browser.import.unavailableInWeb',
+          'Browser data import is unavailable in the web client.'
+        )
+      }),
+    sessionCookieRefreshSource: (target) =>
+      Promise.resolve(target?.environmentId ? null : { source: null }),
+    sessionRefreshCookies: (target) =>
+      Promise.resolve(
+        target?.environmentId && !target.browserPageId
+          ? null
+          : {
+              ok: false as const,
+              reason: translate(
+                'browser.import.unavailableInWeb',
+                'Browser data import is unavailable in the web client.'
+              )
+            }
+      ),
+    sessionImportDataFromBrowser: () =>
+      Promise.resolve({
+        ok: false as const,
+        reason: translate(
+          'browser.import.unavailableInWeb',
+          'Browser data import is unavailable in the web client.'
         )
       }),
     sessionGoogleCookieClearTarget: () => Promise.resolve(null),
@@ -170,6 +206,7 @@ export function createEmulatorApi(): NonNullable<Partial<PreloadApi>['emulator']
   return {
     onPaneFocus: () => noopUnsubscribe,
     onAutoAttach: () => noopUnsubscribe,
+    onSessionEnded: () => noopUnsubscribe,
     startFrameStream: () => Promise.reject(new Error('Mobile emulator is unavailable on web.')),
     stopFrameStream: () => Promise.resolve(),
     startVideoStream: () => Promise.reject(new Error('Mobile emulator is unavailable on web.')),

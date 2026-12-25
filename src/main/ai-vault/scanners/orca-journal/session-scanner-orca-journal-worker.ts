@@ -5,11 +5,17 @@ import type {
 import { aiVaultScanIssueText } from '../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { locateForeignSqliteReaderEntry } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-entry-path'
+import {
+  recordLongJournalReadSnapshot,
+  type JournalReadSnapshotOwner
+} from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
 import { WorkerThreadRequestQueue } from '../../../worker-threads/worker-thread-request-queue'
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import type { WorkerThreadFactory } from '../../../worker-threads/worker-thread-transport'
+import { asRecord } from '../../parsing/session-record-fields'
 import { parseOpenCodeSqliteCaptureValue } from '../opencode/reader-transport/session-scanner-opencode-sqlite-worker-response'
 import type {
+  OrcaJournalCaptureResume,
   OrcaJournalCaptureValue,
   OrcaJournalDiscoveryRow,
   OrcaJournalSqliteRequest,
@@ -130,6 +136,7 @@ export class OrcaJournalSqliteWorkerClient {
     orcaSessionId: string
     platform: NodeJS.Platform
     folderWorkspacePathsById?: Readonly<Record<string, string>>
+    resume?: OrcaJournalCaptureResume
     signal?: AbortSignal
   }): Promise<OrcaJournalCaptureValue> {
     const response = await this.dispatch(
@@ -141,7 +148,8 @@ export class OrcaJournalSqliteWorkerClient {
         platform: args.platform,
         ...(args.folderWorkspacePathsById
           ? { folderWorkspacePathsById: args.folderWorkspacePathsById }
-          : {})
+          : {}),
+        ...(args.resume ? { resume: args.resume } : {})
       }),
       CAPTURE_TIMEOUT_MS,
       args.signal
@@ -149,7 +157,7 @@ export class OrcaJournalSqliteWorkerClient {
     if (response.kind !== 'orcaJournalCapture') {
       throw new Error('Unexpected Orca journal capture response.')
     }
-    return parseOpenCodeSqliteCaptureValue(response.value)
+    return parseOrcaJournalCaptureValue(response.value)
   }
 
   dispose(): void {
@@ -161,7 +169,25 @@ export class OrcaJournalSqliteWorkerClient {
     timeoutMs: number,
     signal?: AbortSignal
   ): Promise<Extract<OrcaJournalSqliteResponse, { ok: true }>> {
-    const response = await this.requests.dispatch(buildRequest, timeoutMs, signal)
+    let requestKind: OrcaJournalSqliteRequest['kind'] = 'orcaJournalDiscover'
+    const response = await this.requests.dispatch(
+      (id) => {
+        const request = buildRequest(id)
+        requestKind = request.kind
+        return request
+      },
+      timeoutMs,
+      signal
+    )
+    if (response.maxSnapshotMs !== undefined) {
+      const owner: JournalReadSnapshotOwner =
+        requestKind === 'orcaJournalDiscover'
+          ? 'ai-vault-discover'
+          : requestKind === 'orcaJournalParse'
+            ? 'ai-vault-parse'
+            : 'ai-vault-capture'
+      recordLongJournalReadSnapshot(owner, response.maxSnapshotMs, requestKind)
+    }
     if (!response.ok) {
       throw new Error(response.error)
     }
@@ -229,7 +255,22 @@ export async function captureOrcaJournalSessionViaWorker(args: {
   orcaSessionId: string
   platform: NodeJS.Platform
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  resume?: OrcaJournalCaptureResume
   signal?: AbortSignal
 }): Promise<OrcaJournalCaptureValue> {
   return (await getOrcaJournalSqliteClient()).capture(args)
+}
+
+function parseOrcaJournalCaptureValue(value: unknown): OrcaJournalCaptureValue {
+  const { session, messages } = parseOpenCodeSqliteCaptureValue(value)
+  const record = asRecord(value)
+  return {
+    session,
+    messages,
+    mode: record?.mode === 'append' ? 'append' : 'replace',
+    committedSequence: typeof record?.committedSequence === 'number' ? record.committedSequence : 0,
+    ...(typeof record?.prefixHash === 'string' && record.prefixHash.length > 0
+      ? { prefixHash: record.prefixHash }
+      : {})
+  }
 }

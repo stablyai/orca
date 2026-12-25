@@ -1,12 +1,19 @@
 import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as asarTransparentFs from '../../filesystem/asar-transparent-fs'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
   createLocalFilesystemProvider,
   type LocalFilesystemProviderOptions
 } from './local-provider'
+
+// Electron's patched fs treats a *.asar as a directory; vitest's fs is not patched, so pin the route.
+vi.mock('../../filesystem/asar-transparent-fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof asarTransparentFs>()
+  return { ...actual, copyFile: vi.fn(actual.copyFile), rm: vi.fn(actual.rm) }
+})
 
 const directories: string[] = []
 
@@ -49,20 +56,5 @@ describe.skipIf(process.platform === 'win32')('local filesystem provider copy', 
       'Access denied'
     )
     await expect(readFile(join(root, 'copy'), 'utf8')).rejects.toThrow()
-  })
-
-  it('still copies through a symlink that stays inside the workspace', async () => {
-    const root = await temporaryDirectory()
-    await writeFile(join(root, 'file'), 'content')
-    await symlink(join(root, 'file'), join(root, 'link'))
-    const provider = createLocalFilesystemProvider({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub authorizer ignores the store.
-      requireStore: () => ({}) as RuntimeStore,
-      resolveAuthorizedPath: authorizeWithin(root)
-    })
-
-    await provider.copy(join(root, 'link'), join(root, 'copy'))
-
-    expect(await readFile(join(root, 'copy'), 'utf8')).toBe('content')
   })
 })

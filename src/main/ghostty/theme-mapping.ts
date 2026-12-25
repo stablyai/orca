@@ -1,5 +1,4 @@
 import { platform } from 'node:os'
-import path from 'node:path'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type {
   TerminalColorOverrides,
@@ -19,7 +18,7 @@ import {
 import { DEFAULT_TERMINAL_THEME_DARK } from '../../shared/terminal-themes/terminal-theme-selection'
 import { TERMINAL_THEME_CATALOG } from '../../shared/terminal-themes/terminal-theme-catalog'
 import { mapGhosttyToOrca } from './mapper'
-import { resolveGhosttyThemeColors } from './theme-resolution'
+import { pathFor, resolveGhosttyThemeColors } from './theme-resolution'
 
 export type GhosttyThemePair = { light: string; dark: string }
 
@@ -107,10 +106,29 @@ function hasSamePalette(terminal: TerminalColorOverrides, builtIn: unknown): boo
   )
 }
 
+// A backslash is a file-name character in a POSIX path.
+export function ghosttyThemeFileName(
+  themeName: string,
+  plat: NodeJS.Platform = platform()
+): string {
+  return pathFor(plat).basename(themeName)
+}
+
 type ResolvedTheme = {
   selection: string
   name: string
   custom?: TerminalCustomTheme
+  dividerColor?: string
+}
+
+function availableGhosttyThemeId(name: string, themes: TerminalCustomTheme[]): string {
+  const base = `ghostty:${normalizeTerminalThemeId(name)}`
+  const used = new Set(themes.map((theme) => theme.id))
+  let id = base
+  for (let suffix = 2; used.has(id); suffix++) {
+    id = `${base}-${suffix}`
+  }
+  return id
 }
 
 async function resolveTheme(
@@ -128,21 +146,36 @@ async function resolveTheme(
 
   const themeDiff = mapGhosttyToOrca(colors).diff
   const terminal = ghosttyThemeTerminalColors(themeDiff.terminalColorOverrides ?? {})
+  const dividerColor = themeDiff.terminalDividerColorDark
   // A Ghostty theme Orca already ships selects the built-in instead of adding a same-named duplicate.
   if (builtIn && hasSamePalette(terminal, TERMINAL_THEME_CATALOG[builtIn])) {
-    return { selection: builtIn, name: builtIn }
+    return { selection: builtIn, name: builtIn, dividerColor }
   }
-  const fileName = normalizeTerminalThemeName(path.basename(themeName.replaceAll('\\', '/')))
+  const fileName = normalizeTerminalThemeName(ghosttyThemeFileName(themeName))
   // Ghostty's palette differs from Orca's same-named built-in, so the label tells the two apart.
   let name = builtIn ? `${fileName} (Ghostty)` : fileName
-  let id = `ghostty:${normalizeTerminalThemeId(name)}`
-  const claimed = claimedThemes.get(id)
-  // Two different files with one basename (light:/a/x,dark:/b/x) must not overwrite each other.
-  if (claimed && JSON.stringify(claimed.terminal) !== JSON.stringify(terminal)) {
-    name = `${name} (${slot === 'dark' ? 'Dark' : 'Light'})`
-    id = `ghostty:${normalizeTerminalThemeId(name)}`
+  // The ASCII slug can be identical for unrelated names. Match the saved name before allocating an id.
+  const themes = [...claimedThemes.values(), ...existingThemes]
+  const findTheme = (label: string): TerminalCustomTheme | undefined => {
+    const key = label.normalize().toLowerCase()
+    const matches = themes.filter(
+      (theme) => theme.source === 'ghostty' && theme.name.normalize().toLowerCase() === key
+    )
+    // Older imports could save two spellings of one name as separate themes.
+    return matches.find((theme) => theme.name === label) ?? matches[0]
   }
-  const existing = existingThemes.find((theme) => theme.id === id)
+  let existing = findTheme(name)
+  const claimed = claimedThemes.get(existing?.id ?? `ghostty:${normalizeTerminalThemeId(name)}`)
+  if (claimed && JSON.stringify(claimed.terminal) !== JSON.stringify(terminal)) {
+    const slotName = `${name} (${slot === 'dark' ? 'Dark' : 'Light'})`
+    const slotTheme = findTheme(slotName)
+    // Keep separate files with one basename distinct, and honor slot labels saved by older imports.
+    if (existing || (slotTheme && existingThemes.some((theme) => theme.id === claimed.id))) {
+      name = slotName
+      existing = slotTheme
+    }
+  }
+  const id = existing?.id ?? availableGhosttyThemeId(name, themes)
   // Re-importing an unchanged theme keeps its record so the preview does not report a no-op change.
   const custom: TerminalCustomTheme =
     existing && JSON.stringify(existing.terminal) === JSON.stringify(terminal)
@@ -155,7 +188,7 @@ async function resolveTheme(
           terminal,
           importedAt: new Date().toISOString()
         }
-  return { selection: makeCustomTerminalThemeSelection(id), name, custom }
+  return { selection: makeCustomTerminalThemeSelection(id), name, custom, dividerColor }
 }
 
 export async function importGhosttyTheme(
@@ -211,6 +244,13 @@ export async function importGhosttyTheme(
     }
     diff[slot === 'dark' ? 'terminalThemeDark' : 'terminalThemeLight'] = resolved.selection
     themeNames[slot] = resolved.name
+    // A theme's divider color follows its slot; a single theme paints both appearances.
+    if (resolved.dividerColor && (slot === 'light' || !isPair)) {
+      diff.terminalDividerColorLight = resolved.dividerColor
+    }
+    if (resolved.dividerColor && slot === 'dark') {
+      diff.terminalDividerColorDark = resolved.dividerColor
+    }
   }
 
   // A single Ghostty theme paints both appearances, which Orca expresses as the dark slot alone.

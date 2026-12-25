@@ -18,7 +18,7 @@ export type SessionSearchScanRoots = Omit<
 >
 
 export type SessionSearchDiscovery = {
-  /** Newest first with Codex hardlink aliases collapsed, matching session-list discovery. */
+  /** Newest first with Codex hardlink and Antigravity transcript aliases collapsed, matching session-list discovery. */
   candidates: SessionFileChoice[]
   discoveries: SessionFileDiscovery[]
   issues: AiVaultScanIssue[]
@@ -52,7 +52,8 @@ export async function discoverSessionSearchCandidates(
 
 /** Accept either path separator and require a segment boundary to exclude sibling prefixes. */
 export function isUnderScanRoot(path: string, root: string): boolean {
-  return root.length > 0 && (path.startsWith(`${root}/`) || path.startsWith(`${root}\\`))
+  const separator = path[root.length]
+  return root.length > 0 && (separator === '/' || separator === '\\') && path.startsWith(root)
 }
 
 /** Resolve merged roots from the source table; path delimiters may occur inside directory names. */

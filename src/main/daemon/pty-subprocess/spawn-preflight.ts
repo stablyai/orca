@@ -17,6 +17,7 @@ import { checkDaemonAsyncIo } from '../health/daemon-async-io-probe'
 import { spawnUnifiedPty } from '../../pty/rust-pty-host/pty-backend'
 import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
 import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export const PTY_SPAWN_HEALTH_TIMEOUT_MS = 4_000
 
@@ -122,12 +123,9 @@ export async function preflightPtySpawn(args: {
   validationCwd: string
   cwdWasExplicit: boolean
   sessionId: string
-  useRustPtyHost?: boolean
   signal?: AbortSignal
 }): Promise<void> {
-  const usingRustPtyHost =
-    isBunStandaloneRuntime() ||
-    (await resolveRustPtyHostBinary(undefined, { useRustPtyHost: args.useRustPtyHost })) !== null
+  const usingRustPtyHost = isBunStandaloneRuntime() || (await resolveRustPtyHostBinary()) !== null
   if (!usingRustPtyHost) {
     ensureNodePtySpawnHelperExecutable()
   }
@@ -162,7 +160,7 @@ export class PtySpawnHealthTimeoutError extends Error {
 }
 
 export function formatPtySpawnError(err: unknown, shellPath: string, spawnCwd: string): Error {
-  const message = err instanceof Error ? err.message : String(err)
+  const message = errorMessage(err)
   const formatted = new DaemonProtocolError(
     `Daemon failed to spawn shell "${shellPath}" with cwd "${spawnCwd}": ${message}${daemonEnvironmentDiagSuffix()}`
   )

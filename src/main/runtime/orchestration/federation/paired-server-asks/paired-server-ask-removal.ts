@@ -47,21 +47,21 @@ function tellUnansweredAskers(runtime: OrcaRuntimeService, environmentId: string
     )
     .all(environmentId)
   for (const row of unanswered) {
-    const message = db.getMessageById(String(row.message_id))
+    const message = db.inbox.getMessageById(String(row.message_id))
     if (message) {
       tellSender(runtime, db, message, 'dropped', 'unpaired', undefined, () =>
-        db.markAsRead([message.id], { kind: 'dropped', why: 'unpaired' })
+        db.inbox.markAsRead([message.id], { kind: 'dropped', why: 'unpaired' })
       )
     }
   }
 }
 
-/** Cards are declined and askers of admitted asks are told. */
+/** Held asks get an unpair notice and askers of admitted asks are told. */
 function settleHeldAsks(runtime: OrcaRuntimeService, environmentId: string): void {
   const db = runtime.getOrchestrationDb()
   for (const state of ['card', 'admit'] as const) {
     for (const row of listPairedServerAsks(db, { state, environmentId })) {
-      declineHeldPairedServerAsk(runtime, row)
+      declineHeldPairedServerAsk(runtime, row, { kind: 'unpaired' })
     }
   }
   tellUnansweredAskers(runtime, environmentId)

@@ -8,7 +8,7 @@ import {
   type AgentJournalPlainStatusItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { refusedBeforeWrite } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
 import type { JournalContinuationContext } from '../agent-session-journal/journal-reads'
 import { writeContinuationContext } from './recovery/structured-agent-session-continuation-context'
 import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
@@ -24,6 +24,7 @@ export function replacementOwingCatchUp(record: AgentSessionRecord | null | unde
   const created = chain?.findLast(({ origin }) => origin !== 'resumed')
   return created?.origin === 'created' &&
     (created.replaces?.reason === 'backend-changed' ||
+      created.replaces?.reason === 'mcp-servers-changed' ||
       created.replaces?.reason === 'poisoned' ||
       created.replaces?.reason === 'restore-failed-catch-up')
     ? created
