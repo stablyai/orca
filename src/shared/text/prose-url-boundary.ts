@@ -68,9 +68,9 @@ const PORT_BEFORE_CJK_PROSE = new RegExp(
   'u'
 )
 
-// `/2024年` can be a title, but an issue, PR, MR or commit id under `owner/repo/` ends at its last digit.
+// `/2024年` can be a title, but an issue, PR, MR or commit id right under `owner/repo/` or `/-/` ends at its last digit.
 const REPOSITORY_ITEM_URL =
-  /^[^/]+\/(?:[^/]+\/){2,}(?:(?:issues|pull|merge_requests)\/\d+|commit\/[\da-f]{7,40})/
+  /^[^/]+\/(?:[^/]+\/[^/]+\/|(?:[^/]+\/){2,}-\/)(?:(?:issues|pull|merge_requests)\/\d+|commit\/[\da-f]{7,40})/
 
 export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)
