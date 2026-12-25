@@ -767,6 +767,7 @@
     "auto.components.sidebar.RemoveFolderDialog.removeDescriptionVmRecipe",
     "auto.components.sidebar.RemoveFolderDialog.vmWorkAtRisk",
     "auto.components.sidebar.RemoveFolderDialog.vmWorkUnverified",
+    "auto.components.sidebar.RemoveFolderDialog.wakeBeforeDelete",
     "auto.components.sidebar.delete.worktree.failure.archive.waiver",
     "auto.components.sidebar.delete.worktree.flow.2b20ce87b3",
     "auto.components.sidebar.delete.worktree.flow.7243145cd6",
