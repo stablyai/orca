@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../shared/bots/core/bot.test-fixture'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useFolderRunning as reExportedUseFolderRunning } from './folders/bot-folder-attention'
 import { useFolderRunning as originalUseFolderRunning } from './bot-folder-running'

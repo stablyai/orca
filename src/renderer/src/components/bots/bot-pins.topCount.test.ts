@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { arrangePins, visibleTopCount } from './bot-pins'
+import { arrangePins, visibleTopCount } from './sidebar/ordering/bot-pins'
 
 type Row = { id: string; kind: 'bot' }
 const row = (id: string): Row => ({ id, kind: 'bot' })

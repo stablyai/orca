@@ -8,7 +8,7 @@ import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../shared/bots/core/bot.test-fixture'
 import { useBotFolders, saveFolders } from './folders/bot-folder-storage'
 import type { FolderLayout, FolderRow } from './folders/bot-sidebar-folders'
 import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'

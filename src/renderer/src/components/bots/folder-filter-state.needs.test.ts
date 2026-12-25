@@ -5,7 +5,7 @@ import type { AppStateView } from '@/store/retained-views/app-state-view'
 import type { AppState } from '@/store/types'
 import type { AgentStatusEntry, AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../shared/bots/core/bot.test-fixture'
 import { botRefKey } from '@/lib/bot-hosts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {

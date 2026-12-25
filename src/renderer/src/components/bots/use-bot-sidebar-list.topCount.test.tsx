@@ -11,8 +11,8 @@ import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
-import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { makeTestBot } from '../../../../shared/bots/core/bot.test-fixture'
+import { botSidebarEntryKey } from './hosts/bot-sidebar-entry-keys'
 import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
 import { useBotSidebarList } from './sidebar/use-bot-sidebar-list'
 

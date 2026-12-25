@@ -29,7 +29,7 @@ vi.mock('./folders/bot-folder-attention', async (importOriginal) => ({
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../shared/bots/core/bot.test-fixture'
 import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
 import type { FolderRow } from './folders/bot-sidebar-folders'
 import { BotFolderRow, BotPinnedHeader } from './folders/BotFolderRow'
