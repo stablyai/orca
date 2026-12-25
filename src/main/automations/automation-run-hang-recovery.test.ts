@@ -11,7 +11,7 @@ import { createBotAutomationDispatcher, type BotAutomationSessions } from './bot
 import type { AutomationLaunch } from './launch/automation-launch'
 import type { AutomationBotTarget } from '../../shared/automations/automation-definition'
 import type { BotRunSend, BotTurnEnd } from '../bots/bot-run-turn-watch'
-import { botRunNotLaunchedAlerts } from '../bots/bot-could-not-finish'
+import { botRunNotLaunchedAlerts } from '../bots/automations/bot-could-not-finish'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'

@@ -86,7 +86,7 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
   ['kimi', () => kimiHookService.install()],
   ['muse', () => museHookService.install()],
   ['zcode', () => zcodeHookService.install()],
-  ['dsh', () => dshHookService.install()],
+  ['dsh', (options) => dshHookService.install(options)],
   ['jcode', () => jcodeHookService.install()],
   ['kiro', () => kiroHookService.install()]
 ]

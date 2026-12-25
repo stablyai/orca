@@ -13,7 +13,7 @@ import { scaleRecord } from '../../agent-session/records/agent-session-scale.tes
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
-import { BOT_TOKEN_ENDED } from '../../../bots/bot-of-caller'
+import { BOT_TOKEN_ENDED } from '../../../bots/access/bot-of-caller'
 import type { RpcContext } from '../core'
 import { BOT_ASKS_METHOD, readBotAsks } from './bots-asks'
 
