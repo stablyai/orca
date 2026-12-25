@@ -95,23 +95,14 @@ export function useGitLabReviewActions(
         // GitLab replaces the whole list, so start from who is on it now, not when the dialog opened.
         const fresh = await gitLabApiFor(repoSelector).workItemDetails({ ...target, type: 'mr' })
         if (!fresh?.reviewers) {
-          toast.error(
-            requested
-              ? translate(
-                  'auto.components.PullRequestPage.2560588245',
-                  'Failed to request reviewer'
-                )
-              : translate(
-                  'auto.components.PullRequestPage.c798fa0ec7',
-                  'Failed to remove reviewer'
-                ),
-            {
-              description: translate(
-                'auto.components.GitLabItemDialog.itemLoadFailed',
-                'Could not load this item. Refresh to try again.'
+          if (ownsResult()) {
+            toast.error(
+              translate(
+                'auto.components.GitLabItemDialog.gitlabActionFailed',
+                'GitLab action failed.'
               )
-            }
-          )
+            )
+          }
           return
         }
         const currentReviewers = dedupeGitLabUsers(fresh.reviewers)
@@ -120,12 +111,14 @@ export function useGitLabReviewActions(
         const nextReviewers = requested ? [...others, reviewer] : others
         const reviewerIds = nextReviewers.flatMap((row) => row.id ?? [])
         if (reviewerIds.length !== nextReviewers.length) {
-          toast.error(
-            translate(
-              'auto.components.GitLabItemDialog.ceaf7c30c7',
-              'Reviewer id is unavailable for this GitLab user.'
+          if (ownsResult()) {
+            toast.error(
+              translate(
+                'auto.components.GitLabItemDialog.ceaf7c30c7',
+                'Reviewer id is unavailable for this GitLab user.'
+              )
             )
-          )
+          }
           return
         }
         const alreadyDone = nextReviewers.length === currentReviewers.length
@@ -148,7 +141,7 @@ export function useGitLabReviewActions(
           toast.error(codeHostErrorText(result))
         }
       } catch (error) {
-        if (mountedRef.current) {
+        if (ownsResult()) {
           showGitLabMutationError(error)
         }
       } finally {
@@ -166,7 +159,6 @@ export function useGitLabReviewActions(
       details,
       handleRefresh,
       item,
-      mountedRef,
       onItemChanged,
       repoSelector,
       setDetails,
