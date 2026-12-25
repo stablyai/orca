@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { CreateWorktreeArgs } from '../../../../shared/worktree/create-types'
+import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
@@ -191,6 +192,16 @@ describe('explicit branch reuse with real Git', () => {
       expect(await git(f.repoPath, 'config', `branch.${f.branch}.merge`)).toBe('refs/heads/main')
     }
   )
+
+  it('keeps a branch reused from a second remote publishing to origin', async () => {
+    const f = await fixture('upstream')
+    await git(f.repoPath, 'remote', 'add', 'origin', f.repoPath)
+    await git(f.repoPath, 'branch', f.branch)
+    const { worktreePath, checkoutExistingBranch } = await f.create()
+    expect(checkoutExistingBranch).toBe(true)
+    const runGit = (args: string[]) => gitExecFileAsync(args, { cwd: worktreePath })
+    expect(await resolveConfiguredGitPushTarget(runGit)).toEqual({ kind: 'first-publish' })
+  })
 })
 
 describe('exact-name create with real Git', () => {
