@@ -3,8 +3,8 @@ import {
   DEFAULT_BOT_SIDEBAR_VIEW,
   type BotSidebarSortBy,
   type BotSidebarEntryActivity
-} from '../../../../src/shared/bots/bot-sidebar-view'
-import { sortBotsBySidebarOrder } from '../../../../src/shared/bots/bot-homes'
+} from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
+import { sortBotsBySidebarOrder } from '../../../../src/shared/bots/workspaces/bot-homes'
 import type { HomeBotRow } from './home-bot-row-views'
 import type { HomeBotFolder, HomeBotFolderSource, HomeBotRootItem } from './home-bot-folders'
 
@@ -28,6 +28,8 @@ export type HomeBotsOrderSource = {
   folders: readonly HomeBotFolder[]
   /** Each computer's root order from its desktop; absent from an older one. */
   roots: ReadonlyMap<string, readonly HomeBotRootItem[]>
+  /** Each row's desktop, by row key, where a relay shows a desktop's row. */
+  desktopOf: ReadonlyMap<string, string>
   /** Each computer's own Bot options sort. */
   sortByOf: (pairedHostId: string) => BotSidebarSortBy | undefined
 }
@@ -187,11 +189,12 @@ export function orderHomeBotRows(
   }
   const byBlock = new Map<string, OwnerRow[]>()
   for (const row of owners) {
-    const block = folderOf.get(row.key)?.pairedHostId ?? row.pairedHostId
+    const block =
+      folderOf.get(row.key)?.pairedHostId ?? source.desktopOf.get(row.key) ?? row.pairedHostId
     byBlock.set(block, [...(byBlock.get(block) ?? []), row])
   }
   const ordered: OwnerRow[] = []
-  for (const id of ids) {
+  for (const id of new Set([...ids, ...byBlock.keys()])) {
     const list = byBlock.get(id)
     if (list) {
       ordered.push(...arrangeComputer(list, id, mode, source))

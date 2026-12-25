@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { MockInstance } from 'vitest'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -22,10 +21,6 @@ import {
 import { initOrcaProfilePaths } from '../../../orca-profiles/profile-storage-paths'
 import { closeTestJournalHostDatabases } from '../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import {
-  createTestParams,
-  CREATE_TEST_CALLER
-} from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-create.test-fixture'
 import { openTestAgentSessionRecordStoreSlot } from '../records/agent-session-record-store-test-harness'
 import { seedTestAgentSessionRecordStore } from '../records/agent-session-record-store-persistence.test-fixture'
 import { createStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -35,7 +30,7 @@ import { collectSavedStructuredAgentSessionIds } from './saved-structured-agent-
 import { chatTabCommandsSettled } from '../../terminal/layout/session-layout-apply.test-fixture'
 import { stopStructuredAgentSessionRuntime } from '../installation/structured-agent-session-runtime'
 import { closeBotsDbStores } from '../../../bots/db-worker/bots-db-worker-entry'
-import { inProcessBotsDbWorkerClient } from '../../../bots/bot-work-worker.test-fixture'
+import { inProcessBotsDbWorkerClient } from '../../../bots/work/bot-work-worker.test-fixture'
 
 export const B = 'chat-b-0002',
   C = 'chat-c-0003',
@@ -55,6 +50,7 @@ beforeEach(async () => {
   // An agent launch marks its folder trusted in the home's agent config.
   vi.stubEnv('HOME', join(root, 'home'))
   vi.stubEnv('USERPROFILE', join(root, 'home'))
+  vi.stubEnv('CODEX_HOME', join(root, 'home', '.codex'))
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 })
 // Every runtime a test opened, a reloaded one's predecessor too: each holds `root`'s orchestration
@@ -118,7 +114,7 @@ export class AuthorityRuntime extends OrcaRuntimeService {
     return this.legacyStructuredSessionTabIds
   }
   live(id: string) {
-    return this.hasCurrentLocalStructuredSessionTab(id)
+    return this.localChatTabs.isPresented(id)
   }
 }
 
@@ -185,13 +181,13 @@ export async function authorityProfile(
     }))
   )
   if (saved) {
-    profile.setWorkspaceSession(saved)
+    profile.parts.sessionSnapshots.setWorkspaceSession(saved)
   }
   await profile.flushPendingOrThrowAsync()
   return { profile, workspace, groupId: group.id, folderId: folder.id }
 }
 
-export type AuthorityProfile = Awaited<ReturnType<typeof authorityProfile>>
+type AuthorityProfile = Awaited<ReturnType<typeof authorityProfile>>
 
 export type AuthorityRig = AuthorityProfile & {
   runtime: AuthorityRuntime
@@ -234,68 +230,6 @@ export async function openAuthorityRuntime(
 
 export function savedIds(rig: AuthorityProfile) {
   return collectSavedStructuredAgentSessionIds(rig.profile.getWorkspaceSession('local'))
-}
-export async function holdStartup(rig: AuthorityRig) {
-  const entered = Promise.withResolvers<void>(),
-    release = Promise.withResolvers<void>()
-  const capsule = rig.host.deps.recoveryCapsule
-  if (!capsule) {
-    throw new Error('the production capsule must be installed')
-  }
-  const list = capsule.list.bind(capsule)
-  vi.spyOn(capsule, 'list').mockImplementationOnce(async (now) => {
-    entered.resolve()
-    await release.promise
-    return list(now)
-  })
-  const restore = rig.runtime.restoreStructuredAgentSessionTabs()
-  await entered.promise
-  return async () => {
-    release.resolve()
-    await restore
-    await chatTabCommandsSettled()
-  }
-}
-export async function createC(
-  rig: AuthorityRig,
-  firstMessage: boolean,
-  tabId = structuredAgentSessionTabId(C)
-) {
-  const first = firstMessage
-    ? {
-        clientMessageId: 'c-first',
-        body: {
-          kind: 'message' as const,
-          role: 'user' as const,
-          blocks: [{ type: 'text' as const, text: 'C first message' }]
-        }
-      }
-    : undefined
-  const base = createTestParams(first, {
-    accountHome: { variable: 'CODEX_HOME', path: join(root, 'codex-home') }
-  })
-  const params = createTestParams(first, {
-    ...base,
-    location: { ...base.location, workspaceId: rig.workspace },
-    surfaceTabId: tabId,
-    envelope: {
-      ...base.envelope,
-      sessionId: C,
-      clientOperationId: `${Date.now()}-${randomUUID().replaceAll('-', '')}`
-    }
-  })
-  return rig.host.create(CREATE_TEST_CALLER, params, {
-    ...(first ? { firstMessage: first } : {}),
-    publishTab: () =>
-      rig.runtime.publishStructuredAgentSessionTab({
-        person: 'owner',
-        workspaceId: rig.workspace,
-        sessionId: C,
-        agent: 'codex',
-        activate: true,
-        tabId
-      })
-  })
 }
 /** `restore: false` leaves the restore to the first call that needs it, as a host's cold start does. */
 export async function physicalReload(rig: AuthorityRig, options: { restore?: false } = {}) {

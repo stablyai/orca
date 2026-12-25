@@ -1,7 +1,7 @@
-import type { BotFolderMirror } from '../../../../src/shared/bots/bot-folder-mirror'
+import type { BotFolderMirror } from '../../../../src/shared/bots/folders/bot-folder-mirror'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
-import { hostBotsKey } from '../../bots/host-bots-read'
+import { hostBotsKey } from '../../bots/core/host-bots-read'
 import type { HomeBotRow } from './home-bot-row-views'
 import type { HomeComputerEntry } from './home-computer-record'
 
@@ -9,6 +9,8 @@ import type { HomeComputerEntry } from './home-computer-record'
 export type HomeBotFolder = BotFolderMirror['folders'][number] & {
   hostLabel: string
   pairedHostId: string
+  /** Shaped as a row's key, so a pin of either resolves the same way. */
+  pinKey: string
 }
 
 /** One place on a desktop's root: a folder (its `HomeBotFolder.id`), or a bot or group (its row key). */
@@ -24,7 +26,7 @@ export type HomeBotFolderSource = {
 
 const FOLDER_TOKEN = 'folder:'
 
-type Chosen = { pairedHostId: string; desktop: string; folders: BotFolderMirror }
+type Chosen = { routeKey: string; pairedHostId: string; desktop: string; folders: BotFolderMirror }
 
 /** Each computer's first answering desktop (by route order), which gives its folders and root. */
 function chosenDesktops(routes: readonly HomeComputerEntry[]): Chosen[] {
@@ -42,9 +44,27 @@ function chosenDesktops(routes: readonly HomeComputerEntry[]): Chosen[] {
       continue
     }
     desktops.add(desktop)
-    chosen.push({ pairedHostId, desktop, folders: answer.folders })
+    chosen.push({ routeKey, pairedHostId, desktop, folders: answer.folders })
   }
   return chosen
+}
+
+/** Each row's paired desktop by row key, so a row a relay shows keeps the desktop's block in Manual. */
+export function homeBotDesktops(source: HomeBotFolderSource): ReadonlyMap<string, string> {
+  const computerOf = new Map(
+    source.routes.map((route) => [route.key, route.installationId ?? route.key])
+  )
+  const desktopOf = new Map(
+    chosenDesktops(source.routes).map(({ desktop, pairedHostId }) => [desktop, pairedHostId])
+  )
+  const blocks = new Map<string, string>()
+  for (const row of source.rows) {
+    const block = desktopOf.get(computerOf.get(row.computerKey) ?? '')
+    if (row.kind !== 'shared' && block !== undefined) {
+      blocks.set(row.key, block)
+    }
+  }
+  return blocks
 }
 
 /** Every row's member id on its own computer, as a desktop writes it. */
@@ -61,7 +81,7 @@ export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource)
   const own = new Map<string, Slot>()
   const others = new Map<string, Slot | null>()
   const folders: HomeBotFolder[] = []
-  for (const { pairedHostId, desktop, folders: mirror } of chosenDesktops(routes)) {
+  for (const { routeKey, pairedHostId, desktop, folders: mirror } of chosenDesktops(routes)) {
     const hostLabel = hostNames.get(pairedHostId) ?? ''
     for (const { id, name, folded, keys, icon, color } of mirror.folders) {
       const folder: HomeBotFolder = {
@@ -72,7 +92,8 @@ export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource)
         color,
         keys: [],
         hostLabel,
-        pairedHostId
+        pairedHostId,
+        pinKey: `${routeKey}\nfolder:${id}`
       }
       folders.push(folder)
       keys.forEach((key, index) => {

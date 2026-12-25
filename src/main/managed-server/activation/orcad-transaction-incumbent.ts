@@ -3,7 +3,6 @@ import type { OrcadManagedStopRequest } from '../../../shared/remote-runtime/orc
 import { settleOrcadDecommissionStop } from '../lifecycle/orcad-decommission-stop'
 import type { OrcadSnapshotVerdict } from './orcad-activation-transaction'
 import type { OrcadCandidateProcess } from './orcad-foreground-candidate-process'
-import { orcadStopFreedTheHost } from '../install/orcad-remote-process-control'
 import {
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
@@ -96,12 +95,12 @@ export async function stopTransactionIncumbent(
   if (stopped === 'stopped') {
     onSignalled?.()
   }
-  if (orcadStopFreedTheHost(stopped)) {
+  if (stopped === 'stopped' || stopped === 'killed') {
     return null
   }
-  // No stop was sent: a slot that died before readiness (or exec) has no PID to agree with (#52171).
+  // Even matching PID and readiness files can predate the current data-root owner.
   if (
-    (stopped === 'unknown' || stopped === 'no-pid') &&
+    (stopped === 'already-exited' || stopped === 'unknown' || stopped === 'no-pid') &&
     (await slotProvenStopped(options, incumbent.remoteDir, candidateDir ? [candidateDir] : []))
   ) {
     return null

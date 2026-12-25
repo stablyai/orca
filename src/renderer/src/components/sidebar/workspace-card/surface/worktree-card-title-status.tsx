@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
-import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import { buildAgentRowLineageTree } from '@/lib/agent-status/presentation/agent-row-lineage-model'
 import { useAppStore } from '@/store'
 import {
   useAppStoreFields,
@@ -286,7 +286,8 @@ export function WorktreeCardTitleStatusProvider({
     ]
   )
   const exceptions = slot.kind === 'status' ? slot.exceptions : NO_EXCEPTIONS
-  const at = slot.kind === 'status' ? slot.at : null
+  // An offline slot has no time; a worker row falls back to it when its status is hidden.
+  const at = slot.kind === 'status' ? slot.at : card.compactLine ? lastActivityAt : null
   // Why: v1 shows sleeping mail as its lane dot; v2 has no lane, so it bolds the title instead.
   const unread =
     (v2 && sleepingMail) ||

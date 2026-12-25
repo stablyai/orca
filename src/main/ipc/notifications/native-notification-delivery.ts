@@ -9,7 +9,7 @@ import {
   scopeSharedFolderWorkspaceKey,
   shareIdOfSharedHostId
 } from '../../../shared/workspace/identity/shared-folder-workspace-id'
-import type { buildNotificationOptions } from './notification-options'
+import type { buildNotificationOptions } from '../../notifications/notification-options'
 import { macosNotificationIdentity } from './macos-notification-center'
 import {
   activeNotificationsById,

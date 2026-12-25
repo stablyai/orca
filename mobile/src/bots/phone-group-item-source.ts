@@ -7,11 +7,11 @@ import {
   botGroupNeedSource,
   botNeedChat,
   type BotScopeNeed
-} from '../../../src/shared/bots/bot-group-items-scope'
-import type { BotItem } from '../../../src/shared/bots/bot-items'
+} from '../../../src/shared/bots/groups/bot-group-items-scope'
+import type { BotItem } from '../../../src/shared/bots/items/bot-items'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupList } from './bot-group-operations'
-import type { PhoneBot } from './host-bots-operations'
+import type { PhoneBot } from './core/host-bots-operations'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import type { PhoneAsk } from './items/phone-needs-you-asks'
 import type { MobileBotGroupItemsRead } from './use-mobile-bot-group-items'

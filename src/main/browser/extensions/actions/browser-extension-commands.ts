@@ -3,6 +3,8 @@
  * Chrome's string form, and matching against a key event.
  */
 
+import { formatMetaKey } from '#shared/keybindings/formatting'
+
 export type BrowserExtensionCommand = {
   name: string
   description: string
@@ -90,6 +92,7 @@ function formatShortcut(parsed: ParsedShortcut, platform: NodeJS.Platform): stri
   }
   return [
     parsed.control ? 'Ctrl' : '',
+    parsed.meta ? formatMetaKey(platform) : '',
     parsed.alt ? 'Alt' : '',
     parsed.shift ? 'Shift' : '',
     parsed.key

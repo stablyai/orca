@@ -52,13 +52,12 @@ function sortModeLabel(mode: HomeBotsSortMode, t: Translate): string {
 export function MobileHomeBotsBottomBar(props: {
   query: string
   onQueryChange: (query: string) => void
-  sortMode: HomeBotsSortMode
-  onSortModeChange: (mode: HomeBotsSortMode) => void
+  sort: { mode: HomeBotsSortMode; onChange: (mode: HomeBotsSortMode) => void }
   onCoveredHeightChange: (height: number) => void
 }) {
   const t = useMobileTranslation()
   const [showSort, setShowSort] = useState(false)
-  const sorted = props.sortMode !== DEFAULT_HOME_BOTS_SORT_MODE
+  const sorted = props.sort.mode !== DEFAULT_HOME_BOTS_SORT_MODE
   return (
     <>
       <BottomSearchBar
@@ -67,11 +66,12 @@ export function MobileHomeBotsBottomBar(props: {
         placeholder={t('home.bots.search', 'Search bots')}
         // The tab bar under it already keeps clear of the home indicator.
         bottomInset={0}
+        grouped
         leading={{
           icon: SlidersHorizontal,
           accessibilityLabel: sorted
             ? t('home.bots.sort.activeLabel', 'Sort bots, {{mode}}', {
-                mode: sortModeLabel(props.sortMode, t)
+                mode: sortModeLabel(props.sort.mode, t)
               })
             : t('home.bots.sort.label', 'Sort bots'),
           onPress: () => setShowSort(true),
@@ -93,8 +93,8 @@ export function MobileHomeBotsBottomBar(props: {
             <ListRow
               key={mode}
               title={sortModeLabel(mode, t)}
-              selected={mode === props.sortMode}
-              onPress={() => props.onSortModeChange(mode)}
+              selected={mode === props.sort.mode}
+              onPress={() => props.sort.onChange(mode)}
             />
           ))}
         </ListGroup>

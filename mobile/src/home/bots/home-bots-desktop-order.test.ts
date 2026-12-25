@@ -3,18 +3,22 @@ import { expect, it, vi } from 'vitest'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, AppState: {} }))
 
-import { botFolderMirrorOf } from '../../../../src/shared/bots/bot-folder-mirror'
-import { BotGroupSchema } from '../../../../src/shared/bots/bot-group-record-schema'
-import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../src/shared/bots/bot-sidebar-view'
+import { botFolderMirrorOf } from '../../../../src/shared/bots/folders/bot-folder-mirror'
+import { BotGroupSchema } from '../../../../src/shared/bots/groups/bot-group-record-schema'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
-import { hostBotsKey } from '../../bots/host-bots-read'
-import { phoneBotSchema } from '../../bots/host-bots-operations'
+import { hostBotsKey } from '../../bots/core/host-bots-read'
+import { phoneBotSchema } from '../../bots/core/host-bots-operations'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { homeBotFolders, homeBotRoots } from './home-bot-folders'
-import { homeBotComputerIds, orderHomeBotRows } from './home-bot-desktop-order'
+import { homeBotDesktops, homeBotFolders, homeBotRoots } from './home-bot-folders'
+import {
+  HOME_BOTS_SORT_MODES,
+  homeBotComputerIds,
+  orderHomeBotRows
+} from './home-bot-desktop-order'
 import { homeBotRows } from './home-bot-rows'
 import type { HomeComputerBots } from './home-bots-query'
 
@@ -114,6 +118,7 @@ it("lists a desktop's Manual order: folders, the root, and a bot not yet placed 
     computers: ['p1'],
     folders: homeBotFolders(bots.folderSource),
     roots: homeBotRoots(bots.folderSource),
+    desktopOf: homeBotDesktops(bots.folderSource),
     sortByOf: () => 'manual'
   })
   expect(ordered.map((row) => row.title)).toEqual(['a', 'b', 'd', 'c', 'g1', 's1'])
@@ -155,13 +160,94 @@ it('keeps the original desktop folder in place when a relay takes over and hands
       computers: homeBotComputerIds(bots.folderSource),
       folders: homeBotFolders(bots.folderSource),
       roots: homeBotRoots(bots.folderSource),
+      desktopOf: homeBotDesktops(bots.folderSource),
       sortByOf: (id: string) => bots.sortByByComputer[id]
     }
     expect(source.folders.map((folder) => folder.id)).toEqual(['desk/work'])
     expect(orderHomeBotRows(bots.rows, 'recent', source)).toBe(bots.rows)
+    const keys = bots.rows.map((row) => row.key).sort()
+    for (const mode of HOME_BOTS_SORT_MODES) {
+      expect(
+        orderHomeBotRows(bots.rows, mode, source)
+          .map((row) => row.key)
+          .sort()
+      ).toEqual(keys)
+    }
     for (const mode of ['manual', 'computer'] as const) {
       const rows = orderHomeBotRows(bots.rows, mode, source)
       expect(rows.map((row) => row.title)).toEqual(['b', 'a', 'loose'])
     }
   }
+})
+
+const relayTakeover = (direct: ReturnType<typeof desktop>, relayed: ReturnType<typeof desktop>) => {
+  const read = (answers: HomeComputerBots['answers']): HomeComputerBots => ({
+    answers,
+    groupsByKey: {},
+    accessRequests: {},
+    epoch: 'e',
+    readAt: 2
+  })
+  return homeBotRows({
+    hosts: [
+      { id: 'desk', name: 'Desk', installationId: 'studio' },
+      { id: 'laptop', name: 'Laptop', installationId: 'travel' }
+    ],
+    hostStates: { desk: 'disconnected', laptop: 'connected' },
+    unreachableHosts: new Set(['desk']),
+    botsByHost: {
+      laptop: read([desktop('laptop', LOCAL_EXECUTION_HOST_ID, 'travel', ['loose']), relayed])
+    },
+    freshHosts: new Set(['laptop']),
+    kept: { desk: { answers: [{ ...direct, readAt: 1 }], groupsByKey: {}, lastActivity: {} } },
+    hydrated: new Set(['desk', 'laptop']),
+    worktreeInfo: {},
+    now: 2000,
+    t
+  })
+}
+
+it('keeps loose bots in the original desktop order when a relay takes over', () => {
+  const mirror = botFolderMirrorOf({ folders: [], loose: ['local/d', 'local/c'] })
+  const bots = relayTakeover(
+    desktop('desk', LOCAL_EXECUTION_HOST_ID, 'studio', ['c', 'd'], mirror),
+    desktop('laptop', SERVER, 'studio', ['c', 'd'])
+  )
+  const source = {
+    computers: homeBotComputerIds(bots.folderSource),
+    folders: homeBotFolders(bots.folderSource),
+    roots: homeBotRoots(bots.folderSource),
+    desktopOf: homeBotDesktops(bots.folderSource),
+    sortByOf: (id: string) => bots.sortByByComputer[id]
+  }
+  expect(orderHomeBotRows(bots.rows, 'manual', source).map((row) => row.title)).toEqual([
+    'd',
+    'c',
+    'loose'
+  ])
+})
+
+it('keeps the original desktop sort for Same as computer when a relay takes over', () => {
+  const mirror = botFolderMirrorOf({
+    folders: [{ id: 'work', name: 'Work', folded: false, keys: ['local/b', 'local/a'] }],
+    loose: []
+  })
+  const direct = desktop('desk', LOCAL_EXECUTION_HOST_ID, 'studio', ['a', 'b'], mirror)
+  const named = {
+    ...direct,
+    answer: { ...direct.answer, view: { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'name' as const } }
+  }
+  const bots = relayTakeover(named, desktop('laptop', SERVER, 'studio', ['a', 'b']))
+  const source = {
+    computers: homeBotComputerIds(bots.folderSource),
+    folders: homeBotFolders(bots.folderSource),
+    roots: homeBotRoots(bots.folderSource),
+    desktopOf: homeBotDesktops(bots.folderSource),
+    sortByOf: (id: string) => bots.sortByByComputer[id]
+  }
+  expect(orderHomeBotRows(bots.rows, 'computer', source).map((row) => row.title)).toEqual([
+    'a',
+    'b',
+    'loose'
+  ])
 })

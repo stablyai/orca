@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useKeptByKey } from '../../hooks/use-kept-by-key'
-import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
+import {
+  useSerializedStoredState,
+  type StoredWriteQueue
+} from '../../storage/use-serialized-stored-state'
 import {
   HOME_BOTS_SORT_MODES,
   homeBotComputerIds,
   orderHomeBotRows,
   type HomeBotsSortMode
 } from './home-bot-desktop-order'
-import { homeBotFolders, homeBotRoots, type HomeBotFolder } from './home-bot-folders'
+import {
+  homeBotDesktops,
+  homeBotFolders,
+  homeBotRoots,
+  type HomeBotFolder
+} from './home-bot-folders'
 import type { HomeBotRow, HomeBots } from './home-bot-rows'
 import { reuseUnchangedHomeBotRows } from './home-bot-row-stability'
 
@@ -27,6 +35,9 @@ const loadHomeBotsSortMode = () =>
     .catch(() => DEFAULT_HOME_BOTS_SORT_MODE)
 const saveHomeBotsSortMode = (mode: HomeBotsSortMode) => AsyncStorage.setItem(STORAGE_KEY, mode)
 
+// Shared by every mount, so a remount waits for a save still in flight before it reads.
+const sortModeWriteQueue: StoredWriteQueue<HomeBotsSortMode> = {}
+
 /** Home's bots in the chosen order, kept on this phone; the desktop's Bot options never change it. */
 export function useHomeBotsOrder(bots: HomeBots): {
   rows: readonly HomeBotRow[]
@@ -37,7 +48,8 @@ export function useHomeBotsOrder(bots: HomeBots): {
   const stored = useSerializedStoredState(
     DEFAULT_HOME_BOTS_SORT_MODE,
     loadHomeBotsSortMode,
-    saveHomeBotsSortMode
+    saveHomeBotsSortMode,
+    sortModeWriteQueue
   )
   const { refresh, persist, setValue, value: sortMode } = stored
   useEffect(() => refresh(), [refresh])
@@ -51,6 +63,7 @@ export function useHomeBotsOrder(bots: HomeBots): {
   const { folderSource, sortByByComputer } = bots
   const foldersNow = useMemo(() => homeBotFolders(folderSource), [folderSource])
   const rootsNow = useMemo(() => homeBotRoots(folderSource), [folderSource])
+  const desktopOf = useMemo(() => homeBotDesktops(folderSource), [folderSource])
   const computerIds = useMemo(() => homeBotComputerIds(folderSource), [folderSource])
   const foldersKey = useMemo(() => JSON.stringify(foldersNow), [foldersNow])
   const rootsKey = useMemo(() => JSON.stringify([...rootsNow]), [rootsNow])
@@ -66,10 +79,11 @@ export function useHomeBotsOrder(bots: HomeBots): {
       computers: keptComputers,
       folders,
       roots,
+      desktopOf,
       sortByOf: (id) => keptSortBy[id]
     })
     return reuseUnchangedHomeBotRows(prior.current, next)
-  }, [bots.rows, sortMode, keptComputers, folders, roots, keptSortBy])
+  }, [bots.rows, sortMode, keptComputers, folders, roots, desktopOf, keptSortBy])
   useEffect(() => {
     prior.current = rows
   }, [rows])

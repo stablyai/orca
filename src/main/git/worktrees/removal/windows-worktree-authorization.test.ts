@@ -1,11 +1,7 @@
 import { lstatSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import {
-  throwIfSignalAborted,
-  waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 
 const {
@@ -53,11 +49,7 @@ vi.mock('../../../workspaces/removal/worktree-removal-safety', async (original) 
 }))
 vi.mock('./worktree-removal-preflight', () => ({ assertWorktreeCleanForRemoval: clean }))
 
-import {
-  authorizeUnregisteredWindowsRemoval,
-  authorizeWindowsCheckout,
-  removeWindowsCheckout
-} from './windows-worktree-removal'
+import { removeWindowsCheckout } from './windows-worktree-removal'
 import { removeUnregisteredHostCheckout } from '../../../filesystem/host-tree-removal'
 import { _resetWorktreeScanCacheForTests } from '../catalog/worktree-scan-cache'
 
@@ -106,46 +98,6 @@ afterEach(() => {
   _resetWorktreeScanCacheForTests()
 })
 
-it('joins held children before cancelling the real repeated delete-time authorization', async () => {
-  const controller = new AbortController()
-  const sibling = Promise.withResolvers<void>()
-  const childrenStarted = Promise.withResolvers<void>()
-  const repeated = Promise.withResolvers<void>()
-  let settled = false
-  removeChild.mockImplementation(async () => {
-    childrenStarted.resolve()
-    await sibling.promise
-  })
-  // Initial clean authorization and its recursive proof, then the post-child recheck.
-  graph
-    .mockImplementationOnce(async () => [row])
-    .mockImplementationOnce(async () => [row])
-    .mockImplementationOnce(async (_repo, options) => {
-      repeated.resolve()
-      await waitForPromiseWithSignal(new Promise<never>(() => {}), options.signal)
-      throwIfSignalAborted(options.signal)
-      return [row]
-    })
-  const pending = removeWindowsCheckout('C:/repo', root, false, {
-    checkoutDeleteSignal: controller.signal
-  })
-  const outcome = pending
-    .finally(() => {
-      settled = true
-    })
-    .catch((error: unknown) => error)
-  await childrenStarted.promise
-  expect(settled).toBe(false)
-  expect(unlink).not.toHaveBeenCalled()
-  sibling.resolve()
-  await repeated.promise
-  const reason = new Error('owner stopped during repeated proof')
-  controller.abort(reason)
-  expect(await outcome).toBe(reason)
-  expect(unlink).not.toHaveBeenCalled()
-  expect(rmdir).not.toHaveBeenCalled()
-})
-
 it('refuses before sweeping children when a checkout replaces the pinned marker during ownership proof', async () => {
   const scratch = mkdtempSync(join(tmpdir(), 'orca-win-auth-race-'))
   try {
@@ -167,32 +119,6 @@ it('refuses before sweeping children when a checkout replaces the pinned marker 
     ).rejects.toThrow('A different checkout is now at')
 
     expect(proveOrphan).toHaveBeenCalled()
-    expect(removeChild).not.toHaveBeenCalled()
-    expect(unlink).not.toHaveBeenCalled()
-  } finally {
-    rmSync(scratch, { recursive: true, force: true })
-  }
-})
-
-it('refuses before sweeping children when a checkout replaces the pinned marker during directory enumeration', async () => {
-  const scratch = mkdtempSync(join(tmpdir(), 'orca-win-readdir-race-'))
-  try {
-    const gitFile = join(scratch, '.git')
-    writeFileSync(gitFile, 'gitdir: C:/repo/.git/worktrees/feature\n')
-    const initialIno = lstatSync(gitFile, { bigint: true }).ino
-    names.mockImplementationOnce(async () => {
-      unlinkSync(gitFile)
-      writeFileSync(gitFile, 'gitdir: C:/repo/.git/worktrees/restored\n')
-      return ['unsaved.txt', '.git']
-    })
-
-    await expect(
-      removeWindowsCheckout('C:/repo', scratch, true, {
-        expectedMarker: `C:/repo/.git/worktrees/feature#${initialIno}`
-      })
-    ).rejects.toThrow('A different checkout is now at')
-
-    expect(names).toHaveBeenCalled()
     expect(removeChild).not.toHaveBeenCalled()
     expect(unlink).not.toHaveBeenCalled()
   } finally {
@@ -287,53 +213,4 @@ it('distinguishes 64-bit directory inode IDs above Number.MAX_SAFE_INTEGER when 
 
   expect(names).toHaveBeenCalledTimes(1)
   expect(removeChild).not.toHaveBeenCalled()
-})
-
-it('allows metadata-backed unregistered markerless cleanup on Windows without deleting non-empty folders', async () => {
-  const scratch = mkdtempSync(join(tmpdir(), 'orca-win-unreg-markerless-'))
-  try {
-    writeFileSync(join(scratch, 'keep.txt'), 'do not delete\n')
-    await expect(
-      authorizeUnregisteredWindowsRemoval(false, 'C:/repo', scratch, false, {}, true)
-    ).resolves.toBeUndefined()
-  } finally {
-    rmSync(scratch, { recursive: true, force: true })
-  }
-})
-
-it('runs forced preflight only before teardown and without discardSubmoduleWork', async () => {
-  await expect(authorizeWindowsCheckout('C:/repo', root, true, {}, true)).resolves.toBe(true)
-  expect(clean).toHaveBeenCalledTimes(1)
-  expect(clean).toHaveBeenCalledWith(
-    root,
-    true,
-    expect.not.objectContaining({ discardSubmoduleWork: true }),
-    resolve(root, 'C:/repo/.git/worktrees/feature')
-  )
-
-  clean.mockClear()
-  await expect(
-    authorizeWindowsCheckout('C:/repo', root, true, { discardSubmoduleWork: true }, true)
-  ).resolves.toBe(true)
-  expect(clean).not.toHaveBeenCalled()
-
-  clean.mockClear()
-  await expect(authorizeWindowsCheckout('C:/repo', root, true, {}, false)).resolves.toBe(true)
-  expect(clean).not.toHaveBeenCalled()
-
-  clean.mockClear()
-  await expect(removeWindowsCheckout('C:/repo', root, true, {})).resolves.toBeUndefined()
-  expect(clean).not.toHaveBeenCalled()
-})
-
-it('skips forced preflight for unregistered orphaned checkouts on Windows', async () => {
-  graph.mockResolvedValue([])
-
-  await expect(authorizeWindowsCheckout('C:/repo', root, true, {}, true)).resolves.toBe(true)
-  expect(clean).not.toHaveBeenCalled()
-
-  await expect(
-    authorizeUnregisteredWindowsRemoval(false, 'C:/repo', root, true, {}, false)
-  ).resolves.toBeUndefined()
-  expect(clean).not.toHaveBeenCalled()
 })

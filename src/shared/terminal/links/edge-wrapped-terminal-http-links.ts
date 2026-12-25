@@ -1,4 +1,8 @@
 import { TERMINAL_HTTP_URL_MAX_LENGTH } from './terminal-http-link-limits'
+import {
+  hasHttpUrlWordBoundary,
+  readUnderscoreEmphasisOpener
+} from './terminal-http-url-extraction'
 import { translateLineWithColumns, type WrappedLogicalLine } from './wrapped-terminal-link-ranges'
 import type { TerminalLinkBuffer, TerminalLinkBufferLine } from './terminal-link-buffer'
 
@@ -58,15 +62,6 @@ function firstCellWidth(row: TrimmedTranslatedLine, padding: number): number {
   return nextColumn === undefined ? 0 : nextColumn - firstColumn
 }
 
-function isAsciiWordCode(code: number): boolean {
-  return (
-    (code >= 48 && code <= 57) ||
-    (code >= 65 && code <= 90) ||
-    code === 95 ||
-    (code >= 97 && code <= 122)
-  )
-}
-
 function findHttpSchemeIndex(text: string): number {
   let searchStart = text.search(/\S+\s*$/)
   if (searchStart === -1) {
@@ -78,7 +73,7 @@ function findHttpSchemeIndex(text: string): number {
       return -1
     }
     const schemeIndex = searchStart + relativeIndex
-    if (schemeIndex === 0 || !isAsciiWordCode(text.charCodeAt(schemeIndex - 1))) {
+    if (hasHttpUrlWordBoundary(text, schemeIndex)) {
       return schemeIndex
     }
     searchStart = schemeIndex + 1
@@ -184,6 +179,8 @@ export function buildEdgeWrappedHttpLogicalLineCandidates(
       continue
     }
 
+    // Keep any leading `_` emphasis opener so the URL scanner trims the matching closer on the last row.
+    const openerLength = readUnderscoreEmphasisOpener(start.text, schemeIndex).length
     let text = ''
     let exceedsLengthLimit = false
     const rows: WrappedLogicalLine['rows'] = []
@@ -209,11 +206,11 @@ export function buildEdgeWrappedHttpLogicalLineCandidates(
         break
       }
       const fragmentStartIndex =
-        rowY === startY ? schemeIndex : line.isWrapped ? 0 : continuationPadding
+        rowY === startY ? schemeIndex - openerLength : line.isWrapped ? 0 : continuationPadding
       const fragment = translated.text.slice(fragmentStartIndex)
       const whitespaceIndex = fragment.search(/\s/)
       const possibleUrlFragmentLength = whitespaceIndex === -1 ? fragment.length : whitespaceIndex
-      if (text.length + possibleUrlFragmentLength > TERMINAL_HTTP_URL_MAX_LENGTH) {
+      if (text.length - openerLength + possibleUrlFragmentLength > TERMINAL_HTTP_URL_MAX_LENGTH) {
         exceedsLengthLimit = true
         break
       }
