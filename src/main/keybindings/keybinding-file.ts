@@ -125,7 +125,7 @@ export function ensureKeybindingFile(path: string): void {
   if (existsSync(path)) {
     return
   }
-  writeCanonicalOpenCodePluginAtomically(path, serializeJsonDocument(createEmptyDocument()))
+  writeCanonicalOpenCodePluginAtomically(path, serializeJsonDocument(createEmptyDocument()), 1)
 }
 
 export function migrateLegacyKeybindings(
@@ -209,7 +209,7 @@ function writeActivePlatformSection(
     win32: isJsonObject(platforms.win32) ? platforms.win32 : {},
     [keybindingPlatform]: activePlatform
   }
-  writeCanonicalOpenCodePluginAtomically(path, serializeJsonDocument(document))
+  writeCanonicalOpenCodePluginAtomically(path, serializeJsonDocument(document), 1)
   return readKeybindingFile(path, platform, defaultOverrides, fallbackOverrides, options)
 }
 

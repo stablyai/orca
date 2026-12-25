@@ -98,7 +98,7 @@ export function markCopilotFolderTrusted(
     mkdirSync(configDir, { recursive: true })
   }
   // Copilot tokens require owner-only permissions, including on shared SSH hosts.
-  writeCanonicalOpenCodePluginAtomically(configPath, serialized, 0o600)
+  writeCanonicalOpenCodePluginAtomically(configPath, serialized, undefined, 0o600)
 }
 
 /**

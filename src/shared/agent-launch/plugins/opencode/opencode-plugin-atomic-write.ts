@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import {
   chmodSync,
-  existsSync,
   lstatSync,
   mkdirSync,
   readlinkSync,
   realpathSync,
+  rmSync,
   statSync,
-  unlinkSync,
   writeFileSync
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -42,7 +41,8 @@ export function resolveCanonicalPluginWritePath(pluginPath: string): string {
   for (let depth = 0; depth < 40; depth++) {
     try {
       const link = readlinkSync(current)
-      current = resolve(dirname(current), link)
+      // Why: the OS follows a relative link from the link's real folder.
+      current = resolve(realpathSync.native(dirname(current)), link)
       if (visited.has(current)) {
         throw new Error(`Symbolic link loop detected resolving "${pluginPath}"`)
       }
@@ -87,11 +87,9 @@ export function writeOverlayOpenCodePluginAtomically(
     }
     renameFileWithWindowsRetry(tmpPath, targetPath, undefined, renameAttempts)
   } finally {
-    if (existsSync(tmpPath)) {
-      try {
-        unlinkSync(tmpPath)
-      } catch {}
-    }
+    try {
+      rmSync(tmpPath, { force: true })
+    } catch {}
   }
 }
 
@@ -99,8 +97,9 @@ export function writeOverlayOpenCodePluginAtomically(
 export function writeCanonicalOpenCodePluginAtomically(
   pluginPath: string,
   source: string,
+  renameAttempts?: number,
   mode?: number
 ): void {
   const targetPath = resolveCanonicalPluginWritePath(pluginPath)
-  writeOverlayOpenCodePluginAtomically(targetPath, source, undefined, mode)
+  writeOverlayOpenCodePluginAtomically(targetPath, source, renameAttempts, mode)
 }
