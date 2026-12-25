@@ -45,53 +45,43 @@ const BEFORE_TAG_LINE = new RegExp(
   'gm'
 )
 
-const ATTRIBUTE = '\\s+[a-z_:][\\w:.-]*(?:\\s*=\\s*(?:[^"\'=<>`\\s]+|"[^"]*"|\'[^\']*\'))?'
-const HTML_TAG = new RegExp(
-  `^<(?:[a-z][\\w:.-]*(?:${ATTRIBUTE})*\\s*/?|/[a-z][\\w:.-]*\\s*)>$`,
-  'i'
+/** `{…}` with braces up to three deep, as in `style={{ width: 10 }}`. */
+const BRACES = [0, 1].reduce(
+  (inner) => `\\{[^{}]*(?:${inner}[^{}]*)*\\}`,
+  '\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)*\\}'
 )
-/** A comment, or anything shaped like a tag, quotes respected where they pair; its name is captured. */
-const TAG_SHAPED =
-  /<!--[\s\S]*?(?:-->|(?![\s\S]))|<\/?([a-z][^\s<>/"'=]*)(?:(?:[^"'<>]|"[^"]*"|'[^']*')*>|[^<>]*>)/gi
+const VALUE = `${BRACES}|"[^"]*"|'[^']*'|[^"'=<>\`\\s]+`
+const ATTRIBUTE = `\\s+(?:[a-z_:@][\\w:.-]*(?:\\s*=\\s*(?:${VALUE}))?|${BRACES})`
+const NAME_PATTERN = '[a-z][\\w:.-]*'
+/** A comment; an HTML or JSX tag, captured; or anything else shaped like a tag, quotes respected where
+ *  they pair. */
+const TAG_SHAPED = new RegExp(
+  [
+    '<!--[\\s\\S]*?(?:-->|(?![\\s\\S]))',
+    `(<(?:${NAME_PATTERN}(?:${ATTRIBUTE})*\\s*/?|/${NAME_PATTERN}\\s*)>)`,
+    '</?[a-z](?:(?:[^"\'<>]|"[^"]*"|\'[^\']*\')*>|[^<>]*>)'
+  ].join('|'),
+  'gi'
+)
 /** `<https://example.com>` and `<me@example.com>` are links. */
 const AUTOLINK = /^<(?:[a-z][a-z0-9+.-]+:[^\s<>]*|[\w.+-]+@[\w.-]+)>$/i
 /** HTML whose text is code, never Markdown. */
 const CODE_BLOCK = /^\s*<(?:\?|!\[CDATA\[|(?:script|style|textarea)[\s>])/i
 
-type OpenMarks = { '`': boolean; $: boolean }
-
-/** Whether code or math opened on an offset's line is still open there; asked in order, so it reads once. */
-function openMarkReader(html: string): (offset: number) => OpenMarks {
-  let at = 0
-  const open: OpenMarks = { '`': false, $: false }
-  return (offset) => {
-    for (; at < offset; at += 1) {
-      const char = html[at]
-      if (char === '\n') {
-        open['`'] = open.$ = false
-      } else if (char === '`' || char === '$') {
-        open[char] = !open[char]
-      }
-    }
-    return open
-  }
-}
-
 /** Whether tag-shaped text is a tag and not an inequality (`i<len) … =>`) that runs over code, math or
  *  Markdown to a later `>`. */
-function isTag(tag: string, before: string, openMarks: () => OpenMarks): boolean {
+function isTag(shaped: string, valid: boolean, before: string): boolean {
   const afterWord = /[\w<]/.test(before)
-  if (HTML_TAG.test(tag)) {
+  if (valid) {
     // `Map<string>` is one; `n<max then stop\n>` only reads like one.
-    return !afterWord || /=|\/>$/.test(tag) || !/\s/.test(tag)
+    return !afterWord || /=|\/>$/.test(shaped) || !/\s/.test(shaped)
   }
-  if (afterWord || (tag.includes('\n') && /[`$]|\]\(/.test(tag))) {
-    return false
-  }
-  // The `$` of a template's `${` is no math.
-  const text = tag.replace(/\$+\{/g, '')
-  const marks = (['`', '$'] as const).filter((mark) => text.includes(mark))
-  return marks.every((mark) => !openMarks()[mark] && text.split(mark).length % 2 === 1)
+  return (
+    !afterWord &&
+    /["'={]/.test(shaped) &&
+    !/[`$]/.test(shaped) &&
+    !(shaped.includes('\n') && shaped.includes(']('))
+  )
 }
 
 /** The text with its tokens as the tags they stand for. */
@@ -118,15 +108,22 @@ function hideTypedTags(block: string, env: MathEnv): string {
   const drawn = htmlRendersAsText(html, mobileMarkdownAllowedTagNames)
     ? NO_TAGS
     : mobileMarkdownAllowedTagNames
-  const openMarks = openMarkReader(html)
-  return html.replace(TAG_SHAPED, (tag, name: string | undefined, offset: number) =>
-    name === undefined ||
-    drawn.has(name.toLowerCase()) ||
-    AUTOLINK.test(tag) ||
-    !isTag(tag, html[offset - 1] ?? '', () => openMarks(offset))
-      ? tag
-      : hide(tag)
-  )
+  // The clean-up drops an opening tag left here, so its closing tag must not stay.
+  const left = new Set<string>()
+  return html.replace(TAG_SHAPED, (shaped, valid: string | undefined, offset: number) => {
+    const [, slash, name] = /^<(\/?)([a-z][^\s<>/"'=]*)/i.exec(shaped) ?? []
+    if (!name || drawn.has(name.toLowerCase()) || AUTOLINK.test(shaped)) {
+      return shaped
+    }
+    if (slash) {
+      return left.delete(name) ? shaped : hide(shaped)
+    }
+    if (!isTag(shaped, valid !== undefined, html[offset - 1] ?? '')) {
+      left.add(name)
+      return shaped
+    }
+    return hide(shaped)
+  })
 }
 
 /** The Markdown an HTML block became, with its lines of typed tags kept from joining or changing the

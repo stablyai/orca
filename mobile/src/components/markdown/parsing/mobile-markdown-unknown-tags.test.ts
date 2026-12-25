@@ -22,7 +22,9 @@ describe('tags chat does not draw', () => {
       selfClosed: blocks('<section /> is empty'),
       code: blocks('<div>Use `<Card />` in<Row /></div>\n\n<code><Card /></code>'),
       inequality: blocks('<div>\nUse `n<max` or `c>d`, i<len now\n> quote\n</div>'),
-      arrow: blocks('<div>\n<Box onClick={() => go()} />\n$5 <Box css={`$${b}`} />\n</div>'),
+      arrow: blocks(
+        '<div>\n<Box onClick={() => go()} css={{ a: 1 }}\n  label="$" x={`$${b}`} />\n</div>'
+      ),
       after: blocks('<div>\n- one\n  <Row />\n  two\n<Foo />\nAfter\n</div>'),
       steps: blocks('<div>\n1. Open\n<Provider>\n2. Save\n</div>'),
       php: blocks('<details>\n<?php echo "<title>"; ?>\n</details>'),
@@ -42,7 +44,7 @@ describe('tags chat does not draw', () => {
       selfClosed: ['<section /> is empty'],
       code: ['Use <Card /> in<Row />', '<Card />'],
       inequality: ['Use n<max or c>d, i<len now', 'quote'],
-      arrow: ['<Box onClick={() => go()} />\n$5 <Box css={`$${b}`} />'],
+      arrow: ['<Box onClick={() => go()} css={{ a: 1 }}\n  label="$" x={`$${b}`} />'],
       after: ['one<Row />two', '<Foo />', 'After'],
       steps: ['Open\n<Provider>Save'],
       php: ['<?php echo "<title>"; ?>'],
