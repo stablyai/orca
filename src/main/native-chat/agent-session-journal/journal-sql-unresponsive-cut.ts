@@ -10,7 +10,7 @@ import type { HostUsageLimitCut } from '../agent-session-wire/recovery/structure
 import { readJournalSqlRefusedSendCut } from './journal-sql-refused-send-cut'
 import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import { latestRequestBoundary } from './journal-sql-status-cuts'
-import { turnPickedByPerson } from './journal-sql-turn-pick'
+import { turnPickedByPerson } from './journal-sql-turn-picked-by-person'
 
 export type UnresponsiveAgentTrigger = Exclude<
   AgentFallbackFailureTrigger,
