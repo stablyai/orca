@@ -3,6 +3,7 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { filterEnabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
@@ -111,7 +112,10 @@ it('scrolls the default launch mode rows inside their card past five rows', () =
 })
 
 it('renders five or fewer default launch mode rows without a scroller', () => {
-  chatProviderState.agents = allCatalogAgents.slice(0, 5)
+  chatProviderState.agents = filterEnabledTuiAgents(
+    allCatalogAgents,
+    settings.disabledTuiAgents
+  ).slice(0, 5)
   const { container } = render(
     <TooltipProvider>
       <ChatAgentLaunchSettings settings={settings} updateSettings={() => {}} />

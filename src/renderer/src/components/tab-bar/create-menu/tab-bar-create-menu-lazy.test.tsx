@@ -68,7 +68,10 @@ function seedWorkspace(initialTitle = 'Initial terminal') {
     activeGroupIdByWorktree: { [worktree.id]: groupId },
     groupsByWorktree: { [worktree.id]: [group] },
     tabsByWorktree: { [worktree.id]: [terminalTab] },
-    unifiedTabsByWorktree: { [worktree.id]: [unifiedTab] },
+    unifiedTabsByWorktree: { [worktree.id]: [unifiedTab] }
+  })
+  // Seed after settings so the disabledTuiAgents subscriber does not clear detectedAgentIds.
+  useAppStore.setState({
     detectedAgentIds: ['claude', 'codex'],
     isDetectingAgents: false,
     ensureDetectedAgents: async () => ['claude', 'codex']
