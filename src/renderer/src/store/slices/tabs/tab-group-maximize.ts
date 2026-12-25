@@ -1,6 +1,6 @@
 import type { StoreApi } from 'zustand'
-import type { AppState } from '../../types'
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
+import type { TabsSlice } from './tabs-slice-contract'
 import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
 import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
 
@@ -22,8 +22,8 @@ export function selectMaximizedGroupId(
 }
 
 export function createTabGroupMaximizeActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TabsSlice, 'toggleTabGroupMaximize'> {
   return {
     toggleTabGroupMaximize: (worktreeId, requestedGroupId) => {
