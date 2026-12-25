@@ -23,7 +23,7 @@ export async function isConnectedGiteaUrl(input: string): Promise<boolean> {
   } catch {
     return false
   }
-  const envBase = getGiteaAuthConfig().apiBaseUrl
+  const envBase = (await getGiteaAuthConfig()).apiBaseUrl
   const apiBases = [
     ...(await getServerFile()).servers.map((server) => server.apiBaseUrl),
     ...(envBase ? [envBase] : [])

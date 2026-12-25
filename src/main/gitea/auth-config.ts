@@ -162,7 +162,7 @@ export function giteaAuthHeadersForBaseUrl(
 ): Record<string, string> {
   // Node's fetch quotes a header value with a line break in its error, and that error is logged.
   if (!config.token || /[\r\n]/.test(config.token) || !config.apiBaseUrl) {
-    return {}
+    return null
   }
   try {
     const target = new URL(baseUrl)

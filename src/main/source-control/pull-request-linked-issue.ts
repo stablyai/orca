@@ -36,7 +36,9 @@ function inferIssueProvider(
   }
   if (
     meta.linkedWorkItem?.type === 'issue' &&
-    (meta.linkedWorkItem.provider === 'github' || meta.linkedWorkItem.provider === 'gitlab')
+    (meta.linkedWorkItem.provider === 'github' ||
+      meta.linkedWorkItem.provider === 'gitlab' ||
+      meta.linkedWorkItem.provider === 'gitea')
   ) {
     return meta.linkedWorkItem.provider
   }

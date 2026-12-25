@@ -1,3 +1,5 @@
+import { STAGED_FILE_SAVE_METHODS } from '../../../../shared/file-write/staged-file-save'
+
 /** File calls the phone makes from Tasks and workspaces. */
 export const MOBILE_FILE_RPC_METHODS = [
   'files.createFile',
@@ -12,11 +14,10 @@ export const MOBILE_FILE_RPC_METHODS = [
   'files.resolveTerminalPath',
   'files.search',
   'files.searchPaths',
-  // Upload into a workspace folder (files.upload.staged.v1): bytes stage outside the worktree, the commit never replaces a file.
+  // Upload into a workspace folder (files.upload.staged.v1) and oversized text saves (files.mobile-write-staged.v1).
   'files.uploadBegin',
-  'files.saveChunk',
   'files.uploadCommit',
-  'files.saveAbort',
+  ...Object.values(STAGED_FILE_SAVE_METHODS),
   'files.stat',
   'files.writeIfUnchanged',
   // The Files browser's New Folder, Rename, Duplicate and Delete on the workspace's host; no-clobber, and

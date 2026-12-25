@@ -31,16 +31,14 @@ import {
 } from './pull-request-mappers'
 import { getGiteaRepoRef, type GiteaRepoRef } from './repository-ref'
 
-export async function isGiteaReviewCreationAuthenticated(): Promise<boolean> {
-  const config = await getGiteaAuthConfig()
-  return (
-    config.apiBaseUrl !== null &&
-    Object.keys(giteaAuthHeadersForBaseUrl(config.apiBaseUrl, config)).length > 0
-  )
-}
-
-function apiUrl(baseUrl: string, path: string): URL {
-  return new URL(`${baseUrl.replace(/\/+$/, '')}${path}`)
+/** True when creation would send a token for this repo's host: a scoped ORCA_GITEA_TOKEN or a saved server. */
+export async function isGiteaReviewCreationAuthenticated(
+  repoPath: string,
+  connectionId?: string | null,
+  localGitOptions: GiteaLocalGitOptions = {}
+): Promise<boolean> {
+  const repo = await getGiteaRepoRef(repoPath, connectionId, localGitOptions)
+  return repo ? (await resolveGiteaAuth(repo)).token !== null : false
 }
 
 function encodedRepoPath(repo: GiteaRepoRef): string {
@@ -67,7 +65,7 @@ export function classifyCreateError(error: unknown): CreatePullRequestFailure {
       ok: false,
       code: 'auth_required',
       error:
-        'Create PR failed: Gitea is not authenticated. Next step: set ORCA_GITEA_TOKEN in this environment (on macOS and Linux, in your shell profile) and restart Orca. In Settings > Integrations, enter only your Gitea server URL (or set ORCA_GITEA_API_BASE_URL).',
+        'Create PR failed: Gitea is not authenticated. Next step: connect this Gitea server in Settings > Integrations. You can also set ORCA_GITEA_TOKEN in this environment (on macOS and Linux, in your shell profile), restart Orca, and set the server URL there (or ORCA_GITEA_API_BASE_URL).',
       reason: 'auth_required'
     }
   }
