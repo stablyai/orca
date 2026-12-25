@@ -77,7 +77,8 @@ function moved(options: {
   row?: Partial<Repo>
   worktree?: string
   openTab?: boolean
-}): { here: boolean; onHost: boolean; hostTabs: number } {
+  staysHere?: boolean
+}): { here: boolean; onHost: boolean; hostTabs: number; hostImports?: string[] } {
   const worktree = options.worktree ?? 'app-wt'
   const path = `${UNC_HOME}\\${worktree}`
   const worktreeId = `r::${path}`
@@ -103,7 +104,8 @@ function moved(options: {
     destinationEnvironmentId: 'wsl:Ubuntu',
     generation: 1,
     repoIds: ['r'],
-    folderWorkspaceIds: []
+    folderWorkspaceIds: [],
+    ...(options.staysHere ? { unmovedPaths: [path] } : {})
   })
   expect(blockers).toEqual([])
   const host = storeWith({ external: 'hide' })
@@ -113,7 +115,8 @@ function moved(options: {
   return {
     here: isListed(desktop, path),
     onHost: isListed(host, hostPath),
-    hostTabs: host.getWorkspaceSession().tabsByWorktree[`r::${hostPath}`]?.length ?? 0
+    hostTabs: host.getWorkspaceSession().tabsByWorktree[`r::${hostPath}`]?.length ?? 0,
+    hostImports: host.getRepos()[0]?.importedExternalWorktreePaths
   }
 }
 
@@ -134,18 +137,31 @@ it('keeps showing agent worktrees the project showed by the app-wide setting', (
   ).toEqual({ here: true, onHost: true, hostTabs: 0 })
 })
 
+const SHOWN_BY_FOLDER_RULE = {
+  defaults: {
+    external: 'hide' as const,
+    customSources: [{ id: 'trees', rootPath: `${UNC_HOME}\\trees` }],
+    sourcePreferences: { custom: { trees: 'show' as const } }
+  },
+  worktree: 'trees\\fix',
+  openTab: true
+}
+
 it('keeps a shown worktree with an open tab when only an app-wide folder rule shows it', () => {
-  expect(
-    moved({
-      defaults: {
-        external: 'hide',
-        customSources: [{ id: 'trees', rootPath: `${UNC_HOME}\\trees` }],
-        sourcePreferences: { custom: { trees: 'show' } }
-      },
-      worktree: 'trees\\fix',
-      openTab: true
-    })
-  ).toEqual({ here: true, onHost: true, hostTabs: 1 })
+  expect(moved(SHOWN_BY_FOLDER_RULE)).toEqual({
+    here: true,
+    onHost: true,
+    hostTabs: 1,
+    hostImports: ['/home/dev/trees/fix']
+  })
+})
+
+it('gives the host no import for a workspace that stays here', () => {
+  expect(moved({ ...SHOWN_BY_FOLDER_RULE, staysHere: true })).toEqual({
+    here: true,
+    onHost: false,
+    hostTabs: 0
+  })
 })
 
 it("keeps the project's own choice to hide, open tab or not", () => {
