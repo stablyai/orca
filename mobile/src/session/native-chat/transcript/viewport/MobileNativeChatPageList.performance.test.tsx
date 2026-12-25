@@ -209,37 +209,40 @@ it('invalidates cached suffix sums across re-measurements, disclosure toggles, p
   expect(sumBottomSpacerHeight(baseKeys, baseRows, 7, state, fold6)).toBe(380)
 
   // Re-measuring m7 inside the built suffix under the SAME resolver must invalidate builtFrom in place.
-  // Without builtFrom invalidation this would return stale 540 (240 measured + 2 * 150 fallback) instead of 600.
-  setMeasuredRowHeight(state, 'm7', { height: 200, item: baseRows[7]!, state: 0 }, 7)
-  expect(sumBottomSpacerHeight(baseKeys, baseRows, 5, state, fold6)).toBe(600)
+  // m8 and m9 keep their 120 although the average is now 160: a new estimate mid-scroll would move the reader.
+  setMeasuredRowHeight(state, 'm7', { height: 220, item: baseRows[7]!, state: 0 }, 7)
+  expect(sumBottomSpacerHeight(baseKeys, baseRows, 5, state, fold6)).toBe(560)
+  // Once no estimated row is hidden, the next one takes the new average: 160.
+  expect(sumBottomSpacerHeight(baseKeys, baseRows, 10, state, fold6)).toBe(0)
+  expect(sumBottomSpacerHeight(baseKeys, baseRows, 5, state, fold6)).toBe(640)
 
-  // Disclosure toggle: expand m6 and fold m7 -> m5(100) + m6(fallback 150) + m7(0) + m8(150) + m9(150) = 550.
+  // Disclosure toggle: expand m6 and fold m7 -> m5(100) + m6(fallback 160) + m7(0) + m8(160) + m9(160) = 580.
   const fold7 = makeResolver(new Set([7]))
-  expect(sumBottomSpacerHeight(baseKeys, baseRows, 5, state, fold7)).toBe(550)
+  expect(sumBottomSpacerHeight(baseKeys, baseRows, 5, state, fold7)).toBe(580)
 
-  // Prepending 2 older rows shifts indices by +2 (m6 is now index 8, folded; fallback stays 150).
+  // Prepending 2 older rows shifts indices by +2 (m6 is now index 8, folded; fallback stays 160).
   const prependedRows = [makeChatTestMessage('p0'), makeChatTestMessage('p1'), ...baseRows]
   const prependedKeys = prependedRows.map((r) => r.id)
   const fold8 = makeResolver(new Set([8]))
-  expect(sumBottomSpacerHeight(prependedKeys, prependedRows, 7, state, fold8)).toBe(600)
+  expect(sumBottomSpacerHeight(prependedKeys, prependedRows, 7, state, fold8)).toBe(640)
 
-  // Appending 1 unmeasured row adds 1 * fallback(150) -> 750.
+  // Appending 1 unmeasured row adds 1 * fallback(160) -> 800.
   const appendedRows = [...prependedRows, makeChatTestMessage('m10')]
   const appendedKeys = appendedRows.map((r) => r.id)
-  expect(sumBottomSpacerHeight(appendedKeys, appendedRows, 7, state, fold8)).toBe(750)
+  expect(sumBottomSpacerHeight(appendedKeys, appendedRows, 7, state, fold8)).toBe(800)
 
-  // Viewport width change clears measured heights and reverts unmeasured non-folded rows to default 88px (5 * 88 = 440).
+  // Viewport width change clears measured heights; non-folded rows keep the last estimate (5 * 160 = 800).
   const motion = { scope: 'inv', top: 0, dir: 'idle' as const, width: 390 }
   let invalidated = 0
   syncViewportWidth(motion, 780, { rowHeights: state, last: 7, n: appendedKeys.length }, () => {
     invalidated += 1
   })
   expect(invalidated).toBe(1)
-  expect(sumBottomSpacerHeight(appendedKeys, appendedRows, 7, state, fold8)).toBe(440)
+  expect(sumBottomSpacerHeight(appendedKeys, appendedRows, 7, state, fold8)).toBe(800)
 
-  // Switching layoutKey creates a fresh height state with default fallback (2 * 88 = 176).
+  // Switching layoutKey creates a fresh height state that starts from the last estimate (2 * 160 = 320).
   const ref: { current: RowHeightsState | null } = { current: state }
   const switched = syncRowHeights(ref, 'inv', '1.2:default:normal')
   expect(switched).not.toBe(state)
-  expect(sumBottomSpacerHeight(baseKeys, baseRows, 8, switched, fold6)).toBe(176)
+  expect(sumBottomSpacerHeight(baseKeys, baseRows, 8, switched, fold6)).toBe(320)
 })
