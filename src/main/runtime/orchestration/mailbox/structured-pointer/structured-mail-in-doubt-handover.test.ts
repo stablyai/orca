@@ -451,7 +451,7 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     const db1 = openDb(dbPath)
     const { mailbox, message } = createRunAndMessage(db1, SESSION_A)
     const inflightOpId = 'op-inflight-before-upgrade'
-    db1.reserveStructuredMailSend({
+    db1.structuredMailSends.reserveStructuredMailSend({
       mailbox_handle: mailbox,
       message_id: message.id,
       session_id: SESSION_A,
@@ -541,7 +541,9 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
       await h.drain(mailbox)
 
       // Still held in structured_mail_sends and still unread.
-      expect(db.getStructuredMailSend(mailbox, message.id)?.operation_id).toBe(opId)
+      expect(db.structuredMailSends.getStructuredMailSend(mailbox, message.id)?.operation_id).toBe(
+        opId
+      )
       expect(db.getMessageById(message.id)!.read).toBe(0)
     })
   })
