@@ -40,11 +40,16 @@ export function selectBareRecipientOwner(params: {
   ownerRunReadable: (runId: string) => boolean
   /** Whether the sender coordinates the named Run. */
   senderCoordinates?: (runId: string) => boolean
+  /** Routes a closed chat's mail to its Run even while nobody reads it. */
+  noSenderToRefuse?: true
   fallback: () => BareRecipientResolution
 }): BareRecipientResolution {
   const { handle } = params
   const boundRuns = params.boundRuns()
-  const boundReach = boundRuns.length > 0 && params.readsOwnMail ? params.fallback() : undefined
+  const boundReach =
+    boundRuns.length > 0 && params.readsOwnMail && !params.noSenderToRefuse
+      ? params.fallback()
+      : undefined
   const addressedRunId = params.explicitRunId ?? params.senderRunId
   const boundRun = boundRuns.find((run) => run.id === addressedRunId) ?? boundRuns[0]
   if (boundRun && !isNotLive(boundReach)) {
@@ -88,6 +93,7 @@ export function selectBareRecipientOwner(params: {
   const selectedRunId = selectHistoricalRun(ownerRunIds, params)
   // Only the Run the mail is about may take it; one nobody reads would hold it silently.
   if (
+    !params.noSenderToRefuse &&
     isNotLive(directReach) &&
     !(selectedRunId ? [selectedRunId] : ownerRunIds).every(params.ownerRunReadable)
   ) {

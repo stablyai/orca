@@ -26,7 +26,10 @@ import {
 } from '../../rpc/methods/orchestration/messaging/recipient-owner-selection'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../shared/orchestration/orchestration-session-caller-codes'
 import { currentRunCoordinatorOrcaSessionId } from '../db/runs/run-coordinator-orca-session'
-import { deriveStructuredSessionMailReach } from '../mailbox/routing/structured-session-mail-address'
+import {
+  deriveStructuredSessionMailReach,
+  sessionTabClosedCheck
+} from '../mailbox/routing/structured-session-mail-address'
 
 import { createCrewRecipientMailboxSelection } from './crew-recipient-mailbox-selection'
 import {
@@ -53,28 +56,16 @@ export function createCrewRecipientInputs(
   const dispatches = new Map<string, DispatchInput[]>()
   const owners = new Map<string, Map<string, CrewHistoryRun>>()
   const covered = new Set<string>()
-  let visible:
-    | ReturnType<NonNullable<AgentSessionRecordReader['getVisibleSessionTabIndex']>>
-    | undefined
-  let listed: ReadonlySet<string> = new Set()
-  let visibilityRead = false
-  const visibility = () => {
-    if (!visibilityRead) {
-      visible = records?.getVisibleSessionTabIndex?.()
-      listed = new Set(visible?.sessionIds ?? [])
-      visibilityRead = true
-    }
-    return visible
-  }
+  let listed: ReadonlySet<string> | undefined
+  const listedSessions = () =>
+    (listed ??= new Set(records?.getVisibleSessionTabIndex?.().sessionIds ?? []))
+  let closed: ReturnType<typeof sessionTabClosedCheck> | undefined
   const {
     keyFor,
     prepare: prepareIdentities,
     covered: identityCovered,
     livePane
-  } = createCrewRecipientWorkerFacts(query, running, canonical, () => {
-    visibility()
-    return listed
-  })
+  } = createCrewRecipientWorkerFacts(query, running, canonical, listedSessions)
   const currentRuns = (selected: Key[]) => {
     const missing = selected.filter((key) => !runs.has(sourceKey(key)))
     if (!missing.length) {
@@ -204,10 +195,8 @@ export function createCrewRecipientInputs(
       running(id),
       (liveId) => keyFor(liveId) !== undefined,
       () => {
-        const visible = visibility()
-        return visible
-          ? { present: visible.present, isListed: (id: string) => listed.has(id) }
-          : undefined
+        const isClosed = (closed ??= sessionTabClosedCheck(records))
+        return { present: true, isListed: (id) => !isClosed(id) }
       }
     ).kind
   }
@@ -267,10 +256,7 @@ export function createCrewRecipientInputs(
   const { finish, prepareExplicit, explicit, qualification } = createCrewRecipientMailboxSelection({
     query,
     running,
-    listedSessions: () => {
-      visibility()
-      return listed
-    },
+    listedSessions,
     currentRuns,
     currentRun,
     keyForInput,

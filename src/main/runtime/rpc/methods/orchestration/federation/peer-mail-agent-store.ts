@@ -34,8 +34,8 @@ export async function storePeerMailForAgent<R>(
     senderSnapshot: string | undefined
     /** Whether the resolved recipient may take it; otherwise it is dropped with a warning. */
     admits?: (to: string) => boolean
-    /** A reply coming home to this Orca's own asker keeps its routing. */
-    keepLegacyAttachedRouting?: true
+    /** A reply coming home to this Orca's own asker: see `resolveBareOrchestrationRecipient`. */
+    noSenderToRefuse?: true
     /** Drops mail for a Run that no longer exists, so it can't hold its conversation. */
     dropIfRunMissing?: true
     /** Keeps refused mail at the address it names, so it can't hold its conversation. */
@@ -57,7 +57,7 @@ export async function storePeerMailForAgent<R>(
     db,
     handle: to,
     terminalRecipient,
-    ...(params.keepLegacyAttachedRouting ? { keepLegacyAttachedRouting: true } : {})
+    ...(params.noSenderToRefuse ? { noSenderToRefuse: true } : {})
   })
   if (!recipient.ok) {
     if (params.dropIfRunMissing && to.startsWith('run:') && !db.getRun(to.slice('run:'.length))) {
@@ -93,12 +93,12 @@ export async function storePeerMailForAgent<R>(
   }
   // Its mailbox is its Dispatch, which only its Run home writes to. A reply coming home keeps
   // main's check: the live pane only.
-  const byRetainedHandle = !params.keepLegacyAttachedRouting
+  const byRetainedHandle = !params.noSenderToRefuse
   refuseLegacyAttachedRecipient(runtime, db, mailbox.to, 'Nothing was delivered.', byRetainedHandle)
   // Relayed replies coming home must not stall peer-mail-relay backoff on an unreadable terminal;
   // direct peerMailDeliver calls still refuse permanently unreadable terminals before insert.
   const messageType = params.type ?? 'status'
-  const takenByWaiter = params.keepLegacyAttachedRouting
+  const takenByWaiter = params.noSenderToRefuse
     ? runtime.hasMessageWaiterFor(mailbox.to, messageType)
     : admitQueuedTerminalDelivery(runtime, db, mailbox.to, messageType, false)
   const stored = db.peerMail.insertPeerMailMessage({

@@ -9,26 +9,30 @@ import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { createCrewRecipientInputs } from '../../../../orchestration/crew/crew-recipient-inputs'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { storePeerReply } from '../../../../orchestration/federation/peer-mail/peer-reply-store'
 import { retireCoordinatorChatRuns } from '../../../../orchestration/db/runs/retired-coordinator-runs'
 import { botChat } from '../federation/sending-bot-turn.test-fixture'
+import { tellSender } from './bot-request-sender-notice'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 
 const CLOSED = createOrcaSessionId(() => '11111111-1111-4111-8111-111111111111')
 const OPEN = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
 const ALSO_CLOSED = createOrcaSessionId(() => '33333333-3333-4333-8333-333333333333')
+const BACKGROUND = createOrcaSessionId(() => '44444444-4444-4444-8444-444444444444')
 
 let db: OrchestrationDb
 
 beforeEach(() => {
   db = new OrchestrationDb(':memory:')
   const records = new Map<string, ReturnType<typeof botChat>['record']>(
-    [CLOSED, OPEN, ALSO_CLOSED].map((id) => [id, botChat('Docs', id).record])
+    [CLOSED, OPEN, ALSO_CLOSED, BACKGROUND].map((id) => [id, botChat('Docs', id).record])
   )
   const store = {
     getConversation: (id: string) => records.get(id) ?? null,
     listConversations: () => [...records.values()],
     getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [OPEN] }),
-    isSessionTabRetired: (id: string) => id !== OPEN
+    isSessionTabRetired: (id: string) => id !== OPEN,
+    isSessionInBackground: (id: string) => id === BACKGROUND
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recipient routing reads only the host's record store.
   setStructuredAgentSessionHost({ deps: { store } } as unknown as StructuredAgentSessionHost)
@@ -100,7 +104,44 @@ it('refuses mail to a closed chat unless the Run it is about still has a reader'
   expect(route(CLOSED)).toBe('session_caller_not_live')
 })
 
-it('keeps mail to an open chat in the Run it leads', () => {
-  const run = runOf(OPEN)
-  expect(route(OPEN)).toBe(`run:${run}`)
+it.each([OPEN, BACKGROUND])('keeps mail to an open chat in the Run it leads', (chat) => {
+  const run = runOf(chat)
+  expect(route(chat)).toBe(`run:${run}`)
+})
+
+it("keeps a closed chat's reply and notice in its Run for the next coordinator", () => {
+  const runtime = new OrcaRuntimeService(null)
+  const run = runOf(CLOSED)
+  const conversation = db.peerMail.openHomePeerMailConversation({
+    environmentId: 'env_s',
+    peerFingerprint: 'fingerprint_s',
+    localParty: `orca_session_id:${CLOSED}`,
+    localPaneKey: null
+  })
+  storePeerReply(runtime, db, conversation, 'msg_reply', {
+    senderLabel: 'Ranger',
+    fromAddress: 'term_ranger',
+    subject: 'Re: Status check',
+    body: 'Done.',
+    threadId: null
+  })
+  const admitted = db.botRequests.admitBotRequest({
+    rootKey: 'ask',
+    fromBotId: 'asker',
+    toBotId: 'docs',
+    purpose: 'question',
+    depth: 1,
+    record: JSON.stringify({ purpose: 'question', toBotName: 'Docs', askers: [] }),
+    message: { id: 'msg_ask', from: `orca_session_id:${CLOSED}`, to: 'bot:docs', subject: 'Ready?' }
+  })
+  if (admitted.kind !== 'sent') {
+    throw new Error('The question was not admitted')
+  }
+  tellSender(runtime, db, admitted.message, 'unanswered', 'ended')
+
+  handOver(run, { chat: OPEN })
+  expect(db.getUnreadMessages(`run:${run}`).map((mail) => mail.subject)).toEqual([
+    'Re: Status check',
+    'Re: Ready?'
+  ])
 })

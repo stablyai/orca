@@ -136,6 +136,11 @@ describe('importPairedServerItem', () => {
       to_handle: `orca_session_id:${home}`
     })
 
+    await reply('msg_closed_no_run', `orca_session_id:${closed}`)
+    expect(computer.getMessageById('msg_closed_no_run')).toMatchObject({
+      to_handle: `orca_session_id:${closed}`
+    })
+
     // Its ask waited in the mailbox of a Run the chat led, so that is where it took part.
     const run = computer.createRun({
       objective: 'earlier work',
@@ -147,9 +152,7 @@ describe('importPairedServerItem', () => {
       .prepare('UPDATE messages SET to_handle = ? WHERE id = ?')
       .run(`run:${run.id}`, `msg_ask_${closed}`)
     await reply('msg_closed_chat', `orca_session_id:${closed}`)
-    expect(computer.getMessageById('msg_closed_chat')).toMatchObject({
-      to_handle: `orca_session_id:${closed}`
-    })
+    expect(computer.getMessageById('msg_closed_chat')).toMatchObject({ to_handle: `run:${run.id}` })
 
     await reply('msg_to_run', `run:${run.id}`)
     expect(computer.getMessageById('msg_to_run')).toMatchObject({ to_handle: `run:${run.id}` })

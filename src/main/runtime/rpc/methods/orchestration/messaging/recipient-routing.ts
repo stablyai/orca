@@ -175,6 +175,7 @@ export function resolveReplyRecipient(params: {
   originalRunId: string | undefined
   senderCoordinates?: (runId: string) => boolean
   terminalRecipient: TerminalAgentRecipient
+  noSenderToRefuse?: true
 }): { to: string; runId: string | undefined; warning?: SendRecipientWarning } {
   const { runtime, db, originalFrom, originalRunId } = params
   const unchanged = { to: originalFrom, runId: originalRunId }
@@ -197,7 +198,8 @@ export function resolveReplyRecipient(params: {
     handle: originalFrom,
     senderRunId: originalRunId,
     senderCoordinates: params.senderCoordinates,
-    terminalRecipient: params.terminalRecipient
+    terminalRecipient: params.terminalRecipient,
+    noSenderToRefuse: params.noSenderToRefuse
   })
   if (!recipient.ok) {
     throw new OrchestrationError(recipient.code, `${recipient.message} No reply was sent.`, {
@@ -244,8 +246,8 @@ export function resolveBareOrchestrationRecipient(params: {
   /** `resolveTerminalAgentRecipient(handle)`, awaited first; omit only where the handle cannot
    *  name a terminal agent. */
   terminalRecipient?: TerminalAgentRecipient
-  /** For mail coming home to this Orca's own sender, whose routing this refusal must not change. */
-  keepLegacyAttachedRouting?: true
+  /** Mail coming home or a notice: refusing it tells nobody, so it still queues in the recipient's Run. */
+  noSenderToRefuse?: true
 }): BareRecipientResolution {
   const { runtime, db, terminalRecipient: terminal = null } = params
   const sessionStore = readAgentSessionRecordStore()

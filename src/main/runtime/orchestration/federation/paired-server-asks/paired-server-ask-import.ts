@@ -287,7 +287,7 @@ export async function importPairedServerItem(
             teammate: asks.sharedHost === true
           }),
           admits: (to) => tookPart(db, item.conversationId, to),
-          keepLegacyAttachedRouting: true,
+          noSenderToRefuse: true,
           dropIfRunMissing: true,
           keepIfRefused: true
         },
