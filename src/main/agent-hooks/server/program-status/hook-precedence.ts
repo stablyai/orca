@@ -153,6 +153,19 @@ export function programBlockKeptByHook(
     : undefined
 }
 
+/** Copilot ends a failed API call with no hook, and reports `error` only once its retries ran out. */
+function isCopilotFailedTurn(
+  previous: EnrichedAgentHookEventPayload,
+  payload: ParsedAgentStatusPayload
+): boolean {
+  return (
+    previous.payload.agentType === 'copilot' &&
+    previous.payload.state === 'working' &&
+    payload.state === 'done' &&
+    payload.mainAgent?.outcome === 'failure'
+  )
+}
+
 /** Hook precedence ends at this time; undefined means no yield, Infinity means silence cannot end it. */
 export function programStatusHookYieldEndsAt(
   previous: EnrichedAgentHookEventPayload | undefined,
@@ -198,14 +211,7 @@ export function programStatusHookYieldEndsAt(
       Math.max(antigravityHelpersIdleAt, previous.receivedAt) + ANTIGRAVITY_PARENT_WAKE_GRACE_MS
     )
   }
-  // Copilot ends a failed API call with no hook, and reports `error` only once its retries ran out.
-  if (
-    sameAgent &&
-    previous.payload.agentType === 'copilot' &&
-    previous.payload.state === 'working' &&
-    payload.state === 'done' &&
-    payload.mainAgent?.outcome === 'failure'
-  ) {
+  if (sameAgent && isCopilotFailedTurn(previous, payload)) {
     return undefined
   }
   // A lapsed hold only means no child re-reported; a Pi roster still listing live children knows better.
