@@ -1,47 +1,34 @@
-import { expect, it } from 'vitest'
-import {
-  findCreatedWorktree,
-  findCreatedWorktreeByPhysicalPath
-} from './created-worktree-reconciliation'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import { git } from '../../../git/worktrees/catalog/core-worktree-repo.test-fixture'
+import { resolveCreatedWorktree } from './created-worktree-reconciliation'
 
-const worktrees = [
-  { path: '/real/repo/wt-feature', branch: 'refs/heads/other' },
-  { path: '/real/repo/wt-other', branch: 'refs/heads/feature' }
-]
+let root = ''
 
-const symlinkRealpath = async (path: string): Promise<string> =>
-  path.startsWith('/sym/repo/') ? path.replace('/sym/repo/', '/real/repo/') : path
-
-it('finds a checkout whose physical path differs from the symlinked request', async () => {
-  expect(
-    await findCreatedWorktreeByPhysicalPath(
-      worktrees,
-      '/sym/repo/wt-feature',
-      'linux',
-      symlinkRealpath
-    )
-  ).toBe(worktrees[0])
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true })
 })
 
-it('forgets a physical lookup that cannot resolve the request', async () => {
-  const missing = async (): Promise<string> => {
-    throw new Error('ENOENT')
+it.skipIf(process.platform === 'win32')(
+  'finds a checkout created through a symlinked path when a hook switched its branch',
+  async () => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-created-worktree-')))
+    mkdirSync(join(root, 'real', 'repo'), { recursive: true })
+    symlinkSync(join(root, 'real'), join(root, 'link'))
+    const repoPath = join(root, 'link', 'repo')
+    const worktreePath = join(root, 'link', 'feature')
+    git(repoPath, ['init', '-q'])
+    git(repoPath, ['commit', '-q', '--allow-empty', '-m', 'initial'])
+    git(repoPath, ['worktree', 'add', '-q', '-b', 'feature', worktreePath])
+    git(worktreePath, ['switch', '-q', '-c', 'switched-by-hook'])
+
+    const { created } = await resolveCreatedWorktree(repoPath, worktreePath, 'feature')
+
+    expect(created).toMatchObject({
+      path: join(root, 'real', 'feature'),
+      branch: 'refs/heads/switched-by-hook'
+    })
   }
-  expect(
-    await findCreatedWorktreeByPhysicalPath(worktrees, '/sym/repo/wt-feature', 'linux', missing)
-  ).toBeUndefined()
-})
-
-it('keeps the direct and branch fallbacks', () => {
-  expect(findCreatedWorktree(worktrees, '/real/repo/wt-feature', 'missing', 'linux')).toBe(
-    worktrees[0]
-  )
-  expect(findCreatedWorktree(worktrees, '/nowhere', 'feature', 'linux')).toBe(worktrees[1])
-})
-
-it('does not wait on a realpath that never settles', async () => {
-  const never = (): Promise<string> => new Promise(() => {})
-  expect(
-    await findCreatedWorktreeByPhysicalPath(worktrees, '/sym/repo/wt-feature', 'linux', never, 0)
-  ).toBeUndefined()
-})
+)
