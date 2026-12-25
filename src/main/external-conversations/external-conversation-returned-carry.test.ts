@@ -24,7 +24,7 @@ import {
 import { readJournalConnectorReplies } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
 import { actsForOwner, OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
-import { readBotActingTurn } from '../bots/bot-request-asker'
+import { readBotActingTurn } from '../bots/access/bot-request-asker'
 import { carriedFields, carriedMessages } from './external-conversation-returned-carry'
 
 // The real journal writer: a Slack message whose start failed, then the conversation's next message.

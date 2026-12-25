@@ -7,10 +7,9 @@ let current = NO_REGIONS
 const listeners = new Set<() => void>()
 let observing = false
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  // Why: one app-lifetime native subscription; restarting it would report no regions until the
-  // next layout pass.
+// Why: one app-lifetime native subscription; restarting it would report no regions until the
+// next layout pass.
+function observeRegions(): void {
   if (!observing && OrcaReservedRegions) {
     observing = true
     OrcaReservedRegions.addListener('onChange', (regions) => {
@@ -20,6 +19,11 @@ function subscribe(listener: () => void): () => void {
       }
     })
   }
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  observeRegions()
   return () => {
     listeners.delete(listener)
   }
@@ -43,9 +47,11 @@ export function useTopChromeOcclusions(): ReservedRegions['occlusions'] {
   return hasFoldDivision ? occlusions : NO_REGIONS.occlusions
 }
 
-/** Future native geometry only; cached frames must not overwrite a newer keyboard event. */
-export function subscribeReservedRegionChanges(
-  listener: (regions: ReservedRegions) => void
-): () => void {
-  return subscribe(() => listener(current))
+/** App-lifetime: the window's keyboard overlap whenever it changes, including while an iPad window is resized. */
+export function subscribeKeyboardInset(listener: (keyboardInset: number) => void): void {
+  // Why: any listener starts the native probes, and the regions are first reported only once.
+  observeRegions()
+  OrcaReservedRegions?.addListener('onKeyboardInsetChange', ({ keyboardInset }) =>
+    listener(keyboardInset)
+  )
 }
