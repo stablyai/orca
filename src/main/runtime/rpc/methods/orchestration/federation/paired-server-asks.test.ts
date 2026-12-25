@@ -29,7 +29,7 @@ import { makeTestBot } from '../../../../../bots/bot.test-fixture'
 import type * as RecipientRouting from '../messaging/recipient-routing'
 import { journals, RANGER_THREAD, withChat } from '../messaging/bot-recipient.test-fixture'
 import { DANA_ASKER, DANA_OPENER, runningTurnItems } from './sending-bot-turn.test-fixture'
-import { turnActsForOwner } from '../../../../../bots/bot-request-asker'
+import { turnActsForOwner } from '../../../../../bots/access/bot-request-asker'
 import {
   ASKER,
   DOCS_HOME,
@@ -576,6 +576,8 @@ describe('agents on a paired server messaging an agent on this computer', () => 
       fromBotName: 'Ranger',
       fromPairedComputer: 'Build Box'
     })
+    // The asking chat on the server has this ask's card, so its answer is shown there.
+    expect(record).not.toHaveProperty('cardless')
     const expected = 'Ranger on Build Box'
     expect(JSON.parse(request!.payload!).botRequest.from).toBe(expected)
     const { body } = structuredMailMessage({

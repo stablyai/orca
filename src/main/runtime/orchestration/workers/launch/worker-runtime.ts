@@ -4,10 +4,18 @@ import {
   type WorkerRuntime
 } from '../../../../../shared/orchestration/workers/worker-settings'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { updateWorkerObservation } from '../../db/worker-dispatch/worker-dispatch-outcome'
+import { queueWorkerObservation } from '../../db/worker-dispatch/worker-dispatch-outcome'
 import { workerDockSourceOfSession } from '../../dock/worker-dock-source'
-import { structuredWorkerIdentities } from '../../terminal-authority/structured-sessions/structured-worker-identity'
+import {
+  structuredWorkerIdentities,
+  type StructuredWorkerIdentity
+} from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { logWorkerLaunchObservationFailure } from './worker-launch-observation'
+
+const lastObservation = new WeakMap<
+  StructuredWorkerIdentity,
+  { db: OrchestrationDb; dispatchId: string; runtime?: WorkerRuntime }
+>()
 
 export function bindWorkerRuntime(sessionId: string, existingDb: () => OrchestrationDb | null) {
   try {
@@ -32,20 +40,38 @@ export function bindWorkerRuntime(sessionId: string, existingDb: () => Orchestra
     }
     return (executed?: Readonly<Record<string, string>>) => {
       try {
+        const selection = workerSelection(executed)
+        const runtime: WorkerRuntime | undefined = selection && { source: 'admitted', ...selection }
+        const last = lastObservation.get(identity)
+        if (
+          last?.db === db &&
+          last.dispatchId === dispatchId &&
+          last.runtime?.model === runtime?.model &&
+          last.runtime?.effort === runtime?.effort
+        ) {
+          return
+        }
         if (
           structuredWorkerIdentities.getBySessionId(root) !== identity ||
           owner() !== dispatchId
         ) {
           return
         }
-        const selection = workerSelection(executed)
-        const runtime: WorkerRuntime | undefined = selection && { source: 'admitted', ...selection }
-        updateWorkerObservation(db, dispatchId, (json) => {
-          const options: unknown = JSON.parse(json)
-          if (!options || typeof options !== 'object' || Array.isArray(options)) {
-            return json
+        lastObservation.set(identity, { db, dispatchId, runtime })
+        queueWorkerObservation(db, dispatchId, {
+          failed: () => lastObservation.delete(identity),
+          merge: (json) => {
+            let options: unknown
+            try {
+              options = JSON.parse(json)
+            } catch {
+              return json
+            }
+            if (!options || typeof options !== 'object' || Array.isArray(options)) {
+              return json
+            }
+            return JSON.stringify({ ...options, runtime })
           }
-          return JSON.stringify({ ...options, runtime })
         })
       } catch (error) {
         logWorkerLaunchObservationFailure(error)

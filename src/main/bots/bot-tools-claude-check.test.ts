@@ -1,4 +1,7 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY,
   claudeCliFlagSupport
@@ -42,17 +45,31 @@ vi.mock('../claude/claude-stream-json-connection', () => ({
   }
 }))
 
-const cli: BotToolsCli = {
-  agent: 'claude',
-  botId: 'bot-1',
-  folder: '/bot',
-  signInFolder: '/bot-sign-in',
-  otherBotFolders: [],
-  command: '/usr/bin/claude',
-  prefixArgs: [],
-  env: {},
-  accountHome: null
-}
+const dirs: string[] = []
+let cli: BotToolsCli
+
+beforeEach(() => {
+  state.launches = []
+  const configDir = mkdtempSync(join(tmpdir(), 'claude-check-needs-auth-'))
+  dirs.push(configDir)
+  cli = {
+    agent: 'claude',
+    botId: 'bot-1',
+    folder: '/bot',
+    signInFolder: '/bot-sign-in',
+    otherBotFolders: [],
+    command: '/usr/bin/claude',
+    prefixArgs: [],
+    env: { CLAUDE_CONFIG_DIR: configDir },
+    accountHome: configDir
+  }
+})
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
 
 async function docsTools(): Promise<SessionMcpTools> {
   return SessionMcpTools.for(
@@ -66,10 +83,6 @@ async function docsTools(): Promise<SessionMcpTools> {
     }
   )
 }
-
-beforeEach(() => {
-  state.launches = []
-})
 
 it('sends the next check its servers on argv after a CLI could not read them from initialize', async () => {
   const tools = await docsTools()
@@ -99,4 +112,22 @@ it('starts no CLI for a check let go of while its delivery was chosen', async ()
 
   await expect(check).rejects.toThrow()
   expect(state.launches).toEqual([])
+})
+
+it('clears stale Claude needs-auth entries for checked bot servers before spawning', async () => {
+  const configDir = cli.accountHome!
+  const cacheFile = join(configDir, 'mcp-needs-auth-cache.json')
+  writeFileSync(cacheFile, JSON.stringify({ atlassian: { timestamp: 1 }, keep: { timestamp: 2 } }))
+
+  const tools = await SessionMcpTools.for(
+    { grant: async () => ({ origin: 'http://127.0.0.1:4100', token: 'bot-token' }) },
+    { bot: { botId: 'bot-1', folder: '/bot' }, agent: 'claude' },
+    {
+      own: [{ name: 'atlassian', url: 'https://mcp.atlassian.com/v2/mcp', credential: 'cred1234' }]
+    }
+  )
+
+  await expect(claudeBotToolProblems(cli, tools)).rejects.toThrow('could not check the tools')
+
+  expect(JSON.parse(readFileSync(cacheFile, 'utf8'))).toEqual({ keep: { timestamp: 2 } })
 })

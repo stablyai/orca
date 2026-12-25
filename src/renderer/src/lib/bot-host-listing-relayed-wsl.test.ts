@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createStore } from 'zustand/vanilla'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { toRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
@@ -17,7 +18,8 @@ import {
   installBotHostListing,
   type BotHostListingInput
 } from './bot-host-listing'
-import { readBotHostState, setBotHostListing } from './bot-catalog-snapshot'
+import { readBotHostState, setBotHostListing, type BotHostListing } from './bot-catalog-snapshot'
+import { listRelayedWslBotHosts } from './bot-host-listing-relayed'
 
 const MACHINE = 'win-desktop'
 const RELAYED = toRelayedWslHostEnvironmentId({
@@ -98,7 +100,7 @@ describe('bots on a paired machine’s own WSL host', () => {
     const stale = statuses([BOTS_MOBILE_RUNTIME_CAPABILITY])
     expect(listing(view({ stopped: true }), stale, true).state).toBe('offline')
     expect(listing(view({ relay: 'unavailable' }), stale, true).state).toBe('offline')
-    // Idle-stopped: a bot read would wake it, booting the distro with no one asking (E9).
+    // Idle-stopped: a bot read would wake it, booting the distro with no one asking.
     expect(listing(view({ idle: true }), stale, true).state).toBe('offline')
     expect(listing(view(), statuses([BOTS_MOBILE_RUNTIME_CAPABILITY], false), true).state).toBe(
       'offline'
@@ -169,27 +171,43 @@ describe('a WSL host’s kept bots across restarts', () => {
     vi.unstubAllGlobals()
   })
 
+  function startListing(
+    webClient: boolean,
+    runtimeEnvironments: AppState['runtimeEnvironments'] = [machine]
+  ) {
+    const store = createStore<BotHostListingInput>(() => ({
+      runtimeEnvironments,
+      runtimeEnvironmentCatalogHydrated: false,
+      folderWorkspaces: [],
+      runtimeStatusByEnvironmentId: new Map()
+    }))
+    stops.push(installBotHostListing(store, webClient))
+    return store
+  }
+
   const install = async (runtimeEnvironments: AppState['runtimeEnvironments']) => {
     stops.push(installSharedBotHostCatalog())
     await vi.waitFor(() => expect(sharedBotHostsHydrated()).toBe(true))
-    stops.push(
-      installBotHostListing(
-        {
-          getState: () => ({
-            runtimeEnvironments,
-            runtimeEnvironmentCatalogHydrated: true,
-            folderWorkspaces: [],
-            runtimeStatusByEnvironmentId: new Map()
-          }),
-          subscribe: () => () => {}
-        },
-        false
-      )
-    )
+    startListing(false, runtimeEnvironments).setState({ runtimeEnvironmentCatalogHydrated: true })
   }
 
-  it('keeps them and lists the host offline while its machine stays paired and away', async () => {
-    await install([machine])
+  it('skips storage enumeration on paired web across runtime status updates', () => {
+    const key = vi.spyOn(localStorage, 'key')
+    const store = startListing(true)
+    store.setState({ runtimeEnvironmentCatalogHydrated: true })
+    store.setState({ runtimeStatusByEnvironmentId: statuses(null) })
+    store.setState({ runtimeStatusByEnvironmentId: statuses(null, false) })
+    expect(key).not.toHaveBeenCalled()
+  })
+
+  it('waits for both catalogs before restoring a paired machine’s offline host', async () => {
+    const key = vi.spyOn(localStorage, 'key')
+    stops.push(installSharedBotHostCatalog())
+    const store = startListing(false)
+    await vi.waitFor(() => expect(sharedBotHostsHydrated()).toBe(true))
+    expect(key).not.toHaveBeenCalled()
+    store.setState({ runtimeEnvironmentCatalogHydrated: true })
+    expect(key).toHaveBeenCalled()
     expect(saved.has(KEY)).toBe(true)
     expect(readBotHostState(HOST)).toBe('offline')
   })
@@ -218,5 +236,105 @@ describe('a WSL host’s kept bots across restarts', () => {
       await install([...envs])
       expectDropped()
     }
+  })
+})
+
+describe('a relayed WSL host this client also pairs directly', () => {
+  const INSTALLATION = '11111111-2222-4333-8444-555555555555'
+  const DIRECT = 'env-wsl-direct'
+  const withIdentity = (
+    environmentId: string,
+    installationId: string,
+    transport: 'ready' | 'disconnected' = 'ready'
+  ) =>
+    runtimeEnvironmentStatusFromSnapshot({
+      environmentId,
+      pairingRevision: 0,
+      sequence: 1,
+      checkedAt: 1,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing reads only these fields.
+      status: {
+        runtimeId: 'rt-wsl',
+        capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY],
+        hostDescriptor: { installationId }
+      } as RuntimeStatus,
+      verification: 'verified',
+      transport
+    })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing reads only id, key and pairing.
+  const direct = {
+    id: DIRECT,
+    name: 'Ubuntu (direct)',
+    hostKeyFingerprint: 'fp2',
+    pairingRevision: 1
+  } as unknown as AppState['runtimeEnvironments'][number]
+
+  it('lists its agents once, under the direct pairing', () => {
+    const both = new Map([
+      ...statuses([BOTS_MOBILE_RUNTIME_CAPABILITY]),
+      [DIRECT, withIdentity(DIRECT, INSTALLATION)]
+    ])
+    const relayed = view({ installationId: INSTALLATION, runtimeId: 'rt-wsl' })
+    expect(listing(relayed, both, false, [machine, direct]).state).toBeNull()
+    const result = computeBotHostListing(
+      {
+        runtimeEnvironments: [machine, direct],
+        runtimeEnvironmentCatalogHydrated: true,
+        folderWorkspaces: [],
+        runtimeStatusByEnvironmentId: both,
+        relayedWslHosts: [relayed]
+      },
+      { state: () => null, updateNeeded: [] },
+      { webClient: false }
+    )
+    const listed = result.hosts.map((entry) => entry.hostId)
+    expect(listed).toContain(toRuntimeExecutionHostId(DIRECT))
+    expect(listed).not.toContain(HOST)
+  })
+
+  it('keeps an idle relayed host listed, for its Wake, while the direct link is live', () => {
+    const both = new Map([...statuses(null), [DIRECT, withIdentity(DIRECT, INSTALLATION)]])
+    const asleep = view({ installationId: INSTALLATION, runtimeId: 'rt-wsl', idle: true })
+    expect(listing(asleep, both, false, [machine, direct]).state).toBe('offline')
+  })
+
+  it('never restores a folded host’s kept bots as an offline row of its own', () => {
+    const both = new Map([
+      ...statuses([BOTS_MOBILE_RUNTIME_CAPABILITY]),
+      [DIRECT, withIdentity(DIRECT, INSTALLATION)]
+    ])
+    const hosts: BotHostListing['hosts'][number][] = []
+    listRelayedWslBotHosts(
+      {
+        runtimeEnvironmentCatalogHydrated: true,
+        runtimeEnvironments: [machine, direct],
+        runtimeStatusByEnvironmentId: both,
+        relayedWslHosts: [view({ installationId: INSTALLATION, runtimeId: 'rt-wsl' })]
+      },
+      new Set([MACHINE, DIRECT]),
+      { state: () => 'live', keptHostIds: [HOST] },
+      hosts,
+      []
+    )
+    expect(hosts.map((entry) => entry.hostId)).not.toContain(HOST)
+  })
+
+  it('lists the relayed host’s agents live while only the relay reaches it', () => {
+    // The direct pairing's last verified status is kept across restarts; its link is down.
+    const both = new Map([
+      ...statuses([BOTS_MOBILE_RUNTIME_CAPABILITY]),
+      [DIRECT, withIdentity(DIRECT, INSTALLATION, 'disconnected')]
+    ])
+    const relayed = view({ installationId: INSTALLATION, runtimeId: 'rt-wsl' })
+    expect(listing(relayed, both, false, [machine, direct]).state).toBe('live')
+  })
+
+  it('still lists the relayed host when the direct pairing is another server', () => {
+    const both = new Map([
+      ...statuses([BOTS_MOBILE_RUNTIME_CAPABILITY]),
+      [DIRECT, withIdentity(DIRECT, '22222222-2222-4333-8444-555555555555')]
+    ])
+    const relayed = view({ installationId: INSTALLATION, runtimeId: 'rt-wsl' })
+    expect(listing(relayed, both, false, [machine, direct]).state).toBe('live')
   })
 })

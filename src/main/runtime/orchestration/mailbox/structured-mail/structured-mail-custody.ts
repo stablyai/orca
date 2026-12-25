@@ -6,7 +6,7 @@ import type { StructuredMailboxPointerHost } from '../structured-pointer/structu
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import { structuredMailboxCustody } from '../routing/structured-session-mail-target'
 import { structuredMailWasDeliveredWhole } from './structured-mail-whole'
-import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-reconciliation'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import { sessionMailTaker } from '../../db/messages/mail-taker'
@@ -22,7 +22,8 @@ import {
 
 /** A recorded send made again: under the same id when it was never admitted, or under a new one
  *  after a proven rejection and a later turn or /clear. */
-export type StructuredMailResend = { row: StructuredMailSendRow; renew: boolean }
+/** `probe`: a transient failure's due wave; only its oldest card is sent. */
+export type StructuredMailResend = { row: StructuredMailSendRow; renew: boolean; probe?: true }
 
 /** The host admits a new id only this young; past it a resend of a never-admitted send renews it. */
 const REUSABLE_OPERATION_AGE_MS =

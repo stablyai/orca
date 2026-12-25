@@ -4,7 +4,6 @@ import { installHiddenWindowFramePump } from './renderer/hidden-window-frame-pum
 import type { PreloadApi } from './api-types'
 import { installBrowserFindListener } from './renderer/renderer-runtime'
 import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
-import { exposeLayoutOwner } from './renderer/layout-owner-bridge'
 import { appApi } from './api/app-bridge'
 import { orcaProfilesApi } from './api/profiles/orca-profiles-bridge'
 import { platformApi } from './api/platform-bridge'
@@ -65,6 +64,7 @@ import { sharedBotHostsApi } from './api/shared-bot-hosts-bridge'
 import { avatarGenerationApi } from './api/avatar-generation-bridge'
 import { skillsApi } from './api/skills/skills-bridge'
 import { petApi } from './api/pets/pet-bridge'
+import { petWindowApi } from './api/pets/pet-window-bridge'
 import { appIconApi } from './api/window-ui/app-icon-bridge'
 import { browserPasswordsApi } from './api/browser/browser-passwords-bridge'
 import { browserApi } from './api/browser/browser-bridge'
@@ -79,6 +79,7 @@ import { notebookApi } from './api/document-preview/notebook-bridge'
 import { fsApi } from './api/filesystem/fs-bridge'
 import { gitApi } from './api/source-control/git-bridge'
 import { uiApi } from './api/window-ui/ui-bridge'
+import { ownershipApi } from './api/window-ui/ownership-bridge'
 import { statsApi } from './api/diagnostics/stats-bridge'
 import { memoryApi } from './api/diagnostics/memory-bridge'
 import { claudeUsageApi } from './api/agent-usage/claude-usage-bridge'
@@ -186,6 +187,7 @@ const api = {
   avatarGeneration: avatarGenerationApi,
   skills: skillsApi,
   pet: petApi,
+  petWindow: petWindowApi,
   appIcon: appIconApi,
   browser: browserApi,
   browserPasswords: browserPasswordsApi,
@@ -200,6 +202,7 @@ const api = {
   fs: fsApi,
   git: gitApi,
   ui: uiApi,
+  ownership: ownershipApi,
   stats: statsApi,
   memory: memoryApi,
   claudeUsage: claudeUsageApi,
@@ -227,8 +230,6 @@ const api = {
   agentStatus: agentStatusApi,
   speech: speechApi
 } satisfies PreloadApi
-
-exposeLayoutOwner(process.argv)
 
 if (process.contextIsolated) {
   try {

@@ -1,6 +1,6 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 
 /** Match a configured chord only where the Codex composer can change the next turn's mode. */
 export function handleNativeChatPlanModeShortcut(

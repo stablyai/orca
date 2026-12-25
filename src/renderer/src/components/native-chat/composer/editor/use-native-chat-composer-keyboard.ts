@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import { useNativeChatPlanMode } from '../controls/NativeChatComposerPlanChip'
 import { handleNativeChatPlanModeShortcut } from './native-chat-plan-mode-shortcut'
@@ -66,12 +66,14 @@ export function useNativeChatComposerKeyboard({
     snapshot: sessionOptionsSnapshot,
     focusComposer
   })
-  const keybindings = useAppStore((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (imeEnterGesture.ownsKeyDown(event)) {
       return
     }
     const canTogglePlan =
+      event.target instanceof HTMLElement &&
+      event.target.matches('[data-native-chat-prompt-editor="true"]') &&
       agent === 'codex' &&
       !launchPrompt &&
       !editSession &&

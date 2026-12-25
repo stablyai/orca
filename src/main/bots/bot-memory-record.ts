@@ -11,7 +11,6 @@ import {
   botMemoryLineKey,
   dropBotMemoryFact,
   isEmptyBotMemoryChange,
-  mergeBotMemoryChanges,
   tagBotMemoryChanges
 } from '../../shared/bot-memory-lines'
 import type { BotMemoryAuthor } from '../../shared/bots/bot-memory-history'
@@ -72,6 +71,19 @@ function noteRemoved({ removedAt, version }: Recorded, lines: readonly BotMemory
   }
 }
 
+/** What a change did to the file, and to the record beyond it. A fact keeps each line the file had
+ *  for it, so Undo can put them all back. */
+function changeOfBoth(file: BotMemoryChange, record: BotMemoryChange): BotMemoryChange {
+  const both = (ours: BotMemoryLine[], theirs: BotMemoryLine[]): BotMemoryLine[] => {
+    const known = new Set(ours.map(botMemoryLineKey))
+    return [...ours, ...theirs.filter((line) => !known.has(botMemoryLineKey(line)))]
+  }
+  return {
+    added: both(file.added, record.added),
+    removed: both(file.removed, record.removed)
+  }
+}
+
 export type BotMemoryRecord = ReturnType<typeof createBotMemoryRecord>
 
 export function createBotMemoryRecord(
@@ -81,11 +93,18 @@ export function createBotMemoryRecord(
   const bots = new Map<string, Recorded>()
 
   /** Runs `step` after the bot's earlier steps; what it returns is recorded, undefined keeps the
-   *  record, as written by chat `by` (absent: anyone else). Rejects with the step's error,
+   *  record, as written by the returned writer or chat `by` (absent: anyone else). Rejects with the step's error,
    *  recording nothing. */
   const after = async (
     botId: string,
-    step: (text: string | null) => Promise<string | null | undefined>,
+    step: (
+      text: string | null
+    ) => Promise<
+      | string
+      | null
+      | undefined
+      | { text: string; writer: string; onCommitted?: (version: number) => void }
+    >,
     by?: string
   ): Promise<void> => {
     let entry = bots.get(botId)
@@ -95,9 +114,14 @@ export function createBotMemoryRecord(
     }
     const recorded = entry
     const run = recorded.settled.then(async () => {
-      const text = await step(recorded.text)
+      const result = await step(recorded.text)
+      const { text, writer, onCommitted } =
+        result && typeof result === 'object'
+          ? result
+          : { text: result, writer: by ?? '', onCommitted: undefined }
       if (text !== undefined && text !== recorded.text) {
-        commit(recorded, text, by ?? '')
+        commit(recorded, text, writer)
+        onCommitted?.(recorded.version)
       }
     })
     recorded.settled = run.catch(() => {})
@@ -152,7 +176,7 @@ export function createBotMemoryRecord(
               : next === current || (await fs.replaceText(path, current, next))
           if (wrote) {
             const fromRecord = text === null ? NO_CHANGE : botMemoryChange(text, recorded)
-            made = mergeBotMemoryChanges(fromFile, fromRecord)
+            made = changeOfBoth(fromFile, fromRecord)
             if (owner && bots.get(botId) === owner) {
               noted(botId, by, made)
               // Both wordings, where the file's and the record's differ (a source tag dropped).

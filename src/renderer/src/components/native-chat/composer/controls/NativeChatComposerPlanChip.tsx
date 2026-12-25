@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { PencilRuler } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { AgentSessionInteractionMode } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import type { AgentSessionInteractionMode } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type {
   SessionOptionDescriptor,
   SessionOptionsSurface

@@ -29,10 +29,7 @@ describe('Stage 2 automatic moves', () => {
   it.each(WAKES)('moves an unanswered distro on a %s wake with the flag on', async (wake) => {
     await orchestrator.trigger('Ubuntu', wake)
     expect(ports.start).toHaveBeenCalledTimes(1)
-    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({
-      kind: 'done',
-      migrationId: 'm1'
-    })
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
   })
 
   it.each(WAKES)('touches nothing on a %s wake with the flag off', async (wake) => {
@@ -106,7 +103,7 @@ describe('Stage 2 automatic moves', () => {
     ['decline', { kind: 'parked', reason: 'declined', cause: 'not-asked' }],
     ['not-now', { kind: 'parked', reason: 'not-now' }]
   ] as const)(
-    'keeps the answer %s across the distro going and coming back (R38)',
+    'keeps the answer %s across the distro going and coming back',
     async (action, kept) => {
       let verdict: 'gone' | 'present' = 'gone'
       ports.finishedMove = () => ({ migrationId: 'm0' })

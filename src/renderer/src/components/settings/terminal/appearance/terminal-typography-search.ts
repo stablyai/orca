@@ -1,6 +1,8 @@
+import { getTerminalBoldFontWeightSearchEntry } from './terminal-bold-font-weight-search'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../../search/settings-search-keywords'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { getTerminalImageSearchEntries } from './terminal-image-search'
 
 const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
   {
@@ -9,14 +11,11 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
       'auto.components.settings.terminal.search.0fe0073f0c',
       'Default terminal font size for new panes and live updates.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.103cdb862f',
-        'typography'
-      ),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.33031c1465', 'text size')
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+      ['auto.components.settings.terminal.search.103cdb862f', 'typography'],
+      ['auto.components.settings.terminal.search.33031c1465', 'text size']
+    ])
   },
   {
     title: translate('auto.components.settings.terminal.search.651c993c32', 'Font family'),
@@ -24,14 +23,11 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
       'auto.components.settings.terminal.search.0acdc17891',
       'Default terminal font family for new panes and live updates.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.103cdb862f',
-        'typography'
-      ),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.b0bb76ae6b', 'font')
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+      ['auto.components.settings.terminal.search.103cdb862f', 'typography'],
+      ['auto.components.settings.terminal.search.b0bb76ae6b', 'font']
+    ])
   },
   {
     title: translate('auto.components.settings.terminal.search.7fabc609fa', 'Font weight'),
@@ -39,14 +35,11 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
       'auto.components.settings.terminal.search.98c18f2c77',
       'Controls the terminal text font weight.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.103cdb862f',
-        'typography'
-      ),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.20ce287cc6', 'weight')
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+      ['auto.components.settings.terminal.search.103cdb862f', 'typography'],
+      ['auto.components.settings.terminal.search.20ce287cc6', 'weight']
+    ])
   },
   {
     title: translate('auto.components.settings.terminal.search.c1794a43d7', 'Line height'),
@@ -54,50 +47,33 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
       'auto.components.settings.terminal.search.36a1b38bc8',
       'Controls the terminal line height multiplier.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.103cdb862f',
-        'typography'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.7341e3d00e',
-        'line height'
-      ),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.b2f52cb96c', 'spacing')
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+      ['auto.components.settings.terminal.search.103cdb862f', 'typography'],
+      ['auto.components.settings.terminal.search.7341e3d00e', 'line height'],
+      ['auto.components.settings.terminal.search.b2f52cb96c', 'spacing']
+    ])
   },
   {
     title: translate('auto.components.settings.terminal.search.e3dae5017c', 'Font ligatures'),
     description: translate(
       'auto.components.settings.terminal.search.893aa92997',
-      'Render programming ligatures (e.g. => → ≠ ≥) for fonts that ship them. "Auto" enables ligatures only for known ligature fonts (Fira Code, JetBrains Mono, Cascadia Code, Iosevka, etc.).'
+      'Combine characters into symbols when supported. Auto recognizes fonts such as Fira Code and JetBrains Mono.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.103cdb862f',
-        'typography'
-      ),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.afc8d5f790', 'ligatures'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.7ab424c4d3', 'ligature'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.7f7640c29e', 'fira code'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.35c2311a33',
-        'jetbrains mono'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.e3aeea308e',
-        'cascadia code'
-      ),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.6ded6297fe', 'iosevka'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.a16224d16a', 'calt'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.d5e6c7fab1',
-        'font features'
-      )
-    ]
-  }
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+      ['auto.components.settings.terminal.search.103cdb862f', 'typography'],
+      ['auto.components.settings.terminal.search.afc8d5f790', 'ligatures'],
+      ['auto.components.settings.terminal.search.7ab424c4d3', 'ligature'],
+      ['auto.components.settings.terminal.search.7f7640c29e', 'fira code'],
+      ['auto.components.settings.terminal.search.35c2311a33', 'jetbrains mono'],
+      ['auto.components.settings.terminal.search.e3aeea308e', 'cascadia code'],
+      ['auto.components.settings.terminal.search.6ded6297fe', 'iosevka'],
+      ['auto.components.settings.terminal.search.a16224d16a', 'calt'],
+      ['auto.components.settings.terminal.search.d5e6c7fab1', 'font features']
+    ])
+  },
+  ...getTerminalBoldFontWeightSearchEntry()
 ])
 
 export const getTerminalTypographySearchEntries = createLocalizedCatalog(() => [
@@ -113,21 +89,18 @@ export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.terminal.search.b1061a2826', 'GPU acceleration'),
     description: translate(
       'auto.components.settings.terminal.search.8f9f953de7',
-      'Controls whether the terminal uses xterm.js WebGL rendering. Auto tries WebGL when the renderer is supported, with conservative fallback for software or unknown GPU renderers.'
+      'Auto tries WebGL and falls back to the DOM for software or unknown GPUs.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.db82cb13b0', 'gpu'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.4b4e80d850',
-        'acceleration'
-      ),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.6cddc858ba', 'webgl'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.fffa9ab980', 'renderer'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.bc7ae1f7c0', 'rendering'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.7d924d870d', 'graphics'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.1abcf4d7de', 'linux')
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+      ['auto.components.settings.terminal.search.db82cb13b0', 'gpu'],
+      ['auto.components.settings.terminal.search.4b4e80d850', 'acceleration'],
+      ['auto.components.settings.terminal.search.6cddc858ba', 'webgl'],
+      ['auto.components.settings.terminal.search.fffa9ab980', 'renderer'],
+      ['auto.components.settings.terminal.search.bc7ae1f7c0', 'rendering'],
+      ['auto.components.settings.terminal.search.7d924d870d', 'graphics'],
+      ['auto.components.settings.terminal.search.1abcf4d7de', 'linux']
+    ])
   },
   {
     title: translate(
@@ -136,49 +109,23 @@ export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.terminal.search.minimumContrast.description',
-      'Improve text readability or preserve the colors chosen by terminal programs.'
+      'Improve readability or keep the app’s original colors.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.minimumContrast.contrast',
-        'contrast'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.minimumContrast.minimum',
-        'minimum'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.minimumContrast.ratio',
-        'ratio'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.minimumContrast.readability',
-        'readability'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.minimumContrast.wcag',
-        'wcag'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.minimumContrast.powerline',
-        'powerline'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.minimumContrast.statusline',
-        'statusline'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.minimumContrast.dim',
-        'dim'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.minimumContrast.colors',
-        'colors'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+      ['auto.components.settings.terminal.search.minimumContrast.contrast', 'contrast'],
+      ['auto.components.settings.terminal.search.minimumContrast.minimum', 'minimum'],
+      ['auto.components.settings.terminal.search.minimumContrast.ratio', 'ratio'],
+      ['auto.components.settings.terminal.search.minimumContrast.readability', 'readability'],
+      ['auto.components.settings.terminal.search.minimumContrast.wcag', 'wcag'],
+      ['auto.components.settings.terminal.search.minimumContrast.powerline', 'powerline'],
+      ['auto.components.settings.terminal.search.minimumContrast.statusline', 'statusline'],
+      ['auto.components.settings.terminal.search.minimumContrast.dim', 'dim'],
+      ['auto.components.settings.terminal.search.minimumContrast.colors', 'colors']
+    ])
   },
-  ...getTerminalBoldBrightSearchEntry()
+  ...getTerminalBoldBrightSearchEntry(),
+  ...getTerminalImageSearchEntries()
 ])
 
 export const getTerminalBoldBrightSearchEntry = createLocalizedCatalog(() => [
@@ -189,18 +136,15 @@ export const getTerminalBoldBrightSearchEntry = createLocalizedCatalog(() => [
     ),
     description: translate(
       'components.settings.TerminalRendering.boldBrightDescription',
-      'Draw bold text in the bright variant of the eight base ANSI colors. Turn off to keep them in their normal colors.'
+      'Use brighter versions of the eight base ANSI colors for bold text.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword('components.settings.terminal.search.bold', 'bold'),
-      ...translateSearchKeyword('components.settings.terminal.search.bright', 'bright'),
-      ...translateSearchKeyword('components.settings.terminal.search.ansi', 'ansi'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.minimumContrast.colors',
-        'colors'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+      ['components.settings.terminal.search.bold', 'bold'],
+      ['components.settings.terminal.search.bright', 'bright'],
+      ['components.settings.terminal.search.ansi', 'ansi'],
+      ['auto.components.settings.terminal.search.minimumContrast.colors', 'colors']
+    ])
   }
 ])
 
@@ -211,25 +155,25 @@ export const getTerminalCursorSearchEntries = createLocalizedCatalog(() => [
       'auto.components.settings.terminal.search.275a9d6395',
       'Default cursor appearance for Orca terminal panes.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.6eaf7ee0e4', 'cursor'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.a6e9dcc829', 'bar'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.015c82349f', 'block'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.eefd1d8332', 'underline')
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+      ['auto.components.settings.terminal.search.6eaf7ee0e4', 'cursor'],
+      ['auto.components.settings.terminal.search.a6e9dcc829', 'bar'],
+      ['auto.components.settings.terminal.search.015c82349f', 'block'],
+      ['auto.components.settings.terminal.search.eefd1d8332', 'underline']
+    ])
   },
   {
-    title: translate('auto.components.settings.terminal.search.b03d01fd49', 'Blinking Cursor'),
+    title: translate('auto.components.settings.terminal.search.b03d01fd49', 'Blinking cursor'),
     description: translate(
       'auto.components.settings.terminal.search.a27f6edf52',
-      'Uses the blinking variant of the selected cursor shape.'
+      'Make the selected cursor shape blink.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.6eaf7ee0e4', 'cursor'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.25f606d9e5', 'blink')
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+      ['auto.components.settings.terminal.search.6eaf7ee0e4', 'cursor'],
+      ['auto.components.settings.terminal.search.25f606d9e5', 'blink']
+    ])
   },
   {
     title: translate('auto.components.settings.terminal.search.317af36f37', 'Cursor opacity'),
@@ -237,14 +181,11 @@ export const getTerminalCursorSearchEntries = createLocalizedCatalog(() => [
       'auto.components.settings.terminal.search.d4f7d1ce5c',
       'Opacity of the terminal cursor.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.6eaf7ee0e4', 'cursor'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.46d99ef4bb', 'opacity'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.4f7f8f28ca',
-        'transparency'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+      ['auto.components.settings.terminal.search.6eaf7ee0e4', 'cursor'],
+      ['auto.components.settings.terminal.search.46d99ef4bb', 'opacity'],
+      ['auto.components.settings.terminal.search.4f7f8f28ca', 'transparency']
+    ])
   }
 ])

@@ -2,16 +2,23 @@ import type { Stats } from 'node:fs'
 import { lstat, open } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import type { LedgerLease } from '../rollouts/codex-session-ledger-cache'
+import {
+  COMPRESSED_ROLLOUT_SUFFIX,
+  isRolloutTwinKeptFromStore
+} from '../rollouts/codex-rollout-compressed-twin'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import {
   createCodexSessionAuditAppender,
+  serializeCodexSessionAuditRecord,
+  type CodexSessionBackfillAuditWriter
+} from '../rollouts/codex-session-ledger-stream'
+import {
   createCodexSessionBackfillDiagnosticEventId,
   createCodexSessionBackfillFileEventId,
   describeCodexSessionBackfillErrorCode,
   readCodexSessionBackfillAuditCoverage,
-  serializeCodexSessionAuditRecord,
-  type CodexSessionBackfillAuditCoverage,
-  type CodexSessionBackfillAuditWriter
+  type CodexSessionBackfillAuditCoverage
 } from './codex-session-backfill-audit'
 import type { CodexSessionBackfillSummary } from './codex-session-backfill-types'
 
@@ -46,6 +53,7 @@ export type CodexSessionBackfillAuditPass = {
     managedSessionFilePath: string,
     systemSessionFilePath: string
   ): Promise<boolean>
+  release(): void
   flush(): Promise<void>
   finish(summary: CodexSessionBackfillSummary): Promise<void>
 }
@@ -54,10 +62,12 @@ export async function createCodexSessionBackfillAuditPass(
   auditLogPath: string,
   canReplay = false
 ): Promise<CodexSessionBackfillAuditPass> {
-  let loaded: CodexSessionBackfillAuditCoverage | undefined
+  const committedFiles = new Set<string>()
+  const committedDiagnostics = new Set<string>()
+  let loaded: LedgerLease<CodexSessionBackfillAuditCoverage> | undefined
   const getCoverage = async (): Promise<CodexSessionBackfillAuditCoverage> => {
     loaded ??= await readCodexSessionBackfillAuditCoverage(auditLogPath)
-    return loaded
+    return loaded.value
   }
   const append = createCodexSessionAuditAppender(auditLogPath)
   let auditChanged = false
@@ -80,7 +90,7 @@ export async function createCodexSessionBackfillAuditPass(
       auditChanged = true
       if (loaded) {
         for (const id of queuedIds) {
-          loaded.fileEventIds.add(id)
+          committedFiles.add(id)
         }
       }
     } else {
@@ -120,6 +130,10 @@ export async function createCodexSessionBackfillAuditPass(
 
   const pass: CodexSessionBackfillAuditPass = {
     appendRecord,
+    release() {
+      loaded?.release?.()
+      loaded = undefined
+    },
     flush,
     async recordExisting(summary, source, target, targetStat): Promise<void> {
       summary.skippedExistingFiles += 1
@@ -127,7 +141,12 @@ export async function createCodexSessionBackfillAuditPass(
       const fileEventId = targetStat
         ? createCodexSessionBackfillFileEventId(target, targetStat)
         : undefined
-      if (fileEventId && (coverage.fileEventIds.has(fileEventId) || queuedIds.has(fileEventId))) {
+      if (
+        fileEventId &&
+        (coverage.fileEventIds.has(fileEventId) ||
+          committedFiles.has(fileEventId) ||
+          queuedIds.has(fileEventId))
+      ) {
         return
       }
       await publish('existing', source, target, fileEventId)
@@ -147,23 +166,33 @@ export async function createCodexSessionBackfillAuditPass(
         ...record,
         sourceStat
       })
-      if (coverage.diagnosticEventIds.has(diagnosticEventId)) {
+      if (
+        coverage.diagnosticEventIds.has(diagnosticEventId) ||
+        committedDiagnostics.has(diagnosticEventId)
+      ) {
         return
       }
       if (await appendRecord({ ...record, diagnosticEventId })) {
-        coverage.diagnosticEventIds.add(diagnosticEventId)
+        committedDiagnostics.add(diagnosticEventId)
       }
     },
     async probeTargetOrSkip(summary, systemSessionsRoot, source, target): Promise<boolean> {
       const plainTarget = target.replace(/\.zst$/, '')
+      const compressedTarget = `${plainTarget}.zst`
       const plain = await readCodexSessionTargetStat(plainTarget)
-      const existing = plain ?? (await readCodexSessionTargetStat(`${plainTarget}.zst`))
-      if (existing) {
+      const compressed = plain ? null : await readCodexSessionTargetStat(compressedTarget)
+      // A rollout resumed after its `.zst` was published holds turns the `.zst` lacks, so it joins.
+      if (
+        plain ||
+        (compressed &&
+          (source.endsWith(COMPRESSED_ROLLOUT_SUFFIX) ||
+            (await isRolloutTwinKeptFromStore(source, plainTarget).catch(() => true))))
+      ) {
         await pass.recordExisting(
           summary,
           source,
-          plain ? plainTarget : `${plainTarget}.zst`,
-          existing
+          plain ? plainTarget : compressedTarget,
+          plain ?? compressed
         )
         return true
       }

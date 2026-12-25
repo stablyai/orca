@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AgentSessionSubscribeEvent } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { sendingTextAppends } from '../../../../../../shared/agent-session/view/live-read/agent-session-text-append'
-import type { SqlAgentSessionJournal } from '../../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../../../agent-session-journal/store/journal-sql-store'
 import type { Subscriber } from '../agent-session-subscribe-input'
 import type { SubscriberDeliveryPort } from '../agent-session-subscriber-catch-up'
 import {
@@ -225,7 +225,9 @@ it('counts the page submissions against the room live text may take', () => {
   const live = reply('x'.repeat(256 * 1024))
   const form = (item: AgentJournalRenderItem) => ({ item, bytes: JSON.stringify(item).length })
   const submissions = ['y'.repeat(1900 * 1024)]
-  expect(withSubscriberLiveText([saved], () => [live], form, undefined, submissions)).toEqual([
-    saved
-  ])
+  expect(
+    withSubscriberLiveText([saved], () => [live], form, undefined, {
+      besides: submissions
+    })
+  ).toEqual([saved])
 })

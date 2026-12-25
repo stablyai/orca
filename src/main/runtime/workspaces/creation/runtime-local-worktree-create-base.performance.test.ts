@@ -60,6 +60,7 @@ async function createFromLocalBase(repoPath: string, worktreePath: string, baseB
     allowLocalBaseFallback: false,
     resolveRemoteTrackingBase: async () => null,
     hasRemoteTrackingRef: async () => false,
+    fetchRemote: async () => {},
     refreshRemoteTrackingBase: async () => ({ ok: true }),
     timing: createWorktreeCreateTimingRecorder()
   })

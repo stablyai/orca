@@ -6,8 +6,8 @@ import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { hostBotsKey, readHostBots } from './host-bots-read'
-import type { PhoneBot } from './host-bots-operations'
+import { hostBotsKey, readHostBots } from './core/host-bots-read'
+import type { PhoneBot } from './core/host-bots-operations'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
 import { MobileBotsReorderSheet } from './MobileBotsReorderSheet'
@@ -183,12 +183,16 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
           executionHost={currentDeleting.hostId}
           group={currentDeleting.group}
           onClose={() => setDeleting(null)}
-          onDeleted={changed}
+          onDeleted={() => changed(currentDeleting.hostId)}
           onError={controller.state.setActionError}
         />
       ) : null}
       {currentEditing && editClient ? (
         <MobileBotGroupMembers
+          place={{
+            pairedHostId: currentEditing.pairedHostId,
+            executionHost: currentEditing.hostId
+          }}
           key={
             currentEditing.group === 'new'
               ? 'new'
@@ -205,7 +209,7 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
           }}
           onSaved={(group) => {
             const on = currentEditing.hostId
-            changed()
+            changed(on)
             if (currentEditing.ticket !== editRequest.current) {
               return
             }

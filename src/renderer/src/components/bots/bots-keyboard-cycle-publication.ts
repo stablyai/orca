@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
-import { useSidebarKeyboardPreview } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useRowKeyboardPreview } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
+import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   clearBotsKeyboardCycleEntries,
@@ -80,12 +82,29 @@ function readCycleEntries(args: {
  * Which bot row lights. A held key previews a row before it opens, as in Projects: the preview
  * stands for the open workspace, so only the previewed row is highlighted.
  */
-export function useBotsActiveHome(activeWorkspaceId: string | null): {
-  keyboardPreview: ReturnType<typeof useSidebarKeyboardPreview>
+export function useBotsActiveHome(
+  activeWorkspaceId: string | null,
+  entries: readonly CycleListEntry[]
+): {
+  keyboardPreview: ReturnType<typeof useRowKeyboardPreview>
   isActiveHome: (bot: Bot, homeId: string) => boolean
 } {
-  const keyboardPreview = useSidebarKeyboardPreview()
-  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  const homes = useMemo(() => {
+    const keys = new Set<string>()
+    for (const entry of entries) {
+      if (entry.kind === 'bot') {
+        keys.add(composeWorktreeHostIdentity(entry.bot.hostId, folderWorkspaceKey(entry.home.id)))
+      }
+    }
+    return keys
+  }, [entries])
+  const keyboardPreview = useRowKeyboardPreview((preview) =>
+    homes.has(composeWorktreeHostIdentity(preview.executionHostId, preview.worktreeId))
+  )
+  const activeHostId = useAppStoreKey(
+    'activeWorkspaceExecutionHostId',
+    (activeWorkspaceExecutionHostId) => activeWorkspaceExecutionHostId ?? null
+  )
   const isActiveHome = (bot: Bot, homeId: string): boolean => {
     const key = folderWorkspaceKey(homeId)
     // The same home id on two computers is two rows, and only the open one's computer lights. An
