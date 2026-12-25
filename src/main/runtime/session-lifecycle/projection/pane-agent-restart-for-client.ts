@@ -1,4 +1,4 @@
-import { OrcaRuntimeWithAntigravityRunningPaneAccountMove } from './antigravity-running-pane-account-move'
+import { OrcaRuntimeWithRunningPaneMoves } from './running-pane-moves'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   isResumableTuiAgent,
@@ -45,7 +45,7 @@ export const HOST_RESTART_REFUSALS: Record<AgentPaneRestartRefusal, PaneAgentRes
 
 /** A paired client's Resume or Start new session, run by the host itself when no window of its own
  *  holds the pane: a serve host has none, and a desktop restarts only panes it has mounted. */
-export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRuntimeWithAntigravityRunningPaneAccountMove {
+export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRuntimeWithRunningPaneMoves {
   async restartPaneAgentOnHost(
     handle: string,
     request: Omit<PaneAgentRestartRequest, 'paneKey'>

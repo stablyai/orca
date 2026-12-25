@@ -5874,7 +5874,8 @@
     },
     "commitRunners": {
       "commitFailed": "Commit failed",
-      "actionFailed": "Source control action failed"
+      "actionFailed": "Source control action failed",
+      "unconfirmed": "Not confirmed. Check the commits before committing again."
     },
     "loaders": {
       "loadFailed": "Unable to load source control",
@@ -6692,6 +6693,7 @@
     "listErrors": {
       "connectJiraFailed": "Failed to connect Jira",
       "connectLinearFailed": "Failed to connect Linear",
+      "createIssueUnconfirmed": "Not confirmed. Check the issues before creating it again.",
       "createLinearIssueFailed": "Failed to create Linear issue",
       "createProviderIssueFailed": "Failed to create {{provider}} issue",
       "createTaskFailed": "Failed to create task",
@@ -8573,6 +8575,7 @@
         "unavailable": "Can’t reach this app. Check the address, then try again.",
         "noTool": "This bot no longer has that tool.",
         "desktopOnly": "Sign in from Orca on {{host}}.",
+        "noKeyring": "This computer has no system keyring, so Orca can’t save a sign-in here.",
         "denied": "Access wasn’t allowed.",
         "expired": "The sign-in expired. Try again.",
         "couldNotSignIn": "Couldn’t sign in. Try again."

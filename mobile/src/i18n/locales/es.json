@@ -5483,7 +5483,8 @@
     },
     "commitRunners": {
       "actionFailed": "No se pudo realizar la acción de control de código fuente",
-      "commitFailed": "No se pudo hacer commit"
+      "commitFailed": "No se pudo hacer commit",
+      "unconfirmed": "Sin confirmar. Revisa los commits antes de volver a hacer commit."
     },
     "conflictAbort": {
       "abortMerge": "Cancelar fusión",
@@ -5659,6 +5660,7 @@
       "discardButton": "Descartar",
       "discardConfirmMessage": "¿Descartar los cambios de \"{{path}}\"? Esta acción no se puede deshacer.",
       "discardTitle": "Descartar cambio",
+      "loadBranchesFailed": "No se pudieron cargar las ramas",
       "openPrMessage": "¿Abrirla en tu navegador?",
       "openPrWithWarning": "¿Abrirla en tu navegador?\n\n{{warning}}",
       "prCreatedTitle": "Solicitud de extracción creada",
@@ -6594,6 +6596,7 @@
     "listErrors": {
       "connectJiraFailed": "Error al conectar Jira",
       "connectLinearFailed": "Error al conectar Linear",
+      "createIssueUnconfirmed": "Sin confirmar. Revisa las incidencias antes de volver a crearla.",
       "createLinearIssueFailed": "Error al crear el problema de Linear",
       "createProviderIssueFailed": "Error al crear el problema de {{provider}}",
       "createTaskFailed": "Error al crear la tarea",

@@ -1,4 +1,7 @@
 import { TerminalCommandPaint, type CommandPaintMarks } from '../input/terminal-command-paint'
+import { TerminalAgentStatusPublisher } from './terminal-derived-agent-facts'
+import { TerminalPaneAttribution } from './terminal-pane-attribution'
+import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import { CommandFinishArbiter, commandMarkAgent } from './command-finish-arbiter'
 import { isUserQuitExitStatus } from '../../../../shared/terminal/shell/user-quit-exit-status'
 import { notifyWorktreeActivity } from '../../../ipc/worktrees/git/worktree-activity-signal'
@@ -31,6 +34,11 @@ import type { TerminalTitleFactMeta } from '../../../../shared/terminal/output/t
 export type ShellCommandFinish = [ptyId: string, exitCode: number | null, markedAt: StopMoment]
 
 export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRuntimeWithScheduleWaitBlockedCheck {
+  abstract getAgentStatusTerminalHandleForPaneKey(paneKey: string): string | undefined
+  protected abstract recordAgentPromptLifecycleState(
+    ptyId: string,
+    status: AgentStatus | null
+  ): void
   protected abstract retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void
   protected abstract clearAgentTitleAtShell(ptyId: string): Promise<void>
   abstract readCommandMarkForeground(
@@ -43,6 +51,36 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     ptyId: string,
     exitedSince?: number
   ): Promise<'live' | 'unverifiable' | 'exited' | null>
+
+  protected readonly paneAttribution = new TerminalPaneAttribution({
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getLeaves: (ptyId) => this.getLeavesForPty(ptyId),
+    paneKeyOf: (leaf) => this.makeRuntimePaneKey(leaf),
+    paneOf: (pty) => this.paneOfPty(pty),
+    terminalHandleOf: (paneKey) => this.getAgentStatusTerminalHandleForPaneKey(paneKey),
+    hasStatusListener: () => Boolean(this.onTerminalAgentStatus)
+  })
+
+  protected readonly agentStatusPublisher = new TerminalAgentStatusPublisher({
+    hasPty: (ptyId) => this.ptysById.has(ptyId),
+    targetsOf: (ptyId) => this.paneAttribution.statusTargets(ptyId),
+    isStoppedReversibly: (ptyId) => this.isStoppedReversibly(ptyId),
+    recordPromptLifecycle: (ptyId, status) => this.recordAgentPromptLifecycleState(ptyId, status),
+    statusListener: () => this.onTerminalAgentStatus,
+    facetListener: () => this.onTerminalProgramStatusFacet
+  })
+
+  protected emitTerminalAgentStatusEvents(
+    ...args: Parameters<TerminalAgentStatusPublisher['publish']>
+  ): void {
+    this.agentStatusPublisher.publish(...args)
+  }
+
+  protected isStoppedReversibly(ptyId: string): boolean {
+    return this.intentionalPtyStops
+      .claimExit(ptyId, this.ptysById.get(ptyId)?.incarnationId)
+      .includes('reversible')
+  }
 
   private readonly commandFinishes = new CommandFinishArbiter({
     agentFor: (ptyId) => {
@@ -99,11 +137,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     }
   }
 
-  private applyShellCommandFinished(
-    ptyId: string,
-    exitCode: number | null,
-    markedAt: StopMoment
-  ): void {
+  private applyShellCommandFinished(...[ptyId, exitCode, markedAt]: ShellCommandFinish): void {
     // Before the probe the mark starts: its status tells a user's quit from a signal (#9827).
     const commandStartedAt = this.commandStartedAtByPtyId.get(ptyId)
     this.commandStartedAtByPtyId.delete(ptyId)
@@ -181,9 +215,15 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     }
     this.oscTitleScanTailByPtyId.delete(ptyId)
     this.clearPtyEscapeTail(ptyId)
-    this.osc7ScanTailByPtyId.delete(ptyId)
+    this.terminalCwds.dropPartialReport(ptyId)
     this.agentStatusOscProcessorsByPtyId.delete(ptyId)
     this.disposeHeadlessTerminal(ptyId)
+    // The gap may hold the program's end, and the fresh parser no longer knows its records.
+    const entry = this.ptyTitleTrackersByPtyId.get(ptyId)
+    if (entry && entry.programActivity !== null) {
+      entry.tracker.endProgramActivity()
+    }
+    this.agentStatusPublisher.clearLiveFacet(ptyId)
   }
 
   // A backend-owned desktop retains a headless graph even with live document ports.
@@ -227,7 +267,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
       seq: this.ptyOutputSequenceById.get(ptyId) ?? 0,
       facts,
       ...(options.replay ? { replay: true } : {}),
-      ...this.resolveTerminalSideEffectAttribution(ptyId)
+      ...this.paneAttribution.sideEffectPane(ptyId)
     }
     // The window's own feed carries no teammate's own terminal.
     if (this.terminalSideEffectLocalConsumerAvailable && this.isOwnerPtyId(ptyId)) {
@@ -240,36 +280,6 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     if (this.countTerminalSideEffectConsumingClientEventListeners() > 0) {
       this.emitClientEvent({ type: 'terminalSideEffects', batch })
     }
-  }
-
-  /** Same attribution resolution as emitTerminalAgentStatusEvents: prefer the
-   *  first mounted leaf, fall back to the spawn-time PTY record binding. */
-  protected resolveTerminalSideEffectAttribution(ptyId: string): {
-    worktreeId?: string
-    tabId?: string
-    paneKey?: string
-    connectionId?: string | null
-  } {
-    const pty = this.ptysById.get(ptyId)
-    const connectionId = pty?.connectionId ?? null
-    for (const leaf of this.getLeavesForPty(ptyId)) {
-      return {
-        worktreeId: leaf.worktreeId,
-        tabId: leaf.tabId,
-        paneKey: this.makeRuntimePaneKey(leaf),
-        connectionId
-      }
-    }
-    const recorded = this.paneOfPty(pty)
-    if (pty && recorded.paneKey) {
-      return {
-        worktreeId: pty.worktreeId,
-        ...(recorded.tabId ? { tabId: recorded.tabId } : {}),
-        paneKey: recorded.paneKey,
-        connectionId
-      }
-    }
-    return {}
   }
 
   /** Title-only replay batch for renderer (re)attach — the no-attention-replay
@@ -299,7 +309,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
           rawTitle: rawTitle ?? normalizedTitle!
         }
       ],
-      ...this.resolveTerminalSideEffectAttribution(ptyId)
+      ...this.paneAttribution.sideEffectPane(ptyId)
     }
   }
 
