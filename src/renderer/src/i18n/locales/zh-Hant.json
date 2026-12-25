@@ -25872,6 +25872,7 @@
         "unsavedEdits": {
           "discarded_one": "將捨棄 {{count}} 個檔案中未儲存的變更：",
           "discarded_other": "將捨棄 {{count}} 個檔案中未儲存的變更：",
+          "discardedWithServer_other": "將捨棄此主機上 {{count}} 個檔案中未儲存的變更。",
           "moreFiles": "以及另外 {{value}} 個檔案",
           "blocked_one": "請先儲存或關閉 {{name}} 中的 {{count}} 個未儲存的檔案",
           "blocked_other": "請先儲存或關閉 {{name}} 中的 {{count}} 個未儲存的檔案",
