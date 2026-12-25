@@ -134,6 +134,7 @@ export function isReadOnlyAdminIdentity(identity: RelayAdminIdentity): boolean {
 export function createAdminIdentityVerifier(
   config: RelayConfig
 ): (token: string) => Promise<RelayAdminIdentity | null> {
+  if (!config.adminAudience || !config.deployServiceAccount) return async () => null
   const serviceAccounts = new Map<string, RelayAdminIdentity>([
     [config.deployServiceAccount, 'deploy']
   ])
@@ -158,6 +159,7 @@ export function createAdminIdentityVerifier(
 export function createReadOnlyAdminTokenVerifier(
   config: RelayConfig
 ): (token: string) => Promise<boolean> {
+  if (!config.adminAudience) return async () => false
   const serviceAccounts = new Map<string, RelayAdminIdentity>()
   if (config.monitorServiceAccount) {
     serviceAccounts.set(config.monitorServiceAccount, 'monitor')
@@ -179,6 +181,7 @@ export function createReadOnlyAdminTokenVerifier(
 export function createRegionalRehomeControlApplyTokenVerifier(
   config: RelayConfig
 ): (token: string) => Promise<boolean> {
+  if (!config.adminAudience || !config.deployServiceAccount) return async () => false
   return createGoogleServiceTokenVerifier({
     jwksUrl: config.adminJwksUrl,
     audience: config.adminAudience,
@@ -189,7 +192,7 @@ export function createRegionalRehomeControlApplyTokenVerifier(
 export function createRuntimeTokenVerifier(
   config: RelayConfig
 ): (token: string) => Promise<boolean> {
-  if (!config.heartbeatAudience) return async () => false
+  if (!config.heartbeatAudience || !config.runtimeServiceAccount) return async () => false
   return createGoogleServiceTokenVerifier({
     jwksUrl: config.adminJwksUrl,
     audience: config.heartbeatAudience,
@@ -213,7 +216,7 @@ export function createRegionalRehomeTokenVerifier(
 export function createRegionalRehomeRuntimeTokenVerifier(
   config: RelayConfig
 ): (token: string) => Promise<boolean> {
-  if (!config.rehomeAudience) return async () => false
+  if (!config.rehomeAudience || !config.runtimeServiceAccount) return async () => false
   return createGoogleServiceTokenVerifier({
     jwksUrl: config.adminJwksUrl,
     audience: config.rehomeAudience,
