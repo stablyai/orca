@@ -10,6 +10,13 @@ import {
 } from './orcad-migration-manifest-fields'
 import { isOrcadMigrationLocalWslSource } from './orcad-migration-source-kind'
 
+function scopeIds(value: unknown, maximum: number, invalid: string): string[] {
+  if (Array.isArray(value) && value.length > maximum) {
+    throw new Error('orcad_migration_manifest_source_too_many')
+  }
+  return boundedStringArray(value, maximum, invalid)
+}
+
 export function parseLocalWslSource(
   value: Record<string, unknown>
 ): OrcadMigrationLocalWslManifestSource {
@@ -27,12 +34,12 @@ export function parseLocalWslSource(
     ...(value.distroGuid === undefined
       ? {}
       : { distroGuid: requiredString(value.distroGuid, 'source.distroGuid') }),
-    scopeRepoIds: boundedStringArray(
+    scopeRepoIds: scopeIds(
       value.scopeRepoIds,
       MAX_ORCAD_MIGRATION_REPOSITORIES,
       'source.scopeRepoIds_invalid'
     ),
-    scopeFolderWorkspaceIds: boundedStringArray(
+    scopeFolderWorkspaceIds: scopeIds(
       value.scopeFolderWorkspaceIds,
       MAX_ORCAD_MIGRATION_FOLDER_WORKSPACES,
       'source.scopeFolderWorkspaceIds_invalid'
