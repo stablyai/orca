@@ -16,6 +16,7 @@ import type {
 import type { BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { BotShareOfferMint } from '../bot-team-share-deliveries'
+import type { MobilePairingOffer } from '../../runtime/rpc/server/runtime-rpc-pairing-types'
 import type {
   ConnectorDelivery,
   ConnectorDeliveryResult
@@ -35,6 +36,9 @@ export type BotShareDevices = {
   revokeBotSharePhone: (parentDeviceId: string, deviceId: string) => Promise<boolean>
   /** The key teammates seal held messages to: this host's pairing E2EE key, null without one. */
   getE2EEPublicKey: () => string | null
+  /** A pairing code for a phone signed in to this account, beside the QR on screen. */
+  createAccountPhoneOffer: (deviceName: string | undefined) => Promise<MobilePairingOffer>
+  discardPendingMobilePairingDevice: (deviceId: string) => void
   /** One of the owner's own paired computers, as known now: not a teammate's, not revoked or unknown. */
   isOwnerDevice: (deviceId: string) => boolean
   /** The share a teammate's device (their desktop or its phone) calls as, by the scope admission

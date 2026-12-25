@@ -3,7 +3,9 @@ import { View, Text, Pressable } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, radii, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
+import { MobilePendingButton } from '../controls/MobilePendingButton'
 
 type ContentProps = {
   /** Above a centred title, e.g. a security confirm's shield tile. */
@@ -16,6 +18,8 @@ type ContentProps = {
   /** `null` drops the Cancel button, for a notice that only needs acknowledging. */
   cancelLabel?: string | null
   destructive?: boolean
+  /** The confirm waits for `details`, then runs with the sheet open: the caller closes it, or shows what went wrong. */
+  confirmInSheet?: { ready: boolean; busy: boolean }
   /** Optional for a notice, whose one button only dismisses. */
   onConfirm?: () => void
   /** The Cancel button's own answer, e.g. Decline; closing any other way calls only `onCancel`. */
@@ -45,12 +49,14 @@ export function ConfirmContent({
   confirmLabel,
   cancelLabel,
   destructive = false,
+  confirmInSheet,
   onConfirm,
   onCancelPress,
   onCancel
 }: ContentProps) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   return (
     <>
       <View style={styles.content}>
@@ -66,7 +72,13 @@ export function ConfirmContent({
       <View style={styles.buttons}>
         {cancelLabel === null ? null : (
           <Pressable
-            style={({ pressed }) => [styles.button, styles.cancelButton, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.button,
+              styles.cancelButton,
+              confirmInSheet && styles.middle,
+              pressed && styles.pressed
+            ]}
+            disabled={confirmInSheet?.busy}
             onPress={() => {
               onCancelPress?.()
               onCancel()
@@ -75,21 +87,38 @@ export function ConfirmContent({
             <Text style={styles.cancelText}>{cancelLabel ?? t('common.cancel', 'Cancel')}</Text>
           </Pressable>
         )}
-        <Pressable
-          style={({ pressed }) => [
-            styles.button,
-            destructive ? styles.destructiveButton : styles.confirmButton,
-            pressed && styles.pressed
-          ]}
-          onPress={() => {
-            onConfirm?.()
-            onCancel()
-          }}
-        >
-          <Text style={destructive ? styles.destructiveText : styles.confirmText}>
-            {confirmLabel ?? t('common.confirm', 'Confirm')}
-          </Text>
-        </Pressable>
+        {confirmInSheet ? (
+          <MobilePendingButton
+            label={confirmLabel ?? t('common.confirm', 'Confirm')}
+            numberOfLines={0}
+            pending={confirmInSheet.busy}
+            disabled={!confirmInSheet.ready}
+            onPress={() => onConfirm?.()}
+            spinnerColor={destructive ? colors.onStatusRed : colors.bgBase}
+            style={[
+              styles.button,
+              styles.middle,
+              destructive ? styles.destructiveButton : styles.confirmButton
+            ]}
+            labelStyle={[destructive ? styles.destructiveText : styles.confirmText, styles.centred]}
+          />
+        ) : (
+          <Pressable
+            style={({ pressed }) => [
+              styles.button,
+              destructive ? styles.destructiveButton : styles.confirmButton,
+              pressed && styles.pressed
+            ]}
+            onPress={() => {
+              onConfirm?.()
+              onCancel()
+            }}
+          >
+            <Text style={destructive ? styles.destructiveText : styles.confirmText}>
+              {confirmLabel ?? t('common.confirm', 'Confirm')}
+            </Text>
+          </Pressable>
+        )}
       </View>
     </>
   )
@@ -122,6 +151,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.control,
     alignItems: 'center'
   },
+  middle: { justifyContent: 'center' },
   cancelButton: {
     backgroundColor: colors.sheetGroup
   },

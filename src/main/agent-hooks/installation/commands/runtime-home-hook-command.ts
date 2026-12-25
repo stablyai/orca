@@ -47,7 +47,12 @@ export function usesPosixExecHookDrain(scriptBaseName: string): boolean {
 
 export function wrapRuntimeHomeHookCommand(
   scriptBaseName: string,
-  options: { neutralJsonWhenMissing?: boolean; posixExecDrain?: boolean } = {}
+  options: {
+    neutralJsonWhenMissing?: boolean
+    posixExecDrain?: boolean
+    stdinMayStayOpen?: boolean
+    includeWindowsPaneGuard?: boolean
+  } = {}
 ): string {
   assertManagedScriptBaseName(scriptBaseName)
   // Grok rejects unresolved bare variables even in untaken platform branches.
@@ -63,21 +68,31 @@ export function wrapRuntimeHomeHookCommand(
       : neutralJson
         ? `${drain}; ${neutralJson}`
         : drain
-  const windowsMissingScriptFallback = [
-    ...(neutralJson ? [neutralJson] : []),
-    WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD,
-    drain
-  ].join('; ')
+  const windowsMissingScriptFallback = options.stdinMayStayOpen
+    ? neutralJson || ':'
+    : [...(neutralJson ? [neutralJson] : []), WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD, drain].join(
+        '; '
+      )
   // Stdin ownership follows the caller platform even when HOME is missing.
   const missingScriptFallback = `case "\${OSTYPE-}" in msys*|cygwin*|win32*) ${windowsMissingScriptFallback} ;; *) ${posixMissingScriptFallback} ;; esac`
   const powershell = '"${SYSTEMROOT-}/System32/WindowsPowerShell/v1.0/powershell.exe"'
   const powershellFallback = options.neutralJsonWhenMissing ? "; Write-Output '{}'" : ''
-  const powershellCommand = `$homePath = $env:HOME -replace '^/([A-Za-z])/', '$1:/'; $scriptPath = Join-Path $homePath '.orca\\agent-hooks\\${scriptBaseName}.cmd'; if (Test-Path -LiteralPath $scriptPath -PathType Leaf) { & $scriptPath; exit $LASTEXITCODE }${powershellFallback}; ${WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD}; [Console]::In.ReadToEnd() | Out-Null; exit 0`
-  const encodedCommand = encodeWindowsPowerShellHookCommand(powershellCommand)
+  const powershellDrain = options.stdinMayStayOpen
+    ? ''
+    : `; ${WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD}; [Console]::In.ReadToEnd() | Out-Null`
+  const powershellCommand = `$homePath = $env:HOME -replace '^/([A-Za-z])/', '$1:/'; $scriptPath = Join-Path $homePath '.orca\\agent-hooks\\${scriptBaseName}.cmd'; if (Test-Path -LiteralPath $scriptPath -PathType Leaf) { & $scriptPath; exit $LASTEXITCODE }${powershellFallback}${powershellDrain}; exit 0`
+  const includeWindowsPaneGuard = options.includeWindowsPaneGuard !== false
+  const encodedCommand = encodeWindowsPowerShellHookCommand(
+    powershellCommand,
+    includeWindowsPaneGuard
+      ? { paneGuardFallback: options.neutralJsonWhenMissing ? '{}' : null }
+      : {}
+  )
   // Match native launcher switches to preserve AV compatibility across both entry paths.
   const powershellInvocation = `${powershell} ${WINDOWS_POWERSHELL_HOOK_SWITCHES} -EncodedCommand ${encodedCommand}`
   const encodedWindowsBranch = `if [ -f ${powershell} ]; then ${powershellInvocation}; else ${windowsMissingScriptFallback}; fi`
-  const windowsBranch = `if [ -f ${windowsScript} ]; then case "\${HOME-}" in ${WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE}) ${encodedWindowsBranch} ;; *) ${windowsScript} ;; esac; else ${windowsMissingScriptFallback}; fi`
+  const windowsPanePrefix = includeWindowsPaneGuard ? `${POSIX_ORCA_PANE_GUARD} && ` : ''
+  const windowsBranch = `if ${windowsPanePrefix}[ -f ${windowsScript} ]; then case "\${HOME-}" in ${WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE}) ${encodedWindowsBranch} ;; *) ${windowsScript} ;; esac; else ${windowsMissingScriptFallback}; fi`
   const posixBranch = buildPosixBranch(scriptBaseName, posixMissingScriptFallback, {
     requirePane: true
   })

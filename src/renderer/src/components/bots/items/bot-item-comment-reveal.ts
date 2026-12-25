@@ -3,6 +3,7 @@
 // A held answer lights its question card, scrolling only to bring the card's question lines into view.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { nativeChatDockFade } from '../../native-chat/appearance/native-chat-dock-fade'
 import type { NativeChatTranscriptScroll } from '../../native-chat/viewport/scroll/native-chat-transcript-scroll-types'
 import type { BotItemViewRead } from './use-bot-item-view'
 import { useScrollPaddingBelow } from './use-bot-item-scroll-padding'
@@ -53,7 +54,8 @@ function stickyHeaderInset(scroller: HTMLElement): number {
 /** Where a question card lands below the sticky header: its end when it is taller than the room there (less the
  *  8px inset), so its question and quick replies show. */
 function botItemQuestionCardEdge(card: HTMLElement, scroller: HTMLElement): 'end' | undefined {
-  const room = scroller.clientHeight - stickyHeaderInset(scroller)
+  // Room between the sticky header and the end fade, where text is dimmed.
+  const room = scroller.clientHeight - stickyHeaderInset(scroller) - nativeChatDockFade(scroller)
   return card.offsetHeight > room - 8 ? 'end' : undefined
 }
 
@@ -63,7 +65,7 @@ function botItemQuestionLinesShown(card: HTMLElement, scroller: HTMLElement): bo
   const shown = lines.getBoundingClientRect()
   const view = scroller.getBoundingClientRect()
   const top = view.top + stickyHeaderInset(scroller)
-  return shown.top >= top && shown.bottom <= view.bottom
+  return shown.top >= top && shown.bottom <= view.bottom - nativeChatDockFade(scroller)
 }
 
 export function revealBotItemComment(

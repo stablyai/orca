@@ -11,7 +11,8 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { TEXT_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
+import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-styles'
 import { MobileNativeChatToneIcon } from './MobileNativeChatToneIcon'
 
@@ -39,7 +40,11 @@ export function MobileNativeChatPermissionNextMessageRow({
       <View style={styles.toneText}>
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.line, scaledType(TEXT_SIZE, fontScale), { color: colors.textMuted }]}
+          style={[
+            styles.line,
+            scaledType(chatReadingSize().body, fontScale),
+            { color: colors.textMuted }
+          ]}
         >
           {text}
         </Text>

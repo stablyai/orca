@@ -4,7 +4,7 @@ import {
   getLoadedBrowserHub,
   type BrowserHub
 } from '../../browser/hub/browser-hub-loader'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
+import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import {
   clearHostQuitPending,
   markHostQuitPending,
@@ -159,7 +159,7 @@ function installWillQuitHandler(): void {
     stopQuitService('keep-awake', () => state.agentAwakeService?.dispose())
     state.agentAwakeService = null
     const updateQuitInProgress = isQuittingForUpdate()
-    const isBackendOwned = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode
+    const isBackendOwned = isDesktopCoreOwnerBackend() && !state.isServeMode
     const hasDesktopCore = !isBackendOwned && Boolean(state.core.runtime || state.store)
     // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
     if (hasDesktopCore && (state.core.pluginService || state.core.pendingPluginInitialization)) {

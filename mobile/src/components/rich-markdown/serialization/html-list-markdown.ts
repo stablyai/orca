@@ -76,18 +76,19 @@ function listItemBlockMarkdown(item: Element, isTask: boolean): ItemBlockMarkdow
   let firstParagraphNodes: Node[] | null = null
   let previousCode: boolean | null = null
   let firstCode = false
-  // A fence needs no blank line beside it, so tight README items stay tight; paragraphs need one.
-  const push = (markdown: string, code: boolean) => {
+  // A fence needs no blank line beside it unless the source had one; paragraphs always need one.
+  const push = (markdown: string, code: boolean, blank = false) => {
     if (previousCode === null) {
       firstCode = code
     } else if (body) {
-      body += previousCode || code ? '\n' : '\n\n'
+      body += (previousCode || code) && !blank ? '\n' : '\n\n'
     }
     body += markdown
     previousCode = code
     blockCount += 1
   }
   let inline: Node[] = []
+  let paragraphBlank = false
   const flush = () => {
     const nodes = inline
     const markdown = itemInlineMarkdown(nodes, false, false, previousCode !== null)
@@ -97,10 +98,11 @@ function listItemBlockMarkdown(item: Element, isTask: boolean): ItemBlockMarkdow
       if (previousCode === null) {
         firstParagraphNodes = nodes
       }
-      push(markdown, false)
+      push(markdown, false, paragraphBlank)
     } else if (markdown === LINE_BREAK_TAG) {
       droppedPlaceholder = true
     }
+    paragraphBlank = false
   }
   const endBody = () => {
     flush()
@@ -146,12 +148,13 @@ function listItemBlockMarkdown(item: Element, isTask: boolean): ItemBlockMarkdow
       }
       if (tag === 'pre') {
         flush()
-        push(codeBlockMarkdown(node), true)
+        push(codeBlockMarkdown(node), true, node.hasAttribute(BLANK_BEFORE_ATTRIBUTE))
         continue
       }
       // After a list the one-line writer would hoist their text above it, so it stays in place as paragraphs.
       if (unsupported || tag === 'p' || tag === 'div') {
         flush()
+        paragraphBlank = node.hasAttribute(BLANK_BEFORE_ATTRIBUTE)
         pending.push(null)
         pushChildren(node)
         continue

@@ -470,7 +470,8 @@
       "removeFile": "Удалить {{name}}",
       "removeImage": "Удалить изображение",
       "uploadingFile": "Загрузка {{name}}",
-      "uploadingImage": "Загрузка изображения"
+      "uploadingImage": "Загрузка изображения",
+      "imageNumber": "Изображение №{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Ожидание терминала…"
@@ -478,7 +479,9 @@
     "diffCard": {
       "copyDiff": "Копировать изменения",
       "diffGap": "Пропущенные строки",
-      "diffTruncated": "Изменения показаны не полностью"
+      "diffTruncated": "Изменения показаны не полностью",
+      "linesAdded": "Добавлено строк",
+      "linesRemoved": "Удалено строк"
     },
     "hostStatus": {
       "continuedOutside": "Разговор продолжен вне этого чата.",

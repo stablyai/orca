@@ -33,8 +33,7 @@ export function NewBotPictureButton({
   /** The dialog's intake, which places a picture with `picture.placeUpload`. */
   intake: BotAvatarIntake
   submitted: boolean
-  /** The dialog's Generate face, which places a picture with `picture.onUpload`. */
-  generate?: GenerateFace
+  generate: GenerateFace
   /** While Create runs: the picture it took stays as it is. */
   disabled?: boolean
   /** `hover`: the pencil shows on hover, focus or while open, for a dialog where the picture is secondary. */
@@ -58,7 +57,7 @@ export function NewBotPictureButton({
   if (disabled && open) {
     setOpen(false)
   }
-  const running = generate?.run.kind === 'running'
+  const running = generate.run.kind === 'running'
   // The popover stays inside the dialog's padding sideways, so a narrow dialog narrows it rather than its
   // edge; downward it may pass the dialog, so an open outfit grid shows whole.
   const [dialogWidth, setDialogWidth] = useState<number | null>(null)
@@ -117,7 +116,6 @@ export function NewBotPictureButton({
                     'opacity-0 transition-[color,opacity] group-hover/picture:opacity-100 group-focus-visible/picture:opacity-100 group-aria-expanded/picture:opacity-100'
                 )}
               >
-                {/* A picture still being made, picker open or closed; it lands on its own. */}
                 {running ? <LoadingSpinner className="size-3" /> : <Pencil className="size-3" />}
               </span>
             </button>
@@ -147,7 +145,6 @@ export function NewBotPictureButton({
                 onColorChange={picture.onColorChange}
                 outfit={picture.outfit}
                 onOutfitChange={picture.onOutfitChange}
-                descriptionDraft={picture.descriptionDraft}
                 intake={intake}
                 generate={generate}
                 onDone={() => setOpen(false)}

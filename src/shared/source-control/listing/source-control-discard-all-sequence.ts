@@ -49,8 +49,13 @@ export function isWorktreeUndiscardableGitlink(entry: GitStatusEntry): boolean {
 
 export function isSubmoduleWorktreeOnlyChange(entry: GitStatusEntry): boolean {
   const submodule = entry.submodule
-  // Parent git add stages changed gitlinks, not submodule file dirtiness.
-  return entry.area === 'unstaged' && !!submodule && !submodule.commitChanged
+  // A deleted gitlink is stageable in the parent even though there is no new submodule commit.
+  return (
+    entry.area === 'unstaged' &&
+    entry.status !== 'deleted' &&
+    !!submodule &&
+    !submodule.commitChanged
+  )
 }
 
 /** All staged rows may unstage, including conflicts; git reset HEAD safely mirrors the per-row action. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { groupBotItems } from './bot-item-groups'
 import { makeTestBotItem } from './bot-item.test-fixture'
-import { botItemTitleSnippet, createBotItemsSearchIndex } from './bot-items-search'
+import { createBotItemsSearchIndex } from './bot-items-search'
 
 const NOW = Date.parse('2026-11-14T12:00:00Z')
 
@@ -68,22 +68,6 @@ describe('bot-items-search', () => {
     expect(digitsOnly?.matches.size).toBe(1)
     expect(digitsOnly?.groups.needs_you.map((item) => item.number)).toEqual([432])
     expect(digitsOnly?.matches.get(items[0]!.uid)?.numberRanges).toEqual([{ start: 1, end: 4 }])
-  })
-
-  it('shortens long titles from the front so late matches stay visible and shifts ranges', () => {
-    const title = 'Approve retry backoff policy for Stripe billing webhook deliveries after 5xx'
-    const start = title.indexOf('webhook')
-    const snippet = botItemTitleSnippet(title, [{ start, end: start + 'webhook'.length }])
-    expect(snippet.text).toBe('…billing webhook deliveries after 5xx')
-    expect(snippet.text.slice(snippet.ranges[0]!.start, snippet.ranges[0]!.end)).toBe('webhook')
-
-    const shortTitle = 'Decide on webhook signature rotation'
-    const shortStart = shortTitle.indexOf('webhook')
-    const unshortened = botItemTitleSnippet(shortTitle, [
-      { start: shortStart, end: shortStart + 'webhook'.length }
-    ])
-    expect(unshortened.text).toBe(shortTitle)
-    expect(unshortened.ranges).toEqual([{ start: shortStart, end: shortStart + 'webhook'.length }])
   })
 
   it('reuses results and match objects when highlight ranges are unchanged', () => {

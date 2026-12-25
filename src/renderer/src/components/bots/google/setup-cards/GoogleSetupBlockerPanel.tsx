@@ -51,10 +51,10 @@ export function GoogleSetupBlockerPanel({
   const client = host.status === 'ready' ? host.google.client : null
   const admin = useGoogleAdminCopy(client?.clientId ?? null)
   const accounts = host.status === 'ready' ? host.google.accounts : []
-  const answer = (values: string[]): Promise<void> => answerGoogleSetup(bot, 'step', values)
+  const answer = (values: string[]): Promise<void> => answerGoogleSetup(bot, 'step', values, run.id)
   const file = useGoogleClientFile(
     async (text) => {
-      await importGoogleApp(botTarget(bot), text)
+      await importGoogleApp(botTarget(bot), text, run)
       const client = run.steps.client?.status
       await answer(client === 'done' || client === 'skipped' ? ['resume'] : ['done', 'client'])
     },
@@ -94,7 +94,7 @@ export function GoogleSetupBlockerPanel({
       case 'let-me':
       case 'done': {
         const answered = googleSetupActionAnswer(action, run)
-        return answered ? answerGoogleSetup(bot, answered.card, answered.values) : undefined
+        return answered ? answerGoogleSetup(bot, answered.card, answered.values, run) : undefined
       }
       case 'import-key':
         return file.pick()

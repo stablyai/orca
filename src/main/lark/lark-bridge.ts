@@ -49,6 +49,7 @@ export type LarkBridgeDeps = {
   resolveLocalBotName?: (appId: string) => string | undefined
   resolveActorName?: (appId: string, openId: string) => string
   getRouter: () => LarkRouter
+  getInstallationId?: (appId: string) => string | undefined
   replyJournal?: () => ConnectorReplyJournal | null
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   now?: () => number

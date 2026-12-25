@@ -340,7 +340,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   code: {
     fontFamily: typography.monoFamily,
-    fontSize: 13.5
+    fontSize: type.codeDense.fontSize
   },
   memberName: {
     ...type.rowTitle
@@ -353,7 +353,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   description: {
     color: colors.textMuted,
-    fontSize: 12.5,
-    lineHeight: 17
+    fontSize: type.meta.fontSize,
+    lineHeight: type.meta.lineHeight
   }
 }))

@@ -3,6 +3,7 @@ import { botMemberSource, type Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { botPausedSentence } from '../../shared/connectors/connector-failure-copy'
 import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
+import { threadMuteSaving } from '../connector-cloud/connector-thread-mute-saves'
 
 export type LocalConnectorSource = 'lark' | 'telegram' | 'imessage'
 export type SenderRole = 'owner' | 'member'
@@ -12,6 +13,7 @@ export type ChatPlace = {
   readonly kind: 'dm' | 'group'
   readonly chatId: string
   readonly threadId?: string
+  readonly externalId?: string
 }
 export type OwnerPlaceTarget = {
   readonly source: LocalConnectorSource
@@ -38,18 +40,28 @@ export const MAX_TEAMMATE_CONTEXT_LINES = 20
 
 export type LocalConnectorContextLine = { userId: string; name?: string; text: string }
 
+export type LocalThreadMute = {
+  readonly isMuted: (externalId: string) => boolean
+  readonly unmute: (externalId: string) => Promise<void>
+}
+const installedThreadMutes = new Map<LocalConnectorSource, LocalThreadMute>()
+export const installLocalThreadMute = (s: LocalConnectorSource, m: LocalThreadMute | null): void =>
+  void (m ? installedThreadMutes.set(s, m) : installedThreadMutes.delete(s))
+
 export type AdmissionDecision =
-  | { kind: 'ignore'; noticeKind?: AdmissionNoticeKind }
+  | { kind: 'ignore'; noticeKind?: AdmissionNoticeKind; muted?: true }
   | { kind: 'no_content'; role: SenderRole }
   | { kind: 'notice'; noticeKind: AdmissionNoticeKind; text: string; releaseNotice: () => void }
   | {
       kind: 'admit'
       role: SenderRole
+      reopenedLeftThread?: true
       teammateContext: LocalConnectorContextLine[]
       restoreTeammateContext: () => void
     }
 
 const IGNORED: AdmissionDecision = { kind: 'ignore' }
+const MUTED_IGNORED: AdmissionDecision = { kind: 'ignore', muted: true }
 const SENDER_PROBE_BOT: ChatBot = { name: '', paused: false, members: [] }
 
 export const localConnectorContextItem = (
@@ -99,6 +111,18 @@ export function localGroupAllowed(
   )
 }
 
+/** Whether a human sender's attachments in a group chat may be included or downloaded. */
+export const canIncludeLocalGroupAttachments = (
+  bot: Pick<Bot, 'members'>,
+  source: ConnectorSource,
+  workspaceId: string,
+  owner: string | null | undefined,
+  chatId: string,
+  senderId: string
+): boolean =>
+  localSenderRole(bot, source, workspaceId, owner, senderId) !== null ||
+  localGroupAllowed(bot, source, workspaceId, chatId)
+
 // Matches Slack/Discord (owner-controls.ts): owner or invited Who-can-ask members may answer prompts or stop turns.
 export const canActOnLocalConversation = (
   bot: Pick<Bot, 'members'>,
@@ -132,6 +156,22 @@ export class LocalConnectorAdmission {
     readonly source: LocalConnectorSource,
     private readonly options: { ownerOnly?: boolean; now?: () => number } = {}
   ) {}
+
+  async evaluateThread(
+    bot: ChatBot,
+    ownerId: string | null | undefined,
+    msg: InboundMessage,
+    now = (this.options.now ?? Date.now)()
+  ): Promise<AdmissionDecision> {
+    const extId = msg.place.externalId ?? msg.place.threadId
+    await (extId &&
+      threadMuteSaving({ source: this.source, externalId: extId })?.catch(() => undefined))
+    const decision = this.evaluate(bot, ownerId, msg, now)
+    if (decision.kind === 'admit' && decision.reopenedLeftThread && extId) {
+      await installedThreadMutes.get(this.source)?.unmute(extId)
+    }
+    return decision
+  }
 
   isIgnoredSender(
     author: Pick<ChatAuthor, 'id' | 'fromBot'>,
@@ -177,6 +217,12 @@ export class LocalConnectorAdmission {
     ) {
       return IGNORED
     }
+    const muteId = place.externalId ?? place.threadId
+    const threadLeft =
+      isGroup && Boolean(muteId && installedThreadMutes.get(this.source)?.isMuted(muteId))
+    if (threadLeft && !mentioned) {
+      return MUTED_IGNORED
+    }
     const personalRole = localSenderRole(bot, this.source, accountId, ownerId, author.id)
     const rawRole =
       personalRole ??
@@ -211,7 +257,8 @@ export class LocalConnectorAdmission {
     if (!hasContent) {
       return { kind: 'no_content', role }
     }
-    return this.admit(accountId, place.threadId, role)
+    const admitted = this.admit(accountId, place.threadId, role)
+    return threadLeft ? { ...admitted, reopenedLeftThread: true } : admitted
   }
 
   private takeNotice(
@@ -252,7 +299,7 @@ export class LocalConnectorAdmission {
     accountId: string,
     threadId: string | undefined,
     role: SenderRole
-  ): AdmissionDecision {
+  ): Extract<AdmissionDecision, { kind: 'admit' }> {
     if (!threadId) {
       return { kind: 'admit', role, teammateContext: [], restoreTeammateContext: () => {} }
     }

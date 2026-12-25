@@ -17,7 +17,7 @@ import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-c
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { MobileNativeChatDictationPreviewContext } from './native-chat/composer/dictation/mobile-native-chat-dictation-preview-context'
 import { BotItemCommentMicContext } from '../bots/items/bot-item-comment-mic'
-import { openBotItemFile } from '../bots/items/bot-item-file-open'
+import { openBotItemFile, type OpenBotItemFileOptions } from '../bots/items/bot-item-file-open'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -103,6 +103,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     hostId,
     worktreeId,
     executionHost,
+    shareViewer: routeBot?.bot.shareViewer,
     homeChatId,
     homeTab,
     sessionTabs,
@@ -280,7 +281,12 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     []
   )
   const onOpenFile = useCallback(
-    (path: string, toast: (message: string) => void, current: () => boolean) => {
+    (
+      path: string,
+      toast: (message: string) => void,
+      current: () => boolean,
+      options?: OpenBotItemFileOptions
+    ) => {
       const cur = actionsRef.current
       if (!cur.hostId) {
         return
@@ -292,9 +298,11 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
         hostId: cur.hostId,
         executionHost: cur.executionHost,
         worktreeId: cur.worktreeId,
+        shareViewer: cur.shareViewer,
         t: cur.t,
         toast,
-        current
+        current,
+        ...options
       })
     },
     []

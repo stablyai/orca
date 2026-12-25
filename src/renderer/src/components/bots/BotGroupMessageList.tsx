@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { defaultRangeExtractor, elementScroll, type Range } from '@tanstack/react-virtual'
+import { elementScroll } from '@tanstack/react-virtual'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
@@ -14,6 +14,7 @@ import type { useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
+import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 
@@ -87,14 +88,7 @@ export function BotGroupMessageList({
     },
     [messages]
   )
-  // Unfold all loaded rows only while DOM Find-in-chat has an active query.
-  const rangeExtractor = useCallback(
-    (range: Range) =>
-      findActive
-        ? Array.from({ length: range.count }, (_, index) => index)
-        : defaultRangeExtractor(range),
-    [findActive]
-  )
+  const rangeExtractor = useBotGroupMessageRange(messages, scrollRef, isVisible, findActive)
   const restoredAnchorKeyRef = useRef<string | null>(null)
   const { virtualizer, virtualItems, totalSize } = useWindowedVirtualizer(
     {

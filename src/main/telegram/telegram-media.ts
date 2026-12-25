@@ -1,4 +1,8 @@
 // Telegram attachment adapter (20 MB Bot API limit) on the shared inbound pipeline, and reply.md upload.
+import {
+  formatConnectorFileLines,
+  isConnectorFileId
+} from '../../shared/connectors/connector-file-line'
 import type { ConnectorStartInput } from '../external-conversations/external-conversation-types'
 import {
   formatInboundPromptWithAttachments,
@@ -6,7 +10,12 @@ import {
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
-import { telegramReplyAccount, type TelegramRoutedMessage } from './telegram-addressing'
+import { formatTelegramMessageRef } from './telegram-action-refs'
+import {
+  telegramReplyAccount,
+  type TelegramConversationTarget,
+  type TelegramRoutedMessage
+} from './telegram-addressing'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
@@ -15,12 +24,20 @@ import {
   TELEGRAM_MAX_CAPTION_CHARS
 } from './telegram-format'
 
+export type TelegramAttachmentEntry = InboundAttachmentItem & { id: string }
+
+const attachmentId = (uniqueId: string | undefined, index: number): string =>
+  isConnectorFileId(uniqueId) ? uniqueId : `f${index + 1}`
+
 export function hasTelegramAttachments(msg: TelegramMessage): boolean {
   return listTelegramAttachments(msg).length > 0
 }
 
-function listTelegramAttachments(msg: TelegramMessage): InboundAttachmentItem[] {
-  const out: InboundAttachmentItem[] = []
+export const listTelegramAttachments = (msg: TelegramMessage): TelegramAttachmentEntry[] =>
+  (msg.album ?? [msg]).flatMap(listOwnAttachments)
+
+function listOwnAttachments(msg: TelegramMessage): TelegramAttachmentEntry[] {
+  const out: TelegramAttachmentEntry[] = []
   if (msg.photo && msg.photo.length > 0) {
     const largest = msg.photo.reduce((best, cur) =>
       (cur.file_size ?? cur.width * cur.height) >= (best.file_size ?? best.width * best.height)
@@ -28,6 +45,7 @@ function listTelegramAttachments(msg: TelegramMessage): InboundAttachmentItem[] 
         : best
     )
     out.push({
+      id: attachmentId(largest.file_unique_id, out.length),
       key: largest.file_id,
       sizeBytes: largest.file_size,
       name: `photo-${msg.message_id}.jpg`,
@@ -37,6 +55,7 @@ function listTelegramAttachments(msg: TelegramMessage): InboundAttachmentItem[] 
   }
   if (msg.document) {
     out.push({
+      id: attachmentId(msg.document.file_unique_id, out.length),
       key: msg.document.file_id,
       sizeBytes: msg.document.file_size,
       name: msg.document.file_name || `file-${msg.message_id}`,
@@ -46,6 +65,7 @@ function listTelegramAttachments(msg: TelegramMessage): InboundAttachmentItem[] 
   }
   if (msg.voice) {
     out.push({
+      id: attachmentId(msg.voice.file_unique_id, out.length),
       key: msg.voice.file_id,
       sizeBytes: msg.voice.file_size,
       name: `voice-${msg.message_id}.ogg`,
@@ -55,6 +75,7 @@ function listTelegramAttachments(msg: TelegramMessage): InboundAttachmentItem[] 
   }
   if (msg.audio) {
     out.push({
+      id: attachmentId(msg.audio.file_unique_id, out.length),
       key: msg.audio.file_id,
       sizeBytes: msg.audio.file_size,
       name: msg.audio.file_name || `audio-${msg.message_id}.mp3`,
@@ -64,6 +85,7 @@ function listTelegramAttachments(msg: TelegramMessage): InboundAttachmentItem[] 
   }
   if (msg.video) {
     out.push({
+      id: attachmentId(msg.video.file_unique_id, out.length),
       key: msg.video.file_id,
       sizeBytes: msg.video.file_size,
       name: msg.video.file_name || `video-${msg.message_id}.mp4`,
@@ -74,6 +96,7 @@ function listTelegramAttachments(msg: TelegramMessage): InboundAttachmentItem[] 
   }
   if (msg.video_note) {
     out.push({
+      id: attachmentId(msg.video_note.file_unique_id, out.length),
       key: msg.video_note.file_id,
       sizeBytes: msg.video_note.file_size,
       name: `video-note-${msg.message_id}.mp4`,
@@ -84,7 +107,7 @@ function listTelegramAttachments(msg: TelegramMessage): InboundAttachmentItem[] 
   return out
 }
 
-function mapTelegramDownloadError(error: unknown): InboundAttachmentError {
+export function mapTelegramDownloadError(error: unknown): InboundAttachmentError {
   if (error instanceof InboundAttachmentError) {
     return error
   }
@@ -100,10 +123,27 @@ function mapTelegramDownloadError(error: unknown): InboundAttachmentError {
   return new InboundAttachmentError('failed')
 }
 
+export async function downloadTelegramFile(
+  client: TelegramBotApiClient,
+  fileId: string,
+  maxBytes: number,
+  signal?: AbortSignal
+): Promise<Buffer> {
+  const file = await client.getFile(fileId, signal)
+  if (file.file_size !== undefined && file.file_size > maxBytes) {
+    throw new InboundAttachmentError('too_large')
+  }
+  if (!file.file_path) {
+    throw new InboundAttachmentError('failed')
+  }
+  // The download URL holds the token; it stays inside the transport, and errors here are not kept.
+  return Buffer.from(await client.downloadFile(file.file_path, signal, maxBytes))
+}
+
 export async function prepareInboundTelegramText(
   client: TelegramBotApiClient,
   msg: TelegramMessage,
-  target: { chatId: number; kind: 'dm' | 'topic' | 'chain'; threadId?: number },
+  target: TelegramConversationTarget,
   parts: (string | undefined)[],
   claimNotices: () => Promise<boolean>,
   options?: {
@@ -112,20 +152,21 @@ export async function prepareInboundTelegramText(
     signal?: AbortSignal
   }
 ): Promise<{ text: string; images: string[] }> {
+  const threadId = target.kind === 'topic' ? target.threadId : undefined
+  const { telegramBotId, chatId } = target
+  const ref = formatTelegramMessageRef(telegramBotId, chatId, msg.message_id, threadId)
   const resolved = await resolveInboundAttachments(
     {
       listAttachments: listTelegramAttachments,
+      listMore: (more) =>
+        formatConnectorFileLines(
+          more.map((file) => ({ ...file, type: file.mimeType })),
+          ref,
+          'telegram'
+        ),
       async downloadAttachment(item, { maxBytes, signal }) {
         try {
-          const file = await client.getFile(item.key, signal)
-          if (file.file_size !== undefined && file.file_size > maxBytes) {
-            throw new InboundAttachmentError('too_large')
-          }
-          if (!file.file_path) {
-            throw new InboundAttachmentError('failed')
-          }
-          // The download URL holds the token; it stays inside the transport, and errors here are not kept.
-          return Buffer.from(await client.downloadFile(file.file_path, signal, maxBytes))
+          return await downloadTelegramFile(client, item.key, maxBytes, signal)
         } catch (error) {
           throw mapTelegramDownloadError(error)
         }
@@ -137,7 +178,6 @@ export async function prepareInboundTelegramText(
   if (options?.signal?.aborted) {
     return { text: '', images: [] }
   }
-  const threadId = target.kind === 'topic' ? target.threadId : undefined
   // Claimed once per message, so a retried update does not post its skip notice again.
   if (resolved.notice && (await claimNotices())) {
     await client
@@ -202,7 +242,10 @@ export function buildTelegramStartInput(
       text,
       context: routed.context
     },
-    reply: { account: telegramReplyAccount(routed.target.telegramBotId) },
+    reply: {
+      account: telegramReplyAccount(routed.target.telegramBotId),
+      ...(routed.botRef.installationId ? { bindingId: routed.botRef.installationId } : {})
+    },
     ...(images.length > 0 ? { images } : {})
   }
 }

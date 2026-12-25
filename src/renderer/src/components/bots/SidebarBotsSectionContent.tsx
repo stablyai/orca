@@ -5,7 +5,7 @@ import { BotFolderRow } from './BotFolderRow'
 import { BotFolderProvider } from './BotFolderProvider'
 import { useBotSidebarList } from './use-bot-sidebar-list'
 import { useReviewFolder } from './use-review-folder'
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -20,7 +20,7 @@ import type { SidebarBotsSectionProps } from './SidebarBotsSection'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { selectSidebarCycleOrigin } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
-import { getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
+import { useHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarDragFrame'
 import { BotGroupRow } from './BotGroupRow'
@@ -94,10 +94,7 @@ export function SidebarBotsSectionContent({
   }
   const [editingGroup, setEditingGroup] = useState<BotGroup | 'new' | null>(null)
   // Bots and groups share one list and one order; the folded header shows bots only.
-  const savedEntries = useMemo(
-    () => getHostKeyedBotSidebarEntries(bots, groups, folderWorkspaces),
-    [bots, groups, folderWorkspaces]
-  )
+  const savedEntries = useHostKeyedBotSidebarEntries(bots, groups, folderWorkspaces)
   const unresolvedClaims = windowScoped
     ? collectUnresolvedBotWindowClaims(windowClaims, bots, savedEntries)
     : []
@@ -110,7 +107,6 @@ export function SidebarBotsSectionContent({
   const search = useBotSidebarSearch({ listRef, savedEntries, onOpenBot, enabled: showSearch })
   const { open: searchOpen, endForReveal, focusRequest } = search
   const recoveryEnabled = sidebarOpen && !search.showingResults
-  const windowDrag = !searchOpen && Boolean(window.api?.ownership?.dropTarget)
   // The first-bot card (whose Skip turns bots off) waits until every host has answered this session
   // with no bot: a list loading or kept from before, a failed read or a homeless bot never offers it.
   const knownNoBot = useKnownNoBot(!windowScoped && !hasEntries)
@@ -125,10 +121,8 @@ export function SidebarBotsSectionContent({
     foldersEnabled
   )
   const { entries, arranged, grouped, rows, facts, layout } = list
-  const canReorder = list.manual && !searchOpen
-  const draggable = canReorder || (!searchOpen && layout.folders.length > 0)
-  const canDragFolders =
-    !searchOpen && (list.manual ? (grouped?.rootIds.length ?? 0) : layout.folders.length) > 1
+  const canReorder = !searchOpen
+  const canDragFolders = canReorder && (grouped?.rootIds.length ?? 0) > 1
   const review = useReviewFolder(onOpenBot)
   const { selectionForEntry, selectedEntries, clearSelection } = useBotSidebarSelection({
     entries,
@@ -156,7 +150,10 @@ export function SidebarBotsSectionContent({
     entries,
     listRef,
     canReorder,
-    grouped && draggable ? { layout, savedEntries, selectedEntries, clearSelection } : undefined
+    list.manual,
+    grouped && canReorder
+      ? { layout, savedEntries, visibleEntries: arranged, selectedEntries, clearSelection }
+      : undefined
   )
   const draggingId = drag.state.draggingGroupId
   const showNoFolder =
@@ -308,16 +305,15 @@ export function SidebarBotsSectionContent({
                           )
                         }
                         const rowRef = focusRequest?.refFor(entry.id) ?? previewRef
-                        const entryDrag: BotSidebarEntryDrag | undefined =
-                          draggable || (windowDrag && entry.kind === 'bot')
-                            ? {
-                                index,
-                                dragging: draggingId === entry.id,
-                                settling: draggingId !== null,
-                                offset: drag.offsets?.get(entry.id) ?? 0,
-                                onPointerDown
-                              }
-                            : undefined
+                        const entryDrag: BotSidebarEntryDrag | undefined = canReorder
+                          ? {
+                              index,
+                              dragging: draggingId === entry.id,
+                              settling: draggingId !== null,
+                              offset: drag.offsets?.get(entry.id) ?? 0,
+                              onPointerDown
+                            }
+                          : undefined
                         const rename = renameProps(entry.id)
                         const folder = grouped?.byKey.get(entry.id)
                         const wrap = (child: React.ReactNode) =>
@@ -342,7 +338,7 @@ export function SidebarBotsSectionContent({
                                 onOpen={onOpenBot}
                                 onManageMembers={() => setEditingGroup(entry.group)}
                                 onDelete={() => void deleteGroup(entry.group)}
-                                dragHandle={draggable}
+                                dragHandle={canReorder}
                                 {...rename}
                                 selection={selectionForEntry(entry)}
                               />

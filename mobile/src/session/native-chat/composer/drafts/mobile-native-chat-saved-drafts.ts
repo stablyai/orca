@@ -27,6 +27,9 @@ export type MobileNativeChatInFlightSend = {
   baselineTailMessageId: string | null
   queuedDuringWork?: boolean
   command?: boolean
+  // Set only for a queued send, so either one sends it back to the queue.
+  alternate?: true
+  goal?: true
   targetSelection?: StructuredAgentSessionTargetSelection
 }
 
@@ -90,6 +93,15 @@ const parseFile = (file: Record<string, unknown>): MobileNativeChatSavedFile | n
     ? { name: file.name, mime: file.mime, byteLength: file.byteLength, path: file.path }
     : null
 
+function parseSendMode(
+  send: Record<string, unknown>
+): Pick<MobileNativeChatSavedQueuedSend, 'alternate' | 'goal'> {
+  return {
+    ...(send.alternate === true ? { alternate: true } : {}),
+    ...(send.goal === true ? { goal: true } : {})
+  }
+}
+
 function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightSend | null {
   if (
     typeof send.id !== 'string' ||
@@ -114,6 +126,7 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
       typeof send.baselineTailMessageId === 'string' ? send.baselineTailMessageId : null,
     ...(send.queuedDuringWork === true ? { queuedDuringWork: true } : {}),
     ...(send.command === true ? { command: true } : {}),
+    ...parseSendMode(send),
     ...(targetSelection ? { targetSelection } : {})
   }
 }
@@ -149,8 +162,7 @@ function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueued
   const targetSelection = parseTarget(send.targetSelection)
   return {
     text: send.text,
-    ...(send.alternate === true ? { alternate: true } : {}),
-    ...(send.goal === true ? { goal: true } : {}),
+    ...parseSendMode(send),
     skills: parseList(send.skills, parseSkill),
     skillOrigin: typeof send.skillOrigin === 'string' ? send.skillOrigin : null,
     images: parseList(send.images, parseImage),

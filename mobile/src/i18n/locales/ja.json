@@ -454,7 +454,8 @@
       "removeFile": "「{{name}}」を削除",
       "uploadingImage": "画像をアップロード中",
       "removeImage": "画像を削除",
-      "uploadingFile": "「{{name}}」をアップロード中"
+      "uploadingFile": "「{{name}}」をアップロード中",
+      "imageNumber": "画像 #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "ターミナルを待っています…"
@@ -462,7 +463,9 @@
     "diffCard": {
       "copyDiff": "差分をコピー",
       "diffGap": "行を省略",
-      "diffTruncated": "差分切り捨て"
+      "diffTruncated": "差分切り捨て",
+      "linesAdded": "追加行数",
+      "linesRemoved": "削除行数"
     },
     "hostStatus": {
       "continuedOutside": "このチャットの外で続けられました。",

@@ -216,13 +216,12 @@ export function stubGeneration(
   }
 }
 
-export function carousel(): HTMLElement {
-  return document.querySelector<HTMLElement>('[aria-roledescription="carousel"]')!
-}
-
-export async function step(key: 'ArrowLeft' | 'ArrowRight'): Promise<void> {
-  carousel().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
-  await settle(80)
+/** Uses the generated picture that waits. */
+export async function pressUse(): Promise<void> {
+  ;[...document.querySelectorAll<HTMLButtonElement>('button')]
+    .find((button) => button.textContent === 'Use')
+    ?.click()
+  await settle()
 }
 
 /** The description field, once Generate is pressed and the field has folded open. */

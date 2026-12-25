@@ -20,9 +20,9 @@ export type GoogleSetupKeyDownloadDeps = {
   /** The workspace an agent's browser pages belong to. */
   botWorkspace: (botId: string) => string | null
   /** Saves the key as this host's Google app; throws why it isn't one. */
-  importKey: (text: string) => void | Promise<void>
-  keyArrived: (botId: string) => Promise<unknown>
-  keyRefused: (botId: string, reason: string) => Promise<unknown>
+  importKey: (text: string, live: () => boolean) => Promise<boolean>
+  keyArrived: (run: GoogleSetupRun) => Promise<unknown>
+  keyRefused: (run: GoogleSetupRun, reason: string) => Promise<unknown>
 }
 
 /** Where the person is told a claimed key download went, on every kind of page. */
@@ -187,8 +187,7 @@ async function takeKey(
     }
     if ('reason' in key) {
       outcome = { ok: false, reason: key.reason }
-    } else {
-      await deps.importKey(key.text)
+    } else if (await deps.importKey(key.text, live)) {
       outcome = { ok: true }
     }
   } catch (error) {
@@ -201,9 +200,7 @@ async function takeKey(
   if (!outcome || !live()) {
     return
   }
-  const told = outcome.ok
-    ? deps.keyArrived(armed.botId)
-    : deps.keyRefused(armed.botId, outcome.reason)
+  const told = outcome.ok ? deps.keyArrived(armed) : deps.keyRefused(armed, outcome.reason)
   await told.catch((error: unknown) => {
     console.warn('[google-setup] could not report the key download', error)
   })

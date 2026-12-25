@@ -82,6 +82,9 @@ export type Env = {
   DIRECTOR_FRONT_DOOR_URL?: string
   DIRECTOR_FRONT_DOOR_COUNTRIES?: string
   DIRECTOR_FRONT_DOOR_AUTH?: string
+  // A Worker secret (host ids are never committed), not a var.
+  DIRECTOR_FRONT_DOOR_HOSTS?: string
+  DIRECTOR_ALTERNATES?: string
   DIRECTOR_TAKE_BACK?: string
   // Director calls through a trusted front door (front-door-director.ts), dark. Unset: off.
   FRONT_DOOR_DIRECTOR?: string

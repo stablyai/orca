@@ -37,6 +37,7 @@ export function getAntigravityManagedCommand(scriptPath: string, event: Antigrav
   if (process.platform === 'win32') {
     return wrapWindowsGuardedBatchHookCommand(getAntigravityWindowsWrapperScriptPath(event), {
       fallbackStdout: getAntigravityNoOpStdout(event.eventName),
+      allowJsonObjectFallback: true,
       stdinMayStayOpen: true
     })
   }

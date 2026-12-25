@@ -8,6 +8,7 @@ import {
   writeFileDurable,
   type DurableFilePayload
 } from '../../filesystem/durable-file-write'
+import { parseCodexSourceCacheJson } from './codex-source-cache-json'
 import { encodeUsageCacheJson, parseUsageCacheJson, readUsageCacheJson } from './usage-cache-json'
 import { decodedUsageCacheText, publishGzipUsageCache } from './usage-cache-gzip'
 import { reattributeUsageSourcesForWorktrees } from '../worktree-attribution/usage-attribution-invalidation'
@@ -38,25 +39,30 @@ export async function readUsageSourceCache<T>(ref: UsageSourceCacheRef): Promise
   return (await loadUsageSourceCache<T>(ref)).sources
 }
 
+type UsageSourceDocument<T> = {
+  schemaVersion: number
+  worktreeFingerprint: string | null
+  sources: T[]
+}
+
 type LoadedUsageSourceCache<T> = {
   sources: T[]
   unchangedGzip?: Stats
 }
 
 export async function loadUsageSourceCache<T>(
-  ref: UsageSourceCacheRef
+  ref: UsageSourceCacheRef,
+  provider?: 'codex'
 ): Promise<LoadedUsageSourceCache<T>> {
   try {
     let gzip: Stats | undefined
-    const parsed = await parseUsageCacheJson<{
-      schemaVersion: number
-      worktreeFingerprint: string | null
-      sources: T[]
-    }>(
-      decodedUsageCacheText(ref.path, (info) => {
-        gzip = info
-      })
-    )
+    const chunks = decodedUsageCacheText(ref.path, (info) => {
+      gzip = info
+    })
+    const parsed =
+      provider === 'codex'
+        ? await parseCodexSourceCacheJson<UsageSourceDocument<T>>(chunks, ref)
+        : await parseUsageCacheJson<UsageSourceDocument<T>>(chunks)
     if (parsed?.schemaVersion !== ref.schemaVersion || !Array.isArray(parsed.sources)) {
       return { sources: [] }
     }

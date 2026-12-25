@@ -9,7 +9,7 @@ import {
   listTaskSourceRepos,
   selectGitLabTodoSourceRepo
 } from '../repositories/hosted-repo-selection'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { readTaskListRows } from './task-list-read'
 import { readTaskList, taskListParams } from '../screen-state/task-queries'
 import { taskListKey } from '../screen-state/task-query-storage'
@@ -58,6 +58,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
   } = model
   const queryClient = useQueryClient()
   const unsettledLoadRef = useRef(0)
+  const [firstPageIncompleteRepoIds, setFirstPageIncompleteRepoIds] = useState<string[]>([])
   // Tracks an in-flight user wake so a repo-list refresh in the same Refresh does not downgrade it to passive.
   const activeWakeRef = useRef<{ generation: number; wake: TasksWslWake } | null>(null)
   const lastTodoSourceIdRef = useRef<string | null | undefined>(undefined)
@@ -219,6 +220,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
                 setGithubSourceErrors(snapshot.github.sourceErrors)
                 setGithubSourceFallbacks(snapshot.github.sourceFallbacks)
                 setGithubPages([snapshot.items])
+                setFirstPageIncompleteRepoIds(snapshot.incompleteRepoIds ?? [])
                 if (readRepoIds?.size) {
                   const listKey = taskListKey(hostId, params)
                   void countGitHubItemPages(
@@ -378,7 +380,14 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
     setRefreshing,
     taskStateHydrated
   ])
-  return { ...model, loadTasks, captureTaskListRefresh, revalidating, rowsReadAt }
+  return {
+    ...model,
+    loadTasks,
+    captureTaskListRefresh,
+    firstPageIncompleteRepoIds,
+    revalidating,
+    rowsReadAt
+  }
 }
 
 export type TaskListLoadingModel = ReturnType<typeof useMobileTasksTaskListLoading>

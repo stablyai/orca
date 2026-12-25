@@ -19,6 +19,16 @@ import {
 } from '../../../codex/history/backfill/codex-session-backfill-marker'
 import { resolveCodexSessionBackfillPaths } from '../../../codex/history/backfill/codex-session-backfill-paths'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../managed-homes/host-codex-managed-home-ownership'
+import {
+  resolveHostLaunchHomeReadOnlyAsync,
+  type ResolvedHostLaunchHome
+} from './self-contained-managed-home-resolution'
+import {
+  assertStableHostLaunchHome,
+  prepareHostAccountHistoryForLaunch,
+  prepareHostManagedAccountLaunch,
+  type VerifiedStableHostLaunchHome
+} from './runtime-home-launch-fencing'
 import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
@@ -38,29 +48,35 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   }
 
   /** Prepare the launch home without waiting for background history bridging. */
-  async prepareForCodexLaunch(
+  prepareForCodexLaunch(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
-    const assertStableHome = async (): Promise<void> => {
-      if (!options?.assertHome) {
-        return
-      }
-      const before = this.resolveHostCodexHomePathForLaunchReadOnly(launchEnv)
-      await options.assertHome(before)
-      const after = this.resolveHostCodexHomePathForLaunchReadOnly(launchEnv)
-      const same =
-        before === after ||
-        (before !== null &&
-          after !== null &&
-          normalizeRuntimePathForComparison(before) === normalizeRuntimePathForComparison(after))
-      if (!same) {
-        throw launchAccountFencedError()
-      }
-    }
-    if (options?.assertHome) {
-      await assertStableHome()
+    return this.prepareForCodexLaunchInternal(target, launchEnv, options, false)
+  }
+
+  private async prepareForCodexLaunchInternal(
+    target?: CodexAccountSelectionTarget,
+    launchEnv?: NodeJS.ProcessEnv,
+    options?: CodexHomeLaunchOptions,
+    ensureHistoryPrepared = false
+  ): Promise<string | null> {
+    const assertStableHome = (): Promise<VerifiedStableHostLaunchHome | null> =>
+      options?.assertHome
+        ? assertStableHostLaunchHome({
+            assertHome: options.assertHome,
+            resolveReadOnly: () => this.resolveHostCodexHomeForLaunchReadOnlyAsync(launchEnv, true)
+          })
+        : Promise.resolve(null)
+    const sharedBefore = isCodexHistorySharedAcrossAccounts(this.store.getSettings())
+    const initialStableHome = await assertStableHome()
+    if (
+      options?.assertHome &&
+      options.reusePreparedLaunch &&
+      isCodexHistorySharedAcrossAccounts(this.store.getSettings()) !== sharedBefore
+    ) {
+      throw launchAccountFencedError()
     }
     if (target?.runtime === 'wsl') {
       const wslTarget = this.resolveWslDefaultTarget(target)
@@ -71,53 +87,36 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       void this.prepareWslAccountHistory(wslTarget, homePath)
       return homePath
     }
-    const selfContainedAccount = this.getSelfContainedManagedHostAccount()
-    if (selfContainedAccount) {
-      const sharedBefore = isCodexHistorySharedAcrossAccounts(this.store.getSettings())
-      if (
-        options?.reusePreparedLaunch &&
-        !this.accountHistoryPasses.isPreparedForLaunch(
-          selfContainedAccount.managedHomePath,
-          sharedBefore
+    const hadSelfContainedAccount =
+      Boolean(initialStableHome?.selfContained) ||
+      this.getSelfContainedManagedHostAccount() !== null
+    const perAccountHome = await prepareHostManagedAccountLaunch({
+      options,
+      sharedBefore,
+      initialStableHome,
+      getSelfContainedAccount: () => this.getSelfContainedManagedHostAccount(),
+      isHistoryShared: () => isCodexHistorySharedAcrossAccounts(this.store.getSettings()),
+      isPreparedForLaunch: (homePath, shared) =>
+        this.accountHistoryPasses.isPreparedForLaunch(homePath, shared),
+      ensureHistoryPrepared:
+        ensureHistoryPrepared && !options?.assertHome
+          ? (homePath) => this.prepareAccountHistory(homePath, { forLaunch: true })
+          : undefined,
+      resolveSelfContainedHomeAsync: (account) =>
+        this.resolveSelfContainedManagedHomeAsync(account),
+      prepareManagedHome: (account, unavailable, deferConfigSync, assertHome, preResolved) =>
+        this.prepareSelfContainedManagedHomeForLaunch(
+          account,
+          unavailable,
+          deferConfigSync,
+          assertHome,
+          preResolved
         )
-      ) {
-        throw launchAccountFencedError()
-      }
-      const perAccountHome = await this.prepareSelfContainedManagedHomeForLaunch(
-        selfContainedAccount,
-        options?.unavailableManagedHomePath,
-        options?.reusePreparedLaunch ? () => {} : options?.deferConfigSync,
-        options?.assertHome
-          ? async (home) => {
-              await options.assertHome!(home)
-              const current = this.getSelfContainedManagedHostAccount()
-              if (
-                current?.id !== selfContainedAccount.id ||
-                normalizeRuntimePathForComparison(current.managedHomePath) !==
-                  normalizeRuntimePathForComparison(selfContainedAccount.managedHomePath) ||
-                (options.reusePreparedLaunch &&
-                  isCodexHistorySharedAcrossAccounts(this.store.getSettings()) !== sharedBefore)
-              ) {
-                throw launchAccountFencedError()
-              }
-              if (home !== null) {
-                const rechecked = this.resolveSelfContainedManagedHome(current)
-                if (
-                  rechecked.kind !== 'owned' ||
-                  normalizeRuntimePathForComparison(rechecked.homePath) !==
-                    normalizeRuntimePathForComparison(home)
-                ) {
-                  throw launchAccountFencedError()
-                }
-              }
-            }
-          : undefined
-      )
-      if (perAccountHome) {
-        return perAccountHome
-      }
+    })
+    if (perAccountHome) {
+      return perAccountHome
     }
-    if (options?.assertHome && selfContainedAccount) {
+    if (options?.assertHome && hadSelfContainedAccount) {
       await assertStableHome()
     }
     if (this.isHostSystemDefaultRealHomeSelected(launchEnv)) {
@@ -156,27 +155,55 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     return this.getRuntimeHomePath()
   }
 
+  private resolveUntrustedManagedFallbackHomeReadOnly(env?: NodeJS.ProcessEnv): string | null {
+    // Predict launch's route after deselection while leaving the selection untouched.
+    return hasCustomCodexHomeOverrideForLaunch(env) ? resolveOrcaManagedCodexHomePath() : null
+  }
+
+  private resolveNonManagedHostHomeReadOnly(env?: NodeJS.ProcessEnv): string | null {
+    // Avoid getRuntimeHomePath(), which creates the mirror directory.
+    return this.isHostSystemDefaultRealHomeSelected(env) ? null : resolveOrcaManagedCodexHomePath()
+  }
+
+  private resolveHostCodexHomeForLaunchReadOnlyAsync(
+    launchEnv?: NodeJS.ProcessEnv,
+    failOnDrift = false
+  ): Promise<ResolvedHostLaunchHome> {
+    return resolveHostLaunchHomeReadOnlyAsync({
+      getSelfContainedAccount: () => this.getSelfContainedManagedHostAccount(),
+      resolveSelfContainedHomeAsync: (a) => this.resolveSelfContainedManagedHomeAsync(a),
+      resolveNonManagedHome: () => this.resolveNonManagedHostHomeReadOnly(launchEnv),
+      resolveUntrustedFallbackHome: () =>
+        this.resolveUntrustedManagedFallbackHomeReadOnly(launchEnv),
+      failOnDrift
+    })
+  }
+
   /** Resolve the launch home without side effects for catalog reads; null means real ~/.codex. */
   resolveHostCodexHomePathForLaunchReadOnly(launchEnv?: NodeJS.ProcessEnv): string | null {
-    const selfContainedAccount = this.getSelfContainedManagedHostAccount()
-    if (selfContainedAccount) {
-      const resolved = this.resolveSelfContainedManagedHome(selfContainedAccount)
-      if (resolved.kind === 'owned') {
-        return resolved.homePath
-      }
-      if (resolved.kind === 'indeterminate') {
-        // Keep reads under the selected account; an unreadable home cannot imply system default.
-        throw new ManagedCodexHomeTemporarilyUnavailableError()
-      }
-      // Predict launch's route after deselection while leaving the selection untouched.
-      return !hasCustomCodexHomeOverrideForLaunch(launchEnv)
-        ? null
-        : resolveOrcaManagedCodexHomePath()
+    const account = this.getSelfContainedManagedHostAccount()
+    if (!account) {
+      return this.resolveNonManagedHostHomeReadOnly(launchEnv)
     }
-    // Avoid getRuntimeHomePath(), which creates the mirror directory.
-    return this.isHostSystemDefaultRealHomeSelected(launchEnv)
-      ? null
-      : resolveOrcaManagedCodexHomePath()
+    const resolved = this.resolveSelfContainedManagedHome(account)
+    if (resolved.kind === 'owned') {
+      return resolved.homePath
+    }
+    if (resolved.kind === 'indeterminate') {
+      // Keep reads under the selected account; an unreadable home cannot imply system default.
+      throw new ManagedCodexHomeTemporarilyUnavailableError()
+    }
+    return this.resolveUntrustedManagedFallbackHomeReadOnly(launchEnv)
+  }
+
+  /** Resolves synchronously when no managed host account is selected, and asynchronously otherwise. */
+  resolveHostCodexHomePathForLaunchReadOnlyNonBlocking(
+    launchEnv?: NodeJS.ProcessEnv
+  ): string | null | Promise<string | null> {
+    if (!this.getSelfContainedManagedHostAccount()) {
+      return this.resolveNonManagedHostHomeReadOnly(launchEnv)
+    }
+    return this.resolveHostCodexHomeForLaunchReadOnlyAsync(launchEnv).then((res) => res.homePath)
   }
 
   async prepareForCodexLaunchAsync(
@@ -191,39 +218,24 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       return this.prepareForCodexLaunch(target, launchEnv, options)
     }
     if (options?.assertHome) {
-      await options.assertHome(this.resolveHostCodexHomePathForLaunchReadOnly(launchEnv))
+      await assertStableHostLaunchHome({
+        assertHome: options.assertHome,
+        resolveReadOnly: () => this.resolveHostCodexHomeForLaunchReadOnlyAsync(launchEnv, true)
+      })
     }
     if (target?.runtime !== 'wsl') {
-      // Codex must start on linked history, so the launched home's pass finishes first; the
-      // selection or the setting may change while it runs, so prepare until both held still.
-      let prepared: string | null = null
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        const account = this.getSelfContainedManagedHostAccount()
-        const accountHome = account ? this.getTrustedSelfContainedManagedHomePath(account) : null
-        const shared = isCodexHistorySharedAcrossAccounts(this.store.getSettings())
-        if (!accountHome || `${accountHome}\0${shared}` === prepared) {
-          break
-        }
-        if (options?.assertHome) {
-          await options.assertHome(accountHome)
-          const currentAccount = this.getSelfContainedManagedHostAccount()
-          if (
-            currentAccount?.id !== account?.id ||
-            (account &&
-              currentAccount &&
-              normalizeRuntimePathForComparison(currentAccount.managedHomePath) !==
-                normalizeRuntimePathForComparison(account.managedHomePath)) ||
-            isCodexHistorySharedAcrossAccounts(this.store.getSettings()) !== shared
-          ) {
-            throw launchAccountFencedError()
-          }
-        }
-        await this.prepareAccountHistory(accountHome, { forLaunch: true })
-        prepared = `${accountHome}\0${shared}`
-      }
+      await prepareHostAccountHistoryForLaunch({
+        assertHome: options?.assertHome,
+        getSelfContainedAccount: () => this.getSelfContainedManagedHostAccount(),
+        resolveSelfContainedHomeAsync: (account) =>
+          this.resolveSelfContainedManagedHomeAsync(account),
+        isHistoryShared: () => isCodexHistorySharedAcrossAccounts(this.store.getSettings()),
+        prepareAccountHistory: (accountHome) =>
+          this.prepareAccountHistory(accountHome, { forLaunch: true })
+      })
       this.prepareAllAccountHistoryInBackground()
       this.importCodexHistoryInBackground()
-      return this.prepareForCodexLaunch(target, launchEnv, options)
+      return this.prepareForCodexLaunchInternal(target, launchEnv, options, true)
     }
     const wslTarget = this.resolveWslDefaultTarget(target)
     // A passive restore reaches this before its hold (#35813); the probe, drain, sync and bridge

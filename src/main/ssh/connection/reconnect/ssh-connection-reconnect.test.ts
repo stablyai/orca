@@ -7,12 +7,13 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('keeps a host that connected before on the retry ladder when ssh2 DNS lookup fails', async () => {
-  vi.useFakeTimers()
-  // ssh2 surfaces a failed getaddrinfo this way, for example right after wake before DNS is back.
-  const dnsError = Object.assign(new Error('getaddrinfo ENOTFOUND devbox.example.com'), {
-    code: 'ENOTFOUND'
-  })
+it.each([
+  { code: 'ENOTFOUND', message: 'getaddrinfo ENOTFOUND devbox.example.com' },
+  { code: 'ENETDOWN', message: 'connect ENETDOWN 192.0.2.1:22' },
+  { code: 'EHOSTDOWN', message: 'connect EHOSTDOWN 192.0.2.1:22' }
+])('retries ssh2 $code after wake but fails fast on first connect', async ({ code, message }) => {
+  vi.useFakeTimers({ now: 0 })
+  const dialError = Object.assign(new Error(message), { code, level: 'client-socket' })
   let status: SshConnectionStatus = 'reconnection-failed'
   let attempts = 0
   const reconnector = new SshConnectionReconnector({
@@ -26,7 +27,7 @@ it('keeps a host that connected before on the retry ladder when ssh2 DNS lookup 
     isCurrentAttempt: () => true,
     attemptConnect: async () => {
       attempts += 1
-      throw dnsError
+      throw dialError
     },
     closeTransportsForReconnect: () => {},
     setReconnectAttempt: () => {},
@@ -35,11 +36,10 @@ it('keeps a host that connected before on the retry ladder when ssh2 DNS lookup 
     }
   })
 
-  expect(reconnector.retryAfterNetworkReturn(Date.now())).toBe(true)
-  await vi.advanceTimersByTimeAsync(1000)
+  expect(reconnector.retryAfterNetworkReturn(0)).toBe(true)
+  await vi.advanceTimersToNextTimerAsync()
 
   expect(attempts).toBe(2)
   expect(status).toBe('reconnecting')
-  // A first connect to a mistyped host name still fails fast.
-  expect(isTransientError(dnsError)).toBe(false)
+  expect(isTransientError(dialError)).toBe(false)
 })

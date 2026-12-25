@@ -18,7 +18,7 @@ import { ADMIN_JTI_KEY, admitJti, type AdminReplayGuard, type ReplayRefusal, typ
 import type { AssignResult, StoredAssignment } from './object-store'
 import type { EdgeClaims } from './env'
 import { KEEPALIVE_PROBE_MS, KEYS_UNAVAILABLE_AUTH_GRACE_MS, KEYS_UNAVAILABLE_AUTH_JITTER_MS, socketOpen } from './host-relay-base'
-import { ERASED_KEY, HostRelayDirector } from './host-relay-director'
+import { DIRECTOR_URL_KEY, ERASED_KEY, HostRelayDirector } from './host-relay-director'
 import { directorConfig } from './director-config'
 
 export type DirectorOwned = { outcome: 'director_owned' }
@@ -44,8 +44,13 @@ export class HostRelay extends HostRelayDirector {
     if (this.directorOwned('assign')) { return { outcome: 'director_owned' } }
     const refused = await this.claimAdminJti(replay)
     if (refused) { return refused }
-    const result = await this.store.applyAssignment(body)
+    // Read before the write, with nothing but storage awaited in between: the object's input gate
+    // keeps any other call (a native assign) from running between the read and the write.
+    const native = (await this.ctx.storage.get<string>(DIRECTOR_URL_KEY)) !== undefined
+    const kept = body.devices !== undefined && this.store.keepsHostData(body, native)
+    const result = await this.store.applyAssignment(body, undefined, { native })
     this.pushedCache = null
+    if (kept && (result.outcome === 'applied' || result.outcome === 'unchanged')) { metric(this.env, 'director', 1, 'legacy_assign:devices_kept') }
     if (result.outcome === 'applied' || result.outcome === 'unchanged') { await this.releaseFrontDoor() }
     if (result.outcome === 'applied' && body.cellId !== this.config.cellId) {
       // Moved away: like an old cell, send the desktop and its phones back to the director.

@@ -13,7 +13,7 @@ import {
 // Every column a row reads but prose, which a page reads bounded.
 const OWED_COLUMNS = `account,delivery_id,source,external_id,session_id,epoch,message_id,queued,
   outcome,answer_delivery_id,turn_item_id,failure_json,links_json,took_ms,turn_started_at,filled_at,cut_turn_id,
-  cut_kind,claim_message_id,tools_ran,empty_retried`
+  cut_kind,claim_message_id,tools_ran,empty_retried,binding_id`
 const ALL_REPLY_COLUMNS = `${OWED_COLUMNS},prose,quiet_rule,directed_slack_ref,acknowledgements`
 
 /** Rows not yet accepted: unfilled, or filled and unsent; one session's, specific keys, unfilled only, or every one. */
@@ -161,6 +161,7 @@ function replyRowOf(row: Record<string, unknown>): JournalConnectorReplyRow {
     epoch: String(row.epoch),
     messageId: String(row.message_id),
     queued: Number(row.queued) === 1,
+    ...(typeof row.binding_id === 'string' && row.binding_id ? { bindingId: row.binding_id } : {}),
     ...(row.cut_turn_id === null || row.cut_turn_id === undefined
       ? {}
       : {
@@ -263,4 +264,11 @@ export function updateJournalConnectorAcknowledgement(
       turnItemId
     )
     .map((row) => ({ account: String(row.account), deliveryId: String(row.delivery_id) }))
+}
+
+/** Drops every open and filled row for a disconnected account so reconnecting never replays old answers. */
+export function discardJournalConnectorReplies(db: Database.Database, account: string): number {
+  return Number(
+    db.prepare('DELETE FROM journal_connector_replies WHERE account=?').run(account).changes
+  )
 }

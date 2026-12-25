@@ -36,18 +36,17 @@ export function mergeManagedAgentHookReport(
   live: readonly AgentHookInstallStatus[],
   settings: HookReportSettings = null
 ): AgentHookInstallStatus[] {
-  const hooksEnabled = isAgentStatusHooksEnabled(settings)
+  const admitted = settings?.agentHookAdmission?.version === 3
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
   return live.map((status) => {
     if (status.state !== 'not_installed') {
       return status
     }
-    if (
-      !hooksEnabled ||
-      (settings?.agentHookAdmission?.version === 3 &&
-        !disabled.has(status.agent) &&
-        !isAgentStatusHooksEnabledForAgent(settings, status.agent))
-    ) {
+    const agentDisabled = disabled.has(status.agent)
+    const hooksDisabled = admitted
+      ? !agentDisabled && !isAgentStatusHooksEnabledForAgent(settings, status.agent)
+      : !isAgentStatusHooksEnabled(settings)
+    if (hooksDisabled) {
       return {
         ...status,
         state: 'skipped',
@@ -55,7 +54,7 @@ export function mergeManagedAgentHookReport(
         detail: 'Agent status hooks are disabled in Settings.'
       }
     }
-    if (disabled.has(status.agent)) {
+    if (agentDisabled) {
       return {
         ...status,
         state: 'skipped',

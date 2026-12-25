@@ -131,6 +131,39 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
       applyEmojiReplacement(completedEmoji)
     }
   }, [applyEmojiReplacement, emojiCursor, emojiDatasetReady, value])
+  const { handleSelect } = actions
+  const autoSelectedJiraValueRef = useRef<string | null>(null)
+  const { jiraSource, rows } = search
+  const { focusToKeepOnAutoSelectRef, localInputRef } = focus
+  useEffect(() => {
+    const trimmed = value.trim()
+    if (autoSelectedJiraValueRef.current !== trimmed) {
+      autoSelectedJiraValueRef.current = null
+    }
+    const row = rows[0]
+    // Why: a settled URL lookup leaves only the resolved issue row; removing that pick with the same URL still in the field must stick.
+    if (
+      !jiraSource.boundSourceContext ||
+      row?.kind !== 'jira' ||
+      autoSelectedJiraValueRef.current !== null
+    ) {
+      return
+    }
+    autoSelectedJiraValueRef.current = trimmed
+    const active = document.activeElement
+    focusToKeepOnAutoSelectRef.current =
+      active !== null && active !== document.body && active !== localInputRef.current
+        ? active
+        : null
+    handleSelect(row)
+  }, [
+    focusToKeepOnAutoSelectRef,
+    handleSelect,
+    jiraSource.boundSourceContext,
+    localInputRef,
+    rows,
+    value
+  ])
   const copy = getSmartWorkspaceNameFieldCopy(
     {
       ...search,

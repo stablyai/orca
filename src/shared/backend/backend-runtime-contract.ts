@@ -11,6 +11,10 @@ import {
 } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import { BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS } from './backend-integration-ipc-channels'
 import {
+  BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
+  BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS
+} from './backend-desktop-state-ipc-channels'
+import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
   BACKEND_TERMINAL_NOTIFY_CHANNELS
 } from './backend-terminal-ipc-channels'
@@ -71,7 +75,8 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   'agentStatus:hasVerifiableAgentProcess',
   'agentStatus:getMigrationUnsupportedSnapshot',
   'agentStatus:hasRestartOffers',
-  ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS
+  ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS,
+  ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS
 ] as const
 
 export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNELS)[number]
@@ -127,7 +132,8 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'agentStatus:migrationUnsupportedClear',
   'agentStatus:legacyWorkerTerminalRecovery',
   'agentStatus:restartOffersChanged',
-  'agentStatus:awakeLease'
+  'agentStatus:awakeLease',
+  ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS
 ] as const
 
 export type BackendCoreIpcHostSendChannel = (typeof BACKEND_CORE_IPC_HOST_SEND_CHANNELS)[number]

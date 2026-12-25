@@ -1,3 +1,4 @@
+import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -122,6 +123,9 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   })
   const settings = input.getSettings?.()
   const env = { ...openCodeLaunch.env }
+  if (input.isDaemonHostSpawn && isLocalHostShell && input.expectedWslDistro === null) {
+    suppressDeniedDaemonExtensions(env, input.envToDelete, settings)
+  }
   const inlineImagesEnabled = applyTerminalImageEnvironment(
     env,
     input.envToDelete,
@@ -162,6 +166,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     env,
     historyIsolationEnabled:
       input.historyIsolationEnabled ?? settings?.terminalScopeHistoryByWorktree ?? true,
+    ...(launchAgent ? { launchAgent } : {}),
+    ...(input.spawnIntent ? { spawnIntent: input.spawnIntent } : {}),
     ...(input.isNewSession ? { isNewSession: true } : {}),
     envToDelete: input.envToDelete
   }
@@ -192,14 +198,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   if (args.startupCommandDelivery !== undefined) {
     spawnOptions.startupCommandDelivery = args.startupCommandDelivery
   }
-  if (launchAgent) {
-    spawnOptions.launchAgent = launchAgent
-  }
   if (args.worktreeId !== undefined) {
     spawnOptions.worktreeId = args.worktreeId
-  }
-  if (input.spawnIntent) {
-    spawnOptions.spawnIntent = input.spawnIntent
   }
   const startupIngress = getStartupTerminalIngressIntent(args)
   if (startupIngress) {

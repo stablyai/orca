@@ -22,6 +22,7 @@ import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import { forkMarkedNameText } from '@/components/native-chat/fork/fork-marked-name-text'
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import CacheTimer, { usePromptCacheCountdownForPane } from './CacheTimer'
+import { agentNoUpdateText } from '@/components/agent/status/agent-no-update-text'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { translate } from '@/i18n/i18n'
 import { compactAgentStatusLine } from '../../../../../../shared/agent-status/presentation/agent-compact-status'
@@ -55,7 +56,8 @@ export function getCompactAgentStatus(
     now,
     labels: {
       stopping: tr('components.native-chat.status.stopping', 'Stopping…'),
-      monitoring: agentStateLabel('monitoring', tr)
+      monitoring: agentStateLabel('monitoring', tr),
+      noUpdate: (entry, at) => agentNoUpdateText(entry, at, tr)
     },
     ...(lastAssistantMessageOverride !== undefined
       ? { lastAssistantMessage: lastAssistantMessageOverride }

@@ -12,6 +12,7 @@ import type { TelegramBotApiClient } from './telegram-bot-api'
 import { buildStopKeyboard, telegramReplyAccount } from './telegram-bridge-delivery'
 import { handleTelegramTurnEndReply } from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
+import { editTelegramStatus, TELEGRAM_WORKING_TEXT } from './telegram-turn-status'
 
 const TYPING_REFRESH_MS = 4_500
 const MAX_UNBOUND_SLOT_TTL_MS = 10 * 60_000
@@ -26,6 +27,7 @@ export type TelegramSlotMeta = {
   replyToMessageId: number
   typingTimer?: ReturnType<typeof setTimeout>
   admitted?: boolean
+  shownText?: string
 }
 export type TelegramTurnSlot = ActiveTurnSlot<TelegramSlotMeta, TelegramStatusRef>
 export type TelegramTurnUi = LocalTurnUi<TelegramSlotMeta, TelegramStatusRef>
@@ -60,7 +62,8 @@ export function createTelegramTurnUi(p: {
   }
   const ui: TelegramTurnUi = new LocalTurnUi<TelegramSlotMeta, TelegramStatusRef>({
     now,
-    activityThrottleMs: statusThrottleMs ?? 3_000,
+    // Activity already comes 3 s apart; an equal gate drops one that lands a millisecond early.
+    activityThrottleMs: statusThrottleMs ?? 2_500,
     statusKey: (botId, ref) => `${botId}:${ref.chatId}:${ref.messageId}`,
     onSlotStart: (slot) => {
       const { client, target } = slot.meta
@@ -104,7 +107,7 @@ export function createTelegramTurnUi(p: {
       const msg = await client
         .sendMessage({
           chatId: target.chatId,
-          text: 'Working on it…',
+          text: TELEGRAM_WORKING_TEXT,
           messageThreadId: topicOf(target),
           replyToMessageId,
           replyMarkup: buildStopKeyboard(s.stopToken)
@@ -115,22 +118,13 @@ export function createTelegramTurnUi(p: {
       }
       const ref = { chatId: target.chatId, messageId: msg.message_id }
       s.statusRef = ref
+      s.meta.shownText = TELEGRAM_WORKING_TEXT
       if (s.active) {
         await stateStore.addMessageToThread(s.accountId, s.externalId, msg.message_id)
       }
       return ref
     },
-    updateStatus: async (s, text) => {
-      if (s.statusRef) {
-        await s.meta.client
-          .editMessageText({
-            ...s.statusRef,
-            text,
-            replyMarkup: buildStopKeyboard(s.stopToken)
-          })
-          .catch(() => undefined)
-      }
-    },
+    updateStatus: editTelegramStatus,
     removeStatus: async (botId, ref, meta) => {
       const client = meta?.client ?? getClient?.(botId) ?? null
       if (!client) {

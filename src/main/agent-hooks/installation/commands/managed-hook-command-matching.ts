@@ -49,6 +49,29 @@ export function createManagedCommandMatcher(scriptFileName: string): ManagedComm
   return Object.assign(matches, { execForm })
 }
 
+export function stripManagedHookEntries(
+  hooks: Record<string, HookDefinition[] | undefined>,
+  matches: ManagedCommandPredicate,
+  skipEvents?: ReadonlySet<string>
+): boolean {
+  let changed = false
+  for (const [eventName, definitions] of Object.entries(hooks)) {
+    if (skipEvents?.has(eventName) || !Array.isArray(definitions)) {
+      continue
+    }
+    const cleaned = removeManagedCommands(definitions, matches)
+    if (cleaned.length !== definitions.length || cleaned.some((d, i) => d !== definitions[i])) {
+      changed = true
+    }
+    if (cleaned.length === 0) {
+      delete hooks[eventName]
+    } else {
+      hooks[eventName] = cleaned
+    }
+  }
+  return changed
+}
+
 export function removeManagedCommands(
   definitions: HookDefinition[],
   isManagedCommand: ManagedCommandPredicate

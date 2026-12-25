@@ -41,6 +41,8 @@ export type SharedBotHostView = {
   /** When Accept on this computer placed its row: it sorts as a bot made then. Absent: accepted
    *  before, or elsewhere, and it keeps its old place. */
   placedAt?: number
+  /** Viewer-local sidebar order for this shared agent, kept on this computer. */
+  sidebarOrder?: number
   /** Its mascot and one-line purpose as the cloud lists the share, for its row before the host's
    *  own list is read. */
   agentCard?: AgentCard
@@ -63,13 +65,14 @@ export function sharedBotHostView(
     | 'ownerName'
     | 'accountId'
     | 'placedAt'
+    | 'sidebarOrder'
     | 'agentCard'
     | 'botPurpose'
   >,
   reach: Pick<SharedBotHostView, 'link' | 'accepting' | 'holds' | 'held'>
 ): SharedBotHostView {
   const { environmentId, shareId, botId, botName, ownerName, accountId } = share
-  const { placedAt, agentCard, botPurpose } = share
+  const { placedAt, sidebarOrder, agentCard, botPurpose } = share
   const holds = SHARED_HOSTS_HOLD_WHILE_AWAY && reach.holds
   return {
     environmentId,
@@ -79,6 +82,7 @@ export function sharedBotHostView(
     ownerName,
     ...(accountId ? { accountId } : {}),
     ...(placedAt !== undefined ? { placedAt } : {}),
+    ...(sidebarOrder !== undefined ? { sidebarOrder } : {}),
     ...(agentCard ? { agentCard } : {}),
     ...(botPurpose ? { botPurpose } : {}),
     ...reach,

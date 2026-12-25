@@ -82,13 +82,6 @@ export function createStructuredAgentSessionConversationLifetime(
 
   const closeContext = { sessions, serialize, closeConversation, deps }
 
-  const hasOpenDispatch = (sessionId: string): boolean => {
-    const record = deps().store.getConversation(sessionId)
-    return record !== null && deps().hasOpenDispatch?.(record) === true
-  }
-  const providerHoldsDispatch = (sessionId: string): boolean =>
-    deps().adapter.holdsDispatch?.(sessionId) === true
-
   const holdStopClose = async <T>(
     sessionId: string,
     stop: () => Promise<T>,
@@ -191,8 +184,13 @@ export function createStructuredAgentSessionConversationLifetime(
       getConversation: (sessionId) => deps().store.getConversation(sessionId),
       replacedRuntime: (sessionId) => deps().store.replacedRuntime(sessionId)
     },
-    hasOpenDispatch,
-    providerHoldsDispatch,
+    hasOpenDispatch: (id) => {
+      const record = deps().store.getConversation(id)
+      return (
+        !!record && !!deps().hasOpenDispatch?.(record, sessions.get(id)?.lastProviderTurnCommit)
+      )
+    },
+    providerHoldsDispatch: (id) => deps().adapter.holdsDispatch?.(id) === true,
     confirmIdle: (sessionId) => deps().adapter.confirmIdle?.(sessionId),
     reconcileStaleChildWork: (sessionId) =>
       deps().adapter.reconcileStaleChildWork?.(sessionId) ?? false,

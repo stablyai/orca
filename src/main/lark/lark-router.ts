@@ -10,6 +10,7 @@ import { asLarkNumber, asLarkString } from './lark-http-transport'
 import {
   extractLarkMessageText,
   isLarkAddressedToOther,
+  larkConversationExternalId,
   parseLarkConversationExternalId
 } from './lark-message-text'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
@@ -119,18 +120,34 @@ export class LarkRouter {
     const mentionedBot = Boolean(
       app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
     )
-    const thread = isGroup
-      ? this.deps.stateStore.findThread(app.appId, {
-          threadId: event.threadId,
-          rootMessageId: event.rootId
-        })
-      : null
+    let thread =
+      isGroup && event.threadId
+        ? this.deps.stateStore.findThread(app.appId, { threadId: event.threadId })
+        : null
+    // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
+    if (isGroup && !thread && event.rootId) {
+      const byRoot = this.deps.stateStore.findThread(app.appId, { rootMessageId: event.rootId })
+      if (byRoot) {
+        thread = !byRoot.threadId.startsWith('omt_')
+          ? byRoot
+          : (this.deps.stateStore
+              .listThreadsForApp(app.appId)
+              .find((t) => t.rootMessageId === event.rootId && !t.threadId.startsWith('omt_')) ??
+            null)
+      }
+    }
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
-    const decision = this.admission.evaluate(bot, app.ownerOpenId, {
+    const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
+    const decision = await this.admission.evaluateThread(bot, app.ownerOpenId, {
       accountId: app.appId,
       botSenderId: app.botOpenId,
-      place: { kind: isGroup ? 'group' : 'dm', chatId: event.chatId, threadId: thread?.threadId },
+      place: {
+        kind: isGroup ? 'group' : 'dm',
+        chatId: event.chatId,
+        threadId: thread?.threadId,
+        externalId: muteThreadId ? larkConversationExternalId(app.appId, muteThreadId) : undefined
+      },
       author,
       text,
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),

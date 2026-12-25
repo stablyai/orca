@@ -1,8 +1,6 @@
+import { agentHookHostSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
-import {
-  readAgentHookAdmissionPhase,
-  agentHookSettingsForOtherHost
-} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { readAgentHookAdmissionPhase } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { CodexHomeLaunchContext } from '../../../ipc/pty/host-env/types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
@@ -93,9 +91,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
             }
           : target
       const getSettings = () =>
-        hookTarget?.runtime === 'wsl'
-          ? agentHookSettingsForOtherHost(deps.getSettings())
-          : deps.getSettings()
+        agentHookHostSettings(deps.getSettings(), hookTarget?.runtime === 'wsl')
       const settings = getSettings()
       const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
       const hooksEnabled = isAgentStatusHooksEnabledForAgent(settings, 'codex')

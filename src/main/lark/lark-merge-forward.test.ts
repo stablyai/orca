@@ -144,6 +144,17 @@ describe('Lark merge_forward', () => {
         bodyContent: JSON.stringify({ text: 'gone' })
       },
       {
+        messageId: 'om_child_card',
+        msgType: 'interactive',
+        createTime: '1700000002500',
+        senderId: 'ou_member_noah',
+        senderType: 'user',
+        bodyContent: JSON.stringify({
+          title: 'Deploy failed',
+          elements: [[{ tag: 'text', text: 'Rollback required' }]]
+        })
+      },
+      {
         messageId: 'om_child_3',
         msgType: 'merge_forward',
         createTime: '1700000003000',
@@ -163,12 +174,14 @@ describe('Lark merge_forward', () => {
     expect(rendered.selected.map((m) => m.messageId)).toEqual([
       'om_child_1',
       'om_child_2',
+      'om_child_card',
       'om_child_3'
     ])
     expect(rendered.text).toBe(
       [
         '- [2023-11-14T22:13:21.000Z] Noah: First @Mira check',
         '- [2023-11-14T22:13:22.000Z] ou_stranger_9: Deploy note\nPing @Noah [image]',
+        '- [2023-11-14T22:13:22.500Z] Noah: Deploy failed\nRollback required',
         '- [2023-11-14T22:13:23.000Z] Mira: [Nested merged forward]'
       ].join('\n')
     )

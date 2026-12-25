@@ -462,7 +462,8 @@
       "removeFile": "Retirer {{name}}",
       "uploadingImage": "Envoi de l'image",
       "removeImage": "Retirer l'image",
-      "uploadingFile": "Envoi de {{name}}"
+      "uploadingFile": "Envoi de {{name}}",
+      "imageNumber": "Image #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "En attente du terminal…"
@@ -470,7 +471,9 @@
     "diffCard": {
       "copyDiff": "Copier la différence",
       "diffGap": "Lignes non affichées",
-      "diffTruncated": "Diff tronqué"
+      "diffTruncated": "Diff tronqué",
+      "linesAdded": "Lignes ajoutées",
+      "linesRemoved": "Lignes supprimées"
     },
     "hostStatus": {
       "continuedOutside": "Poursuivi en dehors de ce chat.",

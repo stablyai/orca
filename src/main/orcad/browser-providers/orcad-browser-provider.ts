@@ -19,7 +19,10 @@ import {
   watchOrcadBrowserInstallPark
 } from './orcad-browser-install-park'
 import { openServeBundlePark } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
-import { ORCAD_BROWSER_PARK_LABEL } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import {
+  isProcessAlive,
+  ORCAD_BROWSER_PARK_LABEL
+} from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 
@@ -51,16 +54,23 @@ export type OrcadBrowserProviderOptions = {
 
 type ExecutableProbe = 'ok' | 'missing' | 'not_executable'
 
-class OrcadBrowserCleanupError extends AggregateError {}
+export class OrcadBrowserCleanupError extends AggregateError {}
 
 async function cleanupFailedProvider(
-  processHandle: { stop(): Promise<void> },
+  processHandle: { pid?(): number | null; stop(): Promise<void> },
   startupError: unknown
 ): Promise<never> {
+  const pid = processHandle.pid?.() ?? null
   try {
     await processHandle.stop()
   } catch (cleanupError) {
     throw new OrcadBrowserCleanupError([startupError, cleanupError], 'orcad_browser_cleanup_failed')
+  }
+  if (pid !== null && isProcessAlive(pid)) {
+    throw new OrcadBrowserCleanupError(
+      [startupError, new Error(`Browser sidecar pid ${pid} did not exit during cleanup`)],
+      'orcad_browser_cleanup_failed'
+    )
   }
   throw startupError
 }
@@ -196,6 +206,7 @@ async function startElectronServeProvider(
     start: async (restartSignal: AbortSignal) => {
       try {
         await processHandle.start(restartSignal)
+        setRuntimeBrowserUnavailableCause(null)
       } catch (error) {
         await processHandle.stop()
         throw error
@@ -243,13 +254,16 @@ export async function resolveOrcadBrowserProvider(
   let electronFailure: RuntimeBrowserUnavailableCause | null = null
   if (installedElectronExecutable) {
     try {
-      setRuntimeBrowserUnavailableCause(null)
-      return await startElectronServeProvider(
+      const started = await startElectronServeProvider(
         installedElectronExecutable,
         options.userDataPath,
         options.signal,
         environment
       )
+      if (started.isAvailable()) {
+        setRuntimeBrowserUnavailableCause(null)
+      }
+      return started
     } catch (error) {
       if (error instanceof OrcadBrowserCleanupError) {
         throw error
@@ -285,13 +299,14 @@ export async function resolveOrcadBrowserProvider(
   }
 
   try {
-    setRuntimeBrowserUnavailableCause(null)
-    return await startProvider(
+    const started = await startProvider(
       agentBrowserPath,
       { executablePath: chromiumExecutable, provider: 'chromium' },
       options.userDataPath,
       options.signal
     )
+    setRuntimeBrowserUnavailableCause(null)
+    return started
   } catch (error) {
     if (error instanceof OrcadBrowserCleanupError) {
       throw error

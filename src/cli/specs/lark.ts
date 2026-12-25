@@ -31,11 +31,14 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
     },
     read: {
       summary: 'Read recent messages in a Feishu / Lark group chat or thread, oldest first',
-      usage: 'orca lark read <place> [--limit <n>] [--before <token>] [--json]',
+      usage:
+        'orca lark read <place> [--limit <n>] [--before <token>] [--download <file id> [--out <path>]] [--json]',
+      extraFlags: ['download', 'out'],
       notes: [
         AS_BOT,
         READ_PLACE,
         '--limit is 1 to 50 (default 20). When older messages remain, the output ends with the --before token that reads them.',
+        'A message lists downloadable files by id; `read <message> --download <id>` saves one (up to 20 MB) to --out, or under its own name here (numbered when taken).',
         'Reading group chat history requires admin approval for the im:message.group_msg permission in Feishu / Lark.'
       ]
     },

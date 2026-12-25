@@ -120,7 +120,15 @@ export class PiTitlebarExtensionService {
   }
 
   /** Refreshes Orca-owned extension files in a Pi agent dir; user-owned files with these names stay. */
-  installManagedExtensions(sourceAgentDir: string, kind: PiAgentKind): PiManagedExtensionEnv {
+  installManagedExtensions(
+    sourceAgentDir: string,
+    kind: PiAgentKind,
+    options?: { includeStatusExtension?: boolean }
+  ): PiManagedExtensionEnv {
+    const includeStatusExtension = options?.includeStatusExtension !== false
+    if (kind === 'prime-agent' && !includeStatusExtension) {
+      return { sourceAgentDir }
+    }
     const extensionsDir = join(sourceAgentDir, 'extensions')
     try {
       mkdirSync(extensionsDir, { recursive: true })
@@ -138,6 +146,12 @@ export class PiTitlebarExtensionService {
         withOrcaManagedExtensionMarker(getPiPrefillExtensionSource(kind))
       )
     }
+    if (!includeStatusExtension) {
+      return {
+        extensionDir: extensionsDir,
+        sourceAgentDir
+      }
+    }
     const statusExtensionPath = join(extensionsDir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
     const statusSource = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
     const statusResult = this.writeManagedExtension(statusExtensionPath, statusSource)
@@ -154,6 +168,12 @@ export class PiTitlebarExtensionService {
     }
   }
 
+  private buildOmpFallbackStatusEnv(): Record<string, string> {
+    const source = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource('omp'))
+    const path = this.writeOmpFallbackStatusExtension(source)
+    return path ? { ORCA_OMP_STATUS_EXTENSION: path } : {}
+  }
+
   buildFreshOmpEnv(): Record<string, string> {
     return {
       ORCA_OMP_FRESH_CONFIG: materializeOmpFreshConfig(
@@ -166,9 +186,20 @@ export class PiTitlebarExtensionService {
     ptyId: string,
     existingAgentDir: string | undefined,
     kind: PiAgentKind,
-    options?: { materializeDefaultHome?: boolean; configDirName?: string; cliOnPath?: boolean }
+    options?: {
+      materializeDefaultHome?: boolean
+      configDirName?: string
+      cliOnPath?: boolean
+      bareWslShell?: boolean
+      includeStatusExtension?: boolean
+    }
   ): Record<string, string> {
+    const includeStatusExtension = options?.includeStatusExtension !== false
     const freshConfigEnv = kind === 'omp' ? this.buildFreshOmpEnv() : {}
+    // WSL can load the userData fallback without installing status in a deselected host home.
+    if (kind === 'omp' && options?.bareWslShell && !includeStatusExtension) {
+      Object.assign(freshConfigEnv, this.buildOmpFallbackStatusEnv())
+    }
     const sourceAgentDir = existingAgentDir || getDefaultPiAgentDir(kind, options?.configDirName)
     if (kind !== 'prime-agent') {
       try {
@@ -182,21 +213,19 @@ export class PiTitlebarExtensionService {
     // Bare shells must not recreate deleted agent homes (#10196) or write into one whose CLI is gone (#43445).
     const materializeDefaultHome = options?.materializeDefaultHome !== false
     if (!materializeDefaultHome && (options?.cliOnPath === false || !existsSync(sourceAgentDir))) {
-      if (kind === 'omp') {
-        const statusSource = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
-        const statusExtensionPath = this.writeOmpFallbackStatusExtension(statusSource)
-        return statusExtensionPath
-          ? { ...freshConfigEnv, ORCA_OMP_STATUS_EXTENSION: statusExtensionPath }
-          : freshConfigEnv
+      if (kind === 'omp' && includeStatusExtension) {
+        return { ...freshConfigEnv, ...this.buildOmpFallbackStatusEnv() }
       }
-      return {}
+      return freshConfigEnv
     }
 
     if (kind === 'omp') {
       migrateLegacyOmpOverlayState(sourceAgentDir, this.getSourceOverlayDir(sourceAgentDir, 'omp'))
     }
 
-    const installed = this.installManagedExtensions(sourceAgentDir, kind)
+    const installed = this.installManagedExtensions(sourceAgentDir, kind, {
+      includeStatusExtension
+    })
     const env: Record<string, string> = { ...freshConfigEnv }
     if (kind === 'omp') {
       env.ORCA_OMP_SOURCE_AGENT_DIR = installed.sourceAgentDir

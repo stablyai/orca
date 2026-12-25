@@ -213,7 +213,9 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       options?: { wakeWslDistro?: TasksWslWake }
     ): Promise<{
       items: Array<Extract<TaskItem, { provider: 'github' }>>
-      failedCount: number
+      failedRepoIds: string[]
+      // Repos whose rows for this page may still load on a retry.
+      incompleteRepoIds: string[]
       firstError?: string
       errorTypes: ClassifiedError['type'][]
       sourcesByRepoId: Record<string, GitHubRepoSources>
@@ -251,10 +253,13 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
               errors?: { issues?: { message: string } }
               issueSourceFellBack?: true
             }
+            const errorTypes = getWorkItemPageErrorTypes(decoded.errors)
             return {
               items: envelope.items.map((item) => createGitHubTask(repo, item)),
               sources: envelope.sources,
-              errorTypes: getWorkItemPageErrorTypes(decoded.errors),
+              errorTypes,
+              // Past GitHub's search window there are no more rows to read.
+              incomplete: errorTypes.some((type) => type !== 'validation_error'),
               sourceError: extractGitHubIssueSourceError(repo, envelope),
               sourceFallback: extractGitHubIssueSourceFallback(repo, envelope),
               repoId: repo.id
@@ -270,6 +275,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
             return {
               items: [] as Array<Extract<TaskItem, { provider: 'github' }>>,
               repoId: repo.id,
+              incomplete: !isExpectedSshSkip,
               error:
                 err instanceof Error
                   ? err.message
@@ -302,7 +308,10 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
           results.flatMap((result) => result.items),
           (item) => item.source
         ),
-        failedCount: results.filter((result) => result.error).length,
+        failedRepoIds: results.filter((result) => result.error).map((result) => result.repoId),
+        incompleteRepoIds: results
+          .filter((result) => result.incomplete)
+          .map((result) => result.repoId),
         firstError: results.find((result) => result.error)?.error,
         errorTypes: results.flatMap((result) => result.errorTypes ?? []),
         sourcesByRepoId,

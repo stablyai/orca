@@ -184,7 +184,7 @@ describe('orca bot connectors', () => {
       runtime: {
         bots: { assertEnabled: () => {}, enabled: () => true, list: () => [bot] },
         getConnectorCloud: () => cloud,
-        lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+        lookAround: { botOfReplyOnly: () => null, botOfLook: () => null },
         linearStatus: async () => ({ connected: false }),
         servesWithoutWindow: () => false,
         imessageHost: {
@@ -273,7 +273,7 @@ describe('orca bot connectors', () => {
       runtime: {
         bots: { assertEnabled: () => {}, enabled: () => true, list: () => [bot] },
         getConnectorCloud: () => cloud,
-        lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+        lookAround: { botOfReplyOnly: () => null, botOfLook: () => null },
         linearStatus: async () => ({ connected: false }),
         servesWithoutWindow: () => false
       }

@@ -1,7 +1,7 @@
 // The run's progress on the carousel's current face, and the description field that takes the
 // swatch row's place under it.
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUp, X } from 'lucide-react'
+import { ArrowUp, RotateCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -26,30 +26,31 @@ import {
 import { BotPictureRowFold } from './BotPictureRowFold'
 import { useAvatarCapability } from './avatar-generation-capability-store'
 import { useAvatarGeneration } from './use-avatar-generation'
-import type { GeneratedAvatar, GenerateFaceOptions } from './use-avatar-generation'
+import type { GenerateFaceOptions } from './use-avatar-generation'
 
 const TILE = 'size-28 rounded-xl'
 
 export type GenerateFaceDraft = { value: string; onChange: (value: string) => void }
 
 /**
- * Generate's state, shared by the progress tile and the description field. `onStart` runs as a
- * picture is asked for (once the description passes its checks), so a picture taken earlier and
- * still being read can't replace it.
+ * Generate's state, shared by the progress tile, the description field and the picture waiting.
  *
  * A host above the popover (New bot, Import, a bot's picture button) keeps the face, so a run goes on
  * with the popover closed: `background`. Its other options: see useAvatarGeneration.
  */
 export function useGenerateFace(
-  /** `apply`: see AvatarRequestHost. */
-  onResult: (result: GeneratedAvatar, apply: boolean) => void,
-  onStart?: () => void,
-  options: GenerateFaceOptions & { draft?: GenerateFaceDraft } = {}
+  onReady: () => void,
+  options: GenerateFaceOptions & { draft?: GenerateFaceDraft }
 ) {
-  const generation = useAvatarGeneration(onResult, onStart, options)
-  const [ownDescription, setOwnDescription] = useState('')
-  const description = options.draft?.value ?? ownDescription
-  const setDescription = options.draft?.onChange ?? setOwnDescription
+  const generation = useAvatarGeneration(onReady, options)
+  const [typed, setTyped] = useState<string | null>(null)
+  // Mounted after a run started, the field shows what it was asked for until something is typed.
+  const [asked, setAsked] = useState(generation.asked)
+  if (generation.asked !== null && generation.asked !== asked) {
+    setAsked(generation.asked)
+  }
+  const description = options.draft?.value ?? typed ?? asked ?? ''
+  const setDescription = options.draft?.onChange ?? setTyped
   // Bumped to move focus into the field.
   const [focus, setFocus] = useState(0)
   return {
@@ -63,12 +64,7 @@ export function useGenerateFace(
     },
     focus,
     focusField: () => setFocus((now) => now + 1),
-    generate: () => {
-      if (generation.run.kind === 'saving') {
-        return
-      }
-      generation.generate(description)
-    },
+    generate: () => generation.generate(description),
     /** As if just mounted: a run still going is released, and the description cleared. */
     reset: () => {
       generation.reset()
@@ -127,7 +123,7 @@ export function GenerateFaceTile({ face }: { face: GenerateFace }): React.JSX.El
           <span className={AT_REST}>{t('bots.avatar.generate.generating', 'Generating…')}</span>
           <span className={ON_HOVER}>{t('bots.avatar.generate.cancel', 'Cancel')}</span>
           {face.background ? (
-            // Closing the picker doesn't stop the run; the picture lands on its own.
+            // Closing the picker doesn't stop the run; the picture waits.
             <span
               className={cn(
                 '-mt-1 max-w-full px-2 text-center text-[11px] leading-4 text-balance text-muted-foreground',
@@ -155,13 +151,12 @@ function DescriptionField({
 }): React.JSX.Element {
   const t = useTranslate()
   const running = face.run.kind === 'running'
-  const generateLabel = t('bots.avatar.generate.button', 'Generate')
+  const again = face.waiting !== null
+  const generateLabel = again
+    ? t('bots.avatar.generate.tryAgain', 'Try again')
+    : t('bots.avatar.generate.button', 'Generate')
   const allSignedOut = face.agents.length > 0 && face.agent === null
-  const ready =
-    face.description.trim().length > 0 &&
-    face.agent !== null &&
-    !running &&
-    face.run.kind !== 'saving'
+  const ready = face.description.trim().length > 0 && face.agent !== null && !running
   const onlySignedOutAgent = allSignedOut && face.agents.length === 1 ? face.agents[0].agent : null
   const placeholder = onlySignedOutAgent
     ? t('bots.avatar.generate.signInAgent', 'Sign in to {{agent}}', {
@@ -228,11 +223,13 @@ function DescriptionField({
             <Button
               type="button"
               size="icon-xs"
+              // Use is the one filled button while a picture waits.
+              variant={again ? 'ghost' : 'default'}
               disabled={!ready}
               aria-label={generateLabel}
               onClick={face.generate}
             >
-              <ArrowUp />
+              {again ? <RotateCw /> : <ArrowUp />}
             </Button>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={4}>

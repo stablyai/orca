@@ -2,9 +2,10 @@
 // one it attaches goes from disk to the source's upload URL, and one it downloads comes from Orca
 // Cloud's stream to disk. Neither passes through the host as bytes, and Orca sets no size cap.
 import { randomUUID } from 'node:crypto'
-import { openAsBlob } from 'node:fs'
-import { open, stat, unlink, type FileHandle } from 'node:fs/promises'
+import { createReadStream, openAsBlob } from 'node:fs'
+import { open, realpath, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
+import { isCommittedAgentSessionAttachmentPath } from '../../shared/agent-session/agent-session-attachments'
 import { escapeWindowsDeviceName } from '../../shared/browser/downloads/browser-download-filename'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
@@ -23,6 +24,7 @@ export type DownloadedFile = {
   url?: string
   ticket?: string
   data?: string
+  filePath?: string
 }
 
 type Fetch = typeof fetch
@@ -166,8 +168,19 @@ export async function saveDownload(
   file: DownloadedFile,
   request: Fetch = (input, init) => fetch(input, init)
 ): Promise<string> {
+  let storedPath: string | undefined
+  if (file.filePath !== undefined) {
+    const resolved = await realpath(file.filePath).catch(() => null)
+    if (!resolved || !isCommittedAgentSessionAttachmentPath(resolved)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Refused to read a download outside the Orca attachment store.'
+      )
+    }
+    storedPath = resolved
+  }
   const link = file.url && file.ticket ? { url: file.url, ticket: file.ticket } : undefined
-  if (file.data === undefined && !link) {
+  if (file.data === undefined && !storedPath && !link) {
     throw new RuntimeClientError(
       'cloud_lacks_direct_files',
       "Orca Cloud didn't send a link to the file; update Orca and try again."
@@ -178,6 +191,10 @@ export async function saveDownload(
   try {
     if (file.data !== undefined) {
       await handle.writeFile(Buffer.from(file.data, 'base64'))
+    } else if (storedPath) {
+      for await (const chunk of createReadStream(storedPath)) {
+        await handle.writeFile(chunk)
+      }
     } else if (link) {
       await streamDownload(handle, file, link, request)
     }

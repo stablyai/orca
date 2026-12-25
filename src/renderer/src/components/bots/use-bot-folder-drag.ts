@@ -5,12 +5,19 @@ import {
   type DragPointerSession
 } from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
 import { saveFolders } from './bot-folder-storage'
-import { moveToFolder, reorderFolder, type FolderLayout } from './bot-sidebar-folders'
+import {
+  applyFolderReorderDrop,
+  moveToFolder,
+  snapshotVisibleOrder,
+  type FolderLayout
+} from './bot-sidebar-folders'
+import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 export type FolderDrag = {
   layout: FolderLayout
   savedEntries: readonly Entry[]
+  visibleEntries: readonly Entry[]
   selectedEntries: readonly Entry[]
   clearSelection: () => void
 }
@@ -141,27 +148,71 @@ export function useBotFolderDrag(
   }, [id, listRef, manual, sessionRef])
 }
 
+function folderOf(layout: FolderLayout, key: string): string | null {
+  return layout.folders.find((folder) => folder.keys.includes(key))?.id ?? null
+}
+
+function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => Promise<boolean> {
+  const afterSignature = JSON.stringify(after)
+  return async () => {
+    let skipped = false
+    const saved = await saveFolders((current) => {
+      if (JSON.stringify(current) !== afterSignature) {
+        skipped = true
+        return current
+      }
+      return before
+    })
+    return saved || skipped
+  }
+}
+
 export function dropInBotFolders(
   event: PointerEvent,
   id: string,
   list: HTMLElement | null,
   drag: FolderDrag,
   keys: readonly string[],
+  canReorder: boolean,
   manual: boolean
 ): void {
   if (!list) {
     return
   }
-  const target = targetAt(list, event, id, manual)
+  const target = targetAt(list, event, id, canReorder)
   if (!target) {
     return
   }
   const savedIds = drag.savedEntries.map((e) => e.id)
+  const visibleIds = drag.visibleEntries.map((e) => e.id)
   if (id.startsWith('folder:')) {
     const { relativeTo, after } = target
     if (relativeTo && after !== undefined) {
-      void saveFolders((layout) =>
-        reorderFolder(layout, id, relativeTo, after, manual ? savedIds : undefined)
+      const sortGuard = captureBotSortSwitchGuard()
+      let switched = false
+      let beforeLayout: FolderLayout | null = null
+      let afterLayout: FolderLayout | null = null
+      void saveFolders((layout) => {
+        const result = applyFolderReorderDrop(layout, id, relativeTo, after, {
+          manual,
+          savedOrder: savedIds,
+          visibleOrder: visibleIds
+        })
+        switched = result.switchesToManual
+        beforeLayout = layout
+        afterLayout = result.layout
+        return result.layout
+      }).then(
+        (saved) => {
+          const canSwitch = sortGuard.shouldSwitch()
+          sortGuard.release()
+          if (saved && switched && canSwitch && beforeLayout && afterLayout) {
+            switchBotSortToManualAfterDrop({
+              onRestore: restoreFolderLayout(beforeLayout, afterLayout)
+            })
+          }
+        },
+        () => sortGuard.release()
       )
     }
     return
@@ -170,15 +221,45 @@ export function dropInBotFolders(
   if (relativeTo && keys.includes(relativeTo)) {
     return
   }
-  const folder =
-    target.folder ??
-    drag.layout.folders.find((f) => relativeTo && f.keys.includes(relativeTo))?.id ??
-    null
-  void saveFolders((layout) =>
-    moveToFolder(layout, keys, { folder, relativeTo, after }, savedIds)
-  ).then((saved) => {
-    if (saved) {
-      drag.clearSelection()
+  const sortGuard = captureBotSortSwitchGuard()
+  let switchesToManual = false
+  let beforeLayout: FolderLayout | null = null
+  let afterLayout: FolderLayout | null = null
+  void saveFolders((layout) => {
+    const destFolder =
+      target.folder ??
+      layout.folders.find((f) => relativeTo && f.keys.includes(relativeTo))?.id ??
+      null
+    // Moving agents into or out of a folder keeps the active sort; only same-container positional drops switch to Manual.
+    const changesMembership = keys.some((key) => folderOf(layout, key) !== destFolder)
+    switchesToManual =
+      !manual && !changesMembership && relativeTo !== undefined && after !== undefined
+    const base = switchesToManual ? snapshotVisibleOrder(layout, visibleIds) : layout
+    const placement =
+      !manual && changesMembership
+        ? { folder: destFolder }
+        : { folder: destFolder, relativeTo, after }
+    const moved = moveToFolder(base, keys, placement, switchesToManual ? visibleIds : savedIds)
+    if (moved === base) {
+      switchesToManual = false
+      return layout
     }
-  })
+    beforeLayout = layout
+    afterLayout = moved
+    return moved
+  }).then(
+    (saved) => {
+      const canSwitch = sortGuard.shouldSwitch()
+      sortGuard.release()
+      if (saved) {
+        drag.clearSelection()
+        if (switchesToManual && canSwitch && beforeLayout && afterLayout) {
+          switchBotSortToManualAfterDrop({
+            onRestore: restoreFolderLayout(beforeLayout, afterLayout)
+          })
+        }
+      }
+    },
+    () => sortGuard.release()
+  )
 }

@@ -104,7 +104,10 @@ async function runScan(
       }
     }
     case 'codex': {
-      const previous = await loadUsageSourceCache<CodexUsagePersistedFile>(request.sourceCache)
+      const previous = await loadUsageSourceCache<CodexUsagePersistedFile>(
+        request.sourceCache,
+        'codex'
+      )
       const result = await scanCodexUsageFiles(
         request.worktrees,
         previous.sources,

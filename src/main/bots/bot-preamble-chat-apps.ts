@@ -1,6 +1,20 @@
 // Per-bot chat app tool lines rendered outside the shared bot-preamble rules cache.
 import { CHAT_APPS, type ChatAppSource } from '../../shared/connectors/chat-app-registry'
 
+const LEAVE_APPS: Partial<Record<ChatAppSource, string>> = {
+  slack: 'Slack',
+  lark: 'Lark',
+  telegram: 'Telegram',
+  discord: 'Discord'
+}
+
+function leaveThreadAppsPhrase(chatApps: readonly ChatAppSource[]): string | null {
+  const labels = [...new Set(chatApps.flatMap((s) => (LEAVE_APPS[s] ? [LEAVE_APPS[s]] : [])))]
+  return labels.length < 2
+    ? (labels[0] ?? null)
+    : `${labels.slice(0, -1).join(', ')} or ${labels.at(-1)}`
+}
+
 /** Short lines for connected non-Slack chat apps with an available entry point, built per bot outside the shared cache. */
 export function buildNonSlackChatAppLines(
   cli: string,
@@ -20,8 +34,11 @@ export function buildNonSlackChatAppLines(
     const app = CHAT_APPS[source]
     if (app.command !== null) {
       availableCount += 1
+      const verbList = (app.verbs ?? ['find', 'read', 'post', 'react'])
+        .map((verb, i) => `\`${i === 0 ? `${cli} ${app.command} ${verb}` : verb}\``)
+        .join(', ')
       lines.push(
-        `- ${app.label}, as yourself: \`${cli} ${app.command} find\`, \`read\`, \`post\`, \`react\` (\`${cli} ${app.command} --help\`; never use it in the waking thread — use \`${cli} bot reply\`).`
+        `- ${app.label}, as yourself: ${verbList} (\`${cli} ${app.command} --help\`; never use it in the waking thread — use \`${cli} bot reply\`).`
       )
     } else if (app.ownerOnly) {
       availableCount += 1
@@ -56,8 +73,9 @@ export function renderBotBlockWithChatApps(
     return sections.block
   }
   const hasSlack = chatApps.includes('slack')
+  const leaveApps = leaveThreadAppsPhrase(chatApps)
   const extraLines = buildNonSlackChatAppLines('orca', chatApps)
-  if (hasSlack && extraLines.length === 0) {
+  if (hasSlack && extraLines.length === 0 && leaveApps === 'Slack') {
     return sections.block
   }
   const identityLines = [
@@ -68,12 +86,19 @@ export function renderBotBlockWithChatApps(
     ...options.afterSlackLines
   ]
   const identity = `## Who you act as\n\n${identityLines.join('\n')}`
-  const rules = hasSlack
-    ? sections.rules
-    : sections.rules
-        .split('\n')
-        .filter((line) => line !== options.slackLeaveThreadRule)
-        .join('\n')
+  const rules =
+    leaveApps === 'Slack'
+      ? sections.rules
+      : sections.rules
+          .split('\n')
+          .flatMap((line) =>
+            line !== options.slackLeaveThreadRule
+              ? [line]
+              : leaveApps
+                ? [line.replace('- Leave a Slack thread ', `- Leave a ${leaveApps} thread `)]
+                : []
+          )
+          .join('\n')
   const guides = hasSlack
     ? sections.guides
     : sections.guides

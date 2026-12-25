@@ -36,10 +36,13 @@ export function useIntakeErrorMessage(): (error: BotAvatarIntakeError) => string
 
 export function BotPictureIntakeLine({
   line,
+  decide,
   onUndo,
   children
 }: {
   line: BotAvatarIntakeLine
+  /** Shown in place of the buttons while a picture waits. */
+  decide?: React.ReactNode
   onUndo: () => void
   children: React.ReactNode
 }): React.JSX.Element {
@@ -50,7 +53,7 @@ export function BotPictureIntakeLine({
       <div className="flex min-h-8 flex-wrap items-center justify-center gap-1">
         {line.kind === 'drop'
           ? t('bots.avatar.intake.dropLine', 'Drop to use this image')
-          : children}
+          : (decide ?? children)}
       </div>
       {line.kind === 'saved' ? (
         <div role="status" className="flex flex-wrap items-center justify-center gap-1.5">

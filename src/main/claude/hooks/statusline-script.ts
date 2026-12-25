@@ -11,17 +11,20 @@ import {
   CLAUDE_STATUSLINE_MIN_POST_INTERVAL_SECONDS,
   CLAUDE_STATUSLINE_PATHNAME
 } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
-import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import { buildWindowsGuardedCmdHookCommand } from '../../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
 import { getManagedCommand } from './hook-settings'
 
 const STATUSLINE_CLEANUP_LABEL = 'orca_statusline_cleanup'
 const STATUSLINE_PROBE_LABEL = 'orca_statusline_probe'
 
-// PowerShell needs a bare safe path; unsafe paths keep runtime HOME to avoid per-tick PowerShell spawns.
+// Guard cmd-safe paths across Git Bash and PowerShell without per-tick PowerShell startup; unsafe paths stay non-draining on runtime-home.
 export function getManagedStatusLineCommand(scriptPath: string): string {
+  if (process.platform !== 'win32') {
+    return getManagedCommand(scriptPath)
+  }
   return (
-    (process.platform === 'win32' ? wrapWindowsDirectCmdHookCommand(scriptPath) : null) ??
-    getManagedCommand(scriptPath)
+    buildWindowsGuardedCmdHookCommand(scriptPath, { quoting: 'shell-neutral' }) ??
+    getManagedCommand(scriptPath, { stdinMayStayOpen: true })
   )
 }
 

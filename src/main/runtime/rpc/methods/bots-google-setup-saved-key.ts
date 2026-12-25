@@ -8,7 +8,7 @@ import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { answerGoogleSetupCard, whose, withBlocker } from './bots-google-setup'
-import { requireSetupCaller } from './bots-setup-home'
+import { requireGoogleSetupRun } from './bots-google-setup-write-checks'
 
 export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
   defineMethod({
@@ -16,18 +16,26 @@ export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_BOT,
     params: GoogleSetupImportHostKey,
-    handler: async ({ botId, file }, context) => {
+    handler: async ({ botId, file, runId }, context) => {
       if (isAgentRpcCaller(context.caller)) {
         throw new InvalidArgumentError('Only your owner imports the key, in Orca.')
       }
       whose({ botId }, context)
-      await requireSetupCaller(context, 'google', botId)
+      const expected = await requireGoogleSetupRun(context, botId, runId)
       const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
       const imported = bot
         ? await importGoogleSetupKeySavedHere(
             bot,
+            expected,
             () =>
-              answerGoogleSetupCard(context.runtime, botId, 'owner', 'step', ['done', 'client']),
+              answerGoogleSetupCard(
+                context.runtime,
+                botId,
+                'owner',
+                'step',
+                ['done', 'client'],
+                expected
+              ),
             file
           )
         : { found: false as const, candidates: [] }

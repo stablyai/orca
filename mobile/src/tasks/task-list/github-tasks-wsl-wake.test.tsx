@@ -64,13 +64,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-function mountTasksHarness(repos: RepoSummary[] = [REPO]) {
+function mountTasksHarness(
+  repos: RepoSummary[] = [REPO],
+  respond?: (request: RecordedRequest) => RpcResponse | undefined
+) {
   const sent: RecordedRequest[] = []
   let distroRunning = false
   const client: RpcClient = {
     sendRequest: async (method, params): Promise<RpcResponse> => {
       const record = isRecord(params) ? params : undefined
-      sent.push({ method, params: record })
+      const request = { method, params: record }
+      sent.push(request)
+      const response = respond?.(request)
+      if (response) {
+        return response
+      }
       if (method === 'github.listWorkItems') {
         if (!distroRunning && record?.wakeWslDistro !== true) {
           return {
@@ -119,6 +127,7 @@ function mountTasksHarness(repos: RepoSummary[] = [REPO]) {
   const jiraConnection = { connected: false, sites: [], selection: null, credentialError: null }
   const githubProjectSettings = { recent: [], lastViewByProject: {}, activeProject: null }
   let latest!: ReturnType<typeof useHarness>
+  let setSelectedHostedRepos!: (repos: RepoSummary[]) => void
 
   function useHarness() {
     const [items, setItems] = useState<TaskItem[]>([])
@@ -129,6 +138,8 @@ function mountTasksHarness(repos: RepoSummary[] = [REPO]) {
       []
     )
     const [githubCountedTotalPages, setGithubCountedTotalPages] = useState<number | null>(null)
+    const [selectedHostedRepos, selectHostedRepos] = useState(repos)
+    setSelectedHostedRepos = selectHostedRepos
     const [githubPaginationLoading, setGithubPaginationLoading] = useState(false)
     const clientRef = useRef<RpcClient | null>(client)
     const loadGenerationRef = useRef(0)
@@ -179,7 +190,7 @@ function mountTasksHarness(repos: RepoSummary[] = [REPO]) {
         setGithubCountedTotalPages(null)
       },
       selectedGitLabTodoRepoId: null,
-      selectedHostedRepos: repos,
+      selectedHostedRepos,
       selectedLinearTeamIds,
       selectedLinearWorkspaceId: null,
       selectedRepoIds,
@@ -260,6 +271,7 @@ function mountTasksHarness(repos: RepoSummary[] = [REPO]) {
 
   return {
     model: () => latest,
+    setSelectedHostedRepos: (next: RepoSummary[]) => act(() => setSelectedHostedRepos(next)),
     sent,
     stopDistro: () => {
       distroRunning = false
@@ -344,6 +356,156 @@ it('keeps passive reads passive and wakes a stopped WSL distro on Retry and Refr
   expect(harness.sent).toHaveLength(1)
   expect(harness.sent[0].params).not.toHaveProperty('wakeWslDistro')
   expect(harness.isDistroRunning()).toBe(false)
+})
+
+function githubPageReply(repo: string, page: number): RpcResponse {
+  return {
+    id: 'list',
+    ok: true,
+    result: {
+      items: [{ ...WORK_ITEM, id: `issue:${page}`, number: page, title: `${repo} ${page}` }]
+    }
+  }
+}
+
+const FAILED_READ: RpcResponse = {
+  id: 'list',
+  ok: false,
+  error: { code: 'runtime_error', message: 'Unavailable' }
+}
+
+function sourceErrorReply(source: 'issues' | 'prs', type: string, message: string): RpcResponse {
+  const slug = { owner: 'acme', repo: 'other' }
+  return {
+    id: 'list',
+    ok: true,
+    result: {
+      items: [],
+      sources: { issues: slug, prs: slug },
+      errors: { [source]: { type, message } }
+    }
+  }
+}
+
+function mountPagedTasks(fail: (page: number, repo: string) => RpcResponse | undefined) {
+  const harness = mountTasksHarness([REPO, OTHER_REPO], ({ method, params }) => {
+    if (method === 'github.countWorkItems') {
+      return { id: 'count', ok: true, result: 144 }
+    }
+    if (method !== 'github.listWorkItems') {
+      return undefined
+    }
+    const page = Number(params?.page)
+    const repo = params?.repo === `id:${REPO.id}` ? 'app' : 'other'
+    return fail(page, repo) ?? githubPageReply(repo, page)
+  })
+  return {
+    ...harness,
+    titles: () =>
+      harness
+        .model()
+        .items.map((item) => item.title)
+        .sort(),
+    listReads: () =>
+      harness.sent
+        .filter((req) => req.method === 'github.listWorkItems')
+        .map(({ params }) => [
+          params?.repo,
+          params?.page,
+          params?.limit,
+          params?.wakeWslDistro === true
+        ]),
+    load: () => act(() => harness.model().loadTasks()),
+    scroll: () =>
+      act(() => harness.model().handleGitHubPageChange(harness.model().githubPages.length)),
+    retry: () => act(() => harness.model().retryGitHubPage())
+  }
+}
+
+it.each<[string, string[], RpcResponse]>([
+  ['one repository read fails', ['other'], FAILED_READ],
+  ['every repository read fails', ['app', 'other'], FAILED_READ],
+  [
+    'one repository cannot read issues',
+    ['other'],
+    sourceErrorReply('issues', 'rate_limited', 'Rate limited')
+  ],
+  [
+    'one repository cannot read pull requests',
+    ['other'],
+    sourceErrorReply('prs', 'permission_denied', 'HTTP 403')
+  ]
+])('holds the GitHub page when %s until Retry fills it', async (_name, failingRepos, failure) => {
+  let failing = true
+  const tasks = mountPagedTasks((page, repo) =>
+    failing && page === 2 && failingRepos.includes(repo) ? failure : undefined
+  )
+  const reads = (page: number, wakes = false) => [
+    [`id:${REPO.id}`, page, 36, wakes],
+    [`id:${OTHER_REPO.id}`, page, 36, wakes]
+  ]
+
+  await tasks.load()
+  await tasks.scroll()
+  await tasks.scroll()
+  expect(tasks.model().githubCanShowPagination).toBe(false)
+  expect(tasks.model().error).not.toBe('')
+  expect(tasks.listReads()).toEqual([...reads(1), ...reads(2)])
+
+  await tasks.retry()
+  expect(tasks.model().githubCanRetryPage).toBe(true)
+  expect(tasks.titles()).not.toContain('other 2')
+
+  // A changed repo list must not change the retried request's repos or page size.
+  failing = false
+  tasks.setSelectedHostedRepos([REPO, OTHER_REPO, { ...REPO, id: 'repo-3' }])
+  await tasks.retry()
+  expect(tasks.model().githubCanRetryPage).toBe(false)
+  expect(tasks.model().error).toBe('')
+
+  tasks.setSelectedHostedRepos([REPO, OTHER_REPO])
+  await tasks.scroll()
+  expect(tasks.listReads()).toEqual([
+    ...reads(1),
+    ...reads(2),
+    ...reads(2, true),
+    ...reads(2, true),
+    ...reads(3)
+  ])
+  expect(tasks.titles()).toEqual(['app 1', 'app 2', 'app 3', 'other 1', 'other 2', 'other 3'])
+})
+
+it.each<[string, number, RpcResponse]>([
+  ['its reads fail from page one', 1, FAILED_READ],
+  [
+    'its issues are unavailable from page one',
+    1,
+    sourceErrorReply('issues', 'permission_denied', 'HTTP 403')
+  ],
+  [
+    'its pull requests are unavailable from page one',
+    1,
+    sourceErrorReply('prs', 'permission_denied', 'HTTP 403')
+  ],
+  [
+    'its search reached the result window',
+    2,
+    sourceErrorReply(
+      'issues',
+      'validation_error',
+      'Only the first 1000 search results are available'
+    )
+  ]
+])('keeps paging past a repository when %s', async (_name, firstPage, failure) => {
+  const tasks = mountPagedTasks((page, repo) =>
+    repo === 'other' && page >= firstPage ? failure : undefined
+  )
+
+  await tasks.load()
+  await tasks.scroll()
+  await tasks.scroll()
+  expect(tasks.model().githubCanRetryPage).toBe(false)
+  expect(tasks.titles()).toEqual(expect.arrayContaining(['app 1', 'app 2', 'app 3']))
 })
 
 it('scopes issue-source banner Retry wake permission to the retried repository only', async () => {

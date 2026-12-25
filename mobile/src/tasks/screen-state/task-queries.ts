@@ -158,6 +158,8 @@ export type TaskListSnapshot = (
 ) & {
   // Some repos failed to read; shown with the rows.
   notice?: string
+  // Repos already missing rows on GitHub's first page; later pages do not wait for them.
+  incompleteRepoIds?: string[]
 }
 
 // Read by the Tasks loader with its own inputs (repos, routed client); a superseded read stops at the next repo.

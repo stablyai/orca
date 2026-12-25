@@ -92,7 +92,7 @@ export function useBotSidebarList(
   )
   const grouped = useMemo(
     () =>
-      layout.folders.length || (manual && layout.loose.length)
+      layout.folders.length || layout.loose.length
         ? arrangeFolders(arranged, layout, manual)
         : null,
     [arranged, layout, manual]

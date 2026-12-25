@@ -19,9 +19,13 @@ import type { Store } from '../persistence/loading-store/store'
 import { withGitHubMembersTagged } from '../../shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { imessageConnectorOn } from '../imessage/imessage-switch'
+import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
+import { localLinkThreadMute } from './connector-thread-mute-saves'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
+import { PhoneAccountAccess } from '../phone-account-access/phone-account-access'
+import { displayText } from './connector-places'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 
@@ -42,6 +46,8 @@ export type ConnectorHost = {
   gitHubInstallations: ConnectorGitHubInstallations
   /** Refreshes Connect Linear's logins that are near their end, e.g. once the computer wakes. */
   refreshLinearLogins: () => void
+  /** Phones signed in to this account may open this computer, once the network is ready. */
+  startPhoneAccess: () => void
   /** Stops the host work's timers, for a host that stops without exiting. */
   stop: () => void
 }
@@ -129,6 +135,23 @@ export function installConnectorHost({
   const stops: (() => void)[] = []
   // Only a host with Orca Cloud makes webhooks, as it alone hosts the connector.
   const connector = runtime.getConnectorCloud()
+  const phoneAccess =
+    connector &&
+    new PhoneAccountAccess({
+      cloud: connector,
+      kind,
+      computer: () => {
+        const publicKey = runtime.botShareDevices?.getE2EEPublicKey()
+        const name = displayText(runtime.readMachineName())
+        return publicKey && name ? { name, platform: process.platform, publicKey } : null
+      },
+      onComputerReady: (listener) => runtime.onBotShareHostKeyReady(listener),
+      mintCode: async (deviceName) =>
+        await runtime.botShareDevices?.createAccountPhoneOffer(deviceName),
+      discardCode: (deviceId) =>
+        runtime.botShareDevices?.discardPendingMobilePairingDevice(deviceId)
+    })
+  stops.push(() => phoneAccess?.stop())
   if (connector) {
     runtime.setWebhooks(webhooks)
     const composio = installComposioUpkeep(runtime, webhooks)
@@ -221,6 +244,13 @@ export function installConnectorHost({
       runtime.imessageHost = null
     })
   }
+  for (const source of ['telegram', 'lark'] as const) {
+    installLocalThreadMute(source, localLinkThreadMute(store, source))
+  }
+  stops.push(() => {
+    installLocalThreadMute('telegram', null)
+    installLocalThreadMute('lark', null)
+  })
   const telegramInstall = installTelegramHost({
     deps: {
       userDataPath,
@@ -286,6 +316,7 @@ export function installConnectorHost({
   return {
     gitHubInstallations,
     refreshLinearLogins,
+    startPhoneAccess: () => phoneAccess?.start(),
     stop: () => {
       stopped = true
       stops.splice(0).forEach((stop) => stop())

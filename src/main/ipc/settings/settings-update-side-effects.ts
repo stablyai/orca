@@ -10,7 +10,10 @@ import {
   SETTINGS_CHANGED_WHITELIST,
   type SettingsChangedKey
 } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
-import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import {
+  isAgentStatusHooksEnabledForAgent,
+  needsFullHookReconcile
+} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   isHookStartupQuitting,
   pendingAgentHookBirthProof
@@ -59,6 +62,8 @@ function hermesRepairCurrent(
 
 export async function applySettingsUpdateSideEffects(args: {
   store: Store
+  managedHooksDispatched?: boolean
+  heldProof?: Promise<void> | null
   sanitizedArgs: Partial<GlobalSettings>
   before: GlobalSettings
   result: GlobalSettings
@@ -95,22 +100,18 @@ export async function applySettingsUpdateSideEffects(args: {
       console.warn('[settings] failed to apply network proxy settings to browser sessions')
     }
   }
-  const hookSettingChanged =
-    ('agentStatusHooksEnabled' in sanitizedArgs &&
-      (result.agentStatusHooksEnabled ||
-        before.agentStatusHooksEnabled !== result.agentStatusHooksEnabled)) ||
-    ('disabledTuiAgents' in sanitizedArgs &&
-      !haveSameDisabledTuiAgents(before.disabledTuiAgents, result.disabledTuiAgents))
+  const hookSettingChanged = needsFullHookReconcile(before, result, sanitizedArgs)
   const hermesOnly = !hookSettingChanged && hermesLaunchNeedsPlugin(before, result)
   const agentViewRelevant =
     hookSettingChanged ||
     'claudeSubagentNavigationEnabled' in sanitizedArgs ||
     before.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR !==
       result.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
-  const birthProof = pendingAgentHookBirthProof()
+  const birthProof = args.heldProof ?? pendingAgentHookBirthProof()
   if (birthProof && (agentViewRelevant || hermesOnly)) {
     await birthProof
   }
+  const admitted = result.agentHookAdmission?.version === 3
   const latestSettings = birthProof ? store.getSettings() : result
   const quittingAfterProof = Boolean(birthProof && isHookStartupQuitting(store))
   if (
@@ -121,7 +122,12 @@ export async function applySettingsUpdateSideEffects(args: {
         !isAgentStatusHooksEnabledForAgent(latestSettings, 'claude')))
   ) {
     const { getClaudeAgentViewService } = await import('../../claude/agent-view/agent-view-service')
-    await getClaudeAgentViewService().reconcile(latestSettings)
+    const view = getClaudeAgentViewService().reconcile(
+      admitted ? store.getSettings() : latestSettings
+    )
+    if (!args.managedHooksDispatched) {
+      await view
+    }
   }
   const hookDirectionCurrent =
     !birthProof ||
@@ -131,7 +137,7 @@ export async function applySettingsUpdateSideEffects(args: {
         (hermesRepairCurrent(before, result, latestSettings) &&
           (!quittingAfterProof || latestSettings.agentStatusHooksEnabled === false) &&
           claimHeldHermesRepair(birthProof, store, latestSettings))))
-  if ((hookSettingChanged || hermesOnly) && hookDirectionCurrent) {
+  if (!args.managedHooksDispatched && (hookSettingChanged || hermesOnly) && hookDirectionCurrent) {
     try {
       const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
         await Promise.all([
@@ -148,7 +154,7 @@ export async function applySettingsUpdateSideEffects(args: {
           shouldHydrateShellPath: app.isPackaged,
           onInstallError: recordManagedHookInstallFailure,
           shouldContinue: (agent) =>
-            (!birthProof || quittingAfterProof || !isHookStartupQuitting(store)) &&
+            ((!birthProof && !admitted) || quittingAfterProof || !isHookStartupQuitting(store)) &&
             isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
         }
       )

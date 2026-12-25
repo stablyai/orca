@@ -50,12 +50,10 @@ export async function openOrReuseLarkContainer(params: {
   now: number
 }) {
   const { client, routed, stateStore, replyInThreadDisabled, now } = params
+  const existingThreadId = routed.existingThreadId ?? routed.event.threadId
   const existingThread =
-    routed.isGroup && (routed.existingThreadId || routed.event.threadId || routed.event.rootId)
-      ? stateStore.findThread(routed.app.appId, {
-          threadId: routed.existingThreadId ?? routed.event.threadId,
-          rootMessageId: routed.event.rootId
-        })
+    routed.isGroup && existingThreadId
+      ? stateStore.findThread(routed.app.appId, { threadId: existingThreadId })
       : null
   let containerId = routed.event.chatId
   let statusMessageId: string | undefined
@@ -145,12 +143,16 @@ export async function resolveLarkTopicTurnContext(params: {
       loggedHistoryFailure.delete(routed.app.appId)
       const buffered = routed.teammateContext.filter(
         (line) =>
-          !history.items.some(
-            (item) =>
-              (item.kind === 'earlier' || item.kind === 'no_access') &&
-              item.userId === line.userId &&
-              item.text === line.text
-          )
+          !history.items.some((item, idx) => {
+            if (
+              (item.kind !== 'earlier' && item.kind !== 'no_access') ||
+              item.userId !== line.userId
+            ) {
+              return false
+            }
+            const base = history.baseTexts?.[idx]
+            return item.text === line.text || (Boolean(base) && base === line.text)
+          })
       )
       context = [...history.items, ...buffered.map((line) => localConnectorContextItem(line, null))]
       senderName = history.senderName ?? senderName
@@ -226,7 +228,10 @@ export async function deliverLarkTopicTurn(params: {
     target: { kind: 'bot' as const, botId: routed.bot.id },
     prompt: turn.text,
     asker: buildConnectorAsker({ ...routed, text: turn.text }, turn),
-    reply: { account: larkReplyAccount(routed.app.appId) },
+    reply: {
+      account: larkReplyAccount(routed.app.appId),
+      ...(routed.app.installationId ? { bindingId: routed.app.installationId } : {})
+    },
     ...(images.length > 0 ? { images } : {})
   })
   const ctxParams = { ...params, hasImages: images.length > 0 }

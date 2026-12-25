@@ -212,6 +212,11 @@ describe('skill frontmatter', () => {
       scenario: 'a comment-only header with no scalar',
       frontmatter: ['name: comment-only', 'description: # TODO'],
       expected: null
+    },
+    {
+      scenario: 'a manual-only flag, case-insensitively',
+      frontmatter: ['name: manual-flag', 'description: D', 'disable-model-invocation: TRUE'],
+      expected: { name: 'manual-flag', description: 'D', manualOnly: true }
     }
   ])('reads $scenario', ({ frontmatter, expected }) => {
     expect(declaredSkillMetadata(['---', ...frontmatter, '---'].join('\n'))).toEqual(expected)

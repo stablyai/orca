@@ -29,11 +29,14 @@ import {
   type LocalAgentHookFootprintOptions
 } from './local-agent-hook-footprint'
 import {
+  advanceAgentHookAdmission,
   isHookStartupQuitting,
   pendingAgentHookBirthProof,
   runAfterAgentHookBirthProof,
   startAgentHookBirthProof
 } from './agent-hook-birth-proof'
+import { ptyHookSettings } from './agent-hook-host-settings'
+import { saveAgentHookEdit } from './agent-hook-settings-transition'
 import { reconcileStartupManagedAgentHooks } from './managed-agent-hook-startup'
 import {
   desktopOrcaEntryTraceInput,
@@ -238,7 +241,11 @@ it('records v3 waiting admission only when pristine across Orca roots and local 
   expect(pendingAgentHookBirthProof()).toBe(proof)
   await proof
   expect(pendingAgentHookBirthProof()).toBeNull()
-  expect(store.getSettings().agentHookAdmission).toEqual({ version: 3, phase: 'waiting' })
+  expect(store.getSettings().agentHookAdmission).toEqual({
+    version: 3,
+    phase: 'waiting',
+    autoOff: true
+  })
 })
 
 it('stays legacy and writes nothing when the local footprint reader finds an existing hook', async () => {
@@ -333,7 +340,7 @@ it('parses v3 admission phases, ignores old or malformed records, and strips v3 
   ).toEqual({ theme: 'dark' })
 })
 
-it('flushes v3 admission before releasing held writers and rolls back on known, indeterminate, and finalized failures', async () => {
+it('keeps startup off until a durable decision even on known, indeterminate, and finalized failures', async () => {
   const dir = makeTempDir('orca-birth-durable-')
   expect(
     new Store({
@@ -364,7 +371,7 @@ it('flushes v3 admission before releasing held writers and rolls back on known, 
       gate.release()
     }
     await proof
-    const expected = error ? undefined : { version: 3, phase: 'waiting' }
+    const expected = { version: 3, phase: 'waiting', autoOff: true }
     expect(observed).toEqual([expected])
     expect(store.getSettings().agentHookAdmission).toEqual(expected)
   }
@@ -630,3 +637,81 @@ it('treats every Orca data root, inherited custom root, SQLite-only entry, and s
   mkdirSync(join(winHome, 'AppData', 'Roaming', 'orca'), { recursive: true })
   expect(readOrcaRootTrace(winRoots, [], false)).toBe('present')
 })
+
+it('uses the saved choice when progress wins, and cannot replay a settled Chat decision', async () => {
+  const store = createAsyncTestStore(makeTempDir('orca-birth-chat-'))
+  const held = holdProof(store)
+  store.updateSettings({ agentDefaultSurface: 'chat' })
+  store.updateOnboarding({ lastCompletedStep: 1 })
+  held.release('absent')
+  await held.proof
+  expect(store.getSettings()).toMatchObject({
+    agentStatusHooksEnabled: false,
+    agentHookAdmission: { version: 3, phase: 'settled', autoOff: true }
+  })
+  store.updateSettings({ agentDefaultSurface: 'terminal' })
+  expect(advanceAgentHookAdmission(store)).toBeNull()
+  expect(store.getSettings().agentStatusHooksEnabled).toBe(false)
+})
+
+it('rechecks Later during the waiting flush and releases the unchanged CLI choice only once', async () => {
+  const gate = gateFirstWrite()
+  const store = createAsyncTestStore(makeTempDir('orca-birth-later-'), undefined, gate.writeDomains)
+  const proof = startProof(store)
+  await gate.started
+  store.updateOnboarding({ closedAt: 1 })
+  expect(advanceAgentHookAdmission(store)).toBeNull()
+  gate.release()
+  await proof
+  expect(store.getSettings().agentHookAdmission).toEqual({ version: 3, phase: 'awaiting_launch' })
+  expect(store.getSettings().agentStatusHooksEnabled).toBe(true)
+  expect(advanceAgentHookAdmission(store)).toBeNull()
+})
+
+it('holds a restarted waiting profile through a rejected decision and rolls the master back', async () => {
+  const gate = gateFirstWrite()
+  const store = createAsyncTestStore(makeTempDir('orca-birth-restart-'), '{}', gate.writeDomains)
+  store.updateSettings({
+    agentStatusHooksEnabled: false,
+    agentHookAdmission: { version: 3, phase: 'waiting', autoOff: true }
+  })
+  store.updateOnboarding({ lastCompletedStep: 1 })
+  const proof = startProof(store)
+  await gate.started
+  expect(store.getSettings().agentStatusHooksEnabled).toBe(false)
+  gate.reject(new Error('disk full'))
+  await proof
+  expect(store.getSettings().agentHookAdmission).toEqual({
+    version: 3,
+    phase: 'waiting',
+    autoOff: true
+  })
+  expect(store.getSettings().agentStatusHooksEnabled).toBe(false)
+})
+
+it.each(['availability', 'combined'])(
+  'keeps Pi disabled for launches through a rejected %s edit',
+  async (edit) => {
+    const gate = gateFirstWrite()
+    const store = createAsyncTestStore(makeTempDir('orca-pi-edit-'), '{}', gate.writeDomains)
+    store.updateSettings({
+      agentStatusHooksEnabled: true,
+      agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['pi'] },
+      disabledTuiAgents: ['pi']
+    })
+    const allowed = () =>
+      ptyHookSettings(() => store.getSettings(), false)
+        .options()
+        .allowLocalHook?.('pi')
+    const save = saveAgentHookEdit(store, {
+      disabledTuiAgents: [],
+      ...(edit === 'combined' && { agentStatusHooksEnabled: true })
+    })
+    await gate.started
+    const duringSave = allowed()
+    gate.reject(new Error('disk full'))
+    await expect(save).rejects.toThrow('disk full')
+    expect(duringSave).toBe(false)
+    expect(allowed()).toBe(false)
+  }
+)

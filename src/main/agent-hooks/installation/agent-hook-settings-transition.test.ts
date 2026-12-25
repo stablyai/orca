@@ -1,0 +1,476 @@
+import type * as NodeOs from 'node:os'
+import { existsSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { AGENT_HOOK_WRITE_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
+import { cursorHookService } from '../../cursor/hook-service'
+import { geminiHookService } from '../../gemini/hook-service'
+import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { hermesHookService } from '../../hermes/hook-service'
+import { advanceAgentHookAdmission, startAgentHookBirthProof } from './agent-hook-birth-proof'
+import { reconcileStartupManagedAgentHooks } from './managed-agent-hook-startup'
+import { kimiHookService } from '../../kimi/hook-service'
+import { profileStateDatabaseFile } from '../../../shared/orca-profiles/profile-state-storage-paths'
+import {
+  closeTestStores,
+  createStore,
+  dataFile,
+  readPersistedState,
+  testState
+} from '../../persistence/persistence-test-harness'
+import {
+  readAgentHookSettingsFromProfileState,
+  updateAgentHookSettingsInProfileState
+} from '../../persistence/profile-state/offline-access/profile-state-offline-settings'
+import { RuntimeClientSettingsController } from '../../runtime/client/settings/runtime-client-settings'
+import { agentHookTransportEnabled } from './agent-hook-host-settings'
+import { mergeManagedAgentHookReport } from './managed-agent-hook-status-report'
+import { disableHooksForUninstall } from './agent-hook-uninstall'
+import { agentHookTransition, saveAgentHookEdit } from './agent-hook-settings-transition'
+import { serializeManagedAgentHookWork } from './managed-agent-hook-controls'
+
+const home = vi.hoisted(() => ({ path: '' }))
+vi.mock('node:os', async (importOriginal) => ({
+  ...(await importOriginal<typeof NodeOs>()),
+  homedir: () => home.path
+}))
+
+beforeEach(() => {
+  const dir = mkdtempDisposableSync(join(tmpdir(), 'orca-hook-edits-'))
+  testState.dir = dir.path
+  home.path = testState.dir
+  vi.stubEnv('CLAUDE_CONFIG_DIR', join(home.path, '.claude'))
+  vi.stubEnv('KIMI_CODE_HOME', join(home.path, '.kimi-code'))
+  vi.stubEnv('ORCA_USER_DATA_PATH', join(home.path, 'orca'))
+  return async () => {
+    await closeTestStores()
+    dir.remove()
+  }
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+function chatStore() {
+  const store = createStore()
+  store.updateSettings({
+    agentDefaultSurface: 'chat',
+    agentStatusHooksEnabled: false,
+    agentHookAdmission: { version: 3, phase: 'settled', autoOff: true }
+  })
+  return store
+}
+
+it('merges overlapping row commands and keeps the master on with an empty selection after last-row off', async () => {
+  const store = chatStore()
+  store.updateSettings({ disabledTuiAgents: ['hermes'] })
+  await Promise.all([
+    saveAgentHookEdit(store, {}, { agent: 'pi', enabled: true }),
+    saveAgentHookEdit(store, {}, { agent: 'opencode', enabled: true })
+  ])
+  expect(readPersistedState().settings.agentHookAdmission).toEqual({
+    version: 3,
+    phase: 'settled',
+    selectedHookIds: ['hermes', 'pi', 'opencode']
+  })
+  await saveAgentHookEdit(store, {}, { agent: 'pi', enabled: false })
+  expect(store.getSettings().agentStatusHooksEnabled).toBe(true)
+  await saveAgentHookEdit(store, {}, { agent: 'opencode', enabled: false })
+  await saveAgentHookEdit(store, {}, { agent: 'hermes', enabled: false })
+  expect(readPersistedState().settings.agentHookAdmission).toEqual({
+    version: 3,
+    phase: 'settled',
+    selectedHookIds: []
+  })
+  expect(store.getSettings().agentStatusHooksEnabled).toBe(true)
+})
+
+it('enables hooks on a switch to CLI only after automatic off, preserving explicit off across surface edits', () => {
+  const store = chatStore()
+  const automatic = store.getSettings()
+  const claudeCli = { nativeChatProviders: { claude: false } }
+  const change = agentHookTransition(automatic, claudeCli)
+  expect(change.patch.agentStatusHooksEnabled).toBe(true)
+  expect(change.targets).toEqual(['claude'])
+
+  store.updateSettings(agentHookTransition(automatic, { agentStatusHooksEnabled: false }).patch)
+  const edits: Partial<typeof automatic>[] = [
+    { agentDefaultSurface: 'terminal' },
+    { agentDefaultSurface: 'chat' },
+    claudeCli
+  ]
+  for (const edit of edits) {
+    expect(agentHookTransition(store.getSettings(), edit)).toEqual({ patch: {}, targets: [] })
+    store.updateSettings(edit)
+  }
+  expect(store.getSettings().agentStatusHooksEnabled).toBe(false)
+})
+
+it.each(['override', 'global'])(
+  'starts local transport when only Hermes switches to CLI (%s)',
+  (mode) => {
+    const store = chatStore()
+    if (mode === 'global') {
+      store.updateSettings({
+        nativeChatProviders: Object.fromEntries(
+          AGENT_HOOK_WRITE_TARGETS.filter((agent) => agent !== 'hermes').map((agent) => [
+            agent,
+            true
+          ])
+        )
+      })
+    }
+    const before = store.getSettings()
+    const change = agentHookTransition(
+      before,
+      mode === 'global'
+        ? { agentDefaultSurface: 'terminal' }
+        : { nativeChatProviders: { hermes: false } }
+    )
+    expect(change.targets).toEqual(['hermes'])
+    expect(change.patch.agentHookAdmission).toEqual({
+      version: 3,
+      phase: 'settled',
+      selectedHookIds: ['hermes']
+    })
+    expect(agentHookTransportEnabled({ ...before, ...change.patch }, 'linux')).toBe(true)
+  }
+)
+
+it('compares inherited preferences only for Chat-capable agents and keeps plugin enablement launch-only', async () => {
+  const store = chatStore()
+  const global = agentHookTransition(store.getSettings(), { agentDefaultSurface: 'terminal' })
+  expect(global.targets).toContain('codex')
+  expect(global.targets).not.toContain('amp')
+  expect(global.targets).not.toContain('prime-agent')
+  store.updateSettings({
+    agentDefaultSurface: 'terminal',
+    nativeChatProviders: { pi: true },
+    disabledTuiAgents: ['hermes']
+  })
+  const saved = await saveAgentHookEdit(store, { nativeChatProviders: {} })
+  expect(await saved.hookResult).toEqual([])
+  expect(readPersistedState().settings.agentHookAdmission).toEqual({
+    version: 3,
+    phase: 'settled',
+    selectedHookIds: ['hermes', 'pi']
+  })
+  expect(agentHookTransition(saved.result, { nativeChatProviders: { pi: true } }).patch).toEqual({})
+})
+
+function kimiStore(store = chatStore()) {
+  const command = join(home.path, process.platform === 'win32' ? 'kimi.cmd' : 'kimi')
+  writeFileSync(command, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n', {
+    mode: 0o755
+  })
+  store.updateSettings({ agentCmdOverrides: { kimi: command, cursor: command } })
+  return store
+}
+
+it.each(['row', 'master', 'late install'])(
+  'installs only the Hermes plugin after Chat setup (%s)',
+  async (command) => {
+    vi.stubEnv('HERMES_HOME', join(home.path, '.hermes'))
+    const store = kimiStore(createStore())
+    const commands = store.getSettings().agentCmdOverrides
+    const hermes = join(home.path, process.platform === 'win32' ? 'hermes.cmd' : 'hermes')
+    store.updateSettings({
+      agentDefaultSurface: 'chat',
+      agentCmdOverrides: {
+        ...commands,
+        hermes: command === 'late install' ? hermes : commands.kimi
+      }
+    })
+    await startAgentHookBirthProof(store, {
+      active: true,
+      rootTrace: 'absent',
+      readFootprint: async () => 'absent'
+    })
+    if (command === 'master') {
+      expect((await hermesHookService.install()).state).toBe('installed')
+    }
+    store.updateOnboarding({ lastCompletedStep: 1 })
+    await advanceAgentHookAdmission(store)
+    if (command === 'master') {
+      expect(hermesHookService.getStatus().state).toBe('installed')
+    }
+    const settings = store.getSettings()
+    expect(settings.agentStatusHooksEnabled).toBe(false)
+    expect(settings.agentHookAdmission).toEqual({ version: 3, phase: 'settled', autoOff: true })
+    const startup = () =>
+      reconcileStartupManagedAgentHooks({
+        getSettings: () => store.getSettings(),
+        isQuitting: () => false,
+        shouldHydrateShellPath: false
+      })
+    if (command === 'late install') {
+      await startup()
+      const missing = hermesHookService.getStatus()
+      expect(missing.state).toBe('not_installed')
+      expect(mergeManagedAgentHookReport([missing], settings)[0].skipReason).toBe('cli_not_found')
+      expect(
+        mergeManagedAgentHookReport([missing], { ...settings, disabledTuiAgents: ['hermes'] })[0]
+          .skipReason
+      ).toBe('agent_disabled')
+      writeFileSync(hermes, '', { mode: 0o755 })
+    }
+    await startup()
+    expect(hermesHookService.getStatus().state).toBe('installed')
+    expect(kimiHookService.getStatus().state).toBe('not_installed')
+    expect(
+      AGENT_HOOK_WRITE_TARGETS.filter((agent) => isAgentStatusHooksEnabledForAgent(settings, agent))
+    ).toEqual(['hermes'])
+    if (command === 'master') {
+      await advanceAgentHookAdmission(store)
+      expect(hermesHookService.getStatus().state).toBe('installed')
+      const saved = await saveAgentHookEdit(store, { disabledTuiAgents: ['amp'] })
+      await saved.hookResult
+      expect(hermesHookService.getStatus().state).toBe('installed')
+    }
+    if (command === 'late install') {
+      const switched = await saveAgentHookEdit(store, { nativeChatProviders: { kimi: false } })
+      await switched.hookResult
+      expect(isAgentStatusHooksEnabledForAgent(switched.result, 'hermes')).toBe(true)
+    }
+    const off =
+      command === 'row'
+        ? await saveAgentHookEdit(store, {}, { agent: 'hermes', enabled: false })
+        : await saveAgentHookEdit(store, { agentStatusHooksEnabled: false })
+    await off.hookResult
+    expect(off.result.agentStatusHooksEnabled).toBe(false)
+    expect(hermesHookService.getStatus().state).toBe('not_installed')
+    expect(isAgentStatusHooksEnabledForAgent(off.result, 'hermes')).toBe(false)
+  }
+)
+
+it('repairs the Hermes launch home during automatic off and respects a disabled agent', async () => {
+  vi.stubEnv('HERMES_HOME', join(home.path, '.hermes'))
+  const store = kimiStore()
+  const commands = store.getSettings().agentCmdOverrides
+  store.updateSettings({ agentCmdOverrides: { ...commands, hermes: commands.kimi } })
+  const runtime = new RuntimeClientSettingsController(store)
+  const plugin = join(home.path, 'plugins', 'orca-status', '__init__.py')
+  await runtime.update({ agentDefaultEnv: { hermes: { HERMES_HOME: home.path } } })
+  expect(existsSync(plugin)).toBe(true)
+  await runtime.update({ disabledTuiAgents: ['hermes'] })
+  expect(isAgentStatusHooksEnabledForAgent(store.getSettings(), 'hermes')).toBe(false)
+  expect(existsSync(plugin)).toBe(false)
+})
+
+it('installs hooks for both agents inheriting a global switch to CLI and skips Chat overrides', async () => {
+  const store = kimiStore()
+  const commands = store.getSettings().agentCmdOverrides
+  store.updateSettings({
+    agentCmdOverrides: { ...commands, gemini: commands.kimi },
+    nativeChatProviders: Object.fromEntries(
+      AGENT_HOOK_WRITE_TARGETS.filter((id) => id !== 'kimi' && id !== 'cursor').map((id) => [
+        id,
+        true
+      ])
+    )
+  })
+  await new RuntimeClientSettingsController(store).update({ agentDefaultSurface: 'terminal' })
+  await serializeManagedAgentHookWork(store.getSettings(), async () => {})
+  expect(kimiHookService.getStatus().state).toBe('installed')
+  expect(cursorHookService.getStatus().state).toBe('installed')
+  expect(geminiHookService.getStatus().state).toBe('not_installed')
+})
+
+function installedKimiStore() {
+  const store = kimiStore()
+  store.updateSettings({
+    agentStatusHooksEnabled: true,
+    agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['kimi'] }
+  })
+  expect(kimiHookService.install().state).toBe('installed')
+  return store
+}
+
+it('reports Kimi as uninstalled immediately after an online master off reply', async () => {
+  const store = installedKimiStore()
+  await new RuntimeClientSettingsController(store).update({ agentStatusHooksEnabled: false })
+  expect(kimiHookService.getStatus().state).toBe('not_installed')
+})
+
+it.skipIf(process.platform !== 'linux')(
+  'keeps shared Kimi hooks on direct WSL row removal',
+  async () => {
+    const store = installedKimiStore()
+    vi.stubEnv('ORCA_WSL_ORCAD_HOST', '1')
+    vi.stubEnv('WSL_DISTRO_NAME', 'Ubuntu')
+    const saved = await saveAgentHookEdit(store, {}, { agent: 'kimi', enabled: false })
+    await saved.hookResult
+    expect(saved.result.agentHookAdmission).toMatchObject({ selectedHookIds: [] })
+    expect(kimiHookService.getStatus().state).toBe('installed')
+  }
+)
+
+it.each<'waiting' | 'settled'>(['waiting', 'settled'])(
+  'keeps unrelated hooks when disabling an agent during %s automatic off',
+  async (phase) => {
+    const store = chatStore()
+    store.updateSettings({ agentHookAdmission: { version: 3, phase, autoOff: true } })
+    expect(kimiHookService.install().state).toBe('installed')
+    const runtime = new RuntimeClientSettingsController(store)
+    await runtime.update({ disabledTuiAgents: ['amp'] })
+    await serializeManagedAgentHookWork(store.getSettings(), async () => {})
+    expect(kimiHookService.getStatus().state).toBe('installed')
+    await runtime.update({ disabledTuiAgents: ['kimi'] })
+    await serializeManagedAgentHookWork(store.getSettings(), async () => {})
+    expect(kimiHookService.getStatus().state).toBe('not_installed')
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'probes the newly selected CLI only once in a mixed runtime save',
+  async () => {
+    const store = chatStore()
+    const command = join(home.path, 'claude')
+    const probes = join(home.path, 'orca.versions')
+    writeFileSync(
+      command,
+      '#!/bin/sh\necho "$1" >> "$ORCA_USER_DATA_PATH.versions"\necho "2.1.339 (Claude Code)"\n',
+      { mode: 0o755 }
+    )
+    store.updateSettings({
+      claudeSubagentNavigationEnabled: false,
+      agentCmdOverrides: { claude: command },
+      nativeChatProviders: Object.fromEntries(
+        AGENT_HOOK_WRITE_TARGETS.filter((id) => id !== 'claude').map((id) => [id, true])
+      )
+    })
+    await new RuntimeClientSettingsController(store).update({
+      agentDefaultSurface: 'terminal',
+      disabledTuiAgents: ['amp']
+    })
+    await serializeManagedAgentHookWork(store.getSettings(), async () => {})
+    expect(readFileSync(probes, 'utf8')).toBe('--version\n')
+  }
+)
+
+it('queues master removal before a later row enable while Agent View is busy', async () => {
+  const store = kimiStore()
+  expect(kimiHookService.install().state).toBe('installed')
+  store.updateSettings({
+    agentStatusHooksEnabled: true,
+    agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['claude', 'kimi'] }
+  })
+  const gate = Promise.withResolvers<void>()
+  const paused = Promise.withResolvers<void>()
+  const view = vi.spyOn(getClaudeAgentViewService(), 'reconcile').mockImplementationOnce(() => {
+    paused.resolve()
+    return gate.promise
+  })
+  const off = new RuntimeClientSettingsController(store).update({ agentStatusHooksEnabled: false })
+  try {
+    await paused.promise
+    const removed = serializeManagedAgentHookWork(
+      store.getSettings(),
+      async () => kimiHookService.getStatus().state
+    )
+    const saved = await saveAgentHookEdit(store, {}, { agent: 'kimi', enabled: true })
+    await saved.hookResult
+    expect(await removed).toBe('not_installed')
+  } finally {
+    gate.resolve()
+    view.mockRestore()
+    await off
+  }
+  expect(kimiHookService.getStatus().state).toBe('installed')
+})
+
+it('returns the saved choice behind blocked startup and lets the CLI write finish after switching back to Chat', async () => {
+  const store = kimiStore()
+  const gate = Promise.withResolvers<void>()
+  const startup = serializeManagedAgentHookWork(store.getSettings(), () => gate.promise)
+  const config = join(home.path, '.kimi-code', 'config.toml')
+  const saved = await saveAgentHookEdit(store, { nativeChatProviders: { kimi: false } })
+  try {
+    expect(readPersistedState().settings.agentStatusHooksEnabled).toBe(true)
+    expect(existsSync(config)).toBe(false)
+    await saveAgentHookEdit(store, { nativeChatProviders: {} })
+  } finally {
+    gate.resolve()
+  }
+  await startup
+  expect(await saved.hookResult).toMatchObject([{ agent: 'kimi', state: 'installed' }])
+  expect(readFileSync(config, 'utf8')).toContain('orca-managed-kimi-hooks')
+  expect(existsSync(join(home.path, '.cursor', 'hooks.json'))).toBe(false)
+  writeFileSync(config, 'model = "keep"\n')
+  const retry = await saveAgentHookEdit(store, {}, { agent: 'kimi', enabled: true })
+  await retry.hookResult
+  expect(readFileSync(config, 'utf8')).toContain('orca-managed-kimi-hooks')
+  const removal = await saveAgentHookEdit(store, {}, { agent: 'kimi', enabled: false })
+  expect(await removal.hookResult).toMatchObject([{ agent: 'kimi', state: 'not_installed' }])
+  store.updateSettings({ disabledTuiAgents: ['kimi'] })
+  const skipped = await saveAgentHookEdit(store, {}, { agent: 'kimi', enabled: true })
+  expect(await skipped.hookResult).toMatchObject([
+    { agent: 'kimi', state: 'skipped', skipReason: 'agent_disabled' }
+  ])
+  expect(
+    existsSync(config) && readFileSync(config, 'utf8').includes('orca-managed-kimi-hooks')
+  ).toBe(false)
+})
+
+it('preserves offline status membership and clears stale choices in the same master write', async () => {
+  const store = chatStore()
+  await saveAgentHookEdit(store, {}, { agent: 'pi', enabled: true })
+  await closeTestStores()
+  const location = {
+    dataFile: dataFile(),
+    databaseFile: profileStateDatabaseFile(testState.dir),
+    profileId: 'persistence-test'
+  }
+  expect(readAgentHookSettingsFromProfileState(location).agentHookAdmission).toEqual({
+    version: 3,
+    phase: 'settled',
+    selectedHookIds: ['hermes', 'pi']
+  })
+  updateAgentHookSettingsInProfileState(location, true)
+  expect(readPersistedState().settings.agentHookAdmission).toEqual({ version: 3, phase: 'settled' })
+  expect(readPersistedState().settings.agentStatusHooksEnabled).toBe(true)
+})
+
+it('drains an in-flight writer before uninstall cleanup and retires automatic off', async () => {
+  const store = chatStore()
+  const gate = Promise.withResolvers<void>()
+  const disabled = Promise.withResolvers<void>()
+  const unsubscribe = store.onSettingsChanged((updates) => {
+    if (updates.agentHookAdmission) {
+      disabled.resolve()
+    }
+  })
+  const order: string[] = []
+  const startup = serializeManagedAgentHookWork(store.getSettings(), async () => {
+    await gate.promise
+    order.push('writer')
+  })
+  const uninstall = disableHooksForUninstall(store).then(() => order.push('cleanup'))
+  try {
+    await disabled.promise
+    expect(readPersistedState().settings.agentHookAdmission).toEqual({
+      version: 3,
+      phase: 'settled'
+    })
+  } finally {
+    unsubscribe()
+    gate.resolve()
+  }
+  await Promise.all([startup, uninstall])
+  expect(order).toEqual(['writer', 'cleanup'])
+})
+
+it('retires automatic intent on a repeated runtime off and leaves an explicit choice ahead of onboarding', async () => {
+  const store = chatStore()
+  store.updateSettings({ agentHookAdmission: { version: 3, phase: 'waiting', autoOff: true } })
+  const runtime = new RuntimeClientSettingsController(store)
+  await runtime.update({ agentStatusHooksEnabled: false })
+  expect(readPersistedState().settings.agentHookAdmission).toEqual({ version: 3, phase: 'settled' })
+  expect(store.getSettings().agentStatusHooksEnabled).toBe(false)
+  store.updateSettings({ agentDefaultSurface: 'terminal', nativeChatProviders: { pi: true } })
+  await runtime.update({ agentDefaultSurface: 'chat' })
+  expect(store.getSettings().agentStatusHooksEnabled).toBe(false)
+})

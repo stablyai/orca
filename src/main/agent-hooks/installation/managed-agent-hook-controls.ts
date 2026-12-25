@@ -51,7 +51,7 @@ type InstallOptions = {
 type ApplyOptions = InstallOptions & {
   cleanupOnly?: boolean
   /** Off means skip, never remove: another Orca's panes run on these same user-global entries. */
-  keepSharedEntries?: boolean
+  keepSharedEntries?: boolean | (() => Promise<boolean>)
 }
 
 type RemoveOptions = {
@@ -230,9 +230,11 @@ async function installHooks(
 }
 
 export function removeManagedAgentHooks(
-  options: RemoveOptions = {}
+  options: RemoveOptions & { keepSharedEntries?: () => Promise<boolean> } = {}
 ): Promise<AgentHookInstallStatus[]> {
-  return serializeManagedAgentHookWork(options.launchSettings ?? null, () => removeHooks(options))
+  return serializeManagedAgentHookWork(options.launchSettings ?? null, async () =>
+    options.keepSharedEntries && (await options.keepSharedEntries()) ? [] : removeHooks(options)
+  )
 }
 
 async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStatus[]> {
@@ -294,31 +296,28 @@ async function applyHooks(
   settings: ManagedHookSettings,
   options: ApplyOptions
 ): Promise<AgentHookInstallStatus[]> {
-  if (!enabled) {
-    return options.keepSharedEntries
+  const admission = settings?.agentHookAdmission
+  const waiting = admission?.version === 3 && admission.phase === 'waiting'
+  const automaticOff = admission?.version === 3 && admission.autoOff
+  const guard = options.keepSharedEntries
+  const keepSharedEntries = () => (typeof guard === 'function' ? guard() : guard)
+  const launchSettings = settings ?? undefined
+  if (!enabled && !waiting && !automaticOff) {
+    return (await keepSharedEntries())
       ? await getManagedAgentHookStatuses()
-      : await removeHooks({
-          agents: options.agents,
-          launchSettings: settings ?? undefined
-        })
+      : await removeHooks({ agents: options.agents, launchSettings })
   }
   const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
     .filter(isManagedAgentHookTarget)
     .filter((agent) => !options.agents || options.agents.includes(agent))
-  const installed = options.cleanupOnly ? [] : await installHooks(settings, options)
+  const installed = options.cleanupOnly || waiting ? [] : await installHooks(settings, options)
   const disabledToRemove = options.shouldContinue
     ? disabled.filter((agent) => !options.shouldContinue?.(agent))
     : disabled
-  if (disabledToRemove.length === 0 || options.keepSharedEntries) {
+  if (disabledToRemove.length === 0 || (await keepSharedEntries())) {
     return installed
   }
-  const removed = new Map(
-    (
-      await removeHooks({
-        agents: disabledToRemove,
-        launchSettings: settings ?? undefined
-      })
-    ).map((status) => [status.agent, status])
-  )
+  const statuses = await removeHooks({ agents: disabledToRemove, launchSettings })
+  const removed = new Map(statuses.map((status) => [status.agent, status]))
   return installed.map((status) => removed.get(status.agent) ?? status)
 }

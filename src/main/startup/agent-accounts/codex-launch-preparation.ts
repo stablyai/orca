@@ -30,6 +30,6 @@ export const codexStructuredLaunchHomeResolvers = {
     if (!runtimeHome) {
       throw new Error('Codex runtime home service is not initialized')
     }
-    return runtimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv)
+    return runtimeHome.resolveHostCodexHomePathForLaunchReadOnlyNonBlocking(launchEnv)
   }
 }

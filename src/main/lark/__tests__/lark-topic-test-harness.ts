@@ -205,6 +205,7 @@ export async function createTopicHarness(
   tracker: TopicHarnessTracker,
   options: {
     threadMessages?: Record<string, Record<string, unknown>[]>
+    messagesById?: Record<string, Record<string, unknown>[]>
     listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
     listMessagesDelayMs?: number
     groupMsgMissing?: boolean
@@ -240,6 +241,7 @@ export async function createTopicHarness(
     chatMembersPageSize: options.chatMembersPageSize,
     chatMembersError: options.chatMembersError,
     threadMessages: options.threadMessages ?? {},
+    messagesById: options.messagesById,
     listMessagesError: options.listMessagesError,
     listMessagesDelayMs: options.listMessagesDelayMs,
     groupMsgMissing: options.groupMsgMissing
@@ -260,6 +262,9 @@ export async function createTopicHarness(
     makeTestBot({
       id: 'bot-scout',
       name: 'Scout',
+      larkApps: [
+        { appId: APP_SCOUT, region: 'lark', botName: 'Scout', ownerOpenId: 'ou_owner_ada' }
+      ],
       members: [{ id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: APP_SCOUT }]
     }),
     makeTestBot({ id: 'bot-pip', name: 'Pip' })
@@ -268,21 +273,15 @@ export async function createTopicHarness(
   const stateStore = new LarkStateStore(options.stateFile ?? ':memory:', { persistDebounceMs: 5 })
   const fake = makeFakeSeam(options.preLinked)
   const outbox = makeFakeJournal()
-  const save = (
-    appId: string,
-    appSecret: string,
-    botId: string,
-    botOpenId: string,
-    botName: string
-  ) =>
+  const save = (a: string, s: string, b: string, o: string, n: string) =>
     credStore.saveApp({
-      appId,
-      appSecret,
+      appId: a,
+      appSecret: s,
       region: 'lark',
-      botId,
+      botId: b,
       ownerOpenId: 'ou_owner_ada',
-      botOpenId,
-      botName
+      botOpenId: o,
+      botName: n
     })
   await Promise.all([
     save(APP_SCOUT, 'sec_scout_1', 'bot-scout', 'ou_bot_scout', 'Scout'),

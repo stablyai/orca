@@ -189,7 +189,9 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   let activatedSessionId: string | null = null
   if (callerCurrent() && useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) {
     homeOpened = openHomeNow()
-    const knownSessionId = bot.chatSessionId
+    const current = readHostBots(bot.hostId).find((entry) => entry.id === bot.id)
+    const knownSessionId = (current && current.updatedAt > bot.updatedAt ? current : bot)
+      .chatSessionId
     if (
       homeOpened &&
       !shared &&

@@ -1,3 +1,6 @@
+import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { parseHookPayloadForPrefetch } from '../../../shared/agent-hook-listener/hook-envelope'
+import type { HookServerStartOptions } from './server-types'
 import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
 import { TmuxAgentHookOwner } from '../../../shared/agent-hook-listener/presence/tmux-agent-hook-owner'
 import type { TmuxManagedPty } from '../../../shared/agent-hook-listener/presence/tmux-agent-hook-contract'
@@ -34,6 +37,8 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
       store: () => this.canonicalStatusStore,
       getRoot: (paneKey) => this.tmuxRootResolver(paneKey),
       isRetired: (paneKey) => this.getAgentStatusDisposition(paneKey) === 'suppress',
+      canPublish: (event) =>
+        !event.source || this.allowLocalHook?.(event.source, event.paneKey) !== false,
       publish: (event, observedAt, subject, stateStartedAt) =>
         this.publishTmuxSelectedStatus(event, observedAt, subject, stateStartedAt),
       unavailable: (paneKey, subject) => {
@@ -106,8 +111,52 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     this.emitEnrichedStatus(tmuxCliWriterEvent(after))
   }
 
+  protected hookPaneAgent: HookServerStartOptions['hookPaneAgent']
+
+  // OpenClaude shares Claude's route. Replay can precede restoration of the terminal title.
+  private claudeHookAgent(body: unknown, paneKey?: string) {
+    if (!isRecord(body)) {
+      return undefined
+    }
+    const payload =
+      typeof body.payload === 'string'
+        ? parseHookPayloadForPrefetch(body, body.payload)
+        : body.payload
+    if (isRecord(payload) && typeof payload.transcript_path === 'string') {
+      const home = /(?:^|[\\/])\.(openclaude|claude)[\\/]projects[\\/]/i.exec(
+        payload.transcript_path
+      )
+      if (home) {
+        return home[1].toLowerCase() === 'openclaude' ? 'openclaude' : 'claude'
+      }
+    }
+    const paneAgent = paneKey ? this.hookPaneAgent?.(paneKey) : undefined
+    return paneAgent === 'openclaude' || paneAgent === 'claude' ? paneAgent : undefined
+  }
+
+  private hookPaneKey(body: unknown) {
+    return isRecord(body) && typeof body.paneKey === 'string'
+      ? this.resolvePaneKeyAlias(body.paneKey.trim())
+      : undefined
+  }
+
+  protected acceptsClaudeRoute(body: unknown): boolean {
+    return this.allowLocalHook?.('claude', this.hookPaneKey(body)) !== false
+  }
+
+  protected acceptsHook(source: AgentHookSource, body: unknown, ownerPane?: string): boolean {
+    if (!this.allowLocalHook) {
+      return true
+    }
+    const paneKey = ownerPane ?? this.hookPaneKey(body)
+    const agent = source === 'claude' ? this.claudeHookAgent(body, paneKey) : source
+    return this.allowLocalHook(agent ?? 'claude', paneKey)
+  }
+
   protected ingestTmuxHook(source: AgentHookSource, body: unknown): Promise<boolean> {
-    return this.owner.ingest(source, body, this.env)
+    return this.acceptsHook(source, body)
+      ? this.owner.ingest(source, body, this.env, () => this.acceptsHook(source, body))
+      : Promise.resolve(true)
   }
 
   protected clearTmuxInnerSubjects(paneKey: string): void {

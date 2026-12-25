@@ -2,7 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../shared/repository/repo-types'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
+import { createScopedWorktreeReads } from '../../runtime/workspaces/catalog/scoped-worktree-row-resolution'
+import { createStoreWorkspaceDirectoryReader } from '../../runtime/workspaces/catalog/store-workspace-directory-resolution'
 import {
   assertLegacyAiVaultResumeCommandAllowed,
   OPENS_EVERY_STRUCTURED_CHAT,
@@ -329,4 +334,91 @@ it('lists a chat that holds a rewound-away conversation once, as its head', () =
   ])
   // Show more still sees a full scan.
   expect(result.hiddenRowCount).toBe(1)
+})
+
+it('preserves variant TaskFolder roots and fails closed on ambiguous multi-host metadata without Git scans', () => {
+  const localRepo: Repo = {
+    id: 'repo-1',
+    path: '/work/café',
+    displayName: 'repo-1',
+    badgeColor: '#000',
+    addedAt: 1,
+    kind: 'git'
+  }
+  const sshTwin: Repo = { ...localRepo, connectionId: 'ssh-box' }
+  const nfcId = 'repo-1::/work/caf\u00e9'
+  const nfdId = 'repo-1::/work/cafe\u0301'
+  const baseMeta = {
+    displayName: '',
+    comment: '',
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    isArchived: false,
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    lastActivityAt: 1
+  }
+
+  // Empty canonical row must not shadow a variant-spelling taskFolderRoot.
+  const variantMeta = {
+    [nfcId]: baseMeta,
+    [nfdId]: { ...baseMeta, taskFolderRoot: '/tasks/cafe-root' }
+  }
+  const singleStore = partialRuntimeStore({
+    getRepos: () => [localRepo],
+    getAllWorktreeMeta: () => variantMeta,
+    getWorktreeMeta: (id) => variantMeta[id],
+    peekWorktreeMetaForHost: (id) => variantMeta[id]
+  })
+  const singleReader = createStoreWorkspaceDirectoryReader(
+    () => singleStore,
+    singleStore,
+    createScopedWorktreeReads()
+  )
+  expect(
+    singleReader.resolveParsedWorktree(nfcId, { repoId: 'repo-1', worktreePath: '/work/caf\u00e9' })
+  ).toBe('/tasks/cafe-root')
+
+  // Legacy hostless taskFolderRoot across multi-host repo twins must fail closed (throw), not drop taskFolderRoot.
+  const hostlessTaskMeta = { [nfcId]: { ...baseMeta, taskFolderRoot: '/tasks/shared-root' } }
+  const twinStore = partialRuntimeStore({
+    getRepos: () => [localRepo, sshTwin],
+    getAllWorktreeMeta: () => hostlessTaskMeta,
+    getWorktreeMeta: (id) => hostlessTaskMeta[id],
+    peekWorktreeMetaForHost: (id) => hostlessTaskMeta[id]
+  })
+  const twinReader = createStoreWorkspaceDirectoryReader(
+    () => twinStore,
+    twinStore,
+    createScopedWorktreeReads()
+  )
+  expect(() =>
+    twinReader.resolveParsedWorktree(nfcId, { repoId: 'repo-1', worktreePath: '/work/caf\u00e9' })
+  ).toThrow('worktree_execution_host_unresolved')
+
+  // Moved folder repo does not remap a stale workspaceId away from its parsed path.
+  const movedFolderRepo: Repo = {
+    ...localRepo,
+    kind: 'folder',
+    path: '/work/new-folder',
+    executionHostId: LOCAL_EXECUTION_HOST_ID
+  }
+  const folderStore = partialRuntimeStore({
+    getRepos: () => [movedFolderRepo],
+    getAllWorktreeMeta: () => ({}),
+    getWorktreeMeta: () => undefined
+  })
+  const folderReader = createStoreWorkspaceDirectoryReader(
+    () => folderStore,
+    folderStore,
+    createScopedWorktreeReads()
+  )
+  expect(
+    folderReader.resolveParsedWorktree('repo-1::/work/old-folder', {
+      repoId: 'repo-1',
+      worktreePath: '/work/old-folder'
+    })
+  ).toBe('/work/old-folder')
 })
