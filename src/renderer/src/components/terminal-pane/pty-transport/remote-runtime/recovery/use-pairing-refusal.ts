@@ -1,10 +1,13 @@
-import { getOrcadSshDeployment } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  getOrcadSshDeployment,
+  isDirectUserPairedRuntimeEnvironment
+} from '../../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 
-/** Only a managed SSH server can pair this desktop again. */
-export function useManagedPairingRefusal(
+/** Orca pairs a managed SSH server again by itself; 'needs-link' is a server only the user can pair again. */
+export function usePairingRefusal(
   environmentId: string | null
-): 'access-revoked' | 'server-replaced' | null {
+): 'access-revoked' | 'server-replaced' | 'needs-link' | null {
   return useAppStoreFieldsWhen(
     environmentId !== null,
     ['runtimeEnvironments', 'runtimeStatusByEnvironmentId'],
@@ -22,7 +25,13 @@ export function useManagedPairingRefusal(
         return null
       }
       const environment = state.runtimeEnvironments.find((entry) => entry.id === environmentId)
-      return environment && getOrcadSshDeployment(environment) ? snapshot.blockedReason : null
+      if (!environment) {
+        return null
+      }
+      if (getOrcadSshDeployment(environment)) {
+        return snapshot.blockedReason
+      }
+      return isDirectUserPairedRuntimeEnvironment(environment) ? 'needs-link' : null
     },
     null
   )

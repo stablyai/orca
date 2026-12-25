@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { PtyTransport } from '../../pty-transport-types'
 import { useWslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
-import { useManagedPairingRefusal } from './use-managed-pairing-refused'
+import { usePairingRefusal } from './use-pairing-refusal'
 import { CalmRemoteRuntimeReconnectBanner } from './TerminalRemoteRuntimeReconnectBanner'
 import { useRetryingServerOutage } from '../../recovery/server-outage/remote-server-outage'
 import { useWorkspaceRuntimeEnvironmentId } from '../../../../../lib/workspace/ownership/workspace-runtime-environment'
@@ -30,6 +30,9 @@ const RemoteServerOutageNotice = lazy(() =>
   import('../../recovery/server-outage/RemoteServerOutageNotice').then((module) => ({
     default: module.RemoteServerOutageNotice
   }))
+)
+const PaneServerRepairDialog = lazy(() =>
+  import('./PaneServerRepairDialog').then((module) => ({ default: module.PaneServerRepairDialog }))
 )
 const WslHostStoppedCard = lazy(() =>
   import('../../recovery/wsl/WslHostStoppedCard').then((module) => ({
@@ -91,7 +94,8 @@ export function TerminalPaneRecoveryPortals({
     controller
   const wslHostUnavailable = useWslHostUnavailableReason(controller.worktreeId)
   const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(controller.worktreeId)
-  const refusal = useManagedPairingRefusal(ownerEnvironmentId)
+  const refusal = usePairingRefusal(ownerEnvironmentId)
+  const [repairOpen, setRepairOpen] = useState(false)
   const pairingRefusedEnvironmentId = refusal ? ownerEnvironmentId : null
   const serverReplaced = refusal === 'server-replaced'
   // Why Settings, not Connect: SSH access alone can't pair with the host's new server key.
@@ -191,6 +195,14 @@ export function TerminalPaneRecoveryPortals({
           />
         </Suspense>
       ) : null}
+      {repairOpen && ownerEnvironmentId ? (
+        <Suspense fallback={null}>
+          <PaneServerRepairDialog
+            environmentId={ownerEnvironmentId}
+            onClose={() => setRepairOpen(false)}
+          />
+        </Suspense>
+      ) : null}
       {managedPanes.map((pane) => {
         const recoveryState = ptyRecoveryStatesByPaneId[pane.id]
         const awaitingSignIn = recoveryState?.reason === 'ssh-sign-in'
@@ -265,6 +277,7 @@ export function TerminalPaneRecoveryPortals({
             wslHostUnavailable={wslHostUnavailable}
             pairingRefused={pairingRefusedEnvironmentId !== null}
             onOpenReplacedServerSettings={serverReplaced ? openReplacedServerSettings : null}
+            onRepair={refusal === 'needs-link' ? () => setRepairOpen(true) : null}
             awaitingSignIn={awaitingSignIn}
           />,
           pane.container,
