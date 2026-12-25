@@ -15,7 +15,8 @@ import {
   resolveDeviceFrameKind,
   type DeviceFrameStyle,
   type EmulatorDeviceVisualOrientation,
-  type EmulatorStreamOrientation
+  type EmulatorStreamOrientation,
+  type StreamSize
 } from './emulator-device-frame-layout'
 import {
   buildEmulatorGesturePoint,
@@ -51,6 +52,7 @@ type EmulatorDeviceFrameProps = {
   isLive: boolean
   visualOrientation: EmulatorDeviceVisualOrientation
   reportedOrientationRef: RefObject<EmulatorStreamOrientation | null>
+  uprightStreamSizeRef: RefObject<StreamSize | null>
   keyboardCaptureRef: RefObject<EmulatorKeyboardCapture | null>
   frameStyle: DeviceFrameStyle
   /** False when backgrounded; parks the stream with the pane's visibility. */
@@ -58,8 +60,6 @@ type EmulatorDeviceFrameProps = {
   onTap: (x: number, y: number) => void
   onGesture: (points: EmulatorGesturePoint[]) => void
   onStreamLost?: () => void
-  /** The shape of a stream whose frames are always upright. */
-  onDisplayOrientation?: (orientation: EmulatorDeviceVisualOrientation) => void
 }
 
 const MAX_GESTURE_SAMPLES = 32
@@ -80,13 +80,13 @@ export function EmulatorDeviceFrame({
   isLive,
   visualOrientation,
   reportedOrientationRef,
+  uprightStreamSizeRef,
   keyboardCaptureRef,
   frameStyle,
   isActive,
   onTap,
   onGesture,
-  onStreamLost,
-  onDisplayOrientation
+  onStreamLost
 }: EmulatorDeviceFrameProps) {
   const { ref: paneRef, size: paneSize } = useElementSize<HTMLDivElement>()
   const pointerSamplesRef = useRef<PointerSample[] | null>(null)
@@ -97,8 +97,8 @@ export function EmulatorDeviceFrame({
   const { streamError, streamSize, handleStreamSize, handleStreamError } = useEmulatorStreamStatus({
     previewUrl,
     streamKey,
-    onStreamLost,
-    onDisplayOrientation
+    uprightStreamSizeRef,
+    onStreamLost
   })
   const canInteract = isLive && !loading && !streamError
   const scrcpyDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)

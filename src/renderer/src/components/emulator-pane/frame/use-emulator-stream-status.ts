@@ -1,20 +1,21 @@
-import { useCallback, useState } from 'react'
-import type { EmulatorDeviceVisualOrientation, StreamSize } from './emulator-device-frame-layout'
+import { useCallback, useImperativeHandle, useState, type RefObject } from 'react'
+import { scrcpyDeviceIdFromStreamUrl } from '../streaming/emulator-scrcpy-stream-url'
+import type { StreamSize } from './emulator-device-frame-layout'
 
 type EmulatorStreamStatusArgs = {
   previewUrl: string | undefined
   streamKey: string | undefined
+  /** Filled only for scrcpy, whose frames already follow the device's turn. */
+  uprightStreamSizeRef: RefObject<StreamSize | null>
   onStreamLost?: () => void
-  /** The shape of a stream whose frames are always upright. */
-  onDisplayOrientation?: (orientation: EmulatorDeviceVisualOrientation) => void
 }
 
 /** The current stream's frame size and failure; a new stream starts with neither. */
 export function useEmulatorStreamStatus({
   previewUrl,
   streamKey,
-  onStreamLost,
-  onDisplayOrientation
+  uprightStreamSizeRef,
+  onStreamLost
 }: EmulatorStreamStatusArgs) {
   const [streamError, setStreamError] = useState(false)
   const [streamSize, setStreamSize] = useState<StreamSize | null>(null)
@@ -25,19 +26,19 @@ export function useEmulatorStreamStatus({
     setStreamSize(null)
   }
 
-  const handleStreamSize = useCallback(
-    (size: StreamSize) => {
-      setStreamError(false)
-      setStreamSize((current) =>
-        current?.width === size.width && current.height === size.height ? current : size
-      )
-      // A square display has no shape to read.
-      if (size.width !== size.height) {
-        onDisplayOrientation?.(size.width > size.height ? 'landscape' : 'portrait')
-      }
-    },
-    [onDisplayOrientation]
+  const uprightStreamSize = scrcpyDeviceIdFromStreamUrl(previewUrl) ? streamSize : null
+  useImperativeHandle<StreamSize | null, StreamSize | null>(
+    uprightStreamSizeRef,
+    () => uprightStreamSize,
+    [uprightStreamSize]
   )
+
+  const handleStreamSize = useCallback((size: StreamSize) => {
+    setStreamError(false)
+    setStreamSize((current) =>
+      current?.width === size.width && current.height === size.height ? current : size
+    )
+  }, [])
 
   const handleStreamError = useCallback(() => {
     setStreamError(true)

@@ -3,18 +3,21 @@ import { useCallback, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type {
   EmulatorDeviceVisualOrientation,
-  EmulatorStreamOrientation
+  EmulatorStreamOrientation,
+  StreamSize
 } from '../frame/emulator-device-frame-layout'
 import type { EmulatorGesturePoint } from '../input/emulator-screen-gesture'
 import {
   isLandscapeOrientation,
   nextEmulatorOrientation,
+  startingEmulatorOrientation,
   type EmulatorPlatform,
   type EmulatorRotateDirection
 } from './emulator-rotation'
 
 export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: () => void) {
-  const orientationRef = useRef<EmulatorStreamOrientation>('portrait')
+  /** The turn last requested here; null until the first one. */
+  const orientationRef = useRef<EmulatorStreamOrientation | null>(null)
   const visualOrientationEpochRef = useRef(0)
   const [visualOrientation, setVisualOrientation] =
     useState<EmulatorDeviceVisualOrientation>('portrait')
@@ -55,10 +58,12 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
       platform: EmulatorPlatform,
       /** What the device last reported. */
       reported: EmulatorStreamOrientation | null,
+      /** Seeds the first turn only: a resubscribed stream replays frames from before the last one. */
+      displaySize: StreamSize | null,
       direction?: EmulatorRotateDirection
     ) => {
       const orientation = nextEmulatorOrientation(
-        reported ?? orientationRef.current,
+        reported ?? orientationRef.current ?? startingEmulatorOrientation(displaySize),
         platform,
         direction
       )
@@ -79,34 +84,17 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
     [onRotateSettled, worktreeId]
   )
 
-  /** The device's real shape; a matching one keeps the exact quarter turn last requested. */
-  const syncVisualOrientation = useCallback((shape: EmulatorDeviceVisualOrientation) => {
-    if (isLandscapeOrientation(orientationRef.current) === (shape === 'landscape')) {
-      return
-    }
-    orientationRef.current = shape === 'landscape' ? 'landscape_left' : 'portrait'
-    setVisualOrientation(shape)
-  }, [])
-
   /** Returns an undo for a device switch the host refuses. */
   const resetVisualOrientation = useCallback(() => {
     const previous = orientationRef.current
     visualOrientationEpochRef.current += 1
-    orientationRef.current = 'portrait'
+    orientationRef.current = null
     setVisualOrientation('portrait')
     return () => {
       orientationRef.current = previous
-      setVisualOrientation(isLandscapeOrientation(previous) ? 'landscape' : 'portrait')
+      setVisualOrientation(previous && isLandscapeOrientation(previous) ? 'landscape' : 'portrait')
     }
   }, [])
 
-  return {
-    sendTap,
-    sendButton,
-    sendGesture,
-    sendRotate,
-    visualOrientation,
-    syncVisualOrientation,
-    resetVisualOrientation
-  }
+  return { sendTap, sendButton, sendGesture, sendRotate, visualOrientation, resetVisualOrientation }
 }

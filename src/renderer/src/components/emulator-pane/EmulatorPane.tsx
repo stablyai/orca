@@ -14,7 +14,7 @@ import { EmulatorPaneNotice } from './emulator-pane-notice'
 import type { EmulatorKeyboardCapture } from './input/emulator-keyboard-submenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { EmulatorStreamOrientation } from './frame/emulator-device-frame-layout'
+import type { EmulatorStreamOrientation, StreamSize } from './frame/emulator-device-frame-layout'
 import { useEffect, useMemo, useRef } from 'react'
 import { emulatorServerLabel } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { EMULATOR_STREAM_LOST_EVENT } from '@/lib/simulator/runtime/emulator-runtime-attach'
@@ -50,8 +50,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     wsUrl,
     streamKey,
     isLive,
-    visualOrientation,
-    syncVisualOrientation
+    visualOrientation
   } = useEmulatorPaneSession({
     worktreeId,
     tabId: tab?.id,
@@ -69,13 +68,15 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     devices.find((device) => device.udid === (deviceId ?? selectedUdid))?.backend === 'android'
   const platform = isAndroid ? 'android' : 'ios'
   const reportedOrientationRef = useRef<EmulatorStreamOrientation | null>(null)
+  const uprightStreamSizeRef = useRef<StreamSize | null>(null)
   const keyboardCaptureRef = useRef<EmulatorKeyboardCapture | null>(null)
   const { busy, pressButton, rotate, shake, takeScreenshot, openUrl } = useEmulatorDeviceActions({
     worktreeId,
     deviceId,
     deviceName: displayName,
     sendButton,
-    sendRotate: (direction) => sendRotate(platform, reportedOrientationRef.current, direction)
+    sendRotate: (direction) =>
+      sendRotate(platform, reportedOrientationRef.current, uprightStreamSizeRef.current, direction)
   })
   const dropRootProps = useEmulatorFileDrop({
     worktreeId,
@@ -186,13 +187,13 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             isLive={isLive}
             visualOrientation={visualOrientation}
             reportedOrientationRef={reportedOrientationRef}
+            uprightStreamSizeRef={uprightStreamSizeRef}
             keyboardCaptureRef={keyboardCaptureRef}
             frameStyle={frame === 'match' ? platform : frame}
             isActive={isActive}
             onTap={(x, y) => void sendTap(x, y)}
             onGesture={(points) => void sendGesture(points)}
             onStreamLost={streamsFromAndroid ? markStreamLost : undefined}
-            onDisplayOrientation={streamsFromAndroid ? syncVisualOrientation : undefined}
           />
         </MobileEmulatorAgentSetupGuideLayer>
       </div>

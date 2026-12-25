@@ -65,10 +65,14 @@ export function useEmulatorPaneSession({
     useEmulatorDeviceInventory(worktreeId, mountedRef, setError)
   const suppressAutoAttachRef = useRef(requestedChoice !== null)
   const refreshStreamKey = useCallback(() => setStreamKey(String(Date.now())), [])
-  const { resetVisualOrientation, ...controls } = useEmulatorPaneControls(
-    worktreeId,
-    refreshStreamKey
-  )
+  const {
+    sendTap,
+    sendButton,
+    sendGesture,
+    sendRotate,
+    visualOrientation,
+    resetVisualOrientation
+  } = useEmulatorPaneControls(worktreeId, refreshStreamKey)
 
   const applySession = useCallback(
     (info: EmulatorPaneSession['info'], attached = true, list = devices, requested?: string) => {
@@ -306,7 +310,11 @@ export function useEmulatorPaneSession({
     attach,
     markStreamLost,
     shutdown,
-    ...controls,
+    sendTap,
+    sendButton,
+    sendGesture,
+    sendRotate,
+    visualOrientation,
     displayName: formatSimulatorTabLabel(view.displayName, t),
     streamKey: streamKey ?? undefined
   }
