@@ -8,6 +8,7 @@ import {
 import {
   AUTOMATION_RUN_CANCELLED_ERROR,
   isFinalAutomationRunStatus,
+  isRecoveringAutomationRun,
   runStartFailureFlags,
   type AutomationDispatchResult,
   type AutomationRun,
@@ -30,13 +31,15 @@ import {
   compareAutomationRunsNewestFirst,
   paginateAutomationRuns
 } from '../../../shared/automations/history/automation-run-cursor'
-import { foldOccurrence, touchAutomation } from './automation-run-occurrence-folding'
+import { touchAutomation } from './automation-run-occurrence-folding'
+import type { AutomationStorageAuthority } from './automation-owner-projection'
 import * as cm from './automation-context-migration'
 import * as runTracker from '../loading-store/automation-state/automation-runs-change-tracker'
 export { snapshotAutomationRunWorkspaceDisplayName } from './automation-run-workspace-name-snapshot'
 
 export type AutomationRunOperations = {
   state: PersistedState
+  storageAuthority: AutomationStorageAuthority
   flush: (options?: { touchedAutomations?: boolean }) => void
   recordAutomationRunsDelta?: (
     delta: runTracker.AutomationRunsDelta | null,
@@ -60,6 +63,16 @@ export function listAutomationRuns(state: PersistedState, automationId?: string)
   return normalizedNewestFirst(
     automationId ? runs.filter((r) => r.automationId === automationId) : runs
   )
+}
+
+export function listRecoveringAutomationIds(state: PersistedState): Set<string> {
+  const ids = new Set<string>()
+  for (const run of state.automationRuns ?? []) {
+    if (isRecoveringAutomationRun(run)) {
+      ids.add(run.automationId)
+    }
+  }
+  return ids
 }
 
 /** Each named automation's runs, newest first, from one pass over the run history. */
@@ -129,7 +142,10 @@ export function createAutomationRun(
         : !(automation.once ? onceRunAllowsRetryRow(run) : retriesStart && allowsStartRetry(run)) &&
           (trigger === 'event'
             ? event !== undefined && runHasEvent(run, event.key)
-            : run.scheduledFor === scheduledFor))
+            : run.scheduledFor === scheduledFor ||
+              (trigger === 'scheduled' &&
+                scheduledFor > run.scheduledFor &&
+                scheduledFor <= (run.lastOccurrenceAt ?? run.scheduledFor))))
   )
   if (existing) {
     return existing
@@ -194,31 +210,6 @@ export function createAutomationRun(
   }
   operations.flush({ touchedAutomations: false })
   return run
-}
-
-/** With an event, folds only into an event row, which then carries that latest event. */
-export function recordRepeatedAutomationSkip(
-  operations: AutomationRunOperations,
-  automationId: string,
-  error: string,
-  scheduledFor: number,
-  event?: AutomationRunEvent
-): AutomationRun | null {
-  let latest: AutomationRun | null = null
-  for (const run of operations.state.automationRuns ?? []) {
-    if (run.automationId === automationId && (!latest || run.createdAt > latest.createdAt)) {
-      latest = run
-    }
-  }
-  if (
-    !latest ||
-    (latest.status !== 'skipped_unavailable' && latest.status !== 'skipped_missed') ||
-    latest.trigger !== (event ? 'event' : 'scheduled') ||
-    latest.error !== error
-  ) {
-    return null
-  }
-  return foldOccurrence(operations, latest, scheduledFor, event)
 }
 
 export function updateAutomationRun(

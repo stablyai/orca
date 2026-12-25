@@ -1,4 +1,8 @@
-import { isFinalAutomationRunStatus, type AutomationRun } from './automation-run'
+import {
+  isFinalAutomationRunStatus,
+  isRecoveringAutomationRun,
+  type AutomationRun
+} from './automation-run'
 
 export const MAX_AUTOMATION_RUNS_PER_AUTOMATION = 100
 // Why: a polling precheck records a skipped row every tick; this share of the limit keeps those from evicting real runs.
@@ -46,7 +50,12 @@ export function pruneAutomationRuns(
     // Order by append createdAt then scheduledFor for stable same-millisecond eviction.
     const newestFirst = automationRuns
       .filter((run) => !protectedIds.has(run.id))
-      .sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
+      .sort(
+        (a, b) =>
+          Number(isRecoveringAutomationRun(b)) - Number(isRecoveringAutomationRun(a)) ||
+          b.createdAt - a.createdAt ||
+          b.scheduledFor - a.scheduledFor
+      )
     let nonProtectedKept = 0
     let skippedKept = 0
     for (const run of newestFirst) {

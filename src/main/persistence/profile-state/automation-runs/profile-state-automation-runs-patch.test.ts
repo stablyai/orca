@@ -531,7 +531,7 @@ describe('automation runs keyed row patches', () => {
     const [automation] = store.listAutomations()
     expect(automation).toBeDefined()
 
-    const r1 = store.createAutomationRun(automation!, 1_700_000_001_000, 'scheduled')
+    const r1 = store.createAutomationRun(automation!, 1_700_000_040_000, 'scheduled')
     const r2 = store.createAutomationRun(automation!, 1_700_000_002_000, 'scheduled')
     await store.flushPendingOrThrowAsync()
 
