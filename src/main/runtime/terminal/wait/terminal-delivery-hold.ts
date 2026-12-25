@@ -8,7 +8,7 @@ import { USER_INPUT_HOLD_CAP_MS } from './claude-open-dialog-hold'
 // Hold briefly after a live keystroke so notices never flush mid-word before the echo renders.
 const ACTIVE_TYPING_HOLD_MS = 1500
 
-export type PtyDeliveryHold = AntigravityDeliveryScreenHold | 'draft' | 'open-subagent'
+export type PtyDeliveryHold = AntigravityDeliveryScreenHold | 'draft' | 'open-subagent' | 'stopping'
 export type PtyInputHold = Exclude<PtyDeliveryHold, 'draft'>
 
 export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: string): boolean {

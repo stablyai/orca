@@ -1,5 +1,5 @@
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
-import { assertWorktreeRemovalOnline } from '../../../ipc/worktrees/removal/local-worktree-removal-admission'
+import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
 import type { OrcaRuntimeWithResolveWorktreeRemovalTarget } from '../workspace-removal-target'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'

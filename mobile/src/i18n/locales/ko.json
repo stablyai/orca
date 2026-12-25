@@ -410,6 +410,14 @@
       "bothUpdated": "소울과 메모리 업데이트됨",
       "memoryUpdated": "메모리 업데이트됨"
     },
+    "sessionDivider": {
+      "newAgentSession": "새 {{agent}} 세션",
+      "newSession": "새 에이전트 세션",
+      "historyNotCarried": "이전 메시지는 이어받지 않았습니다",
+      "earlierMessages": "이전 메시지",
+      "notCarriedOver": "이어받지 않음",
+      "carriedOver": "이어받음"
+    },
     "tidyUp": {
       "tidiedMemory": "메모리 정리됨",
       "changes_one": "변경 {{count}}개",
@@ -696,7 +704,10 @@
     },
     "tidyUpOff": {
       "turnedOff_one": "정리가 꺼졌습니다: 최근 정리 {{count}}회가 실패했습니다. {{error}}",
-      "turnedOff_other": "정리가 꺼졌습니다: 최근 정리 {{count}}회가 실패했습니다. {{error}}"
+      "turnedOff_other": "정리가 꺼졌습니다: 최근 정리 {{count}}회가 실패했습니다. {{error}}",
+      "title": "정리가 꺼져 있습니다",
+      "meta_one": "최근 정리에 실패했습니다",
+      "meta_other": "최근 정리 {{count}}회가 실패했습니다"
     },
     "ask": {
       "answerPlaceholder": "답변을 입력하세요",
@@ -1321,7 +1332,8 @@
         "task": "작업 보낸 쪽",
         "update": "업데이트 보낸 쪽",
         "message": "메시지 보낸 쪽",
-        "notSentYet": "아직 전송되지 않음"
+        "notSentYet": "아직 전송되지 않음",
+        "workerWaiting": "대기 중"
       },
       "kind": {
         "started": "시작됨",
@@ -1377,6 +1389,22 @@
       "checks_one": "확인 {{count}}회",
       "checks_other": "확인 {{count}}회",
       "last-check": "마지막 목표 확인"
+    },
+    "piGoal": {
+      "label": "목표",
+      "statusLabel": "상태",
+      "objectiveLabel": "목표",
+      "usageLabel": "사용량",
+      "tokenUsage": "{{used}} / {{budget}} 토큰",
+      "status": {
+        "active": "활성",
+        "continuation": "계속 중",
+        "paused": "일시 중지됨",
+        "resumed": "재개됨",
+        "cleared": "지워짐",
+        "budgetLimited": "예산에 도달함",
+        "complete": "달성됨"
+      }
     },
     "rewind": {
       "title": "여기로 되감을까요?",
@@ -1529,7 +1557,10 @@
     },
     "lookAroundOff": {
       "turnedOff_one": "주변 둘러보기가 꺼졌습니다: 최근 {{count}}회 확인에 실패했습니다. 설정에서 다시 켜세요.",
-      "turnedOff_other": "주변 둘러보기가 꺼졌습니다: 최근 {{count}}회 확인에 실패했습니다. 설정에서 다시 켜세요."
+      "turnedOff_other": "주변 둘러보기가 꺼졌습니다: 최근 {{count}}회 확인에 실패했습니다. 설정에서 다시 켜세요.",
+      "title": "둘러보기가 꺼져 있습니다",
+      "meta_one": "최근 확인에 실패했습니다",
+      "meta_other": "최근 {{count}}회 확인에 실패했습니다"
     },
     "sharedHeld": {
       "waiting": "{{owner}}의 컴퓨터 대기 중",
@@ -1695,6 +1726,9 @@
       "waitingOnCommands_other": "명령어 {{count}}개가 끝나기를 기다리는 중",
       "waitingOnTasks_one": "백그라운드 작업 {{count}}개가 끝나기를 기다리는 중",
       "waitingOnTasks_other": "백그라운드 작업 {{count}}개가 끝나기를 기다리는 중"
+    },
+    "botNotice": {
+      "settings": "설정"
     },
     "question": {
       "fromChat": "‘{{chat}}’에서 온 질문",
@@ -2264,7 +2298,6 @@
         "ranTimes": "{{count}}회 실행",
         "didNotFinish": "미완료 {{count}}건",
         "messages": "메시지 {{count}}개",
-        "since": "{{time}}부터",
         "count": "업데이트 {{count}}개",
         "memoryUpdated": "메모리 업데이트됨",
         "toolAdded": "도구 추가됨",
@@ -6305,10 +6338,10 @@
       "nothingForYou": "나에게 할당된 항목 없음"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "키는 Orca가 작업에 사용하는 컴퓨터에 저장됩니다.",
       "connect": "연결",
       "createWorkspaceIn": "워크스페이스 생성 저장소",
       "description": "설명",
-      "keySecurityHint": "키는 호스트 OS 키체인을 통해 암호화되어 로컬에 저장됩니다.",
       "linearSettingsLink": "Linear 설정 열기",
       "linearTeam": "Linear 팀",
       "origin": "origin",
@@ -6392,11 +6425,15 @@
       "hostBusy": "이 호스트가 혼잡합니다. 잠시 후 다시 시도하세요."
     },
     "jiraConnect": {
+      "savedTitle": "Jira 계정이 저장되었습니다",
+      "refreshFailed": "아직 Jira를 새로 고치지 못했습니다.",
+      "refreshStillFailed": "여전히 Jira를 새로 고치지 못했습니다.",
+      "savedTargetMoved": "Jira는 저장되었지만 이제 작업에 다른 컴퓨터가 사용됩니다.",
+      "tasksComputerStorageHint": "토큰은 Orca가 작업에 사용하는 컴퓨터에 저장됩니다.",
       "title": "Jira 연결",
       "siteUrl": "your-team.atlassian.net",
       "email": "Atlassian 이메일",
       "apiToken": "API 토큰",
-      "storageHint": "토큰은 이 호스트에 저장되며 OS가 지원하면 암호화됩니다.",
       "createToken": "API 토큰 만들기",
       "failed": "연결 실패",
       "serverNeedsUpdate": "이 서버는 먼저 Orca 업데이트가 필요합니다. 대신 Orca 데스크톱에서 Jira를 연결하세요.",
@@ -7951,7 +7988,8 @@
       "backToAgent": "에이전트 및 모델로 돌아가기",
       "useChatDefaults": "채팅 기본값 사용",
       "tidyEveryDayLine": "매일 {{time}} 이후",
-      "tidyEveryWeekLine": "7일마다 {{time}} 이후"
+      "tidyEveryWeekLine": "7일마다 {{time}} 이후",
+      "backToChat": "채팅으로 돌아가기"
     },
     "newHomeChat": {
       "action": "새 홈 채팅",

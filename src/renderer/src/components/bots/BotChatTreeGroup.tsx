@@ -26,9 +26,9 @@ import {
 } from '../../../../shared/bots/bot-chat-tree-view'
 import { shownRowCount } from '../../../../shared/list-overflow'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
-import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
-import { BotChatPaging, BotChatRowEnd } from './BotChatRowControls'
-import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
+import { BotChatStatusSlot, useBotChatLabel } from './chats/BotChatOriginIcon'
+import { BotChatPaging, BotChatRowEnd } from './chat-tree/BotChatRowControls'
+import { BotChatTreeWorkerRow } from './chat-tree/BotChatTreeWorkerRow'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openWorkspaceChatRow } from './bot-session-open'
 
