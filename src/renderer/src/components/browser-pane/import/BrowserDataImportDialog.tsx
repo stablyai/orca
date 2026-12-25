@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { FileUp, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -10,26 +10,22 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type {
   BrowserDataImportCategoryResults,
   BrowserDataImportSelection
 } from '../../../../../shared/browser/import/browser-data-import-types'
-import { BrowserBrandIcon } from './BrowserBrandIcon'
+import { BrowserCookieImportSitePicker } from './BrowserCookieImportSitePicker'
+import { useBrowserCookieImportSiteScope } from './browser-cookie-import-site-scope'
 import { BrowserDataImportCategoryList } from './BrowserDataImportCategoryList'
 import { BrowserDataImportResultsCard } from './BrowserDataImportResultsCard'
+import { BrowserDataImportSourceSelect } from './BrowserDataImportSourceSelect'
 import {
   DEFAULT_BROWSER_IMPORT_SELECTION,
   buildBrowserImportSourceOptions,
@@ -37,8 +33,10 @@ import {
   effectiveImportCategories,
   failedCategoriesFromResults,
   hasAnyCategorySelected,
+  resolveActiveOrcaProfileAccountEmail,
   supportsChromiumOnlyCategories,
   type BrowserImportDestinationRoute,
+  type BrowserImportRun,
   type BrowserImportSourceOption,
   type DetectedImportBrowser
 } from './browser-data-import-model'
@@ -55,6 +53,8 @@ export type BrowserDataImportDialogProps = {
   detectedBrowsersLoaded?: boolean
   onFetchDetectedBrowsers?: () => void
   pageRoute?: BrowserPageCookieImportRoute
+  /** Reads the opening page's site (registrable domain) once, offered as "only this site". */
+  readPageSite?: () => string | null
   destinationRoute?: BrowserImportDestinationRoute
   initialCategories?: Partial<BrowserDataImportSelection>
   onImportCookieFile?: () => Promise<void> | void
@@ -79,6 +79,7 @@ function BrowserDataImportDialogOpen({
   detectedBrowsersLoaded: propLoaded,
   onFetchDetectedBrowsers,
   pageRoute,
+  readPageSite,
   destinationRoute,
   initialCategories,
   onImportCookieFile,
@@ -92,8 +93,13 @@ function BrowserDataImportDialogOpen({
     document.activeElement instanceof HTMLElement ? document.activeElement : null
   )
 
-  const storeBrowsers = useAppStore((s) => (propBrowsers ? null : s.detectedBrowsers))
-  const storeLoaded = useAppStore((s) => (propBrowsers ? true : s.detectedBrowsersLoaded))
+  const storeBrowsers = useAppStoreKey('detectedBrowsers', (detectedBrowsers) =>
+    propBrowsers ? null : detectedBrowsers
+  )
+  const storeLoaded = useAppStoreKey('detectedBrowsersLoaded', (detectedBrowsersLoaded) =>
+    propBrowsers ? true : detectedBrowsersLoaded
+  )
+  const activeProfileAccount = useAppStore(resolveActiveOrcaProfileAccountEmail)
   const detectedBrowsers = propBrowsers ?? storeBrowsers ?? EMPTY_BROWSERS
   const detectedBrowsersLoaded = propLoaded ?? storeLoaded
 
@@ -117,23 +123,36 @@ function BrowserDataImportDialogOpen({
     DEFAULT_BROWSER_IMPORT_SELECTION
   )
   const [results, setResults] = useState<BrowserDataImportCategoryResults | null>(null)
-  const [activeSource, setActiveSource] = useState<BrowserImportSourceOption | null>(null)
+  // Retry reuses the source and sites of the run it retries, even if the source list changed.
+  const [activeRun, setActiveRun] = useState<BrowserImportRun | null>(null)
   const [historyMergedCount, setHistoryMergedCount] = useState<number | null>(null)
   const [topError, setTopError] = useState<string | null>(null)
 
   const fetchCallbackRef = useRef(onFetchDetectedBrowsers)
+  const [searchFailed, setSearchFailed] = useState(false)
 
-  useEffect(() => {
+  const searchForBrowsers = useCallback(async (): Promise<void> => {
     if (fetchCallbackRef.current) {
       fetchCallbackRef.current()
-    } else {
-      void useAppStore.getState().fetchDetectedBrowsers()
+      return
     }
-  }, [])
+    setSearchFailed(false)
+    await useAppStore.getState().fetchDetectedBrowsers()
+    // Settling without a result means the search itself never ran.
+    if (mountedRef.current && !useAppStore.getState().detectedBrowsersLoaded) {
+      setSearchFailed(true)
+    }
+  }, [mountedRef])
+
+  useEffect(() => {
+    void searchForBrowsers()
+  }, [searchForBrowsers])
 
   const selectedOption =
-    options.find((opt) => opt.key === selectedKey) ??
-    defaultBrowserImportSourceOption(detectedBrowsers, options)
+    phase === 'importing' && activeRun
+      ? activeRun.source
+      : (options.find((opt) => opt.key === selectedKey) ??
+        defaultBrowserImportSourceOption(detectedBrowsers, options, activeProfileAccount))
   const supportsChromium = selectedOption
     ? supportsChromiumOnlyCategories(selectedOption.browserFamily)
     : false
@@ -142,7 +161,13 @@ function BrowserDataImportDialogOpen({
     selectedOption?.browserFamily ?? null,
     cookiesOnlyRemote
   )
-  const canImport = Boolean(selectedOption && hasAnyCategorySelected(effectiveSelection))
+  const siteScope = useBrowserCookieImportSiteScope(readPageSite, selectedOption?.key ?? null)
+  const chosenSites = siteScope.sites(effectiveSelection.cookies)
+  const canImport = Boolean(
+    selectedOption &&
+    hasAnyCategorySelected(effectiveSelection) &&
+    (chosenSites === undefined || chosenSites.length > 0)
+  )
   const retrySelection = failedCategoriesFromResults(results)
   const hasRetryableError = hasAnyCategorySelected(retrySelection)
 
@@ -152,16 +177,17 @@ function BrowserDataImportDialogOpen({
     }
   }
 
-  const summarySource = activeSource ?? selectedOption
+  const summarySource = activeRun?.source ?? selectedOption
 
   const runCategories = async (
     categoriesToRun: BrowserDataImportSelection,
-    source: BrowserImportSourceOption | null
+    source: BrowserImportSourceOption | null,
+    sites: string[] | undefined
   ): Promise<void> => {
     if (!source || !hasAnyCategorySelected(categoriesToRun)) {
       return
     }
-    setActiveSource(source)
+    setActiveRun({ source, sites })
     setPhase('importing')
     setActiveCategories(categoriesToRun)
     setTopError(null)
@@ -175,7 +201,8 @@ function BrowserDataImportDialogOpen({
         existingHistoryMergedCount: historyMergedCount,
         pageRoute,
         sshTargetId,
-        cookiesOnlyRemote
+        cookiesOnlyRemote,
+        sites: categoriesToRun.cookies ? sites : undefined
       })
       if (!mountedRef.current) {
         return
@@ -205,7 +232,8 @@ function BrowserDataImportDialogOpen({
       emitBrowserCookieImportToast(
         fileResult.summary,
         t('browser.import.fileImported', 'Imported {{count}} cookies from file.', {
-          count: fileResult.summary.importedCookies
+          count: fileResult.summary.importedCookies,
+          defaultValue_one: 'Imported {{count}} cookie from file.'
         }),
         fileResult
       )
@@ -219,6 +247,7 @@ function BrowserDataImportDialogOpen({
       <DialogContent
         className="sm:max-w-md"
         data-testid="browser-data-import-dialog"
+        scrollable
         busy={phase === 'importing'}
         showCloseButton={phase !== 'importing'}
         onCloseAutoFocus={(event) => {
@@ -245,7 +274,7 @@ function BrowserDataImportDialogOpen({
                   : t('browser.import.completeSubtitleGeneric', 'Review the import results below')}
               </DialogDescription>
             </DialogHeader>
-            {topError ? <p className="text-xs text-destructive">{topError}</p> : null}
+            {topError ? <p className="text-xs text-destructive wrap-anywhere">{topError}</p> : null}
             <BrowserDataImportResultsCard
               results={results}
               historyMergedCount={historyMergedCount}
@@ -256,7 +285,9 @@ function BrowserDataImportDialogOpen({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => void runCategories(retrySelection, summarySource)}
+                  onClick={() =>
+                    void runCategories(retrySelection, summarySource, activeRun?.sites)
+                  }
                 >
                   {t('browser.import.retry', 'Retry')}
                 </Button>
@@ -276,61 +307,15 @@ function BrowserDataImportDialogOpen({
             </DialogHeader>
 
             <div className="space-y-3">
-              {options.length > 0 && selectedOption ? (
-                <div className="flex items-center gap-2.5">
-                  <span className="w-8 shrink-0 text-xs text-muted-foreground">
-                    {t('browser.import.fromLabel', 'From')}
-                  </span>
-                  <Select
-                    value={selectedOption.key}
-                    onValueChange={setSelectedKey}
-                    disabled={phase === 'importing'}
-                  >
-                    <SelectTrigger size="sm" className="h-9 flex-1 justify-between">
-                      <SelectValue>
-                        <span className="flex min-w-0 items-center gap-2">
-                          <BrowserBrandIcon family={selectedOption.browserFamily} />
-                          <span className="truncate text-xs font-medium text-foreground">
-                            {selectedOption.browserLabel}
-                          </span>
-                          <span className="truncate text-xs text-muted-foreground">
-                            {selectedOption.profileName}
-                          </span>
-                        </span>
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {options.map((opt) => (
-                        <SelectItem key={opt.key} value={opt.key}>
-                          <span className="flex min-w-0 items-center gap-2">
-                            <BrowserBrandIcon family={opt.browserFamily} />
-                            <span className="truncate font-medium">{opt.browserLabel}</span>
-                            <span className="truncate text-muted-foreground">
-                              {opt.profileName}
-                            </span>
-                            {opt.account ? (
-                              <span className="truncate text-2xs text-muted-foreground/80">
-                                · {opt.account}
-                              </span>
-                            ) : null}
-                          </span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              ) : (
-                <div className="rounded-xl border border-border/80 bg-card/60 px-4 py-5 text-center">
-                  <p className="text-xs text-muted-foreground">
-                    {detectedBrowsersLoaded
-                      ? t(
-                          'browser.import.noBrowsers',
-                          'No supported browsers found on this device.'
-                        )
-                      : t('browser.import.detectingBrowsers', 'Looking for installed browsers…')}
-                  </p>
-                </div>
-              )}
+              <BrowserDataImportSourceSelect
+                options={options}
+                selectedOption={selectedOption}
+                detectedBrowsersLoaded={detectedBrowsersLoaded}
+                searchFailed={searchFailed}
+                onRetrySearch={() => void searchForBrowsers()}
+                disabled={phase === 'importing'}
+                onSelectKey={setSelectedKey}
+              />
 
               <BrowserDataImportCategoryList
                 idPrefix={idPrefix}
@@ -344,9 +329,31 @@ function BrowserDataImportDialogOpen({
                 onToggle={(category, next) =>
                   setSelection((prev) => ({ ...prev, [category]: next }))
                 }
+                cookiesDetail={
+                  selectedOption ? (
+                    <BrowserCookieImportSitePicker
+                      key={selectedOption.key}
+                      source={selectedOption}
+                      environmentId={route?.kind === 'remote-runtime' ? route.environmentId : null}
+                      siteScope={siteScope}
+                      disabled={phase === 'importing'}
+                    />
+                  ) : null
+                }
+                cookiesSummary={
+                  siteScope.scope.mode === 'chosen'
+                    ? t('browser.cookieRefresh.rowSiteCount', '{{count}} sites', {
+                        count: siteScope.scope.sites.length,
+                        defaultValue_one: '{{count}} site'
+                      })
+                    : ((siteScope.scope.mode === 'page' ? siteScope.pageSite : null) ??
+                      t('browser.import.sites.all', 'All sites'))
+                }
               />
 
-              {topError ? <p className="text-xs text-destructive">{topError}</p> : null}
+              {topError ? (
+                <p className="text-xs text-destructive wrap-anywhere">{topError}</p>
+              ) : null}
             </div>
 
             <DialogFooter className="flex-row items-center justify-between sm:justify-between">
@@ -375,7 +382,9 @@ function BrowserDataImportDialogOpen({
                   size="sm"
                   autoFocus
                   disabled={!canImport || phase === 'importing'}
-                  onClick={() => void runCategories(effectiveSelection, selectedOption)}
+                  onClick={() =>
+                    void runCategories(effectiveSelection, selectedOption, chosenSites)
+                  }
                 >
                   {phase === 'importing' ? (
                     <>

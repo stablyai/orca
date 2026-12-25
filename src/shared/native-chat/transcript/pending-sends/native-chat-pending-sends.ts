@@ -1,7 +1,8 @@
 import type { NativeChatMessage } from '../../native-chat-types'
+import { nativeChatPendingMatchKey } from './native-chat-pending-occurrence'
 import { reconcilePendingSends } from './native-chat-pending-reconciliation'
 
-// Bounds reconciliation cost; each open send rescans the transcript.
+// Each candidate row can match against every open send.
 export const NATIVE_CHAT_PENDING_SEND_LIMIT = 8
 
 export type NativeChatPendingSend = {
@@ -33,6 +34,27 @@ export type NativeChatPendingSend = {
   claimedUserRowIds?: readonly string[]
   /** User rows already claimed by glued pruned sends, excluded from both exact and glued reuse. */
   claimedGluedRowIds?: readonly string[]
+}
+
+export function rejectNativeChatPendingSend(
+  entries: NativeChatPendingSend[],
+  id: string
+): NativeChatPendingSend[] {
+  const index = entries.findIndex((entry) => entry.id === id)
+  const failed = entries[index]
+  if (!failed || failed.delivery === 'rejected') {
+    return entries
+  }
+  // A later duplicate was numbered before this write failed and must still match its own row.
+  const key = nativeChatPendingMatchKey(failed)
+  return entries.map((entry, i) => {
+    if (i === index) {
+      return { ...entry, delivery: 'rejected' }
+    }
+    return i > index && entry.matchingOccurrence && nativeChatPendingMatchKey(entry) === key
+      ? { ...entry, matchingOccurrence: Math.max(1, entry.matchingOccurrence - 1) }
+      : entry
+  })
 }
 
 /** Release claims from other provider sessions so resumed history cannot retire a newer identical send. */
@@ -138,8 +160,16 @@ export function visibleNativeChatPendingSends<T extends NativeChatPendingSend>(
   if (pending.length === 0) {
     return pending
   }
-  // Hide glued echoes once their user row exists, before assistant advancement permits pruning.
-  const entries = reconcilePendingSends(
+  const entries = matchNativeChatPendingSends(pending, existingMessages)
+  return entries.flatMap((state) => (state.retired ? [] : [pending[state.index]!]))
+}
+
+// Hide glued echoes once their user row exists, before assistant advancement permits pruning.
+export function matchNativeChatPendingSends(
+  pending: readonly NativeChatPendingSend[],
+  existingMessages: readonly NativeChatMessage[]
+) {
+  return reconcilePendingSends(
     pending,
     existingMessages,
     carriedRowClaims(pending, 'claimedImageRowIds'),
@@ -147,7 +177,6 @@ export function visibleNativeChatPendingSends<T extends NativeChatPendingSend>(
     carriedRowClaims(pending, 'claimedGluedRowIds'),
     false
   )
-  return entries.flatMap((state) => (state.retired ? [] : [pending[state.index]!]))
 }
 
 export function nativeChatPendingSendPlacement(

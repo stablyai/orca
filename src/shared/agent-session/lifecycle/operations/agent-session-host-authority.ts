@@ -37,10 +37,6 @@ export const AGENT_SESSION_OPERATION_FUTURE_SKEW_MS = 7 * 24 * 60 * 60 * 1000
 export const AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS = 24 * 60 * 60 * 1000
 /** A tombstone outlives its id's admission window by this, so a host clock stepped back cannot reopen it. */
 export const AGENT_SESSION_OPERATION_TOMBSTONE_MARGIN_MS = 5 * 60 * 1000
-/** Oldest an operation can be when admitted, plus the host tombstone lifetime after admission. */
-export const AGENT_SESSION_MAX_OPERATION_REPLAY_AGE_MS =
-  AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS * 2 + AGENT_SESSION_OPERATION_TOMBSTONE_MARGIN_MS
-
 const AGENT_SESSION_OPERATION_ID_PATTERN = /^(\d{13})-[0-9a-f]{32}$/
 
 export function parseAgentSessionOperationTimestamp(operationId: string): number | null {
@@ -96,7 +92,12 @@ export type AgentLaunchPreferences = {
   model?: string
   effort?: string
   mode?: string
+  /** Host-only: efforts the launching host's own listing offers this model; never read from a client. */
+  listedEfforts?: readonly string[]
 }
+
+export const OPENCODE_RESUME_PREFERENCES_REFUSAL =
+  'OpenCode resume preferences are not verified by this execution host.'
 
 export type AgentPromptDelivery = 'auto-submit' | 'draft'
 

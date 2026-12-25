@@ -12,6 +12,7 @@ import {
   quotedProviderDetail
 } from '../failures/agent-session-failure-quoted-detail'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
+import { providerFrameReadableText } from './provider-frame-readable-text'
 import { sanitizeCrashReportString } from '../../crash-reporting/crash-report-redaction'
 import { stripAnsiControlSequences } from '../../source-control/ai/generation/commit-message-agent-output'
 
@@ -51,11 +52,20 @@ export function structuredAgentSessionTurnFailure(
 // Redact before bounding; the provider's full text stays in the Chat's disclosure.
 function failureLine(text: string): string {
   return sanitizeCrashReportString(
-    stripAnsiControlSequences(text).split(/\r?\n/)[0] ?? '',
+    stripAnsiControlSequences(text).trim().split(/\r?\n/)[0] ?? '',
     MAX_FAILURE_LINE_LENGTH
   )
     .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
     .trim()
+}
+
+function rawProviderErrorText(body: AgentJournalStatusItem): string | undefined {
+  if (body.tone !== 'error' || !body.providerFrame) {
+    return undefined
+  }
+  return stripAnsiControlSequences(body.text).trim()
+    ? body.text
+    : providerFrameReadableText(body.providerFrame)
 }
 
 /** One redacted line saying why one turn failed: its typed failure, or the provider's own error. */
@@ -68,17 +78,57 @@ export function structuredAgentSessionTurnFailureLine(
     if (fact?.kind === 'providerRetrying') {
       continue
     }
-    const text = fact
-      ? agentSessionFailureSentence(fact, 'row')
-      : body.tone === 'error' && body.providerFrame
-        ? body.text
-        : undefined
+    const text = fact ? agentSessionFailureSentence(fact, 'row') : rawProviderErrorText(body)
     const line = text ? failureLine(text) : ''
     if (line) {
       return line
     }
   }
   return undefined
+}
+
+/** The provider's own words behind one turn's failure, redacted and on one line. */
+export function structuredAgentSessionTurnFailureDetail(
+  items: readonly AgentJournalRenderItem[],
+  turnItemId: string
+): string | undefined {
+  for (const body of turnStatusRows(items, turnItemId)) {
+    const fact = readAgentSessionFailureFact(body.failure)
+    if (fact?.kind === 'providerRetrying') {
+      continue
+    }
+    if (fact) {
+      if (fact.kind === 'notSignedIn') {
+        return undefined
+      }
+      const detail = agentSessionFailureDetailText(fact)
+      const frameText = providerFrameReadableText(body.providerFrame)
+      // This fact's detail is a model's name, not the provider's words.
+      const text = fact.kind === 'modelUnavailable' ? (frameText ?? detail) : (detail ?? frameText)
+      return text ? providerDetailLine(text) : undefined
+    }
+    const text = rawProviderErrorText(body)
+    const line = text ? providerDetailLine(text) : undefined
+    if (line) {
+      return line
+    }
+  }
+  return undefined
+}
+
+/** The provider's own words behind one failure fact, redacted and on one line. */
+export function structuredAgentSessionFailureDetail(failure: unknown): string | undefined {
+  const fact = readAgentSessionFailureFact(failure)
+  const text =
+    fact?.kind === 'providerRetrying' || fact?.kind === 'notSignedIn'
+      ? undefined
+      : agentSessionFailureDetailText(fact)
+  return text ? providerDetailLine(text) : undefined
+}
+
+/** A provider's own words for a run's Details, redacted and on one line. */
+export function providerDetailLine(text: string): string | undefined {
+  return failureLine(text.replace(/\s+/g, ' ')) || undefined
 }
 
 /** One redacted line saying why a send was refused before any turn, such as "Codex couldn't start:

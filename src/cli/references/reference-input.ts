@@ -1,11 +1,7 @@
 import type { WorkspaceAttachment } from '../../shared/worktree/types'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { JiraIssue } from '../../shared/jira/jira-types'
-import {
-  isResolvedJiraIssueMatch,
-  JIRA_ISSUE_KEY_PATTERN,
-  parseJiraIssueUrl
-} from '../../shared/jira/jira-issue-url'
+import { isResolvedJiraIssueMatch, JIRA_ISSUE_KEY_PATTERN } from '../../shared/jira/jira-issue-url'
 import { WORKTREE_LINKED_ITEMS_DELTA_RUNTIME_CAPABILITY } from '../../shared/workspace-attachments/workspace-attachment-capabilities'
 import {
   getWorkspaceReferenceIdentity,
@@ -15,7 +11,7 @@ import {
 import type { HandlerContext } from '../dispatch/dispatch'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { resolveJiraTarget } from '../jira/jira-target'
 
 type ReferenceInput = { key: string } | { item: WorkspaceAttachment }
@@ -70,14 +66,7 @@ export async function resolveReferenceInputs(
           'jira.lookupIssueSummary',
           { key: input.key, siteId: target.siteId }
         )
-        const parsed = parseJiraIssueUrl(issue?.url ?? '')
-        if (
-          !issue ||
-          !parsed ||
-          !isResolvedJiraIssueMatch(parsed, target.site, issue) ||
-          parsed.issueKey !== input.key ||
-          !issue.title.trim()
-        ) {
+        if (!issue || !isResolvedJiraIssueMatch(target.site, issue) || !issue.title.trim()) {
           throw new RuntimeClientError(
             'jira_issue_unavailable',
             `Jira did not return issue ${input.key} with a title on the selected site.`
@@ -118,13 +107,7 @@ export function getCreateReferenceInputs(
   if (legacy) {
     throw new RuntimeClientError('invalid_argument', `Cannot combine --reference with --${legacy}.`)
   }
-  const urls = getRepeatedStringFlag(flags, 'reference')
-  if (urls.length === 0) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      '--reference requires a full issue or review URL, or a Jira issue key.'
-    )
-  }
+  const urls = getPresentNonBlankRepeatedStringFlag(flags, 'reference')
   getOptionalStringFlag(flags, 'reference-site')
   return parseReferenceInputs(urls)
 }

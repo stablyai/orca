@@ -1,17 +1,49 @@
 // Low-level HTTPS JSON, multipart upload, and file download transport for Telegram Bot API.
-import { fetchWithNodeEnvProxy } from '../network/node-env-proxy-fetch'
+import { mainSessionFetch } from '../network/main-session-fetch'
+import { isRetryableDownloadError } from '../network/transient-download-error'
+import { isPrivateTelegramChatId } from './telegram-addressing'
 import {
   TelegramApiError,
   redactTelegramTokenFromText,
-  type TelegramApiResponse
+  type TelegramApiResponse,
+  type TelegramChatType
 } from './telegram-api-types'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export const DEFAULT_TELEGRAM_API_BASE_URL = 'https://api.telegram.org'
 export const TELEGRAM_API_BASE_URL_ENV = 'ORCA_TELEGRAM_API_BASE_URL'
 export const TELEGRAM_MAX_INBOUND_FILE_BYTES = 20 * 1024 * 1024
 export const DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS = 30_000
+export const TELEGRAM_UPLOAD_TIMEOUT_MS = 120_000
 
 export type TelegramFetchFn = (input: string | URL, init?: RequestInit) => Promise<Response>
+
+export type TelegramReplyParameters = {
+  message_id: number
+  allow_sending_without_reply?: true
+}
+
+/** Private chats omit quote-replies unless `explicitReply` is set (refused when that message is gone). */
+export function buildTelegramReplyParameters(params: {
+  chatId: number | string
+  chatType?: TelegramChatType
+  replyToMessageId?: number
+  explicitReply?: boolean
+}): TelegramReplyParameters | undefined {
+  if (params.replyToMessageId === undefined) {
+    return undefined
+  }
+  if (params.explicitReply) {
+    return { message_id: params.replyToMessageId }
+  }
+  const isPrivate =
+    params.chatType !== undefined
+      ? params.chatType === 'private'
+      : isPrivateTelegramChatId(params.chatId)
+  return isPrivate
+    ? undefined
+    : { message_id: params.replyToMessageId, allow_sending_without_reply: true }
+}
 
 export function resolveTelegramApiBaseUrl(explicit?: string): string {
   const raw = (explicit ?? process.env[TELEGRAM_API_BASE_URL_ENV] ?? DEFAULT_TELEGRAM_API_BASE_URL)
@@ -25,13 +57,31 @@ function combinedSignal(callerSignal: AbortSignal | undefined, timeoutMs: number
   return callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout
 }
 
-function networkError(method: string, error: unknown): TelegramApiError {
-  const message = error instanceof Error ? error.message : String(error)
+/** Aborts once nothing has arrived for `timeoutMs`; each `onData` restarts the wait. */
+function stallSignal(callerSignal: AbortSignal | undefined, timeoutMs: number) {
+  const stalled = new AbortController()
+  const timer = setTimeout(
+    () => stalled.abort(new DOMException('The download stalled.', 'TimeoutError')),
+    timeoutMs
+  )
+  timer.unref()
+  return {
+    signal: callerSignal ? AbortSignal.any([callerSignal, stalled.signal]) : stalled.signal,
+    onData: () => void timer.refresh(),
+    stop: () => clearTimeout(timer)
+  }
+}
+
+function networkError(method: string, thrown: unknown, signal: AbortSignal): TelegramApiError {
+  // Electron reports a timeout partway through a body as a dropped connection.
+  const error = signal.aborted ? signal.reason : thrown
+  const message = errorMessage(error)
   return new TelegramApiError({
     method,
     httpStatus: 0,
     description: redactTelegramTokenFromText(message || 'Network request failed'),
-    kind: 'network'
+    kind: 'network',
+    retryable: isRetryableDownloadError(error)
   })
 }
 
@@ -58,7 +108,7 @@ export class TelegramHttpTransport {
   }) {
     this.token = options.token.trim()
     this.baseUrl = resolveTelegramApiBaseUrl(options.apiBaseUrl)
-    this.fetchFn = options.fetchFn ?? fetchWithNodeEnvProxy
+    this.fetchFn = options.fetchFn ?? mainSessionFetch
     this.defaultTimeoutMs = options.requestTimeoutMs ?? DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS
   }
 
@@ -83,9 +133,10 @@ export class TelegramHttpTransport {
   callMultipart<T>(
     method: 'sendPhoto' | 'sendDocument',
     fieldName: 'photo' | 'document',
-    bytes: Uint8Array,
+    bytes: Uint8Array | Blob,
     params: {
       chatId: number | string
+      chatType?: TelegramChatType
       filename: string
       mimeType?: string
       caption?: string
@@ -93,6 +144,7 @@ export class TelegramHttpTransport {
       messageThreadId?: number
       replyToMessageId?: number
       signal?: AbortSignal
+      timeoutMs?: number
     }
   ): Promise<T> {
     const form = new FormData()
@@ -106,20 +158,31 @@ export class TelegramHttpTransport {
     if (params.messageThreadId !== undefined) {
       form.append('message_thread_id', String(params.messageThreadId))
     }
-    if (params.replyToMessageId !== undefined) {
-      form.append(
-        'reply_parameters',
-        JSON.stringify({ message_id: params.replyToMessageId, allow_sending_without_reply: true })
-      )
+    const replyParameters = buildTelegramReplyParameters(params)
+    if (replyParameters !== undefined) {
+      form.append('reply_parameters', JSON.stringify(replyParameters))
     }
-    const blob = new Blob([Buffer.from(bytes)], {
-      type: params.mimeType ?? 'application/octet-stream'
-    })
+    const blob =
+      bytes instanceof Blob
+        ? bytes
+        : new Blob([Buffer.from(bytes)], { type: params.mimeType ?? 'application/octet-stream' })
     form.append(fieldName, blob, params.filename)
-    return this.execute(method, { method: 'POST', body: form, signal: params.signal })
+    return this.callFormData(method, form, params.signal, params.timeoutMs)
   }
 
-  /** At most `maxBytes` (the Bot API's 20 MB by default); a larger file throws file_too_large. */
+  callFormData<T>(
+    method: string,
+    form: FormData,
+    signal?: AbortSignal,
+    timeoutMs?: number
+  ): Promise<T> {
+    return this.execute(method, { method: 'POST', body: form, signal }, timeoutMs)
+  }
+
+  /**
+   * At most `maxBytes` (the Bot API's 20 MB by default); a larger file throws file_too_large.
+   * The timeout only covers a stall, so the caller's `signal` must bound the whole download.
+   */
   async downloadFile(
     filePath: string,
     signal?: AbortSignal,
@@ -134,34 +197,44 @@ export class TelegramHttpTransport {
       })
     }
     const url = `${this.baseUrl}/file/bot${this.token}/${clean}`
-    const effectiveSignal = combinedSignal(signal, this.defaultTimeoutMs)
-    let response: Response
+    const stall = stallSignal(signal, this.defaultTimeoutMs)
     try {
-      response = await this.fetchFn(url, { method: 'GET', signal: effectiveSignal })
-    } catch (error) {
-      if (signal?.aborted) {
-        throw error
+      let response: Response
+      try {
+        response = await this.fetchFn(url, {
+          method: 'GET',
+          redirect: 'error',
+          signal: stall.signal
+        })
+      } catch (error) {
+        if (signal?.aborted) {
+          throw error
+        }
+        throw networkError('downloadFile', error, stall.signal)
       }
-      throw networkError('downloadFile', error)
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined)
+        throw new TelegramApiError({
+          method: 'downloadFile',
+          httpStatus: response.status,
+          description: `HTTP ${response.status}`
+        })
+      }
+      const contentLength = Number(response.headers.get('content-length') ?? '0')
+      if (contentLength > maxBytes) {
+        await response.body?.cancel().catch(() => undefined)
+        throw downloadTooLargeError()
+      }
+      stall.onData()
+      return await readBoundedResponse(
+        response,
+        Math.min(maxBytes, TELEGRAM_MAX_INBOUND_FILE_BYTES),
+        stall,
+        signal
+      )
+    } finally {
+      stall.stop()
     }
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined)
-      throw new TelegramApiError({
-        method: 'downloadFile',
-        httpStatus: response.status,
-        description: `HTTP ${response.status}`
-      })
-    }
-    const contentLength = Number(response.headers.get('content-length') ?? '0')
-    if (contentLength > maxBytes) {
-      await response.body?.cancel().catch(() => undefined)
-      throw downloadTooLargeError()
-    }
-    return readBoundedResponse(
-      response,
-      Math.min(maxBytes, TELEGRAM_MAX_INBOUND_FILE_BYTES),
-      signal
-    )
   }
 
   private async execute<T>(method: string, init: RequestInit, timeoutMs?: number): Promise<T> {
@@ -183,7 +256,7 @@ export class TelegramHttpTransport {
       if (callerSignal?.aborted) {
         throw error
       }
-      throw networkError(method, error)
+      throw networkError(method, error, effectiveSignal)
     }
     const payload = isTelegramApiResponse<T>(raw) ? raw : null
     if (!response.ok || !payload || !payload.ok || payload.result === undefined) {
@@ -203,6 +276,7 @@ export class TelegramHttpTransport {
 async function readBoundedResponse(
   response: Response,
   maxBytes: number,
+  stall: ReturnType<typeof stallSignal>,
   callerSignal?: AbortSignal
 ): Promise<Uint8Array> {
   if (!response.body) {
@@ -217,6 +291,9 @@ async function readBoundedResponse(
       if (done) {
         break
       }
+      if (value.byteLength > 0) {
+        stall.onData()
+      }
       total += value.byteLength
       if (total > maxBytes) {
         await reader.cancel().catch(() => undefined)
@@ -228,7 +305,7 @@ async function readBoundedResponse(
     if (error instanceof TelegramApiError || callerSignal?.aborted) {
       throw error
     }
-    throw networkError('downloadFile', error)
+    throw networkError('downloadFile', error, stall.signal)
   }
   const out = new Uint8Array(total)
   let offset = 0

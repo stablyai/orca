@@ -7,6 +7,7 @@ import {
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { isCodexHistorySharedAcrossAccounts } from '../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
@@ -100,9 +101,20 @@ export async function readRecoveryHistory(
   return projects ? { projects } : 'reachable'
 }
 
+export function initialSwitchStop(provider: string, env: NodeJS.ProcessEnv, pastFloor: boolean) {
+  if (pastFloor) {
+    return 'person_or_newer_work'
+  }
+  return provider === 'claude' && CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => env[name]?.trim())
+    ? 'external_login'
+    : 'unnamed'
+}
+
 export async function hasClaudeNonSubscriptionSettingsEnv(configDir: string): Promise<boolean> {
   try {
-    const parsed: unknown = JSON.parse(await readFile(join(configDir, 'settings.json'), 'utf8'))
+    const parsed: unknown = parseJsonWithoutByteOrderMark(
+      await readFile(join(configDir, 'settings.json'), 'utf8')
+    )
     const env = parsed && typeof parsed === 'object' && 'env' in parsed ? parsed.env : null
     return Boolean(
       env &&

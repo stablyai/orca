@@ -11,6 +11,7 @@ export const MODEL_PRICING: Record<string, CodexModelPricing> = {
   'gpt-5.1': { input: 1.25, cachedInput: 0.125, output: 10 },
   'gpt-5.1-codex': { input: 1.25, cachedInput: 0.125, output: 10 },
   'gpt-5.1-codex-max': { input: 1.25, cachedInput: 0.125, output: 10 },
+  'gpt-5.1-codex-mini': { input: 0.25, cachedInput: 0.025, output: 2 },
   'gpt-5.2': { input: 1.75, cachedInput: 0.175, output: 14 },
   'gpt-5.2-pro': { input: 21, cachedInput: 21, output: 168 },
   'gpt-5.2-codex': { input: 1.75, cachedInput: 0.175, output: 14 },
@@ -43,12 +44,11 @@ export const MODEL_PRICING: Record<string, CodexModelPricing> = {
     output: 30,
     longContext: { input: 10, cachedInput: 1, output: 45 }
   },
-  // Promotional Sol rates are listed through at least 2026-11-21.
   'gpt-5.6-sol': {
-    input: 4,
-    cachedInput: 0.4,
-    output: 20,
-    longContext: { input: 8, cachedInput: 0.8, output: 30 }
+    input: 5,
+    cachedInput: 0.5,
+    output: 30,
+    longContext: { input: 10, cachedInput: 1, output: 45 }
   },
   'gpt-5.6-terra': {
     input: 2,
@@ -97,6 +97,12 @@ export const MODEL_PRICING: Record<string, CodexModelPricing> = {
     cachedInput: 0.1,
     output: 10,
     longContext: { input: 4, cachedInput: 0.2, output: 15 }
+  },
+  'gpt-6.3-astra': {
+    input: 8,
+    cachedInput: 0.4,
+    output: 40,
+    longContext: { input: 16, cachedInput: 0.8, output: 60 }
   },
   'gpt-6-luna': {
     input: 0.1,
@@ -151,6 +157,9 @@ export function normalizeModelForPricing(model: string | null): string | null {
   }
   if (normalized === 'gpt-5.1-codex-max' || normalized.startsWith('gpt-5.1-codex-max-')) {
     return 'gpt-5.1-codex-max'
+  }
+  if (normalized === 'gpt-5.1-codex-mini' || normalized.startsWith('gpt-5.1-codex-mini-')) {
+    return 'gpt-5.1-codex-mini'
   }
   if (normalized === 'gpt-5.1-codex' || normalized.startsWith('gpt-5.1-codex-')) {
     return 'gpt-5.1-codex'
@@ -211,6 +220,9 @@ export function normalizeModelForPricing(model: string | null): string | null {
   }
   if (normalized === 'gpt-6.2-sol') {
     return 'gpt-6.2-sol'
+  }
+  if (normalized === 'gpt-6.3-astra') {
+    return 'gpt-6.3-astra'
   }
   if (normalized === 'gpt-6-astra' || normalized.startsWith('gpt-6-astra-')) {
     return 'gpt-6-astra'

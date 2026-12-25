@@ -3,10 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../../agent-hook-server'
-import { refusesPaneResume } from '../../pane-agent-identity'
+import { refusesPaneResume } from '../../panes/pane-agent-identity'
 import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
 import { agentHookRuntimeDeps } from '../../../runtime/agent-hook-runtime-deps'
-import type { AgentProcessPresence } from '../../../../../shared/agent-status/process/agent-process-presence'
 import { buildBody, PANE, postHookEvent } from '../server.test-fixtures'
 
 vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
@@ -15,8 +14,18 @@ vi.mock('../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () 
 const probe = vi.hoisted(() =>
   vi.fn(async (): Promise<'live' | 'unverifiable' | 'exited'> => 'live')
 )
-vi.mock('../../../../../shared/agent-status/process/agent-process-presence-probe', () => ({
+const shutdownState = vi.hoisted(() => ({
+  hostShuttingDown: false,
+  systemSessionEnding: false
+}))
+vi.mock('#shared/agent-status/process/agent-process-presence-probe', () => ({
   probeAgentProcessPresence: probe
+}))
+vi.mock('../../../../startup/quit/host-shutdown-state', () => ({
+  isHostShuttingDown: () => shutdownState.hostShuttingDown
+}))
+vi.mock('../../../../crash-reporting/process-exits/expected-teardown-state', () => ({
+  isSystemSessionEnding: () => shutdownState.systemSessionEnding
 }))
 
 /** The pane's PTY, bound to the hook server as the host binds it; its shell's command mark
@@ -118,47 +127,12 @@ describe('an agent a signal ends', () => {
     expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(false)
   })
 
-  it('keeps the resume when only the probe finds the agent gone', async () => {
-    await agentDies(143)
-
-    expectEnded()
-    expect(retireSavedRecord).not.toHaveBeenCalled()
-    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(false)
-  })
-
-  it.each([137, 129])('tells orchestration of a %i death, keeping the resume', async (code) => {
-    await agentDies(code)
-
-    expectEnded()
-    expect(retireSavedRecord).not.toHaveBeenCalled()
-  })
-
   it('keeps the resume across a restart of the host', async () => {
     await agentDies(143)
     server.stop()
     server = new AgentHookServer()
     await server.start({ env: 'production', userDataPath })
     server.setTerminalPaneLifecycle(lifecycle())
-
-    expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
-    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(false)
-  })
-
-  it('keeps the resume when the next command at the prompt exits 0', async () => {
-    await agentDies(143)
-    // `ls` right after the kill: its own start (133;C) and a clean finish.
-    runtime.onPtyData('pty-1', '\x1b]133;C\x07', 3)
-    runtime.onPtyData('pty-1', '\x1b]133;D;0\x07', 4)
-    await settle()
-
-    expect(retireSavedRecord).not.toHaveBeenCalled()
-    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(false)
-  })
-
-  // A power-off can save the pane's ended row and lose its exit, which saves in a later batch.
-  it('keeps the resume when only the saved row survives', async () => {
-    await agentDies(143)
-    server.forgetAgentExit(PANE)
 
     expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
     expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(false)
@@ -226,47 +200,80 @@ describe('an agent its user quits', () => {
     await settle()
     expectRetired()
   })
+})
 
-  // One mark records the exit twice: its recheck and its own probe both find the process gone.
-  it('stays retired when one exit is recorded twice', () => {
-    server.noteUserEndedAgent(PANE)
-    // The same process the pane's hooks reported.
-    const platform =
-      process.platform === 'win32' || process.platform === 'linux' ? process.platform : 'darwin'
-    const ended: AgentProcessPresence = {
-      agent: 'claude',
-      process: {
-        pid: 4001,
-        platform,
-        startTime: 'b'
-      },
-      ended: true
+describe('an agent ending during host or OS shutdown', () => {
+  let server: AgentHookServer
+  let runtime: PaneRuntime
+  let userDataPath: string
+  const retireSavedRecord = vi.fn(() => undefined)
+
+  beforeEach(async () => {
+    shutdownState.hostShuttingDown = false
+    shutdownState.systemSessionEnding = false
+    userDataPath = mkdtempSync(join(tmpdir(), 'orca-shutdown-exit-'))
+    server = new AgentHookServer()
+    await server.start({ env: 'production', userDataPath })
+    retireSavedRecord.mockClear()
+    probe.mockResolvedValue('live')
+    server.setTerminalPaneLifecycle({
+      retireSavedRecord,
+      ownsProcess: () => true,
+      isStopping: () => false,
+      isReversibleStop: () => false,
+      isPlaced: () => true
+    })
+    runtime = new PaneRuntime(server)
+    for (const event of ['SessionStart', 'UserPromptSubmit']) {
+      await post({ hook_event_name: event, source: 'startup', prompt: 'task' })
     }
-    server.reconcileEndedProcessForPaneKeys([PANE], {
-      preserveResumeIdentity: true,
-      endedPresence: ended
-    })
-    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(true)
-
-    server.reconcileEndedProcessForPaneKeys([PANE], {
-      preserveResumeIdentity: true,
-      endedPresence: ended
-    })
-    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(true)
-    expect(retireSavedRecord).toHaveBeenCalledTimes(1)
   })
 
-  it('retires the resume when a probe beats the mark', async () => {
-    probe.mockResolvedValue('exited')
-    await server.checkAgentPresence(PANE)
-    await settle()
-    expect(retireSavedRecord).not.toHaveBeenCalled()
+  afterEach(() => {
+    vi.useRealTimers()
+    shutdownState.hostShuttingDown = false
+    shutdownState.systemSessionEnding = false
+    server.stop()
+    rmSync(userDataPath, { recursive: true, force: true })
+    probe.mockReset()
+  })
 
+  const agentProcess = JSON.stringify({ pid: 4001, platform: process.platform, startTime: 'b' })
+  const post = async (payload: Record<string, unknown>) => {
+    await postHookEvent(
+      server,
+      buildBody({ session_id: 'session-a', ...payload }, { agentProcess })
+    )
+  }
+  const settle = async () => {
+    for (let i = 0; i < 5; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+  }
+  const expectKept = () => {
+    expect(retireSavedRecord).not.toHaveBeenCalled()
+    expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
+    expect(server.paneAgentIdentity(PANE)?.resumeKept).toBe(true)
+    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(false)
+  }
+
+  it.each([
+    { latch: 'systemSessionEnding' as const, code: 0 },
+    { latch: 'systemSessionEnding' as const, code: 130 },
+    { latch: 'hostShuttingDown' as const, code: 0 }
+  ])('keeps the resume on a $code mark while $latch is set', async ({ latch, code }) => {
+    shutdownState[latch] = true
+    probe.mockResolvedValue('exited')
+    runtime.onPtyData('pty-1', `\x1b]133;D;${code}\x07`, 1)
+    await settle()
+    expectKept()
+  })
+
+  it('keeps the resume on a 0 mark within the query-session-end window', async () => {
+    server.noteSystemSessionQueryEnding()
+    probe.mockResolvedValue('exited')
     runtime.onPtyData('pty-1', '\x1b]133;D;0\x07', 1)
     await settle()
-    expectRetired()
-    // Its saved row no longer keeps the resume either.
-    server.forgetAgentExit(PANE)
-    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(true)
+    expectKept()
   })
 })

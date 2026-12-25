@@ -1,4 +1,4 @@
-/** Rig for R38's Move to a replaced distro's host: the real plan, journal and host record. */
+/** Rig for Move to a replaced distro's host: the real plan, journal and host record. */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,7 +38,8 @@ const ENVIRONMENT_ID = 'wsl:Ubuntu'
 export const nothingHeld: WslMoveHostHolding = {
   repoIds: [],
   folderWorkspaceIds: [],
-  highestGeneration: 0
+  highestGeneration: 0,
+  repos: []
 }
 
 /** A finished move into the old distro, its manifest signed with the GUID it moved under. */
@@ -107,7 +108,8 @@ export function useNewHostRig() {
     const state = {
       repos: options.rows ?? [rowOf('repo-1')],
       folderWorkspaces: [],
-      projectGroups: []
+      projectGroups: [],
+      savedTabs: { tabsByWorktree: {} }
     }
     const automations = options.automations ?? []
     let lastPlan: unknown
@@ -158,6 +160,8 @@ export function useNewHostRig() {
             setWslHostDistroId(userDataPath, environmentId, guid),
           localRowKeys: () =>
             new Set(state.repos.map(({ id }) => wslMoveRowKey({ kind: 'repo', id }))),
+          lockWindow: async () => {},
+          unlockWindow: () => {},
           reloadWindow: async () => {}
         }),
       turnOnRetakeAutomations: async (ids) => {

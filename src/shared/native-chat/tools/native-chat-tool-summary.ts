@@ -3,14 +3,13 @@ import {
   unwrapLoginShellCommand,
   MAX_TOOL_PREVIEW_LENGTH
 } from './native-chat-tool-preview-prefix'
-import type { NativeChatMcpIdentity } from './native-chat-tool-identity'
-import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
+import { beginPatchFirstPath } from './native-chat-begin-patch'
 import * as textSlice from '../../text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../validation/plain-record'
 
 const MAX_PREVIEW_STRING_INPUT = 160
 const MAX_PREVIEW_COLLECTION_ITEMS = 8
 const MAX_PREVIEW_DEPTH = 2
-const MAX_TOOL_RUN_SUMMARY_PARTS = 3
 // Prefer search term over command when classified rows carry both. directory labels scans/listings but is not an open-file target:
 // mobile would offer a dead file link to that folder.
 const PRIMARY_ARG_KEYS = [
@@ -35,7 +34,11 @@ export type ToolInputDisplay = {
 
 export function summarizeToolInput(input: unknown): string {
   // Strip shell wrappers before clipping because their closing quote proves the match.
-  const collapsed = collapsedToolInputPrefix(unwrapLoginShellCommand(formatToolInputPreview(input)))
+  return clipToolInputPreview(unwrapLoginShellCommand(formatToolInputPreview(input)))
+}
+
+export function clipToolInputPreview(text: string): string {
+  const collapsed = collapsedToolInputPrefix(text)
   return collapsed.length <= MAX_TOOL_PREVIEW_LENGTH
     ? collapsed
     : `${textSlice.sliceAtCodeUnitLimit(collapsed, MAX_TOOL_PREVIEW_LENGTH - 1)}…`
@@ -124,18 +127,18 @@ export function toolFilePath(input: unknown): string | null {
 }
 
 function normalizedToolFilePath(input: unknown): string | null {
-  if (!input || typeof input !== 'object') {
-    return null
+  if (!isPlainRecord(input)) {
+    // Copilot sends apply_patch's whole envelope as a bare string; name the file it edits.
+    return typeof input === 'string' ? beginPatchFirstPath(input) : null
   }
-  const value = input as Record<string, unknown>
   // Search path is usually a scan root. Suppress file links, accepting lost file-scoped links over dead folder links on most searches.
-  const directory = isSearchToolInput(value) ? undefined : value.path
+  const directory = isSearchToolInput(input) ? undefined : input.path
   const path =
-    value.file_path ??
-    value.filePath ??
+    input.file_path ??
+    input.filePath ??
     directory ??
-    value.notebook_path ??
-    firstPatchChangePath(value)
+    input.notebook_path ??
+    firstPatchChangePath(input)
   return typeof path === 'string' && path.length > 0 ? path : null
 }
 
@@ -175,11 +178,7 @@ export function briefToolArg(input: unknown): string {
 /** Raw shell command distinguishes Codex classified read/search/list from same-named Claude tools. */
 export function toolInputCommand(input: unknown): string | null {
   const normalized = normalizeToolInput(input)
-  return isToolInputRecord(normalized) ? firstPrimaryToolArg(normalized, COMMAND_ARG_KEYS) : null
-}
-
-function isToolInputRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
+  return isPlainRecord(normalized) ? firstPrimaryToolArg(normalized, COMMAND_ARG_KEYS) : null
 }
 
 /** Decode Codex JSON-string arguments for structural readers; retain prose strings. */
@@ -240,49 +239,6 @@ function summarizePrimaryToolArg(input: unknown): string | null {
     return summarizeToolInput(input.join(' '))
   }
   return null
-}
-
-/** Separate run members let surfaces draw their own boundaries. */
-export type ToolRunMember = {
-  name: string
-  /** Brief argument, or '' when the call has none worth showing. */
-  arg: string
-  mcpIdentity?: NativeChatMcpIdentity
-}
-
-/** Share the joined header’s leading-call cap so structured members describe the same run. */
-export function toolRunSummaryMembers(blocks: readonly NativeChatBlock[]): ToolRunMember[] {
-  const members: ToolRunMember[] = []
-  for (const block of blocks) {
-    if (!isToolCallBlock(block)) {
-      continue
-    }
-    const name = block.name.trim()
-    if (!name) {
-      continue
-    }
-    members.push({ name, arg: briefToolArg(block.input), mcpIdentity: block.mcpIdentity })
-    if (members.length >= MAX_TOOL_RUN_SUMMARY_PARTS) {
-      break
-    }
-  }
-  return members
-}
-
-export function summarizeToolRun(blocks: readonly NativeChatBlock[]): string {
-  return toolRunSummaryMembers(blocks)
-    .map((member) => (member.arg ? `${member.name} ${member.arg}` : member.name))
-    .join('  ·  ')
-}
-
-export function countToolCalls(blocks: readonly NativeChatBlock[]): number {
-  let count = 0
-  blocks.forEach((block) => {
-    if (isToolCallBlock(block)) {
-      count += 1
-    }
-  })
-  return count
 }
 
 export function formatToolInputPreview(input: unknown): string {

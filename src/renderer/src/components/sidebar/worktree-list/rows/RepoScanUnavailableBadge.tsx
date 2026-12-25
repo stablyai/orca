@@ -1,13 +1,13 @@
 import React from 'react'
 import { Check, ChevronDown, ChevronUp, Copy, TriangleAlert } from 'lucide-react'
 import { useCopyFeedbackState } from '@/components/right-sidebar/source-control/notes/copy-feedback'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeScanFailureKind } from '../../../../../../shared/worktree/catalog/worktree-scan-failure'
 import type { RepoScanFailure } from '../../../repo/toolchain/repo-scan-failure'
@@ -15,6 +15,7 @@ import {
   handleRepoHeaderActionPointerDown,
   stopRepoHeaderKeyboardToggle
 } from './header-event-guards'
+import { appStoreActions } from '@/store/actions'
 
 export function RepoScanUnavailableBadge({
   repo,
@@ -24,7 +25,7 @@ export function RepoScanUnavailableBadge({
   failure: RepoScanFailure
 }): React.JSX.Element {
   const t = useTranslate()
-  const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
+  const fetchWorktrees = appStoreActions.fetchWorktrees
   const [pending, setPending] = React.useState(false)
   const [open, setOpen] = React.useState(false)
   const [detailsOpen, setDetailsOpen] = React.useState(false)
@@ -72,6 +73,17 @@ export function RepoScanUnavailableBadge({
       : [`Execution host: ${executionHostId}`]),
     `Failure: ${reason}`
   ].join('\n')
+
+  const copyDiagnostics = async (): Promise<void> => {
+    const copied = await copyClipboardText({
+      text: diagnosticText,
+      failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy")
+    })
+    if (copied) {
+      copySequenceRef.current += 1
+      showCopyCount(copySequenceRef.current)
+    }
+  }
 
   const retry = (): void => {
     if (pending) {
@@ -264,12 +276,7 @@ export function RepoScanUnavailableBadge({
                   'auto.components.sidebar.RepoScanUnavailableIndicator.copyDetails',
                   'Copy details'
                 )}
-                onClick={() =>
-                  void window.api.ui.writeClipboardText(diagnosticText).then(() => {
-                    copySequenceRef.current += 1
-                    showCopyCount(copySequenceRef.current)
-                  })
-                }
+                onClick={() => void copyDiagnostics()}
               >
                 {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
               </Button>

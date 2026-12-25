@@ -1,5 +1,6 @@
-// Security boundary: only a top-level runtime-paired desktop may mint mobile pairing offers or
-// list/revoke phones it added; phones, relayed phones, browser clients and teammates are refused.
+// Security boundary: only a top-level runtime pairing (a desktop, or a browser paired with its own
+// link) may mint mobile pairing offers or list/revoke phones it added; phones, relayed phones,
+// session-only and relayed browsers and teammates are refused.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,11 +25,12 @@ import type { DeviceEntry } from './device-entry'
 
 class TestRpcServer extends OrcaRuntimeRpcServer {
   inspectPairedDesktopGate(device: DeviceEntry) {
-    return this.pairedDesktopMobileOffers(device, undefined)
+    return this.parts.pairedDeviceContexts.contextFor(device, undefined, undefined)
+      .pairedDesktopMobileOffers
   }
 
   dispatchWithScope(request: RpcRequest, options: RpcDispatchStreamingOptions) {
-    return this.dispatcher.dispatch(request, options)
+    return this.parts.dispatcher.dispatch(request, options)
   }
 }
 
@@ -78,7 +80,7 @@ describe('paired desktop mobile offers security boundary', () => {
     vi.useRealTimers()
   })
 
-  it('allows only top-level runtime-paired desktops and isolates own-added mobile devices', async () => {
+  it('allows only top-level runtime pairings and isolates own-added mobile devices', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
     const userDataPath = mkdtempSync(join(tmpdir(), 'orca-paired-desktop-mobile-offer-'))

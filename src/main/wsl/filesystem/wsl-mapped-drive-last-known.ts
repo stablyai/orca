@@ -3,6 +3,7 @@
  * Background paths read only these, never a drive (a mapped share's read can boot its distro).
  */
 import {
+  heldWslMappedDrives,
   isWslShare,
   lastKnownWslMappedDrives,
   type WslMappedDriveAnswer
@@ -10,6 +11,7 @@ import {
 
 export {
   isWslBackedPath,
+  isWslMappedDriveLastKnownAbsent,
   isWslMappedDriveLastKnownInWsl,
   wslMappedDriveDistroForPath,
   wslMappedDriveLastKnownShare,
@@ -26,6 +28,7 @@ let answerSink: ((answers: WslMappedDriveAnswer[]) => void) | null = null
 let settledListeners: (() => void)[] = []
 
 function settle(key: string, known: Known): void {
+  heldWslMappedDrives.delete(key)
   lastKnown.set(key, known)
   answerSink?.(wslMappedDriveAnswers())
   const listeners = settledListeners
@@ -63,11 +66,33 @@ export function rememberWslMappedDriveFailure(key: string, at: number): boolean 
  * date. A reboot drops a session-only mapping until it is re-mapped, so that answer stands; true then.
  */
 export function rememberWslMappedDriveAbsent(key: string, at: number): boolean {
+  heldWslMappedDrives.delete(key)
   if (isWslShare(lastKnown.get(key)?.share ?? null)) {
     return true
   }
-  settle(key, { share: null, at, lookup: 'read' })
+  settle(key, { share: null, at, lookup: 'read', absent: true })
   return false
+}
+
+/**
+ * Windows couldn't say what is at the letter now. The mapping saved in Windows, else the last
+ * answer, stays as a guess when it is in WSL; `hold` keeps reads waiting until Windows answers.
+ */
+export function rememberWslMappedDriveUnanswered(
+  key: string,
+  saved: string | null,
+  at: number,
+  hold: boolean
+): void {
+  const share = [saved, lastKnown.get(key)?.share ?? null].find(isWslShare)
+  if (!share) {
+    rememberWslMappedDriveFailure(key, at)
+    return
+  }
+  settle(key, { share: share.replace(/[\\/]+$/, ''), at, lookup: 'failed' })
+  if (hold) {
+    heldWslMappedDrives.add(key)
+  }
 }
 
 export function setWslMappedDriveAnswerSink(
@@ -90,10 +115,15 @@ export function wslMappedDriveAnswers(): WslMappedDriveAnswer[] {
 
 /** Seeds answers read from disk; one already settled in this run is newer and wins. */
 export function seedWslMappedDriveAnswers(answers: readonly WslMappedDriveAnswer[]): void {
-  for (const { letter, share, at, lookup } of answers) {
+  for (const { letter, share, at, lookup, absent } of answers) {
     const key = letter.toUpperCase()
     if (!lastKnown.has(key)) {
-      lastKnown.set(key, lookup ? { share, at, lookup } : { share, at })
+      lastKnown.set(key, {
+        share,
+        at,
+        ...(lookup ? { lookup } : {}),
+        ...(absent ? { absent } : {})
+      })
     }
   }
 }

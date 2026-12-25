@@ -146,7 +146,12 @@ export async function detectMobileHostedReviewProvider(
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : 'Request failed: hostedReview.detectProvider'
+      error:
+        error instanceof Error
+          ? error.message
+          : translate('session.githubPrRpc.requestFailed', 'Request failed: {{method}}', {
+              method: 'hostedReview.detectProvider'
+            })
     }
   }
   if (reply.ok) {
@@ -161,7 +166,9 @@ export async function detectMobileHostedReviewProvider(
       ok: false,
       error: refusedRpcMessageOrFallback(
         new Error(reply.error.message),
-        'Request failed: hostedReview.detectProvider'
+        translate('session.githubPrRpc.requestFailed', 'Request failed: {{method}}', {
+          method: 'hostedReview.detectProvider'
+        })
       )
     }
   }
@@ -185,7 +192,13 @@ export async function detectMobileHostedReviewProvider(
 export function fetchGitLabMRDetails(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  args: { iid: number; projectRef?: GitLabProjectRef | null; includeReviewDetails?: boolean }
+  args: {
+    iid: number
+    projectRef?: GitLabProjectRef | null
+    includeReviewDetails?: boolean
+    /** An action's read (Refresh, after a write): may start the host's stopped WSL distro. */
+    wakeWslDistro?: boolean
+  }
 ): Promise<GitHubPrReadOutcome<GitLabWorkItemDetails | null>> {
   return settleRead(gitlabMrDetailsRead.operation.method, gitlabMrDetailsRead.interpret, () =>
     gitlabMrDetailsRead.request(client, {
@@ -197,7 +210,8 @@ export function fetchGitLabMRDetails(
         ? { includeReviewDetails: args.includeReviewDetails }
         : {}),
       // Mobile disables GitLab comment edit/delete; skip uncached `glab api user` viewer lookup.
-      markViewerComments: false
+      markViewerComments: false,
+      ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
     })
   )
 }
@@ -228,14 +242,16 @@ export async function fetchGitLabJobTrace(
 
 export function fetchGitLabAssignableUsers(
   client: UnvalidatedRpcRequestPort,
-  worktreeId: string
+  worktreeId: string,
+  wakeWslDistro = false
 ): Promise<GitHubPrReadOutcome<GitLabAssignableUser[]>> {
   return settleRead(
     gitlabAssignableUsersRead.operation.method,
     gitlabAssignableUsersRead.interpret,
     () =>
       gitlabAssignableUsersRead.request(client, {
-        repo: mobileRepoSelectorFromWorktreeId(worktreeId)
+        repo: mobileRepoSelectorFromWorktreeId(worktreeId),
+        ...(wakeWslDistro ? { wakeWslDistro: true } : {})
       })
   )
 }

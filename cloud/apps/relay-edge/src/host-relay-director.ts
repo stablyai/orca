@@ -18,12 +18,22 @@ import {
 } from './user-index'
 
 // The cell URL the director endpoints last handed out for this host (object KV, so no schema
-// change; an erasure or sweep deletes it with everything else).
+// change; an erasure or sweep deletes it with everything else). Present also marks the host as
+// natively assigned: from then on a legacy push for the same account on this cell keeps the
+// object's devices (object-store.ts keepsHostData). Written by every native assign right after its
+// assignment row, with no I/O between, so both commit together; nothing but an erasure or the
+// sweep's wipe removes it.
 export const DIRECTOR_URL_KEY = 'directorCellUrl'
 // Set when the director drains or exports the host (it is taking the host away), cleared by its
 // next assignment of the host. While set, the front door confirms nothing (front-door-director.ts):
 // a desktop or phone that cannot reach the director must not undo a move by coming straight back.
 export const FRONT_DOOR_HOLD_KEY = 'frontDoorHold'
+// Left alone by an erasure of the host held here, not mid-move (adminErase), and kept by a repeat
+// erase and the sweep's wipe of the emptied object: its credentials lived only in this
+// object, so every resume token for it is dead and /v1/resolve can refuse it (401, as the legacy
+// director answers an erased host) instead of a retry phones poll forever. Inert once the host is
+// pushed again (directorVerify reads it only on an object holding no assignment).
+export const ERASED_KEY = 'erased'
 
 export type DirectorAssignAnswer =
   | { outcome: 'assigned'; cellUrl: string; assignmentEpoch: number }
@@ -73,6 +83,9 @@ export abstract class HostRelayDirector extends HostRelayPhones {
       this.pushedCache = null
       if (result.outcome !== 'applied') { return { outcome: 'unavailable' } }
       if (takingBack) { metric(this.env, 'director', 1, 'assign:take_back') }
+    } else {
+      // The planner refuses a frozen host, so a row left here is an abandoned export's, lapsed.
+      this.store.clearExport()
     }
     if (handedUrl !== ask.cellUrl) { await this.ctx.storage.put(DIRECTOR_URL_KEY, ask.cellUrl) }
     await this.releaseFrontDoor()
@@ -85,9 +98,9 @@ export abstract class HostRelayDirector extends HostRelayPhones {
   // never held a host answers before any schema is created (pushed() reads sqlite_master).
   async directorVerify(body: VerifyBody, fallbackCellUrl: string): Promise<DirectorVerifyAnswer> {
     const cellId = this.config.cellId
-    if (this.config.backend !== 'object' || !this.pushed() || !verifiesHere(this.store, cellId, body.relayHostId)) {
-      return { outcome: 'not_here' }
-    }
+    if (this.config.backend !== 'object') { return { outcome: 'not_here' } }
+    if (!this.pushed()) { return (await this.erasedMarker()) ? { outcome: 'none' } : { outcome: 'not_here' } }
+    if (!verifiesHere(this.store, cellId, body.relayHostId)) { return { outcome: 'not_here' } }
     const result = await verifyCredential(this.store, cellId, body)
     if (result.outcome !== 'verified') { return result }
     const cellUrl = (await this.ctx.storage.get<string>(DIRECTOR_URL_KEY)) ?? fallbackCellUrl
@@ -110,6 +123,10 @@ export abstract class HostRelayDirector extends HostRelayPhones {
     const answers = await this.frontDoorAnswers(body.relayHostId)
     if (answers !== 'yes') { return { outcome: answers } }
     return this.directorVerify(body, fallbackCellUrl)
+  }
+
+  protected async erasedMarker(): Promise<boolean> {
+    return (await this.ctx.storage.get<boolean>(ERASED_KEY)) === true
   }
 
   // The director's drain or export of the host: hold the front door until its next assignment.

@@ -4,6 +4,7 @@ import type {
   NativeChatMessage,
   NativeChatTurnLifecycle
 } from '../../../shared/native-chat/native-chat-types'
+import type { GrokTranscriptLookup } from '../../../shared/native-chat/grok-transcript-lookup'
 
 // notFound marks a not-yet-on-disk miss (retry-worthy) vs a real read/parse error (#8401).
 export type NativeChatReadSessionResult =
@@ -56,7 +57,7 @@ export type NativeChatSubscribeArgs = {
   transcriptPath?: string
   /** First snapshot size; later readSession calls grow this for pagination. */
   limit?: number
-  /** The user opened this chat: may start its stopped local WSL distro (E9). */
+  /** The user opened this chat: may start its stopped local WSL distro. */
   wakeWslDistro?: boolean
 }
 
@@ -84,7 +85,7 @@ export type NativeChatApi = {
     sessionId: string,
     limit?: number,
     transcriptPath?: string,
-    /** The user opened or paged this chat: may start its stopped local WSL distro (E9). */
+    /** The user opened or paged this chat: may start its stopped local WSL distro. */
     options?: NativeChatReadSessionOptions
   ) => Promise<NativeChatReadSessionResult>
   /** First frame is a bounded snapshot; later frames carry only appended or rewritten messages. */
@@ -92,6 +93,8 @@ export type NativeChatApi = {
     args: NativeChatSubscribeArgs,
     onFrame: (frame: NativeChatSubscriptionFrame) => void
   ) => () => void
+  /** Desktop only: this machine's Grok chat transcript for a session; null when none is found. */
+  resolveGrokTranscriptPath?: (lookup: GrokTranscriptLookup) => Promise<string | null>
   /** A local structured chat's last failed naming output; null when none or not local. */
   getConversationNameFailureOutput: (sessionId: string) => Promise<string | null>
 }

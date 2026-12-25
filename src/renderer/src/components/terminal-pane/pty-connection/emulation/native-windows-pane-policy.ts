@@ -1,3 +1,4 @@
+import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store'
 import {
   isLocalNativeWindowsConpty,
@@ -6,8 +7,32 @@ import {
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { resolveLatestAgentDoneStartedAt } from '../notifications/agent-done-started-at'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
-export function installNativeWindowsPanePolicy(session: ConnectPanePtySession): void {
+export type NativeWindowsPanePolicy = {
+  unsubscribeWindowsDoneTerminalModeReset: (() => void) | null
+  suppressNativeWindowsIdleCodexFocusReports: boolean
+  isNativeWindowsConpty: boolean
+  shouldApplyNativeWindowsRewriteRefresh: boolean
+  shouldApplyWindowsRendererUnicodeRefresh: boolean
+  shouldProtectNativeWindowsSynchronizedOutput: boolean
+}
+
+type NativeWindowsPanePolicySession = PaneSessionBase &
+  NativeWindowsPanePolicy &
+  Pick<
+    ConnectPanePtySession,
+    | 'shellOverride'
+    | 'executionHostId'
+    | 'paneStartup'
+    | 'setFocusReportSuppressionForAgentCompletion'
+    | 'queueAgentIdleTerminalModeReset'
+  >
+
+export function installNativeWindowsPanePolicy(
+  session: NativeWindowsPanePolicySession,
+  initialState: AppState
+): void {
   session.isNativeWindowsConpty = isLocalNativeWindowsConpty({
     userAgent: navigator.userAgent,
     connectionId: null,
@@ -15,7 +40,7 @@ export function installNativeWindowsPanePolicy(session: ConnectPanePtySession): 
     // Match main’s global-shell classification so default WSL never enables native ConPTY behavior.
     shellOverride: resolveWindowsShellOverride(
       session.shellOverride,
-      session.state.settings?.terminalWindowsShell
+      initialState.settings?.terminalWindowsShell
     ),
     executionHostId: session.executionHostId
   })
@@ -24,7 +49,7 @@ export function installNativeWindowsPanePolicy(session: ConnectPanePtySession): 
   session.shouldProtectNativeWindowsSynchronizedOutput = session.isNativeWindowsConpty
   session.unsubscribeWindowsDoneTerminalModeReset = null
   if (session.isNativeWindowsConpty) {
-    const initialAgentStatus = session.state.agentStatusByPaneKey.get(session.cacheKey)
+    const initialAgentStatus = initialState.agentStatusByPaneKey.get(session.cacheKey)
     let lastAgentDoneStartedAt = resolveLatestAgentDoneStartedAt(initialAgentStatus)
     if (
       !initialAgentStatus &&

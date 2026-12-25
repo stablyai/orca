@@ -62,7 +62,9 @@ function enclosingCandidatesOnHost<Row extends CatalogRow>(
       continue
     }
     // WSL comparison keys are not raw paths; only use them for rank and equivalence.
-    const comparisonPath = contains(row.path, isOnCallerFilesystem(row))
+    const local = isOnCallerFilesystem(row)
+    const comparisonPath =
+      contains(row.path, local) ?? (row.taskFolderRoot ? contains(row.taskFolderRoot, local) : null)
     if (comparisonPath !== null) {
       candidates.push({ row, comparisonPath })
     }
@@ -259,15 +261,6 @@ export function selectWorktreeCreateCwdContext(
     parentWorktree: selections[0],
     ...(owners.length > 1 ? { parentAmbiguous: true as const } : {})
   }
-}
-
-export function selectEnclosingWorktreeOnHost(
-  catalog: readonly CatalogRow[],
-  cwd: string,
-  hostId: ExecutionHostId,
-  purpose: WorkspaceSelectionPurpose = 'worktree'
-): string | undefined {
-  return selectEnclosingWorktreeSelectionOnHost(catalog, cwd, hostId, undefined, purpose)?.selector
 }
 
 export function selectWorktreeIdOnHost(

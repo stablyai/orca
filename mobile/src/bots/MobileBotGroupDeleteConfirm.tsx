@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupDelete } from './bot-group-operations'
-import { botFailureMessage } from './bot-failure-message'
+import { botFailureMessage } from './core/bot-failure-message'
 import { closeMobileNativeChatTabDraft } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { clearClosedBotGroupThreads } from './use-closed-bot-group-threads'
 import { mobileBotGroupDraftKey } from './use-mobile-bot-group-draft'
@@ -37,6 +37,10 @@ export function MobileBotGroupDeleteConfirm({
   if (group && group !== asked) {
     setAsked(group)
   }
+  const closedRef = useRef(false)
+  useLayoutEffect(() => {
+    closedRef.current = false
+  }, [group])
   return (
     <ConfirmModal
       visible={group !== null}
@@ -44,11 +48,15 @@ export function MobileBotGroupDeleteConfirm({
       message={t('bots.groups.deleteDescription', 'Its bots are not deleted.')}
       confirmLabel={t('bots.groups.deleteConfirm', 'Delete group')}
       destructive
-      onCancel={onClose}
+      onCancel={() => {
+        closedRef.current = true
+        onClose()
+      }}
       onConfirm={() => {
-        if (!group) {
+        if (!group || closedRef.current) {
           return
         }
+        closedRef.current = true
         // Never queue a destructive delete while offline to fire unexpectedly on reconnect.
         void groupDelete
           .request(client, { groupId: group.id }, { failWhenDisconnected: true })

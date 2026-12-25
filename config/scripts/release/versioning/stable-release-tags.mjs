@@ -1,4 +1,4 @@
-// Stable desktop release tags (vX.Y.Z); shared by the cross-version harness and the R1 protocol gate.
+// Stable desktop release tags (vX.Y.Z); shared by the cross-version harness and the daemon protocol crossing gate.
 export const STABLE_DESKTOP_RELEASE_TAG = /^v\d+\.\d+\.\d+$/
 
 export function compareReleaseTags(a, b) {

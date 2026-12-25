@@ -69,7 +69,7 @@ const storedRelayHostSchema = z.looseObject({
   relay: z.string()
 })
 
-/** Agent attention (running, needs input) is only ever shown from a live read (K1), so rows keep none on disk. */
+/** Agent attention (running, needs input) is only ever shown from a live read, so rows keep none on disk. */
 function withoutAgentState(row: Worktree): Worktree {
   const {
     status: _status,
@@ -143,6 +143,20 @@ export function cachedHostWorktrees(
 const serverRowSnapshots = {
   deltas: new ServerRowSnapshots(true),
   full: new ServerRowSnapshots(false)
+}
+
+/**
+ * The screen's next server read asks the desktop to read once more any server it marked too large for one
+ * reply; returns the servers marked so before it.
+ */
+export function retryTooLargeServers(client: RpcClient): ExecutionHostId[] {
+  serverRowSnapshots.deltas.retryTooLarge(client)
+  return serverRowSnapshots.deltas.tooLargeHostIds(client)
+}
+
+/** The servers whose rows the desktop last answered too large for one reply. */
+export function tooLargeServers(client: RpcClient): ExecutionHostId[] {
+  return serverRowSnapshots.deltas.tooLargeHostIds(client)
 }
 
 /**

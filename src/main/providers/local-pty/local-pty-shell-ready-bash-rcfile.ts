@@ -13,6 +13,7 @@ import {
   SHELL_STARTUP_IDENTITY_MARKER_BLOCK
 } from '../../pty/shell-startup/shell-templates'
 import { SHELL_READY_MARKER_ESCAPED } from './local-pty-shell-ready-marker'
+import { POSIX_WSL_SHELL_EXIT_FUNCTION } from '../../../shared/shell/wsl/wsl-shell-exit-marker'
 
 export function getBashShellReadyRcfileContent(): string {
   return `# Orca bash shell-ready wrapper
@@ -182,7 +183,7 @@ __orca_osc133_prompt_done() {
   # functrace runs DEBUG inside the adoption helpers; keep the prompt flag set so they cannot emit C.
   __orca_adopt_outer_debug_trap
   unset __orca_in_prompt_command
-  trap '__orca_osc133_preexec' DEBUG
+  trap '__orca_osc133_preexec "$_"' DEBUG
 }
 __orca_osc133_preexec() {
   if [[ -n "\${__orca_prompt_status_capture_command:-}" && "$BASH_COMMAND" == "$__orca_prompt_status_capture_command" ]]; then
@@ -240,12 +241,18 @@ fi
 __orca_append_prompt_command '__orca_in_debug_capture=1; __orca_prompt_had_functrace=""; if [[ -o functrace ]]; then __orca_prompt_had_functrace=1; set +T; fi; __orca_outer_debug_trap_spec="$(trap -p DEBUG)"; [[ -z "$__orca_prompt_had_functrace" ]] || set -T; unset __orca_prompt_had_functrace __orca_in_debug_capture'
 __orca_append_prompt_command "__orca_osc133_prompt_done"
 ${getBashStartupCommandPromptBlock()}
+# WSL: \`exit\` reports its status so the host can tell the shell's own exit from the distro
+# stopping. Ctrl-D, signals and a terminate never run it. A user's own \`exit\` function or alias stays.
+if [[ -n "\${WSL_DISTRO_NAME:-}" ]] && ! declare -F exit >/dev/null && ! alias exit >/dev/null 2>&1; then
+${POSIX_WSL_SHELL_EXIT_FUNCTION}
+  function exit { __orca_wsl_exit "$@"; }
+fi
 __orca_had_functrace=""
 [[ -o functrace ]] && __orca_had_functrace=1
 set +T
 __orca_debug_trap_spec="$(trap -p DEBUG)"
 [[ -z "$__orca_had_functrace" ]] || set -T
-if [[ -n "$__orca_debug_trap_spec" && "$__orca_debug_trap_spec" != "trap -- '__orca_osc133_preexec' DEBUG" ]]; then
+if [[ -n "$__orca_debug_trap_spec" && "$__orca_debug_trap_spec" != "trap -- '__orca_osc133_preexec"* ]]; then
   __orca_debug_trap_command="\${__orca_debug_trap_spec#trap -- }"
   __orca_debug_trap_command="\${__orca_debug_trap_command% DEBUG}"
   eval "__orca_user_debug_trap=$__orca_debug_trap_command"
@@ -255,7 +262,7 @@ unset -f __orca_normalize_prompt_command_part __orca_normalize_prompt_command __
 unset __orca_prompt_command_normalized
 # Arm DEBUG after wrapper setup to avoid fake foreground C/D events before the first prompt.
 __orca_initial_prompt=1
-trap '__orca_osc133_preexec' DEBUG
+trap '__orca_osc133_preexec "$_"' DEBUG
 unset __orca_initializing_wrapper
 `
 }

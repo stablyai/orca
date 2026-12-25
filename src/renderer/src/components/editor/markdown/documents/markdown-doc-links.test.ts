@@ -83,4 +83,78 @@ describe('resolveMarkdownDocLink', () => {
       heading: null
     })
   })
+
+  it('resolves a POSIX note name with a literal backslash instead of the slash path', () => {
+    const literal = markdownDocument('notes\\2024.md')
+    const slashed = markdownDocument('notes/2024.md')
+    const index = getMarkdownDocumentIndex([literal, slashed])
+
+    expect(resolveMarkdownDocLink('notes\\2024.md', index)).toEqual({
+      status: 'resolved',
+      document: literal,
+      heading: null
+    })
+    expect(resolveMarkdownDocLink('notes\\2024', index)).toEqual({
+      status: 'resolved',
+      document: literal,
+      heading: null
+    })
+    expect(resolveMarkdownDocLink('notes/2024.md', index)).toEqual({
+      status: 'resolved',
+      document: slashed,
+      heading: null
+    })
+  })
+
+  it('opens a POSIX hash-qualified name with a literal backslash over its slash sibling', () => {
+    const literal = markdownDocument('notes\\2024#x.md')
+    const slashed = markdownDocument('notes/2024#x.md')
+    const index = getMarkdownDocumentIndex([literal, slashed])
+
+    expect(resolveMarkdownDocLink('notes\\2024#x.md', index)).toEqual({
+      status: 'resolved',
+      document: literal,
+      heading: null
+    })
+    expect(resolveMarkdownDocLink('notes/2024#x.md', index)).toEqual({
+      status: 'resolved',
+      document: slashed,
+      heading: null
+    })
+    expect(resolveMarkdownDocLink('notes\\2024#x.md', getMarkdownDocumentIndex([slashed]))).toEqual(
+      { status: 'resolved', document: slashed, heading: null }
+    )
+  })
+})
+
+describe('splitMarkdownDocLinkText', () => {
+  it('preserves valid doc links after an unclosed or invalid opener without fragmenting text', () => {
+    expect(splitMarkdownDocLinkText('See [[draft and [[guide]]')).toEqual([
+      { type: 'text', value: 'See [[draft and ' },
+      { type: 'docLink', target: 'guide', label: 'guide' }
+    ])
+    expect(splitMarkdownDocLinkText('[[[guide]]]')).toEqual([
+      { type: 'text', value: '[' },
+      { type: 'docLink', target: 'guide', label: 'guide' },
+      { type: 'text', value: ']' }
+    ])
+    expect(splitMarkdownDocLinkText('a[[0] + [[guide]]')).toEqual([
+      { type: 'text', value: 'a[[0] + ' },
+      { type: 'docLink', target: 'guide', label: 'guide' }
+    ])
+    expect(splitMarkdownDocLinkText('[[a|]] and [[guide]]')).toEqual([
+      { type: 'text', value: '[[a|]] and ' },
+      { type: 'docLink', target: 'guide', label: 'guide' }
+    ])
+  })
+
+  it('handles many repeated openers before a closer in linear time', () => {
+    expect(splitMarkdownDocLinkText(`${'[['.repeat(2000)}]]`)).toEqual([
+      { type: 'text', value: `${'[['.repeat(2000)}]]` }
+    ])
+    expect(splitMarkdownDocLinkText(`${'[['.repeat(2000)}guide]]`)).toEqual([
+      { type: 'text', value: '[['.repeat(1999) },
+      { type: 'docLink', target: 'guide', label: 'guide' }
+    ])
+  })
 })

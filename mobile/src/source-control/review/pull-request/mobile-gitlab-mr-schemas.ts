@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { translate } from '../../../i18n/mobile-i18n'
 import type {
   GitLabAssignableUser,
   GitLabJobTraceResult,
@@ -49,6 +50,7 @@ export const gitlabProjectRefSchema = z
 export const prConflictSummarySchema = z
   .looseObject({
     baseRef: prText('baseRef'),
+    baseRemote: prText('baseRemote'),
     baseCommit: prText('baseCommit'),
     commitsBehind: prCount('commitsBehind'),
     files: salvagedOptional('files', salvagingArray(z.string())),
@@ -56,6 +58,7 @@ export const prConflictSummarySchema = z
   })
   .transform((summary) => ({
     baseRef: summary.baseRef ?? '',
+    ...(summary.baseRemote ? { baseRemote: summary.baseRemote } : {}),
     baseCommit: summary.baseCommit ?? '',
     commitsBehind: summary.commitsBehind ?? 0,
     files: summary.files ?? [],
@@ -288,7 +291,10 @@ export const gitlabJobTraceSchema: z.ZodType<GitLabJobTraceResult, unknown> = z.
   z
     .looseObject({ ok: z.literal(true), trace: z.string() })
     .transform((r) => ({ ok: true as const, trace: r.trace })),
-  z
-    .looseObject({ ok: z.literal(false), error: prText('error') })
-    .transform((r) => ({ ok: false as const, error: r.error ?? 'Failed to load job log' }))
+  z.looseObject({ ok: z.literal(false), error: prText('error') }).transform((r) => ({
+    ok: false as const,
+    error:
+      r.error ??
+      translate('sourceControl.reviewErrors.failedToLoadJobLog', 'Failed to load job log')
+  }))
 ])

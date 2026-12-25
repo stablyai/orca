@@ -104,27 +104,6 @@ export function mapAgentStatusStateToVisualStatus(state: AgentStatusState): Work
   }
 }
 
-export function countWorkingAgents({
-  tabsByWorktree,
-  runtimePaneTitlesByTabId,
-  ptyIdsByTabId,
-  worktreesByRepo
-}: AgentQueryArgs): number {
-  const validIds = collectWorktreeIds(worktreesByRepo)
-  let count = 0
-
-  for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
-    if (!validIds.has(worktreeId)) {
-      continue
-    }
-    for (const tab of tabs) {
-      count += countWorkingAgentsForTab(tab, runtimePaneTitlesByTabId, ptyIdsByTabId)
-    }
-  }
-
-  return count
-}
-
 function collectWorktreeIds(worktreesByRepo: Record<string, Worktree[]>): Set<string> {
   const ids = new Set<string>()
   for (const worktrees of Object.values(worktreesByRepo)) {
@@ -133,30 +112,4 @@ function collectWorktreeIds(worktreesByRepo: Record<string, Worktree[]>): Set<st
     }
   }
   return ids
-}
-
-function countWorkingAgentsForTab(
-  tab: TerminalTab,
-  runtimePaneTitlesByTabId: Record<string, Record<number, string>>,
-  ptyIdsByTabId: Record<string, string[]>
-): number {
-  // Why: pane titles are preserved under sleep (keepIdentifiers), so gate on live PTY or slept tabs inflate the agent count.
-  if (!tabHasLivePty(ptyIdsByTabId, tab.id)) {
-    return 0
-  }
-  let count = 0
-  const paneTitles = runtimePaneTitlesByTabId[tab.id]
-  // Why: split-pane tabs host multiple agents; the tab title only shows the last pane update, so prefer pane titles when mounted.
-  if (paneTitles && Object.keys(paneTitles).length > 0) {
-    for (const title of Object.values(paneTitles)) {
-      if (detectAgentStatusFromTitle(title) === 'working') {
-        count += 1
-      }
-    }
-    return count
-  }
-  if (detectAgentStatusFromTitle(tab.title) === 'working') {
-    count += 1
-  }
-  return count
 }

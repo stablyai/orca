@@ -11,7 +11,6 @@ import type {
   BrowserPage,
   BrowserWorkspace
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
-// oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
@@ -21,6 +20,7 @@ import {
 import { getBrowserExtensionMainWindow } from './browser-extension-window-model'
 import {
   forgetBrowserPageGuestsGone,
+  noteBrowserPageGuestEvicted,
   noteBrowserPageGuestGone,
   unloadedPageIds
 } from './browser-extension-unloaded-pages'
@@ -238,4 +238,4 @@ export function takeDiscardedBrowserTabId(
   return assigned
 }
 
-export { forgetBrowserPageGuestsGone, noteBrowserPageGuestGone }
+export { forgetBrowserPageGuestsGone, noteBrowserPageGuestEvicted, noteBrowserPageGuestGone }

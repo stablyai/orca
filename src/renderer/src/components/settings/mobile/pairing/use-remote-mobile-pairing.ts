@@ -4,9 +4,15 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { refreshBotHostOrcaAccount, useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { translate } from '@/i18n/i18n'
+import { encodePairingQrDataUrl } from '@/lib/remote-pairing/pairing-qr-data-url'
 import { useMobilePairingDevicePolling } from '../../../mobile/pairing/mobile-pairing-device-polling'
 import { usePairingOfferExpiry } from '../../../mobile/use-pairing-offer-expiry'
 import type { PairedMobileDevice } from '../../../mobile/paired-mobile-devices'
+import {
+  toastPhoneNotRemoved,
+  toastPhoneRemoved,
+  useConfirmPhoneRemoval
+} from '../../../mobile/phone-removal'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { MobilePairingConnectionMode } from '../../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import {
@@ -21,25 +27,6 @@ import type { MobileRelayMintFailure } from '../../../../../../shared/remote-run
 
 const MAX_SAME_EXPIRY_RETRIES = 2
 const SAME_EXPIRY_RETRY_LEAD_MS = 95_000
-
-async function encodeQrInRenderer(
-  pairingUrl: string
-): Promise<{ qrDataUrl: string | null; qrSize: number | null }> {
-  try {
-    const { default: QRCode } = await import('qrcode')
-    const qrCode = QRCode.create(pairingUrl, { errorCorrectionLevel: 'M' })
-    const qrSize = Math.min(256, Math.max(192, (qrCode.modules.size + 4) * 4))
-    const qrDataUrl = await QRCode.toDataURL(pairingUrl, {
-      errorCorrectionLevel: 'M',
-      width: qrSize,
-      margin: 2,
-      color: { dark: '#000000', light: '#ffffff' }
-    })
-    return { qrDataUrl, qrSize }
-  } catch {
-    return { qrDataUrl: null, qrSize: null }
-  }
-}
 
 export type RemoteMobileOfferUnavailable = {
   reason: string
@@ -165,7 +152,7 @@ export function useRemoteMobilePairing(args: {
           return
         }
         if (result.available) {
-          const encoded = await encodeQrInRenderer(result.pairingUrl)
+          const encoded = await encodePairingQrDataUrl(result.pairingUrl)
           if (!isActive()) {
             return
           }
@@ -235,8 +222,12 @@ export function useRemoteMobilePairing(args: {
     [clearOffer, connectionMode]
   )
 
+  const confirmRemoval = useConfirmPhoneRemoval()
   const revokeDevice = useCallback(
     async (deviceId: string) => {
+      if (!(await confirmRemoval(devices, deviceId))) {
+        return
+      }
       try {
         const res = await callRuntimeRpc<PairedDesktopRevokeMobileResult>(
           { kind: 'environment', environmentId },
@@ -244,22 +235,16 @@ export function useRemoteMobilePairing(args: {
           { deviceId }
         )
         if (res.status === 'revoked') {
-          toast.success(
-            translate('auto.components.settings.MobilePane.2e3dd0bc29', 'Device revoked')
-          )
+          toastPhoneRemoved()
           await loadDevices()
         } else {
-          toast.error(
-            translate('auto.components.settings.MobilePane.870e1b5ca5', 'Failed to revoke device')
-          )
+          toastPhoneNotRemoved()
         }
       } catch {
-        toast.error(
-          translate('auto.components.settings.MobilePane.870e1b5ca5', 'Failed to revoke device')
-        )
+        toastPhoneNotRemoved()
       }
     },
-    [environmentId, loadDevices]
+    [confirmRemoval, devices, environmentId, loadDevices]
   )
 
   // Auto-retry once the host finishes signing in, or clear an automatic offer on sign-out.

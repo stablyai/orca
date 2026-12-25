@@ -32,7 +32,8 @@ export type HostOAuthRefreshed = {
 }
 
 /**
- * fresh: not due; refreshed: saved; offline: try again later; ended: the grant is gone;
+ * fresh: not due; refreshed: saved; ended: the grant is gone;
+ * offline: no answer, 5xx or 429, so try again later; refused: any other answer without a usable token;
  * superseded: the login was removed or replaced while the refresh ran, so nothing was written.
  */
 export type HostOAuthRefreshOutcome =
@@ -40,6 +41,7 @@ export type HostOAuthRefreshOutcome =
   | 'fresh'
   | 'refreshed'
   | 'offline'
+  | 'refused'
   | 'ended'
   | 'superseded'
 
@@ -116,6 +118,7 @@ export function createHostOAuthRefresher<TLogin>(
       return 'fresh'
     }
     let response: Response
+    let body: unknown
     try {
       response = await deps.request(config.tokenUrl, {
         method: 'POST',
@@ -128,10 +131,16 @@ export function createHostOAuthRefresher<TLogin>(
         }).toString(),
         signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS)
       })
+      body = await response.json().catch((error: unknown) => {
+        // Only a body that arrived whole can be malformed; a cut one is a network failure.
+        if (error instanceof SyntaxError) {
+          return null
+        }
+        throw error
+      })
     } catch {
       return 'offline'
     }
-    const body: unknown = await response.json().catch(() => null)
     // A disconnect or a new sign-in during the request wins: only the grant this refresh used is written.
     const current = await config.read(id)
     if (!current || config.grantOf(current)?.refreshToken !== grant.refreshToken) {
@@ -142,7 +151,7 @@ export function createHostOAuthRefresher<TLogin>(
       const refreshToken =
         tokens?.refresh_token ?? (config.rotates ? undefined : grant.refreshToken)
       if (!tokens || !refreshToken) {
-        return 'offline'
+        return 'refused'
       }
       await config.save(id, current, {
         accessToken: tokens.access_token,
@@ -166,18 +175,27 @@ export function createHostOAuthRefresher<TLogin>(
       })
       return 'ended'
     }
-    return 'offline'
+    return response.status === 429 || response.status >= 500 ? 'offline' : 'refused'
   }
 
-  return {
-    isDue,
-    refresh: (id, deps = defaultHostOAuthRefreshDeps, force = false) => {
-      let refresh = running.get(id)
-      if (!refresh) {
-        refresh = refreshOnce(id, deps, force).finally(() => running.delete(id))
-        running.set(id, refresh)
-      }
-      return refresh
+  const refresh: HostOAuthRefresher['refresh'] = async (
+    id,
+    deps = defaultHostOAuthRefreshDeps,
+    force = false
+  ) => {
+    const current = running.get(id)
+    if (!current) {
+      const started = refreshOnce(id, deps, force).finally(() => running.delete(id))
+      running.set(id, started)
+      return started
     }
+    const outcome = await current
+    // A non-forced check that saw the token as fresh must not satisfy a concurrent forced refresh.
+    if (force && outcome === 'fresh') {
+      return refresh(id, deps, true)
+    }
+    return outcome
   }
+
+  return { isDue, refresh }
 }

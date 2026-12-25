@@ -27,8 +27,8 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import {
@@ -44,7 +44,7 @@ import {
   getRequiredNonNegativeIntegerFlag,
   getRequiredRepeatedStringFlag,
   readLinearBody,
-  rejectAllWorkspaceForWrite
+  getWriteWorkspaceId
 } from './linear-request-builders'
 import {
   formatLinearAttach,
@@ -231,7 +231,7 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, formatLinearAttach)
   },
   'linear create': async ({ flags, client, cwd, json }) => {
-    rejectAllWorkspaceForWrite(flags)
+    const workspaceId = getWriteWorkspaceId(flags)
     // An empty --parent must fail: create reads a missing parent as "top-level issue".
     const parentInput = getPresentStringFlag(flags, 'parent')
     const parentCurrent = flags.get('parent-current') === true
@@ -245,19 +245,20 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
     const request: LinearCreateRequest = {
       title: getRequiredStringFlag(flags, 'title'),
       ...(body !== undefined ? { body } : {}),
-      teamInput: getOptionalStringFlag(flags, 'team'),
-      projectInput: getOptionalStringFlag(flags, 'project'),
+      // An empty value must fail: a missing team means the parent's, the others leave the field unset.
+      teamInput: getPresentStringFlag(flags, 'team'),
+      projectInput: getPresentStringFlag(flags, 'project'),
       state: getOptionalStringFlag(flags, 'state'),
-      assignee: getOptionalStringFlag(flags, 'assignee'),
+      assignee: getPresentStringFlag(flags, 'assignee'),
       priority: flags.has('priority') ? getPriorityFlag(flags, 'priority') : undefined,
       estimate: flags.has('estimate')
         ? getRequiredNonNegativeIntegerFlag(flags, 'estimate')
         : undefined,
       dueDate: flags.has('due-date') ? getDueDateFlag(flags, 'due-date') : undefined,
-      labels: getRepeatedStringFlag(flags, 'label'),
+      labels: getPresentNonBlankRepeatedStringFlag(flags, 'label'),
       parentInput,
       parentCurrent,
-      workspaceId: getOptionalStringFlag(flags, 'workspace'),
+      workspaceId,
       writeId: getOptionalWriteId(flags),
       context: buildLinearCurrentContext(cwd, client.isRemote)
     }

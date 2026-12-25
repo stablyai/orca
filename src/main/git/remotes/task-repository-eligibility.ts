@@ -28,9 +28,7 @@ async function githubCandidateHost(
   // The identity parser expects a user, but OpenSSH can supply it for an SCP-style remote.
   const userlessScp = /^([^@:/\\\s]+):(?!\/\/)(\S+)$/.exec(url)
   const transportUrl =
-    userlessScp && !/^[a-z]:[/\\]/i.test(url)
-      ? `git@${userlessScp[1]}:${userlessScp[2].replace(/^\/+/, '')}`
-      : url
+    userlessScp && !/^[a-z]:[/\\]/i.test(url) ? `git@${userlessScp[1]}:${userlessScp[2]}` : url
   const identity = parseGitHubRemoteIdentity(transportUrl)
   if (!identity) {
     return null

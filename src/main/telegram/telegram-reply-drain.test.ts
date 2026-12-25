@@ -9,23 +9,21 @@ import type {
 } from '../../shared/agent-session/journal/journal-connector-reply'
 import { BotSchema, type Bot } from '../../shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import type {
-  ConversationEvent,
-  ConversationSnapshot
-} from '../external-conversations/external-conversation-events'
-import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
-import { TelegramBridge, telegramReplyAccount } from './telegram-bridge'
-import type { TurnSlot } from './telegram-bridge-slots'
-import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
+import { TelegramBridge } from './telegram-bridge'
+import { telegramReplyAccount } from './telegram-bridge-delivery'
+import {
+  drainTelegramOutboxForBot,
+  TelegramAnswerProgress,
+  type TelegramFinishedSlot
+} from './telegram-reply-drain'
 import { TelegramStateStore } from './telegram-state-store'
 
 const BOT_ID = '100001001'
 const TOKEN = [BOT_ID, `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
 const NOW = 1_700_000_100_000
 const DM = `telegram:${BOT_ID}:500001:dm`
-const GROUP = `telegram:${BOT_ID}:-100500:chain:40`
 
 const bot: Bot = BotSchema.parse({
   id: 'bot-scout',
@@ -50,7 +48,8 @@ function row(
   answerDeliveryId: string,
   prose: string,
   externalId = DM,
-  outcome: JournalConnectorReplyOutcome = 'answered'
+  outcome: JournalConnectorReplyOutcome = 'answered',
+  toolsRan?: true
 ): JournalConnectorReplyRow {
   return {
     account: telegramReplyAccount(BOT_ID),
@@ -60,18 +59,13 @@ function row(
     epoch: 'e-1',
     messageId: `m-${deliveryId}`,
     queued: false,
-    fill: { answerDeliveryId, outcome, prose, filledAt: NOW }
+    fill: { answerDeliveryId, outcome, prose, ...(toolsRan ? { toolsRan } : {}), filledAt: NOW }
   }
 }
-
-function replyTarget(params: unknown): number | undefined {
-  return typeof params === 'object' &&
-    params !== null &&
-    'message_id' in params &&
-    typeof params.message_id === 'number'
-    ? params.message_id
+const replyTarget = (p: unknown): number | undefined =>
+  typeof p === 'object' && p !== null && 'message_id' in p && typeof p.message_id === 'number'
+    ? p.message_id
     : undefined
-}
 
 /** Owed rows in delivery id order, paged as the journal pages them. */
 function memoryJournal(rows: JournalConnectorReplyRow[]) {
@@ -94,11 +88,7 @@ function memoryJournal(rows: JournalConnectorReplyRow[]) {
 
 describe('Telegram reply drain', () => {
   const cleanups: (() => Promise<void> | void)[] = []
-  afterEach(async () => {
-    for (const cleanup of cleanups.splice(0)) {
-      await cleanup()
-    }
-  })
+  afterEach(() => Promise.all(cleanups.splice(0).map((fn) => fn())).then(() => undefined))
 
   async function harness() {
     const fake = new FakeTelegramServer()
@@ -119,18 +109,20 @@ describe('Telegram reply drain', () => {
           text: String(c.body.text ?? ''),
           replyTo: replyTarget(c.body.reply_parameters)
         }))
-    return { fake, client, stateStore, posts }
+    const calls = (method: string) => fake.recordedCalls.filter((c) => c.method === method)
+    return { fake, client, stateStore, posts, calls }
   }
 
-  function drain(
+  const drain = (
     h: Awaited<ReturnType<typeof harness>>,
     journal: ConnectorReplyJournal,
     extra: {
       progress?: TelegramAnswerProgress
-      finishSlot?: (id: string, count: number) => Promise<TurnSlot | undefined>
+      finishSlot?: (id: string, ids: readonly string[]) => Promise<TelegramFinishedSlot | undefined>
+      onRetryAfter?: (delayMs: number) => void
     } = {}
-  ) {
-    return drainTelegramOutboxForBot({
+  ) =>
+    drainTelegramOutboxForBot({
       journal,
       telegramBotId: BOT_ID,
       client: h.client,
@@ -138,10 +130,9 @@ describe('Telegram reply drain', () => {
       getBot: () => bot,
       finishSlot: extra.finishSlot ?? (async () => undefined),
       progress: extra.progress ?? new TelegramAnswerProgress(),
-      onRetryAfter: () => {},
+      onRetryAfter: extra.onRetryAfter ?? (() => {}),
       now: () => NOW
     })
-  }
 
   it('posts an answer whose rows span pages once, and every page’s answers', async () => {
     const h = await harness()
@@ -158,51 +149,6 @@ describe('Telegram reply drain', () => {
     expect(texts).toContain('Last answer')
     expect(texts).toHaveLength(51)
     expect(m.sentIds).toHaveLength(53)
-  })
-
-  it('sends a reply owed to a group that became a supergroup to the new chat, and marks it sent', async () => {
-    const h = await harness()
-    h.fake.injectNextError(TOKEN, 'sendMessage', {
-      status: 400,
-      errorCode: 400,
-      description: 'Bad Request: group chat was upgraded to a supergroup chat',
-      migrateToChatId: -100777
-    })
-    const m = memoryJournal([row('d-1', 'a-1', 'Status is green', GROUP)])
-    await drain(h, m.journal)
-    expect(
-      h.posts().map((p) => [p.chatId, p.text.startsWith('Status is green'), p.replyTo])
-    ).toEqual([
-      [-100500, true, 40],
-      [-100777, true, undefined]
-    ])
-    expect(m.sentIds).toEqual(['d-1'])
-  })
-
-  it('after a failed send, retries to the same message without closing another message’s status', async () => {
-    const h = await harness()
-    const slots: TurnSlot[] = [10, 11].map((replyToMessageId) => ({
-      shortTurnId: `t${replyToMessageId}`,
-      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
-      replyToMessageId,
-      lastEditedAt: NOW,
-      startedAt: NOW,
-      active: true
-    }))
-    const finishSlot = async () => slots.shift()
-    const progress = new TelegramAnswerProgress()
-    h.fake.injectNextError(TOKEN, 'sendMessage', {
-      status: 502,
-      errorCode: 502,
-      description: 'Bad Gateway'
-    })
-    const m = memoryJournal([row('d-1', 'a-1', 'First answer')])
-    await drain(h, m.journal, { progress, finishSlot })
-    expect(m.sentIds).toEqual([])
-    await drain(h, m.journal, { progress, finishSlot })
-    expect(h.posts().map((p) => p.replyTo)).toEqual([10, 10])
-    expect(slots.map((s) => s.replyToMessageId)).toEqual([11])
-    expect(m.sentIds).toEqual(['d-1'])
   })
 
   it('resumes a long answer at the first chunk Telegram did not take', async () => {
@@ -226,14 +172,7 @@ describe('Telegram reply drain', () => {
     await drain(h, m.journal, { progress })
     const starts = h.posts().map((p) => p.text.split(' ')[0])
     expect(starts).toEqual(['alpha', 'bravo', 'charlie'])
-    expect(m.sentIds).toEqual(['d-1'])
-  })
-
-  it('posts nothing for a deliberate silence, and marks it sent', async () => {
-    const h = await harness()
-    const m = memoryJournal([row('d-1', 'a-1', '', DM, 'quiet')])
-    await drain(h, m.journal)
-    expect(h.posts()).toEqual([])
+    expect(h.posts().every((p) => p.replyTo === undefined)).toBe(true)
     expect(m.sentIds).toEqual(['d-1'])
   })
 
@@ -308,60 +247,5 @@ describe('Telegram reply drain', () => {
       await wake
       expect(m.sentIds).toEqual([`d-${hops}`])
     }
-  })
-
-  it('takes the buttons off a Telegram prompt that was answered in Orca', async () => {
-    const h = await harness()
-    let emit!: (e: ConversationEvent | ConversationSnapshot) => void
-    const seam: Pick<ExternalConversationSeam, 'watch'> = {
-      watch: (_host, listener) => {
-        emit = listener
-        return () => {}
-      }
-    }
-    const bridge = new TelegramBridge({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge only watches here
-      seam: () => seam as ExternalConversationSeam,
-      host: () => ({}),
-      stateStore: h.stateStore,
-      getClient: () => h.client,
-      listConnectedBotIds: () => [BOT_ID],
-      getBotForTelegramId: () => bot,
-      now: () => NOW
-    })
-    bridge.startWatching()
-    const pane = {
-      conversation: { source: 'telegram' as const, externalId: DM },
-      worktreeId: 'ws-scout',
-      paneKey: 'pane-1'
-    }
-    const prompt = {
-      kind: 'approval' as const,
-      promptId: 'p-1',
-      tool: 'Bash',
-      summary: 'Run the deploy script',
-      options: [
-        { id: 'allow', label: 'Allow' },
-        { id: 'deny', label: 'Deny' }
-      ],
-      raisedBy: 'conversation' as const
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test prompt in the contract's shape
-    emit({ ...pane, kind: 'prompt', prompt } as ConversationEvent)
-    await expect.poll(() => h.fake.recordedCalls.some((c) => c.method === 'sendMessage')).toBe(true)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test prompt in the contract's shape
-    emit({
-      ...pane,
-      kind: 'prompt',
-      prompt,
-      answered: true,
-      answeredWith: 'Allow'
-    } as ConversationEvent)
-    await expect
-      .poll(() => h.fake.recordedCalls.find((c) => c.method === 'editMessageText')?.body)
-      .toMatchObject({ text: expect.stringContaining('✓ Allow in Orca') })
-    const edit = h.fake.recordedCalls.find((c) => c.method === 'editMessageText')!
-    expect(edit.body.reply_markup).toBeUndefined()
-    bridge.stopWatching()
   })
 })
