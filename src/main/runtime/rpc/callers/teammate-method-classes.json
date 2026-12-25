@@ -939,6 +939,7 @@
     "connector.wakeReplyPlace",
     "desktop.openMobilePairing",
     "desktop.openWindowInBackground",
+    "desktop.restartApp",
     "desktopBrowserBridge.attach",
     "desktopBrowserBridge.downloadAbort",
     "desktopBrowserBridge.downloadWrite",

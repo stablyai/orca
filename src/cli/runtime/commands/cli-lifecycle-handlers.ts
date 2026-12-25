@@ -13,6 +13,7 @@ import { getServeSuperviseValidationError } from '../serve/supervision/serve-sup
 import { getOptionalServePort } from './serve-port-flag'
 import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
 import { getServeOptionValidationError } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
+import type { DesktopAppRestartResult } from '../../../shared/app-lifecycle/launch/desktop-app-restart-result'
 import type { ClaimResult } from '../../../shared/window-ownership/window-ownership-contracts'
 import { resolveOpenNewWindowClaim } from '../../windows/open-new-window-target'
 import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
@@ -96,6 +97,24 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       flags.has('worktree') ||
       flags.has('bot') ||
       flags.has('host')
+    if (flags.get('restart') === true) {
+      if (newWindow || hasTarget || client.isRemote) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '--restart restarts the Orca app on this computer and takes no --new-window, target, --host or remote target. Usage: orca open --restart'
+        )
+      }
+      // Before the request: re-entry replays this argv, which would restart a second time.
+      reenterPackagedElectron()
+      const { restartLocalOrca } = await import('../app-launch/restart-local-orca.js')
+      const result = await restartLocalOrca({
+        readStatus: () => client.getCliStatus(),
+        requestRestart: () => client.call<DesktopAppRestartResult>('desktop.restartApp'),
+        open: () => client.openOrca()
+      })
+      printResult(result, json, formatCliStatus)
+      return
+    }
     if (!newWindow) {
       if (hasTarget) {
         throw new RuntimeClientError(

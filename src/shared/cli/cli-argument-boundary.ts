@@ -60,6 +60,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'recipe-json',
   'refuse-public',
   'reclaim-stale-lock',
+  'restart',
   'references',
   'relations',
   'relay',
