@@ -15,7 +15,7 @@ export type PendingRequest = {
   resolve: (value: unknown) => void
   reject: (reason: Error) => void
   cancelDeadline: () => void
-  abandonCreate?: () => void
+  abandonSpawn?: () => void
 }
 
 export class DaemonPendingRequests {
@@ -56,9 +56,9 @@ export class DaemonPendingRequests {
     }
   }
 
-  abandonCreates(): void {
+  abandonSpawns(): void {
     for (const pending of this.requests.values()) {
-      pending.abandonCreate?.()
+      pending.abandonSpawn?.()
     }
   }
 

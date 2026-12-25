@@ -43,6 +43,8 @@ export class DaemonClient {
   private daemonResizeModel: string | null | undefined
   private controlCapabilities: helloHandshake.DaemonControlCapabilities | null = null
   private observedAuthenticatedDisconnect = false
+  /** Losing this connection counts as a deliberate `disconnect`, so no drop recovery starts. */
+  heldGeneration: number | null = null
 
   private pendingRequests = new DaemonPendingRequests()
   private eventListeners = new DaemonClientListeners<(event: unknown) => void>()
@@ -74,13 +76,10 @@ export class DaemonClient {
     return this.lastHelloDaemonIdentity ? { ...this.lastHelloDaemonIdentity } : null
   }
 
-  getLastAuthenticatedConnectionGeneration(): number {
-    return this.connectionGeneration
-  }
+  getLastAuthenticatedConnectionGeneration = (): number => this.connectionGeneration
 
-  getAuthenticatedConnectionGeneration(): number | null {
-    return this.daemonIdentity ? this.connectionGeneration : null
-  }
+  getAuthenticatedConnectionGeneration = (): number | null =>
+    this.daemonIdentity ? this.connectionGeneration : null
 
   /** Purpose-separated key bound to this connection's authenticated daemon start. */
   deriveStartKey(purpose: string): { launchNonce: string; key: Buffer } | null {
@@ -300,8 +299,8 @@ export class DaemonClient {
   onConnectionClosed = (listener: (explicit: boolean) => void): (() => void) =>
     this.connectionClosedListeners.add(listener)
   disconnect = (): void => this.resetTransport(true)
-  /** Fails in-flight creates as `disconnect` would, so callers retry them, but keeps the connection. */
-  abandonCreates = (): void => this.pendingRequests.abandonCreates()
+  /** Fails in-flight spawns as `disconnect` would, so callers retry them, but keeps the connection. */
+  abandonSpawns = (): void => this.pendingRequests.abandonSpawns()
 
   private assertConnectionAttemptCurrent(attemptGeneration: number, socket?: Socket): void {
     if (attemptGeneration === this.connectionAttemptGeneration) {
@@ -313,6 +312,10 @@ export class DaemonClient {
 
   private handleDisconnect(generation: number): void {
     if (!this.disconnectArmed || generation !== this.connectionGeneration) {
+      return
+    }
+    if (generation === this.heldGeneration) {
+      this.disconnect()
       return
     }
     this.observedAuthenticatedDisconnect ||= this.daemonIdentity !== null

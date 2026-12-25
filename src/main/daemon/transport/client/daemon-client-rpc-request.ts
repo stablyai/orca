@@ -197,11 +197,11 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         )
       },
       cancelDeadline,
-      ...(typeof createSessionId === 'string'
+      ...(type === 'createOrAttach' || type.endsWith('HistorySeedTransfer')
         ? {
-            abandonCreate: () => {
-              // The daemon must drop this one before it reads the caller's retry.
-              if (!cancellationStarted) {
+            abandonSpawn: () => {
+              // The daemon must drop this create before it reads the caller's retry.
+              if (typeof createSessionId === 'string' && !cancellationStarted) {
                 cancellationStarted = true
                 void opts.settleCreateCancellation(createSessionId, opts.id).catch(() => {})
               }

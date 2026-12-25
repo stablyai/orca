@@ -55,31 +55,49 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
     }
   }
 
-  /** A slow daemon still streams its sessions, so their connection stays unless the respawn leaves it stranded. */
-  protected holdConnectionForRespawn(): () => Promise<void> {
+  /** A slow daemon still streams its sessions, so their connection closes only if the check leaves it stranded. */
+  protected holdConnectionForRespawn(): (helloAttempts: number) => Promise<void> {
     const stopEventRouting = (): void => {
       this.removeEventListener?.()
       this.removeEventListener = null
     }
-    const close = (): void => {
-      stopEventRouting()
-      this.client.disconnect()
-    }
     const held =
       this.activeSessionIds.size > 0 ? this.client.getAuthenticatedConnectionGeneration() : null
     if (held === null) {
-      close()
+      stopEventRouting()
+      this.client.disconnect()
       return async () => {}
     }
-    this.client.abandonCreates()
-    const stopWatchingDrop = this.client.onDisconnected(stopEventRouting)
-    return async () => {
-      const isStranded =
-        !this.respawnAdoptionClosed && (await isStrandedDaemonConnection(this.client, held))
-      stopWatchingDrop()
-      if (isStranded && !this.respawnAdoptionClosed) {
-        close()
+    this.client.heldGeneration = held
+    this.client.abandonSpawns()
+    const releases = [
+      this.client.onConnectionClosed(() => {
+        this.client.heldGeneration = null
+        stopEventRouting()
+      }),
+      // An emptied daemon can only be replaced once no client holds it.
+      this.client.onEvent(() => {
+        if (this.activeSessionIds.size === 0) {
+          this.client.disconnect()
+        }
+      })
+    ]
+    return async (helloAttempts) => {
+      if (
+        !this.permanentlyClosed &&
+        (await isStrandedDaemonConnection(this.client, held, helloAttempts))
+      ) {
+        this.client.disconnect()
       }
+      this.client.heldGeneration = null
+      releases.forEach((release) => release())
+    }
+  }
+
+  /** A held connection may still close, so nothing new starts on it. */
+  protected async awaitHeldConnection(): Promise<void> {
+    if (this.client.heldGeneration) {
+      await this.respawnPromise?.catch(() => {})
     }
   }
 

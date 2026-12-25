@@ -2,24 +2,32 @@ import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-in
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import { authenticateDaemonEndpoint } from '../../transport/client/daemon-endpoint-authentication'
 
-const HELD_CONNECTION_PING_TIMEOUT_MS = 10_000
+const PING_TIMEOUT_MS = 10_000
 
-/** Whether `connection` is still open but its daemon no longer answers or owns the endpoint. */
+/** Whether `connection` is still open but its daemon no longer owns the endpoint or answers. */
 export async function isStrandedDaemonConnection(
   client: DaemonClient,
-  connection: number
+  connection: number,
+  helloAttempts: number
 ): Promise<boolean> {
   const isStillOpen = (): boolean => client.getAuthenticatedConnectionGeneration() === connection
   const connected = client.getDaemonIdentity()
-  if (!connected || !isStillOpen()) {
+  if (!isStillOpen()) {
     return false
   }
-  const isCurrent = await Promise.all([
-    authenticateDaemonEndpoint(client),
-    client.request('ping', undefined, HELD_CONNECTION_PING_TIMEOUT_MS)
-  ]).then(
-    ([current]) => current !== null && sameEndpointIdentity(connected, current),
-    () => false
-  )
+  let isCurrent = false
+  for (let attempt = 0; attempt < helloAttempts && isStillOpen(); attempt++) {
+    const current = await authenticateDaemonEndpoint(client).catch(() => null)
+    if (current) {
+      isCurrent =
+        connected !== null &&
+        sameEndpointIdentity(connected, current) &&
+        (await client.request('ping', undefined, PING_TIMEOUT_MS).then(
+          () => true,
+          () => false
+        ))
+      break
+    }
+  }
   return !isCurrent && isStillOpen()
 }
