@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
-import { cleanup, renderHook, waitFor } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GitHistoryResult } from '../../../../../../shared/git/history/git-history-types'
 import type {
   GitStatusEntry,
-  GitUpstreamStatus
+  GitStatusResult
 } from '../../../../../../shared/git/status/git-status-types'
 import { useSourceControlCommitAction } from '../commit/use-commit-action'
+import { refreshGitStatusForWorktree } from '../sync/git-status-refresh'
 import { useSourceControlWorktreeOperationState } from './use-worktree-operation-state'
 
 const STAGED: GitStatusEntry = {
@@ -16,108 +18,175 @@ const STAGED: GitStatusEntry = {
   area: 'staged',
   indexOid: 'blob-new'
 }
+const UNSTAGED: GitStatusEntry = { ...STAGED, area: 'unstaged', indexOid: 'blob-old' }
+const HISTORY: GitHistoryResult = {
+  items: [
+    { id: 'c3', parentIds: ['c2'], subject: 'Add a', message: 'PROJ-1 Add a\n' },
+    { id: 'c1', parentIds: [], subject: 'init', message: 'init' }
+  ],
+  hasIncomingChanges: false,
+  hasOutgoingChanges: true,
+  hasMore: false,
+  limit: 50
+}
+const SERVER = 'ssh:server'
+const LOCAL_TARGET = { kind: 'local' as const }
+
+const gitStatus = vi.fn<() => Promise<GitStatusResult>>()
+
+beforeEach(() => {
+  vi.stubGlobal('api', {
+    git: {
+      commit: async () => ({ success: false, error: 'lint failed' }),
+      history: async () => HISTORY,
+      status: gitStatus
+    }
+  })
+})
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
 
-it('keeps a failed commit or push notice while it is true and drops it once status shows it done', async () => {
-  const history: GitHistoryResult = {
-    items: [
-      { id: 'c3', parentIds: ['c2'], subject: 'Add a', message: 'PROJ-1 Add a\n' },
-      { id: 'c1', parentIds: [], subject: 'init', message: 'init' }
-    ],
-    hasIncomingChanges: false,
-    hasOutgoingChanges: true,
-    hasMore: false,
-    limit: 50
-  }
-  vi.stubGlobal('api', {
-    git: {
-      commit: async () => ({ success: false, error: 'lint failed' }),
-      history: async () => history
-    }
-  })
-  const status = (head: string, entries: GitStatusEntry[], ahead: number, branchName = 'main') => {
-    const remoteStatus: GitUpstreamStatus = { hasUpstream: true, ahead, behind: 0 }
-    useAppStore.setState({
-      gitStatusByWorktree: { wt: entries },
-      gitStatusHeadByWorktree: { wt: head }
-    })
-    return { activeGitStatusHead: head, branchName, entries, remoteStatus }
-  }
-  const target = { kind: 'local' as const }
-  const { result, rerender } = renderHook(
-    (props: ReturnType<typeof status>) => {
-      const state = useSourceControlWorktreeOperationState({
-        ...props,
-        activeConnectionId: null,
-        activeRepoTarget: target,
-        activeWorktreeId: 'wt',
-        activeWorktreeInstanceId: 'instance',
-        conflictOperation: 'unknown',
-        worktreePath: '/repo'
-      })
-      const commit = useSourceControlCommitAction({
-        ...state,
-        activeRepoTarget: target,
-        activeWorktree: null,
-        activeWorktreeId: 'wt',
-        beginGitBranchCompareRequest: () => {},
-        branchName: props.branchName,
-        compareBaseRef: null,
-        displayedUpstream: props.remoteStatus,
-        entries: props.entries,
-        head: props.activeGitStatusHead,
-        refreshActiveGitStatusAfterMutation: async () => {},
-        refreshBranchCompareRef: { current: async () => {} },
-        refreshGitHistoryRef: { current: async () => {} },
-        unresolvedConflictCount: 0,
-        worktreePath: '/repo'
-      })
-      return { ...state, ...commit }
-    },
-    { initialProps: status('c1', [STAGED], 0) }
-  )
-  const { operationStore, updateCommitDraft, handleCommit } = result.current
-  const notices = () => [
-    operationStore.getState().commitError,
-    operationStore.getState().remoteActionError?.message
-  ]
+function selectHost(worktreeId: string, hostId: ExecutionHostId): void {
+  useAppStore.setState({ activeWorktreeId: worktreeId, activeWorkspaceExecutionHostId: hostId })
+}
 
-  updateCommitDraft('Add a')
-  expect(await handleCommit()).toBe(false)
-  operationStore.setState({
-    remoteActionError: {
-      kind: 'push',
-      message: 'Push failed',
-      rawError: 'hook',
-      branchName: 'main'
-    }
+function mountPanel(worktreeId: string) {
+  return renderHook(() => {
+    const state = useSourceControlWorktreeOperationState({
+      activeWorktreeId: worktreeId,
+      activeWorktreeInstanceId: undefined,
+      conflictOperation: 'unknown'
+    })
+    const commit = useSourceControlCommitAction({
+      ...state,
+      activeRepoTarget: LOCAL_TARGET,
+      activeWorktree: null,
+      activeWorktreeId: worktreeId,
+      beginGitBranchCompareRequest: () => {},
+      branchName: 'main',
+      compareBaseRef: null,
+      displayedUpstream: undefined,
+      entries: [STAGED],
+      head: null,
+      refreshActiveGitStatusAfterMutation: async () => {},
+      refreshBranchCompareRef: { current: async () => {} },
+      refreshGitHistoryRef: { current: async () => {} },
+      unresolvedConflictCount: 0,
+      worktreePath: '/repo'
+    })
+    return { ...state, ...commit }
   })
+}
+
+type Panel = ReturnType<typeof mountPanel>['result']
+
+async function landStatus(
+  worktreeId: string,
+  hostId: ExecutionHostId,
+  head: string,
+  entries: GitStatusEntry[],
+  ahead: number,
+  branch = 'main'
+): Promise<void> {
+  gitStatus.mockResolvedValueOnce({
+    head,
+    branch: `refs/heads/${branch}`,
+    entries,
+    conflictOperation: 'unknown',
+    upstreamStatus: { hasUpstream: true, ahead, behind: 0 }
+  })
+  await act(() =>
+    refreshGitStatusForWorktree({
+      target: LOCAL_TARGET,
+      ownerHostId: hostId,
+      worktreeId,
+      worktreePath: '/repo',
+      connectionId: hostId === SERVER ? 'server' : undefined,
+      deps: useAppStore.getState()
+    })
+  )
+}
+
+async function failCommitAndPush(panel: Panel): Promise<void> {
+  await act(async () => {
+    panel.current.updateCommitDraft('Add a')
+    expect(await panel.current.handleCommit()).toBe(false)
+    panel.current.operationStore.setState({
+      remoteActionError: {
+        kind: 'push',
+        message: 'Push failed',
+        rawError: 'hook',
+        branchName: 'main'
+      }
+    })
+  })
+}
+
+const notices = ({ current }: Panel) => [current.commitError, current.remoteActionError?.message]
+
+it('keeps a failed commit or push notice while it is true and drops it once status shows it done', async () => {
+  selectHost('wt', 'local')
+  const { result } = mountPanel('wt')
+  const land = (...status: [string, GitStatusEntry[], number, string?]) =>
+    landStatus('wt', 'local', ...status)
+
+  await land('c1', [STAGED], 0)
+  await failCommitAndPush(result)
   // The upstream counts here still predate the unpushed commit.
-  expect(notices()).toEqual(['lint failed', 'Push failed'])
+  expect(notices(result)).toEqual(['lint failed', 'Push failed'])
 
   // Someone else commits, then an autostash rebase leaves the file unstaged.
-  rerender(status('c2', [STAGED], 1))
-  expect(notices()).toEqual(['lint failed', 'Push failed'])
-  rerender(status('c2', [{ ...STAGED, area: 'unstaged', indexOid: 'blob-old' }], 1))
-  expect(notices()).toEqual(['lint failed', 'Push failed'])
+  await land('c2', [STAGED], 1)
+  expect(notices(result)).toEqual(['lint failed', 'Push failed'])
+  await land('c2', [UNSTAGED], 1)
+  expect(notices(result)).toEqual(['lint failed', 'Push failed'])
 
   // The commit lands with one file still being edited, then the push does.
-  rerender(status('c3', [{ ...STAGED, area: 'unstaged' }], 2))
-  expect(notices()).toEqual([null, 'Push failed'])
-  await waitFor(() => expect(operationStore.getState().draft).toBe(''))
+  await land('c3', [{ ...STAGED, area: 'unstaged' }], 2)
+  expect(notices(result)).toEqual([null, 'Push failed'])
+  await waitFor(() => expect(result.current.operationStore.getState().draft).toBe(''))
 
-  // A terminal checkout of a pushed branch and back; the branch name can change before the counts.
-  const elsewhere = status('c0', [], 0, 'other')
-  rerender(elsewhere)
-  expect(notices()).toEqual([null, 'Push failed'])
-  rerender({ ...elsewhere, branchName: 'main' })
-  expect(notices()).toEqual([null, 'Push failed'])
+  // A terminal checkout of a pushed branch and back.
+  await land('c0', [], 0, 'other')
+  expect(notices(result)).toEqual([null, 'Push failed'])
+  await land('c3', [], 2)
+  expect(notices(result)).toEqual([null, 'Push failed'])
+  await land('c3', [], 0)
+  expect(notices(result)).toEqual([null, undefined])
+})
 
-  rerender(status('c3', [], 2))
-  rerender(status('c3', [], 0))
-  expect(notices()).toEqual([null, undefined])
+it.each([
+  { panel: 'kept mounted', remount: false },
+  { panel: 'mounted again', remount: true }
+])("ignores another host's status for the same worktree id, panel $panel", async ({ remount }) => {
+  const worktreeId = `twin-${remount}`
+  selectHost(worktreeId, 'local')
+  let panel = mountPanel(worktreeId)
+  await landStatus(worktreeId, 'local', 'c1', [STAGED], 2)
+  await failCommitAndPush(panel.result)
+
+  if (remount) {
+    panel.unmount()
+  }
+  act(() => selectHost(worktreeId, SERVER))
+  const server = remount ? mountPanel(worktreeId) : panel
+  await landStatus(worktreeId, SERVER, 's9', [], 0)
+  expect(notices(server.result)).toEqual([null, undefined])
+
+  if (remount) {
+    server.unmount()
+  }
+  act(() => selectHost(worktreeId, 'local'))
+  panel = remount ? mountPanel(worktreeId) : panel
+  expect(notices(panel.result)).toEqual(['lint failed', 'Push failed'])
+  // The shared slots still hold the server's clean status, so a commit sent now must not record it.
+  await failCommitAndPush(panel.result)
+  await landStatus(worktreeId, 'local', 'c1', [UNSTAGED], 2)
+  expect(notices(panel.result)).toEqual(['lint failed', 'Push failed'])
+
+  await landStatus(worktreeId, 'local', 'c3', [], 0)
+  expect(notices(panel.result)).toEqual([null, undefined])
 })

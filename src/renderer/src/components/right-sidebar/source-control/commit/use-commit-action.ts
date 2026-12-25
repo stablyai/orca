@@ -5,7 +5,6 @@ import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
 import type { GitCommitOutcome } from '../../../../../../shared/host-copy/host-copy'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import { translate } from '@/i18n/i18n'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
@@ -98,15 +97,11 @@ export function useSourceControlCommitAction({
         return false
       }
       // Create PR stages and refreshes after this render, so read the status it ended with.
-      const { gitStatusByWorktree, gitStatusHeadByWorktree } = useAppStore.getState()
+      const { observedStatus } = operationStore.getState()
       operationStore.setState({
         isCommitting: true,
         commitError: null,
-        sentCommit: recordSentCommit(
-          message,
-          gitStatusHeadByWorktree[target.worktreeId],
-          gitStatusByWorktree[target.worktreeId] ?? []
-        )
+        sentCommit: observedStatus && recordSentCommit(message, observedStatus)
       })
       return runWithFinally(
         async () => {

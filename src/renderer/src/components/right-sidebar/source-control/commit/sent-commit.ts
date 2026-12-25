@@ -1,5 +1,8 @@
 import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type {
+  GitStatusEntry,
+  GitStatusResult
+} from '../../../../../../shared/git/status/git-status-types'
 
 export type SentCommit = {
   message: string
@@ -10,8 +13,7 @@ export type SentCommit = {
 
 export function recordSentCommit(
   message: string,
-  head: string | undefined,
-  entries: readonly GitStatusEntry[]
+  { head, entries }: Pick<GitStatusResult, 'head' | 'entries'>
 ): SentCommit {
   const staged = entries.filter((entry) => entry.area === 'staged')
   // With nothing staged, a task member commit stages every change itself.
@@ -28,7 +30,7 @@ export function recordSentCommit(
 /** HEAD moved and took every sent file; a reset or autostash moves it but lists them again. */
 export function sentCommitIsDone(
   { head: sentHead, files }: SentCommit,
-  head: string | null,
+  head: string | undefined,
   entries: readonly GitStatusEntry[]
 ): boolean {
   return (

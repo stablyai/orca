@@ -16,6 +16,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type {
   GitConflictOperation,
+  GitStatusResult,
   GitUpstreamStatus,
   RebaseStopToken
 } from '../../../../../../shared/git/status/git-status-types'
@@ -89,6 +90,8 @@ export type WorktreeOperationRecord = {
   createPrIntentNotice: CreatePrIntentNotice | null
   createPrIntentTarget: CreatePrIntentCurrentTarget
   observedConflictOperation: GitConflictOperation
+  // This copy's own last answers; the store's status slots may hold a same-id twin's.
+  observedStatus: Pick<GitStatusResult, 'head' | 'entries'> | null
   observedUpstreamStatus: GitUpstreamStatus | null
 }
 
@@ -136,6 +139,7 @@ function createRecord(draftKey: string): WorktreeOperationRecord {
     createPrIntentNotice: null,
     createPrIntentTarget: {},
     observedConflictOperation: 'unknown',
+    observedStatus: null,
     observedUpstreamStatus: null
   }
 }
@@ -203,6 +207,14 @@ function subscribeRetirement(): void {
       }
     }
   })
+}
+
+/** The copy's record if a panel made one; an answer with no known host belongs to no record. */
+export function findWorktreeOperationStore(
+  worktreeId: string,
+  hostId: ExecutionHostId | null
+): WorktreeOperationStore | undefined {
+  return hostId ? entries.get(`${hostId}::${worktreeId}`)?.store : undefined
 }
 
 /** One store per host/worktree/instance; a reused id with a new instance never inherits state. */

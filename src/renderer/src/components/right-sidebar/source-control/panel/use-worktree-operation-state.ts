@@ -6,13 +6,8 @@ import {
 import { useCallback, useEffect } from 'react'
 import { useStore } from 'zustand'
 import { worktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
-import {
-  remoteActionErrorSettledByConflictOperation,
-  remoteActionErrorSettledByUpstream
-} from '../sync/remote-refresh'
-import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
-import { historyHoldsSentCommit, sentCommitIsDone } from '../commit/sent-commit'
-import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
+import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
+import { remoteActionErrorSettledByConflictOperation } from '../sync/remote-refresh'
 import {
   clearLandedBranchSwitchError,
   getWorktreeOperationStore,
@@ -21,29 +16,14 @@ import {
 
 /** Bind the panel to its owner's operation record; admission reads `operationStore.getState()`. */
 export function useSourceControlWorktreeOperationState({
-  activeConnectionId,
-  activeGitStatusHead,
-  activeRepoTarget,
   activeWorktreeId,
   activeWorktreeInstanceId,
-  branchName,
-  conflictOperation,
-  entries,
-  remoteStatus,
-  worktreePath
-}: Pick<
-  SourceControlWorktreeContext,
-  | 'activeConnectionId'
-  | 'activeGitStatusHead'
-  | 'activeRepoTarget'
-  | 'activeWorktreeId'
-  | 'activeWorktreeInstanceId'
-  | 'branchName'
-  | 'conflictOperation'
-  | 'entries'
-  | 'remoteStatus'
-  | 'worktreePath'
->) {
+  conflictOperation
+}: {
+  activeWorktreeId: string | null
+  activeWorktreeInstanceId: string | undefined
+  conflictOperation: GitConflictOperation
+}) {
   const scope = useSourceControlScope()
   // A folder section names its host; only the active panel falls back to the selected copy.
   const selectedHostId = useSourceControlState((s) =>
@@ -106,68 +86,6 @@ export function useSourceControlWorktreeOperationState({
         : {})
     })
   }, [conflictOperation, operationStore])
-
-  useEffect(() => {
-    // A paused rebase detaches HEAD, so its counts say nothing about the branch.
-    if (!remoteStatus || conflictOperation !== 'unknown') {
-      return
-    }
-    const { observedUpstreamStatus, remoteActionError } = operationStore.getState()
-    operationStore.setState({
-      observedUpstreamStatus: remoteStatus,
-      ...(remoteActionError &&
-      remoteActionErrorSettledByUpstream(
-        remoteActionError,
-        observedUpstreamStatus,
-        remoteStatus,
-        branchName || null
-      )
-        ? { remoteActionError: null }
-        : {})
-    })
-  }, [branchName, conflictOperation, operationStore, remoteStatus])
-
-  useEffect(() => {
-    const { sentCommit } = operationStore.getState()
-    if (
-      !commitError ||
-      !sentCommit ||
-      conflictOperation !== 'unknown' ||
-      !sentCommitIsDone(sentCommit, activeGitStatusHead, entries)
-    ) {
-      return
-    }
-    operationStore.setState({ commitError: null })
-    if (!activeRepoTarget || !activeWorktreeId || !worktreePath) {
-      return
-    }
-    // The next commit must not reuse the message, but one that no commit holds is still unsent.
-    getRuntimeGitHistory({
-      target: activeRepoTarget,
-      worktreeId: activeWorktreeId,
-      worktreePath,
-      connectionId: activeConnectionId ?? undefined
-    }).then(
-      ({ items }) => {
-        if (historyHoldsSentCommit(items, sentCommit)) {
-          writeWorktreeCommitDraft(operationStore, (draft) =>
-            draft.trim() === sentCommit.message ? '' : draft
-          )
-        }
-      },
-      () => {}
-    )
-  }, [
-    activeConnectionId,
-    activeGitStatusHead,
-    activeRepoTarget,
-    activeWorktreeId,
-    commitError,
-    conflictOperation,
-    entries,
-    operationStore,
-    worktreePath
-  ])
 
   return {
     activeRemoteActionSequence,
