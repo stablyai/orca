@@ -27,6 +27,8 @@ while($null -ne ($l=[Console]::In.ReadLine())){
     'save'{ [N]::Key(0x53,$true) }
     'undo'{ [N]::Key(0x5A,$true) }
     'paste'{ Set-Clipboard -Value $a[1]; [N]::Key(0x56,$true) }
+    'find'{ [N]::Key(0x46,$true) }
+    'esc'{ [N]::Key(0x1B,$false) }
     'end'{ [N]::Key(0x23,$true) }
     'shot'{ $m=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($m); $g.CopyFromScreen(0,0,0,0,$m.Size); $m.Save($a[1]); $g.Dispose(); $m.Dispose() }
   } }catch{ $r=' ERROR '+$_.Exception.Message }
