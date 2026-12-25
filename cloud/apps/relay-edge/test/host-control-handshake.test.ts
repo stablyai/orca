@@ -2,7 +2,7 @@
 // short of a seat ends in an explicit close, never a socket the desktop waits out, and a relay
 // failure there never closes the control that was already serving phones.
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { EDGE_URL, stubObjectGlobals } from './director-fixture'
+import { DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, stubObjectGlobals } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -64,6 +64,26 @@ describe('host control handshake', () => {
     // The control phones were reaching is untouched.
     expect(serving.closed).toBeNull()
     expect(serving.attachment?.phase).toBe('active')
+  })
+
+  it('a connected host asking from another country keeps its URL and epoch, so its control renewal is accepted', async () => {
+    const h = setup(DIRECTOR_VARS)
+    const ask = (cellUrl: string, switchable: boolean) => h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl, switchable })
+    expect(await ask(EDGE_URL, false)).toEqual({ outcome: 'assigned', cellUrl: EDGE_URL, assignmentEpoch: 1 })
+    await h.activate(1)
+    // The hourly refresh through a VPN exit in a front door country.
+    expect(await ask(FRONT_DOOR_URL, false)).toEqual({ outcome: 'assigned', cellUrl: EDGE_URL, assignmentEpoch: 1 })
+    const renewed = await h.activate(1)
+    expect(renewed.closed).toBeNull()
+    expect(renewed.attachment?.phase).toBe('active')
+    // A real reconnect switches; the desktop adopts that answer at once.
+    expect(await ask(FRONT_DOOR_URL, true)).toEqual({ outcome: 'assigned', cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
+    const stale = await h.open()
+    await h.hello(stale, 1)
+    expect(stale.closed).toEqual({ code: 4409, reason: 'wrong assignment epoch' })
+    // Back in the first country, still connected at the new epoch: sticky there too.
+    await h.activate(2)
+    expect(await ask(EDGE_URL, false)).toEqual({ outcome: 'assigned', cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
   })
 
   it('a replaced control whose peer never answers the close is not the seat phones are sent to', async () => {

@@ -50,7 +50,9 @@ export abstract class HostRelayDirector extends HostRelayPhones {
     const director = directorConfig(this.env)
     const takeBack = director?.takeBack ?? false
     const updatedAt = this.store.assignmentUpdatedAt()
-    const plan = planDirectorAssign({ current, handedUrl, frozen: this.store.frozen(), cellId, ask, takeBack, updatedAt, now: Date.now() })
+    const servedUrls = [director?.edgeUrl, director?.frontDoorUrl].filter((url): url is string => typeof url === 'string')
+    const connected = this.activeControl() !== null
+    const plan = planDirectorAssign({ current, handedUrl, servedUrls, connected, frozen: this.store.frozen(), cellId, ask, takeBack, updatedAt, now: Date.now() })
     if (plan.outcome !== 'assign') {
       if (plan.outcome === 'elsewhere') { metric(this.env, 'director', 1, 'assign:elsewhere') }
       return { outcome: plan.outcome }
@@ -87,11 +89,11 @@ export abstract class HostRelayDirector extends HostRelayPhones {
       // The planner refuses a frozen host, so a row left here is an abandoned export's, lapsed.
       this.store.clearExport()
     }
-    if (handedUrl !== ask.cellUrl) { await this.ctx.storage.put(DIRECTOR_URL_KEY, ask.cellUrl) }
+    if (handedUrl !== plan.cellUrl) { await this.ctx.storage.put(DIRECTOR_URL_KEY, plan.cellUrl) }
     await this.releaseFrontDoor()
     // Arms the daily sweep on a newly placed object (and the index write's first attempt).
     await this.reschedule()
-    return { outcome: 'assigned', cellUrl: ask.cellUrl, assignmentEpoch: plan.assignmentEpoch }
+    return { outcome: 'assigned', cellUrl: plan.cellUrl, assignmentEpoch: plan.assignmentEpoch }
   }
 
   // POST /v1/resolve (kind 'resume') and the invite move (kind 'invite'): read-only. An object that

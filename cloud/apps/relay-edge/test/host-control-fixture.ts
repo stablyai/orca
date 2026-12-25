@@ -40,7 +40,7 @@ function hostKey() {
   return { relayHostId, publicKeyB64: Buffer.from(keys.publicKey).toString('base64') }
 }
 
-export function setup() {
+export function setup(vars: Record<string, string> = {}) {
   const key = hostKey()
   const state = fakeObjectState()
   const sockets: ObjectSocket[] = []
@@ -68,7 +68,7 @@ export function setup() {
       }
     }
   )
-  const env: Record<string, unknown> = { ...baseEnv('{"keys":[]}') }
+  const env: Record<string, unknown> = { ...baseEnv('{"keys":[]}'), ...vars }
   const relay = new HostRelay(ctx as never, env as never)
   const claims = { userId: USER, profileId: 'profile-1', organizationId: '', relayHostId: key.relayHostId, exp: Date.now() + 300_000 }
 

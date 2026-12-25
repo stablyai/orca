@@ -106,6 +106,17 @@ describe('desktop: POST /v1/assign through the shipped client', () => {
     expect(await assign(d, { fetch: d.fetchFrom('US') })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 3 })
   })
 
+  it('only a reconnect without a region correction may switch the URL of a connected host', async () => {
+    const d = director()
+    await assign(d)
+    const asks = vi.spyOn(d.hosts.namespace.get(HOST), 'directorAssign')
+    const issue = { v: 1, action: 'issue-window' } as const
+    await assign(d, { reconnect: true, regionCorrection: issue })
+    await assign(d, { reconnect: true })
+    await assign(d)
+    expect(asks.mock.calls.map(([ask]) => ask.switchable)).toEqual([false, true, false])
+  })
+
   it('refusals carry the statuses and Retry-After the client acts on', async () => {
     const d = director()
     const status = async (relayToken: string) => (await requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken, relayHostId: HOST, fetch: d.fetch, assignRateGate: d.gate }).catch((e: unknown) => e))

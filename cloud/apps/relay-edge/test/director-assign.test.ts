@@ -24,14 +24,28 @@ const stored = (epoch: number, over: Partial<{ userId: string; cellId: string }>
 
 describe('director assign epoch rules', () => {
   const plan = (input: Partial<Parameters<typeof planDirectorAssign>[0]>) =>
-    planDirectorAssign({ current: null, handedUrl: undefined, frozen: false, cellId: CELL, ask: ask(), takeBack: false, updatedAt: null, now: 0, ...input })
+    planDirectorAssign({ current: null, handedUrl: undefined, servedUrls: [EDGE_URL, FRONT_DOOR_URL], connected: false, frozen: false, cellId: CELL, ask: ask(), takeBack: false, updatedAt: null, now: 0, ...input })
 
   it('keeps the epoch of a legacy push (no URL recorded): both URLs reach this object', () => {
-    expect(plan({ current: stored(4), ask: ask(FRONT_DOOR_URL) })).toEqual({ outcome: 'assign', assignmentEpoch: 4, write: null })
+    expect(plan({ current: stored(4), ask: ask(FRONT_DOOR_URL) })).toMatchObject({ outcome: 'assign', assignmentEpoch: 4, write: null })
   })
 
   it('another account on the same machine gets a newer epoch and none of the earlier data', () => {
-    expect(plan({ current: stored(4), handedUrl: EDGE_URL, ask: ask(EDGE_URL, 'user-2') })).toEqual({ outcome: 'assign', assignmentEpoch: 5, write: { wipe: true } })
+    expect(plan({ current: stored(4), handedUrl: EDGE_URL, ask: ask(EDGE_URL, 'user-2') })).toMatchObject({ outcome: 'assign', assignmentEpoch: 5, write: { wipe: true } })
+  })
+
+  it('keeps the URL and epoch of a connected host whose ask may not switch it, whatever its country', () => {
+    const sticky = { current: stored(4), handedUrl: EDGE_URL, connected: true, ask: { ...ask(FRONT_DOOR_URL), switchable: false } }
+    expect(plan(sticky)).toEqual({ outcome: 'assign', cellUrl: EDGE_URL, assignmentEpoch: 4, write: null })
+    const switched = { outcome: 'assign', cellUrl: FRONT_DOOR_URL, assignmentEpoch: 5, write: { wipe: false } }
+    // A real reconnect, a host with no live control, a URL no longer served, an older Worker's ask.
+    expect(plan({ ...sticky, ask: { ...ask(FRONT_DOOR_URL), switchable: true } })).toEqual(switched)
+    expect(plan({ ...sticky, connected: false })).toEqual(switched)
+    expect(plan({ ...sticky, servedUrls: [FRONT_DOOR_URL] })).toEqual(switched)
+    expect(plan({ ...sticky, ask: ask(FRONT_DOOR_URL) })).toEqual(switched)
+    // Another account is never answered the earlier one's placement.
+    expect(plan({ ...sticky, ask: { ...ask(FRONT_DOOR_URL, 'user-2'), switchable: false } })).toEqual({ ...switched, write: { wipe: true } })
+    expect(plan({ ...sticky, frozen: true })).toEqual({ outcome: 'frozen' })
   })
 
   it('never takes a host frozen for a move', () => {
@@ -44,9 +58,9 @@ describe('director assign epoch rules', () => {
     expect(plan({ current: away, updatedAt: 0, now: TAKE_BACK_AFTER_MS })).toEqual({ outcome: 'elsewhere' })
     expect(plan({ current: away, takeBack: true, updatedAt: 0, now: TAKE_BACK_AFTER_MS - 1 })).toEqual({ outcome: 'elsewhere' })
     expect(plan({ current: away, takeBack: true, updatedAt: null, now: TAKE_BACK_AFTER_MS })).toEqual({ outcome: 'elsewhere' })
-    expect(plan({ current: away, takeBack: true, updatedAt: 0, now: TAKE_BACK_AFTER_MS })).toEqual({ outcome: 'assign', assignmentEpoch: 5, write: { wipe: true } })
+    expect(plan({ current: away, takeBack: true, updatedAt: 0, now: TAKE_BACK_AFTER_MS })).toMatchObject({ outcome: 'assign', assignmentEpoch: 5, write: { wipe: true } })
     // Another account's leftover row: taken back the same way.
-    expect(plan({ current: stored(4, { cellId: 'us-c1', userId: 'user-2' }), takeBack: true, updatedAt: 0, now: TAKE_BACK_AFTER_MS })).toEqual({ outcome: 'assign', assignmentEpoch: 5, write: { wipe: true } })
+    expect(plan({ current: stored(4, { cellId: 'us-c1', userId: 'user-2' }), takeBack: true, updatedAt: 0, now: TAKE_BACK_AFTER_MS })).toMatchObject({ outcome: 'assign', assignmentEpoch: 5, write: { wipe: true } })
   })
 })
 
