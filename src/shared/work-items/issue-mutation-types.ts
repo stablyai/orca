@@ -10,15 +10,20 @@ export type GitHubCreateIssueResult =
 export const GITHUB_ISSUE_CLOSE_REASONS = ['completed', 'not_planned', 'duplicate'] as const
 export type GitHubIssueCloseReason = (typeof GITHUB_ISSUE_CLOSE_REASONS)[number]
 
-export type GitHubIssueUpdate = {
+export type GitHubDescriptionEdit = {
+  /** The text the body edit started from, so what others wrote since is kept; older hosts drop it. */
+  baseBody?: string
+  /** Earlier saves of this edit that failed, though GitHub may hold one of them. */
+  unconfirmedBodies?: string[]
+}
+
+export type GitHubIssueUpdate = GitHubDescriptionEdit & {
   state?: 'open' | 'closed'
   stateReason?: GitHubIssueCloseReason
   duplicateOf?: number
   title?: string
   // REST supports body edits that gh issue edit does not consistently cover.
   body?: string
-  /** The text the body edit started from, so what others wrote since is kept; older hosts drop it. */
-  baseBody?: string
   addLabels?: string[]
   removeLabels?: string[]
   addAssignees?: string[]

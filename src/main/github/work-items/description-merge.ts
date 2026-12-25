@@ -1,4 +1,6 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { toLf } from '../../../shared/editor/saving/editor-line-endings'
+import type { GitHubDescriptionEdit } from '../../../shared/work-items/issue-mutation-types'
 
 type LineEdit = { start: number; end: number; lines: string[] }
 
@@ -8,6 +10,7 @@ const MAX_CHANGED_LINES = 200
 async function lineEdits(from: string[], to: string[]): Promise<LineEdit[] | null> {
   // A static import would make every pull request refresh load the chunk where diff lives.
   const { diffArrays } = await import('diff')
+  await yieldToEventLoop()
   const parts = diffArrays(from, to, { maxEditLength: MAX_CHANGED_LINES })
   if (!parts) {
     return null
@@ -44,6 +47,24 @@ function replaces(ours: LineEdit, theirs: LineEdit): boolean {
   )
 }
 
+/** Takes out of `kept` the lines `overridden` removed: a moved line is a removal and an addition. */
+function withoutMovedLines(from: string[], kept: LineEdit[], overridden: LineEdit[]): LineEdit[] {
+  const moved = overridden
+    .flatMap((edit) => from.slice(edit.start, edit.end))
+    .filter((line) => line.trim() !== '')
+  return kept.map((edit) => {
+    const lines = edit.lines.filter((line) => {
+      const at = moved.indexOf(line)
+      if (at !== -1) {
+        moved.splice(at, 1)
+      }
+      return at === -1
+    })
+    const onlySpacingLeft = lines.length < edit.lines.length && lines.join('').trim() === ''
+    return { ...edit, lines: onlySpacingLeft ? [] : lines }
+  })
+}
+
 // GitHub's web form saves CRLF, and editors differ in the last line break.
 function comparableLines(text: string): string[] {
   const comparable = toLf(text).trimEnd()
@@ -51,11 +72,7 @@ function comparableLines(text: string): string[] {
 }
 
 /** Applies the edit from `base` to `mine` on top of what others wrote; on the same lines `mine` wins. */
-export async function mergeDescriptionEdit(
-  base: string,
-  mine: string,
-  current: string
-): Promise<string> {
+async function mergeEdit(base: string, mine: string, current: string): Promise<string> {
   const from = comparableLines(base)
   const theirs = comparableLines(current)
   if (theirs.join('\n') === from.join('\n')) {
@@ -66,8 +83,13 @@ export async function mergeDescriptionEdit(
   if (!ourEdits || !theirEdits) {
     return mine
   }
+  const isReplaced = (edit: LineEdit): boolean => ourEdits.some((ours) => replaces(ours, edit))
   const edits = [
-    ...theirEdits.filter((edit) => !ourEdits.some((ours) => replaces(ours, edit))),
+    ...withoutMovedLines(
+      from,
+      theirEdits.filter((edit) => !isReplaced(edit)),
+      theirEdits.filter(isReplaced)
+    ),
     ...ourEdits
   ].sort((a, b) => a.start - b.start || a.end - b.end)
   const merged: string[] = []
@@ -77,4 +99,38 @@ export async function mergeDescriptionEdit(
     at = edit.end
   }
   return [...merged, ...from.slice(at)].join('\n')
+}
+
+/** Whether `current` holds the edit from `base` to `attempt`: no line it wrote is missing, none it removed is back. */
+async function holdsEdit(base: string, attempt: string, current: string): Promise<boolean> {
+  const from = comparableLines(attempt)
+  const undo = await lineEdits(from, comparableLines(base))
+  const since = await lineEdits(from, comparableLines(current))
+  if (!undo || !since) {
+    return false
+  }
+  const removed = new Set(undo.flatMap((edit) => edit.lines).filter((line) => line.trim() !== ''))
+  return !since.some(
+    (edit) =>
+      edit.lines.some((line) => removed.has(line)) ||
+      undo.some((ours) => Math.max(ours.start, edit.start) < Math.min(ours.end, edit.end))
+  )
+}
+
+/** The text to save for an edit. A save can reach GitHub and still be reported as failed, so the
+ *  retry's own earlier texts are not mistaken for what others wrote. */
+export async function mergeDescriptionEdit(
+  {
+    body,
+    baseBody,
+    unconfirmedBodies = []
+  }: { body: string; baseBody: string } & GitHubDescriptionEdit,
+  current: string
+): Promise<string> {
+  for (const attempt of unconfirmedBodies.toReversed()) {
+    if (await holdsEdit(baseBody, attempt, current)) {
+      return mergeEdit(attempt, body, current)
+    }
+  }
+  return mergeEdit(baseBody, body, current)
 }

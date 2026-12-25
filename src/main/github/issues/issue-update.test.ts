@@ -95,6 +95,27 @@ describe('saving a description others edited meanwhile', () => {
       theirs: 'Steps\r\nEnd\r\n',
       mine: 'Steps\nEnd  \n',
       saved: 'Steps\nEnd  \n'
+    },
+    {
+      name: 'keeps a line they moved in one place when we edit it',
+      base: '- [ ] a\n- [ ] b\n- [ ] c',
+      theirs: '- [ ] b\n- [ ] c\n- [ ] a',
+      mine: '- [ ] a (urgent)\n- [ ] b\n- [ ] c',
+      saved: '- [ ] a (urgent)\n- [ ] b\n- [ ] c'
+    },
+    {
+      name: 'does not bring back a line they moved when we delete it',
+      base: 'a\nb\nc',
+      theirs: 'b\nc\na',
+      mine: 'b\nc',
+      saved: 'b\nc'
+    },
+    {
+      name: 'keeps their new copy of a line both moved',
+      base: 'a\nb\nc',
+      theirs: 'b\nc\na\na',
+      mine: 'b\na\nc',
+      saved: 'b\na\nc\na'
     }
   ])('$name', async ({ base, theirs, mine, saved }) => {
     onGitHub = theirs
@@ -102,6 +123,37 @@ describe('saving a description others edited meanwhile', () => {
     const result = await updateIssue('/repo', 7, updates, null, {}, undefined, repository)
     expect(onGitHub).toBe(saved)
     expect(result).toMatchObject({ ok: true, ...(saved === mine ? {} : { body: saved }) })
+  })
+
+  it.each([
+    { name: 'adds a line', failed: ['Steps\nA'], theirs: 'Steps\nA', mine: 'Steps\nA\nB' },
+    { name: 'rewords it', failed: ['Steps\nA'], theirs: 'Steps\nA', mine: 'Steps\nA2' },
+    { name: 'shortens it', failed: ['Steps\nA\nB'], theirs: 'Steps\nA\nB', mine: 'Steps\nA' },
+    {
+      name: 'follows a second failure that did not reach GitHub',
+      failed: ['Steps\nA', 'Steps\nA2'],
+      theirs: 'Steps\nA',
+      mine: 'Steps\nA3'
+    },
+    {
+      name: 'was saved together with what others wrote',
+      failed: ['Steps\nA'],
+      theirs: 'Steps\nby ana\nA',
+      mine: 'Steps\nA2',
+      saved: 'Steps\nby ana\nA2'
+    },
+    {
+      name: 'never reached GitHub, where others wrote',
+      failed: ['Steps\nA'],
+      theirs: 'Steps\nby ana',
+      mine: 'Steps\nA\nB',
+      saved: 'Steps\nby ana\nA\nB'
+    }
+  ])('writes our text once when a retry $name', async ({ failed, theirs, mine, saved }) => {
+    onGitHub = theirs
+    const updates = { body: mine, baseBody: 'Steps', unconfirmedBodies: failed }
+    await updateIssue('/repo', 7, updates, null, {}, undefined, repository)
+    expect(onGitHub).toBe(saved ?? mine)
   })
 
   it('reads nothing first for a client that sends no starting text', async () => {

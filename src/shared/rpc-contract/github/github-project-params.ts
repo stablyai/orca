@@ -88,7 +88,8 @@ export const SlugPullRequestUpdate = lazyZodSchema(() =>
       state: z.enum(['open', 'closed']).optional(),
       title: OptionalString,
       body: OptionalString,
-      baseBody: z.string().optional()
+      baseBody: z.string().optional(),
+      unconfirmedBodies: z.array(z.string()).optional()
     })
   })
 )

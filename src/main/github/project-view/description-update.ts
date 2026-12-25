@@ -2,12 +2,13 @@ import { runRest } from './project-rest'
 import { projectGhExecOptions } from './project-host-execution'
 import { mergeDescriptionEdit } from '../work-items/description-merge'
 import type { GitHubProjectMutationResult } from '../../../shared/github/projects/project-result-types'
+import type { GitHubDescriptionEdit } from '../../../shared/work-items/issue-mutation-types'
 
 /** The body to write for an edit, with what others wrote since it started. */
 export async function resolveDescriptionUpdate(
   resource: string,
   host: string | undefined,
-  { body, baseBody }: { body?: string; baseBody?: string }
+  { body, baseBody, unconfirmedBodies }: { body?: string } & GitHubDescriptionEdit
 ): Promise<
   { ok: true; body: string | undefined } | Extract<GitHubProjectMutationResult, { ok: false }>
 > {
@@ -23,5 +24,6 @@ export async function resolveDescriptionUpdate(
   if (!read.ok) {
     return read
   }
-  return { ok: true, body: await mergeDescriptionEdit(baseBody, body, read.data.body ?? '') }
+  const edit = { body, baseBody, unconfirmedBodies }
+  return { ok: true, body: await mergeDescriptionEdit(edit, read.data.body ?? '') }
 }

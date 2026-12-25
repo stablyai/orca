@@ -85,6 +85,8 @@ export const createProjectRowActions = (
 
     // Labels/assignees use issue endpoints for both kinds; title/body require PR-versus-issue endpoints.
     let envelope: GitHubProjectMutationResult = { ok: true }
+    const { body, baseBody, unconfirmedBodies } = updates
+    const descriptionUpdate = { body, baseBody, unconfirmedBodies }
     // Why: slug-only Project rows have no registered Orca repo, so fall back to the view source in the cache key, not the focused host.
     const target = runtimeTargetForProjectRowOwner(
       get(),
@@ -111,9 +113,7 @@ export const createProjectRowActions = (
           number,
           updates: {
             ...(updates.title !== undefined ? { title: updates.title } : {}),
-            ...(updates.body !== undefined
-              ? { body: updates.body, baseBody: updates.baseBody }
-              : {})
+            ...(updates.body !== undefined ? descriptionUpdate : {})
           }
         }
         const prRes = await gitHubSlugApiForTarget(target).updatePullRequestBySlug({
@@ -141,7 +141,7 @@ export const createProjectRowActions = (
               ? { title: updates.title }
               : {}),
             ...(previousRow.itemType === 'ISSUE' && updates.body !== undefined
-              ? { body: updates.body, baseBody: updates.baseBody }
+              ? descriptionUpdate
               : {}),
             ...(updates.addLabels ? { addLabels: updates.addLabels } : {}),
             ...(updates.removeLabels ? { removeLabels: updates.removeLabels } : {}),

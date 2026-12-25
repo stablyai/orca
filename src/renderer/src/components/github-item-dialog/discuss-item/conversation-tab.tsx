@@ -26,6 +26,7 @@ import {
   resolveGitHubBodyDraft,
   shouldSyncGitHubBodyDraft
 } from '@/components/github/github-body-draft-state'
+import { useGitHubDescriptionEdit } from '@/components/github/use-github-description-edit'
 import type {
   GitHubIssueTimelineItem,
   PRComment
@@ -120,8 +121,8 @@ export function ConversationTab({
   const [bodyDraft, setBodyDraft] = useState(body)
   const [bodyEditing, setBodyEditing] = useState(false)
   const [bodySaving, setBodySaving] = useState(false)
-  // A refresh may bring newer text while the editor is open; the host merges against this one.
-  const [bodyEditStart, setBodyEditStart] = useState(body)
+  const { descriptionEdit, startDescriptionEdit, descriptionSaveFailed, descriptionSaved } =
+    useGitHubDescriptionEdit()
   const canUseRepoMutationContext = canUseGitHubRepoContext(repoPath, sourceContext)
   const botAuthorOverrides = usePRBotAuthorOverrides()
   const commentCounts = useMemo(
@@ -180,14 +181,16 @@ export function ConversationTab({
         sourceContext,
         projectOrigin,
         body: resolvedBodyDraft,
-        baseBody: bodyEditStart,
+        edit: descriptionEdit,
         parsedSlug: prRepo
       })
+      descriptionSaved()
       onBodyUpdated(resolvedBodyDraft, representation)
       setBodyEditing(false)
       useAppStore.getState().recordFeatureInteraction('github-tasks')
       announce(translate('auto.components.GitHubItemDialog.5221548274', 'Description updated.'))
     } catch (err) {
+      descriptionSaveFailed(resolvedBodyDraft)
       toast.error(
         readIpcErrorDetail(err) ??
           translate('auto.components.GitHubItemDialog.58c73cb0d8', 'Failed to update description.')
@@ -198,7 +201,9 @@ export function ConversationTab({
   }, [
     announce,
     bodyChanged,
-    bodyEditStart,
+    descriptionEdit,
+    descriptionSaveFailed,
+    descriptionSaved,
     resolvedBodyDraft,
     bodySaving,
     item,
@@ -349,7 +354,7 @@ export function ConversationTab({
           markdownGitHubRepo={markdownGitHubRepo}
           setBodyDraft={setBodyDraft}
           setBodyEditing={(editing) => {
-            setBodyEditStart(body)
+            startDescriptionEdit(body)
             setBodyEditing(editing)
           }}
           onSaveBody={() => {

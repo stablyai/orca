@@ -27,6 +27,7 @@ import {
   resolveGitHubBodyDraft,
   shouldSyncGitHubBodyDraft
 } from '@/components/github/github-body-draft-state'
+import { useGitHubDescriptionEdit } from '@/components/github/use-github-description-edit'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { GitHubDescriptionSaved } from '../../../../../shared/work-items/issue-mutation-types'
 import type {
@@ -107,8 +108,8 @@ export function ConversationTab({
   const [bodyDraft, setBodyDraft] = useState(body)
   const [bodyEditing, setBodyEditing] = useState(false)
   const [bodySaving, setBodySaving] = useState(false)
-  // A refresh may bring newer text while the editor is open; the host merges against this one.
-  const [bodyEditStart, setBodyEditStart] = useState(body)
+  const { descriptionEdit, startDescriptionEdit, descriptionSaveFailed, descriptionSaved } =
+    useGitHubDescriptionEdit()
   const bodyTextareaRef = useRef<HTMLTextAreaElement>(null)
   const bodyTextareaFocusFrameRef = useRef<number | null>(null)
   const canUseRepoMutationContext = canUseGitHubRepoContext(repoPath, sourceContext)
@@ -199,13 +200,15 @@ export function ConversationTab({
         sourceContext,
         projectOrigin,
         body: resolvedBodyDraft,
-        baseBody: bodyEditStart,
+        edit: descriptionEdit,
         parsedSlug: bodySlug
       })
+      descriptionSaved()
       onBodyUpdated(resolvedBodyDraft, representation)
       setBodyEditing(false)
       announce(translate('auto.components.PullRequestPage.9b4190dc98', 'Description updated.'))
     } catch (err) {
+      descriptionSaveFailed(resolvedBodyDraft)
       toast.error(
         readIpcErrorDetail(err) ??
           translate('auto.components.PullRequestPage.d94810f652', 'Failed to update description.')
@@ -216,7 +219,9 @@ export function ConversationTab({
   }, [
     announce,
     bodyChanged,
-    bodyEditStart,
+    descriptionEdit,
+    descriptionSaveFailed,
+    descriptionSaved,
     resolvedBodyDraft,
     bodySaving,
     bodySlug,
@@ -326,7 +331,7 @@ export function ConversationTab({
           }}
           onStartEdit={() => {
             setBodyDraft(body)
-            setBodyEditStart(body)
+            startDescriptionEdit(body)
             setBodyEditing(true)
           }}
           onSave={() => {

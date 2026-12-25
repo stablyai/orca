@@ -95,7 +95,7 @@ function ghLabelFlagValue(label: string): string {
 async function resolveIssueBody(
   ownerRepo: GitHubApiRepository,
   issueNumber: number,
-  { body, baseBody }: GitHubIssueUpdate,
+  { body, baseBody, unconfirmedBodies }: GitHubIssueUpdate,
   ghOptions: Parameters<typeof ghExecFileAsync>[1]
 ): Promise<
   { ok: true; body: string | undefined } | Extract<GitHubIssueUpdateResult, { ok: false }>
@@ -110,7 +110,10 @@ async function resolveIssueBody(
       ghOptions
     )
     const issue: { body?: string | null } = JSON.parse(stdout)
-    return { ok: true, body: await mergeDescriptionEdit(baseBody, body, issue.body ?? '') }
+    return {
+      ok: true,
+      body: await mergeDescriptionEdit({ body, baseBody, unconfirmedBodies }, issue.body ?? '')
+    }
   } catch (err) {
     return classifiedFailure(classifyGhError(errorMessage(err)))
   } finally {

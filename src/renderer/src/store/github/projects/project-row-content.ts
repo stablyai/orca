@@ -2,12 +2,12 @@ import { getGitHubLabelColor } from '../../../../../shared/github/work-items/lab
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
+import type { GitHubDescriptionEdit } from '../../../../../shared/work-items/issue-mutation-types'
 import { applyRowPatch } from './project-cache'
 
-export type ProjectRowContentUpdate = {
+export type ProjectRowContentUpdate = GitHubDescriptionEdit & {
   title?: string
   body?: string
-  baseBody?: string
   addLabels?: string[]
   removeLabels?: string[]
   addAssignees?: string[]

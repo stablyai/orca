@@ -18,7 +18,10 @@ import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-i
 import { githubProjectHost } from '../../../../shared/github/projects/project-identity'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
-import type { GitHubDescriptionSaved } from '../../../../shared/work-items/issue-mutation-types'
+import type {
+  GitHubDescriptionEdit,
+  GitHubDescriptionSaved
+} from '../../../../shared/work-items/issue-mutation-types'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
@@ -121,7 +124,7 @@ export async function runWorkItemBodyUpdate(args: {
   sourceContext?: TaskSourceContext | null
   projectOrigin: GitHubWorkItemProjectOrigin | undefined
   body: string
-  baseBody: string
+  edit: GitHubDescriptionEdit
   parsedSlug: GitHubOwnerRepo | null
 }): Promise<GitHubDescriptionSaved | undefined> {
   if (args.item.type === 'pr') {
@@ -138,7 +141,7 @@ export async function runWorkItemBodyUpdate(args: {
       repo: targetSlug.repo,
       host: githubProjectHost(targetSlug.host),
       number: args.item.number,
-      updates: { body: args.body, baseBody: args.baseBody }
+      updates: { body: args.body, ...args.edit }
     }
     const res = await gitHubSlugApiForTarget(target).updatePullRequestBySlug({
       ...updateArgs,
@@ -169,7 +172,7 @@ export async function runWorkItemBodyUpdate(args: {
     projectOrigin: args.projectOrigin,
     issueRepo: args.parsedSlug,
     number: args.item.number,
-    updates: { body: args.body, baseBody: args.baseBody }
+    updates: { body: args.body, ...args.edit }
   })
 }
 
