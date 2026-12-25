@@ -61,8 +61,7 @@ type ParkRevealSnapshotVerdictSession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
     | 'canUseHiddenOutputSnapshot'
-    | 'hiddenOutputRestoreRemoteOutcomeAttempts'
-    | 'hiddenOutputRestoreLocalGateAttempts'
+    | 'hiddenRestoreBudget'
     | 'markHiddenOutputRestoreNeeded'
     | 'beforeTerminalOutputWrite'
     | 'requestRemoteProgramRedraw'
@@ -84,10 +83,8 @@ export function bindParkRevealSnapshotVerdictActions(
       return false
     }
     // Charge the reveal's own probe so the shared budget counts it: 1 + 6 = 7 host requests.
-    if (ledger === 'host') {
-      session.hiddenOutputRestoreRemoteOutcomeAttempts += 1
-    } else if (ledger === 'local') {
-      session.hiddenOutputRestoreLocalGateAttempts += 1
+    if (ledger !== null) {
+      session.hiddenRestoreBudget.chargeRefusal(ledger)
     }
     recordTerminalFreezeBreadcrumb('park-reveal-unverifiable', {
       id: redactPtyIdForDiagnostics(ptyId),
