@@ -3,6 +3,7 @@ import type { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-compo
 import type { ComposerAutocomplete } from '../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatMentionFiles } from './composer/pickers/use-native-chat-mention-files'
+import type { NativeChatPickerTriggers } from './composer/pickers/use-native-chat-picker-triggers'
 import type { NativeChatComposerNotice } from './composer/controls/native-chat-composer-notice'
 import type { NativeChatContextUsageSummary } from '../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatAfterStopSend } from './composer/submit/native-chat-composer-target'
@@ -73,6 +74,7 @@ export type NativeChatComposerFieldProps = {
   onChoosePickerItem: (item: NativeChatPickerItem) => void
   onRetrySkills: () => void
   onChooseMentionFile: (path: string) => void
+  pickerTriggers?: NativeChatPickerTriggers
   /** The pointer moved onto an `@` row, which takes the one highlight. */
   onHoverMentionOption?: (index: number) => void
   onRemoveImageAttachment: (id: string) => void

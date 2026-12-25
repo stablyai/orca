@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   applyMentionSuggestion,
-  deriveComposerAutocomplete
+  deriveComposerAutocomplete,
+  insertNativeChatPickerTrigger
 } from './native-chat-composer-autocomplete'
+import { getNativeChatAgentProfile } from '../commands/native-chat-agent-profiles'
 
 function autocompleteAtEnd(draft: string) {
   return deriveComposerAutocomplete(draft, draft.length, [])
@@ -66,5 +68,43 @@ describe('applyMentionSuggestion', () => {
 
   it('leaves a pick after whitespace unchanged', () => {
     expect(applyMentionSuggestion('ask @Al', 7, 'Alice', '@Alice').draft).toBe('ask @Alice ')
+  })
+})
+
+describe('insertNativeChatPickerTrigger', () => {
+  const profile = getNativeChatAgentProfile('claude')
+
+  it.each([
+    ['', 0, 0],
+    ['fix the bug', 11, 11],
+    ['fix the bug', 3, 3],
+    ['fix the bug ', 12, 12],
+    ['mail a', 6, 6],
+    ['fix the bug', 4, 7],
+    ['看看', 2, 2],
+    ['line\n', 5, 5]
+  ])('opens both menus where %j is typed into at [%i, %i)', (draft, start, end) => {
+    for (const [trigger, mode] of [
+      ['/', 'slash'],
+      ['@', 'mention']
+    ] as const) {
+      const typed = insertNativeChatPickerTrigger(draft, start, end, trigger)
+      expect(typed.draft).toBe(`${draft.slice(0, start)}${typed.text}${draft.slice(end)}`)
+      expect(typed.caret).toBe(start + typed.text.length)
+      expect(deriveComposerAutocomplete(typed.draft, typed.caret, [], [], profile).mode).toBe(mode)
+    }
+  })
+
+  it('types a bare trigger after whitespace and a spaced one after a word', () => {
+    expect(insertNativeChatPickerTrigger('ask ', 4, 4, '@')).toEqual({
+      text: '@',
+      draft: 'ask @',
+      caret: 5
+    })
+    expect(insertNativeChatPickerTrigger('ask', 3, 3, '/')).toEqual({
+      text: ' /',
+      draft: 'ask /',
+      caret: 5
+    })
   })
 })
