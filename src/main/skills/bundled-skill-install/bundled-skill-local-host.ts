@@ -51,7 +51,8 @@ export async function localBundledSkillInput(options: {
               resolveClaudeDefaultHome(
                 destination.homeDirectory,
                 readUserClaudeConfigDir(process.env)
-              )
+              ),
+            destination.homeDirectory
           )
         : {},
     stateDirectory: join(options.userDataPath, 'skill-installs'),

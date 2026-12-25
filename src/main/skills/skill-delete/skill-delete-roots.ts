@@ -65,7 +65,7 @@ export async function buildSkillDeleteRootSet(input: {
   const home = input.homeDir ?? homedir()
   const cwd = input.target.cwd
   const providerRootOverrides =
-    input.providerRootOverrides ?? resolveEnvironmentSkillProviderRoots()
+    input.providerRootOverrides ?? resolveEnvironmentSkillProviderRoots(process.env, home)
   const [claudePluginRoots, antigravityPluginRoots] = await Promise.all([
     discoverClaudePluginSkillSources({
       claudeConfigDir: resolveClaudeConfigDir(home, providerRootOverrides.claude),

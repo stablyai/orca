@@ -76,10 +76,13 @@ export function resolveEnvironmentSkillProviderRoots(
 // HERMES_HOME and DSH_HOME relocate their agent homes; honor them without adding install-provider overrides.
 export function resolveEnvironmentHomeSkillsRoot(
   variable: 'HERMES_HOME' | 'DSH_HOME',
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  userHome: string = homedir()
 ): string | null {
   const agentHome = normalizedRoot(env[variable])
-  return agentHome ? join(agentHome, 'skills') : null
+  return agentHome && isUsableProviderHome(agentHome, resolve(userHome), path)
+    ? join(agentHome, 'skills')
+    : null
 }
 
 // Pi and Prime Agent expand a leading `~` themselves; Copilot and Droid read it as a relative path.
@@ -168,7 +171,7 @@ export function resolveHomeSkillFolderRoot(
   const relocated = normalizedRoot(
     value && override?.expandsHome ? expandLeadingHomePath(value, homeDir) : value
   )
-  return relocated && override
+  return relocated && override && isUsableProviderHome(relocated, resolve(homeDir), path)
     ? join(relocated, ...override.subSegments)
     : join(homeDir, ...defaultSegments)
 }
@@ -236,10 +239,13 @@ export function resolveOpenCodeSkillsRoots(
 
 export function withClaudeSkillProviderRoot(
   roots: SkillProviderRootOverrides,
-  claudeConfigDirectory: string | null | undefined
+  claudeConfigDirectory: string | null | undefined,
+  userHome: string = homedir()
 ): SkillProviderRootOverrides {
   const configDirectory = normalizedRoot(claudeConfigDirectory ?? undefined)
-  return configDirectory ? { ...roots, claude: join(configDirectory, 'skills') } : roots
+  return configDirectory && isUsableProviderHome(configDirectory, resolve(userHome), path)
+    ? { ...roots, claude: join(configDirectory, 'skills') }
+    : roots
 }
 
 type WslEnvironmentProbe = (distro: string) => Promise<string | null>

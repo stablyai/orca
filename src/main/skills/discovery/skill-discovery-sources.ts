@@ -151,11 +151,12 @@ export function buildSkillDiscoverySources(
   const home = args.homeDir ?? homedir()
   const cwd = args.cwd ?? process.cwd()
   const providerRootOverrides =
-    args.providerRootOverrides ?? (args.pathApi ? {} : resolveEnvironmentSkillProviderRoots())
+    args.providerRootOverrides ??
+    (args.pathApi ? {} : resolveEnvironmentSkillProviderRoots(process.env, home))
   // Read host env overrides only on this process's host; a custom path adapter describes another host with POSIX defaults.
   const hermesSkillsRoot = args.pathApi
     ? pathApi.join(home, '.hermes', 'skills')
-    : (resolveEnvironmentHomeSkillsRoot('HERMES_HOME') ??
+    : (resolveEnvironmentHomeSkillsRoot('HERMES_HOME', process.env, home) ??
       resolveDefaultHermesSkillsRoot({ homeDir: home }))
   const qwenCodeSkillsRoot = args.pathApi
     ? pathApi.join(home, '.qwen', 'skills')

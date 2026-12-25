@@ -20,6 +20,7 @@ import {
   type SkillInstallFilesystem
 } from '../filesystem/skill-install-filesystem'
 import { skillDeleteJournalPath, writeSkillDeleteJournal } from './skill-delete-recovery'
+import { withClaudeSkillProviderRoot } from '../providers/skill-provider-runtime-roots'
 
 const roots: string[] = []
 
@@ -287,5 +288,55 @@ describe('deleteSkills', () => {
     )
     expect(result.skills[0]).toMatchObject({ status: 'skipped', blocked: 'plugin' })
     expect(await exists(pluginSkillFile)).toBe(true)
+  })
+
+  it('never authorizes deleting from $HOME or ancestor homes via relocated env overrides', async () => {
+    const outer = await mkdtemp(join(tmpdir(), 'orca-skill-delete-containment-'))
+    roots.push(outer)
+    const home = join(outer, 'home')
+    const stateDirectory = join(outer, 'state')
+    const homeVictimFile = join(home, 'skills', 'personal', 'SKILL.md')
+    const ancestorVictimFile = join(outer, 'skills', 'shared', 'SKILL.md')
+    const droidAncestorFile = join(outer, '.factory', 'skills', 'shared', 'SKILL.md')
+    const validRelocatedHome = join(outer, 'custom-copilot')
+    const validRelocatedFile = join(validRelocatedHome, 'skills', 'ok', 'SKILL.md')
+    for (const file of [
+      homeVictimFile,
+      ancestorVictimFile,
+      droidAncestorFile,
+      validRelocatedFile
+    ]) {
+      await mkdir(join(file, '..'), { recursive: true })
+      await writeFile(file, '---\nname: s\ndescription: D\n---\n')
+    }
+
+    for (const [envVar, value, victim] of [
+      ['HERMES_HOME', home, homeVictimFile],
+      ['PI_CODING_AGENT_DIR', '~', homeVictimFile],
+      ['COPILOT_HOME', outer, ancestorVictimFile],
+      ['FACTORY_HOME_OVERRIDE', outer, droidAncestorFile]
+    ] as const) {
+      vi.unstubAllEnvs()
+      vi.stubEnv('CLAUDE_CONFIG_DIR', '')
+      vi.stubEnv(envVar, value)
+      const result = await run(home, stateDirectory, await request(victim))
+      expect(result.skills[0], `${envVar}=${value}`).toMatchObject({
+        status: 'skipped',
+        blocked: 'unowned'
+      })
+      expect(await exists(victim), `${envVar}=${value}`).toBe(true)
+    }
+
+    vi.unstubAllEnvs()
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '')
+    vi.stubEnv('COPILOT_HOME', validRelocatedHome)
+    const allowed = await run(home, stateDirectory, await request(validRelocatedFile))
+    expect(allowed.skills[0]?.status).toBe('deleted')
+    expect(await exists(validRelocatedFile)).toBe(false)
+    expect(withClaudeSkillProviderRoot({}, home, home)).toEqual({})
+    expect(withClaudeSkillProviderRoot({}, outer, home)).toEqual({})
+    expect(withClaudeSkillProviderRoot({}, validRelocatedHome, home)).toEqual({
+      claude: join(validRelocatedHome, 'skills')
+    })
   })
 })

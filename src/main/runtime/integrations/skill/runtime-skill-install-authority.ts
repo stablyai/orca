@@ -85,13 +85,13 @@ export async function resolveSkillProviderRoots(
   }
   const roots = destination.wslDistro
     ? await resolveWslSkillProviderRoots(destination.wslDistro)
-    : resolveEnvironmentSkillProviderRoots()
+    : resolveEnvironmentSkillProviderRoots(process.env, destination.homeDirectory)
   const config = host.getClaudeConfigDirectory?.(
     destination.wslDistro
       ? { runtime: 'wsl', wslDistro: destination.wslDistro }
       : { runtime: 'host' }
   )
-  return withClaudeSkillProviderRoot(roots, config)
+  return withClaudeSkillProviderRoot(roots, config, destination.homeDirectory)
 }
 
 export async function resolveSkillDiscoveryProviderRoots(

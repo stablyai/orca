@@ -245,7 +245,8 @@ export async function discoverSkills(args: {
   const pluginCwd = args.cwd && args.includeCwd !== false && includePlugins ? args.cwd : undefined
   const gateStopped = args.readStoppedWslRootsFor !== 'all'
   const mayReadStopped = stoppedRootReader(args.readStoppedWslRootsFor)
-  const providerRootOverrides = args.providerRootOverrides ?? resolveEnvironmentSkillProviderRoots()
+  const providerRootOverrides =
+    args.providerRootOverrides ?? resolveEnvironmentSkillProviderRoots(process.env, homeDir)
   // CLAUDE_CONFIG_DIR may relocate Claude's plugin metadata into a WSL distro.
   const claudeConfigDir = resolveClaudeConfigDir(homeDir, providerRootOverrides.claude)
   const stoppedMetadata = await stoppedPluginMetadataDirs(
