@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { BotGroup, BotGroupMessage } from '../../shared/bots/bot-group'
-import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
+import { botGroupRoomMailAddress } from '../../shared/bots/groups/bot-group-room-mail'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { remoteRoomMailArrived } from './bot-group-remote-answers'
 import type { BotGroupRuntime } from './bot-group-runtime'
