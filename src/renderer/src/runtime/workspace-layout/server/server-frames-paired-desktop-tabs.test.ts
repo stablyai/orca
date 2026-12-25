@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { projectSessionTabFileHosts } from '../../../../../shared/remote-runtime/session-graph/session-tab-file-host-projection'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH,
+  type RuntimeMobileSessionTabsResult
+} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useAppStore } from '@/store/index'
 import { createWorkspaceAsleepCheck } from '@/components/sidebar/worktree-list/listing/sleeping-sweep-visibility'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -13,7 +16,10 @@ import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { buildMobileSessionTabSnapshots } from '../../sync-runtime-graph/mobile-session-snapshots'
 import { getBrowserPageRemoteOwnerEnvironmentId } from '../../browser/ownership/remote-browser-tab-ownership'
 import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { applyFreshWebSessionTabsSnapshots } from '../../web-session-tabs-sync/snapshots/snapshot-api'
 import { resetMirroredTerminalTabsForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
+import { resetWebSessionTabsSnapshotFreshnessForTests } from '../../web-session-tabs-sync/tracking/tracking-lifecycle'
+import { applyMovedInSessionRehydration } from '../../window-ownership/window-ownership-move-in-apply'
 import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
 import {
   CAPABLE,
@@ -24,6 +30,7 @@ import {
   LEAF_ID,
   mirrorSnapshot,
   NOW,
+  SECOND_LEAF_ID,
   senderSnapshot,
   serverLayout,
   serverTerminalTab,
@@ -165,7 +172,7 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
   afterEach(() => {
     harness.uninstallAll()
     setFrameDrawnServerWorkspaces(ENV, new Set())
-    resetMirroredTerminalTabsForTests()
+    resetWebSessionTabsSnapshotFreshnessForTests()
     useAppStore.setState({ worktreesByRepo: {} })
     vi.unstubAllGlobals()
   })
@@ -223,11 +230,18 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
 
   it('puts a tab that came before the first frame in the server’s group', async () => {
     const { store, send, rows } = open()
-    store.setState({ groupsByWorktree: {}, layoutByWorktree: {}, activeGroupIdByWorktree: {} })
+    store.setState({
+      activeWorktreeId: WT,
+      groupsByWorktree: {},
+      layoutByWorktree: {},
+      activeGroupIdByWorktree: {}
+    })
     mirrorSnapshot(store, DESKTOP, desktopFrame(['page'], 1))
     await send({ [WT]: layoutWithDesktopTab(['host-tab-1'], 'page') })
     expect(rows().groups).toEqual([[HOST_GROUP, ['web-terminal-host-tab-1', 'row-page']]])
     expect(store.getState().layoutByWorktree[WT]).toEqual({ type: 'leaf', groupId: HOST_GROUP })
+    expect(store.getState().groupsByWorktree[WT]?.[0]?.activeTabId).toBe('web-terminal-host-tab-1')
+    expect(store.getState().activeTabType).toBe('terminal')
   })
 
   it('drops the tab once its desktop is unpaired or the server removes the workspace', async () => {
@@ -587,6 +601,141 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
       store.getState().hydrateBrowserSession(saved, { replaceWorkspaceKeys: [WT] })
       expect(drawnIds(store)).toEqual(drawn)
       expect(store.getState().remoteBrowserPageHandlesByPageId.own?.environmentId).toBe(DESKTOP)
+    })
+
+    const LAYOUT = {
+      type: 'split' as const,
+      direction: 'horizontal' as const,
+      first: { type: 'leaf' as const, groupId: 'g-left' },
+      second: { type: 'leaf' as const, groupId: 'g-right' }
+    }
+    const splitFrame = (): RuntimeMobileSessionTabsResult => ({
+      ...sessionTabs(
+        [
+          surface('host-tab-1', LEAF_ID, 'terminal-1'),
+          surface('host-tab-2', SECOND_LEAF_ID, 'terminal-2')
+        ],
+        1
+      ),
+      activeGroupId: 'g-left',
+      tabGroups: [
+        { id: 'g-left', activeTabId: 'host-tab-1', tabOrder: ['host-tab-1'] },
+        { id: 'g-right', activeTabId: 'host-tab-2', tabOrder: ['host-tab-2'] }
+      ],
+      tabGroupLayout: LAYOUT
+    })
+    const emptyFrame = (publicationEpoch = 'epoch-1'): RuntimeMobileSessionTabsResult => ({
+      ...sessionTabs([], 1),
+      publicationEpoch,
+      activeGroupId: null,
+      activeTabType: null
+    })
+    function undrawnStore() {
+      const store = createTestStore()
+      mocks.owners.set(WT, ENV)
+      harness.setServers(store, OLDER_SERVERS)
+      store.setState({
+        worktreesByRepo: useAppStore.getState().worktreesByRepo,
+        activeWorktreeId: WT
+      })
+      return store
+    }
+    /** Decides and applies the frame, as its subscription does. */
+    function receive(
+      store: ReturnType<typeof createTestStore>,
+      environmentId: string,
+      frame: RuntimeMobileSessionTabsResult
+    ) {
+      store.setState(applyFreshWebSessionTabsSnapshots(store.getState(), [frame], environmentId))
+    }
+    const drawnGroups = (store: ReturnType<typeof createTestStore>) =>
+      (store.getState().groupsByWorktree[WT] ?? []).map((group) => [
+        group.id,
+        group.tabOrder,
+        group.activeTabId
+      ])
+    const PAGE_AND_SPLIT = [
+      ['g-left', ['web-terminal-host-tab-1', 'row-page'], 'web-terminal-host-tab-1'],
+      ['g-right', ['web-terminal-host-tab-2'], 'web-terminal-host-tab-2']
+    ]
+
+    it('takes the server’s split when the other desktop’s frame came first', () => {
+      const store = undrawnStore()
+      receive(store, DESKTOP, desktopFrame(['page'], 1))
+      receive(store, ENV, splitFrame())
+      expect(drawnGroups(store)).toEqual(PAGE_AND_SPLIT)
+      const state = store.getState()
+      expect(state.layoutByWorktree[WT]).toEqual(LAYOUT)
+      expect(state.activeGroupIdByWorktree[WT]).toBe('g-left')
+      expect([state.activeTabType, state.activeTabId]).toEqual([
+        'terminal',
+        'web-terminal-host-tab-1'
+      ])
+      expect(state.unifiedTabsByWorktree[WT]?.find((tab) => tab.id === 'row-page')?.groupId).toBe(
+        'g-left'
+      )
+    })
+
+    it('takes no unpublished frame for the server’s answer', () => {
+      const store = undrawnStore()
+      receive(store, DESKTOP, desktopFrame(['page'], 1))
+      receive(store, ENV, emptyFrame(UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH))
+      receive(store, DESKTOP, desktopFrame(['page'], 2))
+      expect(drawnIds(store).rows).toEqual(['row-page'])
+      expect(drawnGroups(store)).toEqual([])
+      receive(store, ENV, splitFrame())
+      expect(drawnGroups(store)).toEqual(PAGE_AND_SPLIT)
+    })
+
+    it('leaves an empty group alone until the server answers, however many desktops list pages', () => {
+      const store = undrawnStore()
+      const groupId = store.getState().ensureWorktreeRootGroup(WT)
+      receive(store, DESKTOP, desktopFrame(['page'], 1))
+      receive(store, 'third-desktop', desktopFrame(['third'], 1))
+      expect(drawnIds(store).rows).toEqual(['row-page', 'row-third'])
+      expect(drawnGroups(store)).toEqual([[groupId, [], null]])
+      receive(store, ENV, splitFrame())
+      expect(drawnGroups(store)).toEqual([
+        [
+          groupId,
+          ['web-terminal-host-tab-1', 'web-terminal-host-tab-2', 'row-page', 'row-third'],
+          'web-terminal-host-tab-1'
+        ]
+      ])
+    })
+
+    it.each([
+      ['before', [DESKTOP, ENV]],
+      ['after', [ENV, DESKTOP]]
+    ])('shows a page listed %s the server says the workspace is empty', (_when, senders) => {
+      const store = undrawnStore()
+      for (const sender of senders) {
+        receive(store, sender, sender === ENV ? emptyFrame() : desktopFrame(['page'], 1))
+      }
+      expect(drawnGroups(store)).toEqual([[expect.any(String), ['row-page'], 'row-page']])
+    })
+
+    it('draws a moved-in split as saved when the other desktop’s frame came first', () => {
+      const source = undrawnStore()
+      receive(source, ENV, splitFrame())
+      source.getState().focusGroup(WT, 'g-right')
+      const session = buildWorkspaceSessionPayload(source.getState())
+      resetWebSessionTabsSnapshotFreshnessForTests()
+
+      const store = undrawnStore()
+      receive(store, DESKTOP, desktopFrame(['page'], 1))
+      applyMovedInSessionRehydration({
+        store,
+        isRuntimePartition: true,
+        snapshot: { ownerByWorkspace: {} },
+        entries: [],
+        stillOwned: [WT],
+        session
+      })
+      const state = store.getState()
+      expect(drawnGroups(store)).toEqual(PAGE_AND_SPLIT)
+      expect(state.layoutByWorktree[WT]).toEqual(LAYOUT)
+      expect(state.activeGroupIdByWorktree[WT]).toBe('g-right')
     })
   })
 })

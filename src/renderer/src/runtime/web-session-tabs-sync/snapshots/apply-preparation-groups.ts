@@ -16,6 +16,7 @@ import {
 import { sanitizeRecentTabIds, pushRecentTabId } from './state-equality-core'
 import { keepSplitLandingPlacement } from '../placement/split-landing-placement'
 import { prepareMergedBrowserGroupUpdates } from '../tab-projection/mirrored-browser-tab-dedupe'
+import { unplacedPairedDesktopTabs, withTabsInFirstGroup } from './unplaced-paired-desktop-tabs'
 
 export function prepareWebSessionTabsSnapshotGroups(
   base: ReturnType<typeof prepareWebSessionTabsSnapshotUnified>
@@ -51,6 +52,7 @@ export function prepareWebSessionTabsSnapshotGroups(
     currentUnifiedTabs
   } = base
   const currentGroups = state.groupsByWorktree[worktreeId] ?? []
+  const { awaitsServerLayout, tabIds: unplacedTabIds } = unplacedPairedDesktopTabs(base)
   const keepsServerGroups = options?.keepsServerGroups === true && currentGroups.length > 0
   const pairedFrameKeepsRows =
     options?.contentScope === 'browser' &&
@@ -70,6 +72,9 @@ export function prepareWebSessionTabsSnapshotGroups(
   )
   // Existing client groups own placement: append unseen tabs, drop vanished tabs and honor explicit focus. Only first adoption takes host order/actives/layout.
   const clientOwnedPlacement = (() => {
+    if (awaitsServerLayout) {
+      return null
+    }
     if (!nextUnifiedTabs && !keepsServerGroups && !pairedFrameKeepsRows) {
       return keepSplitLandingPlacement(state, worktreeId, currentGroups)
     }
@@ -140,6 +145,7 @@ export function prepareWebSessionTabsSnapshotGroups(
           ...(afterTabId ? { afterTabId } : {})
         }
       })
+    adoptedTabs.push(...unplacedTabIds.map((tabId) => ({ tabId, groupId: targetGroupId })))
     if (pairedFrameKeepsRows && adoptedTabs.length === 0 && placementMoves.length === 0) {
       return {
         groups: currentGroups,
@@ -164,9 +170,9 @@ export function prepareWebSessionTabsSnapshotGroups(
         keepsServerGroups || isWebSessionBrowserPlacementGroupReserved({ worktreeId, groupId })
     })
   })()
-  const nextGroups = (() => {
-    if (clientOwnedPlacement) {
-      return clientOwnedPlacement.groups
+  const adoptedGroups = (() => {
+    if (clientOwnedPlacement || awaitsServerLayout) {
+      return null
     }
     if (!nextUnifiedTabs || nextUnifiedTabs.length === 0) {
       return null
@@ -243,6 +249,16 @@ export function prepareWebSessionTabsSnapshotGroups(
     )
   })()
 
+  const nextGroups = (() => {
+    if (clientOwnedPlacement) {
+      return clientOwnedPlacement.groups
+    }
+    if (awaitsServerLayout) {
+      return currentGroups.length > 0 ? currentGroups : null
+    }
+    return withTabsInFirstGroup(adoptedGroups, unplacedTabIds)
+  })()
+
   const nextTabBarOrder = (() => {
     const current = state.tabBarOrderByWorktree[worktreeId] ?? []
     const validTabBarIds = new Set([
@@ -284,6 +300,7 @@ export function prepareWebSessionTabsSnapshotGroups(
     currentGroups,
     clientGroupIdByLocalTabId,
     clientOwnedPlacement,
+    placesWaitingTabs: !awaitsServerLayout && unplacedTabIds.length > 0,
     nextGroups,
     nextTabBarOrder
   }

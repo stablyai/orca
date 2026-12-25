@@ -70,6 +70,8 @@ export type WebSessionTabsSnapshotApplyOptions = {
   contentScope?: 'all' | 'agent-session' | 'browser'
   /** The workspace's server draws its groups: the frame may not add, drop or rearrange one. */
   keepsServerGroups?: boolean
+  /** The workspace's server has not published its tabs yet: a paired desktop's rows wait for its groups. */
+  awaitsServerLayout?: boolean
   requestReceivedFrame?: number
   preserveLocalLayout?: boolean
   /** Leave pending focus intent intact for frame-drawn workspaces whose snapshot tab patch is dropped. */

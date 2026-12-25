@@ -1,10 +1,15 @@
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { browserPagesOnlySessionTabs } from '../../../../../shared/remote-runtime/session-graph/session-tabs-without'
 import { useAppStore } from '@/store/index'
 import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
 import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { otherRuntimeOwningWorktree } from '../identity/session-tabs-frame-owner'
-import type { WebSessionTabsSnapshotApplyOptions } from '../state'
+import {
+  latestSessionTabsSnapshotByWorktree,
+  sessionTabsFreshnessKey,
+  type WebSessionTabsSnapshotApplyOptions
+} from '../state'
 import { carryBrowserInitializationReceipt } from '../tab-projection/browser-initialization-presentation'
 
 export type ScopedSessionTabsFrame = {
@@ -26,11 +31,25 @@ export function scopeSessionTabsFrame(
       ? null
       : otherRuntimeOwningWorktree(useAppStore.getState(), environmentId, snapshot.worktree)
   if (!server) {
-    return { snapshot, options, isPairedDesktopFrame: false }
+    return {
+      snapshot,
+      options: hostSnapshotAffirmsWorktreeContents(snapshot)
+        ? options
+        : { ...options, awaitsServerLayout: true },
+      isPairedDesktopFrame: false
+    }
   }
+  const route = serverLayoutApplyRoute(server, snapshot.worktree)
+  const keepsServerGroups = isFrameDrawnServerWorkspace(server, snapshot.worktree)
+  const latest = latestSessionTabsSnapshotByWorktree.get(
+    sessionTabsFreshnessKey(server, snapshot.worktree)
+  )
+  const serverAnswered = keepsServerGroups
+    ? route !== null
+    : latest !== undefined && hostSnapshotAffirmsWorktreeContents(latest)
   // Released desktops list the server's own tabs too, without naming the server.
   const serverTabIds = new Set(
-    serverLayoutApplyRoute(server, snapshot.worktree)
+    route
       ?.serverLayout?.()
       ?.browserTabs.flatMap((tab) => (tab.clientHost?.desktopOnly ? [] : [tab.id]))
   )
@@ -44,7 +63,8 @@ export function scopeSessionTabsFrame(
     options: {
       ...options,
       contentScope: 'browser',
-      keepsServerGroups: isFrameDrawnServerWorkspace(server, snapshot.worktree)
+      keepsServerGroups,
+      awaitsServerLayout: !serverAnswered
     },
     isPairedDesktopFrame: true
   }

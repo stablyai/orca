@@ -19,6 +19,7 @@ export function applyWorktreeRecordUpdates(context: WorktreeRecordContext) {
     nextGroups,
     clientOwnedPlacement,
     adoptsInitialHostGroups,
+    placesWaitingTabs,
     retainedUnifiedTabs,
     mirroredUnifiedTabs,
     mirroredTerminalIds,
@@ -52,7 +53,9 @@ export function applyWorktreeRecordUpdates(context: WorktreeRecordContext) {
 
   // Group membership is the source of truth for client placement and initial host adoption.
   const placedUnifiedTabs = (() => {
-    const groups = clientOwnedPlacement?.groups ?? (adoptsInitialHostGroups ? nextGroups : null)
+    const groups =
+      clientOwnedPlacement?.groups ??
+      (adoptsInitialHostGroups || placesWaitingTabs ? nextGroups : null)
     if (!groups || !nextUnifiedTabs) {
       return nextUnifiedTabs
     }
