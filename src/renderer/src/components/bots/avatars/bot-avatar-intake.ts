@@ -3,7 +3,7 @@ import {
   BOT_AVATAR_SOURCE_TYPES,
   MAX_BOT_AVATAR_SOURCE_BYTES
 } from '../../../../../shared/bot-avatar'
-import { BOT_AVATAR_TOO_SMALL } from '../../../../../shared/bots/bot-avatar-square'
+import { BOT_AVATAR_TOO_SMALL } from '../../../../../shared/bots/avatars/bot-avatar-square'
 import { avatarPngFromIcns, hasIcnsMagic } from './bot-avatar-icns'
 import { squareAvatarPng } from './bot-avatar-upload'
 
