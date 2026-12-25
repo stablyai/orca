@@ -70,6 +70,11 @@ export function agentMenuRowReady(row: NewTabAgentMenuRow): boolean {
   return row.kind === 'cli' || row.kind === 'terminal' || (row.kind === 'chat' && !row.setup)
 }
 
+/** The agent is installed, but its CLI must be updated before it can chat. */
+export function agentMenuRowTooOld(row: NewTabAgentMenuRow): boolean {
+  return row.kind === 'chat-unavailable' && row.reason === 'too-old'
+}
+
 /** The same readiness for a whole-agent row showing `surface`: its chat must not be one that installs the agent first. */
 export function agentPickerSurfaceReady(
   entry: { rows: readonly NewTabAgentMenuRow[] },
@@ -90,7 +95,8 @@ export function buildNewTabAgentMenuRows(args: {
   chatProgram: (agent: TuiAgent) => ChatProgramObservation
   /** Offer chats for agents the host lacks: the chat walks through installing and signing in. */
   offerAgentSetup?: boolean
-  /** Include installed chat-only agents (no CLI) even when the default surface is terminal. */
+  /** Even when the default surface is terminal, include installed chat-only agents (no CLI) and say
+   *  which CLIs are too old to chat. */
   includeChatOnlyInstalled?: boolean
   hostPlatform?: string | null
 }): NewTabAgentMenuRow[] {
@@ -132,6 +138,8 @@ export function buildNewTabAgentMenuRows(args: {
     if (!displayed) {
       if (answer === 'yes') {
         chatToo.add(agent)
+      } else if (answer === 'too-old' && args.includeChatOnlyInstalled) {
+        unavailable.set(agent, 'too-old')
       }
       continue
     }

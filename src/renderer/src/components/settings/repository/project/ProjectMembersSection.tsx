@@ -21,8 +21,10 @@ import type {
 } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'
 import {
@@ -129,7 +131,7 @@ export function ProjectMembersSection({
         return true
       },
       (error) => {
-        setErrorText(error instanceof Error ? error.message : String(error))
+        setErrorText(errorMessage(error))
         setSaving(false)
         return false
       }
@@ -170,7 +172,7 @@ export function ProjectMembersSection({
         }
       })
       .catch((error: unknown) => {
-        setErrorText(error instanceof Error ? error.message : String(error))
+        setErrorText(errorMessage(error))
       })
   }
 
@@ -207,16 +209,18 @@ export function ProjectMembersSection({
             ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
           })
         }
-        await persistMembers([...members, ...addedMembers])
-        toast.success(
-          t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
-            count: addedMembers.length,
-            defaultValue_one: 'Added {{count}} repository from folder'
-          })
-        )
+        const saved = await persistMembers([...members, ...addedMembers])
+        if (saved) {
+          toast.success(
+            t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
+              count: addedMembers.length,
+              defaultValue_one: 'Added {{count}} repository from folder'
+            })
+          )
+        }
       })
       .catch((error: unknown) => {
-        setErrorText(error instanceof Error ? error.message : String(error))
+        setErrorText(readIpcErrorDetail(error) ?? String(error))
         setSaving(false)
       })
   }
@@ -251,11 +255,11 @@ export function ProjectMembersSection({
       description={sectionDescription}
       keywords={searchKeywords(
         [
-          { key: 'auto.components.settings.repository.search.6469de5368', fallback: 'project' },
-          { key: 'settings.project.search.multiRepo', fallback: 'multi-repo' },
-          { key: 'settings.project.search.members', fallback: 'members' },
-          { key: 'settings.project.search.repositories', fallback: 'repositories' },
-          { key: 'settings.project.search.folders', fallback: 'folders' }
+          ['auto.components.settings.repository.search.6469de5368', 'project'],
+          ['settings.project.search.multiRepo', 'multi-repo'],
+          ['settings.project.search.members', 'members'],
+          ['settings.project.search.repositories', 'repositories'],
+          ['settings.project.search.folders', 'folders']
         ],
         t
       )}

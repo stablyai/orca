@@ -38,7 +38,7 @@ export function shownNextRunAt(nextRunAt: number, now: number): number {
 }
 
 /** FNV-1a of the id with a murmur3 finalizer, so ids differing in one character still spread; in [0, 1). */
-function idFraction(id: string): number {
+export function idFraction(id: string): number {
   let hash = 0x811c9dc5
   for (let index = 0; index < id.length; index += 1) {
     hash ^= id.charCodeAt(index)

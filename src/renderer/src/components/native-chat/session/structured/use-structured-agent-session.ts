@@ -86,13 +86,14 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const commandPending = useNativeChatViewGuardRef('command-pending', false)
   const legacyLaunchStop = useStructuredLegacyLaunchStop(sessionId)
   const transportState = useStructuredAgentSessionTransportState(state, transportEnabled)
+  const readOptions = args.readComposerOptions !== false
   const options = useStructuredAgentSessionOptions({
     agent,
     sessionId,
     target,
     transportEnabled,
-    isVisible: args.isVisible,
-    providerVisible,
+    isVisible: args.isVisible && readOptions,
+    providerVisible: providerVisible && readOptions,
     providerStarting,
     ...(args.providerRunning ? { providerRunning: true } : {}),
     ...(args.hostOptionStamp ? { hostOptionStamp: args.hostOptionStamp } : {}),
@@ -205,13 +206,14 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     send,
     agent
   })
+  const monitoring = transportState.backgroundTasks.isMonitoring
   const liveQueue = transportEnabled && readCurrent && state.status === 'ready'
   const queuedController = useStructuredAgentSessionQueuedMessages({
     ...transportState,
     enabled: queueCapability === 'supported' && transportState.fence !== null,
-    batchCurrent: readCurrent && !conversationBusy,
-    nextWhileMonitoring:
-      liveQueue && transportState.backgroundTasks.isMonitoring ? state.nextQueuedMessageId : null,
+    // A running turn no longer blocks Send all; background monitoring alone still does.
+    batchCurrent: readCurrent && !sending && !monitoring,
+    nextWhileMonitoring: liveQueue && monitoring ? state.nextQueuedMessageId : null,
     hasPendingPrompt: prompts.length > 0,
     isWorking,
     chatAgent: agent,

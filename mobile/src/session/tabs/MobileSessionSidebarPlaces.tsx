@@ -1,7 +1,7 @@
 import { useMemo, type ComponentType } from 'react'
 import { Text, View } from 'react-native'
 import { Folder, GitBranch, ListChecks } from 'lucide-react-native'
-import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
+import { CountBadge } from '../../components/feedback/CountBadge'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { prStateIcon } from '../../source-control/review/status/pr-state-token'
 import { spacing, type } from '../../theme/mobile-theme'
@@ -28,12 +28,26 @@ type Place = {
   onPress: () => void
 }
 
+export type MobileSessionSidebarPlacesController = Pick<
+  MobileSessionController,
+  | 'hostId'
+  | 'worktreeId'
+  | 'isFloatingWorkspaceRoute'
+  | 'itemsOnPhone'
+  | 'routeBot'
+  | 'openBotPanel'
+  | 'showChecksAction'
+  | 'canDockPanel'
+  | 'activePanel'
+  | 'handlePanelTap'
+>
+
 /** The workspace's places: a bot's Items, else Source control and Files; then Checks. */
 export function MobileSessionSidebarPlaces({
   controller,
   sidebar
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionSidebarPlacesController
   sidebar: MobileSessionSidebar
 }) {
   const colors = useMobileColors()
@@ -135,14 +149,7 @@ export function MobileSessionSidebarPlaces({
           <Text style={styles.label} numberOfLines={1}>
             {item.label}
           </Text>
-          {item.badge ? (
-            <NavBarBadge
-              count={item.badge}
-              color={colors.agentQuestion}
-              ringColor="transparent"
-              style={styles.badge}
-            />
-          ) : null}
+          {item.badge ? <CountBadge count={item.badge} /> : null}
         </SidebarRow>
       ))}
     </View>
@@ -153,6 +160,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
   places: { paddingTop: spacing.xs },
   icon: { width: SIDEBAR_MARK_SIZE, alignItems: 'center' },
   // The tab rows' size at the settings weight: a place to go, not a thing in the list.
-  label: { ...type.rowTitle, fontWeight: '400', flex: 1, color: colors.textPrimary },
-  badge: { position: 'relative', top: 0, right: 0 }
+  label: { ...type.rowTitle, fontWeight: '400', flex: 1, color: colors.textPrimary }
 }))

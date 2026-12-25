@@ -197,6 +197,11 @@ export function createTerminalPaneCreatedHandler(
             claimedDeferredSplitHandoff?.preconnectInput
           )
         : {}),
+      // A local split inherits its source cwd. A replayed split only carries placement.
+      ...(effectiveSpawnHints?.placement?.kind === 'split' &&
+      (effectiveSpawnHints.cwd || effectiveSpawnHints.cwdPromise)
+        ? { freshSplit: true }
+        : {}),
       ...(effectiveSpawnHints?.cwd ? { cwd: effectiveSpawnHints.cwd } : {}),
       ...(effectiveSpawnHints?.cwdPromise ? { cwdPromise: effectiveSpawnHints.cwdPromise } : {}),
       ...(effectiveSpawnHints?.placement
@@ -229,6 +234,6 @@ export function createTerminalPaneCreatedHandler(
     syncPaneOutputCadences(deps.panePtyBindingsRef.current)
     context.syncPaneCount()
     scheduleRuntimeGraphSync()
-    context.queueResizeAll(true)
+    context.queueResizeAll()
   }
 }

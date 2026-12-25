@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   getRemoteSshEditorKind,
@@ -15,6 +16,23 @@ const SSH_TARGET = {
   port: 22,
   username: 'alice'
 }
+
+describe('home-relative editor launcher', () => {
+  it('resolves a home-relative Zed launcher locally even for an SSH workspace', () => {
+    const command = '~/.local/bin/zed'
+    const spawnCmd = join(homedir(), '.local', 'bin', 'zed')
+
+    expect(resolveExternalEditorLaunchSpec(command, '/repo')).toMatchObject({
+      kind: 'executable',
+      spawnCmd,
+      spawnArgs: ['/repo']
+    })
+    expect(resolveRemoteSshEditorLaunchSpec(command, '/repo', SSH_TARGET)).toMatchObject({
+      ok: true,
+      launchSpec: { spawnCmd, spawnArgs: ['ssh://alice@dev.example.com:22/repo'] }
+    })
+  })
+})
 
 describe('bundled Zed CLI fallback', () => {
   it('finds every macOS Zed channel bundle and keeps it a Zed remote-SSH launcher', () => {

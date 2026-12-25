@@ -1,12 +1,10 @@
 import { OrcaRuntimeWithHasRecentTerminalOutputPath } from '../output/terminal-output-path'
+import { pickMostRecentActor } from './mobile-subscriber-picks'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeFileCommandSurface } from '../../construction/runtime-file-command-surface'
 
 export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWithHasRecentTerminalOutputPath {
   abstract getMobileDisplayMode(ptyId: string): 'auto' | 'desktop'
-  protected abstract pickMostRecentActor(
-    inner: Map<string, { clientId: string; lastActedAt: number }>
-  ): { clientId: string; lastActedAt: number } | null
   protected abstract setDriver(ptyId: string, next: RuntimeTerminalDriverState): void
   abstract applyRemoteDesktopLayout(ptyId: string, takeBack?: boolean): Promise<boolean>
   protected abstract getAutoRestoreFitMs(): number | null
@@ -33,6 +31,17 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
       }
       clearTimeout(soft.timer)
       this.pendingSoftLeavers.delete(ptyId)
+      const survivor = this.mobileSubscribers.get(ptyId)?.values().next().value
+      if (survivor) {
+        survivor.reportFocusLost ??= soft.reportFocusLost
+      } else {
+        soft.reportFocusLost?.()
+      }
+      // A different phone can take over during the departing phone's grace period.
+      const driver = this.getDriver(ptyId)
+      if (driver.kind === 'mobile' && driver.clientId !== clientId) {
+        continue
+      }
 
       const pending = this.pendingRestoreTimers.get(ptyId)
       if (pending) {
@@ -41,7 +50,7 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
       }
 
       const cur = this.layouts.get(ptyId)
-      // Indefinite hold retains phone dimensions until explicit Restore (docs/mobile-fit-hold.md).
+      // Indefinite hold retains phone dimensions until explicit Restore.
       if (this.remoteDesktopFloor.hasViewers(ptyId)) {
         this.setDriver(ptyId, { kind: 'idle' })
         void this.applyRemoteDesktopLayout(ptyId, this.getAutoRestoreFitMs() != null)
@@ -78,10 +87,15 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
       inner.delete(clientId)
       this.notifyRemoteTerminalViewPresenceChanged(ptyId)
       if (inner.size > 0) {
+        const survivor = inner.values().next().value
+        if (survivor) {
+          survivor.reportFocusLost ??= subscriber.reportFocusLost
+        }
         ptysWithSurvivingPeers.push(ptyId)
       } else {
         this.mobileSubscribers.delete(ptyId)
         ptysToRestore.push({ ptyId, baseline })
+        subscriber.reportFocusLost?.()
       }
     }
     for (const { ptyId, baseline } of ptysToRestore) {
@@ -112,7 +126,7 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
         continue
       }
       const inner = this.mobileSubscribers.get(ptyId)
-      const next = inner ? this.pickMostRecentActor(inner) : null
+      const next = inner ? pickMostRecentActor(inner) : null
       if (!next) {
         continue
       }

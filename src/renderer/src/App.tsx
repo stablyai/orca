@@ -14,6 +14,7 @@ import BotFollowUpsChangeDialog from './components/bots/BotFollowUpsChangeDialog
 import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
 import AccountSwitchDialog from './components/provider-accounts/account-switch/AccountSwitchDialog'
 import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
+import { supportsUnreadIconBadge } from './app-shell/platform/unread-icon-badge-support'
 import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
@@ -26,7 +27,6 @@ import {
   WINDOW_CONTROLS_HEIGHT,
   WINDOW_CONTROLS_WIDTH,
   hasCustomWindowControls,
-  isMac,
   supportsLinuxTilingWindowMode
 } from './app-shell/chrome/app-window-chrome'
 import { useAppChromeLayout, type AppChromeLayout } from './app-shell/chrome/use-app-chrome-layout'
@@ -54,6 +54,7 @@ import { AddToChatPointMenuHost } from './components/native-chat/selection-quote
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
 import { ManagedSignInGateHost } from './components/orca-profiles/ManagedSignInGateHost'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { LazyBackgroundService } from './app-shell/LazyBackgroundService'
@@ -68,7 +69,7 @@ const SkillFreshnessNudge = lazy(() =>
 
 // Local browser pages and the Space window have no event source on paired web clients.
 const desktop = !isWebClientLocation()
-const showsDockBadge = isMac && desktop
+const showsDockBadge = supportsUnreadIconBadge()
 
 function AppGlobalKeybindings({
   layout,
@@ -111,9 +112,11 @@ function App(): React.JSX.Element {
   const windowControlsHeight = compactWorkspaceChrome
     ? 'var(--workspace-tab-row-height)'
     : WINDOW_CONTROLS_HEIGHT
-  const layoutStyle: React.CSSProperties & Record<`--${string}`, string> = compactWorkspaceChrome
-    ? { '--app-header-height': windowControlsHeight }
-    : {}
+  const frameTint = layout.leftSidebarStyle?.['--worktree-sidebar']
+  const layoutStyle: React.CSSProperties & Record<`--${string}`, string> = {
+    ...(compactWorkspaceChrome && { '--app-header-height': windowControlsHeight }),
+    ...(frameTint && { '--shell-frame-tint': frameTint })
+  }
   const floatingWorkspace = useFloatingWorkspacePanel()
   const onboardingGate = useOnboardingAndFeatureTips()
 
@@ -135,11 +138,10 @@ function App(): React.JSX.Element {
   // Portaled sheets/dialogs live outside .app-layout and need root offsets to clear Windows/Linux controls.
   useLayoutEffect(() => {
     const root = document.documentElement.style
-    root.setProperty('--window-controls-width', windowControlsWidth)
     root.setProperty('--window-controls-leading-width', leadingWindowControlsWidth)
     root.setProperty('--window-controls-height', windowControlsHeight)
     root.setProperty('--mac-traffic-lights-width', MAC_TRAFFIC_LIGHTS_WIDTH)
-  }, [leadingWindowControlsWidth, windowControlsHeight, windowControlsWidth])
+  }, [leadingWindowControlsWidth, windowControlsHeight])
 
   const { cancelReturnFocusFrame } = floatingWorkspace
   const setAppRootNode = useCallback(
@@ -156,9 +158,24 @@ function App(): React.JSX.Element {
     <div
       ref={setAppRootNode}
       className="app-layout"
+      data-main-settings={layout.activeView === 'settings' && isMainWindow() ? '' : undefined}
+      data-landing={layout.showLanding || undefined}
+      data-frame-tinted={frameTint ? '' : undefined}
       data-linux-tiling-window-mode={tilingWindowMode || undefined}
       style={layoutStyle}
     >
+      {/* Inheriting every native button width change from the root restyles the entire workspace. */}
+      {createPortal(
+        <style>{`
+          [data-window-controls-inset],
+          .window-controls-titlebar-spacer,
+          .right-sidebar-header-inset,
+          .right-sidebar-header-side-inset {
+            --window-controls-width: ${windowControlsWidth};
+          }
+        `}</style>,
+        document.head
+      )}
       <PersistedUIWriter />
       <LazyBackgroundService boundaryId="app.background.shell-deferred-services">
         <AppShellDeferredServices />

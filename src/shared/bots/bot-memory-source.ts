@@ -1,6 +1,7 @@
 // Where a bot's new memories came from, as Orca saw it: the messages that started its turns, never
 // the bot's say-so. A label is what MEMORY.md and Settings show after "from"; null is the owner.
 import type { AgentJournalItemBody } from '../agent-session/journal/agent-session-journal-types'
+import { isOwnerSourcedBotItemMail } from './bot-item-owner'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import { CONNECTOR_SOURCE_NAMES } from '../connectors/external-conversation-link'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
@@ -79,7 +80,7 @@ function rawOutsideSource(body: AgentJournalItemBody): OutsideSource | null {
   if (body.origin === 'connector') {
     return body.asker ? askerSource(body.asker) : { place: 'a connector message' }
   }
-  return body.from ? { place: 'another agent' } : null
+  return body.from && !isOwnerSourcedBotItemMail(body.from) ? { place: 'another agent' } : null
 }
 
 /** Gathers sources from rows or other gatherings, in order, keeping only what a label can show. */

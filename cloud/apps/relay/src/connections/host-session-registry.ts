@@ -23,7 +23,7 @@ import { CellSeatLog, type CellSeat, type CellSeatChange, type CellSeatFeedPage 
 import { isRelayDatabaseTransientError } from '../database/database.js'
 import { printableCloseReason } from './control-close-reason-text.js'
 import { ControlRenewalBatch } from '../control-leases/control-renewal-batch.js'
-import { RelayStoreError, type RelayCredentialStore, type CredentialReservation } from '../credentials/credential-store.js'
+import { INVITE_BUSY, RelayStoreError, type RelayCredentialStore, type CredentialReservation } from '../credentials/credential-store.js'
 import { HostCloseReasonMemory } from './host-close-reason-memory.js'
 import { MemoryResumeConfirmations } from '../credentials/memory-resume-confirmations.js'
 import { PhoneConnectionLog, type PhoneDatabaseCause } from '../observability/phone-connection-log.js'
@@ -45,7 +45,7 @@ import {
 } from '../observability/relay-observability.js'
 import type { PendingHostDataReservation } from './relay-connection-ledger.js'
 import { closeRelayWebSocket } from './relay-websocket-close.js'
-import { ProcessQueuedByteBudget, wireSplice } from './splice-forwarder.js'
+import { type ProcessQueuedByteBudget, wireSplice } from './splice-forwarder.js'
 
 type VerifyRelayToken = (token: string) => Promise<RelayTokenClaims | null>
 type HostState = 'proving' | 'active' | 'orphaned' | 'drain-only' | 'closed'
@@ -248,7 +248,7 @@ export const DRAIN_RELEASE_BEFORE_CLOSE_MS = 3_000
 export const CONTROL_LEASE_MS = 6 * 60 * 60 * 1000
 export const CONTROL_LEASE_JITTER_MS = 30 * 60 * 1000
 
-// Step 5 on a cell: what the per-cell switch says, and the booking book it admits from.
+// Reserve admission on a cell: what the per-cell switch says, and the booking book it admits from.
 export type CellReserveAdmission = {
   mode: () => CellAdmitMode
   ticketEnforce: () => boolean
@@ -476,7 +476,7 @@ export class HostSessionRegistry {
     return this.reserveMode()
   }
 
-  // Step 6: the seat is authoritative only in reserve mode, so a dead-man trip or admitMode=db
+  // The seat is authoritative only in reserve mode, so a dead-man trip or admitMode=db
   // turns the memory phone path off for new phones too.
   phonePathEffective(): 'db' | 'memory' {
     return this.reserveMode() && this.reserveAdmission?.phonePath?.() === 'memory' ? 'memory' : 'db'
@@ -729,7 +729,7 @@ export class HostSessionRegistry {
     return seat || (left && !NO_REJOIN_CLOSE_CODES.has(left.closeCode ?? 0)) ? 'seated' : null
   }
 
-  // Rule 2: seated here at this epoch, or left here at it within 10 minutes for a reason that
+  // Seated here at this epoch, or left here at it within 10 minutes for a reason that
   // did not move the host away.
   private seatedHereAt(userId: string, relayHostId: string, epoch: number): boolean {
     if (this.drainSentHosts.has(relayHostId)) return false
@@ -863,7 +863,7 @@ export class HostSessionRegistry {
       stageMs[stage] = at - stageCursor
       stageCursor = at
     }
-    // Step 6: a resume is admitted from one device read and the seat, writing no leases.
+    // Memory phone path: a resume is admitted from one device read and the seat, writing no leases.
     let memoryReservation: CredentialReservation | null = null
     let memoryMissedDevice = false
     if (this.config.role === 'cell' && this.phonePathEffective() === 'memory') {
@@ -1079,10 +1079,13 @@ export class HostSessionRegistry {
     }
     markStage('assignment')
     const reservation = await this.store.reserveCredential(hostId, credential)
-    if (!reservation) {
+    if (reservation === null || reservation === INVITE_BUSY) {
       capacityReservation?.release()
       this.observer.recordAuth(false)
-      this.rejectClient(socket, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL)
+      this.rejectClient(
+        socket,
+        reservation === INVITE_BUSY ? RELAY_CLOSE_CODE.LIMIT_EXCEEDED : RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL
+      )
       return null
     }
     return reservation

@@ -9,6 +9,7 @@ import type { AgentSessionLatestTurn } from '../../../shared/agent-session/agent
 import type { HostUsageLimitCut } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { StructuredAgentSessionWorkEvidence } from '../agent-session-wire/observations/structured-agent-session-work-evidence'
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
+import type { ConnectorTurnCommand } from '../../../shared/connectors/connector-turn-activity-line'
 import type { JournalStatusState } from './journal-status-state'
 import type { JournalStatusIndicators } from './journal-status-indicators'
 
@@ -69,6 +70,13 @@ export type JournalObserverResult = {
     activeTurn: { item: AgentJournalRenderItem; turnId: string } | null
     /** The message that opened the running turn (one sent into it joined it); null when none runs. */
     activeTurnOpener?: AgentJournalRenderItem | null
+    /** The turn-opening message behind an open async question, kept once its turn ends. */
+    asyncQuestionOpener?: AgentJournalRenderItem | null
+    /** The command the running turn's shown tool runs. */
+    toolCommand?: ConnectorTurnCommand
+    planWrite?: JournalStatusState['planWrite']
+    /** The item events (`e41`) whose mail the running turn has: opened it, or the agent took it in midway. */
+    activeTurnItemEvents?: string[]
     latestTurn: AgentSessionLatestTurn | null
     actionablePrompts: AgentJournalRenderItem[]
     restatedSubmissions: AgentJournalSubmission[]
@@ -84,7 +92,8 @@ export function copyJournalWorkAuthority(authority: JournalWorkAuthority): Journ
     reopenFloor: authority.reopenFloor && {
       epoch: authority.reopenFloor.epoch,
       sequence: authority.reopenFloor.sequence,
-      ...(authority.reopenFloor.held === undefined ? {} : { held: authority.reopenFloor.held })
+      ...(authority.reopenFloor.held === undefined ? {} : { held: authority.reopenFloor.held }),
+      ...(authority.reopenFloor.lost === undefined ? {} : { lost: authority.reopenFloor.lost })
     },
     stopRevision: authority.stopRevision,
     stop: structuredClone(authority.stop)
@@ -158,38 +167,35 @@ export function sameJournalCurrentWorkAuthority(
   ) {
     return false
   }
-  if (a.record !== b.record) {
-    if (
-      a.record === null ||
+  if (
+    a.record !== b.record &&
+    (a.record === null ||
       b.record === null ||
       a.record.currentFence !== b.record.currentFence ||
       a.record.ownerObservation.claimStatus !== b.record.ownerObservation.claimStatus ||
       a.record.ownerObservation.unreconciled !== b.record.ownerObservation.unreconciled ||
-      a.record.ownerObservation.handoffStage !== b.record.ownerObservation.handoffStage
-    ) {
-      return false
-    }
+      a.record.ownerObservation.handoffStage !== b.record.ownerObservation.handoffStage)
+  ) {
+    return false
   }
-  if (a.ended !== b.ended) {
-    if (
-      !a.ended ||
+  if (
+    a.ended !== b.ended &&
+    (!a.ended ||
       !b.ended ||
       a.ended.fence !== b.ended.fence ||
       a.ended.rootGone !== b.ended.rootGone ||
-      a.ended.cause !== b.ended.cause
-    ) {
-      return false
-    }
+      a.ended.cause !== b.ended.cause)
+  ) {
+    return false
   }
-  if (a.replaced !== b.replaced) {
-    if (
-      !a.replaced ||
+  if (
+    a.replaced !== b.replaced &&
+    (!a.replaced ||
       !b.replaced ||
       a.replaced.fence !== b.replaced.fence ||
-      Boolean(a.replaced.kept) !== Boolean(b.replaced.kept)
-    ) {
-      return false
-    }
+      Boolean(a.replaced.kept) !== Boolean(b.replaced.kept))
+  ) {
+    return false
   }
   if (a.child !== b.child) {
     if (
@@ -201,14 +207,13 @@ export function sameJournalCurrentWorkAuthority(
     ) {
       return false
     }
-    if (a.child.heldSends !== b.child.heldSends) {
-      if (
-        a.child.heldSends === undefined ||
+    if (
+      a.child.heldSends !== b.child.heldSends &&
+      (a.child.heldSends === undefined ||
         b.child.heldSends === undefined ||
-        !sameStringMultiset(a.child.heldSends, b.child.heldSends)
-      ) {
-        return false
-      }
+        !sameStringMultiset(a.child.heldSends, b.child.heldSends))
+    ) {
+      return false
     }
   }
   return (
@@ -228,16 +233,16 @@ export function sameJournalWorkAuthority(
   if (a.stopRevision !== b.stopRevision || !sameJournalCurrentWorkAuthority(a, b)) {
     return false
   }
-  if (a.reopenFloor !== b.reopenFloor) {
-    if (
-      a.reopenFloor === null ||
+  if (
+    a.reopenFloor !== b.reopenFloor &&
+    (a.reopenFloor === null ||
       b.reopenFloor === null ||
       a.reopenFloor.epoch !== b.reopenFloor.epoch ||
       a.reopenFloor.sequence !== b.reopenFloor.sequence ||
-      a.reopenFloor.held !== b.reopenFloor.held
-    ) {
-      return false
-    }
+      a.reopenFloor.held !== b.reopenFloor.held ||
+      a.reopenFloor.lost !== b.reopenFloor.lost)
+  ) {
+    return false
   }
   return a.stop === b.stop || JSON.stringify(a.stop) === JSON.stringify(b.stop)
 }

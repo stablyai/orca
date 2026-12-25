@@ -1,21 +1,19 @@
 import { Circle, House, Laptop, Loader2, Pause, Server, Unplug } from 'lucide-react'
+import { useNow } from '@/lib/window-activity/use-now'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
-import { useBotHomeStatus } from './use-bot-home-status'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostDown } from '@/lib/bot-host-views'
-import { useBotPairedServerAsk } from '@/lib/bot-catalog'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
 import { formatAgentToolPreview } from '../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
-import { foldBotStatus } from '../../../../shared/bots/bot-row-status'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -24,7 +22,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { BotHoverNeedsYou } from './BotHoverNeedsYou'
 import { BotHoverLatestLine, botHostDownText, useBotRowLine } from './BotRowActivityLine'
 import { useBotSoulDescription } from './bot-soul-description'
@@ -40,16 +38,16 @@ export function useBotRowDetails(
 ) {
   const skipHostReads = options?.skipHostReads === true
   const workspaceId = folderWorkspaceKey(home.id)
-  const activity = foldBotStatus(useBotHomeStatus(bot, workspaceId, { skipHostReads }), bot.paused)
-  // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
-  const status = useBotPairedServerAsk(bot) && !bot.paused ? 'permission' : activity
   const hostLabel = useBotHostLabel(bot.hostId)
   const down = useBotHostDown(bot.hostId)
   const offline = down !== null
   const description = useBotSoulDescription(
     skipHostReads ? null : { bot, folderPath: home.folderPath }
   )
-  const { line, limit, now } = useBotRowLine(bot, home, undefined, { skipHostReads })
+  const { line, limit, now, status } = useBotRowLine(bot, home, undefined, {
+    skipHostReads,
+    skipIdleTicks: true
+  })
   return { workspaceId, status, hostLabel, down, offline, description, line, limit, now }
 }
 
@@ -67,7 +65,8 @@ export function BotHoverDetails({
   /** Set for a popped-out bot marker row: renders feed-only state without starting host reads. */
   windowKey?: string | null
 }): React.JSX.Element {
-  const { workspaceId, status, hostLabel, down, description, line, now } = details
+  const { workspaceId, status, hostLabel, down, description, line } = details
+  const now = useNow(60_000)
   const t = useTranslate()
   const shareLine = useBotShareLine(bot)
   const others = useBotOthersWorkScope(windowKey ? null : bot)

@@ -37,6 +37,7 @@ import { BOT_KICKOFF_METHODS } from './bots-kickoff'
 import { newHomeChatOf } from './bots-caller-home'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { namedOrCallerBot } from './bots-caller-bot'
+import { ownerOnly } from './bots-caller-gates'
 import { deleteBotHandler } from './bots-delete-cleanup'
 import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
@@ -81,7 +82,9 @@ export const BOT_METHODS = [
       // A session id names a chat only on its own host, so a paired client's claim names none.
       const sid = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
       const caller = sid ? botOfSession(runtime.bots, sid) : null
-      const records = runtime.bots.list()
+      const records = params.withoutChats
+        ? null
+        : new Map(runtime.bots.list().map((bot) => [bot.id, bot]))
       // A paired client reads each server itself, so only a host's own callers fan out.
       const paired =
         params.allComputers && context.pairedDeviceId === undefined
@@ -91,17 +94,14 @@ export const BOT_METHODS = [
             })
           : null
       const roster = await runtime.bots.roster()
-      if (
-        !params.withoutChats &&
-        roster.some((rosterEntry) => records.some((record) => record.id === rosterEntry.id))
-      ) {
+      if (records && roster.some((entry) => records.has(entry.id))) {
         await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
       }
       const own: BotRosterEntry[] = []
       for (const rosterEntry of roster) {
-        const bot = records.find((record) => record.id === rosterEntry.id)
+        const bot = records?.get(rosterEntry.id)
         let chats: BotRosterEntry['chats'] | null = null
-        if (bot && !params.withoutChats) {
+        if (bot) {
           await yieldToEventLoop()
           // Unreadable chats leave the list printing, without that line.
           try {
@@ -212,7 +212,10 @@ export const BOT_METHODS = [
     name: 'bots.delete',
     ...notShared('workspace'),
     params: BotDelete,
-    handler: (params, { runtime }) => deleteBotHandler(params, runtime)
+    handler: (params, context) => {
+      ownerOnly(context, 'Only your owner deletes a bot, in Orca.')
+      return deleteBotHandler(params, context.runtime)
+    }
   }),
   ...BOT_KICKOFF_METHODS,
   defineMethod({
