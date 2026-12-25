@@ -1,5 +1,6 @@
 // The workers a restart resume holds: each reopens or binds once, and ends bound or given up.
 
+import { paneIdentityKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalPromptSubmitHold } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import { continueResumedWorker } from './resumed-worker-continue'
@@ -58,6 +59,14 @@ export type TerminalWorkerRestartResumeDeps = {
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
 }
 
+export type PaneRestartOwner = {
+  exited: boolean
+  agentExited?: boolean
+  canBind: (process: string) => boolean | 'pending'
+  ownsExit: () => boolean
+  settled: (bound: boolean) => void
+}
+
 export type HeldWorker = {
   claim: WorkerRestartResumeClaim
   /** Today's outcome for this worker: its Dispatch fails and its coordinator hears it was lost. */
@@ -71,7 +80,7 @@ export type HeldWorker = {
   replaced?: true
   /** Held from main's restart stop: every process its restarts stopped, and whether the latest
    *  restart's start has yet to say which conversation it resumed. */
-  restart?: { stopped: Set<string>; startPending: boolean }
+  restart?: { stopped: Set<string>; startPending: boolean; owner?: PaneRestartOwner }
   /** A person's Resume waiting on this worker: told whether its agent came back. */
   settled?: (resumed: boolean) => void
   /** That Resume's answer, which a repeat Resume shares. */
@@ -80,17 +89,31 @@ export type HeldWorker = {
 
 export abstract class RestartResumeHolds {
   protected readonly held = new Map<string, HeldWorker>()
-  protected readonly heldByPaneKey = new Map<string, Set<string>>()
+  protected readonly heldByPaneKey = new Map<string, { paneKey: string; ids: Set<string> }>()
   /** Each in-place hold's lost processes, so a process's exit finds its holds without visiting the rest. */
   protected readonly heldByLostProcess = new Map<string, Set<string>>()
   private readonly reopening = new Set<string>()
   /** Dispatches this start resumed: the restart's own stop report leaves them to their new terminal. */
   protected readonly resumed = new Set<string>()
 
+  holdsPane(paneKey: string): boolean {
+    return !!this.heldForPane(paneKey)
+  }
+
+  deferAgentExit(dispatchId: string): boolean {
+    const worker = this.held.get(dispatchId)
+    const owner = worker?.restart?.owner
+    if (owner && !owner.exited) {
+      owner.agentExited = true
+    }
+    return !!worker
+  }
+
   /** Marks an already-held in-place worker on `paneKey` so `continueResumedWorker` does not double-prompt. */
   skipContinueForHeldPane(paneKey: string): void {
-    for (const worker of this.held.values()) {
-      if (worker.inPlace?.paneKey === paneKey) {
+    for (const id of this.heldForPane(paneKey)?.ids ?? []) {
+      const worker = this.held.get(id)
+      if (worker) {
         worker.skipContinue = true
       }
     }
@@ -104,11 +127,19 @@ export abstract class RestartResumeHolds {
 
   constructor(protected readonly deps: TerminalWorkerRestartResumeDeps) {}
 
+  protected heldForPane(paneKey: string) {
+    return this.heldByPaneKey.get(paneIdentityKey(paneKey))
+  }
+
   protected indexInPlaceHold(dispatchId: string, worker: HeldWorker): void {
     if (!worker.inPlace) {
       return
     }
-    addIndexed(this.heldByPaneKey, worker.inPlace.paneKey, dispatchId)
+    const { paneKey } = worker.inPlace
+    const key = paneIdentityKey(paneKey)
+    const pane = this.heldByPaneKey.get(key) ?? { paneKey, ids: new Set<string>() }
+    pane.ids.add(dispatchId)
+    this.heldByPaneKey.set(key, pane)
     for (const lostProcess of lostProcesses(worker)) {
       addIndexed(this.heldByLostProcess, lostProcess, dispatchId)
     }
@@ -130,7 +161,11 @@ export abstract class RestartResumeHolds {
     }
     this.held.delete(dispatchId)
     if (worker.inPlace) {
-      deleteIndexed(this.heldByPaneKey, worker.inPlace.paneKey, dispatchId)
+      const key = paneIdentityKey(worker.inPlace.paneKey)
+      const pane = this.heldByPaneKey.get(key)
+      if (pane?.ids.delete(dispatchId) && pane.ids.size === 0) {
+        this.heldByPaneKey.delete(key)
+      }
     }
     for (const lostProcess of lostProcesses(worker)) {
       deleteIndexed(this.heldByLostProcess, lostProcess, dispatchId)
@@ -293,7 +328,9 @@ export abstract class RestartResumeHolds {
     console.warn('[orchestration] a terminal worker was not resumed after a restart', {
       dispatchId
     })
-    worker.fail()
+    if (!worker.restart?.owner || worker.restart.owner.ownsExit()) {
+      worker.fail()
+    }
   }
 }
 

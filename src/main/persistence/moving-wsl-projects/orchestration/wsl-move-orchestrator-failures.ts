@@ -20,7 +20,7 @@ export const WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS = [
   6 * 60 * 60_000
 ] as const
 export const WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS = 7 * 24 * 60 * 60_000
-/** Timer re-checks of a deferred move; after the last, it waits for a wake or the user. */
+/** Timer re-checks of a deferred move; the last delay repeats, and none spends an attempt. */
 export const WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS = [60_000, 5 * 60_000, 30 * 60_000] as const
 /** Waiting that is not a failed attempt, retried without costing one. */
 export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS = 5 * 60_000
@@ -80,7 +80,7 @@ function uncountedWait(
 
 export function failedAttempt(
   record: WslMoveOrchestratorRecord,
-  reason: string,
+  { reason, error }: { reason: string; error?: string },
   now: number,
   appVersion: string,
   paused: boolean
@@ -112,7 +112,8 @@ export function failedAttempt(
       kind: 'backoff',
       nextAttemptAt: now + delay,
       reason,
-      retries: retries + 1
+      retries: retries + 1,
+      ...(error ? { error } : {})
     }
     return withWslMoveOrchestratorState(record, next, now)
   }

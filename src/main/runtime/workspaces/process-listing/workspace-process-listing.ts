@@ -1,3 +1,4 @@
+import { recoverStructuredSessionQuestions } from '../../agent-session/lifecycle/structured-session-question-recovery'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import { backfillInstalledBotBackgroundChats } from '../../../bots/bot-background-chat-backfill'
@@ -6,7 +7,7 @@ import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { RuntimeChatWorkerEvents } from '../../orchestration/workers/turn-stops/chat-worker-runtime-events'
+import { RuntimeStructuredChatServices } from '../../agent-session/installation/runtime-structured-chat-services'
 
 import type { RuntimeWorktreePsResult } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { ResolvedWorktreeSnapshot } from '../catalog/runtime-resolved-worktree-cache'
@@ -24,11 +25,10 @@ import {
 import { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace-notification-mute'
-import type { RuntimeWorktreeScanResult } from '../catalog/repo-worktree-resolution-scan'
 import { loadWorktreePsHelpers, worktreePsView } from './worktree-ps-viewer'
 import { structuredHostBotChatSweeps } from './structured-host-bot-chat-sweeps'
 
-export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEvents {
+export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChatServices {
   protected readonly workerAutoReleaseActivity = new WorkerAutoReleaseActivity(
     () => this._orchestrationDb
   )
@@ -92,7 +92,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       session,
       getPaneKey: (leaf) => this.makeRuntimePaneKey(leaf),
       paneOf: (pty) => this.paneOfPty(pty),
-      getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId),
+      getTitleDisplayClear: (ptyId) => this.terminalTitles.displayClear(ptyId),
       getSummary
     })
     ps.applyRuntimeWorktreePsUnverifiableTerminals({
@@ -123,9 +123,9 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     const rowSources = ps.collectRuntimeWorktreeAgentSources({
       mirroredWorktreeIdByTabId,
       connectedPtyEvidence,
-      hookSnapshots: this.paneAgentStatuses(undefined, savedAgentRecords),
+      hookSnapshots: this.paneAgentStatuses.list(undefined, savedAgentRecords),
       readStructuredSummary,
-      screenMayHoldDialog: (ptyId) => this.screenMayHoldAgentDialog(ptyId)
+      screenMayHoldDialog: (ptyId) => this.restoredAgentDialogs.mayStand(ptyId)
     })
     ps.attachRuntimeWorktreeAgentRows({
       summaries,
@@ -134,8 +134,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       orchestrationByPaneKey: this.agentOrchestrationByPaneKey(),
       getSummary,
       conversationName: this.orchestrationSenderNames.agentRowNamer(),
-      agentList: this.readAgentListPublication(),
-      agentListFallbacks: this.readAgentListFallbacks(),
+      agentList: this.agentList.read(),
+      agentListFallbacks: this.agentList.readFallbacks(),
       hostMarks: hostReadMarks ? this.readWindowlessMarks() : null
     })
 
@@ -143,7 +143,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     const page = buildWorktreeListingPage(
       [...summaries.values()].sort(ps.compareWorktreePs),
       limit,
-      withoutHiddenHosts(this.listKnownExecutionHostIds(), runtimeHiddenHostIds(this.store))
+      withoutHiddenHosts(this.terminalHostScope.knownHostIds(), runtimeHiddenHostIds(this.store))
     )
     return includeAgentWait ? ps.attachRuntimeWorktreeAgentRowWaits(page, rowSources, this) : page
   }
@@ -198,22 +198,21 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     return runtimeVisibleRepos(this.store)
   }
 
-  enrichMissingRepoGitRemoteIdentities(): void {
+  // One identity: enrichment calls each distinct callback, and a burst of config writes coalesces.
+  private readonly onRepoIdentitiesEnriched = (): void => {
+    this.invalidateResolvedWorktreeCache()
+    this.notifyReposChanged()
+  }
+
+  enrichMissingRepoGitRemoteIdentities(recheckRepoId?: string): void {
     if (!this.store) {
       return
     }
     scheduleMissingRepoGitRemoteIdentityEnrichment(this.store, {
-      onChanged: () => {
-        this.invalidateResolvedWorktreeCache()
-        this.notifyReposChanged()
-      }
+      onChanged: this.onRepoIdentitiesEnriched,
+      recheckRepoId
     })
   }
-
-  protected abstract getCachedSuccessfulScan(
-    repo: Repo,
-    purpose: 'listing' | 'notification'
-  ): RuntimeWorktreeScanResult | undefined
 
   isWorkspaceNotificationMuted(workspaceId: string): boolean {
     const store = this.store
@@ -224,7 +223,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       {
         store,
         resolvedWorktrees: this.resolvedWorktrees.peek()?.worktrees ?? null,
-        cachedGitRows: (repo) => this.getCachedSuccessfulScan(repo, 'notification')?.worktrees
+        cachedGitRows: (repo) => this.repoScans.cachedSuccess(repo, 'notification')?.worktrees
       },
       workspaceId
     )
@@ -232,7 +231,9 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
 
   /** Admission needs only the ledger; a later chat host must reuse this store. */
   async openAgentSessionRecordStore(): Promise<AgentSessionRecordStore> {
-    return (await openAgentSessionRecordStoreOnce(this.recordStoreLocation())).store
+    const opened = await openAgentSessionRecordStoreOnce(this.recordStoreLocation())
+    recoverStructuredSessionQuestions(this.mobileNotifications, opened)
+    return opened.store
   }
 
   /** CI-line watches run on every host once it serves (`admit`), whether or not a chat was ever opened. */
@@ -255,6 +256,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
   async ensureStructuredAgentSessionHost(
     request?: StructuredAgentSessionHostRequest
   ): Promise<void> {
+    const { chatWorkerEvents, structuredSessionMail } = this
     const { ensureRuntimeStructuredAgentSessionHost } =
       await import('../../agent-session/installation/runtime-structured-agent-session-bootstrap')
     await ensureRuntimeStructuredAgentSessionHost(
@@ -277,7 +279,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
           this.botStructuredSessionHostDeps(requireStore, wire),
         usageLimitAutoContinueHostDeps: () => this.usageLimitAutoContinueHostDeps(),
         resolveStructuredAgentLaunchAccountHome: (record, purpose) =>
-          this.resolveStructuredAgentLaunchAccountHome(record, purpose),
+          this.structuredAccountHomes.resolveForRecord(record, purpose),
         // Codex's launch prepares its selected account again, so here it's only read: prepared once.
         resolveStructuredAgentSwitchAccountHome: (agent, record, permissionMode) =>
           this.resolveStructuredAgentAccountHome(agent, agent === 'codex' ? 'read' : 'launch', {
@@ -286,31 +288,28 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
             launchDirectory: record.launchDirectory,
             ...(permissionMode ? { permissionMode } : {})
           }),
-        prepareStructuredAgentLaunchAccountHome: (record, launchDirectory) =>
-          this.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
-        prepareSelectedCodexHomeForChat: () => this.prepareSelectedCodexHomeForChat(),
-        codexSystemDefaultHomeSelected: () => this.codexSystemDefaultHomeSelected(),
+        prepareLaunchAccountHome: (...args) =>
+          this.structuredAccountHomes.prepareForRecord(...args),
+        prepareSelectedCodexHomeForChat: () => this.selectedCodexHomeForChat.prepare(),
+        codexSystemDefaultHomeSelected: () =>
+          this.structuredAccountHomes.codexSystemDefaultSelected(),
         onStructuredRequestFailureForErrorMail: (failure) =>
-          this.onStructuredRequestFailureForErrorMail(failure),
-        onStructuredIdleProviderDeathForMail: (death) =>
-          this.onStructuredIdleProviderDeathForMail(death),
-        onStructuredUserClosedProviderForMail: (closed) =>
-          this.onStructuredUserClosedProviderForMail(closed),
+          chatWorkerEvents.requestFailed(failure),
+        onStructuredIdleProviderDeathForMail: (death) => chatWorkerEvents.providerDiedIdle(death),
+        onStructuredUserClosedProviderForMail: (closed) => chatWorkerEvents.closedByUser(closed),
         notifyCrewChanges: (change) => this.crewChanges.notify(change),
-        onStructuredSessionStatusForMail: (summary) =>
-          this.onStructuredSessionStatusForMail(summary),
-        observeWorkerAutoReleaseChat: (summary) =>
-          this.workerAutoReleaseActivity.observeChat(summary),
+        onStructuredSessionStatusForMail: (summary) => structuredSessionMail.onStatus(summary),
+        workerAutoReleaseActivity: this.workerAutoReleaseActivity,
         firstWorkRenameRuntime: this,
         structuredAgentStatusSinkFn: this.structuredAgentStatusSinkFn,
-        onStructuredSessionTabHidden: (sessionId) => this.onStructuredSessionTabHidden(sessionId),
-        structuredChatMailOwed: (sessionId, from) => this.structuredChatMailOwed(sessionId, from),
+        onStructuredSessionTabHidden: (sessionId) => structuredSessionMail.onTabHidden(sessionId),
+        structuredChatMailOwed: (sessionId, from) => structuredSessionMail.owed(sessionId, from),
         assertStructuredChatAcquireAdmissible: (record) =>
-          this.assertStructuredChatAcquireAdmissible(record),
+          this.cliWriterGuard.assertChatAcquireAdmissible(record),
         botAttentionDeliveryDeps: () => this.botAttentionDeliveryDeps(),
         readOrchestrationForPaneKey: (paneKey) =>
           this.agentOrchestrationProjection.getForPaneKey(paneKey),
-        dispatchMobileNotification: (event) => this.mobileNotifications.dispatch(event),
+        dispatchMobileNotification: this.dispatchMobileNotification,
         // Through the command surface, so a kept desktop banner hears its prompt settle too.
         reconcileStructuredPromptAttention: (state) =>
           this.reconcileStructuredPromptAttention(state),

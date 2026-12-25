@@ -3,12 +3,12 @@ import 'katex/dist/katex.min.css'
 import '@/assets/rich-markdown-editor.css'
 import { useEditor, type Editor } from '@tiptap/react'
 
-import Placeholder from '@tiptap/extension-placeholder'
 import { Paperclip } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { createRichMarkdownExtensions } from '@/components/editor/rich-markdown/schema/rich-markdown-extensions'
+import { RichMarkdownPlaceholder } from '@/components/editor/rich-markdown/schema/rich-markdown-placeholder'
 import { RichMarkdownToolbar } from '@/components/editor/rich-markdown/commands/RichMarkdownToolbar'
 import {
   getLinkBubblePosition,
@@ -43,6 +43,7 @@ import { createGitHubComposerLinkEventHandlers } from './github-markdown-compose
 import { useGitHubImagePaste } from './use-github-image-paste'
 import { getMarkdownRichModeUnsupportedReason } from '@/components/editor/markdown/render-mode/markdown-rich-mode'
 import {
+  editorErrorAttributes,
   GITHUB_MARKDOWN_COMPOSER_FRAME_CLASS_NAME,
   GitHubMarkdownSourceComposer,
   type GitHubMarkdownSourceComposerProps
@@ -58,14 +59,12 @@ export function GitHubMarkdownComposer(props: GitHubMarkdownComposerProps): Reac
   const [sourceOnly] = useState(
     () => getMarkdownRichModeUnsupportedReason(props.value, { frontMatter: false }) !== null
   )
-  return sourceOnly ? (
-    <GitHubMarkdownSourceComposer {...props} />
-  ) : (
-    <GitHubRichMarkdownComposer {...props} />
-  )
+  const Composer = sourceOnly ? GitHubMarkdownSourceComposer : GitHubRichMarkdownComposer
+  return <Composer {...props} />
 }
 
 function GitHubRichMarkdownComposer({
+  errorId,
   imageUploadAddress,
   onImageUploadPendingChange,
   value,
@@ -129,10 +128,7 @@ function GitHubRichMarkdownComposer({
     () => [
       ...createRichMarkdownExtensions({ codec, allowBase64Images: false, imageErrorLink: true }),
       images.extension,
-      Placeholder.configure({
-        includeChildren: true,
-        placeholder
-      })
+      RichMarkdownPlaceholder.configure({ placeholder })
     ],
     [codec, placeholder, images.extension]
   )
@@ -183,6 +179,7 @@ function GitHubRichMarkdownComposer({
       handleClick: linkEvents.handleProseMirrorClick,
       transformPastedHTML: images.transformPastedHTML,
       attributes: {
+        ...editorErrorAttributes(errorId),
         class: cn('rich-markdown-editor github-markdown-composer-editor', minHeightClassName),
         spellcheck: getRichMarkdownSpellcheckAttribute(richMarkdownSpellcheckEnabled)
       },
@@ -214,6 +211,7 @@ function GitHubRichMarkdownComposer({
       }
     }),
     [
+      errorId,
       images.handlePaste,
       images.pending,
       images.transformPastedHTML,
@@ -269,7 +267,6 @@ function GitHubRichMarkdownComposer({
     handleLinkSave,
     handleLinkRemove,
     handleLinkEditCancel,
-    handleLinkCopy,
     cancelHoverBubble,
     onBubblePointerEnter,
     onBubblePointerLeave
@@ -404,7 +401,6 @@ function GitHubRichMarkdownComposer({
             setIsEditingLink(true)
           }}
           onEditCancel={handleLinkEditCancel}
-          onCopy={handleLinkCopy}
           onPointerEnter={onBubblePointerEnter}
           onPointerLeave={onBubblePointerLeave}
           portalToDocument

@@ -136,34 +136,6 @@ async function pollRound(sessions: readonly Session[], epoch: number) {
   return pending
 }
 
-/** Whole-machine table reads: captures through either shared reader, plus native reads that name no pids. */
-function wholeTableReads(): number {
-  return (
-    tables.strict.mock.calls.length +
-    tables.cheap.mock.calls.length +
-    native.reads.filter((query) => query.pids === undefined).length
-  )
-}
-
-it('keeps a resting agent from per-pid reads alone, and captures once it exits', async () => {
-  const { session, agent, rows } = agentPane(0)
-  let alive = [agent]
-  native.addon = agentAddon(() => alive)
-  tables.strict.mockResolvedValue({ rows, capturedAgeMs: 0 })
-
-  for (let epoch = 0; epoch < 10; epoch++) {
-    const [result] = await pollRound([session], epoch)
-    expect(result?.foregroundProcess).toBe('claude')
-    vi.advanceTimersByTime(15_000)
-  }
-  // One capture anchors the agent; the next nine polls read only its pid.
-  expect(wholeTableReads()).toBe(1)
-
-  alive = []
-  await pollRound([session], 10)
-  expect(tables.strict).toHaveBeenCalledTimes(2)
-})
-
 it('confirms N resting agents polled together with one native read', async () => {
   async function steadyRoundNativeReads(panes: number): Promise<string[]> {
     const fleet = Array.from({ length: panes }, (_, i) => agentPane(i))

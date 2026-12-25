@@ -1,6 +1,9 @@
+import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { readAgentSessionContinuationSourceTitle } from '../../../shared/agent-session/conversation-context/agent-session-continuation-source-title'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
+import { isWhitespaceCode } from '../../../shared/text/whitespace-code'
 
 const SESSION_TITLE_TEXT_LIMIT = 96
 const SESSION_PREVIEW_TEXT_LIMIT = 220
@@ -17,6 +20,15 @@ const HIDDEN_TEXT_BLOCKS = [
   { name: 'codex_internal_context', closeTag: '</codex_internal_context>' },
   { name: 'goal_context', closeTag: '</goal_context>' },
   { name: 'current_datetime', closeTag: '</current_datetime>' }
+] as const
+
+// The Claude Code editor extension sends each as its own text block, ahead of the typed prompt.
+const EDITOR_CONTEXT_BLOCKS = [
+  { opening: '<ide_opened_file>The user opened ', closeTag: '</ide_opened_file>' },
+  { opening: '<ide_selection>The user selected ', closeTag: '</ide_selection>' },
+  { opening: '<terminal name="', closeTag: '</terminal>' },
+  { opening: '<browser tabGroupId="', closeTag: '</browser>' },
+  { opening: '<browser_instruction>', closeTag: '</browser_instruction>' }
 ] as const
 
 type TextBuilder = {
@@ -74,11 +86,11 @@ function normalizeContentText(
   const builder = createTextBuilder(limit)
   for (const item of value) {
     const text = contentItemText(item)
-    if (text === null) {
+    if (text === null || isEditorContextBlock(text)) {
       continue
     }
     appendInterPartSpace(builder)
-    appendNormalizedString(builder, previewSource(text, dropVisualLines))
+    appendNormalizedString(builder, titleSource(previewSource(text, dropVisualLines), limit))
     if (builder.truncated) {
       break
     }
@@ -89,8 +101,14 @@ function normalizeContentText(
 
 function normalizeStringText(value: string, limit: number, dropHiddenBlocks = true): TextBuilder {
   const builder = createTextBuilder(limit)
-  appendNormalizedString(builder, value, undefined, dropHiddenBlocks)
+  appendNormalizedString(builder, titleSource(value, limit), dropHiddenBlocks)
   return builder
+}
+
+// Orca's own hand-off prompt says nothing about the work; the title it names does.
+function titleSource(value: string, limit: number): string {
+  const title = limit === SESSION_TITLE_TEXT_LIMIT && readAgentSessionContinuationSourceTitle(value)
+  return title || value
 }
 
 function createTextBuilder(limit: number): TextBuilder {
@@ -109,6 +127,13 @@ function contentItemText(item: unknown): string | null {
   }
 
   return nonBlankString(record.text) ?? nonBlankString(record.content)
+}
+
+// Whole blocks only, so a prompt that quotes one of these tags keeps its words.
+export function isEditorContextBlock(text: string): boolean {
+  return EDITOR_CONTEXT_BLOCKS.some(
+    ({ opening, closeTag }) => text.startsWith(opening) && text.trimEnd().endsWith(closeTag)
+  )
 }
 
 function nonBlankString(value: unknown): string | null {
@@ -137,19 +162,16 @@ function appendInterPartSpace(builder: TextBuilder): void {
 function appendNormalizedString(
   builder: TextBuilder,
   value: string,
-  maxScanLength?: number,
   dropHiddenBlocks = true
 ): void {
-  const scanEnd = maxScanLength == null ? value.length : Math.min(value.length, maxScanLength)
   let index = 0
-  while (index < scanEnd && !builder.truncated) {
+  while (index < value.length && !builder.truncated) {
     const hiddenBlockEnd = dropHiddenBlocks ? hiddenTextBlockEnd(value, index) : null
     if (hiddenBlockEnd !== null) {
       if (builder.text.length > 0) {
         builder.pendingSpace = true
       }
-      // Clamp hidden-block skips to the scan budget to bound first-prompt work.
-      index = Math.min(hiddenBlockEnd, scanEnd)
+      index = hiddenBlockEnd
       continue
     }
 
@@ -158,7 +180,9 @@ function appendNormalizedString(
       if (builder.text.length > 0) {
         builder.pendingSpace = true
       }
-      index += 1
+      do {
+        index++
+      } while (index < value.length && isWhitespaceCode(value.charCodeAt(index)))
       continue
     }
 
@@ -170,16 +194,27 @@ function appendNormalizedString(
       }
     }
 
-    const charLength = codePointLength(value, index)
-    // Drop incomplete surrogate pairs at the scan boundary.
-    if (index + charLength > scanEnd) {
-      break
+    // Take one normalized run, stopping at markup or whitespace that needs folding.
+    const start = index
+    index++
+    const end = Math.min(value.length, start + builder.limit + 1 - builder.text.length)
+    let afterSpace = false
+    while (index < end) {
+      const next = value.charCodeAt(index)
+      if (next === 60 && dropHiddenBlocks && isWordCode(value.charCodeAt(index + 1))) {
+        break
+      }
+      if (isWhitespaceCode(next) && (next !== 32 || afterSpace)) {
+        break
+      }
+      afterSpace = next === 32
+      index++
     }
-    appendVisibleText(builder, value.slice(index, index + charLength))
-    index += charLength
-  }
-  if (!builder.truncated && scanEnd < value.length && builder.text.length > 0) {
-    builder.truncated = true
+    if (afterSpace) {
+      // Leave a trailing space for the pending-space logic.
+      index--
+    }
+    appendVisibleText(builder, ownRetainedString(value.slice(start, index)))
   }
 }
 
@@ -316,33 +351,4 @@ function isWordCode(code: number): boolean {
     (code >= 97 && code <= 122) ||
     code === 95
   )
-}
-
-function isWhitespaceCode(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
-}
-
-function codePointLength(value: string, index: number): number {
-  const code = value.charCodeAt(index)
-  return isHighSurrogate(code) && isLowSurrogate(value.charCodeAt(index + 1)) ? 2 : 1
-}
-
-function isHighSurrogate(code: number): boolean {
-  return code >= 0xd800 && code <= 0xdbff
-}
-
-function isLowSurrogate(code: number): boolean {
-  return code >= 0xdc00 && code <= 0xdfff
 }

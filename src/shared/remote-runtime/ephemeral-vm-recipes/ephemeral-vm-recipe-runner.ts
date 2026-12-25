@@ -4,7 +4,11 @@ import { statSync } from 'node:fs'
 import type { OrcaVmRecipe } from '../../workspace-setup/orca-yaml-hook-types'
 import { parseEphemeralVmRecipeResult, type EphemeralVmRecipeResult } from './ephemeral-vm-recipes'
 import { getEphemeralVmRecipeCheckoutModeFailure } from './ephemeral-vm-recipe-checkout-mode'
-import { pickEphemeralVmFailureCode, type EphemeralVmFailure } from './ephemeral-vm-failure-copy'
+import {
+  ephemeralVmFailure,
+  pickEphemeralVmFailureCode,
+  type EphemeralVmFailure
+} from './ephemeral-vm-failure-copy'
 import { getEphemeralVmRecipeTimeoutSeconds } from './ephemeral-vm-recipe-timeouts'
 import { getRecipeStepFailure, runRecipeStep } from './ephemeral-vm-recipe-step'
 import { getEphemeralVmRecipeDestroyFailure } from './ephemeral-vm-recipe-destroy-result'
@@ -107,16 +111,20 @@ export async function runEphemeralVmRecipeStart(
 
   const stepFailure = getRecipeStepFailure(args.recipe, 'create', processResult)
   if (stepFailure) {
-    return { ok: false, context, ...stepFailure, ...processResult }
+    const failure = processResult.aborted ? ephemeralVmFailure('provisionCancelled') : stepFailure
+    return { ok: false, context, ...failure, ...processResult }
   }
 
   const parsed = parseEphemeralVmRecipeResult(processResult.stdout)
   if (!parsed.ok) {
+    // If creation finished during cancellation, a valid result still passes on for cleanup.
+    const parseFailure = processResult.aborted
+      ? ephemeralVmFailure('provisionCancelled')
+      : { error: parsed.error, ...pickEphemeralVmFailureCode(parsed) }
     return {
       ok: false,
       context,
-      error: parsed.error,
-      ...pickEphemeralVmFailureCode(parsed),
+      ...parseFailure,
       ...processResult
     }
   }

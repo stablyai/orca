@@ -18,13 +18,10 @@ export function getNestedWorkerDepthDescription(t: Translate = translate): strin
 
 export function getNestedWorkerDepthSearchKeywords(): string[] {
   return searchKeywords([
-    { key: 'auto.components.settings.agents.search.96ba2373b6', fallback: 'agent' },
-    { key: 'auto.components.settings.general.search.ec5049e510', fallback: 'nested' },
-    { key: 'auto.components.settings.orchestration.search.741dfc03fa', fallback: 'worker' },
-    { key: 'auto.components.settings.orchestration.search.eee028ae14', fallback: 'dispatch' },
-    {
-      key: 'auto.components.settings.orchestration.search.f5d39af41e',
-      fallback: 'child agents'
-    }
+    ['auto.components.settings.agents.search.96ba2373b6', 'agent'],
+    ['auto.components.settings.general.search.ec5049e510', 'nested'],
+    ['auto.components.settings.orchestration.search.741dfc03fa', 'worker'],
+    ['auto.components.settings.orchestration.search.eee028ae14', 'dispatch'],
+    ['auto.components.settings.orchestration.search.f5d39af41e', 'child agents']
   ])
 }

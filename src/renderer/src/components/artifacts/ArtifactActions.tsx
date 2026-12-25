@@ -1,5 +1,6 @@
-import { Copy, ExternalLink, Loader2, MoreHorizontal, Trash2 } from 'lucide-react'
+import { ExternalLink, Loader2, MoreHorizontal, Trash2 } from 'lucide-react'
 import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -32,10 +33,14 @@ export function ArtifactActions({
       className="flex shrink-0 items-center gap-2"
       aria-label={t('auto.components.artifacts.actions', 'Artifact actions')}
     >
-      <Button size="sm" onClick={() => void copyArtifactLink(item.shareUrl)}>
-        <Copy />
-        {t('auto.components.artifacts.copyLink', 'Copy link')}
-      </Button>
+      <CopyTextButton
+        text={item.shareUrl}
+        writeText={(url) => copyArtifactLink(url, { showSuccessToast: false })}
+        variant="default"
+        size="sm"
+        showLabel
+        label={t('auto.components.artifacts.copyLink', 'Copy link')}
+      />
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

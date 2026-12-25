@@ -21,6 +21,7 @@ import {
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { removeWorkspaceSessionOwnersEverywhere } from '../restoring-sessions/session-owner-removal'
 import { keepsWslMovedFolderSessions } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { assertWslMoveProjectGroupsDeletable } from '../moving-wsl-projects/quiescence/wsl-move-project-group-fence'
 import { migrateFolderWorkspaceToWorktreeMeta } from '../loading-store/profile-loading/folder-workspace-to-worktree-migration'
 
 export type ProjectGroupMutationOperations = {
@@ -188,6 +189,7 @@ export class ProjectGroupPersistenceOperations {
     const existingGroups = this.state.projectGroups ?? []
     const before = existingGroups.length
     const deletedGroupIds = getProjectGroupSubtreeIds(existingGroups, groupId)
+    assertWslMoveProjectGroupsDeletable(this.state, deletedGroupIds)
     this.state.projectGroups = existingGroups.filter((group) => !deletedGroupIds.has(group.id))
     if ((this.state.projectGroups?.length ?? 0) === before) {
       return false
@@ -220,7 +222,8 @@ export class ProjectGroupPersistenceOperations {
         const anchorRepo = setup
           ? repoByHostIdentity.get(getRepoHostIdentityForParts(setup.repoId, workspaceHostId))
           : undefined
-        if (anchorRepo) {
+        // A moved folder's chats stay keyed `folder:<id>`, where its record finds them.
+        if (anchorRepo && !keepsWslMovedFolderSessions(workspace)) {
           migrateFolderWorkspaceToWorktreeMeta({
             state: this.state,
             workspace,

@@ -44,7 +44,7 @@ export function liveWslOrcadPairingRepairDeps(
         distro: (await record(environment.id)).distro,
         label: environment.name
       }
-      // A no-boot connect's repair runs after its deploy, under its still-held stop fence (E9). A
+      // A no-boot connect's repair runs after its deploy, under its still-held stop fence. A
       // terminate nothing has reported yet leaves no note or mark, so each wsl.exe (a loop's too)
       // first proves the distro runs: a live loop's answer, else a running list.
       const connection = createWslOrcadHostTransport({ target })

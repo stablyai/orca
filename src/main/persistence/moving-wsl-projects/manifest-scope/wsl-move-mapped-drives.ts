@@ -12,7 +12,7 @@ import {
   type WslMappedDriveRead
 } from '../../../wsl/filesystem/wsl-mapped-drive-share'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
-import { wslMoveRepoPaths } from './wsl-move-scope'
+import { wslMoveRepoPaths } from '../../../../shared/wsl-move/wsl-move-repo-folders'
 
 export type WslMoveDriveShares = {
   /** The letter's last known share; an unknown letter gets one bounded, cached lookup. */

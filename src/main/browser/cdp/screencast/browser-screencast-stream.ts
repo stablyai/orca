@@ -115,6 +115,7 @@ export async function startBrowserScreencast(
       enqueue,
       readZoomFactor,
       applyDeviceMetricsOverride: viewport.applyDeviceMetricsOverride,
+      isDeviceMetricsApplied: viewport.isApplied,
       invalidateDeviceMetrics: deviceMetrics.invalidate,
       runExclusiveCapture,
       observeGuestViewSize: viewport.observeGuestViewSize,
@@ -137,8 +138,6 @@ export async function startBrowserScreencast(
     runDebuggerCommandWithTimeout(method, () =>
       sendGuestCdpCommand(webContents, method, params, sessionId)
     )
-  const rootLaneIsFree = (): boolean =>
-    !Array.from(lanes).some((lane) => lane.cdpSessionId === undefined)
   const openLane = async (
     budget: BrowserScreencastFrameBudget,
     viewers: BrowserScreencastLaneViewers
@@ -148,11 +147,11 @@ export async function startBrowserScreencast(
       if (closed || stopping) {
         throw new BrowserError('browser_error', 'Browser stream ended.')
       }
-      const cdpSessionId = rootLaneIsFree()
-        ? undefined
-        : await attachOrcaPageSession(webContents, (method, params, sessionId) =>
+      const cdpSessionId = [...lanes].some((lane) => lane.cdpSessionId === undefined)
+        ? await attachOrcaPageSession(webContents, (method, params, sessionId) =>
             sendGuestCdpCommand(webContents, method, params, sessionId)
           )
+        : undefined
       if (cdpSessionId !== undefined && (closed || stopping)) {
         // Stop already ended the lanes it knew of; this session would outlive the stream.
         await detachOrcaPageSession(webContents, sendPageCommand, cdpSessionId)
@@ -184,6 +183,9 @@ export async function startBrowserScreencast(
     getActiveLanes: () => Array.from(lanes).filter((lane) => !lane.isStopped())
   })
 
+  const stopWatchingHostScale = options.watchHostDeviceScaleFactor?.(
+    () => void reemulateScheduler.reemulate('clamp').catch(() => {})
+  )
   const firstLane = createLane(undefined, options, {
     onFrame: options.onFrame,
     isViewerBacklogged: options.isViewerBacklogged
@@ -235,6 +237,7 @@ export async function startBrowserScreencast(
     dbg.removeListener('detach', handleDetach as never)
     deviceMetrics.dispose()
     stopWatchingDialogs()
+    stopWatchingHostScale?.()
     debuggerLease?.release()
     debuggerLease = null
     // Release after the debugger lease and wait for preset restoration before allowing a replacement stream.
