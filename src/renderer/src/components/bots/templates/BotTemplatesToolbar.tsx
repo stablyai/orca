@@ -3,6 +3,7 @@ import {
   CodeXml,
   FileText,
   LayoutGrid,
+  Megaphone,
   MessagesSquare,
   Rocket,
   Search,
@@ -32,6 +33,7 @@ export const CATEGORY_ICONS = {
   releases: Rocket,
   support: MessagesSquare,
   planning: FileText,
+  content: Megaphone,
   ops: Wrench,
   personal: UserRoundCheck
 }

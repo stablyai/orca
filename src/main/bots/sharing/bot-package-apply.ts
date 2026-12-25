@@ -22,7 +22,13 @@ export type BotPackageSetup = {
   connectors: BotPackageConnector[]
   toolsToSignIn: string[]
   schedulesOff: string[]
-  eventsSuggested: { name: string; source: string; event: string; prompt?: string }[]
+  eventsSuggested: {
+    name: string
+    source: string
+    event: string
+    prompt?: string
+    resultsTo?: 'chat'
+  }[]
   /** Shown as written: a sharer's note, or what a template needs that Orca can't set up. */
   sharerNote?: string
 }
