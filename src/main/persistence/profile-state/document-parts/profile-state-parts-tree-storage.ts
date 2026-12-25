@@ -3,7 +3,6 @@ import type Database from '../../../sqlite/sync-database'
 import { PROFILE_STATE_DOCUMENT_PARTS_TABLE } from '../database/profile-state-database-schema'
 import {
   hashProfileStatePayload,
-  isRecord,
   ProfileStateDocumentCorruptionError
 } from '../documents/profile-state-document-validation'
 import {
@@ -27,6 +26,7 @@ import {
   type StoredPartRow,
   type StoredProfileStateDomainParts
 } from './profile-state-document-parts-storage'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 /** A split domain as the writer last committed it: the tree to patch and the rows it is stored as. */
 export type CommittedPartsTree = {
@@ -105,7 +105,7 @@ export function readCommittedPartsTree(
     )
     .iterate(domain)) {
     if (
-      !isRecord(row) ||
+      !isPlainRecord(row) ||
       typeof row.part_key !== 'string' ||
       typeof row.payload !== 'string' ||
       row.content_hash !== hashProfileStatePayload(row.payload)

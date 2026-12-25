@@ -1,3 +1,4 @@
+import type { ClaudeRunningNonAgentTask } from '../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-inventory'
 import type {
   AgentProcessPresence,
   AgentProcessVerdict
@@ -86,20 +87,15 @@ export abstract class AgentHookServerStateContract {
   protected abstract attachStatusTiming(
     payload: AgentHookEventPayload,
     now?: number,
-    observedAt?: number
+    observedAt?: number,
+    freshRun?: boolean
   ): EnrichedAgentHookEventPayload
-
-  protected abstract hashPromptForTelemetryDedupe(prompt: string): string
-
-  protected abstract maybeTrackAgentPromptSent(
-    payload: AgentHookEventPayload,
-    previousStatus: EnrichedAgentHookEventPayload | undefined
-  ): void
 
   protected abstract stampObservation(
     payload: AgentHookEventPayload,
     origin: AgentStatusObservationOrigin,
-    observedAt: number
+    observedAt: number,
+    evidence?: AgentStatusObservationOrigin
   ): AgentStatusObservation
 
   protected abstract applyNormalizedStatus(
@@ -163,7 +159,7 @@ export abstract class AgentHookServerStateContract {
 
   protected abstract setClaudeBackgroundEvidence(
     paneKey: string,
-    runningTasks: readonly string[] | undefined,
+    runningTasks: readonly ClaudeRunningNonAgentTask[] | undefined,
     hasActiveCron: boolean
   ): void
 
@@ -199,8 +195,6 @@ export abstract class AgentHookServerStateContract {
     paneKey: string,
     options?: { preserveAuthority?: boolean }
   ): EnrichedAgentHookEventPayload | null
-
-  protected abstract maybeWriteEndpointFile(): void
 
   protected abstract hydrateLastStatusFromDisk(): void
 

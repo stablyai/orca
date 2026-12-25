@@ -11,7 +11,7 @@ import { adoptStablePane } from '../../ipc/pty/pane/adopt-stable'
 import { persistFreshPaneBinding } from '../../ipc/pty/pane/fresh-pane-binding'
 import { resolveStablePaneOwner } from '../../ipc/pty/pane/stable-owner'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../ipc/pty/provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../providers/pty/registry'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
@@ -19,7 +19,7 @@ import {
   setTeammateViewHost
 } from '../../ipc/runtime-environments/teammate-view/teammate-view-channel'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import {
   paneSessionPartition,
@@ -100,7 +100,12 @@ it.each(['paired client', 'owner view'] as const)(
         ptyId: ptyId!,
         incarnationId: daemon.get(ptyId!)
       }
-      expect(await persistFreshPaneBinding(r.profile, binding, null)).toBe(true)
+      expect(
+        await persistFreshPaneBinding(r.profile, binding, null, {
+          ptyId: ptyId!,
+          incarnationIds: []
+        })
+      ).toBe(true)
     }
     // The teammate's in their partition, the owner's in `local`.
     expect(Object.values(savedLeaf(r, matesTab!, TEAM) ?? {})).toEqual([mates.ptyId])
@@ -120,7 +125,7 @@ it.each(['paired client', 'owner view'] as const)(
     } else {
       setTeammateViewHost({
         runtime: fresh.runtime,
-        dispatcher: new RpcDispatcher({ runtime: fresh.runtime, methods: ALL_RPC_METHODS })
+        dispatcher: new RpcDispatcher({ runtime: fresh.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
       })
       const answer = await answerTeammateViewCall(
         {

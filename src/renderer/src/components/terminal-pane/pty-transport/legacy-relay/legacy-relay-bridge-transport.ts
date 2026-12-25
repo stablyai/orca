@@ -139,7 +139,7 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       api.onReplay((event) => {
         // Main fetched this after dropping the pane's hidden output; it replaces the stale screen.
         if (mode === 'bridge' && (viewer !== null || reattaching) && event.ptyId === ptyId) {
-          callbacks?.onReplayData?.(event.replay, { clearBeforeReplay: true })
+          callbacks?.onReplayData?.(event.replay)
         }
       }),
       api.onExit((event) => {
@@ -272,7 +272,8 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     },
     sendInput: (data, inputKind) =>
       bridged() ? writeBridged(data) : inner.sendInput(data, inputKind),
-    sendInputImmediate: (data) => (bridged() ? writeBridged(data) : inner.sendInputImmediate(data)),
+    sendInputImmediate: (data, options) =>
+      bridged() ? writeBridged(data) : inner.sendInputImmediate(data, options),
     sendInputAccepted: async (data, inputKind, options) => {
       if (bridged()) {
         return writeBridged(data)

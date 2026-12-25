@@ -179,7 +179,7 @@ it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm 
   const clock = { now: 1_000_000 }
 
   const first = createHarness({
-    agent: 'claude',
+    agent: 'antigravity',
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
@@ -190,7 +190,7 @@ it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm 
 
   clock.now += AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS - 1
   const second = createHarness({
-    agent: 'claude',
+    agent: 'antigravity',
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
@@ -205,7 +205,7 @@ it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm 
   await second.service.prewarm()
   expect(second.runs).toHaveLength(0)
 
-  const read = await second.service.read({ agent: 'claude', waitForListing: true })
+  const read = await second.service.read({ agent: 'antigravity', waitForListing: true })
   expect(read.origin).toBe('probe')
   expect(read.origin !== 'unknown' ? read.models.map((m) => m.id) : []).toEqual([
     'model-a',
@@ -213,7 +213,7 @@ it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm 
   ])
   expect(second.runs).toHaveLength(0)
 
-  const unobserved = createHarness({ agent: 'claude', now: () => clock.now })
+  const unobserved = createHarness({ agent: 'antigravity', now: () => clock.now })
   await unobserved.store.attachPersistence(openTestPersistence(dir))
   await unobserved.service.prewarm()
   expect(unobserved.runs).toHaveLength(1)
@@ -458,9 +458,10 @@ it('preserves configured model, effort, and declaredDefaultEffort for Claude and
 it('renews persisted verification after half the TTL despite frequent unchanged discovery', async () => {
   const dir = await createTempStateDir()
   const clock = { now: 1_000_000 }
+  const agent = 'antigravity'
 
   const first = createHarness({
-    agent: 'claude',
+    agent,
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
@@ -470,14 +471,10 @@ it('renews persisted verification after half the TTL despite frequent unchanged 
   await first.store.flushPersistence()
 
   const hour = AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS / 6
-  const success = {
-    origin: 'probe',
-    models: models(['model-a', 'model-b']),
-    complete: true
-  } as const
+  const success = { origin: 'probe', models: models(['model-a', 'model-b']) } as const
   for (let elapsed = 1; elapsed <= 3; elapsed += 1) {
     clock.now += hour
-    await first.store.refresh(first.fingerprint, 'claude', async (_targets, _owner, publish) => {
+    await first.store.refresh(first.fingerprint, agent, async (_targets, _owner, publish) => {
       publish?.(success, true)
       await first.store.flushPersistence()
       return success
@@ -492,7 +489,7 @@ it('renews persisted verification after half the TTL despite frequent unchanged 
 
   clock.now += 4 * hour
   const third = createHarness({
-    agent: 'claude',
+    agent,
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
@@ -726,7 +723,7 @@ it('preserves an inputStamp observed before hydration finishes and marks mismatc
   expect(second.store.get(second.fingerprint)?.inputStamp).toBe('stamp-2')
 })
 
-it.each(['opencode', 'opencode2', 'codex'])(
+it.each(['opencode', 'opencode2', 'codex', 'pi', 'claude'])(
   'renews an expired %s listing across restart even when its models and config match',
   async (agent) => {
     const dir = await createTempStateDir()
@@ -803,4 +800,64 @@ it('close saves a catalog still waiting for its delayed write', async () => {
   const reloaded = new AgentModelCatalogStore()
   await reloaded.attachPersistence(openTestPersistence(dir))
   expect(reloaded.get('agy-fp')?.models.map((model) => model.id)).toEqual(['a'])
+})
+
+it('relist on a non-independent catalog re-resolves via recover instead of reusing snapshot', async () => {
+  const store = new AgentModelCatalogStore()
+  const lookups: string[] = []
+  let activeModels = ['openai/gpt-6.2-astra']
+  const probe: AgentModelCatalogProbe = Object.assign(
+    async () => ({ origin: 'probe' as const, models: models(activeModels) }),
+    {
+      resolve: async (_home: unknown, _cwd: string, lookup = 'recover') => {
+        lookups.push(lookup)
+        if (lookup === 'recover') {
+          activeModels = ['openai/gpt-6.2-astra', 'openai/gpt-6.3-astra']
+        }
+        const resolvedModels = activeModels
+        return {
+          identity: { command: 'pi' },
+          inputStamp: 'same-shim-stamp',
+          run: async () => ({ origin: 'probe' as const, models: models(resolvedModels) })
+        }
+      }
+    }
+  )
+  const service = createAgentModelCatalogService({
+    store,
+    getConversation: () => undefined,
+    getRecord: () => undefined,
+    drivesRecord: () => true,
+    resolveAccountHome: async () => ({ variable: 'PI_CODING_AGENT_DIR', path: '/pi-home' }),
+    probes: { pi: probe }
+  })
+  onTestFinished(() => service.stop())
+
+  store.observeInputs(
+    agentModelCatalogFingerprint({
+      agent: 'pi',
+      accountHomeVariable: 'PI_CODING_AGENT_DIR',
+      accountHomePath: '/pi-home',
+      wslDistro: null
+    }),
+    'same-shim-stamp'
+  )
+  store.recordSuccess(
+    agentModelCatalogFingerprint({
+      agent: 'pi',
+      accountHomeVariable: 'PI_CODING_AGENT_DIR',
+      accountHomePath: '/pi-home',
+      wslDistro: null
+    }),
+    'pi',
+    { origin: 'probe', models: models(['openai/gpt-6.2-astra']) },
+    'discovery'
+  )
+
+  const refreshed = await service.read({ agent: 'pi', relist: true, waitForListing: true })
+  expect(lookups).toContain('recover')
+  expect(refreshed.origin === 'unknown' ? [] : refreshed.models.map((m) => m.id)).toEqual([
+    'openai/gpt-6.2-astra',
+    'openai/gpt-6.3-astra'
+  ])
 })

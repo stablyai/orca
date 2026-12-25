@@ -1,4 +1,5 @@
-import { extname, join } from 'node:path'
+import { basename, extname, join } from 'node:path'
+import { claudeProjectBuckets } from '../scanners/claude/claude-project-dir-encoding'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { wslGatedReaddir } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
@@ -22,7 +23,7 @@ export type CwdBucketInventory = {
   layout: CwdBucketLayout
   // With no recency pass behind it, files a cwd probe can't place are kept for the parse to decide.
   scopeOnly: boolean
-  // unverified: a scope-only Claude bucket whose newest transcripts named no in-scope cwd.
+  // Unverified buckets need a per-session cwd check after parsing.
   directories: { paths: string[]; unverified: boolean }[]
   issues: { before: number; issue: AiVaultScanIssue }[]
 }
@@ -42,14 +43,6 @@ type InScopeDiscoveryArgs = {
   issues: AiVaultScanIssue[]
   scopeOnly?: boolean
   signal?: AbortSignal
-}
-
-export async function discoverInScopeCwdBucketFiles(
-  layout: CwdBucketLayout,
-  args: InScopeDiscoveryArgs
-): Promise<FileWithMtime[]> {
-  const inventory = await inventoryCwdBucketFiles(layout, args)
-  return selectCwdBucketFiles(inventory, args)
 }
 
 /** Freeze names only; winner-dependent header/stat decisions remain in selection. */
@@ -94,9 +87,9 @@ export async function inventoryCwdBucketFiles(
         let unverified = false
         if (layout.agent === 'claude') {
           const cwd = await cachedProjectDirCwd(directory, record, layout.agent, args.signal)
-          // No cwd found, or a folder sharing the lossy name: without a recency pass, the parse decides.
           if (!inScope(cwd, directory)) {
-            if (!args.scopeOnly) {
+            // A moved transcript still starts with its old cwd; the parser can find its new one.
+            if (!args.scopeOnly && (!cwd || claudeProjectBuckets(cwd).has(basename(directory)))) {
               continue
             }
             unverified = true

@@ -18,7 +18,7 @@ import {
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import {
   projectedWorkspacesByWorktree,
-  type ProjectedWorkspace
+  type ProjectedWorkspaceEntry
 } from './projected-workspaces-by-worktree'
 import type { MainTerminalSurfaces, TerminalSurfaceIndex } from './terminal-surface-index'
 
@@ -32,14 +32,13 @@ function totalWorkspaceCount(loaded: readonly (LoadedWorkspaceLayoutRead | null)
   return count
 }
 
-function summarizeProjectedWorkspaces(
-  map: ReadonlyMap<string, ProjectedWorkspace>
-): Record<string, { key: string; workspace: ProjectedWorkspace['workspace'] }> {
-  const out: Record<string, { key: string; workspace: ProjectedWorkspace['workspace'] }> = {}
-  for (const [worktreeId, entry] of map) {
-    out[worktreeId] = { key: entry.key, workspace: entry.workspace }
-  }
-  return out
+function summarizeProjectedWorkspaces(map: ReadonlyMap<string, ProjectedWorkspaceEntry>) {
+  return Object.fromEntries(
+    Array.from(map, ([id, { key, workspace, partitionIndex }]) => [
+      id,
+      { key, workspace, partitionIndex }
+    ])
+  )
 }
 
 function summarizePaneFacts(paneFacts: MainTerminalSurfaces['paneFacts']): Record<string, unknown> {
@@ -49,7 +48,8 @@ function summarizePaneFacts(paneFacts: MainTerminalSurfaces['paneFacts']): Recor
 /** Verify TerminalSurfaceIndex + WorkspaceSurfaceCache matches a full recompute with fresh routes. */
 export function verifyTerminalSurfaceIndexResult(
   actual: MainTerminalSurfaces,
-  actualProjectedWorkspaces: ReadonlyMap<string, ProjectedWorkspace>,
+  actualProjectedWorkspaces: ReadonlyMap<string, ProjectedWorkspaceEntry>,
+  actualRoutes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>,
   hostIds: readonly WorkspaceSessionPartitionId[],
   loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
   homeOf: (key: string) => WorkspaceSessionPartitionId | null,
@@ -85,6 +85,7 @@ export function verifyTerminalSurfaceIndexResult(
       summarizePaneFacts(actual.paneFacts),
       summarizePaneFacts(expected.paneFacts)
     ),
+    ...diffJsonValues('routes', Object.fromEntries(actualRoutes), Object.fromEntries(freshRoutes)),
     ...diffJsonValues(
       'projectedWorkspaces',
       summarizeProjectedWorkspaces(actualProjectedWorkspaces),
@@ -118,6 +119,33 @@ export function verifyLeavesBindingPty(
       'main-leaves-binding-pty',
       `pty=${ptyId}`,
       diffJsonValues('leaves', actual, expected)
+    )
+  }
+}
+
+/** Verify the by-leaf PTY index matches a scan of the surfaces' leaves. */
+export function verifyMainPtysForPane(
+  surfaces: MainTerminalSurfaces,
+  leafId: string,
+  actual: readonly string[]
+): void {
+  if (
+    surfaces.worktreeIds.size > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES ||
+    !isMainLayoutCacheOracleEnabled()
+  ) {
+    return
+  }
+  const expected: string[] = []
+  for (const leaf of surfaces.leaves) {
+    if (leaf.leafId === leafId && leaf.ptyId && !expected.includes(leaf.ptyId)) {
+      expected.push(leaf.ptyId)
+    }
+  }
+  if (expected.length !== actual.length || expected.some((id, at) => id !== actual[at])) {
+    failMainLayoutCacheOracle(
+      'main-ptys-for-pane',
+      `leaf=${leafId}`,
+      diffJsonValues('ptys', actual, expected)
     )
   }
 }

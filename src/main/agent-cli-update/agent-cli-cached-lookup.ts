@@ -5,10 +5,15 @@ const FAILURE_RETRY_BASE_MS = 60_000
 // 2^6 minutes = 64m, capped at REFRESH_MS so sustained outages never exceed hourly cadence.
 const MAX_BACKOFF_SHIFT = 6
 
+export type AgentCliLookupResult<T> = { value: T | null; fresh: boolean }
+
 export type AgentCliCachedLookup<T> = {
+  withFreshness: (options?: { onDemandTtlMs?: number }) => Promise<AgentCliLookupResult<T>>
   (options?: { onDemandTtlMs?: number }): Promise<T | null>
   /** Marks a healthy cached value stale; never shortens failure backoff or drops the last value. */
   invalidate: () => void
+  /** The last value read, without asking. */
+  last: () => T | null
 }
 
 /** Asks at most hourly with one request in flight; transient failures back off exponentially up to an hour while keeping the last value. */
@@ -21,7 +26,9 @@ export function createAgentCliCachedLookup<T>(
   let lookup: Promise<void> | null = null
   let gen = 0
   let lookupGen = 0
-  const read = async (options?: { onDemandTtlMs?: number }): Promise<T | null> => {
+  const withFreshness = async (options?: {
+    onDemandTtlMs?: number
+  }): Promise<AgentCliLookupResult<T>> => {
     const targetGen = gen
     const now = Date.now()
     const ttl =
@@ -59,11 +66,14 @@ export function createAgentCliCachedLookup<T>(
       const joinedGen = lookupGen
       await lookup
       if (joinedGen < targetGen && last?.failures === 0 && last.stale) {
-        return read(options)
+        return withFreshness(options)
       }
     }
-    return last?.value ?? null
+    return { value: last?.value ?? null, fresh: last?.failures === 0 && !last.stale }
   }
+  const read = async (options?: { onDemandTtlMs?: number }) => (await withFreshness(options)).value
+  read.withFreshness = withFreshness
+  read.last = () => last?.value ?? null
   read.invalidate = () => {
     gen += 1
     if (last && last.failures === 0) {

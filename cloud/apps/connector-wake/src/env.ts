@@ -14,7 +14,7 @@ export type Env = {
   WAKE_ADMIN_KEY?: string
   WAKE_ADMIN_KEY_NEXT?: string
   WAKE_ADMIN_ISSUER?: string
-  // Spike only: '1' answers GET /__spike/object/<hostId> (object colo, design W7). Never deployed.
+  // Spike only: '1' answers GET /__spike/object/<hostId> (object colo). Never deployed.
   SPIKE_DEBUG?: string
   // Version label baked in per deploy (--var EDGE_VERSION:<tag>), reported by metrics.
   EDGE_VERSION?: string

@@ -1,6 +1,6 @@
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import type { GitHubPRAutoMergeAction } from '@/components/github/github-pr-merge-state'
@@ -19,7 +19,9 @@ import { translate } from '@/i18n/i18n'
 import { getHostedReviewStateChangeCopy } from './hosted-review-state-change-copy'
 import { buildGitHubPRStackMergeConfirmation } from './github-pr-stack-confirmation'
 import { useReadyHostedReviewAction } from './use-ready-hosted-review-action'
+import type { HostedReviewActionState } from './use-hosted-review-action-state'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type HostedReviewActionInfo = Pick<
   HostedReviewInfo,
@@ -47,6 +49,7 @@ export function useHostedReviewActions({
   reviewLabel,
   defaultMergeMethod,
   autoMergeAction,
+  actionState,
   onRefreshReview
 }: {
   review: HostedReviewActionInfo
@@ -57,12 +60,9 @@ export function useHostedReviewActions({
   reviewLabel: string
   defaultMergeMethod: GitHubPRMergeMethod
   autoMergeAction: GitHubPRAutoMergeAction | null
+  actionState: HostedReviewActionState
   onRefreshReview: () => Promise<void>
 }): {
-  merging: boolean
-  readying: boolean
-  stateUpdating: 'open' | 'closed' | null
-  actionError: string | null
   handleMerge: (method?: GitHubPRMergeMethod) => Promise<void>
   handleAutoMerge: () => Promise<void>
   handleMarkReadyForReview: () => Promise<void>
@@ -70,10 +70,8 @@ export function useHostedReviewActions({
   handleReopenReview: () => Promise<void>
 } {
   const confirm = useConfirmationDialog()
-  const [merging, setMerging] = useState(false)
-  const [stateUpdating, setStateUpdating] = useState<'open' | 'closed' | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
-  const { readying, handleMarkReadyForReview } = useReadyHostedReviewAction({
+  const { setMerging, stateUpdating, setStateUpdating, setActionError } = actionState
+  const { handleMarkReadyForReview } = useReadyHostedReviewAction({
     reviewNumber: review.number,
     gitlabProject: review.gitlabProject,
     githubPR,
@@ -82,7 +80,7 @@ export function useHostedReviewActions({
     shortLabel,
     reviewLabel,
     onRefreshReview,
-    setActionError
+    actionState
   })
 
   const handleMerge = useCallback(
@@ -127,7 +125,7 @@ export function useHostedReviewActions({
           setActionError(codeHostErrorText(result))
         }
       } catch (err) {
-        setActionError(err instanceof Error ? err.message : 'Merge failed')
+        setActionError(readIpcErrorDetail(err) ?? 'Merge failed')
       } finally {
         setMerging(false)
         await onRefreshReview().catch(() => {})
@@ -145,7 +143,9 @@ export function useHostedReviewActions({
       repo,
       review.gitlabProject,
       review.mergeQueueRequired,
-      review.number
+      review.number,
+      setActionError,
+      setMerging
     ]
   )
 
@@ -168,7 +168,7 @@ export function useHostedReviewActions({
         setActionError(codeHostErrorText(result))
       }
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Auto-merge update failed')
+      setActionError(readIpcErrorDetail(err) ?? 'Auto-merge update failed')
     } finally {
       setMerging(false)
       await onRefreshReview().catch(() => {})
@@ -180,7 +180,9 @@ export function useHostedReviewActions({
     defaultMergeMethod,
     onRefreshReview,
     repo,
-    review.number
+    review.number,
+    setActionError,
+    setMerging
   ])
 
   const handleReviewStateChange = useCallback(
@@ -249,7 +251,7 @@ export function useHostedReviewActions({
           )
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : copy.failure
+        const message = readIpcErrorDetail(err) ?? copy.failure
         setActionError(message)
         toast.error(message)
       } finally {
@@ -266,6 +268,8 @@ export function useHostedReviewActions({
       review.gitlabProject,
       review.number,
       reviewLabel,
+      setActionError,
+      setStateUpdating,
       shortLabel,
       stateUpdating
     ]
@@ -280,10 +284,6 @@ export function useHostedReviewActions({
   }, [handleReviewStateChange])
 
   return {
-    merging,
-    readying,
-    stateUpdating,
-    actionError,
     handleMerge,
     handleAutoMerge,
     handleMarkReadyForReview,

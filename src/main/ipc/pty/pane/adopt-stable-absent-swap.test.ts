@@ -1,10 +1,14 @@
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { getDaemonRuntimeDirPath } from '../../../daemon/launch/daemon-launch-paths'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { SessionNotFoundError } from '../../../daemon/protocol/daemon-errors'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { Store } from '../../../persistence/loading-store/store'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { adoptStablePane } from './adopt-stable'
 import { takeReplacedPaneOwner, type PaneSpawnOperation } from './pane-spawn-operation'
 import type { AdoptStablePaneArgs } from '../ipc/spawn-types'
@@ -138,5 +142,43 @@ describe('a pane whose terminal the host no longer has', () => {
       })
     ).rejects.toThrow('spawn_failed')
     expect(retired).toEqual([])
+  })
+
+  describe('while a daemon no adapter asked has a pid record', () => {
+    afterEach(() => rmSync(getDaemonRuntimeDirPath(), { recursive: true, force: true }))
+
+    function recordDaemon(pid: number): void {
+      mkdirSync(getDaemonRuntimeDirPath(), { recursive: true })
+      writeFileSync(join(getDaemonRuntimeDirPath(), 'daemon-v55.pid'), JSON.stringify({ pid }))
+    }
+
+    // #37909: an older daemon Orca never reconnected still runs the agent; a fresh start duplicates it.
+    it('holds the pane while that daemon may still run', async () => {
+      const { store, retired } = deadBindingStore()
+      hostWithoutTheTerminal()
+      recordDaemon(process.pid)
+      let spawned = false
+      await expect(
+        adopt(store, async () => {
+          spawned = true
+          return { id: DEAD_PTY_ID }
+        })
+      ).rejects.toThrow('terminal_pane_owner_unverified_unasked_daemon')
+      expect(spawned).toBe(false)
+      expect(retired).toEqual([])
+    })
+
+    it('starts afresh once that daemon has exited', async () => {
+      const { store } = deadBindingStore()
+      hostWithoutTheTerminal()
+      const exited = spawnSync(process.execPath, ['-e', '']).pid
+      recordDaemon(exited)
+      let spawned = false
+      await adopt(store, async () => {
+        spawned = true
+        return { id: DEAD_PTY_ID }
+      })
+      expect(spawned).toBe(true)
+    })
   })
 })

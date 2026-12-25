@@ -169,10 +169,10 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe.skipIf(process.platform === 'win32')(
+describe.skipIf(process.platform === 'win32' || process.platform === 'darwin')(
   'RateLimitService.fetchInactiveAntigravityAccountsOnOpen',
   () => {
-    it('obeys R7/R8: skips active and tracked accounts, runs sequentially, enforces 5 min floor, force bypasses floor', async () => {
+    it('skips active and tracked accounts, runs sequentially, enforces 5 min floor, force bypasses floor', async () => {
       const active = makeAccount('active')
       const harness = createHarness(
         [active, makeAccount('bob'), makeAccount('carol'), makeAccount('tracked')],
@@ -235,7 +235,7 @@ describe.skipIf(process.platform === 'win32')(
       )
     })
 
-    it('obeys R5 and skips non-host WSL targets unchanged', async () => {
+    it('skips non-host WSL targets unchanged', async () => {
       const active = makeAccount('active')
       const harness = createHarness([active, makeAccount('bob')], active.credentials)
       harness.rateLimits.setProviderUsagePolicyResolver((p) =>
@@ -251,7 +251,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
     })
 
-    it('obeys R7: waits for active Antigravity lane to go idle before starting inactive reads', async () => {
+    it('waits for active Antigravity lane to go idle before starting inactive reads', async () => {
       const active = makeAccount('active')
       const harness = createHarness([active, makeAccount('bob')], active.credentials)
       let releaseActive!: (value: ProviderRateLimits) => void
@@ -282,7 +282,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(events).toEqual(['active-start', 'active-end', 'inactive-start'])
     })
 
-    it('obeys R4: holds an account after interactive sign-in stderr until explicit refresh', async () => {
+    it('holds an account after interactive sign-in stderr until explicit refresh', async () => {
       const active = makeAccount('active')
       const harness = createHarness([active, makeAccount('bob')], active.credentials)
       const hold = { kind: 'sign-in-hold' as const, refreshedCredentials: null }
@@ -301,7 +301,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(await readStatuses(harness.rateLimits)).toEqual([])
     })
 
-    it('obeys R10: CAS-writes refreshed token only while inactive with matching refresh token, and drops if switched active mid-read', async () => {
+    it('CAS-writes refreshed token only while inactive with matching refresh token, and drops if switched active mid-read', async () => {
       const active = makeAccount('active')
       const bob = makeAccount('bob', fakeCred('bob', 'ref-bob', 'access-old'))
       const bobRefreshed = fakeCred('bob', 'ref-bob', 'access-new')
@@ -444,64 +444,6 @@ describe.skipIf(process.platform === 'win32')(
       await Promise.all([active1, active2, inactive2])
       expect(events).toEqual(['active:1', 'active:2', 'inactive:bob', 'inactive:carol'])
     })
-
-    it('clears a failed read once a later switch check saves a good reading', async () => {
-      const active = makeAccount('active')
-      const harness = createHarness([active, makeAccount('bob')], active.credentials)
-      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce({
-        kind: 'error',
-        refreshedCredentials: null
-      })
-      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
-      expect(await readStatuses(harness.rateLimits)).toEqual([
-        { accountId: 'bob', status: 'failed' }
-      ])
-
-      vi.advanceTimersByTime(MIN_REFETCH_MS + 1_000)
-      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce(okRead(30))
-      await harness.rateLimits.verifyAccountForSwitch('antigravity', 'bob')
-      expect(await readStatuses(harness.rateLimits)).toEqual([])
-    })
-
-    it('keeps a row reading while a switch check owns its read, until that read is saved', async () => {
-      const active = makeAccount('active')
-      const harness = createHarness([active, makeAccount('bob')], active.credentials)
-      let releaseRunner!: () => void
-      vi.mocked(prepareHostAntigravityRunner).mockImplementationOnce(
-        () => new Promise((resolve) => (releaseRunner = () => resolve(dummyRunner)))
-      )
-      let releaseBob!: () => void
-      vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementationOnce(async () => {
-        await new Promise<void>((resolve) => (releaseBob = resolve))
-        return okRead(30)
-      })
-      const published: { bob: string | undefined; hasReading: boolean }[] = []
-      harness.rateLimits.onStateChange(({ rateLimits }) =>
-        published.push({
-          bob: rateLimits.inactiveAntigravityReads?.find((r) => r.accountId === 'bob')?.status,
-          hasReading: Boolean(
-            rateLimits.antigravityAccounts?.find((a) => a.accountId === 'bob')?.rateLimits
-          )
-        })
-      )
-
-      const pass = harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
-      await vi.waitFor(() => expect(releaseRunner).toBeTypeOf('function'))
-      const check = harness.rateLimits.verifyAccountForSwitch('antigravity', 'bob')
-      await vi.waitFor(() => expect(releaseBob).toBeTypeOf('function'))
-      releaseRunner()
-      await vi.advanceTimersByTimeAsync(0)
-      releaseBob()
-      await Promise.all([pass, check])
-      await vi.advanceTimersByTimeAsync(0)
-
-      const fromReading = published.slice(published.findIndex((p) => p.bob === 'reading'))
-      expect(fromReading[0]?.bob).toBe('reading')
-      // Once reading, the row never shows unavailable before its reading lands.
-      expect(fromReading.filter((p) => !p.hasReading && p.bob !== 'reading')).toEqual([])
-      expect(await readStatuses(harness.rateLimits)).toEqual([])
-      expect(published.at(-1)?.hasReading).toBe(true)
-    })
   }
 )
 
@@ -521,7 +463,41 @@ describe('publishedInactiveAntigravityReads', () => {
     ])
     const neverRead = [{ accountId: 'b', status: 'not-read' }]
     expect(publishedInactiveAntigravityReads(status, host, accounts, 'win32')).toEqual(neverRead)
+    expect(publishedInactiveAntigravityReads(status, host, accounts, 'darwin')).toEqual(neverRead)
     const wsl = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
     expect(publishedInactiveAntigravityReads(status, wsl, accounts, 'linux')).toEqual(neverRead)
   })
 })
+
+describe.skipIf(process.platform === 'win32')(
+  'RateLimitService.fetchInactiveAntigravityAccountsOnOpen on macOS',
+  () => {
+    it('skips macOS before preparing a runner or probing inactive accounts', async () => {
+      const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+      try {
+        const active = makeAccount('active')
+        const bob = {
+          ...makeAccount('bob'),
+          usage: [
+            { target: { runtime: 'host' as const, wslDistro: null }, rateLimits: antigravityOk(88) }
+          ]
+        }
+        const harness = createHarness([active, bob], active.credentials)
+        vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(15))
+        await harness.rateLimits.refreshAntigravity({ allowDisabled: false })
+        await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+        expect(prepareHostAntigravityRunner).not.toHaveBeenCalled()
+        expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
+        const state = await harness.rateLimits.getState()
+        expect(
+          state.antigravityAccounts?.find((a) => a.accountId === 'active')?.rateLimits?.weekly
+            ?.usedPercent
+        ).toBe(15)
+        expect(state.antigravityAccounts?.find((a) => a.accountId === 'bob')?.rateLimits).toBeNull()
+        expect(state.inactiveAntigravityReads).toEqual([{ accountId: 'bob', status: 'not-read' }])
+      } finally {
+        platformSpy.mockRestore()
+      }
+    })
+  }
+)

@@ -58,6 +58,12 @@ describe('a Links list page', () => {
     expect(all.more).toBe(0)
   })
 
+  it('counts the row a page shows instead of leaving it alone behind Show more', () => {
+    const links = Array.from({ length: 101 }, (_, i) => worker(i))
+    expect(opened(links, 1).more).toBe(51)
+    expect(opened(links, 2)).toMatchObject({ rows: { length: 101 }, more: 0 })
+  })
+
   it('builds rows from every link first: a newer bare PR link shows the older worker’s PR state', () => {
     const links: BotItemLinkView[] = [
       worker(0, 42),
@@ -104,14 +110,25 @@ it('cuts the mobile preview after five ranked rows and preserves that order in f
   expect(botItemLinkPreview(rows).map((row) => row.key)).toEqual([
     'dispatch:ctx_4',
     'dispatch:ctx_1',
-    'dispatch:ctx_2',
     'pr:acme/app#43',
-    'pr:acme/app#42'
+    'pr:acme/app#42',
+    'url:https://example.com/audit'
   ])
   expect(botItemLinkPreview(rows.slice(0, 4))).toHaveLength(4)
-  expect(rows.slice(5).map((row) => row.kind)).toEqual(['web', 'file', 'worker'])
+  expect(rows.slice(5).map((row) => row.key)).toEqual([
+    'file:notes/audit.md',
+    'dispatch:ctx_2',
+    'dispatch:ctx_3'
+  ])
 
   const index = botItemLinkSearchIndex(rows)
+  expect(botItemLinkSearch(index, ' AUDIT ', 'all').rows.map((row) => row.key)).toEqual([
+    'dispatch:ctx_1',
+    'url:https://example.com/audit',
+    'file:notes/audit.md',
+    'dispatch:ctx_2',
+    'dispatch:ctx_3'
+  ])
   const result = botItemLinkSearch(index, ' AUDIT ', 'workers')
   expect(result.counts).toEqual({ all: 5, workers: 3, prs: 0, files: 1 })
   expect(result.rows.map((row) => row.key)).toEqual([
@@ -121,6 +138,70 @@ it('cuts the mobile preview after five ranked rows and preserves that order in f
   ])
   expect(botItemLinkSearch(index, 'acme/app #42', 'prs').rows.map((row) => row.key)).toEqual([
     'pr:acme/app#42'
+  ])
+})
+
+it('orders live workers, then PRs and other non-worker links, then non-live workers while keeping relative order within each group', () => {
+  const prLink = (
+    number: number,
+    state: 'open' | 'draft' | 'merged' | 'closed'
+  ): BotItemLinkView => ({
+    kind: 'pr',
+    ref: `acme/app#${number}`,
+    pr: {
+      shown: true,
+      ref: `acme/app#${number}`,
+      number,
+      url: `https://github.com/acme/app/pull/${number}`,
+      state,
+      checks: null,
+      review: null,
+      title: `Audit PR ${number}`,
+      checkedAt: 0
+    }
+  })
+  const links: BotItemLinkView[] = [
+    { ...worker(1), title: 'Audit older live', state: 'working' },
+    { ...worker(2), title: 'Audit completed', state: 'completed' },
+    { ...worker(3), title: 'Audit failed', state: 'failed' },
+    { ...worker(4), title: 'Audit unknown', state: 'unknown' },
+    { ...worker(5), title: 'Audit stopped', state: 'stopped' },
+    { ...worker(6), title: 'Audit missing', state: 'missing' },
+    prLink(10, 'merged'),
+    prLink(11, 'open'),
+    { kind: 'url', ref: 'https://github.com/acme/app/issues/77' },
+    { kind: 'url', ref: 'https://example.com/audit-doc' },
+    prLink(12, 'draft'),
+    { kind: 'file', ref: 'docs/audit.md' },
+    { kind: 'automation', ref: 'wait_1', name: 'Audit wait', active: true },
+    { ...worker(7), title: 'Audit newer live', state: 'working' }
+  ]
+  const rows = botItemLinksByImportance(links)
+  expect(rows.map((row) => row.key)).toEqual([
+    // 1. Live workers (newest first)
+    'dispatch:ctx_7',
+    'dispatch:ctx_1',
+    // 2. Non-worker links: open/draft PRs newest first, then other non-worker links newest first
+    'pr:acme/app#12',
+    'pr:acme/app#11',
+    'automation:wait_1',
+    'file:docs/audit.md',
+    'url:https://example.com/audit-doc',
+    'url:https://github.com/acme/app/issues/77',
+    'pr:acme/app#10',
+    // 3. Other workers: failed/stopped newest first, then completed/missing/unknown newest first
+    'dispatch:ctx_5',
+    'dispatch:ctx_3',
+    'dispatch:ctx_6',
+    'dispatch:ctx_4',
+    'dispatch:ctx_2'
+  ])
+  expect(botItemLinkPreview(rows).map((row) => row.key)).toEqual([
+    'dispatch:ctx_7',
+    'dispatch:ctx_1',
+    'pr:acme/app#12',
+    'pr:acme/app#11',
+    'automation:wait_1'
   ])
 })
 
@@ -140,8 +221,8 @@ it('ranks empty and populated link lists when Array.prototype.toSorted is unavai
     ]
     expect(botItemLinksByImportance(links).map((row) => row.key)).toEqual([
       'dispatch:ctx_3',
-      'dispatch:ctx_2',
       'pr:acme/app#10',
+      'dispatch:ctx_2',
       'dispatch:ctx_1'
     ])
   } finally {

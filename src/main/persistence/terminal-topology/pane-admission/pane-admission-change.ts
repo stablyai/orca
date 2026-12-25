@@ -1,7 +1,6 @@
-// Write a pane admission's change back: a sliced load patches key by key, a whole load keeps its build's write.
+// Write a pane admission's change back: patch only what the command changed (sliced or whole load).
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   loadWorkspaceLayoutWithoutReport,
   workspaceKeys
@@ -14,26 +13,24 @@ import {
   type TouchedSessionRecords
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
+import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { loadPaneCommandLayout, type PaneCommandIds } from './pane-admission-slice-load'
-import { rewriteSliceRecords } from './pane-admission-slice-records'
 import { isReplayingFullSlicedOracle, noteSliceUsedForOracle } from './sliced-command-load-oracle'
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 /** A slice saves only its own records, so a map it first fills or empties patches key by key; replacing or dropping it would lose other workspaces' entries. */
 export function patchSlicedSession(
   stored: WorkspaceSessionState,
-  before: WorkspaceSessionState,
-  after: WorkspaceSessionState,
+  before: Partial<WorkspaceSessionState>,
+  after: Partial<WorkspaceSessionState>,
   touched?: TouchedSessionRecords
 ): WorkspaceSessionState {
   const sides: [Record<string, unknown>, Record<string, unknown>] = [{ ...before }, { ...after }]
   const emptied: string[] = []
   for (const field of new Set([...Object.keys(before), ...Object.keys(after)])) {
     const [was, is] = [sides[0][field], sides[1][field]]
-    if ((was === undefined && isRecord(is)) || (isRecord(was) && is === undefined)) {
+    if ((was === undefined && isPlainRecord(is)) || (isPlainRecord(was) && is === undefined)) {
       sides[0][field] ??= {}
       sides[1][field] ??= {}
       if (is === undefined) {
@@ -51,7 +48,7 @@ export function patchSlicedSession(
   const fields: Record<string, unknown> = patched
   const dropped = emptied.filter((field) => {
     const map = fields[field]
-    return isRecord(map) && Object.keys(map).length === 0
+    return isPlainRecord(map) && Object.keys(map).length === 0
   })
   const sliceKeys = [...new Set([...workspaceKeys(from), ...workspaceKeys(to)])]
   if (dropped.length === 0) {
@@ -66,11 +63,33 @@ export function patchSlicedSession(
   return result
 }
 
-/**
- * Each build keeps its own write, narrowed to the slice: window-owned builds rewrite what they loaded,
- * main-owned builds patch only what the command changed so Loader normalizations stay unwritten
- * (workspace-layout-record-patch.ts).
- */
+export function touchedRecords(
+  session: WorkspaceSessionState,
+  loaded: LoadedWorkspaceLayout,
+  after: WorkspaceSessionState
+): WorkspaceSessionState | null {
+  const patched = patchStoredSession(session, saveWorkspaceLayout(loaded), after)
+  return patched === session ? null : patched
+}
+
+/** Commands share untouched workspaces with the loaded model, so a replaced object is a written workspace. */
+export function replacedWorkspaces(
+  before: WorkspaceLayoutModel,
+  after: WorkspaceLayoutModel
+): Set<string> {
+  const keys = new Set<string>()
+  for (const key of new Set([
+    ...Object.keys(before.workspaces),
+    ...Object.keys(after.workspaces)
+  ])) {
+    if (before.workspaces[key] !== after.workspaces[key]) {
+      keys.add(key)
+    }
+  }
+  return keys
+}
+
+/** Patch only what the command changed so Loader normalizations stay unwritten (workspace-layout-record-patch.ts). */
 export function loadPaneChange(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
@@ -78,7 +97,7 @@ export function loadPaneChange(
 ): {
   loaded: LoadedWorkspaceLayout
   sliced: boolean
-  write?: (after: WorkspaceSessionState) => WorkspaceSessionState | null
+  write: (after: WorkspaceSessionState) => WorkspaceSessionState | null
 } {
   const { loaded, slice } =
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
@@ -92,9 +111,6 @@ export function loadPaneChange(
     noteSliceUsedForOracle()
   }
   const sliced = slice !== undefined
-  if (!slice && !ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { loaded, sliced }
-  }
   return {
     loaded,
     sliced,
@@ -102,9 +118,7 @@ export function loadPaneChange(
       const before = saveWorkspaceLayout(loaded)
       const patched = !slice
         ? patchStoredSession(session, before, after)
-        : ORCA_LAYOUT_OWNER_IS_MAIN
-          ? patchSlicedSession(session, before, after)
-          : rewriteSliceRecords(patchSlicedSession(session, before, after), slice, after)
+        : patchSlicedSession(session, before, after)
       return patched === session ? null : patched
     }
   }

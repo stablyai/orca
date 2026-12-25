@@ -6,10 +6,10 @@ import {
   suggestedBotName,
   suggestedBotPurpose
 } from '../../../../src/shared/bots/hand-over-workspace'
-import { MobileNewBotSheet } from '../../bots/MobileNewBotSheet'
+import { MobileNewBotSheet } from '../../bots/create/MobileNewBotSheet'
 import type { ListedHostBots } from '../../bots/host-bot-listing'
-import { botHomeWorktreeId } from '../../bots/host-bots-read'
-import { newBotComputers } from '../../bots/new-bot-computers'
+import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
+import { newBotComputers } from '../../bots/create/new-bot-computers'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostScreenController } from '../use-host-screen-controller'
@@ -149,7 +149,7 @@ export function useWorkspaceHandToBot(args: {
           }
           const { row, goal } = newBotFor
           const epoch = collapseEpoch
-          controller.newBot.created()
+          controller.newBot.created(LOCAL_EXECUTION_HOST_ID)
           if (collapseEpochRef.current !== epoch) {
             // Complete the submitted handover without touching a newer sheet or navigating.
             void handWorkspaceToBot({ client, row, bot, chat: 'home', goal })
@@ -207,6 +207,7 @@ export function useWorkspaceHandToBot(args: {
       const epoch = collapseEpoch
       return handBots && client ? (
         <WorkspaceHandToBotSheet
+          pairedHostId={controller.hostId}
           row={row}
           rows={state.worktrees}
           listing={handBots}
