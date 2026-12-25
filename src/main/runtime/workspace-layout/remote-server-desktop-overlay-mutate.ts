@@ -111,6 +111,10 @@ export type OverlayHeldOutsideWindow = {
   readonly layoutOf?: ListedLayoutOf
 }
 
+/** A window's own texts, open or closed; one only stored, or waiting to be recovered, is no newer copy. */
+export const isWindowBucketKey = (key: string): boolean =>
+  key !== MIGRATED_WINDOW_KEY && !isStagedDraftsKey(key) && !isMovedDraftsKey(key)
+
 export function applyOverlayPatchToEntry(
   entry: PersistedServerOverlay,
   windowKey: string,
@@ -147,15 +151,12 @@ export function applyOverlayPatchToEntry(
       return
     }
     if (kind === 'drafts') {
-      markTypedApart(entry.byWindow, windowKey, wsId, isWindowLive)
+      markTypedApart(entry.byWindow, windowKey, wsId, isWindowBucketKey)
     }
     const ownedElsewhere = Object.entries(entry.byWindow).some(
       ([otherKey, otherBucket]) =>
         otherKey !== windowKey &&
-        otherKey !== MIGRATED_WINDOW_KEY &&
-        // An older text still waiting to be recovered is no newer copy.
-        !isStagedDraftsKey(otherKey) &&
-        !isMovedDraftsKey(otherKey) &&
+        isWindowBucketKey(otherKey) &&
         wsId in otherBucket[kind] &&
         // Typed there without this text, so it is no newer copy of it.
         !(kind === 'drafts' && otherBucket.drafts[wsId]?.startedHere)
