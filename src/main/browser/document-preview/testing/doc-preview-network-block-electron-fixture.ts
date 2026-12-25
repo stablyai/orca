@@ -33,6 +33,13 @@ window.addEventListener('load', () => {
 })
 </script></body></html>`
 const FRAME = '<!doctype html><script src="https://frame.example.test/x.js"></script>'
+const REWRITTEN = `<!doctype html><script>
+window.addEventListener('load', () => setTimeout(() => {
+  document.open()
+  document.write('<script src="https://sentinel.example.test/x.js"><\\/script>')
+  document.close()
+}))
+</script>`
 const NOTICE_WAIT_MS = 10_000
 
 async function run(): Promise<void> {
@@ -50,6 +57,7 @@ async function run(): Promise<void> {
   mkdirSync(root, { recursive: true })
   writeFileSync(join(root, 'index.html'), DOCUMENT)
   writeFileSync(join(root, 'frame.html'), FRAME)
+  writeFileSync(join(root, 'rewritten.html'), REWRITTEN)
   writeFileSync(join(root, 'sibling.js'), '')
 
   // The preload's synchronous chat-theme read would block the guest without an answer.
@@ -108,10 +116,14 @@ async function run(): Promise<void> {
   )
   const loadedUrl = window.webContents.getURL()
   const reload = await noticeAfter(() => window.webContents.reload())
+  const rewritten = await noticeAfter(
+    () => void window.loadURL(buildDocPreviewUrl(grant.id, 'rewritten.html'))
+  )
   await writeElectronFixtureResult({
     documentLoaded: loadedUrl === buildDocPreviewUrl(grant.id, 'index.html'),
     firstLoad,
-    reload
+    reload,
+    rewritten
   })
   window.destroy()
   app.exit(0)

@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Loader2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Loader2 } from 'lucide-react'
 import type {
   DocPreviewFileFailure,
   DocPreviewFileFailureReason
@@ -17,16 +16,17 @@ import {
 } from '@/lib/browser/documents/doc-preview-grants'
 import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { resolveCommittedDocPreviewDocument } from './doc-preview-committed-document'
 import { openDocPreviewExternally, openDocPreviewSource } from './doc-preview-document-actions'
 import {
   DocPreviewDirectoryAccessBanner,
   useDocPreviewDirectoryAccess
 } from './doc-preview-directory-access'
 import { buildDocPreviewDocumentIdentity } from './doc-preview-document-identity'
-import { docPreviewFailureDetail } from './doc-preview-failure-messages'
-import { DocPreviewNoticeStrips, type DocPreviewBlockedRequests } from './doc-preview-notice-strips'
+import { DocPreviewUnavailablePanel } from './doc-preview-unavailable-panel'
+import type { DocPreviewBlockedRequests } from './doc-preview-network-block'
+import { DocPreviewNoticeStrips } from './doc-preview-notice-strips'
 import { DocPreviewToolbar } from './doc-preview-toolbar'
 import { buildDocPreviewShareControl } from './doc-preview-artifact-share'
 import { useDocPreviewConversionHistory } from './use-doc-preview-conversion-history'
@@ -62,7 +62,6 @@ export function HtmlDocPreview({
   convertedFrom = null,
   convertedTo = null
 }: HtmlDocPreviewProps): React.JSX.Element {
-  const t = useTranslate()
   const confirm = useConfirmationDialog()
   const containerRef = useRef<HTMLDivElement | null>(null)
   const webviewRef = useRef<Electron.WebviewTag | null>(null)
@@ -343,7 +342,11 @@ export function HtmlDocPreview({
           downloadBlocked={downloadBlocked}
           assetFailures={assetFailures}
           blockedRequests={blockedRequests}
-          onOpenExternally={() => openDocPreviewExternally(previewDocument)}
+          onOpenExternally={() =>
+            openDocPreviewExternally(
+              resolveCommittedDocPreviewDocument(previewDocument, grant, history.currentUrl)
+            )
+          }
         />
       )}
       {accessRequests.length > 0 && !isUnavailable ? (
@@ -378,23 +381,10 @@ export function HtmlDocPreview({
           </div>
         ) : null}
         {isUnavailable ? (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-editor-surface px-6 text-center">
-            <AlertCircle className="size-6 text-muted-foreground" />
-            <p className="text-sm font-medium">
-              {t(
-                'auto.components.editor.HtmlDocPreview.previewUnavailableTitle',
-                'Preview unavailable'
-              )}
-            </p>
-            <p className="max-w-sm text-xs text-muted-foreground">
-              {docPreviewFailureDetail(failureReason, t)}
-            </p>
-            {failureReason === 'too-large' ? (
-              <Button className="mt-1" variant="outline" size="sm" onClick={handleOpenSource}>
-                {t('auto.components.editor.HtmlDocPreview.openSourceControl', 'Open source file')}
-              </Button>
-            ) : null}
-          </div>
+          <DocPreviewUnavailablePanel
+            failureReason={failureReason}
+            onOpenSource={handleOpenSource}
+          />
         ) : null}
       </div>
     </div>

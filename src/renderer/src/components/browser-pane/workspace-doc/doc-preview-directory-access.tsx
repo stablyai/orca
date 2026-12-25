@@ -110,12 +110,15 @@ function requestedFolderSentence(labels: string[], t: Translate = translate): st
       { path: labels[0] }
     )
   }
-  const folders = joinDocPreviewNamedItems(labels, (named, count) =>
-    t(
-      'auto.components.editor.HtmlDocPreview.directoryAccessRequestOverflow',
-      '{{folders}}, and {{count}} more',
-      { folders: named, count }
-    )
+  const folders = joinDocPreviewNamedItems(
+    labels,
+    'auto.components.editor.HtmlDocPreview.directoryAccessRequestMultiple',
+    (named, count) =>
+      t(
+        'auto.components.editor.HtmlDocPreview.directoryAccessRequestOverflow',
+        '{{folders}}, and {{count}} more',
+        { folders: named, count }
+      )
   )
   return t(
     'auto.components.editor.HtmlDocPreview.directoryAccessRequestMultiple',

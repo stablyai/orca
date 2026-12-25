@@ -53,7 +53,9 @@ describe('document preview outside-request notice under Electron', () => {
     expect(result.output, `${result.stdout}\n${result.stderr}`).toMatchObject({
       documentLoaded: true,
       firstLoad: notice,
-      reload: notice
+      reload: notice,
+      // document.open() strips page listeners, so this one must be re-armed.
+      rewritten: { ...notice, count: 1, hosts: ['sentinel.example.test'] }
     })
   }, 60_000)
 })

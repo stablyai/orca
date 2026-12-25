@@ -1,13 +1,11 @@
 import { AlertCircle } from 'lucide-react'
-import type {
-  DocPreviewFileFailure,
-  DocPreviewNetworkBlocked
-} from '../../../../../shared/document-preview/doc-preview-scheme'
+import type { DocPreviewFileFailure } from '../../../../../shared/document-preview/doc-preview-scheme'
 import { useTranslate } from '@/i18n/use-translate'
 import { docPreviewNotices } from './doc-preview-failure-messages'
-import { DocPreviewNetworkBlockedBanner } from './doc-preview-network-block'
-
-export type DocPreviewBlockedRequests = Pick<DocPreviewNetworkBlocked, 'count' | 'hosts'>
+import {
+  DocPreviewNetworkBlockedBanner,
+  type DocPreviewBlockedRequests
+} from './doc-preview-network-block'
 
 /** What a rendered document is missing, above the document itself. */
 export function DocPreviewNoticeStrips({
