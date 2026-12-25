@@ -97,7 +97,8 @@ async function setUpSlackApp(
       const { value } = result
       if ('appId' in value) {
         await recordSlack(runtime, botId, { set: { appId: value.appId, teamId } })
-      } else if (value.state !== 'installed') {
+      } else if (value.state === 'allow' || value.state === 'adding') {
+        // 'busy' started nothing, so nothing waits yet.
         await recordSlack(runtime, botId, {
           pending: teamId,
           accountChanged: () => (cloud?.signedInAccount() ?? null) !== account

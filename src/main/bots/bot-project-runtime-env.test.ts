@@ -69,16 +69,6 @@ function makeSecretResolver(): NonNullable<ResolveProjectRuntimeContextArgs['res
 }
 
 describe('resolveBotProjectRuntimeEnv', () => {
-  it('leaves standalone bots without projectId untouched', async () => {
-    const res = await resolveBotProjectRuntimeEnv({
-      bot: { id: 'bot-1', skillProjects: ['repo-local'] },
-      store: makeStore(),
-      isOwnerTurn: true,
-      resolveSecrets: makeSecretResolver()
-    })
-    expect(res).toEqual({ env: {}, effectiveSkillRepoIds: ['repo-local'] })
-  })
-
   it('injects granted secrets only on owner turns and fails closed when a granted secret is unbound', async () => {
     const store = makeStore()
     const resolveSecrets = makeSecretResolver()

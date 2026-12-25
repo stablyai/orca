@@ -25,8 +25,9 @@ import {
   type Point
 } from './cross-site-frame-geometry'
 import { coverFrameSessionWithFileChooserInterception } from './file-chooser-frame-coverage'
-import { assertFrameAnswered, assertFrameResponsive, isRecord } from './cross-site-frame-hit-test'
+import { assertFrameAnswered, assertFrameResponsive } from './cross-site-frame-hit-test'
 import { PAGE_ROUTE, resolvePointerRoute } from './cross-site-frame-pointer-route'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Why: Chromium can't hit-test out-of-process frames on offscreen pages, so page-level CDP mouse
 // input over a cross-site frame lands in its parent. Send it to the frame's own session instead.
@@ -81,7 +82,7 @@ async function remapCapturedRoute(
     const owner = await settle(send('DOM.getFrameOwner', { frameId }, parentSessionId))
     assertFrameAnswered(owner.outcome, parentSessionId)
     const backendNodeId =
-      owner.outcome === 'ok' && isRecord(owner.value) ? owner.value.backendNodeId : undefined
+      owner.outcome === 'ok' && isPlainRecord(owner.value) ? owner.value.backendNodeId : undefined
     const box =
       typeof backendNodeId === 'number'
         ? await frameOwnerMapping(send, parentSessionId, backendNodeId)

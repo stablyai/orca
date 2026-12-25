@@ -10,6 +10,7 @@ import {
   botToolSignInFace,
   type BotToolSignInFace
 } from '../../../../../../src/shared/bots/bot-tool-sign-in-face'
+import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 import {
   botToolsListRead,
   botToolRemove,
@@ -127,7 +128,7 @@ export function MobileBotToolAddedCard({
         sheet.close()
       })
       .catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : String(caught))
+        setError(errorMessage(caught))
         // Closed while it waited, the row alone would hide that the tool is still there.
         sheet.show()
       })
