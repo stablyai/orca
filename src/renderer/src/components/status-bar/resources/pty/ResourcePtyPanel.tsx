@@ -11,7 +11,9 @@ import {
   buildResourcePtyRows,
   findPtyRow,
   groupResourcePtyRows,
+  RESOURCE_PTY_SELECTION_SCOPE,
   resourcePtyRowLabel,
+  type ResourcePtyEndScope,
   type ResourcePtyGroup,
   type ResourcePtyRow
 } from './resource-pty-view-model'
@@ -21,23 +23,24 @@ import { ResourcePtyEndAnnouncements } from './ResourcePtyEndAnnouncements'
 import type { useResourceSessionInventory } from '../inventory/use-resource-session-inventory'
 import {
   canEndResourcePty,
-  canEndResourcePtyInGroup,
+  canEndResourcePtyInScope,
   type useResourcePtyActions
 } from './use-resource-pty-actions'
 import { useResourcePtyEndableGroups } from './use-resource-pty-endable-groups'
-import { countEndAllRunningWork, useResourcePtyWorkspaceCheck } from './resource-pty-running-work'
+import { countEndAllRunningWork, useResourcePtyEndCheck } from './resource-pty-running-work'
 
 const EMPTY_PTY_ROWS: ReturnType<typeof buildResourcePtyRows> = []
 const subscribeInactive = (): (() => void) => () => {}
 const ptyRowKey = (row: ResourcePtyRow): string => row.identity
 
 export type ResourcePtyEndAllConfirmation = {
+  /** Whether these are the rows the user selected, not a whole group. */
+  selection: boolean
   rows: readonly ResourcePtyRow[]
   runningCount: number
   unverifiableCount: number
-  /** Terminals with no tab stay open while an agent owns them, even after confirming. */
-  protectAgents: boolean
-  /** Ends the rows still in that group when the user confirms. */
+  /** Ends the rows still endable, and still in that group, when the user confirms; a terminal with no tab stays
+   * open while an agent owns it, unless the user selected it. */
   confirm: () => void
 }
 
@@ -237,26 +240,26 @@ export function ResourcePtyPanel({
     },
     [endPty, focusBody]
   )
-  const isStillInGroup = (groupKey: string, row: ResourcePtyRow): boolean =>
-    canEndResourcePtyInGroup(findRow(row.identity), groupKey) && status.isSelectable(row.identity)
+  const isStillInScope = (scope: ResourcePtyEndScope, row: ResourcePtyRow): boolean =>
+    canEndResourcePtyInScope(findRow(row.identity), scope) && status.isSelectable(row.identity)
   const confirmEndAll = useLatestHandler(
-    (groupKey: string, rows: readonly ResourcePtyRow[], protectAgents: boolean) =>
+    (scope: ResourcePtyEndScope, rows: readonly ResourcePtyRow[], protectAgents: boolean) =>
       void endMany(
-        rows.filter((row) => isStillInGroup(groupKey, row)),
+        rows.filter((row) => isStillInScope(scope, row)),
         { protectAgents }
       )
   )
-  const finishWorkspaceCheck = useLatestHandler(
+  const finishEndCheck = useLatestHandler(
     (
-      group: ResourcePtyGroup,
+      scope: ResourcePtyEndScope,
       targets: readonly ResourcePtyRow[],
       observations: ReadonlyMap<string, PtyRunningWorkObservation>
     ) => {
       if (!active || unverifiable) {
         return
       }
-      const rows = targets.filter((row) => isStillInGroup(group.key, row))
-      const protectAgents = group.kind === 'unbound'
+      const rows = targets.filter((row) => isStillInScope(scope, row))
+      const protectAgents = scope.kind === 'unbound'
       const { runningCount, unverifiableCount } = countEndAllRunningWork(
         rows,
         observations,
@@ -264,20 +267,20 @@ export function ResourcePtyPanel({
       )
       if (runningCount > 0 || unverifiableCount > 0) {
         onConfirmEndAll({
+          selection: scope.kind === 'selection',
           rows,
           runningCount,
           unverifiableCount,
-          protectAgents,
-          confirm: () => confirmEndAll(group.key, rows, protectAgents)
+          confirm: () => confirmEndAll(scope, rows, protectAgents)
         })
       } else {
         void endMany(rows, { idle: true, protectAgents })
       }
     }
   )
-  const { checkingGroup, start } = useResourcePtyWorkspaceCheck(active, finishWorkspaceCheck)
+  const { checkingKey, start } = useResourcePtyEndCheck(active, finishEndCheck)
   const endAll = useLatestHandler((group: ResourcePtyGroup, source: Element) => {
-    if (!active || unverifiable || checkingGroup !== null) {
+    if (!active || unverifiable || checkingKey !== null) {
       return
     }
     focusBody(source.closest('[data-resource-pty-group]'))
@@ -336,7 +339,7 @@ export function ResourcePtyPanel({
           unverifiable={unverifiable}
           status={status}
           endableGroups={endableGroups}
-          checkingGroup={checkingGroup}
+          checkingGroup={checkingKey}
           labelForRow={labelForRow}
           selected={selection.selectedKeys}
           openDetails={openDetails}
@@ -357,7 +360,11 @@ export function ResourcePtyPanel({
               count: selection.selectedItems.length
             })}
           </span>
-          <span className="flex-1" />
+          {/* Stays mounted so screen readers hear the text when the check starts. */}
+          <span role="status" className="flex-1 text-2xs text-muted-foreground">
+            {checkingKey === RESOURCE_PTY_SELECTION_SCOPE.key &&
+              t('resourceManager.pty.checkingProcesses', 'Checking processes…')}
+          </span>
           <Button
             variant="ghost"
             size="xs"
@@ -371,6 +378,7 @@ export function ResourcePtyPanel({
           <Button
             variant="destructive"
             size="xs"
+            disabled={checkingKey !== null}
             onClick={(event) => {
               const focusedRow =
                 event.currentTarget.ownerDocument.activeElement?.closest('[data-resource-pty-row]')
@@ -379,7 +387,7 @@ export function ResourcePtyPanel({
                   ? (focusedRow ?? null)
                   : event.currentTarget
               )
-              void endMany(selection.selectedItems)
+              start(RESOURCE_PTY_SELECTION_SCOPE, selection.selectedItems)
             }}
           >
             {t('resourceManager.pty.endCount', 'End {{count}}', {

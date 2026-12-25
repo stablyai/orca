@@ -29389,6 +29389,8 @@
       "endAllNamed": "{{group}} grubundaki tüm PTY'leri sonlandır",
       "endAll": "Tümünü sonlandır",
       "endAllConfirmTitle": "Tüm terminaller sonlandırılsın mı?",
+      "endSelectedConfirmTitle_one": "{{count}} terminal sonlandırılsın mı?",
+      "endSelectedConfirmTitle_other": "{{count}} terminal sonlandırılsın mı?",
       "endAllRunningCount_one": "{{count}} oturumda bir ajan veya başka bir program çalışıyor.",
       "endAllRunningCount_other": "{{count}} oturumda ajanlar veya başka programlar çalışıyor.",
       "endAllUnverifiableCount_one": "{{count}} terminalde çalışan iş olup olmadığı kontrol edilemedi.",

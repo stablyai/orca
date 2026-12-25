@@ -29309,6 +29309,8 @@
       "endAllNamed": "{{group}}의 모든 PTY 종료",
       "endAll": "모두 종료",
       "endAllConfirmTitle": "모든 터미널을 종료할까요?",
+      "endSelectedConfirmTitle_one": "터미널 {{count}}개를 종료할까요?",
+      "endSelectedConfirmTitle_other": "터미널 {{count}}개를 종료할까요?",
       "endAllRunningCount_one": "세션 {{count}}개에서 에이전트 또는 다른 프로그램이 실행 중입니다.",
       "endAllRunningCount_other": "세션 {{count}}개에서 에이전트 또는 다른 프로그램이 실행 중입니다.",
       "endAllUnverifiableCount_one": "터미널 {{count}}개에서 작업이 실행 중인지 확인하지 못했습니다.",

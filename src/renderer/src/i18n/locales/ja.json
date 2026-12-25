@@ -29309,6 +29309,8 @@
       "endAllNamed": "{{group}} のすべての PTY を終了",
       "endAll": "すべて終了",
       "endAllConfirmTitle": "すべてのターミナルを終了しますか？",
+      "endSelectedConfirmTitle_one": "{{count}} 件のターミナルを終了しますか？",
+      "endSelectedConfirmTitle_other": "{{count}} 件のターミナルを終了しますか？",
       "endAllRunningCount_one": "{{count}} 件のセッションで Agent または他のプログラムが実行中です。",
       "endAllRunningCount_other": "{{count}} 件のセッションで Agent または他のプログラムが実行中です。",
       "endAllUnverifiableCount_one": "{{count}} 個のターミナルで実行中の作業があるか確認できませんでした。",

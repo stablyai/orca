@@ -3590,7 +3590,9 @@
       "endAllUnverifiableCount_one": "Couldn't check for running work in {{count}} terminal.",
       "endAllUnverifiableCount_other": "Couldn't check for running work in {{count}} terminals.",
       "endRefusedCount_one": "Could not end {{count}} terminal.",
-      "endRefusedCount_other": "Could not end {{count}} terminals."
+      "endRefusedCount_other": "Could not end {{count}} terminals.",
+      "endSelectedConfirmTitle_one": "End {{count}} terminal?",
+      "endSelectedConfirmTitle_other": "End {{count}} terminals?"
     },
     "terminalsNotMeasured_one": "{{count}} terminal not measured",
     "terminalsNotMeasured_other": "{{count}} terminals not measured"

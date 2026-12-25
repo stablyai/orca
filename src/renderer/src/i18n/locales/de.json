@@ -29683,6 +29683,8 @@
       "endAllNamed": "Alle PTYs in {{group}} beenden",
       "endAll": "Alle beenden",
       "endAllConfirmTitle": "Alle Terminals beenden?",
+      "endSelectedConfirmTitle_one": "{{count}} Terminal beenden?",
+      "endSelectedConfirmTitle_other": "{{count}} Terminals beenden?",
       "endAllRunningCount_one": "In {{count}} Sitzung läuft ein Agent oder ein anderes Programm.",
       "endAllRunningCount_other": "In {{count}} Sitzungen laufen Agenten oder andere Programme.",
       "endAllUnverifiableCount_one": "Es konnte nicht geprüft werden, ob in {{count}} Terminal etwas läuft.",

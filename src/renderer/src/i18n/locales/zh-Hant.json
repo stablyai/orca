@@ -29529,6 +29529,8 @@
       "endAllNamed": "結束 {{group}} 中的所有 PTY",
       "endAll": "全部結束",
       "endAllConfirmTitle": "要結束所有終端機嗎？",
+      "endSelectedConfirmTitle_one": "要結束 {{count}} 個終端機嗎？",
+      "endSelectedConfirmTitle_other": "要結束 {{count}} 個終端機嗎？",
       "endAllRunningCount_one": "有 {{count}} 個工作階段正在執行代理程式或其他程式。",
       "endAllRunningCount_other": "有 {{count}} 個工作階段正在執行代理程式或其他程式。",
       "endAllUnverifiableCount_one": "無法檢查 {{count}} 個終端機中是否有執行中的工作。",
