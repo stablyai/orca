@@ -62,10 +62,7 @@ describe('Create PR with a capped change listing', () => {
       ok({ success: true })
     ])
 
-    await expect(outcome).resolves.toMatchObject({
-      ok: false,
-      error: expect.stringContaining('cannot stage changes beyond the ones listed')
-    })
+    await expect(outcome).resolves.toEqual({ ok: false, error: 'Failed to stage changes' })
     expect(sendRequest.mock.calls.map((call) => call[0])).toEqual(['git.status', 'git.bulkStage'])
   })
 })

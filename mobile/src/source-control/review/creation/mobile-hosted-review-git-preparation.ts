@@ -124,6 +124,10 @@ export function stageAllMobileHostedReviewChanges(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string
 ): Promise<MobileHostedReviewMutationResult> {
+  const stageFailed = translate(
+    'sourceControl.hostedReviewGitPreparation.stageFailed',
+    'Failed to stage changes'
+  )
   return settleMobileHostedReviewMutation(
     // No paths: older hosts strip scope, so they stage nothing and fail the receipt check.
     () =>
@@ -132,8 +136,16 @@ export function stageAllMobileHostedReviewChanges(
         filePaths: [],
         scope: 'all'
       }),
-    (reply) => requireGitStageWorktreeScopeReceipt(gitBulkStageRun.interpret(reply), 'all'),
-    translate('sourceControl.hostedReviewGitPreparation.stageFailed', 'Failed to stage changes')
+    (reply) => {
+      const result = gitBulkStageRun.interpret(reply)
+      try {
+        requireGitStageWorktreeScopeReceipt(result, 'all')
+      } catch {
+        // The receipt error is untranslated English.
+        throw new Error(stageFailed)
+      }
+    },
+    stageFailed
   )
 }
 
