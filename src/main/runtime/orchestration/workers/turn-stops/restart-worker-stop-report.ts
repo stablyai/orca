@@ -30,7 +30,7 @@ export type RestartWorkerStopReportDeps = {
   /** A start whose turn was never seen begin, or that the restart cut, reported once. */
   reportUnconfirmedStart: (dispatchId: string) => Promise<void>
   /** Re-arms the notice of a recorded background wait from its turn end; others are left alone. */
-  armBackgroundWait?: (dispatchId: string) => void
+  armBackgroundWait?: (dispatchId: string, mayReport: boolean) => Promise<void> | void
   /** No timer outlives a restart: a held chat worker's stall deadline is armed again. */
   armUsageLimitStall?: (dispatchId: string) => void
   /** The open Dispatches could not be listed for that: they are listed and armed again later. */
@@ -270,10 +270,11 @@ export async function reportWorkerStopsAcrossRestart(
     if (pendingGone) {
       recordUndecidedGoneWorker(db, dispatchId)
     }
-    deps.armBackgroundWait?.(dispatchId)
     const session = db.getDispatchContextById(dispatchId)?.assignee_orca_session_id
-    if (!session || (awaitingDecision && !awaitingDecision.has(session))) {
-      visit(dispatchId, () => {
+    const mayReport = !session || (awaitingDecision !== null && !awaitingDecision.has(session))
+    visit(dispatchId, async () => {
+      await deps.armBackgroundWait?.(dispatchId, mayReport)
+      if (mayReport) {
         let sent = false
         try {
           sent = reconsiderWorkerRest(db, dispatchId, deps.reportDeps)
@@ -284,8 +285,8 @@ export async function reportWorkerStopsAcrossRestart(
         }
         // An escalation that goes out only now promises a continue too.
         deps.armUsageLimitStall?.(dispatchId)
-      })
-    }
+      }
+    })
   }
   await Promise.all(visits.values())
 }

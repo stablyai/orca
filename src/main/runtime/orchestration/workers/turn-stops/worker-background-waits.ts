@@ -9,7 +9,8 @@ import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycl
 import { rowsShowWait } from './worker-background-wait-rows'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { settleWorkerRestUnreported } from '../../db/worker-presence/worker-presence-store'
-import { chatWorkerDispatches } from './chat-worker-error-escalation'
+import { reportLostBackgroundWait } from './chat-worker-provider-death'
+import { chatWorkerDispatches, type ChatWorkerRunLiveness } from './chat-worker-error-escalation'
 import { heldTurnFinished, wakeChatWorkerAfterBackgroundExit } from './chat-worker-background-wake'
 import {
   ChatWorkerBackgroundFallbacks,
@@ -84,7 +85,11 @@ export class WorkerBackgroundWaits {
   }
 
   /** Restores a recorded wait's tracking across a restart, or clears it once its pane moved on. */
-  arm(db: OrchestrationDb, dispatchId: string): void {
+  async arm(
+    db: OrchestrationDb,
+    dispatchId: string,
+    liveness?: ChatWorkerRunLiveness
+  ): Promise<void> {
     const recorded = recordedBackgroundWait(db, dispatchId)
     if (!recorded) {
       return
@@ -103,6 +108,9 @@ export class WorkerBackgroundWaits {
           dispatchId
         )
         return
+      }
+      if (recorded.chat && !row && recorded.paneKey) {
+        return reportLostBackgroundWait(db, dispatchId, recorded, this.deps, liveness)
       }
       settleWorkerRestUnreported(db, dispatchId)
       return

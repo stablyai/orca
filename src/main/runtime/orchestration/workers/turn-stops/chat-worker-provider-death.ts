@@ -1,12 +1,74 @@
 import type { StructuredAgentSessionIdleDeath } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
-import { chatWorkerDispatches } from './chat-worker-error-escalation'
+import { chatWorkerDispatches, type ChatWorkerRunLiveness } from './chat-worker-error-escalation'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/structured-agent-session-projection'
+import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
+import {
+  readWorkerPresence,
+  settleWorkerRestUnreported
+} from '../../db/worker-presence/worker-presence-store'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { RecordedBackgroundWait } from './chat-worker-background-fallback'
 import { readUsageLimitStall } from './chat-worker-usage-limit-stall-read'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { observeWorker } from './worker-presence-report'
 import {
+  armPendingGoneReportRetry,
   isWorkerStartOrStopUndecided,
   observeWorkerEnd
 } from '../lifecycle/worker-exit-observation'
+
+/** An unseeded wait alone says nothing about the agent the terminal host may still hold. */
+export async function reportLostBackgroundWait(
+  db: OrchestrationDb,
+  dispatchId: string,
+  wait: RecordedBackgroundWait,
+  deps: WorkerTurnStopReportDeps & { readHookRow: (paneKey: string) => unknown },
+  liveness?: ChatWorkerRunLiveness
+): Promise<void> {
+  const sessionId = wait.paneKey && chatPaneKeySessionId(wait.paneKey)
+  const generation = readWorkerPresence(db, dispatchId)?.generation
+  if (!wait.paneKey || !sessionId || !liveness || (await liveness(sessionId)) !== 'exited') {
+    return
+  }
+  // A replay, another turn or a stop can supersede the wait while the host answers.
+  const current = readWorkerPresence(db, dispatchId)
+  if (!current?.report || current.generation !== generation || deps.readHookRow(wait.paneKey)) {
+    return
+  }
+  const worker = chatWorkerDispatches(sessionId, db).find((w) => w.dispatch.id === dispatchId)
+  if (!worker || isWorkerStartOrStopUndecided(db.getWorkerDispatch(dispatchId)?.state)) {
+    return
+  }
+  const target = { kind: 'local' as const, dispatch: worker.dispatch }
+  if (hasOutboundCoordinatorReport(db, target, wait)) {
+    settleWorkerRestUnreported(db, dispatchId)
+    return
+  }
+  const fence = `background-exit:${wait.since}`
+  try {
+    observeWorker(
+      db,
+      target,
+      {
+        presence: 'gone',
+        fence,
+        legacyStopKey: fence,
+        // Commit the pending report before mail can roll it back; the Dispatch stays open.
+        settle: () => undefined,
+        gone: {
+          from: worker.from,
+          reason: 'exited',
+          restartsOnMail: true,
+          lastOutput: undefined,
+          cause: 'its agent was gone after restart while waiting on a background task'
+        }
+      },
+      deps
+    )
+  } finally {
+    armPendingGoneReportRetry(db, dispatchId, deps)
+  }
+}
 
 /** A chat worker's provider died with no turn running: nothing else tells its coordinator. */
 export function reportChatWorkerProviderDeath(
