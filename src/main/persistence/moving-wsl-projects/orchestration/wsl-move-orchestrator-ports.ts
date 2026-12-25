@@ -82,6 +82,11 @@ export type WslMoveOrchestratorPorts = {
   hostRemovalPending: (distro: string) => boolean | Promise<boolean>
   /** Whether the distro has a WSL host record or bridge projects; a distro with neither is pruned. */
   isDistroInUse: (distro: string, check?: WslMoveInUseCheck) => boolean | Promise<boolean>
+  /**
+   * Whether a move could have anything to take, finish or report, from this computer's records;
+   * never contacts the distro. True when they can't say.
+   */
+  mayHaveWork: (distro: string) => Promise<boolean>
   /** Whether the distro still has a WSL host record; never connects. */
   hasHost: (distro: string) => boolean | Promise<boolean>
   /** Whether the distro's host connection is ready now; never connects. Gates timer steps. */
