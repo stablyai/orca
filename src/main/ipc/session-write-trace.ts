@@ -225,10 +225,12 @@ export function registerSessionReadAndFlushHandlers(
     }
   )
   // Lifecycle success requires durable writes; Store.flush only logs failures.
-  ipc.handle('session:flush', async () => {
-    const partitions = runtime.remoteServerLayouts?.partitions
-    await partitions?.ready()
-    partitions?.overlay.flushOrThrow()
+  ipc.handle('session:flush', async (_event, options?: { unsavedTexts?: boolean }) => {
+    if (options?.unsavedTexts) {
+      const partitions = runtime.remoteServerLayouts?.partitions
+      await partitions?.ready()
+      partitions?.overlay.flushOrThrow()
+    }
     await store.flushPendingOrThrowAsync({ trackedOnly: true })
   })
   ipc.handle(

@@ -15,5 +15,5 @@ export async function saveOpenDraftsNow(): Promise<void> {
   if (!reachedMain) {
     throw new Error('Unsaved edits did not reach the saved session')
   }
-  await window.api.session.flush()
+  await window.api.session.flush({ unsavedTexts: true })
 }

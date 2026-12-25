@@ -546,7 +546,7 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
     restarted.dispose()
   })
 
-  it('has unsaved texts on disk once session:flush resolves, and rejects while it cannot write them', async () => {
+  it('writes unsaved texts of paired servers at once when a flush asks for them, and rejects when it cannot', async () => {
     const dir = makeTempDir()
     const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
     manager.partitions.initialize(dir)
@@ -577,10 +577,13 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
     })
     const file = join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME)
     mkdirSync(file)
-    const flush = () => Promise.resolve(ipcHandlers.get('session:flush')!())
-    await expect(flush()).rejects.toThrow()
-    rmSync(file, { recursive: true })
+    const flush = async (options?: { unsavedTexts: boolean }) =>
+      ipcHandlers.get('session:flush')!(null, options)
+    await expect(flush({ unsavedTexts: true })).rejects.toThrow()
+    // A project move or a closed terminal waits on this one; the overlay is not theirs.
     await flush()
+    rmSync(file, { recursive: true })
+    await flush({ unsavedTexts: true })
     expect(readFileSync(file, 'utf8')).toContain('opened from the notice')
     manager.dispose()
   })
