@@ -12,6 +12,7 @@ import {
 } from './daemon-jit-delivery'
 import * as rollout from './bun-aot-staged-rollout'
 
+const realPlatform = process.platform
 const DAY_MS = 24 * 60 * 60 * 1000
 let userData = ''
 let quit: (() => void)[] = []
@@ -19,6 +20,8 @@ let requests: string[] = []
 let selection: rollout.DaemonJitSelection = 'on'
 
 beforeEach(async () => {
+  // Only Macs download it.
+  Object.defineProperty(process, 'platform', { value: 'darwin' })
   userData = await mkdtemp(join(tmpdir(), 'daemon-jit-delivery-'))
   quit = []
   requests = []
@@ -45,6 +48,7 @@ afterEach(async () => {
   for (const cleanup of quit) {
     cleanup()
   }
+  Object.defineProperty(process, 'platform', { value: realPlatform })
   setMainHttpClient(null)
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -62,7 +66,7 @@ async function passThenOffer(ms: number, version: string): Promise<void> {
   await prestageDaemonJitRuntime(version)
 }
 
-it.skipIf(process.platform === 'win32')(
+it.skipIf(realPlatform === 'win32')(
   'neither asks for nor writes anything for an install that is not selected',
   async () => {
     selection = 'off'
@@ -73,7 +77,7 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it.skipIf(process.platform === 'win32')(
+it.skipIf(realPlatform === 'win32')(
   'stops asking for a file that never appears, and warns once',
   async () => {
     // The running version's own failure must not stop the next one.
@@ -91,7 +95,7 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it.skipIf(process.platform === 'win32')(
+it.skipIf(realPlatform === 'win32')(
   'gives up on an offered version once a newer one is offered',
   async () => {
     selection = 'failed'
