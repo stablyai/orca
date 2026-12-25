@@ -1,6 +1,6 @@
 import type React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
+import type { BotSearchRange } from '../../../src/shared/bots/sidebar/bot-sidebar-search'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import { MotionView } from '../components/motion/css-transition'
@@ -9,7 +9,7 @@ import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { BOT_LANE } from './BotFace'
+import { BOT_LANE } from './avatars/BotFace'
 import { BoldMatches } from './MobileBotPreviewMatches'
 
 /** The Bots list's row, a bot's or a group's: picture, name, then its newest line and how long ago. */

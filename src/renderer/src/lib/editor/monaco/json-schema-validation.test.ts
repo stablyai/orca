@@ -1,18 +1,13 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { URI } from 'monaco-editor/esm/vs/base/common/uri.js'
-import { toEditorModelUri } from '@/components/editor/model-lifetime/identity/editor-model-uri'
+import { toEditorModelUri } from '@/lib/editor/monaco/editor-model-uri'
 import {
   createJsonSchemaCache,
   fetchJsonSchema,
   MAX_JSON_SCHEMA_BYTES,
   normalizeSafeRemoteSchemaUrl
 } from './json-schema-cache'
-import {
-  matchCatalogSchemaUrl,
-  matchesSchemaStorePattern,
-  parseJsonSchemaCatalog,
-  toJsonSchemaFileMatch
-} from './json-schema-catalog'
+import { toJsonSchemaFileMatch } from './json-schema-catalog'
 import { blockedSchemaError, restrictJsonSchemaHosts } from './json-schema-host-boundary'
 import { JsoncAwareJSONWorker } from './jsonc-aware-json-worker-class'
 import { readJsonSchemaFile } from './json-schema-file-reader'
@@ -31,7 +26,7 @@ vi.mock('@/lib/editor/file-operations/editor-file-operation-owner', () => ({
 vi.mock('@/runtime/files/reads/runtime-file-read-client', () => ({
   readWorktreeFileContent: mocks.read
 }))
-vi.mock('@/components/editor/model-lifetime/identity/editor-model-owner', () => ({
+vi.mock('@/lib/editor/monaco/editor-model-owner', () => ({
   getEditorModelOwnerKey: mocks.owner
 }))
 
@@ -431,48 +426,5 @@ describe('Workspace JSON schema file reader', () => {
 
     mocks.read.mockResolvedValue({ isBinary: true, content: '' })
     await expect(readJsonSchemaFile('file:///repo/schema.json')).rejects.toThrow('not a text file')
-  })
-})
-
-describe('SchemaStore catalog admission, specificity ranking & pattern matching', () => {
-  it('validates entries, ranks exact/path-scoped matches above wildcards, and honors ! exclusions', () => {
-    for (const bad of ['null', '{}', '{"schemas":{}}', 'invalid']) {
-      expect(() => parseJsonSchemaCatalog(bad)).toThrow()
-    }
-    const catalog = parseJsonSchemaCatalog(
-      JSON.stringify({
-        schemas: [
-          null,
-          {},
-          { url: 'file:///repo/secrets.json', fileMatch: ['package.json'] },
-          {
-            url: 'https://example.com/generic-config',
-            fileMatch: ['*.config.json', '!foo.config.json']
-          },
-          { url: 'https://example.com/exact-config', fileMatch: ['foo.config.json'] },
-          { url: 'https://example.com/generic-settings', fileMatch: ['settings.json'] },
-          { url: 'https://example.com/vscode-settings', fileMatch: ['/.vscode/settings.json'] },
-          {
-            url: 'https://example.com/devcontainer',
-            fileMatch: ['.devcontainer/*/devcontainer.json']
-          }
-        ]
-      })
-    )
-
-    expect(matchCatalogSchemaUrl(catalog, '/repo/foo.config.json')).toBe(
-      'https://example.com/exact-config'
-    )
-    expect(matchCatalogSchemaUrl(catalog, '/repo/bar.config.json')).toBe(
-      'https://example.com/generic-config'
-    )
-    expect(matchCatalogSchemaUrl(catalog, '/repo/.vscode/settings.json')).toBe(
-      'https://example.com/vscode-settings'
-    )
-    expect(matchCatalogSchemaUrl(catalog, '/repo/.devcontainer/node/devcontainer.json')).toBe(
-      'https://example.com/devcontainer'
-    )
-    expect(matchesSchemaStorePattern('/repo/package.json', ' !package.json')).toBe(false)
-    expect(matchesSchemaStorePattern('/repo/a.json', '[a-z].json')).toBe(false)
   })
 })

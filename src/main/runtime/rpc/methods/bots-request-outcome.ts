@@ -1,6 +1,6 @@
 // How a bot request named by a card in the chat that sent it has ended, and its answer, from Orca's record.
 import { BotRequestOutcomeParams } from '../../../../shared/rpc-contract/bots-look-around-params'
-import type { BotRequestCardReading } from '../../../../shared/bots/bot-request-card'
+import type { BotRequestCardReading } from '../../../../shared/bots/requests/bot-request-card'
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { isBotAnswerTo } from './orchestration/messaging/bot-request-outcome'
@@ -12,20 +12,20 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
   share: 'not-shared',
   params: BotRequestOutcomeParams,
   handler: ({ messageId, onClient }, context): BotRequestCardReading => {
+    // People's paired windows and phones read it as they read that chat; an agent over a device's pairing does not.
+    if (context.caller?.kind === 'paired-device' && context.caller.agent) {
+      throw new InvalidArgumentError('Bot requests are read in Orca.')
+    }
     const db = context.runtime.getOrchestrationDb()
     // Any window showing the asking chat reads it: what it says is that chat's own mail.
     if (onClient) {
       return readClientAskOutcome(db, messageId)
     }
-    // People's paired windows and phones read it as they read that chat; an agent over a device's pairing does not.
-    if (context.caller?.kind === 'paired-device' && context.caller.agent) {
-      throw new InvalidArgumentError('Bot requests are read in Orca.')
-    }
-    const botRequest = db.getBotRequest(messageId)
+    const botRequest = db.botRequests.getBotRequest(messageId)
     if (!botRequest) {
       return { outcome: null, answer: null, mailIds: [], chatId: null }
     }
-    const outcome = db.getBotRequestOutcome(messageId)
+    const outcome = db.botRequestOutcomes.getBotRequestOutcome(messageId)
     const request = db.getMessageById(messageId)
     // Retiring a Run or resetting messages deletes the mail but keeps the request and its outcome.
     if (!request) {

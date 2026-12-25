@@ -21,7 +21,7 @@ const isScheduledUsageLimit = (hold: MailboxDeliveryHold | undefined) =>
 
 type HoldRuntime = Pick<
   OrcaRuntimeService,
-  'readTerminalMailHold' | 'getTerminalOrchestrationCliTarget'
+  'readTerminalMailHold' | 'waitForMailHoldVerdict' | 'getTerminalOrchestrationCliTarget'
 > &
   Partial<
     Pick<OrcaRuntimeService, 'readSleepingMailHold' | 'notifyMessageArrived' | 'getOrchestrationDb'>
@@ -71,7 +71,10 @@ async function readDeliveryHoldWithWarning(
         return typeof custody === 'object' ? custody.sessionId : null
       },
       readChatAdmit,
-      readTerminalHold: (mailbox) => runtime.readTerminalMailHold(mailbox)
+      readTerminalHold: async (mailbox) => {
+        await runtime.waitForMailHoldVerdict(mailbox)
+        return runtime.readTerminalMailHold(mailbox)
+      }
     }))
   const warning: SendRecipientWarning | null = hold
     ? {

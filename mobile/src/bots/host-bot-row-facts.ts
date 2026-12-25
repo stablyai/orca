@@ -1,10 +1,13 @@
 import { parseBotAvatar, type BotMascotId } from '../../../src/shared/bot-avatar'
 import type { Bot } from '../../../src/shared/bot-types'
-import { wornBotOutfit, type BotAvatarOutfit } from '../../../src/shared/bots/bot-avatar-outfit'
-import { botFallback } from '../../../src/shared/bots/bot-avatar-fallback'
-import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
-import { botGroupMemberBots } from '../../../src/shared/bots/bot-group-roster'
-import { botHostKey } from '../../../src/shared/bots/bot-host-key'
+import {
+  wornBotOutfit,
+  type BotAvatarOutfit
+} from '../../../src/shared/bots/avatars/bot-avatar-outfit'
+import { botFallback } from '../../../src/shared/bots/avatars/bot-avatar-fallback'
+import type { BotRowStatus } from '../../../src/shared/bots/sidebar/bot-row-status'
+import { botGroupMemberBots } from '../../../src/shared/bots/groups/bot-group-roster'
+import { botHostKey } from '../../../src/shared/bots/hosts/bot-host-key'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -14,17 +17,17 @@ import type {
   BotChatTranslate as Translate,
   BotChatTreeChat
 } from '../../../src/shared/bots/bot-chat-tree'
-import type { BotRowLineInput } from '../../../src/shared/bots/bot-row-line'
-import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
-import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
-import type { BotSidebarLineNote } from '../../../src/shared/bots/bot-sidebar-chat-groups'
+import type { BotRowLineInput } from '../../../src/shared/bots/sidebar/bot-row-line'
+import type { BotOthersWork } from '../../../src/shared/bots/sharing/bot-others-work'
+import type { BotSearchRange } from '../../../src/shared/bots/sidebar/bot-sidebar-search'
+import type { BotSidebarLineNote } from '../../../src/shared/bots/sidebar/bot-sidebar-chat-groups'
 import type {
   BotSidebarChatTrailing,
   BotSidebarWorkerPaging
-} from '../../../src/shared/bots/bot-sidebar-tree'
-import type { botGroupStatusOf } from '../../../src/shared/bots/bot-group-status'
-import type { botFoldLiveStatus } from '../../../src/shared/bots/bot-sidebar-workspaces'
-import { hostKeyOfBot } from './host-bot-store'
+} from '../../../src/shared/bots/sidebar/bot-sidebar-tree'
+import type { botGroupStatusOf } from '../../../src/shared/bots/groups/bot-group-status'
+import type { botFoldLiveStatus } from '../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
+import { hostKeyOfBot } from './core/host-bot-store'
 
 export type MobileBotAvatarSource =
   /** `color` is its tile's, drawn behind the transparent picture; absent, the mascots' own sky blue. */

@@ -7,7 +7,6 @@ import type { BrowserClientRetainedRendererPage as RetainedPage } from './browse
 
 export type BrowserClientPageVisibleAttachment = {
   webview: Electron.WebviewTag
-  nextMetadataRevision(): number
   detach(): void
 }
 
@@ -64,21 +63,6 @@ export function attachBrowserClientRetainedPage(
   let detached = false
   return {
     webview: page.webview,
-    nextMetadataRevision: () => {
-      if (
-        detached ||
-        pages.get(page.key) !== page ||
-        page.status !== 'attached' ||
-        page.visibleAttachment !== attachment
-      ) {
-        throw new Error('browser_client_page_renderer_visible_page_detached')
-      }
-      if (page.metadataRevision >= Number.MAX_SAFE_INTEGER) {
-        throw new Error('browser_client_page_metadata_revision_exhausted')
-      }
-      page.metadataRevision += 1
-      return page.metadataRevision
-    },
     detach: () => {
       if (detached) {
         return

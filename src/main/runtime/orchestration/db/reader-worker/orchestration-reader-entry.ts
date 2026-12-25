@@ -34,6 +34,7 @@ import type {
   OrchestrationReaderRequest,
   OrchestrationReaderResponse
 } from './orchestration-reader-protocol'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 installWorkerSendLedger('orca-orchestration-reader')
 
@@ -74,7 +75,7 @@ export function handleOrchestrationRead(
     return {
       id: request.id,
       ok: false,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 }
