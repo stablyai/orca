@@ -23,6 +23,7 @@ import type * as accountTypes from '../../shared/agent-accounts/antigravity/anti
 import * as signInFailure from './antigravity-sign-in-failure'
 import { agyLoginAnswer, agyLoginLink } from './antigravity-sign-in-url'
 import { HOST_COPY } from '../../shared/host-copy/host-copy'
+import * as signInTelemetry from '../telemetry/account-sign-in-telemetry'
 
 // Google's sign-in page stays usable about this long.
 const FLOW_DEADLINE_MS = 300_000
@@ -38,6 +39,7 @@ type Flow = {
   intent: accountTypes.AntigravityChatSignInIntent
   ended: AbortController
   done: Promise<void>
+  attempt: ReturnType<typeof signInTelemetry.createAntigravitySignInAttempt>
   link?: string
   hostOpenedBrowser?: boolean
   agy?: ChildProcessWithoutNullStreams
@@ -71,7 +73,8 @@ const running = (current: Flow | null): current is Flow => {
 function publish(
   current: Flow,
   next: Omit<accountTypes.AntigravityChatSignInState, 'flowId'>,
-  auth?: accountTypes.AntigravityChatAuth
+  auth?: accountTypes.AntigravityChatAuth,
+  detail?: unknown
 ): void {
   const { value } = antigravityChatSignIn.get()
   if (current.committing && (next.phase === 'expired' || next.phase === 'cancelled')) {
@@ -81,6 +84,7 @@ function publish(
   if (shown?.flowId !== current.id || settled(shown.phase)) {
     // A flow nothing shows any more can't be waited on: a settling one still stops agy.
     if (settled(next.phase)) {
+      current.attempt.finishPhase(next.phase, detail)
       current.ended.abort()
     }
     return
@@ -88,6 +92,7 @@ function publish(
   const flow = { ...next, flowId: current.id, owner: current.owner, intent: current.intent }
   antigravityChatSignIn.set({ ...value, auth: auth ?? value.auth, flow })
   if (settled(next.phase)) {
+    current.attempt.finishPhase(next.phase, detail)
     current.ended.abort()
   }
 }
@@ -119,7 +124,8 @@ export function startAntigravityChatSignIn(
     owner,
     intent,
     ended: new AbortController(),
-    done: Promise.resolve()
+    done: Promise.resolve(),
+    attempt: signInTelemetry.createAntigravitySignInAttempt(Boolean(host.profile?.account))
   }
   active = current
   const { value } = antigravityChatSignIn.get()
@@ -145,17 +151,18 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
         await host.signedIn(current.intent)
       }
     } else if (!current.ended.signal.aborted) {
-      publish(current, { phase: 'failed', ...failure })
+      publish(current, { phase: 'failed', ...failure }, undefined, failure)
     }
   } catch (error) {
     if (!current.ended.signal.aborted) {
       const message =
         (!host.profile && error instanceof Error && error.message) || signInFailure.SIGN_IN_FAILED
       console.warn('[antigravity] agy sign-in failed:', message)
-      publish(current, { phase: 'failed', error: message })
+      publish(current, { phase: 'failed', error: message }, undefined, error)
     }
   } finally {
     clearTimeout(deadline)
+    current.attempt.finishPhase('failed')
     current.ended.abort()
     if (!host.profile && !signedIn && current.agy) {
       await host.afterFailedSignIn?.()
@@ -210,6 +217,7 @@ async function runAgyLogin(
   const { signal } = current.ended
   // `--no-browser` keeps agy from opening a browser on this host; `acp --login` may open one.
   current.hostOpenedBrowser = args[0] === 'acp' && agyOpensHostBrowser(env)
+  current.attempt.setWay(current.hostOpenedBrowser ? 'browser' : 'pasted_code')
   const agy = spawnProcess({ program: command, args: [...prefixArgs, ...args], env, stdio: 'pipe' })
   current.agy = agy
   let tail = ''
