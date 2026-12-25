@@ -1,5 +1,5 @@
-import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import { isWorkspacePausedForMove } from '@/lib/workspace/sleep/move-paused-workspaces'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import type { AppState } from '@/store/types'
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
 import type { Worktree } from '../../../../../shared/worktree/types'
