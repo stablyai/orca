@@ -27,7 +27,7 @@ function withEditor<T>(run: (editor: Editor) => void, read: (editor: Editor) => 
 const readMarkdown = (editor: Editor): string => editor.getMarkdown().trimEnd()
 const readFirstBlock = (editor: Editor): unknown => editor.getJSON().content?.[0]?.content
 
-function type(editor: Editor, text: string): void {
+function type(editor: Editor, text: Iterable<string>): void {
   for (const char of text) {
     const { from, to } = editor.state.selection
     const insert = () => editor.state.tr.insertText(char, from, to)
@@ -40,7 +40,7 @@ function type(editor: Editor, text: string): void {
   }
 }
 
-function typed(text: string): string {
+function typed(text: Iterable<string>): string {
   return withEditor((editor) => type(editor, text), readMarkdown)
 }
 
@@ -73,6 +73,35 @@ describe('rich markdown emphasis shortcuts', () => {
     )
     expect(typed('a _word_ and __strong__ here')).toBe('a *word* and **strong** here')
     expect(typed('two words *stay italic* here')).toBe('two words *stay italic* here')
+  })
+
+  it('makes typed links that end where they were closed, and leaves indexed calls alone', () => {
+    const line = 'See [`run`](https://example.com/a_(b)) or [the guide](docs/guide.md) first'
+    expect(typed(line)).toBe(line)
+    expect(typed('**[guide](docs/guide.md)** first')).toBe('[**guide**](docs/guide.md) first')
+    expect(typed('call fn[0](a) first')).toBe('call fn\\[0\\](a) first')
+  })
+
+  it('keeps typed text that a link or list rule would drop, and a snippet inserted in one go', () => {
+    expect(typed('[1](docs/a.md). first')).toBe('[1](docs/a.md). first')
+    expect(typed('see [_id](docs/id.md) and user_id first')).toBe(
+      'see [\\_id](docs/id.md) and user_id first'
+    )
+    expect(typed('[all *.md](docs/*) first')).toBe('\\[all *.md\\](docs/*) first')
+    expect(typed('see [a](docs\\) first')).toBe('see \\[a\\](docs\\\\) first')
+    expect(typed('see [a](u<b>) first')).toBe('see \\[a\\](u&lt;b&gt;) first')
+    expect(typed([' **bold**', ' [a](docs/a.md)', ' end'])).toBe(
+      ' \\*\\*bold\\*\\* \\[a\\](docs/a.md) end'
+    )
+  })
+
+  it('links a typed label to a pasted url', () => {
+    const markdown = withEditor((editor) => {
+      type(editor, 'see [docs](')
+      editor.view.pasteText('https://example.com/a_b')
+      type(editor, ') first')
+    }, readMarkdown)
+    expect(markdown).toBe('see [docs](https://example.com/a_b) first')
   })
 
   it('applies the same rule to pasted text', () => {

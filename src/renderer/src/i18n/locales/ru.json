@@ -26245,7 +26245,7 @@
         "statusCanContinueNow": "{{agent}} может продолжить работу сейчас.",
         "titleCanContinueNow": "{{agent}} может продолжить работу сейчас",
         "turnOnAutoContinue": "Автопродолжение после сброса",
-        "titleLimitHit": "{{agent}} достиг лимита",
+        "titleLimitHit": "Достигнут лимит учётной записи",
         "titleModelLimitHit": "Достигнут лимит {{model}}",
         "titleUnnamedModelLimitHit": "Достигнут лимит модели",
         "titleIsBack": "{{agent}} снова доступен",
