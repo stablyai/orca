@@ -29,6 +29,7 @@ import {
   openPathInDefaultApp
 } from '../../external-editors/default-app-location-open'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
+import { safeMailtoUrl } from './safe-mailto-url'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   isEditorSshHostForOwner,
@@ -128,7 +129,7 @@ async function openWithSystemDefault(
   textInEditor: boolean,
   location?: RuntimeFileOpenPosition
 ): Promise<ShellOpenFileResult> {
-  // Why owned resolution: a WSL host's file opens in place through its `\\wsl.localhost` share (D5).
+  // Why owned resolution: a WSL host's file opens in place through its `\\wsl.localhost` share.
   const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store)
   if (!target.ok) {
     return 'failed'
@@ -194,6 +195,11 @@ export function registerShellHandlers(
     }
 
     return shell.openExternal(parsed.toString())
+  })
+
+  ipc.handle('shell:openMailto', (_event, rawUrl: string) => {
+    const url = safeMailtoUrl(rawUrl)
+    return url ? shell.openExternal(url) : undefined
   })
 
   ipc.handle(

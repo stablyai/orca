@@ -25,6 +25,7 @@ import {
   EllipsisVertical
 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 import {
   GITHUB_TASK_STICKY_ID_CELL_CLASS,
   GITHUB_TASK_STICKY_TITLE_CELL_CLASS,
@@ -51,6 +52,14 @@ import {
 import { ButtonGroup } from '@/components/ui/button-group'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
+
+function TaskPageGitHubUpdatedLabel({ updatedAt }: { updatedAt: string }): React.JSX.Element {
+  // The shared clock can trail a just-fetched item, so read the real time on each tick.
+  const label = useNowSnapshot(60_000, () => formatRelativeTime(updatedAt))
+  return <>{label}</>
+}
+
 export function TaskPageGitHubRows({
   model
 }: {
@@ -142,7 +151,7 @@ export function TaskPageGitHubRows({
               tabIndex={0}
               onClick={() => openGitHubDetailPage(item)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
+                if (isRowActivationKey(event)) {
                   event.preventDefault()
                   openGitHubDetailPage(item)
                 }
@@ -247,7 +256,7 @@ export function TaskPageGitHubRows({
                     <PRChecksCell
                       item={item}
                       onOpen={() => openGitHubDetailPage(item, 'checks')}
-                      onLoadChecks={() => ensurePRChecksLoaded(item)}
+                      onLoadChecks={ensurePRChecksLoaded}
                     />
                   </div>
 
@@ -274,7 +283,7 @@ export function TaskPageGitHubRows({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <div className="flex items-center text-[11px] text-muted-foreground">
-                    {formatRelativeTime(item.updatedAt)}
+                    <TaskPageGitHubUpdatedLabel updatedAt={item.updatedAt} />
                   </div>
                 </TooltipTrigger>
                 <TooltipContent side="bottom" sideOffset={6}>

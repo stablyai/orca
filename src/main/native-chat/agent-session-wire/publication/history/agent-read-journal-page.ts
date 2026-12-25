@@ -8,7 +8,7 @@ import { isAgentSessionContextClear } from '../../../../../shared/agent-session/
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentStatusState } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { readAgentJournalTurnOutcome } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { SqlAgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import type { LiveTextRead } from '../../journal-ingress/structured-agent-session-event-sink'
 import { withSubscriberLiveText } from '../subscribers/agent-session-subscriber-live-text'
 import { readAgentSessionHistoryFrame } from './agent-session-history-page'

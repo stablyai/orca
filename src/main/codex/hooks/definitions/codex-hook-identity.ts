@@ -2,7 +2,11 @@ import type {
   HookCommandConfig,
   HookDefinition
 } from '../../../agent-hooks/installation/configuration/hook-config-schema'
-import type { CodexEventLabel, CodexTrustEntry } from '../../trust/toml/config-toml-trust'
+import type {
+  CodexEventLabel,
+  CodexHookPosition,
+  CodexTrustEntry
+} from '../../trust/toml/config-toml-trust'
 import { normalizeCodexHookTimeoutSec } from '../../trust/identity/codex-trust-identity'
 
 // Codex trust keys use snake_case event labels; hooks.json uses PascalCase.
@@ -66,6 +70,44 @@ export function createCodexHookTrustEntry(
   }
 }
 
+/** An `mcp_tool` hook as declared. Orca only carries over the hash Codex recorded for it. */
+export type CodexMcpToolHookEntry = CodexHookPosition & {
+  command?: undefined
+  declaration: string
+}
+export type CodexUserHookEntry = CodexTrustEntry | CodexMcpToolHookEntry
+
+export function createCodexUserHookEntry(
+  sourcePath: string,
+  eventName: string,
+  groupIndex: number,
+  handlerIndex: number,
+  definition: HookDefinition,
+  hook: HookCommandConfig
+): CodexUserHookEntry | null {
+  const type: string = hook.type
+  if (type !== 'mcp_tool') {
+    return createCodexHookTrustEntry(
+      sourcePath,
+      eventName,
+      groupIndex,
+      handlerIndex,
+      definition,
+      hook
+    )
+  }
+  const eventLabel = CODEX_HOOK_EVENT_LABEL[eventName]
+  return eventLabel
+    ? {
+        sourcePath,
+        eventLabel,
+        groupIndex,
+        handlerIndex,
+        declaration: JSON.stringify({ ...definition, hooks: [hook] })
+      }
+    : null
+}
+
 // Match content across homes despite position shifts from deduplication and prepended managed hooks.
 export function getCodexHookTrustSignature(entry: CodexTrustEntry): string {
   return JSON.stringify({
@@ -79,6 +121,9 @@ export function getCodexHookTrustSignature(entry: CodexTrustEntry): string {
 }
 
 // Mirroring only: the runtime copy keeps raw timeouts, and clamped-equal hooks can carry different trust.
-export function getCodexUserHookMirrorSignature(entry: CodexTrustEntry): string {
+export function getCodexUserHookMirrorSignature(entry: CodexUserHookEntry): string {
+  if (entry.command === undefined) {
+    return JSON.stringify([entry.eventLabel, entry.declaration])
+  }
   return JSON.stringify([getCodexHookTrustSignature(entry), entry.timeoutSec ?? null])
 }

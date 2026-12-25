@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { resolveWorktreeIncludePaths } from './worktree-include-file'
+import { withoutLinkedWorktrees } from './worktree-include-patterns'
 
 let repo: string
 
@@ -71,11 +72,19 @@ it('copies exactly the ignored paths the patterns name', async () => {
   ])
 })
 
-it('keeps literal lines anchored to the repo root when patterns are present', async () => {
-  expect(await resolveLines('.envrc', '../*', '/etc/*', '*.log', '!debug.log')).toEqual([
-    '.envrc',
-    'keep-out.log'
-  ])
+it('reads one leading slash on a literal line as the repo root', async () => {
+  expect(await resolveLines('/.envrc', '/.agent/')).toEqual(['.agent', '.envrc'])
+  write('.git/hook.log')
+  const throughParent = `/../${basename(repo)}/debug.log`
+  expect(
+    await resolveLines(
+      '/.envrc',
+      '//debug.log',
+      throughParent,
+      '/.git/hook.log',
+      '/./.git/hook.log'
+    )
+  ).toEqual(['.envrc'])
 })
 
 it('copies the rest of a matched folder when a literal line names a file inside it', async () => {
@@ -98,4 +107,29 @@ it('never copies a folder that holds another worktree', async () => {
   symlinkSync(join(repo, 'node_modules'), join(repo, 'dangling.log'), 'junction')
   expect(await resolveLines('.agent/settings.json', '.agent*')).toEqual(['.agent/settings.json'])
   expect(await resolveLines('*.log')).toEqual(['dangling.log', 'debug.log', 'keep-out.log'])
+})
+
+it('fills the limit after excluding checkout ancestors and descendants at path boundaries', async () => {
+  const checkout = join(repo, '.agent', 'one')
+  git('worktree', 'add', '-q', checkout, '--detach')
+  write('.agent/one/inside.log')
+  write('.agent/one-more/keep.log')
+  symlinkSync(join(repo, '.agent'), join(repo, 'parent.log'), 'junction')
+  symlinkSync(repo, join(repo, 'root.log'), 'junction')
+  expect(
+    await withoutLinkedWorktrees(
+      repo,
+      [
+        '.agent',
+        '.agent/one',
+        '.agent/one/inside.log',
+        '.agent/one-more/keep.log',
+        'parent.log',
+        'root.log',
+        'svc-a/.envrc',
+        'svc-b/.envrc'
+      ],
+      2
+    )
+  ).toEqual(['.agent/one-more/keep.log', 'svc-a/.envrc'])
 })

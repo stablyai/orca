@@ -41,7 +41,7 @@ export type Env = {
   SPLICE_SILENT_WINDOW_MS?: string
   // '0' turns off the slot metrics (slots_full, data_refused, attach_timeout). Default: on.
   SLOT_METRICS?: string
-  // At the 8-connection cap, a device may replace its own splice once both sides of it have been
+  // At the connection cap, a device may replace its own splice once both sides of it have been
   // silent this long. Unset, malformed or below SILENCE_TIMEOUT_MS: off, refused 4429.
   SLOT_RECLAIM_SILENT_MS?: string
   // Share (0..1) of splice object wakes that look up their own colo once, after a splice attaches

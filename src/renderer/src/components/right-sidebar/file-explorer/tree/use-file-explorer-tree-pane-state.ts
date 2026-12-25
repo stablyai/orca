@@ -1,9 +1,8 @@
 import type { RefObject } from 'react'
 import { useMemo } from 'react'
-import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { useWorkspaceFileBrowserActionPredicate } from '@/lib/browser/documents/file-preview'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
@@ -65,7 +64,6 @@ type UseFileExplorerTreePaneStateResult = {
   inlineInputIndex: number
   scrollRef: RefObject<HTMLDivElement | null>
   runtimeDownloadContext: RuntimeFileOperationArgs | null
-  canOpenWorkspaceFileBrowserForPath: ReturnType<typeof useWorkspaceFileBrowserActionPredicate>
   statusByRelativePath: ReturnType<typeof buildStatusMap>
   folderStatusByRelativePath: ReturnType<typeof buildFolderStatusMap>
   deletion: ReturnType<typeof useFileDeletion>
@@ -126,9 +124,7 @@ export function useFileExplorerTreePaneState({
     selectedPaths
   } = selection
 
-  const canOpenWorkspaceFileBrowserForPath =
-    useWorkspaceFileBrowserActionPredicate(activeWorktreeId)
-  const ownerRuntimeEnvironmentId = useAppStore((s) =>
+  const ownerRuntimeEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (s) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
   )
   const toggleDir = appStoreActions.toggleDir
@@ -183,12 +179,14 @@ export function useFileExplorerTreePaneState({
     visibleFilesWorktreePath,
     displayRootPath,
     expanded: effectiveExpanded,
+    savedExpanded: expanded,
     dirCache,
     loadingDirPaths,
     rootError:
       rootError ?? (displayRootPath ? tree.dirCache[displayRootPath]?.error : null) ?? null,
     isDirStale,
     loadDir,
+    refreshReopenedDirs: tree.refreshReopenedDirs,
     refreshTree,
     resetAndLoad,
     resetSelection,
@@ -304,7 +302,6 @@ export function useFileExplorerTreePaneState({
   return {
     scrollRef,
     runtimeDownloadContext,
-    canOpenWorkspaceFileBrowserForPath,
     statusByRelativePath,
     folderStatusByRelativePath,
     deletion,

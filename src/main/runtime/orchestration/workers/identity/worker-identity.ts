@@ -39,21 +39,21 @@ export function workerIdentity(db: OrchestrationDb, dispatchId: string): WorkerI
     return {
       dispatchId,
       taskId: remote.task_id,
-      title: workerTaskTitle(db.getTask(remote.task_id)),
+      title: workerTaskTitle(db.tasks.getTask(remote.task_id)),
       agent: remote.agent,
       hostLabel: getRemoteRunLink(db, remote.conversation_id)?.server_name ?? null
     }
   }
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch) {
     return null
   }
   return {
     dispatchId,
     taskId: dispatch.task_id,
-    title: workerTaskTitle(db.getTask(dispatch.task_id)),
+    title: workerTaskTitle(db.tasks.getTask(dispatch.task_id)),
     agent: senderDispatchLaunch(db)(dispatch),
-    hostLabel: db.getFederatedDispatch(dispatchId)?.environment_name ?? null
+    hostLabel: db.federatedDispatches.getFederatedDispatch(dispatchId)?.environment_name ?? null
   }
 }
 

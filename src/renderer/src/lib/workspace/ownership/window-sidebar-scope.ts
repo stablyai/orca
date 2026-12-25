@@ -6,6 +6,7 @@ import type {
 } from '../../../../../shared/sidebar-list/project-window-scope'
 import {
   isNonFloatingWindowClaim,
+  workspaceIdentityOf,
   type WindowClaim,
   type WindowOwnershipSnapshot,
   type WindowWorkspaceRef
@@ -13,7 +14,7 @@ import {
 import {
   currentWindowKey,
   isProjectWindow,
-  isSingleWorkspaceWindow,
+  isSecondarySidebarWindow,
   isTabWindow
 } from './window-ownership-identity'
 
@@ -35,16 +36,14 @@ export function resolveWindowSidebarScope(
         }
       : { kind: 'pending' }
   }
-  if (isSingleWorkspaceWindow()) {
-    if (!workspaceRef) {
-      return { kind: 'pending' }
-    }
-    const tab = isTabWindow()
+  const tab = isTabWindow()
+  if (tab || isSecondarySidebarWindow()) {
     const workspaceKeys: string[] = []
     const workspaceTargets: ScopedWorkspaceTarget[] = []
     const seenWorkspaceTarget = new Set<string>()
     const repoTargets: ScopedRepoTarget[] = []
     const seenRepoTarget = new Set<string>()
+    const botHomeIdentities: string[] = []
     const addTarget = (hostId: WindowWorkspaceRef['hostId'], workspaceKey: string): void => {
       if (!workspaceKeys.includes(workspaceKey)) {
         workspaceKeys.push(workspaceKey)
@@ -67,25 +66,41 @@ export function resolveWindowSidebarScope(
         repoTargets.push({ hostId, repoId })
       }
     }
-    if (!tab && windowClaims.length > 0) {
+    if (!tab) {
+      if (windowClaims.length === 0) {
+        return { kind: 'pending' }
+      }
       for (const claim of windowClaims) {
         if (claim.kind === 'workspace' && isNonFloatingWindowClaim(claim)) {
           addTarget(claim.hostId, claim.workspaceKey)
+        } else if (claim.kind === 'bot') {
+          botHomeIdentities.push(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey))
         }
       }
-    }
-    if (workspaceKeys.length === 0) {
+      // Bot-only sidebar window: no Projects section scope.
+      if (workspaceTargets.length === 0) {
+        return undefined
+      }
+    } else {
+      if (!workspaceRef) {
+        return { kind: 'pending' }
+      }
       addTarget(workspaceRef.hostId, workspaceRef.workspaceKey)
+    }
+    const primaryTarget = workspaceTargets[0]
+    if (!primaryTarget) {
+      return { kind: 'pending' }
     }
     return {
       kind: tab ? 'tab' : 'workspace',
       windowKey: currentWindowKey(),
-      hostId: workspaceRef.hostId,
-      workspaceKey: workspaceRef.workspaceKey,
+      hostId: primaryTarget.hostId,
+      workspaceKey: primaryTarget.workspaceKey,
       workspaceKeys,
       workspaceTargets,
       repoId: repoTargets[0]?.repoId ?? null,
       repoTargets,
+      ...(botHomeIdentities.length > 0 ? { botHomeIdentities } : {}),
       snapshot
     }
   }
