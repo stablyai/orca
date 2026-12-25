@@ -10,7 +10,6 @@ import {
   parseGitHubIssueOrPRNumber,
   parseGitHubIssueOrPRLink
 } from '../../../../shared/github/repositories/links'
-import { normalizeGitHubLinkQuery } from '../../../../shared/new-workspace/github-links'
 import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
 import { getWorkspaceSeedName } from '@/lib/workspace/creation/new-workspace'
 import { getSetupConfig } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
@@ -46,9 +45,6 @@ export function useDerivedComposerState(
   const { linkedIssue, linkedPR } = groups.workspaceIdentityState
   const {
     checkedHooksContextKey,
-    linkDebouncedQuery,
-    linkDirectItem,
-    linkItems,
     selectedRepoSlug,
     setupDecision,
     sparseDirectories,
@@ -191,46 +187,6 @@ export function useDerivedComposerState(
     [agentPrompt, fallbackCreatureName, linkedPR, name, parsedLinkedIssueNumber]
   )
 
-  const normalizedLinkQuery = useMemo(
-    () => normalizeGitHubLinkQuery(linkDebouncedQuery),
-    [linkDebouncedQuery]
-  )
-
-  const filteredLinkItems = useMemo(() => {
-    if (normalizedLinkQuery.tooLarge) {
-      return []
-    }
-    if (normalizedLinkQuery.directNumber !== null) {
-      return linkDirectItem ? [linkDirectItem] : []
-    }
-
-    const query = normalizedLinkQuery.query.trim().toLowerCase()
-    if (!query) {
-      return linkItems
-    }
-
-    return linkItems.filter((item) => {
-      const text = [
-        item.type,
-        item.number,
-        item.title,
-        item.author ?? '',
-        item.labels.join(' '),
-        item.branchName ?? '',
-        item.baseRefName ?? ''
-      ]
-        .join(' ')
-        .toLowerCase()
-      return text.includes(query)
-    })
-  }, [
-    linkDirectItem,
-    linkItems,
-    normalizedLinkQuery.directNumber,
-    normalizedLinkQuery.query,
-    normalizedLinkQuery.tooLarge
-  ])
-
   return {
     groupSetup,
     sparsePresets,
@@ -246,8 +202,6 @@ export function useDerivedComposerState(
     resolvedSetupDecision,
     shouldWaitForSetupCheck,
     fallbackCreatureName,
-    workspaceSeedName,
-    normalizedLinkQuery,
-    filteredLinkItems
+    workspaceSeedName
   }
 }
