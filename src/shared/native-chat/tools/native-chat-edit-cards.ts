@@ -3,7 +3,7 @@ import type {
   NativeChatToolCallBlock,
   NativeChatToolResultBlock
 } from '../native-chat-types'
-import { editFilesFromToolPair, isEditToolName } from './native-chat-edit-normalize'
+import { editFilesFromToolPair } from './native-chat-edit-normalize'
 import type { NativeChatEditFile, NativeChatEditLine } from './native-chat-edit-model'
 import {
   editFilesFromPatchText,
@@ -66,7 +66,7 @@ export function buildEditCards(blocks: NativeChatBlock[]): EditCardModel {
   const consumedResults: EditCardModel['consumedResults'] = new Set()
   for (const [index, pair] of pairToolBlocks(blocks).entries()) {
     const call = pair.call
-    if (!call || !isEditToolName(call.name)) {
+    if (!call) {
       continue
     }
     const files = normalizedToolEditFiles(call, pair.result)
@@ -124,7 +124,7 @@ function deriveEditSummaries(blocks: NativeChatBlock[]): Map<
   >()
   for (const [index, pair] of pairToolBlocks(blocks).entries()) {
     const { call, result } = pair
-    if (!call || !isEditToolName(call.name)) {
+    if (!call) {
       continue
     }
     const input = call.input

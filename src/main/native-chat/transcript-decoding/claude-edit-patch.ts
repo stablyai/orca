@@ -1,16 +1,20 @@
 import type {
   NativeChatEditPatch,
+  NativeChatEditPatchFile,
   NativeChatEditPatchHunk
 } from '#shared/native-chat/native-chat-types'
-import { MAX_EDIT_LINES } from '#shared/native-chat/tools/native-chat-edit-model'
-import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { extractString } from '#shared/text/trimmed-string'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { MAX_PRESERVED_EDIT_INPUT_BYTES } from '../agent-session-wire/publication/history/agent-session-bounded-frame-item'
-import { jsonBytes } from '../agent-session-wire/publication/history/json-string-shortening'
+import {
+  MAX_CUT_LINE_CHARS,
+  capEditPatch,
+  capEditPatchFiles,
+  countRows,
+  exceedsBytes,
+  patchHunks
+} from './claude-edit-patch-cap'
 
-const CUT_COUNTS_BYTES = 64
-const MAX_CUT_LINE_CHARS = 2_000
 // Desktop and phone cards mark changed words only in lines up to this long.
 const MAX_MARKED_LINE_CHARS = 300
 const MAX_UNCUT_PHONE_ROWS = 400
@@ -22,11 +26,43 @@ export function claudeEditPatch(
   maxBytes?: number
 ): NativeChatEditPatch | null {
   const result = asRecord(toolUseResult)
-  const raw = result?.structuredPatch
-  if (!Array.isArray(raw)) {
+  const bashEdit = asRecord(result?.bashEditDiff)
+  if (Array.isArray(bashEdit?.files)) {
+    const files = bashEdit.files.flatMap((entry): NativeChatEditPatchFile[] => {
+      const file = asRecord(entry)
+      const filePath = extractString(file?.filePath)
+      if (!filePath) {
+        return []
+      }
+      const hunks = parseHunks(file?.hunks)
+      return hunks.length > 0 ? [{ filePath, hunks }] : []
+    })
+    if (files.length > 0) {
+      const moreFiles =
+        typeof bashEdit?.moreFiles === 'number' && bashEdit.moreFiles > 0
+          ? bashEdit.moreFiles
+          : undefined
+      const patch = capEditPatchFiles(
+        { hunks: [], files, ...(moreFiles ? { moreFiles } : {}) },
+        maxBytes
+      )
+      return patch.files?.length ? patch : null
+    }
+  }
+  const hunks = parseHunks(result?.structuredPatch)
+  if (hunks.length === 0) {
     return null
   }
-  const hunks = raw.flatMap((entry): NativeChatEditPatchHunk[] => {
+  const filePath = extractString(result?.filePath)
+  const patch = capEditPatch({ ...(filePath ? { filePath } : {}), hunks }, maxBytes)
+  return { ...patch, hunks: withFileTabs(patch.hunks, result) }
+}
+
+function parseHunks(raw: unknown): NativeChatEditPatchHunk[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  return raw.flatMap((entry): NativeChatEditPatchHunk[] => {
     const hunk = asRecord(entry)
     return typeof hunk?.oldStart === 'number' &&
       typeof hunk.newStart === 'number' &&
@@ -42,12 +78,6 @@ export function claudeEditPatch(
         ]
       : []
   })
-  if (hunks.length === 0) {
-    return null
-  }
-  const filePath = extractString(result?.filePath)
-  const patch = capEditPatch({ ...(filePath ? { filePath } : {}), hunks }, maxBytes)
-  return { ...patch, hunks: withFileTabs(patch.hunks, result) }
 }
 
 /** Claude writes a patch's leading tabs as two spaces each; the file's own rows get them back. */
@@ -200,7 +230,7 @@ function callShowsMore(patch: NativeChatEditPatch, input: unknown, toolUseResult
   if (!fileKnown && snippets.some((line) => line.includes('\t'))) {
     return true
   }
-  const rows = patch.hunks.flatMap((hunk) => hunk.lines)
+  const rows = patchHunks(patch).flatMap((hunk) => hunk.lines)
   if (edits.some((edit) => edit?.replace_all === true)) {
     // The call names one place of many, so even a cut patch shows more unless a line was clipped.
     return patch.cut !== undefined && rows.some((row) => row.length > MAX_CUT_LINE_CHARS)
@@ -218,6 +248,9 @@ export function claudePhoneEditPatch(patch: NativeChatEditPatch): NativeChatEdit
   if (!exceedsBytes(patch, MAX_PRESERVED_EDIT_INPUT_BYTES)) {
     return patch
   }
+  if (patch.files?.length) {
+    return capEditPatchFiles(patch, MAX_PRESERVED_EDIT_INPUT_BYTES)
+  }
   const rows = patch.hunks.reduce((total, hunk) => total + hunk.lines.length, 0)
   if (rows > MAX_UNCUT_PHONE_ROWS) {
     return capEditPatch(patch, MAX_PRESERVED_EDIT_INPUT_BYTES)
@@ -229,66 +262,4 @@ export function claudePhoneEditPatch(patch: NativeChatEditPatch): NativeChatEdit
         cut: patch.cut ?? countRows(patch)
       }
     : patch
-}
-
-function countRows(patch: NativeChatEditPatch): { added: number; removed: number } {
-  const counts = { added: 0, removed: 0 }
-  for (const line of patch.hunks.flatMap((hunk) => hunk.lines)) {
-    counts.added += Number(line.startsWith('+'))
-    counts.removed += Number(line.startsWith('-'))
-  }
-  return counts
-}
-
-/** Keeps the first rows a card can draw, within `maxBytes` of JSON; past that a huge line is clipped,
- *  so it cannot hide the rest. A cut patch counts the whole edit's rows. */
-function capEditPatch(patch: NativeChatEditPatch, maxBytes?: number): NativeChatEditPatch {
-  const lineLimit = exceedsBytes(patch, maxBytes) ? MAX_CUT_LINE_CHARS : Number.POSITIVE_INFINITY
-  const hunks: NativeChatEditPatchHunk[] = []
-  let bytesLeft =
-    maxBytes === undefined
-      ? Number.POSITIVE_INFINITY
-      : maxBytes - jsonBytes({ ...patch, hunks: [] }) - CUT_COUNTS_BYTES
-  // One row over the card's own cap, so a client that ignores `cut` still marks it.
-  let rowsLeft = MAX_EDIT_LINES + 1
-  let cut = false
-  for (const hunk of patch.hunks) {
-    const lines: string[] = []
-    // The card draws a gap row between hunks.
-    rowsLeft -= Number(hunks.length > 0)
-    bytesLeft -= jsonBytes({ ...hunk, lines }) + 1
-    for (const line of hunk.lines) {
-      if (rowsLeft <= 0 || bytesLeft <= 0) {
-        cut = true
-        break
-      }
-      const clipped = line.length > lineLimit
-      const row = clipped ? `${sliceAtCodeUnitLimit(line, lineLimit)}…` : line
-      cut ||= clipped
-      // The card draws no row for `\ No newline at end of file`.
-      rowsLeft -= Number(!line.startsWith('\\'))
-      bytesLeft -= maxBytes === undefined ? 0 : jsonBytes(row) + 1
-      if (bytesLeft >= 0) {
-        lines.push(row)
-      } else {
-        cut = true
-      }
-    }
-    if (lines.length > 0) {
-      hunks.push({ ...hunk, lines })
-    }
-  }
-  return cut || rowsLeft <= 0 ? { ...patch, hunks, cut: patch.cut ?? countRows(patch) } : patch
-}
-
-function exceedsBytes(patch: NativeChatEditPatch, maxBytes: number | undefined): boolean {
-  if (maxBytes === undefined) {
-    return false
-  }
-  // JSON is never shorter than its text, so a huge patch is not encoded to learn its size.
-  const chars = patch.hunks.reduce(
-    (total, hunk) => hunk.lines.reduce((sum, line) => sum + line.length, total),
-    0
-  )
-  return chars > maxBytes || jsonBytes(patch) > maxBytes - CUT_COUNTS_BYTES
 }
