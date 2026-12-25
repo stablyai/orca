@@ -9008,7 +9008,9 @@
           "hostKeepsWorkspaces_one": "이 컴퓨터에서 {{host}}와(과) 해당 자격 증명을 제거합니다. 이 호스트의 워크스페이스 {{count}}개는 Orca에 남으며, 원격 파일은 변경되지 않습니다.",
           "hostKeepsWorkspaces_other": "이 컴퓨터에서 {{host}} 호스트와 해당 자격 증명을 제거합니다. 해당 워크스페이스 {{count}}개는 Orca에 남으며 원격 파일은 변경되지 않습니다.",
           "alsoRemoveWorkspaces_one": "이 워크스페이스도 Orca에서 제거",
-          "alsoRemoveWorkspaces_other": "이 워크스페이스 {{count}}개도 Orca에서 제거"
+          "alsoRemoveWorkspaces_other": "이 워크스페이스 {{count}}개도 Orca에서 제거",
+          "automationsStop_one": "자동화 {{count}}개가 더 이상 실행되지 않습니다.",
+          "automationsStop_other": "자동화 {{count}}개가 더 이상 실행되지 않습니다."
         },
         "HostRenameDialog": {
           "1a2b3c4d5e": "호스트 이름 바꾸기",

@@ -9200,7 +9200,10 @@
           "hostKeepsWorkspaces_many": "Quita {{host}} y sus credenciales de este equipo. Sus {{count}} espacios de trabajo permanecen en Orca — los archivos remotos no se modifican.",
           "alsoRemoveWorkspaces_one": "Quitar también este espacio de trabajo de Orca",
           "alsoRemoveWorkspaces_other": "Quitar también estos {{count}} espacios de trabajo de Orca",
-          "alsoRemoveWorkspaces_many": "Quitar también estos {{count}} espacios de trabajo de Orca"
+          "alsoRemoveWorkspaces_many": "Quitar también estos {{count}} espacios de trabajo de Orca",
+          "automationsStop_one": "{{count}} automatización dejará de ejecutarse.",
+          "automationsStop_other": "{{count}} automatizaciones dejarán de ejecutarse.",
+          "automationsStop_many": "{{count}} automatizaciones dejarán de ejecutarse."
         },
         "HostRenameDialog": {
           "1a2b3c4d5e": "Renombrar host",

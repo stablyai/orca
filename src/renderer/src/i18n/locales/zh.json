@@ -9017,7 +9017,9 @@
           "hostKeepsWorkspaces_other": "从此电脑移除 {{host}} 及其凭据。其 {{count}} 个工作区会保留在 Orca 中，远程文件不会受到影响",
           "alsoRemoveWorkspaces_other": "同时从 Orca 移除这 {{count}} 个工作区",
           "hostKeepsWorkspaces_one": "将从此电脑中移除 {{host}} 及其凭据。其 {{count}} 个工作区仍保留在 Orca 中，不会触碰远程文件。",
-          "alsoRemoveWorkspaces_one": "同时从 Orca 中移除此工作区"
+          "alsoRemoveWorkspaces_one": "同时从 Orca 中移除此工作区",
+          "automationsStop_one": "{{count}} 个自动化将停止运行。",
+          "automationsStop_other": "{{count}} 个自动化将停止运行。"
         },
         "HostRenameDialog": {
           "1a2b3c4d5e": "重命名主机",
