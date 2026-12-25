@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { makeTestBot } from '#shared/bots/bot.test-fixture'
+import { applyLarkGroupRegexTriggerUpdate } from '#shared/lark/lark-group-regex-rules'
+import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
 import { extractLarkGroupRegexErrorCode } from './lark-group-regex-copy'
 import {
   beginRegexRuleSave,
@@ -111,10 +114,66 @@ describe('lark-group-regex-editor-state concurrent save lock and draft preservat
       { chatId: 'oc_new', chatName: 'New Group' },
       undefined
     )
-    expect(buildRegexRuleSavePayload(newEditor.editing!, '^告警')).toEqual({
+    const createPayload = buildRegexRuleSavePayload(newEditor.editing!, '^告警')
+    expect(createPayload).toEqual({
       enabled: true,
-      pattern: '^告警'
+      pattern: '^告警',
+      ruleId: expect.any(String)
     })
+
+    // Reproduces r5056366496: when post-create bots.list refresh is skipped or fails,
+    // optimistic renderer ruleId and host-persisted ruleId MUST match so follow-up edits succeed.
+    const appId = 'cli_a1b2c3d4e5f60001'
+    const baseBot = makeTestBot({
+      id: 'bot_1',
+      name: 'Scout',
+      larkApps: [{ appId, region: 'feishu' }]
+    })
+    const optimisticBot = applyBotUpdates(baseBot, {
+      setLarkGroupRegexTrigger: {
+        appId,
+        chatId: 'oc_new',
+        chatName: 'New Group',
+        rule: createPayload
+      }
+    })
+    const hostCreated = applyLarkGroupRegexTriggerUpdate(
+      baseBot,
+      { appId, chatId: 'oc_new', chatName: 'New Group', rule: createPayload },
+      { requireLinkedApp: true }
+    )
+    expect(hostCreated.ok).toBe(true)
+    if (!hostCreated.ok) {
+      return
+    }
+    const optimisticRule = optimisticBot.larkGroupRegexTriggers![0]!
+    const hostBot = { ...baseBot, larkGroupRegexTriggers: hostCreated.rules }
+    expect(optimisticRule.ruleId).toBe(hostCreated.rules![0]!.ruleId)
+
+    // Same-window toggle & pattern edit using the optimistic rule (no refresh) must succeed on host.
+    const hostToggled = applyLarkGroupRegexTriggerUpdate(
+      hostBot,
+      { appId, chatId: 'oc_new', rule: buildRegexRuleTogglePayload(optimisticRule, false) },
+      { requireLinkedApp: true }
+    )
+    expect(hostToggled.ok).toBe(true)
+    const reopened = openRegexEditor(
+      INITIAL_REGEX_EDITOR_STATE,
+      { chatId: 'oc_new', chatName: 'New Group' },
+      optimisticRule
+    )
+    const hostEdited = applyLarkGroupRegexTriggerUpdate(
+      {
+        ...baseBot,
+        larkGroupRegexTriggers: hostToggled.ok ? hostToggled.rules : hostBot.larkGroupRegexTriggers
+      },
+      { appId, chatId: 'oc_new', rule: buildRegexRuleSavePayload(reopened.editing!, '^严重告警') },
+      { requireLinkedApp: true }
+    )
+    expect(hostEdited.ok).toBe(true)
+    if (hostEdited.ok) {
+      expect(hostEdited.rules?.[0]).toMatchObject({ enabled: false, pattern: '^严重告警' })
+    }
 
     const existingEditor = openRegexEditor(
       INITIAL_REGEX_EDITOR_STATE,

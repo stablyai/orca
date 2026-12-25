@@ -1,5 +1,6 @@
 // Pure editor-session and single-flight save-lock state transitions for group regex triggers.
 import type { LarkGroupRegexTriggerRule } from '#shared/bot-types'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { LarkGroupRegexTriggerUpdate } from '#shared/lark/lark-group-regex-rules'
 import type { LarkGroupRegexEditTarget } from './LarkGroupRegexRuleEditor'
 
@@ -58,7 +59,7 @@ export function buildRegexRuleSavePayload(
   pattern: string
 ): NonNullable<LarkGroupRegexTriggerUpdate['rule']> {
   if (target.isNew) {
-    return { enabled: true, pattern }
+    return { enabled: true, pattern, ruleId: createNonSecureContextUuid() }
   }
   return {
     pattern,

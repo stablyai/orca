@@ -172,6 +172,9 @@ export class LarkBridge {
       now: this.now()
     })
     if (!container) {
+      if (larkClientForInstallation(this.deps, routed.app)) {
+        await this.ackReactions.clear(appId, [messageId])
+      }
       return
     }
     const { containerId, statusMessageId, replyToMessageId, existingThread } = container
@@ -187,10 +190,15 @@ export class LarkBridge {
     const card = opensStatusCard ? await openTurn() : undefined
     const turn = card?.deliveryIds.includes(messageId) ? card : undefined
     const refused = async () => turn && this.turns.refused(turn, messageId)
-    const deliverClient = liveClient()
+    const deliverClient = opensStatusCard && !card ? null : liveClient()
     if (!deliverClient) {
-      await refused()
-      if (larkClientForInstallation(this.deps, routed.app)) {
+      const ownerClient = larkClientForInstallation(this.deps, routed.app)
+      if (turn) {
+        await refused()
+      } else if (!card && statusMessageId && ownerClient) {
+        void ownerClient.deleteMessage(statusMessageId).catch(() => undefined)
+      }
+      if (ownerClient) {
         await this.ackReactions.clear(appId, [messageId])
       }
       return

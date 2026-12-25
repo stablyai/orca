@@ -68,6 +68,7 @@ export const LarkGroupRegexTriggerUpdateSchema = lazyZodSchema(() =>
       .object({
         enabled: z.boolean().optional(),
         pattern: z.string().optional(),
+        ruleId: nonBlankId(64).optional(),
         requireExisting: z.boolean().optional(),
         expectedRuleId: nonBlankId(64).optional(),
         expectedPattern: z.string().optional()
@@ -199,7 +200,7 @@ export function applyLarkGroupRegexTriggerUpdate(
     return { ok: false, error: larkGroupRegexErrorCode('rules_limit') }
   }
   const chatName = update.chatName?.trim() || existing?.chatName
-  const ruleId = existing ? existing.ruleId : newLarkGroupRegexRuleId()
+  const ruleId = existing ? existing.ruleId : (update.rule.ruleId ?? newLarkGroupRegexRuleId())
   const entry: LarkGroupRegexTriggerRule = {
     appId: update.appId,
     chatId: update.chatId,

@@ -76,6 +76,63 @@ function make503(): LarkApiError {
   })
 }
 
+type RestStubOverrides = {
+  getMessage?: (id: string) => Promise<unknown[]>
+  replyMessage?: (input: {
+    messageId: string
+    replyInThread?: boolean
+  }) => Promise<{ messageId: string; threadId?: string }>
+  addReaction?: (messageId: string) => Promise<{ reactionId: string }>
+}
+
+function makeRestStub(ops: string[], overrides: RestStubOverrides = {}): LarkRestClient {
+  const stub = {
+    authedGet: async () => ({ data: { chat_mode: 'group', group_message_type: 'chat' } }),
+    getMessage:
+      overrides.getMessage ??
+      (async (id: string) => [
+        {
+          messageId: id,
+          chatId: 'oc_grp',
+          senderId: 'ou_owner',
+          senderType: 'user',
+          msgType: 'text',
+          content: JSON.stringify({ text: 'quoted context' })
+        }
+      ]),
+    addReaction:
+      overrides.addReaction ??
+      (async (messageId: string) => {
+        ops.push(`react:${messageId}`)
+        return { reactionId: 'rx_1' }
+      }),
+    deleteReaction: async (messageId: string) => {
+      ops.push(`delReact:${messageId}`)
+    },
+    deleteMessage: async (messageId: string) => {
+      ops.push(`delMsg:${messageId}`)
+    },
+    replyMessage:
+      overrides.replyMessage ??
+      (async (input: { messageId: string; replyInThread?: boolean }) => {
+        ops.push(`reply:${input.messageId}:t=${String(input.replyInThread)}`)
+        return { messageId: `om_status_${input.messageId}`, threadId: `omt_${input.messageId}` }
+      }),
+    sendMessage: async () => {
+      ops.push('send')
+      return { messageId: 'om_sent_1' }
+    },
+    patchMessage: async () => {
+      ops.push('patch')
+    },
+    patchCardMessage: async (messageId: string) => {
+      ops.push(`patchCard:${messageId}`)
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only the LarkRestClient methods exercised by LarkBridge dispatch.
+  return stub as never
+}
+
 describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
   const stores: LarkStateStore[] = []
   const newStore = (): LarkStateStore => {
@@ -343,44 +400,10 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     ])
     let currentApp = makeApp({ installationId: 'inst_1', botId: bot1.id })
 
-    const makeMockRestClient = (
-      ops: string[],
-      replyMessage?: (input: {
-        messageId: string
-      }) => Promise<{ messageId: string; threadId: string }>
-    ): LarkRestClient => {
-      const stub = {
-        authedGet: async () => ({ data: { chat_mode: 'group', group_message_type: 'chat' } }),
-        addReaction: async (messageId: string) => {
-          ops.push(`react:${messageId}`)
-          return 'rx_1'
-        },
-        deleteReaction: async () => {},
-        replyMessage:
-          replyMessage ??
-          (async (input: { messageId: string }) => {
-            ops.push(`reply:${input.messageId}`)
-            return { messageId: 'om_status_1', threadId: `omt_${input.messageId}` }
-          }),
-        sendMessage: async () => {
-          ops.push('send')
-          return { messageId: 'om_sent_1' }
-        },
-        patchMessage: async () => {
-          ops.push('patch')
-        },
-        patchCardMessage: async (messageId: string) => {
-          ops.push(`patchCard:${messageId}`)
-        }
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only the LarkRestClient methods exercised by LarkBridge dispatch.
-      return stub as never
-    }
-
     const client1Ops: string[] = []
     const client2Ops: string[] = []
-    const client1 = makeMockRestClient(client1Ops)
-    const client2 = makeMockRestClient(client2Ops)
+    const client1 = makeRestStub(client1Ops)
+    const client2 = makeRestStub(client2Ops)
     let activeClient: LarkRestClient | null = client1
 
     const seamCalls: string[] = []
@@ -498,13 +521,12 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
 
     // 6) Rebind while openLarkGroupThread is in flight prevents persisting a bot_1 thread into stateStore.
     let releaseReply!: (v: { messageId: string; threadId: string }) => void
-    const slowClient = makeMockRestClient(
-      [],
-      () =>
+    const slowClient = makeRestStub([], {
+      replyMessage: () =>
         new Promise<{ messageId: string; threadId: string }>((resolve) => {
           releaseReply = resolve
         })
-    )
+    })
     currentApp = makeApp({ installationId: 'inst_5', botId: bot1.id })
     activeClient = slowClient
     const midOpen = bridge.dispatchInbound({
@@ -536,62 +558,6 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     const getBot = (id: string): Bot | null =>
       id === bot1.id ? bot1 : id === bot2.id ? bot2 : null
     let currentApp = makeApp({ installationId: 'inst_1', botId: bot1.id })
-
-    type StubOverrides = {
-      getMessage?: (id: string) => Promise<unknown[]>
-      replyMessage?: (input: {
-        messageId: string
-        replyInThread?: boolean
-      }) => Promise<{ messageId: string; threadId?: string }>
-      addReaction?: (messageId: string) => Promise<{ reactionId: string }>
-    }
-    const makeRestStub = (ops: string[], overrides: StubOverrides = {}): LarkRestClient => {
-      const stub = {
-        authedGet: async () => ({ data: { chat_mode: 'group', group_message_type: 'chat' } }),
-        getMessage:
-          overrides.getMessage ??
-          (async (id: string) => [
-            {
-              messageId: id,
-              chatId: 'oc_grp',
-              senderId: 'ou_owner',
-              senderType: 'user',
-              msgType: 'text',
-              content: JSON.stringify({ text: 'quoted context' })
-            }
-          ]),
-        addReaction:
-          overrides.addReaction ??
-          (async (messageId: string) => {
-            ops.push(`react:${messageId}`)
-            return { reactionId: 'rx_1' }
-          }),
-        deleteReaction: async (messageId: string) => {
-          ops.push(`delReact:${messageId}`)
-        },
-        deleteMessage: async (messageId: string) => {
-          ops.push(`delMsg:${messageId}`)
-        },
-        replyMessage:
-          overrides.replyMessage ??
-          (async (input: { messageId: string; replyInThread?: boolean }) => {
-            ops.push(`reply:${input.messageId}:t=${String(input.replyInThread)}`)
-            return { messageId: `om_status_${input.messageId}`, threadId: `omt_${input.messageId}` }
-          }),
-        sendMessage: async () => {
-          ops.push('send')
-          return { messageId: 'om_sent_1' }
-        },
-        patchMessage: async () => {
-          ops.push('patch')
-        },
-        patchCardMessage: async (messageId: string) => {
-          ops.push(`patchCard:${messageId}`)
-        }
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only the LarkRestClient methods exercised by LarkBridge dispatch.
-      return stub as never
-    }
 
     // 1) Same-installation client refresh during prepareLarkDispatchInput must NOT drop DM or @mention!
     let releaseQuoted!: () => void
@@ -833,5 +799,98 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     expect(stateStore.listThreadsForApp(APP_A)).toEqual([])
     expect(fallbackOldOps).toContain('delMsg:om_orphan_card')
     expect(inst2Ops).toEqual([])
+
+    // 5) r5056366484: cancelling regex eligibility during openOrReuseLarkContainer on SAME installation
+    //    clears the OnIt ack reaction and deletes the pre-opened card.
+    const cancelOps: string[] = []
+    let releaseCancelReply!: (v: { messageId: string; threadId: string }) => void
+    const cancelClient = makeRestStub(cancelOps, {
+      replyMessage: () =>
+        new Promise<{ messageId: string; threadId: string }>((resolve) => {
+          releaseCancelReply = resolve
+        })
+    })
+    bot1 = makeBot({ id: 'bot_1', name: 'Scout 1' })
+    currentApp = makeApp({ installationId: 'inst_cancel', botId: bot1.id })
+    activeClient = cancelClient
+    const cancelContainer = bridge.dispatchInbound({
+      app: currentApp,
+      bot: bot1,
+      event: makeGroupMessage('om_cancel_container'),
+      text: '告警：cancel container',
+      role: 'member',
+      isGroup: true,
+      regexTriggered: true,
+      teammateContext: []
+    })
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    bot1 = {
+      ...bot1,
+      larkGroupRegexTriggers: [{ ...bot1.larkGroupRegexTriggers![0]!, enabled: false }]
+    }
+    releaseCancelReply({ messageId: 'om_card_cancel', threadId: 'omt_cancel' })
+    await cancelContainer
+    expect(cancelOps).toContain('delMsg:om_card_cancel')
+    expect(cancelOps).toContain('delReact:om_cancel_container')
+
+    // 6) r5056366491: cancelling regex eligibility while queued in openOrJoin (after container opened card)
+    //    deletes the unowned pre-opened status card and clears the ack reaction on SAME installation.
+    const queuedOps: string[] = []
+    let releaseBlockerCard!: (v: { messageId: string; threadId?: string }) => void
+    const queuedClient = makeRestStub(queuedOps, {
+      replyMessage: (input) => {
+        queuedOps.push(`reply:${input.messageId}`)
+        if (input.messageId === 'om_blocker_msg') {
+          return new Promise<{ messageId: string; threadId?: string }>((resolve) => {
+            releaseBlockerCard = resolve
+          })
+        }
+        return Promise.resolve({ messageId: 'om_preopened_card', threadId: 'omt_shared_q' })
+      }
+    })
+    bot1 = makeBot({ id: 'bot_1', name: 'Scout 1' })
+    currentApp = makeApp({ installationId: 'inst_queued', botId: bot1.id })
+    activeClient = queuedClient
+    stateStore.upsertThread({
+      appId: APP_A,
+      threadId: 'omt_shared_q',
+      rootMessageId: 'om_blocker_msg',
+      latestMessageId: 'om_blocker_msg',
+      chatId: 'oc_grp',
+      botId: bot1.id,
+      now: NOW
+    })
+    // Message 1 holds turns.run(extQueued) while posting its own turn card.
+    const blockerDispatch = bridge.dispatchInbound({
+      app: currentApp,
+      bot: bot1,
+      event: { ...makeGroupMessage('om_blocker_msg'), threadId: 'omt_shared_q' },
+      text: 'blocker',
+      role: 'owner',
+      isGroup: true,
+      mentionedBot: true,
+      existingThreadId: 'omt_shared_q',
+      existingRootMessageId: 'om_blocker_msg',
+      teammateContext: []
+    })
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    // Message 2 opens om_preopened_card then queues behind Message 1 in turns.run(extQueued).
+    const cancelQueued = bridge.dispatchInbound({
+      app: currentApp,
+      bot: bot1,
+      event: makeGroupMessage('om_cancel_queued'),
+      text: '告警：cancel queued',
+      role: 'member',
+      isGroup: true,
+      regexTriggered: true,
+      teammateContext: []
+    })
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    bot1 = { ...bot1, paused: true }
+    releaseBlockerCard({ messageId: 'om_blocker_card', threadId: 'omt_shared_q' })
+    await Promise.all([blockerDispatch, cancelQueued])
+    expect(queuedOps).toContain('delMsg:om_preopened_card')
+    expect(queuedOps).toContain('delReact:om_cancel_queued')
+    expect(queuedOps).not.toContain('delMsg:om_blocker_card')
   })
 })
