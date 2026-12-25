@@ -1,4 +1,8 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import {
+  RuntimeConnectionChangedBeforeSendError,
+  RuntimeRpcCallError
+} from '@/runtime/rpc/calls/runtime-rpc-result'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { runtimeTargetSupportsCapability } from '@/runtime/rpc/compatibility/runtime-target-capability'
@@ -39,6 +43,16 @@ export type WorkspaceForkCarryFailure = {
   detail?: string
 }
 
+// The host answers with these before it runs a request, so nothing was copied.
+const REFUSED_BEFORE_RUNNING = new Set(['forbidden', 'invalid_argument', 'method_not_found'])
+
+function neverRanOnHost(error: unknown): boolean {
+  return (
+    error instanceof RuntimeConnectionChangedBeforeSendError ||
+    (error instanceof RuntimeRpcCallError && REFUSED_BEFORE_RUNNING.has(error.code))
+  )
+}
+
 export async function carryWorkspaceForkChanges(
   source: ResolvedSource,
   targetWorktreeId: string
@@ -75,7 +89,7 @@ export async function carryWorkspaceForkChanges(
     console.warn('[workspace-fork] copying changes', error)
     return {
       ok: false,
-      reason: sent ? 'outcome_unknown' : 'apply_failed',
+      reason: sent && !neverRanOnHost(error) ? 'outcome_unknown' : 'apply_failed',
       detail: readIpcErrorDetail(error)
     }
   }
