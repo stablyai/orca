@@ -525,7 +525,8 @@ it.each([
   ['a server fault', async () => Response.json({ status: 'deleting' }, { status: 500 }), undefined],
   ['a fault that names a refusal', async () => refused('email_mismatch', 502), undefined],
   ['a wrong email', async () => refused('email_mismatch', 400), 'email_mismatch'],
-  ['a refused sign-in', async () => refused('invalid_grant'), 'reconnect_required']
+  ['a refused sign-in', async () => refused('invalid_grant'), 'reconnect_required'],
+  ['too many tries', async () => new Response('Slow down', { status: 429 }), 'rate_limited']
 ])('stays signed in when a deletion ends in %s', async (_name, deletionAnswer, errorCode) => {
   const account = await signedInApp()
   service.deletionAnswer = deletionAnswer
@@ -539,8 +540,10 @@ it('sends no deletion without a connection for a token', async () => {
   const account = await signedInApp()
   service.online = false
   vi.setSystemTime(Date.now() + 61 * 60_000)
-  expect(await account.startDeletion('alex@example.com')).toMatchObject({
-    errorCode: 'reconnect_required'
+  // Not refused, so nothing is said about the account.
+  expect(await account.startDeletion('alex@example.com')).toEqual({
+    status: 'failed',
+    error: 'no_answer'
   })
   expect(requestsTo('account/deletion')).toBe(0)
 })
@@ -566,14 +569,6 @@ it('keeps nothing of a deleted account on the phone', async () => {
   await account.startDeletion('alex@example.com')
   expect(device.keychain.size + device.storage.size).toBe(0)
   expect(requestsTo('logout')).toBe(0)
-})
-
-it('tells the service of the sign-out when a deletion only started', async () => {
-  const account = await signedInApp()
-  service.deletionAnswer = async () =>
-    Response.json({ status: 'started_with_problem' }, { status: 202 })
-  await account.startDeletion('alex@example.com')
-  await vi.waitFor(() => expect(signedOut).toEqual(['refresh-1']))
 })
 
 it.each([
@@ -636,25 +631,37 @@ it.each([
   expect(requestsTo('refresh')).toBe(0)
 })
 
-it('never says nothing was changed once an answer was lost, also after the app was closed', async () => {
+it('stores nothing about a deletion, so a closed app starts fresh', async () => {
   const account = await signedInApp()
+  const stored = [...device.keychain, ...device.storage]
   const { sent } = heldDeletions()
   void account.startDeletion('alex@example.com')
   await vi.waitFor(() => expect(sent).toHaveLength(1))
+  expect([...device.keychain, ...device.storage]).toEqual(stored)
+})
 
-  const reopened = await startApp()
-  await settled(reopened)
-  service.deletionAnswer = async () => refused('email_mismatch', 400)
-  expect(await reopened.previewDeletion()).toEqual({ status: 'failed', error: 'no_answer' })
-  expect(await reopened.startDeletion('alex@example.com')).toEqual({
-    status: 'failed',
-    error: 'email_mismatch',
-    errorCode: undefined
-  })
-  // It stays with the sign-in through a refresh.
+it('ends a sign-in only once, with its newest token, when its deletion hit a problem', async () => {
+  const account = await signedInApp()
+  const problem = () => Response.json({ status: 'started_with_problem' }, { status: 202 })
+  // Old enough to be renewed for the deletion.
   vi.setSystemTime(Date.now() + 61 * 60_000)
-  await reopened.freshToken()
-  expect(await reopened.previewDeletion()).toEqual({ status: 'failed', error: 'no_answer' })
+  const { sent, answers } = heldDeletions()
+  const deletion = account.startDeletion('alex@example.com')
+  await vi.waitFor(() => expect(sent).toHaveLength(1))
+  answers[0](problem())
+  await deletion
+  await vi.waitFor(() => expect(signedOut).toEqual(['refresh-2']))
+
+  Object.assign(service, { ended: false })
+  const again = await signedInApp()
+  const late = again.startDeletion('alex@example.com')
+  await vi.waitFor(() => expect(sent).toHaveLength(2))
+  await again.signOut()
+  await vi.waitFor(() => expect(signedOut).toHaveLength(2))
+  answers[1](problem())
+  await late
+  await settled(again)
+  expect(signedOut).toHaveLength(2)
 })
 
 it('sends nothing for an empty email', async () => {

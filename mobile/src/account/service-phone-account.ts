@@ -2,12 +2,7 @@ import { AppState } from 'react-native'
 import { createListenerSet } from '../../../src/shared/collections/listener-set'
 import type { PhoneAccount, PhoneAccountState, PhoneToken, SignInResult } from './phone-account'
 import { phoneAccountDeletion } from './phone-account-deletion'
-import {
-  isSameSignIn,
-  PhoneAccountStore,
-  type PhoneSession,
-  type SignInAttempt
-} from './phone-account-store'
+import { PhoneAccountStore, type PhoneSession, type SignInAttempt } from './phone-account-store'
 import {
   answersAttempt,
   isLive,
@@ -162,7 +157,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
   function endSession(session: PhoneSession, gone = false): Promise<void> {
     const { current } = store
     const ended = gone ? current.ended : [...current.ended, session.refreshToken]
-    const isCurrent = isSameSignIn(current.session, session)
+    const isCurrent = current.session === session
     const written = store.change({ ended, ...(isCurrent ? { session: null } : {}) }).catch(() => {})
     void written.then(reportEnded)
     return written
@@ -174,12 +169,10 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     const before = store.current.session
     const after = before && (await service.refresh(before))
     // Signed out meanwhile: that ended what this answer holds too.
-    const { session: now } = store.current
-    if (!after || after === 'unavailable' || !now || !isSameSignIn(now, before)) {
+    if (!after || after === 'unavailable' || store.current.session !== before) {
       return
     }
-    const session = after === 'ended' ? null : { ...after, maybeDeleted: now.maybeDeleted }
-    await store.change({ session }).catch(() => {})
+    await store.change({ session: after === 'ended' ? null : after }).catch(() => {})
     if (after === 'ended') {
       open = true
       show()
@@ -218,7 +211,8 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     return { status: 'ok', userId, accessToken, phoneKey, phonePass }
   }
 
-  async function signOut(session = store.current.session, gone = false): Promise<void> {
+  async function signOut(gone = false): Promise<void> {
+    const { session } = store.current
     if (session) {
       open = true
       const written = endSession(session, gone)
@@ -280,11 +274,10 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     },
     freshToken,
     signOut: async () => {
-      await store.load()
-      // Only the person's own sign-out also gives up a sign-in that is under way.
-      const written = store.change({ attempt: null }).catch(() => {})
-      await signOut()
-      await written
+      if (await store.load()) {
+        // Only the person's own sign-out also gives up a sign-in that is under way.
+        await Promise.all([store.change({ attempt: null }).catch(() => {}), signOut()])
+      }
     },
     ...phoneAccountDeletion(service, store, freshToken, signOut)
   }

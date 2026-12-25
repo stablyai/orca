@@ -33,16 +33,10 @@ const PhoneSession = lazyZodSchema(() =>
     accessTokenLifeMs: z.number(),
     /** This sign-in's own key pair: what a computer seals its pairing code to. */
     phoneKey: z.object({ publicKeyB64: z.string(), secretKeyB64: z.string() }),
-    phonePass: z.object({ token: z.string(), expiresAt: z.number() }).optional(),
-    /** A deletion of the account was sent, and no answer has ruled it out. */
-    maybeDeleted: z.boolean().optional()
+    phonePass: z.object({ token: z.string(), expiresAt: z.number() }).optional()
   })
 )
 export type PhoneSession = z.infer<typeof PhoneSession>
-
-/** A sign-in keeps its key pair while its tokens change. */
-export const isSameSignIn = (one: PhoneSession | null, other: PhoneSession | null): boolean =>
-  one?.phoneKey.publicKeyB64 === other?.phoneKey.publicKeyB64
 
 const PhoneAccountRecord = lazyZodSchema(() =>
   z.object({
