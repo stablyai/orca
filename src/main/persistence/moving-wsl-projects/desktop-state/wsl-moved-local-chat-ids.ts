@@ -21,6 +21,9 @@ export async function withLocalWslMovedChatIds(
   moved: readonly WslMovedProject[],
   listSavedChats: () => Promise<readonly SavedChat[]>
 ): Promise<WslMovedProject[]> {
+  if (moved.length === 0) {
+    return []
+  }
   const chats = await withTimeout(
     listSavedChats().catch((error) => {
       console.warn('[wsl-move] Could not list the moved projects’ chats:', error)
