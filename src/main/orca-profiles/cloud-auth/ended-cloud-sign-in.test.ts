@@ -18,6 +18,7 @@ import { getOrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import { linkOrcaProfileToCloud } from './profile-cloud-index'
 
 const ENDED = 'rtf_11111111-1111-4111-8111-111111111111'
+const NOW = 1_800_000_000_000
 const OTHER = 'rtf_22222222-2222-4222-8222-222222222222'
 
 let userDataPath = ''
@@ -37,7 +38,7 @@ function grant(signInId: string, lifeMs = 3_600_000): OrcaCloudSessionExchangeRe
   return {
     accessToken: `h.${payload}.s`,
     refreshToken,
-    expiresAt: Date.now() + lifeMs,
+    expiresAt: NOW + lifeMs,
     organizations: [],
     capabilities: { flags: {}, refreshedAt: 1 },
     cloud: { userId: 'user-a', cloudProfileId: 'cp-a', email: 'a@example.test', linkedAt: 1 }
@@ -96,6 +97,7 @@ async function openLink(signInId: string): Promise<void> {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
   vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'test')
   setSecretStore({
@@ -123,6 +125,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllEnvs()
   rmSync(userDataPath, { recursive: true, force: true })
 })
