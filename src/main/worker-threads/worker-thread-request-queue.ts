@@ -6,7 +6,7 @@ import type {
   WorkerThreadRequestQueueOptions
 } from './worker-thread-transport'
 
-export type { WorkerThreadRequestOwner, WorkerThreadRequestQueueOptions }
+export type { WorkerThreadRequestOwner }
 
 /** Serialize worker calls; failures must never move their work onto the main thread. */
 
@@ -143,7 +143,7 @@ export class WorkerThreadRequestQueue<
     // A shared signal is already aborted before its remaining listeners run.
     while (this.queue[0]) {
       const head = this.queue[0]
-      if (head.signal?.aborted) {
+      if (head.signal?.aborted || this.options.stillWanted?.(head.request) === false) {
         this.queue.shift()
         this.settle(head, () =>
           head.reject(head.signal?.reason ?? new Error('Worker request aborted'))

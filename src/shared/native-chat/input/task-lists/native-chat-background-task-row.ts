@@ -7,8 +7,23 @@ import {
   type NativeChatBlock
 } from '../../native-chat-types'
 
+/** Prefix ACP child-work handles use so task stop handles stay distinct from subagent handles. */
+export const ACP_BACKGROUND_TASK_ID_PREFIX = 'acp-task:'
+
+/** Match a durable background-task block's taskId against a dock row's providerId (raw or ACP-prefixed). */
+export function matchesBackgroundTaskProviderId(taskId: string, providerId: string): boolean {
+  if (!taskId || !providerId) {
+    return false
+  }
+  return (
+    taskId === providerId ||
+    (providerId.startsWith(ACP_BACKGROUND_TASK_ID_PREFIX) &&
+      providerId.slice(ACP_BACKGROUND_TASK_ID_PREFIX.length) === taskId)
+  )
+}
+
 /** Only these states remain in flight. Unknown/newer states are settled to prevent endless spinners;
- * unverifiable records lost visibility, not task outcome (docs/reference/ssh-execution-boundary.md). */
+ * unverifiable records lost visibility, not task outcome (docs/agents-md-refs/ssh-execution-boundary.md). */
 const IN_FLIGHT_TASK_STATES: ReadonlySet<string> = new Set(['working', 'monitoring', 'waiting'])
 
 /** Latch task verdicts; unverifiable may recover when contact returns, so never latch lost visibility. */

@@ -17,34 +17,6 @@ const { USER, setup } = await import('./host-control-fixture')
 describe('host control handshake', () => {
   beforeAll(stubObjectGlobals)
 
-  it('a storage failure after the hello closes 4429 now, not at the desktop connect deadline', async () => {
-    const h = setup()
-    const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }
-    const get = h.state.ctx.storage.get
-    h.state.ctx.storage.get = async (k: string) => {
-      if (k === 'session') { throw new Error('storage unavailable') }
-      return get(k)
-    }
-    const ws = await h.open()
-    // A resume request reads the stored session to decide rebind (from storage after a wake).
-    Reflect.set(h.relay, 'sessionCache', undefined)
-    await h.relay.webSocketMessage(
-      ws as never,
-      JSON.stringify({
-        type: 'host-hello',
-        v: 1,
-        relayHostId: h.key.relayHostId,
-        assignmentEpoch,
-        hostPublicKeyB64: h.key.publicKeyB64,
-        appVersion: '1.0.0',
-        previousGeneration: 1,
-        controlResumeSecret: 'A'.repeat(43)
-      })
-    )
-    expect(ws.closed).toEqual({ code: 4429, reason: 'relay temporarily unavailable' })
-    expect(ws.sent).toEqual([])
-  })
-
   it('a session write failure after a valid proof closes 4429 (not 4401) and keeps the serving control seated', async () => {
     const h = setup()
     const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }

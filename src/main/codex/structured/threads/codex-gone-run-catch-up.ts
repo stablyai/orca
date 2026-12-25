@@ -48,7 +48,7 @@ type MatchedCodexLimitEnd = { at: number; resetsAt?: number; message?: string }
 export async function proveCodexGoneRunUsageLimit(
   input: pending.StructuredAgentSessionPendingGoneRunProofInput
 ): Promise<pending.GoneRunUsageLimitProof> {
-  const r = await scanCodexGoneRun(input, input.rootItemId, input.turnId, input.began)
+  const r = await scanCodexGoneRun(input, input.rootItemId, input.turnId)
   return typeof r === 'string' ? { kind: r } : codexLimitProof(input.rootItemId, input.began, r)
 }
 
@@ -60,8 +60,7 @@ export async function catchUpCodexGoneRun(
   if (!item || !isRootAgentJournalItem(item) || t?.state !== 'running') {
     return
   }
-  const began = Math.max(t.requestedAt ?? 0, t.startedAt ?? 0)
-  const r = await scanCodexGoneRun(input, item.itemId, t.turnId, began, input.journal)
+  const r = await scanCodexGoneRun(input, item.itemId, t.turnId, input.journal)
   return r === 'unavailable' ? 'incomplete' : undefined
 }
 
@@ -69,7 +68,6 @@ async function scanCodexGoneRun(
   input: Pick<StructuredAgentSessionGoneRun, 'record' | 'assertCurrent' | 'signal'>,
   itemId: string,
   turnId: string,
-  began: number,
   journal?: StructuredAgentSessionGoneRun['journal']
 ): Promise<MatchedCodexLimitEnd | 'no-match' | 'unavailable'> {
   const { record } = input
@@ -136,7 +134,7 @@ async function scanCodexGoneRun(
       if (tail === null) {
         continue
       }
-      const matched = findMatchedUsageLimitEnd(tail, turnId, began, indexed)
+      const matched = findMatchedUsageLimitEnd(tail, turnId)
       if (matched && journal) {
         await settleUsageLimitTurn(journal, fence, itemId, turnId, matched, signal, check)
       }
@@ -197,9 +195,7 @@ function parseJsonRecord(line: string): JsonRecord | null {
 
 export function findMatchedUsageLimitEnd(
   rolloutText: string,
-  runningTurnId: string,
-  began: number,
-  allowTimestampMatch = true
+  runningTurnId: string
 ): MatchedCodexLimitEnd | null {
   let rateLimits: CodexRolloutRateLimitsSnapshot | undefined
   let matched: MatchedCodexLimitEnd | null = null
@@ -226,17 +222,8 @@ export function findMatchedUsageLimitEnd(
     }
     const parsedAt = typeof row.timestamp === 'string' ? Date.parse(row.timestamp) : Number.NaN
     const at = Number.isFinite(parsedAt) ? parsedAt : undefined
-    const useTime =
-      payload &&
-      payload.turn_id === undefined &&
-      allowTimestampMatch &&
-      at !== undefined &&
-      began > 0 &&
-      at >= began
-    const end = readTurnEnd(
-      useTime ? { ...row, payload: { ...payload, turn_id: runningTurnId } } : row,
-      rateLimits
-    )
+    // Codex writes turn_id on every end that carries an error, so an end without one proves nothing.
+    const end = readTurnEnd(row, rateLimits)
     if (!end || end.turnId !== runningTurnId) {
       continue
     }

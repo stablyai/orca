@@ -36,7 +36,9 @@ export function describeStopSubject(stop: WorkerTurnStop): string {
             ? "Worker's mailbox notice may not have been submitted"
             : stop.startEvidence?.continuePrompt
               ? "Worker's continue prompt may not have been submitted"
-              : WORKER_STOP_SUBJECTS[stop.reason]
+              : stop.closedBy
+                ? 'Worker closed by the user'
+                : WORKER_STOP_SUBJECTS[stop.reason]
 }
 
 const AUTO_CONTINUED_NOTE =
@@ -120,9 +122,10 @@ function describeUsageLimitNextStep(
     limit?.resetsAt !== undefined
       ? `the limit resets at ${at(limit.resetsAt)}`
       : 'the agent gave no reset time'
-  return [
-    `Orca has not scheduled a continue for this worker (${reset}). To move the task, ${move}, or wait until the limit resets.`
-  ]
+  const status = limit?.mayContinue
+    ? `Its terminal or account is not ready yet, so Orca could not switch it now (${reset}). If automatic switching has an account with usage left, the worker may continue by itself later. Check on it before giving the task to another agent.`
+    : `Orca has not scheduled a continue for this worker (${reset}).`
+  return [`${status} To move the task, ${move}, or wait until the limit resets.`]
 }
 
 export function describeStop(stop: WorkerTurnStop, context: StopContext): string {
@@ -174,7 +177,9 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
             : stop.startEvidence?.mailNotice
               ? `Your worker's mailbox notice may not have been submitted; check it. Orca typed a notice of new mail into worker ${stop.from} on task ${task} and pressed Enter, but never saw its turn start: the notice may still be waiting in its prompt.`
               : stop.startEvidence?.continuePrompt
-                ? `Your worker's continue prompt may not have been submitted; check it. Orca resumed worker ${stop.from} on task ${task} after a restart and typed its continue prompt, but did not press Enter: the prompt may still be waiting.`
+                ? stop.startEvidence.withheld
+                  ? `Your worker's continue prompt may not have been submitted; check it. Orca resumed worker ${stop.from} on task ${task} after a restart and typed its continue prompt, but did not press Enter: the prompt may still be waiting.`
+                  : `Orca resumed worker ${stop.from} on task ${task} after an account change but could not confirm that work continued.`
                 : `Your worker's brief may not have been submitted; check it. Orca typed task ${task} into worker ${stop.from}, but never saw its turn start: the brief may still be waiting in its prompt.`
           : stop.reason === 'needs-input'
             ? stop.approval
@@ -243,6 +248,9 @@ function describeNextStep(
       'Its Dispatch is closed as failed, and its task has failed too many times to be retried automatically. Tell the user.'
     ]
   }
+  if (stop.closedBy) {
+    return ['Do not start it again unless the user asks.']
+  }
   if (stop.settled === 'failed') {
     // A Task Orca put back to ready starts afresh; --retry-of also takes a local attempt's, keeping its retry chain.
     const start = `orchestration worker-start --task ${taskId}${taskReady ? '' : ` --retry-of ${dispatchId}`}`
@@ -269,6 +277,11 @@ function describeNextStep(
     ]
   }
   if (stop.reason === 'start-unconfirmed') {
+    if (stop.startEvidence?.continuePrompt && !stop.startEvidence.withheld) {
+      return [
+        'Check the terminal before continuing. Leave any draft or open question for the user.'
+      ]
+    }
     const check =
       stop.startSurface === 'chat'
         ? `See where it is with your Orca CLI's \`orchestration worker-show --dispatch ${dispatchId}\`.`
