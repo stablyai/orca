@@ -14,7 +14,7 @@ import {
   type ChatAppSource
 } from '../../shared/connectors/chat-app-registry'
 import { botNameLine } from '../../shared/bots/bot-rules-update-text'
-import { renderBotBlockWithChatApps } from './bot-preamble-chat-apps'
+import { renderBotBlockWithChatApps } from './connectors/bot-preamble-chat-apps'
 
 export { botNameLine }
 import {

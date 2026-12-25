@@ -29,7 +29,7 @@ const target = { sessionId: 'chat', epoch: 'epoch' }
 const db = new Database(':memory:')
 afterAll(() => db.close())
 
-vi.mock('./bot-structured-host', async (load) => ({
+vi.mock('./hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
     journalReads: async () => ({

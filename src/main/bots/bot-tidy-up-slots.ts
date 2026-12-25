@@ -1,6 +1,6 @@
 // The few tidy-ups that run at once across bots; the rest wait their turn, Tidy now first.
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
-import { awakeClock, type BackgroundRunPower } from './bot-background-run'
+import { awakeClock, type BackgroundRunPower } from './automations/bot-background-run'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 
 /** A host shutting down, desktop or headless, starts no tidy-up session: teardown already ran. */
