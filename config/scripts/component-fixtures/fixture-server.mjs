@@ -316,7 +316,10 @@ async function main() {
 }
 
 main().catch(async (error) => {
+  // Not a failed start: stop() closes Vite and exits 0.
+  if (stopping) {
+    return
+  }
   console.error(`[fixtures] server failed: ${error?.stack ?? error}`)
-  // Why 0 when stopping: clients retry after exit 0 but report exit 1 as a failed start.
-  await exitAfterBrowser(stopping ? 0 : 1)
+  await exitAfterBrowser(1)
 })

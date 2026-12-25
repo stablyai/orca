@@ -14,13 +14,17 @@ export async function routeSettledDispatchMail(
   target: { dispatchId: string; runId: string; signal: AbortSignal | undefined }
 ): Promise<void> {
   const { dispatchId, runId, signal } = target
-  const throughSequence = db.getLatestUnreadMessageSequence(`dispatch:${dispatchId}`)
+  const throughSequence = db.directMail.getLatestUnreadMessageSequence(`dispatch:${dispatchId}`)
   if (throughSequence === undefined) {
     return
   }
   const routedTypes = new Set<MessageType>()
   const routePage = (): { routedCount: number; hasMore: boolean } => {
-    const routed = db.routeUnreadDispatchMailboxToRunMailbox(dispatchId, runId, throughSequence)
+    const routed = db.directMail.routeUnreadDispatchMailboxToRunMailbox(
+      dispatchId,
+      runId,
+      throughSequence
+    )
     for (const routedType of routed.types) {
       routedTypes.add(routedType)
     }
