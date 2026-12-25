@@ -82,15 +82,14 @@ export async function beginStructuredAgentSessionInputHandover(
     {
       sessionId,
       journal: session.journal,
+      childWake: session,
       fence: awaitedChild.fence,
       adapter: deps.adapter,
       agents: deps.agents,
       failureTextContext,
       record: () => deps.record(sessionId),
       turnContext: deps.turnContext,
-      ...(deps.clearProviderHandoff
-        ? { clearProviderHandoff: () => deps.clearProviderHandoff!(sessionId) }
-        : {}),
+      clearProviderHandoff: deps.clearProviderHandoff?.bind(deps, sessionId),
       ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
       ...(deps.captureTurnBaseline
         ? {
@@ -189,7 +188,9 @@ export async function beginStructuredAgentSessionInputHandover(
               if (!acquire) {
                 return null
               }
-              await (deps.stopPermissionTransitionChild
+              // A route change during handover needs the same final work check and wake transfer.
+              await (deps.stopPermissionTransitionChild &&
+              !deps.adapter.skipSettledWake?.(sessionId)
                 ? deps.stopPermissionTransitionChild(sessionId, `input-${reason}`)
                 : deps.retireOutgrownChild(sessionId, next.clientMessageId))
               signal?.throwIfAborted()

@@ -12,9 +12,65 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { releaseIdleChatsOnOtherAccount } from '../structured-agent-session-account-switch'
+import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
+import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => rig?.dispose())
+
+it('hands a settled background task to the successor once when a stale gateway cannot take a wake-up', async () => {
+  let stale = false
+  const finished = childRecord({ id: 'bg', kind: 'command', state: 'done', settledAt: NOW + 10 })
+  const delivered: string[] = []
+  const current = await createQueuedMessageTestRig({
+    restartable: true,
+    hostDeps: {
+      statusSink: {
+        publish: () => {},
+        forget: () => {},
+        readChildWork: () => (stale ? [finished] : [])
+      }
+    },
+    wrapAdapter: (adapter) => ({
+      ...adapter,
+      skipSettledWake: () => stale,
+      keptLaunchOutgrown: async (_id, _changed, owesWork) =>
+        stale && (await owesWork()) ? ('pending' as const) : stale,
+      acquire: (input) => {
+        stale = false
+        return adapter.acquire(input)
+      },
+      dispatch: (input) => {
+        delivered.push(stale ? 'stale route' : messageWords(input.body))
+        return adapter.dispatch(input)
+      }
+    })
+  })
+  rig = current
+  await current.settleAccepted(await current.workingSend(), 'initial')
+  stale = true
+  const first = await current.workingSend()
+  await current.host.settleLateDispatch({
+    sessionId: SESSION,
+    clientMessageId: first,
+    state: 'rejected',
+    ...agentSessionFailureWords(
+      agentSessionFailureFact('notDelivered', { neverReachedAgent: true }),
+      {
+        surface: 'rejection'
+      }
+    )
+  })
+  expect(delivered[1]).toMatch(/background work[\s\S]+work on this/i)
+  const next = () =>
+    current.workingSend({ fence: current.store.getConversation(SESSION)!.currentFence })
+  await current.settleAccepted(await next(), 'replacement')
+  expect(delivered[2]).toBe(delivered[1])
+  await next()
+  expect(delivered[3]).toBe('work on this')
+})
 
 async function idleSavedAccountChat() {
   await rig?.dispose()

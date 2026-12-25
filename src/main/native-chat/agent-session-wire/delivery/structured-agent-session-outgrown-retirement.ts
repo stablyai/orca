@@ -40,7 +40,8 @@ export function retainedStructuredAgentSessionWork(
       readHostStructuredAgentSessionWork({ store: deps.store, sessions }, id, {
         kind: 'child-work'
       }),
-    childWork: () => (deps.adapter.skipSettledWake?.(id) ? undefined : source.readChildWork(id)),
+    childWork: () => source.readChildWork(id),
+    canTransferSettledWake: () => deps.adapter.skipSettledWake?.(id) === true,
     childWorkOpen: () => source.childWorkOpen(id),
     nonAgentChildWorkOpen: () => source.childWorkOpen(id, 'non-agent'),
     // Durable orchestration dispatch custody survives idle-child eviction, so only live child work blocks replacement.

@@ -24,7 +24,7 @@ import { childHasResetLaunchOptions } from '../options/structured-agent-session-
 
 type OutgrownChildReading = Pick<
   StructuredAgentSessionHostSession,
-  'child' | 'operationalRevision'
+  'child' | 'operationalRevision' | 'pendingChildWake'
 > & {
   journal: Pick<AgentSessionJournal, 'reads' | 'cursor' | 'physicalCursor'>
 }
@@ -129,15 +129,19 @@ async function launchedWithOutdatedCli(
 
 export type OutgrownAccountSwitchOutcome = 'current' | 'retired' | 'deferred'
 
+type RetainedChildWork = StructuredAgentSessionChildWorkReads & {
+  childWork: () => readonly AgentChildWorkView[] | undefined
+  /** The retiring child cannot take another prompt. Its successor can carry the wake-up. */
+  canTransferSettledWake?: () => boolean
+}
+
 /** Retire under serialization only when no work is owed; failed Stop leaves a close for startup to join. */
 export async function retireOutgrownStructuredAgentSessionChild(
   sessionId: string,
   session: OutgrownChildReading | undefined,
   deps: {
     /** Read records only for child endings the lead has not answered. */
-    work: StructuredAgentSessionChildWorkReads & {
-      childWork: () => readonly AgentChildWorkView[] | undefined
-    }
+    work: RetainedChildWork
     launchPermission?: () => Promise<AgentChatPermissionChoice | null>
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
@@ -263,13 +267,19 @@ export async function retireOutgrownStructuredAgentSessionChild(
     !switchedSpentAccount
       ? deps.work.childWorkOpen()
       : !canDropNonAgentChildWork && (deps.work.nonAgentChildWorkOpen ?? deps.work.childWorkOpen)()
-  const owes = () =>
-    structuredAgentSessionChildHasOpenWork(
-      { ...deps.work, childWorkOpen: childWorkBlocks },
-      work
-    ) ||
-    (!spentAccount &&
-      structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
+  const reads = { ...deps.work, childWorkOpen: childWorkBlocks }
+  let transferWake = false
+  const owes = () => {
+    if (structuredAgentSessionChildHasOpenWork(reads, work)) {
+      return true
+    }
+    const owed = structuredAgentSessionChildOwesWakeUp(
+      facts.newestTurnCompletedAt,
+      reads.childWork()
+    )
+    transferWake = owed && reads.canTransferSettledWake?.() === true
+    return !spentAccount && owed && !transferWake
+  }
   if (owes()) {
     return 'deferred'
   }
@@ -277,6 +287,9 @@ export async function retireOutgrownStructuredAgentSessionChild(
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
   // A wake-up or provider write after the work read is new work the stop must not cut.
   await stopOutgrown(sessionId, deps, () => unchanged() && !owes())
+  if (session.child !== child && transferWake) {
+    session.pendingChildWake = {}
+  }
   return session.child === child ? 'deferred' : 'retired'
 }
 
@@ -298,13 +311,12 @@ function stopOutgrown(
 }
 
 export async function structuredAgentSessionChildOwesWork(
-  work: StructuredAgentSessionChildWorkReads & {
-    childWork: () => readonly AgentChildWorkView[] | undefined
-  }
+  work: RetainedChildWork
 ): Promise<boolean> {
   const current = await work.currentWork()
   return (
     structuredAgentSessionChildHasOpenWork(work, current) ||
-    structuredAgentSessionChildOwesWakeUp(current?.newestTurnCompletedAt, work.childWork())
+    (!work.canTransferSettledWake?.() &&
+      structuredAgentSessionChildOwesWakeUp(current?.newestTurnCompletedAt, work.childWork()))
   )
 }

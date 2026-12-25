@@ -10,10 +10,14 @@ import {
 import {
   agentSessionSendCarriesStoppedHistory,
   agentSessionSendDeliversStoppedHistory,
-  isPromptCommand
+  isPromptCommand,
+  refusedBeforeWrite
 } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
+import type {
+  AgentSessionHandoverContext,
+  StructuredAgentSessionHostSession
+} from './host/structured-agent-session-host-types'
 import { agentSessionInstructionsContext } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AutomationResultNote } from '../../../shared/bots/bot-automation-result-note'
@@ -46,7 +50,7 @@ export type StructuredAgentSessionRideAlong = {
 // Synchronous to the pending write: a yield before it lets the loop hand over a settled send again.
 export function structuredAgentSessionRideAlong(
   ctx: Pick<AgentSessionHandoverContext, 'sessionId' | 'journal' | 'turnContext'> &
-    Partial<Pick<AgentSessionHandoverContext, 'record' | 'recordRanOptions'>> & {
+    Partial<Pick<AgentSessionHandoverContext, 'record' | 'recordRanOptions' | 'childWake'>> & {
       catchUpFailures?: BoundedMap<string, number>
     },
   submission: AgentJournalSubmission,
@@ -76,6 +80,12 @@ export function structuredAgentSessionRideAlong(
   let plan: Awaited<ReturnType<typeof readPlan>> = null
   let results: AutomationResultNote[] = []
   let mentions: string | null = null
+  let childWake: StructuredAgentSessionHostSession['pendingChildWake']
+  const markWakeCarried = () => {
+    if (childWake) {
+      childWake.carriedBy = submission.clientMessageId
+    }
+  }
   /** The provider context the plan was read against; its receipt lands only in that one. */
   let context: string | null = null
   let held: string | null | undefined
@@ -87,6 +97,23 @@ export function structuredAgentSessionRideAlong(
   let catchUp: Awaited<ReturnType<typeof readReplacementCatchUp>> = null
   return {
     claim: async (fence, scope, personal = submission.source?.kind === 'user') => {
+      childWake =
+        scope.kind === 'thread' && !isPromptCommand(body)
+          ? ctx.childWake?.pendingChildWake
+          : undefined
+      // Admission can precede a refusal. Keep the wake pending without sending it twice.
+      if (childWake?.carriedBy) {
+        const previous = await ctx.journal.reads.submission(childWake.carriedBy)
+        if (
+          previous?.dispatchState === 'accepted' &&
+          ctx.childWake?.pendingChildWake === childWake
+        ) {
+          delete ctx.childWake.pendingChildWake
+        }
+        if (!previous || !refusedBeforeWrite(previous)) {
+          childWake = undefined
+        }
+      }
       const record = ctx.record?.()
       const link = owedHistoryCatchUp(record)
       if (
@@ -159,6 +186,9 @@ export function structuredAgentSessionRideAlong(
       const ahead = [
         handoff,
         catchUp?.text,
+        childWake
+          ? '[Background work finished after the previous turn. Check its recorded results and follow up. If the output is unavailable, say so.]'
+          : null,
         mentions,
         source && !isPromptCommand(body) ? source : null
       ].filter((part): part is string => !!part)
@@ -175,12 +205,14 @@ export function structuredAgentSessionRideAlong(
       )
     },
     uncertain: async () => {
+      markWakeCarried()
       const keys = plan?.uncertain?.()
       if (keys && context !== null) {
         await ctx.recordRanOptions?.instructions?.(undefined, context, keys)
       }
     },
     taken: async (fence) => {
+      markWakeCarried()
       if (catchUp) {
         await markReplacementCaughtUp(
           ctx.journal,
