@@ -34,7 +34,7 @@ const AFTER_TAG_LINE = new RegExp(
 )
 /** A line of Markdown right before a line of tags. */
 const BEFORE_TAG_LINE = new RegExp(
-  `${CODE_OR_MATH}|^(?!${TAG_LINE}).*\\S.*\\n(?=${TAG_LINE})`,
+  `${CODE_OR_MATH}|^(?!${TAG_LINE})[^\\S\\n]*\\S.*\\n(?=${TAG_LINE})`,
   'gm'
 )
 /** `<https://example.com>` and `<me@example.com>` are links. */
