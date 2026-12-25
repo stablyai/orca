@@ -108,8 +108,8 @@ function restart(worktrees: (typeof main)[]): void {
   recoverStrandedEditorDrafts()
 }
 
-/** Long enough for a second, wrong copy to open. */
-const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
+/** A second, wrong copy would open through a lazily loaded module. */
+const settled = () => vi.dynamicImportSettled()
 
 let notice: Parameters<typeof toast.warning>[1]
 beforeEach(() => {

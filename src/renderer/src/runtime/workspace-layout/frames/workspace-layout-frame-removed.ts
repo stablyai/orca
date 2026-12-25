@@ -2,7 +2,6 @@
 
 import type { AppState } from '@/store/types'
 import { strandMissingWorkspaceTexts } from '@/store/slices/worktrees/teardown/missing-workspace-unsaved-texts'
-import { omitRecordKeys } from '@/store/slices/worktrees/teardown/record-key-omission'
 import {
   flushPurgedWorkspaceEdits,
   noticeRemovedUnsavedFiles
@@ -14,7 +13,7 @@ import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-l
  * Main's scan left these workspaces out and kept their unsaved texts. Its frame can arrive before this
  * window's own listing and would drop the files without a notice, so their texts are taken over first.
  */
-export function closeMissingFiles(
+export function keepMissingTexts(
   store: { getState: () => AppState; setState: (patch: Partial<AppState>) => void },
   changed: Iterable<string>,
   cache: WorkspaceLayoutCache
@@ -36,8 +35,6 @@ export function closeMissingFiles(
   const editorBufferKeepRequest = noticeRemovedUnsavedFiles(state, closed)
   store.setState({
     ...strandMissingWorkspaceTexts(state, missing),
-    openFiles: state.openFiles.filter((file) => !closed.has(file.id)),
-    editorDrafts: omitRecordKeys(state.editorDrafts, closed),
     ...(editorBufferKeepRequest ? { editorBufferKeepRequest } : {})
   })
   return store.getState()
