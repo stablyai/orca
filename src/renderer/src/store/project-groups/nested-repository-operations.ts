@@ -53,7 +53,7 @@ export function createNestedRepositoryActions(
           }
         }
         return normalizeNestedRepoScanResult(
-          await callRuntimeRpc<NestedRepoScanResult>(
+          await callRuntimeRpc(
             target,
             'projectGroup.scanNested',
             { path },

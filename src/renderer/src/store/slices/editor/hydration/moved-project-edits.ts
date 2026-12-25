@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import { isEditDroppedOnClose } from '@/components/editor/save/flush/edits-dropped-on-close'
+import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { OpenFile } from '../types/open-file'
 
@@ -22,38 +22,22 @@ export function holdsMovedEdit(file: OpenFile, drafts: Drafts): boolean {
   )
 }
 
-/** Moved texts of files drawn without a tab, stranded for recovery instead of dropped or hidden. */
-export function strandUnshownMovedEdits(
-  state: Partial<Pick<AppState, 'editorDrafts' | 'strandedEditorDrafts'>> &
-    Pick<AppState, 'openFiles'>,
-  isDrawnWithoutTab: (file: OpenFile) => boolean
-): { fileIds: ReadonlySet<string>; patch: Partial<Pick<AppState, 'strandedEditorDrafts'>> } {
-  const fileIds = new Set<string>()
-  const strandedEditorDrafts = { ...state.strandedEditorDrafts }
-  for (const file of state.openFiles) {
-    const { filePath, relativePath, worktreeId, language, runtimeEnvironmentId } = file
-    if (
-      !runtimeEnvironmentId ||
-      !holdsMovedEdit(file, state.editorDrafts) ||
-      shownFileIds.has(file.id) ||
-      !isDrawnWithoutTab(file)
-    ) {
-      continue
-    }
-    fileIds.add(file.id)
-    const draft: PersistedOpenFile = {
-      filePath,
-      relativePath,
-      worktreeId,
-      language,
-      runtimeEnvironmentId,
-      fromProjectMove: true,
-      dirtyDraftContent: state.editorDrafts![file.id],
-      ...(file.lastKnownDiskSignature
-        ? { lastKnownDiskSignature: file.lastKnownDiskSignature }
-        : {})
-    }
-    strandedEditorDrafts[worktreeId] = [...(strandedEditorDrafts[worktreeId] ?? []), draft]
+/** Only an unseen move can need recovery when its tab is missing. */
+export function unseenMovedText(file: OpenFile, drafts: Drafts): string | undefined {
+  return file.runtimeEnvironmentId && holdsMovedEdit(file, drafts) && !shownFileIds.has(file.id)
+    ? drafts?.[file.id]
+    : undefined
+}
+
+export function movedDraft(file: OpenFile, content: string): PersistedOpenFile {
+  return {
+    filePath: file.filePath,
+    relativePath: file.relativePath,
+    worktreeId: file.worktreeId,
+    language: file.language,
+    runtimeEnvironmentId: file.runtimeEnvironmentId,
+    fromProjectMove: true,
+    dirtyDraftContent: content,
+    ...(file.lastKnownDiskSignature ? { lastKnownDiskSignature: file.lastKnownDiskSignature } : {})
   }
-  return { fileIds, patch: fileIds.size > 0 ? { strandedEditorDrafts } : {} }
 }

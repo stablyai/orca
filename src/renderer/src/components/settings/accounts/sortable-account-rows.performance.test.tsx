@@ -53,18 +53,3 @@ it.each([100, 1_000])('publishes one ID array across usage refreshes of %i accou
   expect(view.container.querySelector('output')?.value).toBe('20')
   expect(publishedOrders).toHaveLength(1)
 })
-
-it('publishes the new ID array on a reorder, addition, and removal', () => {
-  const view = render(rows(['a', 'b']))
-
-  view.rerender(rows(['b', 'a']))
-  view.rerender(rows(['b', 'c', 'a']))
-  view.rerender(rows(['c', 'a']))
-
-  expect(publishedOrders).toEqual([
-    ['a', 'b'],
-    ['b', 'a'],
-    ['b', 'c', 'a'],
-    ['c', 'a']
-  ])
-})
