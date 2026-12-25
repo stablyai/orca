@@ -43,6 +43,7 @@ import {
 import { differingPaths } from './wsl-move-manifest-difference'
 import { withOneEntryPerOpenFile } from './wsl-move-open-file-entries'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
+import { withoutWindowsWorktreeLocation } from '../../../../shared/wsl-move/wsl-move-worktree-location'
 import { foldWslMoveWorktreeSpellings } from './wsl-move-worktree-spellings'
 import { scopedWslMoveWorktreeIds } from './wsl-move-scoped-worktree-ids'
 import { isWslMoveWorktreeAt, withoutWslMoveWorkspacesAt } from './wsl-move-unmoved-workspaces'
@@ -53,6 +54,7 @@ import {
   withoutPtyBindings
 } from '../terminal-state/wsl-move-session-rewrite'
 import { wslMoveChatCount } from './wsl-move-scope-counts'
+import type { WslMoveStayingFolder } from './wsl-move-drive-workspaces'
 import { withWslMoveWorktreeVisibility } from './wsl-move-worktree-visibility'
 
 export type WslMoveManifestExportRequest = {
@@ -78,6 +80,7 @@ export type WslMoveManifestExportRequest = {
   driveFolders?: readonly WslMoveDriveFolder[]
   /** Workspace folders the host doesn't list; their rows stay here. */
   unmovedPaths?: readonly string[]
+  stayingFolders?: readonly WslMoveStayingFolder[]
 }
 
 export type WslMoveManifestExport = {
@@ -140,7 +143,13 @@ export function exportWslMoveManifest(
   // The retained mark is this desktop's record; the host must never receive it.
   const repos = pickLocalRows(store.getRepos(), request.repoIds, isLocalRepo, (id) =>
     missing.push(id)
-  ).map(withoutOrcadRetainedMarker)
+  ).map((repo) =>
+    withoutWindowsWorktreeLocation(
+      withoutOrcadRetainedMarker(repo),
+      request.distro,
+      request.mappedDrives
+    )
+  )
   const allGroups = store.getProjectGroups()
   const allFolders = store.getFolderWorkspaces()
   const folderWorkspaces = pickLocalRows(
@@ -202,7 +211,11 @@ export function exportWslMoveManifest(
   catalog.repositories = withWslMoveWorktreeVisibility(
     repos,
     store.getSettings(),
-    withoutWslMoveWorkspacesAt(inspection.payload, unmoved)
+    {
+      worktreeMeta: inspection.payload.worktreeMeta,
+      workspaceSession: withoutWslMoveWorkspacesAt(inspection.payload, unmoved).workspaceSession
+    },
+    request.stayingFolders
   )
   // Desktop PTY ids name no host terminal: a moved pane bound to one never reads its history.
   // Chats stay here with their records, so a tab for one on the host could never open. A folder
