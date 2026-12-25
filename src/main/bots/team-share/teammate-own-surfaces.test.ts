@@ -22,6 +22,8 @@ import { closeClientHostedBrowserPagesForWorktree } from '../../runtime/workspac
 import { retainRuntimeBrowserClientPageRecord } from '../../runtime/browser/client-pages/runtime-browser-client-page-release'
 import { BROWSER_HOST_WEBVIEW_CAPABILITY } from '../../runtime/browser-host/leases/browser-host-capability-selection'
 import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '../../../shared/browser/client-hosting/browser-client-host-protocol'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../agent-hooks/runtime/hook-status-session-tabs-republish'
 
 afterEach(async () => {
   setRuntimeBrowserCommandsFactory(null)

@@ -8,6 +8,8 @@ import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { observeRuntimeAutomationChatRun } from '../launch/automation-chat-session-reuse'
 import { automationRunOperationId } from '../launch/automation-run-operation'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './runtime-bot-run-observer'
 
 const BOT = makeTestBot({ id: 'bot-1', name: 'Ada', chatSessionId: 'home-1' })
 

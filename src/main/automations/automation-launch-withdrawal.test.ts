@@ -22,6 +22,9 @@ import {
   hold,
   storeWith
 } from './automation-launch.test-fixture'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './launch/automation-chat-agent-launch'
+import '../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },

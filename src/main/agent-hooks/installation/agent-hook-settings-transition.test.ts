@@ -14,6 +14,9 @@ import {
 import { setAgentHookRow } from './agent-hook-enable-result'
 import { saveAgentHookEdit } from './agent-hook-settings-transition'
 import * as controls from './managed-agent-hook-controls'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../claude/agent-view/agent-view-service'
+import '../../opencode/status-hooks/hook-service'
 
 const home = vi.hoisted(() => ({ path: '' }))
 vi.mock('node:os', async (importOriginal) => ({

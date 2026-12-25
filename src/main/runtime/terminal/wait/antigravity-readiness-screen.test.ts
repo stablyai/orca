@@ -13,6 +13,8 @@ import {
 import { evaluateTuiIdle, PROGRAM_SIGN_IN_BLOCK_PERSIST_MS } from './tui-idle-evidence'
 import { ptyTuiIdleEvidence, type TuiIdleEvidenceSource } from './tui-idle-evidence-source'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './launched-agent-composer-readiness'
 
 const FIXTURES_DIR = join(__dirname, '../../__fixtures__')
 const FIXED_NOW = 1_700_000_000_000

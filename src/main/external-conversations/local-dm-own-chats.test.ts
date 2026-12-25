@@ -55,6 +55,8 @@ import {
 import { conversationReplyFill } from './external-conversation-reply-fill'
 import { ExternalConversationSeam } from './external-conversation-seam'
 import { LocalTurnReplyQueue } from './local-turn-reply-queue'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../telegram/telegram-host-service'
 
 vi.mock('../imessage/imessage-switch', () => ({ requireIMessageHost: () => {} }))
 

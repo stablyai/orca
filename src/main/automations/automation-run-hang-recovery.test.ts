@@ -11,6 +11,11 @@ import type { BotRunSend, BotTurnEnd } from '../bots/bot-run-turn-watch'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './run-history/automation-run-cancel'
+import '../runtime/agent-session/installation/structured-agent-session-host-assembly'
+import '../runtime/agent-session/installation/structured-agent-session-host-refusal'
+import '../runtime/agent-session/installation/structured-agent-session-runtime'
 
 vi.mock('electron', () => ({
   app: {

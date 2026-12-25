@@ -6,6 +6,8 @@ import { join, resolve } from 'node:path'
 import { Duplex, type Readable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ManagedProviderProcess } from './managed-provider-process'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './managed-provider-process'
 
 const SOURCE = resolve(__dirname, '../../../native/provider-exec/provider-exec.c')
 

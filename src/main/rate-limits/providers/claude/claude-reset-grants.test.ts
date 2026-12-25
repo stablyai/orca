@@ -9,6 +9,8 @@ import { clearClaudeResetGrantBackoffForTests } from './claude-reset-grants'
 import { claimClaudeResetGrant, resolveClaudeOrganizationUuid } from './claude-reset-grant-client'
 import { RateLimitService } from '../../service/rate-limit-service'
 import type * as ProxyModule from './claude-settings-proxy'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './claude-active-usage-fetch'
 
 const proxyHook: { override: null | (() => Promise<null>) } = vi.hoisted(() => ({
   override: null

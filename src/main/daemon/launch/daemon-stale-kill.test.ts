@@ -18,6 +18,8 @@ import {
   publishDaemonPidFile
 } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './daemon-protocol-cleanup'
 
 vi.mock('../endpoint/identity/daemon-pid-identity', async (importOriginal) => ({
   ...(await importOriginal<object>()),

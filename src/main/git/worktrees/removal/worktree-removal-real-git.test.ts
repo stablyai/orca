@@ -38,6 +38,8 @@ import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { isPrunableGitFileWorktree } from '../../../workspaces/removal/worktree-prunable-git-file'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import * as worktreeRemovalSafety from '../../../workspaces/removal/worktree-removal-safety'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../../workspaces/removal/worktree-trash'
 
 vi.mock('../../../workspaces/removal/worktree-removal-safety', { spy: true })
 

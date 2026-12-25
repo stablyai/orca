@@ -4,6 +4,8 @@ import type * as SimctlSimulatorDevices from '../../emulator/simctl-simulator-de
 import type * as ServeSimExecution from '../../emulator/serve-sim-execution'
 import type { RuntimeEmulatorCommandHost } from './runtime-emulator-commands'
 import { RuntimeEmulatorAttach } from './runtime-emulator-attach'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './runtime-emulator-commands'
 
 /** The simctl/serve-sim boundary: which simulators are booted, and what Orca did to them. */
 const sim = vi.hoisted(() => ({

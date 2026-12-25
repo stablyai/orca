@@ -9,6 +9,8 @@ import { createHangWatchdogDetectionLoop } from './hang-watchdog-detection-loop'
 import type { MainToHangWatchdogWorkerMessage } from './hang-watchdog-worker-protocol'
 import { runWatchdog } from './main-thread-hang-watchdog-entry'
 import { findUnrecoveredStall } from './unrecovered-stall-selection'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './hang-incident-snapshot'
 
 const dirs: string[] = []
 const stores: ReturnType<typeof hangMarker.createHangObservationStore>[] = []

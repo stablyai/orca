@@ -13,6 +13,8 @@ import {
   clearRuntimeEnvironmentManualDisconnect,
   markRuntimeEnvironmentManuallyDisconnected
 } from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../runtime/rpc/methods/host-management/wsl-host-reconnect'
 
 const store = vi.hoisted((): { records: WslHostDeploymentRecord[] } => ({ records: [] }))
 vi.mock('./wsl-host-connection-record', async (importOriginal) => ({

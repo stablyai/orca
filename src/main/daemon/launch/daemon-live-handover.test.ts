@@ -12,6 +12,8 @@ import {
   resolveDetachedRustPtyHostEndpoint
 } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../protocol/daemon-protocol-version'
 
 describe.skipIf(process.platform === 'win32')(
   'Detached Rust PTY host & live daemon handover',

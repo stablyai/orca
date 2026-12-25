@@ -5,6 +5,8 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import { chatPaneKey } from './external-conversation-chat'
 import type { ConversationEvent } from './external-conversation-events'
 import { emitEndedTurn, LocalTurnReplyQueue } from './local-turn-reply-queue'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../runtime/orchestration/db/orchestration-db'
 
 const SESSION_ID = 'sess-local-report-1'
 const PANE_KEY = chatPaneKey(SESSION_ID)

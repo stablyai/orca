@@ -5,6 +5,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { offerMailToAnyAgent } from '../structured-pointer/restored-mail-admission'
 import { RESTORED_MAIL_MAX_CHECKS, RestoredMailRedrive } from './restored-mail-redrive'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../db/orchestration-db'
 
 const openDbs = new Set<OrchestrationDb>()
 const restoredHandles = new Set<string>()

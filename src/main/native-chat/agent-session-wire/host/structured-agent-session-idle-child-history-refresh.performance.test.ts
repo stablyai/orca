@@ -29,6 +29,8 @@ import {
   HOST_TEST_LOCATION,
   hostTestAttachParams
 } from './testing/structured-agent-session-host-test-data.test-fixture'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../../runtime/orchestration/db/orchestration-db'
 
 const io = vi.hoisted(() => ({ stat: 0, open: 0, readdir: 0, opendir: 0, readFile: 0 }))
 vi.mock('node:fs/promises', async (importOriginal) => {

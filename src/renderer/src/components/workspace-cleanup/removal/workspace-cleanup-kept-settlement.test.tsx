@@ -8,6 +8,8 @@ import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/work
 import { useWorkspaceCleanupRemoval } from './use-workspace-cleanup-removal'
 import { useWorkspaceCleanupRunStore } from './run/workspace-cleanup-run-store'
 import { isWorkspaceCleanupRemovalBusy } from './workspace-cleanup-removal-candidates'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './run/WorkspaceCleanupRunCardContent'
 
 vi.mock('sonner', () => ({
   toast: { info: vi.fn(), error: vi.fn(), warning: vi.fn(), custom: vi.fn() }

@@ -28,6 +28,8 @@ import {
 } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS } from '../../runtime/rpc/methods/structured-sessions/subscriptions/structured-agent-session-turn-completion-stream'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../notifications/notification-delivery-service'
 
 const NOW = 1_760_000_000_000
 const ALICE_ID = 'acct-teammate-a'

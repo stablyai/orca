@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentHookRelayEnvelope } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { RelayAgentHookServer } from './agent-hook-server'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../../main/agent-hooks/server/agent-hook-server'
 
 vi.mock('../../../main/telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../main/telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
