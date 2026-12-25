@@ -65,6 +65,10 @@ export class RuntimeWorkspacesPart
   private readonly provisionedAdoption: RuntimeProvisionedWorkspaceAdoption
   private readonly workspaceArchive: RuntimeWorkspaceArchive
 
+  // Automations look a repository up here: the commands part has no room for the projects part.
+  readonly showRepo: RuntimeWorkspaces['showRepo'] = (...args) =>
+    this.deps.projects.repositories.settings.show(...args)
+
   constructor(private readonly deps: RuntimeWorkspacesDeps) {
     this.workspaceSleepPlatform = deps.host.inputs.workspaceSleepPlatform
     this.workspaceSleep = new WorkspaceSleepCoordinator(deps.host.service)
@@ -79,10 +83,6 @@ export class RuntimeWorkspacesPart
     this.provisionedAdoption = controls.provisionedAdoption
     this.workspaceArchive = controls.workspaceArchive
   }
-
-  // Automations look a repository up here: the commands part is full and cannot name projects itself.
-  readonly showRepo: RuntimeWorkspaces['showRepo'] = (...args) =>
-    this.deps.projects.repositories.settings.show(...args)
 
   beforeEditorSave(path: string): Promise<((saved: string) => void) | null> {
     const { bots } = this.deps.bots
