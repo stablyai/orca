@@ -1,23 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { RepoSourceControlAiOverrides } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import type { SourceControlActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 
-/** A template/arguments draft or an uncommitted custom agent command still needs Save. */
+/** Only explicit-Save template/arguments drafts count; the custom command commits on blur. */
 export function isRepositoryAiDraftDirty(
-  persistedRepoAi: RepoSourceControlAiOverrides,
-  customCommandDraft: string | null,
   actionDirtyById: Record<SourceControlActionId, boolean>
 ): boolean {
-  const customCommandValue =
-    customCommandDraft === null
-      ? persistedRepoAi.customAgentCommand
-      : customCommandDraft.trim().length === 0
-        ? undefined
-        : customCommandDraft
-  return (
-    customCommandValue !== persistedRepoAi.customAgentCommand ||
-    Object.values(actionDirtyById).some(Boolean)
-  )
+  return Object.values(actionDirtyById).some(Boolean)
 }
 
 /** An approved Settings discard drops the repository draft text it was asked about. */

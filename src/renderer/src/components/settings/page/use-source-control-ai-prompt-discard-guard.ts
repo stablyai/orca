@@ -34,7 +34,6 @@ export function useSourceControlAiPromptDiscardGuard(model: Model) {
     hasUnsavedRepoAiPromptChanges
   // The once-registered close guard reads current dirty state through a ref.
   const hasUnsavedChangesRef = useRef(hasUnsavedChanges)
-  hasUnsavedChangesRef.current = hasUnsavedChanges
 
   // Ask without clearing drafts because a later close guard may still veto.
   const promptDiscard = useCallback(
