@@ -1,3 +1,8 @@
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import {
+  isWebTerminalSurfaceTabId,
+  toWebTerminalSurfaceTabId
+} from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import type { WorkspaceRevealOptions } from '@/lib/workspace/activation/worktree-activation-outcome'
@@ -17,20 +22,40 @@ import type { TerminalPaneRevealTarget } from '../../../../../shared/workspace-l
 
 type TerminalPaneRevealStart = 'refused' | 'sent-to-owner-window' | 'started-here'
 
+/** The environment the caller named: null for a named local or SSH host, undefined when none was named. */
+function namedEnvironmentId(target: TerminalPaneRevealTarget): string | null | undefined {
+  const host = parseExecutionHostId(target.executionHostId)
+  return host ? (host.kind === 'runtime' ? host.environmentId : null) : undefined
+}
+
+/** Map host terminal IDs to prefixed client mirrors before reveal; leaf IDs remain stable. */
+function toWindowTarget(target: TerminalPaneRevealTarget): TerminalPaneRevealTarget {
+  const state = useAppStore.getState()
+  const named = namedEnvironmentId(target)
+  // Why: reveal only focuses a tab; a twin keeps the id the caller named.
+  const environmentId =
+    named === undefined ? runtimeEnvironmentIdUnlessTwin(state, target.worktreeId) : named
+  const drawnHere = state.tabsByWorktree[target.worktreeId]?.some((tab) => tab.id === target.tabId)
+  return environmentId && !drawnHere && !isWebTerminalSurfaceTabId(target.tabId)
+    ? { ...target, tabId: toWebTerminalSurfaceTabId(target.tabId) }
+    : target
+}
+
 /** Reveal through the workspace dispatcher on local/SSH/server/floating owners. Bare setActiveWorktree skips terminal view, sleeping resume and surface seeding, leaving parked SSH workspaces empty (#16731). Return false for unknown workspaces. */
 export function revealTerminalPane(
   target: TerminalPaneRevealTarget,
   options?: Pick<WorkspaceRevealOptions, 'showWorkspaceList'>
 ): boolean {
-  return startTerminalPaneReveal(target, options) !== 'refused'
+  return startTerminalPaneReveal(toWindowTarget(target), options) !== 'refused'
 }
 
 /** True only once the pane is on screen: a paired server can name a tab this window has yet to draw. */
 export async function revealTerminalPaneUntilShown(
   target: TerminalPaneRevealTarget
 ): Promise<boolean> {
-  const start = startTerminalPaneReveal(target)
-  return start === 'started-here' ? waitForShownTerminalPane(target) : start !== 'refused'
+  const windowTarget = toWindowTarget(target)
+  const start = startTerminalPaneReveal(windowTarget)
+  return start === 'started-here' ? waitForShownTerminalPane(windowTarget) : start !== 'refused'
 }
 
 function startTerminalPaneReveal(
@@ -59,7 +84,12 @@ function startTerminalPaneReveal(
     flashFocusedPane: true,
     collapseExpandedPane: true
   })
-  activateTerminalTabOnOwner(target.worktreeId, target.tabId, target.leafId)
+  activateTerminalTabOnOwner(
+    target.worktreeId,
+    target.tabId,
+    target.leafId,
+    namedEnvironmentId(target)
+  )
   const state = useAppStore.getState()
   const host = parseExecutionHostId(hostId)
   if (

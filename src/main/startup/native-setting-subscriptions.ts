@@ -1,6 +1,7 @@
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import type { MainThreadHangWatchdogHandle } from '../hang-watchdog/main-thread-hang-watchdog'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
+import { syncNotchAgentStatus } from '../notch/notch-desktop-lifecycle'
 import { syncMacMenuBarIcon } from './main-window/main-window-actions'
 import { isTeamBrowserExtensionsBlocked } from '../browser/browser-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -43,6 +44,9 @@ export function followNativeSettingChanges(
     }
     if ('browserExtensionsEnabled' in updates) {
       syncBrowserExtensionSupport(nativeSettings)
+    }
+    if ('showNotchAgentStatus' in updates) {
+      syncNotchAgentStatus()
     }
     if ('showMenuBarIcon' in updates) {
       options.hangWatchdog?.setMenuBarIconSetting(settings.showMenuBarIcon !== false)

@@ -1,4 +1,5 @@
 import { app, nativeTheme, powerMonitor, shell } from 'electron'
+import { initializeNotchAgentStatus } from '../notch/notch-desktop-lifecycle'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBunAotRuntimeForBoot, startBunAotRuntimeLifecycle } from '../ipc/bun-aot-runtime'
@@ -264,6 +265,7 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     awaitLocalPtyProviderStartup: () => state.localPtyProviderStartupReady,
     registerCleanup: (cleanup) => app.once('will-quit', cleanup)
   })
+  initializeNotchAgentStatus()
   // Start Bun AOT boot telemetry, pruning, update pre-staging, and self-heal on both desktop and serve.
   await startBunAotRuntimeLifecycle(store)
   // Offer a restart once the bundle on disk stops matching this process, before a lazy chunk fails.
