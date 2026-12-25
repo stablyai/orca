@@ -10,12 +10,8 @@ export function getStoredOnboarding(): OnboardingState {
   const storedRaw = window.localStorage.getItem(ONBOARDING_STORAGE_KEY)
   if (storedRaw) {
     const stored = readJson(ONBOARDING_STORAGE_KEY, getDefaultOnboardingState())
-    if (stored.checklist.dismissed) {
-      return stored
-    }
-    const closed = closeWebOnboarding(stored)
-    writeJson(ONBOARDING_STORAGE_KEY, closed)
-    return closed
+    // Not saved: this tab or another may still have the flow open.
+    return stored.checklist.dismissed ? stored : closeWebOnboarding(stored)
   }
   const closed = closeWebOnboarding(getDefaultOnboardingState())
   // Why: paired clients already have an Orca server; skip desktop first-run onboarding that would probe browser-local tools.
@@ -41,7 +37,7 @@ export function createWebOnboardingApi(): Partial<PreloadApi> {
     onboarding: {
       get: () => Promise.resolve(getStoredOnboarding()),
       update: async (updates) => {
-        // Not getStoredOnboarding: it closes an open flow, so saving a step would end a reopened one.
+        // Not getStoredOnboarding: it reports an open flow as closed, so saving a step would end it.
         const current = readJson(
           ONBOARDING_STORAGE_KEY,
           closeWebOnboarding(getDefaultOnboardingState())
