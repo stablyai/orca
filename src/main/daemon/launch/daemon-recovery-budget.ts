@@ -1,6 +1,3 @@
-/** Expected Windows update-relaunch wedge drain time (#8697); recovery must allow this to finish. */
-export const TRANSIENT_WEDGE_DRAIN_MS = 20_000
-
 /** Give health-check timeouts a longer second opinion without spending the whole recovery budget. */
 export const DAEMON_RECOVERY_PROBE_MS = 8_000
 

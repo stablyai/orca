@@ -6,7 +6,6 @@ import {
   matchesActivityInboxSearch,
   matchesActivityInboxStatusFilter
 } from './activity-inbox-filters'
-import { keptListedOnOpen, needsActivityInboxAttention } from './activity-inbox-entry-state'
 
 function makeAgentEntry(
   overrides: {
@@ -214,38 +213,17 @@ function makeAccessEntry(overrides: { gone?: true } = {}): ActivityInboxEntry {
 
 const unreadsOnly = (
   entries: readonly ActivityInboxEntry[],
-  kept: ReadonlySet<string> = new Set()
+  popoverItemKey: string | null = null
 ): string[] =>
   filterActivityInboxEntries(entries, {
     unreadsOnly: true,
-    keptWhileUnreadsOnly: kept,
+    popoverItemKey,
     statusFilter: 'all',
     searchQuery: ''
   }).map((entry) => entry.key)
 
-describe('needsActivityInboxAttention', () => {
-  it("keeps a bot's Needs you item, read or not, as its Home counts it", () => {
-    expect(needsActivityInboxAttention(makeItemEntry('item:unread'))).toBe(true)
-    expect(needsActivityInboxAttention(makeItemEntry('item:read', { read: true }))).toBe(true)
-    expect(
-      needsActivityInboxAttention(makeItemEntry('item:legacy', { read: true, todo: true }))
-    ).toBe(true)
-  })
-
-  it('keeps to-dos and unread news, and lets read news go', () => {
-    expect(needsActivityInboxAttention(makeAccessEntry())).toBe(true)
-    expect(
-      needsActivityInboxAttention(
-        makeAgentEntry({ state: 'waiting', ask: true, todo: true, read: true })
-      )
-    ).toBe(true)
-    expect(needsActivityInboxAttention(makeAgentEntry({ state: 'done' }))).toBe(true)
-    expect(needsActivityInboxAttention(makeAgentEntry({ state: 'done', read: true }))).toBe(false)
-  })
-})
-
 describe('filterActivityInboxEntries', () => {
-  it('lists every Needs you item under Unreads, read ones too, and drops read outcomes', () => {
+  it('filters read Needs you items and outcomes while preserving unmarkable to-dos', () => {
     const entries = [
       makeItemEntry('item:unread'),
       makeItemEntry('item:read', { read: true }),
@@ -253,7 +231,17 @@ describe('filterActivityInboxEntries', () => {
       makeAgentEntry({ state: 'done', read: true }),
       makeAccessEntry()
     ]
-    expect(unreadsOnly(entries)).toEqual(['item:unread', 'item:read', 'item:legacy', 'access:1'])
+    expect(unreadsOnly(entries)).toEqual(['item:unread', 'item:legacy', 'access:1'])
+  })
+
+  it('releases read items as the popover switches and closes', () => {
+    const entries = [
+      makeItemEntry('item:a', { read: true }),
+      makeItemEntry('item:b', { read: true })
+    ]
+    expect(unreadsOnly(entries, 'item:a')).toEqual(['item:a'])
+    expect(unreadsOnly(entries, 'item:b')).toEqual(['item:b'])
+    expect(unreadsOnly(entries)).toEqual([])
   })
 
   it('keeps a blocked agent and an unread outcome under Unreads', () => {
@@ -265,15 +253,12 @@ describe('filterActivityInboxEntries', () => {
     expect(unreadsOnly([blocked, outcome])).toEqual(['agent:blocked', 'agent:outcome'])
   })
 
-  it('drops a gone row under Unreads unless it was opened there this visit', () => {
+  it('drops a gone row under Unreads unless it anchors the open popover', () => {
     const goneItem = makeItemEntry('item:gone', { read: true, gone: true })
     const goneUnread = makeItemEntry('item:gone-unread', { gone: true })
     const goneAccess = makeAccessEntry({ gone: true })
     expect(unreadsOnly([goneItem, goneUnread, goneAccess])).toEqual([])
-    expect(unreadsOnly([goneItem, goneUnread], new Set(['item:gone']))).toEqual(['item:gone'])
-    // A read outcome kept this visit stays too.
-    const readOutcome = makeAgentEntry({ state: 'done', read: true })
-    expect(unreadsOnly([readOutcome], new Set([readOutcome.key]))).toEqual([readOutcome.key])
+    expect(unreadsOnly([goneItem, goneUnread], 'item:gone')).toEqual(['item:gone'])
   })
 
   it('lists everything with Unreads off', () => {
@@ -285,33 +270,10 @@ describe('filterActivityInboxEntries', () => {
     expect(
       filterActivityInboxEntries(entries, {
         unreadsOnly: false,
-        keptWhileUnreadsOnly: new Set(),
+        popoverItemKey: null,
         statusFilter: 'all',
         searchQuery: ''
       })
     ).toHaveLength(3)
-  })
-})
-
-describe('keptListedOnOpen', () => {
-  // Opened under Unreads, then answered in its popover: the row is gone, and only being kept holds it listed.
-  const shownOnceGone = (opened: ActivityInboxEntry): string[] => {
-    const gone: ActivityInboxEntry = { ...opened, gone: true }
-    return unreadsOnly([gone], new Set(keptListedOnOpen(opened)))
-  }
-
-  it('keeps an opened bot item listed once answered, whether it was read or not', () => {
-    expect(shownOnceGone(makeItemEntry('item:read', { read: true }))).toEqual(['item:read'])
-    expect(shownOnceGone(makeItemEntry('item:unread'))).toEqual(['item:unread'])
-    expect(shownOnceGone(makeItemEntry('item:legacy', { read: true, todo: true }))).toEqual([
-      'item:legacy'
-    ])
-  })
-
-  it('keeps an opened agent listed, and no access request', () => {
-    const agent = makeAgentEntry({ state: 'waiting', ask: true, todo: true, read: true })
-    expect(keptListedOnOpen(agent)).toEqual([agent.key])
-    expect(shownOnceGone(agent)).toEqual([agent.key])
-    expect(keptListedOnOpen(makeAccessEntry())).toEqual([])
   })
 })

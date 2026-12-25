@@ -45,7 +45,7 @@ class TrackedPendingWorktreeRemovals extends WorktreeRemovalReservations {
   }
 }
 
-class TrackedFailedWorktreeRemovals extends Map<string, WorktreeRemovalRecord> {
+class TrackedFailedWorktreeRemovals extends WorktreeRemovalReservations {
   override set(id: string, record: WorktreeRemovalRecord): this {
     super.set(id, record)
     markTableDirty()
@@ -73,7 +73,7 @@ export const recordedWorktreeRemovals = new WeakSet<WorktreeRemovalRecord>()
 export const pendingWorktreeRemovals: WorktreeRemovalReservations =
   new TrackedPendingWorktreeRemovals()
 // Failed leftovers stay visible until gone/replaced or their repo is removed; never retry without a request.
-export const failedWorktreeRemovals: Map<string, WorktreeRemovalRecord> =
+export const failedWorktreeRemovals: WorktreeRemovalReservations =
   new TrackedFailedWorktreeRemovals()
 // In-flight listings retain completed records only until their stale Git read is projected.
 export const finishedWorktreeRemovals = new WeakSet<WorktreeRemovalRecord>()

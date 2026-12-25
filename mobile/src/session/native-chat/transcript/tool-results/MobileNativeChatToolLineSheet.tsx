@@ -13,6 +13,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { mobileNativeChatStepExitCode } from './mobile-native-chat-step-words'
+import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 
 /** Long enough to read "Copied", short enough that a second copy finds the button ready. */
 const COPIED_MS = 1600
@@ -106,10 +107,7 @@ export function MobileNativeChatToolLineSheet({
       },
       (error: unknown) => {
         triggerError()
-        Alert.alert(
-          t('chat.toolSheet.copyFailed', 'Copy failed'),
-          error instanceof Error ? error.message : String(error)
-        )
+        Alert.alert(t('chat.toolSheet.copyFailed', 'Copy failed'), errorMessage(error))
       }
     )
   }

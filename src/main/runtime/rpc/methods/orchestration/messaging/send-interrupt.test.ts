@@ -517,6 +517,129 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(rig.interruptTurn).toHaveBeenCalledTimes(2)
   })
 
+  it('stops a successor turn published while an interrupt sent before any turn id was pending', async () => {
+    rig = await createQueuedMessageTestRig({ restartable: true })
+    setStructuredAgentSessionHost(rig.host)
+    const { db, runtime, ctx } = harness.setup()
+    const nudges = vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+
+    const task = db.createTask({ spec: 'unpublished turn task' })
+    const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
+    const working = await rig.workingSend()
+    await rig.settleAccepted(working, 'working')
+    await providerTurn(rig, working, 'running')
+    await eventually(() =>
+      expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).toBe('working')
+    )
+    const firstTurn = `turn-of-${working}`
+
+    let published: string | undefined
+    vi.spyOn(rig.host, 'publishedWork').mockImplementation(
+      () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only activeTurn.turnId read by interruptWorkerTurnAndNudge.
+        ({ activeTurn: published ? { turnId: published } : null }) as ReturnType<
+          QueuedMessageTestRig['host']['publishedWork']
+        >
+    )
+    const send = (subject: string) =>
+      harness.call(
+        'orchestration.send',
+        {
+          from: 'term_coord',
+          to: `dispatch:${dispatch.id}`,
+          subject,
+          body: subject,
+          interrupt: true
+        },
+        ctx
+      )
+    const interrupted = () => rig!.interruptTurn.mock.calls.map(([request]) => request.turnId)
+
+    // The pending stop turns out to own the turn that was then published: one stop is enough.
+    const sameTurn = Promise.withResolvers<{ cancelled: boolean; turnId?: string }>()
+    rig.interruptTurn.mockImplementationOnce(() => sameTurn.promise)
+    await send('Before the turn id')
+    await eventually(() => expect(interrupted()).toEqual([firstTurn]))
+    published = firstTurn
+    await expect(send('Same turn')).resolves.toMatchObject({ interrupt: 'stop requested' })
+    sameTurn.resolve({ cancelled: true, turnId: firstTurn })
+    await eventually(async () =>
+      expect(await send('Same turn again')).toMatchObject({ interrupt: 'stopped current turn' })
+    )
+    expect(interrupted()).toEqual([firstTurn])
+
+    // Refused stop, newer turn: the newer turn is stopped before any mail can steer into it.
+    published = 'turn-B'
+    await send('Settle turn B')
+    await eventually(() => expect(interrupted()).toEqual([firstTurn, 'turn-B']))
+    published = undefined
+    const refused = Promise.withResolvers<{ cancelled: boolean }>()
+    const successor = Promise.withResolvers<{ cancelled: boolean; turnId?: string }>()
+    rig.interruptTurn
+      .mockImplementationOnce(() => refused.promise)
+      .mockImplementationOnce(() => successor.promise)
+    nudges.mockClear()
+    await send('Unpublished again')
+    await eventually(() => expect(rig!.interruptTurn).toHaveBeenCalledTimes(3))
+    published = 'turn-C'
+    await Promise.all([send('Stop C'), send('Stop C too')])
+    refused.resolve({ cancelled: false })
+    await eventually(() =>
+      expect(interrupted()).toEqual([firstTurn, 'turn-B', firstTurn, 'turn-C'])
+    )
+    expect(nudges).not.toHaveBeenCalled()
+    await send('Stop C, already pending')
+    expect(rig.interruptTurn).toHaveBeenCalledTimes(4)
+
+    // A refused successor stop still leaves every message delivered as normal mail.
+    successor.resolve({ cancelled: false })
+    await eventually(() => expect(nudges).toHaveBeenCalled())
+    expect(rig.interruptTurn).toHaveBeenCalledTimes(4)
+  })
+
+  it('delivers a child worker status sent with --interrupt to its creator Dispatch and stops the turn', async () => {
+    rig = await createQueuedMessageTestRig({ restartable: true })
+    setStructuredAgentSessionHost(rig.host)
+    const { db, runtime, ctx } = harness.setup()
+    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+
+    const parent = createRootDispatch(db, db.createTask({ spec: 'parent' }).id, CHAT_ASSIGNEE)
+    const child = createRootDispatch(db, db.createTask({ spec: 'child' }).id, 'term_child')
+    db.db
+      .prepare('UPDATE dispatch_contexts SET creator_dispatch_id = ? WHERE id = ?')
+      .run(parent.id, child.id)
+    const working = await rig.workingSend()
+    await rig.settleAccepted(working, 'working')
+    await providerTurn(rig, working, 'running')
+    await eventually(() =>
+      expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).toBe('working')
+    )
+
+    const mailbox = `dispatch:${parent.id}`
+    const status = { from: 'term_child', to: mailbox, subject: 'Wrong branch', body: 'Stop.' }
+    await expect(harness.call('orchestration.send', status, ctx)).resolves.toMatchObject({
+      recorded: { dispatchId: child.id },
+      recipients: 0
+    })
+    expect(db.getAllMessagesForHandle(mailbox)).toEqual([])
+    expect(rig.interruptTurn).not.toHaveBeenCalled()
+
+    await expect(
+      harness.call('orchestration.send', { ...status, interrupt: true }, ctx)
+    ).resolves.toMatchObject({
+      message: { id: expect.any(String) },
+      interrupt: 'stop requested'
+    })
+    expect(db.getAllMessagesForHandle(mailbox)).toMatchObject([{ subject: 'Wrong branch' }])
+    await eventually(() => expect(rig!.interruptTurn).toHaveBeenCalledTimes(1))
+
+    // A finished creator has no turn to stop: the status is still kept, as a note.
+    db.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?").run(parent.id)
+    await expect(
+      harness.call('orchestration.send', { ...status, interrupt: true }, ctx)
+    ).resolves.toMatchObject({ recorded: { dispatchId: child.id }, recipients: 0 })
+  })
+
   it('rejects --interrupt when --to is omitted or targets a run or bot', () => {
     const sendMethod = eraseRpcMethods(ORCHESTRATION_SEND_METHODS)[0]!
     expect(() =>
