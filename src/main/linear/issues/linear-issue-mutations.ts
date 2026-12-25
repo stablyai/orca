@@ -178,9 +178,6 @@ export async function updateIssue(
 
   await acquire()
   try {
-    // labelIds replaces the full set; concurrent label edits between caller read and write can be lost.
-    const resolvedLabelIds = updates.labelIds
-
     const payload: Record<string, unknown> = {}
     if (updates.stateId !== undefined) {
       payload.stateId = updates.stateId
@@ -203,8 +200,12 @@ export async function updateIssue(
     if (updates.dueDate !== undefined) {
       payload.dueDate = updates.dueDate
     }
-    if (resolvedLabelIds !== undefined) {
-      payload.labelIds = resolvedLabelIds
+    // labelIds replaces the full set and Linear refuses it beside added/removed ids, which keep concurrent edits.
+    if (updates.addedLabelIds || updates.removedLabelIds) {
+      payload.addedLabelIds = updates.addedLabelIds
+      payload.removedLabelIds = updates.removedLabelIds
+    } else if (updates.labelIds !== undefined) {
+      payload.labelIds = updates.labelIds
     }
     if (updates.projectId !== undefined) {
       payload.projectId = updates.projectId
