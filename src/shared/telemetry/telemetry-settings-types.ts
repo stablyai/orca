@@ -70,6 +70,11 @@ export type TelemetrySettings = {
     firstAgentInteractionDay?: number
     meaningfulActivityDay?: number
   }
+  /** Per-profile cursors for hook telemetry (at most two writes per profile; dashboard takes first per install). */
+  agentHookMilestones?: {
+    firstTerminalStartSeen?: true
+    firstHookHeard?: true
+  }
   /** Last claimed UTC day index for daily orchestration outcomes; persisted before capture. */
   orchestrationOutcomesDay?: number
   /** Last claimed UTC day index for daily automation runs outcomes; persisted before capture. */

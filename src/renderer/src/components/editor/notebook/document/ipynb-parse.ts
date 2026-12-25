@@ -192,6 +192,14 @@ function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null
 }
 
 export function parseIpynb(content: string): ParsedIpynb {
+  return parseIpynbWithRawCells(content).notebook
+}
+
+/** Apart from `ParsedIpynb`, which the viewer retains and must not hold the raw JSON. */
+export function parseIpynbWithRawCells(content: string): {
+  notebook: ParsedIpynb
+  rawCells: unknown[]
+} {
   const parsed = parseJsonWithoutByteOrderMark(content)
   if (!isPlainRecord(parsed)) {
     throw new Error('Notebook root must be a JSON object')
@@ -211,11 +219,12 @@ export function parseIpynb(content: string): ParsedIpynb {
     }
   }
 
-  return {
+  const notebook = {
     language,
     cells,
     sourceText: content,
     visibleIndices,
     nbformatMinor: typeof parsed.nbformat_minor === 'number' ? parsed.nbformat_minor : 0
   }
+  return { notebook, rawCells: parsed.cells }
 }

@@ -65,6 +65,11 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'automatic_account_switch_continued',
   'automatic_account_switch_limit_reached',
   'automatic_account_switching_setting_changed',
+  'windows_claude_hook_helper_checked',
+  'agent_started',
+  'agent_hook_setup_ended',
+  'agent_hook_first_heard',
+  'agent_hook_setting_changed',
   'orchestration_outcomes_daily',
   'automation_runs_daily'
 ])

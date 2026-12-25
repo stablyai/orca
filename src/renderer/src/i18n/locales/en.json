@@ -16903,8 +16903,10 @@
           "searchLanguages": "Search languages…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "Codex sign-in didn't finish",
           "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again.",
           "codexSignInUnavailable": "Codex sign-in is temporarily unavailable. Please try again in a minute.",
+          "claudeSignInClosedEarly": "Claude sign-in didn't finish",
           "claudeSignInFailed": "Claude sign-in failed. Please try again.",
           "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `{{command}}` is on your {{pathVariable}} (restart Orca if you just installed it), then try again."
         },
@@ -30387,7 +30389,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}} was added to {{distro}}",
+    "addedNext": "Start agents and terminals from the new entry. The Windows entry keeps Source Control, worktrees and branches.",
+    "back": "Back",
     "choice": "Keep on {{drive}}, run agents in {{distro}}",
+    "confirm": "Confirm",
+    "done": "Done",
     "updateHost": "Update Orca in {{distro}} to run agents on a Windows-drive folder there.",
     "warning": "For agents and terminals only. Source Control, worktrees and branches stay in the Windows entry. Edits made from Windows appear on refresh. Search and Quick Open can be slow or time out on large folders. Git that agents run there themselves can report false line-ending changes and be slow."
   },
@@ -34833,6 +34840,7 @@
       "signInFailure": {
         "unsupported": "This app isn’t supported yet.",
         "unavailable": "Can’t reach this app. Check the address, then try again.",
+        "privateSignInServer": "This app’s sign-in server, {{origin}}, is on a private address. Orca blocks that for an app on a public address.",
         "noTool": "This bot no longer has that tool.",
         "desktopOnly": "Sign in from Orca on {{host}}.",
         "noKeyring": "This computer has no system keyring, so Orca can’t save a sign-in here.",
