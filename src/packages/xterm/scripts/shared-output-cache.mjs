@@ -52,7 +52,10 @@ export function saveSharedOutput(key, outputRoot) {
       .map((name) => ({ name, used: statSync(join(directory, name)).mtimeMs }))
       .sort((a, b) => b.used - a.used)
     for (const { name } of byAge.slice(KEPT_BUILDS)) {
-      rmSync(join(directory, name), { recursive: true, force: true })
+      // Out of the way first: an interrupted delete must not leave half a build under its key.
+      const discarded = join(directory, `${name.split('.')[0]}.${randomUUID().slice(0, 8)}`)
+      renameSync(join(directory, name), discarded)
+      rmSync(discarded, { recursive: true, force: true })
     }
   } catch {
     // The cache only saves time; a read-only home must not fail the build.

@@ -16,7 +16,7 @@ import { resolvePnpmCliInvocation } from '../tool-invocation/pnpm-cli-invocation
 
 const root = resolve(import.meta.dirname, '../../..')
 // In build order: the xterm build runs its tools through process-host.
-const PACKAGES = [
+export const PACKAGES = [
   {
     name: '@orca/process-host',
     dir: 'src/packages/process-host',

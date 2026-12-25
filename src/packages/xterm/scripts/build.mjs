@@ -13,6 +13,10 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { lock } from '../../../shared/filesystem/file-lock.ts'
+import {
+  hashPackageInputs,
+  PACKAGES
+} from '../../../../config/scripts/workspace-package-build/build-workspace-packages.mjs'
 import { applyPatch, buildBundles } from './build-bundles.mjs'
 import { restoreSharedOutput, saveSharedOutput } from './shared-output-cache.mjs'
 import { writeTypedSource } from './typed-source.mjs'
@@ -113,7 +117,9 @@ export async function buildXterm(packageDir = PACKAGE_DIR) {
     const key = process.env.ORCA_PACKAGE_INPUTS_HASH
     if (!key || !restoreSharedOutput(key, outputRoot)) {
       await buildInto(outputRoot, join(work, 'stage'))
-      if (key) {
+      // An edit made during the build must not be cached under the older source's key.
+      const entry = PACKAGES.find(({ name }) => name === '@xterm/xterm')
+      if (key && hashPackageInputs(PACKAGE_DIR, entry) === key) {
         saveSharedOutput(key, outputRoot)
       }
     }
