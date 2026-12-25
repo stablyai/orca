@@ -48,6 +48,12 @@ export function isMobileBotUpdate(row: NativeChatMessage): boolean {
   return nativeChatBotChatRowKind(row) === 'update' || isUnfinishedRun(row)
 }
 
+/** What came on its own for the turn breaks: an update, or a webhook's setup card, which ends a fold
+ *  but still arrives like one. */
+export function isMobileBotArrival(row: NativeChatMessage): boolean {
+  return isMobileBotUpdate(row) || nativeChatSavedAutomationDrawsWebhookCard(row.automationSaved)
+}
+
 /** `hidden`: draws nothing (item mail, a row emptied by a fold, mail its request card shows), so it
  *  neither joins nor ends a run of updates. `kept`: ends one. A worker's receipt sits under its row, so
  *  that row stands alone. */
