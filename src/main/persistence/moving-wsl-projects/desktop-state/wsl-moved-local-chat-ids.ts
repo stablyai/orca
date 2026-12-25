@@ -32,22 +32,18 @@ export async function withLocalWslMovedChatIds(
     SAVED_CHATS_TIMEOUT_MS,
     []
   )
-  const repos = new Map<string, WslMovedProject>()
-  for (const project of moved) {
-    if (project.kind === 'repo') {
-      const { id } = project
-      if (!repos.has(id)) {
-        repos.set(id, project)
-      }
-    }
-  }
+  let repos: Map<string, WslMovedProject> | undefined
   const idsByProject = new Map<WslMovedProject, string[]>()
   for (const { sessionId, location } of chats) {
     if (location.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
       continue
     }
     const repoId = localWindowsWorktreeRepoId(location.workspaceId)
-    const project = repoId === null ? undefined : repos.get(repoId)
+    if (repoId === null) {
+      continue
+    }
+    repos ??= indexMovedRepos(moved)
+    const project = repos.get(repoId)
     if (!project) {
       continue
     }
@@ -62,4 +58,17 @@ export async function withLocalWslMovedChatIds(
     const localChatIds = idsByProject.get(project)
     return localChatIds ? { ...project, localChatIds } : project
   })
+}
+
+function indexMovedRepos(moved: readonly WslMovedProject[]): Map<string, WslMovedProject> {
+  const repos = new Map<string, WslMovedProject>()
+  for (const project of moved) {
+    if (project.kind === 'repo') {
+      const { id } = project
+      if (!repos.has(id)) {
+        repos.set(id, project)
+      }
+    }
+  }
+  return repos
 }
