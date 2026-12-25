@@ -10,8 +10,6 @@ import { useApprovalCardFrameClasses } from '../prompts/native-chat-approval-car
 import { useNativeChatPromptCardFocus } from '../prompts/use-native-chat-prompt-card-focus'
 import type { PairedServerAskDecision } from './use-paired-server-ask-decisions'
 
-const QUIET_ANSWER = 'bg-foreground/7 text-foreground hover:bg-foreground/12'
-
 /** One prompt for a whole paired server, raised off the pane, with nothing the server wrote. */
 export function NativeChatPairedServerAccessCard({
   serverName,
@@ -96,8 +94,7 @@ export function NativeChatPairedServerAccessCard({
                       {choices.map(({ decision, label }) => (
                         <Button
                           key={decision}
-                          variant={decision === 'once' ? 'default' : 'secondary'}
-                          className={decision === 'once' ? undefined : QUIET_ANSWER}
+                          variant={decision === 'once' ? 'default' : 'quiet-fill'}
                           size="toolbar"
                           disabled={submitting !== undefined}
                           onClick={() => onDecide(decision)}
