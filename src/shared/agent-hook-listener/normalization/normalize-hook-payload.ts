@@ -13,7 +13,7 @@ import {
   parseHookEnvelope
 } from '../hook-envelope'
 import { readFirstString } from '../interactive-tool'
-import type { AgentHookEventPayload } from '../listener-event'
+import type { AgentHookEventPayload, ClaudeToolResult } from '../listener-event'
 import { normalizeClaudePromptId, normalizeGrokPromptId } from '../listener-limits'
 import type { HookListenerState } from '../listener-state'
 import { extractPromptText } from '../prompt-fields'
@@ -34,6 +34,7 @@ import { withMuseLiveEffort } from '../providers/muse/muse-live-effort'
 import { routeJcodeHelperHook } from '../providers/jcode/jcode-helper-permission-wait'
 import { readTurnlessPost } from './turnless-post-placeholder'
 import { orderClaudeHook } from '../providers/claude/lifecycle/claude-prompt-turn-order'
+import { isClaudeToolResult } from '../providers/claude/lifecycle/claude-tool-events'
 import { createClaudeClearSessionContext } from '../providers/claude/lifecycle/claude-clear-session'
 
 /** Canonical transport-agnostic normalization entry shared by main and relay listeners. */
@@ -51,6 +52,8 @@ export function normalizeHookPayload(
     bindingStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
     /** Spool replay restates recorded evidence; it never advances turn identity. */
     isReplay?: boolean
+    /** Hears every admitted Claude tool result, even one that changes no status since its turn is over. */
+    onClaudeToolResult?: (result: ClaudeToolResult) => void
     admitOpenCodeTui?: (
       identity: Pick<
         AgentHookEventPayload,
@@ -216,6 +219,9 @@ export function normalizeHookPayload(
     })
   }
 
+  if (source === 'claude' && typeof eventName === 'string' && isClaudeToolResult(eventName)) {
+    options.onClaudeToolResult?.({ paneKey, worktreeId, launchToken, hookEventName: eventName })
+  }
   // Only admitted events may advance turn identity.
   const turnOrder = orderClaudeHook(state, source, paneKey, eventName, hookPayloadRecord, options)
   if (!turnOrder) {
@@ -224,11 +230,9 @@ export function normalizeHookPayload(
   const dispatched = normalizeProviderEvent({
     state,
     source,
-    eventName: turnOrder.eventName,
-    opensTurn: turnOrder.opensTurn,
+    ...turnOrder,
     promptText: extractedPrompt.text,
     paneKey,
-    hookPayload: turnOrder.hookPayload,
     envelope: record,
     extractedPrompt,
     previousOpenCodeMainAgent: options.previousOpenCodeMainAgent,

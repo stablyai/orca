@@ -102,6 +102,13 @@ export type AgentHookEventPayload = {
 }
 
 export type StructuredHostStatus = 'held' | 'owned'
+
+/** An admitted Claude tool result under the hook name Claude sent. */
+export type ClaudeToolResult = Pick<
+  AgentHookEventPayload,
+  'paneKey' | 'worktreeId' | 'launchToken' | 'hookEventName'
+>
+
 export type ToolSnapshot = {
   toolName?: string
   toolInput?: string

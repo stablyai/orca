@@ -262,10 +262,8 @@ export function claudeOwedTaskNotificationDeadline(
 export function forgetStoppedClaudeShellTask(
   tasks: ClaudeLaunchedBackgroundTasks,
   taskId: string
-): void {
-  if (tasks.get(taskId)?.kind === 'shell') {
-    tasks.delete(taskId)
-  }
+): boolean {
+  return tasks.get(taskId)?.kind === 'shell' && tasks.delete(taskId)
 }
 
 function claudeOwedTaskNotificationKinds(tasks: ClaudeLaunchedBackgroundTasks | undefined): {

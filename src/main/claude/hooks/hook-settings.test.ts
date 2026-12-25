@@ -201,3 +201,29 @@ describe('Windows Claude-compatible hook ownership', () => {
     }
   )
 })
+
+it("keeps a user's async tool result hooks on a Claude too old for Orca to make them async", () => {
+  const command = '/home/dev/.orca/agent-hooks/claude-hook.sh'
+  const eventNames = ['PostToolUse', 'PostToolUseFailure', 'PostToolBatch']
+  const installFor = (version: string, async?: true) =>
+    applyManagedHooks(
+      {
+        hooks: Object.fromEntries(
+          eventNames.map((eventName) => [
+            eventName,
+            [{ hooks: [{ type: 'command', command, ...(async ? { async } : {}) }] }]
+          ])
+        )
+      },
+      () => ({ type: 'command', command }),
+      'claude-hook.sh',
+      getClaudeManagedHookPlan(version),
+      true
+    )
+  const asyncOf = (config: HooksConfig) =>
+    eventNames.map((eventName) => config.hooks?.[eventName]?.[0]?.hooks?.[0]?.async)
+
+  expect(asyncOf(installFor('2.1.200', true))).toEqual([true, true, true])
+  expect(asyncOf(installFor('2.1.200'))).toEqual([undefined, undefined, undefined])
+  expect(asyncOf(installFor('2.1.280'))).toEqual([true, true, true])
+})

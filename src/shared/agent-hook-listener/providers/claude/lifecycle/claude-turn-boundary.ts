@@ -55,7 +55,7 @@ export function isLeadAwaitingQuestionAnswer(
   state: HookListenerState,
   paneKey: string,
   lead: ClaudeLeadTurnState | undefined
-): lead is ClaudeLeadTurnState {
+): boolean {
   return (
     lead?.state === 'waiting' &&
     isAskUserQuestionTool(state.lastToolByPaneKey.get(paneKey)?.toolName)

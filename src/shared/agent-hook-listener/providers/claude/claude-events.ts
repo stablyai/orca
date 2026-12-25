@@ -4,8 +4,7 @@ import { readClaudeBackgroundAgentTasks } from './background-tasks/claude-backgr
 import {
   claudeRosterHasRuntimeWorkingSubagent,
   foldClaudeBackgroundTasksIntoRoster,
-  isClaudeChildTurnEndEvent,
-  upsertWorkingClaudeSubagent
+  isClaudeChildTurnEndEvent
 } from './lifecycle/claude-subagent-roster'
 import type { HookListenerState } from '../../listener-state'
 import type { ClaudeLeadTurnState } from '../../main-agent-turn-state'
@@ -25,21 +24,30 @@ import {
 import { resolveClaudePaneStatus } from './lifecycle/claude-pane-hold-evidence'
 import { buildClaudeStatusPayload } from './lifecycle/claude-status-build'
 import {
+  isResultFromReplacedClaudeSession,
+  trackClaudeChildActivity
+} from './lifecycle/claude-child-activity'
+import {
   claudeStateBeforeWait,
   claudeWaitRequest,
+  isResultOfAnotherClaudeCall,
+  restateWaitOnAnotherClaudeCall,
   settleClaudeToolBatch
 } from './lifecycle/claude-tool-request-wait'
 import { trackClaudeTaskNotificationDelivery } from './background-tasks/claude-task-notification-delivery'
 import { recordClaudeTeammateSpawn } from './lifecycle/claude-teammate-spawn'
 import { settleLateClaudePromptSubmit } from './lifecycle/claude-late-prompt-submit'
-import { CLAUDE_LATE_PROMPT_SUBMIT_EVENT } from './lifecycle/claude-prompt-turn-order'
+import { settleLateClaudeToolResult } from './lifecycle/claude-late-tool-result'
+import {
+  CLAUDE_LATE_PROMPT_SUBMIT_EVENT,
+  CLAUDE_LATE_TOOL_RESULT_EVENT,
+  type ClaudeEventOrder
+} from './lifecycle/claude-prompt-turn-order'
 import { claudeHeldTurnEnd } from './lifecycle/claude-held-turn-end'
 import { normalizeClaudeSessionStart } from './lifecycle/claude-session-start-event'
 import {
   dropUnconfirmedClaudeSubagents,
   isHeldOnlyByRestoredClaudeSubagents,
-  isLeadAwaitingQuestionAnswer,
-  isParallelClaudeToolCompletion,
   readClaudeTurnVerdict,
   recordClaudeLeadBackgroundWork
 } from './lifecycle/claude-turn-boundary'
@@ -49,8 +57,6 @@ import {
   reportedClaudeStateName,
   restatePluginToolCall
 } from './lifecycle/claude-tool-events'
-
-const CLAUDE_HOOK_AGENT_ID_PREFIX = 'hook-agent-'
 
 /** Clears a settled wait and restores the displaced lead; inventing working cannot later fold back to done. */
 function endClaudeWait(
@@ -78,7 +84,11 @@ export function normalizeClaudeEvent(
   promptText: string,
   paneKey: string,
   hookPayload: Record<string, unknown>,
-  opensTurn = false
+  {
+    opensTurn = false,
+    resultTrailsNewerCall = false,
+    resultTrailsNewerMcpCall = false
+  }: ClaudeEventOrder = {}
 ): ParsedAgentStatusPayload | null {
   const eventAgentId = readString(hookPayload, 'agent_id')
   if (
@@ -92,6 +102,9 @@ export function normalizeClaudeEvent(
   const leadModel = eventAgentId === undefined ? readClaudeLeadModel(hookPayload) : undefined
   if (eventName === CLAUDE_LATE_PROMPT_SUBMIT_EVENT) {
     return settleLateClaudePromptSubmit(state, promptText, paneKey, hookPayload)
+  }
+  if (eventName === CLAUDE_LATE_TOOL_RESULT_EVENT) {
+    return settleLateClaudeToolResult(state, paneKey, hookPayload)
   }
   if (eventName === 'SessionStart') {
     return normalizeClaudeSessionStart(
@@ -150,6 +163,9 @@ export function normalizeClaudeEvent(
     }
     return endClaudeWait(state, eventName, promptText, paneKey, hookPayload, previousLead)
   }
+  if (isResultFromReplacedClaudeSession(state, eventName, paneKey, eventAgentId, hookPayload)) {
+    return null
+  }
   if (eventName === 'PostToolBatch') {
     return settleClaudeToolBatch(state, eventName, promptText, paneKey, hookPayload, eventAgentId)
   }
@@ -174,27 +190,23 @@ export function normalizeClaudeEvent(
   }
 
   const eventToolUseId = readFirstString(hookPayload, ['tool_use_id', 'toolUseId'])
-  if (
-    eventAgentId === undefined &&
-    isLeadAwaitingQuestionAnswer(state, paneKey, previousLead) &&
-    isParallelClaudeToolCompletion(eventName, eventToolUseId, previousLead.waitingToolUseId)
-  ) {
-    return buildClaudeCachedLeadStatusPayload(state, eventName, paneKey, hookPayload)
+  const waitOnAnotherCall = restateWaitOnAnotherClaudeCall(
+    state,
+    eventName,
+    paneKey,
+    hookPayload,
+    resultTrailsNewerMcpCall
+  )
+  if (waitOnAnotherCall) {
+    return waitOnAnotherCall.payload
   }
 
   // Child tools update their roster only, except child-induced waits and that child's next activity clearing its wait.
   const isWaitingInducing = reportedStateName === 'waiting'
   const subagentOriginId =
     !isWaitingInducing && isClaudeToolEvent(eventName) ? eventAgentId : undefined
-  // Why: `"type": "agent"` hook runs emit tool hooks (agent_type only if inherited) but never SubagentStop, so their row would stay working forever; real children may be untyped and start-less.
-  const isClaudeHookAgent = eventAgentId?.startsWith(CLAUDE_HOOK_AGENT_ID_PREFIX) === true
-  if (eventAgentId && (subagentOriginId || isWaitingInducing) && !isClaudeHookAgent) {
-    upsertWorkingClaudeSubagent(
-      getOrCreateClaudeSubagentRoster(state, paneKey),
-      eventAgentId,
-      { agentType: readString(hookPayload, 'agent_type') },
-      Date.now()
-    )
+  if (eventAgentId && (subagentOriginId || isWaitingInducing)) {
+    trackClaudeChildActivity(state, eventName, paneKey, eventAgentId, hookPayload)
   }
   if (subagentOriginId) {
     const lead = state.claudeLeadStateByPaneKey.get(paneKey)
@@ -203,7 +215,16 @@ export function normalizeClaudeEvent(
         workingChildEvidence: true
       })
     }
-    if (isParallelClaudeToolCompletion(eventName, eventToolUseId, lead.waitingToolUseId)) {
+    if (
+      isResultOfAnotherClaudeCall(
+        state,
+        eventName,
+        paneKey,
+        hookPayload,
+        lead,
+        resultTrailsNewerMcpCall
+      )
+    ) {
       // Restating the wait would replace the prompt row a receiver holds against other agents.
       return null
     }
@@ -292,7 +313,8 @@ export function normalizeClaudeEvent(
 
   return buildClaudeStatusPayload(state, eventName, promptText, paneKey, hookPayload, {
     ...resolvedStatus,
-    updateToolSnapshot: true,
+    // The card names the newer call; a wait's card stays with its request, which this result cannot answer.
+    updateToolSnapshot: !resultTrailsNewerCall || previousLead?.state === 'waiting',
     opensTurn,
     // Compact is a session boundary, never work eligible for completion notifications/automation.
     sessionBoundary: isManualCompactCompletion ? true : undefined,

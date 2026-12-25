@@ -59,6 +59,8 @@ function readRequestFields(hookPayload: Record<string, unknown>): ClaudeToolRequ
   }
 }
 
+const ELICITATION_WAIT_PREFIX = 'elicitation:'
+
 // Why a bound: calls Claude never resolves (an interrupt) must not accumulate; extra matches only stop naming.
 const MAX_OPEN_TOOL_USES = 32
 
@@ -141,27 +143,70 @@ export function claudeHasRequestAwaitingUser(state: HookListenerState, paneKey: 
   )
 }
 
-/** The permission call a person's Yes settles: the lead waits on it and it is the only thing on screen
- *  waiting on the user. Null otherwise, since Claude queues dialogs and a Yes answers only the first. */
+export function claudeHasOpenElicitation(state: HookListenerState, paneKey: string): boolean {
+  return (
+    state.claudeOpenToolUsesByPaneKey
+      .get(paneKey)
+      ?.some(
+        (entry) =>
+          entry.kind === 'elicitation' ||
+          (entry.kind === 'unidentified' && entry.waitKey.startsWith(ELICITATION_WAIT_PREFIX))
+      ) === true
+  )
+}
+
+/** The newer open calls of its own agent a result lands after; read it before the result closes its call. */
+export type ClaudeResultOrder = {
+  /** Never set for a call the user was asked about, whose result still names its request. */
+  resultTrailsNewerCall?: boolean
+  resultTrailsNewerMcpCall?: boolean
+}
+
+export function isClaudeMcpTool(toolName: string | undefined): boolean {
+  return toolName?.startsWith('mcp__') === true
+}
+
+export function orderClaudeResult(
+  state: HookListenerState,
+  paneKey: string,
+  hookPayload: Record<string, unknown>
+): ClaudeResultOrder {
+  const toolUseId = readFirstString(hookPayload, ['tool_use_id', 'toolUseId'])
+  if (toolUseId === undefined) {
+    return {}
+  }
+  const toolAgentId = readFirstString(hookPayload, ['agent_id', 'agentId'])
+  const calls = (state.claudeOpenToolUsesByPaneKey.get(paneKey) ?? []).filter((entry) =>
+    isOwnedCall(entry, toolAgentId)
+  )
+  // Claude waits for PreToolUse, so a result whose call is no longer open is older than every open one.
+  const index = calls.findIndex((call) => call.toolUseId === toolUseId)
+  const newer = calls.slice(index + 1)
+  return {
+    resultTrailsNewerCall: newer.length > 0 && calls[index]?.awaitingUser !== true,
+    resultTrailsNewerMcpCall: newer.some((call) => isClaudeMcpTool(call.toolName))
+  }
+}
+
+/** The permission call a person's Yes settles: the only thing on screen waiting on the user, which the lead waits on
+ *  or, for its own call, has worked beside since. Null otherwise: Claude queues dialogs and a Yes answers the first. */
 export function claudeSoleAwaitedPermissionCall(
   state: HookListenerState,
   paneKey: string
 ): ClaudeToolCall | null {
   const lead = state.claudeLeadStateByPaneKey.get(paneKey)
-  if (lead?.state !== 'waiting' || lead.waitingToolUseId === undefined) {
-    return null
-  }
   const awaiting = (state.claudeOpenToolUsesByPaneKey.get(paneKey) ?? []).filter(
     (entry) => entry.kind !== 'tool' || entry.awaitingUser
   )
   const [call] = awaiting
-  return awaiting.length === 1 &&
-    call.kind === 'tool' &&
-    call.toolUseId === lead.waitingToolUseId &&
-    call.toolAgentId === lead.waitingAgentId &&
-    !isAskUserQuestionTool(call.toolName)
-    ? call
-    : null
+  if (awaiting.length !== 1 || call.kind !== 'tool') {
+    return null
+  }
+  const leadWaits =
+    lead?.state === 'waiting'
+      ? call.toolUseId === lead.waitingToolUseId && call.toolAgentId === lead.waitingAgentId
+      : lead?.state === 'working' && call.toolAgentId === undefined
+  return leadWaits && !isAskUserQuestionTool(call.toolName) ? call : null
 }
 
 // A repeated delivery of the same wait is one wait, which also bounds waits no ordinary result can retire.
@@ -253,5 +298,5 @@ function elicitationWait(
   const id = readString(hookPayload, 'elicitation_id')
   return id
     ? { kind: 'elicitation', waitKey: JSON.stringify([server, id]) }
-    : { kind: 'unidentified', waitKey: `elicitation:${server}` }
+    : { kind: 'unidentified', waitKey: `${ELICITATION_WAIT_PREFIX}${server}` }
 }

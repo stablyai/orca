@@ -5,7 +5,7 @@ import type {
 import {
   claudeKnowsHookEvent,
   claudeKnowsStatusLine,
-  claudeRunsAsyncPromptHook,
+  claudeRunsAsyncStatusHooks,
   claudeVersionReaches,
   parseClaudeCliVersion
 } from '../cli-capabilities/claude-hook-event-versions'
@@ -126,13 +126,21 @@ export function getClaudeManagedHookPlan(
   const retire = versionKnown
     ? CLAUDE_MANAGED_EVENTS.filter((event) => !install.includes(event))
     : []
+  const runsAsync = claudeRunsAsyncStatusHooks(claudeVersion)
   return {
     install,
     retire,
     statusLine: claudeKnowsStatusLine(claudeVersion) ? 'install' : 'retire',
-    // Claude holds the model request for a blocking prompt hook; an unknown version keeps any installed async choice.
+    // Claude holds the next model request for a blocking hook; an unknown version keeps any installed async choice.
     ...(versionKnown
-      ? { asyncByEvent: { UserPromptSubmit: claudeRunsAsyncPromptHook(claudeVersion) } }
+      ? {
+          asyncByEvent: {
+            UserPromptSubmit: runsAsync,
+            ...(runsAsync
+              ? { PostToolUse: true, PostToolUseFailure: true, PostToolBatch: true }
+              : {})
+          }
+        }
       : {})
   }
 }
@@ -144,7 +152,8 @@ export const OPENCLAUDE_MANAGED_HOOK_PLAN: ClaudeManagedHookPlan = {
   statusLine: 'leave'
 }
 
-/** A plan-owned `async` replaces any earlier value, so a downgrade drops it; other events keep a user's choice. */
+/** A plan-owned `async` replaces any earlier value. Every other event keeps the installed one: it may be a user's choice,
+ *  so tool result hooks stay async after a downgrade. */
 export function withPlannedAsync(
   plan: ClaudeManagedHookPlan,
   eventName: string,

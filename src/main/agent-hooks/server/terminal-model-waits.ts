@@ -1,13 +1,19 @@
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import { CLAUDE_LATE_TOOL_RESULT_EVENT } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-prompt-turn-order'
 import { PaneTimers } from './program-status/pane-timers'
 import type { IncomingAgentHookEvent, NormalizedLocalHook } from './server-types'
 import { paneCacheKeyMatchesTab } from './server-status-identity'
 
 type ModelWaitHookEvent = Pick<
   AgentHookEventPayload | IncomingAgentHookEvent,
-  'paneKey' | 'toolAgentId' | 'toolUseId' | 'providerSession' | 'connectionId'
+  | 'paneKey'
+  | 'toolAgentId'
+  | 'toolUseId'
+  | 'claudeSettledRequests'
+  | 'providerSession'
+  | 'connectionId'
 >
 
 /** Model time, the stopwatch Claude's hooks can keep: a turn is open, no lead tool runs, no one is asked. */
@@ -126,7 +132,8 @@ export class TerminalModelWaits {
     const paneKey = this.host.resolvePaneKey(event.paneKey)
     const lead = event.toolAgentId === undefined
     // A nested Claude run by the lead's open tool is that tool's work, not the lead's turn.
-    if (this.fromNestedSession(paneKey, event)) {
+    // A tool result that outlived its turn opens no model time either.
+    if (name === CLAUDE_LATE_TOOL_RESULT_EVENT || this.fromNestedSession(paneKey, event)) {
       return
     }
     if (lead && TURN_ENDS.has(name)) {
@@ -165,7 +172,11 @@ export class TerminalModelWaits {
         wait.tools.delete(event.toolUseId)
       }
     } else if (lead && name === 'PostToolBatch') {
-      wait.tools.clear()
+      // Claude does not wait for this hook, so an unlisted tool can be the next step's.
+      const ended = event.claudeSettledRequests?.map((request) => request.toolUseId)
+      for (const id of ended ? [...ended, ''] : wait.tools) {
+        wait.tools.delete(id)
+      }
       this.batchingPanes.add(paneKey)
     }
   }

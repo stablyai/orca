@@ -37,9 +37,9 @@ const CLAUDE_CUSTOM_THEME_FIRST_VERSION = '2.1.119'
 // Exec-form hooks (`args`) spawn without a shell, so a spaced path needs no quoting.
 const CLAUDE_HOOK_EXEC_FORM_FIRST_VERSION = '2.1.139'
 
-// Async prompt hooks need `async` command hooks (fixed by 2.1.19) and a prompt_id on every event to order a late
-// prompt; 2.1.280 is the oldest build with that id in Orca's recorded hook fixtures.
-const CLAUDE_ASYNC_PROMPT_HOOK_FIRST_VERSION = '2.1.280'
+// Async status hooks need `async` command hooks (fixed by 2.1.19) and a prompt_id on every event to order a late
+// one; 2.1.280 is the oldest build with that id in Orca's recorded hook fixtures.
+const CLAUDE_ASYNC_STATUS_HOOK_FIRST_VERSION = '2.1.280'
 
 // Earlier CLIs hold interrupts, messages and model switches behind a context usage check.
 const CLAUDE_UNQUEUED_CONTEXT_CHECK_FIRST_VERSION = '2.1.304'
@@ -99,8 +99,8 @@ export function claudeAcceptsExecFormHooks(version: string | null | undefined): 
   return claudeVersionReaches(version, CLAUDE_HOOK_EXEC_FORM_FIRST_VERSION)
 }
 
-export function claudeRunsAsyncPromptHook(version: string | null | undefined): boolean {
-  return claudeVersionReaches(version, CLAUDE_ASYNC_PROMPT_HOOK_FIRST_VERSION)
+export function claudeRunsAsyncStatusHooks(version: string | null | undefined): boolean {
+  return claudeVersionReaches(version, CLAUDE_ASYNC_STATUS_HOOK_FIRST_VERSION)
 }
 
 // Unknown versions never ask mid-turn, since an older CLI would queue the person's input behind it.
