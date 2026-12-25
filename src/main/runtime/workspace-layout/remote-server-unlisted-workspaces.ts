@@ -5,7 +5,8 @@ import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/
 import {
   isOverlayBucketEmpty,
   isStagedDraftsKey,
-  type PersistedServerOverlay
+  type PersistedServerOverlay,
+  type WindowOverlayBucket
 } from './remote-server-desktop-overlay-parse'
 import type { StoredDraft } from './remote-server-draft-origins'
 
@@ -17,9 +18,32 @@ export function asUnlistedText(draft: StoredDraft): StoredDraft {
 }
 
 /** Marked, and its workspace is back without the file's tab: no window closed it. */
-export function hasLostTab(draft: StoredDraft, layoutOf: ListedLayoutOf | undefined): boolean {
+function hasLostTab(draft: StoredDraft, layoutOf: ListedLayoutOf | undefined): boolean {
   const layout = draft.fromProjectMove ? layoutOf?.(draft.worktreeId) : undefined
   return layout !== undefined && !layout.editorFiles.some((f) => f.filePath === draft.filePath)
+}
+
+/** Whether what a window lets go of belongs to a workspace that went missing: nobody closed it. */
+export function unlistedContentCheck(
+  bucket: WindowOverlayBucket,
+  workspacesGone: readonly string[] | undefined,
+  layoutOf: ListedLayoutOf | undefined
+): {
+  draft: (own: StoredDraft | undefined) => boolean
+  browserTab: (browserTabId: string) => boolean
+} {
+  const gone = new Set(workspacesGone)
+  // Asked again for the tab's meta, after its pages moved.
+  const browserTabs = new Set(
+    Object.entries(bucket.browserPages).flatMap(([browserTabId, pages]) =>
+      gone.has(pages[0]?.worktreeId ?? '') ? [browserTabId] : []
+    )
+  )
+  return {
+    draft: (own) =>
+      own !== undefined && !own.waiting && (gone.has(own.worktreeId) || hasLostTab(own, layoutOf)),
+    browserTab: (browserTabId) => browserTabs.has(browserTabId)
+  }
 }
 
 /** Marks the texts of every workspace the server's list leaves out. */

@@ -19,6 +19,7 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
 import { forgetRemovedWorkspaceContent } from '../slices/worktrees/teardown/removed-workspace-kept-content'
+import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
@@ -123,13 +124,13 @@ export function createProjectGroupMutationActions(
         if (!deleted) {
           return false
         }
-        const { folderWorkspaces } = get()
+        const before = selectFolderWorkspaces(get())
         set((s) => applyProjectGroupDeleteCascade(s, groupId, ownerHostId))
         if (target.kind === 'environment') {
-          const left = new Set(get().folderWorkspaces)
+          const left = new Set(selectFolderWorkspaces(get()))
           forgetRemovedWorkspaceContent(
             target.environmentId,
-            folderWorkspaces.flatMap((row) => (left.has(row) ? [] : [folderWorkspaceKey(row.id)]))
+            before.flatMap((row) => (left.has(row) ? [] : [folderWorkspaceKey(row.id)]))
           )
         }
         return true
