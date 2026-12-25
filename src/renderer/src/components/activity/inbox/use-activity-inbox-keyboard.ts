@@ -79,7 +79,7 @@ export function useActivityInboxKeyboard({
       }
       const button = listRef.current && rowButton(listRef.current, key)
       if (button) {
-        button.focus({ preventScroll: true })
+        button.focus()
       } else {
         moveTo(key)
       }
@@ -118,7 +118,7 @@ export function useActivityInboxKeyboard({
         if (event.shiftKey) {
           event.preventDefault()
           onMarkAllRead()
-          // Under Unreads the focused row leaves with the rest: keep focus in Activity.
+          // Under Unreads the focused row can leave with the rest: keep focus in Activity.
           requestAnimationFrame(() => {
             if (document.activeElement === document.body) {
               fallbackFocusRef.current?.focus({ preventScroll: true })
@@ -196,7 +196,7 @@ export function useActivityInboxKeyboard({
     [openEntry]
   )
 
-  // Opening a row drops the one opened before it, so a repeated press can land on a different row.
+  // Opening a row can drop the one opened before it, so a repeated press can land on a different row.
   const onClickCapture = (event: React.MouseEvent<HTMLElement>): void => {
     if (event.button !== 0) {
       return

@@ -308,8 +308,8 @@ function ItemEntryRow({
   const ask = item.question?.gist ?? item.waitingAsk
   // Kept only because it was opened, it left Needs you (answered, snoozed or moved on): not proof of an answer.
   // Said only once a fresh read of the bot's Needs you items, from a host live now, shows it; until then (a host
-  // reconnecting or offline) the row keeps its question. Only a kept row reads them.
-  const list = useBotNeedsYouItems(entry.gone ? bot : null)
+  // reconnecting or offline) the row keeps its question. Only a kept row reads them, and it takes a list already held as is.
+  const list = useBotNeedsYouItems(entry.gone ? bot : null, false)
   const hostLive = useSyncExternalStore(
     subscribeToBotChanges,
     () => entry.gone === true && readBotHostState(bot.hostId) === 'live'

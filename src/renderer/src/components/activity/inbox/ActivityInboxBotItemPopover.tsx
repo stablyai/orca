@@ -249,9 +249,7 @@ export function ActivityInboxBotItemPopoverFrame({
             }
             anchorRef.current
               ?.querySelector<HTMLButtonElement>('[data-activity-inbox-row-button]')
-              ?.focus({
-                preventScroll: true
-              })
+              ?.focus()
           }
         }}
         onEscapeKeyDown={(event) => {

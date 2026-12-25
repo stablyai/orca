@@ -16,7 +16,7 @@ export function ActivityInboxHeaderCount({
 }: {
   /** The rows the list shows. */
   rows: readonly CountedRow[]
-  /** A read row is listed under Unreads only because it was opened. */
+  /** Under Unreads, a read row that is no to-do is listed only because it was opened. */
   unreadsOnly?: boolean
   target: HTMLElement | null | undefined
   pending?: boolean
