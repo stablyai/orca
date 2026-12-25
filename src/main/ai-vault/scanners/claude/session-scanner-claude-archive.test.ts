@@ -44,13 +44,14 @@ it.each(['all sessions', 'project sessions'])(
       await utimes(transcript, new Date(archivedAt), new Date(archivedAt))
       await mkdir(markerDir)
       const original = await readFile(transcript, 'utf8')
-      const list = async (limit = 2) => {
+      const list = async (limit = 2, includeArchived = false) => {
         const { sessions } = await scanAiVaultSessions({
           ...roots,
           claudeProfileProjectsDirs: [],
           wslHomeDirs: [],
           limit,
           limitPerAgent: limit,
+          includeArchived,
           ...(scope === 'project sessions' ? { scopePaths: [cwd], scopeOnly: true } : {})
         })
         return sessions.map((session) => session.title).sort()
@@ -59,6 +60,7 @@ it.each(['all sessions', 'project sessions'])(
       expect(await list()).toEqual(['A real prompt', 'Active conversation'])
       await writeFile(marker, JSON.stringify({ archived: true, at: archivedAt, by: 'sdk' }))
       expect(await list(1)).toEqual(['Active conversation'])
+      expect(await list(2, true)).toEqual(['A real prompt', 'Active conversation'])
       await writeFile(marker, JSON.stringify({ archived: false, at: archivedAt, by: 'sdk' }))
       expect(await list()).toEqual(['A real prompt', 'Active conversation'])
       expect(await readFile(transcript, 'utf8')).toBe(original)

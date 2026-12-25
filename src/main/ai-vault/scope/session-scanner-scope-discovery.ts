@@ -23,7 +23,7 @@ import { parseJsonObject } from '../parsing/session-json-object'
 import { scanIssueTextFromError } from '../parsing/session-scan-issues'
 import { isMissingTranscriptPathError } from '../discovery/session-path-absence'
 import { noteAiVaultScanFileFound } from '../scan-lifecycle/ai-vault-scan-progress'
-import { isClaudeSessionArchived } from '../scanners/claude/session-scanner-claude-archive'
+import type { ClaudeArchiveFilter } from '../scanners/claude/session-scanner-claude-archive'
 
 // Limit representative probing when a bucket contains transcripts without cwd records.
 const REPRESENTATIVE_CWD_LINE_LIMIT = 200
@@ -228,6 +228,7 @@ export async function collectBucketFiles(args: {
   unknown?: Map<string, FileWithMtime>
   limit: number
   excludedFilePaths: ReadonlySet<string>
+  excludeFile?: ClaudeArchiveFilter['excludeFile']
   signal?: AbortSignal
 }): Promise<void> {
   for (const [index, path] of args.paths.entries()) {
@@ -249,13 +250,8 @@ export async function collectBucketFiles(args: {
         }
       }
       const fileStat = await wslGatedStat(path, 'scan', args.signal)
-      if (
-        args.agent === 'claude' &&
-        (await isClaudeSessionArchived(
-          { path, mtimeMs: fileStat.mtimeMs, sizeBytes: fileStat.size },
-          args.signal
-        ))
-      ) {
+      const observed = { path, mtimeMs: fileStat.mtimeMs, sizeBytes: fileStat.size }
+      if (await args.excludeFile?.(observed, args.signal)) {
         continue
       }
       throwIfAiVaultScanCancelled(args.signal)
@@ -266,10 +262,8 @@ export async function collectBucketFiles(args: {
         ino: fileStat.ino
       })
       addBoundedFile(collected, args.limit, {
-        path,
-        mtimeMs: fileStat.mtimeMs,
-        modifiedAt: fileStat.mtime.toISOString(),
-        sizeBytes: fileStat.size
+        ...observed,
+        modifiedAt: fileStat.mtime.toISOString()
       })
     } catch (err) {
       throwIfAiVaultScanCancelled(args.signal)

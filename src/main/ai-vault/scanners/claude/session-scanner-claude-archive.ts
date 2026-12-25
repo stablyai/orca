@@ -28,12 +28,14 @@ const LEGACY_NON_PROMPT = /^(?:<[a-z][\w-]*[\s>]|\[Request interrupted by user[^
 
 type ClaudeTranscriptFile = Pick<FileWithMtime, 'path' | 'mtimeMs' | 'sizeBytes'>
 
-/** Hides archived transcripts from one root's walk; only sessions with a folder can hold a marker. */
-export function claudeArchiveFilter(): {
+export type ClaudeArchiveFilter = {
   archivedSessionIds: Set<string>
   onDirectoryEntries: (dirPath: string, entries: readonly Dirent[]) => void
   excludeFile: (file: ClaudeTranscriptFile, signal?: AbortSignal) => Promise<boolean>
-} {
+}
+
+/** Hides archived transcripts from a walk; only sessions with a folder can hold a marker. */
+export function claudeArchiveFilter(): ClaudeArchiveFilter {
   const archivedSessionIds = new Set<string>()
   const sessionDirs = new Set<string>()
   return {
@@ -48,7 +50,7 @@ export function claudeArchiveFilter(): {
     excludeFile: async (file, signal) => {
       const id = basename(file.path, extname(file.path))
       if (
-        !sessionDirs.delete(join(dirname(file.path), id)) ||
+        !sessionDirs.has(join(dirname(file.path), id)) ||
         !(await isClaudeSessionArchived(file, signal))
       ) {
         return false
@@ -130,7 +132,7 @@ async function listExisting(dirPath: string, signal?: AbortSignal): Promise<Dire
   }
 }
 
-export async function isClaudeSessionArchived(
+async function isClaudeSessionArchived(
   file: ClaudeTranscriptFile,
   signal?: AbortSignal
 ): Promise<boolean> {

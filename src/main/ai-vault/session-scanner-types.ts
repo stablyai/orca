@@ -34,6 +34,8 @@ export type AiVaultScanOptions = {
   /** Per-chat Antigravity session slot parents (`agy-sessions`, plus cross-drive fallback). */
   antigravitySessionSlotsDirs?: readonly string[]
   includeAntigravityIdeSessions?: boolean
+  /** Keep sessions archived in Claude, which a list otherwise leaves out. */
+  includeArchived?: boolean
   copilotSessionsDir?: string
   cursorProjectsDir?: string
   /** Cursor Desktop's workspaceStorage; defaults to the platform location on macOS, Windows, and Linux. */
