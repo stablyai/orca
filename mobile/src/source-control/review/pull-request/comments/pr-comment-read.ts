@@ -62,7 +62,11 @@ export function acceptPrComments(
   }
   queryClient.setQueryData<GitHubWorkItemDetails>(
     detailsKey,
-    { ...current, comments: keepKnownReviewThreads(comments, existingComments) },
+    {
+      ...current,
+      comments: keepKnownReviewThreads(comments, existingComments),
+      commentsLoaded: true
+    },
     { updatedAt }
   )
 }

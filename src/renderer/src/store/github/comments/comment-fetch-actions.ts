@@ -75,7 +75,7 @@ export const createCommentFetchActions = (
         )
         reply =
           requestContext.target.kind === 'environment'
-            ? callRuntimeRpc<PRComment[]>(
+            ? callRuntimeRpc(
                 { kind: 'environment', environmentId: requestContext.target.environmentId },
                 'github.prComments',
                 {

@@ -1,0 +1,86 @@
+import { expect, it, vi } from 'vitest'
+import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { keepKnownReviewThreads } from '../../../../shared/github/comments/keep-known-review-threads'
+import { getPRComments } from './get-pr-comments'
+
+vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  ghExecFileAsync: vi.fn()
+}))
+vi.mock('../../repositories/github-api-repository', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  resolveGitHubRepoExecution: async () => ({
+    ownerRepo: { owner: 'acme', repo: 'widgets', host: 'github.com' },
+    ghOptions: {}
+  })
+}))
+
+const pageInfo = { hasNextPage: false, endCursor: null }
+const url = 'https://github.com/acme/widgets/pull/3#discussion_r1'
+const createdAt = '2026-01-01T00:00:00Z'
+const reviewThread = {
+  id: 'thread-1',
+  isResolved: true,
+  line: 7,
+  startLine: null,
+  originalLine: 7,
+  originalStartLine: null,
+  diffSide: 'RIGHT',
+  startDiffSide: null,
+  comments: {
+    nodes: [
+      {
+        id: 'comment-1',
+        databaseId: 1,
+        author: null,
+        body: 'Rename this',
+        createdAt,
+        url,
+        path: 'src/a.ts'
+      }
+    ],
+    pageInfo
+  }
+}
+const pullRequest = {
+  comments: { nodes: [], pageInfo },
+  reviews: { nodes: [], pageInfo },
+  reviewThreads: { nodes: [reviewThread], pageInfo }
+}
+
+it('never reports a review comment as gone when GitHub does not answer', async () => {
+  const gh = vi.mocked(ghExecFileAsync)
+  gh.mockResolvedValue({
+    stdout: JSON.stringify({ data: { repository: { pullRequest } } }),
+    stderr: ''
+  })
+  const loaded = await getPRComments('/repo', 3)
+  const thread = { id: 1, threadId: 'thread-1', isResolved: true, path: 'src/a.ts', line: 7 }
+  expect(loaded).toMatchObject([thread])
+
+  const badGateway = Object.assign(new Error('gh: HTTP 502'), { stdout: '', stderr: 'HTTP 502' })
+  gh.mockImplementation(async (args) => {
+    if (args.includes('graphql')) {
+      throw badGateway
+    }
+    const row = {
+      id: 1,
+      user: null,
+      body: 'Rename this, please',
+      created_at: createdAt,
+      html_url: url,
+      path: 'src/a.ts',
+      line: 7
+    }
+    const isReviewComments = args.some((arg) => arg.includes('pulls/3/comments'))
+    return { stdout: JSON.stringify(isReviewComments ? [row] : []), stderr: '' }
+  })
+  const reread = await getPRComments('/repo', 3)
+  expect(reread).toMatchObject([{ id: 1, path: 'src/a.ts', line: 7 }])
+  expect(keepKnownReviewThreads(reread, loaded)).toMatchObject([
+    { ...thread, body: 'Rename this, please' }
+  ])
+
+  gh.mockRejectedValue(badGateway)
+  await expect(getPRComments('/repo', 3)).rejects.toThrow('GitHub conversation could not be read')
+})

@@ -20,7 +20,6 @@ import { ConversationTabTimelineActivity } from './conversation-tab-timeline'
 export function ConversationTabActivity({
   item,
   comments,
-  commentsUnavailable,
   commentFilter,
   commentCounts,
   visibleComments,
@@ -33,7 +32,6 @@ export function ConversationTabActivity({
 }: {
   item: GitHubWorkItem
   comments: PRComment[]
-  commentsUnavailable: boolean
   commentFilter: PRCommentAudienceFilter
   commentCounts: Record<PRCommentAudienceFilter, number>
   visibleComments: PRComment[]
@@ -125,9 +123,7 @@ export function ConversationTabActivity({
         )
       ) : comments.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/50 px-3 py-6 text-left text-[13px] text-muted-foreground">
-          {commentsUnavailable
-            ? t('checksPanel.commentsUnavailable', 'Could not load comments.')
-            : t('auto.components.GitHubItemDialog.5a94f3d0e9', 'No comments yet.')}
+          {t('auto.components.GitHubItemDialog.5a94f3d0e9', 'No comments yet.')}
         </div>
       ) : visibleComments.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/50 px-3 py-6 text-center text-[13px] text-muted-foreground">

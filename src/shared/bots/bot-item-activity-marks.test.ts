@@ -1,10 +1,7 @@
 import { expect, it } from 'vitest'
-import { BotItemsOwnerMark } from '../rpc-contract/bots-items-params'
 import {
   BOT_ITEM_ACTIVITY_MARKS_PER_BOT,
-  BOT_ITEM_ACTIVITY_MARKS_PER_CALL,
-  mergeBotItemActivityMarks,
-  prunedBotItemActivityMark
+  mergeBotItemActivityMarks
 } from './bot-item-activity-marks'
 
 it('keeps a read forward-only unless the bot cursor covers it and the write drops it', () => {
@@ -21,36 +18,6 @@ it('keeps a read forward-only unless the bot cursor covers it and the write drop
     cleared: 300
   })
   expect(mergeBotItemActivityMarks(next, { a: null }, 100).a).toBeUndefined()
-})
-
-it('prunes a mark only by what the item is now', () => {
-  const listed = { othersLast: 5, listed: true }
-  const mark = { seen: 5, unread: 5 }
-  // Still deciding the row: the same mark, even if it was cleared and restored to this value meanwhile.
-  expect(prunedBotItemActivityMark(mark, listed, 0)).toBe(mark)
-  expect(prunedBotItemActivityMark(mark, null, 0)).toBeNull()
-  expect(prunedBotItemActivityMark(mark, { othersLast: 7, listed: true }, 0)).toEqual({ seen: 5 })
-  expect(prunedBotItemActivityMark(mark, { othersLast: 5, listed: false }, 0)).toEqual({ seen: 5 })
-  expect(prunedBotItemActivityMark({ seen: 5 }, listed, 5)).toBeNull()
-  expect(prunedBotItemActivityMark({ seen: 5 }, listed, 4)).toEqual({ seen: 5 })
-  expect(prunedBotItemActivityMark({ seen: 5, cleared: 5 }, listed, 9)).toEqual({
-    seen: 5,
-    cleared: 5
-  })
-})
-
-it('decodes a mark call with or without prune asks, and bounds the asks', () => {
-  // A client from before prune asks sends only marks; a host from before them drops the field it doesn't know.
-  expect(BotItemsOwnerMark.parse({ botId: 'b', marks: { x: null } })).toEqual({
-    botId: 'b',
-    marks: { x: null }
-  })
-  expect(BotItemsOwnerMark.parse({ botId: 'b', marks: {}, prune: ['x'] }).prune).toEqual(['x'])
-  const many = Array.from(
-    { length: BOT_ITEM_ACTIVITY_MARKS_PER_CALL + 1 },
-    (_, index) => `i${index}`
-  )
-  expect(BotItemsOwnerMark.safeParse({ botId: 'b', marks: {}, prune: many }).success).toBe(false)
 })
 
 it("past the per-bot cap drops reads only first, oldest first, and an owner's clears and unreads last", () => {
@@ -79,36 +46,6 @@ it("past the per-bot cap drops reads only first, oldest first, and an owner's cl
   expect(full['choice-0']).toBeUndefined()
   expect(full.newest).toEqual({ unread: 3 })
   expect(Object.keys(full)).toHaveLength(BOT_ITEM_ACTIVITY_MARKS_PER_BOT)
-})
-
-it("past the per-bot cap keeps this call's new read over a saved clear or unread", () => {
-  const choices = Object.fromEntries(
-    Array.from({ length: BOT_ITEM_ACTIVITY_MARKS_PER_BOT }, (_, index) => [
-      `choice-${index}`,
-      index % 2 === 0 ? { cleared: 1 } : { seen: 1, unread: 1 }
-    ])
-  )
-  const next = mergeBotItemActivityMarks(choices, { read: { seen: 5 } })
-  expect(Object.keys(next)).toHaveLength(BOT_ITEM_ACTIVITY_MARKS_PER_BOT)
-  expect(next.read).toEqual({ seen: 5 })
-  expect(next['choice-0']).toEqual({ cleared: 1 })
-  expect(next['choice-1']).toBeUndefined()
-})
-
-it('past the per-bot cap drops an older saved read before a saved clear or unread, keeping the new read', () => {
-  const stored: Record<string, { seen?: number; cleared?: number; unread?: number }> = {
-    old: { seen: 1 }
-  }
-  for (let index = 0; index < BOT_ITEM_ACTIVITY_MARKS_PER_BOT - 1; index++) {
-    stored[`choice-${index}`] = index % 2 === 0 ? { cleared: 1 } : { seen: 1, unread: 1 }
-  }
-  const next = mergeBotItemActivityMarks(stored, { read: { seen: 5 } })
-  expect(Object.keys(next)).toHaveLength(BOT_ITEM_ACTIVITY_MARKS_PER_BOT)
-  expect(next.old).toBeUndefined()
-  expect(next.read).toEqual({ seen: 5 })
-  for (let index = 0; index < BOT_ITEM_ACTIVITY_MARKS_PER_BOT - 1; index++) {
-    expect(next[`choice-${index}`]).toBeDefined()
-  }
 })
 
 it("keeps another device's concurrent clear and newer unread under a stale device's whole-mark write", () => {

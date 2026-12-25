@@ -22,7 +22,6 @@ import { CommentAudienceFilterLoading, CommentCardsLoading } from './conversatio
 export function ConversationCommentsList({
   itemType,
   comments,
-  commentsUnavailable,
   loadingSkeleton = false,
   visibleComments,
   visibleCommentGroups,
@@ -45,7 +44,6 @@ export function ConversationCommentsList({
 }: {
   itemType: 'issue' | 'pr'
   comments: PRComment[]
-  commentsUnavailable: boolean
   /** Cold read: no details yet. Never shows "No comments yet." before a read confirms it. */
   loadingSkeleton?: boolean
   visibleComments: PRComment[]
@@ -111,9 +109,7 @@ export function ConversationCommentsList({
         <CommentCardsLoading />
       ) : comments.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/50 px-3 py-6 text-left text-[13px] text-muted-foreground">
-          {commentsUnavailable
-            ? t('checksPanel.commentsUnavailable', 'Could not load comments.')
-            : t('auto.components.PullRequestPage.d2d589556c', 'No comments yet.')}
+          {t('auto.components.PullRequestPage.d2d589556c', 'No comments yet.')}
         </div>
       ) : visibleComments.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/50 px-3 py-6 text-center text-[13px] text-muted-foreground">
