@@ -11,11 +11,7 @@ import type { RuntimeWorkspaceCatalog } from '../workspaces/catalog/workspace-ca
 import type { HostPRCache } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
 import { repoIdsWithCachedOpenPR } from '../../github/pull-requests/refresh/host-pr-cache-read'
 import { RuntimeGitCommands } from '../integrations/git/orca-runtime-git'
-import {
-  localGitOptionsForTarget,
-  requireLocalRuntimeGitRoute
-} from '../integrations/git/runtime-git-command-target'
-import { localAgentRuntimeTargetForTarget } from '../integrations/git/runtime-git-generation-context'
+import { aiReviewTargetFor } from '../integrations/git/ai-review-target'
 import type { AiReviewTarget } from '../../ai-review/ai-review-host'
 import {
   LazyRuntimeGitHubRepositoryQueryCommands,
@@ -111,24 +107,13 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
   abstract structuredAgentModelCatalog(): Promise<AgentModelCatalogService | undefined>
 
-  /** The worktree a Review with AI run uses, on this host; SSH hosts this process does not serve throw. */
+  /** The worktree a Review with AI run uses, on this host. */
   async resolveAiReviewTarget(selector: string): Promise<AiReviewTarget> {
-    const target = await this.resolveRuntimeGitTarget(selector)
-    requireLocalRuntimeGitRoute(target)
-    const store = this.requireStore()
-    const settings = store.getSettings()
-    const instanceId = store.getWorktreeMeta(target.worktree.id)?.instanceId
-    return {
-      worktreeId: target.worktree.id,
-      selector: `id:${target.worktree.id}`,
-      ...(instanceId ? { instanceId } : {}),
-      cwd: target.worktree.path,
-      gitOptions: localGitOptionsForTarget(target),
-      agentEnvironment: this.accounts.getCommitMessageAgentEnvironment(),
-      agentRuntimeTarget: localAgentRuntimeTargetForTarget(target),
-      agentCmdOverrides: settings.agentCmdOverrides,
-      hostSettings: settings.aiReview
-    }
+    return aiReviewTargetFor(
+      await this.resolveRuntimeGitTarget(selector),
+      this.requireStore(),
+      this.accounts.getCommitMessageAgentEnvironment()
+    )
   }
 
   abstract notifyBranchRenamed(repoId: string): void
