@@ -141,13 +141,16 @@ final class PasteboardSettler {
     return !(text ?? "").isEmpty
   }
 
+  /// Like Orca, takes files from every item and anything else from the first item offering it.
   private func resolve(_ types: [String]) {
-    for (index, item) in (board.pasteboardItems ?? []).enumerated() {
-      for type in types.map({ NSPasteboard.PasteboardType($0) }) where item.types.contains(type) {
+    let items = board.pasteboardItems ?? []
+    for type in types.map({ NSPasteboard.PasteboardType($0) }) {
+      let offering = items.indices.filter { items[$0].types.contains(type) }
+      for index in type == .fileURL ? offering : Array(offering.prefix(1)) {
         if ownerTimedOut {
           return
         }
-        if let data = timed({ item.data(forType: type) }) {
+        if let data = timed({ items[index].data(forType: type) }) {
           delivered.append((index, type, data))
         }
       }
