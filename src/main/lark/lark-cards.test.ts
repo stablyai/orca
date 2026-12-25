@@ -464,6 +464,25 @@ describe('Lark Card JSON 2.0 builder', () => {
     }
   })
 
+  it('cuts choices full of quotes until the escaped request fits, and keeps every button', () => {
+    const card = buildPromptCard({
+      promptId: 'p'.repeat(40),
+      externalId: 'e'.repeat(56),
+      kind: 'approval',
+      title: larkCardText((words) => `${words.approve} ${'t'.repeat(235)}`),
+      body: '',
+      options: Array.from({ length: 13 }, (_, i) => ({
+        id: String(i).padStart(34, 'o'),
+        label: JSON.stringify([...Array<string>(200).fill('ab'), String(i)])
+      }))
+    })
+    expect(Buffer.byteLength(JSON.stringify({ content: JSON.stringify(card) }))).toBeLessThan(
+      30_000
+    )
+    expect(card.body.elements.filter((el) => el.tag === 'button')).toHaveLength(13)
+    expect(String(card.body.elements[0]?.content)).toMatch(/^1\. .*…$/s)
+  })
+
   it("translates Orca's own lines and options, never the agent's in the same words", () => {
     const own = JSON.stringify(
       buildPromptCard({

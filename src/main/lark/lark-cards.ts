@@ -110,16 +110,16 @@ function fitCardBodyToLimit(text: string, make: (bodyText: string) => LarkCard2)
   }
   const makeEnglish = (bodyText: string) => withoutTranslations(make(bodyText))
   let card = makeEnglish(text)
-  if (serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES) {
+  if (cardFits(card)) {
     return card
   }
   let budget = Math.max(256, LARK_CARD_MAX_BYTES - 2048)
   card = makeEnglish(truncateUtf8(text, budget))
-  while (serializedCardByteLength(card) > LARK_CARD_MAX_BYTES && budget > 128) {
+  while (!cardFits(card) && budget > 128) {
     budget = Math.floor(budget * 0.75)
     card = makeEnglish(truncateUtf8(text, budget))
   }
-  return serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES ? card : makeEnglish('')
+  return cardFits(card) ? card : makeEnglish('')
 }
 
 const clipTitle = (title: string | LarkCardText): LarkCardText =>
