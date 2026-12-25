@@ -92,6 +92,20 @@ cases.stops = async (tag, w, max = 6) => {
   await recordEnd(R.dir, R.stop, R.from); const rows = readFileSync(join(R.dir, 'process-starts-wsl.txt'), 'utf8').split('\n').filter((l) => /orca_node_bridge/.test(l) && / wsl\.exe pid/.test(l) && /parent \d+ electron\.exe/.test(l)).map((l) => l.match(/\d\d:\d\d:\d\d\.\d+/)[0])
   for (const m of marks) { const b = rows.filter((t) => ms(t) >= ms(m.at) && ms(t) <= ms(m.until)); log(`RESULT stop ${m.i}: ${m.again ? 'STARTED AGAIN' : 'stayed stopped'}, bridges opened by Orca until the click ${b.length}, ms after the stop ${short(b.map((t) => ms(t) - ms(m.at)))}`) }
 }
+/** the distro is stopped within a second of its host becoming ready, again and again; then one click must bring it back */
+cases.early = async (tag, w, max = 8) => {
+  await hostProject(tag, w); if (!await answers()) throw new Error('SETUP: the terminal does not answer'); const R = recorder(`early-${w}`), marks = [], quick = async (ms) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(40)) if (/"ready"/.test(short(await hosts()))) return Date.now(); return null }
+  const quietStop = async () => { for (let i = 0; i < 4; i++) { q.wsl('--terminate', 'qarun'); let since = Date.now(); for (const t = Date.now(); Date.now() - t < 150000; await sleep(500)) { if (up()) since = Date.now(); if (Date.now() - since > 15000) return true } } return false }
+  for (let i = 1; i <= max; i++) {
+    if (!await quietStop()) { log(`SETUP: round ${i}, the distro does not stay stopped before it`); break } const c = await hostButton(), at0 = await quick(90000); if (!at0) { log(`SETUP: round ${i}, host not ready after the click ${short(c)} ${short(await hosts())}`); await q.leaveSettings(); continue }
+    const wait = [0, 300, 600][i % 3]; await sleep(wait); const at = now(), t0 = Date.now(); q.wsl('--terminate', 'qarun'); const gone = Date.now() - at0, seen = [], hs = []; let hl = '', quiet = 0
+    while (Date.now() - t0 < 240000) { const s = up(), t = Date.now() - t0; if (seen.at(-1)?.[1] !== s) seen.push([t, s]); const h = short(await hosts()); if (h !== hl) hs.push([t, hl = h]); quiet = s ? 0 : quiet || t; if (quiet && t - quiet > 60000 && t > 75000) break; await sleep(250) }
+    marks.push({ i, at, until: now(), again: seen.some(([, s], j) => j && s) }); await q.shot(`early-${i}`); log(`RESULT early ${i}: stop asked ${t0 - at0} ms and finished ${gone} ms after the host was seen ready; started again ${marks.at(-1).again}, [ms, running] ${short(seen)}, host ${short(hs)}`); await q.leaveSettings()
+  }
+  const c = await hostButton(), ok = await ready(90); await q.leaveSettings(); await sleep(4000); log(`RESULT early, one click afterwards: ${short(c)}; connected ${ok}, terminal answers ${await answers(60000)}`)
+  await recordEnd(R.dir, R.stop, R.from); const rows = readFileSync(join(R.dir, 'process-starts-wsl.txt'), 'utf8').split('\n').filter((l) => /orca_node_bridge/.test(l) && / wsl\.exe pid/.test(l) && /parent \d+ electron\.exe/.test(l)).map((l) => l.match(/\d\d:\d\d:\d\d\.\d+/)[0])
+  for (const m of marks) { const b = rows.filter((t) => ms(t) >= ms(m.at) && ms(t) <= ms(m.until)); log(`RESULT early ${m.i}: ${m.again ? 'STARTED AGAIN' : 'stayed stopped'}, bridges opened by Orca after the stop ${b.length}, ms after it ${short(b.map((t) => ms(t) - ms(m.at)))}`) }
+}
 /** the server ends with the distro running; then the distro is stopped and started again outside Orca. Nothing is clicked */
 cases.alone = async (tag, w) => {
   await hostProject(tag, w); if (!await answers()) throw new Error('SETUP: the terminal does not answer'); const R = recorder(`alone-${w}`), root = (s) => { const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', 'root', '--', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: 60000, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
