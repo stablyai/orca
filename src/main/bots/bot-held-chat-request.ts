@@ -2,7 +2,7 @@
 // told why it waits. After any other failure the request runs as the chat's next turn.
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { chatHoldsAgentMail } from './bot-chat-mail-hold'
-import { botRequestSentNext, type BotRequestRecord } from './bot-request-view'
+import { botRequestSentNext, type BotRequestRecord } from './requests/bot-request-view'
 
 /** A chat a usage-limited turn holds; `home` when it is the bot's Home Chat. */
 export type HeldChat = { chat: string; home: boolean }
