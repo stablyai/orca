@@ -42,6 +42,7 @@ export function BotSidebarDragFrame({
         draggingId === id && !drag?.listDrag?.grabbedStays && 'pointer-events-none opacity-0'
       )}
       data-bot-sidebar-entry={id}
+      data-bot-filed-in={pins?.own?.has(id) ? pins.filedIn(id) : undefined}
       data-project-group-header-id={drag ? id : undefined}
       data-project-group-header-index={dragIndex}
       data-project-group-header-bucket={drag ? bucket : undefined}

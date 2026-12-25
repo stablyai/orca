@@ -239,7 +239,7 @@ export function useBotSidebarReorder(
   })
   const pinDrag = draggingId !== null && pins.includes(draggingId)
   const marks = folderDrag ? !multiId : pinDrag
-  useBotFolderDrag(listRef, marks ? liveId : null, drag.sessionRef, canReorder, folderDrag?.layout)
+  useBotFolderDrag(listRef, marks ? liveId : null, drag.sessionRef, canReorder)
   function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
     const selected = selection?.selectedEntries ?? folderDrag?.selectedEntries
     const clearSelection = selection?.clearSelection ?? folderDrag?.clearSelection

@@ -238,6 +238,7 @@ export function BotSidebarVirtualRows<
           ) : null
         }
         const shift = gap?.shiftOf(index) ?? 0
+        const transform = shift ? `translateY(${shift}px)` : undefined
         const paddingTop = index > 0 && index === gapBefore && !inHand ? PINNED_GAP : undefined
         return [
           spacer > 0 ? <div key={`gap:${key}`} aria-hidden style={{ height: spacer }} /> : null,
@@ -254,7 +255,7 @@ export function BotSidebarVirtualRows<
               ) || undefined
             }
             // Inline, so a drag can leave the gap out without asking for layout.
-            style={{ paddingTop, transform: shift ? `translateY(${shift}px)` : undefined }}
+            style={transform || paddingTop ? { paddingTop, transform } : undefined}
             onFocus={(event) => {
               if (event.currentTarget.contains(event.target)) {
                 setFocusedId(entry.id)

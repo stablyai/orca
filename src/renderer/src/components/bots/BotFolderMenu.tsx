@@ -220,6 +220,8 @@ export const FolderMenuContext = createContext<{
 type PinMenu = {
   listed: readonly string[]
   own: ReadonlySet<string> | undefined
+  /** The folder a separate pin is filed in, though it is drawn in Pinned. */
+  filedIn: (id: string) => string | undefined
   toggle: (id: string) => void
   shift: (id: string, step: number) => void
 }

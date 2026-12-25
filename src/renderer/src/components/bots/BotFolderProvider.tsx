@@ -128,6 +128,7 @@ export function BotFolderProvider({
     return {
       listed,
       own: pinned?.own,
+      filedIn: (id: string) => grouped?.byKey.get(id)?.id,
       toggle: (id: string) => {
         const at = rows.findIndex((row) => row.id === id)
         toggleBotPin(id, nameOf(id), !listed.length)
@@ -142,7 +143,7 @@ export function BotFolderProvider({
         }
       }
     }
-  }, [canPin, pinned, rows, savedEntries, layout, listRef, t])
+  }, [canPin, pinned, grouped, rows, savedEntries, layout, listRef, t])
   const menu = useMemo(
     () =>
       enabled
