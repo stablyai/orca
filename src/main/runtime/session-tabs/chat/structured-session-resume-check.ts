@@ -1,3 +1,5 @@
+import type { StructuredSessionLocations } from './structured-session-locations'
+import type { RuntimeStructuredAgentHost } from '../../agent-session/installation/runtime-structured-agent-host'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -15,15 +17,14 @@ import {
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import type { StructuredAgentAccountHomes } from './structured-session-account-home'
-import type { StructuredSessionWorkspaceScope } from './structured-session-workspace-scope'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 export type StructuredSessionResumeCheckHost = {
   requireStore(): RuntimeStore
   prepareHostAgentLaunch(agent: StructuredAgentId): Promise<unknown>
   resolveWorkspacePath(selector: string): Promise<string>
-  getLaunchEnv: StructuredSessionWorkspaceScope['structuredAgentLaunchEnv']
-  resolveLocation: StructuredSessionWorkspaceScope['resolveStructuredAgentSessionLocation']
+  getLaunchEnv: RuntimeStructuredAgentHost['structuredAgentLaunchEnv']
+  resolveLocation: StructuredSessionLocations['resolve']
   getAccountHomeResolver: StructuredAgentAccountHomes['resolverFor']
 }
 

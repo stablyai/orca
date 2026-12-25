@@ -290,7 +290,7 @@ export function gitExecFileAsync(args: string[], callerOptions: GitExecOptions) 
       command.needsLock
         ? runWithGitFetchHeadLock(
             command.cwd,
-            options.signal,
+            options.admissionSignal ?? options.signal,
             () => gitExecFileAsyncUnlocked(args, options, terminationState),
             command.gitDir,
             process.platform === 'win32' ? () => terminationState.current : undefined

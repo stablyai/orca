@@ -251,7 +251,7 @@ describe('orcad sidecar browser tab inventory scaling (STA-28329)', () => {
     const redactSpy = vi.spyOn(browserMetadataRedaction, 'redactBrowserMetadata')
 
     // Full inventory pass (BEFORE: 15,000 page visits, 300 isProcessAlive calls, 400 redacts).
-    const allFrames = await runtime.listAllMobileSessionTabs()
+    const allFrames = await runtime.sessionTabsInventory.listAll()
     expect(allFrames).toHaveLength(WORKSPACE_COUNT)
     expect(
       allFrames.reduce(

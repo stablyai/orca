@@ -33,25 +33,19 @@ function checkout(path: string): GitWorktreeInfo {
 }
 
 class RemovalRuntime extends OrcaRuntimeService {
-  fleetProjections = 0
+  readonly fleetProjection = vi.spyOn(this.worktreeCatalog, 'compute')
 
-  constructor(
-    private readonly rows: GitWorktreeInfo[],
-    owner: Repo = repo
-  ) {
+  constructor(rows: GitWorktreeInfo[] | (() => GitWorktreeInfo[]), owner: Repo = repo) {
     super(partialRuntimeStore({ getProjects: () => [], getRepos: () => [unrelated, owner] }))
-  }
-
-  protected override async computeResolvedWorktrees() {
-    this.fleetProjections += 1
-    return super.computeResolvedWorktrees()
-  }
-
-  protected override async listRepoWorktreesForListing(owner: Repo) {
-    return {
+    vi.spyOn(this.worktreeCatalog, 'listRepo').mockImplementation(async (listed) => ({
       ok: true,
-      worktrees: owner.id === repo.id ? this.rows : [checkout(unrelated.path)]
-    }
+      worktrees:
+        listed.id !== repo.id
+          ? [checkout(unrelated.path)]
+          : typeof rows === 'function'
+            ? rows()
+            : rows
+    }))
   }
 }
 
@@ -76,7 +70,9 @@ it.each([750, 7_500])(
           path,
           owner: { kind: 'resolved', repo, ownerCount: 1 }
         })
-        expect([runtime.fleetProjections, ownerReads.mock.calls.length]).toEqual([0, 1])
+        expect([runtime.fleetProjection.mock.calls.length, ownerReads.mock.calls.length]).toEqual([
+          0, 1
+        ])
       }
     } finally {
       ownerReads.mockRestore()
@@ -91,15 +87,7 @@ it.each([750, 7_500])(
     const path = `/checkouts/topic-${count - 1}`
     const id = `${repo.id}::${path}`
     let currentRows = rows
-    class SwappableRemovalRuntime extends RemovalRuntime {
-      protected override async listRepoWorktreesForListing(owner: Repo) {
-        return {
-          ok: true,
-          worktrees: owner.id === repo.id ? currentRows : [checkout(unrelated.path)]
-        }
-      }
-    }
-    const runtime = new SwappableRemovalRuntime(rows)
+    const runtime = new RemovalRuntime(() => currentRows)
     // First calls populate the WeakMap-cached identity and path indexes for this scan array.
     await runtime.resolveWorktreeRemovalTarget(`id:${id}`, LOCAL_EXECUTION_HOST_ID)
     await runtime.resolveWorktreeRemovalTarget(`path:${path}`, LOCAL_EXECUTION_HOST_ID)
