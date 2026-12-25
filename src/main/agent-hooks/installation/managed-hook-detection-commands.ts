@@ -1,4 +1,4 @@
-import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-command-setup-prefix'
+import { polytokenOverrideExecutable } from '#shared/agent-launch/startup/polytoken-launch-command'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
@@ -30,9 +30,7 @@ export function managedHookOverrideToken(
 ): string | null {
   const command = settings?.agentCmdOverrides?.[agent]
   if (agent === 'polytoken' && command && platform !== 'win32') {
-    const input = command.trim()
-    const { start, end } = unwrapAgentCommandSlice(input, 'posix')
-    return extractExecutableToken(input.slice(start, end), { platform })
+    return polytokenOverrideExecutable(command)
   }
   return extractExecutableToken(command, { platform })
 }

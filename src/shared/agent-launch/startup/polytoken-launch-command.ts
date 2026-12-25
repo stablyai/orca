@@ -1,26 +1,43 @@
-import { isSafeOverrideExecutableToken } from '../installation/managed-agent-command-token'
+import {
+  extractExecutableToken,
+  isSafeExecutableBasename,
+  isSafeOverrideExecutableToken
+} from '../installation/managed-agent-command-token'
 import { polytokenSubcommandIndex } from '../../agent-status/process/polytoken-command'
 import {
   findAgentExecutableIndex,
   isAgentExecutableToken,
-  parseSafeAgentInvocation
+  parseSafeAgentInvocation,
+  unwrapAgentCommandSlice
 } from './agent-executable-args'
 import { quoteStartupArg, type AgentStartupShell } from './tui-agent-startup-shell'
 
-function parsePolytokenCommand(base: string, shell: AgentStartupShell) {
+export function polytokenOverrideExecutable(command: string): string | null {
+  const input = command.trim()
+  const { start, end } = unwrapAgentCommandSlice(input, 'posix')
+  return extractExecutableToken(input.slice(start, end), { platform: 'linux' })
+}
+
+function parsePolytokenCommand(base: string, shell: AgentStartupShell, override?: string) {
+  const executable = shell === 'posix' && override ? polytokenOverrideExecutable(override) : null
   return parseSafeAgentInvocation(base, shell, (tokens, target) =>
     findAgentExecutableIndex(
       tokens,
       target,
       (token) =>
         isAgentExecutableToken(token, ['polytoken']) ||
-        (token.startsWith('/') && isSafeOverrideExecutableToken(token))
+        (token.startsWith('/') && isSafeOverrideExecutableToken(token)) ||
+        (token === executable &&
+          isSafeExecutableBasename(token) &&
+          !token.startsWith('-') &&
+          token !== '.' &&
+          token !== '..')
     )
   )
 }
 
 export function polytokenLaunchCommand(base: string, shell: AgentStartupShell): string {
-  const invocation = parsePolytokenCommand(base, shell)
+  const invocation = parsePolytokenCommand(base, shell, base)
   if (!invocation) {
     return base
   }
@@ -40,14 +57,15 @@ export function polytokenLaunchCommand(base: string, shell: AgentStartupShell): 
 export function polytokenResumeCommand(
   base: string,
   args: readonly string[],
-  shell: AgentStartupShell
+  shell: AgentStartupShell,
+  override?: string
 ): string | undefined {
   const id = args[1]
   if (!id) {
     return undefined
   }
   const resume = `continue ${quoteStartupArg(id, shell)}`
-  const invocation = parsePolytokenCommand(base, shell)
+  const invocation = parsePolytokenCommand(base, shell, override)
   if (!invocation) {
     return undefined
   }

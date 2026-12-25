@@ -32,11 +32,12 @@ export function buildAgentResumeLaunchCommand(
   agent: ResumableTuiAgent,
   baseCommand: string,
   resumeArgv: readonly string[],
-  shell: AgentStartupShell
+  shell: AgentStartupShell,
+  configuredCommand?: string
 ): string | undefined {
   const argv = resumeArgv.slice(1)
   if (agent === 'polytoken') {
-    return polytokenResumeCommand(baseCommand, argv, shell)
+    return polytokenResumeCommand(baseCommand, argv, shell, configuredCommand)
   }
   if (agent === 'claude') {
     return buildClaudeResumeLaunchCommand(baseCommand, argv, shell)

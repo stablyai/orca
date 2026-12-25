@@ -202,7 +202,13 @@ export function buildAgentResumeStartupPlan(requested: {
   const suppressedCommand = suppression.args.length
     ? `${baseCommand.command} ${suppression.args.map((arg) => quoteStartupArg(arg, shell)).join(' ')}`
     : baseCommand.command
-  const command = buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell)
+  const command = buildAgentResumeLaunchCommand(
+    args.agent,
+    suppressedCommand,
+    argv,
+    shell,
+    resolvedAgentCommand || args.cmdOverrides[args.agent]
+  )
   if (!command) {
     return null
   }
