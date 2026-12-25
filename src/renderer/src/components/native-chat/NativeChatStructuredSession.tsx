@@ -179,7 +179,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     composerRef,
     questionAnswerInputRef,
     transcriptRef: submits.messageListRef,
-    fileLinkContext,
+    fileLinkContext: imageOwner?.wslMovedFileLinkContext ?? fileLinkContext,
     composerReady: composerShown && install.unavailableHint === undefined,
     surfaceReady: !composerShown || install.unavailableHint !== undefined,
     conversationShown: viewState.kind === 'ready',
