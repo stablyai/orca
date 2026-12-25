@@ -4979,6 +4979,7 @@
         "issueNumber": "이슈 #{{number}}",
         "loadGitHubWorkFailed": "GitHub 작업을 불러오지 못했습니다.",
         "gitlabViewIssues": "이슈",
+        "newGitLabIssue": "GitLab 이슈 새로 만들기",
         "gitlabViewMrs": "MR",
         "gitlabInvolvementEveryone": "모두",
         "gitlabInvolvementReviewing": "리뷰 중",

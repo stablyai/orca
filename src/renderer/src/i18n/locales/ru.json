@@ -6372,6 +6372,7 @@
         "issueNumber": "Задача #{{number}}",
         "loadGitHubWorkFailed": "Не удалось загрузить рабочие элементы GitHub.",
         "gitlabViewIssues": "Задачи",
+        "newGitLabIssue": "Создать задачу GitLab",
         "gitlabViewMrs": "MR",
         "gitlabInvolvementEveryone": "Все",
         "gitlabInvolvementReviewing": "На ревью",

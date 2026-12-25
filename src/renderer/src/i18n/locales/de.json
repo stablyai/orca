@@ -6104,6 +6104,7 @@
         "issueNumber": "Issue #{{number}}",
         "loadGitHubWorkFailed": "GitHub-Aufgaben konnten nicht geladen werden.",
         "gitlabViewIssues": "Issues",
+        "newGitLabIssue": "Neu: GitLab-Issue",
         "gitlabViewMrs": "MRs",
         "gitlabInvolvementEveryone": "Alle Personen",
         "gitlabInvolvementReviewing": "Als Reviewer",

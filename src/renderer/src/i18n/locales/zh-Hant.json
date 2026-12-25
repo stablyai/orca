@@ -6103,6 +6103,7 @@
         "issueNumber": "議題 #{{number}}",
         "loadGitHubWorkFailed": "無法載入 GitHub 工作項目。",
         "gitlabViewIssues": "議題",
+        "newGitLabIssue": "新增 GitLab 議題",
         "gitlabViewMrs": "MR",
         "gitlabInvolvementEveryone": "所有人",
         "gitlabInvolvementReviewing": "審閱中",

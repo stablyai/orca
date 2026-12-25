@@ -4975,6 +4975,7 @@
         "issueNumber": "Issue #{{number}}",
         "loadGitHubWorkFailed": "GitHub の作業項目を読み込めませんでした。",
         "gitlabViewIssues": "Issue",
+        "newGitLabIssue": "GitLab の新規 Issue",
         "gitlabViewMrs": "MR",
         "gitlabInvolvementEveryone": "全員",
         "gitlabInvolvementReviewing": "レビュー担当",

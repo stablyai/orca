@@ -5722,6 +5722,7 @@
         "issueNumber": "Issue #{{number}}",
         "loadGitHubWorkFailed": "Impossible de charger le travail GitHub.",
         "gitlabViewIssues": "Issues",
+        "newGitLabIssue": "Créer un ticket GitLab",
         "gitlabViewMrs": "MRs",
         "gitlabInvolvementEveryone": "Tout le monde",
         "gitlabInvolvementReviewing": "En relecture",

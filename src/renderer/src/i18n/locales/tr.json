@@ -6041,6 +6041,7 @@
         "issueNumber": "Sorun #{{number}}",
         "loadGitHubWorkFailed": "GitHub işleri yüklenemedi.",
         "gitlabViewIssues": "Sorunlar",
+        "newGitLabIssue": "Yeni GitLab sorunu",
         "gitlabViewMrs": "MR'ler",
         "gitlabInvolvementEveryone": "Herkes",
         "gitlabInvolvementReviewing": "İncelemelerim",

@@ -4977,6 +4977,7 @@
         "issueNumber": "议题 #{{number}}",
         "loadGitHubWorkFailed": "加载 GitHub 工作项失败",
         "gitlabViewIssues": "议题",
+        "newGitLabIssue": "新的 GitLab 议题",
         "gitlabViewMrs": "MR",
         "gitlabInvolvementEveryone": "所有人",
         "gitlabInvolvementReviewing": "审阅中",
