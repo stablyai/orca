@@ -145,4 +145,76 @@ describe('mail to a chat whose Run another chat took over', () => {
       result: { message: { to_handle: `run:${runId}` } }
     })
   })
+
+  it('keeps explicit bot-chat requests out of closed chats with Run history', async () => {
+    const successor = testOrcaSessionId('6bf28040-01ca-469b-9630-9e795f48e6a2')
+    h.records.set(successor, sessionRecord(successor))
+    sessionsOf.docs = [SESSION_X, successor]
+    vi.spyOn(h.runtime.bots, 'list').mockReturnValue([makeTestBot({ id: 'docs', name: 'Docs' })])
+    vi.spyOn(h.runtime.bots, 'enabled').mockReturnValue(true)
+    vi.spyOn(h.runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    const send = (chat: string, subject: string) =>
+      h.dispatch(
+        orchestrationRequest(
+          'orchestration.send',
+          {
+            from: `orca_session_id:${SENDER}`,
+            to: 'bot:Docs',
+            chat,
+            subject,
+            body: 'Follow up on this chat',
+            type: 'question'
+          },
+          { sessionId: SENDER }
+        )
+      )
+
+    // A closed chat with no Run already refuses; a formerly coordinating chat must too.
+    expect(await send(successor, 'closed-without-run')).toMatchObject({
+      ok: false,
+      error: { code: 'session_caller_not_live' }
+    })
+    await createRun()
+    const bound = h.db.listRuns().runs.find((run) => run.legacy === 0 && run.id !== runId)!
+    expect(await send(SESSION_X, 'open-bound-chat')).toMatchObject({
+      ok: true,
+      result: { message: { to_handle: `run:${bound.id}` } }
+    })
+    openTabs.delete(SESSION_X)
+    expect(await send(SESSION_X, 'closed-bound-chat')).toMatchObject({
+      ok: false,
+      error: { code: 'session_caller_not_live' }
+    })
+    await useRun(bound.id)
+    expect(await send(SESSION_X, 'closed-handed-over-chat')).toMatchObject({
+      ok: false,
+      error: { code: 'session_caller_not_live' }
+    })
+    expect(
+      h.db.db.prepare("SELECT subject FROM messages WHERE subject LIKE 'closed-%'").all()
+    ).toEqual([])
+    expect(h.db.db.prepare('SELECT COUNT(*) AS n FROM bot_requests').get()).toEqual({ n: 1 })
+
+    // Closing the old tab during /clear is different: its committed successor still takes mail.
+    h.records.set(SESSION_X, {
+      ...h.records.get(SESSION_X)!,
+      conversationCommand: {
+        command: 'clear',
+        state: 'completed',
+        phase: 'committed',
+        operationId: 'clear-bot-chat',
+        callerKey: 'fixture',
+        replacementSessionId: successor
+      }
+    })
+    openTabs.add(successor)
+    try {
+      expect(await send(SESSION_X, 'cleared-chat')).toMatchObject({
+        ok: true,
+        result: { message: { to_handle: ADDRESS_X } }
+      })
+    } finally {
+      openTabs.delete(successor)
+    }
+  })
 })
