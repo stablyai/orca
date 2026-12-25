@@ -24,15 +24,15 @@ import type { UpdaterSettings } from './updater-settings'
 export class RemoteServerUpdates {
   constructor(
     private readonly updater: {
-      settings: UpdaterSettings
-      feed: UpdateFeed
-      status: UpdateStatusPublisher
-      teamRules: TeamUpdateRules
-      macStaging: MacStagingWatch
-      handoff: InstallHandoff
-      checks: UpdateChecks
-      downloads: UpdateDownloads
-      installs: InstallRequests
+      settings: Pick<UpdaterSettings, 'installMode'>
+      feed: Pick<UpdateFeed, 'isSelectingBuild'>
+      status: Pick<UpdateStatusPublisher, 'current' | 'pendingInstallVersion'>
+      teamRules: Pick<TeamUpdateRules, 'hold'>
+      macStaging: Pick<MacStagingWatch, 'version'>
+      handoff: Pick<InstallHandoff, 'isRequested'>
+      checks: Pick<UpdateChecks, 'checkFromMenu'>
+      downloads: Pick<UpdateDownloads, 'download'>
+      installs: Pick<InstallRequests, 'request' | 'selfInstallablePackageType'>
       isUpdaterReady: () => boolean
     }
   ) {}
@@ -140,8 +140,7 @@ export class RemoteServerUpdates {
       feed.isSelectingBuild ||
       macStaging.version !== null ||
       status.current.state === 'downloading' ||
-      handoff.requestTimer ||
-      handoff.inProgress
+      handoff.isRequested
     ) {
       throw new Error(
         translateMain(

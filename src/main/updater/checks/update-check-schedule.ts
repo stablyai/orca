@@ -8,7 +8,7 @@ import {
 
 /** The timer for the next automatic check, and how far failures have pushed it back. */
 export class UpdateCheckSchedule {
-  isTeamPolicyCheckPending = false
+  private teamPolicyCheckPending = false
   private timer: ReturnType<typeof setTimeout> | null = null
   private consecutiveRetries = 0
 
@@ -21,6 +21,19 @@ export class UpdateCheckSchedule {
 
   get isArmed(): boolean {
     return this.timer !== null
+  }
+
+  get isTeamPolicyCheckPending(): boolean {
+    return this.teamPolicyCheckPending
+  }
+
+  /** Keeps retries short until a check has run under the changed team policy. */
+  markTeamPolicyCheckPending(): void {
+    this.teamPolicyCheckPending = true
+  }
+
+  clearTeamPolicyCheckPending(): void {
+    this.teamPolicyCheckPending = false
   }
 
   scheduleIn(delayMs: number): void {
@@ -37,7 +50,7 @@ export class UpdateCheckSchedule {
       )
       this.consecutiveRetries += 1
     }
-    if (this.isTeamPolicyCheckPending) {
+    if (this.teamPolicyCheckPending) {
       effectiveDelayMs = Math.min(effectiveDelayMs, TEAM_POLICY_CHECK_RETRY_MS)
     }
     if (this.timer) {

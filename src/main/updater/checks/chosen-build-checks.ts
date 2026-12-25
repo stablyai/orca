@@ -66,10 +66,10 @@ export class ChosenBuildChecks {
     if (status.current.state === 'checking' || status.current.state === 'downloading') {
       return
     }
-    if (feed.isSelectingLocalBuild) {
+    if (feed.isSelecting('local')) {
       return
     }
-    feed.isSelectingLocalBuild = true
+    feed.startSelecting('local')
     try {
       const [{ chooseLocalBuild }, { startLocalBuildFeed }] = await Promise.all([
         import('../../local-builds/local-build-switch'),
@@ -87,12 +87,11 @@ export class ChosenBuildChecks {
       feed.closeLocalBuild()
       const localBuild = await startLocalBuildFeed(candidate)
       feed.useLocalBuild(localBuild)
-      check.prereleaseFallback.clear()
-      check.publishingWindowLastGood = null
+      check.clearFeedFallbacks()
       available.clear()
-      check.delayedUpdate = null
+      check.recordDelayedUpdate(null)
       nudges.setActive(null)
-      check.userInitiated = true
+      check.claimForUser()
       status.send({ state: 'checking', userInitiated: true })
 
       const updater = feed.autoUpdater()
@@ -103,10 +102,10 @@ export class ChosenBuildChecks {
       await check.launch(attemptId)
       results.settleAfterGrace(attemptId)
     } catch (error) {
-      check.userInitiated = false
+      check.releaseFromUser()
       status.sendLocalBuildError(updaterErrorMessage(error), true)
     } finally {
-      feed.isSelectingLocalBuild = false
+      feed.finishSelecting('local')
     }
   }
 
@@ -153,7 +152,7 @@ export class ChosenBuildChecks {
     if (feed.isSelectingBuild) {
       return
     }
-    feed.isSelectingPinnedBuild = true
+    feed.startSelecting('pinned')
     try {
       const target = resolveTargetBuild(channel, tag)
       const compatibilityError = profileStateRollbackError(target.version)
@@ -164,15 +163,12 @@ export class ChosenBuildChecks {
         status.sendSettledCheck({ state: 'not-available', userInitiated: true })
         return
       }
-      feed.closeLocalBuild()
-      feed.source = hasDedicatedReleaseRepo(channel) ? channel : 'release'
-      feed.isPinnedBuild = true
-      check.prereleaseFallback.clear()
-      check.publishingWindowLastGood = null
+      feed.usePinnedBuild(hasDedicatedReleaseRepo(channel) ? channel : 'release')
+      check.clearFeedFallbacks()
       available.clear()
-      check.delayedUpdate = null
+      check.recordDelayedUpdate(null)
       nudges.setActive(null)
-      check.userInitiated = true
+      check.claimForUser()
       status.send({ state: 'checking', userInitiated: true })
 
       // Begin the pinned attempt before any async probe so a failing background preflight
@@ -203,11 +199,11 @@ export class ChosenBuildChecks {
           useLegacyWindowsChannel
         })
       )
-      available.releaseUrl = target.feedUrl
+      available.setReleaseUrl(target.feedUrl)
       await check.launch(attemptId)
       results.settleAfterGrace(attemptId)
     } catch (error) {
-      check.userInitiated = false
+      check.releaseFromUser()
       available.clear()
       feed.restoreRelease()
       status.sendSettledCheck({
@@ -216,7 +212,7 @@ export class ChosenBuildChecks {
         userInitiated: true
       })
     } finally {
-      feed.isSelectingPinnedBuild = false
+      feed.finishSelecting('pinned')
     }
   }
 

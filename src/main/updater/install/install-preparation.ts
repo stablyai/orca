@@ -109,8 +109,9 @@ export class InstallPreparation {
     const { status, handoff, requiredRestart } = this.updater
     const window = status.getMainWindow()
     if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-      handoff.cancelRendererPreparation = await prepareRendererForUpdate(window.webContents)
-      if (!handoff.cancelRendererPreparation) {
+      const cancelPreparation = await prepareRendererForUpdate(window.webContents)
+      handoff.holdRendererPreparation(cancelPreparation)
+      if (!cancelPreparation) {
         handoff.reset()
         requiredRestart.sendInstallFailure({
           state: 'error',

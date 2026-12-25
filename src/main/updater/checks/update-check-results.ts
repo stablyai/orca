@@ -71,7 +71,7 @@ export class UpdateCheckResults {
     const { available, check, status } = this.updater
     return (
       check.attempts.activeEventId !== null ||
-      available.downloadInFlight ||
+      available.isDownloadInFlight ||
       status.current.state === 'downloading' ||
       status.current.state === 'downloaded'
     )
@@ -99,14 +99,9 @@ export class UpdateCheckResults {
     ) {
       return
     }
-    check.attempts.finish()
-    check.launchPending = false
-    check.promotedToUserInitiated = false
+    check.finish()
     if (nudges.isAwaitingOutcome) {
       nudges.deferUntilRetry()
-    }
-    if (includeUserInitiated) {
-      check.userInitiated = false
     }
     if (status.current.state === 'checking') {
       status.send({ state: 'idle' })

@@ -14,7 +14,7 @@ import type { UpdaterSettings } from './updater-settings'
 
 /** The update status Orca shows, and what every change to it settles. */
 export class UpdateStatusPublisher {
-  getMainWindow: () => BrowserWindow | null = () => null
+  private mainWindowSource: () => BrowserWindow | null = () => null
   private status: UpdateStatus = { state: 'idle' }
 
   constructor(
@@ -28,13 +28,21 @@ export class UpdateStatusPublisher {
     }
   ) {}
 
+  get getMainWindow(): () => BrowserWindow | null {
+    return this.mainWindowSource
+  }
+
+  connectWindow(getMainWindow: () => BrowserWindow | null): void {
+    this.mainWindowSource = getMainWindow
+  }
+
   get current(): UpdateStatus {
     return this.status
   }
 
   // Resolve the lifecycle owner each time; setup can lag behind a replacement window.
   notifyWindow(channel: string, ...args: unknown[]): void {
-    const win = this.getMainWindow()
+    const win = this.mainWindowSource()
     if (!win || win.isDestroyed() || win.webContents.isDestroyed()) {
       return
     }
@@ -69,7 +77,7 @@ export class UpdateStatusPublisher {
       status.state === 'available' ||
       status.state === 'error'
     ) {
-      check.publishingWindowLastGood = null
+      check.endPublishingWindow()
     }
 
     // Release the duplicate guard after the download-start transition.
@@ -78,7 +86,7 @@ export class UpdateStatusPublisher {
       decoratedStatus.state === 'error' ||
       decoratedStatus.state === 'idle'
     ) {
-      available.downloadInFlight = false
+      available.endDownload()
     }
     if (shouldLaunchQueuedUserCheck) {
       // Deliver forced status before a queued check starts the next cycle.
@@ -191,9 +199,7 @@ export class UpdateStatusPublisher {
         ? this.withDelayedUpdate(preparedStatus)
         : { ...preparedStatus, source: feed.source }
     return nudges.decorate(
-      available.automaticDownloadVersion !== null &&
-        'version' in sourcedStatus &&
-        sourcedStatus.version === available.automaticDownloadVersion
+      'version' in sourcedStatus && available.isAutomaticDownload(sourcedStatus.version)
         ? { ...sourcedStatus, automaticDownload: true }
         : sourcedStatus
     )
@@ -208,7 +214,7 @@ export class UpdateStatusPublisher {
   }
 
   private launchQueuedUserCheck(options: UpdateCheckOptions): void {
-    this.updater.check.queuedUserCheck = null
+    this.updater.check.clearQueuedUserCheck()
     setTimeout(() => {
       // Wait one tick for electron-updater to clear its promise or the modifier check dedupes into the stable check.
       if (this.status.state === 'checking') {

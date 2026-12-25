@@ -15,7 +15,7 @@ import { getReleaseDownloadUrl } from './updater-release-readiness'
 /** Picks the release a check looks at and pins the feed to its tag. */
 export class ReleaseFeedPin {
   // One-off bypass for the next feed pin; cleared as soon as it is consumed.
-  ignoreDelayOnce = false
+  private ignoreDelayOnce = false
 
   constructor(
     private readonly updater: {
@@ -25,6 +25,10 @@ export class ReleaseFeedPin {
       teamRules: TeamUpdateRules
     }
   ) {}
+
+  setIgnoreDelayOnce(ignoreDelay: boolean): void {
+    this.ignoreDelayOnce = ignoreDelay
+  }
 
   async pinDefault(variant: UpdateCheckVariant = 'default'): Promise<'ready' | 'not-available'> {
     const { settings, feed, check, teamRules } = this.updater
@@ -47,34 +51,27 @@ export class ReleaseFeedPin {
           feed.applyTeamChannel(team, includePrerelease)
           this.ignoreDelayOnce = false
         },
-        onDelayResolved: (delayedUpdate) => {
-          check.delayedUpdate = delayedUpdate
-        }
+        onDelayResolved: (delayedUpdate) => check.recordDelayedUpdate(delayedUpdate)
       })
     } catch (error) {
-      check.prereleaseFallback.clear()
-      check.publishingWindowLastGood = null
+      check.clearFeedFallbacks()
       throw error
     }
     if (resolved.kind === 'cancelled') {
       return 'not-available'
     }
     if (resolved.kind === 'not-available') {
-      check.prereleaseFallback.clear()
-      check.publishingWindowLastGood = null
+      check.clearFeedFallbacks()
       return resolved.daemonProtocolHeldTag
         ? holdForDaemonProtocol(resolved.daemonProtocolHeldTag, currentVersion)
         : 'not-available'
     }
-    check.prereleaseFallback.arm(resolved.prereleaseFallback)
+    check.setFeedFallbacks(resolved.prereleaseFallback, resolved.lastGoodTag)
     if (resolved.lastGoodTag) {
-      // While the newest tag publishes, a verified last-good feed lets electron-updater emit a real result.
-      check.publishingWindowLastGood = { lastGoodTag: resolved.lastGoodTag }
       console.info(
         `[updater] release feed pinned to last-good: current=${currentVersion} includePrerelease=${resolved.includePrerelease} → ${resolved.url}`
       )
     } else {
-      check.publishingWindowLastGood = null
       const label =
         resolved.source === 'stable-fallback'
           ? `stable fallback feed pinned: current=${currentVersion}`
@@ -109,7 +106,7 @@ export class ReleaseFeedPin {
       throw new UpdaterCodedError('invalidReleaseTag', { tag: result.tag })
     }
     if (result.kind === 'not-available') {
-      check.delayedUpdate = result.delayedUpdate
+      check.recordDelayedUpdate(result.delayedUpdate)
       return 'not-available'
     }
     if (result.kind === 'not-ready') {
@@ -129,14 +126,13 @@ export class ReleaseFeedPin {
     if (result.kind === 'daemon-protocol-held') {
       return holdForDaemonProtocol(result.tag, currentVersion)
     }
-    check.delayedUpdate = result.delayedUpdate
+    check.recordDelayedUpdate(result.delayedUpdate)
     if (managesUpdates(team)) {
       feed.applyTeamChannel(team, result.includePrerelease)
     } else if (result.includePrerelease) {
       feed.allowPrereleaseManifests()
     }
-    check.prereleaseFallback.clear()
-    check.publishingWindowLastGood = null
+    check.clearFeedFallbacks()
     const url = getReleaseDownloadUrl(result.tag)
     console.info(
       `[updater] remote pinned target feed: current=${currentVersion} tag=${result.tag} → ${url}`

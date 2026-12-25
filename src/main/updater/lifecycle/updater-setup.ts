@@ -118,13 +118,13 @@ export class UpdaterSetup {
   }
 
   isQuittingForUpdate(): boolean {
-    return this.updater.handoff.quittingForUpdate
+    return this.updater.handoff.isQuittingForUpdate
   }
 
   /** True once the native updater is closing windows to install; false during preflight, cleanup or deferred staging. */
   isNativeUpdateInstallUnderWay(): boolean {
     const { handoff, installer } = this.updater
-    return handoff.nativeInvoked && !installer.isAwaitingMacStaging()
+    return handoff.isNativeInvoked && !installer.isAwaitingMacStaging()
   }
 
   getUpdateStatus(): UpdateStatus {
@@ -196,8 +196,9 @@ export class UpdaterSetup {
       preparation
     } = this.updater
     // Keep direct-window callers compatible; desktop composition supplies the lifecycle getter.
-    status.getMainWindow =
+    status.connectWindow(
       opts?.getMainWindow ?? (mainWindow ? () => mainWindow : status.getMainWindow)
+    )
     settings.connect(opts ?? {})
     nudges.connectStore(opts ?? {})
     requiredRestart.connect(opts?.teamRestart)
@@ -232,8 +233,9 @@ export class UpdaterSetup {
       autoUpdater.disableDifferentialDownload = false
     }
     // Implicit quit install requires interactive mode and an explicit non-root/AppImage marker; serve requires handoff.
-    quitTimeInstall.isSupported =
+    quitTimeInstall.setSupported(
       settings.installMode === 'interactive' && getLinuxPackageType() === 'non-root'
+    )
     autoUpdater.autoInstallOnAppQuit = false
     quitTimeInstall.applyTeamPolicy()
     // MacUpdater ignores quitAndInstall arguments; only the surviving CLI supervisor may relaunch serve.

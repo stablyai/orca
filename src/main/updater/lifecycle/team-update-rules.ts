@@ -72,8 +72,7 @@ export class TeamUpdateRules {
     if (feed.loadedUpdater) {
       feed.loadedUpdater.autoInstallOnAppQuit = false
     }
-    check.attempts.finish()
-    check.launchPending = false
+    check.stop()
     available.clear()
     feed.restoreRelease()
     status.send({ state: 'error', ...updaterCodedMessage('teamUpdatePolicy') })

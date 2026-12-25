@@ -7,7 +7,7 @@ import type { AvailableUpdate } from '../lifecycle/available-update'
 import type { TeamUpdateRules } from '../lifecycle/team-update-rules'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import type { UpdaterSettings } from '../lifecycle/updater-settings'
-import { QUIT_AND_INSTALL_DELAY_MS, type UpdateInstallTrigger } from '../lifecycle/updater-state'
+import type { UpdateInstallTrigger } from '../lifecycle/updater-state'
 import { wslMoveInstallHold } from '../lifecycle/updater-wsl-move-install-hold'
 import {
   getLinuxPackageType,
@@ -29,17 +29,17 @@ import type { UpdateInstaller } from './update-installer'
 export class InstallRequests {
   constructor(
     private readonly updater: {
-      settings: UpdaterSettings
-      feed: UpdateFeed
-      available: AvailableUpdate
-      check: UpdateCheckRun
+      settings: Pick<UpdaterSettings, 'installMode'>
+      feed: Pick<UpdateFeed, 'isSelectingBuild'>
+      available: Pick<AvailableUpdate, 'isInstallable'>
+      check: Pick<UpdateCheckRun, 'stop'>
       status: UpdateStatusPublisher
       teamRules: TeamUpdateRules
       handoff: InstallHandoff
-      preparation: InstallPreparation
-      quitTimeInstall: QuitTimeInstall
-      requiredRestart: RequiredTeamRestart
-      installer: UpdateInstaller
+      preparation: Pick<InstallPreparation, 'deferUnsupervisedServe'>
+      quitTimeInstall: Pick<QuitTimeInstall, 'isMacStagingDeferred'>
+      requiredRestart: Pick<RequiredTeamRestart, 'recordAttempt'>
+      installer: Pick<UpdateInstaller, 'run'>
     }
   ) {}
 
@@ -70,8 +70,7 @@ export class InstallRequests {
       return { accepted: false, reason: 'unsupported-install' }
     }
     // A queued check must not repoint the feed while native staging or installation is pending.
-    check.attempts.finish()
-    check.launchPending = false
+    check.stop()
     if (
       !quitTimeInstall.isMacStagingDeferred() &&
       deferMacQuitUntilInstallerReady(
@@ -87,10 +86,7 @@ export class InstallRequests {
     if (process.platform === 'darwin') {
       setMacInstallPreflightInProgress(true)
     }
-    // Defer quit one tick so the renderer can flush state before windows close.
-    handoff.requestTimer = setTimeout(() => {
-      void this.install(trigger, isCurrentTeamRestart)
-    }, QUIT_AND_INSTALL_DELAY_MS)
+    handoff.request(() => void this.install(trigger, isCurrentTeamRestart))
     return { accepted: true }
   }
 
@@ -101,15 +97,13 @@ export class InstallRequests {
     const { status, teamRules, handoff, installer, requiredRestart } = this.updater
     const version = status.pendingInstallVersion()
     if (isCurrentTeamRestart && !isCurrentTeamRestart()) {
-      handoff.requestTimer = null
-      handoff.reset()
+      handoff.abandonRequest()
       return
     }
     if (trigger === 'team-policy' || teamRules.requires(version)) {
       const recordSaved = await requiredRestart.recordAttempt(version, trigger === 'team-policy')
       if (!recordSaved) {
-        handoff.requestTimer = null
-        handoff.reset()
+        handoff.abandonRequest()
         return
       }
     }

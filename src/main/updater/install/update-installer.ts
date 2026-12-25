@@ -57,15 +57,12 @@ export class UpdateInstaller {
       quitTimeInstall,
       requiredRestart
     } = this.updater
-    if (handoff.inProgress) {
+    if (handoff.isInProgress) {
       recordUpdaterLifecycle('quit_and_install_ignored', { reason: 'already-in-progress' })
       return
     }
 
-    if (handoff.requestTimer) {
-      clearTimeout(handoff.requestTimer)
-      handoff.requestTimer = null
-    }
+    handoff.clearRequestTimer()
 
     const pendingVersion = status.pendingInstallVersion()
     const canProceed = (): boolean => {
@@ -107,12 +104,8 @@ export class UpdateInstaller {
     if (!canProceed()) {
       return
     }
-    check.attempts.finish()
-    check.launchPending = false
-    handoff.inProgress = true
-
-    // Block activate before any work so the old bundle cannot reopen during ShipIt replacement.
-    handoff.quittingForUpdate = true
+    check.stop()
+    handoff.begin()
     let preparingProfile = false
 
     try {
@@ -152,7 +145,7 @@ export class UpdateInstaller {
           version: pendingVersion || null
         })
         // Recovery may have cleared the handoff; never invoke installation afterward.
-        if (!handoff.inProgress) {
+        if (!handoff.isInProgress) {
           return
         }
         if (!canProceed()) {
@@ -181,7 +174,7 @@ export class UpdateInstaller {
 
         // Mark before native invoke so synchronous errors can recover; pre-native errors cannot.
         setMacInstallPreflightInProgress(false)
-        handoff.nativeInvoked = true
+        handoff.markNativeInvoked()
         installerSessionRelease.freezeWindowListForInstaller()
         // Invoke before destroying PTYs/close guards so synchronous failure leaves the app usable.
         const supervisorOwnsRelaunch = settings.installMode === 'supervised-headless-serve'
@@ -190,7 +183,7 @@ export class UpdateInstaller {
         span.addEvent('native_quit_and_install_invoked')
 
         // Synchronous error dispatch may already have cleared the handoff; skip destructive prep.
-        if (!handoff.inProgress) {
+        if (!handoff.isInProgress) {
           // Recovery set the status; mark the span failed rather than return traced success.
           span.fail(
             status.current.state === 'error'
@@ -203,8 +196,7 @@ export class UpdateInstaller {
         // Deferred Squirrel staging outlives quitAndInstall; keep the server intact until staging succeeds.
         if (quitTimeInstall.isMacStagingDeferred() && !isMacInstallerReady()) {
           // MacUpdater's retained completion listener can install late; report timeout without abandoning the live handoff.
-          handoff.macStagingTimer = setTimeout(() => {
-            handoff.macStagingTimer = null
+          handoff.awaitMacStaging(() => {
             recordUpdaterLifecycle(
               'macos_deferred_staging_slow',
               { timeoutMs: MAC_DEFERRED_STAGING_TIMEOUT_MS },
@@ -217,7 +209,7 @@ export class UpdateInstaller {
               ...(pendingVersion ? { version: pendingVersion } : {}),
               retryable: false
             })
-          }, MAC_DEFERRED_STAGING_TIMEOUT_MS)
+          })
           span.addEvent('awaiting_squirrel_staging')
           return
         }
@@ -237,7 +229,7 @@ export class UpdateInstaller {
         this.recordPostCommitCleanupFailure(error)
         return
       }
-      const quitAndInstallNativeInvokedBeforeReset = handoff.nativeInvoked
+      const quitAndInstallNativeInvokedBeforeReset = handoff.isNativeInvoked
       failServeUpdateHandoff('Could not invoke the native updater.')
       handoff.reset()
       recordUpdaterLifecycle(

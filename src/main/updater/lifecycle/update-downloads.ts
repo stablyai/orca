@@ -27,19 +27,19 @@ import { AUTO_UPDATE_RETRY_INTERVAL_MS } from './updater-state'
 export class UpdateDownloads {
   constructor(
     private readonly updater: {
-      settings: UpdaterSettings
+      settings: Pick<UpdaterSettings, 'isAutomaticDownloadAndInstallEnabled'>
       feed: UpdateFeed
       available: AvailableUpdate
-      check: UpdateCheckRun
+      check: Pick<UpdateCheckRun, 'launchPending' | 'queuedUserCheck'>
       status: UpdateStatusPublisher
-      schedule: UpdateCheckSchedule
+      schedule: Pick<UpdateCheckSchedule, 'scheduleIn'>
       teamRules: TeamUpdateRules
       quitTimeInstall: QuitTimeInstall
-      requiredRestart: RequiredTeamRestart
-      macStaging: MacStagingWatch
-      handoff: InstallHandoff
-      preparation: InstallPreparation
-      installs: InstallRequests
+      requiredRestart: Pick<RequiredTeamRestart, 'publishDownload'>
+      macStaging: Pick<MacStagingWatch, 'finish' | 'version'>
+      handoff: Pick<InstallHandoff, 'isAdmitted' | 'isRequested'>
+      preparation: Pick<InstallPreparation, 'deferUnsupervisedServe'>
+      installs: Pick<InstallRequests, 'request'>
     }
   ) {}
 
@@ -55,8 +55,9 @@ export class UpdateDownloads {
     if (offer.state === 'available') {
       quitTimeInstall.applyToOffer(required)
     }
-    available.automaticOfferVersion =
+    available.setAutomaticOffer(
       eligible && backgroundCheck && offer.state === 'available' ? offer.version : null
+    )
     const autoDownload =
       backgroundCheck &&
       check.queuedUserCheck === null &&
@@ -101,14 +102,11 @@ export class UpdateDownloads {
         return
       }
     }
-    if (
-      download.state !== 'downloaded' ||
-      download.version !== available.automaticDownloadVersion
-    ) {
+    if (download.state !== 'downloaded' || !available.isAutomaticDownload(download.version)) {
       status.send(download)
       return
     }
-    if (handoff.requestTimer || handoff.inProgress) {
+    if (handoff.isRequested) {
       return
     }
     const automatic = settings.isAutomaticDownloadAndInstallEnabled()
@@ -135,7 +133,7 @@ export class UpdateDownloads {
       app.isPackaged &&
       settings.isAutomaticDownloadAndInstallEnabled() &&
       quitTimeInstall.isSupported &&
-      available.automaticOfferVersion === version &&
+      available.isAutomaticOffer(version) &&
       feed.isRoutine
     )
   }
@@ -156,7 +154,7 @@ export class UpdateDownloads {
       feed.isSelectingBuild ||
       handoff.isAdmitted ||
       macStaging.version !== null ||
-      available.downloadInFlight
+      available.isDownloadInFlight
     ) {
       return
     }
@@ -192,8 +190,7 @@ export class UpdateDownloads {
       return
     }
     macStaging.finish()
-    available.automaticDownloadVersion = automatic ? version : null
-    available.downloadInFlight = true
+    available.beginDownload(version, automatic)
     const localBuildDownload = feed.source === 'local'
     beginMacUpdateDownload()
     // Acknowledge acceptance before setup delays progress events so the card responds immediately.
@@ -206,7 +203,7 @@ export class UpdateDownloads {
     })
     const startDownload = async (): Promise<void> => {
       if (teamRules.hold(version)) {
-        available.downloadInFlight = false
+        available.endDownload()
         return
       }
       void prestageBunAotRuntimeForUpdate(version)
@@ -214,7 +211,7 @@ export class UpdateDownloads {
         prepareElectronUpdaterProxySession()
         await feed.autoUpdater().downloadUpdate()
       } catch (err) {
-        available.downloadInFlight = false
+        available.endDownload()
         const message = errorMessage(err)
         if (localBuildDownload) {
           status.sendLocalBuildError(message)

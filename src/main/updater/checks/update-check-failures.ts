@@ -150,11 +150,8 @@ export class UpdateCheckFailures {
       `[updater] prerelease manifest missing for ${retry.primaryTag}; retrying once against ${url}`
     )
     feed.pointAt(url)
-    check.userInitiated = Boolean(userInitiated)
-    check.launchPending = !userInitiated
-    check.attempts.armStallTimer(attemptId)
     void check
-      .launch(attemptId)
+      .relaunch(attemptId, Boolean(userInitiated))
       .then(() => results.settleAfterGrace(attemptId))
       .catch((err) => {
         if (!check.attempts.isActive(attemptId)) {
@@ -162,9 +159,9 @@ export class UpdateCheckFailures {
         }
         const fallbackMessage = String(err?.message ?? err)
         if (userInitiated) {
-          check.userInitiated = false
+          check.releaseFromUser()
         } else {
-          check.launchPending = false
+          check.endLaunch()
         }
         check.prereleaseFallback.suppressEventFailure(fallbackMessage)
         check.prereleaseFallback.consumeResult()

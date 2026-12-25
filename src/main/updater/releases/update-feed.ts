@@ -4,26 +4,47 @@ import type { UpdateSource } from '../../../shared/updater/update-status-types'
 import type { TeamUpdatePolicy } from './updater-release-policy'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
+type FeedSource = 'release' | UpdateSource
+type ChosenBuildKind = 'local' | 'pinned'
+
 /** Where electron-updater looks for updates: the release feed, a pinned build or a local one. */
 export class UpdateFeed {
-  source: 'release' | UpdateSource = 'release'
-  // Pinned release tags still represent deliberate downgrades; bypass newer-only gates.
-  isPinnedBuild = false
-  isSelectingLocalBuild = false
-  // Dev-channel/tag jumps permit intentional downgrade from the real release feed.
-  isSelectingPinnedBuild = false
+  private currentSource: FeedSource = 'release'
+  private pinned = false
+  private readonly selecting = new Set<ChosenBuildKind>()
   private updater: ElectronAutoUpdater | null = null
   private localBuild: LocalBuildFeed | null = null
   // Modifier checks include prereleases but still pin a manifest-probed tag, skipping cancelled RCs.
   private includesPrereleases = false
   private teamControlsPrereleases = false
 
+  get source(): FeedSource {
+    return this.currentSource
+  }
+
+  /** Pinned release tags still represent deliberate downgrades; bypass newer-only gates. */
+  get isPinnedBuild(): boolean {
+    return this.pinned
+  }
+
   get isRoutine(): boolean {
-    return this.source === 'release' && !this.isPinnedBuild
+    return this.currentSource === 'release' && !this.pinned
   }
 
   get isSelectingBuild(): boolean {
-    return this.isSelectingLocalBuild || this.isSelectingPinnedBuild
+    return this.selecting.size > 0
+  }
+
+  isSelecting(kind: ChosenBuildKind): boolean {
+    return this.selecting.has(kind)
+  }
+
+  startSelecting(kind: ChosenBuildKind): void {
+    this.selecting.add(kind)
+  }
+
+  finishSelecting(kind: ChosenBuildKind): void {
+    this.selecting.delete(kind)
   }
 
   get includePrerelease(): boolean {
@@ -47,7 +68,13 @@ export class UpdateFeed {
 
   useLocalBuild(build: LocalBuildFeed): void {
     this.localBuild = build
-    this.source = 'local'
+    this.currentSource = 'local'
+  }
+
+  usePinnedBuild(source: FeedSource): void {
+    this.closeLocalBuild()
+    this.currentSource = source
+    this.pinned = true
   }
 
   closeLocalBuild(): void {
@@ -60,8 +87,8 @@ export class UpdateFeed {
 
   restoreRelease(): void {
     this.closeLocalBuild()
-    this.source = 'release'
-    this.isPinnedBuild = false
+    this.currentSource = 'release'
+    this.pinned = false
     if (this.updater) {
       this.updater.allowDowngrade = false
       this.updater.disableDifferentialDownload = false

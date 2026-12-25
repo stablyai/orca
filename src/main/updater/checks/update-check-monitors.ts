@@ -158,7 +158,7 @@ export class UpdateCheckMonitors {
     if (!this.nudgeCheckTimer) {
       this.scheduleNudgeCheck()
     }
-    schedule.isTeamPolicyCheckPending = true
+    schedule.markTeamPolicyCheckPending()
     if (!checks.runInBackground()) {
       schedule.scheduleIn(TEAM_POLICY_CHECK_RETRY_MS)
     }

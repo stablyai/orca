@@ -5,7 +5,7 @@ import type { UpdateFeed } from '../releases/update-feed'
 
 /** Whether a download installs when Orca quits normally, or waits for a restart someone asked for. */
 export class QuitTimeInstall {
-  isSupported = false
+  private supported = false
   private requiredDownloadVersion: string | undefined
   private isMacStagingHeldForTeam = false
 
@@ -18,6 +18,14 @@ export class QuitTimeInstall {
     }
   ) {}
 
+  get isSupported(): boolean {
+    return this.supported
+  }
+
+  setSupported(supported: boolean): void {
+    this.supported = supported
+  }
+
   // These downloads reach Squirrel inside quitAndInstall, after the final policy check.
   isMacStagingDeferred(): boolean {
     return (
@@ -29,7 +37,7 @@ export class QuitTimeInstall {
 
   applyToOffer(required: boolean): void {
     const { feed, teamRules } = this.updater
-    if (feed.loadedUpdater && this.isSupported) {
+    if (feed.loadedUpdater && this.supported) {
       this.isMacStagingHeldForTeam = teamRules.defersMacStaging()
       feed.loadedUpdater.autoInstallOnAppQuit = !required && !this.isMacStagingHeldForTeam
     }
@@ -52,7 +60,7 @@ export class QuitTimeInstall {
 
   applyTeamPolicy(): void {
     const { feed, status, teamRules } = this.updater
-    if (feed.loadedUpdater && this.isSupported) {
+    if (feed.loadedUpdater && this.supported) {
       const version = status.pendingInstallVersion()
       feed.loadedUpdater.autoInstallOnAppQuit =
         !this.isMacStagingDeferred() &&

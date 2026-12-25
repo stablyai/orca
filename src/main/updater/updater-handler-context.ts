@@ -52,9 +52,8 @@ export type UpdaterHandlerContext = {
   scheduleAutomaticUpdateCheck: (delayMs: number) => void
   shouldSuppressMissingManifestPrereleaseFallbackEvent: (message: string, error: unknown) => boolean
   suppressMissingManifestPrereleaseFallbackPromiseFailure: (message: string) => void
-  setAvailableReleaseUrl: (releaseUrl: string | null) => void
-  setAvailableVersion: (version: string | null) => void
-  setUserInitiatedCheck: (value: boolean) => void
+  offerAvailableVersion: (version: string) => void
+  clearUserInitiatedCheck: () => void
 }
 
 /** What electron-updater's events read from and tell the rest of the updater. */
@@ -81,9 +80,7 @@ export function createUpdaterHandlerContext(
   const { attempts, prereleaseFallback } = check
   return {
     autoUpdater,
-    clearBackgroundCheckLaunchPending: () => {
-      check.launchPending = false
-    },
+    clearBackgroundCheckLaunchPending: () => check.endLaunch(),
     clearAvailableUpdateContext: () => available.clear(),
     consumeMissingManifestPrereleaseFallbackResult: () => prereleaseFallback.consumeResult(),
     getPublishingWindowLastGoodCheck: () => check.publishingWindowLastGood,
@@ -94,7 +91,7 @@ export function createUpdaterHandlerContext(
     getPendingInstallVersion: () => status.pendingInstallVersion(),
     getUserInitiatedCheck: () => check.userInitiated,
     handleQuitAndInstallFailure: (error) => installer.recoverFromFailure(error),
-    isQuitAndInstallHandoffActive: () => handoff.inProgress,
+    isQuitAndInstallHandoffActive: () => handoff.isInProgress,
     hasInstallableDownloadedVersion: () => available.isInstallable(),
     isLocalBuildCheck: () => feed.source === 'local',
     // Explicit pinned jumps may target versions older than the running build.
@@ -130,14 +127,7 @@ export function createUpdaterHandlerContext(
       prereleaseFallback.consumeSuppressedEvent(message, error),
     suppressMissingManifestPrereleaseFallbackPromiseFailure: (message) =>
       prereleaseFallback.suppressPromiseFailure(message),
-    setAvailableReleaseUrl: (releaseUrl) => {
-      available.releaseUrl = releaseUrl
-    },
-    setAvailableVersion: (version) => {
-      available.version = version
-    },
-    setUserInitiatedCheck: (value) => {
-      check.userInitiated = value
-    }
+    offerAvailableVersion: (version) => available.offer(version),
+    clearUserInitiatedCheck: () => check.releaseFromUser()
   }
 }

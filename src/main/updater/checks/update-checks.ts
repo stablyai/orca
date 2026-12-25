@@ -38,15 +38,18 @@ export class UpdateChecks {
       feed: UpdateFeed
       check: UpdateCheckRun
       status: UpdateStatusPublisher
-      schedule: UpdateCheckSchedule
+      schedule: Pick<
+        UpdateCheckSchedule,
+        'clearTeamPolicyCheckPending' | 'isTeamPolicyCheckPending'
+      >
       results: UpdateCheckResults
-      failures: UpdateCheckFailures
-      teamRules: TeamUpdateRules
+      failures: Pick<UpdateCheckFailures, 'report'>
+      teamRules: Pick<TeamUpdateRules, 'hold'>
       feedPin: ReleaseFeedPin
-      chosenBuilds: ChosenBuildChecks
-      nudges: UpdateNudgeCampaign
-      handoff: InstallHandoff
-      macStaging: MacStagingWatch
+      chosenBuilds: Pick<ChosenBuildChecks, 'checkLocalBuild' | 'checkPinnedBuild'>
+      nudges: Pick<UpdateNudgeCampaign, 'getPendingId' | 'setActive'>
+      handoff: Pick<InstallHandoff, 'isAdmitted'>
+      macStaging: Pick<MacStagingWatch, 'version'>
     }
   ) {}
 
@@ -90,13 +93,10 @@ export class UpdateChecks {
       status.send({ state: 'not-available' })
       return false
     }
-    schedule.isTeamPolicyCheckPending = false
+    schedule.clearTeamPolicyCheckPending()
     // Set the campaign before events; persist its ID so the card remains dismissible after relaunch.
     nudges.setActive(nudgeId)
-    // Track launch before delayed checking events so rapid focus/resume cannot start duplicates.
-    check.launchPending = true
-    check.promotedToUserInitiated = false
-    const attemptId = check.begin()
+    const attemptId = check.beginInBackground()
     const launch = (): Promise<unknown> | undefined => {
       if (handoff.isAdmitted) {
         return undefined
@@ -127,11 +127,7 @@ export class UpdateChecks {
           return
         }
         const wasUserInitiated = check.settledUserInitiated
-        check.launchPending = false
-        check.promotedToUserInitiated = false
-        if (wasUserInitiated) {
-          check.userInitiated = false
-        }
+        check.forgetLaunch()
         void failures.report(String(err?.message ?? err), wasUserInitiated, 'promise', err)
       })
     return true
@@ -224,33 +220,32 @@ export class UpdateChecks {
     }
 
     const checkAlreadyInFlight = check.launchPending || status.current.state === 'checking'
-    check.userInitiated = true
+    check.claimForUser()
     // Manual checks are campaign-independent; clear the marker so dismiss cannot consume a nudge.
     nudges.setActive(null)
     // Acknowledge before feed pinning/events; status equality dedupes broadcasts.
     status.send({ state: 'checking', userInitiated: true })
     if (checkAlreadyInFlight) {
-      check.promotedToUserInitiated = true
-      check.attempts.rearmStallTimer()
+      check.promoteToUserInitiated()
       if (
         checkVariant !== 'default' ||
         options?.ignoreUpdateDelay !== undefined ||
         targetTag !== undefined
       ) {
         // Queue explicit channel, delay-bypass, or pinned targetTag requests after the active check settles.
-        check.queuedUserCheck = {
+        check.queueUserCheck({
           ...optionsForVariant(checkVariant),
           ...(options?.ignoreUpdateDelay !== undefined
             ? { ignoreUpdateDelay: options.ignoreUpdateDelay }
             : {}),
           ...(targetTag !== undefined ? { targetTag } : {})
-        }
+        })
       }
       return
     }
 
     // Set only for a fresh launch so an unconsumed bypass cannot leak into a later background check.
-    feedPin.ignoreDelayOnce = Boolean(options?.ignoreUpdateDelay)
+    feedPin.setIgnoreDelayOnce(Boolean(options?.ignoreUpdateDelay))
     const attemptId = check.begin()
     const launch = (): Promise<unknown> | undefined => {
       if (handoff.isAdmitted) {
@@ -279,7 +274,7 @@ export class UpdateChecks {
         if (!check.attempts.isActive(attemptId)) {
           return
         }
-        check.userInitiated = false
+        check.releaseFromUser()
         void failures.report(String(err?.message ?? err), true, 'promise', err)
       })
   }

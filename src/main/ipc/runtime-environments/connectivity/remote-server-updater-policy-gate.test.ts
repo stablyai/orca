@@ -48,7 +48,7 @@ function hostStatus(overrides: Partial<RuntimeStatus> = {}): RuntimeStatus {
 
 function hostWithDownload(version: string) {
   const updater = createUpdaterCollaborators()
-  updater.available.version = version
+  updater.available.offer(version)
   updater.status.send({ state: 'downloaded', version })
   const requestRestart = vi.spyOn(updater.installs, 'request').mockReturnValue({ accepted: true })
   return {
