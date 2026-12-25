@@ -1,5 +1,9 @@
 import { stopAwaitingWorker } from './awaiting-worker-stop'
-import { refuseCloseOfHeldTerminal, settleStopAfterClose } from './worker-stop-terminal-close'
+import {
+  federatedUnprovenStopReceipt,
+  refuseCloseOfHeldTerminal,
+  settleStopAfterClose
+} from './worker-stop-terminal-close'
 import { stopStructuredDispatch, unknownReceipt } from './structured-worker-dispatch-stop'
 import { isWorkerAwaitingAgent } from '../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { cancelWorkerStartWait } from '../start/readiness/worker-start-waits'
@@ -118,14 +122,7 @@ export async function stopSingleWorker(
         }
       }
       return {
-        ...unknownReceipt(
-          dispatchId,
-          db.markWorkerStopUnknown(
-            dispatchId,
-            remote.lastError ?? `The worker server returned ${remote.state}.`
-          ),
-          remote.processAction
-        ),
+        ...federatedUnprovenStopReceipt(db, dispatchId, remote),
         ...remoteHelpers(remote, status, server.name)
       }
     } catch (error) {
@@ -230,11 +227,14 @@ export async function stopSingleWorker(
     .then((close) => ({ close }) as const)
     .catch((error: unknown) => ({ error: errorMessage(error) }) as const)
   const unproven = settleStopAfterClose(db, dispatchId, closed)
-  if (unproven) {
+  if (unproven && db.getWorkerDispatch(dispatchId)?.state !== 'abandoned') {
     return unproven
   }
   bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
   runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+  if (unproven) {
+    return unproven
+  }
   return {
     dispatchId,
     state: db.getWorkerDispatch(dispatchId)?.state ?? 'stopped',

@@ -1,9 +1,9 @@
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import { isWorkerStopTurnUnproven } from '../../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
 import { isUserKeptWorkerTerminalOwner } from '../../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
 import type { WorkerStopReceipt } from '../../../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import { describeUnconfirmedAgentStop } from '../../../../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { RuntimeTerminalClose } from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RemoteStopReceipt } from './worker-stop-remote-receipt'
 import { unknownReceipt } from './structured-worker-dispatch-stop'
 
 /** The receipt of a stop that may not close its terminal: the user keeps it, or the worker no longer owns it. */
@@ -17,9 +17,8 @@ export function refuseCloseOfHeldTerminal(
     return null
   }
   const worker = db.getWorkerDispatch(dispatchId)
-  // The pane's exit already recorded this stop's outcome.
   if (worker && worker.state !== 'stopping') {
-    return unknownReceipt(dispatchId, worker, 'none')
+    return settledByExitReceipt(dispatchId, worker, 'none')
   }
   const held = kept ? 'retained' : (resource?.ownership_state ?? 'unproven')
   return unknownReceipt(
@@ -27,6 +26,16 @@ export function refuseCloseOfHeldTerminal(
     db.markWorkerStopUnknown(dispatchId, `The worker terminal is ${held}; no terminal was closed.`),
     'none'
   )
+}
+
+/** The process is gone; an agent whose turn may run on elsewhere is still reported as unconfirmed. */
+function settledByExitReceipt(
+  dispatchId: string,
+  worker: { state: string; last_error: string | null },
+  processAction: string
+): WorkerStopReceipt {
+  const state = worker.state === 'abandoned' ? 'stop_unknown' : worker.state
+  return unknownReceipt(dispatchId, { ...worker, state }, processAction)
 }
 
 /** Settles the stop, or returns the receipt of a close that did not prove it. */
@@ -41,9 +50,8 @@ export function settleStopAfterClose(
     return null
   }
   const processAction = 'error' in closed ? 'unknown' : 'closed_agent_terminal'
-  // The pane's exit already recorded this stop's outcome.
   if (worker && worker.state !== 'stopping') {
-    return unknownReceipt(dispatchId, worker, processAction)
+    return settledByExitReceipt(dispatchId, worker, processAction)
   }
   if ('error' in closed) {
     return unknownReceipt(
@@ -52,14 +60,37 @@ export function settleStopAfterClose(
       processAction
     )
   }
-  if (!closed.close.ptyKilled || (worker && isWorkerStopTurnUnproven(worker))) {
-    // Tab retirement, or a killed PTY whose turn runs elsewhere, does not prove the agent stopped.
+  if (!closed.close.ptyKilled) {
+    // Tab retirement alone does not prove the agent stopped.
     return unknownReceipt(
       dispatchId,
       db.markWorkerStopUnknown(dispatchId, describeUnconfirmedAgentStop(closed.close)),
       processAction
     )
   }
-  db.settleWorkerStop(dispatchId)
-  return null
+  const settled = db.settleWorkerStop(dispatchId, describeUnconfirmedAgentStop(closed.close))
+  return settled.state === 'stopped'
+    ? null
+    : settledByExitReceipt(dispatchId, settled, processAction)
+}
+
+/** A host that killed the process without confirming the stop could not prove the agent's turn ended. */
+export function federatedUnprovenStopReceipt(
+  db: OrchestrationDb,
+  dispatchId: string,
+  remote: RemoteStopReceipt
+): WorkerStopReceipt {
+  const reason = remote.lastError ?? `The worker server returned ${remote.state}.`
+  const { close } = remote
+  const processKilled =
+    typeof close === 'object' && close !== null && 'ptyKilled' in close && close.ptyKilled === true
+  if (remote.state === 'stop_unknown' && processKilled) {
+    const worker = db.reconcileFederatedWorkerStop(dispatchId, { reason })
+    return settledByExitReceipt(dispatchId, worker, remote.processAction)
+  }
+  return unknownReceipt(
+    dispatchId,
+    db.markWorkerStopUnknown(dispatchId, reason),
+    remote.processAction
+  )
 }

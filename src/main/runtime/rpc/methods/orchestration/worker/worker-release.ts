@@ -67,9 +67,12 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
         }
       }
       if (requested.disposition === 'already_released') {
-        if (!requested.resource) {
-          await closeWorkerBoundTerminals(runtime, db, params.dispatch)
-        }
+        // An exit released the terminal without closing what the worker opened.
+        await closeWorkerBoundTerminals(
+          runtime,
+          db,
+          requested.resource?.origin_dispatch_id ?? params.dispatch
+        )
         return {
           dispatchId: params.dispatch,
           state: 'already_released',

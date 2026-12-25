@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { bindWorkerTerminal } from '../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
 import { observeTerminalWorkerExit } from '../../../../../orchestration/workers/lifecycle/worker-exit-observation'
 import {
+  coordinatorPaneKey,
   createWorkerReleaseFixture,
   workerIncarnation,
   workerPaneKey,
@@ -10,6 +12,7 @@ import {
 
 let fixture: WorkerReleaseFixture
 let dispatchId: string
+let taskId: string
 let rows: AgentStatusIpcPayload[]
 let rowChanged: (paneKey: string) => void
 
@@ -34,7 +37,7 @@ beforeEach(async () => {
   rowChanged = () => {}
   fixture = createWorkerReleaseFixture()
   const { runtime } = fixture
-  dispatchId = (await fixture.startWorker()).dispatchId
+  ;({ dispatchId, taskId } = await fixture.startWorker())
   vi.spyOn(runtime, 'showTerminal').mockImplementation(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stop reads only these fields of a shown terminal.
     async (handle) => ({ handle, status: 'running', agentIdentity: 'hermes' }) as never
@@ -162,9 +165,22 @@ it.each(['during', 'after'])(
       type: 'status',
       deliveryContract: 'current_delivery'
     })
+    const devPaneKey = 'tab_dev:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    bindWorkerTerminal(db, {
+      dispatchId,
+      terminalHandle: 'term_dev',
+      paneKey: devPaneKey,
+      role: 'created'
+    })
+    vi.mocked(runtime.getTerminalPaneKey).mockImplementation(
+      (handle) =>
+        ({ term_coord: coordinatorPaneKey, term_worker: workerPaneKey, term_dev: devPaneKey })[
+          handle
+        ] ?? null
+    )
     report('waiting')
     vi.mocked(runtime.closeTerminal).mockImplementation(async (handle) => {
-      if (when === 'during') {
+      if (when === 'during' && handle === 'term_worker') {
         paneExits()
       }
       return { handle, tabId: 'tab-worker', ptyKilled: true }
@@ -175,7 +191,7 @@ it.each(['during', 'after'])(
     }
 
     expect(db.getWorkerDispatch(dispatchId)).toMatchObject({
-      state: 'stop_unknown',
+      state: 'abandoned',
       stage: 'agent_turn_unproven'
     })
     expect(db.getDispatchContextById(dispatchId)).toMatchObject({
@@ -188,5 +204,16 @@ it.each(['during', 'after'])(
     expect(
       db.db.prepare("SELECT 1 FROM messages WHERE id LIKE 'msg_undelivered_%'").all()
     ).toHaveLength(1)
+    expect(runtime.closeTerminal).toHaveBeenCalledWith('term_dev')
+    // A helper this worker was still starting must stop with it.
+    expect(db.isWorkerStopRequested(dispatchId)).toBe(true)
+    await expect(
+      fixture.call('orchestration.workerStart', {
+        task: taskId,
+        from: 'term_coord',
+        agent: 'codex',
+        retryOf: dispatchId
+      })
+    ).resolves.toMatchObject({ state: 'ready' })
   }
 )

@@ -84,6 +84,9 @@ export async function stopRemoteAttachment(
         params.dispatchId,
         describeUnconfirmedAgentStop(close)
       )
+      if (close.ptyKilled) {
+        await closeStoppedWorkerTerminals(runtime, db, params.dispatchId)
+      }
       return {
         dispatchId: params.dispatchId,
         state: attachment.state,

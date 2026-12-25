@@ -8,7 +8,7 @@ import {
 import { isEquivalentPaneKey } from '../pane-key-match'
 import { refuseStopWhileKeptOpen } from '../worker-terminal/worker-terminal-user-keep'
 import type { OrchestrationDb } from '../orchestration-db'
-import { isWorkerStopTurnUnproven } from './worker-stop-turn-proof'
+import { TURN_UNPROVEN_STAGE, isFencedByStop, isStopTurnUnproven } from './worker-stop-turn-proof'
 import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
 import { markUnreadFollowUpMail } from '../dispatch-context/worker-follow-up-lineage'
 import { releaseExitedWorkerTerminalInTransaction } from '../worker-terminal/worker-terminal-release'
@@ -39,9 +39,9 @@ export function isDispatchProcessCurrent(
 
 /** worker-stop fenced this Dispatch: it starts no helper, and a helper it was starting stops when that start ends. */
 export function isWorkerStopRequested(this: OrchestrationDb, dispatchId: string): boolean {
-  const state =
-    this.getWorkerDispatch(dispatchId)?.state ?? this.getRemoteDispatchAttachment(dispatchId)?.state
-  return state === 'stopping' || state === 'stop_unknown' || state === 'stopped'
+  return isFencedByStop(
+    this.getWorkerDispatch(dispatchId) ?? this.getRemoteDispatchAttachment(dispatchId)
+  )
 }
 
 /** Every Dispatch this one started as its helper, oldest first. */
@@ -121,17 +121,13 @@ export function beginWorkerStop(
   }
 }
 
-/** Settles a stop whose process is proven gone; while its agent's turn may run on, the worker stays stop_unknown. */
-export function settleWorkerStop(
-  this: OrchestrationDb,
-  dispatchId: string,
-  reason?: string
-): WorkerDispatchRow {
+/** Settles a stop whose process is proven gone; one whose agent's turn may run on is abandoned, never stopped. */
+export function settleWorkerStop(this: OrchestrationDb, dispatchId: string, reason?: string) {
   this.db.exec('BEGIN IMMEDIATE')
   try {
     const worker = this.getWorkerDispatch(dispatchId)
     const dispatch = this.getDispatchContextById(dispatchId)
-    const unproven = worker !== undefined && isWorkerStopTurnUnproven(worker)
+    const unproven = worker !== undefined && isStopTurnUnproven(worker)
     if (!worker || !dispatch || (worker.state !== 'stopping' && !unproven)) {
       throw new OrchestrationError('dispatch_inactive', `Dispatch ${dispatchId} is not stopping.`)
     }
@@ -139,7 +135,7 @@ export function settleWorkerStop(
       entity: 'worker',
       id: dispatchId,
       from: worker.state,
-      to: unproven ? 'stop_unknown' : 'stopped',
+      to: unproven ? 'abandoned' : 'stopped',
       projection: {
         ...(unproven ? { last_error: reason ?? worker.last_error } : { stage: 'process_stopped' }),
         updated_at: new Date().toISOString()
@@ -171,7 +167,8 @@ export function settleWorkerStop(
 
 export function reconcileFederatedWorkerStop(
   this: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  unprovenTurn?: { reason: string | null }
 ): WorkerDispatchRow {
   const transaction = beginLifecycleWriteTransaction(this.db, 'federated_worker_stop_reconcile')
   try {
@@ -197,10 +194,10 @@ export function reconcileFederatedWorkerStop(
       entity: 'worker',
       id: dispatchId,
       from: worker.state,
-      to: 'stopped',
+      to: unprovenTurn ? 'abandoned' : 'stopped',
       projection: {
-        stage: 'process_stopped',
-        last_error: null,
+        stage: unprovenTurn ? TURN_UNPROVEN_STAGE : 'process_stopped',
+        last_error: unprovenTurn?.reason ?? null,
         updated_at: new Date().toISOString()
       }
     })
@@ -278,7 +275,7 @@ export function markWorkerStopUnknown(
       from: 'stopping',
       to: 'stop_unknown',
       projection: {
-        stage: isWorkerStopTurnUnproven(worker) ? worker.stage : 'stop_outcome_unknown',
+        stage: isStopTurnUnproven(worker) ? worker.stage : 'stop_outcome_unknown',
         last_error: reason,
         updated_at: new Date().toISOString()
       }
