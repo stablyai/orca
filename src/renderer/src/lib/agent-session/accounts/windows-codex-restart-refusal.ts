@@ -146,7 +146,7 @@ export function isWindowsCodexRestartKeptRunning(error: string): boolean {
 export function handleWindowsCodexRestartError(
   message: string,
   claimedReplacedPtyId: string | null,
-  session: ConnectPanePtySession,
+  session: Pick<ConnectPanePtySession, 'settlePaneAttachAttempt' | 'reportError'>,
   onKept: () => void
 ): boolean {
   if (claimedReplacedPtyId && isWindowsCodexRestartKeptRunning(message)) {

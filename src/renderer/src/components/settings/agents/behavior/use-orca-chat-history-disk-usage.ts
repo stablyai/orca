@@ -51,12 +51,9 @@ export function useOrcaChatHistoryDiskUsage(
     }
     const target = runtimeTargetForOwnerEnvironment(environmentId)
     let current = true
-    void callRuntimeRpc<OrcaChatHistoryDiskUsage>(
-      target,
-      'workspaceCleanup.orcaChatHistoryDiskUsage',
-      undefined,
-      { timeoutMs: DISK_USAGE_TIMEOUT_MS }
-    ).then(
+    void callRuntimeRpc(target, 'workspaceCleanup.orcaChatHistoryDiskUsage', undefined, {
+      timeoutMs: DISK_USAGE_TIMEOUT_MS
+    }).then(
       (usage) => {
         if (current) {
           setState({ ownerKey, revision, usage })

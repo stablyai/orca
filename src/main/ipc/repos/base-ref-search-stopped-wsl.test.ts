@@ -1,4 +1,4 @@
-// Opening a base-ref picker is no user act: a stopped distro refuses its search; Retry's wake runs it (E9).
+// Opening a base-ref picker is no user act: a stopped distro refuses its search; Retry's wake runs it.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../wsl/discovery/wsl-background-distro-gate'
 import type { Store } from '../../persistence/loading-store/store'

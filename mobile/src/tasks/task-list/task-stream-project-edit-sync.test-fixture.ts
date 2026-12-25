@@ -6,6 +6,7 @@ import type { GitHubRepoSources, RepoSummary } from '../mobile-tasks-provider-de
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import type { TasksView } from './task-view'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 export type RecordedCall = {
   method: string
@@ -45,9 +46,6 @@ export type ProjectEditSyncHarnessOptions = {
   findProjectRowRepo?: (row: GitHubProjectRow, githubHost?: string) => RepoSummary | null
   mergeResponse?: { ok: true; queued?: boolean }
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 export function createProjectEditSyncRpc(options?: ProjectEditSyncHarnessOptions) {
   const sent: RecordedCall[] = []
