@@ -5,7 +5,7 @@ import type { JournalStopEvent } from '../../../native-chat/agent-session-journa
 import {
   errorRows,
   openStopJournal
-} from '../../../native-chat/agent-session-journal/journal-stop-writer.test-fixture'
+} from '../../../native-chat/agent-session-journal/stops/journal-stop-writer.test-fixture'
 import { codexAcquisitionNotificationHandler } from '../acquisition/codex-structured-acquisition-notification'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 

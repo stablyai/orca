@@ -2,33 +2,33 @@ import { orchestrationMailNotice } from '../../../shared/agent-session/journal/a
 import type Database from '../../sqlite/sync-database'
 import { pendingPromptsAllUnanswerableHere } from '../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { refuse } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { journalDomainInputEligibility } from './journal-domain-input-eligibility'
-import { JournalSqlScope } from './journal-sql-scope'
-import { journalDomainSubmission } from './journal-domain-status-inputs'
-import { journalDomainLinkedInputs } from './journal-domain-input-populations'
+import { journalDomainInputEligibility } from './input-order/journal-domain-input-eligibility'
+import { JournalSqlScope } from './chat-reads/journal-sql-scope'
+import { journalDomainSubmission } from './status/journal-domain-status-inputs'
+import { journalDomainLinkedInputs } from './input-order/journal-domain-input-populations'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
-import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
+import { nextJournalDomainQueueCard } from './submissions/journal-domain-submission-consume'
 import {
   journalFailureHoldsMail,
   journalRoomPostWaits,
   readJournalDomainQueueStopState
-} from './journal-domain-queue-pauses'
-import { readJournalSqlSweepCut } from './journal-sql-signed-out-continue'
-import { isJournalSqlLatestFailedTurn } from './journal-sql-failed-turn-continuation'
+} from './queued-messages/journal-domain-queue-pauses'
+import { readJournalSqlSweepCut } from './continuation/journal-sql-signed-out-continue'
+import { isJournalSqlLatestFailedTurn } from './continuation/journal-sql-failed-turn-continuation'
 import { journalQueueStopHolds } from './queued-messages/queued-message-pause-marks'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
-import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
+import { applyJournalDomainQueueCommand } from './queued-messages/journal-domain-queue-command'
 import {
   journalDomainCarriedCards,
   settleJournalDomainCarriedCards
-} from './journal-domain-carried-cards'
+} from './queued-messages/journal-domain-carried-cards'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
-import { journalDomainPublicCursor } from './journal-domain-context-replacement'
+import { journalDomainPublicCursor } from './context-epochs/journal-domain-context-replacement'
 import {
   queuedMessagePublishedBytesRefusal,
   publishedQueuedBodyBytes
 } from './queued-messages/queued-message-published-bytes'
-import type { JournalWriterCommand } from './journal-writer-command'
+import type { JournalWriterCommand } from './writing/journal-writer-command'
 import type { JournalSendAdmissionResult } from './journal-send-admission'
 
 /** Replay, queue eligibility, byte budget and acceptance share this writer position. */
