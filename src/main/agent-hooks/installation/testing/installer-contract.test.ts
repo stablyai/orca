@@ -81,6 +81,21 @@ describe('writeHooksJson', () => {
     expect(lstatSync(`${configPath}.bak`).isSymbolicLink()).toBe(true)
     expect(readFileSync(backupTarget, 'utf-8')).toBe('pristine backup target\n')
   })
+
+  it('rejects a directory .bak without modifying settings.json', () => {
+    const original = '{"hooks":{}}\n'
+    writeFileSync(configPath, original, 'utf-8')
+    mkdirSync(`${configPath}.bak`)
+
+    let caught: unknown
+    try {
+      writeHooksJson(configPath, { hooks: { Stop: [] } })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toMatchObject({ code: 'EISDIR' })
+    expect(readFileSync(configPath, 'utf-8')).toBe(original)
+  })
   it('refuses a stale computedFrom write without overwriting or rotating .bak', () => {
     const original = `${JSON.stringify(stopHookConfig('before'), null, 2)}\n`
     const newer = `${JSON.stringify({ ...stopHookConfig('before'), sentinel_race: 'kept' }, null, 2)}\n`

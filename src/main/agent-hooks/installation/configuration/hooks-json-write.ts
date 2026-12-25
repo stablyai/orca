@@ -170,7 +170,13 @@ export function writeHooksJson(
   } catch (error) {
     rethrowFileWriteError(error, writePath)
   } finally {
-    backup?.discard()
+    if (backup) {
+      try {
+        backup.discard()
+      } catch {
+        // Best-effort cleanup must not override the write result or skip temp cleanup.
+      }
+    }
     if (!renamed) {
       try {
         unlinkSync(tmpPath)
