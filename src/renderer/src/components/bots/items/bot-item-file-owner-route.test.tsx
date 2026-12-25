@@ -8,7 +8,7 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeBotOpen, type RoutableBotHome } from '@/lib/workspace/ownership/route-bot-open'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
-import { createNativeChatFileHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../../../shared/agent-session/agent-session-attachments'
 import { NativeChatLinkClickContext } from '@/components/native-chat/links/actions/native-chat-link-click-context'
 import { nativeChatLinkActions } from '@/components/native-chat/links/actions/native-chat-link-target-actions'

@@ -227,13 +227,26 @@ it('arms a routed heading only for the newest file that opens', async () => {
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(armed()).toEqual(['/bot/newer.md', 'newer'])
 
+  const failNext = async () => {
+    vi.mocked(statUserOpenedPath).mockRejectedValueOnce(new Error('ENOENT'))
+    await receive({ path: '/bot/gone.md', markdownAnchor: 'budget' })
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalled())
+    vi.mocked(toast.error).mockClear()
+  }
+  await failNext()
+  expect(armed()).toBeNull()
+
+  // Links inside the editor keep their heading, as before chat links could arm one.
+  const editorLink = { fileId: 'editor-link', anchor: 'inner' }
+  useAppStore.getState().setPendingMarkdownAnchor(editorLink)
+  await failNext()
+  expect(useAppStore.getState().pendingMarkdownAnchor).toBe(editorLink)
+
   await receive({ path: '/bot/plain.md' })
   await expectFocusedFile('plain.md', 'editor')
   expect(armed()).toBeNull()
 
-  vi.mocked(statUserOpenedPath).mockRejectedValueOnce(new Error('ENOENT'))
-  await receive({ path: '/bot/gone.md', markdownAnchor: 'budget' })
-  await vi.waitFor(() => expect(toast.error).toHaveBeenCalled())
+  await failNext()
   expect(armed()).toBeNull()
 })
 

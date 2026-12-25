@@ -2,9 +2,11 @@ import { detectLanguage } from '../../../../../../shared/editor-language/editor-
 import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { useAppStore } from '@/store/index'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
+import { subscribeLinkOpenRequests } from '@/lib/links/link-open-request'
 import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '@/lib/links/placement/link-open-intent'
 import { flashRevealedEditorView } from '@/components/tab-group/editor-reveal/editor-reveal-flash'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { PendingMarkdownAnchor } from '@/store/slices/editor/types/pending-editor-reveal'
 import type {
   EditorOpenLinkIntent,
   EditorOpenResult
@@ -37,6 +39,15 @@ function isOpenedEditorViewCurrent(worktreeId: string, opened: EditorOpenResult)
   )
 }
 
+/** A newer link request drops the heading even if it opens nothing; the editor may still be waiting to reveal it. */
+function armChatLinkHeading(heading: PendingMarkdownAnchor): void {
+  useAppStore.getState().setPendingMarkdownAnchor(heading)
+  const unsubscribe = subscribeLinkOpenRequests(() => {
+    unsubscribe()
+    useAppStore.getState().consumePendingMarkdownAnchor(heading)
+  })
+}
+
 /** Opens a resolved link target beside its source, then reveals its line in exactly that view. */
 export function openLinkedFileInEditor(
   file: Omit<OpenFile, 'id' | 'isDirty' | 'language' | 'mode'>,
@@ -64,7 +75,7 @@ export function openLinkedFileInEditor(
     if (position.line === null) {
       // openFileForLink cleared any earlier anchor; the markdown surface drops this one in source mode.
       if (position.markdownAnchor && language === 'markdown') {
-        useAppStore.getState().setPendingMarkdownAnchor({
+        armChatLinkHeading({
           fileId: shown.fileId,
           anchor: position.markdownAnchor,
           fromChat: true
