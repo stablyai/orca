@@ -63,38 +63,52 @@ function renderRollup(diff: NativeChatTurnDiff, opener: NativeChatFileOpener = m
 afterEach(cleanup)
 
 describe('computeTurnDiffDisplayPaths', () => {
-  it('strips worktree/scratch prefixes and disambiguates duplicate basenames', () => {
+  it('strips worktree/scratch prefixes and resolves duplicate basenames in one pass with intact-dir fallback', () => {
+    const deep = Array.from({ length: 20 }, (_, i) => `d${i}`).join('/')
     const result = computeTurnDiffDisplayPaths(
       [
-        { path: '/repo/packages/server/src/auth/index.ts' },
-        { path: '/repo/packages/web/src/auth/index.ts' },
+        { path: `/repo/packages/server/${deep}/index.ts` },
+        { path: `/repo/packages/web/${deep}/index.ts` },
+        { path: '/repo/packages/mobile/src/auth/index.ts' },
         { path: '/repo/src/auth/index.ts' },
         { path: '/Users/alex/Library/Application Support/orca/chat-scratch/sess-1/report.md' },
+        { path: '/Users/alex/Library/Application Support/orca/chat-scratch/sess-2/report.md' },
+        { path: '/Users/alex/Library/Application Support/orca/chat-scratch/sess-3/unique.md' },
         { path: '/repo/src/renderer/src/components/native-chat/tools/diffs/Rollup.tsx' }
       ],
       '/repo'
     )
     expect(result[0]).toMatchObject({
       name: 'index.ts',
-      compactDir: 'server/src/auth',
+      compactDir: `packages/server/${deep}`,
       isDuplicate: true
     })
     expect(result[1]).toMatchObject({
       name: 'index.ts',
-      compactDir: 'web/src/auth',
+      compactDir: `packages/web/${deep}`,
       isDuplicate: true
     })
     expect(result[2]).toMatchObject({
       name: 'index.ts',
-      compactDir: 'src/auth',
+      compactDir: 'packages/mobile/src/auth',
       isDuplicate: true
     })
     expect(result[3]).toMatchObject({
-      name: 'report.md',
+      name: 'index.ts',
+      compactDir: 'src/auth',
+      isDuplicate: true
+    })
+    // Colliding scratch basenames fall back to their full directory so labels stay distinguishable.
+    expect(result[4].compactDir).toContain('sess-1')
+    expect(result[5].compactDir).toContain('sess-2')
+    expect(result[4].compactDir).not.toBe(result[5].compactDir)
+    // Unique scratch and deep worktree paths stay compact.
+    expect(result[6]).toMatchObject({
+      name: 'unique.md',
       compactDir: 'chat-scratch',
       isDuplicate: false
     })
-    expect(result[4]).toMatchObject({
+    expect(result[7]).toMatchObject({
       name: 'Rollup.tsx',
       compactDir: '…/tools/diffs',
       isDuplicate: false
@@ -118,8 +132,9 @@ describe('NativeChatTurnDiffRollup invariants', () => {
     const diffBtn = container.querySelector<HTMLButtonElement>('button[data-turn-diff-col="diff"]')!
     expect(openBtn).toBeTruthy()
     expect(diffBtn.getAttribute('aria-expanded')).toBe('false')
-    expect(diffBtn.textContent).toContain('Show diff: /repo/src/app.ts')
-    expect(diffBtn.textContent).toContain('1 lines added, 1 lines deleted')
+    expect(diffBtn.getAttribute('aria-label')).toBe('Show diff: /repo/src/app.ts')
+    const descId = diffBtn.getAttribute('aria-describedby')!
+    expect(document.getElementById(descId)?.textContent).toBe('1 lines added, 1 lines deleted')
     expect(container.querySelector('[data-turn-diff-patch]')).toBeNull()
 
     fireEvent.click(openBtn)
@@ -187,19 +202,50 @@ describe('NativeChatTurnDiffRollup invariants', () => {
     expect(document.activeElement).toBe(row1Diff)
   })
 
-  it('omits Expand all on 60 files and keeps expanded list inside a bounded scroll container', () => {
+  it('shows all 6 files without an inert Show fewer toggle and bounds collapsed 60-file work until expanded', () => {
+    const six = buildTurnDiff(
+      Array.from({ length: 6 }, (_, idx) => ({
+        path: `/repo/src/six-${idx + 1}.ts`,
+        patch: '@@ -1 +1 @@\n-a\n+b'
+      }))
+    )
+    const sixView = renderRollup(six)
+    expect(sixView.container.querySelectorAll('[data-turn-diff-row]').length).toBe(6)
+    expect(screen.queryByRole('button', { name: 'Show fewer' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Show \d+ more/ })).toBeNull()
+    sixView.unmount()
+
     const sixty = buildTurnDiff(
       Array.from({ length: 60 }, (_, idx) => ({
-        path: `/repo/src/item-${idx + 1}.ts`,
+        path:
+          idx === 0
+            ? '/repo/packages/a/src/shared/index.ts'
+            : idx === 20
+              ? '/repo/packages/b/src/shared/index.ts'
+              : `/repo/src/item-${idx + 1}.ts`,
         patch: '@@ -1 +1 @@\n-a\n+b'
       }))
     )
     const { container } = renderRollup(sixty)
     expect(screen.queryByRole('button', { name: 'Expand all' })).toBeNull()
     expect(container.querySelectorAll('[data-turn-diff-row]').length).toBe(5)
+    // Collapsed slice processes only the 5 visible files, so hidden duplicate #20 is not scanned.
+    const firstRow = container.querySelector(
+      '[data-turn-diff-row="/repo/packages/a/src/shared/index.ts"]'
+    )!
+    expect(firstRow.textContent).toContain('…/src/shared')
 
     fireEvent.click(screen.getByRole('button', { name: 'Show 55 more' }))
     expect(container.querySelectorAll('[data-turn-diff-row]').length).toBe(60)
+    // After expansion, both colliding visible files get distinct intact-directory labels.
+    expect(
+      container.querySelector('[data-turn-diff-row="/repo/packages/a/src/shared/index.ts"]')
+        ?.textContent
+    ).toContain('packages/a/src/shared')
+    expect(
+      container.querySelector('[data-turn-diff-row="/repo/packages/b/src/shared/index.ts"]')
+        ?.textContent
+    ).toContain('packages/b/src/shared')
     const list = screen.getByRole('list', { name: 'Changed files' })
     expect(list.className).toContain('max-h-72')
     expect(list.className).toContain('overflow-y-auto')

@@ -4,7 +4,10 @@ import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID } from '../../../settings/chat/native-chat-turn-diff-setting-target'
-import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
+import {
+  DiffLineCounts,
+  formatDiffLineCountsLabel
+} from '../../../right-sidebar/source-control/listing/diff-line-counts'
 import { NativeChatCompactDiffCard, NativeChatDiffCard } from './NativeChatDiffCard'
 import { warmNativeChatDiffCard } from './native-chat-diff-card-body-preload'
 import { useNativeChatChangedFileOpen } from '../../files/use-native-chat-changed-file-open'
@@ -27,7 +30,7 @@ import {
   type NativeChatTurnDiff,
   type NativeChatTurnDiffFile
 } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
-import { visibleWithOverflow } from '../../../../../../shared/list-overflow'
+import { shownRowCount, visibleWithOverflow } from '../../../../../../shared/list-overflow'
 
 export type TurnDiffDisplayPath = {
   name: string
@@ -49,13 +52,13 @@ const ARROW_CLS =
 const NO_SUB = () => () => {}
 const rowKey = (f: NativeChatTurnDiffFile) => `turn-diff:${f.edits[0]?.target.messageId}:${f.path}`
 
-/** O(F * depth) pass: strips worktree/scratch prefixes and disambiguates duplicate basenames. */
+/** Single-pass labels for the visible slice: strips worktree/scratch prefixes with intact-dir fallback on collisions. */
 export function computeTurnDiffDisplayPaths(
   files: readonly Pick<NativeChatTurnDiffFile, 'path'>[],
   worktreePath: string | null
 ): TurnDiffDisplayPath[] {
   const byName = new Map<string, number[]>()
-  const segsList: string[][] = []
+  const meta: { fullDir: string; twoSeg: string }[] = []
   const out = files.map((file, i) => {
     const name = nativeChatEditFileBaseName(file.path)
     const group = byName.get(name) ?? []
@@ -63,39 +66,29 @@ export function computeTurnDiffDisplayPaths(
     byName.set(name, group)
     const raw = getRelativePathInsideRoot(file.path, worktreePath) ?? file.path
     const rel = raw.replace(/\\/g, '/')
-    let dir = rel.slice(0, Math.max(0, rel.length - name.length)).replace(/\/+$/, '')
-    const scratch = dir.match(SCRATCH_RE)
-    if (scratch) {
-      dir = scratch[2] ? `${scratch[1]}/${scratch[2]}` : scratch[1]
-    }
-    let segs = dir.split('/').filter(Boolean)
-    if (!scratch && HOME_RE.test(dir) && segs.length > 3) {
-      segs = segs.slice(-2)
-      dir = `…/${segs.join('/')}`
-    }
-    segsList.push(segs)
-    const compactDir = segs.length > 2 ? `…/${segs.slice(-2).join('/')}` : dir
-    return { name, compactDir, fullRelative: rel, isDuplicate: false }
+    const fullDir = rel.slice(0, Math.max(0, rel.length - name.length)).replace(/\/+$/, '')
+    const scratch = fullDir.match(SCRATCH_RE)
+    let dir = scratch ? (scratch[2] ? `${scratch[1]}/${scratch[2]}` : scratch[1]) : fullDir
+    const segs = dir.split('/').filter(Boolean)
+    const last2 = segs.slice(-2).join('/')
+    const deep = segs.length > 2 && (scratch || !HOME_RE.test(dir) || segs.length > 3)
+    const twoSeg = deep ? last2 : dir
+    meta.push({ fullDir, twoSeg })
+    return { name, compactDir: deep ? `…/${last2}` : dir, fullRelative: rel, isDuplicate: false }
   })
   for (const indices of byName.values()) {
-    if (indices.length < 2) {
-      continue
-    }
-    indices.forEach((i) => {
-      out[i].isDuplicate = true
-    })
-    let dup = new Set(indices.filter((i) => segsList[i].length > 2))
-    for (let d = 2; dup.size > 0; d += 1) {
+    if (indices.length > 1) {
       const seen = new Map<string, number>()
-      for (const i of indices) {
-        if (dup.has(i)) {
-          out[i].compactDir = segsList[i].slice(-d).join('/')
+      indices.forEach((i) => {
+        out[i].isDuplicate = true
+        out[i].compactDir = meta[i].twoSeg
+        seen.set(meta[i].twoSeg, (seen.get(meta[i].twoSeg) ?? 0) + 1)
+      })
+      indices.forEach((i) => {
+        if ((seen.get(meta[i].twoSeg) ?? 0) > 1) {
+          out[i].compactDir = meta[i].fullDir
         }
-        seen.set(out[i].compactDir, (seen.get(out[i].compactDir) ?? 0) + 1)
-      }
-      dup = new Set(
-        [...dup].filter((i) => (seen.get(out[i].compactDir) ?? 0) > 1 && segsList[i].length > d)
-      )
+      })
     }
   }
   return out
@@ -131,6 +124,7 @@ function TurnDiffFilePatches({ file, fullRelative, id }: PatchProps): React.JSX.
 
 function TurnDiffFileRow({ file, dp, patchId }: RowProps): React.JSX.Element {
   const t = useTranslate()
+  const descId = useId()
   const diffRef = useRef<HTMLButtonElement>(null)
   const { open, setOpen } = useNativeChatDisclosure(rowKey(file), false)
   // Deleted by this turn: nothing to open, though counts and chevron still toggle the removal diff.
@@ -139,6 +133,8 @@ function TurnDiffFileRow({ file, dp, patchId }: RowProps): React.JSX.Element {
   const diffLabel = open
     ? t('components.native-chat.turnDiff.hideDiff', 'Hide diff: {{path}}', { path: file.path })
     : t('components.native-chat.turnDiff.showDiff', 'Show diff: {{path}}', { path: file.path })
+  const hasCounts = file.added > 0 || file.removed > 0
+  const countText = hasCounts ? formatDiffLineCountsLabel(file.added, file.removed, t) : undefined
   const nameCls = cn(
     'min-w-0 shrink truncate text-sm font-medium text-chat-foreground',
     openAction && 'underline-offset-2 group-hover/open:underline'
@@ -195,18 +191,24 @@ function TurnDiffFileRow({ file, dp, patchId }: RowProps): React.JSX.Element {
             {inner}
           </div>
         )}
+        {countText && (
+          <span id={descId} className="sr-only">
+            {countText}
+          </span>
+        )}
         <button
           ref={diffRef}
           type="button"
           data-turn-diff-col="diff"
           aria-expanded={open}
           aria-controls={open ? patchId : undefined}
+          aria-describedby={countText ? descId : undefined}
+          aria-label={diffLabel}
           onClick={() => setOpen(!open)}
           onPointerEnter={() => warmNativeChatDiffCard(file.path)}
           onFocus={() => warmNativeChatDiffCard(file.path)}
           className={cn(DIFF_CLS, open && 'bg-accent/40 text-chat-foreground')}
         >
-          <span className="sr-only">{`${diffLabel}. `}</span>
           <span className="font-mono font-medium">
             <DiffLineCounts added={file.added} removed={file.removed} size="sm" />
           </span>
@@ -250,24 +252,19 @@ function TurnDiffRollupBody({ diff, store }: BodyProps): React.JSX.Element {
     `turn-diff-files:${diff.files[0]?.edits[0]?.target.messageId}`,
     false
   )
-  const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
-    diff.files,
-    showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_SHOWN_FILES
-  )
-  const allowBulk = diff.files.length >= 2 && diff.files.length <= NATIVE_CHAT_TURN_DIFF_SHOWN_FILES
+  const limit = NATIVE_CHAT_TURN_DIFF_SHOWN_FILES
+  const view = useMemo(() => {
+    const slice = visibleWithOverflow(diff.files, showAll ? diff.files.length : limit)
+    return { ...slice, paths: computeTurnDiffDisplayPaths(slice.visible, worktreePath) }
+  }, [diff.files, limit, showAll, worktreePath])
+  const allowBulk = diff.files.length >= 2 && diff.files.length <= limit
   const allOpen = useSyncExternalStore(
     allowBulk && store.subscribe ? store.subscribe : NO_SUB,
     () => allowBulk && diff.files.every((f) => Boolean(store.read(rowKey(f)))),
     () => false
   )
-  const paths = useMemo(
-    () => computeTurnDiffDisplayPaths(diff.files, worktreePath),
-    [diff.files, worktreePath]
-  )
-  const scrollable = showAll && diff.files.length > NATIVE_CHAT_TURN_DIFF_SHOWN_FILES
-  const bulkLabel = allOpen
-    ? t('components.native-chat.turnDiff.collapseAll', 'Collapse all')
-    : t('components.native-chat.turnDiff.expandAll', 'Expand all')
+  const canOverflow = shownRowCount(diff.files.length, limit) < diff.files.length
+  const scrollable = showAll && canOverflow
   const hideButton = (
     <NativeChatCardHideButton
       inline
@@ -287,16 +284,13 @@ function TurnDiffRollupBody({ diff, store }: BodyProps): React.JSX.Element {
       store.write(rowKey(f), !allOpen)
     })
   }
-  const listCls = cn(
-    'flex flex-col gap-0.5',
-    scrollable && `max-h-72 overflow-y-auto pr-0.5 scrollbar-sleek ${RING}`
-  )
-  const listLabel = t('components.native-chat.turnDiff.fileList', 'Changed files')
-  const partLabel = t('components.native-chat.turnDiff.partial', 'Partial diff')
+  const bulkLabel = allOpen
+    ? t('components.native-chat.turnDiff.collapseAll', 'Collapse all')
+    : t('components.native-chat.turnDiff.expandAll', 'Expand all')
   const moreLabel =
-    remaining > 0
+    view.hiddenCount > 0
       ? t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
-          count: remaining
+          count: view.hiddenCount
         })
       : t('components.native-chat.turnDiff.showFewer', 'Show fewer')
   return (
@@ -314,7 +308,7 @@ function TurnDiffRollupBody({ diff, store }: BodyProps): React.JSX.Element {
           </span>
           {diff.truncated && (
             <span className="shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-2xs font-medium text-chat-foreground">
-              {partLabel}
+              {t('components.native-chat.turnDiff.partial', 'Partial diff')}
             </span>
           )}
         </span>
@@ -330,25 +324,28 @@ function TurnDiffRollupBody({ diff, store }: BodyProps): React.JSX.Element {
       <div
         ref={listRef}
         role="list"
-        aria-label={listLabel}
+        aria-label={t('components.native-chat.turnDiff.fileList', 'Changed files')}
         tabIndex={scrollable ? 0 : undefined}
         onKeyDown={(e) => handleArrowKey(e, listRef.current)}
-        className={listCls}
+        className={cn(
+          'flex flex-col gap-0.5',
+          scrollable && `max-h-72 overflow-y-auto pr-0.5 scrollbar-sleek ${RING}`
+        )}
       >
-        {files.map((file, i) => (
+        {view.visible.map((file, i) => (
           <TurnDiffFileRow
             key={file.path}
             file={file}
-            dp={paths[i]}
+            dp={view.paths[i]}
             patchId={`${baseId}-patch-${i}`}
           />
         ))}
       </div>
-      {diff.files.length > NATIVE_CHAT_TURN_DIFF_SHOWN_FILES && (
+      {canOverflow && (
         <div className="px-1 pt-0.5">
           <button
             type="button"
-            onClick={() => setShowAll(remaining > 0)}
+            onClick={() => setShowAll(view.hiddenCount > 0)}
             className={`${GHOST} py-1 text-chat-foreground`}
           >
             {moreLabel}
