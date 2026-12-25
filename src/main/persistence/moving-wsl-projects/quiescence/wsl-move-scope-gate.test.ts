@@ -8,6 +8,7 @@ const scope = {
 }
 const quiet: WslMoveGateInputs = {
   panes: [],
+  chats: [],
   runningAutomationRunIds: [],
   activeDispatchIds: []
 }

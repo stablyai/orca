@@ -501,7 +501,7 @@ describe('ProviderRelayHost.close', () => {
   it.skipIf(process.platform === 'win32')(
     'settles an unobservable supervised POSIX close on retry only once its process group is empty',
     async () => {
-      const groupMember = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      const groupMember = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], {
         detached: true,
         stdio: 'ignore'
       })

@@ -24,11 +24,31 @@ describe('orcaCliDisplayToolInput', () => {
       `echo "first\\\n; ${launcher} bot"`,
       `echo "first\\\n; ${launcher} bot"`
     ],
+    [
+      'absolute launcher path',
+      `/Applications/Orca.app/Contents/Resources/bin/orca bot list; (/d/cli/bin/orca-dev a)`,
+      'orca bot list; (orca a)'
+    ],
+    [
+      'other paths',
+      '/x/orca-backup a; /x/orca/run b; ./bin/orca c; ls /x/bin/orca; "/x/orca" d',
+      '/x/orca-backup a; /x/orca/run b; ./bin/orca c; ls /x/bin/orca; "/x/orca" d'
+    ],
+    [
+      'launcher that only starts the program word',
+      `${launcher}-helper a; ${launcher}/bin/x b; ${launcher}$X c`,
+      `${launcher}-helper a; ${launcher}/bin/x b; ${launcher}$X c`
+    ],
+    [
+      'launcher ended by a redirect, subshell or line continuation',
+      `${launcher}>out; (${launcher}); ${launcher}\\\n  bot`,
+      'orca>out; (orca); orca\\\n  bot'
+    ],
     ['grep pattern', `rg -F '${launcher}' src`, `rg -F '${launcher}' src`],
     ['quoted argument', `echo "x; ${launcher} y"`, `echo "x; ${launcher} y"`],
     ['unclosed quote', `echo 'a; ${launcher} b`, `echo 'a; ${launcher} b`]
   ])('%s', (_case, input, expected) => {
-    expect(orcaCliDisplayToolInput('Bash', input)).toBe(expected)
+    expect(orcaCliDisplayToolInput('Bash', input, true)).toBe(expected)
   })
 
   it('rewrites only for shell tools', () => {

@@ -82,23 +82,35 @@ export function useAutomationsPageRouting(
     setup.selectedRuns
   )
   useEffect(() => {
-    if (!selectedPending) {
-      return
-    }
-    const { rowKey, requestId } = selectedPending
-    const clearThisRequest = (): void =>
+    if (selectedPending && runNowListed) {
+      const { rowKey, requestId } = selectedPending
       setRunNowPending((byRow) =>
         settleAutomationRunNowPending(byRow, rowKey, requestId, () => null)
       )
-    if (runNowListed) {
-      clearThisRequest()
+    }
+  }, [runNowListed, selectedPending, setRunNowPending])
+
+  // A menu can dispatch without selecting its row. Keep its deadline even on the list.
+  useEffect(() => {
+    const requests = Object.values(runNowPending)
+    if (!requests.length) {
       return
     }
-    // Why: a dispatch that never answers must not lock the button forever.
-    const deadline = automationRunNowPendingDeadline(selectedPending)
-    const timer = setTimeout(clearThisRequest, Math.max(0, deadline - Date.now()))
+    const deadline = Math.min(...requests.map(automationRunNowPendingDeadline))
+    const timer = setTimeout(
+      () => {
+        setRunNowPending((byRow) =>
+          Object.fromEntries(
+            Object.entries(byRow).filter(
+              ([, request]) => automationRunNowPendingDeadline(request) > deadline
+            )
+          )
+        )
+      },
+      Math.max(0, deadline - Date.now())
+    )
     return () => clearTimeout(timer)
-  }, [runNowListed, selectedPending, setRunNowPending])
+  }, [runNowPending, setRunNowPending])
 
   const selectedHostId = automationRowHostId(selectedRow)
   const isResolving =

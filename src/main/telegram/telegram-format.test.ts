@@ -119,6 +119,38 @@ describe('telegram-format', () => {
     )
   })
 
+  it('preserves an escaped pipe at the end of a table row', () => {
+    expect(
+      markdownToTelegramHtml(
+        'Topic | Explanation\n--- | ---\nMarkdown table | Start a row with \\|'
+      )
+    ).toBe('• <b>Markdown table</b>\n  Explanation: Start a row with |')
+  })
+
+  it('formats Markdown in table headers', () => {
+    expect(
+      markdownToTelegramHtml(
+        '| **Check** | **Result** | `exit` | [Log](https://example.com/log) | a < b |\n|---|---|---|---|---|\n| Build | passed | 0 | clean | yes |'
+      )
+    ).toBe(
+      '• <b>Build</b>\n  <b>Result</b>: passed\n  <code>exit</code>: 0\n  <a href="https://example.com/log">Log</a>: clean\n  a &lt; b: yes'
+    )
+  })
+
+  it('breaks the line at <br> in table cells and text, but not in code', () => {
+    expect(
+      markdownToTelegramHtml(
+        '| Step | Notes<br>(short) |\n|---|---|\n| Build | • **lint**<br>• types <br/> • `<br>` |'
+      )
+    ).toBe('• <b>Build</b>\n  Notes (short): • <b>lint</b>\n  • types\n  • <code>&lt;br&gt;</code>')
+    expect(markdownToTelegramHtml('*one*<BR />**two<br>three** \\<br>')).toBe(
+      '<i>one</i>\n<b>two\nthree</b> \\&lt;br&gt;'
+    )
+    expect(markdownToTelegramHtml('```html\na<br>b\n```')).toBe(
+      '<pre><code class="language-html">a&lt;br&gt;b</code></pre>'
+    )
+  })
+
   it('keeps a header-only table and a delimiter row with a different cell count as text', () => {
     expect(markdownToTelegramHtml('| **a** | b |\n|-|-|\n\nnext')).toBe(
       '| <b>a</b> | b |\n|-|-|\n\nnext'
@@ -191,7 +223,23 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('``open `a`')).toBe('``open <code>a</code>')
     expect(markdownToTelegramHtml('`a `` b`')).toBe('<code>a `` b</code>')
     expect(markdownToTelegramHtml('[run `` `cmd` ``](https://example.com)')).toBe(
-      '<a href="https://example.com">run <code>`cmd`</code></a>'
+      '<a href="https://example.com">run `cmd`</a>'
+    )
+  })
+
+  it('writes code in a link label as plain text, since Telegram drops a link around code', () => {
+    expect(
+      markdownToTelegramHtml(
+        '`npm test` in [`a<b>_c_.ts`](https://a.example/1), [**`d&e`**](https://a.example/2)'
+      )
+    ).toBe(
+      '<code>npm test</code> in <a href="https://a.example/1">a&lt;b&gt;_c_.ts</a>, <a href="https://a.example/2"><b>d&amp;e</b></a>'
+    )
+    expect(
+      markdownToTelegramHtml('| File |  |\n|---|---|\n| [`a.ts`](https://a.example/a) | `ok` |')
+    ).toBe('• <b><a href="https://a.example/a">a.ts</a></b>\n  <code>ok</code>')
+    expect(markdownToTelegramHtml('[`secret.txt`](file:///tmp/secret.txt)')).toBe(
+      '<code>secret.txt</code>'
     )
   })
 
@@ -217,6 +265,12 @@ describe('telegram-format', () => {
     )
     expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe('log\\a.txt)')
     expect(markdownToTelegramHtml('[log](C:\\logs\\(old\\)\\a.txt)')).toBe('log')
+    expect(markdownToTelegramHtml('[d](<https://a.example/a(b>)')).toBe(
+      '<a href="https://a.example/a(b">d</a>'
+    )
+    expect(markdownToTelegramHtml('[report](</Users/x/My Documents/report.pdf>)')).toBe('report')
+    expect(markdownToTelegramHtml('[x](<https://a.example/a\nb>)')).not.toContain('href=')
+    expect(markdownToTelegramHtml('[x](<https://a.example/`a`>)')).not.toContain('href=')
   })
 
   it('never cuts a surrogate pair or an opening tag when chunking', () => {

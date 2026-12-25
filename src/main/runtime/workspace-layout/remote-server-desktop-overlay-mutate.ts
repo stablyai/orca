@@ -7,6 +7,10 @@ import {
   type PureClientDesktopOverlay,
   type PureClientDesktopOverlayPatch
 } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import {
+  foldRepeatedEditorFiles,
+  unsavedDraftFiles
+} from '../../../shared/workspace-session/repeated-editor-files'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
@@ -43,17 +47,15 @@ export function migrateStoredSessionIntoOverlay(
     }
   }
   for (const [wsKey, files] of Object.entries(storedSession?.openFilesByWorktree ?? {})) {
-    for (const file of files) {
-      if (file.dirtyDraftContent === undefined) {
-        continue
-      }
+    const texts = unsavedDraftFiles(files).map((file) => ({
+      ...file,
+      worktreeId: wsKey,
+      runtimeEnvironmentId: environmentId
+    }))
+    for (const file of foldRepeatedEditorFiles(texts)) {
       const tabKey = pureClientDraftTabKey(wsKey, file.filePath)
       if (!ownedDrafts.has(tabKey)) {
-        migrated.drafts[tabKey] = {
-          ...file,
-          worktreeId: wsKey,
-          runtimeEnvironmentId: environmentId
-        }
+        migrated.drafts[tabKey] = file
       }
     }
   }
@@ -228,15 +230,19 @@ export function removeWorkspacesFromOverlayEntry(
   return changed
 }
 
-export function mergeOverlayEntry(entry: PersistedServerOverlay): PureClientDesktopOverlay | null {
+export function mergeOverlayEntry(
+  entry: PersistedServerOverlay | undefined,
+  tabSelection: PureClientDesktopOverlay['tabSelectionByWorktree'] = {}
+): PureClientDesktopOverlay | null {
   const browserPagesByWorkspace: Record<string, readonly BrowserPage[]> = {}
   const browserTabMetaByWorkspace: Record<string, PureClientDesktopBrowserTabMeta> = {}
   const draftsByKey = new Map<string, PersistedOpenFile>()
-  const keys = Object.keys(entry.byWindow).sort((a, b) =>
+  const byWindow = entry?.byWindow ?? {}
+  const keys = Object.keys(byWindow).sort((a, b) =>
     a === MIGRATED_WINDOW_KEY ? -1 : b === MIGRATED_WINDOW_KEY ? 1 : a.localeCompare(b)
   )
   for (const winKey of keys) {
-    const bucket = entry.byWindow[winKey]!
+    const bucket = byWindow[winKey]!
     Object.assign(browserPagesByWorkspace, bucket.browserPages)
     Object.assign(browserTabMetaByWorkspace, bucket.browserTabMeta)
     for (const [tabKey, file] of Object.entries(bucket.drafts)) {
@@ -250,12 +256,14 @@ export function mergeOverlayEntry(entry: PersistedServerOverlay): PureClientDesk
   const hasPages = Object.keys(browserPagesByWorkspace).length > 0
   const hasMeta = Object.keys(browserTabMetaByWorkspace).length > 0
   const hasDrafts = Object.keys(openFilesWithDrafts).length > 0
-  if (!hasPages && !hasMeta && !hasDrafts) {
+  const hasSelection = Object.keys(tabSelection).length > 0
+  if (!hasPages && !hasMeta && !hasDrafts && !hasSelection) {
     return null
   }
   return {
     ...(hasPages ? { browserPagesByWorkspace } : {}),
     ...(hasMeta ? { browserTabMetaByWorkspace } : {}),
-    ...(hasDrafts ? { openFilesWithDrafts } : {})
+    ...(hasDrafts ? { openFilesWithDrafts } : {}),
+    ...(hasSelection ? { tabSelectionByWorktree: { ...tabSelection } } : {})
   }
 }

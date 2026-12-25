@@ -100,7 +100,7 @@ function readOwnEnvValue(
   return matchedKey === undefined ? undefined : env[matchedKey]
 }
 
-function getLaunchEnvValue(
+export function getLaunchEnvValue(
   launchEnv: NodeJS.ProcessEnv | undefined,
   key: LaunchEnvKey,
   platform: NodeJS.Platform
