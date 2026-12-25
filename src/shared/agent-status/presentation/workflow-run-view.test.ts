@@ -53,6 +53,34 @@ function read(
 const live = { membership: 'live', state: 'working' } as const
 const ended = { membership: 'settled', state: 'done' } as const
 
+it('keeps sparse phases in host order and only groups agents without an index as unphased', () => {
+  const input = view(live, [])
+  const empty = { done: 0, failed: 0, queued: 0 }
+  input.workflow = {
+    phases: [
+      { ...empty, index: 90, title: 'First', total: 2 },
+      { ...empty, index: 4, title: 'Empty', total: 0 },
+      { ...empty, index: 7, title: 'Last', total: 1 }
+    ],
+    agents: [7, 90, undefined, 6, 90].map((phaseIndex, index) => ({
+      index,
+      label: String(index),
+      state: 'running',
+      phaseIndex
+    }))
+  }
+  const run = workflowRunView(input)!
+  expect(
+    run.phases.map(({ index, agents }) => [index, agents.map((agent) => agent.index)])
+  ).toEqual([
+    [90, [1, 4]],
+    [4, []],
+    [7, [0]],
+    [null, [2]]
+  ])
+  expect(run.current).toMatchObject({ index: 7, position: 3, count: 3 })
+})
+
 it('reads each agent against how its run stands', () => {
   const open = ['done', 'queued', 'running', 'failed'] as const
 

@@ -240,7 +240,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
       }
       // Do not serialize relay probes or let one throw abort inventory cleanup.
       if (inventoryOptions?.refreshForegroundAgents !== false) {
-        this.refreshPtyForegroundAgent(session.id)
+        void this.ptyForegroundAgent.refresh(session.id)
       }
     }
     for (const pty of this.ptysById.values()) {

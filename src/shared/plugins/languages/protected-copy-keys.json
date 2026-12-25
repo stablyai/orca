@@ -2510,6 +2510,8 @@
     "shell.uncConfirm.detail",
     "shell.uncConfirm.open",
     "shell.uncConfirm.title",
+    "sidebar.workspaceDelete.startFailed",
+    "sidebar.workspaceDelete.startFailedDetail",
     "sourceControl.discard.delete",
     "sourceControl.discard.deleteUntrackedFileDescription",
     "sourceControl.discard.deleteUntrackedFilesDescription",

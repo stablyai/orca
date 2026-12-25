@@ -1775,6 +1775,7 @@
       "workerCount_one": "{{count}} 個工作者",
       "workerCount_other": "{{count}} 個工作者",
       "workflow": "工作流程",
+      "doneCount": "{{count}} 個已完成",
       "endedTitle": "已結束",
       "workflowsSection": "工作流程",
       "workflowFailed": "失敗",
@@ -3259,6 +3260,11 @@
       "discoveryFailed": "無法載入 {{host}} 上的伺服器。",
       "readFailed": "無法載入 {{host}} 上的 bots。",
       "invites": "邀請",
+      "listedElsewhere": "另外列出：{{names}}",
+      "pinPlace": "已固定，第 {{position}} 個，共 {{count}} 個",
+      "pinnedOne": "已固定 {{name}}",
+      "pinsNotSaved": "無法儲存固定項目",
+      "unpinnedOne": "已取消固定 {{name}}",
       "cantReachMany": "無法連線至 {{count}} 台電腦。恢復連線後會顯示其 bots。",
       "allBots": "所有 bots"
     },
@@ -4301,6 +4307,7 @@
       "historyTooLarge": "此對話的歷史記錄過大，無法在此恢復。",
       "hostFault": "Orca 遇到問題，因此此操作未完成。",
       "hostFaultTryAgain": "Orca 遇到問題，因此此操作未完成。請重試。",
+      "hostDiskFull": "執行此聊天的電腦磁碟已滿，因此 {{agent}} 已停止。",
       "hostRestarted": "此訊息傳送前 Orca 已重新啟動。",
       "hostStopped": "{{agent}} 始終未完成啟動，因此 Orca 已將其停止。",
       "interactiveAgentNotSignedIn": "請在執行此聊天的電腦上啟動 `{{loginCommand}}` 並使用 `{{slashCommand}}` 登入 {{agent}}。",
@@ -9036,8 +9043,10 @@
       "signInFailure": {
         "unsupported": "尚不支援此應用程式。",
         "unavailable": "無法連線到此應用程式。請檢查網址後再試一次。",
+        "privateSignInServer": "此應用程式的登入伺服器 {{origin}} 使用私人位址。應用程式本身使用公開位址時，Orca 會封鎖這種登入方式。",
         "noTool": "這個 bot 已經沒有那個工具了。",
         "desktopOnly": "請在 {{host}} 上的 Orca 中登入。",
+        "noKeyring": "這台電腦沒有系統鑰匙圈，因此 Orca 無法在此儲存登入資訊。",
         "denied": "未獲准存取。",
         "expired": "登入已逾期。請再試一次。",
         "couldNotSignIn": "無法登入。請再試一次。"
