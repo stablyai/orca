@@ -6,6 +6,8 @@ import { isHiddenContextOpening } from '../../parsing/session-scanner-text-norma
 // Codex:" (IDE context; USER_MESSAGE_BEGIN in codex-rs/protocol/src/protocol.rs).
 const MARKERS = ['\n## My request:\n', '\n## My request for Codex:\n']
 const FIRST_NON_WHITESPACE = /\S/
+const USER_SHELL_COMMAND =
+  /^<user_shell_command>\n<command>\n([\s\S]*?)\n<\/command>\n<result>\n[\s\S]*<\/user_shell_command>\s*$/
 
 /**
  * The trimmed request after the last request marker when context precedes it. Other text, and a
@@ -69,4 +71,11 @@ export function codexUserRequestContent(content: unknown, initialCwd?: string | 
     return { ...record, text }
   })
   return unwrapped ? items : content
+}
+
+/** A command run with `!`, as typed, from the user message Codex stores with its output. */
+export function codexUserShellCommand(content: unknown): string | null {
+  const block = Array.isArray(content) && content.length === 1 ? asRecord(content[0]) : null
+  const command = typeof block?.text === 'string' ? USER_SHELL_COMMAND.exec(block.text)?.[1] : null
+  return command ? `!${command}` : null
 }
