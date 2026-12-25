@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { giteaApiFor } from '@/runtime/repository-gitea/gitea-owner-api'
 import type { GiteaIssueScope } from '@/store/slices/gitea/gitea'
 import type {
@@ -79,7 +80,7 @@ export function useGiteaActionRuns(
               : { status: 'error' as const, error: result.error },
           (error: unknown) => ({
             status: 'error' as const,
-            error: error instanceof Error ? error.message : String(error)
+            error: errorMessage(error)
           })
         )
       if (readId === logReadRef.current) {
