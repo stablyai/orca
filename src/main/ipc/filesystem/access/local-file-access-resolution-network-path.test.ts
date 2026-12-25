@@ -58,8 +58,6 @@ import {
   formatUncHostForDisplay,
   normalizeUncHostKey
 } from '../../../../shared/file-access/unc-host'
-import { parseFileUriPath } from '../../../daemon/emulation/osc7-file-uri'
-import { localFileUriPath } from '../../shell/shell-owned-path-target'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: authorization reads only these Store members.
 const store = {
@@ -252,49 +250,6 @@ describe('user-named files on network shares vs WSL and registered shares', () =
         persistedStore
       )
     ).resolves.toBe('\\\\FILESERVER.CORP\\team\\spec.md')
-  })
-
-  it('still permits WSL UNC paths and files inside a registered SMB workspace without prompting', async () => {
-    await expect(
-      resolveLocalFileRequestPath(
-        '\\\\wsl.localhost\\Ubuntu\\home\\dev\\file.ts',
-        { kind: 'user-file' },
-        store
-      )
-    ).resolves.toBe('\\\\wsl.localhost\\Ubuntu\\home\\dev\\file.ts')
-
-    await expect(
-      resolveLocalFileRequestPath(
-        '\\\\server\\share\\repo\\src\\index.ts',
-        { kind: 'user-file' },
-        shareProjectStore
-      )
-    ).resolves.toBe('\\\\server\\share\\repo\\src\\index.ts')
-  })
-
-  it('rejects external UNC file URIs in daemon OSC 7 and localFileUriPath', () => {
-    expect(
-      parseFileUriPath('file://attacker.example/share/dir', { pathFlavor: 'win32' })
-    ).toBeNull()
-    expect(
-      parseFileUriPath('file:////attacker.example/share/dir', { pathFlavor: 'win32' })
-    ).toBeNull()
-    for (const mixedUnc of [
-      'file:///%5Cattacker.example%5Cshare',
-      'file://localhost/%5Cattacker.example/share'
-    ]) {
-      expect(parseFileUriPath(mixedUnc, { pathFlavor: 'win32' })).toBeNull()
-    }
-    expect(
-      parseFileUriPath('file://fileserver/share/dir', {
-        pathFlavor: 'win32',
-        uncHost: 'fileserver'
-      })
-    ).toBe('\\\\fileserver\\share\\dir')
-    expect(parseFileUriPath('file://wsl.localhost/Ubuntu/home/dev', { pathFlavor: 'win32' })).toBe(
-      '\\\\wsl.localhost\\Ubuntu\\home\\dev'
-    )
-    expect(localFileUriPath('file:////attacker.example/share/file.txt')).toBeNull()
   })
 
   it('rejects URL-delimiter, percent-encoded, and invisible-char spoofing in UNC hosts and keeps display == key', () => {

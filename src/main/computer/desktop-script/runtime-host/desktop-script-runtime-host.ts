@@ -16,6 +16,7 @@ import {
   isExecutionPolicyBlocked,
   windowsPowerShellRuntimeArgs
 } from './windows-powershell-execution-policy'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 const REQUEST_TIMEOUT_MS = 30_000
 const IDLE_SHUTDOWN_MS = 120_000
@@ -122,7 +123,7 @@ export class DesktopScriptRuntimeHost {
           throw error
         }
         this.availability.warn(
-          `runtime host failed to start (attempt ${attempt}/${MAX_START_ATTEMPTS}): ${errorText(error)}`
+          `runtime host failed to start (attempt ${attempt}/${MAX_START_ATTEMPTS}): ${errorMessage(error)}`
         )
       }
     }
@@ -136,7 +137,7 @@ export class DesktopScriptRuntimeHost {
       channel = this.ensureChannel()
     } catch (error) {
       this.availability.recordFailure()
-      return Promise.reject(this.unavailableError(errorText(error)))
+      return Promise.reject(this.unavailableError(errorMessage(error)))
     }
     const id = this.nextRequestId++
     return new Promise((resolve, reject) => {
@@ -312,8 +313,4 @@ export class DesktopScriptRuntimeHost {
       `desktop provider runtime host could not start: ${message}`
     )
   }
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

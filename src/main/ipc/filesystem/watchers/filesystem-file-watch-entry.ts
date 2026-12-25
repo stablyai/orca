@@ -5,8 +5,9 @@ import type {
   FileWatchSnapshot
 } from '../../../../shared/file-watch/file-watch-types'
 import { subscribeViaWatcherProcess } from '../watcher-process/parcel-watcher-process'
-import type { WatcherProcessSubscription } from '../watcher-process/parcel-watcher-process-subscription'
-import { WATCHER_ROOT_DELETED } from '../watcher-process/parcel-watcher-process-failure'
+import type { WatcherProcessSubscription } from '../../../filesystem/watcher-process/parcel-watcher-process-subscription'
+import { WATCHER_ROOT_DELETED } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 // A missing file has no handle to wait on; look again at this pace until it returns.
 const MISSING_FILE_POLL_MS = 5_000
@@ -37,11 +38,6 @@ export type FileWatchEntry = {
 
 const entries = new Map<string, FileWatchEntry>()
 
-function isMissingError(error: unknown): boolean {
-  const code = error instanceof Error && 'code' in error ? error.code : undefined
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
-
 /** Null when the path exists but cannot be read or is not a regular file. */
 export async function readSnapshot(path: string): Promise<FileWatchSnapshot | null> {
   try {
@@ -57,7 +53,7 @@ export async function readSnapshot(path: string): Promise<FileWatchSnapshot | nu
       stamp: `${entry.size}:${entry.mtimeNs}:${entry.ctimeNs}`
     }
   } catch (error) {
-    return isMissingError(error) ? { state: 'missing' } : null
+    return isDefinitiveAbsence(error) ? { state: 'missing' } : null
   }
 }
 

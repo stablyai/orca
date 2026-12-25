@@ -4,7 +4,7 @@
 import { View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { CircleCheck, CircleSlash } from 'lucide-react-native'
-import type { BotItemStatus } from '../../../../src/shared/bots/bot-items'
+import type { BotItemStatus } from '../../../../src/shared/bots/items/bot-items'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'

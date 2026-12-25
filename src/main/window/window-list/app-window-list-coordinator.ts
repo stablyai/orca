@@ -148,6 +148,13 @@ export class AppWindowListCoordinator {
     return this.metadata.getPayload(windowKey)
   }
 
+  /** Serve never initializes the list, so nothing untracks closed windows; drop their metadata here. */
+  forgetUntrackedWindow(windowKey: string): void {
+    if (!boundsTracker.hasTrackedWindowKey(this.trackedByWebContentsId.values(), windowKey)) {
+      this.metadata.delete(windowKey)
+    }
+  }
+
   registerRestoreFilter(filter: WindowRestoreFilter): () => void {
     this.restoreFilter = filter
     return () => {

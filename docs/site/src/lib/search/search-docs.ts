@@ -50,26 +50,22 @@ const TEXT_WEIGHT = 3
 
 export const WORD_PATTERN = /[\p{L}\p{N}]+/gu
 
-const STOP_WORDS = new Set(
-  'a an and are be can do does for from how i in is it my of on or orca the to what when where which with you your'.split(
-    ' '
-  )
+const SYNONYMS = new Map<string, string[]>(
+  Object.entries({
+    hotkey: ['shortcut'],
+    keybinding: ['shortcut'],
+    keybind: ['shortcut'],
+    extension: ['plugin'],
+    addon: ['plugin'],
+    login: ['account'],
+    phone: ['mobile'],
+    ios: ['mobile'],
+    iphone: ['mobile'],
+    pr: ['review', 'pull'],
+    cron: ['automation', 'scheduled'],
+    env: ['environment']
+  })
 )
-
-const SYNONYMS: Record<string, string[]> = {
-  hotkey: ['shortcut'],
-  keybinding: ['shortcut'],
-  keybind: ['shortcut'],
-  extension: ['plugin'],
-  addon: ['plugin'],
-  login: ['account'],
-  phone: ['mobile'],
-  ios: ['mobile'],
-  iphone: ['mobile'],
-  pr: ['review', 'pull'],
-  cron: ['automation', 'scheduled'],
-  env: ['environment']
-}
 
 export function normalizeTerm(word: string): string {
   const term = word.toLowerCase()
@@ -85,6 +81,12 @@ export function normalizeTerm(word: string): string {
 function toTerms(text: string): string[] {
   return (text.match(WORD_PATTERN) ?? []).map(normalizeTerm)
 }
+
+const STOP_WORDS = new Set(
+  toTerms(
+    'a an and are be can do does for from how i in is it my of on or orca the to what when where which with you your'
+  )
+)
 
 function countTerms(text: string): TermCounts {
   const counts: TermCounts = new Map()
@@ -166,7 +168,7 @@ function matchToken(index: SearchIndex, token: string): TokenMatch {
       qualityByTerm.set(term, 0.4 + 0.4 * (token.length / term.length))
     }
   }
-  for (const synonym of SYNONYMS[token] ?? []) {
+  for (const synonym of SYNONYMS.get(token) ?? []) {
     if (vocabulary.has(synonym)) {
       qualityByTerm.set(synonym, 0.7)
     }
@@ -303,7 +305,7 @@ export function searchDocs(index: SearchIndex, query: string): SearchResults {
     .slice(0, MAX_PAGES)
 
   const hits = ranked.map(({ indexed: { page }, sections }): SearchHit => {
-    const matchedSections = sections.filter((section) => section.score > 0)
+    const matchedSections = sections.filter(({ section, score }) => section.id && score > 0)
     const mostMatchedInSection = Math.max(0, ...matchedSections.map((section) => section.matched))
     return {
       url: page.url,
@@ -311,7 +313,7 @@ export function searchDocs(index: SearchIndex, query: string): SearchResults {
       breadcrumbs: page.breadcrumbs,
       snippet: page.description,
       sections: matchedSections
-        .filter(({ section, matched }) => section.id && matched === mostMatchedInSection)
+        .filter(({ matched }) => matched === mostMatchedInSection)
         .sort((a, b) => b.score - a.score)
         .slice(0, MAX_SECTIONS_PER_PAGE)
         .map(({ section }) => ({

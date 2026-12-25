@@ -1,8 +1,8 @@
+import { isPlainRecord } from '../validation/plain-record'
 import {
   assertUniqueKeys,
   boundedList,
   boundedStringArray,
-  isRecord,
   nonEmptyString
 } from './orcad-migration-manifest-fields'
 
@@ -27,7 +27,7 @@ export function assertUnique<T>(values: T[], key: (value: T) => string, label: s
 }
 
 export function requiredRecord(value: unknown, error: string): Record<string, unknown> {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     throw new Error(error)
   }
   return value
