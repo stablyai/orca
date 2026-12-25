@@ -3,13 +3,45 @@ import { constants } from 'node:fs'
 import { copyFile, lstat, open, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 import {
+  isBlankFileContent,
+  isCrashBlankedFileContent
+} from '../../shared/file-content/blank-file-content'
+import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
+import {
   parseHooksJson,
+  parseHooksJsonText,
   type HooksJsonSnapshot
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 
-export async function readGrokHookConfigSnapshot(targetPath: string): Promise<HooksJsonSnapshot> {
+export async function readGrokHookConfigSnapshot(
+  targetPath: string,
+  options?: { recoverCrashBackup?: boolean }
+): Promise<HooksJsonSnapshot> {
   const raw = await readFileOrNull(targetPath)
-  return raw === null ? { raw: null, config: {} } : { raw, ...parseHooksJson(raw) }
+  if (raw === null) {
+    return { raw: null, config: {} }
+  }
+  if (options?.recoverCrashBackup && isCrashBlankedFileContent(raw)) {
+    const backup = await readCrashNulFilledGrokHookBackup(targetPath)
+    if (backup) {
+      return { raw, config: backup }
+    }
+  }
+  return { raw, ...parseHooksJson(raw) }
+}
+
+async function readCrashNulFilledGrokHookBackup(targetPath: string): Promise<HooksConfig | null> {
+  try {
+    const backupPath = `${await resolveWriteTarget(targetPath)}.bak`
+    // The writers refuse to replace a symlinked .bak, so it is never Orca's backup.
+    if (!(await lstat(backupPath)).isFile()) {
+      return null
+    }
+    const backupText = await readFile(backupPath, 'utf8')
+    return isBlankFileContent(backupText) ? null : parseHooksJsonText(backupText)
+  } catch {
+    return null
+  }
 }
 
 export async function writeGrokHookConfigIfUnchanged(

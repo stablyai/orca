@@ -6,6 +6,7 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { isCrashBlankedFileContent } from '../../shared/file-content/blank-file-content'
 import {
   hooksJsonErrorStatus,
   readHooksJsonWithRaw
@@ -206,19 +207,26 @@ export class GrokHookService {
       return notInstalledStatus(configPath)
     }
     const cleanup = removeManagedGrokHookEntries(config, getGrokManagedScriptFileName())
-    if (!cleanup.removedAny) {
+    const crashBlanked = isCrashBlankedFileContent(snapshot.raw)
+    if (!cleanup.removedAny && !crashBlanked) {
       return notInstalledStatus(configPath)
     }
     if (readGrokHookConfigRawSync(configPath) !== snapshot.raw) {
       return notInstalledStatus(configPath, 'Grok hook config changed during cleanup')
     }
-    // Preserve user-owned symlinks: strip entries through their target instead of unlinking the link.
-    if (isOrcaOwnedRemnant(cleanup.config) && !isSymbolicLinkSync(configPath)) {
+    // Preserve user-owned symlinks and recovered user opt-outs instead of unlinking.
+    if (
+      cleanup.removedAny &&
+      isOrcaOwnedRemnant(cleanup.config) &&
+      !isSymbolicLinkSync(configPath)
+    ) {
       rmSync(configPath, { force: true })
     } else {
       writeHooksJson(configPath, cleanup.config)
     }
-    await removeGrokHookBackupEntriesAsync(configPath)
+    if (cleanup.removedAny) {
+      await removeGrokHookBackupEntriesAsync(configPath)
+    }
     return notInstalledStatus(configPath)
   }
 
@@ -236,7 +244,7 @@ export class GrokHookService {
           shouldCommit: async () => !(await hasRegisteredGrokHookOwner())
         }
       : undefined
-    const snapshot = await readGrokHookConfigSnapshot(configPath)
+    const snapshot = await readGrokHookConfigSnapshot(configPath, { recoverCrashBackup: true })
     if (!snapshot.config) {
       if (ownsWindowsHook) {
         await releaseOwner()
@@ -250,14 +258,15 @@ export class GrokHookService {
       return notInstalledStatus(configPath)
     }
     const cleanup = removeManagedGrokHookEntries(snapshot.config, getGrokManagedScriptFileName())
-    if (!cleanup.removedAny) {
+    const crashBlanked = isCrashBlankedFileContent(snapshot.raw)
+    if (!cleanup.removedAny && !crashBlanked) {
       if (ownsWindowsHook) {
         await releaseOwner()
       }
       return notInstalledStatus(configPath)
     }
     const configIsSymlink = await isGrokHookConfigSymlink(configPath)
-    const unlinkable = isOrcaOwnedRemnant(cleanup.config) && !configIsSymlink
+    const unlinkable = cleanup.removedAny && isOrcaOwnedRemnant(cleanup.config) && !configIsSymlink
     const serialized = `${JSON.stringify(cleanup.config, null, 2)}\n`
     const updated = unlinkable
       ? await removeGrokHookConfigIfUnchanged(configPath, snapshot.raw, mutationOptions)
@@ -265,10 +274,10 @@ export class GrokHookService {
     if (peerOwnsWindowsHook) {
       return this.getStatus()
     }
-    if (updated && configIsSymlink) {
+    if (updated && configIsSymlink && cleanup.removedAny) {
       await recordGrokSymlinkCleanup(configPath, serialized)
     }
-    if (updated) {
+    if (updated && cleanup.removedAny) {
       await removeGrokHookBackupEntriesAsync(configPath)
     }
     return updated
