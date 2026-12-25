@@ -176,8 +176,8 @@ export function formatWorktreePs(
   const scope = formatListingHostScope(result.hostScope)
   if (result.worktrees.length === 0) {
     return otherBots.length
-      ? `No worktrees found.\n\n\${formatOtherBots(otherBots)}\n\n\${scope}`
-      : `No worktrees found.\n\${scope}`
+      ? `No worktrees found.\n\n${formatOtherBots(otherBots)}\n\n${scope}`
+      : `No worktrees found.\n${scope}`
   }
   const names = new Map(
     result.worktrees.map((row) => [row.worktreeId, row.displayName || row.branch])
