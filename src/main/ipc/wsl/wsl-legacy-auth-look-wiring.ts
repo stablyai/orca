@@ -1,4 +1,4 @@
-import { isWslDistroFreeOfLegacyAuth } from '../../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-look'
+import { lookForLegacyWslAuth } from '../../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-look'
 import { saveLegacyWslAuthLook } from '../../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-free-distros'
 import { isWslDistroRunning } from '../../wsl/discovery/wsl-background-distro-gate'
 import { readWslDistroRegistryId } from '../../wsl/discovery/wsl-distro-registry-id'
@@ -30,5 +30,5 @@ async function look(distro: string, isHostConnected: () => Promise<boolean>): Pr
     return
   }
   lookedAtDistroIds.add(distroId)
-  await saveLegacyWslAuthLook(distroId, await isWslDistroFreeOfLegacyAuth(distro))
+  await saveLegacyWslAuthLook(distroId, await lookForLegacyWslAuth(distro))
 }

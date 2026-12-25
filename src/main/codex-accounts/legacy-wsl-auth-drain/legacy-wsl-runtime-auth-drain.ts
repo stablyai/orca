@@ -98,7 +98,7 @@ export function startLegacyWslRuntimeAuthDrain(
     },
     (error: unknown) => {
       if (!(error instanceof LegacyWslAuthInspectUnavailableError)) {
-        void dropLegacyWslAuthProof(options.distro)
+        void dropLegacyWslAuthProof(options.distro, 'unknown')
       }
       noteLegacyWslAuthDrainOutcome(
         key,
@@ -169,7 +169,7 @@ export async function drainLegacyWslRuntimeAuth(
     )
   }
   assertSuccessfulDrainStep('inspect', inspection)
-  void dropLegacyWslAuthProof(options.distro)
+  void dropLegacyWslAuthProof(options.distro, 'left')
 
   const payload = inspectPayload(inspection.stdout)
   const inspected = payload === null ? null : parseLegacyRuntimeInspection(payload)

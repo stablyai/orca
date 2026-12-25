@@ -174,7 +174,7 @@ export async function gatherWslUsageSnapshotInput(
     autoMoveState: wslMoveAutoMoveState(store.getSettings().telemetry?.installId),
     bridgeOfflineState: wslBridgeOfflineState(),
     codexAuthDrain: legacyWslAuthDrainOutcomeCounts(),
-    distrosWithUnprovenCodexAuth: await countDistrosWithUnprovenLegacyAuth(registrations),
+    unprovenCodexAuth: await countDistrosWithUnprovenLegacyAuth(registrations),
     moveState: await gatherWslUsageMoveState(
       store,
       userDataPath,

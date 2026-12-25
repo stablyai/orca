@@ -1,4 +1,4 @@
-/** Read-only check that a distro's retired Codex home holds no sign-in and no interrupted drain. */
+/** Read-only check whether a distro's retired Codex home holds a sign-in or an interrupted drain. */
 import { WSL_CODEX_RUNTIME_HOME_SEGMENTS } from '../../pty/shell-startup/codex-home-wsl-env'
 import {
   hasRecordedLegacyWslCodexPane,
@@ -9,6 +9,7 @@ import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { DRAIN_MARKER_NAME } from './legacy-wsl-auth-drain-marker'
 
 const NO_SIGN_IN = 'ORCA_NO_LEGACY_SIGN_IN'
+const SOMETHING_LEFT = 'ORCA_LEGACY_SIGN_IN_LEFT'
 const ROOT_SEGMENTS = WSL_CODEX_RUNTIME_HOME_SEGMENTS.slice(0, -1)
 
 /**
@@ -20,20 +21,23 @@ export const LEGACY_WSL_AUTH_LOOK_SCRIPT = `
 case "$HOME" in /*) ;; *) exit 1 ;; esac
 [ -d "$HOME" ] && [ -x "$HOME" ] || exit 1
 present() { [ -e "$1" ] || [ -L "$1" ]; }
+left() { echo ${SOMETHING_LEFT}; exit 0; }
 no_sign_in() {
   at="$HOME"
   for part in $1; do
     at="$at/$part"
     present "$at" || return 0
-    [ -d "$at" ] && [ -x "$at" ] || return 1
+    [ -d "$at" ] && [ -x "$at" ] || exit 1
   done
-  ! present "$at/auth.json"
+  ! present "$at/auth.json" || left
 }
-no_sign_in "$1" && no_sign_in "$2" || exit 1
+no_sign_in "$1"
+no_sign_in "$2"
 for leftover in source live-source destination destination-path session-links session-commit session-stage; do
-  ! present "$HOME/$3.orca-drain-$leftover" || exit 1
+  ! present "$HOME/$3.orca-drain-$leftover" || left
 done
-no_sign_in "$1" && no_sign_in "$2" || exit 1
+no_sign_in "$1"
+no_sign_in "$2"
 echo ${NO_SIGN_IN}
 `
 
@@ -43,8 +47,10 @@ export const LEGACY_WSL_AUTH_LOOK_ARGS = [
   [...ROOT_SEGMENTS, DRAIN_MARKER_NAME].join('/')
 ]
 
-/** False for a sign-in, a leftover, a Codex terminal still on the retired home, or no clear answer. */
-export async function isWslDistroFreeOfLegacyAuth(distro: string): Promise<boolean> {
+/** `left`: a sign-in, a leftover, or a Codex terminal still on the retired home. */
+export type LegacyWslAuthFinding = 'free' | 'left' | 'unknown'
+
+export async function lookForLegacyWslAuth(distro: string): Promise<LegacyWslAuthFinding> {
   try {
     const { code, stdout, timedOut, outputTruncated } = await runWslProcess({
       distro,
@@ -55,16 +61,16 @@ export async function isWslDistroFreeOfLegacyAuth(distro: string): Promise<boole
       maxOutputBytes: 16 * 1024
     })
     await warmCodexPaneAccounts()
-    return (
-      code === 0 &&
-      !timedOut &&
-      !outputTruncated &&
-      stdout.split(/\r?\n/).includes(NO_SIGN_IN) &&
-      !hasRecordedLegacyWslCodexPane(
-        getCodexSelectionLaneKey({ runtime: 'wsl', wslDistro: distro })
-      )
-    )
+    const lines = stdout.split(/\r?\n/)
+    if (
+      lines.includes(SOMETHING_LEFT) ||
+      hasRecordedLegacyWslCodexPane(getCodexSelectionLaneKey({ runtime: 'wsl', wslDistro: distro }))
+    ) {
+      return 'left'
+    }
+    const answered = code === 0 && !timedOut && !outputTruncated
+    return answered && lines.includes(NO_SIGN_IN) ? 'free' : 'unknown'
   } catch {
-    return false
+    return 'unknown'
   }
 }

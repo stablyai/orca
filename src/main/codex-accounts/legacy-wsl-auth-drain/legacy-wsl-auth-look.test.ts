@@ -47,10 +47,10 @@ describe.skipIf(process.platform === 'win32')('the look into a distro', () => {
     `${MARKER}.orca-drain-session-links`,
     `${MARKER}.orca-drain-session-commit`,
     `${MARKER}.orca-drain-session-stage/part`
-  ])('proves nothing beside %s', (path) => {
+  ])('finds %s', (path) => {
     put(path)
     put(MARKER)
-    expect(answer()).toBe('')
+    expect(answer()).toBe('ORCA_LEGACY_SIGN_IN_LEFT')
   })
 
   it('proves nothing where a link leads nowhere or $HOME is missing', () => {
