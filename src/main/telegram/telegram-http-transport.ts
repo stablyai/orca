@@ -1,5 +1,6 @@
 // Low-level HTTPS JSON, multipart upload, and file download transport for Telegram Bot API.
 import { mainSessionFetch } from '../network/main-session-fetch'
+import { isRetryableDownloadError } from '../network/transient-download-error'
 import { isPrivateTelegramChatId } from './telegram-addressing'
 import {
   TelegramApiError,
@@ -56,13 +57,28 @@ function combinedSignal(callerSignal: AbortSignal | undefined, timeoutMs: number
   return callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout
 }
 
+/** Aborts once nothing has arrived for `timeoutMs`; each `onData` restarts the wait. */
+function stallSignal(callerSignal: AbortSignal | undefined, timeoutMs: number) {
+  const stalled = new AbortController()
+  const timer = setTimeout(
+    () => stalled.abort(new DOMException('The download stalled.', 'TimeoutError')),
+    timeoutMs
+  )
+  timer.unref()
+  return {
+    signal: callerSignal ? AbortSignal.any([callerSignal, stalled.signal]) : stalled.signal,
+    onData: () => void timer.refresh()
+  }
+}
+
 function networkError(method: string, error: unknown): TelegramApiError {
   const message = errorMessage(error)
   return new TelegramApiError({
     method,
     httpStatus: 0,
     description: redactTelegramTokenFromText(message || 'Network request failed'),
-    kind: 'network'
+    kind: 'network',
+    retryable: isRetryableDownloadError(error)
   })
 }
 
@@ -160,7 +176,10 @@ export class TelegramHttpTransport {
     return this.execute(method, { method: 'POST', body: form, signal }, timeoutMs)
   }
 
-  /** At most `maxBytes` (the Bot API's 20 MB by default); a larger file throws file_too_large. */
+  /**
+   * At most `maxBytes` (the Bot API's 20 MB by default); a larger file throws file_too_large.
+   * The timeout only covers a stall, so the caller's `signal` must bound the whole download.
+   */
   async downloadFile(
     filePath: string,
     signal?: AbortSignal,
@@ -175,13 +194,13 @@ export class TelegramHttpTransport {
       })
     }
     const url = `${this.baseUrl}/file/bot${this.token}/${clean}`
-    const effectiveSignal = combinedSignal(signal, this.defaultTimeoutMs)
+    const stall = stallSignal(signal, this.defaultTimeoutMs)
     let response: Response
     try {
       response = await this.fetchFn(url, {
         method: 'GET',
         redirect: 'error',
-        signal: effectiveSignal
+        signal: stall.signal
       })
     } catch (error) {
       if (signal?.aborted) {
@@ -205,6 +224,7 @@ export class TelegramHttpTransport {
     return readBoundedResponse(
       response,
       Math.min(maxBytes, TELEGRAM_MAX_INBOUND_FILE_BYTES),
+      stall.onData,
       signal
     )
   }
@@ -248,6 +268,7 @@ export class TelegramHttpTransport {
 async function readBoundedResponse(
   response: Response,
   maxBytes: number,
+  onData: () => void,
   callerSignal?: AbortSignal
 ): Promise<Uint8Array> {
   if (!response.body) {
@@ -262,6 +283,7 @@ async function readBoundedResponse(
       if (done) {
         break
       }
+      onData()
       total += value.byteLength
       if (total > maxBytes) {
         await reader.cancel().catch(() => undefined)
