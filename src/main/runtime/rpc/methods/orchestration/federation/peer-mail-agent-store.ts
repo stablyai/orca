@@ -2,6 +2,7 @@ import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { PeerMailDeliverParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { resolveBareOrchestrationRecipient } from '../messaging/recipient-routing'
 import { prepareSessionRecipient } from '../messaging/session-recipient'
 import { refuseLegacyAttachedRecipient } from '../messaging/legacy-attachment-recipient-refusal'
@@ -37,6 +38,8 @@ export async function storePeerMailForAgent<R>(
     keepLegacyAttachedRouting?: true
     /** Drops mail for a Run that no longer exists, so it can't hold its conversation. */
     dropIfRunMissing?: true
+    /** Keeps refused mail at the address it names, so it can't hold its conversation. */
+    keepIfRefused?: true
   },
   landedAgain: () => R | null | Promise<R | null>,
   received?: (to: string, takenByWaiter: boolean) => R | Promise<R>
@@ -63,13 +66,26 @@ export async function storePeerMailForAgent<R>(
       )
       return null
     }
-    throw new OrchestrationError(
-      recipient.code,
-      `${recipient.message} Nothing was delivered.`,
-      NOTHING_DELIVERED
-    )
+    if (!params.keepIfRefused) {
+      throw new OrchestrationError(
+        recipient.code,
+        `${recipient.message} Nothing was delivered.`,
+        NOTHING_DELIVERED
+      )
+    }
   }
-  if (params.admits && !params.admits(recipient.to) && !params.admits(to)) {
+  const mailbox = recipient.ok
+    ? { to: recipient.to, runId: recipient.runId }
+    : { to: resolveOrchestrationParty(to, db).address, runId: undefined }
+  // A chat that led a Run may have taken part through that Run's mailbox.
+  const tookPartByRun = () =>
+    db.getRunMailboxOwnerIdsForHandle(mailbox.to).some((id) => params.admits?.(`run:${id}`))
+  if (
+    params.admits &&
+    !params.admits(mailbox.to) &&
+    !params.admits(to) &&
+    (recipient.ok || !tookPartByRun())
+  ) {
     console.warn(
       `[orchestration] Dropped ${params.messageId} for ${to}: it took no part in that conversation`
     )
@@ -78,19 +94,13 @@ export async function storePeerMailForAgent<R>(
   // Its mailbox is its Dispatch, which only its Run home writes to. A reply coming home keeps
   // main's check: the live pane only.
   const byRetainedHandle = !params.keepLegacyAttachedRouting
-  refuseLegacyAttachedRecipient(
-    runtime,
-    db,
-    recipient.to,
-    'Nothing was delivered.',
-    byRetainedHandle
-  )
+  refuseLegacyAttachedRecipient(runtime, db, mailbox.to, 'Nothing was delivered.', byRetainedHandle)
   // Relayed replies coming home must not stall peer-mail-relay backoff on an unreadable terminal;
   // direct peerMailDeliver calls still refuse permanently unreadable terminals before insert.
   const messageType = params.type ?? 'status'
   const takenByWaiter = params.keepLegacyAttachedRouting
-    ? runtime.hasMessageWaiterFor(recipient.to, messageType)
-    : admitQueuedTerminalDelivery(runtime, db, recipient.to, messageType, false)
+    ? runtime.hasMessageWaiterFor(mailbox.to, messageType)
+    : admitQueuedTerminalDelivery(runtime, db, mailbox.to, messageType, false)
   const stored = db.peerMail.insertPeerMailMessage({
     conversationId: params.conversationId,
     peerFingerprint: params.peerFingerprint,
@@ -99,19 +109,19 @@ export async function storePeerMailForAgent<R>(
     message: {
       id: params.messageId,
       from: params.senderLabel,
-      to: recipient.to,
+      to: mailbox.to,
       subject: params.subject,
       body: params.body,
       type: params.type,
       priority: params.priority,
       threadId: params.threadId,
       replyTo: params.replyTo,
-      runId: recipient.runId,
+      runId: mailbox.runId,
       answerSenderSnapshot: params.senderSnapshot
     }
   })
   if (!stored.duplicate) {
     runtime.notifyMessageArrived(stored.message.to_handle, stored.message.type)
   }
-  return received ? received(recipient.to, takenByWaiter) : null
+  return received ? received(mailbox.to, takenByWaiter) : null
 }

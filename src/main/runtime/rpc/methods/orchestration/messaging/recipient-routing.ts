@@ -1,4 +1,5 @@
 import { selectBareRecipientOwner, runMismatch } from './recipient-owner-selection'
+import { ownerRunReadableIn } from './recipient-owner-run-readable'
 import type { LegacyAdoptedMailboxOwner } from '../../../../orchestration/db/runs/run-lookup'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -274,6 +275,7 @@ export function resolveBareOrchestrationRecipient(params: {
     readsOwnMail: session
       ? party.terminalHandle === null
       : party.orcaSessionId === null && !isStructuredWorkerHandle(handle),
+    ownerRunReadable: ownerRunReadableIn(db, sessionStore),
     fallback: () => {
       if (session) {
         const refusal = refuseUndeliverableSessionRecipient(session, sessionStore, db, terminal)

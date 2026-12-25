@@ -288,7 +288,8 @@ export async function importPairedServerItem(
           }),
           admits: (to) => tookPart(db, item.conversationId, to),
           keepLegacyAttachedRouting: true,
-          dropIfRunMissing: true
+          dropIfRunMissing: true,
+          keepIfRefused: true
         },
         () => (db.peerMail.getPeerMailMessage(item.messageId) ? true : null)
       )

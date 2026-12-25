@@ -136,14 +136,26 @@ describe('importPairedServerItem', () => {
       to_handle: `orca_session_id:${home}`
     })
 
-    // A throw keeps the item unacknowledged on the server, so it is pulled again.
-    await expect(reply('msg_closed_chat', `orca_session_id:${closed}`)).rejects.toMatchObject({
-      code: 'session_caller_not_live'
+    // Its ask waited in the mailbox of a Run the chat led, so that is where it took part.
+    const run = computer.createRun({
+      objective: 'earlier work',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: closed
     })
-    receiveBotHomeMail(runtime, botChat('Docs', home), { others })
+    computer.db
+      .prepare('UPDATE messages SET to_handle = ? WHERE id = ?')
+      .run(`run:${run.id}`, `msg_ask_${closed}`)
     await reply('msg_closed_chat', `orca_session_id:${closed}`)
     expect(computer.getMessageById('msg_closed_chat')).toMatchObject({
       to_handle: `orca_session_id:${closed}`
     })
+
+    await reply('msg_to_run', `run:${run.id}`)
+    expect(computer.getMessageById('msg_to_run')).toMatchObject({ to_handle: `run:${run.id}` })
+
+    const stranger = createOrcaSessionId(() => '44444444-4444-4444-8444-444444444444')
+    await reply('msg_stranger', `orca_session_id:${stranger}`)
+    expect(computer.getMessageById('msg_stranger')).toBeUndefined()
   })
 })
