@@ -57,7 +57,9 @@ it.each(['', 'hello'])(
     )
 
     expect(result).toEqual({ ok: false, diskConflict: 'changed' })
-    expect(await readFile(path)).toEqual(existing)
+    const actual = await readFile(path)
+    expect(actual.length).toBe(existing.length)
+    expect(actual.equals(existing)).toBe(true)
   }
 )
 
@@ -130,7 +132,9 @@ it('keeps raw-byte and decoded UTF-16 baselines distinct', async () => {
       requireLosslessUtf8: false
     })
   ).resolves.toEqual({ ok: false, diskConflict: 'changed' })
-  expect(await readFile(path)).toEqual(replacement)
+  const actual = await readFile(path)
+  expect(actual.length).toBe(replacement.length)
+  expect(actual.equals(replacement)).toBe(true)
   await expect(
     checkLocalDiskWritePrecondition(
       path,
