@@ -8,6 +8,7 @@ import { track } from './client'
 
 export const RESET_CONTINUE_HELD_MS = 10 * 60_000
 export type ResetContinueGate = 'sent' | 'ended' | schema.ResetContinueHeldReason
+type Gate = ResetContinueGate | (() => ResetContinueGate)
 
 export const bucketResetContinueMs = (ms: number): schema.ResetContinueBucket =>
   !Number.isFinite(ms) || ms < 60_000
@@ -33,7 +34,11 @@ type Host = {
   isBotHome?: (workspaceId: string) => boolean
   logger?: { warn: (msg: string, fields: LogFields) => void }
 }
-type Read = { turnItemId: string; resetsAt?: number; signedOut?: unknown; switchOnly?: true }
+type Cut = { turnEndedAt?: number; chain?: number }
+type Read = Cut & { turnItemId: string; resetsAt?: number; signedOut?: unknown; switchOnly?: true }
+type Early = { turn: string; at: number; provider: Entry['provider']; named: boolean }
+const emitEarly = (p: Early, result: 'sent' | 'refused') =>
+  track('native_chat_early_continue', { provider: p.provider, named: p.named, result })
 type Entry = {
   turnItemId: string
   resetsAt: number
@@ -54,6 +59,7 @@ const validAt = (r: Read | null) =>
 export class NativeChatResetContinueTracker {
   private disposed = false
   private readonly active = new Map<string, Entry>()
+  private readonly early = new Map<string, Early>()
   constructor(
     private readonly now: () => number,
     private readonly host: Host
@@ -70,18 +76,28 @@ export class NativeChatResetContinueTracker {
   beginPass = (scoped?: ReadonlySet<string>): void =>
     safe(() => this.each(scoped, (e) => (e.gate = undefined)))
   retain = (shown: ReadonlySet<string>): void =>
-    safe(() =>
+    safe(() => {
       this.active.forEach((e, id) => !shown.has(id) && this.settle(id, e, 'ended', this.now()))
-    )
+      this.early.forEach((_, id) => !shown.has(id) && this.early.delete(id))
+    })
   clear = (): void =>
     safe(() => {
       this.disposed = true
       this.active.clear()
+      this.early.clear()
     })
 
   observe = (id: string, read: Read | null, register = false): void =>
     safe(() => {
       const now = this.now()
+      const p = this.early.get(id)
+      if (p && read && read.turnItemId !== p.turn) {
+        this.early.delete(id)
+        const refused = !read.signedOut && !read.switchOnly && (read.chain ?? 0) > 0
+        if (refused && (read.turnEndedAt ?? now) - p.at <= RESET_CONTINUE_HELD_MS) {
+          emitEarly(p, 'refused')
+        }
+      }
       const e = this.active.get(id)
       const at = validAt(read)
       if (!e) {
@@ -110,12 +126,22 @@ export class NativeChatResetContinueTracker {
       }
     })
 
-  report = (id: string, gate: ResetContinueGate | (() => ResetContinueGate)): void =>
+  report = (id: string, gate: Gate, early?: () => 'named' | 'unnamed' | undefined): void =>
     safe(() => {
       const e = this.active.get(id)
       const g = e ? (typeof gate === 'function' ? gate() : gate) : undefined
       if (g === 'sent' || g === 'ended') {
-        this.settle(id, e!, g, this.now())
+        const now = this.now()
+        this.settle(id, e!, g, now)
+        const kind = g === 'sent' && now < e!.resetsAt ? early?.() : undefined
+        if (kind) {
+          const p = { turn: e!.turnItemId, at: now, provider: e!.provider, named: kind === 'named' }
+          if (this.early.size >= 256) {
+            this.early.delete(this.early.keys().next().value!)
+          }
+          this.early.set(id, p)
+          emitEarly(p, 'sent')
+        }
       } else if (e && g && !e.held) {
         e.gate = g
       }
@@ -143,6 +169,9 @@ export class NativeChatResetContinueTracker {
   finishPass = (scoped?: ReadonlySet<string>): void =>
     safe(() => {
       const now = this.now()
+      if (!scoped) {
+        this.early.forEach((p, id) => now > p.at + RESET_CONTINUE_HELD_MS && this.early.delete(id))
+      }
       this.each(scoped, (e, id) => {
         if (e.goneAt !== undefined) {
           if (now >= e.goneAt + RESET_CONTINUE_HELD_MS) {

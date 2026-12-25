@@ -246,5 +246,14 @@ export const automaticAccountSwitchEventSchemas = {
   automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
   automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
   native_chat_reset_continue: nativeChatResetContinueSchema,
+  native_chat_early_continue: lazyZodSchema(() =>
+    z
+      .object({
+        provider: z.enum([...NATIVE_CHAT_AGENTS, 'other']),
+        named: z.boolean(),
+        result: z.enum(['sent', 'refused'])
+      })
+      .strict()
+  ),
   account_sign_in_result: accountSignInResultSchema
 } as const

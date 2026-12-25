@@ -216,7 +216,10 @@ export function accountHoldVerdict({
       now >= waitFrom &&
       now < waitFrom + READING_WAIT_MS,
     awaitingRoom: awaitingRoom && room === undefined,
-    releasedByRoom
+    releasedByRoom,
+    ...(roomReleases && sameAccountRoom && !relaunched && !cut.resetFromSwitch && now < cut.resetsAt
+      ? { early: cut.window ? 'named' : 'unnamed' }
+      : {})
   }
 }
 

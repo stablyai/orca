@@ -296,7 +296,8 @@ export async function runUsageLimitContinueSweep(args: {
             eligible,
             id,
             cut: entry.cut,
-            onResetGate: (g) => resetContinue?.report(id, g)
+            onResetGate: (g) =>
+              resetContinue?.report(id, g, () => holds.verdict(id, entry.cut, deps.now()).early)
           }))
   })
   resetContinue?.finishPass(scopedIds)
