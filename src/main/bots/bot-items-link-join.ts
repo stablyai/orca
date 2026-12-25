@@ -57,7 +57,7 @@ function urlIndex<T extends { url: string }>(key: (url: string) => string) {
   }
 }
 
-const prsByUrl = urlIndex<PRInfo>((url) => url)
+const prsByUrl = urlIndex<PRInfo>((url) => url.toLowerCase())
 const issuesByUrl = urlIndex<IssueInfo>((url) => url.toLowerCase())
 
 export type WorkerRead = LinkedWorkerState & { pr: BotItemPullRequest | null }
@@ -199,7 +199,7 @@ export class BotItemLinkJoin {
   }
 
   private cacheEntryByUrl(url: string): CacheEntry<PRInfo> | null {
-    return prsByUrl(this.githubCache().pr).get(url) ?? null
+    return prsByUrl(this.githubCache().pr).get(url.toLowerCase()) ?? null
   }
 
   /** A `pr:` link with no worker, matched against the cache by URL; no match shows a plain link. */

@@ -33,6 +33,8 @@ export type LinkedSkillProject = {
 export type LinkedSkills = {
   root: (NativeChatSkillRoot & { linksOut: true }) | null
   projects: readonly LinkedSkillProject[]
+  /** The session is a worker in the bot's home, which does the work itself. */
+  forWorker?: boolean
 }
 
 export const NO_LINKED_SKILLS: LinkedSkills = { root: null, projects: [] }
@@ -102,10 +104,11 @@ function skillIndex(projects: readonly LinkedSkillListing[]): string[] {
   return lines
 }
 
-/** How the bot uses linked skills, with an index of those its agent didn't load (or, `named`, the
- *  names of those it did, which a running agent's own list may not show yet); null without any. */
+/** How the bot, or a worker in its home, uses linked skills, with an index of those its agent didn't
+ *  load (or, `named`, the names of those it did, which a running agent's own list may not show yet);
+ *  null without any. */
 export function linkedSkillsSection(
-  projects: readonly LinkedSkillListing[],
+  { projects, forWorker }: { projects: readonly LinkedSkillListing[]; forWorker?: boolean },
   unloaded: readonly LinkedSkillListing[],
   named = false
 ): string | null {
@@ -114,10 +117,13 @@ export function linkedSkillsSection(
   }
   const names = projects.map((project) => project.name).join(', ')
   const index = skillIndex(unloaded)
+  const usage = forWorker
+    ? 'use them when they fit your task.'
+    : "use them to plan and drive that project's work; code work still goes to a worker in that project, which has them too; name the skill in the spec."
   return [
     '## Skills from linked projects',
     '',
-    `Skills from ${names}: use them to plan and drive that project's work; code work still goes to a worker in that project, which has them too; name the skill in the spec.`,
+    `Skills from ${names}: ${usage}`,
     ...(named
       ? [
           '',
