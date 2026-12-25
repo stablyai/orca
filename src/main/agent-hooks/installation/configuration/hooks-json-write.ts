@@ -168,7 +168,7 @@ export function writeHooksJson(
     }
     return true
   } catch (error) {
-    rethrowFileWriteError(error, writePath)
+    return rethrowFileWriteError(error, writePath)
   } finally {
     if (backup) {
       try {
