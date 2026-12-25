@@ -92,14 +92,14 @@ export type EditorFilesSlice = {
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options?: OpenFileOptions
   ) => string | Promise<string | undefined>
-  /** Open captured link intent; null on refusal. onShown receives actual view after drawing, which requires main's frame. */
+  /** Open captured link intent; null on refusal, undefined once a newer open superseded it. onShown receives actual view after drawing, which requires main's frame. */
   openFileForLink: (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options: Omit<OpenFileOptions, 'targetGroupId' | 'focusEditor' | 'selection'> | undefined,
     intent: EditorOpenLinkIntent | null,
     onShown?: (result: EditorOpenResult | null) => void,
     isCurrentRequest?: () => boolean
-  ) => EditorOpenResult | null | Promise<EditorOpenResult | null>
+  ) => EditorOpenResult | null | Promise<EditorOpenResult | null | undefined>
   openNewMarkdownInActiveWorkspace: (groupId: string) => Promise<void>
   acquireEditorFileOperationProvenance: (
     file: OpenFile,

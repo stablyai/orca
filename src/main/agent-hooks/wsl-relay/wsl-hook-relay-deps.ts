@@ -10,8 +10,8 @@ import {
   createLocalPtyInventoryReader,
   createWslBridgePaneRootReader
 } from '../observations/local-tmux-managed-pty'
-import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
-import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
+import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
+import { getLocalPtyProvider } from '../../providers/pty/registry'
 import type { ManagedHookDetectionSettings } from '../installation/managed-hook-detection-commands'
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import {
@@ -64,7 +64,7 @@ export type WslHookRelayManagerDeps = {
   /** Recovery must not boot a distro the user shut down. */
   isDistroRunning: typeof isWslDistroRunning
   deferUntilRunning: typeof deferUntilWslDistroRunning
-  /** Starting a relay runs wsl.exe; only a running distro, or a user act's, may get one (E9). */
+  /** Starting a relay runs wsl.exe; only a running distro, or a user act's, may get one. */
   blockedForExec: typeof blockedWslDistroForExec
   spawnRelay: typeof spawnWslRelayProcess
   runInstall: typeof runWslInstallProcess

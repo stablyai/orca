@@ -181,7 +181,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
       }
     }
 
-    // 5) Round 45 (1): Idle wait sees a new nonce on a REUSED PID before pidPath vanishes ->
+    // 5) Idle wait sees a new nonce on a REUSED PID before pidPath vanishes ->
     //    returns 'replaced' and reports B via onLiveOwner.
     const expectedA = { pid: 9_530, startedAtMs: 1_000, launchNonce: 'r45-old-A' }
     const reusedPidB = { pid: 9_530, startedAtMs: 2_000, launchNonce: 'r45-reused-B' }
@@ -211,7 +211,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
       probe5.mockRestore()
     }
 
-    // 6) Round 45 (4): waitForTargetProcessExit short-circuits on the first proven ESRCH
+    // 6) waitForTargetProcessExit short-circuits on the first proven ESRCH
     //    even if a subsequent probe would see PID reuse.
     let kill6Calls = 0
     const kill6 = vi.spyOn(process, 'kill').mockImplementation(() => {
@@ -227,7 +227,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
       kill6.mockRestore()
     }
 
-    // 7) Round 45 (2): beginDaemonAdoption and holdDaemonAdoptionLease retain authenticated
+    // 7) beginDaemonAdoption and holdDaemonAdoptionLease retain authenticated
     //    control owner B when the stream socket fails right after control hello.
     const streamFailB = { pid: 9_550, startedAtMs: 2_500, launchNonce: 'r45-stream-fail-B' }
     const childExpected = { pid: 9_551, startedAtMs: 3_000, launchNonce: 'r45-child-expected' }
@@ -283,7 +283,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
       ).rejects.toThrow()
       expect(leaseObserved2).toEqual([expect.objectContaining(streamFailB)])
 
-      // 8) Round 46 (1, 2, 3): Disconnected client reused by holdDaemonAdoptionLease,
+      // 8) Disconnected client reused by holdDaemonAdoptionLease,
       //    reconcileDaemonPidOwnership authenticating canonical B on mismatch with A,
       //    and getAliveDaemonSessionCount failing on stream all report live B.
       const disconnectedClient = new DaemonClient({ socketPath, tokenPath })
@@ -337,7 +337,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
       await new Promise<void>((resolve) => server.close(() => resolve()))
     }
 
-    // 9) Round 46 (4): waitForShutdownExitOrTakeover caches first proven ESRCH across
+    // 9) waitForShutdownExitOrTakeover caches first proven ESRCH across
     //    connected -> ESRCH -> missing with unrelated PID reuse (exits immediately, no 5s timeout).
     const r46TargetA = { pid: 9_560, startedAtMs: 1_000, launchNonce: 'r46-target-A' }
     await rm(pidPath, { force: true })
@@ -369,7 +369,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
       kill9.mockRestore()
     }
 
-    // 10) Round 47 (2, 4): checkDaemonHealth hello-then-close reports B; waitForShutdownExitOrTakeover carries
+    // 10) checkDaemonHealth hello-then-close reports B; waitForShutdownExitOrTakeover carries
     //     ESRCH exit proof from isDaemonProcessConfirmedExited across PID reuse when pidPath has live B.
     const r47HealthB = { pid: 9_570, startedAtMs: 2_000, launchNonce: 'r47-health-B' }
     await rm(socketPath, { force: true })
@@ -426,7 +426,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
       probe10b.mockRestore()
     }
 
-    // 11) Round 48 (2, 3): pid: 0 is rejected by health hello and PID repair; ESRCH in first PID-file read
+    // 11) pid: 0 is rejected by health hello and PID repair; ESRCH in first PID-file read
     //     carries into targetExited across unrelated PID reuse on [A, B].
     const r48IncA = { pid: 9_580, startedAtMs: 1_000, launchNonce: 'r48-inc-A' }
     const r48AdoptedB = { pid: 9_581, startedAtMs: 2_000, launchNonce: 'r48-adopted-B' }

@@ -96,7 +96,7 @@ function makeRunner(
 }
 
 describe('antigravity-inactive-account-usage', () => {
-  it('obeys R1/R2/R3/R6/R9: unmodified args, private HOME + AGY_CLI_FORCE_FILE_TOKEN_STORAGE, scrubbed env, 0600 token, copied installation_id, cleanup', async () => {
+  it('runs with unmodified args, private HOME + AGY_CLI_FORCE_FILE_TOKEN_STORAGE, scrubbed env, 0600 token, copied installation_id, cleanup', async () => {
     const cred = makeCredential()
 
     let observedPrivateHome = ''
@@ -159,7 +159,7 @@ describe('antigravity-inactive-account-usage', () => {
     await expect(lstat(observedPrivateHome)).rejects.toThrow()
   })
 
-  it('obeys R10: returns refreshed token when agy updates the private token file and deletes private home', async () => {
+  it('returns refreshed token when agy updates the private token file and deletes private home', async () => {
     const oldCred = makeCredential()
     const newCred = makeCredential({
       token: {
@@ -230,7 +230,7 @@ describe('antigravity-inactive-account-usage', () => {
     expect(result).toMatchObject({ kind: 'ok', refreshedCredentials: newCred })
   })
 
-  it('obeys R4: skips non-Google credentials without spawning and flags interactive sign-in stderr', async () => {
+  it('skips non-Google credentials without spawning and flags interactive sign-in stderr', async () => {
     const methods = ['gemini-api-key', 'agent-platform', 'consumer', 'oauth-personal']
     const eligible = methods.map((m) =>
       isEligibleInactiveAntigravityCredential(makeCredential({ auth_method: m }))
@@ -322,7 +322,7 @@ describe('antigravity-inactive-account-usage', () => {
     expect(observed).toEqual([[...ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS], [...ANTIGRAVITY_USAGE_ARGS]])
   })
 
-  it('obeys R2: latches runtime when a billed model turn is observed', async () => {
+  it('latches runtime when a billed model turn is observed', async () => {
     const stdout =
       '{"type":"result","subtype":"success","num_turns":1,"total_cost_usd":0.01,"result":"Hello!"}'
     const runSpy = vi.fn(async () => probeResult(stdout))

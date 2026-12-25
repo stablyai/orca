@@ -1,4 +1,4 @@
-// A relaunch the slot guard refuses for good (S2) stays refused: background work launches nothing
+// A relaunch the slot guard refuses for good (S2 in orcad-launch-blocked.ts) stays refused: background work launches nothing
 // more and the refusal's text stays up until the user connects again.
 import { describe, expect, it, vi } from 'vitest'
 import { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'

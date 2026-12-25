@@ -217,7 +217,7 @@ describe('main-side replay guard', () => {
   })
 })
 
-describe('kitty flag re-seed parity (terminal-query-authority.md §kitty)', () => {
+describe('kitty flag re-seed parity', () => {
   it('answers ?u with the persisted snapshot flags after a re-seed, silently applied', async () => {
     const { runtime, replies } = createResponderRuntime()
     markHiddenRendererPty('pty-kitty')

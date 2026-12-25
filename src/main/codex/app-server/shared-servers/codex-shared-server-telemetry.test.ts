@@ -5,22 +5,38 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   codexServerLaunchedSchema,
+  codexServerStartedSchema,
   codexSharedServerProblemSchema
 } from '../../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import {
+  clearHostQuitPending,
+  markHostQuitPending
+} from '../../../startup/quit/host-shutdown-state'
+import { providerRelayExit } from '../../../daemon/provider-relay/provider-relay-detached-cap'
+import { spawnManagedProviderProcess } from '../../../provider-process/managed-provider-process'
+import { awaitProviderChildSpawn } from '../../../provider-process/provider-child'
 import { codexConnectionOpener } from '../../structured/acquisition/codex-structured-connection-opener'
 import {
   EMPTY_RELAY_ATTACH,
   fakeProviderRelayChannel
 } from '../../../provider-relay/fake-provider-relay-channel.test-fixture'
+import { installProviderRelayRoute } from '../../../provider-relay/app-provider-relays'
 import { relayedManagedProcess } from '../../../provider-relay/relayed-managed-process'
 import { RelayedProviderChild } from '../../../provider-relay/relayed-provider-child'
-import { spawnCodexAppServerConnection } from '../codex-app-server-connection'
+import {
+  spawnCodexAppServerConnection,
+  spawnRelayedCodexAppServerConnection
+} from '../codex-app-server-connection'
 import { codexAppServerExitFacts } from '../codex-app-server-exit-error'
+import { initializeCodexAppServerConnection } from '../codex-app-server-handshake'
+import { trackSeparateCodexServer } from '../codex-separate-server-telemetry'
 import {
   dedupeCodexSharedServerProblemTelemetry,
   setCodexServerLaunchTelemetry,
+  setCodexServerStartedTelemetry,
   setCodexSharedServerProblemTelemetry,
+  type CodexServerMode,
   type CodexSharedServerProblemFacts,
   type CodexSharedServerProblemReason
 } from '../codex-server-launch-telemetry'
@@ -38,7 +54,10 @@ import {
 
 afterEach(() => {
   vi.useRealTimers()
+  clearHostQuitPending()
+  installProviderRelayRoute(null)
   setCodexServerLaunchTelemetry(undefined)
+  setCodexServerStartedTelemetry(undefined)
   setCodexSharedServerProblemTelemetry(undefined)
 })
 
@@ -64,6 +83,7 @@ describe('shared Codex server isolation and telemetry', () => {
     const payloads: (CodexSharedServerProblemFacts['props'] & {
       reason: CodexSharedServerProblemReason
     })[] = []
+    setCodexServerStartedTelemetry(() => true)
     setCodexSharedServerProblemTelemetry((reason, facts) => {
       problems.push(reason)
       payloads.push({ reason, ...facts.props })
@@ -231,6 +251,26 @@ describe('shared Codex server isolation and telemetry', () => {
         mode: 'fallback',
         reason: 'custom_command',
         key: 'secret'
+      }).success
+    ).toBe(false)
+    expect(codexServerStartedSchema.safeParse({ mode: 'shared', relayed: true }).success).toBe(true)
+    expect(
+      codexServerStartedSchema.safeParse({ mode: 'dedicated', relayed: false, extra: 1 }).success
+    ).toBe(false)
+    expect(
+      codexSharedServerProblemSchema.safeParse({
+        reason: 'crashed',
+        stage: 'running',
+        mode: 'dedicated',
+        reattached: true,
+        exit_cause: 'input_open'
+      }).success
+    ).toBe(true)
+    expect(
+      codexSharedServerProblemSchema.safeParse({
+        reason: 'crashed',
+        stage: 'running',
+        exit_cause: 'Failed reading stdin: /tmp/secret'
       }).success
     ).toBe(false)
   })
@@ -464,6 +504,7 @@ describe('shared Codex server isolation and telemetry', () => {
     const reported: (CodexSharedServerProblemFacts['props'] & {
       reason: CodexSharedServerProblemReason
     })[] = []
+    setCodexServerStartedTelemetry(() => true)
     setCodexSharedServerProblemTelemetry((reason, facts) => {
       reported.push({ reason, ...facts.props })
     })
@@ -513,5 +554,304 @@ describe('shared Codex server isolation and telemetry', () => {
     }).props
     expect(signaled).toMatchObject({ error_class: 'signal', exit_signal: 'SIGKILL' })
     expect(signaled).not.toHaveProperty('exit_code')
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'classifies real-child exit 0 causes across SIGTERM, stdin read errors, and quit pending',
+    async () => {
+      const starts: { mode: CodexServerMode; relayed: boolean }[] = []
+      const problems: (CodexSharedServerProblemFacts['props'] & {
+        reason: CodexSharedServerProblemReason
+      })[] = []
+      setCodexServerStartedTelemetry((mode, relayed) => {
+        starts.push({ mode, relayed })
+        return true
+      })
+      setCodexSharedServerProblemTelemetry((reason, { props }) => {
+        problems.push({ reason, ...props })
+      })
+
+      const serverScript = [
+        "const rl = require('node:readline').createInterface({ input: process.stdin });",
+        "process.on('SIGTERM', () => process.exit(0));",
+        "if (process.argv.includes('ready-signal')) process.stdout.write('ready\\n');",
+        "rl.on('line', (line) => {",
+        '  const msg = JSON.parse(line);',
+        "  if (msg.method === 'initialize') process.stdout.write(JSON.stringify({ id: msg.id, result: {} }) + '\\n');",
+        "  if (msg.method === 'initialized' && process.argv.includes('fail-stdin')) {",
+        "    process.stderr.write('ERROR codex: Failed reading stdin: bad fd\\n');",
+        '    process.exit(0);',
+        '  }',
+        "  if (msg.method === 'thread/start') process.stdout.write(JSON.stringify({ id: msg.id, result: { thread: { id: 't-1' } } }) + '\\n');",
+        '});'
+      ].join(' ')
+      const home = await mkdtemp(join(tmpdir(), 'orca-codex-cause-'))
+      const realLaunch = (tag: string, extraArgs: string[] = []) => ({
+        command: process.execPath,
+        cwd: process.cwd(),
+        args: ['-e', serverScript, '--', ...extraArgs],
+        env: { CODEX_HOME: home, ORCA_AGENT_SESSION_ID: tag }
+      })
+      try {
+        // 1. Shared server: SIGTERM -> exit 0 reports input_open or input_closed.
+        const sharedExited = Promise.withResolvers<void>()
+        const sharedPool = withKnownVersion(
+          new CodexSharedServerPool(spawnCodexAppServerConnection, undefined, () => undefined)
+        )
+        const sharedConn = await sharedPool.open(
+          realLaunch('shared-term'),
+          { onExit: () => sharedExited.resolve() },
+          { sessionId: 'shared-term', skillRoots: [] }
+        )
+        process.kill(sharedConn.pid!, 'SIGTERM')
+        await sharedExited.promise
+        expect(problems).toHaveLength(1)
+        expect(problems[0]).toMatchObject({
+          reason: 'crashed',
+          stage: 'running',
+          mode: 'shared',
+          error_class: 'exit_code',
+          exit_code: '0'
+        })
+        expect(['input_open', 'input_closed']).toContain(problems[0]!.exit_cause)
+        expect(problems[0]!.exit_cause).not.toBe('watcher_lost')
+        expect(problems[0]!.exit_cause).not.toBe('input_failed')
+        expect(problems[0]).not.toHaveProperty('reattached')
+
+        // 2. Separate server: SIGTERM -> exit 0 reports mode dedicated and input_open/input_closed.
+        const sepExited = Promise.withResolvers<void>()
+        const openSeparate = codexConnectionOpener(
+          { sharedServers: () => false },
+          'sep-term',
+          { codexVersion: '0.167.0' },
+          {},
+          process.platform
+        )
+        const sepConn = await openSeparate(realLaunch('sep-term'), {
+          onExit: () => sepExited.resolve()
+        })
+        await initializeCodexAppServerConnection(sepConn, 15_000)
+        process.kill(sepConn.pid!, 'SIGTERM')
+        await sepExited.promise
+        expect(problems).toHaveLength(2)
+        expect(problems[1]).toMatchObject({
+          reason: 'crashed',
+          stage: 'running',
+          mode: 'dedicated',
+          relayed: false,
+          error_class: 'exit_code',
+          exit_code: '0',
+          codex_version: '0.167.0'
+        })
+        expect(['input_open', 'input_closed']).toContain(problems[1]!.exit_cause)
+        expect(problems[1]!.exit_cause).not.toBe('watcher_lost')
+        expect(problems[1]!.exit_cause).not.toBe('input_failed')
+
+        // 3. Stdin read-failure text -> input_failed (enum only).
+        const readFailExited = Promise.withResolvers<void>()
+        const readFailConn = await openSeparate(realLaunch('sep-read-fail', ['fail-stdin']), {
+          onExit: () => readFailExited.resolve()
+        })
+        await initializeCodexAppServerConnection(readFailConn, 15_000)
+        await readFailExited.promise
+        expect(problems[2]).toMatchObject({
+          reason: 'crashed',
+          stage: 'running',
+          mode: 'dedicated',
+          exit_code: '0',
+          exit_cause: 'input_failed'
+        })
+
+        // 4. Quit pending -> host_quitting; after quit cancelled -> not host_quitting.
+        const quitExited = Promise.withResolvers<void>()
+        const quitConn = await openSeparate(realLaunch('sep-quit'), {
+          onExit: () => quitExited.resolve()
+        })
+        await initializeCodexAppServerConnection(quitConn, 15_000)
+        markHostQuitPending()
+        process.kill(quitConn.pid!, 'SIGTERM')
+        await quitExited.promise
+        expect(problems[3]!.exit_cause).toBe('host_quitting')
+
+        clearHostQuitPending()
+        const afterAbortExited = Promise.withResolvers<void>()
+        const afterAbortConn = await openSeparate(realLaunch('sep-after-abort'), {
+          onExit: () => afterAbortExited.resolve()
+        })
+        await initializeCodexAppServerConnection(afterAbortConn, 15_000)
+        process.kill(afterAbortConn.pid!, 'SIGTERM')
+        await afterAbortExited.promise
+        expect(['input_open', 'input_closed']).toContain(problems[4]!.exit_cause)
+        expect(problems[4]!.exit_cause).not.toBe('host_quitting')
+
+        expect(starts).toEqual([
+          { mode: 'shared', relayed: false },
+          { mode: 'dedicated', relayed: false },
+          { mode: 'dedicated', relayed: false },
+          { mode: 'dedicated', relayed: false },
+          { mode: 'dedicated', relayed: false }
+        ])
+
+        // 5. Relayed path: real child exiting 0 on SIGTERM keeps input_open/input_closed through providerRelayExit and relayedManagedProcess.
+        const relayedSource = spawnManagedProviderProcess(
+          realLaunch('relayed-term', ['ready-signal']),
+          { site: 'codex-relayed-sigterm-test', allowHost: false }
+        )
+        const relayedReady = Promise.withResolvers<void>()
+        relayedSource.child.stdout.once('data', () => relayedReady.resolve())
+        await awaitProviderChildSpawn(relayedSource.child)
+        await relayedReady.promise
+        process.kill(relayedSource.child.pid!, 'SIGTERM')
+        await relayedSource.exitPromise
+        expect(['open', 'closed']).toContain(relayedSource.exitStatus?.inputAtExit)
+        const wireExit = providerRelayExit(relayedSource.exitStatus!, null, null, false)
+        const relay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
+        const relayedChild = new RelayedProviderChild({
+          channel: relay.channel,
+          relayId: 'r-sigterm',
+          pid: relayedSource.child.pid!,
+          policy: () => ({ idleStopMs: null, markers: [] })
+        })
+        await relayedChild.start(0)
+        const relayedManaged = relayedManagedProcess(relayedChild)
+        relay.sink().exit(wireExit)
+        await relayedManaged.exitPromise
+        const relayedFacts = codexSharedServerProblemFacts(null, 'running', {
+          exit: codexAppServerExitFacts(relayedManaged, false, undefined),
+          mode: 'dedicated',
+          relayed: true
+        }).props
+        expect(['input_open', 'input_closed']).toContain(relayedFacts.exit_cause)
+        expect(relayedFacts.exit_cause).not.toBe('watcher_lost')
+        expect(relayedFacts.exit_cause).not.toBe('input_failed')
+        expect(
+          codexSharedServerProblemSchema.safeParse({ reason: 'crashed', ...relayedFacts }).success
+        ).toBe(true)
+
+        expect(
+          problems.every((payload) => codexSharedServerProblemSchema.safeParse(payload).success)
+        ).toBe(true)
+      } finally {
+        await rm(home, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it('caps starts and paired stops at 10 per mode, sends at most one stop per server, and marks reattached separate stops', async () => {
+    const starts: { mode: CodexServerMode; relayed: boolean }[] = []
+    const problems: Record<string, unknown>[] = []
+    setCodexServerStartedTelemetry((mode, relayed) => {
+      starts.push({ mode, relayed })
+      return true
+    })
+    setCodexSharedServerProblemTelemetry(
+      dedupeCodexSharedServerProblemTelemetry(
+        () => true,
+        (props) => {
+          problems.push(codexSharedServerProblemSchema.parse(props))
+          return true
+        }
+      )
+    )
+
+    const exit = { expected: false, code: 0, signal: null } as const
+    const expectBatch = (mode: CodexServerMode, offset: number) => {
+      expect(starts).toHaveLength(offset + 10)
+      expect(starts.slice(offset).every((e) => e.mode === mode && !e.relayed)).toBe(true)
+      expect(
+        problems
+          .slice(offset)
+          .every(
+            (e) =>
+              e.stage === 'running' &&
+              e.mode === mode &&
+              e.exit_cause === 'unknown' &&
+              !('reattached' in e)
+          )
+      ).toBe(true)
+    }
+
+    // 11 shared servers: first 10 each send 1 start and 1 stop; 11th sends neither.
+    const { servers, pool } = fakeCodex()
+    for (let i = 0; i < 11; i++) {
+      await pool.open(launch(`/home/cap-${i}/.codex`), chat().handlers, {
+        sessionId: `cap-${i}`,
+        skillRoots: []
+      })
+      servers[i]!.handlers.onExit?.(new Error('exit 0'), exit)
+      // Duplicate exit callback on the same counted server must not send a second stop.
+      servers[i]!.handlers.onExit?.(new Error('exit 0 again'), exit)
+    }
+    await vi.waitFor(() => expect(problems).toHaveLength(10))
+    expectBatch('shared', 0)
+
+    // 11 separate servers: first 10 each send 1 start and 1 stop; 11th sends neither.
+    const separate = fakeCodex()
+    const openSeparate = trackSeparateCodexServer(separate.connect, '0.167.0', 'dedicated')
+    for (let i = 0; i < 11; i++) {
+      await openSeparate(launch(`/home/cap-sep-${i}/.codex`), {})
+      separate.servers[i]!.handlers.onInitialized?.()
+      separate.servers[i]!.handlers.onExit?.(new Error('exit 0'), exit)
+    }
+    await vi.waitFor(() => expect(problems).toHaveLength(20))
+    expectBatch('dedicated', 10)
+
+    // Reattached separate server: sends no start, fires onInitialized before kept-server return,
+    // and marks its stop with reattached: true under once-per-run dedupe.
+    installProviderRelayRoute({
+      current: async () => null,
+      all: async () => [],
+      appVersion: 'test',
+      idleStopMs: () => null
+    })
+    const openReattached = async (id: string) => {
+      const relay = fakeProviderRelayChannel({
+        attach: async () => {
+          relay.sink().line('relayInitialize', 0, JSON.stringify({ id: 1, result: {} }))
+          return { ...EMPTY_RELAY_ATTACH, initializeResultSent: true }
+        }
+      })
+      Object.assign(relay.channel.client, { ensureConnectedWithin: async () => {} })
+      const attach = {
+        channel: relay.channel,
+        info: {
+          relayId: id,
+          chatKey: id,
+          agent: 'codex-app-server',
+          pid: 90,
+          spawnedAtMs: 1,
+          attached: false,
+          exit: null,
+          nextSeq: 1,
+          ackedSeq: 0,
+          pendingCount: 0
+        },
+        reportsOutputEnded: true,
+        daemonInstance: 'd1'
+      }
+      const open = trackSeparateCodexServer(
+        spawnRelayedCodexAppServerConnection({ chatKey: id, attach }),
+        '0.167.0',
+        'dedicated'
+      )
+      const conn = await open(launch(`/home/${id}/.codex`), {})
+      await initializeCodexAppServerConnection(conn, 15_000)
+      conn.relay?.releaseOutput()
+      relay.sink().exit({ code: 0, signal: null })
+    }
+    await openReattached('reattached-sep-1')
+    await openReattached('reattached-sep-2')
+    await vi.waitFor(() => expect(problems).toHaveLength(21))
+    expect(starts).toHaveLength(20)
+    expect(problems[20]).toMatchObject({
+      reason: 'crashed',
+      stage: 'running',
+      mode: 'dedicated',
+      relayed: true,
+      reattached: true,
+      exit_code: '0',
+      exit_cause: 'unknown',
+      codex_version: '0.167.0'
+    })
   })
 })

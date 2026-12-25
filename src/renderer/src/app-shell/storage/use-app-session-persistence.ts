@@ -117,7 +117,8 @@ export function useAppSessionPersistence(): void {
       buildSessionSnapshots: () => {
         const freshState = useAppStore.getState()
         const { snapshots } = buildWorkspaceSessionHostSnapshots(
-          buildWorkspaceSessionPayload(freshState),
+          // Title-only changes trigger no save, so this is where the shown titles reach disk.
+          buildWorkspaceSessionPayload(freshState, { shownTitles: true }),
           freshState
         )
         return snapshots

@@ -27,6 +27,7 @@ import {
 } from '../../guest-lifecycle/input/browser-streamed-clipboard-rpc'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import { waitForPagePaint, focusPageForPress } from './agent-browser-page-input'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 type CdpPointerEventParams = {
   type: 'mouseMoved' | 'mousePressed' | 'mouseReleased' | 'mouseWheel'
@@ -125,7 +126,7 @@ export class AgentBrowserPointerCommands {
       }
       throw new BrowserError(
         'browser_error',
-        `Failed to ${describe} in browser page ${target.browserPageId}: ${error instanceof Error ? error.message : String(error)}`
+        `Failed to ${describe} in browser page ${target.browserPageId}: ${errorMessage(error)}`
       )
     } finally {
       releaseFocusGuard()
@@ -148,13 +149,7 @@ export class AgentBrowserPointerCommands {
           state.x = x
           state.y = y
           return {
-            params: {
-              type: 'mouseMoved',
-              x,
-              y,
-              button: state.button,
-              buttons: state.buttons
-            },
+            params: { type: 'mouseMoved', x, y, button: state.button, buttons: state.buttons },
             result: { moved: true }
           }
         }),

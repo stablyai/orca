@@ -31,6 +31,7 @@ import type { BotListDrag } from './use-bot-multi-drag'
 import { findBotsRevealElement } from './bots-sidebar-reveal-dom'
 
 const ESTIMATED_ENTRY_HEIGHT = 48
+const PINNED_GAP = 12
 
 function sidebarList(node: HTMLDivElement | null): HTMLDivElement | null {
   return node?.closest<HTMLDivElement>('[data-bot-sidebar-list]') ?? null
@@ -113,9 +114,12 @@ export function BotSidebarVirtualRows<
   drag,
   revealId,
   previewId,
+  gapBefore,
   renderEntry
 }: {
   entries: readonly Entry[]
+  /** The first row after Pinned. */
+  gapBefore?: number
   getPendingEntry?: () => Promise<unknown> | null
   draggingId: string | null
   /** Set while several rows are dragged. */
@@ -234,6 +238,8 @@ export function BotSidebarVirtualRows<
           ) : null
         }
         const shift = gap?.shiftOf(index) ?? 0
+        const transform = shift ? `translateY(${shift}px)` : undefined
+        const paddingTop = index > 0 && index === gapBefore && !inHand ? PINNED_GAP : undefined
         return [
           spacer > 0 ? <div key={`gap:${key}`} aria-hidden style={{ height: spacer }} /> : null,
           <div
@@ -248,7 +254,8 @@ export function BotSidebarVirtualRows<
                 drag && 'transition-transform duration-150 ease-out'
               ) || undefined
             }
-            style={shift ? { transform: `translateY(${shift}px)` } : undefined}
+            // Inline, so a drag can leave the gap out without asking for layout.
+            style={transform || paddingTop ? { paddingTop, transform } : undefined}
             onFocus={(event) => {
               if (event.currentTarget.contains(event.target)) {
                 setFocusedId(entry.id)
@@ -282,14 +289,15 @@ function findDropGap(
   }: { measurementsCache: readonly { start: number; end: number; size: number }[] },
   indexById: ReadonlyMap<string, number>,
   draggingId: string,
-  { slot }: BotListDrag
+  { slot, grabbedStays }: BotListDrag
 ): { top: number; shiftOf: (index: number) => number } | null {
   const from = indexById.get(draggingId)
   const source = from === undefined ? undefined : rows[from]
   if (slot === null || from === undefined || !source) {
     return null
   }
-  const { size } = source
+  // A pin that stays put leaves no space for the others to close.
+  const size = grabbedStays ? 0 : source.size
   const down = slot > from
   return {
     top: (rows[slot]?.start ?? rows.at(-1)!.end) - (down ? size : 0),

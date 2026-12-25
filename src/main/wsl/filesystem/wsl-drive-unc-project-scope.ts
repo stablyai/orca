@@ -1,6 +1,6 @@
 /**
  * Projects kept as a distro's UNC path into a Windows drive (`\\wsl.localhost\<d>\mnt\c\x`), which
- * the mover refuses: D1c converts each in place to the same folder's drive path (`C:\x`) on this
+ * the mover refuses: each is converted in place to the same folder's drive path (`C:\x`) on this
  * computer. This is the scope and the path map; nothing here writes.
  */
 import {

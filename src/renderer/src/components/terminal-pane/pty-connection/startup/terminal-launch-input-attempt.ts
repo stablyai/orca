@@ -6,6 +6,7 @@ import type { WslDistroNotFoundDetector } from '../../../../../../shared/termina
 import { createPaneWslDistroNotFoundDetector } from '../lifecycle/pane-wsl-distro-not-found'
 import type { PtyPaneStartup } from './pty-pane-startup'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 export type TerminalLaunchInputAttemptOwner = {
   readonly attempted: boolean
@@ -56,7 +57,16 @@ export type TerminalLaunchInputAttemptMembers = {
   noteTerminalInputForPty: (ptyId: string | null | undefined) => void
 }
 
-export function installTerminalLaunchInputAttempt(session: ConnectPanePtySession): void {
+type TerminalLaunchInputAttemptSession = PaneSessionBase &
+  TerminalLaunchInputAttemptMembers &
+  Pick<
+    ConnectPanePtySession,
+    'isNativeWindowsConpty' | 'runtimeEnvironmentId' | 'projectRuntime' | 'paneStartup'
+  >
+
+export function installTerminalLaunchInputAttempt(
+  session: TerminalLaunchInputAttemptSession
+): void {
   session.pendingLaunchInputAttempt =
     session.deps.launchInputAttempt ?? new TerminalLaunchInputAttempt().claim()
   session.createProcessExitState = (startup: PtyPaneStartup): ProcessExitState => {

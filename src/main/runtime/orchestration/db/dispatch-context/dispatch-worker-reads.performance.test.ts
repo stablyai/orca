@@ -34,8 +34,16 @@ import {
   mintStructuredWorkerHandle,
   structuredWorkerProcessIncarnation
 } from '../../terminal-authority/structured-sessions/structured-worker-identity'
-import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import {
+  formatOrcaSessionAddress,
+  type OrcaSessionId
+} from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import {
+  ORCHESTRATION_SESSION_WORKERS_LIMIT,
+  sessionWorkerIsRunning
+} from '../../../../../shared/orchestration-session-workers'
+import { DISPATCHES_CREATED_BY_ANY_SQL } from './dispatches-created-by-any-read'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -75,6 +83,30 @@ function createWorkerChain(hops: number): string[] {
     prev = dispatch.id
   }
   return ids
+}
+
+function createSessionWorker(
+  session: OrcaSessionId,
+  label: string,
+  options: { open?: boolean; connector?: boolean } = {}
+): string {
+  const task = db.createTask({ runId: 'run_legacy_local', spec: label, taskTitle: label })
+  const { dispatch } = db.createStartingWorkerDispatch({
+    creator: {
+      kind: 'session',
+      orcaSessionId: session,
+      ...(options.connector ? { turnSource: 'connector' as const } : {})
+    },
+    maxDepth: 50,
+    taskId: task.id,
+    startOptions: { agent: 'codex' }
+  })
+  if (options.open) {
+    db.markWorkerDispatchReady(dispatch.id)
+  } else {
+    db.failDispatch(dispatch.id, `ended ${label}`, { workerProcessExited: true })
+  }
+  return dispatch.id
 }
 
 function createRuntime(): BotWorkRuntime {
@@ -165,6 +197,74 @@ describe('dispatch worker reads stay off the runtime thread', () => {
       expect(await readSessionWorkers(runtime, 'missing')).toEqual([])
     }
   )
+
+  it('keeps an old open worker after 900 finished workers, newest first, excluding other chats and using the creator indexes', async () => {
+    const sessionA = testOrcaSessionId('01950000-0000-7000-8000-0000000000a1')
+    const sessionB = testOrcaSessionId('01950000-0000-7000-8000-0000000000b2')
+    const oldOpenId = createSessionWorker(sessionA, 'old open', { open: true })
+    const otherOpenId = createSessionWorker(sessionB, 'other open', { open: true })
+    const otherFinishedId = createSessionWorker(sessionB, 'other finished')
+    const finishedIds: string[] = []
+    for (let i = 0; i < 900; i += 1) {
+      finishedIds.push(createSessionWorker(sessionA, `finished ${i}`))
+    }
+
+    watchThreads()
+    const workers = await readSessionWorkers(createRuntime(), sessionA)
+
+    const expectedIds = [
+      ...finishedIds.slice(-ORCHESTRATION_SESSION_WORKERS_LIMIT).toReversed(),
+      oldOpenId
+    ]
+    expect(workers).toHaveLength(51)
+    expect(workers.map((worker) => worker.dispatchId)).toEqual(expectedIds)
+    expect(sessionWorkerIsRunning(workers.at(-1)!)).toBe(true)
+    expect(
+      workers.some(
+        (worker) => worker.dispatchId === otherOpenId || worker.dispatchId === otherFinishedId
+      )
+    ).toBe(false)
+    expect(readerReads).toEqual(['dispatchWorkerListing', 'dispatchWorkerRows'])
+    expect(mainWorkerRecordSql).toEqual([])
+
+    const plan = db.db
+      .prepare(`EXPLAIN QUERY PLAN ${DISPATCHES_CREATED_BY_ANY_SQL}`)
+      .all(JSON.stringify([sessionA]), JSON.stringify([]), ORCHESTRATION_SESSION_WORKERS_LIMIT)
+      .map((row) =>
+        typeof row === 'object' && row !== null && 'detail' in row ? String(row.detail) : ''
+      )
+    expect(plan.some((line) => line.includes('idx_dispatch_creator_orca_session_id'))).toBe(true)
+    expect(plan.some((line) => line.includes('idx_dispatch_active_creator_orca_session'))).toBe(
+      true
+    )
+    expect(plan.some((line) => /SCAN dispatch_contexts\b/.test(line))).toBe(false)
+  })
+
+  it('returns an old open connector worker in a connector-only read after 900 finished workers', async () => {
+    const sessionA = testOrcaSessionId('01950000-0000-7000-8000-0000000000a1')
+    const oldOpenConnectorId = createSessionWorker(sessionA, 'old open connector', {
+      open: true,
+      connector: true
+    })
+    createSessionWorker(sessionA, 'old open non-connector', { open: true })
+    for (let i = 0; i < 900; i += 1) {
+      createSessionWorker(sessionA, `finished ${i}`)
+    }
+    const recentConnectorId = createSessionWorker(sessionA, 'recent finished connector', {
+      connector: true
+    })
+
+    watchThreads()
+    const workers = await readSessionWorkers(createRuntime(), sessionA, { connectorOnly: true })
+
+    expect(workers.map((worker) => worker.dispatchId)).toEqual([
+      recentConnectorId,
+      oldOpenConnectorId
+    ])
+    expect(sessionWorkerIsRunning(workers[1]!)).toBe(true)
+    expect(readerReads).toEqual(['dispatchWorkerListing', 'dispatchWorkerRows'])
+    expect(mainWorkerRecordSql).toEqual([])
+  })
 
   // #78607: selecting session dispatches on main blocked input during a slow SQLite read.
   it.each([

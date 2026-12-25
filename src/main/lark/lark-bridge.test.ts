@@ -575,7 +575,7 @@ describe('LarkHostService + LarkBridge', () => {
       ).toBe(true)
     )
 
-    // Overlapping drains send each owed answer exactly once (B3).
+    // Overlapping drains send each owed answer exactly once.
     let releaseGate: (() => void) | undefined
     const firstGate = new Promise<void>((resolve) => {
       releaseGate = resolve
@@ -746,7 +746,7 @@ describe('LarkHostService + LarkBridge', () => {
     expect(service.wsManager.getConnectionState(APP_SCOUT)).toBe('disconnected')
     await vi.waitFor(() => expect(service.wsManager.getConnectionState(APP_PIP)).toBe('connected'))
 
-    // Isolate connect failures: one failing app does not abort the rest, and retries back off exponentially (B1).
+    // Isolate connect failures: one failing app does not abort the rest, and retries back off exponentially.
     let remainingFailures = 3
     const scheduledDelays: number[] = []
     const realSetTimeout = globalThis.setTimeout

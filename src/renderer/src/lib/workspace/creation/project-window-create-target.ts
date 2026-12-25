@@ -33,7 +33,7 @@ export type ScopedWindowComposerModalData = {
   telemetrySource: WorkspaceSource
 }
 
-/** Find the repository registration owned by a project window claim, matching the exact host only (W12). */
+/** Find the repository registration owned by a project window claim, matching the exact host only. */
 export function findProjectWindowRepo(
   repos: readonly Repo[],
   claim: { readonly hostId: ExecutionHostId; readonly repoId: string } | null

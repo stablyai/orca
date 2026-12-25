@@ -1,6 +1,7 @@
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type { IndexShortcutUiApi } from './ui-index-shortcut-api'
+import type { WslMoveTypingLockUiApi } from './ui-wsl-move-typing-lock-api'
 import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
@@ -310,4 +311,5 @@ export type UiCommandEventApi = {
   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
   onSystemResumed: (callback: () => void) => () => void
 } & SleepingMailUiApi &
-  IndexShortcutUiApi
+  IndexShortcutUiApi &
+  WslMoveTypingLockUiApi

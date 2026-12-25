@@ -102,10 +102,10 @@ export type WslMovePreview =
       /** On the host already with no move to show for it. */
       heldByHost: WslMoveRowRef[]
       /** Projects that touch the distro but cannot move, with the reason. */
-      refused: { kind: 'repo' | 'folder-workspace'; id: string; reason: string }[]
+      refused: WslMoveRefusedProject[]
       /** Empty when the move can start now. */
       blockers: WslMoveBlocker[]
-      /** Set when the host's browser would start signed out; listed, never a blocker (R44). */
+      /** Set when the host's browser would start signed out; listed, never a blocker. */
       browserLoginsNotCarried?: WslMoveBrowserCookieFreshPartitionReason
       /** Drive letters mapped into the distro that this preview read; the start sends them back. */
       mappedDrives?: WslMappedDrive[]
@@ -132,7 +132,7 @@ export type WslMoveRefusal = {
   /** With `exit_other_daemon`. */
   otherDaemon?: WslMoveOtherDaemon
   /** With `wsl_move_nothing_new`: the projects that can't move, and why. */
-  refused?: { kind: 'repo' | 'folder-workspace'; id: string; reason: string }[]
+  refused?: WslMoveRefusedProject[]
 }
 
 export type WslMoveResult =
@@ -179,6 +179,8 @@ export type WslMoveRefusedProject = {
   kind: 'repo' | 'folder-workspace'
   id: string
   reason: string
+  /** With `outside-workspace-tabs`: the workspace folders whose tabs keep it here. */
+  outsideWorkspaces?: string[]
 }
 
 /** The dialog's stepper; `phase` is the journal's, once the move has one. */

@@ -7,11 +7,11 @@ import {
   type ConnectorOffer,
   type ConnectorOfferSource
 } from '../../../../../src/shared/bots/bot-connector-offer'
+import { useHostBotById, useHostBotsEntry } from '../../../bots/core/host-bot-store'
+import { useBotPanelOpener } from '../../../bots/items/bot-item-open'
 import { botLinearWorkspaces } from '../../../../../src/shared/bot-types'
-import { useHostBotById, useHostBotsEntry } from '../../../bots/host-bot-store'
-import { useBotPanelOpener } from '../../../bots/bot-item-open'
 import type { ConnectorPage } from '../../../bots/connectors/connector-pages'
-import type { PhoneBot } from '../../../bots/host-bots-operations'
+import type { PhoneBot } from '../../../bots/core/host-bots-operations'
 import { useMobileBotCardHost } from './bot-cards/mobile-bot-card-host'
 import { CHAT_CARD_ICON } from './kit/mobile-native-chat-card-layout'
 import { MobileNativeChatCard, mobileNativeChatSavedForLater } from './kit/MobileNativeChatCard'
@@ -21,7 +21,7 @@ import {
 } from './kit/MobileNativeChatNotificationRow'
 import { MobileNativeChatSettledLine } from './kit/MobileNativeChatSettledLine'
 import { useMobileBotOfferAnswer } from './bot-cards/use-mobile-bot-offer-answer'
-import { MobileConnectorLogo } from '../../../bots/MobileConnectorSourceIcon'
+import { MobileConnectorLogo } from '../../../bots/connectors/MobileConnectorSourceIcon'
 import { GH_AUTH_LOGIN } from '../../../bots/connectors/MobileGhSignedOutLine'
 import { usePhoneGitHubAccount } from '../../../bots/connectors/use-phone-connector-account'
 import { ghSignedOut } from '../../../../../src/shared/connector-bot-github-contract'
