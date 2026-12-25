@@ -56,7 +56,6 @@ export type StructuredSessionCreatesHost = {
     rows: Parameters<typeof captureStructuredAgentCliSource>[0]
     routeOf(source: { workspaceId: string; paneKey: string }): StructuredAgentCliSourceRoute
   }
-  readonly supportRuntime: Parameters<typeof structuredAgentCreateSupportAt>[0]['runtime']
   getCodexResumePreparer(): NonNullable<
     Parameters<typeof resolveStructuredAgentSessionAdoptionForCreate>[0]['prepareCodexResume']
   > | null
@@ -73,7 +72,7 @@ export class StructuredSessionCreates {
     options?: StructuredAgentCreateSupportOptions
   ): ReturnType<typeof structuredAgentCreateSupportAt> {
     const accountHome = () => this.host.accounts.homes.resolve(agent, 'read')
-    const at = { ...options, agent, runtime: this.host.supportRuntime, accountHome }
+    const at = { ...options, agent, runtime: this.host.workspaces, accountHome }
     if (typeof place === 'string') {
       const target = () => this.host.workspaces.resolveFileTarget(place)
       const location = await this.host.workspaces.locations.resolve(place)

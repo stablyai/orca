@@ -1,11 +1,11 @@
 import type { StructuredSessionRawPublicationInput } from './structured-session-tab-publication'
 import { OrcaRuntimeWithGetWorktreePs } from '../../workspaces/process-listing/workspace-process-listing'
-import { ChatTabPublisher } from './chat-tab-publisher'
+import { ChatTabPublisher, type ChatTabPublisherHost } from './chat-tab-publisher'
 import { RestoredChatTabs } from './restored-chat-tabs'
 import { StructuredSessionCreates } from './structured-session-creates'
 import { StructuredSessionResumeCheck } from './structured-session-resume-check'
 import { StructuredSessionStartup } from './structured-session-startup'
-import { VisibleChatTabs } from './visible-chat-tabs'
+import { VisibleChatTabs, type VisibleChatTabsHost } from './visible-chat-tabs'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { PersonChatTabPublication } from '../person/person-session-tab-writes'
 import type { RuntimeRepoSearchRefs } from '#shared/worktree/catalog/runtime-worktree-contracts'
@@ -65,7 +65,6 @@ export abstract class RuntimeStructuredSessionTabs extends OrcaRuntimeWithGetWor
       rows: () => this.getAgentProviderSessionRows(),
       routeOf: (source) => this.getStructuredAgentCliSourceRoute(source)
     },
-    supportRuntime: this,
     getCodexResumePreparer: () => this.prepareAiVaultSessionResumeFn
   })
 
@@ -76,8 +75,21 @@ export abstract class RuntimeStructuredSessionTabs extends OrcaRuntimeWithGetWor
     restoreTabs: () => this.restoredChatTabs.restore()
   })
 
+  private readonly chatTabSurfaces: VisibleChatTabsHost['surfaces'] &
+    ChatTabPublisherHost['surfaces'] = {
+    mobileSessionTabsByWorktree: this.mobileSessionTabsByWorktree,
+    storeMobileSessionSnapshot: (...stored) => this.storeMobileSessionSnapshot(...stored),
+    reopenClosedMobileSessionTab: (...tab) => this.reopenClosedMobileSessionTab(...tab),
+    resolveLocalStructuredSessionSnapshotWorktreeId: (id) =>
+      this.resolveLocalStructuredSessionSnapshotWorktreeId(id),
+    resolveLocalStructuredSessionSnapshotDestination: (id) =>
+      this.resolveLocalStructuredSessionSnapshotDestination(id),
+    hydrateHeadlessMobileSessionTabsFromWorkspaceSession: (...list) =>
+      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(...list)
+  }
+
   private readonly visibleChatTabs = new VisibleChatTabs({
-    surfaces: this,
+    surfaces: this.chatTabSurfaces,
     listeners: this.mobileSessionTabListeners,
     getPublication: () => this.sessionTabsPublication,
     getLocalSession: () => this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID),
@@ -111,7 +123,7 @@ export abstract class RuntimeStructuredSessionTabs extends OrcaRuntimeWithGetWor
   })
 
   private readonly chatTabPublisher = new ChatTabPublisher({
-    surfaces: this,
+    surfaces: this.chatTabSurfaces,
     publishToPerson: (input) => this.publishPersonChatTab(input),
     prepareStartup: () => this.prepareStructuredAgentSessionStartupRestoration(),
     restoreTabs: () => this.restoreStructuredAgentSessionTabs(),
