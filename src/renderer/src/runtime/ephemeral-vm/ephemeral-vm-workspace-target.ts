@@ -25,6 +25,7 @@ import {
 } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { useAppStore } from '@/store/index'
 
 export type PrepareEphemeralVmWorkspaceTargetArgs = {
   repoId: string
@@ -73,10 +74,20 @@ export async function prepareEphemeralVmWorkspaceTarget(
     ...(args.provisionId ? { provisionId: args.provisionId } : {})
   })
   if (!provisioned.ok) {
-    if (provisioned.cleanupError) {
-      reportVmCleanupFailure(provisioned.cleanupError)
+    const { cleanupError, stderr } = provisioned
+    const error = ephemeralVmErrorText(provisioned)
+    if (!cleanupError) {
+      return { ok: false, error, stderr }
     }
-    return { ok: false, error: ephemeralVmErrorText(provisioned), stderr: provisioned.stderr }
+    // Cancelling removes the card before provisioning and cleanup have settled.
+    if (!args.provisionId || !useAppStore.getState().pendingWorktreeCreations[args.provisionId]) {
+      reportVmCleanupFailure(cleanupError)
+    }
+    return {
+      ok: false,
+      error: `${error} ${translate('ephemeralVm.cleanupUnconfirmed', 'VM cleanup was not confirmed')}: ${cleanupError} ${translate('ephemeralVm.openCloudVms', 'Open Cloud VMs')}.`,
+      stderr
+    }
   }
 
   const checkoutMode = getEphemeralVmRecipeResultCheckoutMode(provisioned.runtime.recipeResult)
