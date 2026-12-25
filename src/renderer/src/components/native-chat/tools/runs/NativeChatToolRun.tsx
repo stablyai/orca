@@ -147,7 +147,7 @@ export function NativeChatToolRun({
   const liveCall = live ? use(NativeChatLiveStepContext).call : undefined
   const runningCall = liveCall && headerBlocks.includes(liveCall) ? liveCall : undefined
   const running = runningCall !== undefined
-  const { ownWords, callLabel, callCommand } = recomputeOn([t], () =>
+  const { ownWords, callLabel, callCommand, clock } = recomputeOn([t], () =>
     nativeChatRunCallWords(header, loneCommand, runningCall, t)
   )
   const rowWords = ownWords ?? callLabel
@@ -262,7 +262,7 @@ export function NativeChatToolRun({
                 {found ?? callLabel}
               </span>
             ) : null}
-            {running ? <NativeChatLiveClock /> : null}
+            {clock ? <NativeChatLiveClock /> : null}
           </button>
           <NativeChatBrowserRunPageButton calls={headerBlocks.filter(isToolCallBlock)} />
         </div>

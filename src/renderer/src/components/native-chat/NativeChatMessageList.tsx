@@ -16,7 +16,7 @@ import { useNativeChatTaskListPredecessors } from './tools/use-native-chat-task-
 import { NativeChatDockedTaskList } from './tools/tasks/NativeChatDockedTaskList'
 import { useNativeChatTurnStatus } from './conversation/turns/use-native-chat-turn-status'
 import { useNativeChatTranscriptThinking } from './conversation/turns/use-native-chat-transcript-thinking'
-import { NativeChatLiveStepContext } from './conversation/turns/NativeChatLiveClock'
+import { NativeChatLiveStepScope } from './conversation/turns/NativeChatLiveClock'
 import { NativeChatAwaitingInputRow } from './prompts/NativeChatAwaitingInputRow'
 import { NativeChatTurnActivityLine } from './messages/reasoning/NativeChatTurnActivityLine'
 import {
@@ -376,7 +376,7 @@ export function NativeChatMessageList({
                 botFindUnfolded={botChat ? unfoldedForFind : undefined}
               >
                 <NativeChatBotFindUnfoldedContext value={botChat ? unfoldedForFind : undefined}>
-                  <NativeChatLiveStepContext value={liveStep}>
+                  <NativeChatLiveStepScope step={liveStep}>
                     {scope.lead}
                     <NativeChatTranscriptItems
                       transcriptKey={transcriptKey}
@@ -397,7 +397,7 @@ export function NativeChatMessageList({
                       <NativeChatSwitchingAccountsLine agent={session.agent} />
                     ) : null}
                     <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
-                  </NativeChatLiveStepContext>
+                  </NativeChatLiveStepScope>
                 </NativeChatBotFindUnfoldedContext>
               </NativeChatTranscriptColumn>
             </div>

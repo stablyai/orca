@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatToolCallBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import { formatNativeChatDuration } from '../../../../../../shared/native-chat/transcript/turns/native-chat-duration'
@@ -20,6 +20,34 @@ export const NativeChatLiveStepContext = createContext<NativeChatLiveStep>({
   startedAt: null
 })
 
+export const NativeChatTextsAppearingContext = createContext(0)
+const CountTextContext = createContext<React.Dispatch<React.SetStateAction<number>> | null>(null)
+
+/** Holds the live line back while a text of the transcript is still appearing on screen. */
+export function useNativeChatTextAppearing(appearing: boolean): void {
+  const count = useContext(CountTextContext)
+  useLayoutEffect(() => {
+    if (!appearing) {
+      return
+    }
+    count?.((texts) => texts + 1)
+    return () => count?.((texts) => texts - 1)
+  }, [appearing, count])
+}
+
+export function NativeChatLiveStepScope(props: { step: NativeChatLiveStep; children: ReactNode }) {
+  const [textsAppearing, setTextsAppearing] = useState(0)
+  return (
+    <NativeChatLiveStepContext value={props.step}>
+      <CountTextContext value={setTextsAppearing}>
+        <NativeChatTextsAppearingContext value={textsAppearing}>
+          {props.children}
+        </NativeChatTextsAppearingContext>
+      </CountTextContext>
+    </NativeChatLiveStepContext>
+  )
+}
+
 /** How long the running call has run. Only this leaf re-renders each second; it is blank until one has passed. */
 export function NativeChatLiveClock(): React.JSX.Element | null {
   const t = useTranslate()
@@ -33,17 +61,13 @@ export function NativeChatLiveClock(): React.JSX.Element | null {
 }
 
 /** "Thinking", then "Thinking for 1s": counts from when the turn went quiet, where that is known. */
-export function NativeChatThinkingLabel(): React.JSX.Element {
+export function NativeChatThinkingLabel(): ReactNode {
   const t = useTranslate()
   const { startedAt } = useContext(NativeChatLiveStepContext)
   const seconds = useNativeChatElapsedSeconds(startedAt, startedAt !== null)
-  return (
-    <>
-      {seconds < 1
-        ? t('components.native-chat.status.thinking', 'Thinking')
-        : t('components.native-chat.status.thinkingFor', 'Thinking for {{duration}}', {
-            duration: formatNativeChatDuration(seconds, t)
-          })}
-    </>
-  )
+  return seconds < 1
+    ? t('components.native-chat.status.thinking', 'Thinking')
+    : t('components.native-chat.status.thinkingFor', 'Thinking for {{duration}}', {
+        duration: formatNativeChatDuration(seconds, t)
+      })
 }

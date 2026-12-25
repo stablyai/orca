@@ -12,7 +12,7 @@ import {
   NO_LIVE_TURN_ROWS,
   useNativeChatLiveStep,
   useNativeChatLiveTurnRows
-} from './use-native-chat-live-turn-rows'
+} from './native-chat-transcript-tail-row'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'

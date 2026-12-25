@@ -5,7 +5,7 @@ import {
   useNativeChatHeldReveals
 } from '../../markdown/native-chat-reply-reveals'
 import type { NativeChatTranscriptRowContext } from '../rows/NativeChatTranscriptRow'
-import { useId } from 'react'
+import { useContext, useId } from 'react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
@@ -31,6 +31,7 @@ import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-anima
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import {
   NATIVE_CHAT_LIVE_SHIMMER,
+  NativeChatTextsAppearingContext,
   NativeChatThinkingLabel
 } from '../../conversation/turns/NativeChatLiveClock'
 import { useRetryCountdownSeconds } from './use-retry-countdown-seconds'
@@ -209,8 +210,9 @@ export function NativeChatTurnActivityLine({
   line: NativeChatLiveLine
   /** The transcript's, so reasoning held while the window was hidden is drawn at once too. */
   context?: Pick<NativeChatTranscriptRowContext, 'heldTextSession' | 'savesAsRepliesGrow'>
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
+  const textsAppearing = useContext(NativeChatTextsAppearingContext)
   const resolved = describeNativeChatActiveTurnLabel(line)
   const retryAt = resolved.source === 'retry' ? resolved.retry.retryAt : undefined
   const remainingSeconds = useRetryCountdownSeconds(retryAt)
@@ -254,6 +256,12 @@ export function NativeChatTurnActivityLine({
     )
   }
   const thinking = resolved.source === 'status' && resolved.key !== 'stopping'
+  const waits = line.waitingFor === null && (thinking || resolved.source === 'activity')
+  // Nothing stands below text still appearing, except what stops or holds up the turn. An open
+  // thought's own words count too, but they are the line's.
+  if (textsAppearing > 0 && waits && !open) {
+    return null
+  }
   const shimmeringLabel = (
     <span
       id={labelId}

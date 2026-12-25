@@ -31,16 +31,21 @@ export function nativeChatRunCallWords(
   /** The newest call, beside the count. */
   callLabel: string | null
   callCommand: string | null
+  /** Whether the running call's clock stands here. */
+  clock: boolean
 } {
-  if (!running) {
-    const ownWords = loneCommand?.text || null
+  const line = running && nativeChatToolLineLabel({ ...running, state: 'running' })
+  // A subagent has a row of its own below, so the header only counts it.
+  if (!line || line.verb === 'subagent') {
+    const ownWords = (!running && loneCommand?.text) || null
     return {
       ownWords,
       callLabel: ownWords === null ? header.latestCallLabel : null,
-      callCommand: header.latestCallCommand
+      callCommand: header.latestCallCommand,
+      clock: false
     }
   }
-  const { verb, target, fullCommand } = nativeChatToolLineLabel({ ...running, state: 'running' })
+  const { verb, target, fullCommand } = line
   const command =
     fullCommand && sliceAtCodeUnitLimit(fullCommand, MAX_LIVE_COMMAND_LENGTH).replace(/\s+/g, ' ')
   const words = command || target
@@ -49,7 +54,8 @@ export function nativeChatRunCallWords(
   return {
     ownWords,
     callLabel: ownWords === null ? command || describeLatestToolCall(running).label : null,
-    callCommand: fullCommand
+    callCommand: fullCommand,
+    clock: true
   }
 }
 
