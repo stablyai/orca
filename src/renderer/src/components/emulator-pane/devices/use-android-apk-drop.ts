@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { pairedAndroidRoute } from '@/lib/simulator/runtime/paired-android-project'
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
@@ -88,7 +89,7 @@ export function useAndroidApkDrop(worktreeId: string, device: string | undefined
         if (controller.signal.aborted) {
           toast.dismiss(status)
         } else {
-          toast.error(error instanceof Error ? error.message : String(error), { id: status })
+          toast.error(errorMessage(error), { id: status })
         }
       }
       if (active.current === controller) {

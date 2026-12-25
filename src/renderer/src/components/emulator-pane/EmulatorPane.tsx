@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { usePairedAndroidDevices } from './devices/use-paired-android-devices'
 import { pairedAndroidRoute } from '@/lib/simulator/runtime/paired-android-project'
 import { useAndroidApkDrop } from './devices/use-android-apk-drop'
@@ -163,9 +164,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
                     device: deviceRoute?.device ?? deviceId,
                     key: 'home'
                   }
-                ).catch((error: unknown) =>
-                  toast.error(error instanceof Error ? error.message : String(error))
-                )
+                ).catch((error: unknown) => toast.error(errorMessage(error)))
               }
             : undefined
         }

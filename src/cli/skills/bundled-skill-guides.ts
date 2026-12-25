@@ -2245,6 +2245,7 @@ const ORCA_EMULATOR_ANDROID_MARKDOWN = [
   "AVD keeps its renderer. `auto` is the behavior above, `avd` never adds a flag, and `host` always adds",
   "`-gpu host`. The user's default, `auto` unless changed, is in Settings > Mobile Emulator > Android",
   "graphics.",
+  "",
   "## Share a phone or running AVD through a paired host",
   "",
   "A paired server lists its own authorized USB devices in its workspace’s device picker. Select a device there to connect. To relay a client device to other desktops through a server, open Remote hosts → Emulator sharing on its owner, find its row under **Devices shared by this computer**, choose the relay server, and confirm **Share device**. Choose **Stop sharing** to disconnect relay viewers.",

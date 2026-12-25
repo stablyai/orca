@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useEffect, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AndroidProjectRule } from '../../../../../../shared/emulator/android-project-sharing'
@@ -50,7 +51,7 @@ export function RemoteEmulatorSharing({
         } catch (cause) {
           if (active) {
             setDevices([])
-            setError(cause instanceof Error ? cause.message : String(cause))
+            setError(errorMessage(cause))
           }
         }
         if (active) {

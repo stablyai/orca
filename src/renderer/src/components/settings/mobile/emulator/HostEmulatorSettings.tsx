@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { appStoreActions } from '@/store/actions'
@@ -91,7 +92,7 @@ function HostEmulatorSettingsContent({
         const saved = await callRuntimeRpc<EmulatorHostPreferences>(target, method, params)
         setRemote((previous) => (previous ? { ...previous, settings: saved } : null))
       } catch (cause) {
-        toast.error(cause instanceof Error ? cause.message : String(cause))
+        toast.error(errorMessage(cause))
         setAttempt((n) => n + 1)
       }
     })
