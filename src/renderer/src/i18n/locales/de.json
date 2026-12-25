@@ -35293,6 +35293,12 @@
       "usePrevious": "Bisherige Option verwenden",
       "keepNew": "Neuen Standard behalten"
     },
+    "pins": {
+      "saveFailed": "Angeheftete Einträge konnten auf diesem Gerät nicht gespeichert werden.",
+      "removed": "Anheftung von {{name}} aufgehoben",
+      "position": "{{name}}, {{at}} von {{count}}",
+      "last": "Letzte ausstehende Entscheidung"
+    },
     "folders": {
       "none": "Kein Ordner",
       "invalid": "Ungültiger Bot-Ordner",
