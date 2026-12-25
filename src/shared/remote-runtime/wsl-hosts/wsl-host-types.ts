@@ -70,6 +70,20 @@ export type WslHostUpdateIntent = 'update' | 'force'
  */
 export const ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE = 'orcad_not_started_as_wsl_host'
 
+/**
+ * A WSL host started the server without the distro's registry id (Windows did not answer in time),
+ * or with an earlier distro's, and terminals keep it from restarting. It refuses every move.
+ */
+export const ORCAD_DISTRO_ID_UNPROVEN_DEFERRAL_CODE = 'orcad_distro_id_unproven'
+
+/** Deferrals whose host row offers Restart as WSL host; an update would not help. */
+export function isWslHostRestartDeferral(code: string | undefined): boolean {
+  return (
+    code === ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE ||
+    code === ORCAD_DISTRO_ID_UNPROVEN_DEFERRAL_CODE
+  )
+}
+
 /** WSL and SSH use the same build pin and scope for an explicit update. */
 export type WslHostPastLiveTerminals = OrcadManagedPastLiveTerminals
 

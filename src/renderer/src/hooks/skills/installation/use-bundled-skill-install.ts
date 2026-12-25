@@ -32,7 +32,6 @@ import {
   type BundledSkillUnsupportedReason
 } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
 import { notifyInstalledAgentSkillsChanged } from '../discovery/installed-agent-skill-discovery'
-import { useActiveProjectSkillRuntime } from '../runtime/useActiveProjectSkillRuntime'
 import { useMountedRef } from '../../useMountedRef'
 import {
   skillBackupHost,
@@ -82,12 +81,11 @@ export function bundledSkillInstallNeedsAttention(state: BundledSkillInstallStat
 }
 
 /** Install for every detected agent on the planned owner host; remote installs must never fall back to this client. */
-export function useBundledSkillInstall(
-  options: { onFinished?: () => void; target?: BundledSkillTarget | null } = {}
-): BundledSkillInstall {
-  const { onFinished } = options
-  const activeTarget = useActiveProjectSkillRuntime().bundledSkillTarget
-  const target = options.target === undefined ? activeTarget : options.target
+export function useBundledSkillInstall(options: {
+  onFinished?: () => void
+  target: BundledSkillTarget | null
+}): BundledSkillInstall {
+  const { onFinished, target } = options
   const targetKey = target ? bundledSkillTargetKey(target) : null
   const registration = useBundledSkillRegistration(target)
   const [attempts, setAttempts] = useState<ReadonlyMap<string, InstallAttempt>>(new Map())

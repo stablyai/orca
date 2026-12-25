@@ -35,7 +35,7 @@ import {
 import {
   setBrowserAgentPageActive,
   showBrowserAgentCursor
-} from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+} from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { registerBrowserPasskeyRequestIpcBridge } from '@/components/browser-pane/assemble-chrome/feedback/browser-passkey-request-state'
 import { registerBrowserSignInImportOfferIpcBridge } from '@/components/browser-pane/assemble-chrome/feedback/browser-sign-in-import-offer-state'
 

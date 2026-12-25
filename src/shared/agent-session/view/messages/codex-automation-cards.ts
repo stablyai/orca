@@ -16,7 +16,7 @@ const CARD_CLOSE = '\uE201'
 const PENDING_CARD = `${CARD_OPEN}{"display_automation"`
 const PENDING_CARD_HEAD_LENGTH = 64
 // Matched, not parsed: a JSON.parse throw per malformed control stalls the main process.
-const CARD_PAYLOAD = /^\s*\{\s*"display_automation"\s*:\s*\{[^]*?"automation_id"\s*:\s*"[^"]/
+const CARD_PAYLOAD = /^\s*\{\s*"display_automation"\s*:\s*\{[^]*?"(?:automation_id|id)"\s*:\s*"[^"]/
 
 function isLineStart(text: string, offset: number): boolean {
   return offset === 0 || text[offset - 1] === '\n' || text[offset - 1] === '\r'

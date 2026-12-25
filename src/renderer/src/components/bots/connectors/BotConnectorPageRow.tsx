@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { AttentionDot } from '../AttentionDot'
+import { AttentionDot } from '../needs-you/AttentionDot'
 import { BARE_LOGO_BOX, BotLogoBare } from '../apps/BotAppRow'
 import {
   BotConnectorPageSections,

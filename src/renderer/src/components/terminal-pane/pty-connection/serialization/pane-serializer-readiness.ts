@@ -1,14 +1,19 @@
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { hasPtySerializer } from '../../snapshots/pty-buffer-serializer'
 import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
+import type { PaneSerializerRegister } from './pane-serializer-register'
 
 export type PaneSerializerReadiness = {
   settlePaneSerializerAfterReplay: (ptyId: string, generation: number) => Promise<void>
   reportRemoteRendererSerializerReady: () => void
 }
 
-export function bindPaneSerializerReadiness(session: ConnectPanePtySession): void {
+type PaneSerializerReadinessSession = PaneSessionBase &
+  PaneSerializerReadiness &
+  PaneSerializerRegister
+
+export function bindPaneSerializerReadiness(session: PaneSerializerReadinessSession): void {
   session.settlePaneSerializerAfterReplay = async (
     ptyId: string,
     generation: number
