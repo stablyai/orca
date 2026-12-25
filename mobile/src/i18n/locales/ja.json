@@ -1363,8 +1363,8 @@
           }
         },
         "blocker": {
-          "stoppedWhy": "セットアップを停止しました: {{reason}}",
-          "stopped": "セットアップを停止しました。",
+          "stoppedWhy": "セットアップが停止しました: {{reason}}",
+          "stopped": "セットアップが停止しました。",
           "yourTurn": "あなたの番です: {{step}}。",
           "noKey": "Orca には先にアプリのキーが必要です。",
           "keyGone": "このアプリのキーは使用できなくなりました: Google Cloud で削除されています。",
@@ -1382,7 +1382,7 @@
           "which": "どの Google アカウントにしますか？"
         },
         "capsule": {
-          "stopped": "Google のセットアップを停止しました"
+          "stopped": "Google のセットアップが停止しました"
         },
         "changeAccount": "別の Google アカウントを使う",
         "changeServices": "{{bot}} が使える内容を変更",
@@ -1656,7 +1656,7 @@
       "integrationCalls": "{{value0}} 件の連携呼び出し",
       "agent": "1 件の Agent",
       "agents": "{{value0}} 件の Agent",
-      "planUpdated": "プランを更新",
+      "planUpdated": "計画を更新",
       "tool": "1 件のツール",
       "tools": "{{value0}} 件のツール",
       "failed": "{{value0}} 件失敗",
@@ -7004,8 +7004,8 @@
       "addDraft": "オートメーション「{{name}}」が次の場合にも実行されるよう変更してください: ",
       "nextRun": "イベント時に実行"
     },
-    "eventsWontFire": "スケジュールでのみ実行されます：{{connectors}} コネクタが必要です",
-    "wontFire": "実行されません：{{connectors}} コネクタが必要です"
+    "eventsWontFire": "スケジュールでのみ実行されます：{{connectors}} コネクターが必要です",
+    "wontFire": "実行されません：{{connectors}} コネクターが必要です"
   },
   "auto": {
     "components": {
@@ -7829,7 +7829,7 @@
         "watches": "デプロイツールからの呼び出し",
         "does": "デプロイに含まれる PR から変更点をまとめ、失敗したデプロイを知らせます。",
         "reports": "ここで、デプロイのたびに",
-        "needsSetup": "デプロイツール用のコネクタはありません。自動化のアドレスをデプロイツールに手動で追加します。",
+        "needsSetup": "デプロイツール用のコネクターはありません。自動化のアドレスをデプロイツールに手動で追加してください。",
         "example1": "14:02 の本番デプロイ：PR 5 件。リレーの再試行の修正を含みます。",
         "example2": "ステージングへのデプロイがマイグレーションで失敗。列がすでに存在します。",
         "events": {
@@ -7984,7 +7984,7 @@
         "watches": "アラート用チャンネルとインシデントの Issue",
         "does": "今週のアラートとインシデントをまとめ、未完了のフォローアップを一覧にします。",
         "reports": "ここで、毎週金曜の午後 4 時",
-        "needsSetup": "オンコール呼び出しツール用のコネクタはありません。Slack に投稿されたアラートだけを読みます。",
+        "needsSetup": "オンコール呼び出しツール用のコネクターはありません。Slack に投稿されたアラートだけを読みます。",
         "example1": "アラート 12 件、インシデント 2 件。cell-3 のディスクアラートは 5 回発生しました。",
         "example2": "未完了のフォローアップが 3 件あります。",
         "schedules": {
@@ -8888,14 +8888,14 @@
       "agents": "その {{n}} 個の Agent は動作を続け、ボットのために作業します。",
       "newBot": "新規ボット…",
       "newBotNote": "このワークスペース用に設定する",
-      "hasIt": "引き渡し済み",
-      "goal": "これをどうしますか？",
+      "hasIt": "現在の担当",
+      "goal": "ボットに何を任せますか？",
       "optional": "(任意)",
       "goalPlaceholder": "例: 金曜日までにマージする",
       "moveNote": "このワークスペースは現在 {{owner}} のものです。引き渡すと、Agent ごと {{bot}} に移動します。",
       "moveTo": "{{bot}} に移動",
       "handOver": "引き渡す",
-      "newBotOrigin": "{{name}} から。作成するとワークスペースを引き継ぎます。",
+      "newBotOrigin": "作成すると、ボットがワークスペース「{{name}}」を引き継ぎます。",
       "putBack": "{{reason}} {{name}} は元の場所に残りました。",
       "movedSince": "{{reason}} {{name}} は移動した場所に残ります。",
       "leftMoved": "{{reason}} {{name}} は現在 {{bot}} の下にあります。メニューから元に戻せます。"
@@ -9452,7 +9452,7 @@
       "peopleIn": "{{workspace}} のユーザー",
       "noOneNamed": "{{workspace}} に「{{query}}」という名前の人はいません",
       "needsSlack": "ワークスペースからユーザーを選ぶには、先に {{name}} を Slack に追加してください。",
-      "noMatchDetail": "{{workspace}} の Slack のメンバー、ゲスト、他の組織のユーザーを追加できます。それ以外の人には、あなたに依頼するための非公開のメモが届きます。",
+      "noMatchDetail": "{{workspace}} の Slack のメンバー、ゲスト、他の組織のユーザーを追加できます。それ以外の人には、あなたにアクセスをリクエストするよう案内する非公開メッセージが届きます。",
       "add": "追加",
       "allAdded": "すでに質問できます",
       "noneYet": "追加できる人はまだいません",
@@ -9782,7 +9782,7 @@
     "linear": {
       "whoCanAsk": {
         "needsSetup": "セットアップを完了して {{workspace}} の Linear アカウントをリンクしてから、ここでユーザーを選んでください。",
-        "noMatchDetail": "{{workspace}} の Linear のメンバーとゲストを追加できます。それ以外の人には、あなたに依頼するための公開の返信が届きます。"
+        "noMatchDetail": "{{workspace}} の Linear のメンバーとゲストを追加できます。それ以外の人には、あなたにアクセスをリクエストするよう案内する公開返信が届きます。"
       },
       "errors": {
         "off": "Linear は近日対応予定です。",
