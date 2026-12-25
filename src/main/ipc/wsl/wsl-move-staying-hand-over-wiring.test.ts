@@ -16,7 +16,7 @@ import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wir
 const mocks = vi.hoisted(() => ({ userDataPath: '', isConnected: false, call: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => mocks.userDataPath } }))
 vi.mock('../../wsl/host-lifecycle/wsl-host-service-instance', () => ({
-  getWslHostService: () => ({ isConnected: () => mocks.isConnected })
+  getWslHostService: () => ({ isConnected: async () => mocks.isConnected })
 }))
 vi.mock('../runtime-environments/requests/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: mocks.call

@@ -49,7 +49,7 @@ export function registerWslMoveStayingHandOver(store: Store, runtime: OrcaRuntim
       ),
     askHost: async (environmentId, repoId) =>
       // Nobody asked for this look, so it must not connect the host.
-      getWslHostService()?.isConnected(environmentId)
+      (await getWslHostService()?.isConnected(environmentId))
         ? readHostWorktreeListing(
             environmentId,
             await callHost(environmentId, 'worktree.detectedList', { repo: repoId })
