@@ -4,6 +4,7 @@ import { posix } from 'node:path'
 
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
 import { isHardLinkUnsupported } from '../../main/filesystem/hard-link-unsupported-error'
+import { hasErrorCode } from '../../shared/errors/errno-code'
 import {
   WSL_HOOK_FS_METHODS,
   type WslFsFailure,
@@ -27,7 +28,7 @@ async function renameNoOverwrite(src: string, dst: string): Promise<void> {
     try {
       await fs.lstat(dst)
     } catch (lstatErr) {
-      if ((lstatErr as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      if (hasErrorCode(lstatErr, 'ENOENT')) {
         await fs.rename(src, dst)
         return
       }

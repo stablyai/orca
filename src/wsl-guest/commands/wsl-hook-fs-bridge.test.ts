@@ -59,6 +59,7 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     ) => Promise<WslFsResult>
   ) => {
     const localHandlers = new Map<string, MethodHandler>()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration only calls onRequest.
     const dispatcher = {
       onRequest: (method: string, handler: MethodHandler) => {
         localHandlers.set(method, handler)
@@ -73,6 +74,7 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
           if (!handler) {
             throw new Error(`no handler registered for ${method}`)
           }
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every wslfs handler returns a WslFsResult.
           return (await handler(params, context)) as WslFsResult
         }
         return intercept ? await intercept(method, params, next) : await next()
@@ -259,12 +261,12 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     expect(injected).toBe(true)
     expect(status.state).toBe('installed')
     expect(lstatSync(settingsLink).isSymbolicLink()).toBe(true)
-    const saved = JSON.parse(readFileSync(dotfile, 'utf8')) as {
+    const saved: {
       keepKey?: string
       newKey?: string
       oldKey?: string
       hooks?: { PreToolUse?: unknown[] }
-    }
+    } = JSON.parse(readFileSync(dotfile, 'utf8'))
     expect(saved.keepKey).toBe('initial')
     expect(saved.newKey).toBe('saved-during-install')
     expect('oldKey' in saved).toBe(false)
@@ -328,7 +330,7 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
 
     expect(injected).toBe(true)
     expect(status.state).toBe('installed')
-    const saved = JSON.parse(readFileSync(hooksJsonPath, 'utf8')) as Record<string, unknown>
+    const saved: Record<string, unknown> = JSON.parse(readFileSync(hooksJsonPath, 'utf8'))
     expect(saved['user-hooks']).toEqual({
       Stop: [{ type: 'command', command: 'echo user-antigravity-hook' }]
     })
@@ -354,7 +356,7 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
           freshHome
         )
         expect(freshStatus.state).toBe('installed')
-        const freshSaved = JSON.parse(readFileSync(freshHooks, 'utf8')) as Record<string, unknown>
+        const freshSaved: Record<string, unknown> = JSON.parse(readFileSync(freshHooks, 'utf8'))
         expect(JSON.stringify(freshSaved['orca-status'])).toContain('antigravity-hook.sh')
         expect(readdirSync(posix.dirname(freshHooks))).toEqual(['hooks.json'])
 
@@ -381,7 +383,7 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
         const raceStatus = await antigravityHookService.installRemote(raceSftp, raceHome)
         expect(injected).toBe(true)
         expect(raceStatus.state).toBe('installed')
-        const raceSaved = JSON.parse(readFileSync(raceHooks, 'utf8')) as Record<string, unknown>
+        const raceSaved: Record<string, unknown> = JSON.parse(readFileSync(raceHooks, 'utf8'))
         expect(raceSaved['user-hooks']).toEqual({
           Stop: [{ type: 'command', command: 'echo user-antigravity-hook' }]
         })
@@ -433,7 +435,7 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
       const status = await antigravityHookService.installRemote(createBridgeSftp(home), home)
 
       expect(status.state).toBe('installed')
-      const saved = JSON.parse(readFileSync(hooksJsonPath, 'utf8')) as Record<string, unknown>
+      const saved: Record<string, unknown> = JSON.parse(readFileSync(hooksJsonPath, 'utf8'))
       expect(saved['user-hooks']).toEqual(userHooks)
       expect(JSON.stringify(saved['orca-status'])).toContain('antigravity-hook.sh')
       expect(readdirSync(posix.dirname(hooksJsonPath))).toEqual(['hooks.json'])
