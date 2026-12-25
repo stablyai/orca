@@ -259,7 +259,7 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
       return false
     }
     if (inBackground) {
-      return startFixChecksAgentInBackground(result, targetWorktreeId, agent)
+      return startFixChecksAgentInBackground(result, targetWorktreeId)
     }
     if (result.surface.kind === 'local-terminal') {
       focusTerminalTabSurface(result.surface.tabId)

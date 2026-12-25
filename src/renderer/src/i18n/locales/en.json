@@ -27587,8 +27587,6 @@
     "commentsUnavailable": "Could not load comments.",
     "linkedReviewUnavailable": "Could not load the linked pull request.",
     "loadingReviewDetails": "Loading review details…",
-    "fixNotStartedAsleep": "Fix not started: the workspace was put to sleep.",
-    "fixNotStartedBranchChanged": "Fix not started: the workspace is no longer on {{branch}}.",
     "unlinked": {
       "title": "Pull request unlinked",
       "description": "PR #{{number}} is hidden for this workspace. Link it again to restore checks and review details.",

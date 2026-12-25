@@ -10,12 +10,7 @@ import {
 } from '../../../../../../shared/source-control/checks/pr-checks-fix-prompt'
 import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-trace-client'
 import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
-import { isActiveWorkspaceCopy } from '@/lib/source-control/checks/fix-checks-agent-placement'
-import { workspaceNavigationToastAction } from '@/lib/workspace/activation/workspace-navigation-toast-action'
-import {
-  resolveWorktreeBranchLabel,
-  resolveWorktreeDisplayName
-} from '@/lib/workspace/display/worktree-default-display-name'
+import { resolveWorktreeBranchLabel } from '@/lib/workspace/display/worktree-default-display-name'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { useAppStore } from '@/store/index'
@@ -115,27 +110,11 @@ export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput)
         const current = useAppStore
           .getState()
           .getKnownWorktreeById(activeWorktreeId, workspaceHostId)
-        if (
+        const branchChanged =
           current &&
           activeWorktree &&
           resolveWorktreeBranchLabel(current) !== resolveWorktreeBranchLabel(activeWorktree)
-        ) {
-          toast.error(
-            translate(
-              'checksPanel.fixNotStartedBranchChanged',
-              'Fix not started: the workspace is no longer on {{branch}}.',
-              { branch: resolveWorktreeBranchLabel(activeWorktree) }
-            )
-          )
-          return
-        }
-        if (hasWorktreeSleepIntent(activeWorktreeId)) {
-          toast.error(
-            translate(
-              'checksPanel.fixNotStartedAsleep',
-              'Fix not started: the workspace was put to sleep.'
-            )
-          )
+        if (branchChanged || hasWorktreeSleepIntent(activeWorktreeId)) {
           return
         }
         const basePrompt = buildFixBrokenChecksPrompt({
@@ -160,16 +139,7 @@ export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput)
             translate(
               'auto.components.right.sidebar.ChecksPanel.2ef90c9819',
               'Started an AI agent for the broken checks.'
-            ),
-            current && !isActiveWorkspaceCopy(activeWorktreeId, workspaceHostId)
-              ? {
-                  description: resolveWorktreeDisplayName(current),
-                  action: workspaceNavigationToastAction({
-                    workspaceId: activeWorktreeId,
-                    executionHostId: workspaceHostId
-                  })
-                }
-              : undefined
+            )
           )
         }
       },

@@ -1,4 +1,3 @@
-import { notifyAgentLaunchFailure } from '@/lib/agent-session/launch/failure/agent-launch-failure'
 import type { LaunchAgentInNewTabArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import {
   settleAgentTabLaunch,
@@ -65,13 +64,9 @@ export function fixChecksAgentPlacement(args: {
 /** A terminal in a workspace nobody looks at runs its command only once its pane is mounted. */
 export async function startFixChecksAgentInBackground(
   result: AgentTabLaunchOutcome,
-  worktreeId: string,
-  agent: TuiAgent
+  worktreeId: string
 ): Promise<boolean> {
   const settled = await settleAgentTabLaunch(result)
   mountCreatedWorktreeStartupTabsInBackground(worktreeId)
-  if (settled.kind === 'failed' && !settled.notified) {
-    notifyAgentLaunchFailure(agent)
-  }
   return settled.kind !== 'failed' && settled.kind !== 'cancelled'
 }
