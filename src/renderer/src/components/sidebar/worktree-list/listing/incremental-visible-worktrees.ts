@@ -33,6 +33,7 @@ function haveSameVisibilityFields(a: Worktree, b: Worktree, checkBranchAndHead: 
     a.removing === b.removing &&
     a.removalRecorded === b.removalRecorded &&
     a.isMainWorktree === b.isMainWorktree &&
+    a.isBare === b.isBare &&
     a.ephemeralVmCheckoutMode === b.ephemeralVmCheckoutMode &&
     a.automationProvenance === b.automationProvenance &&
     a.cliProvenance === b.cliProvenance &&

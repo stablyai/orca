@@ -66,6 +66,8 @@ export type VisibleWorktreeOptions = {
   /** Host identities listed under their bot instead of their project; not a filter, so muting and filter counts ignore it. */
   botListedWorktreeIdentities?: ReadonlySet<string>
   relayedWslCopies?: RelayedWslCopies
+  /** Host identities from selectUnusedBareStores; neither rows nor lineage ancestors. */
+  unusedBareStores?: ReadonlySet<string>
   /** Foreign-owned workspaces never read as asleep in this window, and drop off when hidePoppedOutWorkspaces is on. */
   windowOwnership?: WindowOwnershipLookup
   thisWindowKey?: string
@@ -133,23 +135,27 @@ export function computeVisibleWorktrees(
     : (worktree: Worktree) => worktree.id
   const resolveHostId = (worktree: Worktree): ExecutionHostId =>
     getWorktreeExecutionHostId(worktree, opts.repoMap.get(worktree.repoId), opts.defaultHostId)
+  const { unusedBareStores } = opts
+  const listedRows = withoutCompanionTaskFolderWorktrees(
+    withoutBotListedWorktrees(
+      withoutUnlistedSessionWorkspaces(getIndexedAllWorktrees(worktreesByRepo), (repoId) =>
+        getRepoRowsBehindMap(opts.repoMap, repoId)
+      ),
+      opts.botListedWorktreeIdentities
+    )
+  )
   const visible = selectVisibleSidebarWorktrees({
     rows: withoutPoppedOutWorktrees(
-      withoutCompanionTaskFolderWorktrees(
-        withoutBotListedWorktrees(
-          withoutUnlistedSessionWorkspaces(getIndexedAllWorktrees(worktreesByRepo), (repoId) =>
-            getRepoRowsBehindMap(opts.repoMap, repoId)
-          ),
-          opts.botListedWorktreeIdentities
-        )
-      ),
+      unusedBareStores?.size
+        ? listedRows.filter((row) => !unusedBareStores.has(getWorktreeHostIdentity(row)))
+        : listedRows,
       opts.hidePoppedOutWorkspaces,
       opts.windowOwnership,
       resolveHostId,
       opts.thisWindowKey
     ),
     ancestorByIdentity: withoutPoppedOutAncestorMap(
-      getLineageAncestorIndex(worktreesByRepo),
+      getLineageAncestorIndex(worktreesByRepo, unusedBareStores),
       opts.hidePoppedOutWorkspaces,
       opts.windowOwnership,
       resolveHostId,
