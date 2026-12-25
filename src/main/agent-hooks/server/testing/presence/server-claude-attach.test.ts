@@ -43,7 +43,11 @@ async function writeJobState(resumeSessionId: string) {
   await mkdir(join(config, 'jobs', JOB.slice(0, 8)), { recursive: true })
   await writeFile(
     join(config, 'jobs', JOB.slice(0, 8), 'state.json'),
-    JSON.stringify({ sessionId: JOB, resumeSessionId, linkScanPath: transcript(resumeSessionId) })
+    JSON.stringify({
+      sessionId: JOB,
+      resumeSessionId,
+      ...(resumeSessionId === JOB ? {} : { linkScanPath: transcript(resumeSessionId) })
+    })
   )
 }
 
@@ -91,9 +95,7 @@ beforeEach(async () => {
     transcript(OLD),
     `${JSON.stringify({ type: 'continued-in', sessionId: OLD, continuedInSessionId: JOB })}\n`
   )
-  for (const id of [JOB, CLEARED]) {
-    await writeFile(transcript(id), `${JSON.stringify({ type: 'system', sessionId: id })}\n`)
-  }
+  // As Claude 2.1.358 leaves it: the job has no transcript until its first turn.
   await writeJobState(JOB)
   readForegroundCommandLine.mockReset().mockResolvedValue(`claude attach ${JOB.slice(0, 8)}`)
   await startServer()
@@ -138,6 +140,9 @@ it('ends with its command when the client leaves no report', async () => {
 })
 
 it('binds the session a /clear in the job moved on to', async () => {
+  for (const id of [JOB, CLEARED]) {
+    await writeFile(transcript(id), `${JSON.stringify({ type: 'system', sessionId: id })}\n`)
+  }
   await writeJobState(CLEARED)
   await backgroundSession()
   report('state=idle:app=claude-code')

@@ -45,10 +45,34 @@ export class ClaudeSessionContinuationTracker {
     session: AgentProviderSessionMetadata,
     valid: () => boolean
   ): Promise<{ session: AgentProviderSessionMetadata; attachIds: string[] } | null> {
-    const latest = (await this.resolveSession(session, valid)) ?? session
+    const onDisk = (await this.resolveSession(session, valid)) ?? session
+    const latest = (await this.findUnwrittenJob(onDisk)) ?? onDisk
     const jobSessionId = this.jobSessionBySession.get(latest.id) ?? latest.id
     return latest.transcriptPath && (await readJobState(latest.transcriptPath, jobSessionId))
       ? { session: latest, attachIds: [jobSessionId, jobSessionId.slice(0, 8)] }
+      : null
+  }
+
+  /** Claude writes a job's transcript only with its first turn; until then its state vouches for the pointer. */
+  private async findUnwrittenJob({
+    transcriptPath,
+    cwd
+  }: AgentProviderSessionMetadata): Promise<AgentProviderSessionMetadata | null> {
+    const pointer = transcriptPath && this.scanByTranscript.get(transcriptPath)?.pointer
+    if (!pointer) {
+      return null
+    }
+    const jobTranscript = path.join(path.dirname(transcriptPath), `${pointer}.jsonl`)
+    const state = await readJobState(transcriptPath, pointer)
+    return state?.resumeSessionId === pointer &&
+      (state.linkScanPath === undefined || state.linkScanPath === jobTranscript) &&
+      !(await isFile(jobTranscript))
+      ? normalizeAgentProviderSession({
+          key: 'session_id',
+          id: pointer,
+          transcriptPath: jobTranscript,
+          cwd
+        })
       : null
   }
 
