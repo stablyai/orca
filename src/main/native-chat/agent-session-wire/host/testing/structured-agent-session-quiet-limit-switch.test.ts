@@ -169,7 +169,9 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     setAsleep: (v: boolean) => void (asleep = v),
     setIdle: (v: boolean) => void (idle = v),
     // No answer, as Antigravity's adapter gives.
-    dropOtherAccount: () => void delete adapter.hasOtherAccount,
+    dropOtherAccount: () => {
+      delete adapter.hasOtherAccount
+    },
     bumpState: () => void (stateVersion += '+'),
     setSwitch: (fn: typeof switchHandler) => void (switchHandler = fn)
   }
@@ -695,3 +697,40 @@ it.each([false, true])(
     }
   }
 )
+
+it('waits for the switch when a revision invalidates the failed turn read', async () => {
+  const ctx = await setupQuietSwitchRig('claude')
+  const { journal, rig } = ctx
+  try {
+    ctx.setSwitch(async ({ cuts }) => ({ ...cuts[0], movedTo: 'B', handled: cuts }))
+    const name = 'late'
+    const fence = ctx.fence()
+    await ctx.startTurn(name)
+    await appendUsageLimitedTurn(journal, { name, fence, resetsAt: RESET })
+    const turn = { provider: 'orca' as const, clientMessageId: name }
+    const observer = journal.reads.observer.bind(journal.reads)
+    vi.spyOn(journal.reads, 'observer').mockImplementationOnce(async (...args) => {
+      const snapshot = await observer(...args)
+      await journal.appendItem(
+        turn,
+        {
+          kind: 'turn',
+          turnId: name,
+          providerTurnId: name,
+          state: 'completed',
+          outcome: 'failure',
+          startedAt: NOW,
+          completedAt: NOW,
+          durationMs: 459
+        },
+        { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      return snapshot
+    })
+    expect(
+      await rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, agentJournalItemKey(turn))
+    ).toBe('moved')
+  } finally {
+    await rig.dispose()
+  }
+})

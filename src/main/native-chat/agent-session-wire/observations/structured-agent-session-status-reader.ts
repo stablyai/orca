@@ -97,6 +97,24 @@ export function createStructuredAgentSessionStatusReader(
     return source ? readSql(sessionId, source, refresh, observed) : null
   }
 
+  const usageLimitCut = async (id: string, sweep = false) => {
+    const journal = deps.sessions.get(id)?.journal
+    if (!journal) {
+      return null
+    }
+    const projection = await read(id, journal)
+    if (!sweep) {
+      return projection?.usageLimitCut ?? null
+    }
+    if (projection) {
+      return projection.signedOutContinue ?? projection.usageLimitCut
+    }
+    // A revision can invalidate the status projection while the same failed turn still needs a verdict.
+    const current = () => !journal.isClosed && deps.sessions.get(id)?.journal === journal
+    const cut = current() ? await journal.reads.usageLimitSweepCut() : null
+    return current() ? cut : null
+  }
+
   const capture = (sessionId: string, journal: SqlAgentSessionJournal) => () =>
     captureStructuredAgentSessionWorkAuthority(journal, sessionId, deps, {
       cursor: journal.cursor(),
@@ -143,5 +161,5 @@ export function createStructuredAgentSessionStatusReader(
       : null
   }
 
-  return Object.assign(read, { work, workFrame })
+  return Object.assign(read, { work, workFrame, usageLimitCut })
 }
