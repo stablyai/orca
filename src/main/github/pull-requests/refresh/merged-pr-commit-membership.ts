@@ -151,6 +151,7 @@ async function readForcePushHistory(
 }
 
 // GitHub lists at most 250 commits of one PR.
+const PR_COMMITS_LIST_LIMIT = 250
 const PR_COMMITS_PAGE_SIZE = 100
 const PR_COMMITS_MAX_PAGES = 3
 const prCommitIdsMemo = new MergedReviewMembershipMemo<ReadonlySet<string>>(COMMIT_ID_SET_RETENTION)
@@ -197,8 +198,8 @@ export async function closedPRExcludesHead(args: {
   const memoOptions = { refreshFailed: args.userRefresh }
   try {
     const ids = await prCommitIdsMemo.read(memoKey, loadCommitIds, memoOptions)
-    // A list without the PR's own head is cut short and proves nothing.
-    if (!ids.has(prHeadOid) || ids.has(headOid)) {
+    // A full list, or one without the PR's own head, may be cut short and proves nothing.
+    if (ids.size >= PR_COMMITS_LIST_LIMIT || !ids.has(prHeadOid) || ids.has(headOid)) {
       return false
     }
     // The list omits heads that were force-pushed away.
