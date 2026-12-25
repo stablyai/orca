@@ -1,5 +1,6 @@
 import { rmSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
+import { OrchestrationMailboxPointerHolds } from './mailbox-pointer-holds'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { eraseRpcMethods, isStreamingMethod } from '../../../rpc/core'
 import { ORCHESTRATION_CHECK_METHODS } from '../../../rpc/methods/orchestration/messaging/check-methods'
@@ -320,6 +321,45 @@ it('holds nothing for the next agent once the one that took the pointer exits', 
     await restartAgent()
     await send()
     expect(pointers()).toEqual(['1', '1'])
+  } finally {
+    db.close()
+  }
+})
+
+it('keeps a replacement submitted during release of a shared mailbox', () => {
+  const db = createDatabase('orca-shared-pointer-')
+  try {
+    const run = db.createRun({
+      objective: 'Coordinate',
+      coordinatorHandle: TERMINAL_HANDLE,
+      coordinatorPaneKey: PANE_KEY
+    })
+    const mailbox = `run:${run.id}`
+    const message = db.insertMessage({
+      runId: run.id,
+      from: 'term_worker',
+      to: mailbox,
+      subject: 'News',
+      type: 'status'
+    })
+    const holds = new OrchestrationMailboxPointerHolds(
+      {
+        getDb: () => db,
+        getRunningTurnStart: () => 1,
+        resolveSubmitTarget: () => ({ processIncarnation: 'live' }),
+        onTerminalInput: () => () => {}
+      },
+      () => holds.take('second', mailbox, [message], 'live', 1)
+    )
+    holds.take('first', mailbox, [message], 'live', 1)
+    holds.take('second', mailbox, [message], 'old', 1)
+    expect(holds.typesPastHold('first', mailbox)).toEqual(['escalation'])
+    holds.mailRead(mailbox)
+    expect(holds.typesPastHold('first', mailbox)).toBeUndefined()
+    expect(holds.typesPastHold('second', mailbox)).toEqual(['escalation'])
+    holds.mailRead(mailbox)
+    holds.forgetPty('second')
+    expect(holds.hasAny()).toBe(false)
   } finally {
     db.close()
   }

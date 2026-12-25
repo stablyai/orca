@@ -29,7 +29,7 @@ export function useMobileLocalBranchesLoader({
       setLocalBranchesError(failure)
       return
     }
-    // Opening or retrying the picker is a user act (E9).
+    // Opening or retrying the picker is a user act, so it may start a stopped WSL distro.
     void sendGitRequest<RuntimeGitLocalBranches>('git.localBranches', { wakeWslDistro: true })
       .then((result) => {
         if (mountedRef.current && requestRef.current === request) {
