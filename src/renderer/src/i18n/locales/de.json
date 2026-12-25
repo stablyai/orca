@@ -24080,7 +24080,10 @@
         "show": "Anzeigen",
         "role": {
           "generalPurpose": "Allgemeiner Zweck"
-        }
+        },
+        "loadingSteps": "Schritte werden geladen…",
+        "earlierSteps": "Frühere Schritte werden nicht angezeigt",
+        "stepsUnread": "Die Schritte konnten nicht gelesen werden"
       },
       "rewind": {
         "unsupported": "Dieser Chat kann nicht zu einer früheren Nachricht zurückgesetzt werden.",
@@ -25155,7 +25158,12 @@
         "subagentCount_other": "{{count}} Unteragenten",
         "subagentsAndCommandsRegion": "Unteragenten und Hintergrundbefehle",
         "allMixedRegion": "Worker, Unteragenten und Hintergrundbefehle",
-        "unknownAgent": "Agent"
+        "unknownAgent": "Agent",
+        "workflowCount_one": "{{count}} Workflow",
+        "workflowCount_other": "{{count}} Workflows",
+        "workflowsRegion": "Workflows",
+        "tasksRegion": "Hintergrundaufgaben",
+        "workflowAgentCount": "{{done}}/{{total}} Agenten"
       },
       "webhookSetup": {
         "heading": "Webhook einrichten",
@@ -25525,6 +25533,23 @@
       },
       "groupMember": {
         "sendInRoom": "Sende Nachrichten im Gruppenchat."
+      },
+      "workflowRun": {
+        "failed": "Fehlgeschlagen",
+        "running": "Läuft",
+        "queued": "In Warteschlange",
+        "stopped": "Gestoppt",
+        "unknown": "Status unbekannt",
+        "notRun": "Nicht ausgeführt",
+        "done": "Fertig",
+        "failedCount": "{{count}} fehlgeschlagen",
+        "runFailed": "Lauf fehlgeschlagen",
+        "progress": "{{done}} von {{total}} zugewiesenen Agenten fertig",
+        "unphased": "Agenten",
+        "more": "+{{count}} weitere",
+        "phaseTitle": "Phase {{index}}",
+        "phasePosition": "Phase {{position}}/{{phases}}",
+        "notListed": "{{count}} weitere nicht aufgeführt"
       }
     },
     "tab": {

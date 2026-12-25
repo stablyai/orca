@@ -2,7 +2,6 @@ import { splitOpenCodeSqliteCandidate } from '../lifecycle/provider-handles/open
 import { buildBoundedSessionTranscript } from './agent-session-fork-context'
 import { normalizeAgentSessionConversationName } from '../conversation-naming/agent-session-conversation-name'
 import { defaultAgentChatLabel } from '../conversation-naming/agent-session-chat-label'
-import { conversationNameSeed } from '../../source-control/ai/generation/conversation-name-generation'
 import type { LaunchSource } from '../../telemetry/schemas/telemetry-property-schemas'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 
@@ -42,7 +41,8 @@ const AGENT_LABEL = 'Original agent: '
 const TITLE_LABEL = 'Session: '
 
 /** The name a chat handed off before it was named records: the opening line clipped to a seed. */
-const OPENING_NAME_SEED = conversationNameSeed(CONTINUE_OPENING)
+// A literal, since the name generator would pull Zod into the session scan worker.
+const OPENING_NAME_SEED = 'Continue work from the prior Orca session using…'
 
 function markdownFenceFor(value: string): string {
   const matches = value.match(/`+/g)
@@ -137,6 +137,10 @@ export function buildAgentSessionContinuationPrompt(
 
 /** The source title recorded in a buildAgentSessionContinuationPrompt prompt; null otherwise. */
 export function readAgentSessionContinuationSourceTitle(prompt: string): string | null {
+  // Session scans ask this of every prompt, so a long pasted one must not be split first.
+  if (!prompt.startsWith(CONTINUE_OPENING) && !prompt.startsWith(NEXT_MESSAGE_OPENING)) {
+    return null
+  }
   const lines = prompt.split(/\r?\n/, 5)
   if (
     (lines[0] !== CONTINUE_OPENING && lines[0] !== NEXT_MESSAGE_OPENING) ||
