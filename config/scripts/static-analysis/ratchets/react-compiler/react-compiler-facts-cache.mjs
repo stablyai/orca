@@ -153,6 +153,10 @@ export function openFactsCache(root) {
         return
       }
       try {
+        // An edit or checkout mid-run may have loaded newer analysis code than this file is named for.
+        if (path.basename(file) !== `${analysisSignature()}.json`) {
+          return
+        }
         // Keep what other worktrees published meanwhile; losing a race only drops their newest entries.
         const others = fileStamp(file) === loadedStamp ? entries : readEntries(file)
         const merged = [...others].filter(
