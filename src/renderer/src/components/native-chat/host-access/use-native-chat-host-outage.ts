@@ -7,10 +7,7 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
 import { runtimeHostContactFromSnapshot } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import {
-  isRemovedRelayedWslHost,
-  subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { useRemovedRelayedWslHost } from '@/runtime/hosts/connections/use-offline-runtime-host'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 import { NativeChatHostOutageContext } from './native-chat-host-outage-owner'
@@ -49,9 +46,7 @@ export function useNativeChatHostOutage(
     const wsl = environmentId === null ? undefined : wslHostStatuses[environmentId]
     return wsl?.state === 'distro-stopped' ? wsl.distro : null
   })
-  // Its status goes with it, which alone reads as a host still being checked.
-  const readRemoved = useCallback(() => isRemovedRelayedWslHost(environmentId), [environmentId])
-  const removed = useSyncExternalStore(subscribeRelayedWslHosts, readRemoved, readRemoved)
+  const removed = useRemovedRelayedWslHost(environmentId)
   const hostLabel = useAppStore((s) =>
     environmentId === null
       ? null
