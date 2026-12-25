@@ -51,6 +51,17 @@ export function resolveRuntimeMethodTimeoutMs(
   )
 }
 
+/** A longer reply limit once a remote host has the request; `timeoutMs` still bounds everything before. */
+export function resolveRemoteReplyTimeoutMs(
+  method: string,
+  timeoutMs: number,
+  explicit?: { timeoutMs?: number }
+): number | undefined {
+  return method === 'projectHostSetup.clone' && explicit?.timeoutMs === undefined
+    ? Math.max(PROJECT_CLONE_TIMEOUT_MS, timeoutMs)
+    : undefined
+}
+
 export function isWaitingCheck(params: unknown): boolean {
   return (
     typeof params === 'object' &&
@@ -92,9 +103,6 @@ export function botUpdateTimeoutMs(method: string, params: unknown): number {
 export function workspaceMutationTimeoutMs(method: string, params: unknown): number {
   if (method === 'worktree.create') {
     return WORKTREE_CREATE_TIMEOUT_MS
-  }
-  if (method === 'projectHostSetup.clone') {
-    return PROJECT_CLONE_TIMEOUT_MS
   }
   if (
     (method === 'agent.launch' || method === 'agent.launchReplay') &&
