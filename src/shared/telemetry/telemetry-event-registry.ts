@@ -147,6 +147,7 @@ import {
   wslMoveOrchestratorSchema,
   wslMoveSchema
 } from './schemas/telemetry-wsl-move-event-schemas'
+import { agentHookEventSchemas as agentHookControlsEventSchemas } from './schemas/telemetry-agent-hook-controls-event-schemas'
 
 // Breaking payload changes require a new event name to keep historical rows distinguishable; optional additions are safe.
 export const eventSchemas = {
@@ -179,6 +180,7 @@ export const eventSchemas = {
   agent_prompt_sent: agentPromptSentSchema,
   agent_error: agentErrorSchema,
   ...agentHookEventSchemas,
+  ...agentHookControlsEventSchemas,
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
