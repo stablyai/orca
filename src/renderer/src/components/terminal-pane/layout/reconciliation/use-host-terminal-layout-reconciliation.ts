@@ -164,10 +164,10 @@ export function useHostTerminalLayoutReconciliation({
     const nextActivePaneId =
       requestedPaneId ?? ownSplitActivePaneId ?? activePaneId ?? fallbackActivePaneId
     if (nextActivePaneId !== null) {
-      // An expanded sibling would keep the activated pane hidden.
+      // An expanded sibling would keep the activated pane hidden; setActivePane alone decides focus.
       const expandedPaneId = expandedPaneIdRef.current
       if (expandedPaneId !== null && expandedPaneId !== nextActivePaneId) {
-        toggleExpandPane(expandedPaneId)
+        toggleExpandPane(expandedPaneId, { focus: false })
       }
       manager.setActivePane(nextActivePaneId, { focus: isActive })
     }
