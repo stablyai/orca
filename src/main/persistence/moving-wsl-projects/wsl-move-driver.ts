@@ -76,7 +76,7 @@ export async function moveProjectsToWslHost(
   running.migrationId = migrationId
   let pausedFocus: WslMoveFocusBeforePause | null = null
   // Anything unforeseen: back to zero without the host, which never resets a possible commit.
-  // The run may read a bridge project that is offline (slice 10): moving it is the way out.
+  // The run may read a bridge project that is offline: moving it is the way out.
   return runAsWslBridgeMove(() =>
     reportWslMoveRunEnd(
       deps,

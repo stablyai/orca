@@ -1,4 +1,4 @@
-// A keyboard or switcher tab pick is the user's act on its workspace, as a tab click is (E9).
+// A keyboard or switcher tab pick is the user's act on its workspace, as a tab click is, so it may start a stopped WSL distro.
 import { expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/workspace/tabs/cycled-tab-owner-activation', () => ({
