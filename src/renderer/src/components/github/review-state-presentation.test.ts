@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HostedReviewInfo } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { Translate } from '@/i18n/use-translate'
-import { getReviewIconTone } from './review-state-presentation'
+import { getReviewIconTone, getReviewStateIcon } from './review-state-presentation'
 import { formatHostedReviewHeaderLabel } from '../right-sidebar/source-control/review/hosted-review-header-chrome'
 
 const identityTranslate: Translate = (_key, defaultValue) => defaultValue
@@ -82,6 +82,11 @@ describe('getReviewIconTone', () => {
     expect(getReviewIconTone({ status: 'success' })).toBe(
       'text-muted-foreground/80 dark:text-muted-foreground/75'
     )
+    expect(getReviewIconTone({ state: 'open', inMergeQueue: true, status: 'success' })).toBe(
+      'text-amber-600 dark:text-amber-400'
+    )
+    expect(getReviewStateIcon('open', true)).not.toBeNull()
+    expect(getReviewStateIcon('merged', true)).toBe(getReviewStateIcon('merged'))
   })
 })
 
@@ -151,6 +156,12 @@ describe('formatHostedReviewHeaderLabel', () => {
         identityTranslate
       )
     ).toBe('PR #1234 · Merged')
+    expect(
+      formatHostedReviewHeaderLabel(
+        { ...BASE_REVIEW, state: 'open', inMergeQueue: true, status: 'success' },
+        identityTranslate
+      )
+    ).toBe('PR #1234 · In merge queue')
     expect(
       formatHostedReviewHeaderLabel(
         { ...BASE_REVIEW, state: 'closed', status: 'failure' },

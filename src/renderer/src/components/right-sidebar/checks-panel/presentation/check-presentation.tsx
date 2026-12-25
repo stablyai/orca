@@ -46,7 +46,7 @@ export const CHECK_COLOR: Record<string, string> = {
   stale: 'text-muted-foreground'
 }
 
-export function prStateColor(state: PRInfo['state']): string {
+export function prStateColor(state: PRInfo['state'], inMergeQueue?: boolean): string {
   switch (state) {
     case 'merged':
       return 'bg-purple-500/15 text-purple-600 border-purple-500/20 dark:text-purple-500'
@@ -55,6 +55,8 @@ export function prStateColor(state: PRInfo['state']): string {
     case 'draft':
       return 'bg-muted text-muted-foreground/70 border-border'
     case 'open':
-      return 'bg-emerald-500/15 text-emerald-700 border-emerald-500/20 dark:text-emerald-500'
+      return inMergeQueue
+        ? 'bg-amber-500/15 text-amber-700 border-amber-500/25 dark:text-amber-400'
+        : 'bg-emerald-500/15 text-emerald-700 border-emerald-500/20 dark:text-emerald-500'
   }
 }

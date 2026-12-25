@@ -626,7 +626,9 @@
         "closed": "Closed",
         "draft": "Draft",
         "merged": "Merged",
-        "open": "Open"
+        "open": "Open",
+        "queued": "queued",
+        "inMergeQueue": "In merge queue"
       },
       "suggested": "Suggested",
       "thisWorkspace": "This workspace",
@@ -9712,6 +9714,7 @@
         },
         "WorktreeCardMetadataStatusBadges": {
           "fe188062a1": "State: Open",
+          "inMergeQueue": "State: In merge queue",
           "2931b42b09": "State: Draft {{value0}}",
           "e888362def": "State: Closed",
           "f394b3e86e": "State: Merged",

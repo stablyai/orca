@@ -38,6 +38,7 @@ export type WorktreeCardPrDisplay =
       title: string
       isPlaceholder?: true
       state?: HostedReviewInfo['state']
+      inMergeQueue?: HostedReviewInfo['inMergeQueue']
       url?: string
       status?: HostedReviewInfo['status']
       checksSummary?: HostedReviewInfo['checksSummary']

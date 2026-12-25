@@ -61,7 +61,9 @@ export function ReferenceStateIcon({
 }): React.JSX.Element {
   const t = useTranslate()
   return review ? (
-    <StateGlyph label={reviewStateLabel(review.state, getReviewLabel(review), t)}>
+    <StateGlyph
+      label={reviewStateLabel(review.state, getReviewLabel(review), t, review.inMergeQueue)}
+    >
       <ReviewIcon review={review} className="size-3.5" showChecks={false} />
     </StateGlyph>
   ) : taskState ? (
