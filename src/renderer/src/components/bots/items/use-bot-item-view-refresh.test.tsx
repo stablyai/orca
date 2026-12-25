@@ -118,16 +118,8 @@ it.each([
 )
 
 it("keeps a read item's links and open question when a newer list row leaves them out", async () => {
-  const link = {
-    kind: 'url',
-    ref: 'https://example.com/hall',
-    title: null
-  } as BotItem['links'][number]
-  const question = {
-    eventId: 'e5',
-    text: 'Any news?',
-    asked: { actor: { kind: 'orca', why: '' }, at: 5 }
-  }
+  const link = { kind: 'url', ref: 'https://example.com/hall' } as const
+  const asked = { actor: { kind: 'orca', why: 'test' }, at: 5 } as const
   const read = makeTestBotItem(20, { status: 'needs_you', waitingAsk: 'e3', links: [link] })
   showBotItem
     .mockReset()
@@ -135,9 +127,9 @@ it("keeps a read item's links and open question when a newer list row leaves the
     .mockReturnValue(new Promise(() => {}))
   const row = makeTestBotItem(20, {
     status: 'needs_you',
-    question,
+    question: { eventId: 'e5', text: 'Any news?', asked },
     lastEventId: 'e20'
-  } as Partial<BotItem>)
+  })
   const { result, rerender } = renderHook(
     (listed: BotItem) => useBotItemView(bot, read.uid, listed),
     {

@@ -52,10 +52,21 @@ it('holds a skeleton in Activity until the read lands, then never both', async (
 
 it('shows the open question alone at once, and keeps its card as the rest lands', async () => {
   const actor = { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' } as const
-  const worker = { kind: 'dispatch', ref: 'dispatch:1', title: 'Compare halls', state: 'done' }
+  const worker: BotItemLinkView = {
+    kind: 'dispatch',
+    ref: 'dispatch:1',
+    latest: null,
+    title: 'Compare halls',
+    state: 'completed',
+    host: null,
+    startedAt: 100,
+    settledAt: 900,
+    report: null,
+    pr: null
+  }
   const asked = makeTestBotItem(7, {
     status: 'needs_you',
-    links: [{ ...worker, startedAt: 100, settledAt: 900 } as unknown as BotItemLinkView],
+    links: [worker],
     question: {
       eventId: 'e5',
       asked: { actor, at: 500 },
