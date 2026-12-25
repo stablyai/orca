@@ -3,6 +3,7 @@ import { hasAutomaticInstallBlockingWork } from './automatic-install-blocking-wo
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
 import { wslMoveInstallHold } from './updater-wsl-move-install-hold'
 import { app } from 'electron'
+import type { CancellationToken } from 'electron-updater'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { disarmUpdateInstallExitWatchdog } from '../update-install-exit-watchdog'
 import { resetMacInstallState } from '../mac-install/updater-mac-install'
@@ -25,6 +26,9 @@ import {
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
 export abstract class UpdaterInstallSupport extends UpdaterCheckState {
+  protected downloadToken: CancellationToken | null = null
+  protected rejectedInstaller = false
+
   protected configureTeamReleaseChannel(
     team: TeamUpdatePolicy | undefined,
     includePrerelease: boolean
@@ -73,13 +77,37 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     return process.platform === 'darwin' && managesUpdates(this.getTeamUpdatePolicy?.())
   }
 
-  protected shouldAcceptDownloadedUpdate(version: string, obsolete: boolean): boolean {
-    // MacUpdater reads this flag after it emits update-downloaded, before handing the ZIP to Squirrel.
-    if (this.autoUpdater && this.shouldDeferTeamMacStaging()) {
-      this.macTeamDownloadDeferred = true
-      this.autoUpdater.autoInstallOnAppQuit = false
+  cancelDownload(downloadId: number): boolean {
+    const status = this.currentStatus
+    if (
+      status.state !== 'downloading' ||
+      status.downloadId !== downloadId ||
+      !this.downloadToken ||
+      this.downloadToken.cancelled ||
+      this.isRequiredTeamUpdate(status.version)
+    ) {
+      return false
     }
-    return !obsolete && !this.holdUpdateForTeamPolicy(version)
+    this.automaticDownloadVersion = null
+    this.automaticDownloadOfferVersion = null
+    this.downloadToken.cancel()
+    return true
+  }
+
+  protected shouldAcceptDownloadedUpdate(version: string, obsolete: boolean): boolean {
+    // Cache validation can finish after cancellation. MacUpdater reads this flag before staging.
+    const accepted =
+      !this.downloadToken?.cancelled && !obsolete && !this.holdUpdateForTeamPolicy(version)
+    this.rejectedInstaller = !accepted
+    this.macTeamDownloadDeferred ||= this.shouldDeferTeamMacStaging()
+    if (this.autoUpdater) {
+      this.autoUpdater.autoInstallOnAppQuit =
+        accepted &&
+        this.implicitInstallOnQuit &&
+        !this.macTeamDownloadDeferred &&
+        !this.isRequiredTeamUpdate(version)
+    }
+    return accepted
   }
 
   protected getKnownReleaseUrl(): string | undefined {

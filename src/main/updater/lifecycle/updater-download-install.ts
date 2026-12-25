@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { createDownloadToken } from '../electron-updater-loader'
 import {
   beginMacUpdateDownload,
   deferMacQuitUntilInstallerReady,
@@ -25,6 +26,7 @@ import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-
 import type { UpdateInstallTrigger } from './updater-state'
 
 export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
+  private downloadId = 0
   private macStagingTimer: ReturnType<typeof setTimeout> | null = null
 
   protected quitAndInstall(
@@ -86,7 +88,6 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
     const required = status.state === 'available' && this.isRequiredTeamUpdate(status.version)
     if (status.state === 'available' && this.autoUpdater && this.implicitInstallOnQuit) {
       this.macTeamDownloadDeferred = this.shouldDeferTeamMacStaging()
-      this.autoUpdater.autoInstallOnAppQuit = !required && !this.macTeamDownloadDeferred
     }
     this.automaticDownloadOfferVersion =
       eligible && backgroundCheck && status.state === 'available' ? status.version : null
@@ -140,8 +141,17 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
   }
 
   protected publishDownloadStatus(status: UpdateStatus): void {
-    if (status.state === 'downloading' && this.isRequiredTeamUpdate(status.version)) {
-      this.sendStatus({ ...status, ...this.requiredUpdateStatusFields() })
+    if (status.state === 'downloading') {
+      if (this.downloadToken?.cancelled) {
+        return
+      }
+      if (this.isRequiredTeamUpdate(status.version)) {
+        this.sendStatus({ ...status, ...this.requiredUpdateStatusFields() })
+      } else if (this.downloadToken && status.percent < 100) {
+        this.sendStatus({ ...status, downloadId: this.downloadId })
+      } else {
+        this.sendStatus(status)
+      }
       return
     }
     if (status.state === 'downloaded') {
@@ -237,25 +247,27 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
     this.downloadInFlight = true
     const localBuildDownload = this.activeUpdateSource === 'local'
     beginMacUpdateDownload()
-    // Acknowledge acceptance before setup delays progress events so the card responds immediately.
-    const required = this.isRequiredTeamUpdate(version)
-    this.sendStatus({
-      state: 'downloading',
-      percent: 0,
-      version,
-      ...(required ? this.requiredUpdateStatusFields() : {})
-    })
+    const changelog = this.currentStatus.state === 'available' ? this.currentStatus.changelog : null
+    const token = createDownloadToken()
+    this.downloadToken = token
+    this.downloadId++
+    // Show progress before macOS staging preparation finishes.
+    this.publishDownloadStatus({ state: 'downloading', percent: 0, version })
     const startDownload = async (): Promise<void> => {
-      if (this.holdUpdateForTeamPolicy(version)) {
-        this.downloadInFlight = false
-        return
-      }
-      void prestageBunAotRuntimeForUpdate(version)
       try {
+        if (this.holdUpdateForTeamPolicy(version) || token.cancelled) {
+          return
+        }
+        // Optional updates start runtime downloads only after the package is accepted.
+        if (this.isRequiredTeamUpdate(version)) {
+          void prestageBunAotRuntimeForUpdate(version)
+        }
         prepareElectronUpdaterProxySession()
-        await this.getAutoUpdater().downloadUpdate()
+        await this.getAutoUpdater().downloadUpdate(token)
       } catch (err) {
-        this.downloadInFlight = false
+        if (token.cancelled) {
+          return
+        }
         const message = errorMessage(err)
         if (localBuildDownload) {
           this.sendLocalBuildErrorAndRestore(message)
@@ -263,6 +275,23 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
           this.sendErrorStatus(message)
           if (this.isRequiredTeamUpdate(version)) {
             this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_RETRY_INTERVAL_MS)
+          }
+        }
+      } finally {
+        if (this.downloadToken === token) {
+          this.downloadToken = null
+          // Wait for electron-updater to release its shared promise before offering a retry.
+          if (
+            token.cancelled &&
+            this.currentStatus.state === 'downloading' &&
+            this.macInstallerStagingVersion === null
+          ) {
+            this.sendStatus({
+              state: 'available',
+              version,
+              changelog,
+              releaseUrl: this.getKnownReleaseUrl()
+            })
           }
         }
       }

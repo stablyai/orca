@@ -49,7 +49,7 @@ export function setBunAotRuntimePrestageHandler(handler: PrestageHandler | null)
   activePrestageHandler = handler
 }
 
-/** Called when an app update starts downloading and again once downloaded, so the next boot starts on Bun AOT. */
+/** Optional updates fetch runtimes after the app download finishes. Required updates start both together. */
 export async function prestageBunAotRuntimeForUpdate(nextVersion: string): Promise<void> {
   await Promise.all([activePrestageHandler?.(nextVersion), prestageDaemonJitRuntime(nextVersion)])
 }

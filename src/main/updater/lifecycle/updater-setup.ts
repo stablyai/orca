@@ -278,7 +278,8 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       isLocalBuildCheck: () => this.activeUpdateSource === 'local',
       // Explicit pinned jumps may target versions older than the running build.
       isPinnedBuildCheck: () => this.isPinnedBuildActive,
-      shouldHandleUpdaterErrorEvent: () => this.shouldHandleUpdaterErrorEvent(),
+      shouldHandleUpdaterErrorEvent: () =>
+        !this.downloadToken?.cancelled && this.shouldHandleUpdaterErrorEvent(),
       clearUpdateAvailableEventPending: (attemptId) =>
         this.checkAttempts.clearAvailableEventPending(attemptId),
       isActiveUpdateCheckAttempt: (attemptId) => this.checkAttempts.isActive(attemptId),

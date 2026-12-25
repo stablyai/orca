@@ -16,6 +16,7 @@ export const UPDATER_IPC_CHANNELS = [
   'updater:getVersion',
   'updater:check',
   'updater:download',
+  'updater:cancelDownload',
   'updater:quitAndInstall',
   'updater:getInstallReadiness',
   'updater:dismissNudge',
@@ -38,6 +39,12 @@ export function registerUpdaterHandlers(): void {
     return (await loadUpdaterService()).checkForUpdatesFromMenu(options)
   })
   ipcMain.handle('updater:download', async () => (await loadUpdaterService()).downloadUpdate())
+  ipcMain.handle('updater:cancelDownload', async (event, downloadId: unknown) => {
+    if (!isFullTrustUIRenderer(event.sender) || typeof downloadId !== 'number') {
+      return false
+    }
+    return (await loadUpdaterService()).cancelDownload(downloadId)
+  })
   ipcMain.handle('updater:quitAndInstall', async () =>
     (await loadUpdaterService()).quitAndInstall()
   )
