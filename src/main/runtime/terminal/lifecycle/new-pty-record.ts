@@ -11,16 +11,24 @@ export type ObservedPtyState = ReturnType<typeof withoutPaneClaim<ClaimedPtyStat
 
 /** The first record of a terminal: nothing launched, shown or printed yet beyond what was observed. */
 export function newPtyRecord(
-  identity: Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'worktreeId' | 'connectionId' | 'wslDistro'>,
+  {
+    ptyId,
+    worktreeId,
+    connectionId,
+    wslDistro
+  }: Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'worktreeId' | 'connectionId' | 'wslDistro'>,
   state: ObservedPtyState,
   titleObservedAt: number | null
 ): RuntimePtyWorktreeRecord {
   return {
-    ...identity,
+    ptyId,
     incarnationId: state.incarnationId ?? null,
+    worktreeId,
     ...(state.worktreeInferredFromCwd ? { worktreeInferredFromCwd: true } : {}),
+    connectionId,
     runtimeSessionOwned: state.runtimeSessionOwned ?? false,
     isWsl: state.isWsl ?? null,
+    wslDistro,
     ...(state.spawnPaneKey ? { spawnPaneKey: state.spawnPaneKey } : {}),
     launchConfig: null,
     launchToken: null,
