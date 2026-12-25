@@ -17,7 +17,6 @@ import type { CodexManagedAccount } from '../../../../shared/agent-accounts/mana
 import type { CodexRateLimitHomeResolution } from '../runtime-home-service-types'
 import { CodexRuntimeHomeState } from '../runtime-home-service-state'
 import { findManagedAccountForRuntimeAuth, getWslManagedHomeIdentity } from './wsl-managed-accounts'
-import { slowWslStartWaiterForPane } from './pane-slow-wsl-start-waiter'
 import { codexAuthMatchesSystemDefaultIdentity } from '../../credentials/codex-auth-identity'
 
 export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
@@ -143,12 +142,27 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
             resolveDestination: (runtimeAuthContents) =>
               this.resolveLegacyWslAuthDestination(distro, runtimeAuthContents)
           },
-          {
-            throwOnFailure: options.throwOnFailure,
-            slowStartWaiter: slowWslStartWaiterForPane(this.store, options.slowWslStartPaneKey)
+          options
+        ).catch((error: unknown) => {
+          const paneKey = options.slowWslStartPaneKey
+          if (!paneKey) {
+            throw error
           }
-        )
+          return this.drainAfterSlowWslStart(target, { paneKey, distro, guestHomeLinuxPath, error })
+        })
     )
+  }
+
+  /** Once WSL answers, does what a retry would, unless there is no old login to move. */
+  private async drainAfterSlowWslStart(
+    target: CodexAccountSelectionTarget,
+    failed: { paneKey: string; distro: string; guestHomeLinuxPath: string; error: unknown }
+  ): Promise<void> {
+    const { waitForSlowWslStart } = await import('../../legacy-wsl-auth-drain/slow-wsl-start-wait')
+    const { drainNeeded } = await waitForSlowWslStart({ store: this.store, ...failed })
+    if (drainNeeded) {
+      await this.startLegacyWslAuthDrain(target, { throwOnFailure: true })
+    }
   }
 
   protected async resolveLegacyWslAuthDestination(

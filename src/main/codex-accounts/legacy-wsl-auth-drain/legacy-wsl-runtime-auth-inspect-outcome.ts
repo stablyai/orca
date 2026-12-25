@@ -21,6 +21,9 @@ export function inspectNeverStarted(result: DrainStepResult): boolean {
   )
 }
 
+/** WSL did not get as far as the inspect's first statement within its limit. */
+export class LegacyWslInspectNotStartedError extends Error {}
+
 /** Inspect's payload after its marker line, or null when the marker does not open it. */
 export function inspectPayload(stdout: string): string | null {
   const opening = `${INSPECT_STARTED_MARKER}\n`

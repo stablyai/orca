@@ -49,7 +49,6 @@ export type WslSpec = WslCommand & {
   timeoutMs?: number
   maxOutputBytes?: number
   signal?: AbortSignal
-  onStderr?: (chunk: Buffer | string) => void
   /** Guest stdin, so secrets stay off the command line; the command must fit argv delivery. */
   input?: string
 }
@@ -250,7 +249,6 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     timeoutMs: remainingMs,
     maxOutputBytes: spec.maxOutputBytes,
     signal: spec.signal,
-    onStderr: spec.onStderr,
     // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
     terminationBarrier: true
   })
