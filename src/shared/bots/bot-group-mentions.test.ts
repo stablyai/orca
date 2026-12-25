@@ -189,12 +189,15 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
 describe('HTML code and comments', () => {
   it.each([
     '<code>@Alice here</code>',
+    '<code>@Alice "</code>"',
+    '<code><!-- </code> --> @Alice </code>',
     '<CODE class="ts">@everyone</CODE>',
     '<pre>\n@Alice\n</pre>',
     '<pre><code>@Alice</code></pre>',
     '<!-- @Alice -->',
     '<!--\n@everyone\n-->',
-    '<!-- @Alice'
+    '<!-- @Alice',
+    'Use <code> here. <!-- @Alice -->'
   ])('ignores mentions inside %j', async (text) => {
     expect(botGroupAudience(text, group, bots)).toEqual(['bot-bob'])
     expect(botGroupDraftAudience(text, group, bots)).toEqual({ ids: ['bot-bob'], addressed: false })
@@ -204,7 +207,12 @@ describe('HTML code and comments', () => {
   it.each([
     '<code>@Bob</code> @Alice please check',
     '<!-- @Bob --> @Alice please check',
-    '`<code>` @Alice',
+    '<!-- "-->" @Alice',
+    '<!-- <code --> @Alice',
+    '<!--> @Alice',
+    '\\<code> @Alice \\</code>',
+    "<span title='<code>'></span> @Alice <span title='</code>'></span>",
+    '`<code>` @Alice `</code>`',
     '`<!--` @Alice',
     '<b>@Alice hi</b>',
     '<preface>@Alice hi</preface>',
