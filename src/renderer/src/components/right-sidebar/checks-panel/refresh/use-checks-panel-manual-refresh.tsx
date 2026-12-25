@@ -19,8 +19,9 @@ import { getHostedReviewManualRefreshError } from '../../hosted-review/provider-
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import {
   checksPanelManualRefreshProvider,
+  isWslHostStoppedOrIdle,
   refreshChecksPanelHostedReview,
-  refreshHostedReviewForClick,
+  refreshWslFallbackCard,
   useChecksPanelManualRefreshFailure
 } from './hosted-review-manual-refresh'
 import type { ChecksPanelManualRefreshInput } from './manual-refresh-dependencies'
@@ -91,6 +92,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
       panelContextKeyRef.current === panelContextKey
     const refreshStartedAt = Date.now()
     const refreshProvider = checksPanelManualRefreshProvider(model)
+    const wslHostStoppedOrIdleAtClick = isWslHostStoppedOrIdle(repoOptions.repoOwnerExecutionHostId)
     let refreshOutcome = 'started'
     setIsRefreshing(true)
     recordManualRefreshBreadcrumb(model, repo.id, refreshProvider, { event: 'start' })
@@ -200,20 +202,17 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
               }
             }
           )
-          // Read this click's settlement now; the key-wide slot can belong to another read after the card read.
+          // The PR read also writes GitHub's review card; only stopped/idle WSL hosts keep the card read.
           const prLookupFailed =
             !refreshedPR && useAppStore.getState().prRefreshStates[prCacheKey]?.status === 'error'
-          if (!isCurrentRequest()) {
-            return
-          }
-          // The PR read above owns GitHub's refresh status, checks and comments; the review card read only refreshes the card.
-          await refreshHostedReviewForClick(
-            model,
-            repo,
-            branch,
-            refreshedPR?.number ?? fallbackGitHubPRNumber
-          ).catch(() => null)
-          if (!isCurrentRequest()) {
+          if (
+            !(await refreshWslFallbackCard(
+              model,
+              refreshedPR?.number ?? null,
+              wslHostStoppedOrIdleAtClick,
+              isCurrentRequest
+            ))
+          ) {
             return
           }
           if (prLookupFailed) {
