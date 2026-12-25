@@ -10,7 +10,8 @@ import {
 
 import {
   type GitRuntimeOptions,
-  gitOptionsForWorktree
+  gitOptionsForWorktree,
+  reflogActionEnv
 } from '../command-runner/git-runtime-options'
 import { withLocalGitCapabilityCacheForExecution } from '../command-runner/host-routing/git-capability-state'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
@@ -27,7 +28,6 @@ import {
   readRebasingBranch
 } from '../source-control/mutations/rebase-continue'
 import type { RebaseFromBaseResult } from '../../../shared/git/status/git-status-types'
-import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { headMovedOnlyByRebaseRun, newOrcaRebaseReflogAction } from './orca-rebase-reflog'
 
 export async function gitPullRebaseFromBase(
@@ -235,14 +235,6 @@ async function readIntegratedUpstreamOid(
   } catch {
     return null
   }
-}
-
-function reflogActionEnv(reflogAction: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, GIT_REFLOG_ACTION: reflogAction }
-  if (process.platform === 'win32') {
-    addWslEnvKeys(env, ['GIT_REFLOG_ACTION'])
-  }
-  return env
 }
 
 // A conflict stop keeps the proof with the run this spawn created: no rebase directory before it,

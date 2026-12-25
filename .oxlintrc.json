@@ -584,6 +584,12 @@
       }
     },
     {
+      "files": ["resources/plugins/types/orca-host.d.ts"],
+      "rules": {
+        "max-lines": "off"
+      }
+    },
+    {
       "files": ["**/*.tsx"],
       "rules": {
         "max-lines": ["error", { "max": 400, "skipBlankLines": true, "skipComments": true }]

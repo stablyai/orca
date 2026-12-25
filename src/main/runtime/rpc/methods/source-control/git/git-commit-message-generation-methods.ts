@@ -71,9 +71,9 @@ export const GIT_COMMIT_MESSAGE_GENERATION_METHODS = [
     handler: async (params, { runtime }) => {
       const override = buildCommitMessageGenerationOverride(params)
       if (override === undefined) {
-        return runtime.generateRuntimeCommitMessage(params.worktree)
+        return runtime.generateRuntimeCommitMessage(params.worktree, undefined, params.repoPath)
       }
-      return runtime.generateRuntimeCommitMessage(params.worktree, override)
+      return runtime.generateRuntimeCommitMessage(params.worktree, override, params.repoPath)
     }
   }),
   defineMethod({

@@ -1,6 +1,7 @@
 import { lstat, readFile } from 'node:fs/promises'
+import { assertCanonicalParentWithin } from './working-tree-path-containment'
+import { bufferToBlob } from './git-blob-decode'
 import { isRasterImagePath } from '../../../../shared/file-preview/file-preview-kind'
-import { hasPdfHeader, isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 
@@ -15,10 +16,8 @@ import { offlineGitEnv } from '../../command-runner/git-environment/git-process-
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
-import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
+import { hasTextconvDriver } from './textconv-driver'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
-import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
-import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
 import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
 import { readWorkingTreeSymlink } from './git-symlink-blob-read'
 import { workingTreeReadFailure } from './working-tree-read-failure'
@@ -272,8 +271,12 @@ async function listPathEntry(
 
 export async function readWorkingTreeFile(
   filePath: string,
-  options: GitDiffEncodingOptions = {}
+  options: GitDiffEncodingOptions = {},
+  containWithin?: string
 ): Promise<GitBlobReadResult> {
+  if (containWithin) {
+    await assertCanonicalParentWithin(filePath, containWithin)
+  }
   let fileStat
   try {
     fileStat = await lstat(filePath)
@@ -294,47 +297,5 @@ export async function readWorkingTreeFile(
     return await bufferToBlob(buffer, filePath, options, true)
   } catch (error) {
     return workingTreeReadFailure(error)
-  }
-}
-
-async function bufferToBlob(
-  buffer: Buffer,
-  filePath: string,
-  options: GitDiffEncodingOptions | undefined,
-  retainUtf8DiskSignature = false
-): Promise<GitBlobReadResult> {
-  // Encode previewable binaries for the renderer.
-  const isPreviewableBinary = isImageOrPdfPreviewPath(filePath)
-  // A PDF may hold no early NUL; only preview paths, so text starting with %PDF- stays text.
-  const isBinary = isBinaryBuffer(buffer) || (isPreviewableBinary && hasPdfHeader(buffer))
-  const inspectLegacy =
-    options &&
-    (options.guessFileEncoding !== false ||
-      (options.fileEncoding && options.fileEncoding !== 'utf8'))
-  const decoded = options
-    ? ((await decodeGitDiffUtf16Text(
-        buffer,
-        options.fileEncoding,
-        isBinary && !isPreviewableBinary
-      )) ??
-      (!isBinary && inspectLegacy ? await decodeLegacyGitDiffText(buffer, options) : undefined))
-    : undefined
-  if (decoded !== undefined) {
-    return {
-      content: decoded,
-      isBinary: false,
-      exists: true,
-      // Saves compare original disk bytes, and oversized diffs won't need a signature.
-      ...(retainUtf8DiskSignature ? { utf8DiskSignature: () => diskSignatureOfUtf8(buffer) } : {})
-    }
-  }
-  return {
-    content: isBinary
-      ? isPreviewableBinary
-        ? buffer.toString('base64')
-        : ''
-      : buffer.toString('utf-8'),
-    isBinary,
-    exists: true
   }
 }

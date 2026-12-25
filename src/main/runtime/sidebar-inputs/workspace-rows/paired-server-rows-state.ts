@@ -58,7 +58,11 @@ export function newPairedServerEntry(
 }
 
 /** Settles every refresh that joined since the last publication. */
-export function publishRefresh(entry: ServerEntry, stored: boolean): void {
-  entry.published?.resolve({ published: stored })
+export function publishRefresh(
+  entry: ServerEntry,
+  stored: boolean,
+  listing?: RowsRefresh['listing']
+): void {
+  entry.published?.resolve(listing ? { published: stored, listing } : { published: stored })
   entry.published = null
 }
