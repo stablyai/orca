@@ -107,11 +107,12 @@ export function resolveTerminalOptionShortcutAction(
     context.macOptionAsAlt === 'false' ||
     (context.macOptionAsAlt === 'left' && !isLeftOption && isRightOption) ||
     (context.macOptionAsAlt === 'right' && isLeftOption && !isRightOption)
+  // Why: with Option fully set to Alt, xterm already sends dead letter keys but drops dead symbols.
+  const leavesDeadKeyToXterm =
+    context.macOptionAsAlt === 'true' &&
+    (event.isComposing === true || event.code?.startsWith('Key') === true)
   const metaOwnsDeadKey =
-    event.key === 'Dead' &&
-    shouldActAsMeta &&
-    !event.shiftKey &&
-    !(context.macOptionAsAlt === 'true' && event.isComposing === true)
+    event.key === 'Dead' && shouldActAsMeta && !event.shiftKey && !leavesDeadKeyToXterm
   const flags = context.getKittyKeyboardFlags()
   if (event.key === 'Dead' && context.macOptionAsAlt !== 'true' && !metaOwnsDeadKey) {
     return (flags & KITTY_REPORT_EVENT_TYPES) === 0 ? null : { type: 'trackNativeOptionDeadKey' }

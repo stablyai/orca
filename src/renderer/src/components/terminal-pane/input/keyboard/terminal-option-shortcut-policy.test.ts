@@ -45,10 +45,7 @@ describe('resolveTerminalOptionShortcutAction dead-key handling (#11540)', () =>
       type: 'sendInput',
       data: '\x1b`'
     })
-    expect(resolveOptionKey({ code: 'KeyE' }, { macOptionAsAlt: 'true', kittyFlags: 0 })).toEqual({
-      type: 'sendInput',
-      data: '\x1be'
-    })
+    expect(resolveOptionKey({ code: 'KeyE' }, { macOptionAsAlt: 'true' })).toBeNull()
     expect(
       resolveOptionKey({ key: 'å', code: 'KeyA', keyCode: 65 }, { macOptionAsAlt: 'true' })
     ).toBeNull()
@@ -62,11 +59,7 @@ describe('resolveTerminalOptionShortcutAction dead-key handling (#11540)', () =>
       data: '\x1b[96;3u',
       optionKittyRelease: { flags: kittyFlags }
     })
-    expect(resolveOptionKey({ code: 'KeyE' }, { macOptionAsAlt: 'true', kittyFlags })).toEqual({
-      type: 'sendInput',
-      data: '\x1b[101;3u',
-      optionKittyRelease: { flags: kittyFlags }
-    })
+    expect(resolveOptionKey({ code: 'KeyE' }, { macOptionAsAlt: 'true', kittyFlags })).toBeNull()
     expect(
       resolveOptionKey(
         {},
