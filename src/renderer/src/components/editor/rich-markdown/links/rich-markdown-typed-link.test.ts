@@ -3,7 +3,7 @@ import { Editor } from '@tiptap/core'
 import { describe, expect, it } from 'vitest'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
-import { createRichMarkdownExtensions } from './rich-markdown-extensions'
+import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 
 function withEditor<T>(run: (editor: Editor) => void, read: (editor: Editor) => T, source = ''): T {
   const codec = createRichMarkdownEditorCodec()
@@ -43,7 +43,7 @@ function typed(text: Iterable<string>): string {
   return withEditor((editor) => type(editor, text), readMarkdown)
 }
 
-describe('rich markdown emphasis shortcuts', () => {
+describe('rich markdown typed links', () => {
   it('links typed markdown links', () => {
     const line = 'See [`run`](https://example.com/a_(b)) or [the guide](docs/guide.md) first'
     expect(typed(line)).toBe(line)
@@ -51,6 +51,7 @@ describe('rich markdown emphasis shortcuts', () => {
     expect(typed('See [the docs](https://example.com/guide) for the flag.')).toBe(
       'See [the docs](https://example.com/guide) for the flag.'
     )
+    expect(typed('**[guide](docs/guide.md)** first')).toBe('[**guide**](docs/guide.md) first')
   })
 
   it('keeps typed text that a link or list rule would drop, and a snippet inserted in one go', () => {
