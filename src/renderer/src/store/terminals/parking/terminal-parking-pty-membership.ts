@@ -33,10 +33,11 @@ export function replacePtyMembership(state: AppState, tabId: string): void {
     ptyIdsByTabId.delete(tabId)
     return
   }
+  const layoutPtyIds = state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId ?? {}
   const ptyIds = new Set([
     ...(tab.ptyId ? [tab.ptyId] : []),
     ...(state.ptyIdsByTabId[tabId] ?? []),
-    ...Object.values(state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId ?? {}),
+    ...Object.values(layoutPtyIds),
     ...(state.lastKnownRelayPtyIdByTabId[tabId] ? [state.lastKnownRelayPtyIdByTabId[tabId]] : [])
   ])
   ptyIdsByTabId.set(tabId, ptyIds)

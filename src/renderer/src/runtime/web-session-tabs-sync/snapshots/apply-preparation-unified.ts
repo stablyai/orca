@@ -104,9 +104,11 @@ function resolveHostVisibleTabId(
         state.activeTabIdByWorktree[worktreeId] ??
         nextActiveTerminalId
       )
-    default:
-      return nextActiveTerminalId
+    case 'terminal':
+    case null:
+      break
   }
+  return nextActiveTerminalId
 }
 
 export function prepareWebSessionTabsSnapshotUnified(base: BrowserPreparation) {

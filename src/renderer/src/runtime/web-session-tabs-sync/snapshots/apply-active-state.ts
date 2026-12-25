@@ -133,9 +133,11 @@ function visibleTypeStillShown(context: ActiveStateContext): VisibleTabType | nu
       return context.currentActiveEditorStillExists ? 'editor' : null
     case 'terminal':
       return context.currentActiveTerminalStillExists ? 'terminal' : null
-    default:
-      return null
+    case 'simulator':
+    case null:
+      break
   }
+  return null
 }
 
 function visibleTypeOnHost({
@@ -155,9 +157,10 @@ function visibleTypeOnHost({
     case 'markdown':
     case 'file':
       return nextActiveEditorFileId ? 'editor' : null
-    default:
-      return null
+    case null:
+      break
   }
+  return null
 }
 
 function fallbackVisibleType({
