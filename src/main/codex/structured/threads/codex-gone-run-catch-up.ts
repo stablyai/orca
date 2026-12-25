@@ -28,7 +28,7 @@ import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal
 import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import { CODEX_GONE_RUN_READ_TIMEOUT_MS } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-protocol'
 import { readCodexGoneRunRolloutFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
-import { codexLimitProof } from './codex-limit-proof'
+import { codexLimitProof, type MatchedCodexLimitEnd } from './codex-limit-proof'
 import {
   canonicalCodexGoneRunThreadId,
   extractCodexDatedPlainRolloutSuffix,
@@ -42,8 +42,6 @@ import {
 } from '../../configuration/homes/codex-home-paths'
 
 const CATCH_UPS = new PrioritySemaphore(4)
-
-type MatchedCodexLimitEnd = { at: number; resetsAt?: number; message?: string }
 
 export async function proveCodexGoneRunUsageLimit(
   input: pending.StructuredAgentSessionPendingGoneRunProofInput
@@ -231,7 +229,7 @@ export function findMatchedUsageLimitEnd(
       end.end === 'failed' && end.failure?.error === 'usage_limit_exceeded' && at !== undefined
         ? {
             at,
-            ...(end.failure.resetsAt !== undefined ? { resetsAt: end.failure.resetsAt } : {}),
+            ...(end.failure.usageLimit ? { usageLimit: end.failure.usageLimit } : {}),
             ...(end.failure.message ? { message: end.failure.message } : {})
           }
         : null

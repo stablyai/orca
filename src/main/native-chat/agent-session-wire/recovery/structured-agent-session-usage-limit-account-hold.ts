@@ -5,6 +5,7 @@ import {
 } from '../../../providers/accounts/automatic-switch-onward'
 import type { AccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -41,6 +42,8 @@ import {
   accountHoldReadiness,
   accountHoldVerdict,
   recordQuotaDemand,
+  unnamedEarlyTryCutoff,
+  type HoldVerdictCut,
   type UsageLimitAccountHold
 } from './structured-agent-session-usage-limit-account-verdict'
 import type {
@@ -58,7 +61,7 @@ export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
   private readonly scopes = new Map<string, UsageLimitAccountScope | undefined>()
   private readonly bindings = new Map<string, UsageLimitAttributionBinding>()
-  private readonly providers = new Map<string, string>()
+  private readonly providers = new Map<string, AgentSessionRecord['provider']>()
   private readonly demands = new Map<string, AccountQuotaDemand>()
   private readonly movedSince = new Map<string, UsageLimitAccountMove>()
   private readonly savedAccounts = new UsageLimitSavedAccountResets()
@@ -68,7 +71,8 @@ export class UsageLimitAccountHolds {
 
   constructor(
     private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork'],
-    private isMoved?: (id: string, cut: Parameters<typeof cutRefForMovedCheck>[0]) => boolean
+    private isMoved?: (id: string, cut: Parameters<typeof cutRefForMovedCheck>[0]) => boolean,
+    private readonly host?: Pick<AttributionHost, 'usageLimitAutoContinue'>
   ) {}
 
   beginPass(now = Date.now()): void {
@@ -231,12 +235,7 @@ export class UsageLimitAccountHolds {
   ) => accountSwitchReset(id, cut, this.movedSince, this.relaunched)
   askForRelaunchRoom = (id: string, cut: NativeChatUsageLimitCut & SwitchReset, now = Date.now()) =>
     accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now, this.demands)
-  verdict(
-    id: string,
-    limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset &
-      Pick<HostUsageLimitCut, 'window'>,
-    now: number
-  ): UsageLimitAccountVerdict {
+  verdict(id: string, limited: HoldVerdictCut, now: number): UsageLimitAccountVerdict {
     const { cut, movedCut, blocked, outOfQuota } = accountMoveSchedule(
       this.movedSince.get(id),
       limited,
@@ -262,6 +261,7 @@ export class UsageLimitAccountHolds {
       movedCut,
       awaitingRoom,
       relaunched: relaunchedCut,
+      switchAfter: unnamedEarlyTryCutoff(this.host?.usageLimitAutoContinue, this.providers.get(id)),
       scope,
       hold,
       demand: this.demands.get(id),
@@ -295,9 +295,7 @@ export class UsageLimitAccountHolds {
 
   readiness(
     id: string,
-    cut: Pick<HostUsageLimitCut, 'turnItemId' | 'turnEndedAt' | 'signedOut' | 'window'> & {
-      resetsAt: number
-    } & SwitchReset,
+    cut: HoldVerdictCut & Pick<HostUsageLimitCut, 'signedOut'>,
     now: number,
     notBefore = 0
   ) {

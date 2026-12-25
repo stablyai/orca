@@ -16,6 +16,7 @@ import {
   isAccountHoldSchedulable,
   withMovedCutReset
 } from './structured-agent-session-usage-limit-account-schedule'
+import type { HoldVerdictCut } from './structured-agent-session-usage-limit-account-verdict'
 import type {
   UsageLimitAccountLabel,
   UsageLimitAccountVerdict,
@@ -117,8 +118,7 @@ export function accountSwitchRoom(
 
 export function accountMoveSchedule(
   moved: UsageLimitAccountMove | undefined,
-  limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset &
-    Pick<HostUsageLimitCut, 'window'>,
+  limited: HoldVerdictCut,
   now: number
 ) {
   const movedCut = moved?.cut === switchFreeIdentity(limited)

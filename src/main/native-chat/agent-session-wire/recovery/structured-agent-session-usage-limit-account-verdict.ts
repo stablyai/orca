@@ -1,3 +1,4 @@
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { withoutResetWindows } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
@@ -5,11 +6,39 @@ import {
   NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
   type NativeChatUsageLimitCut
 } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
+import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
+import type { HostUsageLimitCut, SwitchReset } from './structured-agent-session-usage-limit-chain'
 import type {
   UsageLimitAccountScope,
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
+
+export type HoldVerdictCut = {
+  turnItemId: string
+  resetsAt: number
+  turnEndedAt?: number
+} & SwitchReset &
+  Pick<NativeChatUsageLimitCut, 'window'> &
+  Partial<Pick<HostUsageLimitCut, 'chain'>>
+
+/** Reuses the automatic switching cutoff (`adapter.after()`); undefined when switching is off. */
+export function unnamedEarlyTryCutoff(
+  auto: StructuredAgentSessionHostDeps['usageLimitAutoContinue'] | undefined,
+  provider: AgentSessionRecord['provider'] | undefined
+): number | undefined {
+  if (!provider) {
+    return Number.POSITIVE_INFINITY
+  }
+  if (auto?.isAutomaticAccountSwitchingOn?.() === false) {
+    return undefined
+  }
+  const adapter = auto?.automaticSwitchAdapters?.get(provider)
+  if (adapter) {
+    const after = adapter.after()
+    return Number.isFinite(after) ? after : undefined
+  }
+  return auto?.isAutomaticAccountSwitchingOn?.() === true ? Number.POSITIVE_INFINITY : undefined
+}
 
 type QRec = { provider: string; options?: { model?: string } } | null | undefined
 export const recordQuotaDemand = (r: QRec, group?: string) => {
@@ -34,33 +63,46 @@ export type UsageLimitAccountHold = {
 const GRACE_MS = 15_000
 const READING_WAIT_MS = 120_000
 const UNKNOWN_RESET_ASK_MS = 10 * 60_000
+const SESSION_WINDOW_MS = 5 * 60 * 60 * 1000
 // A reading can still lag a little under 100% right after a limit; a plan upgrade drops far below.
 const RECOVERED_MAX_USED_PERCENT = 50
 
 /** Only the window that stopped the turn counts: account room says nothing about a model's limit. */
 const stoppingWindowRecovered = (
-  { window }: Pick<NativeChatUsageLimitCut, 'window'>,
-  reading: ProviderRateLimits
-) =>
-  (window === 'session' || window === 'weekly') &&
-  (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
+  cut: Pick<NativeChatUsageLimitCut, 'window' | 'turnEndedAt'> & { resetsAt: number },
+  reading: ProviderRateLimits,
+  allowUnnamed: boolean
+) => {
+  const window =
+    cut.window ??
+    (allowUnnamed && cut.turnEndedAt !== undefined
+      ? cut.resetsAt - cut.turnEndedAt > SESSION_WINDOW_MS
+        ? 'weekly'
+        : 'session'
+      : undefined)
+  return (
+    (window === 'session' || window === 'weekly') &&
+    (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
+  )
+}
 
 export function accountHoldVerdict({
   cut,
   movedCut,
   awaitingRoom,
   relaunched,
+  switchAfter,
   scope,
   hold,
   demand,
   now,
   roomAt
 }: {
-  cut: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset &
-    Pick<NativeChatUsageLimitCut, 'window'>
+  cut: HoldVerdictCut
   movedCut: boolean
   awaitingRoom: boolean
   relaunched: boolean
+  switchAfter?: number
   scope: UsageLimitAccountScope | undefined
   hold: UsageLimitAccountHold
   demand?: demandEval.AccountQuotaDemand
@@ -148,13 +190,17 @@ export function accountHoldVerdict({
     }
   }
   // A plan upgrade frees the same account's window while its reset stays the same.
+  const allowUnnamed =
+    cut.chain === 0 &&
+    cut.turnEndedAt !== undefined &&
+    (switchAfter === undefined || (cut.turnEndedAt > switchAfter && cut.turnEndedAt <= now))
   const sameAccountRoom =
     !movedCut &&
     cut.turnEndedAt !== undefined &&
     currentReading &&
     currentReading.updatedAt >
       Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
-    stoppingWindowRecovered(cut, currentReading)
+    stoppingWindowRecovered(cut, currentReading, allowUnnamed)
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
     !relaunched &&
