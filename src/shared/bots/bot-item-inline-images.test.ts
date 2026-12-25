@@ -31,6 +31,21 @@ const UNCOMMITTED_DISK: BotItemCommentImage = {
   name: 'private.png',
   bytes: 500
 }
+const SPACE_FILE: BotItemCommentImage = {
+  path: '/host/agent-session-attachments/66666666-7777-8888-9999-000000000001/a b.png',
+  name: 'a b.png',
+  bytes: 60
+}
+const ENCODED_NAME_FILE: BotItemCommentImage = {
+  path: '/host/agent-session-attachments/66666666-7777-8888-9999-000000000002/a%20b.png',
+  name: 'a%20b.png',
+  bytes: 70
+}
+const AMPERSAND_FILE: BotItemCommentImage = {
+  path: '/host/agent-session-attachments/66666666-7777-8888-9999-000000000003/a&b.png',
+  name: 'a&b.png',
+  bytes: 80
+}
 
 describe('matchBotItemCommentImage', () => {
   const attachments = [COMMITTED_A, COMMITTED_SPACE, COMMITTED_PARENS]
@@ -198,5 +213,81 @@ describe('collectBotItemInlineImageMatches', () => {
     expect(result.hasInlineImages).toBe(false)
     expect(result.referencedImages).toEqual([])
     expect(result.unreferencedImages).toEqual([COMMITTED_A, COMMITTED_EXTRA])
+  })
+
+  it('resolves multiline and container reference definitions and decoded character references', () => {
+    const multiline = ['![x][r]', '', '[r]:', '  option-a.png'].join('\n')
+    expect(collectBotItemInlineImageMatches(multiline, [COMMITTED_A]).referencedImages).toEqual([
+      COMMITTED_A
+    ])
+
+    const blockquoted = ['![x][r]', '', '> [r]: option-a.png'].join('\n')
+    expect(collectBotItemInlineImageMatches(blockquoted, [COMMITTED_A]).referencedImages).toEqual([
+      COMMITTED_A
+    ])
+
+    const entity = collectBotItemInlineImageMatches('![x](a&amp;b.png)', [AMPERSAND_FILE])
+    expect(entity.referencedImages).toEqual([AMPERSAND_FILE])
+    expect(matchBotItemCommentImage('a&amp;b.png', [AMPERSAND_FILE])).toBe(AMPERSAND_FILE)
+  })
+
+  it('does not treat images inside container code fences as references', () => {
+    const markdown = [
+      '> ~~~',
+      '> ![x](option-a.png)',
+      '> ~~~',
+      '',
+      '- ~~~',
+      '  ![x](option-a.png)',
+      '  ~~~'
+    ].join('\n')
+    const result = collectBotItemInlineImageMatches(markdown, [COMMITTED_A])
+
+    expect(result.hasInlineImages).toBe(false)
+    expect(result.referencedImages).toEqual([])
+    expect(result.unreferencedImages).toEqual([COMMITTED_A])
+  })
+
+  it('ignores image syntax inside link destinations and reference definition titles', () => {
+    const markdown = [
+      '[link](https://example.com/![x](option-a.png))',
+      '',
+      '[ref]: extra.png "![x](option-a.png)"',
+      '',
+      '![x][ref]'
+    ].join('\n')
+    const result = collectBotItemInlineImageMatches(markdown, [COMMITTED_A, COMMITTED_EXTRA])
+
+    expect(result.referencedImages).toEqual([COMMITTED_EXTRA])
+    expect(result.unreferencedImages).toEqual([COMMITTED_A])
+  })
+
+  it('keeps one attachment identity for literal-space and percent-encoded destinations', () => {
+    const images = [SPACE_FILE, ENCODED_NAME_FILE]
+    for (const markdown of ['![x](<a b.png>)', '![x](a%20b.png)']) {
+      const result = collectBotItemInlineImageMatches(markdown, images)
+      expect(result.referencedImages).toEqual([SPACE_FILE])
+      expect(result.unreferencedImages).toEqual([ENCODED_NAME_FILE])
+      expect(result.galleryImages).toEqual([SPACE_FILE, ENCODED_NAME_FILE])
+    }
+
+    // The desktop/mobile renderers hand the encoded src for the angle-bracket destination.
+    expect(matchBotItemCommentImage('a%20b.png', images)).toBe(SPACE_FILE)
+    expect(matchBotItemCommentImage('a b.png', images)).toBe(SPACE_FILE)
+  })
+
+  it('flags remote image destinations, but not remote URLs trapped in code', () => {
+    const remote = collectBotItemInlineImageMatches('![Shot](https://example.com/a.png)', [])
+    expect(remote.hasRemoteImages).toBe(true)
+    expect(remote.hasInlineImages).toBe(false)
+
+    const local = collectBotItemInlineImageMatches('![Shot](option-a.png)', [COMMITTED_A])
+    expect(local.hasRemoteImages).toBe(false)
+
+    const fenced = collectBotItemInlineImageMatches(
+      ['```', '![Shot](https://example.com/a.png)', '```'].join('\n'),
+      []
+    )
+    expect(fenced.hasRemoteImages).toBe(false)
   })
 })

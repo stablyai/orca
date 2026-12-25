@@ -2,6 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
@@ -444,5 +445,68 @@ describe('BotItemCommentCard inline images', () => {
       'Blocked'
     )
     expect(readPaths).toEqual([OWNER_A_PATH])
+  })
+
+  it('offers Show more for a deferred remote image in a short older comment', async () => {
+    const { container } = renderCard({
+      event: makeCommentEvent(
+        'c-remote-1',
+        'Short body.\n\n![Remote shot](https://example.com/remote-shot.png)',
+        []
+      ),
+      latest: false
+    })
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-bot-item-inline-image-collapsed]')).not.toBeNull()
+    })
+    const showMore = screen.getByRole('button', { name: 'Show more' })
+    fireEvent.click(showMore)
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-bot-item-inline-image-collapsed]')).toBeNull()
+    })
+    expect(screen.getByRole('button', { name: 'Show less' })).toBeTruthy()
+  })
+
+  it('keeps the inline tile mounted when the card re-renders', async () => {
+    const attachments: BotItemCommentImage[] = [
+      { path: INLINE_A_PATH, name: 'option-a.png', bytes: 100 }
+    ]
+    const event = makeCommentEvent('c-stable-1', '![Option A](option-a.png)', attachments)
+    const item = makeTestBotItem(801, { status: 'working', question: null })
+
+    function Harness() {
+      const [tick, setTick] = useState(0)
+      return (
+        <>
+          <button
+            type="button"
+            data-testid="rerender-card"
+            onClick={() => setTick((value) => value + 1)}
+          >
+            rerender {tick}
+          </button>
+          <TooltipProvider>
+            <NativeChatMarkdownImageOwnerContext value={IMAGE_OWNER}>
+              <BotItemCommentCard bot={fixtureCos} item={item} entry={{ event }} latest />
+            </NativeChatMarkdownImageOwnerContext>
+          </TooltipProvider>
+        </>
+      )
+    }
+
+    const { container } = render(<Harness />)
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('[data-bot-item-inline-image] img')).toHaveLength(1)
+    })
+    const inlineImage = container.querySelector('[data-bot-item-inline-image]')!
+
+    fireEvent.click(container.querySelector('[data-testid="rerender-card"]')!)
+
+    // A new Markdown img component type would remount the tile and replace this node.
+    expect(container.querySelector('[data-bot-item-inline-image]')).toBe(inlineImage)
+    expect(container.querySelectorAll('[data-bot-item-inline-image] img')).toHaveLength(1)
   })
 })

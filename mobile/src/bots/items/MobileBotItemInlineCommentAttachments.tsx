@@ -39,6 +39,7 @@ import {
   useBotItemCommentHostImages,
   useWebCommentImageGridVisible
 } from './use-bot-item-comment-images'
+import { mobileRenderedInlineImagePaths } from './mobile-inline-image-placement'
 
 const INLINE_MAX_HEIGHT = 240
 const INLINE_TABLE_MAX_HEIGHT = 140
@@ -132,13 +133,21 @@ export function MobileBotItemInlineCommentAttachments({
     () => collectBotItemInlineImageMatches(bodyText, images),
     [bodyText, images]
   )
+  const renderedInlinePaths = useMemo(
+    () => mobileRenderedInlineImagePaths(bodyText, images),
+    [bodyText, images]
+  )
   const galleryImages = useMemo(
     () => toMobileCommentImages(inlineMatches.galleryImages, attachedImageLabel),
     [attachedImageLabel, inlineMatches.galleryImages]
   )
   const bottomImages = useMemo(
-    () => toMobileCommentImages(inlineMatches.unreferencedImages, attachedImageLabel),
-    [attachedImageLabel, inlineMatches.unreferencedImages]
+    () =>
+      toMobileCommentImages(
+        images.filter((image) => !renderedInlinePaths.has(image.path)),
+        attachedImageLabel
+      ),
+    [attachedImageLabel, images, renderedInlinePaths]
   )
   const indexByPath = useMemo(() => {
     const map = new Map<string, number>()
@@ -169,7 +178,7 @@ export function MobileBotItemInlineCommentAttachments({
         )
       : []
   const retainedPaths = [
-    ...(visible ? Array.from(inlineMatches.referencedPaths) : []),
+    ...(visible ? Array.from(renderedInlinePaths) : []),
     ...(visible && bottomWidth > 0 ? bottomShown.map((image) => image.path) : []),
     ...viewerPaths
   ].filter(Boolean)
