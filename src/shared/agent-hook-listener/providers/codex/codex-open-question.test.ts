@@ -107,6 +107,14 @@ it('stops waiting for a scripted question only on its own rejection', async () =
   expect(await poll()).toMatchObject({ state: 'working', mainAgent: { state: 'working' } })
 })
 
+it('keeps a question waiting when an unread rejection ended an earlier one', async () => {
+  scriptOutput('Script error:\nrequest_user_input requires non-empty options for every question')
+  // Too long for the rollout reader, so nothing but its position tells the scripts apart.
+  write({ type: 'custom_tool_call', call_id: 'call_script', input: ' '.repeat(300 * 1024) })
+  ask('exec-2caeb346-c59d-45f7-bc9a-8cc7380b8c56')
+  expect(await poll()).toMatchObject({ state: 'waiting', mainAgent: { state: 'waiting' } })
+})
+
 it("clears a child's rejected question", async () => {
   writeFileSync(childRollout, '')
   const child = { agent_id: CHILD_ID, transcript_path: childRollout }

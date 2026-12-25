@@ -231,13 +231,13 @@ export function normalizeCodexEvent(
   const openQuestion = readCodexOpenQuestion(eventName, hookPayload)
   if (transcriptPath && !agentId) {
     const transcriptState = getOrCreateCodexSubagentTranscriptState(state, paneKey)
-    // Set before the read, which can already hold the question's rejection.
-    transcriptState.openQuestion = openQuestion
     reconcileCodexSubagentTranscript(
       transcriptState,
       getOrCreateCodexSubagentRoster(state, paneKey),
       transcriptPath
     )
+    // Set after the read: Codex waits for this hook, so what it read may only reject an earlier question.
+    transcriptState.openQuestion = openQuestion
   }
   if (!agentId && (eventName === 'UserPromptSubmit' || eventName === 'SessionStart')) {
     const transcript = state.codexSubagentTranscriptByPaneKey.get(paneKey)
