@@ -1,3 +1,4 @@
+import { PLUGIN_SYNTAX_SLOT_LANGUAGE_IDS } from '../../monaco-languages/plugin-syntax-slot-pool'
 import {
   TS_COMMON_DEFINITIONS,
   JS_DEFINITIONS,
@@ -165,6 +166,13 @@ for (const spec of GRAMMAR_SPECS) {
 export const SUPPORTED_NAVIGATION_MONACO_LANGUAGES: readonly string[] = Array.from(
   SPEC_BY_MONACO_ID.keys()
 )
+
+// Why: a plugin syntax renames the model to a slot id, so providers must register there too;
+// they resolve the grammar from the file extension, not the model language id.
+export const NAVIGATION_PROVIDER_LANGUAGE_IDS: readonly string[] = [
+  ...SUPPORTED_NAVIGATION_MONACO_LANGUAGES,
+  ...PLUGIN_SYNTAX_SLOT_LANGUAGE_IDS
+]
 
 export function getGrammarSpec(id: TreeSitterGrammarId): GrammarSpec {
   return SPEC_BY_ID.get(id)!

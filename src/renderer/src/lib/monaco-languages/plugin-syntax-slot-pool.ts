@@ -1,6 +1,10 @@
 // Why slots: Monaco cannot unregister a language, so plugin languages borrow a bounded set of
 // fixed language ids instead of registering a new id per plugin, version and reload.
 export const PLUGIN_SYNTAX_SLOT_LIMIT = 512
+export const PLUGIN_SYNTAX_SLOT_LANGUAGE_IDS: readonly string[] = Array.from(
+  { length: PLUGIN_SYNTAX_SLOT_LIMIT },
+  (_, index) => `orca-plugin-syntax-${index}`
+)
 // Unused languages stay bound for a quick reopen, up to this many, before their engines go.
 const IDLE_SLOT_LIMIT = 16
 
@@ -58,7 +62,7 @@ export class PluginSyntaxSlotPool<
   private claim(key: string): Slot<Engine> | null {
     let slot = this.slots.find((candidate) => candidate.key === null)
     if (!slot && this.slots.length < (this.options.limit ?? PLUGIN_SYNTAX_SLOT_LIMIT)) {
-      const languageId = `orca-plugin-syntax-${this.slots.length}`
+      const languageId = PLUGIN_SYNTAX_SLOT_LANGUAGE_IDS[this.slots.length]
       this.options.register(languageId)
       slot = { languageId, key: null, engine: null, refs: 0, lastUsed: 0 }
       this.slots.push(slot)
