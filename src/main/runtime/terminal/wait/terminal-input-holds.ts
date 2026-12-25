@@ -20,6 +20,9 @@ export type TerminalInputHoldsHost = {
 
 /** What a terminal shows that typed input would answer: an approval, a dialog or an open subagent. */
 export class TerminalInputHolds {
+  /** Terminals whose worker Orca is stopping: mail typed now would start its next turn. */
+  private readonly workerStopPtyIds = new Set<string>()
+
   constructor(
     private readonly host: TerminalInputHoldsHost,
     private readonly paneKeys: PtyPaneKeys,
@@ -39,9 +42,21 @@ export class TerminalInputHolds {
     )
   }
 
-  /** Single-pass delivery input hold: O(1) approval hold, Claude dialog, Claude subagent view,
+  beginWorkerStop(ptyId: string): void {
+    this.workerStopPtyIds.add(ptyId)
+  }
+
+  /** False when the terminal's exit already ended the hold. */
+  endWorkerStop(ptyId: string): boolean {
+    return this.workerStopPtyIds.delete(ptyId)
+  }
+
+  /** Single-pass delivery input hold: O(1) worker-stop and approval holds, Claude dialog, Claude subagent view,
    *  or fail-closed agy signal/screen. */
   readForDelivery(ptyId: string, agent: TerminalAgent | null): PtyInputHold {
+    if (this.workerStopPtyIds.has(ptyId)) {
+      return 'stopping'
+    }
     if (this.hasOpenApproval(ptyId) || this.isClaudeDialogOpen(ptyId, agent)) {
       return 'prompt'
     }
