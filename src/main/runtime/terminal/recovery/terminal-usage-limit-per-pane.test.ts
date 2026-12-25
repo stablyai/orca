@@ -222,6 +222,53 @@ it.each(['restored', 'live', 'rejected', 'denied snapshot', 'denied journal'])(
   }
 )
 
+it.each([
+  ['external set', "This login can't switch accounts."],
+  ['other pane', undefined],
+  ['timeout', "Couldn't switch accounts."],
+  ['throws', "Couldn't switch accounts."],
+  ['person_or_newer_work', undefined]
+] as const)(
+  'gives a waiting coordinator the reason it could not switch (%s)',
+  async (why, text) => {
+    const h = harness(1)
+    h.switchAccount.mockImplementation(async ({ stop, cuts }) => {
+      if (why === 'throws') {
+        throw new Error('switch broke')
+      }
+      if (why === 'external set' || why === 'other pane') {
+        return stop?.({ external: new Set([why === 'external set' ? cuts[0].id : 'other']) })
+      }
+      return stop?.(why)
+    })
+    expect(await h.stop(0)).toEqual({ outcome: 'unmoved', ...(text ? { reasonText: text } : {}) })
+  }
+)
+
+it.each([false, true])(
+  'reports a switch timeout only to the original pane (replaced: %s)',
+  async (replaced) => {
+    vi.useFakeTimers({ now: NOW })
+    const h = harness(1, undefined, Date.now)
+    const started = Promise.withResolvers<void>()
+    h.switchAccount.mockImplementation(() => {
+      started.resolve()
+      return new Promise(() => {})
+    })
+    const result = h.stop(0)
+    await started.promise
+    if (replaced) {
+      h.panes[0] = { ...h.panes[0], pty: makePty('replacement') }
+    }
+    await vi.advanceTimersByTimeAsync(51)
+    expect(await result).toEqual(
+      replaced
+        ? { outcome: 'unmoved' }
+        : { outcome: 'unmoved', reasonText: "Couldn't switch accounts." }
+    )
+  }
+)
+
 it('consumes an already-started rejection at the deadline', async () => {
   const rejected = Promise.reject(new Error('expired'))
   expect(await awaitWithinDeadline(rejected, 0, () => 0)).toEqual({ ok: false })

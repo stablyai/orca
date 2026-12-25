@@ -129,7 +129,6 @@ export async function escalateChatWorkerError(
     const { kind } = error
     const quotaTurn =
       kind === 'usageLimitReached' && request.kind === 'turn' && request.outcome === 'failure'
-    const text = quotaTurn ? 'The worker reached its usage limit.' : redactFailure(error.text)
     const detail = !quotaTurn && error.detail ? redactFailure(error.detail) : undefined
     const notFoundCandidate = isAntigravityNotFoundTurn(request, error)
     let limit =
@@ -139,6 +138,9 @@ export async function escalateChatWorkerError(
     if (limit === 'moved') {
       return
     }
+    const text = quotaTurn
+      ? `The worker reached its usage limit.${limit?.switchReason ? ` ${limit.switchReason}` : ''}`
+      : redactFailure(error.text)
     const resetsAt = failure?.quotaStop?.resetsAt
     if (resetsAt && resetsAt <= 8.64e15 && limit?.resetsAt === undefined) {
       limit = { continues: false, ...limit, resetsAt }

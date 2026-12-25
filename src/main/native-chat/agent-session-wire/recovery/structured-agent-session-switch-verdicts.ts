@@ -1,3 +1,5 @@
+import { effectiveCutCooldownResetAt } from '../../../../shared/agent-accounts/account-cooldown-codec'
+import { shownUsageLimitSwitchReason } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-switch-reason'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
@@ -46,6 +48,7 @@ export function createAccountSwitchVerdicts(
     settledBySession,
     byTurn,
     pending,
+    record,
     insert,
     remove,
     dropSettledForSession
@@ -60,34 +63,6 @@ export function createAccountSwitchVerdicts(
   const active = () =>
     hooks.running() && deps.usageLimitAutoContinue?.isAccountSwitchingEnabled?.() === true
 
-  const record = (
-    key: string,
-    sessionId: string,
-    turnItemId: string,
-    verdict: AccountSwitchVerdict,
-    released?: Set<string>
-  ) => {
-    const existing = entries.get(key)
-    if (existing?.verdict === 'moved' || existing?.verdict === verdict) {
-      return
-    }
-    if (!existing) {
-      dropSettledForSession(sessionId, key)
-      insert(key, { sessionId, turnItemId, verdict, waiters: new Set() })
-      return
-    }
-    const wasPending = existing.verdict === undefined
-    existing.switched = false
-    existing.verdict = verdict
-    pending.delete(key)
-    dropSettledForSession(existing.sessionId, key)
-    settledBySession.set(existing.sessionId, key)
-    resolveWaiters(existing, verdict)
-    if (wasPending && verdict === 'stays' && released) {
-      released.add(existing.sessionId)
-    }
-  }
-
   const markSwitched = (key: string, sessionId: string, turnItemId: string) => {
     const existing = entries.get(key)
     if (existing?.verdict === 'moved' || existing?.switchedAbandoned || existing?.switched) {
@@ -98,6 +73,7 @@ export function createAccountSwitchVerdicts(
       insert(key, { sessionId, turnItemId, switched: true, waiters: new Set() })
       return true
     }
+    existing.reason = undefined
     existing.switched = true
     if (existing.verdict !== undefined) {
       existing.verdict = undefined
@@ -205,7 +181,7 @@ export function createAccountSwitchVerdicts(
     deferredKeys: Set<string>,
     processedKeys: Set<string>,
     released: Set<string>,
-    report?: (cut: AutomaticAccountSwitchCut, moved: boolean, key: string) => void
+    report: (cut: AutomaticAccountSwitchCut, moved: boolean, key: string) => string | undefined
   ) => {
     let transitioned = false
     const movedList = moved ? (moved.handled?.length ? moved.handled : [moved]) : []
@@ -218,7 +194,7 @@ export function createAccountSwitchVerdicts(
         deferredKeys.add(key)
         continue
       }
-      report?.(c, movedCut, automaticSwitchCutIdentity(c.id, c.cut))
+      const decision = report(c, movedCut, automaticSwitchCutIdentity(c.id, c.cut))
       processedKeys.add(key)
       if (movedCut) {
         transitioned = markSwitched(key, c.id, indexedTurn) || transitioned
@@ -226,7 +202,8 @@ export function createAccountSwitchVerdicts(
           continued.noteMoved(key, c, moved)
         }
       } else {
-        record(key, c.id, indexedTurn, 'stays', released)
+        const reason = shownUsageLimitSwitchReason(decision, c.launchedAccountId)
+        record(key, c.id, indexedTurn, 'stays', released, reason)
       }
     }
     return transitioned
@@ -239,6 +216,12 @@ export function createAccountSwitchVerdicts(
     released: Set<string>,
     options: { scopedSessionIds?: ReadonlySet<string> } = {}
   ) => {
+    for (const key of deferredKeys) {
+      const entry = entries.get(key)
+      if (entry) {
+        entry.reason = undefined
+      }
+    }
     for (const key of pendingAtStart) {
       const entry = entries.get(key)
       if (
@@ -299,6 +282,22 @@ export function createAccountSwitchVerdicts(
     cancelling: (id: string, cut: HostUsageLimitCut) => hooks.cancelling(id, cut),
     hasPending: () => pending.size > 0,
     snapshotPending: (): ReadonlySet<string> => new Set(pending),
+    stayReason(id: string, cut: HostUsageLimitCut) {
+      const entry = entryFor(id, cut)
+      if (!entry?.reason || entry.verdict !== 'stays') {
+        return undefined
+      }
+      const at = now()
+      const candidate = eligibleAccountSwitchCut(deps, id, cut, active(), hooks.cancelling)
+      if (
+        !candidate ||
+        !deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() ||
+        effectiveCutCooldownResetAt(candidate.cut, at) <= at
+      ) {
+        entry.reason = undefined
+      }
+      return entry.reason && { turnItemId: cut.turnItemId, reason: entry.reason }
+    },
     holdsEnd,
     isMoved,
     isSwitchedPending: (id: string, cut: CutRef) =>

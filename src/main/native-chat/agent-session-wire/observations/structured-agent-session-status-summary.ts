@@ -263,6 +263,7 @@ export function releasedStructuredStatusSummary(
     compacting: _compacting,
     restartResume: _restartResume,
     usageLimitSwitch: _usageLimitSwitch,
+    usageLimitSwitchReason: _usageLimitSwitchReason,
     reportedModel: _reportedModel,
     fallbackModel: _fallbackModel,
     steering: _steering,
@@ -274,10 +275,14 @@ export function releasedStructuredStatusSummary(
 export function withoutUsageLimitSwitch(
   summary: AgentSessionStatusSummary | undefined
 ): AgentSessionStatusSummary | undefined {
-  if (!summary?.usageLimitSwitch) {
+  if (!summary?.usageLimitSwitch && !summary?.usageLimitSwitchReason) {
     return summary
   }
-  const { usageLimitSwitch: _usageLimitSwitch, ...rest } = summary
+  const {
+    usageLimitSwitch: _usageLimitSwitch,
+    usageLimitSwitchReason: _usageLimitSwitchReason,
+    ...rest
+  } = summary
   return rest
 }
 
@@ -287,10 +292,13 @@ export function heldStatusSummaries(
   raw: AgentSessionStatusSummary,
   switchHeld: boolean,
   switchHold: AccountSwitchHold,
-  cut: { turnItemId: string } | null
+  cut: { turnItemId: string } | null,
+  reason?: AgentSessionStatusSummary['usageLimitSwitchReason']
 ): { held: AgentSessionStatusSummary; summary: AgentSessionStatusSummary } {
   if (!switchHeld || raw.status !== 'idle') {
-    return { held: raw, summary: raw }
+    // Why Orca left the turn where it is: for clients alone, like the switch line.
+    const usageLimitSwitchReason = raw.status === 'idle' && reason
+    return { held: raw, summary: usageLimitSwitchReason ? { ...raw, usageLimitSwitchReason } : raw }
   }
   const held = { ...raw, status: 'working' as const, turnOutcome: undefined }
   const switching = cut && (switchHold === 'pending' || switchHold === true)

@@ -19,7 +19,6 @@ import {
   isUsageLimitChatOpen,
   usageLimitAsleep
 } from './structured-agent-session-usage-limit-disposition'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { agentSessionRunLaunchFence } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
 import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
@@ -55,7 +54,7 @@ export type UsageLimitDeliveryHooks = {
   read: (
     id: string,
     cut: HostUsageLimitCut | null
-  ) => AgentSessionStatusSummary['usageLimitContinue']
+  ) => ReturnType<StructuredAgentSessionUsageLimitContinue['readStatus']> | undefined
   holdsEnd?: StructuredAgentSessionUsageLimitContinue['switchHoldsEnd']
 }
 
@@ -290,13 +289,13 @@ export function closeStatus(
 type PublishedHost = Pick<StructuredAgentSessionHost, 'deps'> & {
   usageLimitContinue?: Pick<
     StructuredAgentSessionUsageLimitContinue,
-    'readState' | 'switchHoldsEnd'
+    'readStatus' | 'switchHoldsEnd'
   >
 }
 
 export function published(host: PublishedHost, id: string, cut: HostUsageLimitCut | null) {
   return cut && isUsageLimitChatOpen(host.deps.store, id)
-    ? host.usageLimitContinue?.readState(id, cut)
+    ? host.usageLimitContinue?.readStatus(id, cut)
     : undefined
 }
 

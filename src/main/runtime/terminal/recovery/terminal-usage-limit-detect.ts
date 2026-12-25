@@ -1,4 +1,7 @@
-import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
+import {
+  shownUsageLimitSwitchReason,
+  usageLimitSwitchReasonSentence
+} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-switch-reason'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   usageLimitFromBlockers,
@@ -258,14 +261,15 @@ export function noteDisabledOrRemoteTerminalLimit(
 
 export function terminalSwitchReasonOutcome(
   result: AutomaticAccountSwitchResult | undefined,
-  label: string,
   suppressReasonText = false
 ): TerminalLimitSwitchOutcome | undefined {
   if (!result || !('reasons' in result)) {
     return undefined
   }
-  const reason = suppressReasonText ? undefined : result.reasons[0]?.reason
-  const reasonText = reason && automaticAccountSwitchReasonText(reason, label)
+  const reason = suppressReasonText
+    ? undefined
+    : shownUsageLimitSwitchReason(result.mixed ? 'switch_failed' : result.reasons[0]?.reason)
+  const reasonText = reason && usageLimitSwitchReasonSentence(reason)
   return reasonText ? { outcome: 'unmoved', reasonText } : { outcome: 'unmoved' }
 }
 

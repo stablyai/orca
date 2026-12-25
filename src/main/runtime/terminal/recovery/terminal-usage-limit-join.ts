@@ -1,4 +1,5 @@
 import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
+import { isAgentPaneIdlePhase } from '../../session-lifecycle/projection/automatic-pane-move'
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
@@ -10,10 +11,14 @@ import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
   AutomaticSwitchProvider,
+  AutomaticSwitchStop,
   AutomaticSwitchTerminalAdapter
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { externalStop } from '../../../providers/accounts/automatic-switch-adapter'
+import * as stay from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-switch-reason'
 import {
   isTerminalAccountSpent,
+  isTerminalPaneCurrent,
   terminalCut,
   terminalSwitchReasonOutcome,
   type TerminalLimitSwitchOutcome,
@@ -185,12 +190,10 @@ export async function continueLimitedTerminal(
     agy,
     pane,
     paneKey,
-    row,
     account,
     limit,
     turnEndedAt,
     onward,
-    onwardAccount,
     now,
     deadline,
     isCurrent,
@@ -224,31 +227,45 @@ export async function continueLimitedTerminal(
     requireRoot ||= accepted
     return accepted
   }
+  const denied = prediction || onward?.cause === 'quota'
+  let stopped: string | undefined
+  // Why the pane stayed, for a waiting coordinator; a pane that already says why keeps its words.
+  const refused = (outcome = UNMOVED, failed = false): TerminalLimitSwitchOutcome => {
+    if (outcome.outcome !== 'unmoved' || outcome.reasonText || denied || onward) {
+      return outcome
+    }
+    const reason = failed ? 'failed' : stay.shownUsageLimitSwitchReason(stopped, account)
+    const reasonText = reason && stay.usageLimitSwitchReasonSentence(reason)
+    return reasonText ? { ...outcome, reasonText } : outcome
+  }
+  const stop = (reason: AutomaticSwitchStop): undefined => {
+    stopped ??= typeof reason === 'string' ? reason : externalStop(reason.external, originalId)
+  }
   const switched = await joinOrRunTerminalSwitch({
-    inFlightMap: args.inFlightMap,
-    paneKey,
-    pane,
-    row,
-    adapter,
-    limit,
-    turnEndedAt,
+    ...args,
+    adapter: { ...adapter, switch: (req) => adapter.switch({ ...req, stop }) },
     resetAt,
-    account,
     onward: onward ?? undefined,
-    onwardAccount,
     originalId,
     originalCut,
     recordOffHost,
-    ackFollow,
-    deps,
-    isCurrent,
-    deadline
+    ackFollow
   })
-  if (!switched.ok || !isCurrent() || args.worker?.dispatchId !== args.dispatchId) {
+  if (args.worker?.dispatchId !== args.dispatchId) {
     return UNMOVED
   }
-  const denied = prediction || onward?.cause === 'quota'
-  const reason = terminalSwitchReasonOutcome(switched.value, adapter.label, denied)
+  if (!switched.ok) {
+    // The deadline ends the switch, but the original pane and task can still receive its failure.
+    const current =
+      canContinue() &&
+      isTerminalPaneCurrent(deps, isAgentPaneIdlePhase, terminal, pane, args.stateStartedAt()) &&
+      (deps.paneMover().paneRestartDispatchId?.(paneKey) ?? null) === (args.dispatchId ?? null)
+    return current ? refused(UNMOVED, true) : UNMOVED
+  }
+  if (!isCurrent()) {
+    return UNMOVED
+  }
+  const reason = terminalSwitchReasonOutcome(switched.value, denied)
   const freshLimit = recordOffHost()
   if (
     reason &&
@@ -258,7 +275,7 @@ export async function continueLimitedTerminal(
     return reason
   }
   if (agy && !ackFollow()) {
-    return UNMOVED
+    return refused()
   }
   const outcome = await moveLimitedTerminalPane({
     adapter,
@@ -286,5 +303,5 @@ export async function continueLimitedTerminal(
     originalId
   )
   trackTerminalSwitchContinued(adapter.provider, switched.value, outcome, deps.now() - turnEndedAt)
-  return outcome
+  return refused(outcome)
 }

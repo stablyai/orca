@@ -146,6 +146,7 @@ function spyTrack(): TrackedCall[] {
 async function createCodexSwitchRig(opts: {
   wslDistro?: string
   switchFn: AutomaticSwitchAdapter['switch']
+  after?: () => number
   switchingOn?: () => boolean
   autoContinue?: () => boolean
   accountKey?: () => string
@@ -183,7 +184,7 @@ async function createCodexSwitchRig(opts: {
           {
             provider: 'codex',
             label: 'Codex',
-            after: () => 0,
+            after: opts.after ?? (() => 0),
             idle: () => true,
             stateKey: () => 'same',
             hasOtherAccount: () => true,
@@ -420,6 +421,11 @@ it('records per-chat reasons in a batch and ignores deferred cuts', async () => 
   await batchRig.host.usageLimitContinue.tick()
   await batchRig.host.usageLimitContinue.tick()
   const reasons = attempts(trackedBatch).map((c) => c.reason)
+  await eventually(() =>
+    expect(batchRig.host.readStatusSummary('chat-ext')?.usageLimitSwitchReason?.reason).toBe(
+      'external-login'
+    )
+  )
   expect(reasons.sort()).toEqual(['all-cooling-down', 'all-paused', 'external_login'])
 })
 
@@ -450,3 +456,64 @@ it.each([true, false])(
     expect(attempts(tracked).map((c) => c.reason)).toEqual(['not_eligible'])
   }
 )
+
+it.each(['manual pick', 'cancel', 'off and on', 'reset'])(
+  'drops a stay after %s',
+  async (action) => {
+    spyTrack()
+    let now = NOW
+    let floor = 0
+    let enabled = true
+    const rig = await createCodexSwitchRig({
+      now: () => now,
+      after: () => floor,
+      switchingOn: () => enabled,
+      autoContinue: () => false,
+      switchFn: async ({ stop }) => stop?.('timeout')
+    })
+    const sweep = async () => {
+      await rig.host.usageLimitContinue.tick()
+      return rig.host.readStatusSummary(SESSION)?.usageLimitSwitchReason
+    }
+    await rig.limitChat(600_000)
+    await eventually(async () =>
+      expect(await sweep()).toEqual({ turnItemId: turn, reason: 'failed' })
+    )
+    if (action === 'cancel') {
+      await rig.host.usageLimitContinue.cancel({
+        sessionId: SESSION,
+        turnItemId: turn,
+        resetsAt: NOW + 600_000
+      })
+    } else if (action === 'reset') {
+      now += 601_000
+    } else {
+      floor = NOW
+      if (action === 'off and on') {
+        enabled = false
+        await eventually(async () => expect(await sweep()).toBeUndefined())
+        enabled = true
+      }
+    }
+    await eventually(async () => expect(await sweep()).toBeUndefined())
+  }
+)
+
+it('publishes fresh and changed decisions for a pre-start cut without replaying telemetry', async () => {
+  const tracked = spyTrack()
+  let now = NOW + 1000
+  const rig = await createCodexSwitchRig({
+    now: () => now,
+    switchFn: async ({ stop }) =>
+      stop?.(now < NOW + 300_000 ? 'timeout' : { external: new Set([SESSION]) })
+  })
+  await rig.limitChat()
+  for (const reason of ['failed', 'external-login']) {
+    await eventually(async () => {
+      await rig.host.usageLimitContinue.tick()
+      expect(rig.host.readStatusSummary(SESSION)?.usageLimitSwitchReason?.reason).toBe(reason)
+    })
+    now += 301_000
+  }
+  expect(attempts(tracked)).toEqual([])
+})

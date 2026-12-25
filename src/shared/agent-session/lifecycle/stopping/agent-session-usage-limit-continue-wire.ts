@@ -1,4 +1,5 @@
 import type { AntigravityChatAuthConfig } from '../../../agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AgentSessionUsageLimitSwitchReason } from './agent-session-usage-limit-switch-reason'
 
 /** A usage-limited chat's automatic continue, as the host publishes it on the status summary. */
 export type AgentSessionUsageLimitContinue = {
@@ -17,4 +18,12 @@ export type AgentSessionUsageLimitContinue = {
    *  from older hosts and when the account has a name of its own. */
   limitedAccountMethod?: AntigravityChatAuthConfig['method']
   state: 'scheduled' | 'cancelled' | 'failed' | 'off'
+}
+
+/** A chat's usage-limit state in its status. */
+export type AgentSessionUsageLimitStatusFields = {
+  usageLimitContinue?: AgentSessionUsageLimitContinue
+  /** Display only: why Orca left this usage-limit turn on its account. Never saved; gone once the
+   *  limit resets, the chat moves or continues, or switching is off. Older hosts omit it. */
+  usageLimitSwitchReason?: { turnItemId: string; reason: AgentSessionUsageLimitSwitchReason }
 }

@@ -1,9 +1,11 @@
+import { usageLimitSwitchReasonSentence } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-switch-reason'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 /** A chat worker's usage-limit stop as Orca's automatic continue sees it. */
 export type ChatWorkerUsageLimit = {
   /** Orca still continues the chat by itself. */
   continues: boolean
+  switchReason?: string
   resetsAt?: number
   /** When it continues; absent while it waits for its account to show room. */
   continuesAt?: number
@@ -60,14 +62,18 @@ export async function readChatWorkerUsageLimit(
     return null
   }
   try {
-    const [state, disposition] = await Promise.all([
-      host.readUsageLimitContinue(sessionId),
-      host.usageLimitContinue.disposition(sessionId, turnItemId)
-    ])
+    const [{ usageLimitContinue: state, usageLimitSwitchReason: reason }, disposition] =
+      await Promise.all([
+        host.usageLimitContinue.readLoadedStatus(sessionId),
+        host.usageLimitContinue.disposition(sessionId, turnItemId)
+      ])
     const known = state?.turnItemId === turnItemId ? state : undefined
     const continues = disposition === 'pending'
     return {
       continues,
+      ...(reason?.turnItemId === turnItemId && {
+        switchReason: usageLimitSwitchReasonSentence(reason.reason)
+      }),
       ...(known ? { resetsAt: known.resetsAt } : {}),
       ...(continues && known?.state === 'scheduled'
         ? { continuesAt: known.continueAt ?? known.resetsAt }

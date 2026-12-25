@@ -1,3 +1,4 @@
+import type { AgentSessionUsageLimitSwitchReason } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-switch-reason'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 
@@ -12,6 +13,7 @@ export type AccountSwitchRuntimeHooks = {
 }
 
 export type SwitchVerdictEntry = {
+  reason?: AgentSessionUsageLimitSwitchReason
   sessionId: string
   turnItemId: string
   /** Set once the account switch commits; verdict stays pending until continuation is accepted or abandoned. */
@@ -77,7 +79,41 @@ export function createSwitchVerdictIndex(onRemove: (key: string) => void) {
       remove(prev)
     }
   }
+  const record = (
+    key: string,
+    sessionId: string,
+    turnItemId: string,
+    verdict: AccountSwitchVerdict,
+    released?: Set<string>,
+    reason?: SwitchVerdictEntry['reason']
+  ) => {
+    const existing = entries.get(key)
+    if (existing?.verdict === 'moved') {
+      return
+    }
+    if (!existing) {
+      dropSettledForSession(sessionId, key)
+      insert(key, { sessionId, turnItemId, verdict, reason, waiters: new Set() })
+      return
+    }
+    existing.reason = reason
+    if (existing.verdict === verdict) {
+      return
+    }
+    const wasPending = existing.verdict === undefined
+    existing.switched = false
+    existing.verdict = verdict
+    pending.delete(key)
+    dropSettledForSession(existing.sessionId, key)
+    settledBySession.set(existing.sessionId, key)
+    resolveSwitchVerdictWaiters(existing, verdict)
+    if (wasPending && verdict === 'stays' && released) {
+      released.add(existing.sessionId)
+    }
+  }
+
   return {
+    record,
     entries,
     bySession,
     settledBySession,

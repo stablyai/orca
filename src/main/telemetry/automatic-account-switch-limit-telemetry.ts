@@ -11,6 +11,7 @@ import type {
   AutomaticAccountSwitchSkip,
   AutomaticSwitchStop
 } from '../providers/accounts/automatic-switch-adapter'
+import { externalStop } from '../providers/accounts/automatic-switch-adapter'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type {
   AutomaticAccountSwitchAttemptProps,
@@ -171,6 +172,7 @@ export class AutomaticSwitchLimitReachedDeduper {
     const reasons = result && 'reasons' in result ? result.reasons : moved?.skippedReasons
     const deferred = result && 'reasons' in result ? result.deferred : undefined
     const waiting = deferred && new Set(deferred.map((c) => c.id))
+    const mixed = result && 'reasons' in result && result.mixed
     const skips = new Map(
       reasons?.map(({ cut, reason, hop, timedOut }) => [cut.id, { reason, hop, timedOut }])
     )
@@ -180,21 +182,19 @@ export class AutomaticSwitchLimitReachedDeduper {
         const hop = moved?.handledHops ? moved.handledHops.get(key) : moved?.hop
         this.attempt(c.id, c.cut, now(), 'moved', hop)
       } else if (skip && skip.reason !== 'stays-on-profile') {
-        this.attempt(c.id, c.cut, now(), skip.timedOut ? 'timeout' : skip.reason, skip.hop, skip)
+        const reason = skip.timedOut ? 'timeout' : skip.reason
+        this.attempt(c.id, c.cut, now(), reason, skip.hop, skip)
+        return mixed ? 'switch_failed' : reason
       } else if (typeof stopped === 'object') {
-        const reason = stopped.external.has(c.id) ? 'external_login' : 'source_unknown'
+        const reason = externalStop(stopped.external, c.id)
         this.attempt(c.id, c.cut, now(), reason)
+        return reason
       } else if (stopped !== 'waiting' && !waiting?.has(c.id)) {
-        this.attempt(
-          c.id,
-          c.cut,
-          now(),
-          failed ? 'switch_failed' : (stopped ?? 'unnamed'),
-          0,
-          undefined,
-          failed
-        )
+        const reason = failed ? 'switch_failed' : (stopped ?? 'unnamed')
+        this.attempt(c.id, c.cut, now(), reason, 0, undefined, failed)
+        return reason
       }
+      return undefined
     }
   }
 

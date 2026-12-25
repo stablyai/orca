@@ -55,7 +55,7 @@ export type StructuredAgentSessionStatusFeedDeps = {
   readUsageLimitContinue?: (
     id: string,
     cut: HostUsageLimitCut | null
-  ) => AgentSessionStatusSummary['usageLimitContinue']
+  ) => Pick<AgentSessionStatusSummary, 'usageLimitContinue' | 'usageLimitSwitchReason'> | undefined
   /** True while automatic account switching holds a usage-limit end (pending or moved). */
   /** `quiet`: held like `pending`, with no switch to announce (moved already, or no other account). */
   switchHoldsEnd?: (id: string, cut: HostUsageLimitCut | null) => AccountSwitchHold
