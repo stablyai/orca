@@ -69,7 +69,7 @@ export async function findAllDefinitionsInText(
     (tree, grammar) => {
       const seen = new Set<string>()
       const items: DocumentSymbolItem[] = []
-      // Container members, C++ file-scope variables and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
+      // Container members, CommonJS exports, C++ file-scope variables and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
       const secondary: DocumentSymbolItem[] = []
       // Enum members fill only what is left after fields.
       const enumMembers: DocumentSymbolItem[] = []
@@ -101,7 +101,8 @@ export async function findAllDefinitionsInText(
         const isField = isClassFieldDeclarator(declNode)
         const overflow = isEnumMember(declNode)
           ? enumMembers
-          : isContainerMemberDeclarator(declNode) ||
+          : isCommonJsExportName(capture.node) ||
+              isContainerMemberDeclarator(declNode) ||
               declNode.type === 'variable_assignment' ||
               declNode.type === 'declaration'
             ? secondary
