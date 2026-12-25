@@ -3,7 +3,7 @@ import { chatIsGoing } from '../../shared/bots/bot-chat-tree'
 import type { BotChatHostTree } from '../../shared/bots/bot-chat-tree-model'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import type { BotChatBaseBuild, BotChatInputs } from './bot-chat-tree-base'
+import type { BotChatBaseBuild, BotChatInputs } from './chat-tree/bot-chat-tree-base'
 
 /** Each of these chats whose every message is one automation run's, with that run's id. */
 async function readRunOnlyChats(sessionIds: readonly string[]): Promise<Map<string, string>> {

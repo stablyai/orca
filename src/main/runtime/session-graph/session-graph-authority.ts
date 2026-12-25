@@ -123,7 +123,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     this.rendererGeneration = null
     this.setTerminalSideEffectConsumerAvailable(false)
     this.clearRendererTerminalGraphState()
-    this.markSessionTabsInventoryPublished()
+    this.sessionTabsInventoryPublication.markPublished()
     this.releaseUnseededPhoneFrames()
     windowStatusReplicaPool(this).clear()
     this.releaseAgentSenderHistoryIfUnobserved()
@@ -189,7 +189,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     return connection.kind === 'ssh' ? connection.connectionId : null
   }
 
-  /** `wslUserAct`: the user's start, so its folder check may start a stopped WSL distro (E9). */
+  /** `wslUserAct`: the user's start, so its folder check may start a stopped WSL distro. */
   protected async resolveFolderWorkspaceLaunchScope(
     selector: string,
     options: { wslUserAct?: boolean; folderCatalog?: FolderCatalog } = {},

@@ -5,7 +5,7 @@ import { writeFileAtomically } from './atomic-file-publication'
 export function writeLinkedFileAtomically(
   path: string,
   contents: string,
-  options?: { mode?: number }
+  options?: { mode?: number; beforeRename?: () => void }
 ): void {
   writeFileAtomically(resolveCanonicalPluginWritePath(path), contents, options)
 }

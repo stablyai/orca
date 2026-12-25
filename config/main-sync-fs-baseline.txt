@@ -24,7 +24,7 @@
 3 src/main/artifacts/artifact-create-intent-store.ts
 2 src/main/artifacts/artifact-share-record-store.ts
 1 src/main/automations/external-managers/external-manager-discovery.ts
-2 src/main/bots/bot-access-request-watch.ts
+2 src/main/bots/access/bot-access-request-watch.ts
 1 src/main/bots/bot-look-around-store.ts
 3 src/main/bots/bot-tool-credentials.ts
 1 src/main/bots/bot-tool-secret-scrub.ts
@@ -96,15 +96,14 @@
 6 src/main/codex-accounts/managed-homes/codex-managed-home-path.ts
 1 src/main/codex-accounts/managed-homes/guest-codex-account-homes.ts
 3 src/main/codex-accounts/managed-homes/host-codex-managed-home-ownership.ts
-8 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-core.ts # +1 stat only before deleting a mirror login on a system logout, so an unreadable auth.json is not taken for one (#45264)
-5 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-provenance.ts
-23 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts
-2 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-wsl-core.ts
+8 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-file.ts # +1 stat only before deleting a mirror login on a system logout, so an unreadable auth.json is not taken for one (#45264)
+3 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-provenance.ts
+21 src/main/codex-accounts/runtime-home/credentials/system-default-auth-mirror.ts
+18 src/main/codex-accounts/runtime-home/legacy-host/legacy-codex-home-migration.ts
 2 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-auth-migration.ts
-18 src/main/codex-accounts/runtime-home/legacy-host/runtime-home-service-legacy-migration.ts
 1 src/main/codex-accounts/runtime-home/routing/runtime-home-service-managed-home.ts
-14 src/main/codex-accounts/runtime-home/runtime-home-service-paths.ts
 1 src/main/codex-accounts/runtime-home/runtime-home-service-sync.ts
+14 src/main/codex-accounts/runtime-home/shared-codex-home-layout.ts
 1 src/main/codex/configuration/codex-path-observation.ts
 22 src/main/codex/configuration/homes/codex-home-paths.ts # once per Codex launch prep: list a present skills dir to replace the skills/.system codex login made (+1, #64387)
 5 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts
@@ -191,7 +190,6 @@
 3 src/main/filesystem/file-content-observation.ts # Existing reads/existence checks relocated from observed callers; no new synchronous I/O.
 2 src/main/filesystem/local-file-io/filesystem-path-containment.ts
 2 src/main/filesystem/rolling-file-backup.ts # +1 Windows-only chmod inside the existing sync backup copy: clears the read-only attribute so a later rename over the backup cannot fail (STA-16113)
-2 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
 4 src/main/git/repositories/discovery/repo-detection.ts
 13 src/main/git/repositories/discovery/repo-git-marker-scan.ts
 1 src/main/google/google-pdf-text-client.ts
@@ -404,7 +402,6 @@
 5 src/main/runtime/rpc/transports/unix-socket-transport.ts
 3 src/main/runtime/rpc/transports/websocket/ws-fallback-port-store.ts
 2 src/main/runtime/terminal/launch/claude-agent-teams-shim-env.ts
-1 src/main/runtime/workspaces/persisted-surfaces/crew-operations.ts
 1 src/main/server/serve-pairing-output.ts
 1 src/main/speech/model-manager.ts
 2 src/main/speech/speech-model-http-download.ts
@@ -427,6 +424,7 @@
 1 src/main/startup/desktop-core-owner-store.ts # one-shot pre-Store startup read of desktop-core-owner.json
 1 src/main/startup/diagnostics/startup-diagnostics.ts
 4 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
+2 src/main/startup/linux-display/abandoned-xauth-files.ts # one-shot procfs reads when a headless serve names its Xvfb auth file
 2 src/main/startup/linux-display/single-i915-gpu.ts # one-shot sysfs probe before Wayland GPU startup
 7 src/main/startup/linux-display/x-display-artifacts.ts
 9 src/main/startup/linux-display/xvfb-xauthority.ts # one-shot pre-ready Linux Xvfb Xauthority setup and teardown

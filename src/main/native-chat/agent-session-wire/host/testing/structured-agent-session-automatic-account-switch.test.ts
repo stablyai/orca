@@ -22,7 +22,7 @@ import type {
 import { ACP_LAUNCH_SPECS } from '../../../../acp/launch/acp-launch-registry'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
 import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
-import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
+import { readTestJournalSnapshot } from '../../../agent-session-journal/chat-reads/journal-observation.test-support'
 import { readSavedUsageLimitCut } from '../../recovery/structured-agent-session-usage-limit-chain'
 import { createAutomaticSwitchNoteWriter } from '../../structured-agent-session-orca-note'
 import {

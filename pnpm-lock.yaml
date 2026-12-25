@@ -196,6 +196,7 @@ overrides:
   minimatch@>=7.4.0 <=11.0.9: ^11.0.10
   app-builder-lib@26.15.3>tar: 8.0.2
   node-gyp@12.4.0>tar: 8.0.2
+  hono@<4.13.26: ^4.13.26
 
 packageExtensionsChecksum: sha256-hD4K546rvu3DGnZW5PX8Tqqr4QjRASqsJM/FInqDNGY=
 
@@ -213,7 +214,7 @@ patchedDependencies:
   '@xterm/addon-ligatures@0.11.0-beta.334': 47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920
   '@xterm/addon-search@0.17.0-beta.334': 47b5ecf0a54fde28696aa1cce20566cd26fcd64b8e7f661da71bf270225d2e21
   '@xterm/addon-serialize@0.15.0-beta.334': 6e39500f62a97193d9329739f8c6bf140ae275a1e861c429774a948d3fb2db77
-  '@xterm/addon-webgl@0.20.0-beta.333': cdd0b6dec8baf85af31cacc3cb6a81b702a977175b916dc4dba7e9b70a3e36e0
+  '@xterm/addon-webgl@0.20.0-beta.333': ba80745be966012d24a2f0086b188ea306e0bb6b7e0468f2419ee4829d8fad26
   '@xterm/headless@6.1.0-beta.338': ce9c8f1908d7c8fe15a6ab500718a50d808158abf72521f77b6ce6d5b9021dbe
   '@xterm/xterm@6.1.0-beta.340': d0ce9306d16654e0b54724b72ceab85e70bc1986ebc706749211f2a332518643
   app-builder-lib@26.15.3: 9f0d3984f8674cd743144772dd4585bc787803aa26b3389ec1f5a82ee6bdee52
@@ -332,13 +333,13 @@ importers:
         version: 0.7.0
       '@playwright/test':
         specifier: ^1.66.1
-        version: 1.66.1(electron@45.8.0(supports-color@7.2.0))
+        version: 1.66.1(electron@45.8.2(supports-color@7.2.0))
       '@shadcn/lint':
         specifier: ~0.2.5
         version: 0.2.5(eslint@10.10.0(@types/keyv@3.1.4)(jiti@2.7.0)(supports-color@7.2.0))
       '@stablyai/playwright-test':
         specifier: ^2.1.16
-        version: 2.1.16(@playwright/test@1.66.1(electron@45.8.0(supports-color@7.2.0)))(zod@4.6.7)
+        version: 2.1.16(@playwright/test@1.66.1(electron@45.8.2(supports-color@7.2.0)))(zod@4.6.7)
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -455,7 +456,7 @@ importers:
         version: 0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=d0ce9306d16654e0b54724b72ceab85e70bc1986ebc706749211f2a332518643))
       '@xterm/addon-webgl':
         specifier: 0.20.0-beta.333
-        version: 0.20.0-beta.333(patch_hash=cdd0b6dec8baf85af31cacc3cb6a81b702a977175b916dc4dba7e9b70a3e36e0)(@xterm/xterm@6.1.0-beta.340(patch_hash=d0ce9306d16654e0b54724b72ceab85e70bc1986ebc706749211f2a332518643))
+        version: 0.20.0-beta.333(patch_hash=ba80745be966012d24a2f0086b188ea306e0bb6b7e0468f2419ee4829d8fad26)(@xterm/xterm@6.1.0-beta.340(patch_hash=d0ce9306d16654e0b54724b72ceab85e70bc1986ebc706749211f2a332518643))
       '@xterm/headless':
         specifier: 6.1.0-beta.338
         version: 6.1.0-beta.338(patch_hash=ce9c8f1908d7c8fe15a6ab500718a50d808158abf72521f77b6ce6d5b9021dbe)
@@ -490,17 +491,17 @@ importers:
         specifier: 3.5.1
         version: 3.5.1
       electron:
-        specifier: 45.8.0
-        version: 45.8.0(supports-color@7.2.0)
+        specifier: 45.8.2
+        version: 45.8.2(supports-color@7.2.0)
       electron-builder:
         specifier: 26.15.3
         version: 26.15.3(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
       electron-updater:
         specifier: ^6.8.12
-        version: 6.8.12(patch_hash=10acc5f496a86d6f4e551fe83181c71822f9842f26f8994657e5a157de8991ae)(electron@45.8.0(supports-color@7.2.0))(supports-color@7.2.0)
+        version: 6.8.12(patch_hash=10acc5f496a86d6f4e551fe83181c71822f9842f26f8994657e5a157de8991ae)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0)
       electron-vite:
         specifier: ^6.0.0
-        version: 6.0.0(@swc/core@1.16.22)(electron@45.8.0(supports-color@7.2.0))(supports-color@7.2.0)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 6.0.0(@swc/core@1.16.22)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
       es-module-lexer:
         specifier: 3.0.5
         version: 3.0.5
@@ -599,7 +600,7 @@ importers:
         version: 1.13.0
       playwright-core:
         specifier: 1.66.1
-        version: 1.66.1(electron@45.8.0(supports-color@7.2.0))
+        version: 1.66.1(electron@45.8.2(supports-color@7.2.0))
       pngjs:
         specifier: ^7.0.0
         version: 7.0.0
@@ -1357,7 +1358,7 @@ packages:
     engines: {node: '>=20'}
     peerDependencies:
       '@types/hono': '*'
-      hono: ^4 || ^5.0.0-0
+      hono: ^4.13.26
     peerDependenciesMeta:
       '@types/hono':
         optional: true
@@ -5294,8 +5295,8 @@ packages:
     resolution: {integrity: sha512-bO3y10YikuUwUuDUQRM4KfwNkKhnpVO7IPdbsrejwN9/AABJzzTQ4GeHwyzNSrVO+tEH3/Np255a3sVZpZDjvg==}
     engines: {node: '>=8.0.0'}
 
-  electron@45.8.0:
-    resolution: {integrity: sha512-gbNQuhxd9nqOG43MJyKs2AXjFuPlDcD3mVQAz/k6/fKuwV0xvKl8J4bikC/+b483WCcH/uy+RXtgw6BJ0k/mTQ==}
+  electron@45.8.2:
+    resolution: {integrity: sha512-m8Nk0X0bvjDBzMiFaOAW55ZuL/Bd8E76RpWfKCLDnQSNck+pVjAVybLfSAd5ju6boPpZsetOKpTs/7/RND9mTQ==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -5754,8 +5755,8 @@ packages:
   heic-to@1.6.7:
     resolution: {integrity: sha512-GCPYNl86u6eZ7mr2aa+uQB+PrQOVKSBYfH8esovr8kh2c6EYQSDYIJ6uhXSmM2hPC8PdBVJ/Trn0jnfM9H9gvg==}
 
-  hono@4.13.18:
-    resolution: {integrity: sha512-H9q/E1XizaWstJxUW881dmLxEj+t/TrGGnyxINkm4+sK0qUwsMtFdo2BWI9Vs3cIS19MU6b6iCijoUoEf4f3DA==}
+  hono@4.13.27:
+    resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
     engines: {node: '>=16.9.0'}
 
   hookified@1.15.1:
@@ -7554,6 +7555,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   tweetnacl@0.14.5:
     resolution: {integrity: sha512-KXXFFdAbFXY4geFIwoyNK+f5Z1b7swfXABfL7HXCmoIWMKU3dmS26672A4EeQtDzLKy7SXmfBu51JolvEKwtGA==}
@@ -8546,9 +8548,9 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@hono/node-server@2.1.8(hono@4.13.18)':
+  '@hono/node-server@2.1.8(hono@4.13.27)':
     dependencies:
-      hono: 4.13.18
+      hono: 4.13.27
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -8826,7 +8828,7 @@ snapshots:
 
   '@modelcontextprotocol/sdk@1.32.2(supports-color@7.2.0)(zod@4.6.7)':
     dependencies:
-      '@hono/node-server': 2.1.8(hono@4.13.18)
+      '@hono/node-server': 2.1.8(hono@4.13.27)
       ajv: 8.20.0
       ajv-formats: 3.0.1
       content-type: 1.0.5
@@ -8836,7 +8838,7 @@ snapshots:
       eventsource-parser: 3.0.8
       express: 5.3.0(supports-color@7.2.0)
       express-rate-limit: 8.5.2(express@5.3.0(supports-color@7.2.0))
-      hono: 4.13.18
+      hono: 4.13.27
       jose: 6.2.3
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
@@ -9348,9 +9350,9 @@ snapshots:
       react-dom: 19.3.1(@types/react@19.3.4)(react@19.3.1)
       shiki: 4.6.1
 
-  '@playwright/test@1.66.1(electron@45.8.0(supports-color@7.2.0))':
+  '@playwright/test@1.66.1(electron@45.8.2(supports-color@7.2.0))':
     dependencies:
-      playwright: 1.66.1(electron@45.8.0(supports-color@7.2.0))
+      playwright: 1.66.1(electron@45.8.2(supports-color@7.2.0))
     transitivePeerDependencies:
       - '@types/electron'
       - electron
@@ -10300,28 +10302,28 @@ snapshots:
 
   '@stablelib/base64@1.0.1': {}
 
-  '@stablyai/playwright-base@2.1.16(@playwright/test@1.66.1(electron@45.8.0(supports-color@7.2.0)))(zod@4.6.7)':
+  '@stablyai/playwright-base@2.1.16(@playwright/test@1.66.1(electron@45.8.2(supports-color@7.2.0)))(zod@4.6.7)':
     dependencies:
-      '@playwright/test': 1.66.1(electron@45.8.0(supports-color@7.2.0))
+      '@playwright/test': 1.66.1(electron@45.8.2(supports-color@7.2.0))
       jpeg-js: 0.4.4
       p-retry: 4.6.2
       pngjs: 7.0.0
     optionalDependencies:
       zod: 4.6.7
 
-  '@stablyai/playwright-test@2.1.16(@playwright/test@1.66.1(electron@45.8.0(supports-color@7.2.0)))(zod@4.6.7)':
+  '@stablyai/playwright-test@2.1.16(@playwright/test@1.66.1(electron@45.8.2(supports-color@7.2.0)))(zod@4.6.7)':
     dependencies:
-      '@playwright/test': 1.66.1(electron@45.8.0(supports-color@7.2.0))
-      '@stablyai/playwright': 2.1.16(@playwright/test@1.66.1(electron@45.8.0(supports-color@7.2.0)))(zod@4.6.7)
-      '@stablyai/playwright-base': 2.1.16(@playwright/test@1.66.1(electron@45.8.0(supports-color@7.2.0)))(zod@4.6.7)
+      '@playwright/test': 1.66.1(electron@45.8.2(supports-color@7.2.0))
+      '@stablyai/playwright': 2.1.16(@playwright/test@1.66.1(electron@45.8.2(supports-color@7.2.0)))(zod@4.6.7)
+      '@stablyai/playwright-base': 2.1.16(@playwright/test@1.66.1(electron@45.8.2(supports-color@7.2.0)))(zod@4.6.7)
     transitivePeerDependencies:
       - '@types/zod'
       - zod
 
-  '@stablyai/playwright@2.1.16(@playwright/test@1.66.1(electron@45.8.0(supports-color@7.2.0)))(zod@4.6.7)':
+  '@stablyai/playwright@2.1.16(@playwright/test@1.66.1(electron@45.8.2(supports-color@7.2.0)))(zod@4.6.7)':
     dependencies:
-      '@playwright/test': 1.66.1(electron@45.8.0(supports-color@7.2.0))
-      '@stablyai/playwright-base': 2.1.16(@playwright/test@1.66.1(electron@45.8.0(supports-color@7.2.0)))(zod@4.6.7)
+      '@playwright/test': 1.66.1(electron@45.8.2(supports-color@7.2.0))
+      '@stablyai/playwright-base': 2.1.16(@playwright/test@1.66.1(electron@45.8.2(supports-color@7.2.0)))(zod@4.6.7)
     transitivePeerDependencies:
       - '@types/zod'
       - zod
@@ -11024,7 +11026,7 @@ snapshots:
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=d0ce9306d16654e0b54724b72ceab85e70bc1986ebc706749211f2a332518643)
 
-  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=cdd0b6dec8baf85af31cacc3cb6a81b702a977175b916dc4dba7e9b70a3e36e0)(@xterm/xterm@6.1.0-beta.340(patch_hash=d0ce9306d16654e0b54724b72ceab85e70bc1986ebc706749211f2a332518643))':
+  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=ba80745be966012d24a2f0086b188ea306e0bb6b7e0468f2419ee4829d8fad26)(@xterm/xterm@6.1.0-beta.340(patch_hash=d0ce9306d16654e0b54724b72ceab85e70bc1986ebc706749211f2a332518643))':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=d0ce9306d16654e0b54724b72ceab85e70bc1986ebc706749211f2a332518643)
 
@@ -11640,7 +11642,7 @@ snapshots:
 
   electron-to-chromium@1.5.422: {}
 
-  electron-updater@6.8.12(patch_hash=10acc5f496a86d6f4e551fe83181c71822f9842f26f8994657e5a157de8991ae)(electron@45.8.0(supports-color@7.2.0))(supports-color@7.2.0):
+  electron-updater@6.8.12(patch_hash=10acc5f496a86d6f4e551fe83181c71822f9842f26f8994657e5a157de8991ae)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0):
     dependencies:
       builder-util-runtime: 9.7.1(supports-color@7.2.0)
       fs-extra: 10.1.0
@@ -11651,16 +11653,16 @@ snapshots:
       semver: 7.7.4
       tiny-typed-emitter: 2.1.0
     optionalDependencies:
-      electron: 45.8.0(supports-color@7.2.0)
+      electron: 45.8.2(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  electron-vite@6.0.0(@swc/core@1.16.22)(electron@45.8.0(supports-color@7.2.0))(supports-color@7.2.0)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)):
+  electron-vite@6.0.0(@swc/core@1.16.22)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)):
     dependencies:
       '@babel/core': 7.29.7(supports-color@7.2.0)
       '@babel/plugin-transform-arrow-functions': 7.29.7(@babel/core@7.29.7(supports-color@7.2.0))
       cac: 7.1.0
-      electron: 45.8.0(supports-color@7.2.0)
+      electron: 45.8.2(supports-color@7.2.0)
       magic-string: 1.4.2
       picocolors: 1.1.1
       rolldown: 1.2.16
@@ -11684,7 +11686,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron@45.8.0(supports-color@7.2.0):
+  electron@45.8.2(supports-color@7.2.0):
     dependencies:
       '@electron-internal/extract-zip': 1.0.4
       '@electron/get': 5.0.0(supports-color@7.2.0)
@@ -12351,7 +12353,7 @@ snapshots:
 
   heic-to@1.6.7: {}
 
-  hono@4.13.18: {}
+  hono@4.13.27: {}
 
   hookified@1.15.1:
     optional: true
@@ -13672,13 +13674,13 @@ snapshots:
       pvutils: 1.1.5
       tslib: 2.8.1
 
-  playwright-core@1.66.1(electron@45.8.0(supports-color@7.2.0)):
+  playwright-core@1.66.1(electron@45.8.2(supports-color@7.2.0)):
     optionalDependencies:
-      electron: 45.8.0(supports-color@7.2.0)
+      electron: 45.8.2(supports-color@7.2.0)
 
-  playwright@1.66.1(electron@45.8.0(supports-color@7.2.0)):
+  playwright@1.66.1(electron@45.8.2(supports-color@7.2.0)):
     dependencies:
-      playwright-core: 1.66.1(electron@45.8.0(supports-color@7.2.0))
+      playwright-core: 1.66.1(electron@45.8.2(supports-color@7.2.0))
     transitivePeerDependencies:
       - '@types/electron'
       - electron
