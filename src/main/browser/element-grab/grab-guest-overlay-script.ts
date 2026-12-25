@@ -91,6 +91,12 @@ ${GRAB_GUEST_WHEEL_SCROLL_SCRIPT}
     scrollNestedWheelTarget(e, hitAt(e.clientX, e.clientY));
   }
 
+  // Re-added per event so page window listeners, however late, go first and can cancel the wheel.
+  function queueWheelAfterPage() {
+    window.removeEventListener('wheel', onWheel);
+    window.addEventListener('wheel', onWheel, { passive: false });
+  }
+
   // Later top-layer content stacks above the outline until it is shown again.
   function raiseOverlay(e) {
     if (e.type === 'toggle' && e.newState !== 'open') return;
@@ -119,8 +125,7 @@ ${GRAB_GUEST_WHEEL_SCROLL_SCRIPT}
   window.addEventListener('toggle', raiseOverlay, true);
   window.addEventListener('fullscreenchange', raiseOverlay, true);
   startHoverTracking();
-  // Bubble phase on window: a page that cancels the wheel to scroll by script goes first.
-  window.addEventListener('wheel', onWheel, { passive: false });
+  host.addEventListener('wheel', queueWheelAfterPage, { passive: false });
   window.addEventListener('keydown', onOverlayKeyDown, true);
   PRESS_EVENTS.forEach(function(type) { window.addEventListener(type, onPress, true); });
 
