@@ -12,8 +12,6 @@ import type { TabParts } from './tab-parts'
 import type { LaunchParts } from './launch-parts'
 import type { WorkParts } from './work-parts'
 
-export type SequenceParts = ReturnType<typeof createSequenceParts>
-
 /** The long ordered flows that touch most other parts: output, exit, registration and the window graph. */
 export function createSequenceParts(
   {
