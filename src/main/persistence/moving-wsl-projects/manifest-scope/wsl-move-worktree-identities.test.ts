@@ -232,4 +232,69 @@ describe('exporting a folder with several saved sets of details', () => {
       "1 saved workspace details can't move with this project yet."
     ])
   })
+
+  it('refuses a folder whose own rows disagree, though folding its spellings would hide it', () => {
+    const full = createStore().setWorktreeMeta(
+      hostWorktreeTarget({ id: child, hostId: 'local' }),
+      {}
+    )
+    const row = (instanceId: string, comment: string) => ({ ...full, instanceId, comment })
+    writeDataFile({
+      repos: [makeRepo({ id: 'app', path: saved.slice('app::'.length) })],
+      worktreeMeta: { [saved]: row('old', 'one'), [listed]: row('new', 'shown') },
+      worktreeMetaByIdentity: {
+        'wt2:local:old': row('old', 'another'),
+        'wt2:local:new': row('new', 'shown')
+      },
+      worktreeIdentityAliases: {
+        [composeWorktreeHostIdentity('local', saved)]: ['wt2:local:old'],
+        [composeWorktreeHostIdentity('local', listed)]: ['wt2:local:new']
+      }
+    })
+
+    expect(exported(createStore()).blockers).toEqual([
+      "1 saved workspace details can't move with this project yet."
+    ])
+  })
+})
+
+describe('unsaved texts of one file under two spellings of its folder', () => {
+  const file = (worktreeId: string, text: string) => ({
+    filePath: `${worktreeId.slice('app::'.length)}${worktreeId === listed ? '\\' : '/'}a.ts`,
+    relativePath: 'a.ts',
+    worktreeId,
+    language: 'typescript',
+    dirtyDraftContent: text
+  })
+
+  it.each([
+    ['listed spelling saved first', [listed, saved]],
+    ['listed spelling saved last', [saved, listed]]
+  ])('shows the listed one on the host and keeps the other, %s', (_order, owners) => {
+    const files = {
+      [listed]: [file(listed, 'on screen')],
+      [saved]: [file(saved, 'older')]
+    }
+    writeDataFile({
+      repos: [makeRepo({ id: 'app', path: saved.slice('app::'.length) })],
+      workspaceSession: {
+        ...getDefaultWorkspaceSession(),
+        activeWorktreeId: listed,
+        openFilesByWorktree: Object.fromEntries(owners.map((id) => [id, files[id]])),
+        activeFileIdByWorktree: Object.fromEntries(owners.map((id) => [id, files[id][0].filePath]))
+      }
+    })
+    const store = createStore()
+
+    const { manifest, blockers } = exported(store)
+    const moving = seededSession(store, manifest).openFilesByWorktree?.[moved]
+
+    expect(blockers).toEqual([])
+    expect(moving).toHaveLength(1)
+    expect(moving?.[0]).toMatchObject({
+      filePath: '/home/u/app/a.ts',
+      dirtyDraftContent: 'on screen',
+      strandedDrafts: [{ dirtyDraftContent: 'older' }]
+    })
+  })
 })

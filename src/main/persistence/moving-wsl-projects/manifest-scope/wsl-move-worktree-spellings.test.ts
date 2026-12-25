@@ -256,6 +256,33 @@ describe('exporting a project saved under two spellings of its folder', () => {
     })
   })
 
+  it('keeps the parent the listed spelling shows when each names another one', () => {
+    const store = profile({})
+    const [childId, first, second] = ['child', 'first', 'second'].map((name) => `${listed}-${name}`)
+    const oldChild = `${saved}-child`
+    for (const [id, parent] of [
+      [oldChild, first],
+      [childId, second]
+    ]) {
+      store.setWorktreeLineage(
+        local(id),
+        makeWorktreeLineage({
+          worktreeId: id,
+          worktreeInstanceId: store.setWorktreeMeta(local(id), {}).instanceId!,
+          parentWorktreeId: parent,
+          parentWorktreeInstanceId: store.setWorktreeMeta(local(parent), {}).instanceId!
+        })
+      )
+    }
+
+    const { dormant, blockers } = exported(store)
+
+    expect(blockers).toEqual([])
+    expect(
+      dormant.worktreeLineage.map((row) => [row.worktreeId, row.lineage.parentWorktreeId])
+    ).toEqual([[`${moved}-child`, `${moved}-second`]])
+  })
+
   it('leaves the share spellings of a Windows-drive workspace out of the one that moves', () => {
     const drive = 'C:\\trees\\wt'
     const unmoved = ['//wsl.localhost/Ubuntu/mnt/c/trees/wt', '\\\\wsl$\\Ubuntu\\mnt\\c\\trees\\wt']
