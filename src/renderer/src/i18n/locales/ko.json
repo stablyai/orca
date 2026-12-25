@@ -35532,6 +35532,7 @@
     },
     "homeAgentSwitch": {
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
+      "titleWithModel": "{{name}}을(를) {{agent}} · {{model}}(으)로 전환할까요?",
       "action": "{{agent}}(으)로 전환",
       "body": "홈 채팅, 새 채팅, 자동화는 {{agent}}을(를) 사용합니다. 다른 채팅과 Slack 스레드는 변경되지 않습니다."
     },
