@@ -196,10 +196,12 @@ export function useNativeChatComposerKeyDown({
       if (enter === 'steer-head') {
         event.preventDefault()
         // A held chord would otherwise steer each card that becomes the head.
-        if (!event.repeat && steerHead?.() !== true) {
-          if (tryToggleTabGroupMaximizeFromChatComposer(event)) {
-            event.stopPropagation()
-          }
+        if (
+          !event.repeat &&
+          steerHead?.() !== true &&
+          tryToggleTabGroupMaximizeFromChatComposer(event)
+        ) {
+          event.stopPropagation()
         }
         return
       }
