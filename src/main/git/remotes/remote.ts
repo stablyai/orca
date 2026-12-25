@@ -49,8 +49,10 @@ import { nativeAndWslGitUpstreamStatusReadOwner } from '../source-control/upstre
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
 
-function explicitPushTarget(target: GitPushTarget): { remote: string; refspec: string } {
-  return { remote: target.remoteName, refspec: `HEAD:refs/heads/${target.branchName}` }
+async function explicitPushTarget(runGit: GitCommandRunner, target: GitPushTarget) {
+  // A full ref would let a detached HEAD create a missing remote branch; Git refuses the short name.
+  const prefix = (await getGitCurrentBranchName(runGit)) ? 'refs/heads/' : ''
+  return { remote: target.remoteName, refspec: `HEAD:${prefix}${target.branchName}` }
 }
 
 export async function gitPush(
@@ -71,7 +73,7 @@ export async function gitPush(
       gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
     // Honor configured fork push targets; Git's default remote applies only to first publication.
     const resolution = pushTarget
-      ? { kind: 'target' as const, ...explicitPushTarget(pushTarget) }
+      ? { kind: 'target' as const, ...(await explicitPushTarget(runGit, pushTarget)) }
       : await resolveConfiguredGitPushTarget(runGit)
     if (resolution.kind === 'rejected') {
       // The renderer shows only prefixed diagnostic lines; without one it says to check the connection.

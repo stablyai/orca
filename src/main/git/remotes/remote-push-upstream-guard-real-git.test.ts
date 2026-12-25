@@ -232,6 +232,17 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     expect(git('ls-remote', 'origin', 'refs/tags/feature')).toBe(`${tagTip}\trefs/tags/feature\n`)
   })
 
+  it('does not create a missing remote branch from a detached HEAD', async () => {
+    const { repoPath, git, commit, remoteBranchTip } = createMultiRemoteRepo()
+    git('switch', '--quiet', '--detach')
+    commit('detached work')
+
+    await expect(
+      gitPush(repoPath, false, { remoteName: 'origin', branchName: 'missing' })
+    ).rejects.toThrow('not a full refname')
+    expect(remoteBranchTip('origin', 'missing')).toBeNull()
+  })
+
   it('refuses a branch tracking upstream/main when origin already has a fetched branch of the same name', async () => {
     const { repoPath, git, commit, pushDetachedCommit, remoteBranchTip } = createMultiRemoteRepo()
     const existingOriginFeature = pushDetachedCommit('origin', 'feature', 'origin/feature')
