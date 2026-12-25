@@ -165,6 +165,11 @@ function getShortFailureReason(code: WorkspaceCleanupFailureReasonCode): string 
         'workspaceCleanup.removal.toast.reason.hostOwnerUnclear',
         'Host owner unclear'
       )
+    case 'paired-server-update-required':
+      return translate(
+        'workspaceCleanup.removal.toast.reason.pairedServerUpdateRequired',
+        'Paired server needs an update'
+      )
     case 'removal-failed':
       return translate('workspaceCleanup.removal.toast.reason.removalFailed', 'Removal failed')
   }

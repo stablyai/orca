@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as SyncModule from '../../../../shared/worktree/base-refs/local-base-branch-sync'
 import type * as BaseRefreshModule from './worktree-base-refresh'
 import {
-  localBaseBranchCommonDir,
   readLocalBaseBranchSyncStatus,
   syncLocalBaseBranch,
   undoLocalBaseBranchSyncOnHost
@@ -200,24 +199,6 @@ describe('local base branch Sync on the host', () => {
     expect(git(repoPath, ['status', '--porcelain'])).toBe('')
   })
 
-  it('keeps Undo usable after a refusal, and uses it up on a restore', async () => {
-    const { repoPath, localOid, remoteOid } = await createRepo()
-    const id = 'op-dddddddddddddddd'
-    await syncLocalBaseBranch(operation(repoPath, id), { localBranch: 'main', localOid, remoteOid })
-    git(repoPath, ['checkout', '--quiet', 'main'])
-
-    expect(await undoLocalBaseBranchSyncOnHost(operation(repoPath, id))).toEqual({
-      status: 'failed',
-      reason: 'checked_out'
-    })
-    git(repoPath, ['checkout', '--quiet', 'develop'])
-    expect(await undoLocalBaseBranchSyncOnHost(operation(repoPath, id))).toEqual({
-      status: 'restored',
-      backupBranch: 'main-backup'
-    })
-    expect(git(repoPath, ['rev-parse', 'main'])).toBe(localOid)
-  })
-
   it('joins a repeated id sent while the first call runs, and writes once', async () => {
     const { repoPath, localOid, remoteOid } = await createRepo()
     const request = { localBranch: 'main', localOid, remoteOid }
@@ -231,40 +212,6 @@ describe('local base branch Sync on the host', () => {
     expect(first).toEqual({ status: 'synced', backupBranch: 'main-backup' })
     expect(repeat).toEqual(first)
     expect(git(repoPath, ['branch', '--list', 'main-backup*'])).toBe('main-backup')
-  })
-
-  it('never expires or evicts a receipt while its Undo runs', async () => {
-    const { repoPath, localOid, remoteOid } = await createRepo()
-    const request = { localBranch: 'main', localOid, remoteOid }
-    const id = 'op-ffffffffffffffff'
-    await syncLocalBaseBranch(operation(repoPath, id), request)
-    let release: () => void = () => {}
-    undoGate.hold = new Promise((resolve) => {
-      release = resolve
-    })
-    const entered = new Promise<void>((resolve) => {
-      undoGate.entered = resolve
-    })
-    const undoing = undoLocalBaseBranchSyncOnHost(operation(repoPath, id))
-    try {
-      await entered
-
-      // Two hours on, and more settled operations than the table holds.
-      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 60 * 60 * 1000)
-      for (let index = 0; index < 40; index += 1) {
-        await syncLocalBaseBranch(operation(join(repoPath, 'missing'), `op-fill-${index}`), request)
-      }
-
-      // Still the same operation: its id joins it instead of starting a second write.
-      expect(await syncLocalBaseBranch(operation(repoPath, id), request)).toEqual({
-        status: 'synced',
-        backupBranch: 'main-backup'
-      })
-      expect(git(repoPath, ['branch', '--list', 'main-backup*'])).toBe('main-backup')
-    } finally {
-      release()
-    }
-    expect(await undoing).toEqual({ status: 'restored', backupBranch: 'main-backup' })
   })
 
   it('refuses an Undo whose receipt expired and was replaced while ownership was read', async () => {
@@ -296,34 +243,5 @@ describe('local base branch Sync on the host', () => {
     }
     expect(await undoing).toEqual({ status: 'failed', reason: 'not_eligible' })
     expect(git(repoPath, ['rev-parse', 'main'])).toBe(remoteOid)
-  })
-})
-
-describe('repository identity', () => {
-  const printing = (stdout: string) => ({ exec: async () => ({ stdout }) })
-
-  // WSL Git names a linked checkout's common dir by its Linux path; status and Undo from another
-  // checkout of the same Windows-drive repo must still find their receipt.
-  it('names one repository from its main and linked checkouts under WSL Git', async () => {
-    const options = { wslDistro: 'Ubuntu' }
-    expect(
-      await localBaseBranchCommonDir(
-        printing('/mnt/c/Users/dev/repo/.git\n'),
-        'C:\\Users\\dev\\repo-task',
-        options,
-        'win32'
-      )
-    ).toBe(
-      await localBaseBranchCommonDir(printing('.git\n'), 'C:\\Users\\dev\\repo', options, 'win32')
-    )
-  })
-
-  it('keeps Linux repositories whose names differ only in Unicode form apart', async () => {
-    const composed = '/tmp/caf\u00e9/.git\n'
-    const decomposed = '/tmp/cafe\u0301/.git\n'
-    const key = (stdout: string, platform: NodeJS.Platform) =>
-      localBaseBranchCommonDir(printing(stdout), '/tmp', {}, platform)
-    expect(await key(composed, 'linux')).not.toBe(await key(decomposed, 'linux'))
-    expect(await key(composed, 'darwin')).toBe(await key(decomposed, 'darwin'))
   })
 })

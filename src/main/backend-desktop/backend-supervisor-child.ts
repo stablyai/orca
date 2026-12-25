@@ -5,7 +5,8 @@ import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/dur
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
   desktopAppResourcesPathEnv,
-  resolveDesktopBunAotRuntimePath
+  resolveDevBunAotCoreRuntimePath,
+  resolveReadyDesktopBunAotRuntimePath
 } from '../../shared/runtime/desktop-bun-aot-runtime'
 import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
@@ -61,8 +62,11 @@ export function spawnBackendChild(args: {
   const msg = backendRoleMessages(args.role)
   const startedAt = performance.now()
   const { port1, port2 } = new MessageChannelMain()
-  // Desktop Bun AOT bundles only the production usage role; dev runtime role falls back to Electron utilityProcess.
-  const desktopAotRuntime = args.role === 'usage' ? resolveDesktopBunAotRuntimePath() : null
+  // The shipped Bun AOT binary has only the usage role; the core needs an explicit dev build.
+  const desktopAotRuntime =
+    args.role === 'usage'
+      ? resolveReadyDesktopBunAotRuntimePath()
+      : resolveDevBunAotCoreRuntimePath()
   const entry = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     'backend-entry.js'
@@ -202,6 +206,11 @@ export function spawnBackendChild(args: {
     clearAll()
     const expected = disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
     recordUnexpectedAotStartupFailure('exit_before_ready', bridge ? bridge.rawExitCode : code)
+    if (!expected) {
+      healthProbe.markExited(
+        bridge ? { code: bridge.rawExitCode, signal: bridge.rawExitSignal } : { code, signal: null }
+      )
+    }
     recordDurableCrashBreadcrumb('backend_process_exited', {
       pid: childPid ?? null,
       incarnation: incarnation ?? null,
@@ -240,7 +249,7 @@ export function spawnBackendChild(args: {
         incarnation = message.incarnation
         settled = true
         startupTimer.clear()
-        healthProbe.markReady(childPid ?? child.pid)
+        healthProbe.markReady(childPid ?? child.pid, () => !exitHandled)
         control.notePeerActivity()
         args.onReady(child, incarnation)
         resolve()

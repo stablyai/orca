@@ -8,7 +8,7 @@ import { readGitHubRepoPathUnlessWslStopped } from '../../../ipc/source-control/
 
 export type RepoIdentityReadOptions = { wakeWslDistro?: boolean }
 
-/** `wakeWslDistro`: the user's own pick (a Settings avatar); a client's slug lookup is passive (E9). */
+/** `wakeWslDistro`: the user's own pick (a Settings avatar); a client's slug lookup is passive. */
 export function readRuntimeRepoIdentity(
   kind: 'slug' | 'upstream',
   repo: Repo,

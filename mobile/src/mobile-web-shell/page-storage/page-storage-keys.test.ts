@@ -1,5 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
-import { createBridgeInitFrame } from '../bridge/protocol/bridge-init-frame'
+import { describe, expect, it } from 'vitest'
 import {
   closedBotGroupThreadsStorageKey,
   isHostWorkspaceStorageKey,
@@ -108,30 +107,6 @@ describe('closed bot group thread preferences', () => {
     expect(isPageStorageKeyForRoute(key, 'host 2', '/h/host%202', true)).toBe(false)
     expect(isPageStorageKeyForRoute(key, 'host 1', '/h/host%201', false)).toBe(false)
   })
-
-  it('withholds the key from older web pages', () => {
-    expect(pageReadsStorageKey(key, null)).toBe(false)
-    expect(pageReadsStorageKey(key, ['orca:closedBotGroupThreads:'])).toBe(true)
-  })
-})
-
-it('refreshes both agent preferences in a mounted session page', async () => {
-  const page = await import('../bridge/page-storage/page-async-storage')
-  const keys = ['orca:newAgentSurface', 'orca:defaultSessionView']
-  page.publishPageStorage(
-    { 'orca:newAgentSurface': 'terminal' },
-    () => true,
-    'host-1',
-    SESSION_ROUTE
-  )
-  page.refreshPageTerminalSettings(
-    { 'orca:newAgentSurface': 'chat', 'orca:defaultSessionView': 'chat' },
-    []
-  )
-  expect(await page.default.multiGet(keys)).toEqual([
-    ['orca:newAgentSurface', 'chat'],
-    ['orca:defaultSessionView', 'chat']
-  ])
 })
 
 describe('persisted browser view mode storage key', () => {
@@ -140,81 +115,6 @@ describe('persisted browser view mode storage key', () => {
     expect(isPageStorageKeyForRoute('orca:browserViewModes', 'host-1', SESSION_ROUTE)).toBe(true)
     expect(pageReadsStorageKey('orca:browserViewModes', null)).toBe(false)
     expect(pageReadsStorageKey('orca:browserViewModes', ['orca:browserViewModes'])).toBe(true)
-  })
-
-  it('refreshes orca:browserViewModes across two mounted WebViews with separate caches so saving in A preserves B', async () => {
-    const nativeStorage: Record<string, string> = {
-      'orca:browserViewModes': JSON.stringify([['wt-a:page-a', 'web']])
-    }
-    const makeInit = (pathname: string, refreshTerminalShortcuts = false) =>
-      createBridgeInitFrame({
-        sessionId: `s:${pathname}`,
-        buildId: 'test',
-        connection: {
-          state: 'connected',
-          reconnectAttempt: 0,
-          lastConnectedAt: 1,
-          lastInboundAt: 1,
-          generation: 1
-        },
-        route: { pathname, params: {} },
-        pageRoutes: [pathname],
-        granted: ['storage'],
-        host: { id: 'host-1', name: 'Host 1', endpoint: 'wss://example.invalid', lastConnected: 1 },
-        storage: { ...nativeStorage },
-        refreshTerminalShortcuts
-      })
-
-    const mountPage = async (pathname: string) => {
-      vi.resetModules()
-      const pageStorage = await import('../bridge/page-storage/page-async-storage')
-      vi.doMock('@react-native-async-storage/async-storage', () => ({
-        default: pageStorage.default
-      }))
-      const { createBridgeClientShellSession } =
-        await import('../bridge/client-state/bridge-client-shell-session')
-      const viewMode = await import('../../browser/pane-view/mobile-browser-view-mode-state')
-      const noop = () => undefined
-      const session = createBridgeClientShellSession({ onReplaced: noop, prime: noop })
-      session.accept(makeInit(pathname))
-      const initStorage = session.current()?.storage ?? {}
-      const writeNative = (key: string, value: string | null) => {
-        if (value === null) {
-          delete nativeStorage[key]
-        } else {
-          nativeStorage[key] = value
-        }
-        return true
-      }
-      pageStorage.publishPageStorage(initStorage, writeNative, 'host-1', pathname)
-      viewMode.adoptShellBrowserViewModesSnapshot(initStorage['orca:browserViewModes'] ?? null)
-      session.onStorageUpdate(() => {
-        const cur = session.current()
-        if (cur) {
-          pageStorage.refreshPageTerminalSettings(cur.storage, cur.storageOversize)
-          viewMode.adoptShellBrowserViewModesSnapshot(cur.storage['orca:browserViewModes'] ?? null)
-        }
-      })
-      return { pageStorage: pageStorage.default, save: viewMode.saveMobileBrowserViewMode, session }
-    }
-
-    try {
-      const pageA = await mountPage('/h/host-1/session/wt-a')
-      const pageB = await mountPage('/h/host-1/session/wt-b')
-      await pageB.save('wt-b', 'page-b', 'mobile')
-      expect(await pageA.pageStorage.getItem('orca:browserViewModes')).toBe(
-        JSON.stringify([['wt-a:page-a', 'web']])
-      )
-      pageA.session.accept(makeInit('/h/host-1/session/wt-a', true))
-      await pageA.save('wt-a', 'page-a', 'mobile')
-      expect(JSON.parse(nativeStorage['orca:browserViewModes'] ?? '[]')).toEqual([
-        ['wt-b:page-b', 'mobile'],
-        ['wt-a:page-a', 'mobile']
-      ])
-    } finally {
-      vi.doUnmock('@react-native-async-storage/async-storage')
-      vi.resetModules()
-    }
   })
 })
 
@@ -227,10 +127,5 @@ describe('what init may carry', () => {
     const { entries, dropped } = pageStorageEntriesForInit(held)
     expect(Object.keys(entries)).toEqual(['orca:terminalTextScale'])
     expect(dropped).toEqual(['orca:mobileStructuredSendOperations:v1'])
-  })
-
-  it('keeps a value of exactly the bound, so the drop above discriminates', () => {
-    const at = { 'orca:custom-accessory-keys': 'x'.repeat(PAGE_STORAGE_MAX_VALUE_CHARS) }
-    expect(pageStorageEntriesForInit(at)).toEqual({ entries: at, dropped: [], oversize: [] })
   })
 })

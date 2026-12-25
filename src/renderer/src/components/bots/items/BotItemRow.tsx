@@ -26,7 +26,7 @@ import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
-import { BOT_ITEM_ROW_ACTION_OVERLAY } from './bot-item-row-hover-actions'
+import { BOT_ITEM_ROW_ACTION_OVERLAY, BOT_ITEM_ROW_FOCUS_RING } from './bot-item-row-hover-actions'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { botItemWaitingAutomation, botItemWaitingCard } from './bot-item-waiting-card'
@@ -88,6 +88,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
     Object.keys(a.question ?? {}).join() === Object.keys(b.question ?? {}).join(),
   // Read by the item's own view; the row never shows it.
   waitingAsk: skipped,
+  commentMail: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
   links: (a, b, now) =>
@@ -162,6 +163,8 @@ function BotItemRowView({
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const closed = item.status === 'done' || item.status === 'canceled'
+  // Done here would discard the unanswered question; the item's own view can still close it.
+  const asksOwner = item.status === 'needs_you' && Boolean(item.question?.decisions?.length)
   const doneLabel = t('bots.items.row.done', 'Done')
   const snoozeLabel = t('bots.items.snooze.menu', 'Snooze')
   const cancelLabel = t('bots.items.row.cancel', 'Cancel')
@@ -193,6 +196,7 @@ function BotItemRowView({
       data-bot-item={item.number}
       className={cn(
         'group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[aria-expanded=true]]:bg-accent has-[[data-state=open]]:bg-accent',
+        BOT_ITEM_ROW_FOCUS_RING,
         enterTarget &&
           '[[data-bot-items-scroller]:has([data-bot-items-search-input]:focus)_&]:bg-accent',
         selected && 'bg-accent'
@@ -232,7 +236,7 @@ function BotItemRowView({
           data-bot-item-open=""
           tabIndex={tabbable ? undefined : -1}
           aria-describedby={descriptionText ? questionId : undefined}
-          className="min-w-0 flex-1 cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-none"
           onClick={() => onAction(item, { kind: 'open' })}
         >
           <span className="flex min-w-0 items-start">
@@ -303,22 +307,24 @@ function BotItemRowView({
             'pointer-events-none flex gap-0.5 opacity-0 group-has-[:focus-visible]/item:pointer-events-auto group-has-[:focus-visible]/item:opacity-100 group-hover/item:pointer-events-auto group-hover/item:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100'
           )}
         >
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost-on-accent"
-                size="icon-xs"
-                aria-label={doneLabel}
-                tabIndex={tabbable ? undefined : -1}
-                onClick={() => onAction(item, { kind: 'done' })}
-              >
-                <Check className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {doneLabel}
-            </TooltipContent>
-          </Tooltip>
+          {asksOwner ? null : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost-on-accent"
+                  size="icon-xs"
+                  aria-label={doneLabel}
+                  tabIndex={tabbable ? undefined : -1}
+                  onClick={() => onAction(item, { kind: 'done' })}
+                >
+                  <Check className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {doneLabel}
+              </TooltipContent>
+            </Tooltip>
+          )}
           <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
             <Tooltip>
               <TooltipTrigger asChild>

@@ -1,24 +1,24 @@
 import { performance } from 'node:perf_hooks'
 import { enumerateHostProcesses, readExecutableNames } from '../../memory/host-process-index'
 import { getKnownLocalDaemonPid } from '../../memory/local-daemon-pid'
-import { claimPtyProcessTrees } from '../../memory/pty-process-trees'
 import {
-  hasRegisteredPtyWithPid,
-  listRegisteredPtys,
-  type PtyRegistration
-} from '../../memory/pty-registry'
+  hasAgentProcessRegistrations,
+  listAgentProcessRoots
+} from '../../memory/agent-process-registry'
+import { claimProcessTree, claimPtyProcessTrees } from '../../memory/pty-process-trees'
+import { hasRegisteredPtyWithPid, listRegisteredPtys } from '../../memory/pty-registry'
 import { getSystemMemoryDetails, SYSTEM_MEMORY_KEY_PREFIX } from './system-memory-details'
 import {
   PTY_TREE_MEMORY_KEY_PREFIX,
   renamePtyTreeMemoryDetails,
   summarizePtyTreeMemory,
-  topByCommit,
-  type CrashReportDetails
+  type CrashReportDetails,
+  type TrackedProcessRoots
 } from './pty-tree-memory-summary'
 
 export { renamePtyTreeMemoryDetails }
 
-// Why: app.getAppMetrics() cannot see PTY children (agents, shells), which can own the
+// Why: app.getAppMetrics() cannot see terminal or chat agent trees, which can own the
 // commit an OOM exhausts. A host sweep spawns ps/PowerShell, so a pressure episode decides
 // when one is useful (its start, then new lows) and a global token bucket caps how often.
 
@@ -171,15 +171,22 @@ function withSweepTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null>
   })
 }
 
+/** The live roots to attribute, or null when there are none to spend a sweep on. */
+function captureTrackedRoots(): TrackedProcessRoots | null {
+  const ptys = listRegisteredPtys().filter((pty) => pty.pid != null)
+  const agentPids = listAgentProcessRoots().map((root) => root.pid)
+  return ptys.length > 0 || agentPids.length > 0 ? { ptys, agentPids } : null
+}
+
 function startSharedSweep(
-  ptys: readonly PtyRegistration[],
+  roots: TrackedProcessRoots,
   daemonPid: number | null,
   nowMs: number,
   onSuccess?: () => void
 ): Promise<PtyTreeMemorySample | null> {
   const startedGeneration = generation
   // Skip CPU: it would reset the resource view's CPU baseline.
-  const pending = withSweepTimeout(collectPtyTreeMemory(ptys, daemonPid), SWEEP_OVERALL_TIMEOUT_MS)
+  const pending = withSweepTimeout(collectPtyTreeMemory(roots, daemonPid), SWEEP_OVERALL_TIMEOUT_MS)
     .then((details) => {
       if (startedGeneration !== generation) {
         return null
@@ -213,26 +220,20 @@ export function notePreGoneHostMemorySample(
 ): void {
   const headroomMB = trackEpisode(hostDetails, platform)
   const current = episode
-  if (
-    activeSweep ||
-    headroomMB === null ||
-    !current ||
-    !sweepUseful(current, headroomMB) ||
-    !hasRegisteredPtyWithPid() ||
-    !admitSweep(monotonicMs)
-  ) {
+  if (activeSweep || headroomMB === null || !current || !sweepUseful(current, headroomMB)) {
     return
   }
-  // Capture what to attribute now: a PTY closing mid-sweep must not erase its evidence.
-  const ptys = listRegisteredPtys().filter((pty) => pty.pid != null)
-  const daemonPid = getKnownLocalDaemonPid()
-  void startSharedSweep(ptys, daemonPid, nowMs, () => {
+  const roots = captureTrackedRoots()
+  if (!roots || !admitSweep(monotonicMs)) {
+    return
+  }
+  void startSharedSweep(roots, getKnownLocalDaemonPid(), nowMs, () => {
     current.sweptLowMB = headroomMB
   })
 }
 
 async function collectPtyTreeMemory(
-  ptys: readonly PtyRegistration[],
+  roots: TrackedProcessRoots,
   daemonPid: number | null
 ): Promise<CrashReportDetails | null> {
   const index = await enumerateHostProcesses({
@@ -243,10 +244,12 @@ async function collectPtyTreeMemory(
   if (index.byPid.size === 0) {
     return null
   }
-  const rows = claimPtyProcessTrees(index, ptys).flatMap((tree) => tree.rows)
-  const top = topByCommit(rows)
-  await readExecutableNames(top)
-  return summarizePtyTreeMemory(index, ptys, daemonPid, rows, top)
+  const claimed = new Set<number>()
+  // Start order keeps a terminal on a reused PID from taking an older agent's tree.
+  const ptys = claimPtyProcessTrees(index, roots.ptys, claimed, true).flatMap((tree) => tree.rows)
+  const agents = roots.agentPids.flatMap((pid) => claimProcessTree(index, pid, claimed, true))
+  await readExecutableNames([...ptys, ...agents])
+  return summarizePtyTreeMemory(index, roots, daemonPid, { ptys, agents })
 }
 
 function formatIncidentSample(
@@ -281,23 +284,17 @@ export function capturePtyTreeMemoryAtIncident({
       formatIncidentSample(captured ?? (allowCachedFallback ? sample : null), nowMs)
     )
   }
-  if (!hasRegisteredPtyWithPid()) {
+  if (!hasRegisteredPtyWithPid() && !hasAgentProcessRegistrations()) {
     return Promise.resolve(null)
   }
   const currentHost = hostDetails ?? getSystemMemoryDetails(platform)
   const headroom = hostMemoryHeadroom(currentHost, platform)
-  if (
-    headroom === null ||
-    headroom.headroomMB < MIN_HEADROOM_TO_SAMPLE_MB ||
-    !admitSweep(monotonicMs)
-  ) {
+  const roots =
+    headroom && headroom.headroomMB >= MIN_HEADROOM_TO_SAMPLE_MB ? captureTrackedRoots() : null
+  if (!roots || !admitSweep(monotonicMs)) {
     return Promise.resolve(allowCachedFallback ? formatIncidentSample(sample, nowMs) : null)
   }
-  const ptys = listRegisteredPtys().filter((pty) => pty.pid != null)
-  if (ptys.length === 0) {
-    return Promise.resolve(null)
-  }
-  return startSharedSweep(ptys, getKnownLocalDaemonPid(), nowMs).then((captured) =>
+  return startSharedSweep(roots, getKnownLocalDaemonPid(), nowMs).then((captured) =>
     formatIncidentSample(captured ?? (allowCachedFallback ? sample : null), nowMs)
   )
 }

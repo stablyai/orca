@@ -1,6 +1,7 @@
 // One host read about a bot (its Activity, its chats tree, its Items), shared by every surface showing
 // that bot: one read at a time per bot, asks during it shared by one more after it.
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { reuseEqualJson } from '../../../../shared/reuse-equal-json'
 import type { BotChangeKind, BotChangeScope } from '../../../../shared/bots/bot-change-scope'
 import { BotReadMoreFailed } from '../../../../shared/bots/bot-read-more-failed'
@@ -54,8 +55,8 @@ export type BotHostRead<T> = {
   reading: (key: string) => boolean
   /** Reading, or owed a read a hidden window deferred: the value may be behind. */
   pending: (key: string) => boolean
-  /** Told whenever some bot's `pending` flips; a value's listeners are not. */
-  subscribePending: (listener: () => void) => () => void
+  /** Told when this bot's `pending` flips, separately from its value. */
+  subscribePending: (key: string, listener: () => void) => () => void
   /** A notice the window deferred while hidden; pending until the next read starts. */
   noteMissed: (bot: BotRef) => void
 }
@@ -63,7 +64,7 @@ export type BotHostRead<T> = {
 export type BotHostReadState = 'loading' | 'ready' | 'failed'
 
 export function createBotHostRead<T>(
-  method: string,
+  method: RpcMethodName,
   /** The default read's value, from its reply and the host incarnation it was sent to. */
   pick: (result: never, authority: BotReadAuthority) => T,
   failure: string,
@@ -76,7 +77,7 @@ export function createBotHostRead<T>(
   options?: BotHostReadOptions<T>
 ): BotHostRead<T> {
   const entries = new Map<string, BotReadEntry<T>>()
-  const pendingListeners = new Set<() => void>()
+  const pendingListeners = new Map<string, Set<() => void>>()
   const readDefault = (bot: BotRef): Promise<{ result: never; authority: BotReadAuthority }> =>
     callBotRpcWithAuthority<never>(bot, method, { botId: bot.id })
   // Closed-surface cache only (active entries live in `entries` and never consume the kept budget).
@@ -114,6 +115,7 @@ export function createBotHostRead<T>(
       entry.more.length > 0,
       Boolean(previous && !entry.failure)
     )
+    const reportWholeRead = ask.whole ? options?.watchWholeRead?.(key) : undefined
     const waiters = entry.more
     entry.parts = null
     entry.more = []
@@ -142,6 +144,7 @@ export function createBotHostRead<T>(
     // Waiters asked before this read began; decided before any listener runs, so one unsubscribing
     // can't turn a success into a disposal. A result at or past a waiter's deadline is uncertain.
     const settle = (settled: BotReadSettled<T>): void => {
+      reportWholeRead?.(settled.ok)
       if (entry.settled.size === 0) {
         return
       }
@@ -194,7 +197,7 @@ export function createBotHostRead<T>(
           tell(landed)
         }
       }
-      tellBotReadPending(entry, pendingListeners, () => {
+      tellBotReadPending(entry, pendingListeners.get(key), () => {
         entry.inFlight = false
         if (entry.again && entries.get(key) === entry) {
           entry.again = false
@@ -271,7 +274,7 @@ export function createBotHostRead<T>(
     if (entry.timer) {
       clearTimeout(entry.timer)
     }
-    tellBotReadPending(entry, pendingListeners, () => (entry.scheduled = true))
+    tellBotReadPending(entry, pendingListeners.get(key), () => (entry.scheduled = true))
     const start = (): void => {
       entry.scheduled = false
       entry.timer = null
@@ -283,7 +286,7 @@ export function createBotHostRead<T>(
       if (whole || entry.parts || entry.more.length > 0) {
         void read(key, entry, whole)
       } else if (!isBotReadPending(entry)) {
-        pendingListeners.forEach((listener) => listener())
+        pendingListeners.get(key)?.forEach((listener) => listener())
       }
     }
     const wait = now ? 0 : entry.startedAt + minIntervalMs - Date.now()

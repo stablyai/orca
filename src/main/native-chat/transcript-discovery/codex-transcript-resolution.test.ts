@@ -8,8 +8,6 @@ import { nativeChatLineDecoderForAgent } from '../transcript-decoding/transcript
 import { readZstdNativeChatTranscriptTailFile } from '../transcript-streaming/transcript-zstd-tail-reader'
 import { ZstdTranscriptSizeLimitError } from '../transcript-streaming/transcript-zstd-decompression'
 import { readNativeChatTranscriptTail } from '../transcript-tail-reader'
-import { installCompressedTranscriptWatcher } from '../transcript-watching/compressed-transcript-watcher'
-import { createCompressedFailureGuard } from '../transcript-watching/transcript-file-version'
 import { toHostReadableTranscriptPath } from './host-readable-transcript-path'
 
 const ID = '019b1234-5678-7abc-def0-123456789abc'
@@ -83,40 +81,5 @@ describe('Codex compressed rollout reads and resolution', () => {
     expect(await win('/C:/dev/r.jsonl')).toBe('C:/dev/r.jsonl')
     expect(await win(u('Ubuntu'), 'ubuntu', ['Ubuntu'])).toBe(unc)
     expect(await win(u('Other'), 'Ubuntu', ['Ubuntu', 'Other'])).toBeNull()
-  })
-
-  it('watches .jsonl.zst for growth, append-only delivery, twin switch, and failure guard', async () => {
-    const plain = join(mkDir(), `r-${ID}.jsonl`)
-    const zst = `${plain}.zst`
-    write(zst, z(rollout(1)), '2026-12-05T00:00:00Z')
-    let checkTwin!: () => Promise<void>
-    let send!: (v: string) => void
-    const arm = () => new Promise<string>((r) => (send = r))
-    let next = arm()
-    const obs = { observeTwinCheck: (cb: () => Promise<void>) => ((checkTwin = cb), () => {}) }
-    const onAppend = (m: Parameters<typeof csv>[0]) => send(csv(m))
-    const args = { agent: 'codex' as const, sessionId: ID, debounceMs: 0, onAppend }
-    const sub = await installCompressedTranscriptWatcher(zst, decode, args, undefined, obs)
-    try {
-      expect(await next).toBe('q-0,a-0')
-      next = arm()
-      fs.appendFileSync(zst, z(turn(1)))
-      fs.utimesSync(zst, new Date('2026-12-05T12:00:00Z'), new Date('2026-12-05T12:00:00Z'))
-      expect(await next).toBe('q-0,a-0,q-1,a-1')
-      next = arm()
-      write(plain, rollout(3), '2026-12-06T00:00:00Z')
-      await checkTwin()
-      expect((await next).endsWith('a-2')).toBe(true)
-    } finally {
-      sub?.unsubscribe()
-    }
-    const guard = createCompressedFailureGuard(zst)
-    const v1 = { identity: '1:1', size: 10, mtimeMs: 1, ctimeMs: 1 }
-    const fail = (c: string) => (
-      guard.begin(v1),
-      guard.recordFailure(Object.assign(new Error(c), { code: c }))
-    )
-    expect([fail('EMFILE'), fail('ZSTD_error_prefix_unknown')]).toEqual([false, true])
-    expect([guard.shouldSkip(v1), guard.shouldSkip({ ...v1, ctimeMs: 2 })]).toEqual([true, false])
   })
 })

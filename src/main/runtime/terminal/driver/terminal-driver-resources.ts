@@ -1,3 +1,4 @@
+import type { RuntimeWorkspaceSelection } from '../../workspaces/runtime-workspace-selection'
 import type { StructuredAgentSessionHostRequest as ChatHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import type { RuntimeServiceCommandSurface } from '../../construction/runtime-service-command-surface'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
@@ -8,7 +9,6 @@ import type { RuntimeAccountController } from '../../agent-session/environment/r
 import type { BrowserNetworkExecutionHost } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import type { BrowserSessionTabSelectionOptions } from '../../browser/tabs/browser-tab-create-publication'
 import type { BrowserOwnerWindowTarget } from '../../browser/commands/browser-command-contracts'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type {
   RuntimeTerminalClose,
@@ -21,14 +21,6 @@ import {
   HEADLESS_RUNTIME_WINDOW_ID,
   type RuntimeTerminalDriverState
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  ApplyLayoutResult,
-  LayoutQueueEntry,
-  PendingSoftLeaverEntry,
-  PtyLayoutState,
-  PtyLayoutTarget,
-  TerminalResizeEvent
-} from '../layout/terminal-layout-state'
 
 import { RuntimeTerminalDriverController } from './runtime-terminal-driver-controller'
 import { RuntimeEdgeCommandController } from '../../construction/runtime-edge-command-controller'
@@ -39,11 +31,9 @@ import { getBrowserHostRequestRegistry } from '../../browser-host/leases/browser
 
 import { RuntimeBrowserDriverController } from '../../browser/driver/runtime-browser-driver-controller'
 import { RemoteDesktopTerminalFloor } from '../layout/remote-desktop-terminal-floor'
-import { TerminalFreshLayoutGuards } from '../layout/terminal-fresh-layout-guards'
 import type { StatsCollector } from '../../../stats/collector'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import { RuntimeWorktreeBaseReconciliation } from '../../workspaces/metadata/runtime-worktree-base-reconciliation'
-import { RuntimeWorktreeRemovalInFlight } from '../../workspaces/removal/runtime-worktree-removal-in-flight'
 import { ServeBrowserTabs } from '../../browser/headless/serve-browser-tabs'
 import { readBrowserTabBar } from '../../browser/tabs/browser-tab-listing'
 import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-bridge/remote-cli-browser-scope'
@@ -55,11 +45,10 @@ import {
 import { readSavedBrowserPageAnnotations } from '../../browser/tabs/browser-tab-annotations'
 import type { ServeBrowserPageState } from '../../browser/headless/serve-browser-tab-layout'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { EmulatorBridge } from '../../../emulator/emulator-bridge'
+import type { EmulatorTabsHost } from '../../emulator/emulator-tabs'
 import { createRuntimeEmulatorCommandHost } from '../../emulator/runtime-emulator-command-host'
 
 export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitOverrideListeners {
-  abstract ensureEmulatorBridge(): Promise<EmulatorBridge | null>
   abstract currentLocalStructuredSessionPresentation(
     ...args: Parameters<ChatPresentation['currentLocalStructuredSessionPresentation']>
   ): ReturnType<ChatPresentation['currentLocalStructuredSessionPresentation']>
@@ -104,7 +93,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     browserPageId: string,
     options?: { skipSavedClose?: boolean }
   ): boolean
-  protected abstract resolveEmulatorWorkspaceId(selector: string): Promise<string>
+  protected abstract readonly workspaceSelection: RuntimeWorkspaceSelection
   protected abstract resolveEmulatorCleanupWorkspaceId(selector: string): Promise<string>
   ownerWindowKeyForWorkspaceKey(_workspaceKey: string): string | null {
     return null
@@ -112,7 +101,6 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   ownerWindowKeyForBrowserTarget(_target: BrowserOwnerWindowTarget): string | null {
     return null
   }
-  abstract requireStore(): RuntimeStore
   abstract getRuntimeId(): string
   abstract hasRawTerminalViewSubscriber(ptyId: string): boolean
   abstract resolveTerminalHandleByProcessIncarnation(
@@ -130,6 +118,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     serializedHostScope: string | null
   ): Promise<'live' | 'exited' | 'unverifiable'>
   abstract closeTerminal(handle: string): Promise<RuntimeTerminalClose>
+  protected abstract emulatorTabsHost(): EmulatorTabsHost
   abstract getExactWorkerProviderSession(
     handle: string,
     observedAfter: number
@@ -145,39 +134,25 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   ): Promise<RuntimeTerminalRead>
 
   abstract getDriver(ptyId: string): RuntimeTerminalDriverState
-  protected abstract enqueueLayout(
-    ptyId: string,
-    target: PtyLayoutTarget
-  ): Promise<ApplyLayoutResult>
-  abstract mobileTookFloor(
-    ptyId: string,
-    clientId: string,
-    previousFloor?: RuntimeTerminalDriverState,
-    isCurrent?: () => boolean
-  ): Promise<void>
-  protected abstract resolveDesktopRestoreTarget(ptyId: string): { cols: number; rows: number }
-  protected abstract savedPhoneFitBaseline(
-    ptyId: string
-  ): { cols: number; rows: number } | undefined
   abstract getTerminalSize(ptyId: string): { cols: number; rows: number } | null
 
-  // Mobile ownership locks desktop input/resize in both renderer and main; clientId selects the active phone viewport (docs/mobile-presence-lock.md).
+  // Mobile ownership locks desktop input/resize in both renderer and main; clientId selects the active phone viewport.
   protected readonly terminalDrivers = new RuntimeTerminalDriverController({
     notifyChanged: (ptyId, next) => this.notifyWindowOfTerminalDriver(ptyId, next),
-    canClaimMobileFloor: (ptyId, clientId) => {
-      const softLeaver = this.pendingSoftLeavers.get(ptyId)
-      return this.mobileSubscribers.get(ptyId)?.has(clientId) || softLeaver?.clientId === clientId
-    },
+    canClaimMobileFloor: (ptyId, clientId) => this.terminalSizes.phones.isPresent(ptyId, clientId),
     commitMobileFloor: (ptyId, clientId, previousFloor, isCurrent) =>
-      this.mobileTookFloor(ptyId, clientId, previousFloor, isCurrent)
+      this.terminalSizes.phoneFloor.takeFloor(ptyId, clientId, previousFloor, isCurrent)
   })
 
   readonly serveBrowserTabs = new ServeBrowserTabs({
-    backend: () => (this.hasAuthoritativeWindow() ? null : this.offscreenBrowserBackend),
+    backend: () =>
+      this.hasAuthoritativeWindow() ? null : this.browserHostBindings.offscreenBackend,
     windowless: () => !this.hasAuthoritativeWindow(),
     livePageIds: (worktreeId) =>
       new Set(
-        (this.agentBrowserBridge?.tabList?.(worktreeId).tabs ?? []).map((tab) => tab.browserPageId)
+        (this.browserHostBindings.agentBridge?.tabList?.(worktreeId).tabs ?? []).map(
+          (tab) => tab.browserPageId
+        )
       ),
     savedWorktreeIds: () =>
       (this.store?.getWorkspaceSessionHostIds?.() ?? []).flatMap((hostId) =>
@@ -186,7 +161,6 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     session: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
     hostId: (worktreeId) => this.getWorkspaceSessionHostIdForWorktree(worktreeId),
     save: (worktreeId, session) => this.setWorkspaceSessionForWorktree(worktreeId, session),
-    // A layout-owner build writes served tabs through `layout.apply`.
     applyLayout: async (command: LayoutCommand, hostId: WorkspaceSessionPartitionId) => {
       const store = this.requireStore()
       if (!store.applyLayoutCommand) {
@@ -200,8 +174,6 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     this.serveBrowserTabs.navigated(page)
   }
 
-  abstract ensureAgentBrowserBridge(): Promise<typeof this.agentBrowserBridge>
-
   protected readonly edgeCommands = new RuntimeEdgeCommandController({
     jiraHost: {
       getSettings: () => this.requireStore().getSettings(),
@@ -209,8 +181,8 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     },
     browserHost: {
       getRuntimeId: () => this.getRuntimeId(),
-      getAgentBrowserBridge: () => this.agentBrowserBridge,
-      ensureAgentBrowserBridge: () => this.ensureAgentBrowserBridge(),
+      getAgentBrowserBridge: () => this.browserHostBindings.agentBridge,
+      ensureAgentBrowserBridge: () => this.browserHostBindings.ensureAgentBridge(),
       resolveWorkspaceSelector: (selector) =>
         resolveBrowserHostWorkspaceSelector(
           selector,
@@ -232,7 +204,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
       getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),
       getAvailableAuthoritativeWindowId: () => this.getAvailableAuthoritativeWindowId(),
       ownerWindowKeyForBrowserTarget: (target) => this.ownerWindowKeyForBrowserTarget(target),
-      getOffscreenBrowserBackend: () => this.offscreenBrowserBackend,
+      getOffscreenBrowserBackend: () => this.browserHostBindings.offscreenBackend,
       markHeadlessBrowserSessionTabActive: this.markHeadlessBrowserSessionTabActive.bind(this),
       notifyHeadlessBrowserSessionTabsChanged: (worktreeId) =>
         this.notifyMobileSessionTabsChanged(worktreeId),
@@ -258,16 +230,16 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     },
     getBrowserCommands: () => this.browserCommands,
     emulatorHost: createRuntimeEmulatorCommandHost({
-      getEmulatorBridge: () => this.emulatorBridge,
-      ensureEmulatorBridge: () => this.ensureEmulatorBridge(),
-      resolveEmulatorWorkspaceId: (selector) => this.resolveEmulatorWorkspaceId(selector),
+      getEmulatorBridge: () => this.emulatorBinding.get(),
+      ensureEmulatorBridge: () => this.emulatorBinding.ensure(),
+      resolveEmulatorWorkspaceId: (selector) => this.workspaceSelection.resolveEmulatorId(selector),
       resolveEmulatorCleanupWorkspaceId: (selector) =>
         this.resolveEmulatorCleanupWorkspaceId(selector),
       getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),
       ownerWindowKeyForWorkspace: (worktreeId) => this.ownerWindowKeyForWorkspaceKey(worktreeId),
       getNotifier: () => this.notifier,
-      onConnectionClosed: (key, cleanup, connectionId) =>
-        this.registerSubscriptionCleanup(key, cleanup, connectionId),
+      getEmulatorTabs: () => this.emulatorTabsHost(),
+      onConnectionClosed: (key, cleanup, id) => this.registerSubscriptionCleanup(key, cleanup, id),
       getStore: () => this.requireStore()
     })
   })
@@ -285,58 +257,31 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     isMobileDriven: (ptyId) => this.getDriver(ptyId).kind === 'mobile',
     // A preview can reconnect before the phone recreates its live override after host restart.
     isPhoneFitHeld: (ptyId) =>
-      this.terminalFitOverrides.has(ptyId) || !!this.savedPhoneFitBaseline(ptyId),
+      this.terminalSizes.records.fitOverrides.has(ptyId) ||
+      !!this.terminalSizes.phoneFits.savedBaseline(ptyId),
     getTerminalSize: (ptyId) => this.getTerminalSize(ptyId) ?? null,
     resolveHostTarget: (ptyId) =>
-      this.savedPhoneFitBaseline(ptyId) ?? this.resolveDesktopRestoreTarget(ptyId),
+      this.terminalSizes.phoneFits.savedBaseline(ptyId) ??
+      this.terminalSizes.layouts.resolveDesktopRestoreTarget(ptyId),
     hostShowsTerminal: (ptyId) =>
       this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID && this.isOwnerPtyId(ptyId),
     applyLayout: async (ptyId, target) => {
-      const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
+      const releaseFreshLayout = this.terminalSizes.records.freshLayouts.acquire(ptyId)
       try {
-        return await this.enqueueLayout(ptyId, target)
+        return await this.terminalSizes.layouts.enqueue(ptyId, target)
       } finally {
         releaseFreshLayout()
       }
     }
   })
 
-  // Keep the leaving client snapshot by PTY for ~250ms so reconnects/older clients avoid banner flashes and capturing phone-fit restore baselines (docs/mobile-presence-lock.md).
-  protected pendingSoftLeavers = new Map<string, PendingSoftLeaverEntry>()
-
-  // Preserve actual renderer pane geometry; phone-fit resizes overwrite ptySizes and must not become desktop restore baselines.
-  protected lastRendererSizes = new Map<string, { cols: number; rows: number }>()
-
-  // Desktop-fit notifications remeasure all panes, sometimes at wrong full width; suppress renderer resizes for 200ms after the server sets correct sizes.
-  protected resizeSuppressedUntil = 0
-
-  // Delay restore 300ms to avoid tab-switch thrashing; key by PTY so one client leaving two terminals retains both timers.
-  protected pendingRestoreTimers = new Map<
-    string,
-    { timer: ReturnType<typeof setTimeout>; clientId: string }
-  >()
-
-  // Inline resized events carry fresh scrollback and monotonic layout seq so mobile drops stale transitions (docs/mobile-terminal-layout-state-machine.md).
-  protected resizeListeners = new Map<string, Set<(event: TerminalResizeEvent) => void>>()
-
-  // applyLayout alone writes layout, fit overrides and PTY resize; triggers enter enqueueLayout (docs/mobile-terminal-layout-state-machine.md).
-  protected layouts = new Map<string, PtyLayoutState>()
-
-  // Serialize resize awaits to preserve seq order; coalesce only same-kind/same-owner viewport ticks, retaining mode/floor changes and other owners for fairness.
-  protected layoutQueues = new Map<string, LayoutQueueEntry>()
-
-  // The first subscribe creates the layout entry; bypass the missing-entry short circuit until that enqueue resolves.
-  protected readonly freshSubscribeGuard = new TerminalFreshLayoutGuards()
-
   protected stats: StatsCollector | null = null
 
   // Why: create and drift probes must share one fetch/freshness owner.
-  protected readonly remoteFetches = new RuntimeRemoteFetchController()
+  readonly remoteFetches = new RuntimeRemoteFetchController()
 
   protected readonly worktreeBaseReconciliation = new RuntimeWorktreeBaseReconciliation(
     this.remoteFetches,
     () => this.notifier
   )
-
-  protected readonly removeManagedWorktreeInFlight = new RuntimeWorktreeRemovalInFlight()
 }

@@ -297,11 +297,12 @@ export class RuntimeWatcherProcessPool {
     this.assignments.delete(dir)
     slot.roots.delete(dir)
     this.lifecycle.isolatedRoots.delete(dir)
-    if (slot.isolated && slot.roots.size === 0 && !slot.retired) {
-      if (!this.quarantineQueue.grantNext(slot)) {
-        this.activeSlots.delete(slot)
-        this.disposeSlot(slot)
-      }
+    if (!slot.isolated || slot.roots.size > 0 || slot.retired) {
+      return
+    }
+    if (!this.quarantineQueue.grantNext(slot)) {
+      this.activeSlots.delete(slot)
+      this.disposeSlot(slot)
     }
   }
 

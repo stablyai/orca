@@ -1,10 +1,14 @@
 import type { Readable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
+import {
+  nativeChatDecodedMessages,
+  type NativeChatDecodedLine
+} from '../transcript-decoding/transcript-decoded-line'
 import { transcriptFallbackId } from './transcript-fallback-id'
 import { inTranscriptFileOrder } from './transcript-file-order'
 
-type TranscriptDecoder = (line: string, fallbackId: string) => NativeChatMessage | null
+type TranscriptDecoder = (line: string, fallbackId: string) => NativeChatDecodedLine
 
 export async function decodeTranscriptStream(
   stream: Readable,
@@ -36,12 +40,13 @@ export async function decodeTranscriptStream(
     if (!line) {
       return
     }
-    const message = decode(line, transcriptFallbackId(filePath, start + relativeOffset))
-    if (message) {
+    const decoded = decode(line, transcriptFallbackId(filePath, start + relativeOffset))
+    for (const [index, message] of nativeChatDecodedMessages(decoded).entries()) {
       const ordered = inTranscriptFileOrder(
         message,
         latest,
-        sourceOrder ? start + relativeOffset : undefined
+        sourceOrder ? start + relativeOffset : undefined,
+        sourceOrder ? index : undefined
       )
       latest = ordered.latest
       messages.push(ordered.message)

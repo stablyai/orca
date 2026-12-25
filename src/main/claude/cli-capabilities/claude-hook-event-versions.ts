@@ -4,6 +4,7 @@ import {
 } from '../../../shared/app-lifecycle/identity/app-version'
 import { runProcess } from '@orca/process-host'
 import path from 'node:path'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../lib/background-probe-no-install-env'
 import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
 
 // Unknown hook events make older CLIs reject all settings, including user hooks.
@@ -98,7 +99,6 @@ export function claudeAcceptsExecFormHooks(version: string | null | undefined): 
   return claudeVersionReaches(version, CLAUDE_HOOK_EXEC_FORM_FIRST_VERSION)
 }
 
-// Unknown versions stay synchronous, which every Claude accepts.
 export function claudeRunsAsyncPromptHook(version: string | null | undefined): boolean {
   return claudeVersionReaches(version, CLAUDE_ASYNC_PROMPT_HOOK_FIRST_VERSION)
 }
@@ -128,12 +128,13 @@ export async function probeClaudeCliVersion(
     const executableDir = path.dirname(executablePath)
     const inheritedPath = process.env[pathKey]
     const probeEnv: NodeJS.ProcessEnv = launch?.env
-      ? { ...launch.env }
+      ? { ...launch.env, ...BACKGROUND_PROBE_NO_INSTALL_ENV }
       : {
           ...process.env,
           [pathKey]: inheritedPath
             ? `${executableDir}${path.delimiter}${inheritedPath}`
-            : executableDir
+            : executableDir,
+          ...BACKGROUND_PROBE_NO_INSTALL_ENV
         }
     boundWindowsPathEnv(probeEnv)
     const result = await runProcess({

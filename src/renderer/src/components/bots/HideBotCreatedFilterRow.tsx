@@ -1,5 +1,5 @@
 import React from 'react'
-import { Bot } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
@@ -21,7 +21,7 @@ export function HideBotCreatedFilterRow(): React.JSX.Element | null {
   }
   return (
     <FilterToggleRow
-      icon={<Bot className="size-3.5" />}
+      icon={<BotFaceIcon className="size-3.5" />}
       label={t('bots.workspaces.hideBotWorkspaces', 'Hide bot workspaces')}
       ariaLabel={t(
         'bots.workspaces.hideBotWorkspacesAria',

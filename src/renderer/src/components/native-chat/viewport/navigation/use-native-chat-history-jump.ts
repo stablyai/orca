@@ -17,6 +17,8 @@ export type NativeChatHistoryJumpTarget =
       offset?: number
       sequence?: number
       budget?: { pages: number }
+      /** Open the closed turn that hides the message. */
+      unfold?: true
       /** `landed` only finds the row; this tells once the row is in view. */
       onShown?: () => void
     }
@@ -33,7 +35,7 @@ export type HistoryJumpResult =
 
 export type NativeChatHistoryJumpStep = (
   target: NativeChatHistoryJumpTarget
-) => 'landed' | 'page' | 'stop'
+) => 'landed' | 'page' | 'stop' | 'unfolding'
 
 /** A rail pick lands once its message has a slot; an omitted one stops. */
 export function nativeChatRailJumpStep(
@@ -113,6 +115,7 @@ export function useNativeChatHistoryJump({
     ): Promise<HistoryJumpResult> => {
       const budget = target.kind === 'item' ? target.budget : undefined
       let retryAfterActivation = target.kind === 'subagent' || (target.kind === 'item' && !budget)
+      let unfolded = false
       let pages = 0
       for (;;) {
         if (signal.aborted) {
@@ -121,6 +124,14 @@ export function useNativeChatHistoryJump({
         const next = committedRef.current.step(target)
         if (next === 'landed') {
           return 'landed'
+        }
+        if (next === 'unfolding') {
+          if (unfolded) {
+            return 'missing'
+          }
+          unfolded = true
+          await nextCommit(signal)
+          continue
         }
         // A linked message may be newer than the warm tail, even when older history is exhausted.
         if (target.kind === 'item' && !budget && committedRef.current.readCurrent === false) {

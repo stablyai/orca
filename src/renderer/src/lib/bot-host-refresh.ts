@@ -12,6 +12,10 @@ import {
   readNumbers,
   type BotNeedsYouCounts
 } from '../../../shared/bots/bot-change-scope'
+import {
+  createPairedHostReadLimiter,
+  PAIRED_READS_AT_ONCE
+} from '../../../shared/bots/paired-host-read-limiter'
 import { onBotsChanged } from './bots-changed-window-event'
 import {
   markBotsListFailed,
@@ -50,31 +54,10 @@ function hostRefresh(hostId: ExecutionHostId): HostRefresh {
   return entry
 }
 
-// Paired servers read a few at a time, so 50 reconnecting at once never send 50 lists together.
-const PAIRED_READS_AT_ONCE = 4
 // A connected server that never answers gives up its slot, so it can't hold the others' reads.
 export const BOTS_LIST_TIMEOUT_MS = 30_000
-let pairedReads = 0
-const pairedReadQueue: (() => void)[] = []
-
-async function withPairedReadSlot<T>(read: () => Promise<T>): Promise<T> {
-  if (pairedReads < PAIRED_READS_AT_ONCE) {
-    pairedReads += 1
-  } else {
-    // A finished read hands its slot straight to the next, so the count never overshoots.
-    await new Promise<void>((resolve) => pairedReadQueue.push(resolve))
-  }
-  try {
-    return await read()
-  } finally {
-    const next = pairedReadQueue.shift()
-    if (next) {
-      next()
-    } else {
-      pairedReads -= 1
-    }
-  }
-}
+const pairedReadLimiter = createPairedHostReadLimiter(PAIRED_READS_AT_ONCE)
+const withPairedReadSlot = <T>(read: () => Promise<T>): Promise<T> => pairedReadLimiter.run(read)
 
 type BotsListAnswer = {
   bots: Bot[]

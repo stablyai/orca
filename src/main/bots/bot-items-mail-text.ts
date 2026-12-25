@@ -137,7 +137,7 @@ export function botItemChangeMail(
       : null,
     replied ? `${who} replied on the item, so it moved to In progress. ${REASK_GUIDANCE}` : null,
     tos.some(isClosed)
-      ? 'If something linked to a closed item is still running, stop or redirect it.'
+      ? 'If work on a closed item is still running, stop or redirect it. Any recurring automation stays on.'
       : null,
     tos.includes('waiting')
       ? "A Waiting item waits on what its note says: leave it until that happens, and don't start work on it."
