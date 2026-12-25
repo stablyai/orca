@@ -74,7 +74,7 @@ it('imports a final reply followed by hook metadata exactly once and declines un
     leafUuid: 'a0',
     claudeConfigDir: configDir,
     cwd: launchDirectory,
-    sink: createAtRestHistorySink(journal, view.currentFence),
+    sink: createAtRestHistorySink({ journal, record: view }),
     skipEmptyCommit: true,
     logger
   })
@@ -327,6 +327,13 @@ it('never repairs a running turn and retries transient write failures without ca
   expect(
     readAgentJournalTurn((await runningChat.journal.reads.runningTurn())?.item.body)?.state
   ).toBe('running')
+  await runningChat.journal.appendItem(
+    { provider: 'orca', clientMessageId: 'turn-running' },
+    { kind: 'turn', turnId: 't-running', state: 'completed', completedAt: TEST_NOW + 6000 },
+    { fence: 1, turnScope: { kind: 'thread' } }
+  )
+  await reconciler.reconcile(input(runningChat))
+  expect(await readTexts(runningChat.journal)).toContain('Finished reply')
 
   const { view, journal, logger } = await setup({
     sessionId: 'transient-retry-chat',

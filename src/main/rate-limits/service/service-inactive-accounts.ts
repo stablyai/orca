@@ -16,19 +16,22 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
   async fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false, force = false): Promise<void> {
     await runInactiveClaudeAccountsCoordinator(
       {
+        coord: this.inactiveClaudeCoord,
         isEnabled: (preview) =>
           this.isClaudeOAuthUsageEnabled() &&
           (preview
             ? this.providerUsageGate.getPolicy('claude', false, true) !== 'disabled'
             : this.isProviderUsageEnabled('claude')),
         isStopped: () => this.publicationStopped,
-        getLastFetchAt: () => this.lastInactiveClaudeFetchAt,
+        getLastFetchAt: () =>
+          this.inactiveClaudeCoord.lastFetchGen === this.inactiveClaudeAccountsGeneration
+            ? this.lastInactiveClaudeFetchAt
+            : 0,
         setLastFetchAt: (at) => {
           this.lastInactiveClaudeFetchAt = at
+          this.inactiveClaudeCoord.lastFetchGen = this.inactiveClaudeAccountsGeneration
         },
-        pruneState: () => this.pruneInactiveClaudeState(),
         resolveAccounts: () => this.inactiveClaudeAccountsResolver?.() ?? [],
-        isCurrentAccount: (id) => this.isCurrentInactiveClaudeAccount(id),
         isRetryAfterActive: (limits) => this.isRetryAfterActive(limits),
         getGeneration: () => this.inactiveClaudeAccountsGeneration,
         beginCycle: () => {
@@ -39,25 +42,12 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         readsByHome: () => this.claudeReadsByHome(),
         allowUsagePanelSupplement: () => this.shouldAllowClaudeUsagePanelSupplement(),
         networkProxySettings: () => this.networkProxySettingsResolver?.(),
-        rejectedTokens: this.inactiveClaudeRejectedTokens,
         cache: this.inactiveClaudeCache,
         fetching: this.inactiveClaudeFetching,
         mergeFetch: (fresh, before, current, startedAt) =>
           this.mergeInactiveClaudeFetch(fresh, before, current, startedAt),
         recordReading: (limits, accountId) => this.recordUsageReading(limits, accountId),
-        pushToRenderer: () => this.pushToRenderer(),
-        getActivePass: () => this.inactiveClaudeActivePass,
-        setActivePass: (pass) => {
-          this.inactiveClaudeActivePass = pass
-        },
-        takeQueuedForce: () => {
-          const queued = this.inactiveClaudeQueuedForce
-          this.inactiveClaudeQueuedForce = null
-          return queued
-        },
-        setQueuedForce: (queued) => {
-          this.inactiveClaudeQueuedForce = queued
-        }
+        pushToRenderer: () => this.pushToRenderer()
       },
       nativeChatPreview,
       force
@@ -72,7 +62,23 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       return
     }
     this.pruneInactiveCodexState()
-    if (this.inactiveCodexFetchInFlight) {
+    const active = this.inactiveCodexFetchInFlight
+    if (active) {
+      if (!force) {
+        return
+      }
+      const requestedGeneration = this.inactiveCodexAccountsGeneration
+      if (active.generation === requestedGeneration) {
+        return active.done
+      }
+      // An account switch discards the old pass, so it cannot satisfy a later manual refresh.
+      await active.done
+      if (
+        !this.publicationStopped &&
+        requestedGeneration === this.inactiveCodexAccountsGeneration
+      ) {
+        return this.fetchInactiveCodexAccountsOnOpen(true)
+      }
       return
     }
     const accounts = (this.inactiveCodexAccountsResolver?.() ?? []).filter(
@@ -87,7 +93,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     const signal = this.providerUsageFetchSignal('codex', controller.signal)
     const isCancelled = (): boolean =>
       signal.aborted || fetchGeneration !== this.inactiveCodexAccountsGeneration
-    this.inactiveCodexFetchInFlight = true
+    const done = Promise.withResolvers<void>()
+    this.inactiveCodexFetchInFlight = { generation: fetchGeneration, done: done.promise }
 
     let staggerNextProbe = false
     const concurrentReads: Promise<void>[] = []
@@ -125,7 +132,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       }
     } finally {
       await Promise.all(concurrentReads)
-      this.inactiveCodexFetchInFlight = false
+      this.inactiveCodexFetchInFlight = null
+      done.resolve()
       this.finishFetchCycle(controller)
     }
     if (!isCancelled()) {
@@ -196,6 +204,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
 
   evictInactiveClaudeCache(accountId: string): void {
     this.inactiveClaudeAccountsGeneration += 1
+    this.lastInactiveClaudeFetchAt = 0
+    this.inactiveClaudeCoord.activePass?.abort()
     this.inactiveClaudeCache.delete(accountId)
     this.inactiveClaudeFetching.delete(accountId)
     this.pushToRenderer()

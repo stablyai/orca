@@ -114,6 +114,16 @@ export function loadedBotGroupHomeFolderIds(runtime: OrcaRuntimeService): readon
   return botGroupRuntimes.get(runtime)?.homeFolderIds() ?? []
 }
 
+/** A loaded group member session's bot, without loading group storage. */
+export function loadedBotGroupMemberBotId(
+  runtime: OrcaRuntimeService,
+  sessionId: string
+): string | undefined {
+  return isBotGroupMemberSession(sessionId)
+    ? botGroupRuntimes.get(runtime)?.store.memberOf(sessionId)?.member.botId
+    : undefined
+}
+
 /** The bot acting in the group home `workspaceKey`: the member whose chat the session is,
  *  else the room's reply bot, else its first member. */
 export function groupHomeMemberBot(

@@ -18,6 +18,7 @@ type GitLabRawNote = {
   resolvable?: boolean
   resolved?: boolean
   position?: {
+    head_sha?: string | null
     old_path?: string | null
     new_path?: string | null
     old_line?: number | null
@@ -33,11 +34,14 @@ export type GitLabRawDiscussion = {
 
 function flattenDiscussions(
   discussions: GitLabRawDiscussion[],
-  viewerUsername: string | null
+  viewerUsername: string | null,
+  mrHeadSha: string | undefined
 ): MRComment[] {
   const out: MRComment[] = []
   for (const discussion of discussions) {
     const notes = discussion.notes ?? []
+    // GitLab also assigns discussion IDs to standalone comments that cannot be resolved.
+    const threadId = discussion.individual_note ? undefined : discussion.id
     for (const note of notes) {
       if (note.system === true) {
         continue
@@ -45,6 +49,11 @@ function flattenDiscussions(
       // Why: notes on removed lines set only old_line; GitHub LEFT threads also report old-file lines.
       const path = note.position?.new_path ?? note.position?.old_path
       const line = note.position?.new_line ?? note.position?.old_line
+      const onRemovedLine =
+        typeof note.position?.old_line === 'number' && note.position.new_line == null
+      // GitLab moves a note's position to each new head until its code changes, then leaves it behind.
+      const positionHeadSha = note.position?.head_sha
+      const isOutdated = Boolean(mrHeadSha && positionHeadSha && positionHeadSha !== mrHeadSha)
       out.push({
         id: note.id ?? 0,
         author: note.author?.username ?? 'unknown',
@@ -54,9 +63,11 @@ function flattenDiscussions(
         url: '',
         isBot: note.author?.state === 'bot',
         ...viewerAuthorship(note.author?.username, viewerUsername),
-        ...(discussion.id ? { threadId: discussion.id } : {}),
-        ...(note.resolvable === true ? { isResolved: note.resolved === true } : {}),
+        ...(threadId ? { threadId } : {}),
+        ...(threadId && note.resolvable === true ? { isResolved: note.resolved === true } : {}),
         ...(path ? { path } : {}),
+        ...(isOutdated ? { isOutdated } : {}),
+        ...(onRemovedLine ? { side: 'LEFT' as const } : {}),
         ...(typeof line === 'number' ? { line } : {})
       })
     }
@@ -71,12 +82,13 @@ export async function fetchDiscussionComments(
   iid: number,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  markViewer = true
+  markViewer = true,
+  mrHeadSha?: Promise<string | undefined>
 ): Promise<MRComment[]> {
   const resource = type === 'mr' ? 'merge_requests' : 'issues'
   const hostArgs = glabHostnameArgs(projectRef, connectionId)
   const options = glabRepoExecOptions(repoPath, connectionId, localGitOptions)
-  const [discussions, viewerUsername] = await Promise.all([
+  const [discussions, viewerUsername, headSha] = await Promise.all([
     fetchAllGitLabPages<GitLabRawDiscussion>(
       repoPath,
       projectRef,
@@ -90,7 +102,8 @@ export async function fetchDiscussionComments(
           ({ username }) => (typeof username === 'string' ? username : null),
           () => null
         )
-      : null
+      : null,
+    mrHeadSha
   ])
-  return flattenDiscussions(discussions, viewerUsername)
+  return flattenDiscussions(discussions, viewerUsername, headSha)
 }

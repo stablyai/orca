@@ -10,10 +10,7 @@ import type {
   WorkspaceSpaceScanProgress,
   WorkspaceSpaceWorktree
 } from '../../../../../shared/workspace-disk-space/workspace-space-types'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 function isOptionalString(value: unknown): boolean {
   return value === undefined || typeof value === 'string'
@@ -21,7 +18,7 @@ function isOptionalString(value: unknown): boolean {
 
 function isWorkspaceSpaceItem(value: unknown): boolean {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.name === 'string' &&
     typeof value.path === 'string' &&
     typeof value.kind === 'string' &&
@@ -31,7 +28,7 @@ function isWorkspaceSpaceItem(value: unknown): boolean {
 
 function isWorkspaceSpaceRepoSummary(value: unknown): value is WorkspaceSpaceRepoSummary {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.repoId === 'string' &&
     isOptionalString(value.executionHostId) &&
     typeof value.displayName === 'string' &&
@@ -48,7 +45,7 @@ function isWorkspaceSpaceRepoSummary(value: unknown): value is WorkspaceSpaceRep
 
 function isWorkspaceSpaceWorktree(value: unknown): value is WorkspaceSpaceWorktree {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.worktreeId === 'string' &&
     typeof value.repoId === 'string' &&
     isOptionalString(value.executionHostId) &&
@@ -58,6 +55,7 @@ function isWorkspaceSpaceWorktree(value: unknown): value is WorkspaceSpaceWorktr
     typeof value.path === 'string' &&
     typeof value.branch === 'string' &&
     typeof value.isMainWorktree === 'boolean' &&
+    (value.isFolder === undefined || typeof value.isFolder === 'boolean') &&
     typeof value.isRemote === 'boolean' &&
     typeof value.isSparse === 'boolean' &&
     typeof value.canDelete === 'boolean' &&
@@ -77,7 +75,7 @@ function isWorkspaceSpaceWorktree(value: unknown): value is WorkspaceSpaceWorktr
 
 function isWorkspaceSpaceMeasurement(value: unknown): boolean {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.worktreeId === 'string' &&
     isOptionalString(value.executionHostId) &&
     typeof value.status === 'string' &&
@@ -98,7 +96,7 @@ function hasWorkspaceSpaceAnalysisHeaderFields(value: Record<string, unknown>): 
 
 function isWorkspaceSpaceAnalysisHeader(value: unknown): value is WorkspaceSpaceAnalysisHeader {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     hasWorkspaceSpaceAnalysisHeaderFields(value) &&
     typeof value.repoCount === 'number'
   )
@@ -106,7 +104,7 @@ function isWorkspaceSpaceAnalysisHeader(value: unknown): value is WorkspaceSpace
 
 export function isWorkspaceSpaceAnalysis(value: unknown): value is WorkspaceSpaceAnalysis {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     hasWorkspaceSpaceAnalysisHeaderFields(value) &&
     Array.isArray(value.repos) &&
     value.repos.every(isWorkspaceSpaceRepoSummary) &&
@@ -118,7 +116,7 @@ export function isWorkspaceSpaceAnalysis(value: unknown): value is WorkspaceSpac
 export function isWorkspaceSpaceAnalyzeResult(
   value: unknown
 ): value is WorkspaceSpaceAnalyzeResult {
-  if (!isRecord(value) || typeof value.ok !== 'boolean') {
+  if (!isPlainRecord(value) || typeof value.ok !== 'boolean') {
     return false
   }
   return value.ok ? isWorkspaceSpaceAnalysis(value.analysis) : value.cancelled === true
@@ -126,7 +124,7 @@ export function isWorkspaceSpaceAnalyzeResult(
 
 function isWorkspaceSpaceScanProgress(value: unknown): value is WorkspaceSpaceScanProgress {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.scanId === 'string' &&
     (value.state === 'running' || value.state === 'cancelling') &&
     typeof value.startedAt === 'number' &&
@@ -145,7 +143,7 @@ function isWorkspaceSpaceScanProgress(value: unknown): value is WorkspaceSpaceSc
 export type ParsedAnalyzeStreamFrame = WorkspaceSpaceAnalyzeStreamFrame | { kind: 'invalid-result' }
 
 export function readAnalyzeStreamFrame(value: unknown): ParsedAnalyzeStreamFrame | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   if (value.kind === 'progress' && isWorkspaceSpaceScanProgress(value.progress)) {
@@ -170,7 +168,7 @@ function isNonNegativeInt(value: unknown): value is number {
 
 function isWorkspaceSpaceAnalysisPage(value: unknown): value is WorkspaceSpaceAnalysisPage {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.analysisId === 'string' &&
     value.analysisId.length > 0 &&
     isWorkspaceSpaceAnalysisHeader(value.header) &&
@@ -187,7 +185,7 @@ function isWorkspaceSpaceAnalysisPage(value: unknown): value is WorkspaceSpaceAn
 export function readAnalysisPageResponse(
   value: unknown
 ): WorkspaceSpaceAnalysisPageResponse | null {
-  if (!isRecord(value) || typeof value.empty !== 'boolean') {
+  if (!isPlainRecord(value) || typeof value.empty !== 'boolean') {
     return null
   }
   if (value.empty) {
@@ -293,7 +291,7 @@ export function toAnalyzeError(error: unknown): Error {
   if (error instanceof Error) {
     return error
   }
-  if (isRecord(error) && typeof error.message === 'string' && error.message.length > 0) {
+  if (isPlainRecord(error) && typeof error.message === 'string' && error.message.length > 0) {
     return new Error(error.message)
   }
   return new Error(String(error))

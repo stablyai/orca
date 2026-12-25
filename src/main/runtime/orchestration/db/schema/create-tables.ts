@@ -32,6 +32,9 @@ export function createTables(this: OrchestrationDb): void {
   if (!this.hasColumn('bot_conversation_acts_for', 'list_holder')) {
     this.db.exec('ALTER TABLE bot_conversation_acts_for ADD COLUMN list_holder TEXT')
   }
+  if (!this.hasColumn('bot_conversation_acts_for', 'automation_id')) {
+    this.db.exec('ALTER TABLE bot_conversation_acts_for ADD COLUMN automation_id TEXT')
+  }
   this.db.exec(
     'CREATE INDEX IF NOT EXISTS idx_bot_conversation_acts_for_list_holder ON bot_conversation_acts_for(list_holder) WHERE list_holder IS NOT NULL'
   )

@@ -79,6 +79,7 @@ export function useTerminalPaneGlobalEffects({
   const previousManagerRef = useRef<PaneManager | null>(null)
   const wasVisibleRef = useRef(true)
   const wasWorktreeActiveRef = useRef(isWorktreeActive)
+  const wasChatViewRef = useRef(isChatViewMode)
   const hasCompletedVisibleResumeRef = useRef(false)
   const renderingSuspendedByVisibilityRef = useRef(false)
   const hiddenReasonRef = useRef<TerminalHiddenReason | null>(null)
@@ -172,6 +173,8 @@ export function useTerminalPaneGlobalEffects({
     const container = containerRef.current
     const wasVisible = wasVisibleRef.current
     const wasWorktreeActive = wasWorktreeActiveRef.current
+    const chatViewChanged = wasChatViewRef.current !== isChatViewMode
+    wasChatViewRef.current = isChatViewMode
     isActiveRef.current = isActive
     isVisibleRef.current = rendererVisible
     if (rendererVisible) {
@@ -188,6 +191,7 @@ export function useTerminalPaneGlobalEffects({
         isActive,
         // Tab-wide chat covers only its chat leaf; active split terminals still need reveal focus.
         isChatViewMode: isChatViewMode && activePaneIsCoveredByNativeChat(manager),
+        chatViewChanged,
         wasVisible,
         shouldUseLightTabResume,
         captureViewportPositions,
@@ -295,5 +299,5 @@ export function useTerminalPaneGlobalEffects({
 
   useTerminalProgrammaticPasteEvent({ tabId, managerRef, paneTransportsRef })
 
-  useTerminalDictationInsertEvent({ isActiveRef, managerRef, paneTransportsRef, tabId })
+  useTerminalDictationInsertEvent({ isActiveRef, managerRef, paneTransportsRef, tabId, worktreeId })
 }

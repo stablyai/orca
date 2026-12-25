@@ -8,12 +8,13 @@ import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
+import { createBotContextClearedHook } from './bot-home-clear'
 import type { botEffectiveLaunchOptions } from './bot-start-options'
 import type { NewChatPermissionSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotLookAroundStore } from './bot-look-around-store'
-import type { BotTurnNoteRead } from './bot-active-work'
+import type { BotTurnNoteRead } from './bot-idle-items-note'
 import {
   createSessionLaunchedToolsStore,
   sessionHostMcpChanges,
@@ -26,10 +27,10 @@ import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
 import { createBotOwnSkillsTurnSync } from './bot-own-skills-turn-sync'
-import type { BotRecentChatsSection } from './bot-recent-chats'
+import type { BotTurnNotes } from './bot-turn-notes'
 import { botFirstRun } from './bot-first-run'
 import { botOwnSkillFolders } from './bot-own-skills'
-import { botSessionInstructions } from './bot-session-instructions'
+import { botTurnChatApps, createBotSessionInstructionsResolver } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
@@ -67,8 +68,8 @@ export function botStructuredSessionWiring(
       getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
         NewChatPermissionSettings
     } & BotProjectRuntimeEnvStore
-    /** First-run setup's end, each bot's MEMORY.md, and owner Home Chat composer-switch default sync. */
-    bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome'>
+    /** First-run setup's end, each bot's MEMORY.md, and what a Home Chat's switch or clear saves. */
+    bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome' | 'homeCleared'>
     /** The bot's chats as a turn end reads them. */
     chats: BotChatJournal
     /** Which worker a turn's conversation handed its code work to. */
@@ -77,11 +78,11 @@ export function botStructuredSessionWiring(
     /** A turn ended: one that worked on another bot's request and left it unanswered tells that bot. */
     requestTurnEnded?: (sessionId: string, turnId: string, ended?: TurnEndedVerdict) => void
     /** A turn's reply is final, before work it started finishes: a group member's goes to its room. */
-    turnReplied: (sessionId: string, turnId: string) => void
+    turnReplied: (sessionId: string, turnId: string, placed?: Promise<void>) => void
     /** The bots the host holds when this is installed; none when it has no store yet. */
     botsAtInstall?: readonly Bot[]
     /** What the bot's other chats did lately, as a turn of this chat may hear of it. */
-    recentChats?: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
+    recentChats?: BotTurnNotes['recentChats']
     /** The every-fifth-turn note on questions an owner chat left unanswered; null on other turns. */
     unansweredQuestionNote?: BotTurnNoteRead
     /** A bot's chats on this host, each with whether it takes mail, as `sessionId` asks. */
@@ -92,6 +93,8 @@ export function botStructuredSessionWiring(
     clientName?: (installationId: string) => string | null
     /** Moves saved values an older Orca left behind out of reach; a launch waits for it. */
     scrubToolSecrets?: (bot: Bot, agent?: BotAgent) => Promise<void>
+    /** Connected iMessage bot id on this host, if paired. */
+    imessageBotId?: () => string | null
   }
 ): Required<
   Pick<
@@ -106,6 +109,7 @@ export function botStructuredSessionWiring(
     | 'reportSessionLinkedSkills'
     | 'prepareSessionLaunch'
     | 'onProviderSwitched'
+    | 'onContextCleared'
     | 'resolveDefaultTargetSelection'
     | 'configuredPermissionMode'
     | 'turnContext'
@@ -178,7 +182,9 @@ export function botStructuredSessionWiring(
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null
+    (botId) => botById(botId) ?? null,
+    undefined,
+    botTurnChatApps(botById, deps.imessageBotId)
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {
@@ -203,16 +209,11 @@ export function botStructuredSessionWiring(
     }
   }
   const mentions = createBotSessionMentions({ botById, ...deps })
+  const baseInstructions = createBotSessionInstructionsResolver(turnContext, deps.imessageBotId)
   return {
     resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
       const bot = ownSkills.noteSession(record)
-      const base = await botSessionInstructions(
-        turnContext,
-        bot ? [bot] : [],
-        { ...record, instructionsEachStart: eachStart },
-        launchDirectory,
-        linkedSkills
-      )
+      const base = await baseInstructions(bot, record, launchDirectory, linkedSkills, eachStart)
       return appendBotBoundProjectInstructions(base, bot, deps.store())
     },
     resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
@@ -232,6 +233,7 @@ export function botStructuredSessionWiring(
       onSessionObserved: ownSkills.noteSession,
       getSettings: () => deps.store().getSettings?.() ?? {}
     }),
+    onContextCleared: createBotContextClearedHook({ ...deps, botOfRecord }),
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
     resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
       const bot = botOfRecord(record)
@@ -310,10 +312,10 @@ export function botStructuredSessionWiring(
         deps.requestTurnEnded?.(sessionId, turnId, ended)
         turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote, ended, recordKeys)
       },
-      turnReplied: (sessionId, turnId, readItems) => {
+      turnReplied: (sessionId, turnId, readItems, placed) => {
         ownSkills.turnReplied(sessionId)
         turnContext.turnReplied?.(sessionId, turnId, readItems)
-        deps.turnReplied(sessionId, turnId)
+        deps.turnReplied(sessionId, turnId, placed)
       },
       dispose: ownSkills.dispose
     },

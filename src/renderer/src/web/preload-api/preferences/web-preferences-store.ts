@@ -22,6 +22,8 @@ import * as cardPreferences from '../workspaces/web-worktree-card-style-sync'
 import { seedBrowserCohortDefaults } from './web-defaults-cohort'
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
+let skillsPageOwner: string | null = null
+
 export type WebSettingsApi = NonNullable<PreloadApi['settings']>
 type SettingsResult = { settings: Partial<GlobalSettings> }
 
@@ -57,6 +59,7 @@ export function getStoredSettings(): GlobalSettings {
       stored.experimentalWorktreeCardV2 !== migratedStored.experimentalWorktreeCardV2 ||
       stored.worktreeCardStyleInSettings !== migratedStored.worktreeCardStyleInSettings ||
       stored.nativeChatComposerDetails !== migratedStored.nativeChatComposerDetails ||
+      stored.nativeChatMarkNewMessages !== migratedStored.nativeChatMarkNewMessages ||
       prefNorm.needsChatUiChoiceCarry(stored) ||
       stored.uiLanguagePortugueseMigrationApplied !== true)
   ) {
@@ -94,14 +97,13 @@ export function writeStoredSettings(
   const stored = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
   const durable = prefNorm.retainOriginalWebChatSetting(settings, stored)
   delete durable.nativeChatAutoContinueAfterUsageLimit
+  delete durable.skillsPageAvailable
   if (explicitActiveRuntimeEnvironmentId !== undefined) {
     durable.activeRuntimeEnvironmentId = explicitActiveRuntimeEnvironmentId
+  } else if (Object.hasOwn(stored, 'activeRuntimeEnvironmentId')) {
+    durable.activeRuntimeEnvironmentId = stored.activeRuntimeEnvironmentId ?? null
   } else {
-    if (Object.hasOwn(stored, 'activeRuntimeEnvironmentId')) {
-      durable.activeRuntimeEnvironmentId = stored.activeRuntimeEnvironmentId ?? null
-    } else {
-      delete durable.activeRuntimeEnvironmentId
-    }
+    delete durable.activeRuntimeEnvironmentId
   }
   writeJson(SETTINGS_STORAGE_KEY, durable)
 }
@@ -148,6 +150,8 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
       runtimeSettings.minimaxUsageModels = result.settings.minimaxUsageModels
     }
     if (zcodePlanSiteOwner(currentEnvironment) === requestedSiteOwner) {
+      // Older hosts predate the rollout and retain access.
+      skillsPageOwner = result.settings.skillsPageAvailable !== false ? requestedSiteOwner : null
       webRuntimeState.zcodePlanSiteRuntimeOwner = requestedSiteOwner
       const site = result.settings.zcodePlanSite
       webRuntimeState.zcodePlanSiteRuntimeValue =
@@ -185,6 +189,8 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
 export function settingsForActiveVisibilityOwner(settings: GlobalSettings): GlobalSettings {
   const environment = requireActiveEnvironmentOrNull()
   const ownedSettings = chatSettings.project(settingsForZcodePlanSiteOwner(settings, environment))
+  ownedSettings.skillsPageAvailable =
+    skillsPageOwner !== null && zcodePlanSiteOwner(environment) === skillsPageOwner
   if (!environment) {
     return ownedSettings
   }

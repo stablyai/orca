@@ -33,6 +33,10 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
       ...e.PLUGIN_INSTALL_METHODS
     ]
   }),
+  group(
+    ['clientWrite.'],
+    async () => (await import('./client-writes/client-write-methods')).CLIENT_WRITE_METHODS
+  ),
   group(['updater.'], async () => (await import('./updater/updater')).UPDATER_METHODS),
   group(['aiVault.'], async () => (await import('./history/ai-vault')).AI_VAULT_METHODS),
   group(['preflight.'], async () => (await import('./preflight/preflight')).PREFLIGHT_METHODS),
@@ -49,6 +53,11 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   group([], async () => (await import('./host-management/recipe-vm-wake')).RECIPE_VM_WAKE_METHODS, {
     exactNames: ['runtimeEnvironment.wakeRecipeVm']
   }),
+  group(
+    [],
+    async () => (await import('./host-management/wsl-host-reconnect')).WSL_HOST_RECONNECT_METHODS,
+    { exactNames: ['runtimeEnvironment.reconnectWslHost'] }
+  ),
   group(
     [],
     async () => (await import('./host-management/environment-doctor')).ENVIRONMENT_DOCTOR_METHODS,
