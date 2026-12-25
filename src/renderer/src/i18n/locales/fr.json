@@ -30066,6 +30066,8 @@
       "worktreeNavigateDown": "Worktree suivant",
       "workspaceCreate": "Créer un worktree",
       "workspaceRename": "Renommer le worktree",
+      "workspaceMoveToDone": "Déplacer l'espace de travail vers Terminé",
+      "workspaceMoveToStatus": "Déplacer l'espace de travail vers un statut…",
       "voiceDictation": "Dictée",
       "sidebarExplorerToggle": "Afficher l'explorateur",
       "sidebarFocusWorktreeList": "Placer le focus sur la liste des worktrees",

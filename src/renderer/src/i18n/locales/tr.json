@@ -29597,6 +29597,8 @@
       "worktreeNavigateDown": "Sonraki worktree",
       "workspaceCreate": "Worktree oluştur",
       "workspaceRename": "Worktree'yi yeniden adlandır",
+      "workspaceMoveToDone": "Çalışma alanını Tamamlandı durumuna taşı",
+      "workspaceMoveToStatus": "Çalışma alanını duruma taşı…",
       "voiceDictation": "Dikte",
       "sidebarExplorerToggle": "Gezgin bölümünü göster",
       "sidebarFocusWorktreeList": "Worktree listesine odaklan",

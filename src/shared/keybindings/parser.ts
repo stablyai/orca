@@ -270,6 +270,20 @@ export function canonicalizeParsedKeybinding(parsed: ParsedKeybinding): string {
   return parts.join('+')
 }
 
+const SINGLE_CHARACTER_PUNCTUATION_KEYS = new Set([
+  'BracketLeft',
+  'BracketRight',
+  'Minus',
+  'Equal',
+  'Comma',
+  'Period',
+  'Slash',
+  'Backslash',
+  'Semicolon',
+  'Quote',
+  'Backquote'
+])
+
 export function isSafeBareKey(parsed: ParsedKeybinding): boolean {
   if (parsed.mod || parsed.meta || parsed.control || parsed.alt) {
     return false
@@ -293,5 +307,19 @@ export function isSafeBareKey(parsed: ParsedKeybinding): boolean {
       'PageUp',
       'PageDown'
     ].includes(parsed.key)
+  )
+}
+
+export function isSafeSingleKey(parsed: ParsedKeybinding): boolean {
+  if (parsed.mod || parsed.meta || parsed.control || parsed.alt || parsed.shift) {
+    return isSafeBareKey(parsed)
+  }
+  if (isSafeBareKey(parsed)) {
+    return true
+  }
+  return (
+    (parsed.key.length === 1 &&
+      ((parsed.key >= 'A' && parsed.key <= 'Z') || (parsed.key >= '0' && parsed.key <= '9'))) ||
+    SINGLE_CHARACTER_PUNCTUATION_KEYS.has(parsed.key)
   )
 }

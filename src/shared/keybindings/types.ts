@@ -12,6 +12,7 @@ export type KeybindingScope =
   | 'chat'
   | 'settings'
   | 'botItem'
+  | 'worktreeList'
 
 export type KeybindingContext = 'app' | 'terminal' | 'browser'
 
@@ -37,6 +38,8 @@ export type KeybindingActionId =
   | 'workspace.create'
   | 'workspace.rename'
   | 'workspace.delete'
+  | 'workspace.moveToDone'
+  | 'workspace.moveToStatus'
   | 'workspace.openBoard'
   | 'workspace.selectByIndex'
   | 'voice.dictation'
@@ -189,6 +192,7 @@ export type KeybindingDefinition = {
   // The chat prompt mirrors the terminal, so it yields even the default chords.
   runsInChatPrompt?: boolean
   allowBareKeybindings?: boolean
+  allowSingleKeybindings?: boolean
   allowShiftOnlyKeybindings?: boolean
   conflictGroup?: string
   conflictGroups?: readonly KeybindingScope[]
@@ -231,6 +235,7 @@ export type ParsedKeybinding = {
 
 export type NormalizeKeybindingOptions = {
   allowBareKeybindings?: boolean
+  allowSingleKeybindings?: boolean
   allowShiftOnlyKeybindings?: boolean
 }
 

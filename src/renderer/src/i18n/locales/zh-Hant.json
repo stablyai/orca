@@ -29762,6 +29762,8 @@
       "worktreeNavigateDown": "下一個工作樹",
       "workspaceCreate": "建立工作樹",
       "workspaceRename": "重新命名工作樹",
+      "workspaceMoveToDone": "將工作區移至已完成",
+      "workspaceMoveToStatus": "將工作區移至狀態…",
       "voiceDictation": "聽寫",
       "sidebarExplorerToggle": "顯示檔案總管",
       "sidebarFocusWorktreeList": "將焦點移至工作樹清單",

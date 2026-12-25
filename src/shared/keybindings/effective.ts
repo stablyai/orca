@@ -24,6 +24,7 @@ const defaultBindingsCache = new WeakMap<
   {
     source: readonly string[]
     allowBareKeybindings: boolean
+    allowSingleKeybindings: boolean
     allowShiftOnlyKeybindings: boolean
     normalized: readonly string[]
   }
@@ -38,11 +39,13 @@ export function getDefaultBindings(
     return []
   }
   const allowBareKeybindings = definition.allowBareKeybindings === true
+  const allowSingleKeybindings = definition.allowSingleKeybindings === true
   const allowShiftOnlyKeybindings = definition.allowShiftOnlyKeybindings === true
   const cached = defaultBindingsCache.get(bindings)
   if (
     cached &&
     cached.allowBareKeybindings === allowBareKeybindings &&
+    cached.allowSingleKeybindings === allowSingleKeybindings &&
     cached.allowShiftOnlyKeybindings === allowShiftOnlyKeybindings &&
     cached.source.length === bindings.length &&
     bindings.every((binding, index) => binding === cached.source[index])
@@ -52,6 +55,7 @@ export function getDefaultBindings(
   const normalized = bindings.map((binding) => {
     const result = normalizeKeybindingWithOptions(binding, {
       allowBareKeybindings,
+      allowSingleKeybindings,
       allowShiftOnlyKeybindings
     })
     return result.ok ? result.value : binding
@@ -59,6 +63,7 @@ export function getDefaultBindings(
   defaultBindingsCache.set(bindings, {
     source: bindings.slice(),
     allowBareKeybindings,
+    allowSingleKeybindings,
     allowShiftOnlyKeybindings,
     normalized
   })
@@ -242,7 +247,7 @@ export function isKeybindingAllowedInTerminal(definition: KeybindingDefinition):
 }
 
 export function isKeybindingPotentialTerminalConflict(definition: KeybindingDefinition): boolean {
-  return !isKeybindingAllowedInTerminal(definition)
+  return definition.scope !== 'worktreeList' && !isKeybindingAllowedInTerminal(definition)
 }
 
 // Dictation passes through when voice is off; tests pin the other main and guest routing priorities.
@@ -285,6 +290,12 @@ export function keybindingIsActiveInContext(
   definition: KeybindingDefinition,
   options: KeybindingMatchOptions = {}
 ): boolean {
+  if (
+    definition.scope === 'worktreeList' &&
+    (options.context === 'terminal' || options.context === 'browser')
+  ) {
+    return false
+  }
   if (options.context !== 'terminal') {
     return true
   }

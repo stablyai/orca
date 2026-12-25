@@ -29493,6 +29493,8 @@
       "worktreeNavigateDown": "次のワークツリー",
       "workspaceCreate": "ワークツリーを作成",
       "workspaceRename": "ワークツリー名を変更",
+      "workspaceMoveToDone": "ワークスペースを完了に移動",
+      "workspaceMoveToStatus": "ワークスペースをステータスに移動…",
       "voiceDictation": "ディクテーション",
       "sidebarExplorerToggle": "エクスプローラーを表示",
       "sidebarFocusWorktreeList": "ワークツリーリストにフォーカス",

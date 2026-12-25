@@ -30122,6 +30122,8 @@
       "worktreeNavigateDown": "Next worktree",
       "workspaceCreate": "Create worktree",
       "workspaceRename": "Rename worktree",
+      "workspaceMoveToDone": "Move Workspace to Done",
+      "workspaceMoveToStatus": "Move Workspace to Status…",
       "voiceDictation": "Dictation",
       "sidebarExplorerToggle": "Show Explorer",
       "sidebarFocusWorktreeList": "Focus worktree list",

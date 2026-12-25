@@ -30941,6 +30941,8 @@
       "voiceDictation": "Начать диктовку",
       "workspaceCreate": "Создать рабочее дерево",
       "workspaceRename": "Переименовать рабочее дерево",
+      "workspaceMoveToDone": "Переместить рабочую область в «Готово»",
+      "workspaceMoveToStatus": "Изменить статус рабочей области…",
       "worktreeNavigateDown": "Перейти к следующему рабочему дереву",
       "worktreeNavigateUp": "Перейти к предыдущему рабочему дереву",
       "worktreePalette": "Искать везде",

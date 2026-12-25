@@ -29901,6 +29901,8 @@
       "worktreeNavigateDown": "Zum nächsten Worktree wechseln",
       "workspaceCreate": "Worktree erstellen",
       "workspaceRename": "Worktree umbenennen",
+      "workspaceMoveToDone": "Arbeitsbereich als Erledigt markieren",
+      "workspaceMoveToStatus": "Arbeitsbereichsstatus ändern…",
       "voiceDictation": "Diktieren",
       "sidebarExplorerToggle": "Datei-Explorer anzeigen",
       "sidebarFocusWorktreeList": "Worktree-Liste fokussieren",
