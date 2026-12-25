@@ -15,7 +15,9 @@ import {
   appendBotBoundProjectInstructions,
   buildBotBoundProjectInstructions
 } from './bot-project-session-context'
+import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { isStructuredWorkerSession } from '../runtime/orchestration/addressing/orchestration-party'
+import type { SessionPartyReader } from '../runtime/orchestration/addressing/session-party-reader'
 
 function startsFresh(record: BotSessionLaunch): boolean {
   return record.instructionsEachStart || record.providerHandleChain.length === 0
@@ -49,29 +51,54 @@ type BotSessionLaunch = Pick<
   imessageBotId?: string | null
 }
 
-/** Binds turn context and live iMessage pairing so session launch wiring stays one call. */
+/** A failed lookup proves no worker, so that session still launches as a bot chat. */
+function isWorkerSession(
+  sessionId: string,
+  orchestrationDb?: () => SessionPartyReader | null
+): boolean {
+  try {
+    return isOrcaSessionId(sessionId) && isStructuredWorkerSession(sessionId, orchestrationDb?.())
+  } catch (error) {
+    console.warn('[bots] worker lookup failed; launching as a bot chat', sessionId, error)
+    return false
+  }
+}
+
+/** A session's instructions by role: a worker in a bot's home gets only its linked skills and Bound
+ *  Project; a bot chat gets the preamble too, bound to its turn context and live iMessage pairing. */
 export function createBotSessionInstructionsResolver(
   context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
-  imessageBotId?: () => string | null
+  deps: {
+    store: () => BotProjectRuntimeEnvStore
+    imessageBotId?: () => string | null
+    orchestrationDb?: () => SessionPartyReader | null
+  }
 ) {
-  return (
+  return async (
     bot:
       | (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
-          Partial<Pick<Bot, 'skillProjects'>> &
+          Partial<Pick<Bot, 'skillProjects' | 'projectId'>> &
           BotRulesOwner)
       | null,
     record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId'>,
     launchDirectory: string,
     linkedSkills: string | null = null,
     instructionsEachStart = false
-  ): Promise<string | null> =>
-    botSessionInstructions(
+  ): Promise<string | null> => {
+    if (bot && isWorkerSession(record.sessionId, deps.orchestrationDb)) {
+      return linkedSkills
+        ? appendBotBoundProjectInstructions(linkedSkills, bot, deps.store())
+        : buildBotBoundProjectInstructions(bot, deps.store())
+    }
+    const instructions = await botSessionInstructions(
       context,
       bot ? [bot] : [],
-      { ...record, instructionsEachStart, imessageBotId: imessageBotId?.() ?? null },
+      { ...record, instructionsEachStart, imessageBotId: deps.imessageBotId?.() ?? null },
       launchDirectory,
       linkedSkills
     )
+    return appendBotBoundProjectInstructions(instructions, bot, deps.store())
+  }
 }
 
 /** Resolves a bot's live connected chat apps for turn-level rules updates. */
@@ -141,33 +168,4 @@ export async function botSessionInstructions(
     startsFresh(record) || (neverLinked && linkedSkills === null)
   )
   return linkedSkills ? `${preamble}\n\n${linkedSkills}` : preamble
-}
-
-/** Launch instructions for a bot home session; dispatched workers get only skills and bound project. */
-export async function resolveBotHomeSessionInstructions(
-  context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
-  bot:
-    | (BotRulesOwner &
-        Pick<Bot, 'id' | 'agent' | 'folderWorkspaceId'> &
-        Partial<Pick<Bot, 'skillProjects' | 'projectId'>>)
-    | null,
-  record: BotSessionLaunch,
-  launchDirectory: string,
-  linkedSkills: string | null,
-  store: BotProjectRuntimeEnvStore | undefined,
-  isWorker = isStructuredWorkerSession(record.sessionId, null)
-): Promise<string | null> {
-  if (bot && isWorker) {
-    const projectBlock = bot.projectId ? await buildBotBoundProjectInstructions(bot, store) : null
-    const parts = [linkedSkills, projectBlock].filter((part): part is string => Boolean(part))
-    return parts.length > 0 ? parts.join('\n\n') : null
-  }
-  const base = await botSessionInstructions(
-    context,
-    bot ? [bot] : [],
-    record,
-    launchDirectory,
-    linkedSkills
-  )
-  return appendBotBoundProjectInstructions(base, bot, store)
 }

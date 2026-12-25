@@ -1,207 +1,141 @@
-import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import {
-  getAppEnvironment,
-  setAppEnvironment,
-  type AppEnvironment
-} from '../../shared/app-lifecycle/app-environment'
-import { initDataPath } from '../persistence/loading-store/user-data-path'
+import { agentSessionRecordFixture } from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
   structuredWorkerIdentities,
   structuredWorkerProcessIncarnation
 } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import { createBotMemoryRecord } from './bot-memory-record'
+import { localBotHomeFilesystem } from './bot-home'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { makeTestBot } from './bot.test-fixture'
-import type { Project } from '../../shared/project/project-types'
 
-const HOME_CHAT_ID = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
-const LIVE_WORKER_ID = testOrcaSessionId('00000000-0000-4000-8000-000000000003')
-const LOST_WORKER_ID = testOrcaSessionId('00000000-0000-4000-8000-000000000004')
+const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000003')
+const LINKED_SKILLS = '## Skills from linked projects\n- demo'
+const WORKER_INSTRUCTIONS =
+  '## Skills from linked projects\n- demo\n\n## Bound Project\n\n' +
+  'You are bound to the Orca project **Example**. Use this project as your default repository context when answering questions or starting workers.'
 
-const NO_BG_RUNS = { botOfLook: () => null, botOfTidyUp: () => null }
-const NOOP = () => {}
+const bot = makeTestBot({ id: 'bot-1', projectId: 'proj-1' })
+const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
+const hostScope = { kind: 'local', hostId: 'local' } as const
+const processIncarnation = structuredWorkerProcessIncarnation(SESSION)
+let home: string
+let db: OrchestrationDb
 
-function makeRecord(sessionId: string, workspaceId: string, updatedAt = 1_000): AgentSessionRecord {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise only fields read by bot wiring and chat listing.
-  return {
-    sessionId,
-    provider: 'antigravity',
-    location: { kind: 'local', executionHostId: 'local', workspaceId, wslDistro: null },
-    ownerObservation: { claimStatus: 'owned' },
-    providerHandleChain: [],
-    instructionsKey: null,
-    updatedAt,
-    lastTurn: { at: updatedAt, prompt: 'do work', reply: 'done' }
-  } as unknown as AgentSessionRecord
+beforeEach(async () => {
+  home = await mkdtemp(join(tmpdir(), 'orca-bot-home-worker-'))
+  await writeFile(join(home, 'SOUL.md'), 'Unique soul marker\n')
+  db = new OrchestrationDb(':memory:')
+})
+
+afterEach(async () => {
+  structuredWorkerIdentities.clear()
+  db.close()
+  await rm(home, { recursive: true, force: true })
+})
+
+async function launch(orchestrationDb = () => db) {
+  const wiring = botStructuredSessionWiring({
+    store: () => ({
+      getBots: () => [bot],
+      getRepos: () => [],
+      getProjects: () => [
+        {
+          id: 'proj-1',
+          displayName: 'Example',
+          badgeColor: '',
+          sourceRepoIds: [],
+          createdAt: 0,
+          updatedAt: 0
+        }
+      ]
+    }),
+    bots: {
+      endFirstRun: async () => {},
+      memory: createBotMemoryRecord(localBotHomeFilesystem),
+      setHome: async () => bot,
+      homeCleared: async () => {}
+    },
+    chats: NO_BOT_CHAT_JOURNAL,
+    work: { turnNote: async () => null, handedOver: () => {}, turnEnded: () => {} },
+    lookAround: { botOfLook: () => null, botOfTidyUp: () => null, lookTurnIsQuiet: () => false },
+    turnReplied: () => {},
+    orchestrationDb
+  })
+  const record = agentSessionRecordFixture()
+  record.sessionId = SESSION
+  record.location.workspaceId = workspaceId
+  const instructions = await wiring.resolveSessionInstructions(record, home, LINKED_SKILLS, false)
+  return { instructions, turnContext: wiring.turnContext.launchedInstructions?.(SESSION) }
 }
 
-describe('structured workers started in a Bot home', () => {
-  let root: string
-  let previousEnv: AppEnvironment
-  const registeredHandles: string[] = []
+function recordDispatch(): string {
+  const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
+  return db.createStartingWorkerDispatch({
+    creator: { kind: 'session', orcaSessionId: testOrcaSessionId('coordinator') },
+    maxDepth: 10,
+    taskId: task.id,
+    startOptions: {}
+  }).dispatch.id
+}
 
-  beforeEach(async () => {
-    previousEnv = getAppEnvironment()
-    root = await mkdtemp(join(tmpdir(), 'orca-bot-home-worker-'))
-    const userData = join(root, 'userData')
-    await mkdir(userData, { recursive: true })
-    setAppEnvironment({ ...previousEnv, getPath: () => userData, getAppPath: () => userData })
-    initDataPath()
-  })
-
-  afterEach(async () => {
-    while (registeredHandles.length > 0) {
-      structuredWorkerIdentities.forget(registeredHandles.pop()!)
-    }
-    setAppEnvironment(previousEnv)
-    initDataPath()
-    await rm(root, { recursive: true, force: true })
-  })
-
-  it('strips coordinator rules and BotTurnContext from workers while keeping skills and Bound Project', async () => {
-    const project: Project = {
-      id: 'proj-1',
-      displayName: 'Example Project',
-      members: [],
-      config: {}
-    } as unknown as Project
-    const bot = makeTestBot({
-      id: 'bot-1',
-      folder: 'bot-1',
-      agent: 'antigravity',
-      projectId: project.id,
-      chatSessionId: HOME_CHAT_ID
-    })
-    const home = botHomeFolder(bot)
-    await mkdir(join(home, 'skills/demo'), { recursive: true })
-    await writeFile(join(home, 'SOUL.md'), '# Coordinator Soul\nUnique soul marker\n')
-    await writeFile(join(home, 'MEMORY.md'), 'Unique memory marker\n')
-    await writeFile(
-      join(home, 'skills/demo/SKILL.md'),
-      '---\nname: demo\ndescription: Demo skill\n---\n# Demo skill\n'
-    )
-
-    const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
-    const workerHandle = mintStructuredWorkerHandle()
-    registeredHandles.push(workerHandle)
+const WORKERS: Record<string, () => void> = {
+  'registered by this process': () => {
     structuredWorkerIdentities.register({
-      handle: workerHandle,
-      sessionId: LIVE_WORKER_ID,
-      agent: 'antigravity',
-      paneKey: mintStructuredWorkerPaneKey(LIVE_WORKER_ID),
-      processIncarnation: structuredWorkerProcessIncarnation(LIVE_WORKER_ID),
+      handle: mintStructuredWorkerHandle(),
+      sessionId: SESSION,
+      agent: 'claude',
+      paneKey: mintStructuredWorkerPaneKey(SESSION),
+      processIncarnation,
       worktreeId: workspaceId,
-      hostScope: { kind: 'local', hostId: 'local' }
+      hostScope
     })
-
-    const wiring = botStructuredSessionWiring({
-      store: () => ({
-        getBots: () => [bot],
-        getRepos: () => [],
-        getProjects: () => [project],
-        getSettings: () => ({})
-      }),
-      bots: {
-        endFirstRun: async () => {},
-        memory: createBotMemoryRecord(localBotHomeFilesystem),
-        setHome: async () => bot
-      },
-      chats: NO_BOT_CHAT_JOURNAL,
-      work: { turnNote: async () => 'Active work marker', handedOver: NOOP, turnEnded: NOOP },
-      lookAround: { ...NO_BG_RUNS, lookTurnIsQuiet: () => false },
-      recentChats: async () => ({ text: 'Recent chats marker', key: 'recent-1' }),
-      turnReplied: NOOP,
-      platform: process.platform
+  },
+  'recorded before a restart': () => {
+    db.createWorkerTerminalResourceStatement({
+      dispatchId: recordDispatch(),
+      worktreeId: workspaceId,
+      terminalHandle: mintStructuredWorkerHandle(),
+      paneKey: mintStructuredWorkerPaneKey(SESSION),
+      processIncarnation,
+      hostScope: JSON.stringify(hostScope),
+      ownership: 'owned'
     })
-
-    try {
-      const linkedListing = '## Linked Project Skills\n- demo at /skills/demo/SKILL.md'
-      const workerRecord = makeRecord(LIVE_WORKER_ID, workspaceId)
-      const workerInstructions = await wiring.resolveSessionInstructions(
-        workerRecord,
-        home,
-        linkedListing,
-        false
+  },
+  'whose identity was lost': () => {
+    db.db
+      .prepare(
+        'UPDATE dispatch_contexts SET assignee_orca_session_id = ?, process_incarnation = ? WHERE id = ?'
       )
-      expect(workerInstructions).not.toContain('Delegate code work to workers')
-      expect(workerInstructions).not.toContain('Who you act as')
-      expect(workerInstructions).not.toContain('Core rules')
-      expect(workerInstructions).not.toContain('Unique soul marker')
-      expect(workerInstructions).not.toContain('Unique memory marker')
-      expect(workerInstructions).toContain(linkedListing)
-      expect(workerInstructions).toContain('## Bound Project')
-      expect(workerInstructions).toContain('Example Project')
-      expect(await wiring.resolveSessionOwnSkills(workerRecord)).toEqual([
-        await realpath(join(home, 'skills/demo'))
-      ])
+      .run(SESSION, processIncarnation, recordDispatch())
+  }
+}
 
-      const msg = {
-        kind: 'message' as const,
-        id: 'm1',
-        role: 'user' as const,
-        blocks: [{ type: 'text' as const, text: 'hello' }]
-      }
-      expect(wiring.turnContext.launchedInstructions?.(LIVE_WORKER_ID)).toBeNull()
-      expect(await wiring.turnContext.launchUpdate?.(LIVE_WORKER_ID, msg, null)).toBeNull()
-      expect(await wiring.turnContext.plan?.(LIVE_WORKER_ID, msg, null)).toBeNull()
+it.each(Object.keys(WORKERS))(
+  "gives a worker %s only the bot's linked skills and Bound Project",
+  async (worker) => {
+    WORKERS[worker]?.()
+    expect(await launch()).toEqual({ instructions: WORKER_INSTRUCTIONS, turnContext: null })
+  }
+)
 
-      const homeRecord = makeRecord(HOME_CHAT_ID, workspaceId)
-      const homeInstructions = await wiring.resolveSessionInstructions(
-        homeRecord,
-        home,
-        linkedListing,
-        false
-      )
-      expect(homeInstructions).toContain('Delegate code work to workers')
-      expect(homeInstructions).toContain('Unique soul marker')
-      expect(homeInstructions).toContain('Unique memory marker')
+it('keeps the coordinator instructions of a bot chat, also when the worker lookup fails', async () => {
+  const chat = await launch()
+  expect(chat.instructions).toContain('Unique soul marker')
+  expect(chat.turnContext).not.toBeNull()
 
-      // Also verify the DB-backed hook path (e.g., resumed worker after restart, not in memory).
-      const restartedWiring = botStructuredSessionWiring({
-        store: () => ({
-          getBots: () => [bot],
-          getRepos: () => [],
-          getProjects: () => [project],
-          getSettings: () => ({})
-        }),
-        bots: {
-          endFirstRun: async () => {},
-          memory: createBotMemoryRecord(localBotHomeFilesystem),
-          setHome: async () => bot
-        },
-        chats: NO_BOT_CHAT_JOURNAL,
-        work: { turnNote: async () => 'Active work marker', handedOver: NOOP, turnEnded: NOOP },
-        lookAround: { ...NO_BG_RUNS, lookTurnIsQuiet: () => false },
-        turnReplied: NOOP,
-        platform: process.platform,
-        isWorkerSession: (record) => record.sessionId === LOST_WORKER_ID
-      })
-      try {
-        const lostInstructions = await restartedWiring.resolveSessionInstructions(
-          makeRecord(LOST_WORKER_ID, workspaceId),
-          home,
-          linkedListing,
-          false
-        )
-        expect(lostInstructions).not.toContain('Delegate code work to workers')
-        expect(lostInstructions).toContain(linkedListing)
-        expect(lostInstructions).toContain('## Bound Project')
-        expect(restartedWiring.turnContext.launchedInstructions?.(LOST_WORKER_ID)).toBeNull()
-      } finally {
-        restartedWiring.turnContext.dispose?.()
-      }
-    } finally {
-      wiring.turnContext.dispose?.()
-    }
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const unreadable = await launch(() => {
+    throw new Error('database is not readable')
   })
+  expect(unreadable.instructions).toBe(chat.instructions)
 })

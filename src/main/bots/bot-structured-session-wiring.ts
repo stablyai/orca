@@ -48,10 +48,8 @@ import {
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
 } from './bot-project-runtime-env'
-import {
-  appendBotBoundProjectInstructions,
-  getBotMcpWorkspaceKey
-} from './bot-project-session-context'
+import { getBotMcpWorkspaceKey } from './bot-project-session-context'
+import type { SessionPartyReader } from '../runtime/orchestration/addressing/session-party-reader'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -95,6 +93,8 @@ export function botStructuredSessionWiring(
     scrubToolSecrets?: (bot: Bot, agent?: BotAgent) => Promise<void>
     /** Connected iMessage bot id on this host, if paired. */
     imessageBotId?: () => string | null
+    /** The orchestration database, once one exists: it names the workers started in a bot's home. */
+    orchestrationDb?: () => SessionPartyReader | null
   }
 ): Required<
   Pick<
@@ -209,13 +209,10 @@ export function botStructuredSessionWiring(
     }
   }
   const mentions = createBotSessionMentions({ botById, ...deps })
-  const baseInstructions = createBotSessionInstructionsResolver(turnContext, deps.imessageBotId)
+  const sessionInstructions = createBotSessionInstructionsResolver(turnContext, deps)
   return {
-    resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
-      const bot = ownSkills.noteSession(record)
-      const base = await baseInstructions(bot, record, launchDirectory, linkedSkills, eachStart)
-      return appendBotBoundProjectInstructions(base, bot, deps.store())
-    },
+    resolveSessionInstructions: (record, ...launch) =>
+      sessionInstructions(ownSkills.noteSession(record), record, ...launch),
     resolveSessionEnv: (record, launch) =>
       resolveBotSessionEnv(botOfRecord(record), deps.store(), record.provider, launch),
     // The agent turned its roots down after launch: its next turn gets the list.
