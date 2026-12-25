@@ -1,10 +1,11 @@
-import { OrcaRuntimeWithAgentGeneratedTabTitles } from '../layout/agent-generated-tab-titles-runtime'
+import { OrcaRuntimeWithWorktreeSleepResumeRecording } from './worktree-sleep-resume-recording'
 import {
   includeTargetResolvedWorktree,
   type ResolvedWorktree
 } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-deadline'
+import { recordedTerminalSleepHandles } from './worktree-terminal-sleep-events'
 import { sleptNothing } from './worktree-terminal-sleep-result'
 import type {
   WorktreeSleepScope,
@@ -14,7 +15,7 @@ import { withoutCwdGuesses } from './worktree-pty-collection'
 // Renderer waits 15s; release the spawn fence and return verified failure before its deadline.
 const WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS = 12_000
 
-export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends OrcaRuntimeWithAgentGeneratedTabTitles {
+export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends OrcaRuntimeWithWorktreeSleepResumeRecording {
   protected async sleepResolvedWorktreeTerminals(
     worktree: ResolvedWorktree,
     scope: WorktreeSleepScope,
@@ -34,15 +35,14 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
         this.ptysById,
         this.getLivePtyIdsForWorktree(worktree.id, list, fresh, fence)
       )
+    const resolveWorktrees = async () =>
+      includeTargetResolvedWorktree([...(await this.getResolvedWorktreeMap()).values()], worktree)
     const existingSleepState = this.terminalSleepStateByHostWorktree.get(key)
     if (existingSleepState?.phase === 'sleeping') {
       const retry = existingSleepState.workerRelease && workerRelease
       existingSleepState.workerRelease = retry && { stopped: false }
       try {
-        const resolvedWorktrees = includeTargetResolvedWorktree(
-          [...(await this.getResolvedWorktreeMap()).values()],
-          worktree
-        )
+        const resolvedWorktrees = await resolveWorktrees()
         const refreshedPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(
           resolvedWorktrees,
           worktree.id,
@@ -76,16 +76,13 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
     const committedPtyIds = new Set(priorPartialState?.ptyIds ?? [])
     const terminalHandlesByPtyId = { ...priorPartialState?.terminalHandlesByPtyId }
     const handlesOf = (ptyIds: Iterable<string>) =>
-      this.getRecordedTerminalSleepHandles(ptyIds, terminalHandlesByPtyId)
+      recordedTerminalSleepHandles(ptyIds, terminalHandlesByPtyId)
     const pendingPtyIds = new Set<string>()
     let generation = 0
     let fullyCommitted = false
     const settleReversibleStops = new Map<string, (stopped: boolean) => void>()
     try {
-      const resolvedWorktrees = includeTargetResolvedWorktree(
-        [...(await this.getResolvedWorktreeMap()).values()],
-        worktree
-      )
+      const resolvedWorktrees = await resolveWorktrees()
       const refreshedPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(
         resolvedWorktrees,
         worktree.id,

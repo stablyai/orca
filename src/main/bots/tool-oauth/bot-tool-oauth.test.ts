@@ -13,6 +13,7 @@ import {
   useBotToolCredentialsRoot
 } from '../bot-tool-credentials'
 import { changeBotToolServers, readBotToolServers, writeBotToolServers } from '../bot-tools-file'
+import { adoptLostBotToolSignIn } from './bot-tool-lost-login'
 import { setBotToolOAuthDeps, type BotToolOAuthKey } from './bot-tool-oauth'
 import { beginBotToolSignIn, createBotToolSignIn } from './bot-tool-oauth-sign-in'
 import { startBotToolSignInAttempt, waitBotToolSignInAttempt } from './bot-tool-sign-in-attempts'
@@ -466,6 +467,31 @@ describe('Orca signing in to a bot’s app', () => {
 
     expect(stored()?.record.tokens?.access_token).toBe('access-2')
     expect(revoked()).toEqual([])
+  })
+
+  it('refuses to start a sign-in on a computer with no keyring, before asking its app anything', async () => {
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      encryptString: (text) => Buffer.from(text, 'utf8'),
+      decryptString: () => {
+        throw new Error('no keyring')
+      },
+      describeProtectionGap: () => null
+    })
+    const signedOut = { folder: tempDir('bot-home-'), credentialId: 'cred-0002' }
+    await createBotToolSignIn(signedOut, app.url)
+    await expect(startBotToolSignInAttempt('phone', signedOut, 'paste')).resolves.toMatchObject({
+      state: 'failed',
+      code: 'no-keyring'
+    })
+
+    // Sealed while the keyring was there: kept as it is, for when the keyring is back.
+    const sealed = readFileSync(botToolCredentialsPath(key.folder), 'utf8')
+    await expect(
+      adoptLostBotToolSignIn(key.folder, key.credentialId, app.url, 'unreadable')
+    ).rejects.toMatchObject({ code: 'no-keyring' })
+    expect(readFileSync(botToolCredentialsPath(key.folder), 'utf8')).toBe(sealed)
+    expect(app.hits).toEqual([])
   })
 
   it('gives every waiter a refresh that couldn’t be stored, never an unhandled failure', async () => {

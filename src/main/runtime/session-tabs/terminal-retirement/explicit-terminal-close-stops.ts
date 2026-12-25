@@ -35,10 +35,6 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
     hostFence?: WorktreePtyHostFence
   ): Set<string>
   protected abstract getTerminalHandlesForPtyId(ptyId: string): string[]
-  protected abstract getRecordedTerminalSleepHandles(
-    ptyIds: Iterable<string>,
-    terminalHandlesByPtyId: Readonly<Record<string, readonly string[]>>
-  ): string[]
   protected abstract commitWorktreeTerminalSleepPtys(args: {
     worktreeId: string
     generation: number
@@ -76,7 +72,7 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
       exited: (ptyId: string) => this.getPtyLivenessVerdict(ptyId)?.status === 'exited',
       connectedPtys: () => [...this.ptysById.values()].filter((pty) => pty.connected),
       readInventory: async () => {
-        const inventory = await this.listHostInventoryForExitProof(LOCAL_EXECUTION_HOST_ID)
+        const inventory = await this.workerExitProof.listHostInventory(LOCAL_EXECUTION_HOST_ID)
         // The in-process provider cannot vouch for a saved terminal that a daemon may still run.
         return inventory && !inventory.inProcessOwner ? new Set(inventory.index.keys()) : null
       },

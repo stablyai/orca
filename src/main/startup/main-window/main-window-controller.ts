@@ -54,8 +54,10 @@ import { trackBrowserExtensionMainWindowIfLoaded } from '../../browser/extension
 import { isResourceWindowVisible } from '../../window/visibility/resource-view-admission'
 import {
   applyBackgroundActivationPolicy,
-  applyServeDesktopWindowActivationPolicy
+  applyServeDesktopWindowActivationPolicy,
+  isWindowlessLaunch
 } from '../../window/activation/foreground-activation-policy'
+import { watchMainWindowLaunch } from './main-window-launch-watch'
 import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import { installedBundleRestart } from '../quit/installed-bundle-restart'
@@ -205,6 +207,9 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   })
   recordCrashBreadcrumb('main_window_created')
   logStartupMilestone('window-created')
+  if (!state.hasOpenedMainWindow && !state.isServeMode && !isWindowlessLaunch()) {
+    watchMainWindowLaunch(window, { isQuitting: () => state.isQuitting })
+  }
   const createTray = createSystemTrayDeferred(window, () => logStartupMilestone('tray-created'))
   window.once('ready-to-show', () => {
     logStartupMilestone('ready-to-show')
