@@ -6,24 +6,40 @@ import { buildPosixFormHookPostCommand } from '../../agent-hooks/installation/sc
 import {
   buildPosixPaneEarlyExitCommand,
   buildWindowsCmdPaneEarlyExitLine,
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
+  WINDOWS_HOOK_STDIN_READER
 } from '../../agent-hooks/installation/scripts/hook-stdin-contract'
 import {
   CLAUDE_STATUSLINE_MIN_POST_INTERVAL_SECONDS,
   CLAUDE_STATUSLINE_PATHNAME
 } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import {
+  WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME,
+  WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE
+} from '../../agent-hooks/installation/commands/windows-native-hook-executable'
 import { getManagedCommand } from './hook-settings'
-import { STATUSLINE_STDIN_READER_FILE_NAME } from './windows-statusline-stdin-reader'
+import { isWindowsClaudeHookHelperBlocked } from './windows-hook-helper-state'
 
 const STATUSLINE_CLEANUP_LABEL = 'orca_statusline_cleanup'
 const STATUSLINE_CAPTURE_LABEL = 'orca_statusline_capture'
+const STATUSLINE_PROBE_LABEL = 'orca_statusline_probe'
 
-// Whole seconds since midnight, without the ms field %TIME% adds.
-const STATUSLINE_CLOCK_LINES = [
-  'set "ORCA_STATUSLINE_TIME=%TIME: =0%"',
-  'for /f "tokens=1-3 delims=:.," %%a in ("%ORCA_STATUSLINE_TIME%") do set /a "ORCA_STATUSLINE_NOW=(1%%a %% 100)*3600+(1%%b %% 100)*60+(1%%c %% 100)" 2>nul'
-]
+// Only the handled code proves the helper read stdin; an older copy (0) or a failed start falls
+// back to more.com, and a crash (negative NTSTATUS) may have consumed stdin, so it skips the tick.
+function buildWindowsNativeCaptureLines(): string[] {
+  if (isWindowsClaudeHookHelperBlocked()) {
+    return []
+  }
+  const helper = `"%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}"`
+  return [
+    `if exist ${helper} (`,
+    `  ${helper} claude-statusline "%ORCA_STATUSLINE_PAYLOAD_FILE%" >nul 2>nul`,
+    `  if errorlevel ${WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE} if not errorlevel ${WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE + 1} goto :${STATUSLINE_PROBE_LABEL}`,
+    `  if not errorlevel 0 goto :${STATUSLINE_CLEANUP_LABEL}`,
+    ')'
+  ]
+}
 
 // PowerShell needs a bare safe path; unsafe paths keep runtime HOME to avoid per-tick PowerShell spawns.
 export function getManagedStatusLineCommand(scriptPath: string): string {
@@ -47,11 +63,11 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
       'set "ORCA_STATUSLINE_PANE_ID=%ORCA_STATUSLINE_PANE_ID::=_%"',
       // Buffer before spawning curl; per-pane names avoid same-second %RANDOM% collisions.
       'set "ORCA_STATUSLINE_PAYLOAD_FILE=%TEMP%\\orca-claude-statusline-%ORCA_STATUSLINE_PANE_ID%.tmp"',
-      // Builtin throttling precedes the stdin read, so throttled ticks spawn nothing, never own
-      // stdin, and leave a concurrent tick's payload file alone.
+      // Throttle before reading stdin: a throttled tick must spawn nothing and leave a concurrent tick's payload alone.
       'set "ORCA_STATUSLINE_STAMP_FILE=%TEMP%\\orca-claude-statusline-last-%ORCA_STATUSLINE_PANE_ID%.tmp"',
       'set "ORCA_STATUSLINE_NOW="',
-      ...STATUSLINE_CLOCK_LINES,
+      'set "ORCA_STATUSLINE_TIME=%TIME: =0%"',
+      'for /f "tokens=1-3 delims=:.," %%a in ("%ORCA_STATUSLINE_TIME%") do set /a "ORCA_STATUSLINE_NOW=(1%%a %% 100)*3600+(1%%b %% 100)*60+(1%%c %% 100)" 2>nul',
       'set "ORCA_STATUSLINE_LAST="',
       'set "ORCA_STATUSLINE_ELAPSED="',
       'if exist "%ORCA_STATUSLINE_STAMP_FILE%" set /p ORCA_STATUSLINE_LAST=<"%ORCA_STATUSLINE_STAMP_FILE%"',
@@ -60,20 +76,11 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
       `if not defined ORCA_STATUSLINE_ELAPSED goto :${STATUSLINE_CAPTURE_LABEL}`,
       `if %ORCA_STATUSLINE_ELAPSED% GEQ 0 if %ORCA_STATUSLINE_ELAPSED% LSS ${CLAUDE_STATUSLINE_MIN_POST_INTERVAL_SECONDS} exit /b 0`,
       `:${STATUSLINE_CAPTURE_LABEL}`,
-      // A stale payload from an interrupted tick must not be posted; a missing reader (mid-refresh) skips the tick.
+      // An interrupted tick's payload must not be posted when this read captures nothing.
       'del "%ORCA_STATUSLINE_PAYLOAD_FILE%" >nul 2>nul',
-      `if not exist "%~dp0${STATUSLINE_STDIN_READER_FILE_NAME}" goto :${STATUSLINE_CLEANUP_LABEL}`,
-      'set "ELECTRON_RUN_AS_NODE=1"',
-      'set "BUN_BE_BUN=1"',
-      'set "BUN_OPTIONS="',
-      `if not defined ORCA_AGENT_HOOK_NODE set "ORCA_AGENT_HOOK_NODE=${process.execPath.replaceAll('%', '%%')}"`,
-      // Bun autoloads bunfig.toml and .env from the current folder, which can be an untrusted repo.
-      `pushd "%~dp0" >nul 2>nul || goto :${STATUSLINE_CLEANUP_LABEL}`,
-      `"%ORCA_AGENT_HOOK_NODE%" "%~dp0${STATUSLINE_STDIN_READER_FILE_NAME}" "%ORCA_STATUSLINE_PAYLOAD_FILE%" >nul 2>nul`,
-      'popd >nul 2>nul',
-      // Every read starts a runtime, so stamp it whether or not its payload is posted.
-      ...STATUSLINE_CLOCK_LINES,
-      'if defined ORCA_STATUSLINE_NOW (>"%ORCA_STATUSLINE_STAMP_FILE%" echo %ORCA_STATUSLINE_NOW%)',
+      ...buildWindowsNativeCaptureLines(),
+      `${WINDOWS_HOOK_STDIN_READER} >"%ORCA_STATUSLINE_PAYLOAD_FILE%" 2>nul`,
+      `:${STATUSLINE_PROBE_LABEL}`,
       // Non-subscriber payloads lack rate_limits; skip their endpoint lookup and curl spawn.
       // Escaped quotes match the JSON key, avoiding false matches in paths.
       '"%SystemRoot%\\System32\\findstr.exe" /c:\\"rate_limits\\" "%ORCA_STATUSLINE_PAYLOAD_FILE%" >nul 2>nul',
@@ -82,6 +89,8 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       `if "%ORCA_AGENT_HOOK_PORT%"=="" goto :${STATUSLINE_CLEANUP_LABEL}`,
       `if "%ORCA_AGENT_HOOK_TOKEN%"=="" goto :${STATUSLINE_CLEANUP_LABEL}`,
+      // Stamp only eligible posts so skipped ticks never postpone the next post.
+      'if defined ORCA_STATUSLINE_NOW (>"%ORCA_STATUSLINE_STAMP_FILE%" echo %ORCA_STATUSLINE_NOW%)',
       // An always-defined field posts empty configDir when unset, rather than a literal %VAR%.
       'set "ORCA_STATUSLINE_CONFIG_DIR_FIELD=configDir="',
       'if defined CLAUDE_CONFIG_DIR set "ORCA_STATUSLINE_CONFIG_DIR_FIELD=configDir=%CLAUDE_CONFIG_DIR%"',

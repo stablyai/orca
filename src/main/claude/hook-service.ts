@@ -37,11 +37,9 @@ import {
   refreshWindowsClaudeHookFiles
 } from './hooks/windows-hook-files'
 
-import {
-  installClaudeManagedStatusLine,
-  refreshClaudeStatusLineScripts,
-  retireClaudeManagedStatusLine
-} from './hooks/statusline-install'
+import { getManagedStatusLineScript } from './hooks/statusline-script'
+// oxfmt-ignore
+import { installClaudeManagedStatusLine, retireClaudeManagedStatusLine } from './hooks/statusline-install'
 import { refuseProfileAtDefaultHome } from './hooks/claude-profile-hook-target'
 import { publishClaudeHookPlugin, removeClaudeHookPlugin } from './hooks/claude-hook-plugin'
 import {
@@ -54,6 +52,7 @@ import {
   getRemoteConfigPath,
   getStatusLineInstallMarkerPath,
   getStatusLineScriptFileName,
+  getStatusLineScriptPath,
   findManagedEventHookForms,
   removeManagedHooks,
   removeManagedStatusLine,
@@ -183,8 +182,11 @@ export class ClaudeHookService {
     await (this.usesWindowsEntry
       ? refreshWindowsClaudeHookFiles(scriptPath, payload)
       : refreshManagedScriptIfPresent(scriptPath, payload))
-    // Refresh existing statusline scripts (and their Windows stdin reader) without creating installs.
-    await refreshClaudeStatusLineScripts(this.options.settings)
+    // Refresh existing statusline scripts without creating new installs.
+    await refreshManagedScriptIfPresent(
+      getStatusLineScriptPath(this.options.settings),
+      getManagedStatusLineScript('local')
+    )
   }
 
   async install(options: ClaudeHookTargetOptions = {}): Promise<AgentHookInstallStatus> {
