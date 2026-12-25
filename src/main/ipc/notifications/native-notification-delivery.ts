@@ -1,4 +1,4 @@
-import { Notification } from 'electron'
+import { Notification, type NotificationConstructorOptions } from 'electron'
 import {
   getEffectiveNotificationSoundId,
   type NotificationDispatchRequest,
@@ -9,7 +9,6 @@ import {
   scopeSharedFolderWorkspaceKey,
   shareIdOfSharedHostId
 } from '../../../shared/workspace/identity/shared-folder-workspace-id'
-import type { buildNotificationOptions } from './notification-options'
 import { macosNotificationIdentity } from './macos-notification-center'
 import {
   activeNotificationsById,
@@ -34,7 +33,7 @@ import {
 
 export function deliverNativeNotification(
   args: NotificationDispatchRequest,
-  notificationOptions: ReturnType<typeof buildNotificationOptions>,
+  notificationOptions: NotificationConstructorOptions,
   settings: NotificationSettings,
   runtime?: NotificationWorkspaceRuntime
 ): NotificationDispatchResult | Promise<NotificationDispatchResult> {
