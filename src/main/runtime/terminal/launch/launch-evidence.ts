@@ -74,7 +74,7 @@ export function launchStatement(
 }
 
 /** Main's word on the launch behind a reported conversation. The report's own token names that launch,
- *  so a report from another launch, or a held launch it does not name, leaves main unable to tell. */
+ *  so a report from another launch, or a launch (held or ended) it does not name, leaves main unable to tell. */
 export function conversationLaunchStatement(
   pty: PtyLaunchFacts | null | undefined,
   report: { agentType?: string | null; launchToken?: string }
@@ -83,9 +83,9 @@ export function conversationLaunchStatement(
   if (!evidence || evidence.kind === 'unknown') {
     return undefined
   }
-  const named = report.launchToken?.trim()
+  const named = report.launchToken?.trim() || undefined
   if (evidence.kind === 'gone') {
-    return !named || named === evidence.token ? null : undefined
+    return named === evidence.token ? null : undefined
   }
   if (!named || named !== evidence.token) {
     return undefined
