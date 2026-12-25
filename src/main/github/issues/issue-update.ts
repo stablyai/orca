@@ -1,6 +1,7 @@
 import type {
   GitHubIssueCloseReason,
-  GitHubIssueUpdate
+  GitHubIssueUpdate,
+  GitHubIssueUpdateResult
 } from '../../../shared/work-items/issue-mutation-types'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
@@ -13,11 +14,13 @@ import { acquire, release } from '../execution/github-operation-slots'
 import { classifyGhError } from '../api/gh-error-classification'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import {
+  classifiedFailure,
   codeHostFailure,
   combinedClassifiedFailure
 } from '../../../shared/source-control/code-host-failure-copy'
 import type { ClassifiedError } from '../../../shared/errors/classified-error'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { mergeDescriptionEdit } from '../work-items/description-merge'
 import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
 
 const ISSUE_IDS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $duplicateOf: Int!, $withDuplicate: Boolean!) {
@@ -88,6 +91,37 @@ function ghLabelFlagValue(label: string): string {
   return /[",]/.test(label) ? `"${label.replaceAll('"', '""')}"` : label
 }
 
+/** The body to write for an edit, with what others wrote since it started. */
+async function resolveIssueBody(
+  ownerRepo: GitHubApiRepository,
+  issueNumber: number,
+  { body, baseBody }: GitHubIssueUpdate,
+  ghOptions: Parameters<typeof ghExecFileAsync>[1]
+): Promise<
+  { ok: true; body: string | undefined } | Extract<GitHubIssueUpdateResult, { ok: false }>
+> {
+  if (body === undefined || baseBody === undefined) {
+    return { ok: true, body }
+  }
+  await acquire()
+  try {
+    const { stdout } = await ghExecFileAsync(
+      ['api', `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues/${issueNumber}`],
+      ghOptions
+    )
+    const issue: { body?: string | null } = JSON.parse(stdout)
+    const currentBody = issue.body ?? ''
+    const merged = await mergeDescriptionEdit(baseBody, body, currentBody)
+    return merged === null
+      ? { ...codeHostFailure('github.descriptionConflict'), currentBody }
+      : { ok: true, body: merged }
+  } catch (err) {
+    return classifiedFailure(classifyGhError(errorMessage(err)))
+  } finally {
+    release()
+  }
+}
+
 export async function updateIssue(
   repoPath: string,
   issueNumber: number,
@@ -96,7 +130,7 @@ export async function updateIssue(
   localGitOptions: LocalGitExecOptions = {},
   preference?: IssueSourcePreference,
   ownerRepoOverride?: GitHubApiRepository | null
-): Promise<{ ok: true; bodyImageUrls?: Record<string, string> } | { ok: false; error: string }> {
+): Promise<GitHubIssueUpdateResult> {
   const { duplicateOf } = updates
   if (duplicateOf !== undefined && (!Number.isSafeInteger(duplicateOf) || duplicateOf < 1)) {
     return codeHostFailure('invalidUpdate', 'duplicateOf must be a positive integer.')
@@ -123,6 +157,12 @@ export async function updateIssue(
   const repo = `${ownerRepo.owner}/${ownerRepo.repo}`
   const errors: ClassifiedError[] = []
   let bodyImageUrls: Record<string, string> | undefined
+
+  const description = await resolveIssueBody(ownerRepo, issueNumber, updates, ghOptions)
+  if (!description.ok) {
+    return description
+  }
+  const { body } = description
 
   if (updates.state) {
     await acquire()
@@ -156,7 +196,7 @@ export async function updateIssue(
     }
   }
 
-  if (updates.body !== undefined) {
+  if (body !== undefined) {
     await acquire()
     try {
       const { stdout } = await ghExecFileAsync(
@@ -165,15 +205,15 @@ export async function updateIssue(
           '-X',
           'PATCH',
           `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues/${issueNumber}`,
-          ...githubBodyMediaHeaders(updates.body),
+          ...githubBodyMediaHeaders(body),
           '--input',
           '-'
         ],
-        { ...ghOptions, stdin: JSON.stringify({ body: updates.body }) }
+        { ...ghOptions, stdin: JSON.stringify({ body }) }
       )
       try {
         const response: { body?: string; body_html?: string } = JSON.parse(stdout)
-        if (response?.body === updates.body) {
+        if (response?.body === body) {
           bodyImageUrls = await githubBodyImageUrls(response.body, response.body_html)
         }
       } catch {
@@ -226,5 +266,5 @@ export async function updateIssue(
   if (errors.length > 0) {
     return combinedClassifiedFailure(errors)
   }
-  return { ok: true, bodyImageUrls }
+  return { ok: true, bodyImageUrls, ...(body === updates.body ? {} : { body }) }
 }

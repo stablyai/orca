@@ -30668,7 +30668,8 @@
         "rerunPermissionDenied": "Keine Berechtigung zum erneuten Ausführen von Checks in diesem Repository. GitHub-Token-Berechtigungen prüfen.",
         "rerunTargetNotFound": "GitHub-Ressource zum erneuten Ausführen nicht gefunden — sie ist möglicherweise abgelaufen oder wurde gelöscht.",
         "rerunRejected": "Checks konnten nicht erneut ausgeführt werden — {{detail}}",
-        "rerunFailed": "Checks konnten nicht erneut ausgeführt werden: {{detail}}"
+        "rerunFailed": "Checks konnten nicht erneut ausgeführt werden: {{detail}}",
+        "descriptionConflict": "Nicht gespeichert. Dieser Teil der Beschreibung wurde auch auf GitHub geändert. Benötigte Teile aus dem neueren Text kopieren; erneutes Speichern ersetzt ihn."
       },
       "gitlab": {
         "projectUnresolved": "GitLab-Projekt für dieses Repository konnte nicht ermittelt werden",

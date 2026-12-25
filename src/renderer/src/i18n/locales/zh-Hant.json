@@ -30818,7 +30818,8 @@
         "reviewBodyRequired": "請先留言，才能送出此審查。",
         "reviewHeadChanged": "請重新整理 PR，審查最新的提交後再送出。",
         "reviewOwnPullRequest": "GitHub 不允許你對自己的 PR 核准或要求變更。",
-        "reviewPendingElsewhere": "你在 GitHub 上對此 PR 的審查尚未送出。請先在 GitHub 上送出或捨棄。"
+        "reviewPendingElsewhere": "你在 GitHub 上對此 PR 的審查尚未送出。請先在 GitHub 上送出或捨棄。",
+        "descriptionConflict": "未儲存。描述的這一部分在 GitHub 上也被修改了。請從較新的文字中複製你想保留的內容，再次儲存會取代它。"
       },
       "gitlab": {
         "projectUnresolved": "無法確認此存放庫的 GitLab 專案",

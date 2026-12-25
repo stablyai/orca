@@ -30952,7 +30952,8 @@
         "reviewBodyRequired": "Write a comment to submit this review.",
         "reviewHeadChanged": "Refresh the pull request and review its latest commit before submitting.",
         "reviewOwnPullRequest": "GitHub doesn't let you approve or request changes on your own pull request.",
-        "reviewPendingElsewhere": "You have a review in progress on GitHub for this pull request. Submit or discard it on GitHub first."
+        "reviewPendingElsewhere": "You have a review in progress on GitHub for this pull request. Submit or discard it on GitHub first.",
+        "descriptionConflict": "Not saved. This part of the description was also changed on GitHub. Copy what you want to keep from the newer text; saving again replaces it."
       },
       "gitlab": {
         "projectUnresolved": "Could not resolve GitLab project for this repository",

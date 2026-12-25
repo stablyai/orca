@@ -43,6 +43,7 @@ import type {
   UpdatePullRequestBySlugArgs,
   UpdateProjectItemFieldArgs
 } from '../../../shared/github/projects/project-request-types'
+import type { GitHubIssueUpdateResult } from '../../../shared/work-items/issue-mutation-types'
 import type { AppStarSource } from '../../../shared/github/repositories/gh-star-source'
 import type { PreloadApi } from '../../api-types'
 
@@ -110,9 +111,7 @@ export const ghMutationsAndProjectsApi = {
     sourceContext?: TaskSourceContext | null
     number: number
     updates: unknown
-  }): Promise<
-    { ok: true; bodyImageUrls?: Record<string, string> } | { ok: false; error: string }
-  > => ipcRenderer.invoke('gh:updateIssue', args),
+  }): Promise<GitHubIssueUpdateResult> => ipcRenderer.invoke('gh:updateIssue', args),
   addIssueComment: (args: {
     repoPath: string
     repoId?: string | null

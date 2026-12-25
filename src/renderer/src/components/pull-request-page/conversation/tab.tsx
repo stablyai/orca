@@ -20,7 +20,8 @@ import {
 } from '../../../../../shared/source-control/review-comments/pr-comment-audience'
 import { groupPRComments } from '../../../../../shared/source-control/review-comments/pr-comment-groups'
 import { resolveCommentReplyTarget } from '@/components/github/comment-reply-target-state'
-import { runWorkItemBodyUpdate } from '@/components/github/github-work-item-edit-mutations'
+import type { WorkItemBodyUpdate } from '@/components/github/github-work-item-edit-mutations'
+import { saveBodyEdit, useBodyEditStart } from '@/components/github/use-body-edit-start'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
 import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
 import {
@@ -28,6 +29,7 @@ import {
   shouldSyncGitHubBodyDraft
 } from '@/components/github/github-body-draft-state'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubDescriptionSaved } from '../../../../../shared/work-items/issue-mutation-types'
 import type {
   GitHubAssignableUser,
   GitHubPRFile
@@ -94,7 +96,7 @@ export function ConversationTab({
   projectOrigin: PullRequestPageProjectOrigin | undefined
   onMutated: () => void
   onChecksUpdated: (checks: PRCheckDetail[]) => void
-  onBodyUpdated: (body: string, representation?: { bodyImageUrls?: Record<string, string> }) => void
+  onBodyUpdated: (body: string, representation?: GitHubDescriptionSaved) => void
   onCommentAdded: (comment: PRComment) => void
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
 }): React.JSX.Element {
@@ -106,6 +108,11 @@ export function ConversationTab({
   const [bodyDraft, setBodyDraft] = useState(body)
   const [bodyEditing, setBodyEditing] = useState(false)
   const [bodySaving, setBodySaving] = useState(false)
+  const bodyStartRef = useRef(body)
+  const [newerBody, setNewerBody] = useState<string | null>(null)
+  useBodyEditStart(bodyStartRef, setNewerBody, body, bodyEditing)
+  const runWorkItemBodyUpdate = (update: WorkItemBodyUpdate) =>
+    saveBodyEdit(update, bodyStartRef, setNewerBody)
   const bodyTextareaRef = useRef<HTMLTextAreaElement>(null)
   const bodyTextareaFocusFrameRef = useRef<number | null>(null)
   const canUseRepoMutationContext = canUseGitHubRepoContext(repoPath, sourceContext)
@@ -309,6 +316,7 @@ export function ConversationTab({
           bodyChanged={bodyChanged}
           body={body}
           bodyUnavailable={bodyUnavailable}
+          newerBody={newerBody}
           onRetryBody={onMutated}
           bodyImageUrls={bodyImageUrls}
           resolvedBodyDraft={resolvedBodyDraft}

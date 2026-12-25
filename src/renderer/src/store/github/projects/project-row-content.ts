@@ -7,6 +7,7 @@ import { applyRowPatch } from './project-cache'
 export type ProjectRowContentUpdate = {
   title?: string
   body?: string
+  baseBody?: string
   addLabels?: string[]
   removeLabels?: string[]
   addAssignees?: string[]

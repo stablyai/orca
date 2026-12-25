@@ -81,20 +81,28 @@ export function useProjectItemBodyEdit({
   const [editingBody, setEditingBody] = useState(false)
   const [bodyDraft, setBodyDraft] = useState('')
   const [bodySaving, setBodySaving] = useState(false)
+  const [bodyStart, setBodyStart] = useState('')
+  const [newerBody, setNewerBody] = useState<string | null>(null)
   const commitBody = useCallback(async () => {
     if (bodyDraft === body || !row) {
       setEditingBody(false)
       return
     }
     setBodySaving(true)
-    const res = await patchProjectIssueOrPr(cacheKey, row.id, { body: bodyDraft }).catch(
-      (err: unknown) => {
-        toast.error(errorMessage(err))
-        return null
-      }
-    )
+    const res = await patchProjectIssueOrPr(cacheKey, row.id, {
+      body: bodyDraft,
+      baseBody: bodyStart
+    }).catch((err: unknown) => {
+      toast.error(errorMessage(err))
+      return null
+    })
     setBodySaving(false)
     if (!res) {
+      return
+    }
+    if (!res.ok && res.currentBody !== undefined) {
+      setBodyStart(res.currentBody)
+      setNewerBody(res.currentBody)
       return
     }
     if (!res.ok) {
@@ -103,17 +111,20 @@ export function useProjectItemBodyEdit({
     }
     setEditingBody(false)
     setDetails((prev) =>
-      prev ? { ...prev, body: bodyDraft, bodyImageUrls: res.bodyImageUrls } : prev
+      prev ? { ...prev, body: res.body ?? bodyDraft, bodyImageUrls: res.bodyImageUrls } : prev
     )
-  }, [bodyDraft, body, patchProjectIssueOrPr, cacheKey, row, setDetails])
+  }, [bodyDraft, bodyStart, body, patchProjectIssueOrPr, cacheKey, row, setDetails])
 
   return {
     editing: editingBody,
     draft: bodyDraft,
     saving: bodySaving,
+    newerBody,
     setDraft: setBodyDraft,
     start: () => {
       setBodyDraft(body)
+      setBodyStart(body)
+      setNewerBody(null)
       setEditingBody(true)
     },
     cancel: () => setEditingBody(false),

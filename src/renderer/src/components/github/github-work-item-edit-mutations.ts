@@ -18,8 +18,31 @@ import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-i
 import { githubProjectHost } from '../../../../shared/github/projects/project-identity'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type {
+  GitHubDescriptionRefused,
+  GitHubDescriptionSaved
+} from '../../../../shared/work-items/issue-mutation-types'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import { codeHostFailure } from '../../../../shared/source-control/code-host-failure-copy'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+
+/** Others changed the same lines, so nothing was saved. */
+export class GitHubDescriptionConflict extends Error {
+  constructor(readonly currentBody: string) {
+    super(codeHostErrorText(codeHostFailure('github.descriptionConflict')))
+  }
+}
+
+function assertNoDescriptionConflict(refused: GitHubDescriptionRefused): void {
+  if (refused.currentBody !== undefined) {
+    throw new GitHubDescriptionConflict(refused.currentBody)
+  }
+}
+
+function savedDescription(saved: GitHubDescriptionSaved): GitHubDescriptionSaved {
+  const { bodyImageUrls, body } = saved
+  return { bodyImageUrls, ...(body === undefined ? {} : { body }) }
+}
 
 export async function runIssueUpdate(args: {
   repoPath: string | null
@@ -30,7 +53,7 @@ export async function runIssueUpdate(args: {
   type?: 'issue' | 'pr'
   number: number
   updates: Parameters<typeof window.api.gh.updateIssue>[0]['updates']
-}): Promise<{ bodyImageUrls?: Record<string, string> } | undefined> {
+}): Promise<GitHubDescriptionSaved | undefined> {
   const issueRepo = args.projectOrigin
   if (issueRepo) {
     const target =
@@ -49,6 +72,7 @@ export async function runIssueUpdate(args: {
       wakeWslDistro: true
     })
     if (!res.ok) {
+      assertNoDescriptionConflict(res)
       throw new Error(res.error.message)
     }
     notifyWorkItemDetailsMutation(
@@ -61,7 +85,7 @@ export async function runIssueUpdate(args: {
       },
       { local: target.kind !== 'environment' }
     )
-    return args.updates.body !== undefined ? { bodyImageUrls: res.bodyImageUrls } : undefined
+    return args.updates.body !== undefined ? savedDescription(res) : undefined
   }
   if (!args.issueRepo) {
     throw new Error('Unable to identify this GitHub item. Open it again from Tasks.')
@@ -92,6 +116,7 @@ export async function runIssueUpdate(args: {
       })
   })
   if (!res.ok) {
+    assertNoDescriptionConflict(res)
     throw new Error(codeHostErrorText(res))
   }
   if (runtimeHost || args.type === 'pr') {
@@ -106,17 +131,21 @@ export async function runIssueUpdate(args: {
       { local: !runtimeHost }
     )
   }
-  return args.updates.body !== undefined ? { bodyImageUrls: res.bodyImageUrls } : undefined
+  return args.updates.body !== undefined ? savedDescription(res) : undefined
 }
 
-export async function runWorkItemBodyUpdate(args: {
+export type WorkItemBodyUpdate = {
   item: GitHubWorkItem
   repoPath: string | null
   sourceContext?: TaskSourceContext | null
   projectOrigin: GitHubWorkItemProjectOrigin | undefined
   body: string
   parsedSlug: GitHubOwnerRepo | null
-}): Promise<{ bodyImageUrls?: Record<string, string> } | undefined> {
+}
+
+export async function updateWorkItemBody(
+  args: WorkItemBodyUpdate & { baseBody: string }
+): Promise<GitHubDescriptionSaved | undefined> {
   if (args.item.type === 'pr') {
     const targetSlug = resolvePullRequestRepo(args.item, args.projectOrigin) ?? args.parsedSlug
     if (!targetSlug) {
@@ -131,13 +160,14 @@ export async function runWorkItemBodyUpdate(args: {
       repo: targetSlug.repo,
       host: githubProjectHost(targetSlug.host),
       number: args.item.number,
-      updates: { body: args.body }
+      updates: { body: args.body, baseBody: args.baseBody }
     }
     const res = await gitHubSlugApiForTarget(target).updatePullRequestBySlug({
       ...updateArgs,
       wakeWslDistro: true
     })
     if (!res.ok) {
+      assertNoDescriptionConflict(res)
       throw new Error(res.error.message)
     }
     if (target.kind === 'environment') {
@@ -152,7 +182,7 @@ export async function runWorkItemBodyUpdate(args: {
         { local: false }
       )
     }
-    return { bodyImageUrls: res.bodyImageUrls }
+    return savedDescription(res)
   }
 
   return runIssueUpdate({
@@ -162,7 +192,7 @@ export async function runWorkItemBodyUpdate(args: {
     projectOrigin: args.projectOrigin,
     issueRepo: args.parsedSlug,
     number: args.item.number,
-    updates: { body: args.body }
+    updates: { body: args.body, baseBody: args.baseBody }
   })
 }
 

@@ -56,7 +56,7 @@ export type UpdatePullRequestBySlugArgs = WakeWslDistroArg & {
   repo: string
   host?: string
   number: number
-  updates: { title?: string; body?: string; state?: 'open' | 'closed' }
+  updates: { title?: string; body?: string; baseBody?: string; state?: 'open' | 'closed' }
 }
 
 export type AddIssueCommentBySlugArgs = WakeWslDistroArg & {

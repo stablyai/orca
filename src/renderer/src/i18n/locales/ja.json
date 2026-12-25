@@ -30702,7 +30702,8 @@
         "rerunPermissionDenied": "このリポジトリでチェックを再実行する権限がありません。GitHub トークンのスコープを確認してください。",
         "rerunTargetNotFound": "再実行対象の GitHub リソースが見つかりません — 期限切れまたは削除された可能性があります。",
         "rerunRejected": "チェックを再実行できませんでした — {{detail}}",
-        "rerunFailed": "チェックを再実行できませんでした: {{detail}}"
+        "rerunFailed": "チェックを再実行できませんでした: {{detail}}",
+        "descriptionConflict": "保存されていません。説明のこの部分は GitHub 上でも変更されています。残したい内容を新しいテキストからコピーしてください。もう一度保存すると置き換えられます。"
       },
       "gitlab": {
         "projectUnresolved": "このリポジトリの GitLab プロジェクトを特定できませんでした",

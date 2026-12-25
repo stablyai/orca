@@ -17,11 +17,28 @@ export type GitHubIssueUpdate = {
   title?: string
   // REST supports body edits that gh issue edit does not consistently cover.
   body?: string
+  /** The text the body edit started from, so what others wrote since is kept; older hosts drop it. */
+  baseBody?: string
   addLabels?: string[]
   removeLabels?: string[]
   addAssignees?: string[]
   removeAssignees?: string[]
 }
+
+export type GitHubDescriptionSaved = {
+  bodyImageUrls?: Record<string, string>
+  /** The saved text, when it also holds what others wrote. */
+  body?: string
+}
+
+export type GitHubDescriptionRefused = {
+  /** GitHub's text, when others changed the same lines and nothing was saved. */
+  currentBody?: string
+}
+
+export type GitHubIssueUpdateResult =
+  | ({ ok: true } & GitHubDescriptionSaved)
+  | ({ ok: false; error: string } & GitHubDescriptionRefused)
 
 export type GitHubPullRequestStateUpdate = {
   state: 'open' | 'closed'

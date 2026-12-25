@@ -8,6 +8,7 @@ import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
+import { NewerDescriptionNotice } from '@/components/github/newer-description-notice'
 import { WorkItemDescriptionUnavailable } from '@/components/github-item-dialog/load-item-details/work-item-details-error-pane'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { MentionOption } from '../page-types'
@@ -26,6 +27,7 @@ export function ConversationDescription({
   bodyChanged,
   body,
   bodyUnavailable,
+  newerBody,
   onRetryBody,
   bodyImageUrls,
   resolvedBodyDraft,
@@ -48,6 +50,7 @@ export function ConversationDescription({
   bodyChanged: boolean
   body: string
   bodyUnavailable: boolean
+  newerBody: string | null
   onRetryBody: () => void
   bodyImageUrls?: Record<string, string>
   resolvedBodyDraft: string
@@ -129,6 +132,7 @@ export function ConversationDescription({
           <span aria-hidden="true" className="ml-auto size-7 shrink-0" />
         ) : null}
       </div>
+      <NewerDescriptionNotice newerBody={newerBody} />
       <div className="px-4 py-4 text-[14px] leading-relaxed text-foreground">
         {loading && !detailsLoaded ? (
           <DescriptionBodyLoading />

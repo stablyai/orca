@@ -10,6 +10,7 @@ import { formatRelativeTime } from '@/components/github/work-item-state-presenta
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { NewerDescriptionNotice } from '@/components/github/newer-description-notice'
 import { WorkItemDescriptionUnavailable } from '../load-item-details/work-item-details-error-pane'
 
 export function ConversationTabDescription({
@@ -24,6 +25,7 @@ export function ConversationTabDescription({
   bodyChanged,
   body,
   bodyUnavailable,
+  newerBody,
   onRetryBody,
   bodyImageUrls,
   resolvedBodyDraft,
@@ -43,6 +45,7 @@ export function ConversationTabDescription({
   bodyChanged: boolean
   body: string
   bodyUnavailable: boolean
+  newerBody: string | null
   onRetryBody: () => void
   bodyImageUrls?: Record<string, string>
   resolvedBodyDraft: string
@@ -124,6 +127,7 @@ export function ConversationTabDescription({
           )
         ) : null}
       </div>
+      <NewerDescriptionNotice newerBody={newerBody} />
       <div className="px-4 py-4 text-[14px] leading-relaxed text-foreground">
         {loading && !detailsLoaded ? (
           <div className="flex items-center justify-center py-5">

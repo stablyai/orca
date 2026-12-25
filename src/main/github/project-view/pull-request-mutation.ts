@@ -2,6 +2,7 @@ import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body
 import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
 import { projectGhExecOptions } from './project-host-execution'
 import { runRest } from './project-rest'
+import { resolveDescriptionUpdate } from './description-update'
 import type { GitHubProjectMutationResult } from '../../../shared/github/projects/project-result-types'
 import type { UpdatePullRequestBySlugArgs } from '../../../shared/github/projects/project-request-types'
 
@@ -22,20 +23,22 @@ export async function updatePullRequestBySlug(
       error: { type: 'validation_error', message: 'Updates required.', reason: 'updates_required' }
     }
   }
+  const base = `repos/${args.owner}/${args.repo}/pulls/${args.number}`
+  const description = await resolveDescriptionUpdate(base, args.host, args.updates)
+  if (!description.ok) {
+    return description
+  }
+  const { body } = description
   const payload: { title?: string; body?: string; state?: string } = {}
-  const patchArgs: string[] = [
-    '-X',
-    'PATCH',
-    `repos/${args.owner}/${args.repo}/pulls/${args.number}`
-  ]
+  const patchArgs: string[] = ['-X', 'PATCH', base]
   let fieldCount = 0
   if (args.updates.title !== undefined) {
     payload.title = args.updates.title
     fieldCount++
   }
-  if (args.updates.body !== undefined) {
-    patchArgs.push(...githubBodyMediaHeaders(args.updates.body))
-    payload.body = args.updates.body
+  if (body !== undefined) {
+    patchArgs.push(...githubBodyMediaHeaders(body))
+    payload.body = body
     fieldCount++
   }
   if (args.updates.state !== undefined) {
@@ -59,12 +62,10 @@ export async function updatePullRequestBySlug(
     ? {
         ok: true,
         bodyImageUrls:
-          args.updates.body !== undefined
-            ? await githubBodyImageUrls(
-                result.data?.body ?? args.updates.body,
-                result.data?.body_html
-              )
-            : undefined
+          body !== undefined
+            ? await githubBodyImageUrls(result.data?.body ?? body, result.data?.body_html)
+            : undefined,
+        ...(body === args.updates.body ? {} : { body })
       }
     : { ok: false, error: result.error }
 }
