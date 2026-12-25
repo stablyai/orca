@@ -19,13 +19,13 @@ export const typedApart = ({ begin, kill, tabMenu, menuItem, TAB, VIEW, off }) =
     await q.shot(`${tag}-${t.replace(/\W+/g, '-')}`); return JSON.stringify(r)
   }
   // the saved entries of this file, by window, as they are on disk
-  const kept = (t) => { for (const f of q.stateFiles(tag).filter((f) => /remote-server-desktop-overlay\.json$/.test(f))) { const o = []; const walk = (v, at) => { if (v && typeof v === 'object') for (const [k, y] of Object.entries(v)) { if (/a( \(recovered\))?\.txt|ntitled/.test(k) && k.includes(w)) o.push([[...at, k].join(' > '), y]); else walk(y, [...at, k]) } }; try { walk(JSON.parse(readFileSync(f, 'utf8')), []) } catch (e) { o.push(String(e)) } log(`KEPT ${t}: ${o.length} entries`); for (const x of o) log(`KEPT ${t}: ${JSON.stringify(x).slice(0, 900)}`) } }
+  const kept = (t) => { for (const f of q.stateFiles(tag).filter((f) => /remote-server-desktop-overlay\.json$/.test(f))) { const o = []; const walk = (v, at) => { if (v && typeof v === 'object') for (const [k, y] of Object.entries(v)) { if (/a( \(recovered\))?\.txt|ntitled/.test(k) && k.includes(w)) o.push([[...at, k].join(' > '), y]); else walk(y, [...at, k]) } }; try { walk(JSON.parse(readFileSync(f, 'utf8')), []) } catch (e) { o.push(String(e)) } log(`KEPT ${t}: ${o.length} entries`); for (const x of o) log(`KEPT ${t}: ${JSON.stringify(x).slice(0, 1800)}`) } }
   const count = (r, x) => r.split(x).length - 1
   const verdict = (t, r, ...words) => log(`RESULT ${how}, ${t}: ${words.map((x) => `${x} shown ${count(r, x)} times`).join(', ')}, recovered tabs ${count(r, '(recovered')}`)
   const end = async (t) => { await q.sleep(9000); log('end by force ' + (await q.killApp()).slice(0, 40)); await q.sleep(1500); log(`SAVED ${t}\n` + saved(tag, ['/' + w + '/'])); q.hold('qarun') }
   const restart = async (t) => { await end(t); await step('restart ' + t, () => q.startApp(tag, off)); await q.sleep(14000); await openIt(cw); await q.sleep(5000) }
   // the second window may load late: look again after a minute, then after another restart
-  const later = async (word) => { await q.sleep(60000); verdict('a minute later', await texts('a minute later'), 'SECOND', 'MAINTEXT', word); await restart('a minute later'); verdict('after a second restart', await texts('after a second restart'), 'SECOND', 'MAINTEXT', word); await q.sleep(60000); verdict('a minute after that', await texts('a minute after that'), 'SECOND', 'MAINTEXT', word); await second() }
+  const later = async (word) => { await q.sleep(60000); verdict('a minute later', await texts('a minute later'), 'SECOND', 'MAINTEXT', word); await restart('a minute later'); kept('after a second restart'); verdict('after a second restart', await texts('after a second restart'), 'SECOND', 'MAINTEXT', word); await q.sleep(60000); verdict('a minute after that', await texts('a minute after that'), 'SECOND', 'MAINTEXT', word); await second(); if (how === 'stored') { kept('before the third restart'); await restart('third'); kept('after the third restart'); verdict('after a third restart', await texts('after a third restart'), 'SECOND', 'MAINTEXT', word); await second() } }
   const second = async () => { const Y = await q.win('*').catch(() => null); if (!Y?.send) return log('NO SECOND WINDOW at the end'); log('second window shows ' + JSON.stringify(await Y.ev(`return ${VIEW}?.innerText`).catch(String))); Y.close() }
   const out = async () => { await q.click(TAB); await q.sleep(1000); log(await tabMenu()); log(await menuItem('^Move to New Window')); await q.sleep(9000) }
   const rightClick = async (Y, p) => { for (const type of ['mousePressed', 'mouseReleased']) await Y.send('Input.dispatchMouseEvent', { type, x: p[0], y: p[1], button: 'right', clickCount: 1 }) }
@@ -55,7 +55,7 @@ export const typedApart = ({ begin, kill, tabMenu, menuItem, TAB, VIEW, off }) =
     for (const t of ['after a restart', 'after a second restart']) { await restart(t); kept(t); verdict(t + ' (MAINTEXT and MORE must be 0)', await texts(t), 'SECOND', 'MAINTEXT', 'MORE') }
   }
   if (how === 'stored') {
-    await restart('after the move out'); verdict('after a restart', await texts('after a restart'), 'SECOND', 'MAINTEXT', 'MORE'); await later('MORE')
+    await restart('after the move out'); kept('after a restart'); verdict('after a restart', await texts('after a restart'), 'SECOND', 'MAINTEXT', 'MORE'); await later('MORE')
   }
   if (how === 'early') {
     await end('before the early move')
