@@ -27,7 +27,6 @@ import {
   pinnedAgentSessionLaunchArgs,
   pinnedAgentSessionLaunchEnv
 } from './structured-agent-session-launch-env'
-import '../termination/structured-agent-session-dead-generation-settlement'
 import { settleStaleStructuredAgentSessionState } from '../termination/structured-agent-session-stale-state-settlement'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 import {

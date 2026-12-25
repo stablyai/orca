@@ -8,7 +8,7 @@ import {
 } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { sendGuestCdpCommand } from '../../../cdp/debugger/guest-cdp-command'
 import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
-import { BrowserManagerDevTools } from '../devtools/browser-manager-devtools'
+import { BrowserManagerQueries } from '../browser-manager-queries'
 import type {
   HeldAgentViewport,
   ApplyViewportOptions,
@@ -16,7 +16,7 @@ import type {
   BrowserViewportOverrideSource
 } from './browser-manager-viewport-scroll-state'
 
-export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools {
+export abstract class BrowserManagerAgentViewport extends BrowserManagerQueries {
   // Electron's 'detach' event also fires while a guest dies; a lease's detach is safe. Process-lifetime.
   protected readonly leaseDetachWatch = onElectronDebuggerLeaseDetached((guest) =>
     this.reapplyViewportSoon(guest.id)

@@ -46,7 +46,6 @@ export function createTerminalPanePtyDeps(args: {
     paneKittyKeyboardModesRef: deps.paneKittyKeyboardModesRef,
     paneLastThemeModeRef: deps.paneLastThemeModeRef,
     replayingPanesRef: deps.replayingPanesRef,
-    restoredViewportBlankingPanesRef: refs.restoredViewportBlankingPanesRef,
     isActiveRef: deps.isActiveRef,
     isVisibleRef: deps.isVisibleRef,
     onPtyExitRef: deps.onPtyExitRef,

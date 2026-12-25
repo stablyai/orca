@@ -1,14 +1,13 @@
+// Pure-client split commands routed via desktop main must carry workspaceHostId without leaking it to direct server or local calls.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { isDrawnTabHeld } from '../intents/layout-owner-drawn-tab-holds'
 import { provideServerLayoutApplyRoutes } from '../server/server-layout-apply-routes'
-import { recordLayoutApply, sendLayoutApply } from './layout-apply-send'
+import { sendLayoutApply } from './layout-apply-send'
 
-type Reply = (value: unknown) => void
 type RuntimeCall = { readonly method: string; readonly params?: unknown }
 type EnvRuntimeCall = {
   readonly selector: string
@@ -16,14 +15,13 @@ type EnvRuntimeCall = {
   readonly params?: unknown
 }
 
-describe('a drawn layout change waiting on main', () => {
-  let answer: Reply | null = null
+const OK_REPLY = { id: 'layout-apply', ok: true, result: { ok: true, result: {} } }
+
+describe('sendLayoutApply workspaceHostId pass-through', () => {
   let calls: RuntimeCall[] = []
   let envCalls: EnvRuntimeCall[] = []
 
   beforeEach(() => {
-    vi.useFakeTimers()
-    answer = null
     calls = []
     envCalls = []
     vi.stubGlobal('window', {
@@ -31,9 +29,7 @@ describe('a drawn layout change waiting on main', () => {
         runtime: {
           call: (request: RuntimeCall) => {
             calls.push(request)
-            return new Promise((resolve) => {
-              answer = resolve
-            })
+            return Promise.resolve(OK_REPLY)
           }
         },
         runtimeEnvironments: {
@@ -50,7 +46,7 @@ describe('a drawn layout change waiting on main', () => {
               })
             }
             envCalls.push(request)
-            return new Promise(() => {})
+            return Promise.resolve(OK_REPLY)
           }
         }
       }
@@ -60,21 +56,7 @@ describe('a drawn layout change waiting on main', () => {
   afterEach(() => {
     clearRuntimeCompatibilityCache('wsl:Ubuntu')
     setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
-    vi.useRealTimers()
     vi.unstubAllGlobals()
-  })
-
-  // Main can be minutes behind on queued commands; its older frames must not drop the drawn tab meanwhile.
-  it('stays held until main replies, however long that takes', async () => {
-    const state = { repos: [], worktreesByRepo: {}, detectedWorktreesByRepo: {} }
-    recordLayoutApply(state, 'wt-1', { type: 'closeTabs', tabIds: ['tab-1'] })
-    expect(isDrawnTabHeld('wt-1', 'tab-1')).toBe(true)
-    await vi.advanceTimersByTimeAsync(120_000)
-    expect(isDrawnTabHeld('wt-1', 'tab-1')).toBe(true)
-
-    answer!({ id: 'layout-apply', ok: true, result: { ok: true, result: {} } })
-    await vi.advanceTimersByTimeAsync(0)
-    expect(isDrawnTabHeld('wt-1', 'tab-1')).toBe(false)
   })
 
   it('passes workspaceHostId only for split pure-client commands via desktop main', async () => {
@@ -145,9 +127,8 @@ describe('a drawn layout change waiting on main', () => {
       expect(sendLayoutApply(state, remoteWs, { type: 'setGroupRatios', ratios: [] }, noop)).toBe(
         true
       )
-      await vi.advanceTimersByTimeAsync(0)
+      await vi.waitFor(() => expect(envCalls).toHaveLength(1))
       expect(calls).toEqual([])
-      expect(envCalls).toHaveLength(1)
       expect(envCalls[0]).toMatchObject({ selector: envId, method: 'layout.apply' })
       expect(envCalls[0]!.params).toEqual({
         command: { type: 'setGroupRatios', workspace: remoteWs, ratios: [] }

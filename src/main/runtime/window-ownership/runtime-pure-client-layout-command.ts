@@ -140,7 +140,7 @@ export function applySplitWorkspaceCommit(
   return applyLocal(command, { onApplied: commit, ...(visibility ? { visibility } : {}) })
 }
 
-// Only S4 window group commands route via desktop main for split pure-client workspaces; other desktop-main
+// Only the group and tab-move commands below route via desktop main for split pure-client workspaces; other desktop-main
 // callers (titles, launch tabs, restored placement) stay untouched here until PR 4 freezes runtime:* partitions.
 function applyPureClientRemoteLayoutCommand(
   remoteServerLayouts: Pick<

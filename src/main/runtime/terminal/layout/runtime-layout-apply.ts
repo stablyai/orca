@@ -72,7 +72,7 @@ export async function applyWindowLayoutCommand(
   hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
   command: WindowLayoutCommand,
   followUps: WindowLayoutCommandFollowUps = {},
-  /** Layout-owner build: main's live facts in, the command's effects out (never in the reply). */
+  /** Main's live facts in, the command's effects out (never in the reply). */
   run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
   if (command.type === 'renameTabs') {
@@ -167,8 +167,24 @@ export async function applyWindowLayoutCommand(
     return reply
   }
   const { workspace, tabId, leafId } = command
-  // Cancel pending launches in user-closed panes, as legacy close did.
-  markAgentLaunchesClosedByUser(workspace, { kind: 'pane', tabId, leafId })
+  // Cancel pending launches in user-closed panes, as legacy close did; a close that may be refused cancels none until admitted.
+  const cancelLaunches = (): void =>
+    markAgentLaunchesClosedByUser(workspace, { kind: 'pane', tabId, leafId })
+  const admit = run?.admit
+  if (admit) {
+    run = {
+      ...run,
+      admit: (partitions) => {
+        const admitted = admit(partitions)
+        if (admitted) {
+          cancelLaunches()
+        }
+        return admitted
+      }
+    }
+  } else {
+    cancelLaunches()
+  }
   const closeCommand = {
     type: 'closePane' as const,
     workspace,
@@ -220,13 +236,9 @@ async function renameTabs(
     const refused = await store.applyTabRenames(
       [...byHost].map(([hostId, renames]) => ({ hostId, renames }))
     )
-    untitled.push(
-      ...refused.map(({ rename, code }) => ({
-        workspace: rename.workspace,
-        tabId: rename.tabId,
-        code
-      }))
-    )
+    for (const { rename, code } of refused) {
+      untitled.push({ workspace: rename.workspace, tabId: rename.tabId, code })
+    }
   }
   return { ok: true, result: untitled.length > 0 ? { untitled } : {} }
 }
@@ -240,11 +252,7 @@ async function moveTabToWorkspace(
 ): Promise<LayoutApplyReply> {
   const [from] = hostIdsFor(command.workspace, null)
   const [to] = hostIdsFor(command.toWorkspace, null)
-  if (
-    !from ||
-    !to ||
-    [from, to].some((hostId) => parseExecutionHostId(hostId)?.kind === 'runtime')
-  ) {
+  if (!from || !to || [from, to].some((id) => parseExecutionHostId(id)?.kind === 'runtime')) {
     return { ok: false, code: 'host_not_owned' }
   }
   if (from !== to) {

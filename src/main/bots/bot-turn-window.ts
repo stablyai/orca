@@ -8,13 +8,17 @@ import {
   OWNER_ACTS_FOR,
   type AutomationTriggeredBy,
   type BotRequestAsker
-} from '../../shared/bots/bot-acts-for'
+} from '../../shared/bots/access/bot-acts-for'
 import { runActsFor } from '../../shared/bots/bot-home-of'
-import type { BotActingTurn, BotActingTurnLookups, BotWakingPlace } from './bot-request-asker'
-import { requestTurnAskedBy } from './bot-request-askers-of'
-import { originOf, requestsOriginPlace } from './bot-request-origin-place'
-import { requestTextOf } from './bot-request-text'
-import { carriedAskersOf, stampedPerson } from './bot-stamped-askers'
+import type {
+  BotActingTurn,
+  BotActingTurnLookups,
+  BotWakingPlace
+} from './access/bot-request-asker'
+import { requestTurnAskedBy } from './access/bot-request-askers-of'
+import { originOf, requestsOriginPlace } from './requests/bot-request-origin-place'
+import { requestTextOf } from './requests/bot-request-text'
+import { carriedAskersOf, stampedPerson } from './access/bot-stamped-askers'
 import {
   botMessageTypist,
   typedInOrcaByOwner,
@@ -37,23 +41,24 @@ type ItemReading =
   | { kind: 'request'; messageIds: string[] }
   | { kind: 'agent' }
 
-/** The bot requests a message delivered, by their mail ids; none for any other message. */
-export function botRequestIdsOf(
-  body: AgentJournalItemBody,
-  isBotRequest: (messageId: string) => boolean
-): string[] {
+/** The mail a message delivered, by id; none for any other message. */
+export function mailIdsOf(body: AgentJournalItemBody): string[] {
   const mail = body.kind === 'message' ? body.from?.orchestration : undefined
-  return mail?.message === 'mail-notice'
-    ? mail.messages.map((message) => message.messageId).filter(isBotRequest)
-    : []
+  return mail?.message === 'mail-notice' ? mail.messages.map((message) => message.messageId) : []
 }
+
+/** The bot requests a message's mail stands for. */
+export const botRequestIdsOf = (
+  body: AgentJournalItemBody,
+  requestIdsOf: BotActingTurnLookups['requestIdsOf']
+): string[] => mailIdsOf(body).flatMap((messageId) => requestIdsOf(messageId))
 
 function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): ItemReading {
   if (body.kind !== 'message') {
     return { kind: 'agent' }
   }
   if (body.from) {
-    const messageIds = botRequestIdsOf(body, lookups.isBotRequest)
+    const messageIds = botRequestIdsOf(body, lookups.requestIdsOf)
     return messageIds.length > 0 ? { kind: 'request', messageIds } : { kind: 'agent' }
   }
   if (body.asker) {
