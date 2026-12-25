@@ -3054,9 +3054,9 @@
             "f91fe27f2a": "大きな変更を小さな PR に分割する",
             "9e37a5b1b3": "独立した作業を並行して実行する",
             "bddc4c09b8": "段階的なワークフローを実行する",
-            "ab0e9803b7": "別のワークツリーにハンドオフ",
+            "ab0e9803b7": "別のワークツリーに引き渡す",
             "5e0d489fe1": "アクティブなタスクを引き渡す",
-            "handoffSummary": "継続するのに十分なコンテキストを持つ別の Agent に所有権を移動します。",
+            "handoffSummary": "継続するのに十分なコンテキストを添えて、別の Agent に所有権を移動します。",
             "worktreeHandoffSummary": "別のブランチですでに実行されている Agent に作業を移動します。",
             "childSequenceSummary": "各フェーズが前のフェーズに依存する場合は、子 Agent を順番に使用します。",
             "childParallelSummary": "重複しない調査または実装タスクを子 Agent 間で分割します。",
@@ -3427,7 +3427,7 @@
         "openParentConversation": "親の会話を開く",
         "parentViewFailed": "Claude は親の会話を開けませんでした。Claude ペインでもう一度お試しください。",
         "childViewFailed": "Claude はこの Agent を開けませんでした。Claude ペインでもう一度お試しください。",
-        "parentNavigationSetup": "Claude は親の会話を開けませんでした。設定 → Agent でサブ Agent ナビゲーションを有効にしてから、このペインで Claude を再起動してください。",
+        "parentNavigationSetup": "Claude は親の会話を開けませんでした。「設定 → Agent」で「Claude CLI のサブ Agent ショートカット」を有効にしてから、このペインで Claude を再起動してください。",
         "subagentNavigationSetup": "「設定 → Agent」で Claude CLI のサブ Agent ショートカットを有効にし、Orca で Claude 2.1.300 以降を起動してください。keybindings.json で Ctrl+Alt+G、H、V のいずれかが command:orca-agent-view に割り当てられていることを確認してください。",
         "permissionPrompt": "Agent を切り替える前に、Claude の権限確認に応答してください。",
         "subagentNavigationPolicyBlocked": "組織の Claude ポリシーでプラグインがブロックされているため、Orca はサイドバーからサブ Agent を開けません。"
@@ -6702,7 +6702,7 @@
             "justNow": "たった今",
             "minutesAgo": "{{minutes}} 分前",
             "hoursAgo": "{{hours}} 時間前",
-            "updatedAgo": "{{time}}に更新",
+            "updatedAgo": "更新: {{time}}",
             "notYetUpdated": "未更新",
             "rateLimitResetsAvailable_other": "レート制限リセットが {{count}} 回利用可能",
             "unsupportedOwner": "{{server}} では使用量を利用できません",
@@ -19569,13 +19569,13 @@
           "justNow": "たった今",
           "timeAgo": "{{duration}}前",
           "dispatchedAgents_other": "{{agentType}} - {{count}} 件の Agent を割り当て済み",
-          "startedAgo": "{{time}}に開始",
-          "doneAgo": "{{time}}に完了",
+          "startedAgo": "開始: {{time}}",
+          "doneAgo": "完了: {{time}}",
           "noUpdateIn": "更新がないまま {{duration}} 経過",
           "dispatchedAgents_one": "{{agentType}} - {{count}} 個の Agent を起動"
         },
         "DashboardAgentRowMessage": {
-          "0a01046763": "中断された",
+          "0a01046763": "中断",
           "1ec01cef03": "ユーザーによる中断"
         }
       },
@@ -25809,7 +25809,7 @@
       },
       "DictationIndicator": {
         "cleaningUp": "クリーンアップ中…",
-        "skipCleanup": "整形をスキップ"
+        "skipCleanup": "クリーンアップをスキップ"
       }
     },
     "toastFallbacks": {
@@ -27182,7 +27182,7 @@
       "demoSecondPhrase": "テストも追加できる？",
       "demoUserPrompt": "決済バッジを追加して",
       "demoTabTitle": "チェックアウトのフッター",
-      "demoReply": "フッターに決済バッジを追加しました。"
+      "demoReply": "チェックアウトのフッターに決済バッジを追加しました。"
     },
     "sessionSearch": {
       "ageHours": "2時間前",
@@ -27846,10 +27846,10 @@
   "aiVault": {
     "subagents": {
       "loading": "サブ Agent を読み込み中…",
-      "loadError": "すべてのサブ Agent をロードできませんでした。",
+      "loadError": "サブ Agent をすべては読み込めませんでした。",
       "empty": "サブ Agent が見つかりませんでした。"
     },
-    "antigravityReferenceDescription": "このトランスクリプトを参照として使用して、新規 Antigravity CLI 会話を続けます。",
+    "antigravityReferenceDescription": "このトランスクリプトを参照として使用し、新規 Antigravity CLI 会話で続行します。",
     "searchHitSourceHost": "{{value0}} で見つかりました",
     "antigravityIdeToCli": "IDE → CLI",
     "antigravity2ToCli": "2.0 → CLI",
@@ -28437,16 +28437,16 @@
     },
     "codexSharedSettingsNotice": {
       "title": "Orca の Codex は ~/.codex を使用するようになりました",
-      "description": "Codex は、フォルダーを信頼するか、コマンドを承認するかを再度要求する場合があります。 Orca のみに追加した MCP サーバーを再度追加します。",
+      "description": "Codex から、フォルダーの信頼やコマンドの承認を再度求められる場合があります。Orca にのみ追加した MCP サーバーは、もう一度追加してください。",
       "dismiss": "閉じる"
     },
     "codexSharedServerBanner": {
       "title": "この Codex は他の Codex タブとサーバーを共有しています",
       "body": "セッションが予期せず終了したり、Agent のステータスが間違ったりする可能性があります。",
-      "openedBeforeUpdateBody": "このターミナルは、Orca が各 Codex に独自のサーバーを提供し始める前にオープンされました。",
+      "openedBeforeUpdateBody": "このターミナルは、Orca が各 Codex に独自のサーバーを提供し始める前に開かれました。",
       "oldTerminalDialogTitle": "この Codex がサーバーを共有する理由",
       "oldTerminalDialogRisk": "サーバーを共有する Codex セッションが同時に終了する可能性があり、Agent のステータスが間違っている可能性があります。",
-      "oldTerminalDialogCause": "古いターミナルは依然として Codex サーバーを共有しています。新規ターミナルを開いて、別のサーバーで Codex を実行します。",
+      "oldTerminalDialogCause": "古いターミナルは依然として Codex サーバーを共有しています。別のサーバーで Codex を実行するには、新規ターミナルを開いてください。",
       "fix": "修正",
       "copied": "コピーしました",
       "turningOff": "オフにしています…",
@@ -28544,7 +28544,7 @@
     },
     "claudeDiffPanelNotice": {
       "gotIt": "了解",
-      "title": "Claude Code は、ワイドターミナルでチャットの横に独自の差分パネルを開くことができます。そのパネルは Claude のものであり、Orca のものではありません。",
+      "title": "Claude Code は、幅の広いターミナルではチャットの横に独自の差分パネルを開くことができます。そのパネルは Claude のものであり、Orca のものではありません。",
       "body": "非表示にするには、Claude Code で /diff と入力してください。Claude はこの選択を今後のセッションでも記憶します。"
     },
     "recentImages": {
@@ -30157,7 +30157,7 @@
     "argumentsHint": "CLI での起動にのみ適用されます。",
     "launchChat": "チャットを起動",
     "launchTerminal": "ターミナルを起動",
-    "setByArguments": "引数で設定",
+    "setByArguments": "引数で設定済み",
     "searchModels": "モデルを検索",
     "noModels": "検索に一致するモデルがありません。",
     "argumentsTerminalHint": "ターミナル（CLI）からの起動にのみ適用",
@@ -35798,7 +35798,7 @@
     "noMatchingActivity": "一致するアクティビティはありません",
     "clearFilters": "フィルターをクリア",
     "statusAll": "すべて",
-    "statusAttention": "要確認",
+    "statusAttention": "要対応",
     "statusDone": "完了",
     "statusFailed": "失敗",
     "filterByStatus": "ステータスで絞り込み",
