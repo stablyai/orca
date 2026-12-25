@@ -123,6 +123,9 @@ export function readJournalSqlStatusState(
     summary: {
       status,
       latestPrompt: requests.latestPrompt,
+      ...(requests.botLatestRequest !== undefined
+        ? { botLatestRequest: requests.botLatestRequest }
+        : {}),
       ...(toolName ? { toolName } : {}),
       ...(toolInput ? { toolInput } : {}),
       ...(requests.lastAssistantMessage

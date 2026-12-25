@@ -18,11 +18,10 @@ function pathInside(root: string, path: string): boolean {
   return skillPathInside(root, path, nativeSkillPathSemantics())
 }
 
-async function aliasTargetsCanonical(path: string, canonicalPath: string): Promise<boolean> {
-  const target = await readlink(path).catch(() => null)
-  return Boolean(
-    target && normalizedPath(resolve(dirname(path), target)) === normalizedPath(canonicalPath)
-  )
+/** Whether the link's own text names `path`, without following further links. */
+export async function linkNamesPath(link: string, path: string): Promise<boolean> {
+  const target = await readlink(link).catch(() => null)
+  return Boolean(target && normalizedPath(resolve(dirname(link), target)) === normalizedPath(path))
 }
 
 export async function isRemovableSkillPlacement(input: {
@@ -56,10 +55,7 @@ export async function isRemovableSkillPlacement(input: {
     return false
   }
   if (input.placement.topology === 'provider-alias') {
-    return (
-      stat.isSymbolicLink() &&
-      aliasTargetsCanonical(input.placement.path, input.receipt.canonicalPath)
-    )
+    return stat.isSymbolicLink() && linkNamesPath(input.placement.path, input.receipt.canonicalPath)
   }
   if (!stat.isDirectory()) {
     return false

@@ -2,7 +2,8 @@ import {
   sanitizeClaudeAccountUpdate,
   type ClaudeAccountBinding
 } from '../../../shared/agent-accounts/claude/claude-account-binding'
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
@@ -36,9 +37,9 @@ import {
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 export function registerRepoUpdateHandler(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
-  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle(
     'repos:update',
@@ -84,6 +85,8 @@ export function registerRepoUpdateHandler(
           ghAccount?: GhAccountBinding | null
           claudeAccount?: ClaudeAccountBinding | null
           browserProfileId?: string | null
+          importedExternalWorktreePathsBase?: string[]
+          forgottenWorktreePathsRestore?: string[]
         }
       }
     ): Promise<Repo | null> => {
@@ -112,15 +115,11 @@ export function registerRepoUpdateHandler(
       }
       // Null clears the binding; malformed values must not become account selections.
       if ('ghAccount' in updates) {
-        if (updates.ghAccount == null) {
-          updates.ghAccount = null
+        const normalized = normalizeGhAccountBinding(updates.ghAccount)
+        if (normalized || updates.ghAccount == null) {
+          updates.ghAccount = normalized
         } else {
-          const normalized = normalizeGhAccountBinding(updates.ghAccount)
-          if (!normalized) {
-            delete updates.ghAccount
-          } else {
-            updates.ghAccount = normalized
-          }
+          delete updates.ghAccount
         }
       }
       sanitizeClaudeAccountUpdate(updates)
@@ -242,13 +241,17 @@ export function registerRepoUpdateHandler(
           delete updates.externalWorktreeInboxBaselinePaths
         }
       }
-      if (
-        'importedExternalWorktreePaths' in updates &&
-        updates.importedExternalWorktreePaths !== undefined
-      ) {
-        const value = updates.importedExternalWorktreePaths as unknown
-        if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
-          delete updates.importedExternalWorktreePaths
+      for (const key of [
+        'importedExternalWorktreePaths',
+        'importedExternalWorktreePathsBase',
+        'forgottenWorktreePathsRestore'
+      ] as const) {
+        const value: unknown = updates[key]
+        if (
+          value !== undefined &&
+          (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string'))
+        ) {
+          delete updates[key]
         }
       }
       // Null clears Source Control AI; retain the field as undefined for the store update.

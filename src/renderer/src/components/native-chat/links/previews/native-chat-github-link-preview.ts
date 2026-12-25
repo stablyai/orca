@@ -7,7 +7,10 @@ import { githubRepoIdentityKey } from '../../../../../../shared/github/repositor
 import { buildTaskSourceContextFromRepo } from '../../../../../../shared/work-items/task-source-context'
 import type { HostAuthorityKey } from '../../../../../../shared/execution-host/host-authority'
 import { createHoverPreviewCache } from './native-chat-hover-preview-cache'
-import type { GitHubPreviewRouteStore } from './native-chat-github-route-store'
+import {
+  createGitHubPreviewRouteStore,
+  type GitHubPreviewRouteStore
+} from './native-chat-github-route-store'
 import {
   findGitHubPreviewRouteRepo,
   githubPreviewRepoAuthorityKey,
@@ -124,7 +127,9 @@ export async function loadRoutedGitHubLinkPreview(
       (repos) =>
         snapshot?.repos === repos
           ? snapshot.find()
-          : findGitHubPreviewRouteRepo(repos, routeAuthority, link),
+          : route?.routing === 'known'
+            ? createGitHubPreviewRouteStore(repos, routeAuthority, link, route.routing).find()
+            : findGitHubPreviewRouteRepo(repos, routeAuthority, link),
       (repos) =>
         snapshot?.repos === repos
           ? snapshot.read()

@@ -391,6 +391,7 @@ export function MobileBotGroupRoom({
       ) : null}
       {menu === 'members' && group ? (
         <MobileBotGroupMembers
+          place={place}
           key={`${group.id}:${group.revision}`}
           group={group}
           bots={bots}

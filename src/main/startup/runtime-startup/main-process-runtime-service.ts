@@ -1,7 +1,6 @@
 import {
   desktopWorkspaceSleepPlatform,
-  installDesktopWorkspaceVmWaker,
-  configureDesktopCloudServices
+  installDesktopWorkspaceVmWaker
 } from '../../runtime/construction/desktop-workspace-services'
 import {
   setAfterRuntimeEnvironmentRemoval,
@@ -20,13 +19,15 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
 import { clearProviderPtyState } from '../../ipc/pty/provider/state-cleanup'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import { toAgentStatusIpcPayload } from '../../agent-hooks/server/server-status-identity'
 import { loadAgentSessionClaimSigner } from '../../runtime/agent-session/ownership/agent-session-claim-identity'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StatsCollector } from '../../stats/collector'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
-import { getDaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-state'
+import {
+  daemonOwnsFreshPersistentPtys,
+  canRecoverPersistentLocalPtys
+} from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-environments/requests/orchestration-environment-transport'
 import { createRemoteServerLayoutTransport } from '../../ipc/runtime-environments/workspace-layout/remote-server-layout-transport'
@@ -45,7 +46,7 @@ import { fullAppWindows, onAppWindowsChanged } from '../../window/app-window-reg
 import {
   attachSharedRuntimeHostPorts,
   bindSharedRuntimeAgentHooks,
-  configureSharedBotShareClient,
+  configureSharedCloudServices,
   createSharedOrcaRuntime
 } from '../../backend/shared-runtime-construction'
 
@@ -56,6 +57,7 @@ export type DesktopRuntimeServiceDeps = {
   isPackaged: boolean
   servedOrcaProfileId: string | undefined
   desktopHost: RuntimeDesktopHostPorts
+  awaitLocalPtyProviderStartup?: () => Promise<void>
   registerCleanup: (cleanup: () => void) => void
 }
 
@@ -84,7 +86,11 @@ export function initializeMainProcessRuntime(
     desktopHost: deps.desktopHost,
     ptyHost: {
       onPtyStopped: clearProviderPtyState,
-      canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null
+      canRecoverPersistentLocalPtys,
+      areFreshLocalPtysPersistent: () => daemonOwnsFreshPersistentPtys(),
+      ...(deps.awaitLocalPtyProviderStartup
+        ? { awaitLocalPtyProviderStartup: deps.awaitLocalPtyProviderStartup }
+        : {})
     },
     pairedEnvironments: {
       // Resolve per call: the RPC server/device registry is constructed later with this runtime.
@@ -156,14 +162,10 @@ export function initializeMainProcessRuntime(
   agentHookServer.subscribeEnrichedStatus((enriched) =>
     recordObservedAgentStatusPaneIdentity(observedPaneIdentities, enriched, runtime)
   )
-  bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
-  // Main records pane resume state from accepted status, and owns paired-server upstream layout streams.
-
-  agentHookServer.subscribeEnrichedStatus((enriched) =>
-    runtime.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
+  deps.registerCleanup(
+    bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
   )
-  agentHookServer.subscribePaneStatusClear((clear) => runtime.forgetHookStatusResume(clear))
-  agentHookServer.subscribeStatusDrop((paneKey) => runtime.forgetHookStatusResume({ paneKey }))
+  // Main owns paired-server upstream layout streams.
   runtime.remoteServerLayouts.partitions.initialize(getProfileUserDataPath(), {
     getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
     readStoredSession: (hostId) => store.getWorkspaceSession(hostId),
@@ -227,8 +229,11 @@ export function configureRuntimeServices(
   if (!claudeAccounts || !codexAccounts || !rateLimits) {
     throw new Error('Account services must be initialized before runtime wiring')
   }
-  configureDesktopCloudServices(runtime, () => store.getSettings(), userDataPath)
-  configureSharedBotShareClient(runtime, { userDataPath, isPackaged })
+  configureSharedCloudServices(runtime, {
+    userDataPath,
+    isPackaged,
+    getSettings: () => store.getSettings()
+  })
   runtime.setAccountServices({ claudeAccounts, codexAccounts, rateLimits })
   installWslOrcadAccountShim(store)
   runtime.setCommitMessageAgentEnvironmentResolvers({

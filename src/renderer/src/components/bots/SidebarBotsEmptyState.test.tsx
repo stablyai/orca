@@ -32,7 +32,6 @@ beforeEach(() => {
   useAppStore.setState({
     settings,
     persistedUIReady: true,
-    onboardingSettled: true,
     markFeatureTipsSeen: (ids) =>
       useAppStore.setState((s) => ({
         featureTipsSeenIds: [...new Set([...s.featureTipsSeenIds, ...ids])]
@@ -139,17 +138,4 @@ it('turning Enable bots off still hides the Bots section', async () => {
   })
   expect(settings.botsEnabled).toBe(false)
   expect(botsShown()).toBe(false)
-})
-
-it('shows only a quiet New bot row until onboarding settles, and after the Bots tip already pitched', async () => {
-  useAppStore.setState({ onboardingSettled: false })
-  renderSidebarBots()
-  expect(await screen.findByRole('button', { name: 'New bot' })).toBeTruthy()
-  expect(screen.queryByText('Your AI teammate')).toBeNull()
-  cleanup()
-
-  useAppStore.setState({ onboardingSettled: true, featureTipsSeenIds: ['bots-teammate'] })
-  renderSidebarBots()
-  expect(await screen.findByRole('button', { name: 'New bot' })).toBeTruthy()
-  expect(screen.queryByText('Your AI teammate')).toBeNull()
 })

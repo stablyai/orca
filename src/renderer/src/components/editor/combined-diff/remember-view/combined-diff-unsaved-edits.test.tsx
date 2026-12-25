@@ -1,20 +1,34 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react'
+import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { useCallback, useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { DiffSectionItem } from '../../diff/sections/DiffSectionItem'
 import { useCombinedDiffSectionLoadRegistry } from '../load-sections/combined-diff-section-load-registry'
 import { useCombinedDiffSectionLoader } from '../load-sections/use-combined-diff-section-loader'
 import { useCombinedDiffSectionRetry } from '../load-sections/use-combined-diff-section-retry'
 import { useCombinedDiffStaleBaselineRefresh } from '../load-sections/use-combined-diff-stale-baseline-refresh'
+import { useCombinedDiffSectionRowKeys } from '../resolve-changes/use-combined-diff-section-row-keys'
 import { useCombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
 import { clearCombinedDiffViewMemory } from './combined-diff-view-cache'
 import { readCombinedDiffViewSeed } from './combined-diff-view-seed'
 import { useCombinedDiffViewPersist } from './use-combined-diff-view-persist'
 import { useCombinedDiffViewRestore } from './use-combined-diff-view-restore'
+
+type DiffMount = (editor: object, monacoApi: unknown) => void
+const sectionBody = vi.hoisted((): { onMount: DiffMount | null } => ({ onMount: null }))
+
+// The body hosts Monaco's DiffEditor; keep its onMount to hand the section real Monaco models.
+vi.mock('../../diff/sections/DiffSectionBody', () => ({
+  DiffSectionBody: (props: { onMount: DiffMount }) => {
+    sectionBody.onMount = props.onMount
+    return null
+  }
+}))
 
 vi.mock('../load-sections/combined-diff-section-connection', () => ({
   acquireCombinedDiffSectionOperation: () => ({
@@ -89,7 +103,8 @@ async function openReview(file = reviewFile) {
     })
     // No virtualizer here: every row counts as on screen, so reloads are not deferred to mount.
     registry.renderedIndicesRef.current = new Set(sections.keys())
-    useCombinedDiffStaleBaselineRefresh({ sections, registry })
+    const { baselineReloads } = useCombinedDiffSectionRowKeys({ generation, sections })
+    useCombinedDiffStaleBaselineRefresh({ baselineReloads, registry })
     const { requestSectionReload } = useCombinedDiffSectionRetry({
       invalidateViewStateCache,
       registry,
@@ -150,6 +165,7 @@ afterEach(() => {
   clearCombinedDiffViewMemory()
   vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
+  monaco.editor.getModels().forEach((model) => model.dispose())
 })
 
 it('keeps unsaved edits when another file in the diff is staged', async () => {
@@ -305,4 +321,97 @@ it('does not bring back a saved draft once its remounted list has emptied', asyn
   const added: GitStatusEntry = { ...edited, path: 'added.ts' }
   await act(async () => publishStatus([added]))
   expect(reopened.result.current.sections).toMatchObject([{ path: added.path }])
+})
+
+const noDispose = () => ({ dispose: () => {} })
+
+/**
+ * A code editor as the section uses it, over a real Monaco text model. Monaco's own editors
+ * start a web worker, which this test environment cannot load.
+ */
+function editorOver(model: monaco.editor.ITextModel) {
+  const container = document.createElement('div')
+  return {
+    getModel: () => model,
+    getValue: () => model.getValue(),
+    onDidChangeModelContent: (listener: () => void) => model.onDidChangeContent(listener),
+    onDidChangeModel: noDispose,
+    onDidContentSizeChange: noDispose,
+    onDidDispose: noDispose,
+    onDidChangeConfiguration: noDispose,
+    getRawOptions: () => ({}),
+    updateOptions: () => {},
+    getContainerDomNode: () => container,
+    getAction: () => null
+  }
+}
+
+/** Renders the edited file's section as All Changes does; returns its modified model. */
+function mountEditedSection({ current }: Awaited<ReturnType<typeof openReview>>['result']) {
+  const [section] = current.sections
+  render(
+    <DiffSectionItem
+      section={section}
+      index={0}
+      isBranchMode={false}
+      sideBySide={false}
+      isDark={false}
+      sectionHeight={undefined}
+      loadSection={() => {}}
+      retrySection={() => {}}
+      toggleSection={() => {}}
+      openSection={() => {}}
+      openSectionTitle="Open"
+      setSectionHeights={() => {}}
+      setSections={current.setSections}
+      modifiedEditorsRef={{ current: new Map() }}
+      handleSectionSaveRef={{ current: async () => {} }}
+    />
+  )
+  const modified = monaco.editor.createModel(section.modifiedContent)
+  const diffEditor = {
+    getOriginalEditor: () => editorOver(monaco.editor.createModel(section.originalContent)),
+    getModifiedEditor: () => editorOver(modified),
+    getContainerDomNode: () => document.createElement('div'),
+    onDidUpdateDiff: noDispose,
+    getLineChanges: () => null
+  }
+  act(() => sectionBody.onMount?.(diffEditor, monaco))
+  return modified
+}
+
+it('reloads a file with mixed line endings once a typed edit is undone in it', async () => {
+  const mixed = { ...savedDiff, modifiedContent: 'on disk\r\nand LF\n' }
+  vi.stubGlobal('api', {
+    git: {
+      diff: async (args: { filePath: string }) =>
+        args.filePath === edited.path ? mixed : savedDiff
+    }
+  })
+  const { result } = await openReview()
+  // Monaco must start from the loaded mixed text, clean, for the undo to land back on it.
+  expect(result.current.sections[0]).toMatchObject({
+    dirty: false,
+    modifiedContent: mixed.modifiedContent,
+    diffResult: { modifiedContent: mixed.modifiedContent }
+  })
+  const model = mountEditedSection(result)
+
+  act(() => {
+    model.pushEditOperations([], [{ range: new monaco.Range(1, 1, 1, 1), text: 'x' }], () => null)
+  })
+  // The file changes on disk under a real edit; Git status revalidation asks for a reload.
+  const newer = { ...mixed, modifiedContent: `${mixed.modifiedContent}newer\n` }
+  vi.stubGlobal('api', { git: { diff: async () => newer } })
+  act(() => result.current.requestSectionReload(0))
+  expect(result.current.sections[0]).toMatchObject({ dirty: true, baselineStale: true })
+
+  act(() => {
+    model.undo()
+  })
+  // Monaco holds the loaded text with one line ending now; nothing is left to save.
+  expect(result.current.sections[0]).toMatchObject({ dirty: false })
+  await waitFor(() =>
+    expect(result.current.sections[0]).toMatchObject({ modifiedContent: newer.modifiedContent })
+  )
 })

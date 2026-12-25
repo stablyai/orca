@@ -9,10 +9,11 @@ import {
   workspaceKeys
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import {
+  addLoadedShareRefs,
   legacyStoredShareRefs,
-  loadedShareRefs,
   sliceWorkspaceSession,
   storedShareRefs,
+  type StoredShareRefs,
   workspaceMembership
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
@@ -85,7 +86,7 @@ export function loadWholePartition(
       return { loaded }
     }
     const stored = storedShareRefs(session, key) ?? legacyStoredShareRefs(session, key)
-    refs.byKey.set(key, new Set([...stored.refs, ...loadedShareRefs(workspace)]))
+    refs.byKey.set(key, addLoadedShareRefs(workspace, stored.refs))
     refs.membership.set(key, workspaceMembership(session, key))
     if (hasTransientContentTab(workspace)) {
       refs.transientTabKeys.add(key)
@@ -233,7 +234,7 @@ export function reloadWorkspaces(
       if (!workspace) {
         return null
       }
-      const all = new Set([...tied.get(key)!.refs, ...loadedShareRefs(workspace)])
+      const all = addLoadedShareRefs(workspace, tied.get(key)!.refs)
       // A minted pane id or a newly resolved worktree id can tie a workspace the slice left out.
       for (const ref of all) {
         for (const sharer of refs.byKey.keysFor(ref)) {
@@ -288,8 +289,8 @@ function tiedWorkspaces(
   refs: PartitionRefs,
   session: WorkspaceSessionState,
   written: ReadonlySet<string>
-): Map<string, { refs: ReadonlySet<string>; worktreeId: string }> | null {
-  const tied = new Map<string, { refs: ReadonlySet<string>; worktreeId: string }>()
+): Map<string, StoredShareRefs> | null {
+  const tied = new Map<string, StoredShareRefs>()
   // Only surviving/added workspaces reload through loadWorkspaceLayoutParts; pure deletions are O(1) map drops.
   const isAbsent = (key: string): boolean => workspaceMembership(session, key) === 0
   let presentCount = 0

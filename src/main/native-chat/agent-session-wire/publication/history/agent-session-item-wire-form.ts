@@ -83,7 +83,10 @@ export function rememberAgentJournalItemWireForm(
 }
 
 /** Keep JSON only for the caller persisting the wire form. */
-export function agentJournalItemForWireWithJson(item: AgentJournalRenderItem): {
+export function agentJournalItemForWireWithJson(
+  item: AgentJournalRenderItem,
+  storedBytes?: number
+): {
   form: HistoryItemForm
   json?: string
 } {
@@ -93,6 +96,9 @@ export function agentJournalItemForWireWithJson(item: AgentJournalRenderItem): {
   }
   const body = wireBody(item.body)
   const sent = body === item.body ? item : { ...item, body, shortened: true as const }
+  if (sent === item && storedBytes !== undefined && storedBytes <= CLIENT_ITEM_MAX_BYTES) {
+    return { form: rememberAgentJournalItemWireForm(item, storedBytes) }
+  }
   let json = JSON.stringify(sent)
   let bytes = Buffer.byteLength(json, 'utf8')
   const fitted = shortenedAgentJournalItem(sent, CLIENT_ITEM_MAX_BYTES, bytes) ?? sent

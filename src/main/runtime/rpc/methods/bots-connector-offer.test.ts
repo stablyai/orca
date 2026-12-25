@@ -5,6 +5,7 @@ const state = vi.hoisted(
   (): {
     links: { link: Record<string, unknown> }[]
     appended: number
+    appendedBodies: { connectorOffer?: unknown }[]
     written: boolean
     conversationTurn: boolean
     seam: boolean
@@ -14,6 +15,7 @@ const state = vi.hoisted(
   } => ({
     links: [],
     appended: 0,
+    appendedBodies: [],
     written: true,
     conversationTurn: true,
     seam: true,
@@ -44,8 +46,12 @@ vi.mock('../../../google/google-card-reach', () => ({ noWindowAnswersGoogleCards
 vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: () => ({
     captureAgentStartDestination: async (sessionId: string) => ({ sessionId }),
-    appendAgentStart: async () => {
+    appendAgentStart: async (
+      _destination: unknown,
+      item: { body: { connectorOffer?: unknown } }
+    ) => {
       state.appended += 1
+      state.appendedBodies.push(item.body)
       return state.written
     }
   })
@@ -89,15 +95,20 @@ const SLACK_LINK = {
 }
 
 async function offer(
-  source: 'github' | 'google' | 'webhook' = 'github'
+  source: 'slack' | 'linear' | 'github' | 'google' | 'webhook' = 'github',
+  workspace?: string
 ): Promise<{ offered: boolean; message: string }> {
-  return BOT_CONNECTOR_OFFER_METHOD.handler({ callerSessionId: 'chat-1', source }, context)
+  return BOT_CONNECTOR_OFFER_METHOD.handler(
+    { callerSessionId: 'chat-1', source, ...(workspace ? { workspace } : {}) },
+    context
+  )
 }
 
 describe('bots.connector.offer', () => {
   beforeEach(() => {
     state.links = [{ link: SLACK_LINK }]
     state.appended = 0
+    state.appendedBodies = []
     state.written = true
     state.conversationTurn = true
     state.seam = true
@@ -167,5 +178,17 @@ describe('bots.connector.offer', () => {
   it("doesn't say a card is shown when the chat changed before it was written", async () => {
     state.written = false
     expect(await offer()).toEqual({ offered: false, message: CONNECTOR_OFFER_NOT_SHOWN })
+  })
+
+  it('drops workspace for slack and linear offers while keeping it for github', async () => {
+    state.links = []
+    await offer('slack', 'acmegroup')
+    await offer('linear', 'acme')
+    await offer('github', 'acme-org')
+    expect(state.appendedBodies.map((body) => body.connectorOffer)).toEqual([
+      { botId: 'bot-1', source: 'slack' },
+      { botId: 'bot-1', source: 'linear' },
+      { botId: 'bot-1', source: 'github', workspace: 'acme-org' }
+    ])
   })
 })

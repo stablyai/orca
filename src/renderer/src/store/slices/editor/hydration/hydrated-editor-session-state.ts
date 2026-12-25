@@ -18,6 +18,7 @@ import {
   shouldHydrateWithOwnedEditorFileId
 } from '../file-ids/hydrated-editor-file-ids'
 import {
+  legacyPullRequestOwnerHost,
   buildRestoredPullRequestOpenFile,
   pullRequestTabWorktreeId
 } from '../tabs/editor-tab-content-type'
@@ -195,7 +196,17 @@ export function buildHydratedEditorSessionState(
       }
       const ownerWorktreeId = pullRequestTabWorktreeId(tab.entityId, worktreeId)
       usedOpenFileIds.add(tab.entityId)
-      openFiles.push(buildRestoredPullRequestOpenFile(tab.entityId, ownerWorktreeId, tab.label))
+      openFiles.push(
+        buildRestoredPullRequestOpenFile(
+          tab.entityId,
+          ownerWorktreeId,
+          tab.label,
+          tab.sourceControlOwnerHostId ??
+            (ownerWorktreeId === worktreeId
+              ? legacyPullRequestOwnerHost(tab.executionHostId)
+              : undefined)
+        )
+      )
     }
   }
 

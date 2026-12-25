@@ -238,9 +238,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
       steps: [
         step(node, [
           'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs',
-          ...plan.typecheckProjects.map((config) => `--project=${config}`),
-          // A worker cap means a shared host; 4 checkers cut typecheck CPU by about a third.
-          ...(maxWorkers ? [`--checkers=${Math.max(2, Number(maxWorkers) * 2)}`] : [])
+          ...plan.typecheckProjects.map((config) => `--project=${config}`)
         ])
       ]
     })

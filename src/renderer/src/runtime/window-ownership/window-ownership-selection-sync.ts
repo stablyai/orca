@@ -1,3 +1,4 @@
+import { mayBePickedAutomatically } from '@/lib/workspace/activation/automatic-workspace-pick'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
@@ -14,9 +15,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -34,8 +33,7 @@ function pickOwnedSuccessorWorkspace(state: AppState, departedId: string): Owned
   const isEligibleWorktree = (worktree: Worktree): boolean =>
     worktree.id !== departedId &&
     !worktree.isArchived &&
-    !isWorktreeRetiredByRemoval(worktree) &&
-    !getDeleteStateForWorktreeHost(worktree, state.deleteStateByWorktreeId)?.isDeleting &&
+    mayBePickedAutomatically(state, worktree) &&
     isWorkspaceOwnedByThisWindow(worktree.id, worktree.hostId)
 
   const pickBest = (

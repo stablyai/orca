@@ -36,6 +36,7 @@ import type { ClaudeProvisionalRowCorrections } from '../../subagents/claude-pro
 import type { ClaudeSubagentIdentities } from '../../subagents/claude-subagent-identities'
 import {
   claudeStreamTurnSource,
+  isRootClaudeFrame,
   claudeStreamTurnStartSource,
   claudeTurnOpenedBySendEcho,
   type ClaudeTurnSource
@@ -134,24 +135,22 @@ export function journalClaudeMessage(
           )
         }
       : null
-  const terminal =
-    envelope.role === 'assistant' &&
-    producerRef === null &&
-    (typeof message.api_error === 'string' || message.error === 'rate_limit')
+  const root = isRootClaudeFrame(message)
   if (
     envelope.role === 'assistant' &&
     (messageBody || typeof message.api_error === 'string' || message.error === 'rate_limit')
   ) {
     openOutputTurn()
   }
-  const usageLimit = ctx.usageLimits.assistant(message, observedAt, ctx.turn)
+  const usageLimit =
+    root || producerRef !== null ? ctx.usageLimits.assistant(message, observedAt, ctx.turn) : null
   const body =
     ctx.assistantFailures.assistant(message, ctx.turn.id) ??
     usageLimit ??
     ctx.threadGoal.report(message, claudeMessageIdentity(envelope), observedAt) ??
     messageBody ??
     ordinaryFailure
-  const terminalIdentity = terminal && ctx.turn.identity && usageLimit ? ctx.turn.identity : null
+  const terminalIdentity = root && usageLimit ? ctx.turn.identity : null
   const streamed =
     body && envelope.role === 'assistant' ? ctx.streamedBlocks.reconcile(envelope) : null
   const identity = streamed?.identity ?? claudeMessageIdentity(envelope)
@@ -169,7 +168,14 @@ export function journalClaudeMessage(
     // Open before appending so backward scans include the turn's first output.
     ctx.turn.ensureOpen(message, source, observedAt)
     if (terminalIdentity) {
-      writeClaudeTerminalFailure(ctx.sink, terminalIdentity, body)
+      const evidence = ctx.turn.usageLimitEvidence
+      if (
+        writeClaudeTerminalFailure(ctx.sink, terminalIdentity, body) &&
+        evidence?.cause === 'quota' &&
+        body === usageLimit
+      ) {
+        evidence.admitted = usageLimit.failure.usageLimit ?? {}
+      }
     } else {
       ctx.sink.appendItem(identity, body, { ...stamp(identity, body), lifecycle: true })
       if (producerRef === null) {
@@ -288,6 +294,9 @@ export function journalClaudeMessage(
     ctx.turn.allowReopen()
     // Output can open the send's turn before its echo confirms delivery.
     if (!clientMessageId || ctx.turn.userItemId !== agentJournalSubmissionKey(clientMessageId)) {
+      if (clientMessageId) {
+        ctx.usageLimits.adoptAttempt(sendEchoTurn, agentJournalSubmissionKey(clientMessageId))
+      }
       ctx.turn.open(sendEchoTurn, observedAt)
     } else {
       ctx.turn.confirmProviderCycle()

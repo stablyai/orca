@@ -68,21 +68,26 @@ export async function resolveUniqueBranchName(
   if (first === currentBranch) {
     return first
   }
+  const caseInsensitive = process.platform === 'darwin' || process.platform === 'win32'
+  const normalize = (name: string): string => (caseInsensitive ? name.toLowerCase() : name)
   const second = compute(`${leaf}-2`)
   const prefix = sharedPrefix(first, second)
-  const pattern = prefix && !/[*?[\]\\]/.test(prefix) ? `refs/heads/${prefix}*` : 'refs/heads/'
+  const pattern =
+    !caseInsensitive && prefix && !/[*?[\]\\]/.test(prefix)
+      ? `refs/heads/${prefix}*`
+      : 'refs/heads/'
   const existing = new Set<string>()
   for (const names of await Promise.all(execs.map((exec) => listLocalBranchNames(exec, pattern)))) {
     for (const name of names) {
-      existing.add(name)
+      existing.add(normalize(name))
     }
   }
-  if (!existing.has(first)) {
+  if (!existing.has(normalize(first))) {
     return first
   }
   for (let suffix = 2; suffix <= maxAttempts; suffix += 1) {
     const candidate = compute(`${leaf}-${suffix}`)
-    if (candidate === currentBranch || !existing.has(candidate)) {
+    if (candidate === currentBranch || !existing.has(normalize(candidate))) {
       return candidate
     }
   }

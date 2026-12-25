@@ -20,11 +20,19 @@ export async function runCodexHookPassEffectsOffMain(
   request: CodexHookPassRequest,
   configPreparation?: CodexLaunchConfigPreparation
 ): Promise<CodexHookPassEffects> {
+  if (configPreparation?.check) {
+    await configPreparation.check()
+  }
   const configMirror = configPreparation?.pendingMirror() ?? null
   const observation = captureFileObservation()
   let result: Awaited<ReturnType<typeof runCodexHookPassOnTrustWorker>>
   try {
-    result = await runCodexHookPassOnTrustWorker({ ...request, configMirror, observation })
+    result = await runCodexHookPassOnTrustWorker({
+      ...request,
+      configMirror,
+      observation,
+      ...(configPreparation?.guard ? { guard: configPreparation.guard } : {})
+    })
   } catch (error) {
     adoptFileObservation({ matches: false, files: [] })
     return recoverAfterWorkerFailure(request, configMirror, error, configPreparation)
@@ -72,14 +80,21 @@ async function recoverAfterWorkerFailure(
     request.mode === 'strip'
       ? request
       : { mode: 'mirror', runtimeHomePath: request.runtimeHomePath }
+  if (configPreparation?.check) {
+    await configPreparation.check()
+  }
   let recovered: Awaited<ReturnType<typeof runCodexHookPassOnTrustWorker>> | null = null
   try {
     recovered = await runCodexHookPassOnTrustWorker({
       ...recovery,
+      ...(configPreparation?.guard ? { guard: configPreparation.guard } : {}),
       configMirror,
       observation: null
     })
   } catch (error) {
+    if (configPreparation?.check) {
+      throw error
+    }
     console.warn('[codex-hook-service] hook pass recovery worker failed; finishing on main', error)
   }
   if (recovered) {

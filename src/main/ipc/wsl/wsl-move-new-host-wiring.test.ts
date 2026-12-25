@@ -113,7 +113,8 @@ const store: Parameters<typeof releaseWslMovesForNewHostNow>[0] = {
   listAutomations: () => [],
   updateAutomations: () => [],
   advanceAutomationNextRuns: () => 0,
-  flushPendingOrThrowAsync: async () => {}
+  flushPendingOrThrowAsync: async () => {},
+  setHostRepoCatalogSnapshot: () => {}
 }
 
 describe('Move to host on a replaced distro that runs but is not connected', () => {

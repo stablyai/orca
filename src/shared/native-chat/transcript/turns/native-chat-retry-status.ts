@@ -11,7 +11,31 @@ export const NATIVE_CHAT_RETRY_STATUS_COPY = {
     'Server busy · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})',
   serverBusyRetryingIn: 'Server busy · retrying in {{duration}}',
   serverBusyRetryingAttempts: 'Server busy · retrying ({{attempt}}/{{maxAttempts}})',
-  serverBusyRetrying: 'Server busy · retrying'
+  serverBusyRetrying: 'Server busy · retrying',
+  connectionProblemRetryingInAttempts:
+    'Connection problem · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})',
+  connectionProblemRetryingIn: 'Connection problem · retrying in {{duration}}',
+  connectionProblemRetryingAttempts: 'Connection problem · retrying ({{attempt}}/{{maxAttempts}})',
+  connectionProblemRetrying: 'Connection problem · retrying',
+  temporaryErrorRetryingInAttempts:
+    'Temporary error · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})',
+  temporaryErrorRetryingIn: 'Temporary error · retrying in {{duration}}',
+  temporaryErrorRetryingAttempts: 'Temporary error · retrying ({{attempt}}/{{maxAttempts}})',
+  temporaryErrorRetrying: 'Temporary error · retrying',
+  temporaryErrorWithHttpStatusRetryingInAttempts:
+    'Temporary error · retrying in {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})',
+  temporaryErrorWithHttpStatusRetryingIn:
+    'Temporary error · retrying in {{duration}} (HTTP {{httpStatus}})',
+  temporaryErrorWithHttpStatusRetryingAttempts:
+    'Temporary error · retrying ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})',
+  temporaryErrorWithHttpStatusRetrying: 'Temporary error · retrying (HTTP {{httpStatus}})'
+} as const
+
+const RETRY_COPY_PREFIX = {
+  rate_limited: 'rateLimited',
+  server_error: 'serverBusy',
+  connection_error: 'connectionProblem',
+  temporary_error: 'temporaryError'
 } as const
 
 export type NativeChatRetryCopyKey = keyof typeof NATIVE_CHAT_RETRY_STATUS_COPY
@@ -25,49 +49,45 @@ export function remainingNativeChatRetrySeconds(retryAt: number | undefined, now
 
 export function describeNativeChatRetryStatus(
   retry: AgentSessionTurnRetryActivity,
-  remainingSeconds: number
+  remainingSeconds: number,
+  formatDuration: (seconds: number) => string = formatNativeChatDuration
 ): {
   key: NativeChatRetryCopyKey
-  duration?: string
-  attempt?: number
-  maxAttempts?: number
+  params: { duration?: string; attempt?: number; maxAttempts?: number; httpStatus?: number }
 } {
+  const { attempt, maxAttempts, httpStatus } = retry
   const hasCountdown = remainingSeconds > 0
   const hasAttempts =
-    typeof retry.attempt === 'number' &&
-    typeof retry.maxAttempts === 'number' &&
-    retry.attempt > 0 &&
-    retry.maxAttempts >= retry.attempt
-  const rateLimited = retry.kind === 'rate_limited'
-  const key: NativeChatRetryCopyKey = rateLimited
-    ? hasCountdown
-      ? hasAttempts
-        ? 'rateLimitedRetryingInAttempts'
-        : 'rateLimitedRetryingIn'
-      : hasAttempts
-        ? 'rateLimitedRetryingAttempts'
-        : 'rateLimitedRetrying'
-    : hasCountdown
-      ? hasAttempts
-        ? 'serverBusyRetryingInAttempts'
-        : 'serverBusyRetryingIn'
-      : hasAttempts
-        ? 'serverBusyRetryingAttempts'
-        : 'serverBusyRetrying'
+    typeof attempt === 'number' &&
+    typeof maxAttempts === 'number' &&
+    attempt > 0 &&
+    maxAttempts >= attempt
+  const hasHttpStatus = retry.kind === 'temporary_error' && httpStatus !== undefined
+  const prefix = hasHttpStatus
+    ? 'temporaryErrorWithHttpStatus'
+    : (RETRY_COPY_PREFIX[retry.kind] ?? 'serverBusy')
+  const suffix = hasCountdown
+    ? hasAttempts
+      ? 'RetryingInAttempts'
+      : 'RetryingIn'
+    : hasAttempts
+      ? 'RetryingAttempts'
+      : 'Retrying'
   return {
-    key,
-    ...(hasCountdown ? { duration: formatNativeChatDuration(remainingSeconds) } : {}),
-    ...(hasAttempts ? { attempt: retry.attempt, maxAttempts: retry.maxAttempts } : {})
+    key: `${prefix}${suffix}`,
+    params: {
+      ...(hasCountdown ? { duration: formatDuration(remainingSeconds) } : {}),
+      ...(hasAttempts ? { attempt, maxAttempts } : {}),
+      ...(hasHttpStatus ? { httpStatus } : {})
+    }
   }
 }
 
 export function formatNativeChatRetryLabel(retry: AgentSessionTurnRetryActivity): string {
-  const described = describeNativeChatRetryStatus(retry, 0)
-  let text: string = NATIVE_CHAT_RETRY_STATUS_COPY[described.key]
-  if (described.attempt !== undefined && described.maxAttempts !== undefined) {
-    text = text
-      .replaceAll('{{attempt}}', String(described.attempt))
-      .replaceAll('{{maxAttempts}}', String(described.maxAttempts))
+  const { key, params } = describeNativeChatRetryStatus(retry, 0)
+  let text: string = NATIVE_CHAT_RETRY_STATUS_COPY[key]
+  for (const [name, value] of Object.entries(params)) {
+    text = text.replaceAll(`{{${name}}}`, String(value))
   }
   return text
 }

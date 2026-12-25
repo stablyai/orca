@@ -86,6 +86,9 @@ const HOST_INDEX_ROUTE = '[hostId]/index'
 
 // A session opened in its host list's place (Home's agent and bot rows), so Back leaves the host instead of showing the list.
 export const STANDALONE_SESSION_PARAM = 'standalone'
+// A bot session opened only to show one of its items (Activity's rows), and that item's page: the page shows at
+// once over the session, and its Back leaves the bot too.
+export const ITEM_ONLY_PARAM = 'itemOnly'
 
 export function isStandaloneSessionHref(href: string): boolean {
   const [path = '', query = ''] = (href.split('#')[0] ?? '').split('?')
@@ -230,7 +233,9 @@ export function navigateToHostStackRoute(
     }
     return SETTLED_NAVIGATION
   }
-  if (!opensInHostStack(target)) {
+  // Activity has no host list to return to. Start its document on the session itself.
+  const itemOnly = target.params[ITEM_ONLY_PARAM] === '1' && !opensOverHostList(target)
+  if (!opensInHostStack(target) || itemOnly) {
     router.push(hostStackRouteHref(target))
     return SETTLED_NAVIGATION
   }

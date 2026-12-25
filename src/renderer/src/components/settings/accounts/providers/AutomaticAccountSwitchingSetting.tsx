@@ -151,7 +151,7 @@ export function AutomaticAccountSwitchingSetting({
             enabled
               ? t(
                   'accounts.directory.order',
-                  'Drag saved accounts into priority order. Paused accounts stay available for manual switching.'
+                  'Drag to set priority. You can still switch to paused accounts manually.'
                 )
               : t(
                   'accounts.directory.auto',

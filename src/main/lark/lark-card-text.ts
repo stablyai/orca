@@ -1,0 +1,89 @@
+// Recursive text extraction for Feishu/Lark interactive cards (Card 1.0/2.0 and downgraded 2D read-back).
+import { asLarkRecord, asLarkString } from './lark-http-transport'
+
+const MAX_CARD_WALK_DEPTH = 12
+const CARD_FONT = /<font\b[^>]*>|<\/font>/gi
+const CARD_CHILD_ARRAY_KEYS = ['fields', 'elements', 'columns', 'actions'] as const
+
+function extractCardNodeText(node: unknown): string {
+  const rec = asLarkRecord(node)
+  if (!rec) {
+    return ''
+  }
+  const text =
+    asLarkString(rec.content) ??
+    asLarkString(rec.text) ??
+    asLarkString(asLarkRecord(rec.text)?.content)
+  if (text) {
+    return text.replace(CARD_FONT, '')
+  }
+  if (rec.tag === 'at') {
+    const name = asLarkString(rec.user_name) ?? asLarkString(rec.user_id)
+    return name ? `@${name}` : ''
+  }
+  return ''
+}
+
+function collectCardLines(node: unknown, lines: string[], depth: number): void {
+  if (depth > MAX_CARD_WALK_DEPTH) {
+    return
+  }
+  if (Array.isArray(node)) {
+    const row = node.map(extractCardNodeText).join('').trim()
+    if (row) {
+      lines.push(row)
+    }
+    return
+  }
+  const rec = asLarkRecord(node)
+  if (!rec) {
+    return
+  }
+  const header = asLarkRecord(rec.header)
+  const title =
+    asLarkString(rec.title) ??
+    asLarkString(asLarkRecord(rec.title)?.content) ??
+    asLarkString(asLarkRecord(header?.title)?.content)
+  if (title?.trim()) {
+    lines.push(title.trim())
+  }
+  const subtitle = asLarkString(asLarkRecord(header?.subtitle)?.content)
+  if (subtitle?.trim()) {
+    lines.push(subtitle.trim())
+  }
+  const direct = extractCardNodeText(rec).trim()
+  if (direct) {
+    lines.push(direct)
+  }
+  for (const key of CARD_CHILD_ARRAY_KEYS) {
+    const children = rec[key]
+    if (Array.isArray(children)) {
+      for (const child of children) {
+        collectCardLines(child, lines, depth + 1)
+      }
+    }
+  }
+  if (rec.body) {
+    collectCardLines(rec.body, lines, depth + 1)
+  }
+  if (rec.extra) {
+    collectCardLines(rec.extra, lines, depth + 1)
+  }
+}
+
+/** Extracts text from a Feishu interactive card (Card 1.0/2.0 nested elements or 2D im/v1/messages read-back). */
+export function extractLarkCardText(content: string | undefined): string {
+  try {
+    const parsed = content ? asLarkRecord(JSON.parse(content)) : null
+    if (!parsed) {
+      return '[card]'
+    }
+    // A live event carries a card only as a picture, and the card as its bot wrote it in user_dsl.
+    const written = asLarkString(parsed.user_dsl)
+    const lines: string[] = []
+    collectCardLines(written ? JSON.parse(written) : parsed, lines, 0)
+    return lines.length > 0 ? lines.join('\n') : '[card]'
+  } catch {
+    return '[card]'
+  }
+}

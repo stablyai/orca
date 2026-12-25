@@ -10,8 +10,8 @@ import {
 import { AgentHookServerIngestRemote } from './server-ingest-remote'
 
 export abstract class AgentHookServerRuntimeEnv extends AgentHookServerIngestRemote {
-  buildPtyEnv(): Record<string, string> {
-    if (!this.statusHooksEnabled || this.port <= 0 || !this.token) {
+  buildPtyEnv(awaitingHookDecision = false): Record<string, string> {
+    if ((!this.statusHooksEnabled && !awaitingHookDecision) || this.port <= 0 || !this.token) {
       return {}
     }
     const env: Record<string, string> = {

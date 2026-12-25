@@ -1,4 +1,5 @@
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { useAppStore } from '@/store/index'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import '@/store/slices/editor/tabs/editor-open-target-group'
@@ -58,11 +59,10 @@ export function openLinkedFileInEditor(
     ) {
       flashRevealedEditorView(shown.viewStateId)
     }
-    if (position.line === null) {
+    if (position.line === null || !isCurrentRequest()) {
       return
     }
-    if (language === 'markdown') {
-      // Why: rich Markdown has no line-based reveal consumer; line links must mount Monaco.
+    if (lineRevealNeedsSourceView(file.filePath, language)) {
       useAppStore.getState().setMarkdownViewMode(shown.fileId, 'source')
     }
     // Reveal only in this view; other document views keep their cursors, and later clicks supersede this request.

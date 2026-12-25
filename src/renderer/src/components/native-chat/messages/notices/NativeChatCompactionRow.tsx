@@ -28,7 +28,7 @@ export function NativeChatCompactionRow({
       aria-label={sizes ? `${label} · ${sizes}` : label}
       title={detail}
       className={cn(
-        'flex items-center justify-center gap-2.5 py-1 text-xs',
+        'flex items-center justify-center gap-2.5 py-3 text-xs',
         failed ? 'text-destructive' : 'text-chat-foreground-faint'
       )}
     >

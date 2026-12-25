@@ -21,6 +21,8 @@ import {
 import { resolveSshConfigHostname } from './github-ssh-host-alias-resolution'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { isStableMissingGitRemoteError } from '../../git/remotes/stable-missing-git-remote-error'
+import { WslGitSkippedError } from '../../git/command-runner/host-routing/local-git-runtime-route'
+import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { requireReachableGitRoute } from '../../providers/execution-host-provider-dispatch'
 import { getConnectionExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
@@ -198,6 +200,10 @@ export async function getEnterpriseGitHubRepoSlugForRemote(
   } catch (error) {
     if (requireVerifiedProbe && !isStableMissingGitRemoteError(error)) {
       throw error
+    }
+    // A stopped distro's refusal is unknown, not "no origin": callers must not cache it.
+    if (error instanceof WslGitSkippedError || isWslDistroNotRunningRefusal(error)) {
+      return undefined
     }
     return null
   }

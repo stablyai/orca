@@ -25,6 +25,8 @@ export type PairedE2EEV2ClientSessionArgs = {
 const TEXT_ENCODER = new TextEncoder()
 const TEXT_DECODER = new TextDecoder()
 
+export type PairedE2EEV2ReadyResult = 'accepted' | 'host_key_mismatch' | 'unexpected'
+
 export class PairedE2EEV2ClientSession {
   readonly hello: MobileE2EEV2Hello
   private inboundCounter = 0n
@@ -91,17 +93,20 @@ export class PairedE2EEV2ClientSession {
     )
   }
 
-  acceptReady(ready: unknown): boolean {
+  classifyReady(ready: unknown): PairedE2EEV2ReadyResult {
     const handshake = validateMobileE2EEV2Handshake(this.hello, ready)
-    if (!handshake || !equalBytes(handshake.desktopPublicKey, this.pinnedDesktopPublicKey)) {
-      return false
+    if (!handshake) {
+      return 'unexpected'
+    }
+    if (!equalBytes(handshake.desktopPublicKey, this.pinnedDesktopPublicKey)) {
+      return 'host_key_mismatch'
     }
     const selectedCipher = handshake.ready.selection.cipher ?? 'xsalsa20-poly1305'
     if (
       selectedCipher === 'aes-256-gcm' &&
       (!this.primitives.sealAes256Gcm || !this.primitives.openAes256Gcm)
     ) {
-      return false
+      return 'unexpected'
     }
     this.cipher = selectedCipher
     const sharedSecret =
@@ -115,7 +120,11 @@ export class PairedE2EEV2ClientSession {
       desktopNonce: handshake.desktopNonce
     })
     this.transcriptHashB64Value = this.primitives.encodeBase64(this.schedule.transcriptHash)
-    return true
+    return 'accepted'
+  }
+
+  acceptReady(ready: unknown): boolean {
+    return this.classifyReady(ready) === 'accepted'
   }
 
   get isReady(): boolean {

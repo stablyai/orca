@@ -57,6 +57,9 @@ vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: unavailable('muse')
 }))
+vi.mock('../providers/mistral-vibe/mistral-vibe-usage-fetcher', () => ({
+  fetchMistralVibeRateLimits: unavailable('mistral-vibe')
+}))
 vi.mock('../providers/copilot/copilot-fetcher', () => ({
   fetchCopilotRateLimits: async () => ({
     configured: false,
@@ -470,7 +473,7 @@ it('waits five minutes to resend a login after a refresh throws', async () => {
   }
 })
 
-it('recovers a focused Claude stale-token failure on backoff and pauses timers while unwatched', async () => {
+it('recovers a focused Claude transient failure on backoff and pauses timers while unwatched', async () => {
   const claude = vi.mocked(fetchActiveClaudeRateLimits)
   const codex = vi.mocked(fetchCodexRateLimits)
   let claudeAttempt = 0
@@ -482,9 +485,9 @@ it('recovers a focused Claude stale-token failure on backoff and pauses timers w
           session: null,
           weekly: null,
           updatedAt: Date.now(),
-          error: 'Claude usage updates the next time Claude runs.',
+          error: 'Temporary upstream error',
           status: 'error',
-          usageMetadata: { failureKind: 'stale-token', source: 'oauth' }
+          usageMetadata: { failureKind: 'server', source: 'oauth' }
         }
       : reading('claude', 42)
   })

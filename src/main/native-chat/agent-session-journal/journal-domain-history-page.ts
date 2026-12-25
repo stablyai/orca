@@ -41,13 +41,18 @@ import {
 } from './journal-domain-history-after'
 import { readJournalDomainHistoryRoster } from './journal-domain-history-roster'
 import { materializeJournalDomainHistoryGroups } from './journal-domain-history-groups'
-import { selectJournalDomainHistoryWindow } from './journal-domain-history-window'
+import {
+  HYDRATE_HISTORY_TURN_TARGET,
+  selectJournalDomainHistoryWindow
+} from './journal-domain-history-window'
 
 export type JournalDomainHistoryRequest = Omit<AgentSessionHistoryRequest, 'direction'> & {
   direction: AgentSessionHistoryRequest['direction'] | 'hydrate'
   fence?: number
   scope?: 'every-agent' | 'own-agent'
   rowReplay?: boolean
+  /** Return a hydrate page directly when a retained same-epoch `after` gap exceeds `limit`. */
+  snapshotCatchUp?: boolean
   /** Also answer whether an accepted send has no turn yet, in the page's snapshot. */
   acceptedUnopened?: true
   reader?: {
@@ -177,18 +182,16 @@ function readHistory(
   reader: HistoryReaderForm
 ): AgentSessionHistoryResult {
   const ownAgent = request.scope === 'own-agent'
-  const reset = (
-    reason: Extract<AgentSessionHistoryResult, { ok: false }>['reset']
-  ): AgentSessionHistoryResult => ({
-    ok: false,
-    reset: reason,
-    page: historyPage(
+  const hydrate = () =>
+    historyPage(
       db,
       head,
       { ...request, direction: 'hydrate', fence: undefined, scope: request.scope ?? 'every-agent' },
       reader
     )
-  })
+  const reset = (
+    reason: Extract<AgentSessionHistoryResult, { ok: false }>['reset']
+  ): AgentSessionHistoryResult => ({ ok: false, reset: reason, page: hydrate() })
   if (request.direction === 'after') {
     return readJournalDomainForwardHistory(
       db,
@@ -196,7 +199,6 @@ function readHistory(
       request.cursor,
       resolveHistoryLimit(request.limit),
       reader,
-      latestTurnItem(db, head),
       (ids, forms, states, ordinals, orderedIds) =>
         readJournalDomainHistorySnapshot(
           db,
@@ -215,7 +217,8 @@ function readHistory(
       reader.form === CLIENT_HISTORY_READER.form &&
         (reader.presentSubmission === undefined ||
           reader.presentSubmission === unchangedQueuedImageSubmission),
-      ownAgent
+      ownAgent,
+      request.snapshotCatchUp ? hydrate : undefined
     )
   }
   const cursor = request.direction === 'before' ? request.cursor : undefined
@@ -239,25 +242,35 @@ function historyPage(
   const end = cursor?.sequence ?? Number.MAX_SAFE_INTEGER
   const from = cursor ? request.fromSequence : undefined
   const where = `session_id=? AND epoch=? AND hidden=0${request.scope === 'own-agent' ? ' AND root=1' : ''}`
-  const limit =
-    request.direction === 'hydrate'
-      ? AGENT_SESSION_INITIAL_HISTORY_LIMIT
-      : resolveHistoryLimit(request.limit)
+  const isHydrate = request.direction === 'hydrate'
+  const limit = isHydrate ? AGENT_SESSION_INITIAL_HISTORY_LIMIT : resolveHistoryLimit(request.limit)
+  const turnTarget =
+    isHydrate && request.reader?.form !== 'bounded' ? HYDRATE_HISTORY_TURN_TARGET : undefined
+  const sourceLimit = 2 * (turnTarget?.maxOwnRows ?? limit)
   const sourceWindow = (window: Parameters<typeof readJournalDomainSourceHeaders>[2]) =>
     readJournalDomainSourceHeaders(
       new JournalSqlScope(db, ...prefix),
       queuedImageSourceIds(request) ?? [],
       { ...window, own: request.scope === 'own-agent' }
     )
-  let sources = sourceWindow({ before: end, from, limit: 2 * limit })
-  if (sources.length === 2 * limit) {
+  let sources = sourceWindow({ before: end, from, limit: sourceLimit })
+  if (sources.length === sourceLimit) {
     const boundary = sources.at(-1)!.sequence
     sources = [
       ...sources.filter((source) => source.sequence > boundary),
       ...sourceWindow({ before: boundary + 1, from: boundary })
     ]
   }
-  const window = selectJournalDomainHistoryWindow(db, where, prefix, end, limit, sources, from)
+  const window = selectJournalDomainHistoryWindow(
+    db,
+    where,
+    prefix,
+    end,
+    limit,
+    sources,
+    from,
+    turnTarget
+  )
   const tailBudget =
     request.direction === 'hydrate' ||
     (request.direction === 'tail' &&

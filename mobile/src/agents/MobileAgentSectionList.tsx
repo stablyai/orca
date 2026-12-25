@@ -18,7 +18,7 @@ import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styl
 import { MobileHomeSectionHeading } from '../home/MobileHomeSectionHeading'
 import type { MobileHomeTabTitleState } from '../home/tabs/MobileHomeTabHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { radii, spacing } from '../theme/mobile-theme'
+import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
@@ -70,7 +70,6 @@ export function MobileAgentSectionList(props: {
   const t = useMobileTranslation()
   const colorScheme = useMobileColorScheme()
   const styles = useThemedStyles(stylesSheet)
-  const homeListStyles = useThemedStyles(homeListStylesSheet)
   const viewability = useAgentListViewability(Platform.OS !== 'web')
   const { actions, handlers, window: listWindow } = props
   const hostById = useMemo(() => new Map(props.hosts.map((host) => [host.id, host])), [props.hosts])
@@ -78,12 +77,8 @@ export function MobileAgentSectionList(props: {
   const searching = results?.section.kind === 'search'
 
   const renderItem = useCallback(
-    ({ item, index, section }: ItemInfo) => {
-      const edges = [
-        styles.cell,
-        index === 0 && styles.cellFirst,
-        index === section.data.length - 1 && section.remaining === 0 && styles.cellLast
-      ]
+    ({ item, section }: ItemInfo) => {
+      const edges = styles.cell
       if (item.kind === 'workers-more') {
         return (
           <View style={edges}>
@@ -106,6 +101,7 @@ export function MobileAgentSectionList(props: {
             onToggleWorkers={actions.onToggle}
             handlers={handlers}
             visibilityKey={item.key}
+            simple
           />
         </View>
       )
@@ -122,26 +118,41 @@ export function MobileAgentSectionList(props: {
           nameDesktop={props.nameDesktop}
           first={section.key === listWindow.sections[0]?.key}
           onToggle={section.disclosureKey ? () => actions.onToggleSection(section) : undefined}
-          onClear={section.section.kind === 'done' ? props.onClearDone : undefined}
         />
       </View>
     ),
-    [actions, hostById, listWindow.sections, props.nameDesktop, props.onClearDone, styles]
+    [actions, hostById, listWindow.sections, props.nameDesktop, styles]
   )
 
+  const { onClearDone } = props
   const renderSectionFooter = useCallback(
-    ({ section }: { section: SectionListData<AgentListWindowItem, AgentListWindowSection> }) =>
-      section.remaining > 0 ? (
-        <View style={[styles.cell, styles.cellLast, section.data.length === 0 && styles.cellFirst]}>
-          {section.data.length > 0 ? <View style={homeListStyles.separator} /> : null}
-          <MorePager
-            remaining={section.remaining}
-            inset={HOME_ROW_TEXT_INSET}
-            onPress={() => actions.onShowMore(section.key, section.total - section.remaining)}
-          />
+    ({ section }: { section: SectionListData<AgentListWindowItem, AgentListWindowSection> }) => {
+      // Done's Clear ends the section, away from the heading's fold chevron.
+      const clear = onClearDone && section.section.kind === 'done' && section.data.length > 0
+      if (section.remaining === 0 && !clear) {
+        return null
+      }
+      return (
+        <View style={styles.cell}>
+          {section.remaining > 0 ? (
+            <MorePager
+              remaining={section.remaining}
+              inset={HOME_ROW_TEXT_INSET}
+              onPress={() => actions.onShowMore(section.key, section.total - section.remaining)}
+            />
+          ) : null}
+          {clear ? (
+            <MorePager
+              remaining={0}
+              inset={HOME_ROW_TEXT_INSET}
+              label={t('agents.sections.clearAll', 'Clear all')}
+              onPress={onClearDone}
+            />
+          ) : null}
         </View>
-      ) : null,
-    [actions, homeListStyles, styles]
+      )
+    },
+    [actions, styles, onClearDone, t]
   )
 
   const groupsShown = Math.min(GROUPS_PER_PAGE, listWindow.groupsRemaining)
@@ -164,7 +175,7 @@ export function MobileAgentSectionList(props: {
   }[props.groupBy]
   const groupsMore =
     listWindow.groupsRemaining > 0 ? (
-      <View style={[styles.cell, styles.cellFirst, styles.cellLast, styles.groupsMore]}>
+      <View style={[styles.cell, styles.groupsMore]}>
         <MorePager
           shown={groupsShown}
           remaining={listWindow.groupsRemaining}
@@ -186,7 +197,6 @@ export function MobileAgentSectionList(props: {
         renderItem={renderItem}
         renderSectionHeader={renderSectionHeader}
         renderSectionFooter={renderSectionFooter}
-        ItemSeparatorComponent={AgentSeparator}
         ListEmptyComponent={props.empty ?? undefined}
         ListFooterComponent={groupsMore}
         initialNumToRender={12}
@@ -209,19 +219,6 @@ export function MobileAgentSectionList(props: {
         contentContainerStyle={props.contentContainerStyle}
       />
     </AgentRowVisibilityContext>
-  )
-}
-
-// A hairline on the card, under the next row's text; a worker's sits under its indented text.
-function AgentSeparator(props: { trailingItem?: AgentListWindowItem }) {
-  const homeListStyles = useThemedStyles(homeListStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
-  const depth = props.trailingItem?.kind === 'row' ? props.trailingItem.row.depth : 1
-  const inset = { marginLeft: HOME_ROW_TEXT_INSET + depth * WORKER_INDENT }
-  return (
-    <View style={styles.cell}>
-      <View style={[homeListStyles.separator, inset]} />
-    </View>
   )
 }
 
@@ -266,7 +263,6 @@ function AgentSectionHeading(props: {
   nameDesktop: boolean
   first: boolean
   onToggle?: () => void
-  onClear?: () => void
 }) {
   const t = useMobileTranslation()
   const { entry } = props
@@ -307,10 +303,11 @@ function AgentSectionHeading(props: {
   return (
     <MobileHomeSectionHeading
       title={titles[section.kind] ?? section.title ?? ''}
-      count={entry.total}
-      aside={props.onClear ? t('agents.sections.clear', 'Clear') : aside}
+      // No plain count: the red needs-you count is the one that matters.
+      flush
+      prominent
+      aside={aside}
       asideIcon={seen?.offline ? WifiOff : undefined}
-      onAsidePress={props.onClear}
       badge={entry.needsYou > 0 ? { count: entry.needsYou, label: needYou } : undefined}
       expanded={props.onToggle ? entry.open : undefined}
       onToggle={props.onToggle}
@@ -321,10 +318,7 @@ function AgentSectionHeading(props: {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   inset: { paddingHorizontal: spacing.lg },
-  // Each cell paints its slice of the card; the first and last round its corners.
-  cell: { marginHorizontal: spacing.lg, backgroundColor: colors.sheetGroup, overflow: 'hidden' },
-  cellFirst: { borderTopLeftRadius: radii.surface, borderTopRightRadius: radii.surface },
-  cellLast: { borderBottomLeftRadius: radii.surface, borderBottomRightRadius: radii.surface },
+  cell: { backgroundColor: colors.groupedPage },
   groupsMore: { marginTop: spacing.lg },
   pager: {
     flexDirection: 'row',

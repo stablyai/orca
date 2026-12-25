@@ -1,10 +1,4 @@
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
-import {
-  HelperStopOutcome,
-  isHelperStopDone
-} from '../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import { PeerRunCancelResult } from '../../../../../shared/orchestration/remote-owned-wire'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -13,7 +7,6 @@ import {
   listOwedRemoteStops,
   remoteResendRetryAt,
   remoteStopKey,
-  settleRemoteDispatchStop,
   type RemoteDispatchRow
 } from '../../db/remote-owned/remote-dispatch-records'
 import {
@@ -26,6 +19,9 @@ import {
 } from '../../db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer, type RemoteOwnedRuntime } from './remote-owned-calls'
 import { REMOTE_SERVER_UNREACHABLE_CODES } from './remote-server-unreachable'
+import { isRemoteStopProof, recordStopProofSettlement } from './remote-stop-proof-settlement'
+
+export { isRemoteStopProof }
 
 const STOP_TIMEOUT_MS = 60_000
 const CANCEL_TIMEOUT_MS = 120_000
@@ -72,26 +68,6 @@ async function closeOnPairingChange(
   return false
 }
 
-const StopReceipt = lazyZodSchema(() =>
-  z.object({
-    state: z.string(),
-    alreadySettled: z.boolean(),
-    helperStopError: z.string().optional(),
-    helpers: z.array(HelperStopOutcome).optional()
-  })
-)
-
-/** Proof a stop is done: the worker stopped or had already settled, and so did every helper, unless the user kept it open. */
-export function isRemoteStopProof(receipt: unknown): boolean {
-  const parsed = StopReceipt.safeParse(receipt)
-  return (
-    parsed.success &&
-    (parsed.data.state === 'stopped' || parsed.data.alreadySettled) &&
-    parsed.data.helperStopError === undefined &&
-    (parsed.data.helpers ?? []).every(isHelperStopDone)
-  )
-}
-
 /**
  * Sends the stop owed for a remote Dispatch under its current key and returns the server's receipt.
  * Only proof for the count it was sent under clears the debt; anything else leaves it owed.
@@ -114,14 +90,9 @@ export async function sendOwedRemoteStop(
       requestId: remoteStopKey(record),
       whileLink: ['open']
     })
-    if (isRemoteStopProof(receipt)) {
-      settleRemoteDispatchStop(runtime.getOrchestrationDb(), record.dispatch_id, record.stop_count)
-    } else {
-      deferRemoteDispatchStop(runtime.getOrchestrationDb(), record, {
-        answered: true,
-        error: 'The server has not proven the stop yet.',
-        retryAt: remoteResendRetryAt(record.stop_retries, now())
-      })
+    const latestDb = runtime.getOrchestrationDb()
+    if (recordStopProofSettlement(latestDb, record, receipt, now())) {
+      latestDb.crewChanges.notify()
     }
     return receipt
   } catch (error) {

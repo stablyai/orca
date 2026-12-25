@@ -33,16 +33,22 @@ export function useAddRepoWindowsDriveRefusal({
   createStep: {
     setStep: (step: AddRepoDialogStep) => void
     setCreateParent: (path: string) => void
+    setCreateKind: (kind: 'git' | 'folder') => void
   }
   /** Closes the dialog once the agents-only folder is added on the WSL host. */
   closeForFolderHandoff: () => void
 }): {
   notice: ReactNode
-  showRefusal: (refusal: WslHostWindowsDriveRefusal, action?: RefusedAction) => void
+  showRefusal: (
+    refusal: WslHostWindowsDriveRefusal,
+    action?: RefusedAction,
+    createKind?: 'git' | 'folder'
+  ) => void
 } {
   const [shown, setShown] = useState<{
     refusal: WslHostWindowsDriveRefusal
     action: RefusedAction
+    createKind?: 'git' | 'folder'
     hostId: ExecutionHostId | null
   } | null>(null)
   const [wasOpen, setWasOpen] = useState(isOpen)
@@ -53,7 +59,11 @@ export function useAddRepoWindowsDriveRefusal({
       setShown(null)
     }
   }
-  const pendingRef = useRef<{ path: string; action: RefusedAction } | null>(null)
+  const pendingRef = useRef<{
+    path: string
+    action: RefusedAction
+    createKind?: 'git' | 'folder'
+  } | null>(null)
 
   useEffect(() => {
     const pending = pendingRef.current
@@ -68,15 +78,19 @@ export function useAddRepoWindowsDriveRefusal({
     if (pending.action === 'create') {
       createStep.setStep('create')
       createStep.setCreateParent(pending.path)
+      if (pending.createKind) {
+        createStep.setCreateKind(pending.createKind)
+      }
       return
     }
     void addLocalPath(pending.path, 'local_folder_picker')
   }, [addLocalPath, createStep, isOpen, selectedHostId])
 
   const action = shown?.action ?? 'add'
+  const createKind = shown?.createKind
   const addOnThisComputer = useCallback(
     (windowsPath: string) => {
-      const pending = { path: windowsPath, action }
+      const pending = { path: windowsPath, action, createKind }
       pendingRef.current = pending
       void selectHost(LOCAL_EXECUTION_HOST_ID).then((selected) => {
         // Not switched: a later manual switch to this computer must not fire this add.
@@ -85,15 +99,24 @@ export function useAddRepoWindowsDriveRefusal({
         }
       })
     },
-    [action, selectHost]
+    [action, createKind, selectHost]
   )
   const showRefusal = useCallback(
-    (refusal: WslHostWindowsDriveRefusal, refusedAction: RefusedAction = 'add') =>
-      setShown({ refusal, action: refusedAction, hostId: selectedHostId }),
+    (
+      refusal: WslHostWindowsDriveRefusal,
+      refusedAction: RefusedAction = 'add',
+      refusedCreateKind?: 'git' | 'folder'
+    ) =>
+      setShown({
+        refusal,
+        action: refusedAction,
+        createKind: refusedCreateKind,
+        hostId: selectedHostId
+      }),
     [selectedHostId]
   )
 
-  // Only an add, never a create: a new project on the drive would still be a Git one.
+  // Only an add, never a create: creating on a Windows drive goes through this computer instead of WSL 9P.
   const addForAgents = useWslHostWindowsDriveFolderAdd({
     selectedHostId: action === 'add' ? selectedHostId : null,
     onRefused: (refusal) => setShown({ refusal, action: 'add', hostId: selectedHostId }),

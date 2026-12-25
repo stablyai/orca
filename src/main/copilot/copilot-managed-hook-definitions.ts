@@ -1,8 +1,7 @@
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
-import { wrapWindowsHookCommand } from '../agent-hooks/installation/commands/windows-hook-command'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
-import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
-import { getWindowsSystem32Path } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
+import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
 
 // VS Code-compatible PascalCase names reuse the hook server's event normalization.
 export const COPILOT_EVENTS = [
@@ -36,11 +35,12 @@ export function getManagedCommand(scriptPath: string, eventName: string): string
     return getPosixManagedCommand(scriptPath, eventName)
   }
   // Arguments survive runners that ignore hook env maps and keep managed commands distinct per event.
-  const direct = wrapWindowsDirectCmdHookCommand(scriptPath)
-  // /d suppresses cmd AutoRun output that would corrupt the {} response Copilot parses.
-  return direct
-    ? `${getWindowsSystem32Path('cmd.exe')} /d /c ${direct} ${eventName}`
-    : wrapWindowsHookCommand(scriptPath, { ORCA_COPILOT_HOOK_EVENT: eventName })
+  return wrapWindowsGuardedBatchHookCommand(scriptPath, {
+    quoting: 'quoted',
+    args: [eventName],
+    hookEnv: { ORCA_COPILOT_HOOK_EVENT: eventName },
+    fallbackStdout: '{}'
+  })
 }
 
 export function getManagedHookDefinition(command: string): HookDefinition {
@@ -49,12 +49,25 @@ export function getManagedHookDefinition(command: string): HookDefinition {
     : { type: 'command', bash: command, timeoutSec: 5 }
 }
 
+function hasNonEmptySiblingArgs(record: Record<string, unknown>): boolean {
+  return record.args !== undefined && !(Array.isArray(record.args) && record.args.length === 0)
+}
+
 export function definitionHasCurrentCommand(definition: HookDefinition, command: string): boolean {
+  if (!isPlainObject(definition)) {
+    return false
+  }
+  const matchesDirect =
+    !hasNonEmptySiblingArgs(definition) &&
+    (definition.command === command ||
+      definition.bash === command ||
+      definition.powershell === command)
   return (
-    definition.command === command ||
-    definition.bash === command ||
-    definition.powershell === command ||
-    (Array.isArray(definition.hooks) && definition.hooks.some((hook) => hook.command === command))
+    matchesDirect ||
+    (Array.isArray(definition.hooks) &&
+      definition.hooks.some(
+        (hook) => isPlainObject(hook) && !hasNonEmptySiblingArgs(hook) && hook.command === command
+      ))
   )
 }
 
@@ -63,14 +76,23 @@ export function definitionHasStaleManagedCommand(
   currentCommand: string | null,
   isManagedCommand: (command: string | undefined) => boolean
 ): boolean {
-  const commands = [definition.command, definition.bash, definition.powershell]
+  if (!isPlainObject(definition)) {
+    return false
+  }
+  const commands = hasNonEmptySiblingArgs(definition)
+    ? []
+    : [definition.command, definition.bash, definition.powershell]
   if (commands.some((command) => isManagedCommand(command) && command !== currentCommand)) {
     return true
   }
   return (
     Array.isArray(definition.hooks) &&
     definition.hooks.some(
-      (hook) => isManagedCommand(hook.command) && hook.command !== currentCommand
+      (hook) =>
+        isPlainObject(hook) &&
+        !hasNonEmptySiblingArgs(hook) &&
+        isManagedCommand(hook.command) &&
+        hook.command !== currentCommand
     )
   )
 }

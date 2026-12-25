@@ -115,6 +115,50 @@ it('preserves project and profile isolation', async () => {
   }
 })
 
+it('declines a transcript suffix containing a reply from another session', async () => {
+  const chat = await setup({
+    rows: [
+      ...BASE_CLAUDE_ROWS,
+      claudePrompt('u1', 'd0', 10, 'Outside'),
+      { ...claudeReply('a1', 'u1', 11, 'Foreign reply'), sessionId: 'foreign-session-id' }
+    ]
+  })
+  await createClaudeAtRestHistoryReconciler().reconcile(input(chat))
+  expect(await readTexts(chat.journal)).toEqual(['Initial prompt', 'Initial reply'])
+})
+
+it('keeps a saved reply when a later Claude turn reuses its message ID', async () => {
+  const repeatedReply = (uuid: string, parent: string, time: number, text: string) => {
+    const reply = claudeReply(uuid, parent, time, text)
+    return {
+      ...reply,
+      apiBlockIndex: 0,
+      message: {
+        id: 'msg-a0',
+        role: 'assistant',
+        content: [{ type: 'text', text }],
+        stop_reason: 'end_turn'
+      }
+    }
+  }
+  const chat = await setup({
+    initialReplyUuid: 'block:msg-a0:0',
+    rows: [
+      claudePrompt('u0', null, 0, 'Initial prompt'),
+      repeatedReply('a0', 'u0', 1, 'Initial reply'),
+      claudePrompt('u1', 'a0', 10, 'Outside'),
+      repeatedReply('a1', 'u1', 11, 'Terminal reply')
+    ]
+  })
+  await createClaudeAtRestHistoryReconciler().reconcile(input(chat))
+  expect(await readTexts(chat.journal)).toEqual([
+    'Initial prompt',
+    'Initial reply',
+    'Outside',
+    'Terminal reply'
+  ])
+})
+
 it('preserves compaction ancestry and excludes foreign branches and sidechains', async () => {
   const { view, journal, logger } = await setup({
     rows: [
@@ -283,6 +327,13 @@ it('never repairs a running turn and retries transient write failures without ca
   expect(
     readAgentJournalTurn((await runningChat.journal.reads.runningTurn())?.item.body)?.state
   ).toBe('running')
+  await runningChat.journal.appendItem(
+    { provider: 'orca', clientMessageId: 'turn-running' },
+    { kind: 'turn', turnId: 't-running', state: 'completed', completedAt: TEST_NOW + 6000 },
+    { fence: 1, turnScope: { kind: 'thread' } }
+  )
+  await reconciler.reconcile(input(runningChat))
+  expect(await readTexts(runningChat.journal)).toContain('Finished reply')
 
   const { view, journal, logger } = await setup({
     sessionId: 'transient-retry-chat',

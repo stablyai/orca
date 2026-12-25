@@ -17,6 +17,8 @@ import {
   installBrowserGuestDiscardProtection,
   readBrowserGuestDiscardProtection
 } from './browser-guest-discard-protection'
+import { readBrowserGuestSemanticVisibility } from './browser-guest-idle-protection'
+import { getBrowserPageIdleDiscard } from '../../browser-page-idle-discard'
 import { readBrowserMemoryPageDiscardProtection } from '../../browser-page-memory'
 import { isBrowserClientPageGuest } from '../../../client-pages/lifecycle/browser-client-page-memory-registry'
 import { installBrowserNavigationStallWatchdog } from '../navigation/browser-navigation-stall-watchdog'
@@ -48,9 +50,15 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     const disposePopupPolicy = this.installGuestPopupPolicy(guest)
     const disposeNavigationPolicy = this.installGuestNavigationPolicy(guest)
     const disposeFileProtocolGate = attachGuestFileProtocolRequestGate(guest)
-    const disposeDiscardProtection = installBrowserGuestDiscardProtection(guest, () =>
+    const disposeDiscardProtection = installBrowserGuestDiscardProtection(guest, (rearmIdle) => {
       this.invalidateGuestMemoryProtection(guest)
-    )
+      if (rearmIdle && readBrowserGuestSemanticVisibility(guest) === false) {
+        const pageId = this.tabIdByWebContentsId.get(guest.id)
+        if (pageId && this.webContentsIdByTabId.get(pageId) === guest.id) {
+          getBrowserPageIdleDiscard().rearm(pageId)
+        }
+      }
+    })
     const disposeStallWatchdog = installBrowserNavigationStallWatchdog(guest, (stall) => {
       const mappedPageId = this.tabIdByWebContentsId.get(guest.id)
       if (!stall) {

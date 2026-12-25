@@ -39,6 +39,8 @@ export type WorktreeBaseRepoWatchConfig = {
   nestWorkspaces: boolean
   // WSL-mirrored gitdir paths need not match listed rows, so identity patches cannot replace a re-list.
   headMovesNeedListing?: boolean
+  // A separated gitdir's main row is this checkout (core.worktree), not the common dir's parent.
+  primaryCheckoutPath?: string
 }
 
 export type WorktreeBaseWatchTarget = {

@@ -5,7 +5,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/h
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import ColumnResizeHandle from './ColumnResizeHandle'
-import { resolveWidth } from './column-widths'
+import { resolveWidth, type ResizeColumnPair } from './column-widths'
 import ProjectCell from '../cells/ProjectCell'
 import type {
   GitHubIssueType,
@@ -25,7 +25,7 @@ type Props = {
   fields: GitHubProjectField[]
   gridTemplate: string
   widths: Readonly<Record<string, number>>
-  onResizeColumn: (fieldId: string, width: number, nextFieldId: string, nextWidth: number) => void
+  onResizeColumn: ResizeColumnPair
   editable: boolean
   onOpenDialog?: () => void
   onEditField?: (fieldId: string, value: GitHubProjectFieldMutationValue | null) => void
@@ -77,11 +77,12 @@ export default function ProjectRow({
           <div
             key={f.id}
             className={cn(
-              'flex min-w-0 items-stretch overflow-hidden',
-              !frozen && 'relative',
+              'flex min-w-0 items-stretch',
+              !frozen && 'relative z-0',
               frozen &&
                 cn(
-                  'relative z-10 before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
+                  idx === 0 ? 'z-20' : 'z-10',
+                  'relative before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
                   PROJECT_FROZEN_COLUMN_SURFACE_CLASS,
                   PROJECT_FROZEN_COLUMN_HOVER_SURFACE_CLASS
                 ),
@@ -107,10 +108,11 @@ export default function ProjectRow({
             </div>
             {next ? (
               <ColumnResizeHandle
+                columnIndex={idx}
                 fieldId={f.id}
                 nextFieldId={next.id}
-                currentWidth={resolveWidth(f, widths)}
-                nextWidth={resolveWidth(next, widths)}
+                currentWidth={resolveWidth(f, idx, widths)}
+                nextWidth={resolveWidth(next, idx + 1, widths)}
                 onResize={onResizeColumn}
               />
             ) : null}

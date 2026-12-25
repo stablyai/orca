@@ -1,14 +1,28 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { Row } from '../row-types'
 import type { HostSectionRow } from './host-section-rows'
-import { PINNED_GROUP_KEY, isProjectGroupHeaderKey } from '../sections/group-keys'
+import {
+  ALL_GROUP_KEY,
+  PINNED_GROUP_KEY,
+  isProjectGroupHeaderKey,
+  isProjectSectionGroupKey
+} from '../sections/group-keys'
 
 export function isHostLaneSectionKey(key: string): boolean {
   return (
     key === PINNED_GROUP_KEY ||
-    key === 'all' ||
+    key === ALL_GROUP_KEY ||
     key.startsWith('pr:') ||
     key.startsWith('workspace-status:')
+  )
+}
+
+// Group by replaces lane and project headers. Pinned sections are shared by every mode.
+export function isGroupByCollapseKey(key: string): boolean {
+  return (
+    isProjectSectionGroupKey(key) ||
+    (key !== PINNED_GROUP_KEY && isHostLaneSectionKey(key)) ||
+    key.startsWith(`${ALL_GROUP_KEY}:host:`)
   )
 }
 

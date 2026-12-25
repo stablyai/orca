@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  getBotListedWorktreeIdentities,
+  getBotHiddenWorktreeIdentities,
   getBotWorkerWorktrees,
   type BotOwnerMatchTarget
 } from './bot-homes'
@@ -18,6 +18,7 @@ import {
   withoutBotListedWorktrees
 } from '../sidebar-list/selection/visible-worktrees'
 import { planSidebarFeedRows } from '../sidebar-list/feed/plan-sidebar-feed-rows'
+import type { SidebarFeedView } from '../sidebar-list/feed/sidebar-feed-rows'
 import type { SidebarFeedDomains } from '../sidebar-list/feed/sidebar-feed-domains'
 import type { SidebarFeedIndex } from '../sidebar-list/feed/sidebar-feed-index'
 import { NO_WORKSPACE_ROW_FILTERS } from '../workspace-view/workspace-row-filters'
@@ -168,7 +169,7 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
     ]
     const allRows = [...allWorktrees, detachedHandedFolderRow]
 
-    const hidden = getBotListedWorktreeIdentities([homeNova], childrenByParent, {
+    const hidden = getBotHiddenWorktreeIdentities([homeNova], childrenByParent, {
       rows: allRows,
       owners: [novaOwner]
     })
@@ -380,7 +381,7 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
     ])
   })
 
-  it('lists explicit top-level stamped rows under Projects, skips Hide, and leaves old stamped rows under the agent', () => {
+  it('lists explicit top-level stamped rows and their children under the agent, hides them from Projects when Hide is on, and shows them in both when Hide is off', () => {
     const homeNova = makeFolder('fw-nova-home')
     const novaOwner: BotOwnerMatchTarget = {
       botId: NOVA_ID,
@@ -404,6 +405,11 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
     const explicitTopFolderRow = getFolderWorkspaceWorktree(explicitTopFolder)
     const oldStampedTop = makeWorktree('repo-1::/work/old-stamped-top', { botOwner: oldStamp })
     const childUnderHome = makeWorktree('repo-1::/work/home-child', { botOwner: oldStamp })
+    const normalRow = makeWorktree('repo-1::/work/normal-row')
+    const releasedTop = makeWorktree('repo-1::/work/released-top', {
+      botOwner: { ...topLevelStamp, released: true }
+    })
+    const normalFolder = makeFolder('fw-normal')
 
     const childrenByParent = new Map<string, readonly Worktree[]>([
       [getFolderWorkspaceHostIdentity(homeNova), [childUnderHome]],
@@ -415,32 +421,44 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
       explicitTopUnstampedChild,
       pairedExplicitTop,
       oldStampedTop,
-      childUnderHome
+      childUnderHome,
+      normalRow,
+      releasedTop
     ]
     const allRows = [...allWorktrees, explicitTopFolderRow]
 
-    const hidden = getBotListedWorktreeIdentities([homeNova], childrenByParent, {
+    const hidden = getBotHiddenWorktreeIdentities([homeNova], childrenByParent, {
       rows: allRows,
       owners: [novaOwner]
     })
     expect(withoutBotListedWorktrees(allWorktrees, hidden).map((w) => w.id)).toEqual([
-      explicitTop.id,
-      explicitTopChild.id,
-      explicitTopUnstampedChild.id,
-      pairedExplicitTop.id
+      normalRow.id,
+      releasedTop.id
     ])
-    expect(withoutBotListedFolderWorkspaces([explicitTopFolder], hidden).map((f) => f.id)).toEqual([
-      explicitTopFolder.id
-    ])
+    expect(
+      withoutBotListedFolderWorkspaces([explicitTopFolder, normalFolder], hidden).map((f) => f.id)
+    ).toEqual([normalFolder.id])
 
     const tree = getBotWorkerWorktrees(homeNova, childrenByParent, {
       rows: allRows,
       owner: novaOwner
     })
     expect(new Set(tree.childWorktrees.map((w) => w.id))).toEqual(
-      new Set([childUnderHome.id, oldStampedTop.id])
+      new Set([
+        childUnderHome.id,
+        oldStampedTop.id,
+        explicitTop.id,
+        pairedExplicitTop.id,
+        explicitTopFolderRow.id
+      ])
     )
-    expect(new Set(collectListedIdentities(tree))).toEqual(hidden)
+    expect(
+      tree.lineageChildrenByParentIdentity
+        .get(getWorktreeHostIdentity(explicitTop))
+        ?.map((w) => w.id)
+    ).toEqual([explicitTopChild.id, explicitTopUnstampedChild.id])
+    expect(collectListedIdentities(tree)).not.toContain(getWorktreeHostIdentity(normalRow))
+    expect(collectListedIdentities(tree)).not.toContain(getWorktreeHostIdentity(releasedTop))
 
     const revealOwner: SidebarRevealOwner = {
       kind: 'bot',
@@ -453,13 +471,49 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
       hostDown: false
     }
     const workerOwners = buildBotWorkerOwners([revealOwner], childrenByParent, allRows)
-    for (const projectRow of [
+    for (const agentRow of [
       explicitTop,
       explicitTopChild,
       explicitTopUnstampedChild,
       pairedExplicitTop,
-      explicitTopFolderRow
+      explicitTopFolderRow,
+      oldStampedTop,
+      childUnderHome
     ]) {
+      const target = resolveSidebarRevealTarget({
+        botsEnabled: true,
+        hideBotCreatedWorkspaces: true,
+        owners: [revealOwner],
+        workerOwners,
+        activeView: 'terminal',
+        activeWorkspaceId: agentRow.id,
+        activeHostId: agentRow.hostId ?? 'local',
+        frontTab: null,
+        activeIsArchived: false
+      })
+      expect(target.section).toBe('bots')
+      if (
+        target.section === 'bots' &&
+        (agentRow === explicitTopChild || agentRow === explicitTopUnstampedChild)
+      ) {
+        expect(target.worker?.ancestors).toEqual([
+          { id: explicitTop.id, hostId: explicitTop.hostId }
+        ])
+      }
+      const targetHideOff = resolveSidebarRevealTarget({
+        botsEnabled: true,
+        hideBotCreatedWorkspaces: false,
+        owners: [revealOwner],
+        workerOwners,
+        activeView: 'terminal',
+        activeWorkspaceId: agentRow.id,
+        activeHostId: agentRow.hostId ?? 'local',
+        frontTab: null,
+        activeIsArchived: false
+      })
+      expect(targetHideOff.section).toBe('projects')
+    }
+    for (const projectRow of [normalRow, releasedTop]) {
       const target = resolveSidebarRevealTarget({
         botsEnabled: true,
         hideBotCreatedWorkspaces: true,
@@ -473,23 +527,7 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
       })
       expect(target.section).toBe('projects')
     }
-    for (const agentRow of [oldStampedTop, childUnderHome]) {
-      const target = resolveSidebarRevealTarget({
-        botsEnabled: true,
-        hideBotCreatedWorkspaces: true,
-        owners: [revealOwner],
-        workerOwners,
-        activeView: 'terminal',
-        activeWorkspaceId: agentRow.id,
-        activeHostId: agentRow.hostId ?? 'local',
-        frontTab: null,
-        activeIsArchived: false
-      })
-      expect(target.section).toBe('bots')
-    }
 
-    // Real project list builder places explicit top-level + nested child under their project
-    // and keeps legacy/plain agent rows out.
     const repo1: Repo = {
       id: 'repo-1',
       displayName: 'Repo One',
@@ -499,8 +537,8 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
       connectionId: null,
       executionHostId: LOCAL_EXECUTION_HOST_ID
     }
-    const feedWorktrees = [explicitTop, explicitTopChild, oldStampedTop, childUnderHome]
-    const feedHidden = getBotListedWorktreeIdentities([homeNova], childrenByParent, {
+    const feedWorktrees = [explicitTop, explicitTopChild, oldStampedTop, childUnderHome, normalRow]
+    const feedHidden = getBotHiddenWorktreeIdentities([homeNova], childrenByParent, {
       rows: feedWorktrees,
       owners: [novaOwner]
     })
@@ -526,9 +564,110 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
         [getWorktreeHostIdentity(explicitTopChild), getWorktreeHostIdentity(explicitTop)]
       ])
     }
-    const planned = planSidebarFeedRows(
+    const feedView: SidebarFeedView = {
+      groupBy: 'repo',
+      sortBy: 'name',
+      projectOrderBy: 'manual',
+      collapsedGroups: new Set<string>(),
+      filters: NO_WORKSPACE_ROW_FILTERS,
+      workspaceHostScope: 'all',
+      visibleWorkspaceHostIds: null,
+      workspaceStatuses: [],
+      pinnedDisplayPolicy: 'single-location',
+      defaultHostId: LOCAL_EXECUTION_HOST_ID,
+      hostLabelOverrides: new Map(),
+      localHostLabel: 'Local'
+    }
+    const feedCatalog = {
+      repos: [repo1],
+      projectGroups: [],
+      projectGrouping: { projects: [], projectHostSetups: [] }
+    }
+    const plannedHideOn = planSidebarFeedRows(feedDomains, feedIndex, feedCatalog, feedView, [], {
+      botListedWorktreeIdentities: feedHidden
+    })
+    expect(plannedHideOn.visibleWorktrees.map((w) => w.id)).toEqual([normalRow.id])
+
+    const plannedHideOff = planSidebarFeedRows(
       feedDomains,
       feedIndex,
+      feedCatalog,
+      feedView,
+      [],
+      {}
+    )
+    expect(plannedHideOff.visibleWorktrees.map((w) => w.id)).toEqual([
+      explicitTop.id,
+      explicitTopChild.id,
+      oldStampedTop.id,
+      childUnderHome.id,
+      normalRow.id
+    ])
+    const renderedOffRows = plannedHideOff.plan
+      .render(new Set())
+      .flatMap((row) =>
+        row.type === 'item' ? [{ id: row.worktree.id, repoId: row.repo?.id, depth: row.depth }] : []
+      )
+    expect(renderedOffRows).toEqual([
+      { id: explicitTop.id, repoId: repo1.id, depth: 0 },
+      { id: explicitTopChild.id, repoId: repo1.id, depth: 1 },
+      { id: oldStampedTop.id, repoId: repo1.id, depth: 0 },
+      { id: childUnderHome.id, repoId: repo1.id, depth: 0 },
+      { id: normalRow.id, repoId: repo1.id, depth: 0 }
+    ])
+  })
+
+  it('does not re-inject a hidden top-level parent when a released-stamp child stays visible', () => {
+    const homeNova = makeFolder('fw-nova-home')
+    const topStamp: WorkspaceBotOwner = {
+      installationId: INST,
+      botId: NOVA_ID,
+      how: 'created',
+      placement: 'top-level'
+    }
+    const topParent = makeWorktree('repo-1::/work/top-parent', { botOwner: topStamp })
+    const releasedChild = makeWorktree('repo-1::/work/released-child', {
+      botOwner: { ...topStamp, released: true }
+    })
+    const childrenByParent = new Map<string, readonly Worktree[]>([
+      [getWorktreeHostIdentity(topParent), [releasedChild]]
+    ])
+    const hidden = getBotHiddenWorktreeIdentities([homeNova], childrenByParent, {
+      rows: [topParent, releasedChild],
+      owners: [{ botId: NOVA_ID, hostId: 'local', installationId: INST }]
+    })
+    const repo1: Repo = {
+      id: 'repo-1',
+      displayName: 'Repo One',
+      path: '/repos/repo-1',
+      badgeColor: '#666666',
+      addedAt: 1,
+      connectionId: null,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    }
+    const planned = planSidebarFeedRows(
+      {
+        workspaces: new Map(),
+        activity: new Map(),
+        review: new Map(),
+        creations: new Map(),
+        pairedServerHosts: new Map(),
+        pairedServerRows: new Map(),
+        repoIcons: new Map(),
+        desktop: null,
+        projectCatalog: null,
+        retention: null
+      },
+      {
+        workspaces: [],
+        worktrees: [topParent, releasedChild],
+        folderWorkspaces: [],
+        repoMap: new Map([[repo1.id, repo1]]),
+        repoOf: (w) => (w.repoId === repo1.id ? repo1 : undefined),
+        lineageParentIdentities: new Map([
+          [getWorktreeHostIdentity(releasedChild), getWorktreeHostIdentity(topParent)]
+        ])
+      },
       {
         repos: [repo1],
         projectGroups: [],
@@ -549,17 +688,8 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
         localHostLabel: 'Local'
       },
       [],
-      { botListedWorktreeIdentities: feedHidden }
+      { botListedWorktreeIdentities: hidden }
     )
-    expect(planned.visibleWorktrees.map((w) => w.id)).toEqual([explicitTop.id, explicitTopChild.id])
-    const renderedWorktreeRows = planned.plan
-      .render(new Set())
-      .flatMap((row) =>
-        row.type === 'item' ? [{ id: row.worktree.id, repoId: row.repo?.id, depth: row.depth }] : []
-      )
-    expect(renderedWorktreeRows).toEqual([
-      { id: explicitTop.id, repoId: repo1.id, depth: 0 },
-      { id: explicitTopChild.id, repoId: repo1.id, depth: 1 }
-    ])
+    expect(planned.visibleWorktrees.map((w) => w.id)).toEqual([releasedChild.id])
   })
 })

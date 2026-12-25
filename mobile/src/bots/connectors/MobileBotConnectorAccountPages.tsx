@@ -182,7 +182,12 @@ export function MobileBotConnectorAccountPage(
           onSignedIn={() =>
             setPage(
               page.next
-                ? { kind: 'google-connect', from: page.from, signedIn: page.next }
+                ? {
+                    kind: 'google-connect',
+                    from: page.from,
+                    signedIn: page.next,
+                    setupRunId: page.setupRunId
+                  }
                 : page.from
             )
           }
@@ -192,12 +197,21 @@ export function MobileBotConnectorAccountPage(
       const askInChat = props.onAskInChat
       // After the chat's setup signed in here: its step is answered once Google is on, or left off.
       const answerSetup = (on: boolean) => {
-        if (page.signedIn === 'setup' && props.client) {
-          void answerMobileGoogleSetup(props.client, props.hostKey, bot.id, 'step', [
-            'done',
-            'connect',
-            ...(on ? [] : ['google-off'])
-          ]).catch(() => {})
+        if (page.signedIn === 'setup' && page.setupRunId && props.client) {
+          void answerMobileGoogleSetup(
+            props.client,
+            props.hostKey,
+            bot.id,
+            'step',
+            ['done', 'connect', ...(on ? [] : ['google-off'])],
+            page.setupRunId
+          ).catch(() =>
+            props.showToast(
+              t('bots.google.continuesInChat', 'Google’s setup continues in {{name}}’s chat.', {
+                name: bot.name
+              })
+            )
+          )
         }
       }
       return (

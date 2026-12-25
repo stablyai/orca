@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
@@ -95,23 +96,32 @@ export function GeneralUpdateSettingsSection({
   }, [])
 
   const handleRestartToUpdate = (): void => {
-    void window.api.updater.quitAndInstall().catch((error: unknown) => {
-      setFailedRestartTarget(installTarget)
-      // Read the status now, not when the click happened: macOS may have staged it meanwhile.
-      if (!useAppStore.getState().updateStatus.installOnQuit) {
-        toast.error(
-          t(
-            'auto.components.UpdateCard.restartToInstallFailed',
-            'Could not restart to install the update.'
-          ),
-          { description: error instanceof Error ? error.message : String(error) }
-        )
-      }
-    })
+    appStoreActions.setUpdateStartedInSettings(true)
+    const unmark = (): void => appStoreActions.setUpdateStartedInSettings(false)
+    void window.api.updater
+      .quitAndInstall()
+      // A refused or failed request emits no status, so its mark must not claim a later run.
+      .then((admission) => !admission.accepted && unmark())
+      .catch((error: unknown) => {
+        unmark()
+        setFailedRestartTarget(installTarget)
+        // Read the status now, not when the click happened: macOS may have staged it meanwhile.
+        if (!useAppStore.getState().updateStatus.installOnQuit) {
+          toast.error(
+            t(
+              'auto.components.UpdateCard.restartToInstallFailed',
+              'Could not restart to install the update.'
+            ),
+            { description: error instanceof Error ? error.message : String(error) }
+          )
+        }
+      })
   }
 
   const handleDownload = (): void => {
+    appStoreActions.setUpdateStartedInSettings(true)
     void window.api.updater.download().catch((error) => {
+      appStoreActions.setUpdateStartedInSettings(false)
       toast.error(
         t(
           'auto.components.settings.GeneralUpdateSettingsSection.02dc082e70',
@@ -133,7 +143,7 @@ export function GeneralUpdateSettingsSection({
   return (
     <SettingsGroup
       key="updates"
-      title={t('settings.general.about.title', 'Orca Updates')}
+      title={t('settings.general.about.title', 'Updates')}
       action={
         // The header sits 4px in; this lines a ghost action's text up with the rows' 20px right edge.
         headerAction ? <div className="pe-2">{headerAction}</div> : undefined

@@ -331,11 +331,6 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     this.primeWaitBlockedBaselineFromSeededTail(ptyId)
   }
 
-  protected setTerminalSideEffectConsumerAvailable(available: boolean): void {
-    this.terminalSideEffectLocalConsumerAvailable = available && this.onTerminalSideEffects !== null
-    this.refreshTerminalSideEffectConsumerAvailability()
-  }
-
   protected refreshTerminalSideEffectConsumerAvailability(): void {
     const nextAvailable =
       this.terminalSideEffectLocalConsumerAvailable ||

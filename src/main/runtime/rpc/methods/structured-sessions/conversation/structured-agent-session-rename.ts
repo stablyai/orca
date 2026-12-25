@@ -3,6 +3,10 @@
 
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import { requireRenameStructuredHost } from '../creation/structured-agent-session-gate'
+import {
+  lineageLiveSession,
+  readAgentSessionRecordStore
+} from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
 import { RenameParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
@@ -15,7 +19,13 @@ export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
     share: 'not-shared',
     params: RenameParams,
     handler: async (params, ctx) => {
-      const host = await requireRenameStructuredHost(ctx, params.sessionId)
+      const named = await requireRenameStructuredHost(ctx, params.sessionId)
+      // `orca agent list` prints a chat's /clear root; name the session running it now.
+      const store = readAgentSessionRecordStore()
+      const sessionId =
+        (store && lineageLiveSession(store, params.sessionId)?.sessionId) ?? params.sessionId
+      const host =
+        sessionId === params.sessionId ? named : await requireRenameStructuredHost(ctx, sessionId)
       const expectation =
         params.expectedName !== undefined || params.expectedNameSource !== undefined
           ? {
@@ -26,7 +36,7 @@ export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
             }
           : undefined
       const result = await host.setUserConversationName(
-        params.sessionId,
+        sessionId,
         params.name,
         params.legacyAlias ? 'legacy-alias' : 'rename',
         undefined,

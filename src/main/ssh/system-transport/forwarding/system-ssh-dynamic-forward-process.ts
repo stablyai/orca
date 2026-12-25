@@ -23,7 +23,7 @@ export async function startSystemSshDynamicForwardProcess(
   options?: SystemSshBuildArgsOptions,
   signal?: AbortSignal
 ): Promise<SystemSshDynamicForwardProcess> {
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error('No system ssh binary found. Install OpenSSH to use browser tunneling.')
   }

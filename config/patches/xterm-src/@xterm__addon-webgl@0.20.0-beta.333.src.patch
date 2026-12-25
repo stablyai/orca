@@ -1,11 +1,31 @@
 diff --git a/src/CellColorResolver.ts b/src/CellColorResolver.ts
-index 49fdf5b1bb4d6c1f602e36470248a10a690a3479..384f4db6f22d0691f66938d42333d1b0424ee513 100644
+index 49fdf5b1bb4d6c1f602e36470248a10a690a3479..0d9f9d96d7f7e8dbfd549e3624381c5583cfdef5 100644
 --- a/src/CellColorResolver.ts
 +++ b/src/CellColorResolver.ts
-@@ -18,6 +18,15 @@ let $isSelected = false;
+@@ -2,7 +2,7 @@ import { ISelectionRenderModel } from 'browser/renderer/shared/Types';
+ import { ICoreBrowserService, IThemeService } from 'browser/services/Services';
+ import { ReadonlyColorSet } from 'browser/Types';
+ import { Attributes, BgFlags, ExtFlags, FgFlags, NULL_CELL_CODE, UnderlineStyle } from 'common/buffer/Constants';
+-import { IDecorationService, IOptionsService } from 'common/services/Services';
++import { IDecorationService, IInternalDecoration, IOptionsService } from 'common/services/Services';
+ import { ICellData } from 'common/buffer/Types';
+ import { Terminal } from '@xterm/xterm';
+ import { rgba } from 'common/Color';
+@@ -18,6 +18,26 @@ let $isSelected = false;
  let $colors: ReadonlyColorSet | undefined;
  let $variantOffset = 0;
  
++function applyDecorationColors(d: IInternalDecoration): void {
++  if (d.backgroundColorRGB) {
++    $bg = d.backgroundColorRGB.rgba >> 8 & Attributes.RGB_MASK;
++    $hasBg = true;
++  }
++  if (d.foregroundColorRGB) {
++    $fg = d.foregroundColorRGB.rgba >> 8 & Attributes.RGB_MASK;
++    $hasFg = true;
++  }
++}
++
 +function isTranslucentDefaultBackground(bg: number, colors: ReadonlyColorSet): boolean {
 +  const mode = bg & Attributes.CM_MASK;
 +  if (mode === Attributes.CM_DEFAULT || (colors.background.rgba & 0xFF) === 0xFF) {
@@ -18,7 +38,7 @@ index 49fdf5b1bb4d6c1f602e36470248a10a690a3479..384f4db6f22d0691f66938d42333d1b0
  export class CellColorResolver {
    /**
     * The shared result of the {@link resolve} call. This is only safe to use immediately after as
-@@ -59,6 +68,12 @@ export class CellColorResolver {
+@@ -59,6 +79,12 @@ export class CellColorResolver {
      $colors = this._themeService.colors;
      $variantOffset = 0;
  
@@ -31,11 +51,154 @@ index 49fdf5b1bb4d6c1f602e36470248a10a690a3479..384f4db6f22d0691f66938d42333d1b0
      const code = cell.getCode();
      if (code !== NULL_CELL_CODE && cell.extended.underlineStyle === UnderlineStyle.DOTTED) {
        const lineWidth = Math.max(1, Math.floor(this._optionService.rawOptions.fontSize * this._coreBrowserService.dpr / 15));
+@@ -68,16 +94,7 @@ export class CellColorResolver {
+       $variantOffset = ((x * deviceCellWidth) % 2) * 2 + ((y * deviceCellHeight) % 2);
+     }
+     // Apply decorations on the bottom layer
+-    this._decorationService.forEachDecorationAtCell(x, y, 'bottom', d => {
+-      if (d.backgroundColorRGB) {
+-        $bg = d.backgroundColorRGB.rgba >> 8 & Attributes.RGB_MASK;
+-        $hasBg = true;
+-      }
+-      if (d.foregroundColorRGB) {
+-        $fg = d.foregroundColorRGB.rgba >> 8 & Attributes.RGB_MASK;
+-        $hasFg = true;
+-      }
+-    });
++    this._decorationService.forEachDecorationAtCell(x, y, 'bottom', applyDecorationColors);
+ 
+     // Apply the selection color if needed
+     $isSelected = this._selectionRenderModel.isCellSelected(this._terminal, x, y);
+@@ -175,16 +192,7 @@ export class CellColorResolver {
+     }
+ 
+     // Apply decorations on the top layer
+-    this._decorationService.forEachDecorationAtCell(x, y, 'top', d => {
+-      if (d.backgroundColorRGB) {
+-        $bg = d.backgroundColorRGB.rgba >> 8 & Attributes.RGB_MASK;
+-        $hasBg = true;
+-      }
+-      if (d.foregroundColorRGB) {
+-        $fg = d.foregroundColorRGB.rgba >> 8 & Attributes.RGB_MASK;
+-        $hasFg = true;
+-      }
+-    });
++    this._decorationService.forEachDecorationAtCell(x, y, 'top', applyDecorationColors);
+ 
+     // Convert any overrides from rgba to the fg/bg packed format. This resolves the inverse flag
+     // ahead of time in order to use the correct cache key
+diff --git a/src/CursorBlinkStateManager.ts b/src/CursorBlinkStateManager.ts
+index 688aee7b74b0275a11f52e6c55ed6d9df6a4191d..7a767ad1e9ed0f348c8240766453f08b0c427802 100644
+--- a/src/CursorBlinkStateManager.ts
++++ b/src/CursorBlinkStateManager.ts
+@@ -17,6 +17,7 @@ export class CursorBlinkStateManager {
+   public isCursorVisible: boolean;
+ 
+   private _animationFrame: number | undefined;
++  private _animationWindow: Window | undefined;
+   private _blinkStartTimeout: number | undefined;
+   private _blinkInterval: number | undefined;
+   private _idleTimeout: number | undefined;
+@@ -51,10 +52,7 @@ export class CursorBlinkStateManager {
+       this._coreBrowserService.window.clearTimeout(this._blinkStartTimeout);
+       this._blinkStartTimeout = undefined;
+     }
+-    if (this._animationFrame) {
+-      this._coreBrowserService.window.cancelAnimationFrame(this._animationFrame);
+-      this._animationFrame = undefined;
+-    }
++    this._cancelFrame();
+     if (this._idleTimeout) {
+       this._coreBrowserService.window.clearTimeout(this._idleTimeout);
+       this._idleTimeout = undefined;
+@@ -72,11 +70,29 @@ export class CursorBlinkStateManager {
+     this._animationTimeRestarted = Date.now();
+     // Force a cursor render to ensure it's visible and in the correct position
+     this.isCursorVisible = true;
+-    if (!this._animationFrame) {
+-      this._animationFrame = this._coreBrowserService.window.requestAnimationFrame(() => {
+-        this._renderCallback();
+-        this._animationFrame = undefined;
+-      });
++    this._requestFrame();
++  }
++
++  private _requestFrame(): void {
++    const window = this._coreBrowserService.window;
++    // Hidden windows stop delivering frames while blink timers can still fire.
++    if (this._animationWindow === window) {
++      return;
++    }
++    this._cancelFrame();
++    this._animationWindow = window;
++    this._animationFrame = window.requestAnimationFrame(() => {
++      this._animationFrame = undefined;
++      this._animationWindow = undefined;
++      this._renderCallback();
++    });
++  }
++
++  private _cancelFrame(): void {
++    if (this._animationFrame !== undefined) {
++      this._animationWindow?.cancelAnimationFrame(this._animationFrame);
++      this._animationFrame = undefined;
++      this._animationWindow = undefined;
+     }
+   }
+ 
+@@ -105,10 +121,7 @@ export class CursorBlinkStateManager {
+ 
+       // Hide the cursor
+       this.isCursorVisible = false;
+-      this._animationFrame = this._coreBrowserService.window.requestAnimationFrame(() => {
+-        this._renderCallback();
+-        this._animationFrame = undefined;
+-      });
++      this._requestFrame();
+ 
+       // Setup the blink interval
+       this._blinkInterval = this._coreBrowserService.window.setInterval(() => {
+@@ -124,10 +137,7 @@ export class CursorBlinkStateManager {
+ 
+         // Invert visibility and render
+         this.isCursorVisible = !this.isCursorVisible;
+-        this._animationFrame = this._coreBrowserService.window.requestAnimationFrame(() => {
+-          this._renderCallback();
+-          this._animationFrame = undefined;
+-        });
++        this._requestFrame();
+       }, Constants.BLINK_INTERVAL);
+     }, timeToStart);
+   }
+@@ -143,10 +153,7 @@ export class CursorBlinkStateManager {
+       this._coreBrowserService.window.clearTimeout(this._blinkStartTimeout);
+       this._blinkStartTimeout = undefined;
+     }
+-    if (this._animationFrame) {
+-      this._coreBrowserService.window.cancelAnimationFrame(this._animationFrame);
+-      this._animationFrame = undefined;
+-    }
++    this._cancelFrame();
+     if (this._idleTimeout) {
+       this._coreBrowserService.window.clearTimeout(this._idleTimeout);
+       this._idleTimeout = undefined;
+@@ -192,10 +199,7 @@ export class CursorBlinkStateManager {
+       this._coreBrowserService.window.clearTimeout(this._blinkStartTimeout);
+       this._blinkStartTimeout = undefined;
+     }
+-    if (this._animationFrame) {
+-      this._coreBrowserService.window.cancelAnimationFrame(this._animationFrame);
+-      this._animationFrame = undefined;
+-    }
++    this._cancelFrame();
+     // Clear the idle timeout as we've already acted on it
+     this._coreBrowserService.window.clearTimeout(this._idleTimeout);
+     this._idleTimeout = undefined;
 diff --git a/src/GlyphRenderer.ts b/src/GlyphRenderer.ts
-index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..594d5e58b8b3725c4cde66e599fdc37d87262776 100644
+index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..59304420bdec10430e9948108e26fdfc815b1bf8 100644
 --- a/src/GlyphRenderer.ts
 +++ b/src/GlyphRenderer.ts
-@@ -7,23 +7,50 @@ import { IRenderDimensions } from 'browser/renderer/shared/Types';
+@@ -7,23 +7,49 @@ import { IRenderDimensions } from 'browser/renderer/shared/Types';
  import { NULL_CELL_CODE } from 'common/buffer/Constants';
  import { Disposable, toDisposable } from 'common/Lifecycle';
  import { Terminal } from '@xterm/xterm';
@@ -58,12 +221,11 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..594d5e58b8b3725c4cde66e599fdc37d
  }
  
 +class UploadStaging {
-+  public readonly buffers: Float32Array[];
-+  public active = 0;
++  public readonly buffer: Float32Array;
 +  public busy = false;
 +
 +  constructor(public readonly size: number) {
-+    this.buffers = [new Float32Array(size), new Float32Array(size)];
++    this.buffer = new Float32Array(size);
 +  }
 +}
 +
@@ -94,7 +256,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..594d5e58b8b3725c4cde66e599fdc37d
  const enum VertexAttribLocations {
    UNIT_QUAD = 0,
    CELL_POSITION = 1,
-@@ -61,6 +88,8 @@ function createFragmentShaderSource(maxFragmentShaderTextureUnits: number): stri
+@@ -61,6 +87,8 @@ function createFragmentShaderSource(maxFragmentShaderTextureUnits: number): stri
    for (let i = 1; i < maxFragmentShaderTextureUnits; i++) {
      textureConditionals += ` else if (v_texpage == ${i}) { outColor = texture(u_texture[${i}], v_texcoord); }`;
    }
@@ -103,7 +265,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..594d5e58b8b3725c4cde66e599fdc37d
    return (`#version 300 es
  precision lowp float;
  
-@@ -74,7 +103,7 @@ out vec4 outColor;
+@@ -74,7 +102,7 @@ out vec4 outColor;
  void main() {
    if (v_texpage == 0) {
      outColor = texture(u_texture[0], v_texcoord);
@@ -112,7 +274,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..594d5e58b8b3725c4cde66e599fdc37d
  }`);
  }
  
-@@ -102,14 +131,16 @@ export class GlyphRenderer extends Disposable {
+@@ -102,14 +130,16 @@ export class GlyphRenderer extends Disposable {
    private _atlas: ITextureAtlas | undefined;
    private _lastSeenPageLayoutVersion: number = -1;
    private _pageOverflowWarned: boolean = false;
@@ -135,7 +297,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..594d5e58b8b3725c4cde66e599fdc37d
    };
  
    constructor(
-@@ -223,13 +254,48 @@ export class GlyphRenderer extends Disposable {
+@@ -223,13 +253,48 @@ export class GlyphRenderer extends Disposable {
      if (!this._atlas) {
        return true;
      }
@@ -184,7 +346,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..594d5e58b8b3725c4cde66e599fdc37d
    public updateCell(x: number, y: number, code: number, bg: number, fg: number, ext: number, chars: string, width: number, lastBg: number): void {
      // Since this function is called for every cell (`rows*cols`), it must be very optimized. It
      // should not instantiate any variables unless a new glyph is drawn to the cache where the
-@@ -308,22 +374,24 @@ export class GlyphRenderer extends Disposable {
+@@ -308,22 +373,22 @@ export class GlyphRenderer extends Disposable {
      const terminal = this._terminal;
      const newCount = terminal.cols * terminal.rows * Constants.INDICES_PER_CELL;
  
@@ -206,9 +368,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..594d5e58b8b3725c4cde66e599fdc37d
 -      } else {
 -        this._vertices.attributesBuffers[i].fill(0);
 +      if (!this.#staging.busy) {
-+        for (const buffer of this.#staging.buffers) {
-+          buffer.fill(0);
-+        }
++        this.#staging.buffer.fill(0);
        }
      }
      this._vertices.count = newCount;
@@ -217,7 +377,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..594d5e58b8b3725c4cde66e599fdc37d
      for (let y = 0; y < terminal.rows; y++) {
        for (let x = 0; x < terminal.cols; x++) {
          this._vertices.attributes[i + 9] = x / terminal.cols;
-@@ -351,28 +419,7 @@ export class GlyphRenderer extends Disposable {
+@@ -351,28 +416,7 @@ export class GlyphRenderer extends Disposable {
      gl.useProgram(this._program);
      gl.bindVertexArray(this._vertexArrayObject);
  
@@ -247,7 +407,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..594d5e58b8b3725c4cde66e599fdc37d
  
      // Bind the atlas page texture if they have changed. AtlasPage.version is globally
      // monotonic, so a page object swap at the same index (which happens after a page merge)
-@@ -388,15 +435,97 @@ export class GlyphRenderer extends Disposable {
+@@ -388,15 +432,96 @@ export class GlyphRenderer extends Disposable {
          this._bindAtlasPageTexture(gl, this._atlas, i);
        }
      }
@@ -292,8 +452,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..594d5e58b8b3725c4cde66e599fdc37d
 +    gl.bindBuffer(gl.ARRAY_BUFFER, this._attributesBuffer);
 +    // Keep re-entrant WebGL wrappers from overwriting an upload in progress.
 +    const staging = this.#staging.busy ? new UploadStaging(this._vertices.count) : this.#staging;
-+    staging.active = 1 - staging.active;
-+    const activeBuffer = staging.buffers[staging.active];
++    const activeBuffer = staging.buffer;
 +    staging.busy = true;
 +    try {
 +      if (this._gapEnd > 0 && length === this._uploadedLength) {
@@ -347,7 +506,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..594d5e58b8b3725c4cde66e599fdc37d
    }
  
    public invalidateAtlasTextures(): void {
-@@ -406,14 +535,54 @@ export class GlyphRenderer extends Disposable {
+@@ -406,14 +531,54 @@ export class GlyphRenderer extends Disposable {
    }
  
    private _bindAtlasPageTexture(gl: IWebGL2RenderingContext, atlas: ITextureAtlas, i: number): void {

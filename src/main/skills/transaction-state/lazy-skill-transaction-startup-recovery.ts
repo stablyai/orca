@@ -4,6 +4,7 @@ import type { SkillTransactionStartupRecoveryReport } from './skill-transaction-
 const EMPTY_RECOVERY_REPORT: SkillTransactionStartupRecoveryReport = {
   scanned: 0,
   recovered: 0,
+  deferred: 0,
   orphanedExtractionsRecovered: 0,
   orphanedLocksReclaimed: 0,
   failures: [],

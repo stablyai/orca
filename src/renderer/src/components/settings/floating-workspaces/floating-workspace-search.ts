@@ -11,7 +11,7 @@ function buildFloatingWorkspaceSearchEntries(includeBrowser: boolean) {
       ),
       description: translate(
         'auto.components.settings.floating.workspace.search.b96b5ee6cf',
-        'Enable the floating workspace, choose where new tabs start, and choose where the toggle button appears.'
+        'Set the starting folder and button position for the floating workspace.'
       ),
       keywords: [
         ...translateSearchKeyword(

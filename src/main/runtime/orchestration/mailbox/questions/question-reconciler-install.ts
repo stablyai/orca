@@ -26,6 +26,7 @@ export type QuestionReconcilerInstall = Omit<
   ): ReturnType<QuestionReconcilerDeps['notices']>
   terminalOfPty(ptyId: string): string | null
   terminalOfPane(paneKey: string): string | null
+  subscribePtys(listener: (ptyId: string | null) => void): () => void
   subscribePanes(listener: (change: AgentPaneChange) => void): () => void
 }
 
@@ -66,11 +67,13 @@ export function installQuestionReconciler(
     // A new host reads the chats and sender records an earlier decision couldn't.
     reconciler.decideAll()
   })
+  const stopPtys = install.subscribePtys((ptyId) => reconciler.ptyChanged(ptyId))
   const stopPanes = install.subscribePanes((change) => {
     const phase = change.kind === 'moved' ? change.to : change.phase
     if (reconciler.watching()) {
       const party = terminalParty(install.terminalOfPane(change.paneKey))
       reconciler.terminalChanged(party, phase === 'working')
+      reconciler.paneChanged(change.paneKey, party)
     }
   })
   // A chat taker is decided once a chat host can read it; until then it would read as stopped.
@@ -82,6 +85,7 @@ export function installQuestionReconciler(
     stop: () => {
       stopEdges()
       stopPanes()
+      stopPtys()
       stopHost()
       stopChats?.()
     }

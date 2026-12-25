@@ -168,7 +168,8 @@ export function useSmartWorkspaceNameFieldActions(
           repo: crossRepoPrompt.link.slug.repo,
           ...(crossRepoPrompt.link.slug.host ? { host: crossRepoPrompt.link.slug.host } : {}),
           number: crossRepoPrompt.link.number,
-          type: crossRepoPrompt.link.type
+          type: crossRepoPrompt.link.type,
+          wakeWslDistro: true
         })
         if (!item) {
           return
@@ -212,7 +213,9 @@ export function useSmartWorkspaceNameFieldActions(
       projectId: added.id,
       repo: added
     })
-    const slug = await getRepoSlugCached(added, sourceContext, repoSlugCacheRef.current)
+    const slug = await getRepoSlugCached(added, sourceContext, repoSlugCacheRef.current, {
+      wake: true
+    })
     if (slug && sameSlug(slug, crossRepoPrompt.link.slug)) {
       await acceptGitHubLink(added)
     }

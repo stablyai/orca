@@ -6,6 +6,7 @@ import {
   isUnsettledQueuedMessage,
   type QueuedMessageRow
 } from '../../agent-session-journal/queued-messages/queued-message-table'
+import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import { readContextStructuredAgentSessionTurn } from '../observations/structured-agent-session-read-work'
 import {
@@ -18,6 +19,32 @@ export async function unsettledQueuedMessages(
   journal: AgentSessionJournal
 ): Promise<QueuedMessageRow[]> {
   return (await journal.queuedMessages.list()).filter(isUnsettledQueuedMessage)
+}
+
+/** In the chat's lane, withdraws its unsettled cards that match, and returns them; a chat no longer
+ *  open is left alone. */
+export function withdrawUnsettledQueuedMessages(
+  host: Pick<StructuredAgentSessionHost, 'serialize' | 'hasSession' | 'conversation'>,
+  sessionId: string,
+  options: {
+    before?: (journal: AgentSessionJournal) => Promise<unknown>
+    matches?: (card: QueuedMessageRow) => boolean
+  }
+): Promise<QueuedMessageRow[]> {
+  return host.serialize(sessionId, async () => {
+    // Checked first: opening a chat waits for this lane.
+    if (!host.hasSession(sessionId)) {
+      return []
+    }
+    const { journal } = await host.conversation(sessionId)
+    await options.before?.(journal)
+    const cards = (await unsettledQueuedMessages(journal)).filter(options.matches ?? (() => true))
+    return journal.queuedMessages.withdraw(
+      cards.map((card) => card.messageId),
+      undefined,
+      true
+    )
+  })
 }
 
 /** Distinguish unrecorded work, repeated Stop without later sends, and late Stops naming ended turns. */

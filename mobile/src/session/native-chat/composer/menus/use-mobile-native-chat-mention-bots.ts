@@ -6,12 +6,14 @@ import {
   BOTS_MOBILE_RUNTIME_CAPABILITY
 } from '../../../../../../src/shared/bot-runtime-capabilities'
 import type { BotChatRow } from '../../../../../../src/shared/bots/bot-chat-row'
+import { botHostKey } from '../../../../../../src/shared/bots/bot-host-key'
 import { botMentionOffersChat } from '../../../../../../src/shared/bots/bot-mention-context'
+import { orderActiveHostMentionBots } from '../../../../../../src/shared/bots/bot-mention-targets'
 import { botTemplateText } from '../../../../../../src/shared/bots/bot-template-text'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { useHostBotsEntry } from '../../../../bots/host-bot-store'
+import { useListedHostBots } from '../../../../bots/host-bot-store'
 import { botChatsRead } from '../../../../bots/host-bots-operations'
-import { readHostBots } from '../../../../bots/host-bots-read'
+import { botListSource, readHostBots } from '../../../../bots/host-bots-read'
 import {
   mobileBotAvatarSource,
   type MobileBotAvatarSource
@@ -23,7 +25,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileBotCardHost } from '../../transcript/bot-cards/mobile-bot-card-host'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 
-export const mentionBotKey = (hostKey: string, botId: string): string => `${hostKey}\0${botId}`
+export const mentionBotKey = botHostKey
 
 export type MentionBotTarget = {
   client: RpcClient | null
@@ -58,10 +60,11 @@ export type MentionBots = {
   chatPicks: boolean
   chats: (botKey: string) => MentionBotChats | undefined
   readChats: (botKey: string) => void
-  /** `@` opened or closed: each open reads what the bots are for again, as the desktop's does. */
+  /** `@` opened or closed: only an open menu requests the list and purposes. */
   opened: (open: boolean) => void
 }
 
+const EMPTY_READS: ReadonlyMap<string, MentionBotChats> = new Map()
 const NO_BOTS: readonly MentionBot[] = []
 
 export function useMobileNativeChatMentionBots(
@@ -89,19 +92,31 @@ export function useMobileNativeChatMentionBots(
   const hostKey = target?.hostKey ?? null
   const selfId = target?.selfBotId ?? null
   const callerSessionId = target?.callerSessionId
-  const listing = useHostBotsEntry(listsBots ? hostKey : null)?.bots ?? null
-  const [reads, setReads] = useState<ReadonlyMap<string, MentionBotChats>>(new Map())
-  const latest = useRef(new Map<string, number>())
+  const source = useMemo(
+    () => (client && listsBots ? botListSource(client) : undefined),
+    [client, listsBots]
+  )
+  const listing = useListedHostBots(listsBots ? hostKey : null, source)
+  const [reads, setReads] = useState(EMPTY_READS)
+  const latest = useRef<Map<string, number> | null>(null)
   const requestSeq = useRef(0)
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
-  const purposes = useBotPurposes(open && listsBots ? client : null)
+  const purposes = useBotPurposes(
+    client,
+    target?.pairedHostId,
+    target?.executionHost,
+    open && listsBots && !!listing?.length
+  )
 
   // Drop stale chat reads when switching hosts or clients.
   useEffect(() => {
-    latest.current.clear()
-    setReads(new Map())
-  }, [client, hostKey])
+    if (!latest.current) {
+      return
+    }
+    latest.current = null
+    setReads((cur) => (cur.size === 0 ? cur : EMPTY_READS))
+  }, [client, hostKey, listsBots])
 
   const bots = useMemo(() => {
     if (!listing || !hostKey) {
@@ -125,17 +140,20 @@ export function useMobileNativeChatMentionBots(
       }
     })
     // The chat's own bot leads, for its other chats, only where chats can be picked.
-    const own = listed.filter((bot) => bot.own && chatPicks)
-    return [...own, ...listed.filter((bot) => !bot.own)]
+    return orderActiveHostMentionBots(listed, selfId, chatPicks)
   }, [listing, hostKey, selfId, chatPicks, purposes, t])
 
   // `@` lists what the shared store holds; a chat opened before any screen read the host's bots reads them once.
-  const listed = listing !== null
+  const listed = listing !== undefined
   useEffect(() => {
-    if (listsBots && !listed && client && hostKey) {
-      void readHostBots(client, hostKey)
+    if (open && listsBots && !listed && client && hostKey) {
+      let wanted = true
+      void readHostBots(client, hostKey, undefined, () => wanted)
+      return () => {
+        wanted = false
+      }
     }
-  }, [listsBots, listed, client, hostKey])
+  }, [open, listsBots, listed, client, hostKey])
 
   const readChats = useCallback(
     (botKey: string) => {
@@ -149,10 +167,11 @@ export function useMobileNativeChatMentionBots(
       const botId = botKey.slice(prefix.length)
       // Only the latest read of a bot's chats lands; an older reply never replaces it.
       const asked = ++requestSeq.current
+      latest.current ??= new Map()
       latest.current.set(botKey, asked)
       const key = readKey(callerSessionId, botKey)
       const settle = (read: MentionBotChats) => {
-        if (latest.current.get(botKey) === asked) {
+        if (latest.current?.get(botKey) === asked) {
           setReads((current) => new Map(current).set(key, read))
         }
       }

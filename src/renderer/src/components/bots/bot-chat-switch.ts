@@ -25,7 +25,6 @@ export function useBotChatHarnessSwitch(
 } {
   const control = useNativeChatHarnessSwitch(args)
   const { sessionId } = args
-  const remote = args.target.kind !== 'local'
   // The chat's own host: another host's bot can share its home id.
   const bot = useBotForWorkspace(ownerWorktreeId ?? null, getRuntimeTargetHostId(args.target))
   const confirmHomeSwitch = useConfirmBotHomeAgentSwitch()
@@ -61,11 +60,11 @@ export function useBotChatHarnessSwitch(
         if (agent === activeAgent || agent === selectedAgent) {
           return switchTo(agent, options, modelLabel)
         }
-        return (await confirmHomeSwitch(botName, agent, modelLabel, remote))
+        return (await confirmHomeSwitch(botName, agent))
           ? switchTo(agent, options, modelLabel)
           : false
       }
     }
-  }, [control, place, botName, remote, confirmHomeSwitch])
+  }, [control, place, botName, confirmHomeSwitch])
   return { harnessSwitch, switchScope }
 }

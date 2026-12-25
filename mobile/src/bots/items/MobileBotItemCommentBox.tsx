@@ -82,6 +82,7 @@ const NO_FILES: readonly never[] = []
 export type BotItemWaitingQuestion = BotItemWaitingLine & { asker: string }
 
 export function MobileBotItemCommentBox({
+  hidden: boxHidden,
   client,
   hostKey,
   hostId,
@@ -97,6 +98,7 @@ export function MobileBotItemCommentBox({
   showToast,
   fieldRef: input
 }: {
+  hidden?: boolean
   client: RpcClient | null
   hostKey: string
   hostId: string
@@ -135,7 +137,6 @@ export function MobileBotItemCommentBox({
   const quote = question && !replyMark.hidden ? question : null
   const [error, setError] = useState<string | null>(null)
   const cancelRef = useRef<HostInstance>(null)
-  const { uid } = item
   const setText = useCallback(
     (next: string) => {
       setTextState(next)
@@ -173,7 +174,7 @@ export function MobileBotItemCommentBox({
     bot.agent
   )
   // The chat composer's `@` bots/files and `/` skills; commands act on a chat, which a comment is not.
-  const mentionBots = useMobileNativeChatMentionBots(true, {
+  const mentionBots = useMobileNativeChatMentionBots(!boxHidden, {
     client,
     hostKey,
     pairedHostId: hostId,
@@ -207,7 +208,7 @@ export function MobileBotItemCommentBox({
     },
     focusField: () => input.current?.focus()
   })
-  const scope = `bot-item-comment:${uid}`
+  const scope = `bot-item-comment:${item.uid}`
   const { focused, fieldFocusProps } = useMobileComposerFocus(scope)
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey: scope,
@@ -217,7 +218,7 @@ export function MobileBotItemCommentBox({
   })
   const photos = useBotDraftImages({
     client,
-    draftKey: uid,
+    draftKey: item.uid,
     sessionId: attachTo,
     editText: (change) => (shownDrafts.get(key) ?? setText)(change(drafts.get(key) ?? '')),
     showToast
@@ -225,7 +226,6 @@ export function MobileBotItemCommentBox({
   const micActive = mic?.micActive ?? false
   const micLive = micActive || Boolean(mic?.micStarting || mic?.micProcessing)
   const dictationFailed = useMobileNativeChatDictationFailed()
-  const displayedText = menu.display.text
   const dictationPreview = shownDictationPreview(dictation.preview)
   // Send waits for every photo's upload, as on the desktop. A second comment queues behind one
   // still in flight: the store posts them in order.
@@ -282,7 +282,7 @@ export function MobileBotItemCommentBox({
     error ||
     notice
   )
-  const collapsed = !focused && displayedText === '' && !hasChrome
+  const collapsed = !focused && menu.display.text === '' && !hasChrome
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
   const placeholderText = !quote
     ? t('bots.items.comment.add', 'Add a comment…')
@@ -334,8 +334,11 @@ export function MobileBotItemCommentBox({
           >
             <MobileNativeChatComposerField
               ref={input}
-              value={displayedText}
+              value={menu.display.text}
               skillToken={menu.skillToken}
+              mentionBots={mentionBots}
+              imageCount={photos.images.length}
+              draftScopeKey={scope}
               dictationPreview={dictationPreview}
               onChangeText={menu.onFieldChange}
               {...fieldFocusProps}

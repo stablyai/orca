@@ -7,6 +7,7 @@ import {
   type BotAccessHost
 } from '../../../src/shared/bots/bot-access-copy'
 import type { Translate } from '../i18n/mobile-i18n'
+import { formatList } from '../i18n/list-format'
 
 export function mobileBotAccessCopy(
   t: Translate,
@@ -24,7 +25,10 @@ export function mobileBotAccessPlace(
   return botAccessPlace(host, (id) => mobileBotAccessCopy(t, id))
 }
 
-/** People named in this copy: narrow lists keep English "a, b" and give CJK its own comma. */
-export function mobileBotAccessNames(names: readonly string[], intlLocale: string): string {
-  return new Intl.ListFormat(intlLocale, { type: 'conjunction', style: 'narrow' }).format(names)
+export function mobileBotAccessNames(
+  t: Translate,
+  names: readonly string[],
+  intlLocale: string
+): string {
+  return formatList(t, names, intlLocale, { type: 'conjunction', style: 'narrow' })
 }

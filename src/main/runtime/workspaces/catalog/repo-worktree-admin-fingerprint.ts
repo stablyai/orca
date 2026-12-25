@@ -11,13 +11,13 @@ import {
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type {
   WorktreeAdminProbeResult,
+  WorktreeCatalogObservation,
   WorktreeCatalogVerifier
 } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
 import {
-  isWorktreeAdminWatchLive,
+  staggeredReconcileCeilingMs,
   WORKTREE_SCAN_ADMIN_FINGERPRINT_TIMEOUT_MS,
-  WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS,
-  WORKTREE_SCAN_ADMIN_WATCHED_RECONCILE_INTERVAL_MS
+  WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
 } from './worktree-scan-admin-budget'
 
 // NUL can appear in neither a path nor a Git ref, so field boundaries stay unambiguous.
@@ -67,31 +67,28 @@ const lastFingerprintUnknownWarnAt = new Map<string, number>()
 
 /** Local-admin verifier shared by desktop and runtime catalog readers of one repo. */
 export function createLocalAdminFingerprintVerifier(
-  repo: Pick<Repo, 'id' | 'path'>
+  repo: Pick<Repo, 'id' | 'path'>,
+  previous?: WorktreeCatalogObservation
 ): WorktreeCatalogVerifier {
+  // Allow one primary row. If Git reports a smaller catalog, the next read can fingerprint it again.
+  const skipProbe =
+    previous?.adminFingerprint === null &&
+    previous.outcome.kind === 'rows' &&
+    previous.outcome.worktrees.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES + 1
   return {
     get ceilingMs(): number {
       return staggeredReconcileCeilingMs(repo.id)
     },
-    probe: (options) =>
-      options?.fresh
+    probe(options) {
+      if (skipProbe) {
+        return Promise.resolve({ fingerprint: null })
+      }
+      return options?.fresh
         ? startFreshRepoWorktreeAdminFingerprintProbe(repo.id, repo.path)
-        : startSharedRepoWorktreeAdminFingerprintProbe(repo.id, repo.path),
+        : startSharedRepoWorktreeAdminFingerprintProbe(repo.id, repo.path)
+    },
     onUnknown: (reason) => warnWorktreeAdminFingerprintUnknownOnce(repo.id, reason)
   }
-}
-
-/** Repos first scanned together would otherwise all hit the forced rescan on the same poll; only ever shortens it. */
-function staggeredReconcileCeilingMs(repoId: string): number {
-  const intervalMs = isWorktreeAdminWatchLive(repoId)
-    ? WORKTREE_SCAN_ADMIN_WATCHED_RECONCILE_INTERVAL_MS
-    : WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
-  let hash = 0x811c9dc5
-  for (let i = 0; i < repoId.length; i += 1) {
-    hash = Math.imul(hash ^ repoId.charCodeAt(i), 0x01000193)
-  }
-  const fraction = (hash >>> 0) / 0x1_0000_0000
-  return Math.round(intervalMs * (1 - 0.25 * fraction))
 }
 
 /** A probe whose reads all start after this call: an older in-flight probe is awaited, never joined.

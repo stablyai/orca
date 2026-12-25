@@ -457,7 +457,8 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
     const spawnedCwds: (string | undefined)[] = []
     const forkCwds: unknown[] = []
     const launch: AcpStructuredLaunch = {
-      spec: ANTIGRAVITY_LAUNCH_SPEC,
+      // Off Windows the fake profile is a relative path, so the store would write into the repo.
+      spec: { ...ANTIGRAVITY_LAUNCH_SPEC, prepareCopyStore: undefined },
       command: 'C:\\Users\\tester\\AppData\\Local\\agy\\bin\\agy.exe',
       prefixArgs: [],
       args: ['acp'],

@@ -60,6 +60,8 @@ export type TerminalAgentPhonePushDeps = {
   /** In-memory only, as the window's: the alert must not wait on a lookup. */
   readWorkspaceLabels: (worktreeId: string, paneKey: string) => TerminalAgentWorkspaceLabels
   isWorkspaceMuted: (worktreeId: string) => boolean
+  /** Skips pushes and bells for panes outside the owner's host lists (e.g. teammate work). */
+  isHostListPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
   readBotWorkspacePlace?: (
     worktreeId: string,
     executionHostId: ExecutionHostId
@@ -80,8 +82,10 @@ export class TerminalAgentPhonePush {
   private readonly recentDispatches = new Map<string, number>()
   private readonly turnNews: TerminalAgentTurnNews<TurnNews>
   private readonly hooklessNews: TerminalHooklessNews
+  isHostListPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
 
   constructor(private readonly deps: TerminalAgentPhonePushDeps) {
+    this.isHostListPane = deps.isHostListPane
     this.turnNews = new TerminalAgentTurnNews<TurnNews>({
       readHookRow: (paneKey) => deps.readHookRow(paneKey),
       prepare: ({ paneKey, worktreeId, row }) => ({
@@ -207,6 +211,7 @@ export class TerminalAgentPhonePush {
     if (
       this.deps.hasWindow() ||
       this.deps.isWorkspaceMuted(worktreeId) ||
+      this.isHostListPane?.(paneKey, worktreeId) === false ||
       isCoordinatorOnlyNews(turnState, readOrchestration) ||
       isBotSpawnedNewsMuted(
         { agentState: turnState, toolName: row?.toolName },

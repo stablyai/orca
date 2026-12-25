@@ -272,7 +272,8 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     },
     sendInput: (data, inputKind) =>
       bridged() ? writeBridged(data) : inner.sendInput(data, inputKind),
-    sendInputImmediate: (data) => (bridged() ? writeBridged(data) : inner.sendInputImmediate(data)),
+    sendInputImmediate: (data, options) =>
+      bridged() ? writeBridged(data) : inner.sendInputImmediate(data, options),
     sendInputAccepted: async (data, inputKind, options) => {
       if (bridged()) {
         return writeBridged(data)

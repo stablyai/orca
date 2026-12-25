@@ -1,3 +1,4 @@
+import { UNNAMED_LOGIN } from './agy-login-key'
 import { credentialFileExists } from '../credentials/credential-file-io'
 import { recognizeAgentProcessFromCommandLine } from '../../shared/agent-status/process/agent-process-recognition'
 import type { AntigravityTerminalAccountNotice } from '../../shared/agent-session/lifecycle/agent-session-resume'
@@ -54,7 +55,7 @@ function mergeLaunchEnv(
 }
 
 /** The selected account ('' when none) agy's login was found or put on; undefined when this launch
- *  doesn't select one, null when `quiet` left the login unread. */
+ *  doesn't select one, null when `quiet` left the login unread or skipped an external saved account. */
 export async function prepareAntigravityAccountForLaunch(args: {
   launchAgent?: string
   command?: string
@@ -116,9 +117,6 @@ export async function prepareAntigravityAccountForLaunch(args: {
   return prepared
 }
 
-/** A login no fresh evidence names. */
-const UNNAMED_LOGIN = '?'
-
 /** Where a launch left agy's login: on the selected account, else on `holder`, the account fresh
  *  evidence names (null: none), with why it isn't the selected one. */
 function agyPreparedLogin(
@@ -160,13 +158,24 @@ export async function restoreSelectedAntigravityAccount(
     source?: 'chat' | 'terminal'
     skipNotePane?: boolean
     authorityVerified?: boolean
+    command?: string
+    prefixArgs?: readonly string[]
+    explicitCommand?: boolean
   }
 ): Promise<AgyPreparedLogin | { foreign: true }> {
   if (!options?.authorityVerified) {
     const launchEnv = mergeLaunchEnv({ env, envIsComplete: options?.envIsComplete, envToDelete })
     // Decided first: whether saved accounts name this launch's login at all.
     // agy with AGY_ADC_AUTH uses gcloud credentials and ignores the host Google login.
-    if (envSelectsAgyAdcAuth(launchEnv) || (await agyLaunchIsForeign(launchEnv, { envToDelete }))) {
+    if (
+      envSelectsAgyAdcAuth(launchEnv) ||
+      (await agyLaunchIsForeign(launchEnv, {
+        envToDelete,
+        command: options?.command,
+        prefixArgs: options?.prefixArgs,
+        explicitCommand: options?.explicitCommand
+      }))
+    ) {
       return { foreign: true }
     }
   }

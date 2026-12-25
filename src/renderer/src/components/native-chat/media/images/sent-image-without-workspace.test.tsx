@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { resolveObjectURL } from 'node:buffer'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
@@ -76,9 +77,15 @@ beforeEach(async () => {
     ]
   })
   vi.stubGlobal('IntersectionObserver', undefined)
+  // happy-dom cannot fetch blob URLs. Read the actual fixture bytes from Node's URL registry.
+  vi.stubGlobal('fetch', async (url: string) => {
+    const blob = resolveObjectURL(url)
+    return { ok: Boolean(blob), blob: async () => blob }
+  })
   vi.stubGlobal('api', { fs: { readFile: readLocalFile } })
   vi.mocked(callRuntimeRpc).mockResolvedValue({
-    content: 'iVBORw0KGgo=',
+    content:
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
     isBinary: true,
     isImage: true,
     mimeType: 'image/png'

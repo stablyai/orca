@@ -43,13 +43,15 @@ export async function sendRestartContinuePrompt(
   runtime: Pick<OrcaRuntimeService, 'sendTerminalAgentPrompt'>,
   handle: string,
   prompt: string,
-  requestId: string
+  requestId: string,
+  expectedBinding?: { ptyId: string; processIncarnation: string }
 ): ReturnType<TerminalWorkerRestartResumeDeps['sendPrompt']> {
   const sent = await runtime.sendTerminalAgentPrompt(handle, prompt, {
     inputKind: 'orchestration',
     acceptQueued: true,
     observationTimeoutMs: RESTART_CONTINUE_OBSERVE_MS,
     requestId,
+    expectedBinding,
     withholdSubmitOnDialog: true
   })
   const submit = sent.prompt?.submit

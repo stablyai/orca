@@ -277,7 +277,9 @@ export class RuntimeManagedWorktreeQueries {
     }
     const repo = await this.deps.resolveRepo(repoSelector)
     const settings = store.getSettings()
-    const registry = await getRetiredNameRegistryForRepo(store, repo, store.getRepos(), settings)
+    const registry = await getRetiredNameRegistryForRepo(store, repo, store.getRepos(), settings, {
+      passive: true
+    })
     return {
       retiredNamesByRepo: { [repo.id]: registry.names },
       retiredNameTiersByRepo: { [repo.id]: registry.exhaustedTiers }

@@ -66,9 +66,10 @@ export function sendRenamableTabChangeToLayoutOwner(
   tabId: string,
   change: TabChange,
   local: () => void,
-  answers?: TabChangeAnswers
+  answers?: TabChangeAnswers,
+  resolveTab: typeof findRenamableUnifiedTab = findRenamableUnifiedTab
 ): boolean {
-  const tab = findRenamableUnifiedTab(state.unifiedTabsByWorktree, tabId)
+  const tab = resolveTab(state.unifiedTabsByWorktree, tabId)
   if (sendTabChangeToLayoutOwner(state, tab, change, local, answers)) {
     return true
   }

@@ -66,7 +66,9 @@ const EXPECTED_CHROME: Record<string, string[]> = {
     'showInstalled',
     'shownOf',
     'sources',
-    'updatesTitle'
+    'updatesTitle',
+    'results',
+    'allPlugins'
   ],
   PluginFilterPopover: ['catalog', 'catalogLabel', 'clear', 'kind'],
   PluginListEmptyStates: ['clearBoth', 'noFilterMatches'],
@@ -125,7 +127,6 @@ const BLOCKED = [
   'PluginContributionActionPanel.openName',
   'PluginManager.refreshLabel',
   'PluginManager.retry',
-  'PluginsSettingsSection.alpha',
   'PluginsSettingsSection.fileTypeSuggestionsLabel',
   'pluginContributions.statusBar',
   'PluginManagerRows.viewError',
@@ -147,8 +148,6 @@ const BLOCKED = [
   'PluginDetailSections.copyLogs',
   'PluginContributionActionSyntax.openExtension',
   'PluginContributionActionSyntax.openFilename',
-  'PluginManager.verified',
-  'PluginManager.unverified',
   'PluginManagerRows.bundledWithOrca',
   'PluginManagerRows.requiredByTeam',
   'PluginChips.devUnverified',
@@ -158,9 +157,7 @@ const BLOCKED = [
   'PluginDetailSections.noAccessReach',
   'PluginSettingsMenu.autoUpdateLabel',
   'PluginDevelopmentSection.reviewHelp',
-  'PluginsAlphaNotice.body',
   'PluginManager.catalogFailedTitle',
-  'PluginManager.sourceStaleTitle',
   'PluginManagerRows.copyFailed',
   'PluginDetailPage.stoppedTitle',
   'pluginInstallAction.mismatch',
@@ -235,9 +232,9 @@ function firstBlockedPath(path: string): string {
 }
 
 describe('translatable plugin chrome', () => {
-  it('is exactly the reviewed set of 90 paths', () => {
+  it('is exactly the reviewed set of 92 paths', () => {
     expect(translatablePluginChromePaths().sort()).toEqual([...EXPECTED_PATHS].sort())
-    expect(EXPECTED_PATHS).toHaveLength(90)
+    expect(EXPECTED_PATHS).toHaveLength(92)
   })
 
   it.each(EXPECTED_PATHS)('%s is live English plugin chrome outside protected copy', (path) => {
@@ -279,7 +276,7 @@ describe('translatable plugin chrome', () => {
     const raw = JSON.stringify(
       catalogWith({
         [`${ROOT}PluginManager.sources`]: 'Quellen…',
-        [`${ROOT}PluginManager.verified`]: 'geprüft',
+        [`${ROOT}PluginChips.devUnverified`]: 'geprüft',
         [`${ROOT}PluginManagerRows.details`]: 'Details',
         [`${ROOT}PluginManagerRows.installName`]: '{{value0}} ansehen',
         [`${ROOT}PluginInUseAction.use`]: 'Nutzen',
@@ -317,7 +314,7 @@ describe('translatable plugin chrome', () => {
     expect(kept).toEqual(translatableCatalogPaths(english))
     expect(kept.has(`${ROOT}PluginManager.sources`)).toBe(true)
     expect(kept.has(`${ROOT}plugins.search.aliases`)).toBe(true)
-    expect(kept.has(`${ROOT}PluginManager.verified`)).toBe(false)
+    expect(kept.has(`${ROOT}PluginChips.devUnverified`)).toBe(false)
     expect(kept.has(`${ROOT}PluginConsentDialog.capability.terminalRun`)).toBe(false)
   })
 
@@ -326,7 +323,7 @@ describe('translatable plugin chrome', () => {
     const translated = (count: number): Record<string, unknown> =>
       catalogWith({
         ...Object.fromEntries([...englishPaths].slice(0, count).map((path) => [path, 'Ü'])),
-        [`${ROOT}PluginManager.verified`]: 'geprüft'
+        [`${ROOT}PluginChips.devUnverified`]: 'geprüft'
       })
     const coverage79 = pluginLanguagePackCoverage(translated(79), englishPaths)
     const coverage80 = pluginLanguagePackCoverage(translated(80), englishPaths)

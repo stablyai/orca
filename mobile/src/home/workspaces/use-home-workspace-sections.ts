@@ -1,0 +1,263 @@
+import { useMemo } from 'react'
+import {
+  folderWorkspaceKey,
+  workspaceKeyOfRow
+} from '../../../../src/shared/workspace/identity/workspace-scope'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../src/shared/execution-host/execution-host'
+import { resolveHostDisplay } from '../../../../src/shared/execution-host/host-display-resolution'
+import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
+import { summarizeActiveWorkspaceFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { homeRepoKey, catalogRepos, useHomeRepoCatalogs } from './use-home-repo-catalogs'
+import { classifyLegacyHostName } from '../../host-catalog/host-name-identity'
+import type { HostProfile } from '../../host-catalog/host-profile'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { getMobileWorkspaceLineageGroupKey } from '../../worktree/agent-lineage/mobile-workspace-lineage'
+import { listedWorkspaces, type HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
+import { buildProjectSectionCatalog } from '../../worktree/project-sections/project-section-catalog'
+import { buildFilterRepos } from '../../worktree/repositories/workspace-filter-repos'
+import type { WorktreeHostContextOf } from '../../worktree/row-presentation/worktree-host-context-labels'
+import { buildSectionRepoMap } from '../../worktree/workspace-list/section-repo-map'
+import { buildMobileWorkspacePlan } from '../../worktree/workspace-list/workspace-list-sections'
+import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import { rowFiltersForView } from '../../worktree/workspace-list/workspace-view-settings'
+import type { HomeWorkspaceView } from './home-workspace-view'
+
+const NO_PINS = new Set<string>()
+
+export function homeComputerTitle(host: HostProfile): string {
+  const identity = classifyLegacyHostName(host)
+  return resolveHostDisplay({
+    name: identity.personalName ?? identity.name ?? '',
+    machineName: host.lastKnownMachineName ?? null,
+    platform: host.lastKnownHostPlatform ?? null,
+    machine: host.lastKnownHostMachine ?? null
+  }).title
+}
+
+/** Home's workspace sections: every shown computer's rows, planned as one desktop's list is. */
+export function useHomeWorkspaceSections(args: {
+  hosts: readonly HostProfile[]
+  clients: readonly { hostId: string; client: RpcClient }[]
+  active: boolean
+  worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
+  value: HomeWorkspaceView
+  search: string
+}) {
+  const t = useMobileTranslation()
+  const { hosts, worktreeInfo, value, search } = args
+  const { view, groupByComputer } = value
+  const visibleComputerIds = useMemo(() => {
+    const ids = hosts
+      .filter((host) => value.visibleComputerIds?.includes(host.id))
+      .map((host) => host.id)
+    return ids.length && ids.length < hosts.length ? ids : null
+  }, [hosts, value.visibleComputerIds])
+
+  const shown = useMemo(
+    () =>
+      hosts.filter((host) => visibleComputerIds === null || visibleComputerIds.includes(host.id)),
+    [hosts, visibleComputerIds]
+  )
+  const { clients, active } = args
+  const targets = useMemo(
+    () =>
+      clients.filter(({ hostId }) => {
+        const info = worktreeInfo[hostId]
+        return (
+          (info?.rows?.length || info?.wslWorkspaces?.length) &&
+          shown.some((host) => host.id === hostId)
+        )
+      }),
+    [clients, worktreeInfo, shown]
+  )
+  const catalogs = useHomeRepoCatalogs(targets, active)
+  const titles = useMemo(
+    () => new Map(hosts.map((host) => [host.id, homeComputerTitle(host)])),
+    [hosts]
+  )
+  const { rows, computerOf, rowsByComputer, originals } = useMemo(() => {
+    const byComputer = new Map<string, Worktree[]>()
+    const owner = new WeakMap<Worktree, string>()
+    const originals = new WeakMap<Worktree, Worktree>()
+    for (const host of shown) {
+      // Scope lineage before planning. Keep folder: prefixes and restore wire IDs before rendering.
+      const scope = (id: string) => `${id}\u0000${host.id}`
+      const info = worktreeInfo[host.id]
+      if (!info?.rows || catalogs[host.id]?.pending) {
+        continue
+      }
+      const listed = listedWorkspaces(info).map((row) => {
+        const edge =
+          row.workspaceLineage ??
+          (!row.hostId || row.hostId === LOCAL_EXECUTION_HOST_ID
+            ? worktreeInfo[host.id]?.workspaceLineage?.[workspaceKeyOfRow(row.worktreeId)]
+            : undefined)
+        const scoped = {
+          ...row,
+          worktreeId: scope(row.worktreeId),
+          repoId: homeRepoKey(host.id, row.repoId),
+          ...(row.parentWorktreeId ? { parentWorktreeId: scope(row.parentWorktreeId) } : {}),
+          ...(typeof edge?.parentWorkspaceKey === 'string' &&
+          edge.parentWorkspaceKey.startsWith('folder:')
+            ? {
+                workspaceLineage: {
+                  ...edge,
+                  parentWorkspaceKey: folderWorkspaceKey(
+                    scope(edge.parentWorkspaceKey.slice('folder:'.length))
+                  ),
+                  parentInstanceId: edge.parentInstanceId
+                    ? scope(edge.parentInstanceId)
+                    : edge.parentInstanceId
+                }
+              }
+            : {})
+        }
+        originals.set(scoped, row)
+        owner.set(scoped, host.id)
+        owner.set(row, host.id)
+        return scoped
+      })
+      byComputer.set(host.id, listed)
+    }
+    return {
+      originals,
+      rows: [...byComputer.values()].flat(),
+      computerOf: owner,
+      rowsByComputer: byComputer
+    }
+  }, [shown, worktreeInfo, catalogs])
+
+  const allRepos = useMemo(
+    () => Object.entries(catalogs).flatMap(([id, data]) => catalogRepos(id, data.catalog)),
+    [catalogs]
+  )
+  const repoHostIdByRepoId = useMemo(
+    () => new Map(allRepos.map((repo) => [repo.id, getRepoExecutionHostId(repo)])),
+    [allRepos]
+  )
+  const projectCatalog = useMemo(
+    () => buildProjectSectionCatalog(null, allRepos, [], null, view.projectOrderBy),
+    [allRepos, view.projectOrderBy]
+  )
+  const hiddenProjects = useMemo(
+    () => indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID),
+    [projectCatalog.repos]
+  )
+  const repoById = useMemo(
+    () => buildSectionRepoMap(projectCatalog.repos, rows, t),
+    [projectCatalog.repos, rows, t]
+  )
+  const uniqueRepos = useMemo(
+    () => buildFilterRepos([...repoById.values()], rows, t),
+    [repoById, rows, t]
+  )
+  // Rows name their computer once more than one is listed, unless their section already does.
+  const nameComputers = shown.length > 1 && !groupByComputer
+  const hostContextOf = useMemo<WorktreeHostContextOf>(
+    () => (row) => {
+      const computer = computerOf.get(row)
+      return nameComputers && computer ? { hostContextLabel: titles.get(computer) } : undefined
+    },
+    [computerOf, nameComputers, titles]
+  )
+  const collapsedGroups = useMemo(() => new Set(view.collapsedGroups), [view.collapsedGroups])
+  const filters = useMemo(() => rowFiltersForView(view), [view])
+
+  const rawSections = useMemo((): Section[] => {
+    const plan = (planned: Worktree[], groupMode: typeof view.groupBy) =>
+      buildMobileWorkspacePlan(
+        t,
+        planned,
+        view.sortBy,
+        filters,
+        search,
+        groupMode,
+        NO_PINS,
+        projectCatalog,
+        view.workspaceStatuses,
+        undefined,
+        false,
+        repoHostIdByRepoId
+      )
+        .render(collapsedGroups, hostContextOf)
+        .map((section) => ({
+          ...section,
+          data: section.data.map(({ row, view }) => ({
+            row: originals.get(row) ?? row,
+            view: { ...view, lineageGroupKey: getMobileWorkspaceLineageGroupKey(row) }
+          }))
+        }))
+    if (!groupByComputer) {
+      return plan(rows, view.groupBy).filter((section) => section.data.length > 0)
+    }
+    return shown.flatMap((host): Section[] => {
+      // A computer that hasn't answered has no rows to count, so it gets no header.
+      if (!worktreeInfo[host.id]?.rows) {
+        return []
+      }
+      const data = plan(rowsByComputer.get(host.id) ?? [], 'none').flatMap(
+        (section) => section.data
+      )
+      return data.length === 0
+        ? []
+        : [{ key: `computer:${host.id}`, title: titles.get(host.id) ?? '', data }]
+    })
+  }, [
+    t,
+    rows,
+    rowsByComputer,
+    originals,
+    worktreeInfo,
+    shown,
+    titles,
+    view.groupBy,
+    view.sortBy,
+    view.workspaceStatuses,
+    filters,
+    search,
+    projectCatalog,
+    repoHostIdByRepoId,
+    collapsedGroups,
+    hostContextOf,
+    groupByComputer
+  ])
+  const searching = search.trim().length > 0
+  const sections = useMemo(
+    () =>
+      searching
+        ? rawSections
+        : rawSections.map((section) =>
+            collapsedGroups.has(section.collapseKey ?? section.key)
+              ? { ...section, data: [] }
+              : section
+          ),
+    [rawSections, collapsedGroups, searching]
+  )
+  const summary = useMemo(
+    () =>
+      summarizeActiveWorkspaceFilters(
+        view.filters,
+        uniqueRepos.map((repo) => repo.id),
+        hiddenProjects.isProjectHidden
+      ),
+    [view.filters, uniqueRepos, hiddenProjects]
+  )
+  return {
+    loadingRepos: Object.values(catalogs).some((data) => data.pending),
+    visibleComputerIds,
+    sections,
+    rawSections,
+    rows,
+    computerOf,
+    collapsedGroups,
+    uniqueRepos,
+    repoById,
+    projectOrderBy: projectCatalog.projectOrderBy,
+    activeFilterCount: summary.activeFilterCount + (visibleComputerIds === null ? 0 : 1),
+    showClearProjectFilter: summary.showClearProjectFilter
+  }
+}

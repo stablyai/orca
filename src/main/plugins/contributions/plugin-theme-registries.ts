@@ -52,18 +52,18 @@ export function createPluginThemeRegistry(
     overlay,
     contributions: (plugin) => plugin.manifest.contributes.themes,
     load: async (plugin, contribution) => {
-      const [{ parsePluginAppThemeArtifact }, { resolvePluginThemeBackground }] = await Promise.all(
-        [
-          import('../../../shared/plugins/artifacts/plugin-theme-artifact'),
-          import('./plugin-theme-background-image')
-        ]
-      )
+      const { parsePluginAppThemeArtifact } =
+        await import('../../../shared/plugins/artifacts/plugin-theme-artifact')
       const { background, ...theme } = await readTheme(
         plugin,
         contribution,
         'theme',
         parsePluginAppThemeArtifact
       )
+      if (!background) {
+        return theme
+      }
+      const { resolvePluginThemeBackground } = await import('./plugin-theme-background-image')
       const image = await resolvePluginThemeBackground(
         plugin,
         plugin.manifest.contributes.themes.indexOf(contribution),

@@ -8,6 +8,7 @@ import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/ag
 import { BotController } from './bot-controller'
 import { localBotHomeFilesystem, writeBotHome } from './bot-home'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
+import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { botSessionInstructions } from './bot-session-instructions'
 import { botConversations } from './bot-conversations'
 import { deliverBotRunResult } from './bot-run-results'
@@ -71,10 +72,7 @@ async function createBotHarness(initial: Bot) {
   const wiring = botStructuredSessionWiring({
     store: () => store,
     bots,
-    chats: {
-      sourcesAfter: async () => ({ places: [], urls: [] }),
-      turnRanSince: async () => false
-    },
+    chats: NO_BOT_CHAT_JOURNAL,
     work: {
       turnNote: async () => null,
       handedOver: () => {},
@@ -411,7 +409,8 @@ describe('stale bot.agent and connector link.agent fixes', () => {
       expect.anything(),
       true,
       expect.objectContaining({ delivered: true }),
-      false
+      false,
+      undefined
     )
   })
 
@@ -451,7 +450,7 @@ describe('stale bot.agent and connector link.agent fixes', () => {
           dtstart: 0,
           bot: { botId: 'bot-1', runsIn: 'chat', resultsTo: 'none' }
         },
-        run: { id: 'r1', trigger: 'scheduled' },
+        run: { id: 'r1', trigger: 'scheduled', createdAt: 0 },
         bot,
         target: { runsIn: 'chat', resultsTo: 'none' },
         sessionId: 'home-1',
@@ -503,6 +502,7 @@ describe('stale bot.agent and connector link.agent fixes', () => {
       readHookRow: () => null,
       onAgentPaneChange: () => () => {},
       pendingPrompt: () => null,
+      pendingPrompts: () => [],
       promptStanding: () => 'unknown',
       onChatNews: () => () => {},
       chatTurnOrigin: () => 'local',

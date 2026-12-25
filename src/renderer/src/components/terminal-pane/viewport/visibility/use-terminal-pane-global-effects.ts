@@ -6,6 +6,7 @@ import { useTerminalPaneFocusEvent } from '../../input/focus/use-terminal-pane-f
 import { useTerminalProgrammaticPasteEvent } from '../../input/paste/use-terminal-programmatic-paste-event'
 import { useTerminalDictationInsertEvent } from '../../input/paste/use-terminal-dictation-insert-event'
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import type { SchedulePanePrewarm } from '@/lib/pane-manager/terminal-rendering/pane-webgl-prewarm'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import type { IDisposable } from '@xterm/xterm'
@@ -25,11 +26,17 @@ import {
 import { activePaneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
 import {
   canLightResumePaneRendering,
+  finishHiddenPanePrewarm,
   preparePanesForVisibleLayout
 } from '@/lib/pane-manager/terminal-rendering/pane-rendering-control'
+import {
+  getHeldTerminalPrewarmWorktrees,
+  subscribeHeldTerminalPrewarmWorktrees
+} from '../../../terminal/worktree-prewarm/terminal-worktree-prewarm'
 
 type UseTerminalPaneGlobalEffectsArgs = {
   tabId: string
+  worktreeId?: string
   cwd?: string
   isActive: boolean
   isVisible: boolean
@@ -37,7 +44,7 @@ type UseTerminalPaneGlobalEffectsArgs = {
   isWorktreeActive?: boolean
   isSyncFitEnabled: boolean
   /** Keep WebGL attached in a laid-out hidden host so a likely reveal skips context and atlas setup. */
-  warmRendererWhileHidden?: boolean
+  warmRendererWhileHidden?: SchedulePanePrewarm
   paneCount: number
   terminalManager: PaneManager | null
   managerRef: React.RefObject<PaneManager | null>
@@ -51,12 +58,13 @@ type UseTerminalPaneGlobalEffectsArgs = {
 
 export function useTerminalPaneGlobalEffects({
   tabId,
+  worktreeId,
   isActive,
   isVisible,
   isChatViewMode = false,
   isWorktreeActive = isVisible,
   isSyncFitEnabled,
-  warmRendererWhileHidden = false,
+  warmRendererWhileHidden,
   paneCount,
   managerRef,
   terminalManager,
@@ -75,6 +83,11 @@ export function useTerminalPaneGlobalEffects({
   const renderingSuspendedByVisibilityRef = useRef(false)
   const hiddenReasonRef = useRef<TerminalHiddenReason | null>(null)
   const warmedWhileHiddenRef = useRef(false)
+  const speculativeRetentionUnsubRef = useRef<(() => void) | null>(null)
+  const clearSpeculativeRetentionWatch = (): void => {
+    speculativeRetentionUnsubRef.current?.()
+    speculativeRetentionUnsubRef.current = null
+  }
   const rendererVisible = isVisible && isWorktreeActive
   // Watch leaf → PTY rebinds even without activity/visibility changes so main grants the live PTY its interactive reserve.
   const activeLeafPtyId = useAppStoreKey('terminalLayoutsByTabId', (terminalLayoutsByTabId) => {
@@ -109,24 +122,30 @@ export function useTerminalPaneGlobalEffects({
 
   useRendererPtyVisibilityClaims({ terminalManager, paneTransportsRef, rendererVisible })
 
-  // Run before paint and before passive hide effects: clear suspension for a visible destination BEFORE updating
-  // worktree-surface releasability so an activated prewarmed worktree cannot collapse-and-restore on reveal.
+  // Run before paint and before passive hide effects: clear hidden surface attribute first so preparePanesForVisibleLayout
+  // promotes measured hidden prewarms synchronously before paint, then update worktree-surface releasability.
   useLayoutEffect(() => {
-    const manager = managerRef.current
-    if (rendererVisible && terminalManager && manager === terminalManager) {
-      preparePanesForVisibleLayout((visit) => manager.forEachInternalPane(visit), manager)
-    }
     const container = containerRef.current
     if (container) {
       container.toggleAttribute('data-worktree-surface-hidden', !isWorktreeActive)
+    }
+    const manager = managerRef.current
+    if (rendererVisible && terminalManager && manager === terminalManager) {
+      // Clear speculative neighbor lease watch before passive effects release the prewarm lease on activation.
+      clearSpeculativeRetentionWatch()
+      isVisibleRef.current = true
+      preparePanesForVisibleLayout((visit) => manager.forEachInternalPane(visit), manager)
+    }
+    if (container) {
       noteWorktreeSurfaceVisibility(
         container,
-        isWorktreeActive || warmRendererWhileHidden || isSyncFitEnabled
+        isWorktreeActive || Boolean(warmRendererWhileHidden) || isSyncFitEnabled
       )
     }
   }, [
     containerRef,
     isSyncFitEnabled,
+    isVisibleRef,
     isWorktreeActive,
     managerRef,
     rendererVisible,
@@ -140,6 +159,7 @@ export function useTerminalPaneGlobalEffects({
       return
     }
     if (previousManagerRef.current !== manager) {
+      clearSpeculativeRetentionWatch()
       previousManagerRef.current = manager
       wasVisibleRef.current = true
       wasWorktreeActiveRef.current = isWorktreeActive
@@ -155,6 +175,7 @@ export function useTerminalPaneGlobalEffects({
     isActiveRef.current = isActive
     isVisibleRef.current = rendererVisible
     if (rendererVisible) {
+      clearSpeculativeRetentionWatch()
       const shouldUseLightTabResume =
         isWorktreeActive &&
         hasCompletedVisibleResumeRef.current &&
@@ -182,22 +203,40 @@ export function useTerminalPaneGlobalEffects({
       return
     }
     if (warmRendererWhileHidden && isWorktreeActive === false) {
-      if (wasVisible) {
-        captureViewportPositions(false)
+      clearSpeculativeRetentionWatch()
+      if (wasVisible || wasWorktreeActive) {
+        hideTerminalVisibility({
+          manager,
+          wasVisible,
+          wasWorktreeActive,
+          isWorktreeActive,
+          hasCompletedVisibleResume: hasCompletedVisibleResumeRef.current,
+          captureViewportPositions
+        })
       }
-      manager.resumeRendering()
       warmedWhileHiddenRef.current = true
-      renderingSuspendedByVisibilityRef.current = false
+      renderingSuspendedByVisibilityRef.current = true
       hiddenReasonRef.current = 'surface'
       wasVisibleRef.current = false
       wasWorktreeActiveRef.current = isWorktreeActive
-      return
+      return warmRendererWhileHidden(tabId, manager)
     }
     if (warmedWhileHiddenRef.current) {
-      // Warm-up ended without a reveal; release the context like any hidden worktree.
+      clearSpeculativeRetentionWatch()
       warmedWhileHiddenRef.current = false
-      manager.suspendRendering()
-      renderingSuspendedByVisibilityRef.current = true
+      const keepLeased = Boolean(worktreeId && getHeldTerminalPrewarmWorktrees().has(worktreeId))
+      finishHiddenPanePrewarm(manager, keepLeased)
+      if (keepLeased && worktreeId) {
+        speculativeRetentionUnsubRef.current = subscribeHeldTerminalPrewarmWorktrees(() => {
+          if (getHeldTerminalPrewarmWorktrees().has(worktreeId)) {
+            return
+          }
+          clearSpeculativeRetentionWatch()
+          if (!isVisibleRef.current && managerRef.current === manager) {
+            finishHiddenPanePrewarm(manager, false)
+          }
+        })
+      }
       hiddenReasonRef.current = 'surface'
       wasVisibleRef.current = false
       wasWorktreeActiveRef.current = isWorktreeActive
@@ -211,7 +250,8 @@ export function useTerminalPaneGlobalEffects({
       hasCompletedVisibleResume: hasCompletedVisibleResumeRef.current,
       captureViewportPositions
     })
-    renderingSuspendedByVisibilityRef.current = hiddenState.renderingSuspended
+    renderingSuspendedByVisibilityRef.current =
+      renderingSuspendedByVisibilityRef.current || hiddenState.renderingSuspended
     hiddenReasonRef.current = hiddenState.hiddenReason
 
     wasVisibleRef.current = false
@@ -234,8 +274,12 @@ export function useTerminalPaneGlobalEffects({
     isVisibleRef,
     managerRef,
     terminalManager,
-    withSuppressedScrollTracking
+    withSuppressedScrollTracking,
+    tabId,
+    worktreeId
   ])
+
+  useEffect(() => clearSpeculativeRetentionWatch, [])
 
   useEffect(() => {
     if (terminalManager && managerRef.current === terminalManager && panePtyBindingsRef) {
@@ -251,5 +295,5 @@ export function useTerminalPaneGlobalEffects({
 
   useTerminalProgrammaticPasteEvent({ tabId, managerRef, paneTransportsRef })
 
-  useTerminalDictationInsertEvent({ isActiveRef, managerRef, paneTransportsRef, tabId })
+  useTerminalDictationInsertEvent({ isActiveRef, managerRef, paneTransportsRef, tabId, worktreeId })
 }

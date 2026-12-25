@@ -1,4 +1,5 @@
 // Saving the setup's app key, and importing it by hand when Orca didn't pick it up.
+import type { GoogleSetupRun } from '../../../../../../shared/google/google-setup-run'
 import type React from 'react'
 import {
   KEPT_PROMPT_VIEWS,
@@ -14,29 +15,39 @@ import { googleKeyRefusalHeadline } from '../google-copy'
 import { useGoogleClientFile } from '../use-google-client-file'
 import { answerGoogleSetup, importGoogleSetupKeyOnHost } from './google-setup-run-store'
 
-export async function saveGoogleSetupKey(bot: BotRef, text: string): Promise<void> {
-  await importGoogleApp(botTarget(bot), text).catch((error: unknown) => {
+export async function saveGoogleSetupKey(
+  bot: BotRef,
+  text: string,
+  run: GoogleSetupRun
+): Promise<void> {
+  await importGoogleApp(botTarget(bot), text, run).catch((error: unknown) => {
     throw new Error(
       googleKeyRefusalHeadline(error instanceof Error ? error.message : String(error))
     )
   })
-  await answerGoogleSetup(bot, 'step', ['done', 'client'])
+  await answerGoogleSetup(bot, 'step', ['done', 'client'], run.id)
 }
 
 const NO_CANDIDATES: readonly GoogleSetupKeyCandidate[] = []
 
 /** For a key Orca didn't pick up (saved elsewhere, or the download went missed): import it by hand. */
-export function GoogleSetupKeyImport({ bot }: { bot: BotRef }): React.JSX.Element {
+export function GoogleSetupKeyImport({
+  bot,
+  run
+}: {
+  bot: BotRef
+  run: GoogleSetupRun
+}): React.JSX.Element {
   const t = useTranslate()
   // Files on the bot's host that it can't tell apart: the owner picks one. Kept with the chat tab, so a host reply
   // landing while the chat is switched away still offers them on return.
   const [candidates, setCandidates] = useNativeChatViewGuard<readonly GoogleSetupKeyCandidate[]>(
-    `google-key-candidates:${bot.id}`,
+    `google-key-candidates:${run.id}`,
     NO_CANDIDATES,
     KEPT_PROMPT_VIEWS
   )
   const fromHost = async (picked?: GoogleSetupKeyCandidate): Promise<boolean> => {
-    const reply = await importGoogleSetupKeyOnHost(bot, picked)
+    const reply = await importGoogleSetupKeyOnHost(bot, run.id, picked)
     setCandidates(
       reply && !reply.found && reply.candidates.length > 0 ? reply.candidates : NO_CANDIDATES
     )
@@ -46,9 +57,9 @@ export function GoogleSetupKeyImport({ bot }: { bot: BotRef }): React.JSX.Elemen
     return reply !== null && (reply.found || reply.candidates.length > 0)
   }
   // A bot on another host: its browser's download is there, so that host looks first.
-  const file = useGoogleClientFile((text) => saveGoogleSetupKey(bot, text), {
+  const file = useGoogleClientFile((text) => saveGoogleSetupKey(bot, text, run), {
     tryHost: () => fromHost(),
-    memoryKey: `key-import:${bot.id}`
+    memoryKey: `key-import:${run.id}`
   })
   return (
     <div className="mt-2 text-xs text-muted-foreground">

@@ -1,3 +1,4 @@
+import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
 import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
 import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
 import type { GitCommitOutcome } from '../../../../../../shared/host-copy/host-copy'
@@ -49,6 +50,7 @@ export function useSourceControlCommitAction({
   worktreePath: string | null
 }) {
   const scope = useSourceControlScope()
+  const memberReview = useTaskFolderMemberReview()
   const handleCommit = useCallback(
     async (
       messageOverride?: string,
@@ -89,16 +91,19 @@ export function useSourceControlCommitAction({
       return runWithFinally(
         async () => {
           try {
-            const commitResult = await commitRuntimeGit(
-              {
-                // Route commits through workspace ownership rather than focused runtime.
-                target: requireGitOwnerTarget(target.target),
-                worktreeId: target.worktreeId,
-                worktreePath: target.worktreePath,
-                connectionId: target.connectionId
-              },
-              message
-            )
+            const commitResult =
+              memberReview && memberReview.memberRootPath === target.worktreePath
+                ? await memberReview.commit(message)
+                : await commitRuntimeGit(
+                    {
+                      // Route commits through workspace ownership rather than focused runtime.
+                      target: requireGitOwnerTarget(target.target),
+                      worktreeId: target.worktreeId,
+                      worktreePath: target.worktreePath,
+                      connectionId: target.connectionId
+                    },
+                    message
+                  )
             if (!commitResult.success) {
               operationStore.setState({
                 commitError: hostCopyCodedText(
@@ -145,6 +150,7 @@ export function useSourceControlCommitAction({
     },
     [
       scope,
+      memberReview,
       activeRepoTarget,
       activeWorktree?.pushTarget,
       activeWorktreeId,

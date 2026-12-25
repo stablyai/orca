@@ -1,6 +1,7 @@
 // Retire proven exits unless the failure must remain visible. Negative codes and attach absence only unbind; neither proves process exit.
 
 import { isProvenProcessExit } from '../../terminal/pty/lifecycle/terminal-exit-cause'
+import { shouldKeepProvenExitedPane } from './exited-pane-retention'
 import { omitStoredFields } from '../persistence/stored-record-fields'
 import { applied, leafIdsOf, setLeaf, type Applied } from './workspace-layout-command-steps'
 import { updateLegacyPersistence } from '../persistence/workspace-layout-legacy-persistence'
@@ -34,18 +35,15 @@ function exitVerdict(facts: ProcessExitFacts, paneCount: number): ExitVerdict {
   if (facts.attachAbsent || !isProvenProcessExit(facts.exitCode)) {
     return 'unbind'
   }
-  if (facts.local && facts.exitCode !== 0) {
-    return 'keep'
-  }
-  if (facts.inputWritten) {
-    return 'retire'
-  }
-  // Before input, keep a sole newborn or a silent unrestored split into a live tab. Runtime output includes hidden panes, so visibility is irrelevant.
-  if (paneCount <= 1) {
-    return facts.spawnedFresh ? 'keep' : 'retire'
-  }
-  const freshSplit = facts.tabHadPaneAtConnect && !facts.restored && !facts.outputReceived
-  return freshSplit ? 'keep' : 'retire'
+  const keep = shouldKeepProvenExitedPane({
+    exitCode: facts.exitCode,
+    local: facts.local,
+    freshSpawn: facts.spawnedFresh,
+    userInputSeen: facts.inputWritten,
+    solePane: paneCount <= 1,
+    silentNewbornSplit: facts.tabHadPaneAtConnect && !facts.restored && !facts.outputReceived
+  })
+  return keep ? 'keep' : 'retire'
 }
 
 export function applyProcessExit(

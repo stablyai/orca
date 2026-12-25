@@ -80,6 +80,12 @@ export async function runLinearWriteAction<Owner, Result>(
       throw timeout()
     }
     if (error instanceof LinearWriteFailure) {
+      if (error.kind === 'rate_limited') {
+        const limit = mapFailure(error.cause)
+        throw mapWriteFailure
+          ? linearError('linear_rate_limited', 'Linear rate limit exceeded.', limit.data)
+          : limit
+      }
       if (mapWriteFailure) {
         throw mapWriteFailure(error)
       }

@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
@@ -27,6 +28,7 @@ import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 export type PtySpawnIpcArgs = {
   cols: number
   rows: number
+  cell?: PtyCellSize
   cwd?: string
   env?: Record<string, string>
   envToDelete?: string[]
@@ -78,6 +80,7 @@ export type PtySpawnIpcArgs = {
 }
 
 export type AdoptStablePaneArgs = {
+  deferredStartupPromise?: Promise<void>
   cols: number
   rows: number
   cwd?: string
@@ -86,6 +89,7 @@ export type AdoptStablePaneArgs = {
   preAllocatedHandle?: string
   tabId: string
   leafId: string
+  validateAttach?: (ptyId: string) => void
   onAdopted?: (result: PtySpawnResult) => void
   onOutcome?: (outcome: PtySpawnOutcome, operation: PaneSpawnOperation) => void
   completed?: AdoptStablePaneResult
@@ -119,6 +123,7 @@ export type PtySpawnIpcDeps = PtySpawnCodexResumeDeps & {
     prepareCodexSessionResume?: PrepareCodexSessionResume
     onCodexHomePtySpawned?: (args: CodexHomePtySpawnedLifecycleArgs) => void
   }
+  getLocalPtyProviderStartupPromise?: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
   getLocalPtyStartupPromise: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
   adoptStablePane: (args: AdoptStablePaneArgs) => Promise<AdoptStablePaneResult | null>
   assertWorkspaceAcceptsNewPty: (
@@ -138,5 +143,8 @@ export type PtySpawnIpcDeps = PtySpawnCodexResumeDeps & {
   trustedTerminalHandleEnv: Set<string>
   sendPtySpawnedToRenderer: (id: string) => void
   syncPtyBackgroundedDelivery: (id: string, caller: string) => void
-  stopReplacedPty: (id: string, options?: { resumesAgent?: boolean }) => Promise<void>
+  stopReplacedPty: (
+    id: string,
+    options?: { resumesAgent?: boolean; validateOwner?: () => void }
+  ) => Promise<void>
 }

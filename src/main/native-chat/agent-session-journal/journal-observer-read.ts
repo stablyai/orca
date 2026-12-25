@@ -41,6 +41,8 @@ export type JournalObserverRead = {
   firstInputSubmissionKey: string | null
   /** A bot's session, whose quiet-marker answers the preview skips. */
   botSession?: true
+  /** Include only the SQL latestRequestBoundary turn item ID for gone-run repair validation. */
+  includeLatestRequestTurnId?: true
 }
 
 export type JournalObserverResult = {
@@ -53,6 +55,8 @@ export type JournalObserverResult = {
   indicators: JournalStatusIndicators
   usageLimitCut: HostUsageLimitCut | null
   signedOutContinue?: HostUsageLimitCut | null
+  /** Present only when `includeLatestRequestTurnId` is set: exact latest request turn ID or null. */
+  latestRequestTurnItemId?: string | null
   work: {
     promptStandings?: PromptStandingRead
     liveFence: number | null

@@ -4,6 +4,7 @@ import {
 } from '../../../shared/app-lifecycle/identity/app-version'
 import {
   PLUGIN_APPROVAL_REQUIRED_CODE,
+  PLUGIN_INSTALL_FAILED_CODE,
   PLUGIN_NOT_FOUND_CODE,
   PluginApprovalRequiredError,
   PluginCliError,
@@ -111,18 +112,29 @@ export async function updatePluginFromCli(
     )
   }
   const next = await updateCandidate(deps, entry, options.settleDroppedCatalog === true)
-  if (isCandidate(next) && next.contentHash !== entry.contentHash) {
+  if (isCandidate(next)) {
     try {
-      return {
-        status: 'updated',
-        ...(await settlePluginCliCandidate(deps, next, 'update', approvalFingerprint))
+      if (next.pluginKey !== pluginKey) {
+        throw new PluginCliError(
+          PLUGIN_INSTALL_FAILED_CODE,
+          `Cannot update ${pluginKey}: its source now contains ${next.pluginKey}.`,
+          {
+            pluginKey,
+            nextSteps: [
+              `Install ${next.pluginKey} with \`orca plugin install\`, or restore the source's plugin id to keep updating ${pluginKey}.`
+            ]
+          }
+        )
+      }
+      if (next.contentHash !== entry.contentHash) {
+        return {
+          status: 'updated',
+          ...(await settlePluginCliCandidate(deps, next, 'update', approvalFingerprint))
+        }
       }
     } finally {
       await next.dispose()
     }
-  }
-  if (isCandidate(next)) {
-    await next.dispose()
   }
   const settled = isCandidate(next)
     ? { status: 'up-to-date' as const, reason: 'Nothing newer.' }

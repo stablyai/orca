@@ -64,7 +64,8 @@ vi.mock('../git/worktrees/creation/worktree-base-divergence', () => ({
 }))
 vi.mock('../workspaces/execution-host/project-runtime-git-options', () => ({
   getLocalProjectWorktreeGitOptions: mocks.getWorktreeOptions,
-  getWorktreeMirrorDistro: () => undefined
+  getWorktreeMirrorDistro: () => undefined,
+  getWorktreeCreationMirrorDistro: () => undefined
 }))
 vi.mock('../ipc/worktrees/paths/worktree-logic', async (importOriginal) => ({
   isOrphanedWorktreeError: (await importOriginal<typeof WorktreeLogic>()).isOrphanedWorktreeError,

@@ -48,10 +48,10 @@ export function resolveClaudeStdioServer(
   return { name: row.name, transport: 'stdio', command: cfg.command, args, env, cwd }
 }
 
-async function readSessionPlanType(session: ClaudeSession): Promise<string | undefined> {
+async function readSessionOAuthMetadata(session: ClaudeSession): Promise<S.ClaudeOAuthMetadata> {
   const { claudeConfigDir: dir, account, accountRecipe: recipe } = session.initialization ?? {}
   if (!dir) {
-    return undefined
+    return {}
   }
   const managed = account === 'managed'
   const sysDir = recipe?.route === 'system' ? (recipe.configDir ?? undefined) : undefined
@@ -60,7 +60,7 @@ async function readSessionPlanType(session: ClaudeSession): Promise<string | und
     keychainConfigDir: managed ? dir : sysDir,
     unsuffixedKeychainFallback: !managed && !sysDir
   }).catch(() => null)
-  return creds?.planType
+  return { planType: creds?.planType, mcpOAuthServers: creds?.mcpOAuthServers }
 }
 
 const verOf = (s: unknown): string | null =>
@@ -107,7 +107,7 @@ export async function refreshClaudeMcpSkills(
       status: () => claudeMcpToolIndex(mcp).refresh(),
       settings: () => conn.getSettings({ timeoutMs: SETTINGS_TIMEOUT_MS }).catch(() => null),
       account: async () => meta.account,
-      planType: () => readSessionPlanType(session),
+      oauthMetadata: () => readSessionOAuthMetadata(session),
       list: options?.list ?? L.mcpSkillsListings.list.bind(L.mcpSkillsListings),
       resolveStdio: (row) => resolveClaudeStdioServer(session, row),
       ...(options?.probeStdioServer ? { probeStdioServer: options.probeStdioServer } : {})

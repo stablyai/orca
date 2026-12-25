@@ -46,7 +46,7 @@ export function agentRowStateDecaysAfter(
 }
 
 /** Coarse `34m` / `2h` / `3d` duration, floored so it never overstates the gap. */
-export function formatCompactDuration(deltaMs: number): string {
+function formatCompactDuration(deltaMs: number): string {
   const minutes = Math.max(0, Math.floor(deltaMs / 60_000))
   if (minutes < 60) {
     return `${minutes}m`

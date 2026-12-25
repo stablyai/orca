@@ -71,10 +71,11 @@ function initTestTelemetry(optedIn: boolean) {
     }
   }
   const store = {
+    getActivityBarPosition: () => 'top',
     getSettings: () => settings,
     updateSettings: (changes: Partial<typeof settings>) => Object.assign(settings, changes)
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this flow only reads and updates the desktop telemetry settings.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub covers settings access and the launch-time activity bar position read.
   initTelemetry(store as unknown as Store, (start) => start())
   return settings
 }

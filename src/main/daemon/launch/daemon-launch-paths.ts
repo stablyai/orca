@@ -3,7 +3,11 @@ import { access } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { ensurePrivateDir } from '../endpoint/publication/daemon-private-file-modes'
+import {
+  ensurePrivateDir,
+  PRIVATE_DIR_MODE,
+  tightenPathModeAsync
+} from '../endpoint/publication/daemon-private-file-modes'
 import { scheduleTerminalHistoryPermissionRepair } from '../history/storage/terminal-history-permission-repair'
 import { getDaemonLogFilePath } from '../../observability/logs-directory'
 import { daemonRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
@@ -29,6 +33,21 @@ export function getDaemonHistoryDir(): string {
   // Schedule one deferred permission sweep per host, including WSL and SSH servers.
   void scheduleTerminalHistoryPermissionRepair(dir)
   return dir
+}
+
+/** Tightens an already-existing POSIX history root and schedules its deferred repair on idle boots. */
+export async function repairExistingDaemonHistoryDirPermissions(): Promise<void> {
+  if (process.platform === 'win32') {
+    return
+  }
+  const dir = join(getAppEnvironment().getPath('userData'), 'terminal-history')
+  try {
+    await access(dir)
+  } catch {
+    return
+  }
+  await tightenPathModeAsync(dir, PRIVATE_DIR_MODE)
+  void scheduleTerminalHistoryPermissionRepair(dir)
 }
 
 export type DaemonEntryFileName = 'daemon-entry.js' | 'daemon-relay-entry.js'
@@ -102,9 +121,19 @@ export async function getAliveDaemonSessionCount(
   socketPath: string,
   tokenPath: string,
   recoveryDeadlineMs: number,
-  protocolVersion = PROTOCOL_VERSION
+  protocolVersion = PROTOCOL_VERSION,
+  onLiveOwnerObserved?: (owner: NonNullable<ReturnType<DaemonClient['getDaemonIdentity']>>) => void
 ): Promise<number | null> {
-  const client = new DaemonClient({ socketPath, tokenPath, protocolVersion })
+  const client = new DaemonClient({
+    socketPath,
+    tokenPath,
+    protocolVersion,
+    assertControlIdentity: (identity) => {
+      if (identity) {
+        onLiveOwnerObserved?.(identity)
+      }
+    }
+  })
   // Share one budget so a wedged handshake cannot leave the request a fresh 30 seconds.
   const probeTimeoutMs = daemonRecoveryProbeTimeoutMs(recoveryDeadlineMs)
   const probeDeadlineMs = Date.now() + probeTimeoutMs

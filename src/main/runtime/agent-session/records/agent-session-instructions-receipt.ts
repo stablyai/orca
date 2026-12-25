@@ -1,11 +1,27 @@
 // The receipt that a provider context holds the host's current instructions, written only once the
 // agent took the turn that carried them, by the owner that sent them, into the same context.
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionBotContextKeys,
+  AgentSessionRecord
+} from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   agentSessionProviderHandleChainHead,
   type AgentSessionProviderHandleLink
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+
+export type AgentSessionLaunchedInstructions = {
+  key: string
+  rebuilt: boolean
+  botContextKeys?: AgentSessionBotContextKeys
+}
+
+const sameKeys = (a?: AgentSessionBotContextKeys, b?: AgentSessionBotContextKeys): boolean =>
+  a?.soul === b?.soul &&
+  a?.memory === b?.memory &&
+  a?.recentChats === b?.recentChats &&
+  a?.idleItems === b?.idleItems &&
+  a?.personTurns === b?.personTurns
 
 /** Which provider context a record names: a /clear, a rewind or another provider conversation (a
  *  new handle root; a moved resume cursor is the same one) starts another. */
@@ -23,7 +39,9 @@ export type AgentSessionInstructionsReceipt = {
   sessionId: string
   fence: number
   /** The key the turn sent, taken when it was planned. */
-  key: string
+  key?: string
+  /** Keys of home files and recent-chats digest this turn vouches for. */
+  botContextKeys?: AgentSessionBotContextKeys
   /** `agentSessionInstructionsContext` when the turn was planned. */
   context: string
 }
@@ -34,31 +52,74 @@ export function recordAgentSessionInstructionsKey(
   receipt: AgentSessionInstructionsReceipt
 ): AgentSessionRecord {
   const { lease } = record
+  const instructionsKey = receipt.key ?? record.instructionsKey
+  const botContextKeys = receipt.botContextKeys
+    ? { ...record.botContextKeys, ...receipt.botContextKeys }
+    : record.botContextKeys
   if (
     lease.runtimeFence !== receipt.fence ||
     lease.claimStatus !== 'live' ||
     agentSessionInstructionsContext(record) !== receipt.context ||
-    record.instructionsKey === receipt.key
+    (instructionsKey === record.instructionsKey && sameKeys(botContextKeys, record.botContextKeys))
   ) {
     return record
   }
-  return { ...record, instructionsKey: receipt.key }
+  return {
+    ...record,
+    ...(instructionsKey !== undefined ? { instructionsKey } : {}),
+    ...(botContextKeys !== undefined ? { botContextKeys } : {})
+  }
 }
 
 /** A confirmed open's receipt: an agent that rebuilds its prompt, or a new conversation, was given the
  *  launch's instructions; a resumed one keeps what the record already says. */
 export function withOpenedAgentSessionInstructionsKey(
   record: AgentSessionRecord,
-  launched: { key: string; rebuilt: boolean } | null | undefined,
+  launched: AgentSessionLaunchedInstructions | null | undefined,
   opened: AgentSessionProviderHandleLink
 ): AgentSessionRecord {
-  return launched && (launched.rebuilt || opened.origin === 'created')
-    ? { ...record, instructionsKey: launched.key }
-    : record
+  if (!launched || (!launched.rebuilt && opened.origin !== 'created')) {
+    return record
+  }
+  const kept = opened.origin === 'created' ? undefined : record.botContextKeys
+  const botContextKeys = launched.botContextKeys
+    ? {
+        ...(kept?.recentChats ? { recentChats: kept.recentChats } : {}),
+        ...(kept?.idleItems ? { idleItems: kept.idleItems } : {}),
+        ...(kept?.personTurns ? { personTurns: kept.personTurns } : {}),
+        ...launched.botContextKeys
+      }
+    : kept
+  const { botContextKeys: _prev, ...rest } = record
+  return { ...rest, instructionsKey: launched.key, ...(botContextKeys ? { botContextKeys } : {}) }
 }
 
 /** A context the record no longer vouches for: the next confirmed start or taken update sets it again. */
 export function withoutAgentSessionInstructionsKey(record: AgentSessionRecord): AgentSessionRecord {
-  const { instructionsKey: _dropped, ...rest } = record
+  const { instructionsKey: _dropped, botContextKeys: _droppedContext, ...rest } = record
   return rest
+}
+
+/** Compaction drops earlier messages carrying home-file updates; clear only those keys. */
+export function withoutAgentSessionBotContextKeys(
+  record: AgentSessionRecord,
+  fence?: number
+): AgentSessionRecord {
+  if (!record.botContextKeys || (fence !== undefined && record.lease.runtimeFence !== fence)) {
+    return record
+  }
+  const { botContextKeys: _dropped, ...rest } = record
+  return rest
+}
+
+/** Merge self-edited home file keys into an already-receipted context. */
+export function recordAgentSessionBotContextKeys(
+  record: AgentSessionRecord,
+  botContextKeys: AgentSessionBotContextKeys
+): AgentSessionRecord {
+  if (!record.botContextKeys) {
+    return record
+  }
+  const next = { ...record.botContextKeys, ...botContextKeys }
+  return sameKeys(next, record.botContextKeys) ? record : { ...record, botContextKeys: next }
 }

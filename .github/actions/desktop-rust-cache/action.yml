@@ -1,0 +1,76 @@
+name: Desktop Rust helper cache
+description: Restore stamped desktop binaries for beforePack to validate or rebuild.
+inputs:
+  warm:
+    description: Build and validate the helpers, publishing only from main.
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    # Windows already caches the terminal host with its CLI launcher.
+    - name: Identify desktop Rust helpers
+      id: identity
+      shell: bash
+      run: |
+        node --input-type=module <<'NODE'
+        import { execFileSync } from 'node:child_process'
+        import { createHash } from 'node:crypto'
+        import { appendFileSync } from 'node:fs'
+        import { orcaSidecarFingerprint } from './config/scripts/native-build/build-orca-sidecar.mjs'
+        import { orcaTerminalHostFingerprint } from './config/scripts/native-build/build-orca-terminal-host.mjs'
+        const { platform, arch } = process
+        const hash = createHash('sha256')
+          .update(execFileSync('rustc', ['-Vv']))
+          .update(orcaSidecarFingerprint(process.cwd(), platform, arch))
+        const binaries = [`native/orca-sidecar/.build/${platform}-${arch}/orca-sidecar${platform === 'win32' ? '.exe' : ''}`]
+        if (platform === 'darwin') {
+          hash.update(execFileSync('xcodebuild', ['-version']))
+        }
+        if (platform === 'linux' || platform === 'darwin') {
+          hash.update(orcaTerminalHostFingerprint(process.cwd(), platform, arch))
+          binaries.push(`native/orca-terminal-host/.build/${platform}-${arch}/orca-terminal-host`)
+        }
+        const files = binaries.flatMap(path => [path, path + '.sha256'])
+        appendFileSync(process.env.GITHUB_OUTPUT, `key=desktop-rust-v1-${platform}-${arch}-${hash.digest('hex')}\n`)
+        appendFileSync(process.env.GITHUB_OUTPUT, `files<<EOF\n${files.join('\n')}\nEOF\n`)
+        NODE
+
+    - uses: actions/cache/restore@v5
+      id: restore
+      continue-on-error: true
+      with:
+        key: ${{ steps.identity.outputs.key }}
+        path: ${{ steps.identity.outputs.files }}
+
+    - name: Build or validate desktop helpers
+      if: inputs.warm == 'true'
+      shell: bash
+      run: |
+        node config/scripts/native-build/build-orca-sidecar.mjs
+        if [[ "$RUNNER_OS" != Windows ]]; then
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+        fi
+
+    - name: Limit desktop Rust cache inputs
+      id: size
+      if: inputs.warm == 'true'
+      shell: bash
+      env:
+        FILES: ${{ steps.identity.outputs.files }}
+      run: |
+        node --input-type=module <<'NODE'
+        import { appendFileSync, statSync } from 'node:fs'
+        const bytes = process.env.FILES.trim().split(/\r?\n/).reduce((sum, file) => sum + statSync(file).size, 0)
+        console.log(`Desktop Rust cache inputs: ${bytes} bytes`)
+        const limitMiB = process.platform === 'darwin' ? 4 : 16
+        if (bytes <= limitMiB * 1024 * 1024) appendFileSync(process.env.GITHUB_OUTPUT, 'fits=true\n')
+        else console.log('::warning::Skipping oversized desktop Rust cache')
+        NODE
+
+    - uses: actions/cache/save@v5
+      if: steps.size.outputs.fits == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.restore.outputs.cache-hit != 'true'
+      continue-on-error: true
+      with:
+        key: ${{ steps.identity.outputs.key }}
+        path: ${{ steps.identity.outputs.files }}

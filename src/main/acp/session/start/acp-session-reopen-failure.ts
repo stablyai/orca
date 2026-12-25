@@ -243,6 +243,9 @@ export async function resolveAcpLaunchResume(input: {
   if (!head) {
     return null
   }
+  const origin = input.dialect.keepStricterAdoptedMode
+    ? input.providerHandleChain.findLast((link) => link.origin !== 'resumed')?.origin
+    : head.origin
   const poisoned =
     input.dialect.replacesPoisonedSession &&
     (await savedItemRecorded(
@@ -254,7 +257,7 @@ export async function resolveAcpLaunchResume(input: {
     sessionId: head.handle.nativeId,
     key: agentSessionProviderHandleKey(head.handle),
     cursor: head.handle.resumeCursor,
-    ...(head.origin === 'adopted' ? { adopted: true as const } : {}),
+    ...(origin === 'adopted' ? { adopted: true as const } : {}),
     ...(poisoned ? { poisoned: true } : {}),
     mayBeUnsaved: async () =>
       head.origin === 'created' &&
@@ -300,13 +303,15 @@ export function acpSessionNotRestoredRow(
   reason: string
 ): ProviderTimelineEvent[] {
   // `mcp-servers-changed` replaces before any reopen attempt, so it must not say the reopen failed.
-  const kind = acpIsBackendReplacementReason(reason)
-    ? 'sessionBackendChanged'
-    : reason === 'mcp-servers-changed'
-      ? 'sessionReplacedForMcpServers'
-      : reason === 'restore-failed-catch-up'
-        ? 'sessionRestoredWithHistory'
-        : 'sessionNotRestored'
+  // A poisoned session names no cause: a sign-in change is one, media over agy's budget another.
+  const kind =
+    reason === 'backend-changed'
+      ? 'sessionBackendChanged'
+      : reason === 'mcp-servers-changed'
+        ? 'sessionReplacedForMcpServers'
+        : reason === 'restore-failed-catch-up' || reason === 'poisoned'
+          ? 'sessionRestoredWithHistory'
+          : 'sessionNotRestored'
   const row = agentSessionFailureWords(agentSessionFailureFact(kind), { surface: 'row', agentName })
   return [
     {

@@ -1,3 +1,7 @@
+import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
+import type { CodexHistoryRead } from './journal-domain-codex-history'
+import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
+import type { readJournalDomainPiHistory } from './journal-domain-pi-history'
 import type { NativeChatTaskList } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import type { JournalTurnAttribution } from './journal-domain-turn-attribution'
 import type { JournalRequestFailureRead, JournalRequestMark } from './journal-request-failure'
@@ -87,6 +91,12 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   /** The newest accepted send whose provider id or opener row is this row. */
   acceptedSendOfRow(itemId: string | null): Promise<AgentJournalSubmission | null>
   historySourceItems(clientMessageIds: readonly string[]): Promise<AgentJournalRenderItem[]>
+  codexHistory(read: CodexHistoryRead, signal: AbortSignal): Promise<CodexHistoryJournalView>
+  piHistory(
+    lineage: ReadonlySet<string>,
+    signal?: AbortSignal
+  ): Promise<ReturnType<typeof readJournalDomainPiHistory>>
+  claudeHistoryHead(sessionId: string, signal: AbortSignal): Promise<ClaudeHistoryHead>
   /** One page of ACP catch-up's turn facts, never saved bodies. */
   acpHistory(read: Omit<JournalAcpHistoryRead, 'kind'>): Promise<JournalAcpHistory>
   /** Position and placement of the named visible rows. */

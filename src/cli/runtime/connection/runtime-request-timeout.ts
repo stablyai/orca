@@ -1,4 +1,5 @@
 import { ARTIFACT_CLI_REQUEST_TIMEOUT_MS } from '../../../shared/artifacts/artifacts'
+import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
 import {
   WORKTREE_CREATE_TIMEOUT_MS,
   WORKTREE_SET_TIMEOUT_MS
@@ -42,6 +43,7 @@ export function resolveRuntimeMethodTimeoutMs(
   }
   return Math.max(
     artifactMethodTimeoutMs(method),
+    botUpdateTimeoutMs(method, params),
     workspaceMutationTimeoutMs(method, params),
     requestTimeoutMs
   )
@@ -66,6 +68,22 @@ export function getTimeoutMsParam(params: unknown): unknown {
 /** The desktop may wait once on an artifact API rate limit before replaying, so allow for it. */
 export function artifactMethodTimeoutMs(method: string): number {
   return method.startsWith('artifacts.') ? ARTIFACT_CLI_REQUEST_TIMEOUT_MS : 0
+}
+
+/** Bots setup updates may probe cold remote/paired host model catalogs before saving. */
+export function botUpdateTimeoutMs(method: string, params: unknown): number {
+  const updates =
+    method === 'bots.update' && typeof params === 'object' && params !== null && 'updates' in params
+      ? params.updates
+      : null
+  if (typeof updates !== 'object' || updates === null) {
+    return 0
+  }
+  return ('setupEdit' in updates && updates.setupEdit !== undefined) ||
+    ('agent' in updates && updates.agent !== undefined) ||
+    ('launch' in updates && updates.launch !== undefined && updates.launch !== null)
+    ? AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS
+    : 0
 }
 
 /** Worktree creation and metadata writes over WSL2/SSH can exceed 60s under load. */

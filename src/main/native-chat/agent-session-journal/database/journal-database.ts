@@ -29,12 +29,15 @@ export function journalPragmaNumber(db: Database.Database, name: string): number
   return Number(db.pragma(name, { simple: true }) ?? 0)
 }
 
-export function journalDatabaseHoldsAgentSessions(dbPath: string): boolean {
-  const db = new Database(dbPath, {
-    readonly: true,
-    fileMustExist: true,
-    timeout: JOURNAL_BUSY_TIMEOUT_MS
-  })
+export function journalDatabaseHoldsAgentSessions(source: string | Database.Database): boolean {
+  const db =
+    typeof source === 'string'
+      ? new Database(source, {
+          readonly: true,
+          fileMustExist: true,
+          timeout: JOURNAL_BUSY_TIMEOUT_MS
+        })
+      : source
   try {
     const tables = new Set(
       db
@@ -51,7 +54,9 @@ export function journalDatabaseHoldsAgentSessions(dbPath: string): boolean {
       (tables.has('agent_session_store_meta') && readForgottenJournalChats(db, null).length > 0)
     )
   } finally {
-    db.close()
+    if (typeof source === 'string') {
+      db.close()
+    }
   }
 }
 

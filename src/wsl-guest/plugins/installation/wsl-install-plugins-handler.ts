@@ -10,6 +10,7 @@ import {
   sanitizeWslHookInstanceKey,
   WSL_HOOK_RELAY_INSTANCE_ENV
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 
 export type InstallPluginsResult = {
   installed: {
@@ -43,7 +44,7 @@ function readGuestPolicyValue(filePath: string): boolean | undefined {
     if (!info.isFile() || info.size > MAX_GUEST_POLICY_BYTES) {
       return undefined
     }
-    const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
+    const parsed = parseJsonWithoutByteOrderMark(readFileSync(filePath, 'utf8'))
     if (!isPlainObject(parsed)) {
       return undefined
     }

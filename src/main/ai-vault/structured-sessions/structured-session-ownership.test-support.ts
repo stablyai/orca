@@ -27,15 +27,24 @@ export function installOwnership(
     accountHome?: AgentSessionRecord['accountHome']
     acquiredAccount?: AgentSessionRecord['acquiredAccount']
     lastTurn?: AgentSessionRecord['lastTurn']
+    resolveWorkspacePath?: (workspaceId: string) => Promise<string>
   } = {}
 ): void {
-  const { handle, accountHome, acquiredAccount, lastTurn, ...ownershipOverrides } = overrides
+  const {
+    handle,
+    accountHome,
+    acquiredAccount,
+    lastTurn,
+    resolveWorkspacePath,
+    ...ownershipOverrides
+  } = overrides
   const ownership: Omit<StructuredProviderSessionOwnership, 'role' | 'key'> = {
     sessionId: 'session-alpha',
     workspaceId: 'workspace-1',
     provider: handle?.agent ?? 'codex',
     wslDistro: null,
     providerSessionId: PROVIDER_SESSION,
+    leaseNeverAcquired: false,
     ownerObservation: agentSessionConversationView(agentSessionRecordFixture()).ownerObservation,
     ...ownershipOverrides
   }
@@ -51,6 +60,7 @@ export function installOwnership(
       workspaceId: ownership.workspaceId,
       wslDistro: ownership.wslDistro
     },
+    ...(ownership.launchDirectory ? { launchDirectory: ownership.launchDirectory } : {}),
     provider: ownership.provider,
     providerHandleChain: [
       {
@@ -68,11 +78,13 @@ export function installOwnership(
   }
   const view = {
     ...agentSessionConversationView(record),
+    leaseNeverAcquired: ownership.leaseNeverAcquired,
     ownerObservation: ownership.ownerObservation
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ownership read touches only `deps.store.listConversations`, `conversationsKeyedBy`, `getRecord` and `hostId`; the rest of the host is never reached.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ownership read touches only `deps.store.listConversations`, `conversationsKeyedBy`, `getRecord`, `hostId` and optional `resolveWorkspacePath`; the rest of the host is never reached.
   setStructuredAgentSessionHost({
     deps: {
+      ...(resolveWorkspacePath ? { resolveWorkspacePath } : {}),
       store: {
         hostId: record.lease.ownerProcess?.hostId ?? 'local',
         getRecord: (sessionId: string) => (sessionId === record.sessionId ? record : null),

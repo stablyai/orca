@@ -15,10 +15,9 @@ import type {
 import type { Delivery } from '../external-conversations/external-conversation-types'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
-import { larkReplyAccount } from './lark-bridge'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
-import { larkConversationExternalId } from './lark-message-text'
+import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
 
@@ -70,7 +69,7 @@ function makeFakeSeam() {
     replyAccount?: string
   }[] = []
   const answers: { externalId: string; promptId: string; answer: unknown }[] = []
-  const cancels: { externalId: string }[] = []
+  const cancels: { externalId: string; turnId?: number }[] = []
   let nextStartOutcome: Delivery | null = null
   let nextSendOutcome: Delivery | null = null
 
@@ -133,8 +132,8 @@ function makeFakeSeam() {
       answers.push({ externalId: key.externalId, promptId, answer })
       return { outcome: 'accepted' as const }
     },
-    cancel: async (_host: unknown, key: { externalId: string }) => {
-      cancels.push({ externalId: key.externalId })
+    cancel: async (_host: unknown, key: { externalId: string }, _id?: string, turnId?: number) => {
+      cancels.push({ externalId: key.externalId, ...(turnId !== undefined ? { turnId } : {}) })
       return { outcome: 'accepted' as const }
     }
   } as unknown as ExternalConversationSeam
@@ -408,7 +407,8 @@ describe('LarkHostService + LarkBridge', () => {
     })
     expect(fake.cancels).toEqual([{ externalId }])
 
-    // Second message in same thread supersedes and recalls the earlier status card.
+    // Second message mid-turn reuses the single active status card without posting a second card.
+    const repliesBeforeSecond = server.ops.filter((op) => op.kind === 'reply').length
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: 'ou_member_sam' }, sender_type: 'user' },
       message: {
@@ -422,29 +422,12 @@ describe('LarkHostService + LarkBridge', () => {
       }
     })
     await vi.waitFor(() => expect(fake.sends).toHaveLength(1))
-    await vi.waitFor(() =>
-      expect(
-        server.ops.some((op) => op.kind === 'delete' && op.messageId === statusReply.messageId)
-      ).toBe(true)
-    )
+    expect(server.ops.filter((op) => op.kind === 'reply')).toHaveLength(repliesBeforeSecond)
+    expect(
+      server.ops.some((op) => op.kind === 'delete' && op.messageId === statusReply.messageId)
+    ).toBe(false)
 
-    // Turn 1 ending preserves turn 2's active slot and status card so turn 2's prompt card still posts (B2).
-    const secondStatusReply = server.ops.find(
-      (op) =>
-        op.kind === 'reply' &&
-        op.messageId !== statusReply.messageId &&
-        op.content?.includes('Thinking')
-    )!
-    fake.emit({
-      kind: 'turn-ended',
-      conversation: { source: 'lark', externalId },
-      worktreeId: 'folder:scout',
-      paneKey: 'pane:1',
-      turnId: 1,
-      stopReason: 'success',
-      stateOnly: true,
-      at: 1_700_000_005_000
-    })
+    // Prompts still post while the merged turn is active.
     fake.emit({
       kind: 'prompt',
       conversation: { source: 'lark', externalId },
@@ -462,28 +445,31 @@ describe('LarkHostService + LarkBridge', () => {
     await vi.waitFor(() =>
       expect(server.ops.some((op) => op.content?.includes('Approve Bash'))).toBe(true)
     )
-    expect(
-      server.ops.some((op) => op.kind === 'delete' && op.messageId === secondStatusReply.messageId)
-    ).toBe(false)
 
-    // Turn 2 ends -> recalls turn 2's status card and removes the conversation slot cleanly (T1).
+    // Single turn-ended recalls the single status card and leaves no stale slot behind.
     fake.emit({
       kind: 'turn-ended',
       conversation: { source: 'lark', externalId },
       worktreeId: 'folder:scout',
       paneKey: 'pane:1',
-      turnId: 2,
+      turnId: 1,
       stopReason: 'success',
       stateOnly: true,
       at: 1_700_000_008_000
     })
     await vi.waitFor(() =>
       expect(
-        server.ops.some(
-          (op) => op.kind === 'delete' && op.messageId === secondStatusReply.messageId
-        )
+        server.ops.some((op) => op.kind === 'delete' && op.messageId === statusReply.messageId)
       ).toBe(true)
     )
+
+    // A Stop callback carrying turnId forwards turnId to seam.cancel so late taps never stop a newer turn.
+    await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
+      operator: { open_id: 'ou_member_sam' },
+      action: { tag: 'button', value: { action: 'stop', externalId, turnId: '42' } },
+      context: { open_message_id: statusReply.messageId, open_chat_id: 'oc_eng' }
+    })
+    expect(fake.cancels.at(-1)).toEqual({ externalId, turnId: 42 })
 
     // Subsequent Orca-typed turn-ended must NOT post to Lark; flush with a sentinel DM so async handlers finish.
     fake.emit({
@@ -687,12 +673,22 @@ describe('LarkHostService + LarkBridge', () => {
       expect(
         server.ops.some(
           (op) =>
-            op.kind === 'patch' &&
-            op.messageId === statusOp.messageId &&
+            op.kind === 'reply' &&
+            op.targetId === 'om_plain_root' &&
+            op.messageId !== statusOp.messageId &&
+            op.replyInThread === false &&
             op.content?.includes('Plain reply answer delivered.')
         )
       ).toBe(true)
     )
+    expect(
+      server.ops.some(
+        (op) =>
+          op.kind === 'patch' &&
+          op.messageId === statusOp.messageId &&
+          op.content?.includes('Done · 3s')
+      )
+    ).toBe(true)
     expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
 
     // A later send in the same chat skips reply_in_thread without logging a second fallback warning.
@@ -794,8 +790,7 @@ describe('LarkHostService + LarkBridge', () => {
     )
     await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
     const refusedCard = server.ops.find(
-      (op) =>
-        op.kind === 'send' && op.targetId === 'oc_dm_slots' && op.content?.includes('Thinking')
+      (op) => op.kind === 'send' && op.targetId === 'oc_dm_slots' && op.content?.includes('Working')
     )!
     await vi.waitFor(() =>
       expect(
@@ -820,8 +815,7 @@ describe('LarkHostService + LarkBridge', () => {
     await vi.waitFor(() => expect(fake.sends).toHaveLength(1))
 
     const secondCard = server.ops.findLast(
-      (op) =>
-        op.kind === 'send' && op.targetId === 'oc_dm_slots' && op.content?.includes('Thinking')
+      (op) => op.kind === 'send' && op.targetId === 'oc_dm_slots' && op.content?.includes('Working')
     )!
     fake.emit({
       kind: 'turn-ended',

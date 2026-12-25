@@ -212,7 +212,7 @@ export function NotificationsPane({
           )}
           description={t(
             'auto.components.settings.NotificationsPane.e4b5e909ff',
-            "When off, workspaces hidden by a Hide switch in the sidebar's Filters menu show no unread dot and send no notifications to this computer or your phone."
+            'Turn off to mute desktop and phone alerts and hide unread dots for workspaces hidden by the sidebar’s Hide switches.'
           )}
           checked={notificationSettings.notifyHiddenWorkspaces}
           onToggle={() =>
@@ -228,7 +228,7 @@ export function NotificationsPane({
             label={t('settings.notifications.dockUnreadBadge.label', 'Unread count on Dock icon')}
             description={t(
               'settings.notifications.dockUnreadBadge.description',
-              'Show how many workspaces have unread activity on the Dock icon. Off by default.'
+              'Count workspaces with unread activity. Off by default.'
             )}
             checked={notificationSettings.dockUnreadBadge}
             onToggle={() =>
@@ -249,10 +249,7 @@ export function NotificationsPane({
         />
 
         <NotificationSettingToggle
-          label={t(
-            'auto.components.settings.NotificationsPane.badd7ed4cf',
-            'Suppress while focused'
-          )}
+          label={t('auto.components.settings.NotificationsPane.badd7ed4cf', 'Mute while focused')}
           description={t(
             'auto.components.settings.NotificationsPane.2772d2f257',
             'Skip notifications when the triggering worktree is already visible.'

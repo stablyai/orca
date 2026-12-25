@@ -94,6 +94,10 @@ function setLocalPermission(
 async function openPickerDropdown(): Promise<void> {
   const trigger = document.querySelector<HTMLButtonElement>('[data-agent-launch-picker-trigger]')
   expect(trigger).toBeTruthy()
+  // The open menu loads apart from the trigger; settle that chunk as the app's mount preload does.
+  await act(async () => {
+    await import('@/components/agent/AgentLaunchPickerPopupBody')
+  })
   fireEvent.pointerDown(trigger!, { button: 0, ctrlKey: false })
   await act(async () => {
     await Promise.resolve()

@@ -191,7 +191,8 @@ export function RightPanelCommentComposer({
     await runWithFinally(
       async () => {
         try {
-          const result = await onSubmit(bodyState.body)
+          // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
+          const result = await onSubmit(body)
           if (result.ok) {
             setBody('')
             onCancel?.()

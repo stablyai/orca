@@ -260,3 +260,79 @@ it('holds the icon stack steady during the calm window even if the displayed row
   )
   expect(stack()?.children.length).toBe(2)
 })
+
+it('formats botContext, tidyUp, and agent item status fold previews with matching marks and hover-revealed chevron', () => {
+  const t = (_key: string, fallback: string, values?: Record<string, unknown>) =>
+    values?.count !== undefined ? fallback.replace('{{count}}', String(values.count)) : fallback
+  const contextMsg: NativeChatMessage = {
+    id: 'ctx1',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 8,
+    blocks: [
+      {
+        type: 'text',
+        text: 'Updated soul applied · Memory edited outside this chat',
+        presentation: 'bot-context',
+        botContext: { botId: 'b1', changed: ['soul', 'memory'] }
+      }
+    ]
+  }
+  const tidyMsg: NativeChatMessage = {
+    id: 'tidy1',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 9,
+    blocks: [
+      {
+        type: 'text',
+        text: 'Tidied memory · 3 changes',
+        presentation: 'bot-tidy-up',
+        tidyUp: { botId: 'b1', changes: 3 }
+      }
+    ]
+  }
+  const itemStatusMsg: NativeChatMessage = {
+    id: 'status1',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 10,
+    blocks: [],
+    botItemNote: {
+      noteId: 'w-1',
+      by: 'bot',
+      entries: [
+        {
+          uid: 'item-1',
+          number: 1,
+          title: 'Fix login redirect',
+          status: 'working',
+          event: 'status',
+          from: 'planned',
+          to: 'working'
+        }
+      ]
+    }
+  }
+  expect(nativeChatBotUpdateLine(contextMsg, t)).toEqual({
+    sender: null,
+    line: 'Updated soul applied · Memory edited outside this chat',
+    mark: 'context'
+  })
+  expect(nativeChatBotUpdateLine(tidyMsg, t)).toEqual({
+    sender: null,
+    line: 'Tidied memory · 3 changes',
+    mark: 'memory'
+  })
+  expect(nativeChatBotUpdateLine(itemStatusMsg, t)).toEqual({
+    sender: null,
+    line: 'Fix login redirect · In progress',
+    mark: 'item'
+  })
+
+  const { container } = renderFold([contextMsg, itemStatusMsg])
+  const chevronSlot = container.querySelector('[data-timeline-right-slot="chevron"]')
+  expect(chevronSlot?.getAttribute('data-reveal-on-hover')).toBe('true')
+  expect(chevronSlot?.className).toContain('can-hover:opacity-0')
+  expect(chevronSlot?.className).not.toContain('translate-x')
+})

@@ -1,29 +1,41 @@
 import type { Root } from 'mdast'
 import type { Processor } from 'unified'
+import type { Position } from 'unist'
+import { plainMarkdownParagraphText } from '../../../../shared/markdown/plain-markdown-paragraph'
 
-const SIMPLE_LINE = /^\p{L}[\p{L}\p{M}\p{N} .,!?'"“”‘’()、。！？，…—–-]*$/u
-
-function plainParagraph(source: string): Root {
-  // Markdown includes trailing spaces in the paragraph position and excludes them from its text.
-  const value = source.endsWith(' ') ? source.trimEnd() : source
-  const position = (offset: number) => ({
+function position(offset: number, line: number, lineStart: number): Position {
+  return {
     start: { line: 1, column: 1, offset: 0 },
-    end: { line: 1, column: offset + 1, offset }
-  })
+    end: { line, column: offset - lineStart + 1, offset }
+  }
+}
+
+function plainParagraph(source: string, value: string): Root {
+  let line = 1
+  let lineStart = 0
+  for (let i = value.indexOf('\n'); i !== -1; i = value.indexOf('\n', lineStart)) {
+    line++
+    lineStart = i + 1
+  }
+  // The paragraph includes trailing spaces. Only the root includes a final newline.
+  const paragraphEnd = source.endsWith('\n') ? source.length - 1 : source.length
   return {
     type: 'root',
-    position: position(source.length),
+    position:
+      source.length === paragraphEnd
+        ? position(paragraphEnd, line, lineStart)
+        : position(source.length, line + 1, source.length),
     children: [
       {
         type: 'paragraph',
-        position: position(source.length),
-        children: [{ type: 'text', value, position: position(value.length) }]
+        position: position(paragraphEnd, line, lineStart),
+        children: [{ type: 'text', value, position: position(value.length, line, lineStart) }]
       }
     ]
   }
 }
 
-// The grammar can still recognize GFM bare links or extension syntax on a single line.
+// The grammar can still recognize GFM bare links or extension syntax in plain text.
 export function remarkPlainParagraph(
   this: Processor,
   options: { markers?: readonly string[] }
@@ -32,10 +44,10 @@ export function remarkPlainParagraph(
   if (!parse) {
     return
   }
-  this.parser = (source, file) =>
-    SIMPLE_LINE.test(source) &&
-    !/www\./i.test(source) &&
-    !options.markers?.some((marker) => source.includes(marker))
-      ? plainParagraph(source)
+  this.parser = (source, file) => {
+    const value = plainMarkdownParagraphText(source, true)
+    return value !== null && !options.markers?.some((marker) => source.includes(marker))
+      ? plainParagraph(source, value)
       : parse(source, file)
+  }
 }

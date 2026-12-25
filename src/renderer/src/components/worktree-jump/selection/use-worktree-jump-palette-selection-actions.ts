@@ -231,7 +231,7 @@ export function useWorktreeJumpPaletteSelectionActions({
     [buildQuickActionContext, dismissForSelection, liveQueryRef, recordFeatureInteraction]
   )
   const handleSelectProjectTarget = useWorktreeJumpProjectTargetAction({
-    closeModal,
+    dismissForSelection,
     focusFallbackSurface,
     previousActiveTabTypeRef,
     previousBrowserFocusTargetRef,
@@ -240,9 +240,7 @@ export function useWorktreeJumpPaletteSelectionActions({
     previousWorktreeIdRef,
     recordFeatureInteraction,
     requestBrowserFocus,
-    revealSidebarRow,
-    setSelectedItemId,
-    skipRestoreFocusRef
+    revealSidebarRow
   })
   const handleSelectTask = useWorktreeJumpPaletteTaskSelection({
     visible,
@@ -250,8 +248,7 @@ export function useWorktreeJumpPaletteSelectionActions({
     workspaces,
     handleSelectWorktree,
     recordFeatureInteraction,
-    skipRestoreFocusRef,
-    setSelectedItemId
+    dismissForSelection
   })
   const handleSelectItem = useCallback(
     (item: PaletteItem) => {
@@ -296,5 +293,5 @@ export function useWorktreeJumpPaletteSelectionActions({
       handleSelectWorktree
     ]
   )
-  return { handleSelectItem, handleSelectTask }
+  return { handleSelectItem, handleSelectTask, dismissForSelection }
 }

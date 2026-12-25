@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import React, { useCallback, useRef, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import Editor from '@monaco-editor/react'
 import type { editor, IRange } from 'monaco-editor'
 import type { MarkdownDocument } from '../../../../../shared/file-listing/file-document'
@@ -33,6 +33,8 @@ import { useMonacoEditorDecorations } from './use-monaco-editor-decorations'
 import { useMonacoGitBlame } from '../blame/use-monaco-git-blame'
 import { useMonacoEditorMount } from './use-monaco-editor-mount'
 import { snapshotMonacoViewState } from './monaco-view-state-persistence'
+import { useEditorAutoFocusOwnerRef } from '../commands/editor-command-owner-context'
+import { useMountedEditorPendingFocus } from '../commands/pending-editor-focus-request'
 import { MonacoMarkdownAnnotationOverlay } from '../markdown-source-tools/monaco/MonacoMarkdownAnnotationOverlay'
 import { usePluginSyntaxLanguage } from './use-plugin-syntax-language'
 import {
@@ -40,7 +42,7 @@ import {
   applyModelLanguage
 } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
-import { registerNavigationModelContext } from '@/lib/editor/navigation/monaco-code-navigation'
+import { useMonacoNavigationModelContext } from './use-monaco-navigation-model-context'
 import { useEditorModelRekeyCarry } from '../model-lifetime/identity/editor-model-rekey-carry'
 import { useUnownedEditorModelDisposal } from '../model-lifetime/retention/use-unowned-editor-model-disposal'
 import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-model-line-ending'
@@ -144,30 +146,7 @@ export default function MonacoEditor({
     () => toEditorModelUri(filePath, modelOwnerKey),
     [filePath, modelOwnerKey]
   )
-  useEffect(() => {
-    if (!mountedEditor || !worktreeId) {
-      return
-    }
-    const registerCurrent = (): (() => void) => {
-      const model = mountedEditor.getModel()
-      return model
-        ? registerNavigationModelContext(model.uri.toString(), {
-            worktreeId,
-            filePath,
-            relativePath
-          })
-        : () => {}
-    }
-    let unregister = registerCurrent()
-    const modelSub = mountedEditor.onDidChangeModel(() => {
-      unregister()
-      unregister = registerCurrent()
-    })
-    return () => {
-      modelSub.dispose()
-      unregister()
-    }
-  }, [mountedEditor, modelUri, worktreeId, filePath, relativePath])
+  useMonacoNavigationModelContext({ mountedEditor, modelUri, worktreeId, filePath, relativePath })
   useEditorModelRekeyCarry(fileId, modelUri)
   useUnownedEditorModelDisposal(modelUri, modelOwnerKey === unownedModelOwnerKey)
   useNewModelLineEnding(mountedEditor, modelUri, fileId, language)
@@ -221,6 +200,19 @@ export default function MonacoEditor({
     markdownAnnotationsEnabled
   })
 
+  const autoFocusOwnerRef = useEditorAutoFocusOwnerRef()
+  const focusMountedEditor = useCallback(() => {
+    editorRef.current?.focus()
+  }, [])
+  useMountedEditorPendingFocus({
+    mounted: mountedEditor !== null && !passiveMirror,
+    fileId,
+    worktreeId,
+    viewStateId,
+    autoFocusOwnerRef,
+    focus: focusMountedEditor
+  })
+
   // Layout cleanup precedes the wrapper’s editor disposal, keeping final scroll readable.
   useLayoutEffect(() => {
     return () => {
@@ -229,13 +221,20 @@ export default function MonacoEditor({
         clearTimeout(scrollThrottleTimerRef.current)
         scrollThrottleTimerRef.current = null
       }
-      snapshotMonacoViewState(editorRef, viewStateKey)
+      snapshotMonacoViewState(editorRef, viewStateKey, fileId, viewStateId)
       cancelScheduledReveal()
       clearTransientRevealHighlight()
       unregisterFileSearchSelectionRef.current?.()
       unregisterFileSearchSelectionRef.current = null
     }
-  }, [cancelScheduledReveal, clearTransientRevealHighlight, modelUri, viewStateKey])
+  }, [
+    cancelScheduledReveal,
+    clearTransientRevealHighlight,
+    fileId,
+    modelUri,
+    viewStateId,
+    viewStateKey
+  ])
 
   useMonacoGitBlame({
     mountedEditor,
@@ -373,6 +372,7 @@ export default function MonacoEditor({
   return (
     <div
       ref={editorContainerRef}
+      data-editor-monaco-surface={autoHeight ? undefined : 'true'}
       className={
         autoHeight
           ? 'relative'

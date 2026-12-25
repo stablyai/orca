@@ -1,5 +1,40 @@
 import { performance } from 'node:perf_hooks'
 import type { TerminalHost } from '../terminal-host/terminal-host'
+import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
+
+export function notifyDaemonSessionFocusInvalidated(
+  streamDataBatcher: Pick<DaemonStreamDataBatcher, 'enqueueControlEvent' | 'flush'>,
+  targetClientId: string | undefined,
+  actorClientId: string | undefined,
+  sessionId: string
+): void {
+  if (!targetClientId || targetClientId === actorClientId) {
+    return
+  }
+  streamDataBatcher.enqueueControlEvent(targetClientId, sessionId, {
+    type: 'event',
+    event: 'focusInvalidated',
+    sessionId,
+    payload: {}
+  })
+  streamDataBatcher.flush(targetClientId)
+}
+
+export function notifyOtherOwnerFocusInvalidated(
+  options: {
+    streamDataBatcher: Pick<DaemonStreamDataBatcher, 'enqueueControlEvent' | 'flush'>
+    attachments: Partial<Pick<DaemonSessionAttachments, 'clientIdForSession'>>
+  },
+  actorClientId: string | undefined,
+  sessionId: string
+): void {
+  notifyDaemonSessionFocusInvalidated(
+    options.streamDataBatcher,
+    options.attachments.clientIdForSession?.(sessionId),
+    actorClientId,
+    sessionId
+  )
+}
 
 export class DaemonSessionAttachments {
   private readonly clientIdBySessionId = new Map<string, string>()

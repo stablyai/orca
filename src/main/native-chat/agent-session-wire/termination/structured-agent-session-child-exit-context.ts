@@ -31,6 +31,7 @@ export type StructuredAgentSessionChildExitContext<
   publishStatus?: (sessionId: string) => void
   /** Re-derive current work and wake queue without requiring a row; restate rebaselines moved fences. */
   generationEnded: StructuredAgentSessionGenerationEnded
+  providerDisconnected?: (sessionId: string) => void
   wakeDelivery?: (sessionId: string) => void
   startupAttempts?: Pick<StructuredAgentSessionStartupAttempts, 'childEnded' | 'ownsOpen'>
   /** Retain exits between background-start spawn and publication. */

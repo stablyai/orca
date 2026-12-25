@@ -1,4 +1,5 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { isAbsolute, join } from 'node:path'
 import { homedir } from 'node:os'
 import {
@@ -126,14 +127,16 @@ export class MimoCodeHookService {
       'data',
       'auth.json'
     )
+    const mimoHome = readEnvironmentVariable(env, 'MIMOCODE_HOME')
     // MiMo rejects a relative MIMOCODE_HOME; Orca would otherwise write relative to its own cwd.
-    if (env.MIMOCODE_HOME && !isAbsolute(env.MIMOCODE_HOME)) {
+    if (mimoHome && !isAbsolute(mimoHome)) {
       return
     }
+    const xdgDataHome = readEnvironmentVariable(env, 'XDG_DATA_HOME')
     // Mirrors MiMo's Global.Path.data resolution (xdg-basedir, or MIMOCODE_HOME/data).
-    const dataDir = env.MIMOCODE_HOME
-      ? join(env.MIMOCODE_HOME, 'data')
-      : join(env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'mimocode')
+    const dataDir = mimoHome
+      ? join(mimoHome, 'data')
+      : join(xdgDataHome || join(homedir(), '.local', 'share'), 'mimocode')
     const auth = join(dataDir, 'auth.json')
     try {
       if (!existsSync(legacyAuth)) {

@@ -5,8 +5,14 @@ import { quoteWindowsCmdArgument } from '@orca/process-host/windows-command-line
 import { existsSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
-import { isVsCodeLauncherExecutable } from '../../shared/editor/launch/remote-ssh-editor-launcher'
-import { resolveCliCommand } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  isCursorLauncherExecutable,
+  isVsCodeLauncherExecutable
+} from '../../shared/editor/launch/remote-ssh-editor-launcher'
+import {
+  expandLeadingHome,
+  resolveCliCommand
+} from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { envWithoutAppImageRuntime } from '../pty/shell-startup/appimage-terminal-env'
 import {
   getLauncherBaseName,
@@ -95,7 +101,7 @@ function buildExecutableArgs(
   pathValue: string,
   platform: NodeJS.Platform
 ): string[] {
-  const isCursor = getLauncherBaseName(editorCommand) === 'cursor'
+  const isCursor = isCursorLauncherExecutable(editorCommand)
   const targetArgs = buildWslRemoteTargetArgs(editorCommand, pathValue, platform, isCursor)
   // Cursor may reuse the last workbench; a new window preserves this workspace target.
   return isCursor ? ['--new-window', ...targetArgs] : targetArgs
@@ -135,6 +141,10 @@ function resolveEditorCliCommand(
   platform: NodeJS.Platform,
   fileExists: (path: string) => boolean
 ): string {
+  const expanded = expandLeadingHome(command, platform)
+  if (expanded !== command) {
+    return expanded
+  }
   const resolved = resolveCliCommand(command, { platform })
   return resolved === command
     ? (findBundledEditorCli(command, platform, fileExists) ?? command)

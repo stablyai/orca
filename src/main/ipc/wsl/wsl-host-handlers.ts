@@ -169,7 +169,11 @@ async function startService(args: WslHostHandlerArgs): Promise<WslHostService | 
         pushHostAccounts(args.getUserDataPath, status.environmentId, status.distro)
       }
     }
-    if ('nativeChatAutoName' in updates || 'antigravityChatNaming' in updates) {
+    if (
+      'nativeChatAutoName' in updates ||
+      'antigravityChatNaming' in updates ||
+      'sourceControlAi' in updates
+    ) {
       for (const status of ready()) {
         pushHostChatAutoName(args.getUserDataPath, status.environmentId, args.store)
       }

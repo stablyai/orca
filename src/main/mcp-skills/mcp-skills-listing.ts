@@ -224,7 +224,8 @@ export class McpSkillsListings {
     })
       .catch((error: unknown) => {
         if (error instanceof McpSkillsUnauthorizedError) {
-          return { listing: { status: 'unauthorized' as const }, ttlMs: FAILED_TTL_MS }
+          // Same request keeps failing auth; re-probing can trip server IP bans.
+          return { listing: { status: 'unauthorized' as const }, ttlMs: Infinity }
         }
         const reason = error instanceof Error ? error.message : String(error)
         console.warn(`[mcp-skills] ${server.name}: skills could not be listed (${reason})`)

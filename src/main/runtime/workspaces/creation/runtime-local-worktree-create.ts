@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
 import { resolveProjectPrimaryMembersForWorktree } from '../task-folder/project-worktree-companion-members'
+import { assertTaskFolderGitMembersShareRootFilesystem } from '../task-folder/task-folder-wsl-member-placement'
 import { taskFolderAnchorBases } from '../task-folder/task-folder-git'
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
 import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
@@ -10,7 +11,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   getLocalProjectGitExecOptions,
   getLocalProjectWorktreeGitOptions,
-  getWorktreeMirrorDistro
+  getWorktreeCreationMirrorDistro
 } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   readDefaultBaseRefWithLocalGit,
@@ -105,7 +106,8 @@ async function performRuntimeLocalWorktreeCreate<T>(
     localBaseRefSuggestionDismissed:
       request.localBaseRefSuggestionDismissed ?? hostSettings.localBaseRefSuggestionDismissed
   }
-  const pathSettings = getWorktreePathSettings(repo, settings, getWorktreeMirrorDistro(store, repo))
+  const mirrorDistro = getWorktreeCreationMirrorDistro(store, repo)
+  const pathSettings = getWorktreePathSettings(repo, settings, mirrorDistro)
   const gitExecOptions = getLocalProjectGitExecOptions(store, repo)
   const worktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   args.timing.recordExecutionHost(localWorktreeCreateExecutionHost(gitExecOptions))
@@ -129,6 +131,11 @@ async function performRuntimeLocalWorktreeCreate<T>(
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
+  assertTaskFolderGitMembersShareRootFilesystem(
+    anchorMemberPlan,
+    () => computeWorkspaceRoot(repo.path, pathSettings),
+    gitExecOptions.wslDistro
+  )
   const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
     anchorMemberPlan?.anchor,
     request.memberBaseBranches

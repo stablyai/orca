@@ -11,6 +11,7 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { findHostProgram, resolveAcpLaunchCommand } from '../../../../acp/launch/acp-launch-command'
+import { readWindowsDiscoveryPath } from '../../../../pty/environment/windows-app-path'
 import type { ManagedRuntimeProgram } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
 import { ManagedRuntimeInstallation } from '../../../../node-runtime/managed-runtime-installation'
 import { onManagedServerUse } from '../../../../node-runtime/managed-runtime-release'
@@ -194,7 +195,7 @@ function agentCliInstallation(
     // Keep an existing Orca-managed Codex active ahead of the desktop-app fallback.
     return !(
       agent === 'codex' &&
-      isCodexAppFallback(found, env.PATH ?? env.Path) &&
+      isCodexAppFallback(found, readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path) &&
       installedManagedAgentCommand(agent) !== null
     )
   }

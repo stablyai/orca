@@ -10,13 +10,17 @@ import type {
 import { setRendererUiLanguage, translate } from '@/i18n/i18n'
 import { touchWorkItemDetailsCache, workItemDetailsCache } from './work-item-details-cache'
 import { useGitHubWorkItemDetails } from './use-github-work-item-details'
+import { useAppStore } from '@/store'
+import type { GitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import {
   resolveWorkItemDetailsError,
   settleWorkItemDetailsFetch
 } from './work-item-details-fetch-settle'
 import type * as FetchSettle from './work-item-details-fetch-settle'
 
-const loadDetails = vi.hoisted(() => vi.fn<() => Promise<GitHubWorkItemDetails | null>>())
+const loadDetails = vi.hoisted(() =>
+  vi.fn<(args: { wakeWslDistro?: boolean }) => Promise<GitHubWorkItemDetails | null>>()
+)
 
 vi.mock('./work-item-details-fetch-settle', async (importOriginal) => ({
   ...(await importOriginal<typeof FetchSettle>()),
@@ -64,14 +68,30 @@ type Commit = {
 let container: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 let commits: Commit[]
+let rereads: { retryStartingWsl: () => void; invalidate: () => void }
 
-function Harness(): null {
+type Opened = { wakeOnOpen?: boolean; openAct?: GitHubItemOpenAct; repoId?: string | null }
+
+const actFor = (act: number): GitHubItemOpenAct => ({
+  act,
+  repoId: item.repoId,
+  type: item.type,
+  number: item.number
+})
+
+function Harness({ wakeOnOpen = false, openAct, repoId = 'fixture-repo' }: Opened): null {
   const state = useGitHubWorkItemDetails({
     workItem: item,
     repoPath: '/fixture/sample-repo',
-    effectiveRepoId: 'fixture-repo',
-    sourceContext: null
+    effectiveRepoId: repoId,
+    sourceContext: null,
+    wakeOnOpen,
+    openAct
   })
+  rereads = {
+    retryStartingWsl: state.retryStartingWsl,
+    invalidate: state.invalidateCurrentDetailsCache
+  }
   // Why: layout effects run on every commit before paint and before the passive effect that starts the read.
   useLayoutEffect(() => {
     commits.push({
@@ -85,14 +105,24 @@ function Harness(): null {
   return null
 }
 
-async function mount(): Promise<void> {
-  await act(async () => root.render(<Harness />))
+async function mount(wakeOnOpen = false, opened: Omit<Opened, 'wakeOnOpen'> = {}): Promise<void> {
+  await act(async () => root.render(<Harness wakeOnOpen={wakeOnOpen} {...opened} />))
 }
+
+async function remount(wakeOnOpen: boolean, opened: Omit<Opened, 'wakeOnOpen'>): Promise<void> {
+  act(() => root.unmount())
+  workItemDetailsCache.clear()
+  root = createRoot(container)
+  await mount(wakeOnOpen, opened)
+}
+
+const wakes = () => loadDetails.mock.calls.map(([args]) => args.wakeWslDistro)
 
 beforeEach(() => {
   commits = []
   workItemDetailsCache.clear()
   loadDetails.mockReset()
+  useAppStore.setState({ consumedGitHubOpenAct: 0 })
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -176,5 +206,71 @@ describe('useGitHubWorkItemDetails detailsPending', () => {
     expect(resolveWorkItemDetailsError(true, null, null, undefined, translate)).toBe(
       '無法識別此 GitHub 項目。請從「任務」重新開啟。'
     )
+  })
+})
+
+describe('useGitHubWorkItemDetails WSL wake (E9)', () => {
+  it('reads a restored page passively and wakes only on Retry', async () => {
+    loadDetails.mockRejectedValue(new Error("WSL distro 'Ubuntu' is not running."))
+    await mount()
+    await act(async () => rereads.retryStartingWsl())
+    await act(async () => rereads.invalidate())
+    expect(wakes()).toEqual([false, true, false])
+  })
+
+  it("wakes an opened item's first read only", async () => {
+    loadDetails.mockResolvedValue(details('Sample description'))
+    await mount(true, { openAct: actFor(1) })
+    await act(async () => rereads.invalidate())
+    expect(wakes()).toEqual([true, false])
+  })
+
+  it('keeps the PR page passive even for an open act', async () => {
+    loadDetails.mockResolvedValue(details('Sample description'))
+    await mount(false, { openAct: actFor(1) })
+    expect(wakes()).toEqual([false])
+  })
+
+  it('reads passively when a remount finds its open act already spent', async () => {
+    loadDetails.mockResolvedValue(details('Sample description'))
+    await mount(true, { openAct: actFor(1) })
+    await remount(true, { openAct: actFor(1) })
+    expect(wakes()).toEqual([true, false])
+  })
+
+  it('wakes once for a second open of the shown item, and not on a later remount', async () => {
+    loadDetails.mockRejectedValue(new Error("WSL distro 'Ubuntu' is not running."))
+    await mount(true, { openAct: actFor(1) })
+    await mount(true, { openAct: actFor(2) })
+    await remount(true, { openAct: actFor(2) })
+    expect(wakes()).toEqual([true, true, false])
+  })
+
+  it('spends an open act on a pass that reads nothing, so a later mount stays passive', async () => {
+    loadDetails.mockResolvedValue(details('Sample description'))
+    await mount(true, { openAct: actFor(1), repoId: null })
+    await remount(true, { openAct: actFor(1) })
+    expect(wakes()).toEqual([false])
+  })
+
+  it('ends a warm open with its first pass, so a later mutation re-read does not wake', async () => {
+    loadDetails.mockReturnValue(new Promise(() => {}))
+    await mount()
+    const key = commits[0]!.detailsCacheKey!
+    act(() => root.unmount())
+    root = createRoot(container)
+    loadDetails.mockClear()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(1_000_000)
+    touchWorkItemDetailsCache(key, {
+      details: details('Fresh description'),
+      fetchedAt: 1_000_000,
+      pending: undefined
+    })
+    await mount(true, { openAct: actFor(1) })
+    expect(loadDetails).not.toHaveBeenCalled()
+    await act(async () => rereads.invalidate())
+    vi.useRealTimers()
+    expect(wakes()).toEqual([false])
   })
 })

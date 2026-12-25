@@ -6,10 +6,10 @@ import type {
   PlannedSecondaryRestoreWindow,
   SecondaryAppWindowKind
 } from '../window-list/window-list-types'
-import type { WindowOwnershipService } from '../../runtime/window-ownership/window-ownership'
+import type { DesktopRestoredWindowRecord } from './desktop-window-ownership-core'
 
 export function registerDesktopWindowOwnershipRestore(params: {
-  readonly ownership: WindowOwnershipService
+  readonly restoredWindow: (windowKey: string) => DesktopRestoredWindowRecord | undefined
   readonly openSecondaryWindow: (args: {
     readonly kind: SecondaryAppWindowKind
     readonly windowKey: string
@@ -21,9 +21,9 @@ export function registerDesktopWindowOwnershipRestore(params: {
   }) => BrowserWindow
   readonly nativeSettings?: NativeSettingsProjection | null
 }): () => void {
-  const { ownership, openSecondaryWindow, nativeSettings } = params
+  const { restoredWindow, openSecondaryWindow, nativeSettings } = params
   const unregisterRestoreFilter = appWindowList.registerRestoreFilter((record) => {
-    const restored = ownership.getRestoredWindowRecord(record.windowKey)
+    const restored = restoredWindow(record.windowKey)
     if (!restored || restored.kind !== record.kind) {
       return { restorable: false }
     }
@@ -39,7 +39,8 @@ export function registerDesktopWindowOwnershipRestore(params: {
     ) {
       return null
     }
-    const restoredClaims = ownership.getRestoredWindowRecord(planned.windowKey)?.payload.claims
+    const restored = restoredWindow(planned.windowKey)
+    const restoredClaims = restored?.payload.claims
     if (
       planned.kind === 'bot' &&
       planned.ui?.botChatFolds === undefined &&
@@ -54,11 +55,10 @@ export function registerDesktopWindowOwnershipRestore(params: {
       )
       appWindowList.ui.update(planned.windowKey, { botChatFolds: legacyChatFolds })
     }
-    const title = restoredClaims ? ownership.describeClaimsTitle(restoredClaims) : null
     return openSecondaryWindow({
       kind: planned.kind,
       windowKey: planned.windowKey,
-      title,
+      title: restored?.title ?? null,
       bounds: planned.bounds,
       maximized: planned.maximized,
       fullScreen: planned.fullScreen,

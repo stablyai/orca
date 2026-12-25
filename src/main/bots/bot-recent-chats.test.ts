@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../runtime/rpc/methods/bots-chats', () => ({ readBotChats: vi.fn() }))
-vi.mock('./bot-chat-tree-host', () => ({ readSharedBotChatTree: vi.fn() }))
+vi.mock('./bot-chat-tree-host', () => ({ readSharedBotChatTreeParts: vi.fn() }))
 
-import { botRecentChatsSection, type BotRecentChat } from './bot-recent-chats'
+import { idleHomeRow } from '../../shared/bots/bot-chat-tree-homes'
+import { buildBotChatTree } from '../../shared/bots/bot-chat-tree-model'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { readBotChats } from '../runtime/rpc/methods/bots-chats'
+import { readSharedBotChatTreeParts } from './bot-chat-tree-host'
+import { makeTestBot } from './bot.test-fixture'
+import { readBotRecentChats, botRecentChatsSection, type BotRecentChat } from './bot-recent-chats'
 
 const now = 1_000_000_000
 const chat = (lastSaid: string | null): BotRecentChat => ({
@@ -59,4 +65,53 @@ describe('botRecentChatsSection', () => {
     const section = botRecentChatsSection('Bot', [chat(said)], now)
     expect(section?.text).toContain(`last reply: ${JSON.stringify(said)}`)
   })
+})
+
+it('keeps readable chats when worker status is missing and distinguishes recovery', async () => {
+  const bot = makeTestBot()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat and tree reads are stubbed at the runtime boundary.
+  const runtime = { bots: { list: () => [bot] } } as unknown as OrcaRuntimeService
+  const row = { ...chat('Updated'), lastAsked: null, home: true, closed: false }
+  const read = () => {
+    vi.mocked(readBotChats).mockResolvedValueOnce([row])
+    return readBotRecentChats(runtime, bot.id, 'other', 'claude', now)
+  }
+  const treeRead = vi.mocked(readSharedBotChatTreeParts)
+  treeRead.mockRejectedValueOnce(new Error('offline'))
+  const offline = await read()
+  expect(offline?.text ?? '').toContain('Updated')
+
+  const withWorker = (settled: boolean) => {
+    const dispatch = {
+      id: 'local',
+      chatId: row.id,
+      settled,
+      failed: false,
+      at: now,
+      worktreeId: null,
+      title: 'Unchecked'
+    }
+    const placed = [{ chatId: row.id, dispatch }]
+    const worker = { key: 'peer', title: 'Build', state: 'running' as const, startedAt: now }
+    const tree = buildBotChatTree({
+      chats: [idleHomeRow(row.id)],
+      placed,
+      workers: new Map(),
+      extras: [{ settled: false, at: now, worker }]
+    })
+    treeRead.mockResolvedValueOnce({
+      tree,
+      placed,
+      workerChats: [],
+      rootOf: (id) => id,
+      unreadWorkerIds: new Set(['local'])
+    })
+    return read()
+  }
+  const partial = await withWorker(false)
+  expect(partial?.text).toContain('Build')
+  expect(partial?.text).not.toContain('Unchecked')
+  const complete = await withWorker(true)
+  expect(complete?.text).toContain('Build')
+  expect(complete?.key).not.toBe(partial?.key)
 })

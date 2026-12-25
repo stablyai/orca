@@ -240,8 +240,7 @@ export const uiClipboardAndWindowControlsApi = {
   isWindowShown: (): Promise<boolean> => ipcRenderer.invoke('window:isShown'),
   onWindowShownChanged: (callback: (shown: boolean) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, shown: boolean) => callback(shown)
-    ipcRenderer.on('window:shown-changed', listener)
-    return () => ipcRenderer.removeListener('window:shown-changed', listener)
+    return subscribeToIpc('window:shown-changed', listener)
   },
   requestClose: (): void => {
     ipcRenderer.send('window:request-close')

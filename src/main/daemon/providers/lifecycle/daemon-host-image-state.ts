@@ -50,6 +50,26 @@ export async function restartSeveredDaemon(
   return controller.restart(expected)
 }
 
+export function parseSeveredDaemonIncarnation(args: unknown): SeveredDaemonIncarnation | null {
+  if (
+    typeof args !== 'object' ||
+    args === null ||
+    !('pid' in args) ||
+    !('linuxStartTicks' in args) ||
+    !('bootId' in args)
+  ) {
+    return null
+  }
+  const { pid, linuxStartTicks, bootId } = args
+  return typeof pid === 'number' &&
+    Number.isSafeInteger(pid) &&
+    pid > 0 &&
+    typeof linuxStartTicks === 'string' &&
+    typeof bootId === 'string'
+    ? { pid, linuxStartTicks, bootId }
+    : null
+}
+
 export function isSameIncarnation(
   left: SeveredDaemonIncarnation,
   right: SeveredDaemonIncarnation

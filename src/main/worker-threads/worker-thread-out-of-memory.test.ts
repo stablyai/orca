@@ -2,7 +2,11 @@ import { once } from 'node:events'
 import { setFlagsFromString } from 'node:v8'
 import { Worker } from 'node:worker_threads'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MAIN_WORKER_HEAP_LIMIT_MB, spawnWorkerThread } from './worker-thread-spawn'
+import {
+  MAIN_WORKER_HEAP_LIMIT_MB,
+  UTILITY_WORKER_HEAP_LIMIT_MB,
+  spawnWorkerThread
+} from './worker-thread-spawn'
 import { WorkerThreadRequestQueue } from './worker-thread-request-queue'
 
 const ECHO_OR_EXHAUST = `
@@ -37,7 +41,7 @@ function asMainProcess(): void {
 }
 
 describe('spawnWorkerThread heap limit', () => {
-  it('caps workers in main except durable writers, and leaves other processes alone', async () => {
+  it('caps workers in main and utility processes except durable writers, and leaves plain processes alone', async () => {
     asMainProcess()
     const capped = spawnWorkerThread(ECHO_OR_EXHAUST, {
       eval: true,
@@ -55,12 +59,70 @@ describe('spawnWorkerThread heap limit', () => {
       execArgv: [],
       name: 'orca-port-scan'
     })
+    const heavyUtility = spawnWorkerThread(ECHO_OR_EXHAUST, {
+      eval: true,
+      execArgv: [],
+      name: 'orca-journal-sql-reader'
+    })
+    const usageScanUtility = spawnWorkerThread(ECHO_OR_EXHAUST, {
+      eval: true,
+      execArgv: [],
+      name: 'orca-usage-scan'
+    })
+    const rewindUtility = spawnWorkerThread(ECHO_OR_EXHAUST, {
+      eval: true,
+      execArgv: [],
+      name: 'orca-claude-rewind-transcript'
+    })
+    const utilityWriter = spawnWorkerThread(ECHO_OR_EXHAUST, {
+      eval: true,
+      execArgv: [],
+      name: 'orca-journal-sql-writer'
+    })
+    Object.defineProperty(process, 'type', { value: undefined, configurable: true })
+    const plain = spawnWorkerThread(ECHO_OR_EXHAUST, {
+      eval: true,
+      execArgv: [],
+      name: 'orca-port-scan'
+    })
     try {
       expect(capped.resourceLimits?.maxOldGenerationSizeMb).toBe(MAIN_WORKER_HEAP_LIMIT_MB)
       expect(writer.resourceLimits?.maxOldGenerationSizeMb).not.toBe(MAIN_WORKER_HEAP_LIMIT_MB)
-      expect(utility.resourceLimits?.maxOldGenerationSizeMb).not.toBe(MAIN_WORKER_HEAP_LIMIT_MB)
+      expect(utility.resourceLimits?.maxOldGenerationSizeMb).toBe(UTILITY_WORKER_HEAP_LIMIT_MB)
+      expect(heavyUtility.resourceLimits?.maxOldGenerationSizeMb).not.toBe(
+        UTILITY_WORKER_HEAP_LIMIT_MB
+      )
+      expect(heavyUtility.resourceLimits?.maxOldGenerationSizeMb).not.toBe(
+        MAIN_WORKER_HEAP_LIMIT_MB
+      )
+      expect(usageScanUtility.resourceLimits?.maxOldGenerationSizeMb).not.toBe(
+        UTILITY_WORKER_HEAP_LIMIT_MB
+      )
+      expect(usageScanUtility.resourceLimits?.maxOldGenerationSizeMb).not.toBe(
+        MAIN_WORKER_HEAP_LIMIT_MB
+      )
+      expect(rewindUtility.resourceLimits?.maxOldGenerationSizeMb).not.toBe(
+        UTILITY_WORKER_HEAP_LIMIT_MB
+      )
+      expect(rewindUtility.resourceLimits?.maxOldGenerationSizeMb).not.toBe(
+        MAIN_WORKER_HEAP_LIMIT_MB
+      )
+      expect(utilityWriter.resourceLimits?.maxOldGenerationSizeMb).not.toBe(
+        UTILITY_WORKER_HEAP_LIMIT_MB
+      )
+      expect(plain.resourceLimits?.maxOldGenerationSizeMb).not.toBe(MAIN_WORKER_HEAP_LIMIT_MB)
+      expect(plain.resourceLimits?.maxOldGenerationSizeMb).not.toBe(UTILITY_WORKER_HEAP_LIMIT_MB)
     } finally {
-      await Promise.all([capped.terminate(), writer.terminate(), utility.terminate()])
+      await Promise.all([
+        capped.terminate(),
+        writer.terminate(),
+        utility.terminate(),
+        heavyUtility.terminate(),
+        usageScanUtility.terminate(),
+        rewindUtility.terminate(),
+        utilityWriter.terminate(),
+        plain.terminate()
+      ])
     }
   })
 

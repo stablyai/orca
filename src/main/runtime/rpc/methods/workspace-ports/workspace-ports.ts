@@ -14,7 +14,8 @@ export const WORKSPACE_PORT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WorkspacePortScanParams,
-    handler: async (params, { runtime }) => runtime.scanWorkspacePorts(params.repoId)
+    handler: async (params, { runtime }) =>
+      runtime.scanWorkspacePorts(params.repoId, params.background)
   }),
   defineMethod({
     name: 'workspacePorts.kill',

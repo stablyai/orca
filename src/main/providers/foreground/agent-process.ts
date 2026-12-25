@@ -39,6 +39,8 @@ export type AgentForegroundProcessResolution = {
   processId?: number
   /** Windows: the anchor's creation time, when the scan read it. */
   processCreationTimeMs?: number
+  /** Windows: observed kernel command lines of console-attached foreground candidates. */
+  commandLines?: readonly string[]
   /** Windows: the scan proved the caller's `anchorProcessId` no longer holds the cached agent. */
   anchorPidForeign?: boolean
 }
@@ -163,6 +165,9 @@ export async function resolveAgentForegroundProcessWithAvailability(
               ? { processCreationTimeMs: resolution.processCreationTimeMs }
               : {})
           }
+        : {}),
+      ...(resolution.processName !== null && resolution.commandLines?.length
+        ? { commandLines: resolution.commandLines }
         : {}),
       ...(resolution.anchorPidForeign ? { anchorPidForeign: true } : {})
     }

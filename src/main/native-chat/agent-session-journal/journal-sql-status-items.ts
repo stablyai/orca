@@ -11,6 +11,7 @@ import {
   resolveJournalDomainDisplay,
   journalDomainDisplayTurnState
 } from './journal-domain-item-display'
+import { parseAgentSessionLaunchedAccountJson } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from './journal-sql-scope'
 import type { JournalStatusItem, JournalStatusItemSelection } from './journal-status-items'
@@ -24,7 +25,8 @@ export function* sqlJournalStatusItems(
   selection: JournalStatusItemSelection
 ): Iterable<JournalStatusItem> {
   const raw = selection.kind === 'boundary' && selection.raw
-  const predicates = ['session_id=?', 'epoch=?', ...(raw ? [] : ['hidden=0'])]
+  // Unary + on a parameter preserves the value and keeps SQLite from recompiling each ordered read.
+  const predicates = ['session_id=+?', 'epoch=+?', ...(raw ? [] : ['hidden=0'])]
   const params: (string | number)[] = [...scope.prefix]
   let ascending = false
   let single = false
@@ -42,6 +44,10 @@ export function* sqlJournalStatusItems(
       break
     case 'boundary':
       predicates.push('turn_marker=1')
+      // The visible-position index scans every tool and text update after the last marker.
+      indexedBy = raw
+        ? 'INDEXED BY journal_items_raw_turn_marker'
+        : 'INDEXED BY journal_items_turn_marker'
       single = true
       break
     case 'next-execution-turn':
@@ -94,8 +100,6 @@ export function* sqlJournalStatusItems(
             selection.after.ordinal
           )
           ascending = true
-          // The walk usually stops at the first row, so its pages start small.
-          limit = 1
         }
         if (selection.before) {
           predicates.push('(sequence,sequence_index,ordinal)<(?,?,?)')
@@ -213,8 +217,13 @@ export function* sqlJournalStatusItems(
   if (maxRows === 0) {
     return
   }
-  if (maxRows !== undefined) {
-    limit = Math.min(1, maxRows)
+  // Status usually takes only the newest candidate. Grow pages when it walks further back.
+  if (
+    selection.kind === 'turns' ||
+    selection.kind === 'users' ||
+    selection.kind === 'assistant-prose'
+  ) {
+    limit = 1
   }
   const columns =
     selection.kind === 'reply-boundaries'
@@ -241,7 +250,7 @@ export function* sqlJournalStatusItems(
       .prepare(`SELECT item_id,sequence,sequence_index,ordinal
       FROM journal_items ${indexedBy}
       WHERE ${predicates.join(' AND ')}${cursor}
-      ${unordered ? '' : `ORDER BY ${order}`} LIMIT ?`)
+      ${unordered ? '' : `ORDER BY ${order}`} LIMIT +?`)
       .all(...params, ...(after ?? []), pageLimit)
     fetched += rows.length
     for (const row of rows) {
@@ -292,5 +301,12 @@ export function sqlJournalStatusItem(
     row.wire_json,
     stopStates && journalDomainDisplayTurnState(item, stopStates)
   )
-  return { item, displayed, hidden: Boolean(row.hidden), fence: Number(row.fence) }
+  const launchAccount = parseAgentSessionLaunchedAccountJson(row.launch_account_json)
+  return {
+    item,
+    displayed,
+    hidden: Boolean(row.hidden),
+    fence: Number(row.fence),
+    ...(launchAccount ? { launchAccount } : {})
+  }
 }

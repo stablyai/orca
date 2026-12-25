@@ -79,6 +79,7 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
     const pty = this.ptysById.get(ptyId)
     const incarnationId = pty?.incarnationId
     const outputClockAt = this.readOutputClockAt(ptyId)
+    const sequence = this.getPtyOutputSequence(ptyId)
     const generation = this.getPtyLifecycleGeneration(ptyId)
     const foreground = await this.readRestTitleForeground(pty, ptyId, agent)
     if (
@@ -89,6 +90,7 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
       pty.incarnationId !== incarnationId ||
       this.getPtyLifecycleGeneration(ptyId) !== generation ||
       this.readOutputClockAt(ptyId) !== outputClockAt ||
+      this.getPtyOutputSequence(ptyId) !== sequence ||
       reattachedRestTitleAgent(pty) !== agent
     ) {
       return false

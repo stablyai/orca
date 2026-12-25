@@ -166,3 +166,24 @@ it('applies inherited Claude model and effort over a recorded command without du
     'saved-session'
   ])
 })
+
+it("records a Claude fork's parent and replays it when the fork's own id resumes (#72389)", () => {
+  const forked = buildAgentResumeStartupPlan({
+    agent: 'claude',
+    providerSession: { key: 'session_id', id: 'parent-1' },
+    cmdOverrides: {},
+    platform: 'linux',
+    shell: 'posix',
+    fork: true
+  })
+  const recorded = buildSleepingAgentLaunchConfig(JSON.parse(JSON.stringify(forked!.launchConfig)))
+  const resumed = buildAgentResumeStartupPlan({
+    agent: 'claude',
+    providerSession: { key: 'session_id', id: 'fork-1' },
+    cmdOverrides: {},
+    platform: 'linux',
+    shell: 'posix',
+    ...recorded
+  })
+  expect(resumed!.launchConfig.forkParentSessionId).toBe('parent-1')
+})

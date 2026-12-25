@@ -26,7 +26,7 @@ const startRow = (id: string, dispatchId: string): NativeChatMessage => ({
 })
 
 describe('foldBotItemNotes', () => {
-  it('hides legacy owner comment/move notes, non-ask notes, and item mail while keeping asks', () => {
+  it('hides legacy owner/teammate comments, owner moves, non-ask comments, and item mail while keeping agent status notes and asks', () => {
     const mail: NativeChatMessage = {
       id: 'mail-1',
       role: 'user',
@@ -53,6 +53,16 @@ describe('foldBotItemNotes', () => {
       noteId: 'm2',
       by: 'owner',
       entries: [{ ...ITEM, status: 'working', event: 'status', from: 'needs_you', to: 'working' }]
+    })
+    const botCommentOnly = noteRow('bot-comment', {
+      noteId: 'w0',
+      by: 'bot',
+      entries: [{ ...ITEM, status: 'working', event: 'commented', text: 'Investigating now.' }]
+    })
+    const otherChatMove = noteRow('other-chat-move', {
+      noteId: 'm3',
+      by: { kind: 'chat', chatId: 'sibling-1', title: 'Side chat' },
+      entries: [{ ...ITEM, status: 'working', event: 'status', from: 'planned', to: 'working' }]
     })
     const botStatus = noteRow('bot-status', {
       noteId: 'w1',
@@ -86,6 +96,8 @@ describe('foldBotItemNotes', () => {
       mail,
       oldOwnerComment,
       oldOwnerMove,
+      botCommentOnly,
+      otherChatMove,
       botStatus,
       structuredAsk,
       legacyAsk
@@ -94,14 +106,16 @@ describe('foldBotItemNotes', () => {
     expect(rows[0]).toMatchObject({ id: 'mail-1', blocks: [], botItemNote: undefined })
     expect(rows[1]).toMatchObject({ id: 'owner-comment', blocks: [], botItemNote: undefined })
     expect(rows[2]).toMatchObject({ id: 'owner-move', blocks: [], botItemNote: undefined })
-    expect(rows[3]).toMatchObject({ id: 'bot-status', blocks: [], botItemNote: undefined })
-    expect(rows[4]).toBe(structuredAsk)
-    expect(rows[5]).toBe(legacyAsk)
+    expect(rows[3]).toMatchObject({ id: 'bot-comment', blocks: [], botItemNote: undefined })
+    expect(rows[4]).toMatchObject({ id: 'other-chat-move', blocks: [], botItemNote: undefined })
+    expect(rows[5]).toBe(botStatus)
+    expect(rows[6]).toBe(structuredAsk)
+    expect(rows[7]).toBe(legacyAsk)
   })
 
-  it('joins worker dispatch links onto their Started rows before hiding the link note', () => {
+  it('joins worker dispatch links onto their Started rows across agent status notes before hiding the link note', () => {
     const start = startRow('start-1', 'disp-42')
-    const noise = noteRow('noise', {
+    const created = noteRow('created', {
       noteId: 'w1',
       by: 'bot',
       entries: [{ ...ITEM, status: 'working', event: 'made' }]
@@ -112,10 +126,10 @@ describe('foldBotItemNotes', () => {
       entries: [{ ...ITEM, status: 'working', event: 'linked', refs: ['dispatch:disp-42'] }]
     })
 
-    const rows = foldBotItemNotes([start, noise, link])
+    const rows = foldBotItemNotes([start, created, link])
 
     expect(rows[0]?.agentStartItems).toEqual([{ ...ITEM, status: 'working' }])
-    expect(rows[1]).toMatchObject({ id: 'noise', blocks: [], botItemNote: undefined })
+    expect(rows[1]).toBe(created)
     expect(rows[2]).toMatchObject({ id: 'link-1', blocks: [], botItemNote: undefined })
   })
 })

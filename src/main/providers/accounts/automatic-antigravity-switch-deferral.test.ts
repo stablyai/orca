@@ -251,7 +251,9 @@ it('rolls back and defers when account work starts mid-selection', async () => {
   await started
   expect(h.vault().selectedAccountId).toBe('a')
   expect(h.vault().pendingAutomaticSelection).toBeUndefined()
-  expect(h.settings().accountCooldowns).toBeUndefined()
+  expect(h.settings().accountCooldowns).toEqual({
+    antigravity: { 'v1:m:a:a.gemini': NOW + 60_000 }
+  })
   expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
 })
 
@@ -390,7 +392,10 @@ it('reports a refused keychain read before publishing for every cut it left, the
     ]
   })
   expect(h.vault().selectedAccountId).toBe('a')
-  expect(h.settings().accountCooldowns).toBeUndefined()
+  expect(h.settings().accountCooldowns).toEqual({
+    antigravity: { 'v1:m:a:a.gemini': NOW + 60_000, 'v1:m:a:a.3p': NOW + 60_000 }
+  })
+  expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
   // The failed brief read now blocks automatic selection before any account is read.
   const readsBefore = reads
   const third = await h.makeCut('chat-keychain-3', 'a', 'gemini-4-neon-high')

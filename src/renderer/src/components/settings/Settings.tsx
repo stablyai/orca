@@ -27,7 +27,7 @@ function Settings(): React.JSX.Element {
     return renderSettingsLoading(interactions, t)
   }
 
-  const view = buildSettingsViewModel(model, navigation, t)
+  const view = buildSettingsViewModel(model, navigation)
   if (
     isHostsSubPageUnavailable({
       projectSubPage: model.projectSubPage,

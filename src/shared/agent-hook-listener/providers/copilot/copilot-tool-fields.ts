@@ -1,3 +1,4 @@
+import { isRecord } from '../../../agent-status/child-work/agent-status-child-work-value-guards'
 import type { ToolSnapshot } from '../../listener-event'
 import {
   deriveToolInputPreview,
@@ -167,7 +168,9 @@ export function extractCopilotToolFields(
       extractToolResponseText(hookPayload.toolResult) ??
       extractToolResponseText(hookPayload.tool_response) ??
       extractToolResponseText(hookPayload.toolResponse) ??
-      readFirstString(hookPayload, ['error_message', 'errorMessage', 'error', 'message'])
+      readFirstString(hookPayload, ['error_message', 'errorMessage', 'error']) ??
+      (isRecord(hookPayload.error) ? readString(hookPayload.error, 'message') : undefined) ??
+      readString(hookPayload, 'message')
     if (errorText) {
       update.lastAssistantMessage = errorText
       update.lastAssistantMessageIsToolOutput = true

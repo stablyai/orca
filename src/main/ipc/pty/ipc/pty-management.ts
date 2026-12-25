@@ -3,13 +3,15 @@ import { DegradedDaemonPtyProvider } from '../../../daemon/providers/routing/deg
 import type { DaemonPtyAdapter } from '../../../daemon/providers/adapter/daemon-pty-adapter'
 import {
   getCurrentDaemonMacTccAttributionHealth,
-  getDaemonProvider
+  getDaemonProvider,
+  hasDeferredDaemonInitFailed,
+  isDeferredDaemonProvenEmpty
 } from '../../../daemon/providers/lifecycle/daemon-provider-state'
-import { restartDaemon } from '../../../daemon/providers/lifecycle/daemon-provider-restart'
+import { createDaemonRestartHandler } from './daemon-restart-confirmation'
 import {
+  parseSeveredDaemonIncarnation,
   readSeveredDaemonStatus,
   restartSeveredDaemon,
-  type SeveredDaemonIncarnation,
   type SeveredDaemonRestartResult
 } from '../../../daemon/providers/lifecycle/daemon-host-image-state'
 import {
@@ -47,9 +49,12 @@ function getDaemonAdapters(): DaemonPtyAdapter[] {
   return provider ? [...getAllDaemonAdapters(provider)] : []
 }
 
-// A live daemon unable to spawn means new terminals lack persistence.
+// A live daemon unable to spawn OR a failed lazy daemon start means new terminals lack persistence.
 function isDaemonDegraded(): boolean {
   const provider = getDaemonProvider()
+  if (!provider) {
+    return hasDeferredDaemonInitFailed()
+  }
   return (
     provider instanceof DegradedDaemonPtyProvider &&
     provider.routesFreshSpawnsToLocalProvider === true
@@ -101,10 +106,30 @@ async function collectOwnerSessions(
   return { ...listed, sessions: listed.sessions.filter((s) => !isTeammatePty(s.sessionId)) }
 }
 
+async function resolveDaemonAdaptersOrProvenEmpty(): Promise<{
+  adapters: DaemonPtyAdapter[]
+  provenEmpty: boolean
+}> {
+  const empty = !getDaemonProvider() && (await isDeferredDaemonProvenEmpty())
+  const adapters = getDaemonAdapters()
+  return {
+    adapters,
+    provenEmpty: empty && adapters.length === 0 && !isHoldingForNewerProtocolDaemon()
+  }
+}
+
+export async function canStopAllSessions(): Promise<boolean> {
+  const { provenEmpty } = await resolveDaemonAdaptersOrProvenEmpty()
+  return !isHoldingForNewerProtocolDaemon() && (Boolean(getDaemonProvider()) || provenEmpty)
+}
+
 // Kill all counts only its first listing; a session started since (CLI, automation) would outlive the quit.
 // Polls so the tab sweep's exact kills can settle.
 export async function confirmNoDaemonSessionsRemain(): Promise<boolean> {
-  const adapters = getDaemonAdapters()
+  const { adapters, provenEmpty } = await resolveDaemonAdaptersOrProvenEmpty()
+  if (adapters.length === 0 && provenEmpty) {
+    return true
+  }
   // Why: neither can change within the poll window, so waiting it out only delays the refusal.
   if (!listedEveryGeneration(adapters, new Set())) {
     return false
@@ -215,7 +240,10 @@ export function registerDaemonManagementHandlers(
       killedSessionIds: string[]
       listingIncomplete?: boolean
     }> => {
-      const adapters = getDaemonAdapters()
+      const { adapters, provenEmpty } = await resolveDaemonAdaptersOrProvenEmpty()
+      if (adapters.length === 0 && provenEmpty) {
+        return { killedCount: 0, remainingCount: 0, killedSessionIds: [] }
+      }
       // Exclude panes respawned after the user requested killAll.
       const { sessions: initial, unlistedVersions } = await collectOwnerSessions(adapters)
       const initialIds = new Set(initial.map((s) => s.sessionId))
@@ -301,33 +329,5 @@ export function registerDaemonManagementHandlers(
     }
   )
 
-  ipc.handle('pty:management:restart', async (): Promise<{ success: boolean }> => {
-    try {
-      await restartDaemon()
-      return { success: true }
-    } catch (err) {
-      console.error('[pty:management] restart failed', err)
-      return { success: false }
-    }
-  })
-}
-
-function parseSeveredDaemonIncarnation(args: unknown): SeveredDaemonIncarnation | null {
-  if (
-    typeof args !== 'object' ||
-    args === null ||
-    !('pid' in args) ||
-    !('linuxStartTicks' in args) ||
-    !('bootId' in args)
-  ) {
-    return null
-  }
-  const { pid, linuxStartTicks, bootId } = args
-  return typeof pid === 'number' &&
-    Number.isSafeInteger(pid) &&
-    pid > 0 &&
-    typeof linuxStartTicks === 'string' &&
-    typeof bootId === 'string'
-    ? { pid, linuxStartTicks, bootId }
-    : null
+  ipc.handle('pty:management:restart', createDaemonRestartHandler())
 }

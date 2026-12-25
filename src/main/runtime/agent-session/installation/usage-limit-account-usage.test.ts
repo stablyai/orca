@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { switchTargetHold } from './switch-target-hold'
 import {
   continuesAfterUsageLimit,
   lowerSwitchFloorForCut
@@ -364,4 +365,43 @@ describe('usageLimitAutoContinueSwitchDeps', () => {
     // 2 minutes later the reading is 31 minutes old (> STALE_THRESHOLD_MS), so cache expires and returns undefined.
     expect(staleDeps.earliestSwitchResetAt({ provider: 'claude' }, NOW + 120_000)).toBeUndefined()
   })
+})
+
+it('only holds a selected account for the affected quota group or all groups', () => {
+  const until = NOW + 3_600_000
+  const cooldowns: Record<string, number> = { 'a:gemini': until, 'b:3p': until }
+  const reading = {
+    provider: 'antigravity' as const,
+    session: null,
+    weekly: null,
+    updatedAt: NOW,
+    status: 'ok' as const,
+    error: null,
+    buckets: [
+      {
+        id: 'gemini-5h',
+        name: 'Gemini',
+        usedPercent: 100,
+        windowMinutes: 300,
+        resetDescription: null,
+        resetsAt: until
+      }
+    ]
+  }
+  const accounts = [{ accountId: 'b', email: null, active: true, rateLimits: reading }]
+  const hold = switchTargetHold(
+    'antigravity',
+    () => ({ accountCooldowns: { antigravity: cooldowns } }),
+    () => ({
+      cachedAccountUsage: () => new Map(),
+      cachedAntigravityAccounts: () => accounts,
+      cachedUsageRevision: () => 1
+    })
+  )
+  expect(hold('b', 'gemini', NOW)).toBe(until)
+  expect(hold('auth:oauth-business:b', 'gemini', NOW)).toBe(until)
+  expect(hold('b', 'gemini', NOW + 31 * 60_000)).toBeUndefined()
+  expect(hold('b', 'all', NOW + 31 * 60_000)).toBe(until)
+  cooldowns['b:all'] = until + 1
+  expect(hold('b', 'gemini', NOW)).toBe(until + 1)
 })

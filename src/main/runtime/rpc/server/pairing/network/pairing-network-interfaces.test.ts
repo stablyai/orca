@@ -88,14 +88,17 @@ describe('getDefaultPairingAddress', () => {
   })
 
   it('keeps preferring a tailnet address on a Tailscale adapter', async () => {
-    osMock.interfaces = { en0: [ipv4('192.168.0.102')], utun3: [ipv4('100.101.102.103', NO_MAC)] }
+    osMock.interfaces = {
+      en0: [ipv4('192.168.0.102')],
+      utun3: [ipv4('100.101.102.103', NO_MAC), ipv6('fd7a:115c:a1e0::9a01:6667', NO_MAC)]
+    }
 
     expect(await getDefaultPairingAddress('0.0.0.0', noDefaultRoutes)).toBe('100.101.102.103')
   })
 
-  it('treats a non-Tailscale adapter in 100.64/10 as a tunnel', async () => {
+  it("treats a utun in 100.64/10 without Tailscale's IPv6 as a tunnel, as Twingate is", async () => {
     osMock.interfaces = {
-      CloudflareWARP: [ipv4('100.96.0.2', NO_MAC)],
+      utun4: [ipv4('100.96.0.2', NO_MAC)],
       'Wi-Fi': [ipv4('192.168.0.103')]
     }
 

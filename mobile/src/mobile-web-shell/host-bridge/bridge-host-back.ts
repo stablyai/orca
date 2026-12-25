@@ -16,6 +16,7 @@ export type BridgeSessionBack = {
   readonly appResumedFrames?: true
   readonly botItemLinks?: true
   readonly relayedGroupRooms?: true
+  readonly workspacePeerRoutes?: true
   /** The page's `ready` said it reads `connectorReturn` frames. */
   readonly connectorReturnFrames?: true
   /** Connector sources the live document claimed before a client-driven host rebuild. */

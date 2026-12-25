@@ -3,8 +3,16 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/jou
 import { readTestJournalItems } from '../../../native-chat/agent-session-journal/journal-observation.test-support'
 import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
 import { catchUpCodexThread } from './codex-structured-thread-catch-up'
-import { chat, codexWith, SESSION, THREAD } from './codex-thread-catch-up-contract-test-fixture'
+import {
+  chat,
+  codexWith,
+  SESSION,
+  STARTED_AT,
+  THREAD
+} from './codex-thread-catch-up-contract-test-fixture'
 import { rebuildKeptCodexHelpers } from './codex-kept-helper-rebuild'
+import type { KeptCodexHelperLeads } from './codex-kept-reopen'
+import { spawnOf } from './codex-kept-spawns'
 import type { CodexHistoryHelper } from '../../history/journal-views/codex-history-helper-import'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { codexTurnLifecycleIdentity } from '../journal/codex-structured-journal-translation-turns'
@@ -114,6 +122,67 @@ it("rebuilds a helper's commands that ended while no app was attached onto their
   ])
   const last = await readTestJournalItems(c.journal)
   expect(last.some((item) => JSON.stringify(item.body).includes('its result'))).toBe(true)
+})
+
+it('keeps a restored helper reply with the retry when both turns started in the same second', async () => {
+  const c = await chat({ now: (STARTED_AT + 10) * 1000 })
+  const turn = { itemsView: 'full', startedAt: STARTED_AT }
+  const leads: KeptCodexHelperLeads = { spawned: new Map(), working: new Map() }
+  const prompt = (id: string) => ({
+    type: 'userMessage',
+    id,
+    content: [{ type: 'text', text: 'Check this' }]
+  })
+  const spawn = spawnOf(THREAD, 'helper').item
+  await c.open(
+    [
+      { ...turn, id: 'failed', status: 'failed', items: [prompt('first')] },
+      { ...turn, id: 'retry', status: 'completed', items: [prompt('second'), spawn] }
+    ],
+    {
+      liveTurns: true,
+      onTurnIds: (turnIds, turnStarts) => Object.assign(leads, { turnIds, turnStarts }),
+      onSpawn: (child, turnId, item) => leads.spawned.set(child, { threadId: THREAD, turnId, item })
+    }
+  )
+  await rebuildKeptCodexHelpers({
+    connection: { request: async () => ({ data: [], nextCursor: null }) },
+    sessionId: SESSION,
+    primaryThreadId: THREAD,
+    primaryTurnIds: leads.turnIds,
+    primaryTurnStarts: leads.turnStarts,
+    spawned: leads.spawned,
+    working: leads.working,
+    followed: [],
+    catchUp: (threadId, helper) =>
+      catchUpCodexThread({
+        connection: codexWith([
+          {
+            id: 'child-turn',
+            itemsView: 'full',
+            status: 'completed',
+            startedAt: STARTED_AT + 2,
+            items: [{ type: 'agentMessage', id: 'answer', text: 'Checked' }]
+          }
+        ]),
+        threadId,
+        sessionId: SESSION,
+        sink: c.deferred.sink,
+        helper,
+        liveTurns: true
+      }),
+    onError: (_, error) => {
+      throw error
+    }
+  })
+  await c.reopen()
+  const reply = (await readTestJournalItems(c.journal)).find(
+    (row) => row.agentId === 'helper' && row.body.kind === 'message'
+  )
+  expect(reply?.turnScope).toEqual({
+    kind: 'turn',
+    turnItemId: agentJournalItemKey(codexTurnLifecycleIdentity(SESSION, 'retry'))
+  })
 })
 
 it('claims and rebuilds every helper of the tree, each under the parent that spawned it', async () => {

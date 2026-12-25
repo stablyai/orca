@@ -91,6 +91,8 @@ function DisplayItem({ item }: { item: IpynbOutputItem }): React.JSX.Element | n
       <img
         src={uri}
         alt={item.mime}
+        loading="lazy"
+        decoding="async"
         className="mx-3 max-h-[520px] max-w-full self-start object-contain"
       />
     ) : null

@@ -92,7 +92,7 @@ it("keeps the side chat's fork on the newest turn when its only reply is a hidde
     run('comment', 'gh pr comment 7 --body done'),
     say('posted', 'assistant', 'NO_REPLY')
   ].map((message, index) => ({ ...message, journalPosition: { sequence: index + 1, index: 0 } }))
-  const { slots, forkPoint, hasLiveTurnStatus } = buildNativeChatTranscript({
+  const { slots, forkPoint } = buildNativeChatTranscript({
     messages: rows,
     turnKeys: ['hi', 'hi', 'post', 'post', 'post'],
     liveTurnKey: 'post',
@@ -118,7 +118,6 @@ it("keeps the side chat's fork on the newest turn when its only reply is a hidde
       latestTurnKey: 'post'
     }
   })
-  expect(hasLiveTurnStatus).toBe(false)
   expect(forkPoint).toEqual({ kind: 'ready', throughItemId: 'posted' })
   // The older reply is not drawn as the newest one.
   const hello = slots.find((slot) => slot.kind === 'message' && slot.message.id === 'hello')
@@ -197,45 +196,4 @@ it('charges the unified in-flow action row to both latest and earlier replies', 
   expect(estimateOf([ask, reply, ...later])).toBe(24 + 28)
   // A subagent's sheet draws no action row, so its replies are not charged one.
   expect(estimateOf([ask, reply], { inSubagentSheet: true })).toBe(24)
-})
-
-it('reports hasLiveTurnStatus only when the active turn draws a running status bar', () => {
-  const ask = say('ask-live', 'user', 'Run the tests.')
-  const reply = say('reply-live', 'assistant', 'Running them now.')
-  const base = {
-    messages: [ask, reply],
-    turnKeys: ['ask-live', 'ask-live'],
-    liveTurnKey: 'ask-live',
-    receipts: new Map(),
-    turnDiffs: new Map(),
-    expandedTurnKeys: new Set<string>(),
-    isWorking: true,
-    lifecycleWorking: false
-  }
-  expect(
-    buildNativeChatTranscript({
-      ...base,
-      turnStatuses: {
-        active: { startedAt: 0, thinking: false, workedSeconds: null },
-        completedByTurn: {}
-      }
-    }).hasLiveTurnStatus
-  ).toBe(true)
-  expect(
-    buildNativeChatTranscript({
-      ...base,
-      turnStatuses: { active: null, completedByTurn: {} }
-    }).hasLiveTurnStatus
-  ).toBe(false)
-  expect(
-    buildNativeChatTranscript({
-      ...base,
-      messages: [],
-      turnKeys: [],
-      turnStatuses: {
-        active: { startedAt: 0, thinking: false, workedSeconds: null },
-        completedByTurn: {}
-      }
-    }).hasLiveTurnStatus
-  ).toBe(false)
 })

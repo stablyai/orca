@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  JournalConversionStorageError,
-  JournalSqlConversions,
-  type JournalBackgroundConversions
-} from './journal-sql-conversions'
+import { JournalConversionStorageError } from './journal-conversion-storage-error'
+import { JournalSqlConversions, type JournalBackgroundConversions } from './journal-sql-conversions'
 import { JournalSqlBackgroundMaintenance } from './journal-sql-background-maintenance'
 import { JournalSavedChatConversion } from './journal-saved-chat-conversion'
 import { JournalSqlActivity } from './journal-sql-activity'
@@ -49,7 +46,12 @@ function conversion(
       }
       listedAfter.push(read.after)
       const after = read.after
-      return { kind: 'sessions', sessionIds: sessionIds.filter((id) => !after || id > after) }
+      return {
+        kind: 'sessions',
+        sessions: sessionIds
+          .filter((id) => !after || id > after)
+          .map((sessionId) => ({ sessionId, epoch: null }))
+      }
     },
     compareLegacyChat: async () => null,
     importState: async () => ({ state: 'converting', epoch: null }),
@@ -88,6 +90,13 @@ function conversion(
 }
 
 const deferred = expect.any(JournalConversionStorageError)
+
+it('a delayed list of saved chats cannot replace a fork installed after the read', async () => {
+  const { conversions } = conversion(() => ROOM)
+  conversions.rememberReady('chat', 'fork')
+  conversions.rememberListedHead('chat', 'previous')
+  await expect(conversions.ensure('chat')).resolves.toBe('fork')
+})
 
 describe('JournalSqlConversions storage guard', () => {
   it('below the floor ends the whole pass and backs off, then resumes after the last chat it finished', async () => {
@@ -366,10 +375,14 @@ describe('JournalSqlConversions storage guard', () => {
     const readers: Pick<JournalSqlReaderPool, 'database'> = {
       database: async (read) => ({
         kind: 'sessions',
-        sessionIds: read.kind === 'sessions' && read.after === null ? ids : []
+        sessions:
+          read.kind === 'sessions' && read.after === null
+            ? ids.map((sessionId) => ({ sessionId, epoch: null }))
+            : []
       })
     }
     const conversions: JournalBackgroundConversions = {
+      rememberListedHead: () => false,
       ensure: async () => null,
       compareLegacyChats: async () => {},
       deferred: () => false,
@@ -412,10 +425,14 @@ describe('JournalSqlConversions storage guard', () => {
     const readers: Pick<JournalSqlReaderPool, 'database'> = {
       database: async (read) => ({
         kind: 'sessions',
-        sessionIds: read.kind === 'sessions' && read.after === null ? ['a', 'b', 'c'] : []
+        sessions:
+          read.kind === 'sessions' && read.after === null
+            ? ['a', 'b', 'c'].map((sessionId) => ({ sessionId, epoch: null }))
+            : []
       })
     }
     const conversions: JournalBackgroundConversions = {
+      rememberListedHead: () => false,
       ensure: async () => null,
       compareLegacyChats: async () => {},
       deferred: () => false,

@@ -455,4 +455,74 @@ describe('unknown server tab kinds (forward compatibility)', () => {
     detach()
     manager.dispose()
   })
+
+  it('drops unbacked desktop-only browser tabs from last-seen projection while keeping overlay-backed and server tabs', () => {
+    const base = makePublishedWorkspace(WS_A, 'With Desktop Only')
+    const clientHost = { browserHostClientId: 'host-a', desktopOnly: true as const, savedAt: 4 }
+    const brTabs = ['br-server', 'br-backed', 'br-split-stale'] as const
+    const layout: PublishedWorkspaceLayout = {
+      ...base,
+      groups: [
+        { id: 'g-1', tabIds: ['tab-term-1', 'tab-br-server', 'tab-br-backed'] },
+        { id: 'g-stale-split', tabIds: ['tab-br-split-stale'] }
+      ],
+      groupLayout: {
+        type: 'split',
+        direction: 'horizontal',
+        ratio: 0.5,
+        first: { type: 'leaf', groupId: 'g-1' },
+        second: { type: 'leaf', groupId: 'g-stale-split' }
+      },
+      tabs: [
+        ...base.tabs,
+        ...brTabs.map((entityId, i) => ({
+          id: `tab-${entityId}`,
+          kind: 'browser' as const,
+          entityId,
+          executionHostId: 'local' as const,
+          createdAt: i + 3,
+          customTitle: null,
+          color: null
+        }))
+      ],
+      browserTabs: brTabs.map((id, i) => ({
+        id,
+        sessionProfileId: null,
+        pageIds: [`p-${id}`],
+        createdAt: i + 3,
+        ...(id === 'br-server' ? {} : { clientHost })
+      }))
+    }
+    const projected = projectLastSeenWorkspaceSession(
+      ENV_ID,
+      { [WS_A]: layout },
+      {
+        browserPagesByWorkspace: {
+          'br-backed': [
+            {
+              id: 'p-br-backed',
+              workspaceId: 'br-backed',
+              worktreeId: WS_A,
+              url: 'about:blank',
+              title: 'report.html',
+              loading: false,
+              faviconUrl: null,
+              canGoBack: false,
+              canGoForward: false,
+              loadError: null,
+              createdAt: 4,
+              browserRuntimeEnvironmentId: null
+            }
+          ]
+        }
+      }
+    )
+    expect(projected.browserTabsByWorktree?.[WS_A]?.map((tab) => tab.id)).toEqual([
+      'br-server',
+      'br-backed'
+    ])
+    expect(projected.browserPagesByWorkspace?.['br-split-stale']).toBeUndefined()
+    expect(projected.tabGroups?.[WS_A]?.map((group) => group.id)).toEqual(['g-1'])
+    expect(projected.tabGroupLayouts?.[WS_A]).toEqual({ type: 'leaf', groupId: 'g-1' })
+  })
 })

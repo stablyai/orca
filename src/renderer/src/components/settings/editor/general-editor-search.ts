@@ -35,7 +35,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.general.search.66395fb7ff', 'Editor font family'),
     description: translate(
       'auto.components.settings.general.search.editorFontFamilyDesc',
-      'Font used by file editors and diff views, and by Markdown code when set. Leave empty to follow the terminal font.'
+      'Applies to editors, diffs and Markdown code. Leave blank to use the terminal font.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.e1ee631696', 'editor'),
@@ -53,7 +53,10 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   ...getVisibleEditorTypographySearchDescriptors(),
   generalSetting(GENERAL_SETTING_ANCHORS.editorKeybindings, getEditorKeybindingsSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.editorWrap, {
-    title: translate('auto.components.settings.general.search.e2947b3723', 'Editor word wrap'),
+    title: translate(
+      'auto.components.settings.general.search.e2947b3723',
+      'Wrap lines in the editor'
+    ),
     description: translate(
       'auto.components.settings.general.search.005be5c699',
       'Wrap long lines in file editors instead of requiring horizontal scrolling.'
@@ -70,11 +73,11 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.collapseUnchanged, {
     title: translate(
       'auto.components.settings.general.search.aa367d753d',
-      'Collapse unchanged regions'
+      'Collapse unchanged lines'
     ),
     description: translate(
       'auto.components.settings.general.search.collapseUnchangedDesc',
-      'Show only changed lines and a little surrounding context in a file diff, hiding the rest behind expandable bands. The View All Changes diff always collapses this way.'
+      'Show changes with surrounding lines. Expand hidden lines as needed. View All Changes always collapses unchanged lines.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.3b5733573e', 'diff'),
@@ -146,7 +149,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   }),
   generalSetting(GENERAL_SETTING_ANCHORS.jsonSchemas, getJsonSchemasSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.inlineBlame, {
-    title: translate('settings.general.inlineBlameTitle', 'Inline git blame'),
+    title: translate('settings.general.inlineBlameTitle', 'Inline Git blame'),
     description: translate(
       'settings.general.inlineBlameDescription',
       'Show who last changed the cursor line, and when, at the end of the line.'
@@ -162,7 +165,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.general.search.0f9304f821', 'Default Markdown view'),
     description: translate(
       'auto.components.settings.general.search.markdownDefaultViewDesc',
-      'The view Markdown files open in. Right-click the view switcher in a Markdown tab to change it there.'
+      'Right-click a Markdown tab’s view switcher to change its opening view.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.d05f629d2c', 'markdown'),
@@ -184,7 +187,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.general.search.4497e2e2bb',
-      'Show browser spelling underlines and suggestions while editing rich Markdown.'
+      'Show spelling errors and suggestions in the rich editor.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.f96cdaf37d', 'spellcheck'),
@@ -220,7 +223,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.diffWhitespace, {
     title: translate(
       'auto.components.settings.GeneralEditorSettingsSection.0971ef5c63',
-      'Diff show whitespace'
+      'Show whitespace in diffs'
     ),
     description: translate(
       'auto.components.settings.GeneralEditorSettingsSection.94a479cef3',
@@ -242,7 +245,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.diffWrap, {
     title: translate(
       'auto.components.settings.GeneralEditorSettingsSection.6f33c2a32f',
-      'Diff word wrap'
+      'Wrap lines in diffs'
     ),
     description: translate(
       'auto.components.settings.GeneralEditorSettingsSection.4aa4d9fb73',

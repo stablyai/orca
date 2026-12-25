@@ -13,6 +13,7 @@ export type OwnedDirectorySweepResult = {
   complete: boolean
   hasFailures: boolean
   hasFreshDirectories: boolean
+  hasRemovals: boolean
 }
 
 /** Per-user, so one account cannot hand another a root it controls in a shared temp dir. */
@@ -50,13 +51,14 @@ export async function sweepExpiredOwnedDirectories(
   try {
     rootDir = await openDirectory(root)
   } catch {
-    return { complete: false, hasFailures: false, hasFreshDirectories: false }
+    return { complete: false, hasFailures: true, hasFreshDirectories: false, hasRemovals: false }
   }
 
   let complete = true
   let entriesVisited = 0
   let hasFailures = false
   let hasFreshDirectories = false
+  let hasRemovals = false
   const pending = new Set<Promise<void>>()
   try {
     for await (const entry of rootDir) {
@@ -68,6 +70,7 @@ export async function sweepExpiredOwnedDirectories(
             (result) => {
               hasFailures ||= result === 'failed'
               hasFreshDirectories ||= result === 'fresh'
+              hasRemovals ||= result === 'removed'
             }
           )
           pending.add(cleanup)
@@ -78,11 +81,13 @@ export async function sweepExpiredOwnedDirectories(
         }
       }
       if (entriesVisited >= entryLimit) {
+        complete = false
         break
       }
     }
   } catch {
     complete = false
+    hasFailures = true
   } finally {
     try {
       await rootDir.close()
@@ -91,7 +96,7 @@ export async function sweepExpiredOwnedDirectories(
     }
   }
   await Promise.all(pending)
-  return { complete, hasFailures, hasFreshDirectories }
+  return { complete, hasFailures, hasFreshDirectories, hasRemovals }
 }
 
 export async function removeOwnedDirectory(directory: string): Promise<void> {

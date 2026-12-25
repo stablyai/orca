@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { BOT_MEMORY_SEED_INTRO } from '../../shared/bot-memory-lines'
 import type { Bot } from '../../shared/bot-types'
+import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../shared/bot-roster'
 import { starterSoul } from '../../shared/bot-soul'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
@@ -16,6 +17,8 @@ import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-fi
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { profileStateRoot, type ProfileStatePaths } from './profile-state-root'
 
+type BotFileStamp = { size: number; mtimeMs: number; ctimeMs?: number; ino?: number }
+
 /** The disk a bot home lives on; only this computer's today, an SSH/WSL adapter later. */
 export type BotHomeFilesystem = {
   /** Null when the file is missing or unreadable. */
@@ -25,7 +28,7 @@ export type BotHomeFilesystem = {
   /** A folder's entry names; none when it is missing or unreadable. */
   listNames(path: string): Promise<string[]>
   /** A file's size and last change; null when it is missing or unreadable. */
-  statFile(path: string): Promise<{ size: number; mtimeMs: number } | null>
+  statFile(path: string): Promise<BotFileStamp | null>
   /** True only when the file is known not to exist (`isDefinitiveAbsence`), not merely unreadable. */
   fileMissing(path: string): Promise<boolean>
   writeBytes(path: string, bytes: Uint8Array): Promise<void>
@@ -47,7 +50,7 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
   listNames: (path) => readdir(path).catch(() => []),
   statFile: (path) =>
     stat(path).then(
-      ({ size, mtimeMs }) => ({ size, mtimeMs }),
+      ({ size, mtimeMs, ctimeMs, ino }) => ({ size, mtimeMs, ctimeMs, ino }),
       () => null
     ),
   fileMissing: (path) => stat(path).then(() => false, isDefinitiveAbsence),
@@ -127,6 +130,79 @@ export function botHomeFolder(
   return join(botsRoot, bot.folder)
 }
 
+export type BotSpecialty = {
+  path: string
+  requested: number
+  observed: number
+  current?: BotFileStamp & { specialty: Promise<string | null> }
+}
+
+export async function readBotRoster(
+  bots: readonly Bot[],
+  filesystem: BotHomeFilesystem,
+  root: string,
+  specialties: Map<string, BotSpecialty>
+): Promise<BotRosterEntry[]> {
+  async function rosterSpecialty(bot: Bot): Promise<string | null> {
+    const path = join(botHomeFolder(bot, root), 'SOUL.md')
+    let slot = specialties.get(bot.id)
+    if (slot?.path !== path) {
+      slot = { path, requested: 0, observed: 0 }
+      specialties.set(bot.id, slot)
+    }
+    // A removed or replaced slot stays detached even if its stat or read finishes later.
+    const revision = ++slot.requested
+    const stamp = await filesystem.statFile(path)
+    slot.observed = Math.max(revision, slot.observed)
+    const cached = slot.current
+    if (
+      stamp &&
+      cached &&
+      cached.size === stamp.size &&
+      cached.mtimeMs === stamp.mtimeMs &&
+      cached.ctimeMs === stamp.ctimeMs &&
+      cached.ino === stamp.ino
+    ) {
+      return cached.specialty
+    }
+    if (!stamp || revision < slot.observed) {
+      if (revision === slot.observed) {
+        slot.current = undefined
+      }
+      return soulSpecialty(await filesystem.readText(path))
+    }
+    const specialty: Promise<string | null> = filesystem.readText(path).then(
+      (text) => {
+        if (text === null && slot.current?.specialty === specialty) {
+          slot.current = undefined
+        }
+        return soulSpecialty(text)
+      },
+      (error) => {
+        if (slot.current?.specialty === specialty) {
+          slot.current = undefined
+        }
+        throw error
+      }
+    )
+    slot.current = { ...stamp, specialty }
+    return specialty
+  }
+
+  const present = new Set(bots.map((bot) => bot.id))
+  for (const id of specialties.keys()) {
+    if (!present.has(id)) {
+      specialties.delete(id)
+    }
+  }
+  return Promise.all(
+    bots.map(async (bot) => ({
+      ...botRosterFields(bot),
+      specialty: await rosterSpecialty(bot)
+    }))
+  )
+}
+
 type BotHomeFile = { path: string; text: string }
 
 /** Apostrophes in single quotes, in the shells a bot's agent runs here; cmd.exe has none. */
@@ -146,7 +222,7 @@ export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
         '',
         `You are ${bot.name}, a bot that runs in Orca. This folder is your home.`,
         '',
-        '- SOUL.md says who you are and how you work. Change it only when your owner asks.',
+        '- SOUL.md says who you are and how you work. When your owner changes how you work, update it to match.',
         '- MEMORY.md is your memory: one line per fact, details in memory/<topic>.md.',
         `- Keep it current: date new lines, never store secrets. Remove or replace a line with \`orca bot memory forget --fact '<its words>'\` (single quotes, so the shell runs nothing in them; ${BOT_SHELL_QUOTING}); a line taken out any other way is put back.`,
         '',

@@ -8,6 +8,7 @@ import {
 import type { BrowserExtensionEventPayload } from '../../../../shared/browser/extensions/browser-extension-channels'
 import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
 import {
+  deliverActiveBrowserExtensionTabIds,
   dispatchBrowserExtensionEvent as dispatchEvent,
   eventKey,
   type BrowserExtensionEventArgs,
@@ -42,9 +43,27 @@ export type HostSessionState = {
   browserProfileId: string
   frames: Map<string, FrameContext>
   workers: Map<string, WorkerContext>
+  lastActiveTabIds?: readonly number[]
 }
 
 const stateBySession = new Map<Electron.Session, HostSessionState>()
+type ActiveTabsReader = (sess: Electron.Session) => number[]
+let activeTabsReader: ActiveTabsReader | null = null
+
+export function setBrowserExtensionActiveTabsReader(reader: ActiveTabsReader | null): void {
+  activeTabsReader = reader
+}
+
+export function readBrowserExtensionActiveTabIds(sess: Electron.Session): number[] {
+  return activeTabsReader ? activeTabsReader(sess) : []
+}
+
+export function syncBrowserExtensionActiveTabs(onlySession?: Electron.Session): void {
+  if (!activeTabsReader || stateBySession.size === 0) {
+    return
+  }
+  deliverActiveBrowserExtensionTabIds(stateBySession, activeTabsReader, onlySession)
+}
 
 export function getHostSessionState(sess: Electron.Session): HostSessionState | null {
   return stateBySession.get(sess) ?? null

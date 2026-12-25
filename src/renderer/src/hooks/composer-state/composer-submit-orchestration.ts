@@ -8,12 +8,26 @@ import { useQuickSubmitSourcePreparation } from './submission/quick-submit-sourc
 import { useQuickSubmitPreparation } from './submission/quick-submit-preparation'
 import { useQuickCreationExecution } from './submission/quick-creation-execution'
 import { useQuickSubmitAction } from './submission/quick-submit-action'
+import { useEffect } from 'react'
+import { preloadWorktreeCreationExecute } from '@/lib/workspace/creation/worktree-creation-flow'
+
+// Top-level so React Compiler compiles the hook without dynamic-import bailouts.
+const preloadComposerSubmitPipeline = (): void => {
+  preloadWorktreeCreationExecute()
+  void import('./submission/quick-startup-plan').catch(() => undefined)
+  void import('@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit').catch(
+    () => undefined
+  )
+  void import('@/lib/workspace/creation/setup/workspace-setup-trust').catch(() => undefined)
+}
 
 export function useComposerSubmitOrchestration(
   target: ComposerTargetState,
   external: ComposerExternalSyncState,
   source: ComposerSourceState
 ): ComposerSubmitState {
+  // Warm the create pipeline while the composer is open so Create starts without a chunk load.
+  useEffect(preloadComposerSubmitPipeline, [])
   const folderSubmitOrchestration = useFolderSubmitOrchestration({
     groupSetup: target.derivedComposerState.groupSetup,
     revealSetupChoice: target.asyncComposerState.revealSetupChoice,

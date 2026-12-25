@@ -29,6 +29,8 @@ export type OrcadUpdateDecision =
       reason: string
       /** Full force may pass this: an answered, uncounted census, once the candidate proves no daemon. */
       forceable?: true
+      /** Counted live terminals the update would carry across; only on a terminals-running deferral. */
+      liveTerminals?: number
     }
 
 /** A recount that lost the first census's in-process count cannot show no in-process terminal is starting. */
@@ -211,6 +213,7 @@ export function planOrcadUpdate(input: {
     return {
       action: 'defer',
       code: 'orcad_update_terminals_running',
+      liveTerminals: liveSessions,
       reason:
         `This host has ${describeOrcadLiveWork(liveSessions, input.census.liveRelays)}. ` +
         'The restart would not kill them — the daemon is preserved — but the host would run ' +

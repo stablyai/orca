@@ -171,7 +171,7 @@ export class BrowserClientPageCommandExecutor {
   readonly recordPublishedPageUrl = (params: unknown): void => {
     const parsed = BrowserClientPageMetadataParams.safeParse(params)
     if (parsed.success && !this.initializers.has(parsed.data.browserPageId)) {
-      recordBrowserClientPagePublishedUrl(this.pages, parsed.data)
+      recordBrowserClientPagePublishedUrl(this.pages, parsed.data, this.memorySaver.freed)
     }
   }
 

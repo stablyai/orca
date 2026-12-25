@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -61,5 +61,51 @@ describe('skill discovery with a project on a stopped WSL distro', () => {
         (source) => source.path.includes('wsl.localhost') && source.skippedReason === 'unavailable'
       )
     ).toBe(true)
+  })
+})
+
+describe('skill discovery with the Claude config dir on a stopped WSL distro', () => {
+  async function scanRelocatedClaudePlugins(readStoppedWslRootsFor?: 'all') {
+    const configDir = join(directory, 'wsl.localhost', 'Ubuntu', 'home', 'me', '.claude-work')
+    // A host-side install would surface its skill if the stopped config dir's metadata were read.
+    const installPath = join(directory, 'plugin-cache', 'work')
+    await mkdir(join(installPath, 'skills', 'work-skill'), { recursive: true })
+    await writeFile(
+      join(installPath, 'skills', 'work-skill', 'SKILL.md'),
+      '---\nname: work-skill\ndescription: Work skill\n---\n'
+    )
+    await mkdir(join(configDir, 'plugins'), { recursive: true })
+    await writeFile(
+      join(configDir, 'plugins', 'installed_plugins.json'),
+      JSON.stringify({ plugins: { 'work@market': [{ scope: 'user', installPath }] } })
+    )
+    await writeFile(
+      join(configDir, 'settings.json'),
+      JSON.stringify({ enabledPlugins: { 'work@market': true } })
+    )
+    const result = await discoverSkills({
+      homeDir: join(directory, 'home'),
+      repos: [],
+      sourceKinds: ['plugin'],
+      providerRootOverrides: { claude: join(configDir, 'skills') },
+      refresh: true,
+      ...(readStoppedWslRootsFor ? { readStoppedWslRootsFor } : {})
+    })
+    return { configDir, result }
+  }
+
+  it('holds Claude plugin metadata back and reports it unavailable', async () => {
+    const { configDir, result } = await scanRelocatedClaudePlugins()
+    expect(gate.checked).toContain(configDir)
+    expect(result.skills).toEqual([])
+    expect(result.sources).toContainEqual(
+      expect.objectContaining({ path: configDir, skippedReason: 'unavailable' })
+    )
+  })
+
+  it('reads the relocated plugins when the act may read stopped distros', async () => {
+    const { result } = await scanRelocatedClaudePlugins('all')
+    expect(gate.checked).toEqual([])
+    expect(result.skills.map((skill) => skill.name)).toEqual(['work-skill'])
   })
 })

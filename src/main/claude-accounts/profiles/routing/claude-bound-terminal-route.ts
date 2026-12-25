@@ -58,7 +58,7 @@ export function claudeBoundTerminalRoute(
   }
   // Why not awaited here: setup can take seconds, and a plain shell opens either way.
   const ready = router.savedAccount(accountId)
-    ? router.prepareAccount(accountId).then(() => writeBoundPointer(pointer, home))
+    ? router.prepareAccount(accountId, 'launch').then(() => writeBoundPointer(pointer, home))
     : Promise.reject(claudeAccountBindingUnavailable())
   ready.catch((error: unknown) => {
     writeBoundPointer(pointer, CLAUDE_BOUND_POINTER_REFUSED)

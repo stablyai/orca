@@ -71,10 +71,11 @@ export async function startCodexSharedServer(
           server.threadClosings.closed(threadId)
         }
       }
-      if (REBUILT_BY_RESUME.has(method) && isCodexRelayReplay(server.physicalConnection?.relay)) {
+      const replaying = isCodexRelayReplay(server.physicalConnection?.relay)
+      if (REBUILT_BY_RESUME.has(method) && replaying) {
         return
       }
-      server.router.onNotification(method, params)
+      server.router.onNotification(method, params, replaying)
     },
     onServerRequest: (request) => {
       if (server.unanswered.hasThreadWatches) {
@@ -102,9 +103,12 @@ export async function startCodexSharedServer(
       if (!initialized && exit?.expected === false) {
         initializeExit = { error, exit }
       }
+      const expectedDaemonStop =
+        !exit?.endedBy && (exit?.relayStop === 'idle-stopped' || exit?.relayStop === 'cap-stopped')
       if (
         initialized &&
         (exit?.expected !== true || exit.endedBy !== undefined) &&
+        !expectedDaemonStop &&
         !server.exited &&
         !providerRelayQuitting() &&
         !server.keep.toDaemon &&

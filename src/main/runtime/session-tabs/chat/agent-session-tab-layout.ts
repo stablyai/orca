@@ -1,6 +1,7 @@
 // Persist windowless chat tabs too, so the host layout remains complete.
 
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
@@ -73,6 +74,30 @@ export type ChatTabChange =
 export type ChatTabLayoutCommand =
   | (CommandOf<'openAgentSessionTab'> & { tabId: string })
   | (CommandOf<'closeTabs'> & { tabIds: [string] })
+
+export type OwnerPlacementVisibilityFor = (
+  command: ChatTabLayoutCommand
+) => LayoutClientVisibility | undefined
+
+/** Ignore a persisted activeGroupId hidden by owner placement visibility for implicit opens. */
+export function resolveVisibleActiveGroupId(
+  activeGroupId: string | undefined,
+  worktreeId: string,
+  change: ChatTabChange,
+  ownerPlacementVisibilityFor?: OwnerPlacementVisibilityFor
+): string | undefined {
+  if (!activeGroupId || !('open' in change) || !ownerPlacementVisibilityFor) {
+    return activeGroupId
+  }
+  const visibility = ownerPlacementVisibilityFor({
+    type: 'openAgentSessionTab',
+    workspace: worktreeId,
+    sessionId: change.open.sessionId,
+    agent: change.open.agent,
+    tabId: change.open.tabId
+  })
+  return visibility?.group && !visibility.group(activeGroupId) ? undefined : activeGroupId
+}
 
 /** Shared by main's queue and windowless saves; null means unchanged. */
 export function chatTabLayoutCommand(

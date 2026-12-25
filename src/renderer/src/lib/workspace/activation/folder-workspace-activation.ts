@@ -19,6 +19,7 @@ import {
 } from './worktree-activation-surface-selection'
 import { gateAndReseedEmptyWorkspace } from './worktree-activation-gated-empty-reseed'
 import { markVisited, readPreviousActive, recordShownTabFocus } from './worktree-activation-visit'
+import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
 import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type {
@@ -67,6 +68,13 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   }
 
   const previousActive = readPreviousActive(state)
+  const isPlainAlreadyActiveFolder =
+    !opts?.startup &&
+    !opts?.setup &&
+    !opts?.backendStartupTerminalSpawned &&
+    state.activeWorktreeId === workspaceKey &&
+    state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
+    state.activeView === 'terminal'
   if (
     state.setActiveFolderWorkspace(
       folderWorkspaceId,
@@ -83,9 +91,13 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
 
   const providesInitialSurface = activationProvidesInitialSurface(opts)
   const seedUserDefaultSurface = activationSeedsUserDefaultSurface(opts)
-  markVisited(state, workspaceKey, previousActive, opts?.executionHostId, opts?.navigationIntent)
-  if (!state.isNavigatingHistory) {
-    state.recordWorktreeVisit(workspaceKey)
+  if (isPlainAlreadyActiveFolder) {
+    noteUserWorkspaceOpen(workspaceKey, opts?.navigationIntent)
+  } else {
+    markVisited(state, workspaceKey, previousActive, opts?.executionHostId, opts?.navigationIntent)
+    if (!state.isNavigatingHistory) {
+      state.recordWorktreeVisit(workspaceKey)
+    }
   }
   // Why: same ordering as the worktree path — gate first, then resume only when not deferring.
   const shouldGateAgentActivation =
@@ -131,7 +143,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
       agent: opts?.agent
     })
   }
-  recordShownTabFocus(useAppStore.getState(), workspaceKey)
+  recordShownTabFocus(useAppStore.getState(), workspaceKey, isPlainAlreadyActiveFolder)
 
   return { opened: { primaryTabId } }
 }

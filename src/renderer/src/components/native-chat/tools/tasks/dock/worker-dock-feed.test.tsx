@@ -3,12 +3,19 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { WorkerDockSnapshot } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { useWorkerDockColdSeed, useWorkerDockFeed } from './worker-dock-feed'
+import { warmWorkerDockFeed } from './warm-worker-dock-feed'
 
 const rpc = vi.hoisted(() => ({
   event: (_value: unknown) => {},
   resolve: (_value: unknown) => {},
   reject: (_error: unknown) => {},
-  calls: 0
+  calls: 0,
+  subscribes: 0,
+  unsubscribes: 0
+}))
+const windowPark = vi.hoisted(() => ({
+  visible: true,
+  listeners: new Set<() => void>()
 }))
 vi.mock('@/runtime/rpc/subscriptions/runtime-rpc-subscribe', () => ({
   subscribeRuntimeRpc: async (
@@ -17,8 +24,13 @@ vi.mock('@/runtime/rpc/subscriptions/runtime-rpc-subscribe', () => ({
     _params: unknown,
     observer: { onEvent: (value: unknown) => void }
   ) => {
+    rpc.subscribes++
     rpc.event = observer.onEvent
-    return { unsubscribe: () => {} }
+    return {
+      unsubscribe: () => {
+        rpc.unsubscribes++
+      }
+    }
   }
 }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
@@ -30,11 +42,27 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
     })
 }))
 vi.mock('@/lib/window-activity/window-park-visibility', () => ({
-  getWindowParkVisible: () => true,
-  subscribeWindowParkVisibility: () => () => {}
+  getWindowParkVisible: () => windowPark.visible,
+  subscribeWindowParkVisibility: (listener: () => void) => {
+    windowPark.listeners.add(listener)
+    return () => {
+      windowPark.listeners.delete(listener)
+    }
+  }
 }))
-afterEach(() => {
+function setWindowParkVisible(visible: boolean) {
+  windowPark.visible = visible
+  for (const listener of windowPark.listeners) {
+    listener()
+  }
+}
+afterEach(async () => {
   cleanup()
+  await Promise.resolve()
+  windowPark.visible = true
+  windowPark.listeners.clear()
+  rpc.subscribes = 0
+  rpc.unsubscribes = 0
   vi.useRealTimers()
 })
 
@@ -191,4 +219,63 @@ it('counts a feed loss that recovers before React renders, read live', async () 
   await act(async () => {})
   expect(hook.result.current.available).toBe(true)
   expect(hook.result.current.readLosses()).toBe(1)
+})
+
+it('releases a warm feed subscription when the window parks and reacquires on show', async () => {
+  const target = { kind: 'local' } as const
+  const sessionId = '66666666-6666-4666-8666-666666666666'
+  const presence = { revision: 'feed-park:1', open: true }
+
+  const warm = warmWorkerDockFeed(target, sessionId, presence)
+  const hook = renderHook(() => useWorkerDockFeed(target, sessionId, true, presence, false))
+  let answeredSettled = false
+  void warm.answered?.then(() => {
+    answeredSettled = true
+  })
+  await Promise.resolve()
+  expect(rpc.subscribes).toBe(1)
+  expect(rpc.unsubscribes).toBe(0)
+
+  // Parking the window releases both the hook and warm listeners, tearing down the RPC subscription.
+  await act(async () => {
+    setWindowParkVisible(false)
+  })
+  await Promise.resolve()
+  expect(rpc.unsubscribes).toBe(1)
+  expect(answeredSettled).toBe(true)
+
+  // With only the warm holder remaining and no revision change, showing reacquires and hiding releases again.
+  hook.unmount()
+  await Promise.resolve()
+  setWindowParkVisible(true)
+  await Promise.resolve()
+  expect(rpc.subscribes).toBe(2)
+  expect(rpc.unsubscribes).toBe(1)
+
+  setWindowParkVisible(false)
+  await Promise.resolve()
+  expect(rpc.unsubscribes).toBe(2)
+
+  // Releasing while parked removes the visibility watcher so later shows do not resubscribe.
+  warm.release()
+  expect(windowPark.listeners.size).toBe(0)
+  setWindowParkVisible(true)
+  await Promise.resolve()
+  expect(rpc.subscribes).toBe(2)
+
+  // Starting warm while already parked defers subscription until the window shows.
+  setWindowParkVisible(false)
+  const hiddenWarm = warmWorkerDockFeed(target, '77777777-7777-4777-8777-777777777777', {
+    revision: 'feed-park-hidden:1',
+    open: true
+  })
+  expect(hiddenWarm.answered).toBeNull()
+  expect(rpc.subscribes).toBe(2)
+  setWindowParkVisible(true)
+  await Promise.resolve()
+  expect(rpc.subscribes).toBe(3)
+  hiddenWarm.release()
+  await Promise.resolve()
+  expect(rpc.unsubscribes).toBe(3)
+  expect(windowPark.listeners.size).toBe(0)
 })

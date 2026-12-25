@@ -228,7 +228,8 @@ export function createBrowserRouteGuestPopupController(input: {
         source,
         gesture,
         ...request,
-        features: details?.features
+        features: details?.features,
+        referrer: details?.referrer
       })
       const allowTab = !noOpener.preserveSandbox
       const openTab = (opener?: Electron.WebFrameMain | null) =>

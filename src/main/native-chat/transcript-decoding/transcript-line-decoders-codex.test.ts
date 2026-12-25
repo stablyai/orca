@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { buildEditCards } from '../../../shared/native-chat/tools/native-chat-edit-cards'
-import { decodeCodexTranscriptLine } from './transcript-line-decoders-codex'
+import {
+  decodeCodexTranscriptLine,
+  isCodexVisibleHistoryRecord
+} from './transcript-line-decoders-codex'
 import { mergeNativeChatMessages } from '../../../shared/native-chat/transcript/streaming/native-chat-merge'
 
 const PATCH = `apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: a.txt\n@@\n-old\n+new\n*** End Patch\nEOF`
+
+it('leaves response records with non-string types visible without coercing them', () => {
+  expect(
+    isCodexVisibleHistoryRecord(
+      { type: 'response_item', payload: { type: { toString: null } } },
+      true
+    )
+  ).toBe(true)
+})
 
 function responseItem(payload: Record<string, unknown>): string {
   return JSON.stringify({ type: 'response_item', timestamp: '2026-01-01T00:00:00Z', payload })
@@ -184,4 +196,41 @@ describe('Codex standalone generated images', () => {
       expect(decodeCodexTranscriptLine(completed(item), 'x')).toBeNull()
     }
   })
+})
+
+it('keeps the first indent of saved Codex text and reasoning blocks while dropping edge blank lines', () => {
+  const lines = [
+    JSON.stringify({
+      type: 'event_msg',
+      payload: { type: 'user_message', message: '\n\n  const x = 1\n' }
+    }),
+    JSON.stringify({
+      type: 'event_msg',
+      payload: { type: 'agent_message', message: '\r\r    return x\r' }
+    }),
+    responseItem({
+      type: 'reasoning',
+      summary: [{ type: 'summary_text', text: '\n  checked\n' }]
+    }),
+    JSON.stringify({
+      type: 'event_msg',
+      payload: {
+        type: 'item_completed',
+        item: {
+          type: 'AgentMessage',
+          id: 'm1',
+          content: [{ type: 'output_text', text: '\n    indented()\n' }]
+        }
+      }
+    })
+  ]
+
+  expect(
+    lines.map((line, index) => decodeCodexTranscriptLine(line, `line-${index}`))
+  ).toMatchObject([
+    { role: 'user', blocks: [{ type: 'text', text: '  const x = 1' }] },
+    { role: 'assistant', blocks: [{ type: 'text', text: '    return x' }] },
+    { role: 'reasoning', blocks: [{ type: 'text', text: '  checked' }] },
+    { role: 'assistant', blocks: [{ type: 'text', text: '    indented()' }] }
+  ])
 })

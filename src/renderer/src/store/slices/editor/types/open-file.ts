@@ -48,6 +48,7 @@ export type OpenFile = {
   /** Host grant for a file outside every workspace on `runtimeEnvironmentId`; never persisted. */
   terminalArtifactGrantId?: string
   /** Host provenance captured when the tab opened; mutations reject replacement owners. */
+  sourceControlOwnerHostId?: ExecutionHostId
   operationProvenance?: EditorFileOperationProvenance
   /** Why: preview tabs mirror a source file's live draft; storing its ID lets the preview follow unsaved edits without becoming editable. */
   markdownPreviewSourceFileId?: string

@@ -6,8 +6,10 @@ import type { LayoutApplyReply } from '../../../../shared/workspace-layout/works
 import type {
   LayoutCommandRunOptions,
   RuntimeLayoutApplyRun,
-  WindowLayoutCommand
+  WindowLayoutCommand,
+  WindowLayoutCommandFollowUps
 } from '../../terminal/layout/runtime-layout-apply'
+import { paneKeyOf } from '../../../../shared/workspace-layout/workspace-layout-model'
 import { withClosedTabPtyCleanup } from '../../terminal/recovery/layout-command-pane-starts'
 import type { WorkspaceLayoutReads } from '../../terminal/surface/workspace-layout-stream'
 import { findSavedBrowserPage } from '../../browser/headless/serve-browser-tab-layout'
@@ -56,6 +58,19 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
         run
       )
     )
+  }
+
+  /** A user's committed pane close retires the conversation it ended. A PTY-less close (host
+   *  cleanup, a withdrawn launch) ends none; sleep and restart stop on purpose and keep theirs. */
+  protected readonly layoutFollowUps: WindowLayoutCommandFollowUps = {
+    isPaneReplacing: (...args) => this.isPaneReplacing(...args),
+    pendingPaneMove: (...args) => this.pendingPaneMove(...args),
+    onUserPaneClose: (close, { stoppedPtys }) => {
+      const pty = stoppedPtys?.[0]
+      if (pty && this.intentionalPtyStops.claimExit(pty.ptyId, pty.incarnationId).length === 0) {
+        this.retireUserClosedPaneResumeFn?.(paneKeyOf(close.tabId, close.leafId))
+      }
+    }
   }
 
   /** User-closed tabs of main-owned workspaces, for reopen. In memory only. */
@@ -163,7 +178,8 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
           {
             url: page.url,
             worktree: `id:${worktreeId}`,
-            ...(page.profileId ? { profileId: page.profileId } : {}),
+            // Closed tabs saved with no profile belong to built-in 'default', not a newer default pick.
+            profileId: page.profileId ?? 'default',
             ...(page.groupId ? { targetGroupId: page.groupId } : {}),
             activate: true,
             ...(navigation ? { navigation } : {})

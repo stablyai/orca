@@ -1,4 +1,4 @@
-import type { ClaudeAccountBinding } from '../../../../../../shared/agent-accounts/claude/claude-account-binding'
+import { chatOrigin, type ChatOrigin } from './structured-agent-session-chat-origin'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { withCreateTabPerson, type ChatAuthor } from './structured-agent-session-create-tab-person'
@@ -23,10 +23,7 @@ import { attachFingerprintFields } from '../../../../../native-chat/agent-sessio
 import type { AgentSessionAttachParams } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionCaller } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import type {
-  StructuredAgentSessionResumeSource,
-  StructuredAgentSessionFirstMessage
-} from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import type { StructuredAgentSessionFirstMessage } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import '../../../../../native-chat/agent-session-wire/options/structured-agent-session-options-read'
 import { structuredAgentSessionOptionOverridesRefusal } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-intent'
 import type { StructuredAgentSessionCreateOptions } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-create'
@@ -39,6 +36,7 @@ import type { StructuredAgentId } from '../../../../../../shared/agent-session/l
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
+import { captureDesktopBrowserBridgeSessionCreatePin } from '../../../../desktop-browser-bridge/desktop-browser-bridge-requester'
 
 export type PreparedStructuredAgentSessionCreate = {
   host: StructuredAgentSessionHost
@@ -55,30 +53,29 @@ export { structuredAgentSessionCreateIntentFingerprint } from './structured-agen
 import { structuredAgentSessionCreateIntentFingerprint } from './structured-agent-session-create-intent'
 
 /** Run throwing pre-commit work inside resolveUncommittedStructuredCreate so clients receive a no-effects refusal. */
-export async function prepareStructuredAgentSessionCreateForWorktree(args: {
-  runtime: OrcaRuntimeService
-  /** Installs the host lazily; called at the same point the RPC handler always installed it. */
-  ensureHost: () => Promise<StructuredAgentSessionHost>
-  envelope: AgentSessionMutationEnvelope
-  worktree: string
-  agent: StructuredAgentId
-  caller: StructuredAgentSessionCaller
-  forkFrom?: { sessionId: string; throughItemId: string }
-  resumeFrom?: StructuredAgentSessionResumeSource
-  structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
-  /** Explicit picks override seed keys at rest; acquired in-process launches replace the seed. */
-  optionsMode?: 'replace-model-selection'
-  options?: Readonly<Record<string, string>>
-  /** Claude: a saved account of this host for this chat alone, in place of its project's. */
-  claudeAccount?: ClaudeAccountBinding
-  /** Use the caller-reserved tab id at publication; absent, derive the legacy id. Keep it outside launch fingerprints. */
-  tabId?: string
-  firstMessage?: StructuredAgentSessionFirstMessage
-  atRest?: boolean
-  userConversationName?: string
-  beforeFirstMessage?: () => void | Promise<void>
-  beforeDelivery?: () => boolean
-}): Promise<PreparedStructuredAgentSessionCreate> {
+export async function prepareStructuredAgentSessionCreateForWorktree(
+  args: ChatOrigin & {
+    runtime: OrcaRuntimeService
+    seedSource?: 'chat' | 'configured'
+    /** Installs the host lazily; called at the same point the RPC handler always installed it. */
+    ensureHost: () => Promise<StructuredAgentSessionHost>
+    envelope: AgentSessionMutationEnvelope
+    worktree: string
+    agent: StructuredAgentId
+    caller: StructuredAgentSessionCaller
+    structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
+    /** Explicit picks override seed keys at rest; acquired in-process launches replace the seed. */
+    optionsMode?: 'replace-model-selection'
+    options?: Readonly<Record<string, string>>
+    /** Use the caller-reserved tab id at publication; absent, derive the legacy id. Keep it outside launch fingerprints. */
+    tabId?: string
+    firstMessage?: StructuredAgentSessionFirstMessage
+    atRest?: boolean
+    userConversationName?: string
+    beforeFirstMessage?: () => void | Promise<void>
+    beforeDelivery?: () => boolean
+  }
+): Promise<PreparedStructuredAgentSessionCreate> {
   const fork = args.forkFrom
   if (fork && (args.resumeFrom || args.options || args.optionsMode || args.atRest !== true)) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
@@ -97,17 +94,13 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   // Adoption replay may need the record loaded from disk before source discovery can be skipped.
   let host = args.resumeFrom || args.forkFrom ? await args.ensureHost() : null
   const resolved = await args.runtime.resolveStructuredAgentSessionCreateIntent({
+    seedSource: args.seedSource,
     envelope: args.envelope,
     worktree: args.worktree,
     agent: args.agent,
     callerKey: args.caller.callerKey,
     structuredAgentCliSourceEvidence,
-    // A fork or an adopted conversation keeps the account its history is in.
-    ...(args.claudeAccount && !args.forkFrom && !args.resumeFrom
-      ? { claudeAccount: args.claudeAccount }
-      : {}),
-    ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
-    ...(args.forkFrom ? { forkFrom: args.forkFrom } : {})
+    ...chatOrigin(args)
   })
   const attachFingerprint = computeAgentSessionPayloadFingerprint({
     method: 'agentSession.attach',
@@ -201,44 +194,48 @@ export async function commitStructuredAgentSessionCreate(args: {
     ...(args.placedByWindow ? { placedByWindow: true } : {}),
     ...(args.tabPlacement ? { placement: args.tabPlacement } : {})
   }
-  if (prepared.atRest) {
-    return prepared.host.create(args.caller, prepared.attachParams, {
-      ...prepared.atRest,
-      ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {}),
-      ...(prepared.hostLaunchDirectory
-        ? { hostLaunchDirectory: prepared.hostLaunchDirectory }
-        : {}),
-      ...(tab
-        ? {
-            // A chat closed while it was being made gets no tab to show before main closes it.
-            publishTab: () => {
-              const sessionId = prepared.attachParams.envelope.sessionId
-              const tableId =
-                prepared.attachParams.surfaceTabId ?? structuredAgentSessionTabId(sessionId)
-              args.capture?.({ tableId, presentation: { raw: null, saved: [] } })
-              if (structuredAgentSessionClosedBeforeCreate(sessionId)) {
-                return Promise.resolve()
-              }
-              return args.runtime.publishStructuredAgentSessionTab({
-                person: tab.person,
-                workspaceId: tab.workspaceId,
-                sessionId,
-                agent: tab.agent,
-                activate: args.activate,
-                ...tabPlace,
-                ...(prepared.attachParams.surfaceTabId
-                  ? { tabId: prepared.attachParams.surfaceTabId }
-                  : {})
-              })
-            }
-          }
-        : {})
-    })
-  }
-  const result = await prepared.host.attach(args.caller, prepared.attachParams, {
+  const pin = captureDesktopBrowserBridgeSessionCreatePin(
+    args.runtime,
+    prepared.attachParams.envelope.sessionId
+  )
+  const hostOptions = {
     ...(prepared.hostLaunchDirectory ? { hostLaunchDirectory: prepared.hostLaunchDirectory } : {}),
     ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {})
-  })
+  }
+  if (prepared.atRest) {
+    return pin(
+      prepared.host.create(args.caller, prepared.attachParams, {
+        ...prepared.atRest,
+        ...hostOptions,
+        ...(tab
+          ? {
+              // A chat closed while it was being made gets no tab to show before main closes it.
+              publishTab: () => {
+                const sessionId = prepared.attachParams.envelope.sessionId
+                const tableId =
+                  prepared.attachParams.surfaceTabId ?? structuredAgentSessionTabId(sessionId)
+                args.capture?.({ tableId, presentation: { raw: null, saved: [] } })
+                if (structuredAgentSessionClosedBeforeCreate(sessionId)) {
+                  return Promise.resolve()
+                }
+                return args.runtime.publishStructuredAgentSessionTab({
+                  person: tab.person,
+                  workspaceId: tab.workspaceId,
+                  sessionId,
+                  agent: tab.agent,
+                  activate: args.activate,
+                  ...tabPlace,
+                  ...(prepared.attachParams.surfaceTabId
+                    ? { tabId: prepared.attachParams.surfaceTabId }
+                    : {})
+                })
+              }
+            }
+          : {})
+      })
+    )
+  }
+  const result = await pin(prepared.host.attach(args.caller, prepared.attachParams, hostOptions))
   if (!result.ok || !prepared.tab) {
     return result
   }

@@ -4,12 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LocalWatcherInstallToken } from './filesystem-watcher-lifecycle-state'
 
 const fake = vi.hoisted(() => ({
+  handle: vi.fn(),
   stat: vi.fn(async () => ({ isDirectory: () => true })),
   createWslWatcher: vi.fn(async () => ({ listeners: new Map() })),
   blockedWslDistroForPath: vi.fn(async () => null)
 }))
 
-vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
+vi.mock('electron', () => ({ ipcMain: { handle: fake.handle } }))
 vi.mock('node:fs/promises', () => ({ stat: fake.stat }))
 vi.mock('./filesystem-watcher-wsl', () => ({ createWslWatcher: fake.createWslWatcher }))
 vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => ({
@@ -18,6 +19,7 @@ vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) =>
 }))
 
 const { installLocalWatcher } = await import('./filesystem-watcher-local-install')
+const { registerFilesystemWatcherHandlers } = await import('./filesystem-watcher-handlers')
 const { noteWslBridgeOffline, resetWslBridgeOfflineForTests, setWslBridgeOfflineProjectRoots } =
   await import('../../../wsl/host-lifecycle/wsl-bridge-offline')
 
@@ -66,5 +68,19 @@ describe('watching a leftover bridge project', () => {
     expect(fake.stat).not.toHaveBeenCalled()
     expect(fake.createWslWatcher).not.toHaveBeenCalled()
     expect(scheduleRetry).not.toHaveBeenCalled()
+  })
+
+  it('gate on: answers the renderer "unavailable" and tells it watching is paused', async () => {
+    noteWslBridgeOffline(true)
+    registerFilesystemWatcherHandlers()
+    const watchWorktree = fake.handle.mock.calls.find(
+      ([channel]) => channel === 'fs:watchWorktree'
+    )![1]
+    const renderer = { ...sender, id: 2, send: vi.fn() }
+
+    expect(await watchWorktree({ sender: renderer }, { worktreePath: ROOT })).toBe('unavailable')
+    expect(renderer.send.mock.calls.filter(([channel]) => channel === 'fs:watchPaused')).toEqual([
+      ['fs:watchPaused', { worktreePath: ROOT, paused: true }]
+    ])
   })
 })

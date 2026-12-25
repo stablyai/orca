@@ -31,6 +31,7 @@ import type { OpenExplorerSearchOptions } from '../selection/file-explorer-searc
 export type FileExplorerSearchControl = {
   clear: () => void
   open: (options?: OpenExplorerSearchOptions) => void
+  refresh: () => void
 }
 
 /** Show all can list thousands of names; only the first screenful is checked against .gitignore. */
@@ -83,6 +84,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
 }): React.JSX.Element {
   const [initial] = useState(() => getInitialSearchDraft(activeWorktreeId))
   const [query, setQuery] = useState(initial.text)
+  const [refreshNonce, setRefreshNonce] = useState(0)
   const hasQuery = query.trim().length > 0
 
   const { nameFilterFiles, nameMatches, nameQuerySkipped, showingAllNames, showAllNameMatches } =
@@ -94,7 +96,8 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
       showDotfiles,
       // Why: legacy hosts still return ignored files; rank deeper so hiding them leaves five rows.
       remotePreviewLimit:
-        !showGitIgnoredFiles && activeRepoSupportsGit ? IGNORE_CHECK_WINDOW : undefined
+        !showGitIgnoredFiles && activeRepoSupportsGit ? IGNORE_CHECK_WINDOW : undefined,
+      refreshNonce
     })
   const operationOwner = nameFilterFiles.operationOwner
 
@@ -169,7 +172,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     onDismiss: dismissSearch,
     initial
   })
-  const { clearQuery, retireLatch, inputRef, field } = search
+  const { clearQuery, retireLatch, refreshTextSearch, inputRef, field } = search
   const { onQueryChange } = field
   const pendingFocusRef = useRef<'focus' | 'select' | 'caret-end' | null>(null)
   const focusSearchInput = useCallback(
@@ -224,10 +227,18 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
       }
     })
   }, [inputRef])
-  useImperativeHandle(controlRef, () => ({ clear: clearQuery, open: openSearch }), [
-    clearQuery,
-    openSearch
-  ])
+  const refreshSearch = useCallback(() => {
+    if (!hasQuery) {
+      return
+    }
+    setRefreshNonce((nonce) => nonce + 1)
+    refreshTextSearch()
+  }, [hasQuery, refreshTextSearch])
+  useImperativeHandle(
+    controlRef,
+    () => ({ clear: clearQuery, open: openSearch, refresh: refreshSearch }),
+    [clearQuery, openSearch, refreshSearch]
+  )
   const clearAndCloseForReveal = useCallback(() => {
     clearQuery()
     onCloseSearch(false)

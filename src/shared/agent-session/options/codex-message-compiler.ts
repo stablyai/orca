@@ -26,7 +26,10 @@ export type CodexMessageCompilerInputs = {
 export type StructuredMessageSteeringInputs =
   | { kind: 'other' }
   | { kind: 'codex-unavailable' }
-  | { kind: 'codex'; compiler: CodexMessageCompilerInputs }
+  | {
+      kind: 'codex'
+      compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'>
+    }
 
 export function codexServiceTierForFastMode(
   encoded: string,

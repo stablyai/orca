@@ -12,6 +12,7 @@ import type {
 } from './agent-status-child-work-evidence'
 import {
   applyAgentChildWorkLive,
+  applyResultModel,
   settleAgentChildWork,
   agentChildWorkRunVerdict,
   type AgentChildWorkEvidenceContext,
@@ -171,6 +172,8 @@ export function reconcileAgentChildWorkEvidence(
       )
     } else if (edge.type === 'operation') {
       applyOperation(ctx, edge)
+    } else if (edge.type === 'result-model') {
+      applyResultModel(ctx, edge)
     } else if (edge.type === 'ended') {
       applyEnded(ctx, edge)
     } else if (edge.type === 'removed') {

@@ -66,7 +66,8 @@ export const WorktreeSet = lazyZodSchema(() =>
       .object({
         remoteName: z.string(),
         branchName: z.string(),
-        remoteUrl: OptionalString
+        remoteUrl: OptionalString,
+        localBranchName: OptionalString
       })
       .nullable()
       .optional(),
@@ -77,6 +78,7 @@ export const WorktreeSet = lazyZodSchema(() =>
     deliveredDiffCommentSnapshots: z.array(DiffCommentDeliverySnapshotSchema).optional(),
     // Older clients may send unsupported review shapes alongside unrelated metadata edits.
     mobileDiffReview: MobileDiffReviewSchema.optional().catch(undefined),
+    mobileDiffReviewFileKey: z.string().min(1).optional(),
     parentWorktree: OptionalString,
     matchFolderWorkspaces: MatchFolderWorkspaces,
     /** Sent only to hosts advertising worktree.lineage.crossMachine; older hosts strip it. */
@@ -91,6 +93,19 @@ export const WorktreeSet = lazyZodSchema(() =>
     ifParentWorkspace: OptionalString
   }).superRefine((params, ctx) => {
     assertLinkedWorkItemSourceContextMatch(params, ctx)
+    const reviewKey = params.mobileDiffReviewFileKey
+    if (
+      reviewKey !== undefined &&
+      (!params.mobileDiffReview ||
+        !Object.hasOwn(params.mobileDiffReview.files, reviewKey) ||
+        params.mobileDiffReview.files[reviewKey].key !== reviewKey)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['mobileDiffReviewFileKey'],
+        message: 'The review update must include the file it changes.'
+      })
+    }
     if ((params.parentWorktree || params.crossStoreParent) && params.noParent === true) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

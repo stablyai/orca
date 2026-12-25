@@ -1,10 +1,13 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
+import {
+  ensureAgentHookBirthProof,
+  pendingAgentHookBirthProof
+} from '../../agent-hooks/installation/agent-hook-birth-proof'
+import { createAgentViewReconciler } from './provider-agent-view-reconcile'
 import type { Store } from '../../persistence/loading-store/store'
-import { installClaudeWorkspaceBindingLookup } from '../../claude-accounts/selection/claude-workspace-account-binding'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { splitWorktreeId } from '../../../shared/worktree/id'
+import { installClaudeStoreBindingLookup } from '../../claude-accounts/selection/claude-store-binding-lookup'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
 import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
@@ -17,9 +20,8 @@ import { resolveKimiHome } from '../../kimi/kimi-runtime-home'
 import { resolveLocalAccountUsageTarget } from '../../../shared/agent-accounts/local-account-runtime'
 import { resolveCodexRateLimitHomeUnlessStopped } from '../../rate-limits/providers/codex/codex-rate-limit-wsl-home-gate'
 import { createAccountRuntimeTargetSettingsSync } from '../../rate-limits/service/account-runtime-target-sync'
+import { resolveInactiveClaudeAccounts } from '../../rate-limits/inactive-claude-accounts'
 import { resolveInactiveCodexAccounts } from '../../rate-limits/inactive-codex-accounts'
-import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/selection/runtime-selection'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
@@ -52,7 +54,8 @@ export function createProviderAccountServices(
   }
 ): ProviderAccountServices {
   const agentView = getClaudeAgentViewService()
-  void agentView.reconcile(store.getSettings())
+  const reconcileAgentView = createAgentViewReconciler(store, agentView)
+  reconcileAgentView(ensureAgentHookBirthProof(store))
   const rateLimits = new RateLimitService()
   if (options.readingsFilePath) {
     rateLimits.setReadingsStore(new UsageReadingsStore(options.readingsFilePath))
@@ -69,26 +72,40 @@ export function createProviderAccountServices(
   }, onAntigravityChatAuthChanged)
   setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled)
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
-  const codexAccounts = new CodexAccountService(
-    store,
-    rateLimits,
-    codexRuntimeHome,
-    options.codexAccountLifecycle
-  )
-  const claudeRuntimeAuth = new ClaudeRuntimeAuthService(store)
-  installClaudeWorkspaceBindingLookup({
-    getRepo: (id) => store.getRepo(id),
-    getFolderWorkspace: (id) => store.getFolderWorkspace(id),
-    getProjectGroups: () => store.getProjectGroups(),
-    getWorktree: (id) => {
-      const repoId = splitWorktreeId(id)?.repoId
-      const repo = repoId ? store.getRepo(repoId) : undefined
-      return repo
-        ? (store.getWorktreeMetaForHost(id, getRepoExecutionHostId(repo)) ??
-            store.getWorktreeMeta(id))
-        : store.getWorktreeMeta(id)
+  const codexAccounts = new CodexAccountService(store, rateLimits, codexRuntimeHome, {
+    ...options.codexAccountLifecycle,
+    // Reauthenticating a managed Codex account rewrites auth.json in place; recycle stale app-servers.
+    onAccountReauthenticated: async (account) => {
+      try {
+        await options.codexAccountLifecycle?.onAccountReauthenticated?.(account)
+      } catch (error: unknown) {
+        console.warn('[accounts] Codex reauthentication lifecycle hook failed:', error)
+      }
+      try {
+        const [
+          { retireCodexAuthForHome },
+          { releaseIdleChatsOnOtherAccount },
+          { normalizeRuntimePathForComparison }
+        ] = await Promise.all([
+          import('../../codex/structured/launch/codex-auth-retirement'),
+          import('../../native-chat/agent-session-wire/host/structured-agent-session-account-switch'),
+          import('../../../shared/file-access/cross-platform-path')
+        ])
+        retireCodexAuthForHome(account.codexHome, account.accountId)
+        const targetHome = normalizeRuntimePathForComparison(account.codexHome)
+        await releaseIdleChatsOnOtherAccount(
+          getStructuredAgentSessionHost(),
+          'codex',
+          () => true,
+          (homePath) => normalizeRuntimePathForComparison(homePath) === targetHome
+        )
+      } catch (error: unknown) {
+        console.warn('[accounts] Failed to recycle Codex chats after reauthentication:', error)
+      }
     }
   })
+  const claudeRuntimeAuth = new ClaudeRuntimeAuthService(store)
+  installClaudeStoreBindingLookup(store)
   const claudeAccounts = new ClaudeAccountService(store, rateLimits, claudeRuntimeAuth)
   // Chats' agents (a bot's too) keep the account they launched with: idle ones restart on the new one.
   claudeAccounts.onSelectionApplied((committed) => {
@@ -121,7 +138,7 @@ export function createProviderAccountServices(
       .then(({ noteChatNotMovedToAccount }) =>
         noteChatNotMovedToAccount(getStructuredAgentSessionHost(), {
           ...chat,
-          to: AGY_HOST_SELECTION.label(chat.to) ?? 'the selected account'
+          to: AGY_HOST_SELECTION.label(chat.to)
         })
       )
       .catch((error: unknown) => {
@@ -145,7 +162,14 @@ export function createProviderAccountServices(
     store.getSettings()
   )
   store.onSettingsChanged((updates, settings) => {
-    void agentView.reconcile(settings)
+    reconcileAgentView(pendingAgentHookBirthProof(), settings)
+    if (
+      'agentHookAdmission' in updates ||
+      'agentStatusHooksEnabled' in updates ||
+      'disabledTuiAgents' in updates
+    ) {
+      claudeRuntimeAuth.router.resumeDeferredHooks()
+    }
     if (
       'disabledTuiAgents' in updates ||
       'claudeManagedAccounts' in updates ||
@@ -268,23 +292,9 @@ export function createProviderAccountServices(
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   installStatusBarUsagePolicySync(store, rateLimits, options.statusBarVisibility)
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())
-  rateLimits.setInactiveClaudeAccountsResolver(() => {
-    const settings = store.getSettings()
-    const selection = normalizeClaudeRuntimeSelection(settings)
-    // The host selection is read here while the live meter reads a WSL lane, or it has no reading.
-    const liveHost = rateLimits.claudeFetchRuntime() === 'host' ? selection.host : null
-    const activeIds = new Set([liveHost, ...Object.values(selection.wsl)].filter(Boolean))
-    const inactive = settings.claudeManagedAccounts
-      .filter((account) => !activeIds.has(account.id))
-      .map((account) => ({
-        id: account.id,
-        managedAuthRuntime: account.managedAuthRuntime,
-        wslDistro: account.wslDistro,
-        wslLinuxAuthPath: account.wslLinuxAuthPath
-      }))
-    // System default has no saved id, so it is read under its own key while a saved host account is selected.
-    return selection.host ? [...inactive, { id: HOST_SYSTEM_DEFAULT_USAGE_IDS.claude }] : inactive
-  })
+  rateLimits.setInactiveClaudeAccountsResolver(() =>
+    resolveInactiveClaudeAccounts(store.getSettings(), rateLimits.claudeFetchRuntime())
+  )
   rateLimits.setInactiveCodexAccountsResolver(() =>
     resolveInactiveCodexAccounts(store.getSettings(), (account) =>
       codexRuntimeHome.resolveCodexManagedAccountHomeForInactiveFetch(account)

@@ -1,6 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import { BotPanelFrame } from '../../component-fixtures/BotPanelFrame'
 import {
-  BotPanelFrame,
   botPanelPage,
   fixtureChat,
   fixtureCos,

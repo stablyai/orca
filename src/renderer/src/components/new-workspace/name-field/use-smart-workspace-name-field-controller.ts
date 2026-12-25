@@ -1,8 +1,15 @@
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
   getActiveWorkspaceEmojiShortcode,
-  searchWorkspaceEmojiShortcodes
+  replaceCompletedWorkspaceEmojiShortcode,
+  searchWorkspaceEmojiShortcodes,
+  type WorkspaceEmojiReplacement
 } from '@/lib/workspace/display/workspace-emoji-shortcodes'
+import {
+  isWorkspaceEmojiShortcodeDatasetLoaded,
+  loadWorkspaceEmojiShortcodeDataset,
+  useWorkspaceEmojiShortcodeDataset
+} from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
 import type { StandardEmojiShortcodeEntry } from '../../../../../shared/text/emoji-shortcode-catalog'
 import type { SmartWorkspaceNameFieldProps } from './smart-workspace-name-field-model'
 import { useWorkItemSourceSearch } from '../source-search/use-work-item-source-search'
@@ -18,6 +25,9 @@ import { taskSourceRelayedWslHost } from '../../../../../shared/work-items/task-
 
 export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFieldProps) {
   const t = useTranslate()
+  const resultsListRef = useRef<HTMLDivElement>(null)
+  const showResultsLoadingRef = useRef<() => void>(null)
+  const resultsRetryRef = useRef<HTMLButtonElement>(null)
   const search = useWorkItemSourceSearch({
     ...props,
     defaultLinearWorkspaceId: 'all',
@@ -48,9 +58,13 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     () => getActiveWorkspaceEmojiShortcode(value, emojiCursor),
     [emojiCursor, value]
   )
+  const emojiDatasetReady = useWorkspaceEmojiShortcodeDataset(!disabled)
   const emojiSuggestions: StandardEmojiShortcodeEntry[] = useMemo(
-    () => (activeEmojiShortcode ? searchWorkspaceEmojiShortcodes(activeEmojiShortcode.query) : []),
-    [activeEmojiShortcode]
+    () =>
+      activeEmojiShortcode && emojiDatasetReady
+        ? searchWorkspaceEmojiShortcodes(activeEmojiShortcode.query)
+        : [],
+    [activeEmojiShortcode, emojiDatasetReady]
   )
   const emojiMenuOpen =
     !disabled &&
@@ -77,8 +91,7 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     }
     search.setMode(mode)
     if (!search.disabled && mode !== 'text') {
-      focus.markSourcePopoverUserEngaged()
-      focus.setOpen(true)
+      focus.openSourcePopover(mode)
     } else {
       focus.setOpen(false)
     }
@@ -95,6 +108,62 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     allowCrossRepoProjectAdd: props.allowCrossRepoProjectAdd ?? true
   }
   const actions = useSmartWorkspaceNameFieldActions(foundation, { ...search, activeEmojiShortcode })
+  const { applyEmojiReplacement } = actions
+  // An edit made before the dataset resolved skipped completion; re-run it once when the dataset lands.
+  const skippedEmojiCompletionRef = useRef(false)
+  const completeEmojiShortcode = useCallback(
+    (nextValue: string, nextCursor: number | null): WorkspaceEmojiReplacement | null => {
+      if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
+        skippedEmojiCompletionRef.current = true
+        void loadWorkspaceEmojiShortcodeDataset()
+      }
+      return replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
+    },
+    []
+  )
+  useEffect(() => {
+    if (!emojiDatasetReady || !skippedEmojiCompletionRef.current) {
+      return
+    }
+    skippedEmojiCompletionRef.current = false
+    const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(value, emojiCursor)
+    if (completedEmoji) {
+      applyEmojiReplacement(completedEmoji)
+    }
+  }, [applyEmojiReplacement, emojiCursor, emojiDatasetReady, value])
+  const { handleSelect } = actions
+  const autoSelectedJiraValueRef = useRef<string | null>(null)
+  const { jiraSource, rows } = search
+  const { focusToKeepOnAutoSelectRef, localInputRef } = focus
+  useEffect(() => {
+    const trimmed = value.trim()
+    if (autoSelectedJiraValueRef.current !== trimmed) {
+      autoSelectedJiraValueRef.current = null
+    }
+    const row = rows[0]
+    // Why: a settled URL lookup leaves only the resolved issue row; removing that pick with the same URL still in the field must stick.
+    if (
+      !jiraSource.boundSourceContext ||
+      row?.kind !== 'jira' ||
+      autoSelectedJiraValueRef.current !== null
+    ) {
+      return
+    }
+    autoSelectedJiraValueRef.current = trimmed
+    const active = document.activeElement
+    focusToKeepOnAutoSelectRef.current =
+      active !== null && active !== document.body && active !== localInputRef.current
+        ? active
+        : null
+    handleSelect(row)
+  }, [
+    focusToKeepOnAutoSelectRef,
+    handleSelect,
+    jiraSource.boundSourceContext,
+    localInputRef,
+    rows,
+    value
+  ])
   const copy = getSmartWorkspaceNameFieldCopy(
     {
       ...search,
@@ -105,11 +174,15 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
   const jiraRelayedWslMachine = useJiraRelayedWslMachine(props.jiraSourceContext)
   return {
     ...foundation,
+    resultsListRef,
+    showResultsLoadingRef,
+    resultsRetryRef,
     jiraRelayedWslMachine,
     ...actions,
     ...copy,
     handleModeChange,
     handleEmojiPickerValueChange,
+    completeEmojiShortcode,
     activeEmojiShortcode,
     emojiSuggestions,
     emojiMenuOpen,

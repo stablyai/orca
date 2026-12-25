@@ -41,6 +41,7 @@ import { reviewHeldBrowserExtensionUpdate } from './web-store/browser-extension-
 import { withBrowserExtensionLock } from './installation/browser-extension-mutation-lock'
 import {
   BROWSER_EXTENSION_SUPPORT_DISABLED_ERROR,
+  ensureBrowserExtensionSupportInitialized,
   isBrowserExtensionSupportEnabled
 } from './browser-extension-support'
 import {
@@ -69,6 +70,7 @@ async function settle(action: () => Promise<void>): Promise<BrowserExtensionActi
       failure: { reason: 'support-disabled' }
     }
   }
+  await ensureBrowserExtensionSupportInitialized()
   try {
     await action()
     return { ok: true }

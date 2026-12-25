@@ -25,7 +25,7 @@ export type StructuredAgentSessionTurnCompletionSubscriber = {
   /** The session closed; a turn it was running ends with no completion. */
   onClosed?: (sessionId: string) => void
   /** Every status observation, before any filtering: whether its lead turn runs now. */
-  onObserved?: (sessionId: string, running: boolean) => void
+  onObserved?: (sessionId: string, running: boolean, awaitingPerson?: boolean) => void
   /** Given a reader of a chat's status as its journal stands now (null when not loaded here). */
   readsState?: (read: ChatStateReader) => void
 }
@@ -94,13 +94,13 @@ export class TurnCompletionSubscriberRegistry {
     return this.observed.size > 0
   }
 
-  notifyObserved(sessionId: string, running: boolean): void {
+  notifyObserved(sessionId: string, running: boolean, awaitingPerson = false): void {
     for (const subscriber of this.observed) {
       if (subscriber.sessionId !== undefined && subscriber.sessionId !== sessionId) {
         continue
       }
       try {
-        subscriber.onObserved?.(sessionId, running)
+        subscriber.onObserved?.(sessionId, running, awaitingPerson)
       } catch {
         // One reader's failure never costs this commit its attention edge.
       }

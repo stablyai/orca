@@ -8,22 +8,33 @@ export type CreatedDispatch = {
   creatorPaneKey: string | null
 }
 
-// Each creator column is matched through its own index; ids arrive as one JSON array, so no variable limit.
+// Rank only rowids from the creator indexes. A Dispatch matching both creators counts once before LIMIT.
 export const DISPATCHES_CREATED_BY_ANY_SQL = `
-  WITH created AS (
-    SELECT rowid AS seq, id, status, creator_orca_session_id, creator_pane_key FROM dispatch_contexts
+  WITH sessions AS (
+    SELECT rowid AS seq FROM dispatch_contexts INDEXED BY idx_dispatch_creator_orca_session_id
     WHERE creator_orca_session_id IN (SELECT value FROM json_each(?1))
-    UNION ALL
-    SELECT rowid AS seq, id, status, creator_orca_session_id, creator_pane_key FROM dispatch_contexts
+    ORDER BY seq DESC LIMIT ?3
+  ), panes AS (
+    SELECT rowid AS seq FROM dispatch_contexts INDEXED BY idx_dispatch_creator_pane_key
     WHERE creator_pane_key IN (SELECT value FROM json_each(?2))
-      AND (creator_orca_session_id IS NULL OR creator_orca_session_id NOT IN (SELECT value FROM json_each(?1)))
+    ORDER BY seq DESC LIMIT ?3
+  ), recent AS (
+    SELECT seq FROM sessions UNION SELECT seq FROM panes
+    ORDER BY seq DESC LIMIT ?3
   )
-  SELECT id, creator_orca_session_id, creator_pane_key FROM created
-  WHERE status IN ('pending', 'dispatched')
-  UNION
-  SELECT id, creator_orca_session_id, creator_pane_key FROM (
-    SELECT * FROM created ORDER BY seq DESC LIMIT ?3
-  )`
+  SELECT id, creator_orca_session_id, creator_pane_key FROM dispatch_contexts
+  WHERE rowid IN (
+    SELECT seq FROM recent
+    UNION ALL
+    SELECT rowid FROM dispatch_contexts INDEXED BY idx_dispatch_active_creator_orca_session
+    WHERE status IN ('pending', 'dispatched')
+      AND creator_orca_session_id IN (SELECT value FROM json_each(?1))
+    UNION ALL
+    SELECT rowid FROM dispatch_contexts INDEXED BY idx_dispatch_creator_pane_key
+    WHERE status IN ('pending', 'dispatched')
+      AND creator_pane_key IN (SELECT value FROM json_each(?2))
+  )
+  ORDER BY id`
 
 /** In one query: every unsettled Dispatch these chats or panes created, and their newest `recentLimit` of any status. */
 export function listDispatchesCreatedByAny(

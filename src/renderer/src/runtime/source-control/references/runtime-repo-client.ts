@@ -24,11 +24,17 @@ export type RuntimeRepoBaseRefDefault = {
 
 export async function getRuntimeRepoBaseRefDefault(
   hostId: ExecutionHostId,
-  repoId: string
+  repoId: string,
+  /** A user act (the picker's Retry): it may start this machine's stopped WSL distro. */
+  options: { wakeWslDistro?: boolean } = {}
 ): Promise<RuntimeRepoBaseRefDefault> {
   const target = repoHostTarget(hostId)
   if (target.kind !== 'environment') {
-    return window.api.repos.getBaseRefDefault({ repoId, hostId })
+    return window.api.repos.getBaseRefDefault({
+      repoId,
+      hostId,
+      ...(options.wakeWslDistro ? { wakeWslDistro: true } : {})
+    })
   }
   return callRuntimeRpc<RuntimeRepoBaseRefDefault>(
     target,
@@ -61,14 +67,21 @@ export async function searchRuntimeRepoBaseRefs(
   hostId: ExecutionHostId,
   repoId: string,
   query: string,
-  limit: number
+  limit: number,
+  options: { wakeWslDistro?: boolean } = {}
 ): Promise<string[]> {
   if (!isRuntimeRepoRefSearchQueryWithinLimit(query)) {
     return []
   }
   const target = repoHostTarget(hostId)
   if (target.kind !== 'environment') {
-    return window.api.repos.searchBaseRefs({ repoId, query, limit, hostId })
+    return window.api.repos.searchBaseRefs({
+      repoId,
+      query,
+      limit,
+      hostId,
+      ...(options.wakeWslDistro ? { wakeWslDistro: true } : {})
+    })
   }
   const result = await callRuntimeRpc<{ refs: string[]; truncated: boolean }>(
     target,

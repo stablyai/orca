@@ -97,10 +97,13 @@ export function adoptQuietSearchFieldsForItem(args: {
   tryFamily(
     'state',
     () => {
-      args.patchWorkItem(args.item.id, { state: args.serverItem.state }, args.item.repoId, {
-        sourceContext: args.sourceContext,
-        ownerRepo
-      })
+      const { state, type, stateReason } = args.serverItem
+      args.patchWorkItem(
+        args.item.id,
+        type === 'issue' ? { state, stateReason } : { state },
+        args.item.repoId,
+        { sourceContext: args.sourceContext, ownerRepo }
+      )
     },
     () => {
       const last = getLastConfirmedClientValue(

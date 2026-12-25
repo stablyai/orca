@@ -75,6 +75,26 @@ describe('attach onto a terminal other than the one the pane named', () => {
     resetRemoteRuntimeTransport()
   })
 
+  it('subscribes at the latest grid when the renderer refits during host resolution', async () => {
+    const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
+    const transport = createRemoteRuntimePtyTransport('env-1', {
+      worktreeId: 'wt-1',
+      tabId: 'tab-1',
+      leafId: 'pane:1'
+    })
+    onTestFinished(() => transport.destroy?.())
+    transport.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      cols: 98,
+      rows: 24,
+      callbacks: {}
+    })
+    transport.resize(100, 25, { claim: true })
+    await vi.waitFor(() =>
+      expect(latestSubscribePayload().viewport).toEqual({ cols: 100, rows: 25 })
+    )
+  })
+
   // A server pane binds in attachHostSessionMirror, the path that swallowed later typing.
   it('drops old keys with the notice and sends new keys to the new terminal', async () => {
     const { transport, onTypingDiscardedBeforeBind } = await attachOntoDifferentTerminal()

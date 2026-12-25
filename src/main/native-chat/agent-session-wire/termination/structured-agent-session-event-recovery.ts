@@ -62,6 +62,7 @@ export class StructuredAgentSessionEventRecovery {
     return {
       ...this.context,
       logger: deps.logger,
+      providerDisconnected: (id) => deps.turnContext?.providerDisconnected?.(id),
       startupAttempts: runtimeState.startupAttempts,
       startFlights: runtimeState.startFlights,
       holdUnrunSends: async (sessionId, fence, cause) => {

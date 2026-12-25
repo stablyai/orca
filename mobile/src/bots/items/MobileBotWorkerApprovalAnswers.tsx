@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Text, View } from 'react-native'
 import { approvalRecordTool } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-tool'
+import { workerApprovalOfferedDecisions } from '../../../../src/shared/orchestration/approvals/worker-approval-payload'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -166,15 +167,17 @@ export function WorkerApprovalAnswers({
     return null
   }
   const { approvals, entry, summaryLine, consent } = prompt
-  const choices = entry.approval.allowedActions.map((decision) => {
+  const choices = workerApprovalOfferedDecisions(entry.approval).map((decision) => {
     const label =
       decision === 'allow'
         ? t('chat.workerApproval.allow', 'Allow')
-        : t('chat.workerApproval.deny', 'Deny')
+        : decision === 'allowForSession'
+          ? t('chat.approval.allowForSession', 'Allow for this session')
+          : t('chat.workerApproval.deny', 'Deny')
     return {
       key: `${entry.approval.approvalId}:${decision}`,
       label,
-      quiet: decision !== 'allow',
+      quiet: decision === 'deny',
       onPress: () =>
         answer(sent(t, label), () => approvals.answer(entry, decision), {
           workerApproval: {

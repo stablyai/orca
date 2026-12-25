@@ -22,11 +22,12 @@ import {
   type AgentJournalToolCallItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
-/** `call` reads the running call the request names; it fills a request that carries only its id. */
+/** `call` reads the running call the request names; it and `dialect` fill in a request with no title. */
 export function acpPermissionPresentation(
   params: unknown,
   description?: string,
-  call?: () => AgentJournalToolCallItem | undefined
+  call?: () => AgentJournalToolCallItem | undefined,
+  dialect?: AcpDialect
 ): AcpRequestPresentation {
   // Runtime parsing already reported dropped fields.
   const request = readAcpPermissionRequest(params, () => {})
@@ -34,18 +35,22 @@ export function acpPermissionPresentation(
     throw new AcpRpcError(-32602, 'Invalid ACP permission request')
   }
   const { toolCall, options } = request
-  const idOnly =
-    !toolCall.title &&
-    !toolCall.name &&
-    (toolCall.rawInput === undefined || toolCall.rawInput === null)
-  const announced = idOnly ? call?.() : undefined
+  const plan = dialect?.planApproval?.(toolCall)
+  const untitled = !plan && !toolCall.title
+  const announced = untitled ? call?.() : undefined
+  const toolName = untitled
+    ? (dialect?.toolName?.(toolCall) ?? toolCall.name ?? announced?.name)
+    : undefined
+  const title = plan ? 'Review proposed plan' : toolName ? `Allow ${toolName}?` : toolCall.title
+  const input = untitled ? (toolCall.rawInput ?? announced?.input) : plan?.text
   return {
     body: {
       kind: 'approval',
-      title: announced ? `Allow ${announced.name}?` : (toolCall.title ?? 'Permission requested'),
-      ...(announced ? { toolName: announced.name } : {}),
+      title: title || 'Permission requested',
+      ...(toolName ? { toolName } : {}),
       ...(description ? { description } : {}),
-      detail: announced ? toolInputDetail(announced.input) : null,
+      ...(plan ? { subject: plan } : {}),
+      detail: toolInputDetail(input),
       options: options.map((option) => ({
         id: option.optionId,
         label: option.name,
@@ -195,7 +200,12 @@ export function translateAcpRequest(
   const presentation =
     options.dialect.request?.(method, params) ??
     (method === 'session/request_permission'
-      ? acpPermissionPresentation(params, undefined, () => runningCall(options.tools, callId))
+      ? acpPermissionPresentation(
+          params,
+          undefined,
+          () => runningCall(options.tools, callId),
+          options.dialect
+        )
       : undefined) ??
     (method === ACP_FORM_ELICITATION_METHOD
       ? isAcpUrlElicitation(params)

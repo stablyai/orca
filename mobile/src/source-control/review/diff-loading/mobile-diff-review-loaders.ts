@@ -231,7 +231,10 @@ export async function loadMobileDiffReviewDiff(
     kind: 'ready',
     itemKey: input.itemKey,
     lines: highlightMobileDiffLines(diff.lines, language),
-    truncated: diff.truncated
+    truncated: diff.truncated,
+    // Raw fetched text, so whitespace settings and the preview cap never change a note's content id.
+    unstagedDiffContent:
+      input.scope === 'unstaged' ? [result.originalContent, result.modifiedContent] : undefined
   }
 }
 

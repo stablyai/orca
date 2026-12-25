@@ -222,6 +222,7 @@ export default function TerminalPaneHeaderOverlay({
                   folderPath={cwd}
                   tabSources={tabSources}
                   notice={restoredNotice(sessionRestoredBannerPaneIds, pane.id)}
+                  onBeginPaneDrag={paneCount > 1 ? onBeginPaneDrag : undefined}
                   onStartRename={onStartRename}
                 />
               ) : title ? (

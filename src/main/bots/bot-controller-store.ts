@@ -1,4 +1,5 @@
 import type { Bot, BotAgent } from '../../shared/bot-types'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import type { BotLaunch } from '../../shared/bots/bot-launch'
 import {
@@ -57,7 +58,7 @@ export function requireBotOfferStore(store: BotStore): asserts store is BotOffer
 // Its home folder is already made or gone on disk, so the record must not wait out the save debounce: a
 // quit or crash inside it would bring back a deleted bot, or lose a new one's record beside its folder.
 export async function persistBotStore(store: BotStore): Promise<void> {
-  await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
+  await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false, trackedOnly: true })
 }
 
 function isBotStore(store: RuntimeStore | null): store is RuntimeStore & BotStore {
@@ -161,13 +162,15 @@ export type BotHomeSave = BotHomePointer & {
   onlyIfSameHomeRoot?: (sessionId: string) => string
 }
 
-/** Per-Home entry changes (null removes one); `replace` starts from none. */
+/** Per-Home/group entry changes (null removes one); `replace` starts from none. */
 export type BotHomeFollowChanges = {
   replace?: true
   entries: Record<string, BotHomeFollowEntry | null>
+  /** When supplied by a full sync pass, stale removed group member session entries are pruned. */
+  activeGroupSessionIds?: readonly string[]
 }
 
-/** The bot's per-Home follow entries after `changes`, kept to its current Homes. */
+/** The bot's per-Home (and active group member) follow entries after `changes`. */
 export function homesFollowed(
   bot: Bot,
   changes?: BotHomeFollowChanges
@@ -185,7 +188,14 @@ export function homesFollowed(
     }
   }
   const homes = new Set(botHomes(bot).map((home) => home.sessionId))
-  const kept = Object.entries(entries).filter(([sessionId]) => homes.has(sessionId))
+  const activeGroups = changes?.activeGroupSessionIds
+    ? new Set(changes.activeGroupSessionIds)
+    : null
+  const kept = Object.entries(entries).filter(
+    ([sessionId]) =>
+      homes.has(sessionId) ||
+      (isBotGroupMemberSession(sessionId) && (!activeGroups || activeGroups.has(sessionId)))
+  )
   return kept.length > 0 ? Object.fromEntries(kept) : undefined
 }
 

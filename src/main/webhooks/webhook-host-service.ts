@@ -68,7 +68,7 @@ export type WebhookHostServiceDeps = {
   /** The bot's "couldn't finish" notification, on this computer and paired phones; never an agent turn. */
   notifyOwner: (
     bot: Bot,
-    automation: Pick<Automation, 'name'>,
+    automation: Pick<Automation, 'name' | 'bot'>,
     notice: { title: string; body: string }
   ) => void
   runForEvent: (

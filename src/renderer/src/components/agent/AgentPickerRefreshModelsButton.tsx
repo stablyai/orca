@@ -50,6 +50,8 @@ export function AgentPickerRefreshModelsButton({
           aria-label={label}
           disabled={disabled || refreshing}
           onClick={refresh}
+          // Why: a click keeps focus, and typing, in the search field.
+          onMouseDown={(event) => event.preventDefault()}
           // The model list picks its highlighted row on Enter; this button's keys are its own.
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') {

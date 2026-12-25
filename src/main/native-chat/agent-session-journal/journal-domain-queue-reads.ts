@@ -135,7 +135,8 @@ export function readJournalDomainQueuePauses(
   db: Database.Database,
   target: Target,
   reopenFloor: JournalReopenFloor | null,
-  rows = readJournalDomainLiveQueueRows(db, target)
+  rows = readJournalDomainLiveQueueRows(db, target),
+  releasedMailTurn?: string
 ): DerivedQueuePause[] {
   const cards = rows
     .map(({ card }) => card)
@@ -144,7 +145,8 @@ export function readJournalDomainQueuePauses(
     db,
     target,
     reopenFloor,
-    cards.map((card) => card.messageId)
+    cards.map((card) => card.messageId),
+    releasedMailTurn
   )
   const { cleared } = context.marks
   return deriveQueuePauses({

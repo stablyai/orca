@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import {
   getFileExplorerOperationRoute,
   useFileListOperationOwner
@@ -177,7 +178,7 @@ export function openWorkspaceSymbolHit(
     if (!fileId) {
       return
     }
-    if (language === 'markdown') {
+    if (lineRevealNeedsSourceView(hit.filePath, language)) {
       state.setMarkdownViewMode(fileId, 'source')
     }
     state.setPendingEditorReveal({

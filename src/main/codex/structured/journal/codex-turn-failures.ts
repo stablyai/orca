@@ -76,6 +76,7 @@ export class CodexTurnFailures {
         payload: unknown,
         frame: Omit<UnhandledProviderFrameJournalItem, 'body'> & CodexFrameRow
       ) => CodexJournalTranslationAdmission
+      onAuthFailure?: () => void
     }
   ) {
     this.usageLimits = new CodexUsageLimits(Date.now, deps.localClock === true)
@@ -94,7 +95,11 @@ export class CodexTurnFailures {
     if (!translated) {
       return CODEX_JOURNAL_ADMITTED
     }
-    const failure = this.failure(errorPayload, threadId, this.deps.account?.())
+    const receipt = this.receipt()
+    const failure = this.failure(errorPayload, threadId, receipt.observedAt)
+    if (failure.kind === 'notSignedIn') {
+      this.deps.onAuthFailure?.()
+    }
     const admission = this.deps.append(threadId, payload, {
       ...translated,
       body: {
@@ -106,7 +111,7 @@ export class CodexTurnFailures {
           surface: 'row'
         })
       },
-      ...this.receipt(),
+      ...receipt,
       ...(ifAbsent ? { ifAbsent } : {})
     })
     if (admission.accepted) {
@@ -167,7 +172,7 @@ export class CodexTurnFailures {
     })
   }
 
-  private failure(payload: unknown, threadId: string, account?: AgentSessionAccountKind) {
+  private failure(payload: unknown, threadId: string, failureAt: number | undefined) {
     let info = readCodexErrorInfo(payload)
     const key = scopeKey(threadId, readCodexTurnId(payload))
     const previous = key ? this.evidence.get(key) : undefined
@@ -188,7 +193,8 @@ export class CodexTurnFailures {
       }
     }
     const existing =
-      this.usageLimits.failure(effective) ?? codexAuthenticationFailure(effective, account)
+      this.usageLimits.failure(effective, failureAt) ??
+      codexAuthenticationFailure(effective, this.deps.account?.())
     if (existing) {
       // Sign-in advice must not quote provider text; the bounded frame retains diagnostics.
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing

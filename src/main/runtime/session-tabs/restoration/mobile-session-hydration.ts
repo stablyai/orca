@@ -17,10 +17,7 @@ import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { buildHeadlessMobileSessionTerminalTabs } from '../../terminal/surface/mobile-session-terminal-projection'
 import { buildHeadlessMobileSessionEditorTabs } from './headless-editor-tabs'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type {
-  RuntimeMobileSessionTabGroup,
-  RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   collectHeadlessParentTabOrder,
   getHeadlessMobileSessionGroupId,
@@ -28,12 +25,10 @@ import {
   pickRestoredActiveGroupId
 } from '../../terminal/surface/mobile-session-layout-projection'
 import {
-  appendChatTabOrder,
   keepSnapshotChatTabs,
-  mergeMobileSessionSnapshotTabs,
-  mergeMobileSessionTabGroups
+  mergeMobileSessionSnapshotTabs
 } from '../../session-lifecycle/projection/mobile-session-tab-merge'
-import { appendBrowserTabOrder } from '../../session-lifecycle/projection/mobile-session-browser-group-projection'
+import { buildHydratedMobileSessionTabGroups } from './headless-hydration-tab-groups'
 import { headlessMobileSnapshotContentUnchanged } from '../publication/mobile-session-snapshot-equality'
 import { windowOwns } from '../person/person-workspace-target'
 
@@ -247,48 +242,22 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
           editorTabs.find((tab) => tab.isActive) ??
           mergedTabs[0] ??
           null
-        // Editors ride with browsers: both keep their persisted group, unlike terminal parents.
-        const mergedBrowserOrder = mergedTabs
-          .filter((tab) => tab.type === 'browser' || tab.type === 'markdown' || tab.type === 'file')
-          .map((tab) => tab.id)
-        // Restore persisted split groups or cold rebuilds coalesce them into one.
-        const hasCurrentNavigation = currentNavigation?.tabGroups !== undefined
-        const navigationGroups = hasCurrentNavigation
-          ? currentNavigation.tabGroups
-          : session.tabGroups?.[entryWorktreeId]
-        const navigationLayout = hasCurrentNavigation
-          ? currentNavigation.tabGroupLayout
-          : session.tabGroupLayouts?.[entryWorktreeId]
-        const navigationActiveGroupId = hasCurrentNavigation
-          ? currentNavigation.activeGroupId
-          : session.activeGroupIdByWorktree?.[entryWorktreeId]
-        const activeTopLevelId = !mergedActiveTab
-          ? null
-          : mergedActiveTab.type === 'terminal'
-            ? mergedActiveTab.parentTabId
-            : mergedActiveTab.id
-        // Saved groups without a saved active group record no selection; keep the restored tab selected.
-        const restoredGroups =
-          hasCurrentNavigation || navigationActiveGroupId || !activeTopLevelId
-            ? navigationGroups
-            : navigationGroups?.map((group) =>
-                group.activeTabId === null && group.tabOrder.includes(activeTopLevelId)
-                  ? { ...group, activeTabId: activeTopLevelId }
-                  : group
-              )
-        const rebuiltTabGroups: RuntimeMobileSessionTabGroup[] = restoredGroups
-          ? appendBrowserTabOrder(
-              mergeMobileSessionTabGroups(
-                entryWorktreeId,
-                restoredGroups,
-                mergedTabs,
-                mergedActiveTab?.type === 'terminal' ? mergedActiveTab : null,
-                session.tabGroups?.[entryWorktreeId]
-              ),
-              mergedBrowserOrder
-            )
-          : [{ id: groupId, activeTabId: activeTopLevelId ?? tabOrder[0] ?? null, tabOrder }]
-        const nextTabGroups = appendChatTabOrder(rebuiltTabGroups, existing?.tabGroups, mergedTabs)
+        const {
+          nextTabGroups,
+          hasCurrentNavigation,
+          navigationLayout,
+          navigationActiveGroupId,
+          activeTopLevelId
+        } = buildHydratedMobileSessionTabGroups({
+          worktreeId: entryWorktreeId,
+          session,
+          currentNavigation,
+          existing,
+          mergedTabs,
+          mergedActiveTab,
+          groupId,
+          tabOrder
+        })
         // Keep renderer base epochs when merging runtime rows, or preservation misclassifies renderer tabs as runtime-owned and resurrects closed tabs.
         const isRendererMerge =
           options.onlyRuntimeOwnedTerminals === true &&
@@ -301,9 +270,14 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
             ? this.getMergedMobileSessionPublicationEpoch(existing, tabs)
             : `headless-hydrated:${Date.now().toString(36)}`,
           snapshotVersion: (existing?.snapshotVersion ?? 0) + 1,
-          activeGroupId: hasCurrentNavigation
-            ? currentNavigation.activeGroupId
-            : pickRestoredActiveGroupId(nextTabGroups, [navigationActiveGroupId], activeTopLevelId),
+          activeGroupId:
+            hasCurrentNavigation && currentNavigation
+              ? currentNavigation.activeGroupId
+              : pickRestoredActiveGroupId(
+                  nextTabGroups,
+                  [navigationActiveGroupId],
+                  activeTopLevelId
+                ),
           activeTabId: existing?.activeTabId ?? mergedActiveTab?.id ?? null,
           activeTabType: mergedActiveTab?.type ?? null,
           tabGroups: nextTabGroups,

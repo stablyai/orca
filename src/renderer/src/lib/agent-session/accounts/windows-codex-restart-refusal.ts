@@ -7,7 +7,6 @@ import { resolveCodexRestartPromptAccountLabel } from './codex/codex-session-res
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { ConnectPanePtySession } from '@/components/terminal-pane/pty-connection/connect-pane-pty-session'
-import { startDeferredSessionReattach } from '@/components/terminal-pane/pty-connection/reattach/deferred-session-reattach-connect'
 
 export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_restart_unavailable'
 export const CODEX_WINDOWS_RESTART_KEPT_RUNNING = `${CODEX_WINDOWS_RESTART_UNAVAILABLE}:kept`
@@ -170,9 +169,8 @@ export function settleKeptWindowsCodexRestartPty(
   session: KeptCodexRestartSession,
   attemptGeneration: number,
   cleanup: () => void,
-  reattachMounted: () => void = () =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: full mounted sessions come from fresh-spawn-start.
-    startDeferredSessionReattach(session as unknown as ConnectPanePtySession, keptPtyId)
+  // Caller-supplied so the terminal reattach graph stays in the lazy terminal chunk.
+  reattachMounted: () => void
 ): string | null {
   session.userRestart = false
   cleanup()

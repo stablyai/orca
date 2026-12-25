@@ -84,6 +84,8 @@ export type AgentSessionJournalOptions = {
   database: JournalSqlDatabase
   now?: () => number
   mintEpoch?: () => string
+  /** Cancel a pending open. A recovery already submitted still drains on the database lane. */
+  signal?: AbortSignal
   recover?: { fence: number }
   /** The last run's writer is still running (kept by the terminal host), so its live work is too. */
   keptWriter?: true

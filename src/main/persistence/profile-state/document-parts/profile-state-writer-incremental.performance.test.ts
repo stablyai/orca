@@ -13,6 +13,7 @@ import { installFakeAppEnvironment } from '../../../../../config/scripts/test-ru
 import { fixture } from '../../loading-store/profile-writing/profile-state-delayed-authority-fixture'
 import { openProfileStateDatabase } from '../database/profile-state-database'
 import {
+  PROFILE_STATE_DOCUMENT_PARTS_META_TABLE,
   PROFILE_STATE_DOCUMENT_PARTS_TABLE,
   PROFILE_STATE_DOCUMENT_VERSION
 } from '../database/profile-state-database-schema'
@@ -34,7 +35,18 @@ import {
   writeCommittedPartsTree
 } from './profile-state-parts-tree-storage'
 import { recordRemoteLayoutFrame } from '../../../remote-layout-snapshot/remote-layout-snapshot-recorder'
+import { ipcMain } from 'electron'
+import { registerSessionReadAndFlushHandlers } from '../../../ipc/session-write-trace'
+import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { persistBotStore } from '../../../bots/bot-controller-store'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+
+const handlers = vi.hoisted(() => new Map<string, () => Promise<void>>())
+vi.mock('electron', () => ({
+  ipcMain: {
+    handle: (channel: string, handler: () => Promise<void>) => handlers.set(channel, handler)
+  }
+}))
 
 const tempDirs: string[] = []
 
@@ -548,5 +560,165 @@ describe('profile-state-writer incremental performance contract', () => {
     ).toBe(true)
     expect(authority.captures).toHaveLength(1)
     expect(readState().workspaceSession.activeTabId).toBe('tab-local-edited')
+  })
+
+  // PR #69511: an untracked session or bot barrier woke the writer and widened queued writes.
+  it('skips worker writes on clean trackedOnly flushes and preserves selective workspaceSession patches when coalesced', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const appDir = makeTempDir('orca-perf-tracked-only-flush-')
+    installFakeAppEnvironment({ getPath: () => appDir })
+    const { store, authority, readState } = await fixture()
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only session:flush runs, and it reads only the Store.
+    registerSessionReadAndFlushHandlers(store, {} as OrcaRuntimeService, () => {}, ipcMain)
+    const flushSession = handlers.get('session:flush')!
+    const visits = Object.fromEntries(
+      Array.from({ length: 1_900 }, (_, i) => [`repo::/wt/${i}`, i + 1])
+    )
+    store.setWorkspaceSession({
+      ...store.getWorkspaceSession(),
+      activeTabId: 'tab-warm',
+      lastVisitedAtByWorktreeId: visits
+    })
+    await store.flushPendingOrThrowAsync({ trackedOnly: true })
+
+    authority.captures.length = 0
+    authority.patchCaptures.length = 0
+    const revisionChecks = vi.spyOn(authority, 'assertCurrentRevision')
+
+    // Clean trackedOnly flushes (and callers like persistBotStore) perform zero worker writes and zero revision-fence wakeups.
+    await store.flushPendingOrThrowAsync({ trackedOnly: true })
+    await persistBotStore(store)
+    await flushSession()
+    expect(authority.captures).toHaveLength(0)
+    expect(authority.patchCaptures).toHaveLength(0)
+    expect(revisionChecks).not.toHaveBeenCalled()
+
+    // Coalescing a trackedOnly flush onto a queued selective write preserves split-domain patching.
+    const gate = authority.pause()
+    store.setWorkspaceSession({ ...store.getWorkspaceSession(), activeTabId: 'tab-in-flight' })
+    const firstFlush = store.flushPendingOrThrowAsync({ trackedOnly: true })
+    await gate.started.promise
+
+    const target = 'repo::/wt/1899'
+    store.setWorkspaceSession({
+      ...store.getWorkspaceSession(),
+      lastVisitedAtByWorktreeId: { ...visits, [target]: 9_999 }
+    })
+    const queuedSelective = flushSession()
+    const coalescedTracked = persistBotStore(store)
+    gate.finish.resolve()
+    await Promise.all([firstFlush, queuedSelective, coalescedTracked])
+    await flushSession()
+    expect(authority.captures).toHaveLength(2)
+    expect(revisionChecks).not.toHaveBeenCalled()
+
+    const wholeDomains = authority.captures.flat().map(({ domain }) => domain)
+    const patchedOps = authority.patchCaptures
+      .flat()
+      .flatMap(({ domain, operations }) =>
+        operations.map((op) => `${domain} ${op.kind} ${op.path.join('/')}`)
+      )
+    expect(wholeDomains).not.toContain('workspaceSession')
+    expect(patchedOps).toEqual([
+      'workspaceSession set activeTabId',
+      'workspaceSession set lastVisitedAtByWorktreeId/repo::/wt/1899'
+    ])
+    expect(readState().workspaceSession.lastVisitedAtByWorktreeId[target]).toBe(9_999)
+  })
+
+  // PRs #44784 and #61132: existing SQLite part updates and legacy mirror removal, independent of #69511's Store barrier.
+  it('keeps warm visit-only workspaceSession updates single-part and identical replays zero-write with zero legacy payload rewrites', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const dir = makeTempDir('orca-perf-warm-visit-')
+    const { db } = openProfileStateDatabase(join(dir, 'profile-state.db'), 'perf-warm-visit')
+    try {
+      const lastVisitedAtByWorktreeId: Record<string, number> = {}
+      const tabsByWorktree: Record<string, { id: string }[]> = {}
+      for (let i = 0; i < 1_900; i++) {
+        const key = `repo::/wt/${String(i).padStart(4, '0')}`
+        lastVisitedAtByWorktreeId[key] = 1_700_000_000_000 + i
+        tabsByWorktree[key] = [{ id: `tab-${i}` }]
+      }
+      const session = { lastVisitedAtByWorktreeId, tabsByWorktree, activeTabId: 'tab-0' }
+      let rev = writeProfileStateDomains(db, {
+        expectedRevision: 0,
+        replacements: [{ domain: 'workspaceSession', payload: JSON.stringify(session) }],
+        patching: profileStateWriterPatching
+      }).revision
+
+      const readLegacyRow = () =>
+        db
+          .prepare(
+            'SELECT revision, updated_at, content_hash FROM profile_state_documents WHERE domain = ?'
+          )
+          .get('workspaceSession')
+      const readPartsRevision = () => {
+        const row: unknown = db
+          .prepare(
+            `SELECT revision FROM ${PROFILE_STATE_DOCUMENT_PARTS_META_TABLE} WHERE domain = ?`
+          )
+          .get('workspaceSession')
+        return isRecord(row) && typeof row.revision === 'number' ? row.revision : -1
+      }
+      const legacyBefore = readLegacyRow()
+
+      // Warm visit-only edit on 1 existing workspace touches 1 part + parts_meta + meta revision (3 rows), never legacy.
+      const targetKey = 'repo::/wt/1899'
+      const nextVisit = 1_700_000_999_000
+      session.lastVisitedAtByWorktreeId[targetKey] = nextVisit
+      const changesBeforeVisit = readTotalChanges(db)
+      rev = writeProfileStateDomains(db, {
+        expectedRevision: rev,
+        replacements: [],
+        patches: [
+          {
+            domain: 'workspaceSession',
+            operations: [
+              {
+                kind: 'set',
+                path: ['lastVisitedAtByWorktreeId', targetKey],
+                payload: JSON.stringify(nextVisit)
+              }
+            ]
+          }
+        ],
+        patching: profileStateWriterPatching
+      }).revision
+      expect(readTotalChanges(db) - changesBeforeVisit).toBe(3)
+      expect(readLegacyRow()).toEqual(legacyBefore)
+
+      // Identical replay changes 0 SQLite rows and 0 session parts revision.
+      const partsRevBeforeReplay = readPartsRevision()
+      const changesBeforeReplay = readTotalChanges(db)
+      const replay = writeProfileStateDomains(db, {
+        expectedRevision: rev,
+        replacements: [],
+        patches: [
+          {
+            domain: 'workspaceSession',
+            operations: [
+              {
+                kind: 'set',
+                path: ['lastVisitedAtByWorktreeId', targetKey],
+                payload: JSON.stringify(nextVisit)
+              }
+            ]
+          }
+        ],
+        patching: profileStateWriterPatching
+      })
+      expect(replay.revision).toBe(rev)
+      expect(readPartsRevision()).toBe(partsRevBeforeReplay)
+      expect(readTotalChanges(db) - changesBeforeReplay).toBe(0)
+      expect(readLegacyRow()).toEqual(legacyBefore)
+
+      const expectedJson = JSON.stringify(session)
+      const reassembled = readProfileStateSplitDocument(db, 'workspaceSession', 1)
+      expect(reassembled?.payload).toBe(expectedJson)
+      expect(reassembled?.contentHash).toBe(hashProfileStatePayload(expectedJson))
+    } finally {
+      db.close()
+    }
   })
 })

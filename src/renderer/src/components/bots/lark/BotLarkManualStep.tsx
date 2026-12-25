@@ -1,5 +1,6 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-import React, { useState } from 'react'
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
+import React, { useId, useState } from 'react'
 import { ExternalLink, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -16,6 +17,7 @@ import {
   type LarkStepCommon
 } from './BotLarkSetupSteps'
 import {
+  isLarkAppAlreadyLinkedError,
   larkAppSettingsUrl,
   larkDeveloperConsoleUrl,
   larkManualPermissionsJson,
@@ -29,31 +31,45 @@ export function LarkManualStep(
     replaceAppId?: string
     onPickRegion: (region: LarkRegion) => void
     onConnect: (appId: string, appSecret: string) => void
+    onClearError: () => void
     onUseQr: () => void
   }
 ): React.JSX.Element {
   const t = useTranslate()
+  const errorId = useId()
   const isUpdate = Boolean(p.replaceAppId)
   const [fields, setFields] = useState({ appId: p.replaceAppId ?? '', appSecret: '' })
   const effectiveAppId = p.replaceAppId ?? fields.appId.trim()
+  const appIdInvalid = isLarkAppAlreadyLinkedError(p.step.error)
+  const [attempted, setAttempted] = useSubmitAttempt()
+  const idError = useFieldError(attempted && !effectiveAppId)
+  const secretError = useFieldError(attempted && !fields.appSecret.trim())
   const credentialInputs = (
     <div className="grid grid-cols-2 gap-2.5 text-foreground">
       <div className="space-y-1">
         <Label htmlFor="lark-app-id">{t('bots.lark.manual.appId', 'App ID')}</Label>
         <Input
           id="lark-app-id"
+
           value={p.replaceAppId ?? fields.appId}
           readOnly={isUpdate}
           disabled={isUpdate}
+          aria-invalid={appIdInvalid || undefined}
+          aria-describedby={appIdInvalid ? errorId : undefined}
+          {...idError.props}
           onChange={(e) => {
             if (!isUpdate) {
               setFields((f) => ({ ...f, appId: e.target.value }))
+              if (p.step.error) {
+                p.onClearError()
+              }
             }
           }}
           placeholder={t('bots.lark.manual.appIdPlaceholder', 'cli_…')}
           autoComplete="off"
           spellCheck={false}
         />
+        {idError.hint}
       </div>
       <div className="space-y-1">
         <Label htmlFor="lark-app-secret">{t('bots.lark.manual.appSecret', 'App Secret')}</Label>
@@ -61,11 +77,13 @@ export function LarkManualStep(
           id="lark-app-secret"
           type="password"
           autoFocus={isUpdate}
+          {...secretError.props}
           value={fields.appSecret}
           onChange={(e) => setFields((f) => ({ ...f, appSecret: e.target.value }))}
           placeholder={t('bots.lark.manual.secretPlaceholder', 'Paste App Secret')}
           autoComplete="off"
         />
+        {secretError.hint}
       </div>
     </div>
   )
@@ -77,7 +95,10 @@ export function LarkManualStep(
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault()
-        p.onConnect(effectiveAppId, fields.appSecret.trim())
+        setAttempted(true)
+        if (!p.busy && effectiveAppId && fields.appSecret.trim()) {
+          p.onConnect(effectiveAppId, fields.appSecret.trim())
+        }
       }}
     >
       {!isUpdate && <RegionPicker region={p.step.region} onPick={p.onPickRegion} />}
@@ -117,7 +138,7 @@ export function LarkManualStep(
             <BotHowToAsk
               text={t(
                 'bots.lark.manual.step1Tail',
-                'and click <strong>Create Custom App</strong> named <strong>{{name}}</strong>.',
+                'and click <strong>Create Custom App</strong> named <strong>{{name}}</strong>, or use an existing app.',
                 { name: p.botName, ...HOW_TO_ASK_ESCAPED }
               )}
             />
@@ -158,7 +179,7 @@ export function LarkManualStep(
               { host: p.hostLabel }
             )}
       </p>
-      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <LarkErrorAlert id={errorId} error={p.step.error} service={p.service} manual />
       <DialogFooter className="items-center">
         {!isUpdate && (
           <Button
@@ -166,6 +187,7 @@ export function LarkManualStep(
             variant="link-muted"
             size="inlineText"
             className="mr-auto"
+            disabled={p.busy}
             onClick={p.onUseQr}
           >
             {larkRegionSupportsQr(p.step.region)
@@ -176,7 +198,7 @@ export function LarkManualStep(
         <Button type="button" variant="ghost" onClick={p.onClose}>
           {isUpdate ? t('common.cancel', 'Cancel') : t('bots.discord.setup.close', 'Close')}
         </Button>
-        <Button type="submit" disabled={p.busy || !fields.appId.trim() || !fields.appSecret.trim()}>
+        <Button type="submit" disabled={p.busy}>
           {p.busy && <Loader2 className="size-3.5 animate-spin" />}
           {isUpdate
             ? t('bots.lark.manual.saveAndReconnect', 'Save & reconnect')

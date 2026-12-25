@@ -96,7 +96,9 @@ export async function refreshGitHubChecksTab(
             prNumber: ctx.itemNumber,
             headSha: observation.owner?.headSha ?? ctx.headSha,
             prRepo: ctx.prRepo,
-            noCache: true
+            noCache: true,
+            // Refresh and rerun are user acts on the owning host too; older hosts drop it.
+            wakeWslDistro: true
           },
           { timeoutMs: 30_000, ...observation.rpcOptions }
         )

@@ -64,6 +64,12 @@ export function isLocalRepo(repo: Repo): boolean {
   return getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
 }
 
+/** Only another host's: rows carry this id, and none is local (a same-id twin never hides a local row). */
+export function isOtherHostsRepoId(repos: readonly Repo[], id: string): boolean {
+  const rows = repos.filter((repo) => repo.id === id)
+  return rows.length > 0 && !rows.some(isLocalRepo)
+}
+
 export function collectWslDriveUncScope(
   state: WslDriveUncScopeState,
   distro: string,

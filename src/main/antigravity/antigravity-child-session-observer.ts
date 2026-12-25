@@ -17,9 +17,9 @@ import {
   seedAntigravityObserverState,
   type DirectiveApplyContext,
   type ParentDirectiveQueue,
-  type PendingInvokeLabel,
   type SwarmSyncState
 } from './antigravity-child-directive-handler'
+import type { PendingInvokeLabel } from './antigravity-child-parent-directives'
 import { AntigravityChildRoster } from './antigravity-child-roster'
 import { isChildTriggerUpdate } from './antigravity-child-transcript-codec'
 import { createAntigravityChildTranscriptEmitter } from './antigravity-child-transcript-emitter'

@@ -3,6 +3,7 @@ import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-tr
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
+import { prepareMarkdownCodeSpans } from './rich-markdown-code-spans'
 
 const MAX_LITERAL_BLOCK_CODE_UNITS = 50_000
 const LITERAL_BLOCK_TYPES = new Set([
@@ -86,6 +87,7 @@ export function preserveLiteralMarkdownSource(
   editor.getMarkdown = () => {
     const document = getRichMarkdownSerializationDocument(editor)
     const json = document.toJSON()
+    prepareMarkdownCodeSpans(json)
     const markdown = manager.serialize(json)
     if (!/\\[_[\]~`*]/.test(markdown)) {
       return markdown

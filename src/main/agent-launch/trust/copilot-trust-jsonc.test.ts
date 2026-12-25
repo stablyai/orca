@@ -98,4 +98,25 @@ describe('markCopilotFolderTrusted', () => {
       trustedFolders: [realpathSync.native(workspace)]
     })
   })
+
+  it('keeps a UTF-8 BOM and minified single-line layout when appending a trusted folder', () => {
+    const home = makeTempDir('orca-copilot-trust-home-')
+    const workspace = makeTempDir('orca-copilot-trust-ws-')
+    const configDir = join(home, '.copilot')
+    const configPath = join(configDir, 'config.json')
+    mkdirSync(configDir, { recursive: true })
+    const bom = String.fromCharCode(0xfeff)
+    writeFileSync(configPath, `${bom}{"trustedFolders":["/existing/repo"]}`, { mode: 0o600 })
+
+    markCopilotFolderTrusted(workspace, home)
+
+    const updated = readFileSync(configPath, 'utf-8')
+    const canonical = realpathSync.native(workspace)
+    expect(updated).toBe(
+      `${bom}{"trustedFolders":["/existing/repo",${JSON.stringify(canonical)}]}\n`
+    )
+    expect(JSON.parse(updated.slice(1))).toEqual({
+      trustedFolders: ['/existing/repo', canonical]
+    })
+  })
 })

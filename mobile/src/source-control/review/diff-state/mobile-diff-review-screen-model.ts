@@ -49,6 +49,7 @@ export type ReviewDiffState =
       itemKey: string
       lines: ReviewDiffLine[]
       truncated: boolean
+      unstagedDiffContent?: readonly [original: string, modified: string]
     }
   | { kind: 'binary'; itemKey: string }
   | { kind: 'image'; itemKey: string; dataUri: string }

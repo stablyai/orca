@@ -4,6 +4,7 @@ import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protoco
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   GIT_AUTHENTICATION_FAILED_MESSAGE,
+  PUSH_SUMMARY_ERROR_LINE_PREFIX,
   REMOTE_READ_FAILURE_CAUSE_PATTERN,
   formatSubmodulePushFailureDetail,
   stripCredentialsFromMessage
@@ -26,8 +27,6 @@ import {
 } from './source-control-remote-error-copy'
 
 const REMOTE_OPERATION_DETAIL_MAX_LENGTH = 200
-// Why: Git's closing push summary; it names the remote, not the cause.
-const PUSH_SUMMARY_ERROR_LINE_PREFIX = 'error: failed to push some refs'
 const SYNC_PUSH_STAGE_ERROR = Symbol('source-control-sync-push-stage-error')
 type SyncPushStageMarkedError = Error & { [SYNC_PUSH_STAGE_ERROR]?: true }
 
@@ -62,6 +61,10 @@ function extractPublishFailureDetail(message: string): string | null {
         errorDetail ??= truncateDetail(line.slice('error:'.length).trim())
       }
       continue
+    }
+    // Why: the main process puts this ref status after the server's reason; it is the cause only alone.
+    if (line.startsWith('[remote rejected]')) {
+      return remoteDetail ?? errorDetail ?? truncateDetail(line)
     }
     // Why: ssh causes (publickey, host key) carry no prefix and precede Git's read-failure line.
     if (REMOTE_READ_FAILURE_CAUSE_PATTERN.test(line)) {
@@ -101,7 +104,7 @@ function resolveSubmodulePushFailureMessage(
   return detail ? operationFailedWithDetail(operation, truncateDetail(detail)) : null
 }
 
-function isNonFastForwardRemoteError(error: unknown): boolean {
+export function isNonFastForwardRemoteError(error: unknown): boolean {
   if (!(error instanceof Error)) {
     return false
   }
@@ -351,5 +354,3 @@ export function resolveRemoteOperationErrorMessage(
 
   return message
 }
-
-export { isNonFastForwardRemoteError }

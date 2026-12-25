@@ -4,7 +4,6 @@ import {
   parseRoutableExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { ProjectMembershipInput } from '../../../shared/window-ownership/project-membership-roots'
 import { admitsClaim } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
@@ -24,7 +23,11 @@ import type {
   ClaimTarget
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { Worktree } from '../../../shared/worktree/types'
-import type { WindowOwnershipCatalogPort, WindowOwnershipPorts } from './window-ownership-ports'
+import type {
+  WindowMembershipInput,
+  WindowOwnershipCatalogPort,
+  WindowOwnershipPorts
+} from './window-ownership-ports'
 
 export function createNoopWindowOwnershipPorts(): WindowOwnershipPorts {
   return {
@@ -86,8 +89,9 @@ export function mergeWindowOwnershipPorts(
       : base.catalog
   }
 }
-export function normalizeMembershipInput(input: ProjectMembershipInput): {
-  readonly membershipInput: ProjectMembershipInput
+
+export function normalizeMembershipInput(input: WindowMembershipInput): {
+  readonly membershipInput: WindowMembershipInput
   readonly rows: readonly Worktree[]
 } {
   const rows: Worktree[] = []

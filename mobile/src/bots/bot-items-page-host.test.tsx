@@ -29,7 +29,8 @@ vi.mock('expo-router', () => ({
 }))
 
 vi.mock('../navigation/route-handoff', () => ({
-  useRouteHandoff: () => ({ replace: replaceMock })
+  useRouteHandoff: () => ({ replace: replaceMock }),
+  useBackPastBeneath: () => () => {}
 }))
 
 vi.mock('../navigation/workspace-execution-host', () => ({

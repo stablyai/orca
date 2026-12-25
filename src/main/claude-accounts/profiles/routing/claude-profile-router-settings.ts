@@ -6,5 +6,7 @@ export type ClaudeProfileRouterSettings = Pick<
   | 'activeClaudeManagedAccountId'
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'agentStatusHooksEnabled'
+  | 'agentDefaultEnv'
+  | 'agentHookAdmission'
   | 'disabledTuiAgents'
 >

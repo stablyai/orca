@@ -29,6 +29,7 @@ import type { BridgeSafeAreaInsets } from '../bridge/page-geometry/bridge-safe-a
 import type { BridgeFoldDivision } from '../bridge/page-geometry/bridge-fold-division'
 import type { BridgeHapticsKind } from '../bridge/native-capabilities/bridge-haptics-notify'
 import type { BridgeErrorCapture } from '../bridge/protocol/bridge-error-capture'
+import type { PageFaultStacks } from '../bridge/protocol/bridge-page-fault-stacks'
 import type { BridgeNativeVerb } from '../bridge/native-capabilities/bridge-native-verbs'
 import type { BridgeNotifyRefusal } from '../bridge/protocol/bridge-notify-grants'
 import type { PageStorageForInit } from '../page-storage/page-storage-keys'
@@ -127,7 +128,7 @@ export type BridgeHostOptions = {
   // Honor navigate’s Back on the native stack; return the refusal reason for diagnostics because the page gets no reply.
   onNavigateBack: () => BridgeNavigateBackOutcome
   // Required recovery: hash-checked disk bytes will fail again until the shell stops showing the broken generation.
-  onPageFault: (error: BridgeErrorCapture) => void
+  onPageFault: (error: BridgeErrorCapture, stacks: PageFaultStacks) => void
   // Ready is proof the bundle evaluated; the shell uses it to bound startup instead of waiting forever.
   onPageReady: () => void
   onPagePainted: () => void

@@ -93,13 +93,14 @@ export async function installLocalWatcher(
     )
   const wslPath = isWslPath(worktreePath)
   let root: WatchedRoot
-  // An offline bridge project is never watched: no probe, no 9P stat, no WSL watcher (slice 10).
-  // The gate is fixed for the run, so nothing waits to retry it.
-  if (wslBridgeOfflineDistroOfPath(worktreePath)) {
-    rememberUnwatchableRoot(rootKey)
-    return 'unavailable'
-  }
   try {
+    // An offline bridge project is never watched: no probe, no 9P stat, no WSL watcher (slice 10).
+    // The gate is fixed for the run, so nothing waits to retry it. Inside the try: the finally
+    // must clear the in-flight install, or the result stays "deferred" and no pause is published.
+    if (wslBridgeOfflineDistroOfPath(worktreePath)) {
+      rememberUnwatchableRoot(rootKey)
+      return 'unavailable'
+    }
     if (isFilesystemDriveRoot(rootPath)) {
       console.warn(`[filesystem-watcher] refusing recursive watch on filesystem root: ${rootKey}`)
       rememberUnwatchableRoot(rootKey)

@@ -34,7 +34,7 @@ export function readJournalFindRows(
   const rows = db
     .prepare(
       `SELECT item_id, sequence, sequence_index, ordinal, revision
-       FROM journal_items INDEXED BY journal_items_visible_position
+       FROM journal_items INDEXED BY journal_items_root_position
        WHERE session_id=? AND epoch=? AND (sequence, sequence_index, ordinal) > (?, ?, ?)
          AND ${JOURNAL_FIND_SEARCHABLE}
        ORDER BY sequence, sequence_index, ordinal LIMIT ?`

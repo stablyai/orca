@@ -89,6 +89,7 @@ export type OrcadDeployResult =
       freshlyInstalled?: true
       /** Full force may pass this uncounted-census deferral once the candidate proves no daemon. */
       forceable?: true
+      liveTerminals?: number
     }
 
 export async function deployOrcad(

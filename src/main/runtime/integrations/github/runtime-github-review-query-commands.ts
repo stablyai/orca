@@ -9,6 +9,7 @@ import { getPRComments } from '../../../github/client/fetch/get-pr-comments'
 import { getPRFileContents } from '../../../github/pull-requests/files/pull-request-file-contents'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import type { GitHubPRRefreshReason } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { readGitHubRepoPathUnlessWslStopped } from '../../../ipc/source-control/github-repo-routing'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
 
@@ -17,8 +18,24 @@ type RuntimeGitHubReviewQueryCommandsDeps = {
   getLocalGitArgs: (repo: Repo) => LocalGitArgs
 }
 
+// A client's poll or open is passive; only an explicit `wakeWslDistro` may start a stopped distro (E9).
 export class RuntimeGitHubReviewQueryCommands {
   constructor(private readonly deps: RuntimeGitHubReviewQueryCommandsDeps) {}
+
+  /** `wake`: 'never' where no client act of this read can start the distro, so the hint names a terminal. */
+  private readUnlessWslStopped<T>(
+    repo: Repo,
+    read: (localGitArgs: LocalGitArgs) => Promise<T>,
+    wake: boolean | undefined | 'never'
+  ): Promise<T> {
+    const localGitArgs = this.deps.getLocalGitArgs(repo)
+    return readGitHubRepoPathUnlessWslStopped(
+      repo.path,
+      localGitArgs[0]?.wslDistro,
+      () => read(localGitArgs),
+      wake === true ? { wake: true } : wake === 'never' ? { retryStartsIt: false } : {}
+    )
+  }
 
   async getRepoIssue(
     repoSelector: string,
@@ -26,12 +43,11 @@ export class RuntimeGitHubReviewQueryCommands {
     ownerRepo?: GitHubOwnerRepo
   ): Promise<Awaited<ReturnType<typeof getIssue>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return getIssue(
-      repo.path,
-      number,
-      getRepoRoutingConnectionId(repo),
-      this.deps.getLocalGitArgs(repo)[0],
-      ownerRepo
+    return this.readUnlessWslStopped(
+      repo,
+      (localGitArgs) =>
+        getIssue(repo.path, number, getRepoRoutingConnectionId(repo), localGitArgs[0], ownerRepo),
+      'never'
     )
   }
 
@@ -44,19 +60,25 @@ export class RuntimeGitHubReviewQueryCommands {
       noCache?: boolean
       userRefresh?: boolean
       reason?: GitHubPRRefreshReason
+      wakeWslDistro?: boolean
     }
   ): Promise<Awaited<ReturnType<typeof getPRChecks>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    const { reason, ...readOptions } = options ?? {}
-    return getPRChecks(
-      repo.path,
-      prNumber,
-      headSha,
-      prRepo ?? null,
-      // Only a client's timer is capped by this host's cadence; other reasons stay fresh.
-      { ...readOptions, timed: reason === 'swr' },
-      getRepoRoutingConnectionId(repo),
-      ...this.deps.getLocalGitArgs(repo)
+    const { reason, wakeWslDistro, ...readOptions } = options ?? {}
+    return this.readUnlessWslStopped(
+      repo,
+      (localGitArgs) =>
+        getPRChecks(
+          repo.path,
+          prNumber,
+          headSha,
+          prRepo ?? null,
+          // Only a client's timer is capped by this host's cadence; other reasons stay fresh.
+          { ...readOptions, timed: reason === 'swr' },
+          getRepoRoutingConnectionId(repo),
+          ...localGitArgs
+        ),
+      wakeWslDistro
     )
   }
 
@@ -69,16 +91,21 @@ export class RuntimeGitHubReviewQueryCommands {
       url?: string | null
       prRepo?: GitHubOwnerRepo | null
     },
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options: { wakeWslDistro?: boolean } = {}
   ): Promise<Awaited<ReturnType<typeof getPRCheckDetails>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    const localGitOptions = this.deps.getLocalGitArgs(repo)[0] ?? {}
-    return getPRCheckDetails(
-      repo.path,
-      { ...args, prRepo: args.prRepo ?? null },
-      getRepoRoutingConnectionId(repo),
-      localGitOptions,
-      signal
+    return this.readUnlessWslStopped(
+      repo,
+      (localGitArgs) =>
+        getPRCheckDetails(
+          repo.path,
+          { ...args, prRepo: args.prRepo ?? null },
+          getRepoRoutingConnectionId(repo),
+          localGitArgs[0] ?? {},
+          signal
+        ),
+      options.wakeWslDistro
     )
   }
 
@@ -86,15 +113,21 @@ export class RuntimeGitHubReviewQueryCommands {
     repoSelector: string,
     prNumber: number,
     prRepo?: GitHubOwnerRepo | null,
-    options?: { noCache?: boolean }
+    options?: { noCache?: boolean; wakeWslDistro?: boolean }
   ): Promise<Awaited<ReturnType<typeof getPRComments>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return getPRComments(
-      repo.path,
-      prNumber,
-      { ...options, prRepo: prRepo ?? null },
-      getRepoRoutingConnectionId(repo),
-      ...this.deps.getLocalGitArgs(repo)
+    const { wakeWslDistro, ...readOptions } = options ?? {}
+    return this.readUnlessWslStopped(
+      repo,
+      (localGitArgs) =>
+        getPRComments(
+          repo.path,
+          prNumber,
+          { ...readOptions, prRepo: prRepo ?? null },
+          getRepoRoutingConnectionId(repo),
+          ...localGitArgs
+        ),
+      wakeWslDistro
     )
   }
 

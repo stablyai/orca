@@ -200,9 +200,8 @@ export function upsertProjectKeepingLocalName(
   repos: readonly Repo[]
 ): Project[] {
   const existing = projects.find((entry) => entry.id === project.id)
-  const sourceRepoIds = [...new Set([...(existing?.sourceRepoIds ?? []), ...project.sourceRepoIds])]
   const next = projectWithLocalHostRepoDisplayName(
-    { ...project, sourceRepoIds },
+    existing ? mergeProjectCompatibilityProject(existing, project) : project,
     getReposById(repos)
   )
   return existing

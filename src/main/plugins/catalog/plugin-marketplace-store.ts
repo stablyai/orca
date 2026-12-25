@@ -308,8 +308,7 @@ async function writeAtomicJson(
   options?: { compact?: boolean }
 ): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
-  const text = options?.compact
-    ? `${JSON.stringify(value)}\n`
-    : `${JSON.stringify(value, null, 2)}\n`
+  // Appending a newline makes V8 flatten a second multi-megabyte snapshot string on write.
+  const text = options?.compact ? JSON.stringify(value) : `${JSON.stringify(value, null, 2)}\n`
   await writePluginFileAtomically(path, text)
 }

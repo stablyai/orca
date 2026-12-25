@@ -1,11 +1,23 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { terminalSafe } from '../../../shared/terminal/output/terminal-safe-text'
+import type { AgentJournalPlanApprovalSubject } from '../../../shared/agent-session/journal/agent-session-journal-approval-subject'
+import { boundJournalPromptText } from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpDialect } from './acp-dialect'
 
+const effortOptionsSchema = lazyZodSchema(() =>
+  z.array(z.object({ value: z.string().min(1), name: z.string().min(1) })).min(1)
+)
 const toolMetaSchema = lazyZodSchema(() =>
   z.looseObject({
     _meta: z.looseObject({ 'codebuddy.ai/toolName': z.string().min(1) })
+  })
+)
+const planMetaSchema = lazyZodSchema(() =>
+  z.looseObject({
+    'codebuddy.ai/plan': z.string(),
+    'codebuddy.ai/planFilePath': z.string().optional().catch(undefined)
   })
 )
 const shellResponseSchema = lazyZodSchema(() =>
@@ -19,6 +31,9 @@ const shellResponseSchema = lazyZodSchema(() =>
 )
 const skillMetaSchema = lazyZodSchema(() =>
   z.looseObject({ _meta: z.looseObject({ type: z.literal('skill') }) })
+)
+const steerReplySchema = lazyZodSchema(() =>
+  z.looseObject({ steered: z.boolean(), reason: z.string().optional() })
 )
 
 const SHELL_TAIL = /\nExit Code: -?\d+\nSignal: [^\n]*$/u
@@ -73,10 +88,61 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
   }
 }
 
+// Bounded first, so an oversized plan cannot stall the escape scan.
+function planPromptText(value = ''): string {
+  return terminalSafe(boundJournalPromptText(value)).trim()
+}
+
+// An ExitPlanMode request's arguments hold no plan; CodeBuddy attaches the plan file's text.
+function planApproval({ _meta }: ToolCallUpdate): AgentJournalPlanApprovalSubject | undefined {
+  const plan = planMetaSchema.safeParse(_meta).data
+  const text = planPromptText(plan?.['codebuddy.ai/plan'])
+  const filePath = planPromptText(plan?.['codebuddy.ai/planFilePath'])
+  return text ? { kind: 'plan', text, ...(filePath ? { filePath } : {}) } : undefined
+}
+
 export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
+  // Versions before 2.134.0 lack `session/steer`; their method-not-found error falls back to
+  // cancelling and resending.
+  sessionSteering: {
+    supported: () => true,
+    steer: async (connection, _sessionId, { prompt, clientMessageId }) => {
+      if (!connection.steerSession) {
+        return 'failed'
+      }
+      const reply = steerReplySchema.safeParse(
+        await connection.steerSession(prompt, clientMessageId)
+      )
+      if (!reply.success) {
+        return undefined
+      }
+      return reply.data.steered
+        ? 'injected'
+        : reply.data.reason === 'idle'
+          ? 'promptRequired'
+          : 'failed'
+    }
+  },
+  modelEfforts: (model, hasModelOption) => {
+    // Only a config switch returns the new thought_level menu before a send sets its effort.
+    if (!hasModelOption) {
+      return undefined
+    }
+    const options = effortOptionsSchema.safeParse(model._meta?.effortOptions).data
+    if (!options) {
+      return undefined
+    }
+    // The ACP list omits CLI levels and live switches such as Off. Keep saved picks and CLI menus.
+    return {
+      efforts: [],
+      effortsKnown: false,
+      chatEfforts: options.map(({ value, name }) => ({ value, label: name }))
+    }
+  },
   normalizeToolUpdate,
   // Titles carry the call's input (`` `ls` ``); the tool itself is in `_meta`.
   toolName: (update) => toolMetaSchema.safeParse(update).data?._meta['codebuddy.ai/toolName'],
+  planApproval,
   skillDescription: (command) =>
     skillMetaSchema.safeParse(command).success ? command.description : null,
   // A finished background command starts a turn of its own to report it.

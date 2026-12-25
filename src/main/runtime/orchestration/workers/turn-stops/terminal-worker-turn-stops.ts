@@ -180,6 +180,14 @@ export class TerminalWorkerTurnStops {
             reasonText: switchOutcome?.outcome === 'unmoved' ? switchOutcome.reasonText : undefined
           })
         : null
+    if (
+      requestError &&
+      stopped.target.kind === 'local' &&
+      switchOutcome?.outcome === 'unmoved' &&
+      switchOutcome.mayContinue
+    ) {
+      requestError.usageLimit = { ...requestError.usageLimit, mayContinue: true }
+    }
     // A clean finish has the agent's own last words; an error or prompt is on the screen.
     const lastOutput = requestError
       ? undefined

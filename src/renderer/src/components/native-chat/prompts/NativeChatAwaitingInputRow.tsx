@@ -1,5 +1,4 @@
 import { NativeChatQuestionText } from './NativeChatQuestionText'
-import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -7,6 +6,7 @@ import {
   type NativeChatAskRowSubject
 } from '../../../../../shared/native-chat/input/questions/native-chat-ask-row'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
+import { NativeChatTimelineRightSlot } from '../messages/events/native-chat-timeline-row'
 import { NativeChatToolRunIcon } from '../tools/lines/NativeChatToolIcon'
 
 const ROW_CLASS_NAME =
@@ -71,15 +71,7 @@ export function NativeChatAwaitingInputRow({
         <span className="min-w-0 truncate text-chat-foreground">{headline ?? text}</span>
       )}
       {toggles ? (
-        <ChevronRight
-          aria-hidden
-          className={cn(
-            'size-3.5 shrink-0 text-chat-foreground-faint transition-all motion-reduce:transition-none',
-            open
-              ? 'rotate-90'
-              : 'can-hover:opacity-0 group-hover/ask-row:opacity-100 group-focus-visible/ask-row:opacity-100'
-          )}
-        />
+        <NativeChatTimelineRightSlot kind="chevron" open={open} className="ms-0 size-3.5" />
       ) : null}
     </>
   )
@@ -95,7 +87,7 @@ export function NativeChatAwaitingInputRow({
           onClick={() => setOpen(!open)}
           className={cn(
             ROW_CLASS_NAME,
-            'group/ask-row rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+            'group/timeline-row rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
           )}
           aria-expanded={open}
         >

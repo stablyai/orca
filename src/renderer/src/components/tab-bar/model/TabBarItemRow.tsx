@@ -9,7 +9,7 @@ import BrowserTab from '../browser-tabs/BrowserTab'
 import type { DropIndicator } from '../strip/drop-indicator'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import { resolveTerminalItemTab, type TabBarItem } from './tab-bar-item-model'
-import { getTabDragLabel } from './tab-bar-item-label'
+import { chatTabLabel, getTabDragLabel } from './tab-bar-item-label'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import {
   useStructuredChatTabNaming,
@@ -43,7 +43,7 @@ import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { BotAvatar } from '../../bots/BotAvatar'
-import { BotGroupTabIcon, useBotGroupTabMembers } from '../../bots/BotGroupTabIcon'
+import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
 import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
@@ -141,13 +141,14 @@ function TabBarItemRow({
     isBotChat
   )
   const chatLabel = preWork?.label ?? liveTabLabel
+  const room = useBotGroupTabInfo(item.type === 'room' ? item.data.entityId : null, liveTabLabel, t)
   const effectiveItem: TabBarItem =
     item.type === 'terminal' && liveTerminalTitle !== item.data.title
       ? { ...item, data: { ...item.data, title: liveTerminalTitle } }
       : item.type === 'agent-session' && chatLabel !== item.data.label
         ? { ...item, data: { ...item.data, label: chatLabel } }
-        : item.type === 'room' && liveTabLabel !== item.data.label
-          ? { ...item, data: { ...item.data, label: liveTabLabel } }
+        : item.type === 'room' && room.label !== item.data.label
+          ? { ...item, data: { ...item.data, label: room.label } }
           : item.type === 'simulator' && liveTabLabel !== item.data.label
             ? { ...item, data: { ...item.data, label: liveTabLabel } }
             : item
@@ -158,7 +159,6 @@ function TabBarItemRow({
       sideChatPinRefusedByRule(item.data, pinRule) &&
       isPinRefusedSideChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
   )
-  const roomMembers = useBotGroupTabMembers(item.type === 'room' ? item.data.entityId : null)
   // A room is unread while one of its own members' replies is; a sibling thread's stays on that tab.
   const roomUnread = useAppStoreFields(
     ['unreadTerminalTabs', 'unreadAgentCompletionPanes'],
@@ -266,7 +266,7 @@ function TabBarItemRow({
         tab={{
           id: effectiveItem.id,
           worktreeId,
-          title: conversationName ?? chatTab.label,
+          title: conversationName ?? chatTabLabel(chatTab.label, t),
           customTitle: customLabel,
           color: chatTab.color
         }}
@@ -337,9 +337,9 @@ function TabBarItemRow({
             effectiveItem.data.customLabel ?? effectiveItem.data.label
           ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
         }}
-        identityIcon={<BotGroupTabIcon members={roomMembers} />}
+        identityIcon={<BotGroupTabIcon members={room.members} />}
         identityDetail={
-          roomMembers.length > 0 ? roomMembers.map((member) => member.name).join(', ') : undefined
+          room.members.length > 0 ? room.members.map((member) => member.name).join(', ') : undefined
         }
         unread={roomUnread}
       />

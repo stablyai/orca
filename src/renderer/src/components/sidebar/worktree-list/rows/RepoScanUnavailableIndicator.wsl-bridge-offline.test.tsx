@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Slice 10: a leftover \\wsl.localhost project shows offline with Move (or the WSL 1 conversion
-// command, or Turn on) and Remove, but only once main's gate says the bridge is offline.
+// command, or Restart) and Remove, but only once main's gate says the bridge is offline.
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -46,6 +46,9 @@ function renderRepo(state: {
   settingOn?: boolean
   acceptsNewWork?: boolean
   wsl1?: boolean
+  headerRepo?: Repo
+  headerHostId?: string
+  repos?: Repo[]
 }): { openModal: ReturnType<typeof vi.fn> } {
   const distroRegistrations = vi.fn(async () => [{ name: 'Ubuntu', version: state.wsl1 ? 1 : 2 }])
   vi.stubGlobal('api', {
@@ -64,6 +67,7 @@ function renderRepo(state: {
     },
     wslHostsAcceptNewWork: state.acceptsNewWork ?? true,
     wslBridgeOffline: state.offline,
+    ...(state.repos ? { repos: state.repos } : {}),
     openModal
   })
   if (state.wsl1 !== undefined) {
@@ -73,7 +77,10 @@ function renderRepo(state: {
   }
   render(
     <TooltipProvider>
-      <RepoScanUnavailableIndicator repo={state.path ? { ...repo, path: state.path } : repo} />
+      <RepoScanUnavailableIndicator
+        repo={state.headerRepo ?? (state.path ? { ...repo, path: state.path } : repo)}
+        headerHostId={state.headerHostId}
+      />
     </TooltipProvider>
   )
   return { openModal }
@@ -98,9 +105,6 @@ describe('a leftover bridge project', () => {
     await openMenu()
     // The text names the step the menu offers.
     expect(screen.getByText(/Move this project to the Ubuntu host/)).toBeTruthy()
-    expect(
-      screen.queryByText(/Turn on WSL hosts, then move this project to the Ubuntu host/)
-    ).toBeNull()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to Ubuntu host…' }))
     expect(moveWslBridgeDistro).toHaveBeenCalledWith('Ubuntu', { kind: 'repo', id: 'repo-1' })
   })
@@ -117,6 +121,35 @@ describe('a leftover bridge project', () => {
     expect(mappedDrives).toHaveBeenCalledWith(['W'])
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to Ubuntu host…' }))
     expect(moveWslBridgeDistro).toHaveBeenCalledWith('Ubuntu', { kind: 'repo', id: 'repo-1' })
+  })
+
+  it("shows this computer's row offline when the header resolved its same-id SSH twin", async () => {
+    const sshTwin: Repo = { ...repo, path: '/home/me/proj', connectionId: 'ssh-1' }
+    const { openModal } = renderRepo({
+      offline: true,
+      wsl1: false,
+      headerRepo: sshTwin,
+      repos: [repo, sshTwin]
+    })
+    await openMenu()
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Orca…' }))
+    expect(openModal).toHaveBeenCalledWith(
+      'confirm-remove-folder',
+      expect.objectContaining({ repoId: 'repo-1', hostId: 'local' })
+    )
+  })
+
+  it("leaves the SSH host's own header without the offline badge", async () => {
+    const sshTwin: Repo = { ...repo, path: '/home/me/proj', connectionId: 'ssh-1' }
+    renderRepo({
+      offline: true,
+      wsl1: false,
+      headerRepo: sshTwin,
+      headerHostId: 'ssh:ssh-1',
+      repos: [repo, sshTwin]
+    })
+    await act(async () => {})
+    expect(document.querySelector('[data-repo-wsl-bridge-offline]')).toBeNull()
   })
 
   it('offers Remove, which opens the usual remove confirmation', async () => {
@@ -179,18 +212,6 @@ describe('a leftover bridge project', () => {
     expect(await screen.findByRole('menuitem', { name: 'Remove from Orca…' })).toBeTruthy()
     expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
     expect(screen.getByText(/moves to WSL hosts are paused for now/)).toBeTruthy()
-    expect(screen.queryByText(/Move this project to the Ubuntu host/)).toBeNull()
-  })
-
-  it('with the WSL hosts switch off, stays offline and offers Turn on before Move', async () => {
-    renderRepo({ offline: true, settingOn: false, wsl1: false })
-    await openMenu()
-    expect(await screen.findByRole('menuitem', { name: 'Turn on WSL hosts' })).toBeTruthy()
-    expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
-    // The text names turning WSL hosts on first, not a Move the menu doesn't offer.
-    expect(
-      screen.getByText(/Turn on WSL hosts, then move this project to the Ubuntu host/)
-    ).toBeTruthy()
     expect(screen.queryByText(/Move this project to the Ubuntu host/)).toBeNull()
   })
 })

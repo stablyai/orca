@@ -198,11 +198,7 @@ export function MobileBotGroupRow({
 }) {
   const t = useMobileTranslation()
   const now = useSharedNow(30_000)
-  const line = mobileBotGroupLine(
-    facts.group,
-    facts.members.length + (facts.group.remoteMembers?.length ?? 0),
-    t
-  )
+  const line = mobileBotGroupLine(facts.group, facts.members.length, t)
   const down = facts.host?.word !== undefined
   return (
     <MobileBotRowView
@@ -246,6 +242,7 @@ export function MobileBotGroupRow({
 /** The Bots list's row, a bot's or a group's: picture, name, then its newest line and how long ago. */
 export function MobileBotRowView({
   avatar,
+  avatarDimmed = false,
   title,
   unread,
   preview,
@@ -265,6 +262,8 @@ export function MobileBotRowView({
   accessibilityAction
 }: {
   avatar: React.ReactNode
+  /** Offline on Home: only the picture fades, so the text keeps its contrast. */
+  avatarDimmed?: boolean
   title: string
   unread: boolean
   preview: string
@@ -295,6 +294,40 @@ export function MobileBotRowView({
   const colors = useMobileColors()
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
+  const details = (
+    <View style={styles.main}>
+      <View style={styles.titleRow}>
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.title,
+            titleMark ? styles.titleMarked : null,
+            unread && styles.unread,
+            dimmed && styles.titleDimmed
+          ]}
+        >
+          {title}
+        </Text>
+        {titleMark ? (
+          <>
+            {titleMark}
+            <View style={styles.fill} />
+          </>
+        ) : null}
+        {titleTrailing}
+      </View>
+      <View style={styles.activity}>
+        {previewLeading}
+        <Text
+          numberOfLines={1}
+          style={[styles.preview, dimmed && styles.previewDimmed, asking && styles.previewAsking]}
+        >
+          {previewBold ? <BoldMatches text={preview} ranges={previewBold} /> : preview}
+        </Text>
+        {age ? <Text style={styles.age}>{age}</Text> : null}
+      </View>
+    </View>
+  )
   return (
     <Pressable
       onPress={onPress}
@@ -335,43 +368,8 @@ export function MobileBotRowView({
           ]}
         >
           {divider ? <View style={styles.divider} /> : null}
-          <View style={styles.avatar}>{avatar}</View>
-          <View style={styles.main}>
-            <View style={styles.titleRow}>
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.title,
-                  titleMark ? styles.titleMarked : null,
-                  unread && styles.unread,
-                  dimmed && styles.titleDimmed
-                ]}
-              >
-                {title}
-              </Text>
-              {titleMark ? (
-                <>
-                  {titleMark}
-                  <View style={styles.fill} />
-                </>
-              ) : null}
-              {titleTrailing}
-            </View>
-            <View style={styles.activity}>
-              {previewLeading}
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.preview,
-                  dimmed && styles.previewDimmed,
-                  asking && styles.previewAsking
-                ]}
-              >
-                {previewBold ? <BoldMatches text={preview} ranges={previewBold} /> : preview}
-              </Text>
-              {age ? <Text style={styles.age}>{age}</Text> : null}
-            </View>
-          </View>
+          <View style={[styles.avatar, avatarDimmed && styles.avatarDimmed]}>{avatar}</View>
+          {details}
         </MotionView>
       )}
     </Pressable>
@@ -388,6 +386,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: 64
   },
   avatar: { position: 'relative', flexShrink: 0 },
+  avatarDimmed: { opacity: 0.5 },
   divider: {
     position: 'absolute',
     top: 0,

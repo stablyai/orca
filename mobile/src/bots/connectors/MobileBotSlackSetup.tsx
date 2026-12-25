@@ -287,7 +287,7 @@ export function MobileBotSlackSetup(props: {
             title={t('bots.slack.setup.readyTitle', 'Your Slack app is ready')}
             footer={t(
               'bots.slack.setup.readyDetail',
-              'Approve it in Slack to finish. If your workspace needs an admin to approve new apps, {{name}} joins once they do.',
+              'Approve it in Slack to finish. Slack may ask an admin to approve {{name}} first. Once they do, come back here and approve it again.',
               { name: props.botName }
             )}
           >

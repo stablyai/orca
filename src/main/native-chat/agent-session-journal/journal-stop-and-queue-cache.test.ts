@@ -74,6 +74,7 @@ async function createLiveRecord(store: AgentSessionRecordStore, sessionId: strin
       mintedAtFence: fence,
       observedAt: BASE_TIME
     },
+    launchAccount: { kind: 'untracked' },
     now: BASE_TIME
   })
 }

@@ -44,7 +44,7 @@ export class JournalSqlActivity {
     })
   }
 
-  private get active(): boolean {
+  get active(): boolean {
     return this.foreground > 0 || this.sessions.size > 0
   }
 
@@ -64,6 +64,10 @@ export class JournalSqlSendingChats {
   private readonly held = new Map<string, number>()
 
   constructor(private readonly promote: (sessionId: string) => void) {}
+
+  get active(): boolean {
+    return this.held.size > 0
+  }
 
   hold(sessionId: string): () => void {
     const count = this.held.get(sessionId) ?? 0

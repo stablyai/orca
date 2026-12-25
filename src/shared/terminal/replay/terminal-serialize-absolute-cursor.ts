@@ -107,7 +107,10 @@ export function serializeWithAbsoluteCursor(
   opts?: SnapshotSerializeOptions,
   savedCursor?: SavedCursorRegister | null,
   // Off for replays into a pane of unknown width, where repainted cells would land on reflowed rows.
-  { repaintPendingWrap = true }: { repaintPendingWrap?: boolean } = {}
+  {
+    repaintPendingWrap = true,
+    flattenOutput = false
+  }: { repaintPendingWrap?: boolean; flattenOutput?: boolean } = {}
 ): string {
   const serialized = serializer.serialize(opts)
   // Empty means nothing to restore to callers; a bare CUP would persist every idle pane.
@@ -128,6 +131,10 @@ export function serializeWithAbsoluteCursor(
         }
       : {}
   )
+  // Parked layouts otherwise keep the serializer's chain of per-cell strings alive.
+  if (flattenOutput) {
+    return [serialized, mouseEncodingRestore, cursorRestore].join('')
+  }
   return `${serialized}${mouseEncodingRestore}${cursorRestore}`
 }
 

@@ -13,6 +13,16 @@ const projections = new WeakMap<
     publish: () => void
   }
 >()
+const sessionHolds = new WeakSet<Electron.WebContents>()
+
+export function setBrowserGuestSessionHold(guest: Electron.WebContents, held: boolean): void {
+  if (held) {
+    sessionHolds.add(guest)
+  } else {
+    sessionHolds.delete(guest)
+  }
+  publishBrowserGuestMetadata(guest)
+}
 
 export function readBrowserGuestMetadata(guest: Electron.WebContents): BrowserGuestMetadata | null {
   return projections.get(guest)?.read() ?? null
@@ -59,7 +69,7 @@ export function installBrowserGuestMetadata({
       kind,
       url: committedUrl,
       title,
-      loading,
+      loading: loading || sessionHolds.has(guest),
       errorPage,
       loadError: redactBrowserMetadata({ loadError: readLoadError() }).loadError,
       hasCertificateFailure: hasCertificateFailure(),

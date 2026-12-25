@@ -2,6 +2,7 @@
 
 import type { AgentSessionTurnRetryActivity } from '../../../agent-session/agent-session-wire'
 import type { AgentTurnOutcome } from '../../../agent-status/lifecycle/agent-turn-outcome'
+import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
 import { formatNativeChatDuration } from './native-chat-duration'
 import { formatNativeChatRetryLabel } from './native-chat-retry-status'
 
@@ -35,22 +36,25 @@ export const NATIVE_CHAT_COMPOSER_PLACEHOLDER = 'Ask anything, @ to mention file
 
 /** The turn bar's copy key and duration: the running clock, then the settled one.
  *  Desktop maps this onto `translate`; mobile formats it directly. */
-export function describeNativeChatTurnStatus({
-  workedSeconds,
-  elapsedSeconds,
-  verdict
-}: {
-  workedSeconds?: number | null
-  elapsedSeconds: number
-  /** User Stop/replacement means interrupted; failures mean failed. Crash/quit/eviction cuts use finished wording because a separate notice explains the stop. */
-  verdict?: AgentTurnOutcome
-}): {
+export function describeNativeChatTurnStatus(
+  {
+    workedSeconds,
+    elapsedSeconds,
+    verdict
+  }: {
+    workedSeconds?: number | null
+    elapsedSeconds: number
+    /** User Stop/replacement means interrupted; failures mean failed. Crash/quit/eviction cuts use finished wording because a separate notice explains the stop. */
+    verdict?: AgentTurnOutcome
+  },
+  t: CopyTranslate = englishTranslate
+): {
   key: 'workingFor' | 'workedFor' | 'interruptedAfter' | 'failedAfter'
   duration: string
 } {
   return workedSeconds != null
-    ? { key: settledTurnStatusKey(verdict), duration: formatNativeChatDuration(workedSeconds) }
-    : { key: 'workingFor', duration: formatNativeChatDuration(elapsedSeconds) }
+    ? { key: settledTurnStatusKey(verdict), duration: formatNativeChatDuration(workedSeconds, t) }
+    : { key: 'workingFor', duration: formatNativeChatDuration(elapsedSeconds, t) }
 }
 
 function settledTurnStatusKey(

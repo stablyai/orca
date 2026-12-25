@@ -32,6 +32,7 @@ import {
   mainWindow
 } from '../../window/app-window-registry'
 import { abortMainProcessQuit } from '../quit/main-process-quit'
+import { freezeWindowOwnershipForQuit } from '../../window/ownership/window-ownership-quit'
 import {
   clearExpectedRendererReload,
   markExpectedRendererReload,
@@ -55,7 +56,7 @@ import {
   applyBackgroundActivationPolicy,
   applyServeDesktopWindowActivationPolicy
 } from '../../window/activation/foreground-activation-policy'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
+import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import { installedBundleRestart } from '../quit/installed-bundle-restart'
 import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
@@ -70,7 +71,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   const revealInBackground =
     options.revealInBackground ??
     (!state.hasOpenedMainWindow && argvRequestsBackgroundOpen(process.argv))
-  const backendOwned = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode
+  const backendOwned = isDesktopCoreOwnerBackend() && !state.isServeMode
   const keybindings = backendOwned
     ? null
     : requireMainWindowServices({
@@ -117,8 +118,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     getIsQuitting: () => state.isQuitting,
     onQuitAborted: abortMainProcessQuit,
     onSessionEnd: () => {
-      state.core.runtime?.windowOwnership.freezeForQuit()
-      state.store?.markQuitPending()
+      freezeWindowOwnershipForQuit()
     },
     onRendererProcessGone: (details, webContentsId, liveness) => {
       recordProcessGoneCrash(
@@ -240,6 +240,8 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       stopSyntheticTitleSpinnerTimer()
     }
   })
+  // Watch before async service setup so readiness queries never see a registered-but-unwatched window.
+  watchBrowserMainWindowReadiness(window)
   const hostInitialization = Promise.withResolvers<void>()
   if (!backendOwned) {
     try {
@@ -270,7 +272,6 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.on('restore', publishResourceVisibility)
   window.on('hide', publishResourceVisibility)
   window.on('minimize', publishResourceVisibility)
-  watchBrowserMainWindowReadiness(window)
   trackBrowserExtensionMainWindowIfLoaded(window)
   window.on('show', resumeSyntheticTitleSpinnerTimer)
   window.on('restore', resumeSyntheticTitleSpinnerTimer)

@@ -213,15 +213,16 @@ export function waitForOffscreenNativeCaptureLaneFree(
 
 /** Captures a viewport image via `webContents.capturePage`, enforcing single-flight offscreen lane occupancy. */
 export async function captureScreencastNativePageImage(args: {
+  size: { width: number; height: number }
+  hostDeviceScaleFactor: number
+  onViewportMismatch: () => void
   webContents: WebContents
   holdPaint: CapturePaintHold
-  viewportWidth: number
-  viewportHeight: number
   captureSignal: AbortSignal
   timeoutMs: number
   isStale: () => boolean
 }): Promise<Electron.NativeImage | null> {
-  const { webContents, holdPaint, viewportWidth, viewportHeight, captureSignal, timeoutMs } = args
+  const { webContents, holdPaint, captureSignal, timeoutMs } = args
   const offscreen = webContents.isOffscreen?.() === true
   const deadlineAt = Date.now() + timeoutMs
   while (true) {
@@ -261,13 +262,9 @@ export async function captureScreencastNativePageImage(args: {
       if (offscreen && laneRemainingMs <= 0) {
         return Promise.resolve(null)
       }
+      // Crop in host DIPs; the embedder can be larger than the emulated page.
       const nativeCapture = holdPaintUntilSettled(holdPaint, () =>
-        webContents.capturePage({
-          x: 0,
-          y: 0,
-          width: viewportWidth,
-          height: viewportHeight
-        })
+        webContents.capturePage({ x: 0, y: 0, ...args.size })
       )
       if (offscreen) {
         captureState.abandon = registerOffscreenNativeCapture(
@@ -289,6 +286,17 @@ export async function captureScreencastNativePageImage(args: {
       })
       if (captureState.lostLaneRace) {
         continue
+      }
+      const capturedSize = image?.getSize()
+      if (
+        capturedSize?.width &&
+        capturedSize.height &&
+        (Math.abs(capturedSize.width - args.size.width * args.hostDeviceScaleFactor) > 1 ||
+          Math.abs(capturedSize.height - args.size.height * args.hostDeviceScaleFactor) > 1) &&
+        !args.isStale()
+      ) {
+        args.onViewportMismatch()
+        return null
       }
       return image
     } catch (error) {

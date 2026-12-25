@@ -270,6 +270,7 @@ export async function discoverPlugins(options: {
   devPluginPaths: readonly string[]
   hostVersion: string
   requiredPluginKeys?: readonly string[] | undefined
+  persistLockfileRecovery?: boolean
 }): Promise<DiscoveredPlugin[]> {
   const discovered: DiscoveredPlugin[] = []
   let entries: Dirent[] = []
@@ -287,7 +288,9 @@ export async function discoverPlugins(options: {
   )
   const requiredKeys = new Set(options.requiredPluginKeys ?? getRequiredTeamPlugins())
   if (requiredKeys.size > 0) {
-    const lock = await readPluginLockfile(options.pluginsDir)
+    const lock = await readPluginLockfile(options.pluginsDir, {
+      persistRecovery: options.persistLockfileRecovery
+    })
     for (const plugin of discovered) {
       if (!isInvalidDiscoveredPlugin(plugin) && requiredKeys.has(plugin.pluginKey)) {
         const entry = lock.plugins[plugin.pluginKey]

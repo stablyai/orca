@@ -206,10 +206,14 @@ export function NewBotTemplateParts({
         <PartsChip
           boundary={boundary}
           icon={<Clock />}
-          label={t('bots.new.parts.schedules', '{{count}} schedules', {
-            count: schedules.length,
-            defaultValue_one: '{{count}} schedule'
-          })}
+          label={`${t('bots.templates.stateOff', 'Off')} · ${t(
+            'bots.new.parts.schedules',
+            '{{count}} schedules',
+            {
+              count: schedules.length,
+              defaultValue_one: '{{count}} schedule'
+            }
+          )}`}
         >
           {words.schedules.map((schedule) => (
             <PartRow

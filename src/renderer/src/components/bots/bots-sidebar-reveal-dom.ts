@@ -17,7 +17,8 @@ export type BotsRevealEntry = {
 /** Scope a reveal target to what this window draws: a popped-out bot is a marker row with no fold. */
 export function planBotsRevealTarget(
   target: SidebarBotsRevealTarget,
-  entries: readonly BotsRevealEntry[]
+  entries: readonly BotsRevealEntry[],
+  preserveFolds?: ReadonlySet<string>
 ): {
   target: SidebarBotsRevealTarget
   wanted: 1 | 2 | 3
@@ -33,11 +34,13 @@ export function planBotsRevealTarget(
         matched.home.executionHostId
       )
     : true
-  const scoped = homeOwned ? target : { ...target, chatId: undefined, worker: undefined }
+  const homeGroup = homeId ? getLineageGroupKey(folderWorkspaceKey(homeId)) : null
+  const rowOnly = !homeOwned || (homeGroup && preserveFolds?.has(homeGroup))
+  const scoped = rowOnly ? { ...target, chatId: undefined, worker: undefined } : target
   const wanted = wantedDepth(scoped)
   const toUnfold = new Set<string>([BOTS_GROUP_KEY])
-  if (homeOwned && wanted > 1 && homeId) {
-    toUnfold.add(getLineageGroupKey(folderWorkspaceKey(homeId)))
+  if (wanted > 1 && homeGroup) {
+    toUnfold.add(homeGroup)
     if (wanted === 3) {
       target.worker?.ancestors.forEach((ancestor) =>
         toUnfold.add(getWorktreeLineageGroupKey(ancestor))

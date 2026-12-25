@@ -3,6 +3,7 @@ import {
   DAEMON_LIFECYCLE_SESSION_BUCKETS,
   DAEMON_LIFECYCLE_TRANSITIONS,
   DAEMON_REPLACE_REASONS,
+  DAEMON_RESPAWN_REFUSAL_REASONS,
   DAEMON_RETIRE_REASONS
 } from '../daemon-lifecycle-telemetry'
 import {
@@ -30,6 +31,7 @@ import {
   HELPER_AGE_BUCKETS,
   HELPER_ORIGIN_VALUES,
   ICLOUD_MANAGED_VALUES,
+  KERNEL_DENY_VALUES,
   REQUIREMENT_FAILURE_VALUES,
   SIGNATURE_CHECK_VALUES,
   TCC_ASKED_VALUES,
@@ -37,8 +39,7 @@ import {
   TCC_AUTH_VALUES,
   TCC_LOG_ACCESS_VALUES,
   TCC_SERVICE_VALUES,
-  VOLUME_TYPE_VALUES,
-  YES_NO_VALUES
+  VOLUME_TYPE_VALUES
 } from '../../terminal/daemon/daemon-tcc-denial-capture'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -114,7 +115,7 @@ export const daemonPtyCwdDenialCaptureSchema = lazyZodSchema(() =>
       auth_reason: z.enum(TCC_AUTH_REASONS),
       service: z.enum(TCC_SERVICE_VALUES),
       requirement_failure: z.enum(REQUIREMENT_FAILURE_VALUES),
-      kernel_deny: z.enum(YES_NO_VALUES),
+      kernel_deny: z.enum(KERNEL_DENY_VALUES),
       live_signature: z.enum(SIGNATURE_CHECK_VALUES),
       disk_copy_signature: z.enum(SIGNATURE_CHECK_VALUES),
       helper_age_bucket: z.enum(HELPER_AGE_BUCKETS),
@@ -123,7 +124,6 @@ export const daemonPtyCwdDenialCaptureSchema = lazyZodSchema(() =>
       since_good_read_bucket: z.enum(ELAPSED_BUCKETS),
       since_resume_bucket: z.enum(ELAPSED_BUCKETS),
       since_unlock_bucket: z.enum(ELAPSED_BUCKETS),
-      since_user_active_bucket: z.enum(ELAPSED_BUCKETS),
       full_disk_access: z.enum(FULL_DISK_ACCESS_VALUES),
       fork_fallback: z.enum(FORK_FALLBACK_VALUES),
       folder_dataless: z.enum(FOLDER_FLAG_VALUES),
@@ -171,6 +171,12 @@ export const daemonLifecycleSchema = lazyZodSchema(() =>
         transition: z.literal(DAEMON_LIFECYCLE_TRANSITIONS[1]),
         reason: z.enum(DAEMON_RETIRE_REASONS),
         live_session_count_bucket: z.enum(DAEMON_LIFECYCLE_SESSION_BUCKETS)
+      })
+      .strict(),
+    z
+      .object({
+        transition: z.literal(DAEMON_LIFECYCLE_TRANSITIONS[2]),
+        reason: z.enum(DAEMON_RESPAWN_REFUSAL_REASONS)
       })
       .strict()
   ])

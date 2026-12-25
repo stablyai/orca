@@ -90,6 +90,7 @@ function isSnapshotEntry(value: unknown): value is WorkspaceLayoutSnapshotEntry 
 }
 
 const RECORD_KINDS = [
+  'closedTerminalTabs',
   'tabs',
   'paneTrees',
   'bindings',

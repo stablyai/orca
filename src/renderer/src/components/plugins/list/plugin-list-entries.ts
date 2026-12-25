@@ -65,6 +65,12 @@ export function pluginEntryManagingTeams(entry: PluginListEntry): string[] | und
   return entry.installed ? entry.installed.managedByTeams : entry.listing?.managedByTeams
 }
 
+/** Installed from a catalog or bundled (the official catalog's release), so a catalog lists it. */
+export function isCatalogInstall(entry: PluginListEntry): boolean {
+  const kind = entry.installed?.source?.kind
+  return kind === 'marketplace' || kind === 'bundled'
+}
+
 function installedVerifiedSource(
   plugin: PluginHostListEntry,
   catalog: string | null

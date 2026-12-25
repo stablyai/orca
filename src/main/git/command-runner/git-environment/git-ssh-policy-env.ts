@@ -7,7 +7,7 @@ import {
 } from '../../../../shared/git/commands/git-ssh-policy-env'
 import { findGitSubcommandIndex } from '../../../../shared/git/commands/git-command-classification'
 import { execFileCapture } from '../process-capture/exec-file-capture'
-import { resolveGitCommand } from '../host-routing/git-command-resolution'
+import { resolveGitCommandAsync } from '../host-routing/git-command-resolution'
 import { DEFAULT_GIT_MAX_BUFFER, type GitExecOptions } from '../git-exec-options'
 import { promptGuardGitEnv } from './git-process-env'
 import { acquireGitAdmission } from '../admission/git-subprocess-admission'
@@ -31,7 +31,7 @@ export async function buildNetworkSshPolicyEnv(
   // A login-shell banner must not become a configured SSH command.
   const subcommandIndex = findGitSubcommandIndex(args)
   const probeArgs = [...args.slice(0, Math.max(0, subcommandIndex)), ...GIT_SSH_CONFIG_ARGS]
-  const resolved = resolveGitCommand(probeArgs, options, true, true)
+  const resolved = await resolveGitCommandAsync(probeArgs, options, true, true)
   const grant = await acquireGitAdmission({
     args: probeArgs,
     cwd: options.cwd,

@@ -225,12 +225,6 @@ function remoteFixture(
     render: () => <Cards offers={[offer]} />,
     interact: async (frame) => {
       if (state === 'offline') {
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
-        const host = frame.querySelector<HTMLElement>('[tabindex="0"].text-destructive')
-        if (!host) {
-          throw new Error('The seeded offline offer did not show a host warning')
-        }
-        host.focus()
         return
       }
       const deadline = Date.now() + 2_000

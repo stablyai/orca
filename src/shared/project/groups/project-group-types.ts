@@ -1,6 +1,6 @@
 import type { RepoHookSettings } from '../../workspace-setup/orca-yaml-hook-types'
 import type { ClaudeAccountBinding } from '../../agent-accounts/claude/claude-account-binding'
-export type ProjectGroupCreatedFrom = 'manual' | 'folder-scan' | 'migration'
+export type ProjectGroupCreatedFrom = 'manual' | 'folder-scan' | 'migration' | 'thread-home'
 
 export type ProjectGroup = {
   id: string

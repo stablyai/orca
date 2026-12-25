@@ -171,6 +171,9 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     await wakeQueuedDelivery()
     return
   }
+  if (!exitedDuringStartup && (!expected || exit.outcomeLost || child.outcomeLost)) {
+    context.providerDisconnected?.(sessionId)
+  }
   let settlement: StructuredAgentSessionExitSettlement | null = null
   try {
     // Drain the child’s tail before deriving dead-generation settlement.

@@ -42,11 +42,22 @@ describe('Claude relay acks through the SDK', () => {
     expect(consumption.upTo(3)).toBe(3)
   })
 
-  it('never throws on a nested id it cannot read', () => {
+  it('releases each handled tool result even if a nested uuid names the next frame', () => {
     const consumption = new RelayedProviderConsumption(() => {})
     const taking = claudeRelaySdkRecordTaking(consumption.taking)
     consumption.pushed(true, 1)
-    const nested = '{"type":"control_request","request":{"input":{"uuid":"a\\"b"}}}'
-    expect(() => taking.observe(`${nested}\n`)).not.toThrow()
+    consumption.pushed(true, 2)
+    consumption.pushed(true, 3)
+    consumption.pushed(true, 4)
+    taking.observe('{"type":"user","message":{"data":,}}\n')
+    taking.observe('  \n{"type":"user"}\n')
+    taking.observe('{"type":"user","uuid":"first","tool_use_result":{"uuid":"second"}}\n')
+    taking.observe('{"type":"user","uuid":"second"}\n')
+    taking.handled({ type: 'user' })
+    expect(consumption.upTo(4)).toBe(2)
+    taking.handled({ type: 'user', uuid: 'first' })
+    expect(consumption.upTo(4)).toBe(3)
+    taking.handled({ type: 'user', uuid: 'second' })
+    expect(consumption.upTo(4)).toBe(4)
   })
 })

@@ -25,7 +25,7 @@ export const getUsagePercentageDisplayEntry = createLocalizedCatalog(() => ({
   ),
   description: translate(
     'auto.components.settings.appearance.search.usagePercentageDisplayDescription',
-    'Choose whether provider limits show the percentage used or remaining.'
+    'Show usage as a percentage used or remaining.'
   ),
   keywords: [
     ...translateSearchKeyword('auto.components.settings.appearance.search.00a028f25f', 'usage'),

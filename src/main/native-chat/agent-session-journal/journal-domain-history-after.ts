@@ -1,5 +1,8 @@
 import type Database from '../../sqlite/sync-database'
-import type { AgentSessionHistoryResult } from '../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionHistoryPage,
+  AgentSessionHistoryResult
+} from '../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalRenderItem,
@@ -20,7 +23,7 @@ import {
   readJournalDomainSourceBody
 } from './journal-domain-source-items'
 import { JournalSqlScope } from './journal-sql-scope'
-import { fittingJournalDomainEventCount } from './journal-domain-history-window'
+import { fittingJournalDomainEventCount } from './journal-domain-history-event-fit'
 import { readJournalDomainClientItems } from './journal-domain-item-presentation'
 import { findSequenceGap, resolveJournalResume } from './replay/journal-cursor'
 import type { JournalDomainEventChanges } from './journal-domain-schema'
@@ -39,15 +42,25 @@ export function readJournalDomainForwardHistory(
   cursor: AgentJournalCursor | undefined,
   limit: number,
   reader: Pick<HistoryReader, 'form' | 'budgetBytes'>,
-  latestTurn: AgentJournalRenderItem | null,
   readSnapshot: JournalDomainHistorySnapshotReader,
   reset: (
     reason: Extract<AgentSessionHistoryResult, { ok: false }>['reset']
   ) => AgentSessionHistoryResult,
   queuedImages?: QueuedImageHistoryPolicy,
   useStoredClientForms = queuedImages === undefined,
-  ownAgent = false
+  ownAgent = false,
+  hydrate?: () => AgentSessionHistoryPage
 ): AgentSessionHistoryResult {
+  if (hydrate && cursor) {
+    const resume = resolveJournalDomainResume(head, cursor)
+    if (!resume.ok) {
+      return reset(resume.reset)
+    }
+    if (head.cursor.sequence - resume.afterSequence > limit) {
+      return { ok: true, page: hydrate() }
+    }
+  }
+  const latestTurn = latestTurnItem(db, head)
   // One bounded identity read serves the size admission and the builder's lookahead.
   const links = queuedImages && new Map(queuedImages.links)
   const rawSince = cursor && readJournalDomainEvents(db, head, cursor, limit + 1, links)
@@ -78,7 +91,9 @@ export function readJournalDomainForwardHistory(
     {
       readSince: (after, count = limit + 1) =>
         since?.ok
-          ? firstEvents(since, count)
+          ? since.rows.length <= count
+            ? since
+            : { ...since, rows: since.rows.slice(0, count), through: since.rows[count - 1]!.seq }
           : (since ?? readJournalDomainEvents(db, head, after, count, links)),
       canonicalItemId: (itemId) => itemId,
       hasSubmission: () => false,
@@ -106,14 +121,19 @@ export function readJournalDomainForwardHistory(
   )
 }
 
-function firstEvents(
-  since: Extract<JournalReadSince, { ok: true }>,
-  count: number
-): JournalReadSince {
-  return since.rows.length <= count
-    ? since
-    : { ...since, rows: since.rows.slice(0, count), through: since.rows[count - 1]!.seq }
-}
+const resolveJournalDomainResume = (head: JournalDomainHistoryHead, cursor: AgentJournalCursor) =>
+  resolveJournalResume(
+    {
+      epoch: head.cursor.epoch,
+      lastSequence: head.cursor.sequence,
+      oldestSequence: head.retainedSequence + 1
+    },
+    cursor
+  )
+
+type DomainEventsSince =
+  | Exclude<JournalReadSince, { ok: true }>
+  | { ok: true; rows: JournalOutcomeReadRow[]; through: number; cursor: AgentJournalCursor }
 
 /** Retained events start after the pruned-through cursor; a missing sequence resets, never pages partially. */
 function readJournalDomainEvents(
@@ -122,28 +142,14 @@ function readJournalDomainEvents(
   cursor: AgentJournalCursor,
   limit: number,
   queueLinks?: Map<string, readonly string[]>
-):
-  | Exclude<JournalReadSince, { ok: true }>
-  | {
-      ok: true
-      rows: JournalOutcomeReadRow[]
-      through: number
-      cursor: AgentJournalCursor
-    } {
-  const resume = resolveJournalResume(
-    {
-      epoch: head.cursor.epoch,
-      lastSequence: head.cursor.sequence,
-      oldestSequence: head.retainedSequence + 1
-    },
-    cursor
-  )
+): DomainEventsSince {
+  const resume = resolveJournalDomainResume(head, cursor)
   if (!resume.ok) {
     return resume
   }
   const stored = db
     .prepare(`SELECT sequence, changes_json FROM journal_events
-      WHERE session_id=? AND epoch=? AND sequence>? ORDER BY sequence LIMIT ?`)
+      WHERE session_id=+? AND epoch=+? AND sequence>? ORDER BY sequence LIMIT +?`)
     .all(head.sessionId, head.epoch, resume.afterSequence, limit)
   const complete = stored.length < limit
   const sequences = stored.map((row) => Number(row.sequence))
@@ -232,7 +238,7 @@ export function itemSubmissions(
   return db
     .prepare(`SELECT attempt.payload_json, attempt.ordinal, attempt.item_id FROM json_each(?) wanted
       CROSS JOIN journal_submission_attempts attempt
-      WHERE attempt.session_id=? AND attempt.epoch=? AND attempt.current=1 AND attempt.item_id=wanted.value
+      WHERE attempt.session_id=+? AND attempt.epoch=+? AND attempt.current=1 AND attempt.item_id=wanted.value
       ORDER BY attempt.submitted_at, attempt.ordinal`)
     .all(JSON.stringify(itemIds), head.sessionId, head.epoch)
     .map((row) => {
@@ -296,7 +302,7 @@ export function latestTurnItem(
   head: JournalDomainHistoryHead
 ): AgentJournalRenderItem | null {
   const row = db
-    .prepare(`SELECT item_id FROM journal_items item INDEXED BY journal_items_turn_marker WHERE session_id=? AND epoch=? AND hidden=0
+    .prepare(`SELECT item_id FROM journal_items item INDEXED BY journal_items_turn_marker WHERE session_id=+? AND epoch=+? AND hidden=0
       AND turn_marker=1 ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`)
     .get(head.sessionId, head.epoch)
   return row ? (readJournalDomainClientItems(db, head, [String(row.item_id)])[0] ?? null) : null

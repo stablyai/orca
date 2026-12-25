@@ -8,13 +8,13 @@ const AGENT_GENERATED_TAB_TITLES_DESCRIPTION_KEY =
   'auto.components.settings.agent-generated-tab-title-copy.b036c7a409'
 
 export function getAgentGeneratedTabTitlesTitle(t: Translate = translate): string {
-  return t(AGENT_GENERATED_TAB_TITLES_TITLE_KEY, 'Auto-generate tab titles')
+  return t(AGENT_GENERATED_TAB_TITLES_TITLE_KEY, 'Name tabs automatically')
 }
 
 export function getAgentGeneratedTabTitlesDescription(t: Translate = translate): string {
   return t(
     AGENT_GENERATED_TAB_TITLES_DESCRIPTION_KEY,
-    'Derive short stable tab names from the first known agent prompt. Manual renames always win.'
+    'Titles come from the first agent prompt unless you rename the tab.'
   )
 }
 

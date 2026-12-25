@@ -85,6 +85,7 @@ export function adapter(
     open: async () => ({ reportedOptions: {} }),
     acquire: vi.fn(async (input) => ({
       acquisitionGeneration: `generation-${input.fence}`,
+      launchAccount: { kind: 'untracked' as const },
       process: {
         hostId: 'local',
         pid: 4001,

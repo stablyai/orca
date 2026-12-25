@@ -1,6 +1,6 @@
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { buildDiffResult } from '../diffs/diff-result'
+import { buildBlobDiffResult, buildDiffResult } from '../diffs/diff-result'
 import {
   type BlobConversion,
   blobConversion,
@@ -59,44 +59,21 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   mode: BlobConversion['mode']
 ): Promise<GitDiffResult> {
   const conversion = blobConversion(submoduleWorktreePath, innerPath, options, mode)
-  let originalContent = ''
-  let modifiedContent = ''
-  let originalIsBinary = false
-  let modifiedIsBinary = false
-  let tooLarge = false
-  let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
+  let left: GitBlobReadResult | undefined
+  let right: GitBlobReadResult | undefined
   try {
-    const left = await readGitBlobAtOidPath(
+    left = await readGitBlobAtOidPath(
       submoduleWorktreePath,
       fromOid,
       innerPath,
       options,
       conversion
     )
-    originalContent = left.content
-    originalIsBinary = left.isBinary
-    const right = await readGitBlobAtOidPath(
-      submoduleWorktreePath,
-      toOid,
-      innerPath,
-      options,
-      conversion
-    )
-    modifiedContent = right.content
-    modifiedIsBinary = right.isBinary
-    tooLarge = left.tooLarge === true || right.tooLarge === true
-    modifiedUtf8DiskSignature = right.utf8DiskSignature
+    right = await readGitBlobAtOidPath(submoduleWorktreePath, toOid, innerPath, options, conversion)
   } catch {}
-  const result = buildDiffResult(
-    originalContent,
-    modifiedContent,
-    originalIsBinary,
-    modifiedIsBinary,
-    innerPath,
-    tooLarge
-  )
-  if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
+  const result = buildBlobDiffResult(left, right, innerPath, options.maxContentBytes)
+  if (result.kind === 'text' && !result.largeDiffRenderLimit && right?.utf8DiskSignature) {
+    result.modifiedUtf8DiskSignature = await right.utf8DiskSignature()
     result.modifiedFromCommit = true
   }
   return result

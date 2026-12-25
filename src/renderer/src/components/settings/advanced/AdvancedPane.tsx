@@ -94,7 +94,7 @@ export function AdvancedPane({ settings, updateSettings }: AdvancedPaneProps): R
                     >
                       {t(
                         'auto.components.settings.AdvancedPane.b3ad629640',
-                        'Use only when a corporate VPN or proxy breaks update downloads with HTTP/2 protocol errors. It affects all Electron networking after restart.'
+                        'Use for HTTP/2 download errors on a VPN or proxy. Applies to all Electron traffic after restart.'
                       )}
                     </TooltipContent>
                   </Tooltip>

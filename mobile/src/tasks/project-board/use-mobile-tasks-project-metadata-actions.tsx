@@ -22,11 +22,13 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
     activeGitHubProjectHost,
     client,
     githubProjectTable,
+    isProjectRowOpen,
+    patchOpenProjectRowDetail,
     projectMutating,
+    reportProjectRowError,
     setGithubProjectTable,
     setProjectFieldDrafts,
     setProjectMutating,
-    setProjectRowDetail,
     setProjectRowDetailError,
     setProjectRowItem
   } = model
@@ -116,32 +118,27 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
               }
             : table
         )
-        setProjectRowDetail((current) =>
-          current?.provider === 'github'
-            ? {
-                ...current,
-                labels: [
-                  ...new Set([
-                    ...current.labels.filter(
-                      (label) => !(updates.removeLabels ?? []).includes(label)
-                    ),
-                    ...(updates.addLabels ?? [])
-                  ])
-                ],
-                assignees: [
-                  ...new Set([
-                    ...current.assignees.filter(
-                      (login) => !(updates.removeAssignees ?? []).includes(login)
-                    ),
-                    ...(updates.addAssignees ?? [])
-                  ])
-                ]
-              }
-            : current
-        )
+        patchOpenProjectRowDetail(row, (detail) => ({
+          ...detail,
+          labels: [
+            ...new Set([
+              ...detail.labels.filter((label) => !(updates.removeLabels ?? []).includes(label)),
+              ...(updates.addLabels ?? [])
+            ])
+          ],
+          assignees: [
+            ...new Set([
+              ...detail.assignees.filter(
+                (login) => !(updates.removeAssignees ?? []).includes(login)
+              ),
+              ...(updates.addAssignees ?? [])
+            ])
+          ]
+        }))
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(
+        reportProjectRowError(
+          row,
           err instanceof Error
             ? err.message
             : translate('tasks.projectBoard.updateItemFailed', 'Failed to update item')
@@ -223,12 +220,13 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
               }
             : table
         )
-        if (value === null) {
+        if (value === null && isProjectRowOpen(row)) {
           setProjectFieldDrafts((current) => ({ ...current, [field.id]: '' }))
         }
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(
+        reportProjectRowError(
+          row,
           err instanceof Error
             ? err.message
             : translate(
@@ -297,7 +295,8 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
         )
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(
+        reportProjectRowError(
+          row,
           err instanceof Error
             ? err.message
             : translate('tasks.projectBoard.updateIssueTypeFailed', 'Failed to update issue type')

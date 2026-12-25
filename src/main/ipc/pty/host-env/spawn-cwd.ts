@@ -39,7 +39,10 @@ import {
   wslDistroForPath,
   WslBridgeOfflineError
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { wslBridgeOfflineDistroOfPath } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import {
+  wslBridgeOfflineSubjectOfPath,
+  type WslBridgeOfflineSubject
+} from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 
 /**
  * A new PTY needs a workspace no WSL move is taking, and a folder that still exists. Reattaching to
@@ -65,11 +68,11 @@ export function assertWorkspaceAcceptsNewPty(
     )
   }
   // An offline bridge project starts no terminal or agent here; only a live session reattaches.
-  const offlineDistro = connectionId ? null : wslBridgeOfflineDistroOfPty(store, worktreeId, cwd)
-  if (offlineDistro) {
+  const offline = connectionId ? null : wslBridgeOfflineSubjectOfPty(store, worktreeId, cwd)
+  if (offline) {
     return isDaemonSessionProvenLive(sessionId).then((live) => {
       if (!live) {
-        throw new WslBridgeOfflineError(offlineDistro)
+        throw new WslBridgeOfflineError(offline.distro, offline.drive, offline.driveProject)
       }
     })
   }
@@ -83,11 +86,11 @@ export function assertWorkspaceAcceptsNewPty(
 }
 
 /** The cwd, a repo worktree's path, or a folder workspace's folder: a reattach may carry no cwd. */
-function wslBridgeOfflineDistroOfPty(
+function wslBridgeOfflineSubjectOfPty(
   store: Store | undefined,
   worktreeId: string | undefined,
   cwd: string | undefined
-): string | null {
+): WslBridgeOfflineSubject | null {
   const scope = worktreeId ? parseWorkspaceKey(worktreeId) : null
   const selected =
     store && scope?.type === 'folder' ? resolveSpawnFolder(store, scope.folderWorkspaceId) : null
@@ -97,7 +100,7 @@ function wslBridgeOfflineDistroOfPty(
       : worktreeId
         ? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
         : null
-  return wslBridgeOfflineDistroOfPath(cwd) ?? wslBridgeOfflineDistroOfPath(workspacePath)
+  return wslBridgeOfflineSubjectOfPath(cwd) ?? wslBridgeOfflineSubjectOfPath(workspacePath)
 }
 
 /** Only a spawn on this machine starts in a folder a WSL move can be taking. */
@@ -163,7 +166,7 @@ async function checkFolderWorkspacePtyPath(
   if (passiveWslRestore) {
     const blocked = await blockedWslDistroForPath(workspace.folderPath)
     if (blocked?.state === 'offline') {
-      throw new WslBridgeOfflineError(blocked.distro)
+      throw new WslBridgeOfflineError(blocked.distro, blocked.drive, blocked.driveProject)
     }
     if (blocked) {
       throw new Error(wslDistroHoldMessage(blocked.distro, blocked.state))

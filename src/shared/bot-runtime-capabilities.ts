@@ -75,6 +75,10 @@ export const BOTS_SLACK_ICON_RUNTIME_CAPABILITY = 'bots.slack-icon.v1' as const
 // and delivers them as image blocks to addressed members; an older host takes text only.
 export const BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY = 'bots.group-attachments.v1' as const
 
+// Host compacts the members a group post's `/compact` reaches (bots.groups.send); an older host sends it to
+// them as words, a paid reply that shrinks nothing, so a client refuses it there.
+export const BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY = 'bots.group-compact.v1' as const
+
 // Host keeps each bot's Home pinned first in what it serves and refuses clients' side-chat pins; an older
 // host leaves pins to each client, so a client shows the Home rule only where this is advertised.
 export const BOTS_HOME_PIN_RUNTIME_CAPABILITY = 'bots.home-pin.v1' as const
@@ -93,6 +97,11 @@ export const BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY = 'bots.persistent-needs-you.v
 // Clients send this when they draw an item's `wait_ended` events; an older client draws an unknown event
 // as a blank line, so the host leaves those events out of its reads.
 export const ITEM_WAIT_ENDED_CAPABILITY = 'items.wait-ended.v1' as const
+
+// Clients send this when they render Discord, Telegram, Lark and iMessage chat origins; an older
+// desktop client crashes on unknown origins, so the host sends those chats as `side` without it.
+export const BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY =
+  'bots.chat-tree-connector-origins.v1' as const
 
 // Host cancels an item for the owner with no reason (bots.items.owner.status `canceled`); an older host
 // refuses one, so a client sends it a plain reason (botItemStatusFields).
@@ -171,6 +180,7 @@ export const BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY = 'bots.tidy-up-time.v1' as co
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
+  BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY,
   BOTS_SLACK_ICON_RUNTIME_CAPABILITY,
   BOTS_CREATE_RUNTIME_CAPABILITY,

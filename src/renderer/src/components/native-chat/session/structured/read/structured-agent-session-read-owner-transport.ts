@@ -6,10 +6,11 @@ import type { StructuredAgentSessionAction } from '../../../../../../../shared/a
 import type { createReadOwnerCommandCredit } from './structured-agent-session-read-owner-command-credit'
 import { createStructuredAgentSessionReadHydrate } from './structured-agent-session-read-hydrate'
 import type { createStructuredAgentSessionPRLinkObserver } from './structured-agent-session-pr-link-observer'
+import { warmWorkerDockFeed } from '../../../tools/tasks/dock/warm-worker-dock-feed'
+import type { createReadOwnerReplyTextInterest } from './structured-agent-session-reply-text-interest'
 import type {
   StructuredAgentSessionReadEffects,
-  StructuredAgentSessionReadSnapshot,
-  StructuredAgentSessionReplyTextInterest
+  StructuredAgentSessionReadSnapshot
 } from './structured-agent-session-read-owner-contract'
 
 export function createReadOwnerTransport(
@@ -17,8 +18,9 @@ export function createReadOwnerTransport(
   sessionId: string,
   {
     getSnapshot,
-    getReplyText,
+    getReplyTextInterest,
     apply,
+    waitForStaging,
     setProviderSession,
     commandListeners,
     observePRLinks,
@@ -26,8 +28,9 @@ export function createReadOwnerTransport(
     invalidateOlderPages
   }: {
     getSnapshot: () => StructuredAgentSessionReadSnapshot
-    getReplyText: () => StructuredAgentSessionReplyTextInterest
+    getReplyTextInterest: () => ReturnType<typeof createReadOwnerReplyTextInterest>
     apply: (action: StructuredAgentSessionAction) => void
+    waitForStaging: (ready: Promise<void> | null) => void
     setProviderSession: (providerSession: AgentProviderSessionMetadata | undefined) => void
     commandListeners: ReadonlySet<() => void>
     observePRLinks: ReturnType<typeof createStructuredAgentSessionPRLinkObserver>
@@ -37,6 +40,34 @@ export function createReadOwnerTransport(
 ) {
   let stopActiveRun: (() => void) | null = null
   let flushActiveRun: (() => void) | null = null
+  let transcriptShown = false
+  let warmDock: { source: string; prefix: string; release: () => void } | null = null
+  const releaseWarmDock = (): void => {
+    if (!warmDock) {
+      return
+    }
+    warmDock.release()
+    warmDock = null
+  }
+  const observeWorkerDock = (): void => {
+    const presence = getSnapshot().state.backgroundTasks?.workerDock
+    if (!target || !presence?.open || !transcriptShown) {
+      releaseWarmDock()
+      return
+    }
+    if (
+      warmDock &&
+      (presence.revision === warmDock.source || presence.revision.startsWith(warmDock.prefix))
+    ) {
+      return
+    }
+    releaseWarmDock()
+    const colon = presence.revision.indexOf(':')
+    const source = colon === -1 ? presence.revision : presence.revision.slice(0, colon)
+    const warm = warmWorkerDockFeed(target, sessionId, presence)
+    warmDock = { source, prefix: `${source}:`, release: warm.release }
+    waitForStaging(warm.answered)
+  }
   const retiredHistoryRead = (): boolean => true
   let captureActiveHistoryReadGuard = (): (() => boolean) => retiredHistoryRead
   const hydrate = createStructuredAgentSessionReadHydrate({
@@ -54,9 +85,11 @@ export function createReadOwnerTransport(
     if (getSnapshot().state.epoch === null) {
       apply({ type: 'loading' })
     }
+    const replyTextInterest = getReplyTextInterest()
+    transcriptShown = replyTextInterest.shown()
     const transport = startStructuredAgentSessionReadTransport({
       showsPromptSuggestions: nativeChatShowsPromptSuggestions(effects.getState().settings),
-      replyText: getReplyText(),
+      replyText: replyTextInterest.replyText,
       subscribeRetryNow: effects.subscribeRetryNow,
       applyRequests: apply,
       applyEvent: (event, options) => {
@@ -70,6 +103,7 @@ export function createReadOwnerTransport(
           commandListeners.forEach((listener) => listener())
         }
         observePRLinks(event, effects.getState)
+        observeWorkerDock()
       },
       applyError: (message, refusal) => {
         // After loading, transport failures retain history while retrying; host refusals are explicit answers to show.
@@ -85,12 +119,19 @@ export function createReadOwnerTransport(
       sessionId,
       target
     })
+    const stopReaderWatch = replyTextInterest.replyText.subscribe(() => {
+      transcriptShown = replyTextInterest.shown()
+      observeWorkerDock()
+    })
     captureActiveHistoryReadGuard = transport.captureHistoryReadGuard
     flushActiveRun = transport.flush
     stopActiveRun = () => {
       captureActiveHistoryReadGuard = () => retiredHistoryRead
       flushActiveRun = null
+      transcriptShown = false
+      stopReaderWatch()
       transport.dispose()
+      releaseWarmDock()
       stopActiveRun = null
       commandCredit.lost()
     }

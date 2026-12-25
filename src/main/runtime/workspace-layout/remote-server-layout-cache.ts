@@ -22,42 +22,22 @@ import type {
   WorkspaceLayoutChangeFrame,
   WorkspaceLayoutSnapshotEntry
 } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import {
   verifyRemoteCacheIndexes,
   verifyRemoteDesktopTranslation
 } from './remote-server-layout-cache-oracle'
+import {
+  createDesktopOnlyLayoutMap,
+  DesktopOnlyBrowserTabGroupCache
+} from './remote-server-desktop-only-index'
+import type {
+  DesktopTranslatedLayout,
+  RemoteCacheApplyResult,
+  RemoteServerStreamStatus
+} from './remote-server-layout-types'
 
+export type { DesktopTranslatedLayout, RemoteCacheApplyResult, RemoteServerStreamStatus }
 export { verifyRemoteServerLayoutCacheOracle } from './remote-server-layout-cache-oracle'
-
-export type RemoteServerStreamStatus = 'connecting' | 'live' | 'reconnecting' | 'refused' | 'closed'
-
-export type RemoteCacheApplyResult =
-  | {
-      readonly kind: 'reset'
-      readonly epoch?: string
-      readonly seq?: number
-      readonly workspaces: WorkspaceLayoutSnapshotEntry[]
-    }
-  | {
-      readonly kind: 'records'
-      readonly epoch: string
-      readonly seq: number
-      readonly workspaces: WorkspaceLayoutRecordChange[]
-    }
-  | {
-      readonly kind: 'workspace'
-      readonly key: string
-      readonly layout: PublishedWorkspaceLayout
-      readonly seq?: number
-    }
-  | { readonly kind: 'removed'; readonly key: string; readonly seq?: number }
-  | { readonly kind: 'resync'; readonly reason: string }
-
-export type DesktopTranslatedLayout = {
-  readonly published: PublishedWorkspaceLayout
-  readonly layout: WorkspaceLayout
-}
 
 type DesktopCacheEntry = {
   readonly translated: DesktopTranslatedLayout
@@ -65,9 +45,10 @@ type DesktopCacheEntry = {
 }
 
 export class RemoteServerLayoutCache {
-  private readonly layouts = new Map<string, PublishedWorkspaceLayout>()
+  private readonly layouts = createDesktopOnlyLayoutMap()
   private readonly indexed = new Map<string, IndexedLayoutRecords | null>()
   private readonly desktop = new Map<string, DesktopCacheEntry>()
+  private readonly desktopOnlyGroups = new DesktopOnlyBrowserTabGroupCache()
   private readonly warned = new Set<string>()
   private _status: RemoteServerStreamStatus = 'connecting'
   private _epoch: string | undefined
@@ -103,6 +84,14 @@ export class RemoteServerLayoutCache {
 
   indexedFor(key: string): IndexedLayoutRecords | null | undefined {
     return this.indexed.get(key)
+  }
+
+  desktopOnlyBrowserTabWorkspaces(browserTabId: string): ReadonlySet<string> {
+    return this.layouts.keysFor(browserTabId)
+  }
+
+  desktopOnlyBrowserTabGroupId(key: string, browserTabId: string): string | undefined {
+    return this.desktopOnlyGroups.groupIdFor(key, this.layouts.get(key), browserTabId)
   }
 
   markConnecting(): void {
@@ -219,6 +208,7 @@ export class RemoteServerLayoutCache {
       this.layouts.clear()
       this.indexed.clear()
       this.desktop.clear()
+      this.desktopOnlyGroups.clear()
       for (const { key, layout } of frame.workspaces) {
         this.setWorkspace(key, layout)
       }
@@ -247,6 +237,7 @@ export class RemoteServerLayoutCache {
       const diff = diffPublishedLayouts(key, beforeIndex, afterIndex, layout)
       this.layouts.set(key, layout)
       this.indexed.set(key, afterIndex)
+      this.desktopOnlyGroups.delete(key)
       if (diff) {
         this.desktop.delete(key)
         changes.push(diff)
@@ -317,11 +308,13 @@ export class RemoteServerLayoutCache {
     this.layouts.set(key, layout)
     this.indexed.set(key, indexPublishedLayout(layout))
     this.desktop.delete(key)
+    this.desktopOnlyGroups.delete(key)
   }
 
   private deleteWorkspace(key: string): void {
     this.layouts.delete(key)
     this.indexed.delete(key)
     this.desktop.delete(key)
+    this.desktopOnlyGroups.delete(key)
   }
 }

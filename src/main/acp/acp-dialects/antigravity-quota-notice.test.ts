@@ -99,6 +99,7 @@ it("reads agy's quota notices as usage limits, resetting when they say, and noth
       'step-11'
     )
   ).toEqual({})
+  expect(limitOf('\n⚠ Your AI credits balance is too low to continue.\n', 'step-12')).toEqual({})
   expect(limitOf('\n⚠ You have exhausted your quota on this model.\n')).toEqual({})
   expect(
     limitOf(

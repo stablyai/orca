@@ -1,5 +1,6 @@
 import { prepareWorktreeCreationHooks, setupCreateArgs } from './worktree-creation-hook-preparation'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import {
   attachEphemeralVmRuntimeToWorkspace,
   cleanupEphemeralVmRuntimeForFailedCreate,
@@ -53,15 +54,17 @@ export async function executeWorktreeCreation(
     return
   }
 
-  const structuredLaunch = preparedRequest.agentLaunchRoute === 'structured-native-chat'
+  // Checkout may run on another host. It must not start a terminal while the user can still choose Chat.
+  const deferAgentLaunch =
+    preparedRequest.agentLaunchRoute === 'structured-native-chat' || preparedRequest.canSwitchToChat
   const creationHostId =
     preparedRequest.workspaceRunContext?.hostId ?? preparedRequest.executionHostId
-  const hostAgentLaunch = hostPlannableAgentLaunch(preparedRequest)
+  const hostAgentLaunch = deferAgentLaunch ? undefined : hostPlannableAgentLaunch(preparedRequest)
   let result: CreatedWorktreeResult
   try {
     const provisionedRoot = getProvisionedRootCreateOptions(preparedRequest)
     const backendStartup =
-      provisionedRoot || structuredLaunch ? undefined : resolveBackendDraftStartup(preparedRequest)
+      provisionedRoot || deferAgentLaunch ? undefined : resolveBackendDraftStartup(preparedRequest)
     result = await useAppStore
       .getState()
       .createWorktree(
@@ -96,7 +99,7 @@ export async function executeWorktreeCreation(
           memberBaseBranches: preparedRequest.memberBaseBranches,
           selectedGitMemberIds: preparedRequest.selectedGitMemberIds,
           ...(hostAgentLaunch ? { hostAgentLaunch } : {}),
-          ...worktreeCreationAgentLaunchOptions(preparedRequest),
+          ...(deferAgentLaunch ? {} : worktreeCreationAgentLaunchOptions(preparedRequest)),
           executionHostId: creationHostId,
           ...(preparedRequest.nameWasGenerated ? { nameWasGenerated: true } : {}),
           ...(preparedRequest.displayNameKind
@@ -109,7 +112,7 @@ export async function executeWorktreeCreation(
             ? { linkedTaskSourceContext: preparedRequest.linkedTaskSourceContext }
             : {}),
           // Why: the remote host must own task-draft startup so its initial terminal is the agent, not an idle fallback shell.
-          ...(!structuredLaunch &&
+          ...(!deferAgentLaunch &&
           !backendStartup &&
           preparedRequest.agent &&
           preparedRequest.launchDraftPrompt
@@ -152,7 +155,6 @@ export async function executeWorktreeCreation(
     }
     return
   }
-  request.onWorktreeCreated?.(creationId)
   // The VM's checkout is now this workspace (or its project), so the sidebar may list it.
   releaseVmCreateCheckout(creationId)
   await attachEphemeralVmRuntimeToWorkspace(preparedRequest, worktree.id)
@@ -169,21 +171,33 @@ export async function executeWorktreeCreation(
     })
   }
 
+  // Take the final choice and close the switch in one turn, before either window launches.
+  const pending = useAppStore.getState().pendingWorktreeCreations[creationId]
+  if (!pending) {
+    return
+  }
+  const launchRequest = preparedRequest.canSwitchToChat ? pending.request : preparedRequest
+  if (launchRequest.canSwitchToChat) {
+    appStoreActions.updatePendingWorktreeCreation(creationId, {
+      request: { ...launchRequest, canSwitchToChat: false }
+    })
+  }
+  const structuredLaunch = launchRequest.agentLaunchRoute === 'structured-native-chat'
   const otherOwner = claimedIntoThisWorkspaceWindow
     ? null
     : resolveCreatedWorkspaceOtherOwner(result, creationHostId, {
-        repoId: preparedRequest.repoId,
-        hasParentWorktree: Boolean(preparedRequest.parentWorktreeId)
+        repoId: launchRequest.repoId,
+        hasParentWorktree: Boolean(launchRequest.parentWorktreeId)
       })
   if (otherOwner) {
     const backendSpawned = result.startupTerminal?.spawned === true
-    const windowStartup = windowStartupAfterCreate(creationId, preparedRequest, result)
-    const setupIsOnlySurface = preparedRequest.setupOnly === true && result.setup !== undefined
+    const windowStartup = windowStartupAfterCreate(creationId, launchRequest, result)
+    const setupIsOnlySurface = launchRequest.setupOnly === true && result.setup !== undefined
     const defaultTabs = setupIsOnlySurface ? undefined : result.defaultTabs
     if (!backendSpawned && !result.hostPlannedStartup) {
       await dispatchWorktreeCreationInOwnerWindow({
         creationId,
-        request: preparedRequest,
+        request: launchRequest,
         result,
         target: otherOwner,
         startupOpt: windowStartup.startup,
@@ -194,7 +208,7 @@ export async function executeWorktreeCreation(
     }
     await completeWorktreeCreation({
       creationId,
-      request: preparedRequest,
+      request: launchRequest,
       worktreeId: worktree.id,
       structuredLaunchAccepted: structuredLaunch,
       activation: false,
@@ -218,7 +232,7 @@ export async function executeWorktreeCreation(
   )
   await launchCreatedWorktreeInWindow({
     creationId,
-    request: preparedRequest,
+    request: launchRequest,
     result,
     creationHostId,
     shouldActivateOnCompletion

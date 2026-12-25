@@ -12,6 +12,10 @@ import type {
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StorageDeclaresAll, UndeclaredStorageKeys } from './journal-storage-strict'
+import {
+  AgentJournalHarnessSwitchSchema,
+  AgentSessionChangeOriginSchema
+} from '../../../../shared/agent-session/journal/agent-session-status-row-schemas'
 import { storedRefusalReference } from './journal-storage-refusal-schema'
 import * as botSchema from '../journal-storage-bot-schema'
 
@@ -58,8 +62,9 @@ export const storedFailureFact = lazyZodSchema(() =>
     retry: z
       .object({ error: text, status: count, cause: text, attempt: count, maxRetries: count })
       .optional(),
-    usageLimit: z.object({ window: text, resetsAt: count }).optional(),
+    usageLimit: z.object({ window: text, resetsAt: count, blockers: salvaged }).optional(),
     neverReachedAgent: z.literal(true).optional(),
+    startFinal: z.literal(true).optional(),
     backgroundStop: text,
     requestTimeout: z.object({ method: z.string(), timeoutMs: z.number() }).optional()
   })
@@ -101,7 +106,8 @@ const orchestration = lazyZodSchema(() =>
             content: z
               .object({ subject: salvaged, body: salvaged, payload: salvaged })
               .nullable()
-              .optional()
+              .optional(),
+            ownerSourced: salvaged
           })
         )
         .nullable()
@@ -129,6 +135,7 @@ const storedConnectorDelivery = lazyZodSchema(() =>
     account: z.string(),
     conversation: z.object({ source: z.string(), externalId: z.string() }),
     deliveryId: z.string(),
+    bindingId: text,
     carried: z.array(z.string()).optional(),
     directedSlack: z
       .array(
@@ -158,13 +165,7 @@ const block = lazyZodSchema(() =>
           sourceMissing: z.literal(true).optional()
         })
         .optional(),
-      harnessSwitch: z
-        .object({
-          fromAgent: z.string(),
-          toAgent: z.string(),
-          toModel: z.string().optional()
-        })
-        .optional(),
+      harnessSwitch: AgentJournalHarnessSwitchSchema.optional(),
       compaction: z
         .object({
           tokensBefore: z.number().optional(),
@@ -299,7 +300,9 @@ export const storedSubmission = lazyZodSchema(() =>
       .object({
         agent: z.string(),
         options: z.record(z.string(), z.string()).optional(),
-        permissionMode: z.string().optional()
+        permissionMode: z.string().optional(),
+        modelLabel: z.string().optional(),
+        changedBy: AgentSessionChangeOriginSchema.optional()
       })
       .optional()
   })

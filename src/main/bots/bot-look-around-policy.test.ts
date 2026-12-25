@@ -116,7 +116,14 @@ const BASH: readonly (readonly [string, string])[] = [
   ['gh api repos/o/r -X POST', '"gh api" isn\'t a read'],
   ['gh pr view 12 --web=true', '"gh pr view" may only read github.com'],
   ['git log --output=x', '"--output" makes "git log" more than a read'],
-  ['git branch -D main', '"git branch" may only list branches']
+  ['git branch -D main', '"git branch" may only list branches'],
+  [
+    "git -C '/repo' status 2>&1",
+    '"git" takes its subcommand first ("-C" isn\'t allowed before it)'
+  ],
+  ['git -C "/repo" status', '"git" takes its subcommand first ("-C" isn\'t allowed before it)'],
+  ['grep -n "word" file', '"grep" isn\'t a read'],
+  ['git commit -m "fix bug"', '"git commit" isn\'t a read']
 ]
 
 const POWERSHELL: readonly (readonly [string, string])[] = [
@@ -185,7 +192,8 @@ const POWERSHELL: readonly (readonly [string, string])[] = [
   ['gh pr view (Remove-Item x)', '"(Remove-Item"'],
   ['gh pr view {Remove-Item x}', '"{Remove-Item"'],
   ['gh pr list --% x', '"--%"'],
-  ['gh pr view x;Remove-Item y', '"x;Remove-Item"']
+  ['gh pr view x;Remove-Item y', '"x;Remove-Item"'],
+  ["grep 'a,b' file", '"grep" isn\'t a read']
 ]
 
 const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
@@ -255,6 +263,25 @@ describe('lookAroundToolDecision', () => {
       if (answer.decision === 'deny') {
         expect(answer.reason, command).toContain(`"${flag}" makes`)
         expect(answer.reason, command).not.toContain(secret)
+      }
+    }
+  })
+
+  it('does not echo attached values from leading flags', () => {
+    for (const [command, expected, value] of [
+      ['git -C/secret/repo status', '"-C" isn\'t allowed before it', '/secret/repo'],
+      ['git --git-dir=/secret/repo status', '"--git-dir" isn\'t allowed before it', '/secret/repo'],
+      [
+        'git --git-dir="/secret/repo" status',
+        '"--git-dir" isn\'t allowed before it',
+        '/secret/repo'
+      ]
+    ] as const) {
+      const answer = lookAroundToolDecision('Bash', { command })
+      expect(answer.decision, command).toBe('deny')
+      if (answer.decision === 'deny') {
+        expect(answer.reason, command).toContain(expected)
+        expect(answer.reason, command).not.toContain(value)
       }
     }
   })

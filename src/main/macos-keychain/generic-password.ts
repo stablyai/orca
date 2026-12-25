@@ -83,20 +83,18 @@ export function execSecurityCommand(
 
 export async function readKeychainPassword(
   service: string,
-  account: string
+  account: string,
+  timeoutMs = KEYCHAIN_COMMAND_TIMEOUT_MS
 ): Promise<string | null> {
   if (process.platform !== 'darwin') {
     return null
   }
   try {
-    const { stdout } = await execSecurityCommand([
-      'find-generic-password',
-      '-s',
-      service,
-      '-a',
-      account,
-      '-w'
-    ])
+    const { stdout } = await execSecurityCommand(
+      ['find-generic-password', '-s', service, '-a', account, '-w'],
+      undefined,
+      timeoutMs
+    )
     if (stdout.trim()) {
       return stdout.trim()
     }

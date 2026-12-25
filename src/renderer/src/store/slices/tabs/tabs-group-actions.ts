@@ -74,7 +74,8 @@ export function emptySplitGroup(worktreeId: string, groupId: string): TabGroup {
 
 export function createTabsGroupActions(
   set: TabsSliceSet,
-  get: TabsSliceGet
+  get: TabsSliceGet,
+  invalidateGroupFocus: (worktreeId: string) => void
 ): Pick<
   TabsSlice,
   'ensureWorktreeRootGroup' | 'focusGroup' | 'closeEmptyGroup' | 'createEmptySplitGroup'
@@ -156,6 +157,9 @@ export function createTabsGroupActions(
       let changed = false
       set((state) => {
         const groupAlreadyFocused = state.activeGroupIdByWorktree[worktreeId] === groupId
+        if (!groupAlreadyFocused) {
+          invalidateGroupFocus(worktreeId)
+        }
         const nextActiveGroupIdByWorktree = groupAlreadyFocused
           ? state.activeGroupIdByWorktree
           : replaceRecordEntries(state.activeGroupIdByWorktree, [[worktreeId, groupId]])

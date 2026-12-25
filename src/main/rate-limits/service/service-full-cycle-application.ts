@@ -5,14 +5,12 @@ import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
 import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
 import { startCopilotUsageFetch } from './service-copilot-usage-fetch'
+import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { GatedUsageProvider } from './service-types'
+import type { FullFetchOptions, GatedUsageProvider } from './service-types'
 
 export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceFullCyclePreparation {
-  protected async runFetchAllCycle(
-    signal: AbortSignal,
-    options?: { force?: boolean }
-  ): Promise<void> {
+  protected async runFetchAllCycle(signal: AbortSignal, options?: FullFetchOptions): Promise<void> {
     const museBeforeFetch = this.state.muse
     const museEnabled = this.isProviderUsageEnabled('muse')
     const museProviderSignal = this.providerUsageAbortSignal('muse')
@@ -139,14 +137,17 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       isCurrent('minimax') &&
       prepared.miniMaxGeneration === this.minimaxFetchGeneration
 
+    const nextClaude = shouldApplyClaude
+      ? this.resolveClaudeFetchApply(claude, previousState.claude)
+      : this.state.claude
+    const claudeChanged =
+      shouldApplyClaude && !isIdenticalClaudeObservation(this.state.claude, nextClaude)
     if (shouldApplyClaude) {
       this.trackWatchedProviderSettlement('claude', claude)
-      this.rememberUsageReadingAccount(
-        'claude',
-        claudeTarget,
-        prepared.claudeAuthPreparation?.configDir,
-        claudeProvenance
-      )
+    }
+    if (claudeChanged) {
+      const dir = prepared.claudeAuthPreparation?.configDir
+      this.rememberUsageReadingAccount('claude', claudeTarget, dir, claudeProvenance)
     }
     if (shouldApplyCodex) {
       this.trackWatchedProviderSettlement('codex', codex)
@@ -170,9 +171,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     // Both generation and provenance must match before an in-flight Codex result can publish.
     this.updateState({
       ...this.state,
-      claude: shouldApplyClaude
-        ? this.resolveClaudeFetchApply(claude, previousState.claude)
-        : this.state.claude,
+      claude: claudeChanged ? nextClaude : this.state.claude,
       codex: shouldApplyCodex
         ? this.applyStalePolicy(codex, previousState.codex)
         : codexBecameUnavailable
@@ -229,8 +228,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             error: 'ZCode Coding Plan account changed during refresh'
           }
         : settledZcode
-    // Discard Cursor stale usage only for a known account change; unidentified transient failures retain their last reading.
-    const cursorAccountChanged = hasKnownProvenanceChange(previousState.cursor, cursor)
     const previousZcodeAccount = previousState.zcode?.usageMetadata?.authProvenance
     const sameZcodeAccount =
       previousZcodeAccount !== undefined &&
@@ -250,25 +247,24 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         ? this.applyStalePolicy(gemini, previousState.gemini)
         : this.state.gemini,
       cursor: shouldApplyCursor
-        ? cursorAccountChanged
+        ? hasKnownProvenanceChange(previousState.cursor, cursor)
           ? cursor
           : this.applyStalePolicy(cursor, previousState.cursor)
         : this.state.cursor,
       zcode: !shouldApplyZcode
         ? this.state.zcode
-        : prepared.zcodeConfigChanged
+        : prepared.zcodeConfigChanged || (zcode.status === 'error' && !sameZcodeAccount)
           ? zcode
-          : zcode.status === 'error' && !sameZcodeAccount
-            ? zcode
-            : this.applyStalePolicy(zcode, previousState.zcode)
+          : this.applyStalePolicy(zcode, previousState.zcode)
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
-    const [grokSettled, museSettled, deepseekFetch, copilotSettled] = await Promise.all([
+    const [grokSettled, museSettled, deepseekFetch, copilotSettled, vibe] = await Promise.all([
       prepared.grokResultPromise,
       museResultPromise,
       deepseekTask.promise,
-      copilotTask.promise
+      copilotTask.promise,
+      prepared.mistralVibeResultPromise
     ])
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
@@ -304,8 +300,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       applyStalePolicy,
       onSettled: (reading) => this.trackActiveFailureStreak('deepseek', reading)
     })
+    const mistralVibe = this.resolveMistralVibeFetch(vibe, prepared)
     const copilot = copilotTask.resolve(copilotSettled)
     const nextGrok = shouldApplyGrok ? applyStalePolicy(grok, previousState.grok) : this.state.grok
-    this.updateState({ ...this.state, grok: nextGrok, muse, deepseek, copilot })
+    this.updateState({ ...this.state, grok: nextGrok, muse, deepseek, copilot, mistralVibe })
   }
 }

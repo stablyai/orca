@@ -1,6 +1,19 @@
 // Prefer precise chat file paths over recall: missed link is tolerable, false prose/version tap is broken navigation.
 
 import { parseFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
+import { parseNativeChatLineFragment } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
+import {
+  detectTerminalFileUriLinks,
+  parseTerminalFileUriDestination
+} from '../../../../../src/shared/terminal/links/terminal-file-uri-link'
+import { splitAtProseUrlTerminators } from '../../../../../src/shared/text/prose-url-boundary'
+import {
+  FILE_PATH_CANDIDATE_PATTERN,
+  INVALID_CODE_SPAN_NAME_CHAR,
+  isValidFilePathLeadingBoundary,
+  isValidFilePathTrailingBoundary,
+  isValidFileUriLeadingBoundary
+} from './markdown-file-path-boundaries'
 
 export type FilePathSegment =
   | { type: 'text'; value: string }
@@ -100,11 +113,7 @@ const FILE_EXTENSIONS = [
 
 const EXTENSION_SET = new Set<string>(FILE_EXTENSIONS)
 
-// Accept host-native Windows drives/UNC/POSIX paths regardless of phone OS, plus bounded trailing :line(:col).
-const CANDIDATE_PATTERN =
-  /(?:(?:[A-Za-z]:[\\/]|\\\\|[\\/]|\.{1,2}[\\/])(?:[\w.@~+-]+[\\/])*|(?:[\w.@~+-]+[\\/])+)[\w.@+-]+\.[A-Za-z0-9]+(?::[1-9]\d*(?::[1-9]\d*)?(?![\w@%]))?/g
-
-// Skip overlong inline runs to bound candidate regex’s super-linear backtracking.
+// Skip overlong inline runs to bound candidate regex scanning.
 const MAX_DETECTION_LENGTH = 2000
 
 // Mid-token @ marks email/git URL; segment-leading @scope remains eligible package path.
@@ -112,12 +121,24 @@ function hasMidTokenAt(candidate: string): boolean {
   return /[^\\/]@/.test(candidate)
 }
 
-// Split trailing numeric :line(:col); preserve Windows drive colon.
+// Split trailing numeric :line(:col); preserve Windows drive colons and encoded file: URI colons.
 export function splitFilePathLineSuffix(pathText: string): {
   path: string
   line: number | null
   column: number | null
 } {
+  if (/^file:\//i.test(pathText)) {
+    const fileUri = parseTerminalFileUriDestination(pathText)
+    if (fileUri) {
+      const hashIndex = pathText.indexOf('#')
+      const fragment =
+        hashIndex === -1 ? null : parseNativeChatLineFragment(pathText.slice(hashIndex + 1))
+      if (fragment) {
+        return { path: fileUri.pathText, line: fragment.line, column: fragment.column }
+      }
+      return { path: fileUri.pathText, line: fileUri.line, column: fileUri.column }
+    }
+  }
   const parsed = parseFileLinkLocation(pathText)
   if (!parsed || (parsed.line === null && parsed.column === null)) {
     return { path: pathText, line: null, column: null }
@@ -130,6 +151,9 @@ export function splitFilePathLineSuffix(pathText: string): {
 }
 
 function isOpenablePath(pathText: string): boolean {
+  if (pathText.includes('://')) {
+    return false
+  }
   const { path: candidate } = splitFilePathLineSuffix(pathText)
   if (candidate.includes('://') || hasMidTokenAt(candidate)) {
     return false
@@ -160,22 +184,26 @@ export function normalizeFilePath(path: string): string {
   return path.replace(/^\.[\\/]/, '')
 }
 
-// Return ordered path/plain-text segments preserving every input character, or one plain segment on no match.
-export function detectFilePathSegments(text: string): FilePathSegment[] {
-  // Skip regex without dot or above length cap; all valid names need dot and long runs risk super-linear backtracking.
-  if (text.length > MAX_DETECTION_LENGTH || !text.includes('.')) {
+function detectPlainFilePathSegments(text: string): FilePathSegment[] {
+  if (!text) {
+    return []
+  }
+  // Skip regex without dot or separator; all valid non-URI paths need both.
+  if (!text.includes('.') || (!text.includes('/') && !text.includes('\\'))) {
     return [{ type: 'text', value: text }]
   }
   const segments: FilePathSegment[] = []
   let lastIndex = 0
   let match: RegExpExecArray | null
-  CANDIDATE_PATTERN.lastIndex = 0
+  FILE_PATH_CANDIDATE_PATTERN.lastIndex = 0
 
-  while ((match = CANDIDATE_PATTERN.exec(text))) {
+  while ((match = FILE_PATH_CANDIDATE_PATTERN.exec(text))) {
     const candidate = match[0]
-    // Exclude scheme/domain/preceding-slash URL remnants; genuine absolute path’s leading slash is already in match.
-    const prev = match.index > 0 ? text[match.index - 1]! : ''
-    if (prev === ':' || prev === '/' || prev === '\\' || /[\w.@]/.test(prev)) {
+    // Exclude URL remnants, mid-word tails, and partial suffixes after non-ASCII/unspaced folders.
+    if (!isValidFilePathLeadingBoundary(text, match.index, candidate)) {
+      continue
+    }
+    if (!isValidFilePathTrailingBoundary(text, match.index + candidate.length, EXTENSION_SET)) {
       continue
     }
     if (!isOpenablePath(candidate)) {
@@ -197,31 +225,90 @@ export function detectFilePathSegments(text: string): FilePathSegment[] {
   return segments
 }
 
-// Inline-code context permits bare known-extension file.ts (with optional line/column), unlike ambiguous prose.
-export function isFilePathCodeSpan(code: string): boolean {
+function detectBareFileUriLinks(text: string) {
+  const links: ReturnType<typeof detectTerminalFileUriLinks> = []
+  let offset = 0
+  // Split at prose punctuation before URI matching so CJK/prose closers like 。 stay plain text.
+  splitAtProseUrlTerminators(text).forEach((piece, index) => {
+    if (index % 2 === 0 && /file:\//i.test(piece)) {
+      for (const link of detectTerminalFileUriLinks(piece)) {
+        const startIndex = link.startIndex + offset
+        if (!/[\\/]$/.test(link.pathText) && isValidFileUriLeadingBoundary(text, startIndex)) {
+          links.push({
+            ...link,
+            startIndex,
+            endIndex: link.endIndex + offset
+          })
+        }
+      }
+    }
+    offset += piece.length
+  })
+  return links
+}
+
+// Return ordered path/plain-text segments preserving every input character, or one plain segment on no match.
+export function detectFilePathSegments(text: string): FilePathSegment[] {
+  // Skip scanning above length cap or without a separator; all paths and file URIs need one.
+  if (text.length > MAX_DETECTION_LENGTH || (!text.includes('/') && !text.includes('\\'))) {
+    return [{ type: 'text', value: text }]
+  }
+  const fileUriLinks = /file:\//i.test(text) ? detectBareFileUriLinks(text) : []
+  if (fileUriLinks.length === 0) {
+    return detectPlainFilePathSegments(text)
+  }
+  const segments: FilePathSegment[] = []
+  let lastIndex = 0
+  for (const link of fileUriLinks) {
+    if (link.startIndex > lastIndex) {
+      segments.push(...detectPlainFilePathSegments(text.slice(lastIndex, link.startIndex)))
+    }
+    segments.push({
+      type: 'file',
+      value: link.displayText,
+      path: link.displayText
+    })
+    lastIndex = link.endIndex
+  }
+  if (lastIndex < text.length) {
+    segments.push(...detectPlainFilePathSegments(text.slice(lastIndex)))
+  }
+  return segments.length > 0 ? segments : [{ type: 'text', value: text }]
+}
+
+// Inline-code context permits bare known-extension file.ts (with optional line/column) and file: URIs.
+export function resolveFilePathCodeSpan(code: string): string | null {
   const trimmed = code.trim()
   if (!trimmed || /\s/.test(trimmed)) {
-    return false
+    return null
+  }
+  if (/^file:\//i.test(trimmed)) {
+    const link = parseTerminalFileUriDestination(trimmed)
+    return link && !/[\\/]$/.test(link.pathText) ? trimmed : null
   }
   if (trimmed.includes('://') || hasMidTokenAt(trimmed)) {
-    return false
+    return null
   }
   if (isOpenablePath(trimmed)) {
-    return true
+    return normalizeFilePath(trimmed)
   }
   // Accept clean name.ext with known extension and optional citation tail in separator-less code spans.
   const { path } = splitFilePathLineSuffix(trimmed)
   if (/[\\/]/.test(path)) {
-    return false
+    return null
   }
   const dot = path.lastIndexOf('.')
   if (dot <= 0) {
-    return false
+    return null
   }
   const name = path.slice(0, dot)
   const ext = path.slice(dot + 1).toLowerCase()
-  if (/[^\w.@+-]/.test(name)) {
-    return false
+  if (!EXTENSION_SET.has(ext) || INVALID_CODE_SPAN_NAME_CHAR.test(name)) {
+    return null
   }
-  return EXTENSION_SET.has(ext)
+  return normalizeFilePath(trimmed)
+}
+
+export function isFilePathCodeSpan(code: string): boolean {
+  return resolveFilePathCodeSpan(code) !== null
 }

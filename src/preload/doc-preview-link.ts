@@ -5,6 +5,7 @@ import {
   PRELOAD_DOC_PREVIEW_LINK_CLICK_CHANNEL
 } from './document-preview/doc-preview-link-interception'
 import type { IpcRenderer, WebFrame } from 'electron'
+import { installBrowserGuestPinchZoom } from './browser/pinch-zoom/browser-guest-pinch-zoom'
 import { installNativeChatVisualGuestTheme } from './native-chat/native-chat-visual-guest-theme'
 import { installBrowserGuestEditProtection } from './browser/edit-protection/browser-guest-edit-protection'
 import { installBrowserGuestPageVisibilityReport } from './browser/visibility/browser-guest-page-visibility-report'
@@ -12,11 +13,12 @@ import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '../shared/browser/guest-l
 
 // Raw require keeps the sandboxed preload standalone in the CJS build.
 const electron: {
-  ipcRenderer: Pick<IpcRenderer, 'send' | 'sendSync' | 'on'>
+  ipcRenderer: Pick<IpcRenderer, 'send' | 'sendToHost' | 'sendSync' | 'on'>
   webFrame: WebFrame
 } = require('electron')
 const { ipcRenderer, webFrame } = electron
 if (process.isMainFrame) {
+  installBrowserGuestPinchZoom(ipcRenderer)
   const retireNativePolicy = installBrowserGuestNativeToolKeys({
     send: (channel, payload) => ipcRenderer.send(channel, payload),
     on: (channel, listener) =>

@@ -25,6 +25,7 @@ import { releaseDeferredCwdFence } from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
 import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import * as codexRestart from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
+import { settleKeptCodexRestartPty } from './kept-codex-restart-settle'
 
 export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
   const startFreshSpawn = (
@@ -84,6 +85,9 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           paneClosed = true
           return
         }
+        if (options.onPassiveWslHold?.(message)) {
+          return
+        }
         ownerRefused ||= isPaneOwnerRefusal(message)
         paneClosed ||= codexRestart.handleWindowsCodexRestartError(
           message,
@@ -104,16 +108,12 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       }
     }
     const restoreKept = (id: string) =>
-      codexRestart.settleKeptWindowsCodexRestartPty(
-        id,
-        session,
-        outputCallbacks.generation,
-        cleanupUnbound
-      )
+      settleKeptCodexRestartPty(session, id, outputCallbacks.generation, cleanupUnbound)
+    const { cols, rows } = session.pane.terminal
     const spawnedRaw = session.transport.connect({
       url: '',
-      cols: session.cols,
-      rows: session.rows,
+      cols,
+      rows,
       // One writer per start: a pane that types its startup command itself doesn't also hand it to the shell.
       ...(startupOverride?.command &&
       session.pendingStartupCommand?.command !== startupOverride.command
@@ -132,6 +132,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           }
         : {}),
       ...(session.shouldDeclareHiddenAtSpawn() ? { initiallyHidden: true } : {}),
+      ...(options.onPassiveWslHold ? { wslPassiveRestore: true as const } : {}),
       // Why: a restart swaps one live session for one, and main stops the old PTY before admission.
       resumeSpawnIntent:
         visibleAtSpawn || session.userRestart ? 'user-resume' : 'automatic-restore',
@@ -258,7 +259,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           activeStartup,
           session.transportOptions
         )
-        session.reconcilePtySizeAfterSpawn(resolvedPtyId, session.cols, session.rows)
+        session.reconcilePtySizeAfterSpawn(resolvedPtyId, cols, rows)
         const gen = await preSignalPromise
         // Bound PTYs own their serializer even after rejected declaration; generation only settles pending declaration state.
         if (!isRemoteRuntimePtyId(resolvedPtyId) || !hasPtySerializer(resolvedPtyId)) {

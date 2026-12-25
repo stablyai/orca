@@ -1,3 +1,4 @@
+import type { StagedCookieReplay } from '../../staging/browser-session-cookie-replay'
 import type { Worker } from 'node:worker_threads'
 import type { BrowserCookieSourceSitesResult } from '../../../../../shared/browser/cookies/browser-cookie-source-sites'
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
@@ -22,10 +23,38 @@ function createWorker(): Worker {
   )
 }
 
-let queue: WorkerThreadRequestQueue<
+const queue = new WorkerThreadRequestQueue<
   CookieSourceSitesWorkerRequest,
   CookieSourceSitesWorkerResponse
-> | null = null
+>({
+  awaitRetirement: true,
+  factory: createWorker,
+  idleTeardownMs: IDLE_TEARDOWN_MS,
+  maxConsecutiveDeaths: 3,
+  createUnavailableError: (message) => new Error(`Cookie worker unavailable: ${message}`),
+  describeTimeout: (timeoutMs) => `Cookie operation timed out after ${timeoutMs / 1000}s`,
+  describeExit: (code) => `Cookie worker exited with code ${code}`,
+  describeCrashLoop: (error) => `Cookie worker crashed repeatedly: ${error}`,
+  onUnavailable: (error) => console.warn('[browser] cookie source sites worker unavailable:', error)
+})
+
+export async function replayStagedCookiesInWorker(replay: StagedCookieReplay): Promise<string[]> {
+  try {
+    const response = await queue.dispatch(
+      (id) => ({ id, kind: 'replay', replay }),
+      WORKER_TIMEOUT_MS
+    )
+    if (response.kind !== 'replay') {
+      throw new Error('Unexpected cookie worker response')
+    }
+    return response.completed
+  } catch (error) {
+    // A terminated worker may still be writing SQLite until it actually exits.
+    await queue.retired()
+    throw error
+  }
+}
+
 const inFlight = new Map<string, Promise<BrowserCookieSourceSitesResult>>()
 
 /** A source profile's sites for the chosen-sites import, read by a worker thread. */
@@ -38,21 +67,13 @@ export function listCookieImportSourceSitesInWorker(request: {
   if (existing) {
     return existing
   }
-  queue ??= new WorkerThreadRequestQueue({
-    factory: createWorker,
-    idleTeardownMs: IDLE_TEARDOWN_MS,
-    maxConsecutiveDeaths: 3,
-    createUnavailableError: (message) => new Error(`Site list unavailable: ${message}`),
-    describeTimeout: (timeoutMs) => `Reading sites timed out after ${timeoutMs / 1000}s`,
-    describeExit: (code) => `Site reader exited with code ${code}`,
-    describeCrashLoop: (error) => `Site reader crashed repeatedly: ${error}`,
-    onUnavailable: (error) =>
-      console.warn('[browser] cookie source sites worker unavailable:', error)
-  })
   const run = queue
-    .dispatch((id) => ({ id, ...request }), WORKER_TIMEOUT_MS)
+    .dispatch((id) => ({ ...request, id, kind: 'list' }), WORKER_TIMEOUT_MS)
     .then(
-      (response) => response.result,
+      (response) =>
+        response.kind === 'list'
+          ? response.result
+          : { ok: false as const, reason: 'Unexpected cookie worker response' },
       (error: unknown) => ({
         ok: false as const,
         reason: error instanceof Error ? error.message : String(error)

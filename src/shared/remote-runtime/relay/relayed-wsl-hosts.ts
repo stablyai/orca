@@ -34,6 +34,10 @@ export function relayedWslContactEpoch(): number {
   return contactEpoch
 }
 
+export function relayedWslMachineContactEpoch(pairedEnvironmentId: string): number {
+  return contactChangedAt.get(pairedEnvironmentId) ?? 0
+}
+
 /** A paired machine's contact dropped: its last list no longer says which hosts are awake. */
 export function markRelayedWslMachineUnverified(pairedEnvironmentId: string): void {
   contactChangedAt.set(pairedEnvironmentId, ++contactEpoch)
@@ -77,7 +81,7 @@ function verifiedBy(listed: RelayedWslMachinesListed | undefined): ReadonlySet<s
   }
   const next = new Set(unverifiedMachines)
   for (const id of listed.machineIds) {
-    if ((contactChangedAt.get(id) ?? 0) <= listed.readStartedAt) {
+    if (relayedWslMachineContactEpoch(id) <= listed.readStartedAt) {
       next.delete(id)
     }
   }

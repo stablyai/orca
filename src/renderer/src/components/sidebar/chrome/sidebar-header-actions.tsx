@@ -45,10 +45,9 @@ function AddProjectButton({
       onOpenEntryRequest={handleOpenEntryRequest}
     >
       <Button
-        variant="ghost"
+        variant="ghost-muted"
         size="icon-xs"
         type="button"
-        className="text-muted-foreground"
         aria-label={label}
         data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
       >
@@ -87,10 +86,9 @@ function NewWorkspaceButton({
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
-          variant="ghost"
+          variant="ghost-muted"
           size="icon-xs"
           type="button"
-          className="text-muted-foreground"
           aria-label={label}
           data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
           data-contextual-tour-target="workspace-create-control"
@@ -146,20 +144,25 @@ export function SidebarHeaderActions({
     [onWorkspaceBoardMenuOpenChange]
   )
 
+  const actionsPinned = optionsOpen || addProjectOpen || keptHintOpen
+  const reveal = cn(
+    SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
+    'can-hover:group-has-[:focus-visible]/sidebar-header:opacity-100',
+    actionsPinned && 'can-hover:opacity-100'
+  )
   return (
-    <div className="flex shrink-0 items-center gap-1" data-sidebar-header-actions="">
+    <div
+      className="flex shrink-0 items-center gap-0.5"
+      data-sidebar-header-actions=""
+      data-sidebar-actions-open={actionsPinned || undefined}
+    >
       <div
         ref={activityOptionsTarget}
         // The inbox adds Mark all read beside its options, so its slot grows with them.
         className={
           inboxShowing
             ? 'flex h-6 shrink-0 items-center gap-1'
-            : cn(
-                'flex size-6 shrink-0 items-center',
-                SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
-                // The kept-cards hint points at this button, so it stays shown while the hint is up.
-                (optionsOpen || keptHintOpen) && 'can-hover:opacity-100'
-              )
+            : cn('flex size-6 shrink-0 items-center', reveal)
         }
       >
         {agentsViewActive ? null : (
@@ -173,25 +176,21 @@ export function SidebarHeaderActions({
         <>
           {/* The activity view lists agents, not projects. */}
           {hideAddProject || agentsViewActive ? null : (
-            <div
-              className={cn(
-                'flex shrink-0 items-center',
-                SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
-                addProjectOpen && 'can-hover:opacity-100'
-              )}
-            >
+            <div className={cn('flex shrink-0 items-center', reveal)}>
               <AddProjectButton
                 preserveWorkspaceBoardOpen
                 onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
               />
             </div>
           )}
-          {activityBell}
-          <NewWorkspaceButton
-            preserveWorkspaceBoardOpen
-            projectScoped={projectScoped}
-            windowScoped={windowScoped}
-          />
+          <div className="relative -mr-2 flex shrink-0 items-center gap-0.5 bg-worktree-sidebar pr-2">
+            {activityBell}
+            <NewWorkspaceButton
+              preserveWorkspaceBoardOpen
+              projectScoped={projectScoped}
+              windowScoped={windowScoped}
+            />
+          </div>
         </>
       )}
     </div>

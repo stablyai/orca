@@ -1,6 +1,7 @@
 // Reads active vs finished Runs bound to a bot side chat and unbinds finished ones cleanly.
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { Automation } from '../../shared/automations/automation-definition'
+import { BOT_ADDRESS_PREFIX, botAddressArgument } from '../../shared/bot-roster'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
@@ -13,6 +14,8 @@ export type SideChatRuns = {
   finished: string[]
   workers: { id: string; title: string | null }[]
 }
+
+export type SideChatOpenQuestion = { id: string; to: string; subject: string | null }
 
 const LIMIT = 10
 const J = 'IN (SELECT value FROM json_each(?))'
@@ -85,6 +88,47 @@ export function sideChatBoundAutomations(
 const DIRECT_CHAT_DEBT_SQL = `SELECT 1 WHERE
   EXISTS (SELECT 1 FROM messages WHERE to_handle = ?1 AND read = 0)
   OR EXISTS (SELECT 1 FROM open_bot_requests WHERE from_handle = ?1)`
+
+const OPEN_QUESTION_SQL = `SELECT br.message_id AS id, br.to_bot_id AS toBotId, m.subject AS subject,
+    CASE WHEN json_valid(br.record) THEN json_extract(br.record, '$.toBotName') END AS toBotName
+  FROM open_bot_requests obr
+  JOIN bot_requests br ON br.message_id = obr.message_id
+  JOIN messages m ON m.id = obr.message_id
+  WHERE obr.from_handle ${J}
+  ORDER BY m.sequence LIMIT ${LIMIT}`
+
+/** Open peer questions/handoffs sent from the chat's own address; Run-sent ones follow the Run. */
+export function readSideChatOpenQuestions(
+  db: OrchestrationDb | null,
+  fromIds: readonly OrcaSessionId[]
+): SideChatOpenQuestion[] {
+  if (!db) {
+    return []
+  }
+  const handles = fromIds.map((id) => formatOrcaSessionAddress(id))
+  return db.db
+    .prepare(OPEN_QUESTION_SQL)
+    .all(JSON.stringify(handles))
+    .flatMap((row) => {
+      const id = strCol(row, 'id')
+      const toBotId = strCol(row, 'toBotId')
+      if (!id || !toBotId) {
+        return []
+      }
+      const name = strCol(row, 'toBotName')
+      const to = name ? botAddressArgument(name) : `${BOT_ADDRESS_PREFIX}${toBotId}`
+      return [{ id, to, subject: clipTitle(strCol(row, 'subject')) }]
+    })
+}
+
+const fmtQuestion = (q: SideChatOpenQuestion) =>
+  q.subject ? `to ${q.to} "${q.subject}"` : `to ${q.to}`
+
+/** Handover notice line; answers still go to the asking address, so a closed chat keeps its own. */
+export const sideChatQuestionsLine = (questions: readonly SideChatOpenQuestion[]) =>
+  questions.length
+    ? `Open peer questions/handoffs: ${questions.map(fmtQuestion).join(', ')}. Answers addressed to the old chat stay there; ask again from here if still needed.`
+    : ''
 
 export function sideChatOwesNoRunsOrAutomations(
   db: OrchestrationDb | null,

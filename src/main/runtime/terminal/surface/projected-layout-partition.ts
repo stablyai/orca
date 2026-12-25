@@ -44,7 +44,11 @@ export function runtimeLayoutLoadContext(
   }
 }
 
-export type ProjectedLayout = { layout: PublishedWorkspaceLayout }
+export type ProjectedLayout = {
+  layout: PublishedWorkspaceLayout
+  /** Kept off the public layout; only desktop window streams carry it. */
+  closedTerminalTabs?: WorkspaceLayout['closedTerminalTabs']
+}
 
 export type ProjectionStore = Pick<
   RuntimeStore,
@@ -61,7 +65,10 @@ export function publishProjectedLayout(
   workspace: WorkspaceLayout,
   hostId: WorkspaceSessionPartitionId
 ): ProjectedLayout {
-  return { layout: publishWorkspaceLayout(workspace, hostId) }
+  return {
+    layout: publishWorkspaceLayout(workspace, hostId),
+    closedTerminalTabs: workspace.closedTerminalTabs
+  }
 }
 
 export type PreviousOverlayDelta = {

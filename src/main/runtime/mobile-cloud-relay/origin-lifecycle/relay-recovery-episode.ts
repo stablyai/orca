@@ -22,8 +22,9 @@ export class RelayRecoveryEpisode {
     this.lastFailure = relayUnavailableReasonFor(new Error(`relay_control_closed_${code}`))
   }
 
-  failed(error: unknown): void {
-    this.fatal = !shouldRetryRelayConnectionError(error)
+  /** refreshable: the pool renews the token before retrying, so this error is not final. */
+  failed(error: unknown, refreshable = false): void {
+    this.fatal = !refreshable && !shouldRetryRelayConnectionError(error)
     const reason = relayUnavailableReasonFor(error)
     // An uncoded retry error must not hide the close code that started this recovery.
     if (reason !== 'network' || !this.lastFailure) {

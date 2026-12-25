@@ -1,6 +1,7 @@
 import { warnTerminalLifecycleAnomaly } from '../../layout/reconciliation/terminal-lifecycle-diagnostics'
 import { requestTerminalPaneRecovery } from '../../render-health/recovery/terminal-pane-recovery'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import { wslDistroStoppedHoldStore } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
 import { unboundSpawnOutcome } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 
 /** Owner refusals retry and closed-pane refusals wait for main's frame; recover other unbound successful connects by remount: no handler or visibility reconcile can rebind them while main ACKs buffered bytes. Respect transport-owned retries so recovery cannot race them. */
@@ -9,7 +10,11 @@ export function settleSpawnThatLeftPaneUnbound(
   refusal: { ownerRefused: boolean; paneClosed: boolean },
   armOwnerRetry: () => void
 ): void {
-  const outcome = unboundSpawnOutcome({ ...refusal, deferred: Boolean(session.deferredSpawn) })
+  const outcome = unboundSpawnOutcome({
+    ...refusal,
+    wslHeld: session.cacheKey in wslDistroStoppedHoldStore.getState().panes,
+    deferred: Boolean(session.deferredSpawn)
+  })
   if (outcome === 'wait') {
     return
   }

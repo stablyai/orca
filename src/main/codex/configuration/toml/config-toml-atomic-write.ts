@@ -1,3 +1,4 @@
+import { rethrowFileWriteError } from '../../../filesystem/file-write-error'
 import { randomUUID } from 'node:crypto'
 import {
   lstatSync,
@@ -125,6 +126,8 @@ export function writeTomlConfigAtomically(
       observeFilePublication(writePath, contents)
     }
     return renamed
+  } catch (error) {
+    return rethrowFileWriteError(error, writePath)
   } finally {
     if (!renamed) {
       try {

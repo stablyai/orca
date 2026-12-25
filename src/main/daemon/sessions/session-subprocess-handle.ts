@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import type { PtyForegroundGroupReader } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import type { TerminalForegroundSample } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
@@ -26,6 +27,7 @@ export type RustPtySubprocessMeta = {
   readonly shellPathEnv?: string
   readonly reportsChildExitStatus: boolean
   readonly startupCommandDeliveredInShellArgs: boolean
+  readonly getCellSize?: () => PtyCellSize | undefined
   readonly getUtf8Carry: () => Buffer
   readonly getForegroundProcessGroup: () => number | null | undefined
   readonly detachLocally: () => void
@@ -51,7 +53,10 @@ export type SubprocessHandle = {
   /** cachedOnly must neither query the process nor schedule inspection. */
   getForegroundProcess(options?: { rawFallback?: boolean; cachedOnly?: boolean }): string | null
   /** Await process-table evidence captured after this confirmation request. */
-  confirmForegroundProcess?(context?: { decision?: boolean }): Promise<string | null>
+  confirmForegroundProcess?(context?: {
+    decision?: boolean
+    onCommandLines?: (lines: readonly string[] | undefined) => void
+  }): Promise<string | null>
   /** Proves a fresh post-boundary PTY process tree contains only the shell. */
   confirmShellForeground?(context?: 'idle'): Promise<boolean>
   /** The cached foreground agent with its proven pid, read together so a later lookup cannot pair one's name with another's pid (Windows keeps one; POSIX reads carry it in evidence). */
@@ -79,7 +84,7 @@ export type SubprocessHandle = {
   isInputClosed?(): boolean
   /** Fires once when input closes for a reason other than child exit. */
   onInputClosed?(cb: (reason: string) => void): void
-  resize(cols: number, rows: number): void
+  resize(cols: number, rows: number, cell?: PtyCellSize): void
   /** WinPTY scrapes the console and redraws it itself on a resize, so no repaint there is the program's. */
   resizeRedrawsOwnScreen?: true
   /** Omit pause when the handle cannot apply PTY backpressure. */

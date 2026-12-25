@@ -94,7 +94,7 @@ export function renderOpenCodeAccountsSection(
       </SearchableSetting>
 
       <SearchableSetting
-        title={t('auto.components.settings.AccountsPane.109431f707', 'OpenCode Go workspace id')}
+        title={t('auto.components.settings.AccountsPane.109431f707', 'OpenCode Go workspace ID')}
         description={t(
           'auto.components.settings.AccountsPane.d70a5287a4',
           'Optional workspace ID override if the automatic lookup fails.'

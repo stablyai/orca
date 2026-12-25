@@ -60,7 +60,7 @@ ORCA agent launch --agent codex --worktree id:<repoId>::<worktreePath> --prompt 
 Handoff to an agent that is already running:
 
 ```text
-ORCA orchestration send --to <terminal handle or orca_session_id:<chat id>> --subject "<task name>" --body "<task brief>" --json
+ORCA orchestration send --to <terminal handle or orca_session_id:<chat id>> --subject '<task name>' --body '<task brief>' --json
 ```
 
 ## Starting agents
@@ -87,12 +87,13 @@ A chat keeps its ID across `/clear`; a terminal agent gets a new one, and its ol
 
 Send another agent a message with Orca mail, never by typing into its terminal:
 
+Single-quote `--body`, `--subject`, `--question` and `--note` to keep backticks and `$()` literal. In fish, double literal backslashes first. Write an apostrophe as `'\''` in Bash, zsh or fish. In PowerShell double each apostrophe, including curly ones (`'I''m ready'` or `'I’’m ready'`). In cmd.exe use double quotes for simple values, as in `--subject "Blocked" --body "Need access"`, `--question "Which host?"` or `--note "In progress"`. For embedded quotes or trailing backslashes in Windows PowerShell 5.1 or cmd.exe, or `%` or `!` in cmd.exe, put the text in a file and pass `--body-file <path>` or `--note-file <path>`. Keep subjects and questions simple.
 Write multiline text to a file with your file tool, then pass that file: --body-file, --spec-file, git commit -F, gh ... --body-file.
 Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
 If send, reply or worker-start fails, do only what the CLI prints and keep that file unchanged. Never retry on your own or with a new ID.
 
 ```text
-ORCA orchestration send --to <terminal handle or orca_session_id:<chat id>> [--type question|dispatch|merge_ready|handoff] --subject "<topic>" --body "<message>" --json
+ORCA orchestration send --to <terminal handle or orca_session_id:<chat id>> [--type question|dispatch|merge_ready|handoff] --subject '<topic>' --body '<message>' --json
 ```
 
 - Set `--type` for what you need: `question` when you want an answer (the receiver gets a reply hint), `dispatch` to give it a task, `merge_ready` when your branch is ready to merge, `handoff` to pass work on. Without `--type` the mail is `status`, an update that needs no answer.
@@ -100,7 +101,7 @@ ORCA orchestration send --to <terminal handle or orca_session_id:<chat id>> [--t
 - To find a terminal agent by its tab's name, match that name to a tab `title` in `terminal list --include-visual-layouts --json` and use the handle of the terminal in that tab. A terminal's own `title` is the agent's running title, and an agent may put the task's words in it, so it can repeat the name you are looking for. Chat tabs are not in that list; find a chat by its `title` in `agent list --json`. If no tab or several terminals match, ask the user. In a terminal, `ORCA_TERMINAL_HANDLE`, when set, is your own handle; never send to it.
 - A one-way message needs no Task or Run. For a terminal, the warning that it "is a live terminal-only mailbox" and delivery "is not durable after that terminal closes" is expected; it only means the mail is lost if that terminal closes.
 - For ordinary mail, the receipt means the mail was stored, not that the agent read it or started work. Exception: a send to a finished worker's `dispatch:<id>` can start a follow-up Task, and Orca enters its body in the worker as that task's prompt (the receipt says so). Follow progress with `agent read` or `terminal read`.
-- For ordinary mail, a chat gets the whole message with its sender header; one too large for a chat message gets a note to run `orca orchestration check` instead. Ordinary mail never types your words into a terminal agent's input: when Orca wakes one, it types only that note, and the agent reads the mail by running the `check` command the note names (an agent already waiting in `check --wait` gets it as that call's result). Either answers with `ORCA orchestration reply --id <message_id> --body "<answer>" --json`.
+- For ordinary mail, a chat gets the whole message with its sender header; one too large for a chat message gets a note to run `orca orchestration check` instead. Ordinary mail never types your words into a terminal agent's input: when Orca wakes one, it types only that note, and the agent reads the mail by running the `check` command the note names (an agent already waiting in `check --wait` gets it as that call's result). Either answers with `ORCA orchestration reply --id <message_id> --body '<answer>' --json`.
 - In a terminal, Orca types that note only once the agent's live status shows it takes input (idle or working). Until then the mail waits unread, and the send receipt says so in a `recipient_delivery_held` warning; the warning stays true whether the status is late or never comes. The command it names is for the agent in that terminal to run in its own terminal; don't run it yourself, because it would read that agent's mail. If the receipt says that terminal won't read the mail, do what it says instead (message that terminal's handle or its coordinator); its own check can't read that message. An agent already waiting in `check --wait` (with no `--types`, or with types that include this message's) gets the mail without a note or warning. For a Run, the receipt reports its current coordinator. Start agents with `agent launch` or `worktree create --agent`, and put the first task in `--prompt`.
 - On Windows, send and reply with `orca` or `orca.exe`; `orca.cmd` refuses `orchestration send` and `reply` because cmd.exe can't pass a message body safely.
 - A terminal opened through Orca's older SSH relay can read mail only while it works a Task or coordinates a Run; otherwise its `orchestration check` is refused, so tell the user instead of messaging it.
@@ -168,7 +169,7 @@ ORCA worktree rm --worktree id:<repoId>::<worktreePath> --force --json
 
 Ports: `ORCA ports --json` lists the listening ports Orca tied to the current workspace (`--worktree <selector>` for another one, `--all` for every listener on that workspace's host). Each row has `port`, `pid`, `processName`, `connectHost`, `protocol`, and `kind` (`workspace`, `container`, or `external`). Only `workspace` rows have `owner` (with `owner.confidence`: `cwd` or `command`) and, when the dev server printed one in an Orca terminal, `advertisedUrl`. Use this to find a dev server's port instead of running `lsof` yourself. If `unavailableReason` is set, the scan could not run on that host. Native folder workspaces need `--all`, because Orca does not tie ports to them. SSH workspaces opened directly from this app report `unavailableReason` for now; a workspace on a managed Orca server is scanned on that server.
 
-Workspace cleanup: `ORCA workspace cleanup preview --json` shows what the user's cleanup rules would remove now and why each other workspace stays (`rows[].evaluation`). `ORCA workspace cleanup run --json` runs the rules now, on the same path as the scheduled runner (every workspace is re-checked right before removal, nothing is forced), and prints the finished run's rows. `ORCA workspace cleanup report --json` lists recent runs; `nextRunAt` is null when no rule is on. Rules live in Orca settings; these commands never change them. Run `run` only when the user asks for cleanup.
+Workspace cleanup: `ORCA workspace cleanup preview --json` shows what the user's cleanup rules would remove now and why each other workspace stays (`rows[].evaluation`). `ORCA workspace cleanup run --json` runs the rules now, on the same path as the scheduled runner (every workspace is re-checked right before removal, nothing is forced), and prints the finished run's rows. `ORCA workspace cleanup report --json` lists recent runs; `nextRunAt` is null when no rule is on. `ORCA workspace cleanup rules --json` reads the host-wide rules (on older 5-rule hosts, `botWorkspaces` is omitted from `--json` output and shown as unsupported in text). `ORCA workspace cleanup rules set --rule bot-workspaces --off` turns one rule off while keeping other settings; `--on` turns it on. Project overrides still apply. Saving can schedule automatic cleanup under enabled rules; disabling does not undo removals or cancel an already-running deletion. Target another host with `--environment`. Run cleanup or change rules only when the user explicitly asks.
 
 Use `repo set --external-worktree-visibility show` to show a repo's non-Orca worktrees.
 `hide` hides them; `inherit` clears the repo override and follows the global default.
@@ -236,8 +237,8 @@ ORCA reference find STA-1234 --json
 - Message the agent with `orchestration send` to the returned `mailbox` (`dispatch:<id>` / `orca_session_id:<id>`) when there is one, otherwise to its exact `terminal` handle. A `dispatch:<id>` mailbox means the agent is a supervised worker. A `run:<id>` targets a coordinator. Find does not send, and adding links from a shell records no agent ownership.
 
 ```text
-ORCA orchestration send --to <terminal-from-find> --subject "Status" --body "Status?" --type question --json
-ORCA orchestration send --to <mailbox-from-find> --subject "Status" --body "Status?" --type question --json
+ORCA orchestration send --to <terminal-from-find> --subject 'Status' --body 'Status?' --type question --json
+ORCA orchestration send --to <mailbox-from-find> --subject 'Status' --body 'Status?' --type question --json
 ```
 
 ## Worktree Comments
@@ -331,13 +332,13 @@ for new profiles; there is no CLI or RPC way to grant it. `list`, `unshare`, and
 stay auditable and revocable.
 
 A denied share fails with `artifact_sharing_disabled` before any upload. Do not retry. Tell
-the user publishing is off; mention the setting only if they asked for Orca by name, and
+the user publishing is off, or that their team blocks it; mention the setting only if they asked for Orca by name, and
 otherwise deliver the file as your Orca session rules say, locally, or through the provider they
 chose.
 
-On a headless Orca server, artifact commands fail with `sharing_unavailable_on_host`: no
-Orca cloud sign-in exists there. Do not retry or ask the user to change settings; deliver the
-file as your Orca session rules say, or tell them to share from the Orca desktop app.
+On an Orca server, artifacts publish under the Orca account signed in on that server. A host
+too old to publish fails with `sharing_unavailable_on_host`. Do not retry; deliver the file as
+your Orca session rules say, or tell the user to update Orca on that host.
 
 The `artifacts` commands are in `references/artifacts.md`. Load it before publishing.
 
@@ -402,14 +403,19 @@ Search rules:
 
 This guide covers worktrees, terminals, and handoffs on its own. At a gate below, run `ORCA skills get orca-cli --reference references/<file>.md` and read only that document; `--references` lists the names. If the CLI rejects `--reference`, run `ORCA skills get orca-cli --full` once instead: it returns this guide plus every reference this CLI build serves on this host, so read only the named one. If `--full` is rejected too, the CLI predates bundled references: use `ORCA <command> --help`, keep the rules above, and do not guess flags.
 
-| Action gate                                                                                                                  | Reference                        |
-| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| Driving Orca's embedded browser: navigation, snapshots, refs, tabs, concurrent pages, or `browser_*` recoveries              | `references/browser.md`          |
-| Creating, editing, running, or inspecting scheduled automations                                                              | `references/automations.md`      |
-| Running as a bot: which command reaches Slack, Linear or GitHub, finds a place, starts an automation or hands over a webhook | `references/bots.md`             |
-| Using a card when a chart, structured table or visual comparison clarifies a Slack message                                   | `references/slack-cards.md`      |
-| Running as a bot that uses or sets up an app through Composio, or starts on its events                                       | `references/composio.md`         |
-| Running as a bot that is setting up Google for its owner: paths, step checks, misses, recovery                               | `references/google-setup.md`     |
-| Running as a bot made to take over a bot from another app (OpenClaw, Hermes, OpenBot, an export): what to read, the plan     | `references/bot-import.md`       |
-| Creating, loading, installing, updating, approving, or publishing an Orca plugin, or adding a plugin catalog                 | `references/plugins.md`          |
-| Mobile emulator taps, gestures, typing, buttons, camera, or permissions                                                      | invoke the `orca-emulator` skill |
+<!-- oxfmt-ignore -->
+| Action gate | Reference |
+| --- | --- |
+| Driving Orca's embedded browser: navigation, snapshots, refs, tabs, concurrent pages, or `browser_*` recoveries | `references/browser.md` |
+| Creating, editing, running, or inspecting scheduled/event automations, waits, `watch-pr`, `github.workflow_finished`, places, or webhooks | `references/automations.md` |
+| Running as a bot: index of all bot topic guides and identity rules | `references/bots.md` |
+| Running as a bot: Slack commands, refs/edits, DMs, disambiguation, `--leave-thread`, `.html` files, and Slack card rules | `references/slack.md` |
+| Running as a bot: Google (`gmail`, `calendar`, `drive`, `docs`, `sheets`, `contacts`), `google status`, and `google default` | `references/google.md` |
+| Running as a bot: Items writing style, `item:<n>` links, `--expected-version`, `needs-you`, `waiting`, mail routing, and bounded `memory/` search | `references/items.md` |
+| Running as a bot: taking over a workspace, paired servers (`--on`, `--on-client`), other bots, `bot chats`, `--chat new`, `bot create --offer`, `look-around`, `new-chat`, `work forget` | `references/takeover.md` |
+| Using a card when a chart, structured table or visual comparison clarifies a Slack message | `references/slack-cards.md` |
+| Running as a bot that uses or sets up an app through Composio, or starts on its events | `references/composio.md` |
+| Running as a bot that is setting up Google for its owner: paths, step checks, misses, recovery | `references/google-setup.md` |
+| Running as a bot made to take over a bot from another app (OpenClaw, Hermes, OpenBot, an export): what to read, the plan | `references/bot-import.md` |
+| Creating, loading, installing, updating, approving, or publishing an Orca plugin, or adding a plugin catalog | `references/plugins.md` |
+| Mobile emulator taps, gestures, typing, buttons, camera, or permissions | invoke the `orca-emulator` skill |

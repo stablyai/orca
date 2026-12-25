@@ -17,12 +17,13 @@ import {
 import { preparePaletteQuery } from '../../../../shared/palette-match/palette-query'
 import { openBotWorkspace, useBotHomeWorkspaces, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { readBotWaits, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
-import { openBotGroup } from '@/lib/bot-group-catalog'
+import { openBotGroup, roomTab, roomTabIsElsewhere } from '@/lib/bot-group-catalog'
+import { useAppStore } from '@/store'
 import { useBotGroups } from '@/lib/bot-group-list'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
+import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
 import {
   arrangeBotSidebarEntries,
   botSidebarEntryRecency,
@@ -45,8 +46,7 @@ import {
   activeTabOf,
   readListedBot,
   readListedGroup,
-  requestOpenedChatFocus,
-  roomTabOf
+  requestOpenedChatFocus
 } from './bot-palette-open-focus'
 import { useBotHostLabels } from './use-bot-host-label'
 import { PaletteHostBadgeChip } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
@@ -345,11 +345,18 @@ function groupRow(
     ),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
-      // The room's open resolves with nothing: fulfilled means opened, a rejection means it didn't.
+      // Focus the room that opened, including a restored thread.
       openBotGroup(group).then(
-        () => {
-          const tabId = roomTabOf(group)
-          if (generation !== currentBotPaletteGeneration() || !tabId) {
+        (roomId) => {
+          if (roomId === null) {
+            return
+          }
+          const tabId = roomTab(useAppStore.getState(), group, roomId)?.id ?? null
+          if (
+            generation !== currentBotPaletteGeneration() ||
+            !tabId ||
+            roomTabIsElsewhere(group, tabId)
+          ) {
             return
           }
           requestOpenedChatFocus(tabId)

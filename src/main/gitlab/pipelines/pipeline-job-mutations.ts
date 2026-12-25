@@ -24,6 +24,15 @@ import {
 
 // Large traces need more than the runner default; the renderer also bounds the call.
 const JOB_TRACE_EXEC_TIMEOUT_MS = 60_000
+const OMITTED_TRACE_HEAD =
+  '[Earlier log output omitted: this job log is too large to load in full.]'
+
+/** Drops the line the capture cut in half, unless that line is all the tail holds. */
+function markOmittedTraceHead(tail: string): string {
+  const firstLineBreak = tail.indexOf('\n')
+  const wholeLines = firstLineBreak === -1 ? '' : tail.slice(firstLineBreak + 1)
+  return `${OMITTED_TRACE_HEAD}\n${wholeLines || tail}`
+}
 
 function mapRetriedPipelineJob(
   data: {
@@ -71,7 +80,7 @@ export async function getJobTrace(
     async (projectRef) => {
       await acquire()
       try {
-        const { stdout } = await glabExecFileAsync(
+        const { stdout, stdoutTruncated } = await glabExecFileAsync(
           [
             'api',
             ...glabHostnameArgs(projectRef, connectionId),
@@ -79,10 +88,12 @@ export async function getJobTrace(
           ],
           {
             ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
-            timeout: JOB_TRACE_EXEC_TIMEOUT_MS
+            timeout: JOB_TRACE_EXEC_TIMEOUT_MS,
+            // Why: a failing job's cause sits at the end of its log; keep that tail, not an error.
+            allowTruncatedOutput: true
           }
         )
-        return { ok: true, trace: stdout }
+        return { ok: true, trace: stdoutTruncated ? markOmittedTraceHead(stdout) : stdout }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
         // Jobs canceled before starting can 404 with no trace; present an empty log.

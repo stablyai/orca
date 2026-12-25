@@ -1,10 +1,14 @@
 import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { SETTINGS_FILES } from './claude-profile-sharing'
+import { syncClaudeProfileSettings } from './claude-profile-settings'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { shareClaudeProfileHistory } from './claude-profile-history'
 import { separateClaudeProfileHistory } from './claude-profile-history-separation'
 import {
   claudeProfileMarkerPath,
+  resolveClaudeDefaultHome,
   prepareClaudeProfileDirectory,
   type ClaudeProfileDescriptor
 } from '../claude-profile-paths'
@@ -30,6 +34,8 @@ export async function provisionClaudeAccountProfile(args: {
   userConfigDir?: string
   /** Runs after settings are copied so hook entries survive; null disables installation. */
   installHooks: ((target: { configDir: string }) => AgentHookInstallStatus) | null
+  skipManagedHooks?: boolean
+  resumeHooksOnly?: boolean
   platform?: NodeJS.Platform
   /** Keep the account's conversations in its own folder instead of System default's. */
   historyIsolated?: boolean
@@ -40,6 +46,12 @@ export async function provisionClaudeAccountProfile(args: {
   try {
     if (args.profile.target.runtime === 'wsl' && platform === 'win32') {
       throw new ClaudeProfileSurfaceError('invalid-profile', 'WSL profiles are set up in the guest')
+    }
+    if (
+      args.resumeHooksOnly &&
+      (!existsSync(claudeProfileMarkerPath(args.profile)) || !existsSync(args.profile.home))
+    ) {
+      throw new ClaudeProfileSurfaceError('invalid-profile', 'Claude profile is no longer prepared')
     }
     markSetUp = prepareClaudeProfileDirectory(
       args.dataRoot,
@@ -52,37 +64,55 @@ export async function provisionClaudeAccountProfile(args: {
     warnClaudeProfile(report, 'profile', error)
     return { outcome: 'refused', ...report }
   }
-  const firstSetup = !existsSync(claudeProfileMarkerPath(args.profile))
   const home = args.profile.home
   const shared = { profileHome: home, userHome: args.userHome, userConfigDir: args.userConfigDir }
-  let separated: boolean
-  try {
-    const history = args.historyIsolated
-      ? await separateClaudeProfileHistory(shared)
-      : await shareClaudeProfileHistory({ ...shared, platform })
-    Object.assign(report.surfaces, history.surfaces)
-    report.warnings.push(...history.warnings)
-    separated = !args.historyIsolated || !Object.values(history.surfaces).includes('failed')
-  } catch (error) {
-    warnClaudeProfile(report, 'profile', error)
-    separated = !args.historyIsolated
-  }
-  if (!separated) {
-    // Why: without the marker the next launch sets up again and refuses, instead of running on
-    // history that is still shared.
-    await rm(claudeProfileMarkerPath(args.profile), { force: true })
-    return { outcome: 'refused', ...report }
-  }
-  try {
-    const part = await provisionClaudeProfile({ ...shared, platform, firstSetup })
-    Object.assign(report.surfaces, part.surfaces)
-    report.warnings.push(...part.warnings)
-  } catch (error) {
-    warnClaudeProfile(report, 'profile', error)
+  if (args.resumeHooksOnly) {
+    const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
+    for (const name of SETTINGS_FILES) {
+      await runClaudeProfileSurface(report, name, () =>
+        syncClaudeProfileSettings(
+          join(defaultHome, name),
+          join(home, name),
+          join(dirname(home), name.replace('.json', '-sync.json')),
+          'resume'
+        )
+      )
+    }
+  } else {
+    const firstSetup = !existsSync(claudeProfileMarkerPath(args.profile))
+    let separated = !args.historyIsolated
+    try {
+      const history = args.historyIsolated
+        ? await separateClaudeProfileHistory(shared)
+        : await shareClaudeProfileHistory({ ...shared, platform })
+      Object.assign(report.surfaces, history.surfaces)
+      report.warnings.push(...history.warnings)
+      separated ||= !Object.values(history.surfaces).includes('failed')
+    } catch (error) {
+      warnClaudeProfile(report, 'profile', error)
+    }
+    if (!separated) {
+      // Why: without the marker the next launch sets up again and refuses, instead of running on
+      // history that is still shared.
+      await rm(claudeProfileMarkerPath(args.profile), { force: true })
+      return { outcome: 'refused', ...report }
+    }
+    try {
+      const part = await provisionClaudeProfile({
+        ...shared,
+        platform,
+        firstSetup,
+        skipManagedHooks: args.skipManagedHooks
+      })
+      Object.assign(report.surfaces, part.surfaces)
+      report.warnings.push(...part.warnings)
+    } catch (error) {
+      warnClaudeProfile(report, 'profile', error)
+    }
   }
   const installHooks = args.installHooks
   await runClaudeProfileSurface(report, 'hooks', () => {
-    if (!installHooks) {
+    if (!installHooks || args.skipManagedHooks) {
       return 'absent'
     }
     const status = installHooks({ configDir: home })
@@ -92,6 +122,8 @@ export async function provisionClaudeAccountProfile(args: {
     return 'merged'
   })
   // Mark last so interrupted setup is retried before the next launch.
-  markSetUp()
+  if (!args.resumeHooksOnly) {
+    markSetUp()
+  }
   return { outcome: 'prepared', ...report }
 }

@@ -8,12 +8,14 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BOT_FOLDER_MISSING } from '../automations/bot-run-target'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { botOwnerNoticeText } from './bot-owner-notice-copy'
+import { isOwnerWork, workPersonOfAutomation } from './team-share/work-person'
 
 export type BotOwnerNotice = Pick<OwnerNotice, 'title' | 'body' | 'phone'>
 
 export type BotOwnerNoticeDeps = {
   /** The runtime's owner notice: a banner and a phone push, under the notifications switch. */
   notify(notice: OwnerNotice): void
+  isOwnerAutomation?: (target: Automation['bot']) => boolean
 }
 
 export const BOT_COULD_NOT_FINISH_COPY = {
@@ -32,7 +34,8 @@ export function runtimeBotOwnerNotice(runtime: OrcaRuntimeService): BotOwnerNoti
         return
       }
       runtime.dispatchOwnerNotice(notice, runtime.requireStore().getSettings().notifications)
-    }
+    },
+    isOwnerAutomation: (target) => isOwnerWork(workPersonOfAutomation(runtime, target))
   }
 }
 
@@ -40,11 +43,15 @@ export function runtimeBotOwnerNotice(runtime: OrcaRuntimeService): BotOwnerNoti
 export function notifyBotCouldNotFinish(
   deps: BotOwnerNoticeDeps,
   bot: Bot,
-  automation: Pick<Automation, 'name'>,
+  automation: Pick<Automation, 'name'> & Partial<Pick<Automation, 'bot'>>,
   notice: BotOwnerNotice,
   sessionId?: string
 ): void {
-  if (bot.paused || !bot.notifications.couldNotFinish) {
+  if (
+    bot.paused ||
+    !bot.notifications.couldNotFinish ||
+    deps.isOwnerAutomation?.(automation.bot) === false
+  ) {
     return
   }
   // The Home Chat opens on tap; with none yet, the bot's home does.
@@ -53,6 +60,7 @@ export function notifyBotCouldNotFinish(
     id: `bot-could-not-finish:${bot.id}:${automation.name}`,
     ...notice,
     worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
+    botId: bot.id,
     ...(tapSession
       ? {
           paneKey: chatPaneKey(tapSession)
@@ -99,7 +107,7 @@ export function botRunNotLaunchedAlerts(
 export function alertBotCouldNotStart(
   deps: BotOwnerNoticeDeps,
   bot: Bot,
-  automation: Pick<Automation, 'name'>
+  automation: Pick<Automation, 'name'> & Partial<Pick<Automation, 'bot'>>
 ): void {
   notifyBotCouldNotFinish(deps, bot, automation, {
     title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),

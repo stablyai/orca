@@ -53,4 +53,14 @@ describe('readHostedReviewTemplate symlink containment', () => {
 
     expect(await readHostedReviewTemplate(repoDir)).toBe('')
   })
+
+  it('refuses a GitLab MR template symlinked to an ignored secret inside the repository', async () => {
+    const repoDir = makeTempDir()
+    writeFileSync(join(repoDir, '.env'), 'API_TOKEN=in-repo-secret\n', 'utf8')
+    mkdirSync(join(repoDir, '.gitlab', 'merge_request_templates'), { recursive: true })
+    symlinkSync('../../.env', join(repoDir, '.gitlab', 'merge_request_templates', 'Default.md'))
+    symlinkSync('../.env', join(repoDir, '.gitlab', 'merge_request_template.md'))
+
+    expect(await readHostedReviewTemplate(repoDir, null, 'gitlab')).toBe('')
+  })
 })

@@ -1,3 +1,21 @@
+import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
+
+export type PaneRestartSession = {
+  agent: TuiAgent
+  providerSession: AgentProviderSessionMetadata | null
+  followupPrompt?: string
+  followupBeforePaste?: (ptyId: string) => Promise<string | undefined>
+  sameAccount?: () => boolean
+  assertBeforeFollowup?: () => void
+  worker?: PaneRestartWorker
+  alreadyAtRest?: boolean
+  useSelectedAccount?: true
+  claudeResumeFolder?: ClaudeResumeFolder
+}
+
 export type AgentPaneRestartRefusal =
   /** Not a live terminal of this host's own (an SSH relay or another server's pane). */
   | 'not_local'

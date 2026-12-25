@@ -8,6 +8,7 @@ import {
 } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { structuredAgentSessionOptionStamp } from '../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
 import { runtimePermissionReport } from '../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import type { StructuredAgentSessionViewArgs } from '../structured/structured-agent-session-view-contract'
 
 /** The host feed plus a subscription that wakes only for this chat's updates. */
 function useSessionFeed(
@@ -205,6 +206,22 @@ export function useStructuredAgentSessionHostExecution(
       stagedTargetSelection: stagedTargetSelection ?? null
     }
   }, [key])
+}
+
+/** Every structured session reader passes the host's execution state, so options and catalog track the host's start. */
+export function structuredAgentSessionHostExecutionArgs(
+  hostExecution: ReturnType<typeof useStructuredAgentSessionHostExecution>
+): Pick<
+  StructuredAgentSessionViewArgs,
+  'hostStopping' | 'hostOptionStamp' | 'providerStarting' | 'providerRunning'
+> {
+  return {
+    hostStopping: hostExecution.stopping,
+    hostOptionStamp: hostExecution.optionStamp,
+    providerStarting: hostExecution.phase === 'starting',
+    // A start's own verdict (a signed-out agent) exists only once that start is proven.
+    providerRunning: hostExecution.phase === 'ready'
+  }
 }
 
 /** Subscribe only to rewind recovery changes, avoiding unrelated status renders. */

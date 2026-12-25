@@ -96,15 +96,18 @@ function open(filePath: string, options: OpenFileOptions = { preview: false }) {
   )
 }
 
-async function writeAliasPair(name: string) {
-  const decomposed = join(root, name.normalize('NFD'))
-  const composed = join(root, name.normalize('NFC'))
-  await writeFile(decomposed, 'original')
-  // Byte-exact volumes need a second directory entry to model normalization-insensitive lookup.
-  if (!(await stat(composed).catch(() => undefined))) {
-    await link(decomposed, composed)
+async function writeAliasPair(
+  onDiskName: string,
+  otherName: string
+): Promise<[onDisk: string, other: string]> {
+  const onDisk = join(root, onDiskName)
+  const other = join(root, otherName)
+  await writeFile(onDisk, 'original')
+  // Byte-exact volumes need a second directory entry to model APFS's insensitive lookup.
+  if (!(await stat(other).catch(() => undefined))) {
+    await link(onDisk, other)
   }
-  return { decomposed, composed }
+  return [onDisk, other]
 }
 
 function delayNextIdentity() {
@@ -116,14 +119,17 @@ function delayNextIdentity() {
   return () => ready.resolve()
 }
 
-describe('opening Unicode-equivalent local Mac filenames', () => {
+describe('opening Unicode-equivalent and case-variant local Mac filenames', () => {
   it.each([
     [decomposedName, composedName],
-    [composedName, decomposedName]
+    [composedName, decomposedName],
+    // Git (core.ignorecase=true) keeps printing README.md after a case-only rename to Readme.md.
+    ['Readme.md', 'README.md'],
+    [composedName, 'CAF\u00c9.md'],
+    [composedName, 'CAFE\u0301.md'],
+    ['Stra\u00dfe.md', 'STRA\u1e9eE.md']
   ])('reuses the existing editor and its draft for %s opened as %s', async (first, second) => {
-    await writeAliasPair(composedName)
-    const firstPath = join(root, first)
-    const secondPath = join(root, second)
+    const [firstPath, secondPath] = await writeAliasPair(first, second)
     const id = await open(firstPath)
     expect(id).toBe(firstPath)
     store.getState().setEditorDraft(firstPath, 'unsaved')
@@ -146,6 +152,19 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
     expect(store.getState().openFiles.map((file) => file.filePath)).toEqual([decomposed, composed])
   })
 
+  it('keeps two files separate when the volume stores both letter cases', async ({ skip }) => {
+    const lower = join(root, 'readme.md')
+    const upper = join(root, 'README.md')
+    await writeFile(lower, 'first')
+    if (await stat(upper).catch(() => undefined)) {
+      skip('The volume resolves both names to the same file')
+    }
+    await writeFile(upper, 'second', { flag: 'wx' })
+
+    expect(await open(lower)).not.toBe(await open(upper))
+    expect(store.getState().openFiles.map((file) => file.filePath)).toEqual([lower, upper])
+  })
+
   it('keeps both editor paths if the identity probe fails', async () => {
     const decomposed = join(root, decomposedName)
     const composed = join(root, composedName)
@@ -159,7 +178,7 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
   })
 
   it('falls back to literal paths with a stat response from an older host', async () => {
-    const { decomposed, composed } = await writeAliasPair(composedName)
+    const [decomposed, composed] = await writeAliasPair(decomposedName, composedName)
     const id = await open(decomposed)
     stats.mockResolvedValueOnce({ size: 8, isDirectory: false, mtime: 0 })
     expect(await open(composed)).not.toBe(id)
@@ -167,15 +186,18 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
   })
 
   it('keeps the newest permanent open selected when the older lookup completes first', async () => {
-    const first = await writeAliasPair(composedName)
-    const second = await writeAliasPair('R\u00e9sum\u00e9.md')
-    const firstId = await open(first.decomposed)
-    const secondId = await open(second.decomposed)
+    const [firstOnDisk, firstAlias] = await writeAliasPair(decomposedName, composedName)
+    const [secondOnDisk, secondAlias] = await writeAliasPair(
+      'Re\u0301sume\u0301.md',
+      'R\u00e9sum\u00e9.md'
+    )
+    const firstId = await open(firstOnDisk)
+    const secondId = await open(secondOnDisk)
     const anchorId = await open(join(root, 'anchor.md'))
     const releaseFirst = delayNextIdentity()
-    const openingFirst = open(first.composed)
+    const openingFirst = open(firstAlias)
     const releaseSecond = delayNextIdentity()
-    const openingSecond = open(second.composed)
+    const openingSecond = open(secondAlias)
 
     releaseFirst()
     expect(await openingFirst).toBe(firstId)
@@ -187,7 +209,7 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
   })
 
   it('withholds an obsolete navigation result even when the file opens in the background', async () => {
-    const { decomposed, composed } = await writeAliasPair(composedName)
+    const [decomposed, composed] = await writeAliasPair(decomposedName, composedName)
     const id = await open(decomposed)
     const release = delayNextIdentity()
     const opening = open(composed, { requireSelectionForResult: true })
@@ -200,7 +222,7 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
   })
 
   it('reuses the editor view beside an active terminal group', async () => {
-    const { decomposed, composed } = await writeAliasPair(composedName)
+    const [decomposed, composed] = await writeAliasPair(decomposedName, composedName)
     const id = await open(decomposed)
     await drawn!.settle()
     const editor = store.getState().getActiveTab(worktreeId)!
@@ -221,7 +243,7 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
   })
 
   it('leaves a terminal selected when the editor preview lookup settles', async () => {
-    const { decomposed, composed } = await writeAliasPair(composedName)
+    const [decomposed, composed] = await writeAliasPair(decomposedName, composedName)
     const id = await open(decomposed)
     const release = delayNextIdentity()
     const opening = open(composed, { preview: true })
@@ -235,7 +257,7 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
   })
 
   it('keeps a permanent open after a new selection supersedes its pending preview', async () => {
-    const { decomposed, composed } = await writeAliasPair(composedName)
+    const [decomposed, composed] = await writeAliasPair(decomposedName, composedName)
     await open(decomposed, { preview: true })
     await drawn!.settle()
     const release = delayNextIdentity()

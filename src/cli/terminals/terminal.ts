@@ -218,6 +218,13 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       },
       { preflightRuntimeId }
     )
+    const handle = result.result?.terminal?.handle
+    if (typeof handle !== 'string' || !handle.trim()) {
+      throw new RuntimeClientError(
+        'invalid_runtime_response',
+        'The host returned no usable terminal handle. The terminal may exist. Check `orca terminal list` on the same host before retrying.'
+      )
+    }
     printResult(result, json, formatTerminalCreate)
   },
   'terminal switch': terminalFocusHandler,

@@ -48,7 +48,7 @@ function classifyLinearState(stateName: string, stateType?: string): TaskStateKi
   if (stateType) {
     return stateType === 'completed'
       ? 'done'
-      : stateType === 'canceled'
+      : stateType === 'canceled' || stateType === 'duplicate'
         ? 'cancelled'
         : stateType === 'started'
           ? 'active'

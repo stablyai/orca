@@ -11,7 +11,7 @@ import {
 } from '../../../shared/workspace-layout/pane-key-alias'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { PANE_KEY_ALIASES_MAX } from './server-constants'
-import type { EnrichedAgentHookEventPayload, PaneKeyAliasPersistenceListener } from './server-types'
+import { isServerRow, type PaneKeyAliasPersistenceListener } from './server-types'
 import type { LegacyPaneKeyAliasEntry } from '../../../shared/orca-profiles/persisted-state-types'
 import { isValidPaneKey } from './server-status-identity'
 import { AgentHookServerAuthorityEvidence } from './server-authority-evidence'
@@ -148,6 +148,7 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
     }
     if (alias.stablePaneKey !== physicalPaneKey) {
       this.transferPaneAuthority(alias.stablePaneKey, physicalPaneKey, ptyId)
+      return
     }
     this.legacyPaneKeyAliases.delete(physicalPaneKey)
     this.notifyPaneKeyAliasPersistenceListener()
@@ -163,128 +164,150 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
     if (!isValidPaneKey(fromPaneKey) || !isValidPaneKey(toPaneKey)) {
       return
     }
-    const previousOwnerPaneKey = this.resolvePaneKeyAlias(fromPaneKey)
-    const physicalPaneKey = this.getPhysicalPaneKeyForAuthority(fromPaneKey, ptyId)
-    const requestedPtyId = ptyId?.trim()
-    // Main and renderer both announce moves; repeats must not clear the owner's polls.
+    const aliases = this.legacyPaneKeyAliases
+    const own = aliases.get(fromPaneKey)
+    const from = own?.stablePaneKey ?? fromPaneKey
+    const requested = ptyId?.trim()
     if (
-      previousOwnerPaneKey === toPaneKey &&
-      (!requestedPtyId || this.legacyPaneKeyAliases.get(physicalPaneKey)?.ptyId === requestedPtyId)
+      from === toPaneKey &&
+      (!requested || own?.ptyId === requested || fromPaneKey === toPaneKey)
     ) {
       return
     }
-    for (const key of [fromPaneKey, previousOwnerPaneKey, physicalPaneKey, toPaneKey]) {
+    const getRow = (key: string) => {
+      const row = this.state.lastStatusByPaneKey.get(key)
+      return row && isServerRow(row) ? row : undefined
+    }
+    const previousStatus = getRow(from)
+    const keepRow = !previousStatus && this.state.lastStatusByPaneKey.has(toPaneKey)
+    let terminal = requested || own?.ptyId || null
+    const former = new Set([fromPaneKey, from])
+    for (const [key, alias] of aliases) {
+      if (terminal && alias.ptyId ? alias.ptyId === terminal : alias.stablePaneKey === from) {
+        terminal ??= alias.ptyId
+        former.add(key)
+      }
+    }
+    if (keepRow && !terminal) {
+      return
+    }
+    const tabId = parsePaneKey(toPaneKey)?.tabId
+    const move = <T>(map: Map<string, T>, replace = true) => {
+      const value = map.get(from)
+      if (value !== undefined) {
+        map.delete(from)
+        if (replace) {
+          map.set(toPaneKey, value)
+        }
+      }
+      return value
+    }
+    const commitments = this.persistedAuthorityCommitmentsByPaneKey
+    const tokens = this.hydratedLaunchTokenHashByPaneKey
+    const restarts = this.restartedStatusLaunchTokenHashByPaneKey
+    // A destination's own launch evidence must stay together when the source has no row.
+    const keepAuthority =
+      from !== toPaneKey && !previousStatus && (commitments.has(toPaneKey) || tokens.has(toPaneKey))
+    const token = move(tokens, !keepAuthority)
+    const commitment = commitments.get(from)
+    if (commitment) {
+      commitments.delete(from)
+      if (!keepAuthority) {
+        commitments.set(toPaneKey, Object.freeze({ ...commitment, paneKey: toPaneKey, tabId }))
+      }
+    }
+    if (!move(restarts)) {
+      restarts.delete(toPaneKey)
+    }
+    const saveAlias = () => {
+      aliases.delete(toPaneKey)
+      former.delete(toPaneKey)
+      const entry = {
+        stablePaneKey: toPaneKey,
+        ptyId: terminal,
+        updatedAt,
+        authorityVerified: options?.authorityVerified ?? true
+      }
+      for (const key of former) {
+        aliases.delete(key)
+        aliases.set(key, entry)
+      }
+      this.boundPaneKeyAliases()
+      this.closedAgentStatusPaneKeys.delete(toPaneKey)
+      this.notifyPaneKeyAliasPersistenceListener()
+    }
+    // The terminal can report at its new address before its first hook arrives under the old one.
+    if (keepRow) {
+      saveAlias()
+      if (commitment || token) {
+        this.scheduleStatusPersist()
+      }
+      return
+    }
+    for (const key of former) {
       this.takeRetiredPaneRestartId(key)
     }
-    const existing = this.legacyPaneKeyAliases.get(physicalPaneKey)
-    const normalizedPtyId = ptyId?.trim() || existing?.ptyId || null
-    const previousStatus = this.state.lastStatusByPaneKey.get(previousOwnerPaneKey) as
-      | EnrichedAgentHookEventPayload
-      | undefined
-    const hadStatus = previousStatus !== undefined
-    movePaneCacheState(this.state, previousOwnerPaneKey, toPaneKey)
-    moveAgentToolCallInputs(previousOwnerPaneKey, toPaneKey)
-    const movedStatus = this.state.lastStatusByPaneKey.get(toPaneKey) as
-      | EnrichedAgentHookEventPayload
-      | undefined
+    this.takeRetiredPaneRestartId(toPaneKey)
+    movePaneCacheState(this.state, from, toPaneKey)
+    moveAgentToolCallInputs(from, toPaneKey)
+    const movedStatus = getRow(toPaneKey)
     if (movedStatus) {
-      const owner = parsePaneKey(toPaneKey)
       admitLegacyAgentStatus(
         this.state,
         'main-pane-alias-transfer',
         deriveCliWriterTopology(
-          {
-            ...movedStatus,
-            paneKey: toPaneKey,
-            tabId: owner?.tabId
-          },
+          { ...movedStatus, paneKey: toPaneKey, tabId },
           previousStatus,
           this.cliWriterExecutionMatches
         ),
         AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
       )
     }
-    const transferredStatus = this.state.lastStatusByPaneKey.get(toPaneKey) as
-      | EnrichedAgentHookEventPayload
-      | undefined
-    const hydratedLaunchTokenHash = this.hydratedLaunchTokenHashByPaneKey.get(previousOwnerPaneKey)
-    if (hydratedLaunchTokenHash) {
-      this.hydratedLaunchTokenHashByPaneKey.delete(previousOwnerPaneKey)
-      this.hydratedLaunchTokenHashByPaneKey.set(toPaneKey, hydratedLaunchTokenHash)
-    }
-    const persistedAuthority = this.persistedAuthorityCommitmentsByPaneKey.get(previousOwnerPaneKey)
-    if (persistedAuthority) {
-      const owner = parsePaneKey(toPaneKey)
-      this.persistedAuthorityCommitmentsByPaneKey.delete(previousOwnerPaneKey)
-      this.persistedAuthorityCommitmentsByPaneKey.set(
-        toPaneKey,
-        Object.freeze({
-          ...persistedAuthority,
-          paneKey: toPaneKey,
-          ...(owner?.tabId ? { tabId: owner.tabId } : {})
-        })
-      )
-    }
-    if (this.runtimeObservedStatusPaneKeys.delete(previousOwnerPaneKey)) {
+    const transferredStatus = getRow(toPaneKey)
+    if (this.runtimeObservedStatusPaneKeys.delete(from)) {
       this.runtimeObservedStatusPaneKeys.add(toPaneKey)
     }
-    const restartedTokenHash =
-      this.restartedStatusLaunchTokenHashByPaneKey.get(previousOwnerPaneKey)
-    this.restartedStatusLaunchTokenHashByPaneKey.delete(previousOwnerPaneKey)
-    this.restartedStatusLaunchTokenHashByPaneKey.delete(toPaneKey)
-    if (restartedTokenHash) {
-      this.restartedStatusLaunchTokenHashByPaneKey.set(toPaneKey, restartedTokenHash)
-    }
-    const agentExit = this.agentExitedAtByPaneKey.get(previousOwnerPaneKey)
+    const agentExit = this.agentExitedAtByPaneKey.get(from)
     if (agentExit) {
       agentExit.paneKeys.add(toPaneKey)
       this.agentExitedAtByPaneKey.set(toPaneKey, agentExit)
     }
-    const activeTurnCompletedAt = this.activeHookTurnCompletedAtByPaneKey.get(previousOwnerPaneKey)
-    if (activeTurnCompletedAt !== undefined) {
-      this.activeHookTurnCompletedAtByPaneKey.delete(previousOwnerPaneKey)
-      this.activeHookTurnCompletedAtByPaneKey.set(toPaneKey, activeTurnCompletedAt)
-    }
-    this.programStatusFacets.move(previousOwnerPaneKey, toPaneKey)
-    this.hookSilenceRechecks.move(previousOwnerPaneKey, toPaneKey)
-    this.programStatusFacetRepublishes.move(previousOwnerPaneKey, toPaneKey)
-    const evidenceObservedAt = this.evidenceObservedAtByPaneKey.get(previousOwnerPaneKey)
-    if (evidenceObservedAt !== undefined) {
-      this.evidenceObservedAtByPaneKey.delete(previousOwnerPaneKey)
-      this.evidenceObservedAtByPaneKey.set(toPaneKey, evidenceObservedAt)
-    }
-    const authorityObservation = this.currentAuthorityObservations.get(previousOwnerPaneKey)
+    move(this.activeHookTurnCompletedAtByPaneKey)
+    this.programStatusFacets.move(from, toPaneKey)
+    this.hookSilenceRechecks.move(from, toPaneKey)
+    this.programStatusFacetRepublishes.move(from, toPaneKey)
+    move(this.evidenceObservedAtByPaneKey)
+    const authorityObservation = this.currentAuthorityObservations.get(from)
     if (authorityObservation) {
-      const owner = parsePaneKey(toPaneKey)
-      this.currentAuthorityObservations.delete(previousOwnerPaneKey)
+      this.currentAuthorityObservations.delete(from)
       this.currentAuthorityObservations.set(
         toPaneKey,
-        Object.freeze({ ...authorityObservation, paneKey: toPaneKey, tabId: owner?.tabId })
+        Object.freeze({ ...authorityObservation, paneKey: toPaneKey, tabId })
       )
     }
-    const promptDedupe = this.promptSentDedupeByPaneKey.get(previousOwnerPaneKey)
-    if (promptDedupe !== undefined) {
-      this.promptSentDedupeByPaneKey.delete(previousOwnerPaneKey)
-      this.promptSentDedupeByPaneKey.set(toPaneKey, promptDedupe)
+    move(this.promptSentDedupeByPaneKey)
+    this.clearAssistantMessageRetry(from)
+    if (from !== toPaneKey) {
+      if (previousStatus && transferredStatus) {
+        this.replaceTranscriptPollRow(previousStatus, transferredStatus)
+      }
+      this.transcriptPollScheduler.move(from, toPaneKey)
+      this.claudeHelperKills.move(from, toPaneKey, previousStatus, transferredStatus)
+      this.claudePermissionDismissals.move(from, toPaneKey)
+      const replay = this.replayTranscriptPolls.get(from)
+      this.replayTranscriptPolls.delete(from)
+      this.replayTranscriptPolls.delete(toPaneKey)
+      if (replay && replay.original === transferredStatus) {
+        this.replayTranscriptPolls.set(toPaneKey, replay)
+      }
     }
-    this.clearAssistantMessageRetry(previousOwnerPaneKey)
-    this.clearTranscriptPoll(previousOwnerPaneKey)
-    // Detached processes keep posting the physical key; retain its mapping to the current owner.
-    this.legacyPaneKeyAliases.set(physicalPaneKey, {
-      stablePaneKey: toPaneKey,
-      ptyId: normalizedPtyId,
-      updatedAt,
-      authorityVerified: options?.authorityVerified ?? true
-    })
-    this.boundPaneKeyAliases()
-    this.closedAgentStatusPaneKeys.delete(toPaneKey)
-    this.notifyPaneKeyAliasPersistenceListener()
+    saveAlias()
     this.commitStatusRowMutation(
       previousStatus,
       transferredStatus,
       options?.emitStatusRowMutation !== false
     )
-    if (hadStatus || persistedAuthority) {
+    if (previousStatus || commitment || token) {
       this.scheduleStatusPersist()
       this.notifyStatusChangeListeners()
     }

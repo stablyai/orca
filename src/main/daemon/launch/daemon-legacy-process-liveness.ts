@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
-import { monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
+import { DEADLINE_PASSED, monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
 import { loadLibprocAddon } from '../../../shared/process-observation/darwin/libproc-addon'
 import {
   isNativeReaderHealthy,
@@ -57,6 +57,10 @@ export async function legacyDaemonMayStillRun(
     // Keep filesystem permission errors conservative; only ENOENT proves the record is gone.
     return !hasErrorCode(error, 'ENOENT')
   }
+  return daemonMayStillRunFromPidRecord(content)
+}
+
+export async function daemonMayStillRunFromPidRecord(content: string): Promise<boolean> {
   // Only a whole record proves which process it names: a torn one's integer prefix (of `12.5`, `12e3`,
   // or a cut-off pid) may name another process, whose ESRCH says nothing about this daemon. Nor does
   // signal 0 to zero or a negative pid, which probes a process group.
@@ -116,6 +120,12 @@ async function isPidProvenForeignUser(pid: number): Promise<boolean> {
           registerNativeRequest(),
           monotonicNow() + FOREIGN_UID_LOOKUP_TIMEOUT_MS
         )
+        if (
+          rows === 'helper-stalled' ||
+          (rows === DEADLINE_PASSED && addon.isOutOfProcessHelper && !addon.isTableWarmingUp?.())
+        ) {
+          return false
+        }
         const row = Array.isArray(rows) ? rows.find((entry) => entry.pid === pid) : undefined
         if (typeof row?.uid === 'number' && Number.isSafeInteger(row.uid)) {
           return row.uid !== selfUid
@@ -123,6 +133,9 @@ async function isPidProvenForeignUser(pid: number): Promise<boolean> {
       } catch {
         // Fall through to the budgeted /bin/ps lookup.
       }
+    }
+    if (addon?.isTableStalled?.()) {
+      return false
     }
     const stdout = await readPsStdoutBudgeted(['-p', String(pid), '-o', 'uid='], {
       env: psLocaleEnvironment() ?? process.env,
@@ -142,7 +155,7 @@ async function isPidProvenForeignUser(pid: number): Promise<boolean> {
   return false
 }
 
-const FOREIGN_UID_LOOKUP_TIMEOUT_MS = 2_000
+const FOREIGN_UID_LOOKUP_TIMEOUT_MS = 2_500
 
 /** After a reboot the pid may name another process; a record without a boot id keeps probing. */
 function startedInAnotherBoot(record: { bootId: string | null }, current: string | null): boolean {

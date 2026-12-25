@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   copyNativeChatSelection,
   isSelectionChangeFromCopyClamp,
-  nativeChatSelectionText
+  nativeChatSelectionText,
+  readNativeChatQuotableSelection
 } from './native-chat-quote-selection'
 
 afterEach(() => {
@@ -426,5 +427,151 @@ describe('nativeChatSelectionText and copyNativeChatSelection', () => {
     copyNativeChatSelection(copy.event, root)
     expect(copy.prevented).toBe(false)
     expect(outSel.getRangeAt(0).endContainer).toBe(outside)
+  })
+})
+
+describe('readNativeChatQuotableSelection', () => {
+  it('clamps overshoot past the bottom edge of a quote source (lists, bold text, footer line) and past root', () => {
+    const wrapper = document.createElement('div')
+    wrapper.innerHTML = `
+      <div class="scroller">
+        <div class="assistant-row">
+          <div data-native-chat-quote-source="">
+            <ul><li>First item</li><li>Second item</li></ul>
+            <p><strong>Дальше:</strong> выбери вариант 1</p>
+          </div>
+          <div class="meta"><span>20:19</span></div>
+        </div>
+        <div class="user-row"><p>Next user message</p></div>
+      </div>
+      <div class="composer"><span>Composer footer</span></div>
+    `
+    document.body.append(wrapper)
+
+    const scroller = wrapper.querySelector<HTMLElement>('.scroller')!
+    const quoteSource = wrapper.querySelector('[data-native-chat-quote-source]')!
+    const strongText = firstText(wrapper.querySelector('strong')!)
+    const firstLiText = firstText(wrapper.querySelector('li')!)
+    const metaText = firstText(wrapper.querySelector('.meta span')!)
+    const nextUserText = firstText(wrapper.querySelector('.user-row p')!)
+    const composerText = firstText(wrapper.querySelector('.composer span')!)
+
+    // Drag from the bold footer line slightly into the metadata/next message below the quote source.
+    const overshootMeta = document.createRange()
+    overshootMeta.setStart(strongText, 0)
+    overshootMeta.setEnd(metaText, 5)
+    setDocumentSelection(overshootMeta, 'Дальше: выбери вариант 1\n20:19')
+    const metaResult = readNativeChatQuotableSelection(scroller)
+    expect(metaResult?.text).toBe('Дальше: выбери вариант 1')
+    expect(quoteSource.contains(metaResult!.range.commonAncestorContainer)).toBe(true)
+
+    // Drag from a list item down past the bottom of the quote source into the next message.
+    const overshootList = document.createRange()
+    overshootList.setStart(firstLiText, 0)
+    overshootList.setEnd(nextUserText, 4)
+    setDocumentSelection(overshootList, 'First item\nSecond item\nДальше: выбери вариант 1\nNext')
+    const listResult = readNativeChatQuotableSelection(scroller)
+    expect(listResult?.text).toBe('First item\nSecond item\nДальше: выбери вариант 1')
+
+    // Drag past the bottom of the scroller root into the composer outside root.
+    const overshootRoot = document.createRange()
+    overshootRoot.setStart(strongText, 0)
+    overshootRoot.setEnd(composerText, 8)
+    setDocumentSelection(overshootRoot, 'Дальше: выбери вариант 1\nComposer')
+    const rootResult = readNativeChatQuotableSelection(scroller)
+    expect(rootResult?.text).toBe('Дальше: выбери вариант 1')
+    expect(scroller.contains(rootResult!.range.commonAncestorContainer)).toBe(true)
+  })
+
+  it('leaves unselectable reply text and formulas out of an overshoot quote', () => {
+    const scroller = document.createElement('div')
+    scroller.innerHTML = `
+      <div data-native-chat-quote-source="">
+        <ul><li>List item</li></ul>
+        <p style="user-select: none">Closing paragraph <span data-math-source="$x$">x</span></p>
+      </div>
+      <div class="meta"><span>20:19</span></div>
+    `
+    document.body.append(scroller)
+
+    const overshoot = document.createRange()
+    overshoot.setStart(firstText(scroller.querySelector('li')!), 0)
+    overshoot.setEnd(firstText(scroller.querySelector('.meta span')!), 5)
+    setDocumentSelection(overshoot, 'List item\n20:19')
+    expect(readNativeChatQuotableSelection(scroller)?.text).toBe('List item')
+  })
+
+  it('does not quote a selection that ends in or crosses another reply', () => {
+    const scroller = document.createElement('div')
+    scroller.innerHTML = `
+      <div data-native-chat-quote-source=""><p class="first">First reply</p></div>
+      <div class="meta"><span>20:19</span></div>
+      <div data-native-chat-quote-source=""><p class="second">Second reply</p></div>
+      <div class="user-row"><p>Next prompt</p></div>
+    `
+    document.body.append(scroller)
+    const firstReply = firstText(scroller.querySelector('.first')!)
+    const secondReply = firstText(scroller.querySelector('.second')!)
+
+    const acrossReplies = document.createRange()
+    acrossReplies.setStart(firstReply, 0)
+    acrossReplies.setEnd(secondReply, 6)
+    setDocumentSelection(acrossReplies, 'First reply\n20:19\nSecond')
+    expect(readNativeChatQuotableSelection(scroller)).toBeNull()
+
+    const pastSecond = document.createRange()
+    pastSecond.setStart(firstReply, 0)
+    pastSecond.setEnd(firstText(scroller.querySelector('.user-row p')!), 4)
+    setDocumentSelection(pastSecond, 'First reply\n20:19\nSecond reply\nNext')
+    expect(readNativeChatQuotableSelection(scroller)).toBeNull()
+
+    // Reaching the next reply without selecting any of its text is still an overshoot.
+    const endsBeforeSecond = document.createRange()
+    endsBeforeSecond.setStart(firstReply, 0)
+    endsBeforeSecond.setEnd(secondReply, 0)
+    setDocumentSelection(endsBeforeSecond, 'First reply\n20:19\n')
+    expect(readNativeChatQuotableSelection(scroller)?.text).toBe('First reply')
+  })
+
+  it('keeps excluding secrets and selections starting outside a quote source', () => {
+    const wrapper = document.createElement('div')
+    wrapper.innerHTML = `
+      <div class="scroller">
+        <div class="user-row"><p>User prompt</p></div>
+        <div data-native-chat-quote-source="">
+          <p class="lead">Visible line</p>
+          <div data-native-chat-secret=""><span>sk-live-secret-123</span></div>
+        </div>
+        <div class="meta"><span>20:20</span></div>
+      </div>
+    `
+    document.body.append(wrapper)
+
+    const scroller = wrapper.querySelector<HTMLElement>('.scroller')!
+    const userText = firstText(wrapper.querySelector('.user-row p')!)
+    const leadText = firstText(wrapper.querySelector('.lead')!)
+    const secretText = firstText(wrapper.querySelector('[data-native-chat-secret] span')!)
+    const metaText = firstText(wrapper.querySelector('.meta span')!)
+
+    // Selection starting in user message and dragging into agent reply is still rejected.
+    const fromUser = document.createRange()
+    fromUser.setStart(userText, 0)
+    fromUser.setEnd(leadText, 7)
+    setDocumentSelection(fromUser, 'User prompt\nVisible')
+    expect(readNativeChatQuotableSelection(scroller)).toBeNull()
+
+    // Overshoot crossing a secret strips the secret from the quoted text.
+    const withSecret = document.createRange()
+    withSecret.setStart(leadText, 0)
+    withSecret.setEnd(metaText, 5)
+    setDocumentSelection(withSecret, 'Visible line\nsk-live-secret-123\n20:20')
+    expect(readNativeChatQuotableSelection(scroller)?.text).toBe('Visible line')
+
+    // Selection covering only a secret and overshooting returns null.
+    const onlySecret = document.createRange()
+    onlySecret.setStart(secretText, 0)
+    onlySecret.setEnd(metaText, 5)
+    setDocumentSelection(onlySecret, 'sk-live-secret-123\n20:20')
+    expect(readNativeChatQuotableSelection(scroller)).toBeNull()
   })
 })

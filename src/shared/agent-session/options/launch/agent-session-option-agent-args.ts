@@ -142,6 +142,15 @@ export function agentArgTerminatorIndex(
   )
 }
 
+export function insertBeforeAgentArgTerminator(
+  agent: AgentType,
+  tokens: readonly string[],
+  inserted: readonly string[]
+): string[] {
+  const terminator = agentArgTerminatorIndex(agent, tokens)
+  return [...tokens.slice(0, terminator), ...inserted, ...tokens.slice(terminator)]
+}
+
 export function agentArgOptionTokens(tokens: readonly string[]): readonly string[] {
   const terminator = tokens.indexOf('--')
   return terminator === -1 ? tokens : tokens.slice(0, terminator)

@@ -1,9 +1,14 @@
 import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
+import {
+  buildWslClaudePluginMetadataCommand,
+  parseWslClaudePluginMetadataOutput
+} from './claude-plugin-skill-sources-wsl'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { buildWslSkillDiscoveryCommand } from './skill-discovery-wsl'
 import {
@@ -12,8 +17,10 @@ import {
 } from './skill-discovery-wsl-observation'
 
 const run = promisify(execFile)
+// dash where present (Linux CI's /bin/sh, and on macOS): a Bash-only script fails here.
+const posixSh = existsSync('/bin/dash') ? '/bin/dash' : '/bin/sh'
 
-// Run the generated Bash producer through the real parser so hand-built fixtures cannot hide protocol drift. macOS lacks GNU stat -c; missing mtime is allowed here.
+// Run the generated sh producer through the real parser so hand-built fixtures cannot hide protocol drift. macOS lacks GNU stat -c; missing mtime is allowed here.
 function root(id: string, path: string): SkillScanRoot {
   return { id, label: id, path, sourceKind: 'home', providers: ['claude'], owner: 'claude' }
 }
@@ -41,7 +48,7 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
       root('linked', linkedRoot)
     ]
 
-    const { stdout } = await run('bash', ['-c', buildWslSkillDiscoveryCommand(roots)], {
+    const { stdout } = await run(posixSh, ['-c', buildWslSkillDiscoveryCommand(roots)], {
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024
     })
@@ -49,9 +56,7 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
     const reviewText = Buffer.from(
       '---\nname: code-review\ndescription: Review code changes.\n---\n'
     ).toString('base64')
-    // Bash 3 (macOS) has no associative arrays, so the script sends every copy there.
-    const bashMajor = Number((await run('bash', ['-c', 'echo "${BASH_VERSINFO[0]}"'])).stdout)
-    expect(stdout.split(reviewText).length - 1).toBe(bashMajor >= 4 ? 1 : 2)
+    expect(stdout.split(reviewText).length - 1).toBe(1)
 
     expect(result.skills.map((skill) => skill.name).sort()).toEqual(['code-review', 'planner'])
     expect(result.skills.map((skill) => skill.description).sort()).toEqual([
@@ -74,5 +79,44 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
       expect(skill.directoryPath).toBe(skill.skillFilePath.slice(0, -'/SKILL.md'.length))
     }
     expect(result.scannedAt).toBe(42)
+  })
+
+  it('keeps only requested skills, by folder or frontmatter name', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-names-'))
+    const write = async (folder: string, text: string): Promise<void> => {
+      await mkdir(join(base, folder), { recursive: true })
+      await writeFile(join(base, folder, 'SKILL.md'), text)
+    }
+    await write('planner', '---\nname: something-else\n---\n')
+    await write('plan', '---\nname: planner\n---\n')
+    await write('crlf', '\ufeff---\r\nname: "Planner "\r\n---\r\n')
+    await write('review', '---\nname: code-review\n---\n')
+    const roots = [root('base', base)]
+
+    const { stdout } = await run(
+      posixSh,
+      ['-c', buildWslSkillDiscoveryCommand(roots, ['planner'])],
+      { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+    )
+    const folders = parseWslSkillDiscoveryOutput(stdout, roots, 42).skills.map((skill) =>
+      skill.directoryPath.slice(base.length + 1)
+    )
+    expect(folders.sort()).toEqual(['crlf', 'plan', 'planner'])
+  })
+
+  // GNU/busybox `stat -c` sizes the file; macOS stat has no -c.
+  it.skipIf(process.platform !== 'linux')('reads plugin metadata under POSIX sh', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-plugins-'))
+    const present = join(base, 'installed_plugins.json')
+    await writeFile(present, '{"plugins":{}}')
+    const paths = [present, join(base, 'settings.json')]
+
+    const { stdout } = await run(posixSh, ['-c', buildWslClaudePluginMetadataCommand(paths)], {
+      encoding: 'utf8'
+    })
+    expect(parseWslClaudePluginMetadataOutput(stdout, paths.length)).toEqual([
+      '{"plugins":{}}',
+      null
+    ])
   })
 })

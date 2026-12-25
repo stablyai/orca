@@ -59,7 +59,7 @@ export function TerminalWindowsShellSection({
           label={t('auto.components.settings.TerminalPane.e9c84d0338', 'Default shell')}
           description={t(
             'auto.components.settings.TerminalPane.09bf02de9a',
-            'Shell used when opening a new terminal pane. Takes effect for new terminals.'
+            'Applies to new terminal panes.'
           )}
           control={
             <SettingsSegmentedControl

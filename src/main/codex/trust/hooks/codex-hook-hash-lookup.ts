@@ -20,6 +20,7 @@ import {
 import {
   memoizeCodexHookAnswer,
   readEveryMemoizedCodexHookHashes,
+  readEveryMemoizedCodexHookHashesAsync,
   readMemoizedCodexHookAnswer,
   readMemoizedCodexHookAnswerSync,
   readMemoizedVersionAnswer
@@ -220,6 +221,11 @@ export function resolveCodexHookAnswerForLaunch(waitMs: number): Promise<CodexHo
 /** Include all remembered versions to recognize Orca's earlier approvals. */
 export function readEveryKnownCodexHookHashes(): CodexHookHashes[] {
   return [...readAnsweredCodexHookHashes(), ...readEveryMemoizedCodexHookHashes()]
+}
+
+export async function readEveryKnownCodexHookHashesAsync(): Promise<CodexHookHashes[]> {
+  const memoized = await readEveryMemoizedCodexHookHashesAsync()
+  return [...readAnsweredCodexHookHashes(), ...memoized]
 }
 
 /** Only the answers held in this process's memory. */

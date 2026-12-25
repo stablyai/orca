@@ -206,11 +206,9 @@ function AttachmentButton({
         name={name}
         // Type only in v1: a size would need an owner-scoped read per attachment.
         meta={
-          uploadFailed
-            ? t('components.native-chat.composer.uploadFailed', 'Upload failed')
-            : uploadProgress !== undefined
-              ? `${t('components.native-chat.composer.uploadingLabel', 'Uploading')} ${uploadProgress}%`
-              : nativeChatFileType(path)
+          uploadProgress !== undefined
+            ? `${t('components.native-chat.composer.uploadingLabel', 'Uploading')} ${uploadProgress}%`
+            : nativeChatFileType(path)
         }
         uploadState={uploadState}
         action={

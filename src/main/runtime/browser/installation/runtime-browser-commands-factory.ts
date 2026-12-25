@@ -55,6 +55,8 @@ export type RuntimeBrowserCommandsFactoryOptions = {
   listEngineSessionTabs?: (worktreeId: string) => readonly RuntimeMobileSessionBrowserTab[]
   /** Single-probe reader for synchronous multi-workspace inventory passes. */
   createEngineSessionTabsReader?: () => RuntimeBrowserEngineSessionTabsReader
+  /** Owning workspace of a live tab in an out-of-process browser engine (orcad sidecar/Chromium). */
+  getWorktreeIdForTab?: (browserPageId: string) => string | undefined
   /** An engine process with its own identity setting; null while it can't serve one. */
   identity?: () => RuntimeBrowserIdentity | null
   /** Client pages live in this runtime's own registries, so they need no healthy engine. */
@@ -171,6 +173,13 @@ export function runtimeBrowserEngineSessionTabs(
   return createRuntimeBrowserEngineSessionTabsReader()(worktreeId)
 }
 
+/** Owning workspace of a live tab in an out-of-process browser engine (orcad sidecar/Chromium). */
+export function runtimeBrowserEngineWorktreeIdForTab(browserPageId: string): string | undefined {
+  return runtimeBrowserCommandsFactoryIsAvailable()
+    ? currentOptions.getWorktreeIdForTab?.(browserPageId)
+    : undefined
+}
+
 /** True when an out-of-process engine owns any tab (or `browserPageId`) in `worktreeId`. */
 export function hasRuntimeBrowserEngineSessionTab(
   worktreeId: string,
@@ -277,7 +286,10 @@ export function createRuntimeBrowserCommands(
 export function browserUnavailableError(): BrowserError {
   return new BrowserError(
     BROWSER_UNAVAILABLE_ERROR_CODE,
-    'Browser automation is unavailable on this host.'
+    'Browser automation is unavailable on this host.',
+    runtimeBrowserUnavailableCause().reason === 'unconfigured'
+      ? { reason: 'unconfigured' }
+      : undefined
   )
 }
 

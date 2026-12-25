@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import {
   SKILL_SHARE_NAME_TAKEN_ERROR,
   type SkillSharePreview,
@@ -181,13 +180,6 @@ export function SkillShareDialog({
     }
   }, [preview, shareUrl])
 
-  const progressPercent = useMemo(() => {
-    if (!progress || progress.totalBytes === 0) {
-      return 0
-    }
-    return Math.min(100, Math.round((progress.bytesSent / progress.totalBytes) * 100))
-  }, [progress])
-
   const close = async (): Promise<void> => {
     generation.current += 1
     onOpenChange(false)
@@ -256,16 +248,6 @@ export function SkillShareDialog({
     }
   }
 
-  const copyLink = async (): Promise<void> => {
-    if (!shareUrl) {
-      return
-    }
-    await copyLinkText(
-      shareUrl,
-      t('auto.components.skills.SkillShareDialog.copied', 'Share link copied')
-    )
-  }
-
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !publishing && void close()}>
       {/* Scroll review independently so progress, errors and publishing controls stay visible in short windows. */}
@@ -300,7 +282,6 @@ export function SkillShareDialog({
             <SkillSharePublishedLink
               shareUrl={shareUrl}
               packageDigest={preview.packageDigest}
-              onCopy={() => void copyLink()}
               onManageLinks={() => {
                 openSettingsTarget({ pane: 'share-skills', repoId: null })
                 openSettingsPage()
@@ -311,9 +292,7 @@ export function SkillShareDialog({
         </div>
 
         <div className="space-y-3">
-          {publishing ? (
-            <SkillSharePublishProgress progress={progress} progressPercent={progressPercent} />
-          ) : null}
+          {publishing ? <SkillSharePublishProgress progress={progress} /> : null}
           {error ? (
             <p className="text-xs text-destructive" role="alert">
               {error}

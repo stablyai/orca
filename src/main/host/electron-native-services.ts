@@ -1,3 +1,4 @@
+import { installScreencastFitScaleReporting } from '../browser/cdp/screencast/browser-screencast-fit-scale'
 import { ipcMain, powerMonitor, session } from 'electron'
 import { setPtyHostBindings } from '../ipc/pty/pty-host-bindings'
 import { windowOfSender } from '../window/app-window-registry'
@@ -16,10 +17,12 @@ import {
 } from './electron-utility-worker-hosts'
 
 export function installElectronNativeServices(): void {
+  installScreencastFitScaleReporting()
   // Bind PTY IPC/power at process scope: headless serve has no window yet and must not register no-op handlers.
   setPtyHostBindings({
     ipc: ipcMain,
     power: powerMonitor,
+    windowKeyOfSender: (sender) => windowOfSender(sender)?.windowKey ?? null,
     resolveFullTrustWindowOfSender: (sender) => {
       const entry = windowOfSender(sender)
       return entry?.trust === 'full' ? entry.window : null

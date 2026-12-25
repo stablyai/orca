@@ -6,6 +6,7 @@ import {
 import { MAX_HASHED_CONFIG_BYTES } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import { assertJsonTextStructureWithinLimits } from '../../../shared/json-stream/json-text-structure-limit'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { OPENCODE_DEFAULT_VARIANT, openCodeVariantLabel } from './opencode-model-catalog-listing'
 import { openCodeModelConfigFiles } from './opencode-model-config-files'
 
@@ -139,7 +140,7 @@ export async function readOpenCodeConfigModelEfforts(input: {
   directory: string
   configFiles?: ReadonlyMap<string, Buffer>
 }): Promise<ReadonlyMap<string, AgentSessionOptionChoice[]>> {
-  const inline = input.env.OPENCODE_CONFIG_CONTENT?.trim()
+  const inline = readEnvironmentVariable(input.env, 'OPENCODE_CONFIG_CONTENT')?.trim()
   if (input.configFiles && input.configFiles.size === 0 && !inline) {
     return new Map()
   }

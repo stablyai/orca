@@ -100,7 +100,8 @@ export class PromptTurns {
       this.deps.emit({
         kind: 'turn-started',
         ...conversationPane(link, linked.workspace.worktreeId),
-        at
+        at,
+        adopted: true
       })
     }
   }

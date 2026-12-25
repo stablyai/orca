@@ -180,6 +180,7 @@ async function launchDesktopMode(
   // Restore filters and secondary openers were registered before launch; drop claims for any window that did not open.
   void appWindowList
     .restoreSecondaryWindowsAfterPrimary(win, {
+      prepareRestore: () => state.core.runtime?.windowOwnership.claimsReady,
       onComplete: async () => {
         await state.core.runtime?.windowOwnership.finishRestore()
       }

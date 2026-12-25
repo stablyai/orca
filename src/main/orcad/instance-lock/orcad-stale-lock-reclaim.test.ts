@@ -303,3 +303,49 @@ describe.skipIf(process.platform === 'win32')('reclaimStaleOrcadInstanceLock (#3
     })
   })
 })
+
+describe.skipIf(process.platform === 'win32')('reclaim tool on a restarted WSL distro', () => {
+  const restarted = (view: 'ended' | 'unknown'): OrcadStaleLockReclaimHooks => ({
+    platform: 'linux',
+    hostname: () => 'box',
+    bootId: () => 'boot-1',
+    linuxPidNs: () => '[222]',
+    machineIdentity: () => 'machine-a',
+    dataRootIsOnLocalDisk: () => true,
+    wslGuest: () => true,
+    dataRootOnRootDevice: () => true,
+    pidNamespaceView: () => view
+  })
+  const previousInstance = holderRecord({ linuxPidNs: '[111]', machineIdentity: 'machine-a' })
+
+  it('says the next connect reclaims a lock whose namespace ended, as a normal start judges it', async () => {
+    const root = makeRoot()
+    const lockPath = writeLock(root, previousInstance)
+    const result = await reclaimStaleOrcadInstanceLock(
+      root,
+      { yes: true, hintRuntime: null },
+      restarted('ended')
+    )
+    expect(result).toMatchObject({
+      status: 'refused',
+      message: expect.stringContaining(
+        'Orca reclaims it when the Orca app next connects to this distro as a WSL host. A hand-started `orca serve` or an SSH connection into this distro does not'
+      )
+    })
+    expect(existsSync(lockPath)).toBe(true)
+  })
+
+  it('still calls the lock unverifiable when the namespace cannot be shown to have ended', async () => {
+    const root = makeRoot()
+    writeLock(root, previousInstance)
+    const result = await reclaimStaleOrcadInstanceLock(
+      root,
+      { yes: true, hintRuntime: null },
+      restarted('unknown')
+    )
+    expect(result).toMatchObject({
+      status: 'refused',
+      message: expect.stringContaining('cannot be verified from here')
+    })
+  })
+})

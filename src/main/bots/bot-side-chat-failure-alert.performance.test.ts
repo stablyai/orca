@@ -230,6 +230,7 @@ function runAtScale(historicalFailures: number) {
   const runtime = {
     bots: { list: () => [bot], setHome: async () => bot },
     getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db,
     ensureStructuredAgentSessionHost: async () => {},
     notifyMessageArrived: () => {
       notified += 1

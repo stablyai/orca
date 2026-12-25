@@ -35,7 +35,7 @@ export function getDeepSeekStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.deepseekToggleDescription',
-      'Show DeepSeek API prepaid balance.'
+      'Prepaid API balance.'
     )
   }
 }

@@ -1,3 +1,5 @@
+import { structuredAgentCreateSupportAt } from '../../agent-session/launch/structured-agent-create-support-at'
+import type { RuntimeAutomationTarget } from '../../integrations/automations/runtime-automation-target'
 import { prepareStructuredWorkspaceAuthority } from './structured-workspace-authority'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { OrcaRuntimeWithStructuredSessionAccountHome } from './structured-session-account-home'
@@ -207,16 +209,39 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     })
   }
 
-  /** Where a workspace created in this repo will run its chats, before that workspace exists:
-   *  the repo's host, distro and kind are all the location reads. */
-  protected structuredAgentSessionLocationForRepo(repo: Repo) {
+  protected structuredAgentSessionLocationForRepo(
+    repo: Repo,
+    workspace?: {
+      id: string
+      path: string
+      hostId?: AgentSessionExecutionLocation['executionHostId']
+    } | null
+  ) {
     return this.structuredAgentSessionLocationOf({
       repo,
-      executionHostId: getRepoExecutionHostId(repo),
-      workspaceId: '',
-      workspacePath: repo.path,
-      folderWorkspace: false
+      executionHostId: workspace?.hostId ?? getRepoExecutionHostId(repo),
+      workspaceId: workspace?.id ?? '',
+      workspacePath: workspace?.path ?? repo.path,
+      folderWorkspace: workspace ? parseWorkspaceKey(workspace.id)?.type === 'folder' : false
     })
+  }
+
+  async supportsAutomationChat(
+    { repo, workspace }: RuntimeAutomationTarget,
+    agent: string
+  ): Promise<boolean> {
+    if (!repo) {
+      return false
+    }
+    const support = await structuredAgentCreateSupportAt({
+      agent,
+      runtime: this,
+      location: this.structuredAgentSessionLocationForRepo(repo, workspace),
+      workspacePath: async () => workspace?.path ?? repo.path,
+      accountHome: () => this.resolveStructuredAgentAccountHome(agent, 'read'),
+      requireInstalledChatProgram: true
+    })
+    return support.supported
   }
 
   private structuredAgentSessionLocationOf(place: {

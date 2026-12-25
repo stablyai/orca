@@ -1,3 +1,7 @@
+import { replayAccountIdentityCurrent } from '../startup/structured-agent-session-replay-identity'
+import { sendReplayAccount } from '../startup/structured-agent-session-send-account'
+import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { refuseLiveInput } from '../providers/structured-agent-session-dispatch-input'
 import type {
   StructuredAgentSessionProviderChild,
   StructuredAgentSessionHostSession
@@ -17,6 +21,48 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+
+/** A host-origin submission's original queued card ID, when automatic delivery claimed a card. */
+export function hostQueuedCardId(
+  submission: Pick<AgentJournalSubmission, 'origin' | 'queuedMessageId'>
+): string | undefined {
+  return submission.origin === 'host' ? submission.queuedMessageId : undefined
+}
+
+/** Follow a queued restart continuation across its generated submission ID. */
+export function followRestartSelection(
+  session: Pick<StructuredAgentSessionHostSession, 'restartSelection'>,
+  submission: Pick<AgentJournalSubmission, 'clientMessageId' | 'origin' | 'queuedMessageId'>
+): string | undefined {
+  const cardId = hostQueuedCardId(submission)
+  const selection = session.restartSelection
+  if (selection && cardId !== undefined && cardId === (selection.cardId ?? selection.messageId)) {
+    selection.cardId = cardId
+    selection.messageId = submission.clientMessageId
+  }
+  return cardId
+}
+
+/** A settled restart send needs no account check and no journal read on the next restart. */
+export function settleRestartSelection(
+  session: Pick<StructuredAgentSessionHostSession, 'restartSelection'> | undefined,
+  messageId: string
+): void {
+  if (session?.restartSelection?.messageId === messageId) {
+    delete session.restartSelection
+  }
+}
+
+/** Readiness refused this send before handover; its rejection is final. */
+export async function rejectUnreadyInput(
+  session: StructuredAgentSessionHostSession,
+  clientMessageId: string,
+  fence: number,
+  outcome: NonNullable<StructuredAgentSessionInputNotAdmitted['outcome']>
+): Promise<void> {
+  await session.journal.resolveDispatch({ clientMessageId, fence, ...outcome })
+  settleRestartSelection(session, clientMessageId)
+}
 
 /** Queue conversion and provider handoff use the same live child acceptance rule. */
 export function structuredAgentSessionChildAcceptsInput(input: {
@@ -64,44 +110,80 @@ export async function assertStructuredAgentSessionInputReady(input: {
   sessionId: string
   session: StructuredAgentSessionHostSession
   binding: StructuredAgentSessionProviderChild
-  next: AgentJournalSubmission
+  next: AgentJournalSubmission & { liveTurnId?: string }
   disposed: boolean
   signal?: AbortSignal
 }): Promise<void> {
   const { deps, sessionId, session, binding, next, disposed, signal } = input
   const work = await deps.currentWork(sessionId)
+  if (next.liveTurnId !== undefined && work?.activeTurnId() !== next.liveTurnId) {
+    refuseLiveInput()
+  }
   const waits = await structuredAutomaticMailWaits(session.journal, next, work)
   const stopping = await deps.stopping(sessionId)
-  const current = deps.sessions.get(sessionId) === session && session.child === binding
-  if (
-    signal?.aborted ||
-    disposed ||
-    deps.sessions.get(sessionId) !== session ||
-    !structuredAgentSessionChildAcceptsInput({
-      child: binding,
-      current,
-      stopping,
-      work
-    })
-  ) {
-    const ended = session.lastEndedChild
-    const endedCause =
-      ended && sameProviderChild(ended, binding)
-        ? structuredAgentSessionEndedChildFailure(ended)
-        : null
-    const cause =
-      endedCause ??
-      (isBoundProviderChildExitedError(signal?.reason)
-        ? { failure: signal.reason.failure ?? agentSessionFailureFact('providerExited') }
-        : { failure: agentSessionFailureFact('cancelled') })
-    const words = structuredAgentSessionStartFailure(
-      cause,
-      await deps.failureTextContext(sessionId)
+  const assertChildReady = async (childStopping: boolean): Promise<void> => {
+    const current = deps.sessions.get(sessionId) === session && session.child === binding
+    if (
+      signal?.aborted ||
+      disposed ||
+      deps.sessions.get(sessionId) !== session ||
+      !structuredAgentSessionChildAcceptsInput({
+        child: binding,
+        current,
+        stopping: childStopping,
+        work
+      })
+    ) {
+      const ended = session.lastEndedChild
+      const endedCause =
+        ended && sameProviderChild(ended, binding)
+          ? structuredAgentSessionEndedChildFailure(ended)
+          : null
+      const cause =
+        endedCause ??
+        (isBoundProviderChildExitedError(signal?.reason)
+          ? { failure: signal.reason.failure ?? agentSessionFailureFact('providerExited') }
+          : { failure: agentSessionFailureFact('cancelled') })
+      const words = structuredAgentSessionStartFailure(
+        cause,
+        await deps.failureTextContext(sessionId)
+      )
+      throw new StructuredAgentSessionInputNotAdmitted({
+        state: 'rejected',
+        ...words,
+        rejection: { ...words.rejection, neverReachedAgent: true }
+      })
+    }
+  }
+  await assertChildReady(stopping)
+  const replayAccount = sendReplayAccount(session.journal, next.clientMessageId)
+  let replayIdentityValid = true
+  if (replayAccount) {
+    replayIdentityValid = Boolean(
+      binding.accountHome &&
+      agentSessionAccountHomesEqual(replayAccount, binding.accountHome) &&
+      (await replayAccountIdentityCurrent(replayAccount))
     )
+    if (next.liveTurnId !== undefined && work?.activeTurnId() !== next.liveTurnId) {
+      refuseLiveInput()
+    }
+    await assertChildReady(false)
+  }
+  const selection = session.restartSelection
+  if (
+    (replayAccount && !replayIdentityValid) ||
+    (selection?.messageId === next.clientMessageId &&
+      !selection.current(
+        binding.accountTarget ?? binding.accountKey,
+        deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
+      ))
+  ) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',
-      ...words,
-      rejection: { ...words.rejection, neverReachedAgent: true }
+      ...agentSessionFailureWords(
+        agentSessionFailureFact('accountSwitchInProgress', { neverReachedAgent: true }),
+        { surface: 'rejection' }
+      )
     })
   }
   if (waits) {

@@ -1,4 +1,6 @@
 import { useNavigation } from 'expo-router'
+import { useContext } from 'react'
+import { WorkspacePeerContext } from '../../navigation/workspace-peer-route'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { HOST_SESSION_ROUTE } from '../../navigation/host-stack-navigation'
 import { stringifyRouteHref } from '../../navigation/route-href'
@@ -19,6 +21,7 @@ type SessionIdentity = Readonly<{
   hostId: string
   worktreeId: string
   executionHost: ExecutionHostId | undefined
+  expectedPeerFingerprint?: string
 }>
 
 export type LaunchedAgentOpenPlan =
@@ -43,7 +46,8 @@ export function showsSession(entry: StackEntry, session: SessionIdentity): boole
   return (
     params.hostId === session.hostId &&
     params.worktreeId === session.worktreeId &&
-    (params.executionHost ?? '') === (session.executionHost ?? '')
+    (params.executionHost ?? '') === (session.executionHost ?? '') &&
+    (params.expectedPeerFingerprint ?? '') === (session.expectedPeerFingerprint ?? '')
   )
 }
 
@@ -125,6 +129,7 @@ function useLaunchedAgentPlanner() {
   const router = useWorkspaceRouteHandoff()
   const shell = useShellSessionHandoff()
   const executionHost = useWorkspaceExecutionHost()
+  const peer = useContext(WorkspacePeerContext)
   const plan = (opens: LaunchedAgentOpens, paneKey: string): LaunchedAgentOpenPlan => {
     const host = hostStackOf(navigation)
     // This screen's own entry holds the raw host id; useLocalSearchParams would decode it a second time.
@@ -134,7 +139,12 @@ function useLaunchedAgentPlanner() {
       ? { kind: 'none' }
       : planLaunchedAgentOpen({
           ...host,
-          session: { hostId, worktreeId: opens.worktreeId, executionHost },
+          session: {
+            hostId,
+            worktreeId: opens.worktreeId,
+            executionHost,
+            expectedPeerFingerprint: peer?.expectedPeerFingerprint
+          },
           paneKey,
           shellReturns: shell && shell.returns()
         })

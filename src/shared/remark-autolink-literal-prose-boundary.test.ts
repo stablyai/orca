@@ -43,3 +43,27 @@ it('ends a bare url at a closing parenthesis glued to Korean prose', () => {
     'root(paragraph(link(https://namu.wiki/w/(여자)아이들) 참고))'
   )
 })
+
+it('ends a bare url before CJK prose glued to it', () => {
+  expect(inline('查看 https://example.com这是中文说明')).toBe(
+    'root(paragraph(查看 link(https://example.com)这是中文说明))'
+  )
+  expect(inline('查看 https://example.com/docs这是网址后面的中文说明')).toBe(
+    'root(paragraph(查看 link(https://example.com/docs)这是网址后面的中文说明))'
+  )
+  expect(inline('https://a.com/x中文 see https://b.com/y中文')).toBe(
+    'root(paragraph(link(https://a.com/x)中文 see link(https://b.com/y)中文))'
+  )
+  expect(inline('https://a.com中文https://b.com/y中文')).toBe(
+    'root(paragraph(link(https://a.com)中文link(https://b.com/y)中文))'
+  )
+  expect(inline('https://a.com中文www.b.com/y中文')).toBe(
+    'root(paragraph(link(https://a.com)中文link(http://www.b.com/y)中文))'
+  )
+  expect(inline('"https://a.com/x中文"和"https://b.com/y中文"')).toBe(
+    'root(paragraph("link(https://a.com/x)中文"和"link(https://b.com/y)中文"))'
+  )
+  expect(inline('[标题](https://example.com/docs中文) <https://example.com/docs中文>')).toBe(
+    'root(paragraph(link(https://example.com/docs中文) link(https://example.com/docs中文)))'
+  )
+})

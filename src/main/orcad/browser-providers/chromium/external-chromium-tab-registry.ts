@@ -37,6 +37,10 @@ export class ExternalChromiumTabRegistry {
     this.initialAgentPageId = null
   }
 
+  getWorktreeIdForTab(browserPageId: string): string | undefined {
+    return this.pagesByPublicId.get(browserPageId)?.worktreeId
+  }
+
   async createTab(
     host: RuntimeBrowserCommandHost,
     params: Record<string, unknown>

@@ -1,5 +1,6 @@
 import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { classifyGhError } from '../../api/gh-error-classification'
 import {
   ghRepoExecOptions,
@@ -75,10 +76,15 @@ export async function fetchIssueWorkItem(
     return null
   }
 
-  const { stdout } = await ghExecFileAsync(
-    ['issue', 'view', String(number), '--json', 'number,title,state,url,labels,updatedAt,author'],
-    ghOptions
-  )
+  const fields = 'number,title,state,url,labels,updatedAt,author'
+  const readIssue = (selection: string) =>
+    ghExecFileAsync(['issue', 'view', String(number), '--json', selection], ghOptions)
+  const { stdout } = await readIssue(`${fields},stateReason`).catch((error: unknown) => {
+    if (!/unknown json field: "stateReason"/i.test(extractExecError(error).stderr)) {
+      throw error
+    }
+    return readIssue(fields)
+  })
   return mapIssueWorkItem(JSON.parse(stdout) as Record<string, unknown>)
 }
 

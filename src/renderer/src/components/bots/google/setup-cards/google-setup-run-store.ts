@@ -14,9 +14,11 @@ import type {
   GOOGLE_SETUP_STARTED_FROM,
   GoogleSetupKeyCandidate
 } from '../../../../../../shared/rpc-contract/google-setup-params'
-import type {
-  GoogleSetupCard,
-  GoogleSetupRun
+import {
+  googleSetupAnswerCopy,
+  googleSetupAwaitsKey,
+  type GoogleSetupCard,
+  type GoogleSetupRun
 } from '../../../../../../shared/google/google-setup-run'
 import type { GoogleSetupBlocker } from '../../../../../../shared/google/google-setup-blocker'
 
@@ -76,7 +78,13 @@ type SetupCall =
   | { method: 'bots.googleSetup.read'; params: { botId: string } }
   | {
       method: 'bots.googleSetup.answer'
-      params: { botId: string; card: GoogleSetupCard; values: string[] }
+      params: {
+        botId: string
+        card: GoogleSetupCard
+        values: string[]
+        runId?: string
+        copy?: number
+      }
     }
   | {
       method: 'bots.googleSetup.write'
@@ -84,7 +92,7 @@ type SetupCall =
     }
   | {
       method: 'bots.googleSetup.importHostKey'
-      params: { botId: string; file?: { name: string; id: string } }
+      params: { botId: string; runId: string; file?: { name: string; id: string } }
     }
 
 async function call<T extends Snapshot>(bot: BotRef, { method, params }: SetupCall): Promise<T> {
@@ -181,11 +189,18 @@ export function useGoogleSetupBlocker(bot: BotRef): GoogleSetupBlocker | null {
 export async function answerGoogleSetup(
   bot: BotRef,
   card: GoogleSetupCard,
-  values: string[]
+  values: string[],
+  source: GoogleSetupRun | string
 ): Promise<void> {
   await call(bot, {
     method: 'bots.googleSetup.answer',
-    params: { botId: bot.id, card, values }
+    params: {
+      botId: bot.id,
+      card,
+      values,
+      runId: typeof source === 'string' ? source : source.id,
+      copy: typeof source === 'string' ? undefined : googleSetupAnswerCopy(source, card, values)
+    }
   })
 }
 
@@ -206,6 +221,7 @@ export type HostKeyImport =
  *  that predates it, so this computer picks. */
 export async function importGoogleSetupKeyOnHost(
   bot: BotRef,
+  runId: string,
   file?: GoogleSetupKeyCandidate
 ): Promise<HostKeyImport | null> {
   if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
@@ -214,7 +230,7 @@ export async function importGoogleSetupKeyOnHost(
   try {
     const reply = await call<Snapshot & HostKeyImport>(bot, {
       method: 'bots.googleSetup.importHostKey',
-      params: { botId: bot.id, ...(file ? { file: { name: file.name, id: file.id } } : {}) }
+      params: { botId: bot.id, runId, ...(file ? { file: { name: file.name, id: file.id } } : {}) }
     })
     return reply.found ? { found: true } : { found: false, candidates: reply.candidates ?? [] }
   } catch (error) {
@@ -230,7 +246,23 @@ export async function startGoogleSetupInChat(
   bot: Pick<Bot, 'id'> & Parameters<typeof openBotHomeTab>[0],
   from: (typeof GOOGLE_SETUP_STARTED_FROM)[number],
   options?: { newApp?: true }
-): Promise<void> {
-  await callBotRpc(bot, 'bots.googleSetup.start', { botId: bot.id, from, ...options })
+): Promise<GoogleSetupRun> {
+  const { run } = await callBotRpc<{ run: GoogleSetupRun }>(bot, 'bots.googleSetup.start', {
+    botId: bot.id,
+    from,
+    ...options
+  })
   await openBotHomeTab(bot)
+  return run
+}
+
+/** Starts the setup on an app already on the host: the run carries on from the team's app. */
+export async function startImportedGoogleSetupInChat(
+  bot: Parameters<typeof startGoogleSetupInChat>[0]
+): Promise<void> {
+  const run = await startGoogleSetupInChat(bot, 'add-connector')
+  // A run past the key needs no import: an older host would re-run it and wake the bot.
+  if (googleSetupAwaitsKey(run)) {
+    await answerGoogleSetup(bot, 'path', ['import'], run)
+  }
 }

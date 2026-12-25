@@ -78,7 +78,8 @@ export function journalDomainItemDetail(
 export function journalDomainItemWire(
   item: AgentJournalRenderItem,
   payloadJson?: string,
-  displayed = item
+  displayed = item,
+  payloadSource?: 'serializedItem'
 ): {
   wireVersion: number
   wireBytes: number | null
@@ -108,7 +109,10 @@ export function journalDomainItemWire(
       detailJson
     }
   }
-  const { form: sent, json } = agentJournalItemForWireWithJson(displayed)
+  const { form: sent, json } = agentJournalItemForWireWithJson(
+    displayed,
+    payloadSource === 'serializedItem' && !projected ? bytes : undefined
+  )
   if (!projected && sent.item === item) {
     return {
       wireVersion: AGENT_SESSION_ITEM_WIRE_VERSION,

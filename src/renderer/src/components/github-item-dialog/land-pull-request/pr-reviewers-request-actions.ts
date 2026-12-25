@@ -43,6 +43,7 @@ type ReviewerRequestArgs = {
 export async function requestPRReviewers({
   submitting,
   requestedLogins,
+  setReviewerError,
   reviewerInput,
   selectedReviewerLogins,
   localReviewRequests,
@@ -61,6 +62,7 @@ export async function requestPRReviewers({
   onMutated
 }: ReviewerRequestArgs & {
   requestedLogins?: string[]
+  setReviewerError: (message: string | null) => void
   reviewerInput: string
 }): Promise<void> {
   if (submitting) {
@@ -71,15 +73,16 @@ export async function requestPRReviewers({
     selectedReviewerLogins
   )
   if (logins.length === 0) {
-    toast.error(translate('auto.components.GitHubItemDialog.94ab23a9f9', 'Enter a reviewer'))
+    setReviewerError(translate('auto.components.GitHubItemDialog.94ab23a9f9', 'Enter a reviewer'))
     return
   }
   if (localReviewRequests.length + logins.length > 15) {
-    toast.error(
+    setReviewerError(
       translate('auto.components.GitHubItemDialog.12e761610e', 'You can request up to 15 reviewers')
     )
     return
   }
+  setReviewerError(null)
   const target = ownerTarget
   if (target.kind !== 'environment' && !repoPath) {
     toast.error(

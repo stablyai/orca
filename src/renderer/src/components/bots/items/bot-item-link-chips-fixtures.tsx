@@ -9,7 +9,7 @@ import { rememberRepoSlug, repoSlugCacheKey } from '@/lib/workspace/catalog/repo
 import { useRef, useState, type ReactNode } from 'react'
 import { NativeChatLinkClickContext } from '@/components/native-chat/links/actions/native-chat-link-click-context'
 import { BotItemLinkChips } from './BotItemLinkChips'
-import { useBotItemFileContext } from './BotItemLinks'
+import { useBotItemFileContext } from './bot-item-link-context'
 import { typeIntoBotItemComment } from './bot-item-comment-typing'
 import { NativeChatLinkPeekProvider } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
 

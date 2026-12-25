@@ -260,9 +260,11 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
       }
 
       // Read per launch: a failed restart drops the watch, and later children must not offer updates.
-      const run = options.orcadUpdate
-        ? options.orcadUpdate.runGeneration
-        : () => options.runOnce(appImageUpdate?.relaunchTarget ?? null)
+      const relaunchTarget = appImageUpdate?.relaunchTarget ?? null
+      const { orcadUpdate } = options
+      const run = orcadUpdate
+        ? () => orcadUpdate.runGeneration(relaunchTarget)
+        : () => options.runOnce(relaunchTarget)
       const attempt = parkWatch
         ? await parkWatch.during(run)
         : { parked: false, settled: await settle(run) }

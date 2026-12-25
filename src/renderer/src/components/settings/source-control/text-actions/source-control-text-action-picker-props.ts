@@ -21,6 +21,11 @@ export type TextActionPickerProps = {
   source?: SourceControlAiSettings
   repoId?: string
   repoAi?: RepoSourceControlAiOverrides
+  /** Paired remote host environment ID when editing that host's global text action (#72122). */
+  remoteEnvironmentId?: string
+  /** Host's own defaultTuiAgent / disabledTuiAgents when editing a remote host (#72122). */
+  hostDefaultTuiAgent?: TuiAgent | 'blank' | null
+  hostDisabledTuiAgents?: TuiAgent[]
   draft: ActionRecipeDraftValue
   draftScope?: object
   disabled?: boolean

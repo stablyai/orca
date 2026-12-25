@@ -128,7 +128,7 @@ function isHistorySwipeIgnored(path: EventTarget[]): boolean {
   return false
 }
 
-function ownsHorizontalScroll(path: EventTarget[], deltaX: number): boolean {
+export function ownsHorizontalScroll(path: EventTarget[], deltaX: number): boolean {
   for (const target of path) {
     if (!(target instanceof Element)) {
       continue
@@ -151,7 +151,7 @@ function ownsHorizontalScroll(path: EventTarget[], deltaX: number): boolean {
   return false
 }
 
-function isVerticalScroller(target: EventTarget): target is HTMLElement {
+export function isVerticalScroller(target: EventTarget): target is HTMLElement {
   if (!(target instanceof HTMLElement) || target.scrollHeight <= target.clientHeight) {
     return false
   }

@@ -71,8 +71,9 @@ function commitInLibAndRecordInParent(): string {
   return git(['rev-parse', 'HEAD'], lib)
 }
 
-const libStore = (): string =>
-  join(repo, '.git', 'worktrees', 'feature', 'modules', 'third_party', 'lib')
+const adminDir = (): string => join(repo, '.git', 'worktrees', 'feature')
+
+const libStore = (): string => join(adminDir(), 'modules', 'third_party', 'lib')
 
 async function expectRemoved(): Promise<void> {
   await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
@@ -329,6 +330,98 @@ describe.skipIf(process.platform === 'win32')(
         'working trees containing submodules cannot be moved or removed'
       )
       expect(existsSync(file)).toBe(true)
+    })
+
+    it('refuses a forced preflight without waiver when a clean parent has an unpushed submodule commit', async () => {
+      git(['checkout', '-q', '-b', 'local'], lib)
+      const commit = commitInLibAndRecordInParent()
+
+      await expect(assertWorktreeCleanForRemoval(worktree, true)).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+      expect(git(['--git-dir', libStore(), 'cat-file', '-t', commit], scratch)).toBe('commit')
+    })
+
+    it('refuses a forced preflight without waiver when a dirty parent has an unpushed submodule commit', async () => {
+      git(['checkout', '-q', '-b', 'local'], lib)
+      const commit = commitInLibAndRecordInParent()
+      await writeFile(join(worktree, 'dirty.txt'), 'dirty\n')
+
+      await expect(assertWorktreeCleanForRemoval(worktree, true)).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+      expect(git(['--git-dir', libStore(), 'cat-file', '-t', commit], scratch)).toBe('commit')
+    })
+
+    it('allows a forced preflight without waiver when the parent is dirty and submodules are clean and pushed', async () => {
+      await writeFile(join(worktree, 'dirty.txt'), 'dirty\n')
+
+      await expect(assertWorktreeCleanForRemoval(worktree, true)).resolves.toBeUndefined()
+    })
+
+    it('allows a forced preflight with discardSubmoduleWork even when a submodule has unpushed work', async () => {
+      git(['checkout', '-q', '-b', 'local'], lib)
+      commitInLibAndRecordInParent()
+      await writeFile(join(worktree, 'dirty.txt'), 'dirty\n')
+
+      await expect(
+        assertWorktreeCleanForRemoval(worktree, true, { discardSubmoduleWork: true })
+      ).resolves.toBeUndefined()
+    })
+
+    it('allows a forced preflight with explicit adminDir when the parent is dirty and submodules are clean and pushed', async () => {
+      await writeFile(join(worktree, 'dirty.txt'), 'dirty\n')
+
+      await expect(
+        assertWorktreeCleanForRemoval(worktree, true, {}, adminDir())
+      ).resolves.toBeUndefined()
+    })
+
+    it('refuses a forced preflight with explicit adminDir when a clean parent has an unpushed nested submodule commit', async () => {
+      git(['checkout', '-q', '-b', 'nested-local'], nested)
+      git(['commit', '-q', '--allow-empty', '-m', 'nested only'], nested)
+      const commit = git(['rev-parse', 'HEAD'], nested)
+      git(['checkout', '-q', '-'], nested)
+
+      await expect(assertWorktreeCleanForRemoval(worktree, true, {}, adminDir())).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+      expect(
+        git(
+          ['--git-dir', join(libStore(), 'modules', 'deep', 'nested'), 'cat-file', '-t', commit],
+          scratch
+        )
+      ).toBe('commit')
+    })
+
+    it('refuses a forced preflight with explicit adminDir when a clean parent has an untracked file in a nested submodule', async () => {
+      const file = join(nested, 'wip.txt')
+      await writeFile(file, 'wip\n')
+
+      await expect(assertWorktreeCleanForRemoval(worktree, true, {}, adminDir())).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+      expect(existsSync(file)).toBe(true)
+    })
+
+    it('propagates ENOENT instead of a submodule refusal when a forced worktree admin dir is missing', async () => {
+      const plainRepo = join(scratch, 'plain-repo')
+      const orphanWorktree = join(scratch, 'orphan-feature')
+      await initRepo(plainRepo)
+      git(['worktree', 'add', '-q', orphanWorktree, '-b', 'orphan-feature'], plainRepo)
+      await rm(join(plainRepo, '.git', 'worktrees', 'orphan-feature'), {
+        recursive: true,
+        force: true
+      })
+
+      const caught = await assertWorktreeCleanForRemoval(orphanWorktree, true).catch(
+        (error: unknown) => error
+      )
+      expect(caught).toBeInstanceOf(Error)
+      if (caught instanceof Error) {
+        expect(caught.message).not.toContain(SUBMODULE_REMOVAL_REFUSAL)
+        expect('code' in caught ? caught.code : undefined).toBe('ENOENT')
+      }
     })
   }
 )

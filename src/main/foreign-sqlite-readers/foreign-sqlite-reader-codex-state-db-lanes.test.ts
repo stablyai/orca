@@ -1,9 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { writeCodexStateDbBackfillStatus } from '../codex/history/index/codex-state-db-test-fixture'
+import SyncDatabase from '../sqlite/sync-database'
 import { inProcessWorker } from '../worker-threads/in-process-worker.test-fixture'
+import * as presence from './foreign-sqlite-presence'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
 import { handleForeignSqliteReaderRequest } from './foreign-sqlite-reader-dispatch'
 import type { ForeignSqliteReaderRequest } from './foreign-sqlite-reader-protocol'
@@ -41,5 +43,31 @@ describe('Codex state DB reader lanes', () => {
     })
     client.dispose()
     await expect(hung).resolves.toBeNull()
+  })
+
+  it('reads a paused goal while unrelated database probes are stalled', async () => {
+    const db = new SyncDatabase(join(hostHome, 'goals_1.sqlite'))
+    db.exec(
+      "CREATE TABLE thread_goals(thread_id, status); INSERT INTO thread_goals VALUES ('t', 'paused')"
+    )
+    db.close()
+
+    const stalled = Promise.withResolvers<undefined>()
+    const cursor = vi.spyOn(presence, 'probeCursorProfile').mockReturnValue(stalled.promise)
+    const binder = vi
+      .spyOn(presence, 'probeOpenCodeBinderSessions')
+      .mockReturnValue(stalled.promise)
+    const reads = [
+      client.readCursorProfile(join(hostHome, 'cursor.db')),
+      client.readOpenCodeBinderSessions(join(hostHome, 'opencode.db'), { ms: 0, id: '' })
+    ]
+    try {
+      await expect(client.readCodexThreadGoalStatus(hostHome, null, 't')).resolves.toBe('paused')
+    } finally {
+      cursor.mockRestore()
+      binder.mockRestore()
+      stalled.resolve(undefined)
+      await Promise.all(reads)
+    }
   })
 })

@@ -65,9 +65,16 @@ export function splitWebRuntimeTerminal(
   })
     .then(async (response) => {
       const result = unwrapRuntimeRpcResult(
-        response as RuntimeRpcResponse<{ split: RuntimeTerminalSplit }>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal.split returns RuntimeTerminalSplit plus optional frameSeq from defineLayoutWriteMethod.
+        response as RuntimeRpcResponse<{ split: RuntimeTerminalSplit; frameSeq?: number }>
       )
-      await focusSplitWebRuntimeTerminalPane(intentOwner, focusTarget, focusRequest, result?.split)
+      await focusSplitWebRuntimeTerminalPane(
+        intentOwner,
+        focusTarget,
+        focusRequest,
+        result?.split,
+        result?.frameSeq
+      )
     })
     .catch((error) => {
       releasePendingMirrorSuppression()

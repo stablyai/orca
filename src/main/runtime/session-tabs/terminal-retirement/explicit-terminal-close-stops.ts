@@ -56,18 +56,25 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
     })
   }
 
+  private mainHandleCloseHost(handle: string) {
+    return {
+      runtime: this,
+      livePty: () => this.getLivePtyForHandle(handle)?.pty ?? null,
+      liveLeaf: () => this.getLiveLeafForHandle(handle).leaf,
+      remoteSessionIdOf: (worktreeId: string, tabId: string) =>
+        this.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[tabId],
+      applyLayoutCommand: (command: WindowLayoutCommand) => this.applyLayoutCommand(command),
+      stop: (ptyIds: string[], addressed: string) =>
+        this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
+      describe: (
+        ...args: Parameters<OrcaRuntimeWithStopExplicitlyClosedTabPtys['describeTerminalClose']>
+      ) => this.describeTerminalClose(...args)
+    }
+  }
+
   async closeTerminal(handle: string): Promise<RuntimeTerminalClose> {
     const mainClose = await closeMainOwnedPaneByHandle(
-      {
-        runtime: this,
-        livePty: () => this.getLivePtyForHandle(handle)?.pty ?? null,
-        liveLeaf: () => this.getLiveLeafForHandle(handle).leaf,
-        remoteSessionIdOf: (worktreeId, tabId) =>
-          this.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[tabId],
-        applyLayoutCommand: (command) => this.applyLayoutCommand(command),
-        stop: (ptyIds, addressed) => this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
-        describe: (...args) => this.describeTerminalClose(...args)
-      },
+      this.mainHandleCloseHost(handle),
       handle,
       false
     )
@@ -105,50 +112,30 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
       const closesTab =
         paneTarget !== null && this.resolveTerminalCloseTarget(list, paneTarget) === 'last-pane'
       if (closesTab && surface && this.tabs.has(tabId) && this.notifier?.closeTerminalTab) {
-        const ptyIdsToKill = this.getPtyIdsForExplicitTabClose(list, tabId)
-        const owed = this.captureOwedPtyStops(ptyIdsToKill)
-        try {
-          await this.closeHostTerminalTab(`id:${list}`, tabId, {
-            localPtyTeardownOwnedExternally: true
-          })
-        } catch (error) {
-          if (!(error instanceof Error) || error.message !== 'workspace_session_unavailable') {
-            return this.stopOwedPtysThenRethrow(
-              error,
-              { worktreeId: list, tabId },
-              owed,
-              pty.pty.ptyId
-            )
-          }
-          this.notifyRendererOfHeadlessTerminalClose(pty.pty, tabId)
-        }
-        const stop = await this.stopExplicitlyClosedTabPtys(ptyIdsToKill, pty.pty.ptyId, owed)
-        return this.describeTerminalClose(handle, tabId, pty.pty.ptyId, stop)
+        return this.closeHostTabAndStopPtys({
+          handle,
+          list,
+          tabId,
+          pty: pty.pty,
+          ptyIdsToKill: this.getPtyIdsForExplicitTabClose(list, tabId),
+          closeOptions: { localPtyTeardownOwnedExternally: true }
+        })
       }
       if (closesTab && surface && ptyCloseAuthority && !this.tabs.has(surface.tab.parentTabId)) {
         // The window can republish this tab during the close, which then goes through its relay.
-        const owed = this.captureOwedPtyStops([pty.pty.ptyId])
-        try {
-          await this.closeHostTerminalTab(`id:${list}`, tabId, {
+        return this.closeHostTabAndStopPtys({
+          handle,
+          list,
+          tabId,
+          pty: pty.pty,
+          ptyIdsToKill: [pty.pty.ptyId],
+          closeOptions: {
             reason: 'user',
             localPtyTeardownOwnedExternally: true,
             expectedPtyCloseAuthority: closeAuthority
-          })
-        } catch (error) {
-          if (!(error instanceof Error) || error.message !== 'workspace_session_unavailable') {
-            return this.stopOwedPtysThenRethrow(
-              error,
-              { worktreeId: list, tabId },
-              owed,
-              pty.pty.ptyId
-            )
-          }
-          const stop = await this.stopExplicitlyClosedTabPtys([pty.pty.ptyId], pty.pty.ptyId, owed)
-          this.notifyRendererOfHeadlessTerminalClose(pty.pty, tabId)
-          return this.describeTerminalClose(handle, tabId, pty.pty.ptyId, stop)
-        }
-        const stop = await this.stopExplicitlyClosedTabPtys([pty.pty.ptyId], pty.pty.ptyId, owed)
-        return this.describeTerminalClose(handle, tabId, pty.pty.ptyId, stop)
+          },
+          acceptStaleAuthority: true
+        })
       }
       // Headless hosts have no renderer tab to close through the notifier.
       if (
@@ -220,53 +207,30 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
       return { handle, tabId: leaf.tabId, ...hostClose.close }
     }
     const closesTab = this.resolveTerminalCloseTarget(leaf.worktreeId, paneTarget) === 'last-pane'
-    const ptyIdsToKill = closesTab
-      ? this.getPtyIdsForExplicitTabClose(leaf.worktreeId, leaf.tabId)
-      : leaf.ptyId
-        ? [leaf.ptyId]
-        : []
-    const owed = this.captureOwedPtyStops(ptyIdsToKill)
-    if (closesTab && this.notifier?.closeTerminalTab) {
-      try {
-        await this.closeWindowTabStoppedByMain(leaf.tabId, leaf.worktreeId)
-      } catch (error) {
-        if (hostClose || !leaf.ptyId) {
-          throw error
-        }
-        return this.stopOwedPtysThenRethrow(error, leaf, owed, leaf.ptyId)
+    if (closesTab) {
+      if (!hostClose && leaf.ptyId) {
+        return this.closeWindowTabAndStopItsPtys(handle, leaf, leaf.ptyId)
       }
-    }
-    if (hostClose) {
-      if (!closesTab) {
-        await this.closeTerminalPane(leaf.worktreeId, paneTarget)
-      } else if (!this.notifier?.closeTerminalTab) {
+      await this.closeWindowTabStoppedByMain(leaf.tabId, leaf.worktreeId)
+      if (!this.notifier?.closeTerminalTab) {
         this.notifier?.closeTerminal(leaf.tabId, leaf.worktreeId)
       }
+      return { handle, tabId: leaf.tabId, ptyKilled: false, ...hostClose?.close }
+    }
+    if (hostClose) {
+      await this.closeTerminalPane(leaf.worktreeId, paneTarget)
       return { handle, tabId: leaf.tabId, ...hostClose.close }
     }
     const stop = leaf.ptyId
-      ? await this.stopExplicitlyClosedTabPtys(ptyIdsToKill, leaf.ptyId, owed)
+      ? await this.stopExplicitlyClosedTabPtys([leaf.ptyId], leaf.ptyId)
       : NO_STOP
-    if (!closesTab) {
-      await this.closeTerminalPane(leaf.worktreeId, paneTarget)
-    } else if (!this.notifier?.closeTerminalTab) {
-      this.notifier?.closeTerminal(leaf.tabId, leaf.worktreeId)
-    }
+    await this.closeTerminalPane(leaf.worktreeId, paneTarget)
     return this.describeTerminalClose(handle, leaf.tabId, leaf.ptyId ?? null, stop)
   }
 
   async closeTerminalTab(handle: string): Promise<RuntimeTerminalClose> {
     const mainClose = await closeMainOwnedPaneByHandle(
-      {
-        runtime: this,
-        livePty: () => this.getLivePtyForHandle(handle)?.pty ?? null,
-        liveLeaf: () => this.getLiveLeafForHandle(handle).leaf,
-        remoteSessionIdOf: (worktreeId, tabId) =>
-          this.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[tabId],
-        applyLayoutCommand: (command) => this.applyLayoutCommand(command),
-        stop: (ptyIds, addressed) => this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
-        describe: (...args) => this.describeTerminalClose(...args)
-      },
+      this.mainHandleCloseHost(handle),
       handle,
       true
     )
@@ -290,12 +254,9 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
         return this.closeTerminal(handle)
       }
       // Handle-addressed CLI/automation close is user intent under lifecycle-echo adjudication.
-      await this.closeHostTerminalTab(`id:${this.tabWorkspaceOf(pty.pty)}`, tabId, {
-        reason: 'user',
-        expectedPtyCloseAuthority: closeAuthority
-      })
+      const reported = await this.closeHostTabOrStopMissing(handle, pty.pty, tabId, closeAuthority)
       this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
-      return { handle, tabId, closeMode: 'tab', ptyKilled: false }
+      return reported
     }
     this.assertGraphReady()
     const { leaf } = this.getLiveLeafForHandle(handle)
@@ -303,10 +264,8 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
     if (hostClose && !hostClose.stillBound) {
       return { handle, tabId: leaf.tabId, ...hostClose.close, closeMode: 'tab' }
     }
-    await this.closeHostTerminalTab(`id:${leaf.worktreeId}`, leaf.tabId, {
-      reason: 'user'
-    })
+    const reported = await this.closeLeafTabOrStopMissingPty(handle, leaf, hostClose)
     this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
-    return { handle, tabId: leaf.tabId, ptyKilled: false, ...hostClose?.close, closeMode: 'tab' }
+    return reported
   }
 }

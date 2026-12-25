@@ -5,6 +5,14 @@ import { renderDiffCommentDraftCard } from './diff-comment-zone-card'
 import { remapDiffCommentDraft } from './diff-comment-draft-remap'
 import { useEditorScopedDraftProtection } from './active-diff-comment-drafts'
 import {
+  captureDetachingDiffCommentSubmissions,
+  dismissQueuedDraftToast,
+  runProtectedDiffCommentSubmit,
+  useFailedDiffCommentSubmitQueue,
+  type InFlightDiffCommentSubmission,
+  type QueuedDiffCommentDraft
+} from './diff-comment-draft-submit'
+import {
   createDiffCommentDraftZoneEntry,
   resizeDiffCommentZone,
   snapshotDiffCommentDraft,
@@ -14,21 +22,14 @@ import {
   type DraftZoneEntry
 } from './diff-comment-view-zone-entry'
 
-export type DiffCommentDraft = {
-  lineNumber: number
-  startLine?: number
-}
+export type DiffCommentDraft = DraftZoneEntry['draft']
 
 export type UseDiffCommentDraftZoneArgs = {
   editor: monacoEditor.ICodeEditor | null
   monacoModelIdentity?: string
   canOpenDraft?: boolean
   captureCreateComment?: boolean
-  onCreateComment?: (args: {
-    lineNumber: number
-    startLine?: number
-    body: string
-  }) => Promise<boolean>
+  onCreateComment?: DraftZoneEntry['createComment']
   imageUploadAddress?: GitHubImageIntake['address']
   draftPlaceholder?: string
   draftSubmitLabel?: string
@@ -57,6 +58,10 @@ export function useDiffCommentDraftZone({
   const draftZoneRef = useRef<DraftZoneEntry | null>(null)
   // Retain the only draft copy between card teardown and replacement.
   const pendingDraftRef = useRef<CarriedDiffCommentDraft | null>(null)
+  // Keep in-flight submissions protected from parking across model-identity swaps until they settle.
+  const inFlightSubmissionsRef = useRef<Map<object, InFlightDiffCommentSubmission>>(new Map())
+  // Keep displaced failed submissions protected and recoverable without clobbering a newer draft.
+  const failedSubmitQueueRef = useRef<QueuedDiffCommentDraft[]>([])
   const previousModelIdentityRef = useRef(monacoModelIdentity)
   const reanchorFrameRef = useRef<number | null>(null)
   const onAddCommentClickRef = useRef<
@@ -71,65 +76,64 @@ export function useDiffCommentDraftZone({
   const setDraftProtection = useEditorScopedDraftProtection(editor ? getEditorDomNode : null)
   const syncDraftProtection = useCallback(
     (node?: Element | null): void => {
-      setDraftProtection(draftZoneRef.current !== null || pendingDraftRef.current !== null, node)
+      if (unmountedRef.current) {
+        return
+      }
+      setDraftProtection(
+        draftZoneRef.current !== null ||
+          pendingDraftRef.current !== null ||
+          inFlightSubmissionsRef.current.size > 0 ||
+          failedSubmitQueueRef.current.length > 0,
+        node
+      )
     },
     [setDraftProtection]
   )
 
   useEffect(() => {
     unmountedRef.current = false
+    const inFlight = inFlightSubmissionsRef.current
+    const failedQueue = failedSubmitQueueRef.current
     return () => {
       unmountedRef.current = true
+      inFlight.clear()
+      failedQueue.forEach(dismissQueuedDraftToast)
+      failedQueue.length = 0
     }
   }, [])
-
   useEffect(() => {
     onCreateCommentRef.current = onCreateComment
     onLegacyAddCommentClickRef.current = onAddCommentClick
   }, [onAddCommentClick, onCreateComment])
-
   const isDraftOpen = useCallback((): boolean => draftZoneRef.current !== null, [])
-
   const cancelReanchorFrame = useCallback((): void => {
-    if (reanchorFrameRef.current === null) {
-      return
+    if (reanchorFrameRef.current !== null) {
+      cancelAnimationFrame(reanchorFrameRef.current)
+      reanchorFrameRef.current = null
     }
-    cancelAnimationFrame(reanchorFrameRef.current)
-    reanchorFrameRef.current = null
   }, [])
-
   const disposeDraftZone = useCallback(
     (focusEditor = false): void => {
       const entry = draftZoneRef.current
       if (!entry) {
         return
       }
+      captureDetachingDiffCommentSubmissions(inFlightSubmissionsRef.current, entry)
       draftZoneRef.current = null
       teardownDiffCommentDraftZone(entry, focusEditor)
       syncDraftProtection()
     },
     [syncDraftProtection]
   )
-
-  // Re-anchor frames and settling submits need the latest opener.
   const reopenDraftRef = useRef<(pending: CarriedDiffCommentDraft) => boolean>(() => false)
-
-  // Restore failed submissions after teardown unless another card now owns the composer; the toast covers displaced failures.
-  const restoreFailedSubmit = useCallback(
-    (pending: CarriedDiffCommentDraft) => {
-      if (
-        unmountedRef.current ||
-        draftZoneRef.current ||
-        pendingDraftRef.current ||
-        reopenDraftRef.current(pending)
-      ) {
-        return
-      }
-      pendingDraftRef.current = pending
-      syncDraftProtection()
-    },
-    [syncDraftProtection]
-  )
+  const { promoteNextFailedSubmit, restoreFailedSubmit } = useFailedDiffCommentSubmitQueue({
+    unmountedRef,
+    draftZoneRef,
+    pendingDraftRef,
+    failedSubmitQueueRef,
+    reopenDraftRef,
+    syncDraftProtection
+  })
 
   const openDraft = useCallback<OpenDiffCommentDraft>(
     (
@@ -178,7 +182,10 @@ export function useDiffCommentDraftZone({
               resizeDiffCommentZone(editor, entry)
             }
           },
-          onCancel: () => disposeDraftZone(true),
+          onCancel: () => {
+            disposeDraftZone(true)
+            promoteNextFailedSubmit()
+          },
           onSubmit: async (body) => {
             const createComment = captureCreateComment
               ? entry.createComment
@@ -186,27 +193,20 @@ export function useDiffCommentDraftZone({
             if (!createComment) {
               return false
             }
-            entry.submitting = true
-            let succeeded = false
-            try {
-              const result = await createComment({
-                lineNumber: draft.lineNumber,
-                startLine: draft.startLine,
-                body
-              })
-              succeeded = result !== false
-              return result
-            } finally {
-              entry.submitting = false
-              if (succeeded) {
-                if (draftZoneRef.current === entry) {
-                  // Restore Monaco focus only if this card still owns it when the save settles.
-                  disposeDraftZone(entry.domNode.contains(document.activeElement))
-                }
-              } else if (draftZoneRef.current !== entry) {
-                restoreFailedSubmit(snapshotDiffCommentDraft(entry))
-              }
-            }
+            return runProtectedDiffCommentSubmit({
+              entry,
+              lineNumber: draft.lineNumber,
+              startLine: draft.startLine,
+              body,
+              createComment,
+              inFlightSubmissions: inFlightSubmissionsRef.current,
+              editorDomNode: editor.getDomNode?.() ?? null,
+              isCurrentEntry: () => draftZoneRef.current === entry,
+              disposeDraftZone,
+              onSubmitSettledSuccess: promoteNextFailedSubmit,
+              restoreFailedSubmit,
+              syncDraftProtection
+            })
           }
         })
       })
@@ -221,6 +221,7 @@ export function useDiffCommentDraftZone({
       draftPlaceholder,
       draftSubmitLabel,
       editor,
+      promoteNextFailedSubmit,
       restoreFailedSubmit,
       syncDraftProtection
     ]
@@ -302,11 +303,11 @@ export function useDiffCommentDraftZone({
 
   // Combined-diff refreshes briefly clear the editor ref; retry carried drafts when its replacement arrives.
   useEffect(() => {
-    if (!editor || !canOpenDraft || !pendingDraftRef.current) {
-      return
+    if (editor && canOpenDraft && pendingDraftRef.current) {
+      scheduleReanchor()
+      return cancelReanchorFrame
     }
-    scheduleReanchor()
-    return cancelReanchorFrame
+    return undefined
   }, [cancelReanchorFrame, canOpenDraft, editor, scheduleReanchor])
 
   useEffect(() => {

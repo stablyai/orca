@@ -1,6 +1,5 @@
 import { openRelayedPhoneSocket } from './relayed-phone-socket'
 import { PHONE_RELAY_CONNECT_BUDGET_MS } from '../../../shared/remote-runtime/recipe-vm-wake'
-import { runRelayedRequestPreflight } from './relayed-request-preflight'
 import { randomUUID } from 'node:crypto'
 import type { RpcRequest } from '../rpc/core'
 import type { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
@@ -141,6 +140,7 @@ export class MobileDesktopRelay {
           this.options
         )
         try {
+          const { runRelayedRequestPreflight } = await import('./relayed-request-preflight')
           const preflightFrame = await runRelayedRequestPreflight({
             hosts: this.options.hosts,
             prepareBrowserHost: this.options.prepareBrowserHost,

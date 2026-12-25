@@ -75,6 +75,15 @@ describe('SGR intensity round-trip (BUG B, addon patch)', () => {
   })
 })
 
+it('keeps discarded alternate-screen rows out of the viewport after a resize', async () => {
+  const { terminal } = createTerminal(10, 5)
+  terminal.resize(10, 2)
+  await write(terminal, '\x1b[?1049hone\r\ntwo\r\nthree\r\nfour')
+  terminal.resize(10, 3)
+  expect(visibleText(terminal)).toEqual(['three', 'four', ''])
+  terminal.dispose()
+})
+
 describe('cursor restore after wrap-pending replay (BUG C, absolute-cursor hardening)', () => {
   const REPRO = '0123456789\x1b[3;5H'
 

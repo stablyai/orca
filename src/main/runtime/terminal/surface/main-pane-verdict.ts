@@ -11,6 +11,7 @@ import { startedMainTerminalSurfaces, type SurfacesOwner } from './main-terminal
 export type MainPaneBinding = {
   ptyId: string | null
   hasStatus: boolean
+  manualTitle?: string
   /** A start is in flight: the old binding's absence does not mean the pane's terminal ended. */
   starting: boolean
 }

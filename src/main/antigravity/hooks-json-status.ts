@@ -77,10 +77,12 @@ export function bundleHasStaleManagedCommand(
       ) {
         return true
       }
-      for (const altKey of ['bash', 'powershell'] as const) {
-        const alt = definition[altKey]
-        if (typeof alt === 'string' && isManagedCommand(alt) && !currentCommands.has(alt)) {
-          return true
+      if (hasNoCustomArgs(directArgs?.value)) {
+        for (const altKey of ['bash', 'powershell'] as const) {
+          const alt = definition[altKey]
+          if (typeof alt === 'string' && isManagedCommand(alt) && !currentCommands.has(alt)) {
+            return true
+          }
         }
       }
       const activeHooks = activeHooksArray(definition, rawEntry)

@@ -1,4 +1,9 @@
 import { SETUP_HOME_NOT_YOURS } from './bots-setup-home'
+import {
+  getDesktopBrowserBridgeRegistry,
+  setDesktopBrowserBridgeHostEnabled
+} from '../../desktop-browser-bridge/desktop-browser-bridge-registry'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -40,7 +45,13 @@ const state = vi.hoisted(
     duringCheck: null
   })
 )
-const BOT = { id: 'bot-1', name: 'Ada', google: true, chatSessionId: 'chat-1' }
+const BOT = {
+  id: 'bot-1',
+  name: 'Ada',
+  google: true,
+  chatSessionId: 'chat-1',
+  folderWorkspaceId: 'folder-bot-1'
+}
 const OLD_CLIENT: GoogleClientView = {
   clientId: 'old',
   projectId: 'home',
@@ -125,6 +136,7 @@ if (
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the write handler reads only bots and lookAround here.
 const context = {
   runtime: {
+    getRuntimeId: () => 'rt-test',
     bots: { assertEnabled: () => {}, enabled: () => true, list: () => [BOT] },
     lookAround: { botOfLook: () => null }
   }
@@ -579,5 +591,64 @@ describe('a teammate’s Google setup', () => {
     await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
     expect(runs.get(BOT.id)?.home).toBe('owner')
     expect(state.homes).toEqual(['owner'])
+  })
+})
+
+describe('a repeated owner import past the key (#60288)', () => {
+  it('leaves the run as it was, re-posts the waiting connect card and does not wake the bot', async () => {
+    runs.apply(BOT.id, 'owner', { action: 'start', mode: 'unchosen', home: 'owner' })
+    runs.apply(BOT.id, 'owner', { action: 'answer', card: 'path', values: ['import'] })
+    const before = runs.get(BOT.id)
+    expect(before?.steps.client?.status).toBe('skipped')
+
+    await answer.handler({ botId: BOT.id, card: 'path', values: ['import'] }, context)
+
+    expect(runs.get(BOT.id)).toEqual(before)
+    expect(state.rewritten).toEqual(['connect'])
+    expect(state.lines).toEqual([])
+  })
+})
+
+describe('bots.googleSetup.write async page check race', () => {
+  it('rejects if the owner replaces the run while desktop-bridge page verification awaits', async () => {
+    runs.apply(BOT.id, 'owner', { action: 'start', mode: 'do-it-for-me', home: 'owner' })
+    setDesktopBrowserBridgeHostEnabled(true)
+    const bridge = getDesktopBrowserBridgeRegistry(context.runtime)
+    const caller = { connectionId: 'conn-race', pairedDeviceId: 'desk-race' }
+    const handle = bridge.attach({
+      ...caller,
+      emit: (event) => {
+        if (event.type !== 'request') {
+          return
+        }
+        runs.apply(BOT.id, 'owner', { action: 'cancel' })
+        runs.apply(BOT.id, 'owner', { action: 'start', mode: 'unchosen', home: 'owner' })
+        bridge.settle(caller, {
+          attachmentId: handle.attachmentId,
+          requestId: event.requestId,
+          ok: true,
+          result: {
+            tabs: [
+              {
+                browserPageId: 'page-race-1',
+                worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId)
+              }
+            ]
+          }
+        })
+      }
+    })
+    try {
+      await expect(
+        write.handler(
+          { botToken: 't', change: { action: 'set', browserPageId: 'page-race-1' } },
+          context
+        )
+      ).rejects.toThrow('This Google setup changed while Orca checked it.')
+      expect(runs.get(BOT.id)?.browserPageId).toBeUndefined()
+    } finally {
+      handle.detach()
+      setDesktopBrowserBridgeHostEnabled(false)
+    }
   })
 })

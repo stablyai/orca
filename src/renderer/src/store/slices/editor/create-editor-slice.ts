@@ -1,6 +1,7 @@
 import { createEditorViewState } from './presentation/editor-view-state'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
+import { deferAsyncActions } from '../../lazy-async-slice-actions'
 import type { EditorSlice } from './types/editor-slice'
 import { createEditorDraftState } from './buffers/editor-draft-state'
 import { createRightSidebarState } from '../right-sidebar/right-sidebar-state'
@@ -23,12 +24,9 @@ import { createCheckRunDetailsActions } from './checks/check-run-details-actions
 import { createEditorCursorLine } from './focus/editor-cursor-line'
 import { createGitStatusActions } from './git/git-status-actions'
 import { createGitRemoteStatus } from './git/git-remote-status'
-import { createGitRemotePushPull } from './git/git-remote-push-pull'
-import { createGitRemoteSync } from './git/git-remote-sync'
 import { createGitBranchCompareActions } from './git/git-branch-compare-actions'
 import { createFileSearchActions } from './search/file-search-actions'
 import { createEditorRevealFocusState } from './focus/editor-reveal-focus-state'
-import { createMarkdownLinkAction } from './markdown/markdown-link-action'
 import { createHydrateEditorSession } from './hydration/hydrate-editor-session'
 import { createEditorBufferIdentityActions } from './buffers/editor-buffer-identity-actions'
 
@@ -55,12 +53,22 @@ export const createEditorSlice: StateCreator<AppState, [], [], EditorSlice> = (s
   ...createEditorCursorLine(set, get),
   ...createGitStatusActions(set, get),
   ...createGitRemoteStatus(set, get),
-  ...createGitRemotePushPull(set, get),
-  ...createGitRemoteSync(set, get),
+  ...deferAsyncActions(
+    () => import('./editor-async-actions').then((m) => m.createEditorAsyncActions(set, get)),
+    [
+      'pushBranch',
+      'pullBranch',
+      'fastForwardBranch',
+      'syncBranch',
+      'rebaseFromBase',
+      'fetchBranch',
+      'activateMarkdownLink'
+    ],
+    { activateMarkdownLink: () => undefined }
+  ),
   ...createGitBranchCompareActions(set, get),
   ...createFileSearchActions(set, get),
   ...createEditorRevealFocusState(set, get),
-  ...createMarkdownLinkAction(set, get),
   ...createHydrateEditorSession(set, get),
   ...createEditorBufferIdentityActions(set, get)
 })

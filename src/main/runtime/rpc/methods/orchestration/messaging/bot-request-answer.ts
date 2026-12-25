@@ -9,19 +9,22 @@ import {
   botRequestSenderName
 } from '../../../../../bots/bot-request-view'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
+import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
 import { passedOnRequestIds } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { readBotTurn } from './bot-recipient'
 import { botRequestRecord } from './bot-request-record'
 
+export const BOT_ANSWER_CORRECTION = 'This answer supersedes the earlier notice about this request.'
+
 /** The payload a reply to a request carries: what the sender does with the answer. */
 export function botAnswerPayload(
   db: OrchestrationDb,
   original: MessageRow,
-  shownInRoom = false
+  shownInRoom = false,
+  mailbox?: { to: string; runId?: string }
 ): string | undefined {
-  const answer = botAnswerOf(db, original, shownInRoom).botAnswer
+  const answer = botAnswerOf(db, original, shownInRoom, mailbox).botAnswer
   return answer
     ? JSON.stringify({ requestId: answer.requestId, botAnswer: answer.view })
     : undefined
@@ -31,7 +34,8 @@ export function botAnswerPayload(
 export function botAnswerOf(
   db: OrchestrationDb,
   original: MessageRow,
-  shownInRoom = false
+  shownInRoom = false,
+  mailbox?: { to: string; runId?: string }
 ): { botAnswer?: { requestId: string; view: Record<string, string> } } {
   const record = botRequestRecord(db, original.id)
   if (!record) {
@@ -44,7 +48,7 @@ export function botAnswerOf(
       `That was status from ${botRequestSenderName(record, original.from_handle)}, for your information, so there is nothing to answer and nothing was sent.`
     )
   }
-  const answer = db.recordBotAnswer(original.id)
+  const answer = db.recordBotAnswer(original.id, mailbox)
   // A group room's request is answered once, as its room shows it.
   if (!answer && record.group) {
     throw new OrchestrationError(
@@ -60,12 +64,11 @@ export function botAnswerOf(
   }
   // A later reply (the result after an acceptance) is an answer too: the asker reads it the same way,
   // and the card shows the newest. Only the first records the outcome.
-  return {
-    botAnswer: {
-      requestId: original.id,
-      view: botAnswerView(record, answer?.posted ?? false, shownInRoom)
-    }
+  const view = botAnswerView(record, answer?.posted ?? false, shownInRoom)
+  if (answer?.supersededNotice) {
+    view.correction = BOT_ANSWER_CORRECTION
   }
+  return { botAnswer: { requestId: original.id, view } }
 }
 
 /** The room turn a group member's answer to a request shows on, read before the reply is written;
@@ -81,8 +84,8 @@ export async function groupAnswerTurn(
   if (!group || callerSessionId !== group.targetSessionId || !awaitsAnswer(record.purpose)) {
     return null
   }
-  return runtimeBotGroups(runtime)
-    .answerTurn(callerSessionId, body)
+  return loadBotSubsystems()
+    .then((bots) => bots.runtimeBotGroups(runtime).answerTurn(callerSessionId, body))
     .catch((error: unknown) => {
       console.warn('[bot-groups] could not find the room turn for an answer', error)
       return null

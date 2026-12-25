@@ -198,6 +198,9 @@ export function botPackageRole(part: BotPackagePart): string {
 export function botPackageResults(
   resultsTo: AutomationBotResultsTo
 ): (typeof BOT_PACKAGE_EVENT_RESULTS)[number] {
+  if (resultsTo === 'owner') {
+    return 'chat'
+  }
   if (typeof resultsTo === 'string') {
     return resultsTo
   }

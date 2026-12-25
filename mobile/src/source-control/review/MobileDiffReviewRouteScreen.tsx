@@ -13,6 +13,9 @@ import { useHostConnectionInputs } from '../../transport/connection/client-conte
 import { useHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
+import { useRouteOpenIntent } from '../../navigation/use-route-open-intent'
+import { gitStatusOpenKey } from '../changes/mobile-git-status-query'
+import { commitReviewOpenKey } from './diff-loading/mobile-diff-review-commit-loader'
 
 // Keep the screen importable by the page: native route modules mount the shell.
 export function MobileDiffReviewRouteScreen() {
@@ -33,6 +36,10 @@ export function MobileDiffReviewRouteScreen() {
   const initialFilter = initialArea ? scopeForTargetArea(initialArea) : 'all'
   const commitOid = firstReviewParam(params.commit) || null
   const lineParam = Number.parseInt(firstReviewParam(params.line), 10)
+  // A commit review reads no status, so it notes only its commit read.
+  useRouteOpenIntent(
+    commitOid ? [commitReviewOpenKey(worktreeId, commitOid)] : [gitStatusOpenKey(worktreeId)]
+  )
   const initialLine = Number.isInteger(lineParam) && lineParam > 0 ? lineParam : null
   const initialTarget = useMemo(
     () => (initialFile && initialArea ? { filePath: initialFile, area: initialArea } : null),

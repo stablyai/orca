@@ -7,24 +7,17 @@ import type * as RelayStatus from '../../../../shared/remote-runtime/relay/mobil
 import type { RelayAccessTokenRefresh } from '../session-lifecycle/relay-session-broker-contract'
 
 import { shouldRetryRelayConnectionError } from '../director/relay-http-client'
-import {
-  RelayReadinessWaiters,
-  relayRetryFloorMs,
-  relayUnavailableAfterEntitledRead,
-  relayUnavailableFor,
-  type RelayRecoveryWait,
-  type RelayUnavailable
-} from './relay-readiness'
-import { RelayRetrySchedule } from './relay-retry-schedule'
+import * as relayReadiness from './relay-readiness'
+import { RelayRetrySchedule, RelaySuspendGate } from './relay-retry-schedule'
 import { RelayLingerTimer } from './relay-linger-timer'
 import type { CoordinatedRelayBroker, RelayReadiness } from './relay-coordinated-broker'
-import { authLossCloseReason, relayIdentityKey, type RelayAuthContext } from './relay-auth-identity'
+import * as relayIdentity from './relay-auth-identity'
 
 type RelayAuthCoordinatorOptions = {
-  readContext: () => Promise<RelayAuthContext | null>
-  hasDemand?: (context: RelayAuthContext) => boolean
+  readContext: () => Promise<relayIdentity.RelayAuthContext | null>
+  hasDemand?: (context: relayIdentity.RelayAuthContext) => boolean
   openBroker: (input: {
-    context: RelayAuthContext
+    context: relayIdentity.RelayAuthContext
     isCurrent: () => boolean
     refreshAccessToken: () => Promise<RelayAccessTokenRefresh>
   }) => Promise<CoordinatedRelayBroker>
@@ -46,19 +39,45 @@ export class RelayAuthCoordinator {
   private latestReconcile: Promise<void> = Promise.resolve()
   private readonly linger = new RelayLingerTimer()
   private readonly retry: RelayRetrySchedule
-  private unavailable: Omit<RelayUnavailable, 'retryAt'> = { reason: 'control_not_active' }
-  private readonly readinessWaiters = new RelayReadinessWaiters()
+  private unavailable: Omit<relayReadiness.RelayUnavailable, 'retryAt'> = {
+    reason: 'control_not_active'
+  }
+  private readonly readinessWaiters = new relayReadiness.RelayReadinessWaiters()
+  private activeReconcileEpoch: number | null = null
+  private readonly suspendGate: RelaySuspendGate
   private stopped = false
 
   constructor(private readonly options: RelayAuthCoordinatorOptions) {
     this.retry = new RelayRetrySchedule(options.random)
+    this.suspendGate = new RelaySuspendGate(this.retry, {
+      canResume: () => !this.isBusyReconciling(),
+      getActiveBroker: () => this.getActiveBroker(),
+      onWakeReconcile: (identityKey) => this.beginReconcile(true, identityKey, true)
+    })
   }
 
-  reconcile(): void {
-    this.beginReconcile(true)
+  private isBusyReconciling(): boolean {
+    return (
+      this.stopped ||
+      this.pendingOwnerships.size > 0 ||
+      this.activeReconcileEpoch === this.authEpoch
+    )
   }
 
-  private beginReconcile(resetRetry: boolean, expectedIdentityKey?: string): void {
+  reconcile(background = false): void {
+    if (!background) {
+      this.suspendGate.clear()
+    }
+    if (!this.suspendGate.deferIfSuspended(background)) {
+      this.beginReconcile(true, undefined, background)
+    }
+  }
+
+  private beginReconcile(
+    resetRetry: boolean,
+    expectedIdentityKey?: string,
+    background = false
+  ): void {
     if (this.stopped) {
       return
     }
@@ -68,12 +87,13 @@ export class RelayAuthCoordinator {
     }
     const epoch = ++this.authEpoch
     this.invalidatePendingOwnerships()
-    this.latestReconcile = this.reconcileEpoch(epoch, expectedIdentityKey)
+    this.latestReconcile = this.reconcileEpoch(epoch, expectedIdentityKey, background)
   }
 
   // Name only auth loss to phones; quit/relaunch fences retain abrupt, cause-free closure.
   fenceAndCloseNow(hostCloseReason?: RelayHostCloseReason): void {
     ++this.authEpoch
+    this.suspendGate.clear()
     this.linger.cancel()
     this.retry.cancel()
     this.retry.reset()
@@ -109,14 +129,12 @@ export class RelayAuthCoordinator {
   // Revive untimed failures without disturbing live brokers, scheduled retries or in-flight opens.
   // A recovering pool retries against the director alone; a rebuild would add an API round trip.
   ensureLive(): void {
-    if (this.stopped || this.retry.pending || this.pendingOwnerships.size > 0) {
-      return
-    }
     const broker = this.getActiveBroker()
-    if (broker && ((broker.isLive?.() ?? true) || broker.isRecovering?.())) {
-      return
+    const alive = Boolean(broker && ((broker.isLive?.() ?? true) || broker.isRecovering?.()))
+    const busy = this.isBusyReconciling() || this.retry.pending || alive
+    if (!busy && !this.suspendGate.shouldDeferEnsureLive()) {
+      this.beginReconcile(false, undefined, true)
     }
-    this.beginReconcile(false)
   }
 
   readiness(): RelayReadiness {
@@ -132,43 +150,28 @@ export class RelayAuthCoordinator {
   // Wait through scheduled cold-start recovery when budget permits; fences release immediately.
   // throughRecovery: false answers at once while a live broker's control is reconnecting.
   async waitForReadiness(waitMs: number, throughRecovery = true): Promise<RelayReadiness> {
-    const deadline = Date.now() + waitMs
-    // Pull a backed-off reconnect forward once per wait, never into a loop against the director.
-    let recoveryWait: RelayRecoveryWait = throughRecovery ? 'expedite' : 'none'
-    while (!this.stopped && !this.getLiveBroker()) {
-      const pending = this.latestReconcile
-      if (!(await this.readinessWaiters.until(pending, deadline))) {
-        break
-      }
-      if (pending !== this.latestReconcile) {
-        continue
-      }
-      const recovery = this.getActiveBroker()?.controlRecovery
-      if (recovery?.isRecovering()) {
-        if (!(await this.readinessWaiters.untilAttempt(recovery, deadline, recoveryWait))) {
-          break
-        }
-        recoveryWait = 'wait'
-        continue
-      }
-      const retryAt = this.retry.retryAt
-      if (this.getLiveBroker() || retryAt === null || retryAt > deadline) {
-        break
-      }
-      const retried = await this.readinessWaiters.until(this.retry.settled(), deadline)
-      if (!retried || pending === this.latestReconcile) {
-        break
-      }
-    }
+    await this.readinessWaiters.waitForReady(waitMs, throughRecovery, {
+      isDone: () => this.stopped || Boolean(this.getLiveBroker()),
+      latestReconcile: () => this.latestReconcile,
+      controlRecovery: () => this.getActiveBroker()?.controlRecovery,
+      retryAt: () => this.retry.retryAt,
+      retrySettled: () => this.retry.settled()
+    })
     return this.readiness()
   }
 
   stop(): void {
     this.stopped = true
+    this.suspendGate.stop()
     this.fenceAndCloseNow()
   }
 
-  private async reconcileEpoch(epoch: number, expectedIdentityKey?: string): Promise<void> {
+  private async reconcileEpoch(
+    epoch: number,
+    expectedIdentityKey?: string,
+    background = false
+  ): Promise<void> {
+    this.activeReconcileEpoch = epoch
     let retryIdentityKey: string | undefined
     try {
       const context = await this.options.readContext()
@@ -178,12 +181,12 @@ export class RelayAuthCoordinator {
       if (!context || !context.relayEntitled) {
         this.linger.cancel()
         this.retry.reset()
-        this.invalidateOwnership(authLossCloseReason(context))
+        this.invalidateOwnership(relayIdentity.authLossCloseReason(context))
         this.unavailable = { reason: context ? 'not_entitled' : 'signed_out' }
         this.publish('offline')
         return
       }
-      const nextIdentityKey = relayIdentityKey(context.identity)
+      const nextIdentityKey = relayIdentity.relayIdentityKey(context.identity)
       if (expectedIdentityKey && nextIdentityKey !== expectedIdentityKey) {
         this.retry.reset()
         this.unavailable = { reason: 'identity_changed' }
@@ -191,7 +194,7 @@ export class RelayAuthCoordinator {
         return
       }
       // A connect still in flight at a mint deadline must not report an earlier sign-out.
-      this.unavailable = relayUnavailableAfterEntitledRead(this.unavailable)
+      this.unavailable = relayReadiness.relayUnavailableAfterEntitledRead(this.unavailable)
       if (!(this.options.hasDemand?.(context) ?? true)) {
         this.retry.reset()
         if (this.ownership?.valid && this.ownership.identityKey !== nextIdentityKey) {
@@ -252,49 +255,41 @@ export class RelayAuthCoordinator {
       this.unavailable = { reason: 'control_not_active' }
       this.publish('registered')
     } catch (error) {
-      if (this.isEpochCurrent(epoch)) {
-        console.warn(
-          '[relay] broker reconcile failed:',
-          error instanceof Error ? error.message : String(error)
-        )
-        this.unavailable = relayUnavailableFor(error)
-        this.publish('offline')
-        if (shouldRetryRelayConnectionError(error)) {
-          const retryAfterMs = relayRetryFloorMs(error, this.retry.attempts)
-          this.scheduleRetry(epoch, retryIdentityKey, retryAfterMs)
-        }
+      if (!this.isEpochCurrent(epoch)) {
+        return
+      }
+      const floorMs = relayReadiness.relayRetryFloorMs(error, this.retry.attempts)
+      const hasWaiters = () => this.readinessWaiters.hasWaiters()
+      const fg = !background || hasWaiters()
+      if (!fg && this.suspendGate.deferErrorIfSuspended(floorMs, retryIdentityKey)) {
+        return
+      }
+      const msg = error instanceof Error ? error.message : String(error)
+      console.warn('[relay] broker reconcile failed:', msg)
+      this.unavailable = relayReadiness.relayUnavailableFor(error)
+      this.publish('offline')
+      if (shouldRetryRelayConnectionError(error)) {
+        const current = () => this.isEpochCurrent(epoch)
+        const retry = () => this.beginReconcile(false, retryIdentityKey, !hasWaiters())
+        this.suspendGate.scheduleRetry(floorMs, current, retry, hasWaiters, retryIdentityKey)
+      }
+    } finally {
+      if (this.activeReconcileEpoch === epoch) {
+        this.activeReconcileEpoch = null
       }
     }
   }
 
-  private scheduleRetry(epoch: number, expectedIdentityKey?: string, retryAfterMs = 0): void {
-    if (!this.isEpochCurrent(epoch)) {
-      return
-    }
-    this.retry.schedule(retryAfterMs, () => {
-      if (this.isEpochCurrent(epoch)) {
-        // Retry still re-reads entitlement and demand; the timer grants no authority.
-        this.beginReconcile(false, expectedIdentityKey)
-      }
-    })
-  }
-
-  private async refreshAccessToken(
+  private refreshAccessToken(
     ownership: { valid: boolean },
-    expectedIdentityKey: string
+    key: string
   ): Promise<RelayAccessTokenRefresh> {
-    if (!ownership.valid || this.stopped) {
-      return { accessToken: null }
-    }
     const epoch = this.authEpoch
-    const context = await this.options.readContext()
-    if (!ownership.valid || !this.isEpochCurrent(epoch)) {
-      return { accessToken: null }
-    }
-    if (!context?.relayEntitled || relayIdentityKey(context.identity) !== expectedIdentityKey) {
-      return { accessToken: null, hostCloseReason: authLossCloseReason(context) }
-    }
-    return { accessToken: context.accessToken }
+    return relayIdentity.resolveRelayAccessTokenRefresh(
+      this.options.readContext,
+      key,
+      () => ownership.valid && this.isEpochCurrent(epoch)
+    )
   }
 
   private invalidateOwnership(hostCloseReason?: RelayHostCloseReason): void {
@@ -306,7 +301,10 @@ export class RelayAuthCoordinator {
     }
   }
 
-  private scheduleLinger(context: RelayAuthContext, ownership: BrokerOwnership): void {
+  private scheduleLinger(
+    context: relayIdentity.RelayAuthContext,
+    ownership: BrokerOwnership
+  ): void {
     this.linger.arm(this.options.lingerMs ?? 10 * 60_000, () => {
       if (
         this.ownership === ownership &&

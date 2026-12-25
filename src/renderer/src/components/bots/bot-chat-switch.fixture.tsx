@@ -42,11 +42,11 @@ function Transcript({ divider }: { divider?: boolean }): React.JSX.Element {
   )
 }
 
-/** The owner's Home Chat, right after Claude was picked in the composer. */
+/** The owner's Home Chat, right after Codex was picked in the composer. */
 function HomeChatAsks(): React.JSX.Element {
   const confirm = useConfirmBotHomeAgentSwitch()
   useEffect(() => {
-    void confirm('Bot Builder', 'claude', 'Opus 5.5')
+    void confirm('Bot Builder', 'codex')
   }, [confirm])
   return <Transcript />
 }

@@ -37,9 +37,12 @@ export function createGitRemoteSync(
       let autostashConflict = false
       try {
         const context = { target: runtimeTarget, worktreeId, worktreePath, connectionId }
-        await fetchRuntimeGit(context, pushTarget)
+        await fetchRuntimeGit(context, pushTarget, true)
         const upstreamStatusBeforePull = await getRuntimeGitUpstreamStatus(context, pushTarget)
-        const divergedTwins = hasUpstreamPatchIdCollision(upstreamStatusBeforePull)
+        // Under pull.ff=only, Pull refuses the twin merge with Git's own error instead.
+        const divergedTwins =
+          hasUpstreamPatchIdCollision(upstreamStatusBeforePull) &&
+          upstreamStatusBeforePull.pullFastForwardOnly !== true
         if (shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull) || divergedTwins) {
           // Keep the comparison that stopped Sync even if a pre-fetch poll finishes later.
           beginRemoteMutationUpstreamRefresh(worktreeId)
@@ -50,14 +53,17 @@ export function createGitRemoteSync(
               : undefined
           )
         }
-        autostashConflict = (await pullRuntimeGit(context, pushTarget)).autostashConflict === true
+        autostashConflict =
+          (await pullRuntimeGit(context, pushTarget, true)).autostashConflict === true
         // Skip a no-op push after a pure fast-forward; only ahead count is read here.
         const upstreamStatus = await getRuntimeGitUpstreamStatus(context, pushTarget, {
           divergedProbeMode: 'fast'
         })
         if (upstreamStatus.ahead > 0) {
           inPushStage = true
-          await pushRuntimeGit(context, { pushTarget })
+          await (options?.reviewedPush
+            ? options.reviewedPush()
+            : pushRuntimeGit(context, { pushTarget }))
         }
       } catch (error) {
         toast.error(

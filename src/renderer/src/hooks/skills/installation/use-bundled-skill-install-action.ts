@@ -14,6 +14,7 @@ import {
   bundledSkillTargetKey,
   type BundledSkillTarget
 } from '@/lib/skills/runtime/bundled-skill-target'
+import { useBundledSkillRegistration } from '../runtime/use-bundled-skill-registration'
 import {
   planBundledSkillsOnTarget,
   type BundledSkillUnsupportedReason
@@ -53,6 +54,7 @@ export function useBundledSkillInstallAction(
   const activeTarget = useActiveProjectSkillRuntime().bundledSkillTarget
   const target = options.target === undefined ? activeTarget : options.target
   const targetKey = target ? bundledSkillTargetKey(target) : null
+  const registration = useBundledSkillRegistration(target)
   const unavailable = useAppStoreWithHostStatuses((state, statuses) => {
     if (target?.kind !== 'environment') {
       return null
@@ -66,7 +68,11 @@ export function useBundledSkillInstallAction(
   })
   const namesKey = skillNames.join(',')
   const planKey = options.enabled && targetKey && !unavailable ? `${targetKey}|${namesKey}` : null
-  const [answer, setAnswer] = useState<{ key: string; action: BundledSkillInstallActionState }>()
+  const [answer, setAnswer] = useState<{
+    key: string
+    registration: typeof registration
+    action: BundledSkillInstallActionState
+  }>()
   const [revision, setRevision] = useState(0)
 
   useEffect(() => {
@@ -100,23 +106,25 @@ export function useBundledSkillInstallAction(
               }
             : planned
         if (!ignore) {
-          setAnswer({ key: planKey, action })
+          setAnswer({ key: planKey, registration, action })
         }
       } catch {
         if (!ignore) {
-          setAnswer({ key: planKey, action: UNKNOWN })
+          setAnswer({ key: planKey, registration, action: UNKNOWN })
         }
       }
     })()
     return () => {
       ignore = true
     }
-  }, [planKey, namesKey, options.refreshKey, revision, target])
+  }, [planKey, registration, namesKey, options.refreshKey, revision, target])
 
   if (unavailable) {
     return unavailable === 'connect-host'
       ? { kind: 'unsupported', reason: 'connect-host' }
       : UNKNOWN
   }
-  return planKey && answer?.key === planKey ? answer.action : LOADING
+  return planKey && answer?.key === planKey && answer.registration === registration
+    ? answer.action
+    : LOADING
 }

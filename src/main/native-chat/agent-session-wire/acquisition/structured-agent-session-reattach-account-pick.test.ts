@@ -35,8 +35,9 @@ it('a send while a busy kept agent reattaches runs on the account picked before 
         })
         return {
           ...(await adapter.acquire(input)),
-          accountHome: running!.home,
-          ...(running!.kept ? { reattached: true as const } : {})
+          launchAccount: running!.kept
+            ? { kind: 'kept' as const }
+            : { kind: 'fresh' as const, route: 'managed' as const, accountHome: running!.home }
         }
       },
       dispatch: async (input) => {

@@ -140,7 +140,7 @@ function applyCommand(
     case 'closeEmptyGroup':
       return closeEmptyGroup(model, command)
     case 'setGroupRatios':
-      return setGroupRatios(model, command)
+      return setGroupRatios(model, command, context.visibility)
     case 'setPaneRatios':
       return setPaneRatios(model, command)
     case 'movePane':

@@ -1,5 +1,5 @@
 import { ORCA_BROWSER_PAGE_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
-import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
+import { isBlankBrowserUrl } from '../../../../../../shared/browser/browser-blank-page'
 
 export function createBrowserClientPageRetainedRoot(document: Document): HTMLDivElement {
   const root = document.createElement('div')
@@ -20,6 +20,7 @@ export function createBrowserClientPageRetainedHost(
   host.setAttribute('aria-hidden', 'true')
   Object.assign(host.style, {
     position: 'fixed',
+    display: 'flex',
     left: '-10000px',
     top: '0',
     width: '1px',

@@ -141,13 +141,34 @@ export function createClaudeSessionPublication(input: {
     connection: input.connection,
     requestTimeoutMs: input.deps.requestTimeoutMs
   })
+  const kept = keptClaudeAgentRelay(input.connection)
   return {
     acquisition: {
       process: input.process,
       acquisitionGeneration,
-      ...(input.launch.accountRecipe ? { accountRecipe: input.launch.accountRecipe } : {}),
-      accountHome: agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, input.launch.claudeConfigDir),
-      ...(keptClaudeAgentRelay(input.connection) ? { reattached: true as const } : {})
+      launchAccount: kept
+        ? {
+            kind: 'kept',
+            ...(input.launch.accountRecipe
+              ? { accountAcquisitionGeneration: acquisitionGeneration }
+              : {})
+          }
+        : {
+            kind: 'fresh',
+            route: input.launch.accountRecipe?.route ?? 'unknown',
+            accountHome: agentSessionAccountHome(
+              CLAUDE_STRUCTURED_AGENT,
+              input.launch.claudeConfigDir
+            ),
+            ...(input.launch.accountRecipe
+              ? {
+                  accountAcquisition: {
+                    generation: acquisitionGeneration,
+                    recipe: input.launch.accountRecipe
+                  }
+                }
+              : {})
+          }
     },
     session: {
       connection: input.connection,
@@ -166,6 +187,7 @@ export function createClaudeSessionPublication(input: {
       // An unread catalog is unavailable, not empty.
       commands: new ClaudeSlashCommandCatalog(),
       dispatchSequence: 0,
+      latestReadDispatchSequence: 0,
       optionMutationSequence: 0,
       options: new Map(input.launch.savedOptions.options),
       capabilities: [],
@@ -179,6 +201,7 @@ export function createClaudeSessionPublication(input: {
         )
       ),
       fastModeAtStart: false,
+      ...(input.launch.readOnly ? { readOnly: true } : {}),
       translator: input.translator,
       delivery: input.delivery,
       events: input.request.events,

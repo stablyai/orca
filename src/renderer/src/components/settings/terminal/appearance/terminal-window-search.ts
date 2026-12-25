@@ -47,7 +47,7 @@ export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.terminal.search.cfdaed8dae', 'Horizontal padding'),
     description: translate(
       'auto.components.settings.terminal.search.75691e4911',
-      'Horizontal padding around the terminal grid in pixels.'
+      'Space on each side of the terminal, in pixels.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.e8baf0d12c', 'padding'),
@@ -63,7 +63,7 @@ export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.terminal.search.3fdccf0277', 'Vertical padding'),
     description: translate(
       'auto.components.settings.terminal.search.4655567c37',
-      'Vertical padding around the terminal grid in pixels.'
+      'Space above and below the terminal, in pixels.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.e8baf0d12c', 'padding'),

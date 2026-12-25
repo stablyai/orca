@@ -1,3 +1,4 @@
+import { watchBrowserHostPixelRatio } from './browser-host-pixel-ratio'
 import { isBrowserPagePlacedOnThisDesktop } from '@/store/slices/browser/hosts/browser-host-state'
 import {
   acceptBrowserGuestMetadata,
@@ -191,7 +192,7 @@ export function registerBrowserStateIpcBridge(
       capturePaintHolds.releaseAll()
     })
   }
-  unsubs.push(mirrorBrowserAgentViewports())
+  unsubs.push(mirrorBrowserAgentViewports(), watchBrowserHostPixelRatio())
   const unsubScreencast = window.api.browser.onScreencastViewportApplied?.((event) =>
     handleScreencastViewportApplied(event, setBrowserPageScreencastViewportSize, (token) =>
       window.api.browser.screencastViewportReady?.(token)
@@ -261,7 +262,7 @@ export function registerBrowserStateIpcBridge(
   )
   unsubs.push(
     // Why no runtime guard: only guests in this process ask, so SSH-routed pages in a server-owned workspace open here too.
-    window.api.browser.onOpenLinkInOrcaTab(({ browserPageId, url, activate }) => {
+    window.api.browser.onOpenLinkInOrcaTab(({ browserPageId, url, activate, referrerToken }) => {
       const store = useAppStore.getState()
       const sourcePage = Object.values(store.browserPagesByWorkspace)
         .flat()
@@ -286,7 +287,8 @@ export function registerBrowserStateIpcBridge(
         worktreeId: sourcePage.worktreeId,
         url,
         activate: activate ?? true,
-        placement
+        placement,
+        referrerToken
       })
       if (openedPageId) {
         markBrowserPageOpenedByPage(openedPageId)

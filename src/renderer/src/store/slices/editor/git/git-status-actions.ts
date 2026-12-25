@@ -228,11 +228,7 @@ export function createGitStatusActions(
           ? s.gitBranchLineTotalByWorktree
           : nextBranchLineTotal
             ? { ...s.gitBranchLineTotalByWorktree, [worktreeId]: nextBranchLineTotal }
-            : (() => {
-                const copy = { ...s.gitBranchLineTotalByWorktree }
-                delete copy[worktreeId]
-                return copy
-              })()
+            : omitKey(s.gitBranchLineTotalByWorktree, worktreeId)
 
         const nextHugeMap = hugeUnchanged
           ? s.gitStatusHugeByWorktree
@@ -283,7 +279,9 @@ export function createGitStatusActions(
             : { ...s.gitConflictOperationByWorktree, [worktreeId]: nextOperation },
           trackedConflictPathsByWorktree: trackedUnchanged
             ? s.trackedConflictPathsByWorktree
-            : { ...s.trackedConflictPathsByWorktree, [worktreeId]: currentTracked },
+            : Object.keys(currentTracked).length === 0
+              ? omitKey(s.trackedConflictPathsByWorktree, worktreeId)
+              : { ...s.trackedConflictPathsByWorktree, [worktreeId]: currentTracked },
           gitBranchCompareSummaryByWorktree: nextBranchCompareSummaries,
           gitBranchChangesByWorktree: nextBranchChanges
         }
@@ -299,25 +297,24 @@ export function createGitStatusActions(
         if (prev === operation) {
           return s
         }
-        // Why: when the operation clears on a non-active worktree, also clear tracked conflict paths — same as setGitStatus does for the active one.
-        const nextTracked =
-          operation === 'unknown' && prev !== 'unknown'
-            ? {}
-            : s.trackedConflictPathsByWorktree[worktreeId]
-        const trackedUnchanged = nextTracked === s.trackedConflictPathsByWorktree[worktreeId]
+        // Why: when the operation clears on a non-active worktree, omit the cleared map so empty entries do not linger.
+        const shouldClearTracked =
+          operation === 'unknown' &&
+          prev !== 'unknown' &&
+          Object.hasOwn(s.trackedConflictPathsByWorktree, worktreeId)
         return {
           gitConflictOperationByWorktree: {
             ...s.gitConflictOperationByWorktree,
             [worktreeId]: operation
           },
-          ...(trackedUnchanged
-            ? {}
-            : {
-                trackedConflictPathsByWorktree: {
-                  ...s.trackedConflictPathsByWorktree,
-                  [worktreeId]: nextTracked
-                }
-              })
+          ...(shouldClearTracked
+            ? {
+                trackedConflictPathsByWorktree: omitKey(
+                  s.trackedConflictPathsByWorktree,
+                  worktreeId
+                )
+              }
+            : {})
         }
       })
   }

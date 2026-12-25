@@ -1,12 +1,15 @@
+import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import {
+  DIRTY_WORKTREE_REMOVAL_DETAIL,
   SUBMODULE_DIRTY_REMOVAL_DETAIL,
   SUBMODULE_REMOVAL_REFUSAL
 } from '../../../../shared/worktree/removal/removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
+import { forEachPorcelainV1Record } from '../../source-control/status/porcelain-v1-records'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 import { isAtOrInsideLink } from '../../../../shared/git/paths/git-shared-link-rows'
 import type {
@@ -15,6 +18,7 @@ import type {
 } from '../worktree-operation-options'
 import {
   WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS,
+  getErrorCode,
   gitExecOptions
 } from '../worktree-operation-options'
 import { hasWorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
@@ -28,17 +32,26 @@ import {
   readWorktreeSubmodules
 } from './worktree-submodule-repositories'
 
+export class WorktreeStatusRefusal extends Error {
+  constructor(
+    message: string,
+    readonly stdout?: string
+  ) {
+    super(message)
+  }
+}
+
 export async function assertWorktreeCleanForRemoval(
   worktreePath: string,
   force = false,
   options: WorktreeRemovalPreflightOptions = {},
   adminDirectory?: string
 ): Promise<void> {
-  if (force) {
+  const { ignoredUntrackedPaths = [], discardSubmoduleWork = false, ...gitOptions } = options
+  if (force && discardSubmoduleWork) {
     return
   }
 
-  const { ignoredUntrackedPaths = [], ...gitOptions } = options
   const { hostWorktreePath, execution: hostExecution } = removalCheckExecution(
     worktreePath,
     gitOptions
@@ -49,12 +62,41 @@ export async function assertWorktreeCleanForRemoval(
         env: { ...process.env, GIT_DIR: join(worktreePath, '.git'), GIT_WORK_TREE: worktreePath }
       }
     : hostExecution
+  if (force) {
+    let gitDir: string | undefined
+    let hasSubmodule: boolean
+    try {
+      gitDir = adminDirectory ?? (await resolveGitDir(worktreePath, gitOptions))
+      hasSubmodule = await containsSubmoduleCheckout(hostWorktreePath, execution, gitDir)
+    } catch (error) {
+      if (execution.signal?.aborted) {
+        throw error
+      }
+      if (gitDir) {
+        try {
+          await lstat(gitDir)
+        } catch (statError) {
+          if (getErrorCode(statError) === 'ENOENT') {
+            throw statError
+          }
+        }
+      }
+      throw new Error(SUBMODULE_REMOVAL_REFUSAL)
+    }
+    if (
+      hasSubmodule &&
+      !(await canForceRemoveWorktreeSubmodules(hostWorktreePath, gitDir, hostExecution))
+    ) {
+      throw new Error(SUBMODULE_REMOVAL_REFUSAL)
+    }
+    return
+  }
   // Native Windows deletion bypasses Git, so Git's refusal must hold here, before any status read.
   if (
     adminDirectory &&
     (await containsSubmoduleCheckout(worktreePath, execution, adminDirectory))
   ) {
-    throw new Error(SUBMODULE_DIRTY_REMOVAL_DETAIL)
+    throw new WorktreeStatusRefusal(SUBMODULE_DIRTY_REMOVAL_DETAIL)
   }
   // Windows refused above; elsewhere a failed probe leaves the decision to Git's refusal and the delete-slot recheck.
   const readSubmoduleCheckoutGitDir = async (): Promise<string | null> => {
@@ -67,8 +109,26 @@ export async function assertWorktreeCleanForRemoval(
     )
     return found ? gitDir : null
   }
+  const dirtyDetail = async () =>
+    (await readSubmoduleCheckoutGitDir())
+      ? SUBMODULE_DIRTY_REMOVAL_DETAIL
+      : DIRTY_WORKTREE_REMOVAL_DETAIL
   const useNullTerminatedStatus = ignoredUntrackedPaths.length > 0
-  const { stdout } = await gitExecFileAsync(cleanStatusArgs(useNullTerminatedStatus), execution)
+  const { stdout } = await gitExecFileAsync(
+    cleanStatusArgs(useNullTerminatedStatus),
+    execution
+  ).catch(async (error: unknown) => {
+    // A partial status listing is not an orphan-checkout diagnostic.
+    if (
+      error instanceof Error &&
+      'stdout' in error &&
+      typeof error.stdout === 'string' &&
+      /^(?:[ MADRCUT][ MADRCUT]|\?\?) /.test(error.stdout)
+    ) {
+      throw new WorktreeStatusRefusal(`${await dirtyDetail()} ${error.message}`)
+    }
+    throw error
+  })
   // Use the same entries for the verdict and the error message.
   const blockingEntries = useNullTerminatedStatus
     ? getBlockingUntrackedStatusEntries(stdout, ignoredUntrackedPaths)
@@ -83,15 +143,7 @@ export async function assertWorktreeCleanForRemoval(
   }
 
   const blockingStatus = blockingEntries ? blockingEntries.join('\n') : stdout
-  if (await readSubmoduleCheckoutGitDir()) {
-    // Force Delete also destroys submodule-only commits; put that detail before stdout for the formatter.
-    throw new Error(`${SUBMODULE_DIRTY_REMOVAL_DETAIL}\n${blockingStatus.trim()}`)
-  }
-
-  // Render filtered entries without raw NULs or tolerated shared links.
-  throw Object.assign(new Error('Worktree has uncommitted or untracked changes.'), {
-    stdout: blockingStatus
-  })
+  throw new WorktreeStatusRefusal(await dirtyDetail(), blockingStatus)
 }
 
 /**
@@ -256,8 +308,12 @@ function getBlockingUntrackedStatusEntries(
         .replace(/\\/g, '/')
     )
     .filter((entry) => entry && !entry.split('/').includes('..'))
-  return status
-    .split('\0')
-    .filter(Boolean)
-    .filter((entry) => !entry.startsWith('?? ') || !isAtOrInsideLink(entry.slice(3), ignored))
+  const blocking: string[] = []
+  forEachPorcelainV1Record(status, (entry, originalPath) => {
+    if (entry.startsWith('?? ') && isAtOrInsideLink(entry.slice(3), ignored)) {
+      return
+    }
+    blocking.push(originalPath ? `${entry.slice(0, 3)}${originalPath} -> ${entry.slice(3)}` : entry)
+  })
+  return blocking
 }

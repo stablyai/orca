@@ -1,5 +1,11 @@
-import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
+import { applyClaudeAccount, type ClaudeAccountCommand } from './agent-session-claude-account'
+import {
+  applyAccountMove,
+  reconcileAccountMove,
+  type AccountMoveCommand
+} from './agent-session-account-move'
 import type {
+  AgentSessionBotContextKeys,
   AgentSessionProviderConversationTitle,
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -31,9 +37,12 @@ import {
 } from '../ownership/agent-session-provider-handle-transition'
 import { releaseAgentSessionOwnerAfterSurfaceClose } from '../ownership/agent-session-surface-release-transition'
 import {
+  recordAgentSessionBotContextKeys,
   recordAgentSessionInstructionsKey,
+  withoutAgentSessionBotContextKeys,
   withOpenedAgentSessionInstructionsKey,
-  type AgentSessionInstructionsReceipt
+  type AgentSessionInstructionsReceipt,
+  type AgentSessionLaunchedInstructions
 } from './agent-session-instructions-receipt'
 import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory'
 import {
@@ -95,9 +104,11 @@ export type AgentSessionRecordCommand =
       kind: 'provider-handle'
       args: WithoutRecord<typeof recordAgentSessionProviderHandle>
       /** The launch's instructions, recorded when the open confirms the agent was given them. */
-      launched?: { key: string; rebuilt: boolean } | null
+      launched?: AgentSessionLaunchedInstructions | null
     }
   | { kind: 'instructions-key'; receipt: AgentSessionInstructionsReceipt }
+  | { kind: 'clear-bot-context-keys'; fence?: number }
+  | { kind: 'bot-context-keys'; keys: AgentSessionBotContextKeys }
   | { kind: 'resume-point'; args: WithoutRecord<typeof reviseAgentSessionProviderResumePoint> }
   | {
       kind: 'release-surface'
@@ -106,8 +117,7 @@ export type AgentSessionRecordCommand =
   | { kind: 'cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'clear-cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'skip-async-questions'; itemId: string }
-  | { kind: 'claude-account'; account: ClaudeAccountBinding | null; now: number }
-  | { kind: 'claude-account-repick-settled'; pick: number }
+  | ClaudeAccountCommand
   | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn }
   | { kind: 'rewind'; fence: number; rewind: AgentSessionRewindRecord }
   | { kind: 'sleep'; now: number; fence: number }
@@ -120,6 +130,7 @@ export type AgentSessionRecordCommand =
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
   | { kind: 'pooled-run-part-ended'; workload: string }
+  | AccountMoveCommand
   | AgentSessionProviderSwitchCommand
 
 export type AgentSessionRecordCommandResult<C extends AgentSessionRecordCommand> = C extends {
@@ -186,8 +197,12 @@ export function applyAgentSessionRecordCommand(
     case 'process':
       next = commitAgentSessionProcessIdentity({ ...command.args, record })
       break
+    case 'account-move':
+      next = applyAccountMove(record, command)
+      break
     case 'prove':
       next = applyAgentSessionOwnerProof(record, command.args, command.leaseTtlMs)
+      next = reconcileAccountMove(record, next, command.args.launchAccount.kind)
       break
     case 'evict':
       next = evictAgentSessionOwner({ ...command.args, record })
@@ -205,6 +220,12 @@ export function applyAgentSessionRecordCommand(
     case 'instructions-key':
       next = recordAgentSessionInstructionsKey(record, command.receipt)
       break
+    case 'clear-bot-context-keys':
+      next = withoutAgentSessionBotContextKeys(record, command.fence)
+      break
+    case 'bot-context-keys':
+      next = recordAgentSessionBotContextKeys(record, command.keys)
+      break
     case 'resume-point':
       next = reviseAgentSessionProviderResumePoint({ ...command.args, record })
       break
@@ -220,24 +241,10 @@ export function applyAgentSessionRecordCommand(
     case 'skip-async-questions':
       next = { ...record, asyncQuestionsSkippedThrough: command.itemId }
       break
-    case 'claude-account': {
-      const { claudeAccount: _previous, ...rest } = record
-      const pick =
-        (typeof record.claudeAccountPicks === 'number' ? record.claudeAccountPicks : 0) + 1
-      const picked = {
-        ...rest,
-        claudeAccountPicks: pick,
-        claudeAccountRepick: pick,
-        updatedAt: command.now
-      }
-      next = command.account ? { ...picked, claudeAccount: command.account } : picked
+    case 'claude-account':
+    case 'claude-account-repick-settled':
+      next = applyClaudeAccount(record, command)
       break
-    }
-    case 'claude-account-repick-settled': {
-      const { claudeAccountRepick: owed, ...rest } = record
-      next = owed === command.pick ? rest : record
-      break
-    }
     case 'last-turn': {
       const { lastTurn: previous, ...rest } = record
       next = command.lastTurn ? { ...rest, lastTurn: command.lastTurn } : previous ? rest : record

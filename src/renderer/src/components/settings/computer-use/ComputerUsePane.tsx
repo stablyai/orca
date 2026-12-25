@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Accessibility, Camera, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { toast } from 'sonner'
 import type {
   ComputerUsePermissionId,
@@ -17,6 +18,7 @@ import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { COMPUTER_USE_SETTINGS_TARGET_ID } from './computer-use-search'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type PermissionDefinition = {
   id: ComputerUsePermissionId
@@ -105,6 +107,10 @@ function ComputerUseSetup(): React.JSX.Element {
     (permission) => stateById.get(permission.id) === 'granted'
   ).length
   const allGranted = grantedCount === PERMISSIONS.length
+  const feedback = useStatusAnnouncement(
+    4000,
+    allGranted ? 'sr-only' : 'block text-xs text-muted-foreground'
+  )
   const checking = loading && states.length === 0
   const setupUnavailable = helperUnavailableReason !== null
   const resetAccessDisabled =
@@ -170,10 +176,7 @@ function ComputerUseSetup(): React.JSX.Element {
     setLoading(true)
     try {
       const result = await window.api.computerUsePermissions.getStatus()
-      if (operationId !== permissionOperationSequence.current) {
-        return
-      }
-      if (!mountedRef.current) {
+      if (operationId !== permissionOperationSequence.current || !mountedRef.current) {
         return
       }
       setPlatform(result.platform)
@@ -184,12 +187,11 @@ function ComputerUseSetup(): React.JSX.Element {
         return
       }
       toast.error(
-        error instanceof Error
-          ? error.message
-          : translate(
-              'auto.components.settings.ComputerUsePane.2168fa5ab0',
-              'Could not load Computer Use permissions'
-            )
+        readIpcErrorDetail(error) ??
+          translate(
+            'auto.components.settings.ComputerUsePane.2168fa5ab0',
+            'Could not load Computer Use permissions'
+          )
       )
     } finally {
       if (operationId === permissionOperationSequence.current && mountedRef.current) {
@@ -213,6 +215,7 @@ function ComputerUseSetup(): React.JSX.Element {
 
   const openPermission = async (id: ComputerUsePermissionId): Promise<void> => {
     useAppStore.getState().recordFeatureInteraction('computer-use-setup')
+    feedback.clear()
     setPendingId(id)
     try {
       const result = await window.api.computerUsePermissions.openSetup({ id })
@@ -234,7 +237,7 @@ function ComputerUseSetup(): React.JSX.Element {
           )
         )
       } else {
-        toast.message(
+        feedback.announce(
           result.platform === 'darwin'
             ? t(
                 'auto.components.settings.ComputerUsePane.740766c291',
@@ -249,12 +252,11 @@ function ComputerUseSetup(): React.JSX.Element {
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.ComputerUsePane.5c45349665',
-                'Could not open Computer Use permissions'
-              )
+          readIpcErrorDetail(error) ??
+            t(
+              'auto.components.settings.ComputerUsePane.5c45349665',
+              'Could not open Computer Use permissions'
+            )
         )
       }
     } finally {
@@ -269,6 +271,7 @@ function ComputerUseSetup(): React.JSX.Element {
       return
     }
 
+    feedback.clear()
     resettingRef.current = true
     const operationId = ++permissionOperationSequence.current
     setResetting(true)
@@ -283,7 +286,7 @@ function ComputerUseSetup(): React.JSX.Element {
       setPlatform(result.platform)
       setStates(result.permissions)
       setHelperUnavailableReason(result.helperUnavailableReason)
-      toast.message(
+      feedback.announce(
         t('auto.components.settings.ComputerUsePane.f189f448a3', 'Reset Computer Use access')
       )
     } catch (error) {
@@ -291,12 +294,11 @@ function ComputerUseSetup(): React.JSX.Element {
         return
       }
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.ComputerUsePane.3383ea1aab',
-              'Could not reset Computer Use permissions'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.settings.ComputerUsePane.3383ea1aab',
+            'Could not reset Computer Use permissions'
+          )
       )
     } finally {
       if (operationId === permissionOperationSequence.current && mountedRef.current) {
@@ -328,6 +330,7 @@ function ComputerUseSetup(): React.JSX.Element {
                 ) : null}
               </div>
               <p className="text-xs text-muted-foreground">{summaryDescription}</p>
+              {feedback.statusRegion}
             </div>
             <Button
               variant="outline"

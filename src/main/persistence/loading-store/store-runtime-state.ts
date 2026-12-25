@@ -129,7 +129,7 @@ export class StoreRuntimeState {
   state!: PersistedState
   readonly dataFile: string
   readonly storageAuthority: AutomationStorageAuthority
-  readonly profileStateAuthority: ProfileStatePersistenceAuthority | undefined
+  profileStateAuthority: ProfileStatePersistenceAuthority | undefined
   readonly paneShellPath: (defaultShell: string | undefined) => string
   readonly deferredShellHistoryWorktreeIds = new Set<string>()
   automationListProjectionCache: AutomationListProjectionCache | null = null
@@ -179,6 +179,8 @@ export class StoreRuntimeState {
   readonly gitUsernameCache = new Map<string, string>()
   readonly protectedSecrets: ProtectedSecretPersistence
   loadNeedsSave = false
+  /** As of the load's sweeps: a later failed record read must not reopen what they purged. */
+  loadProvedReposUnmoved = false
   originalExperimentalNativeChat?: { readonly experimentalNativeChat: unknown }
   flushOrThrow!: () => void
   runDurableMutation!: RunDurableMutationFn

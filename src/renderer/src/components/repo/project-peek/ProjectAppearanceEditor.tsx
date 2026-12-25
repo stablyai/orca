@@ -11,6 +11,7 @@ import {
   type RepoAppearanceUpdate
 } from '../../settings/repository/identity/use-repository-icon-actions'
 import type { ProjectRemoteDisplay } from './project-remote-display'
+import { useRepoMarkAppearance } from '../RepoMark'
 import { GlyphPanel, LettersPanel, useSuggestedMonogram } from './ProjectIconStylePanels'
 import { ProjectImageSourceList } from './ProjectImageSourceList'
 
@@ -25,9 +26,8 @@ function autoColorFor(repo: Repo, autoColor: string): string {
   return explicitRepoMarkColor(repo.badgeColor) ?? autoColor
 }
 
-function iconStyleOf(repoIcon: Repo['repoIcon']): IconStyle {
-  // No chosen icon means the default letters.
-  if (repoIcon == null || repoIcon.type === 'letters') {
+function iconStyleOf(repoIcon: RepoIcon): IconStyle {
+  if (repoIcon.type === 'letters') {
     return 'letters'
   }
   return repoIcon.type === 'image' ? 'image' : 'icon'
@@ -67,7 +67,8 @@ export function ProjectAppearanceEditor({
     return updateRepo(repoId, updates)
   }
   const actions = useRepositoryIconActions(repo, writeAppearance)
-  const [style, setStyle] = React.useState<IconStyle>(() => iconStyleOf(repo.repoIcon))
+  const { icon } = useRepoMarkAppearance(repo)
+  const [style, setStyle] = React.useState<IconStyle>(() => iconStyleOf(icon))
   const suggestedLetters = useSuggestedMonogram(repo)
   const setIcon = (repoIcon: RepoIcon | null): void => {
     void writeAppearance(repo.id, { repoIcon })
@@ -77,7 +78,7 @@ export function ProjectAppearanceEditor({
     setStyle(next)
     const current = intendedIcon()
     // Letters need no further input, so switching to them previews the smart pick right away.
-    if (next === 'letters' && current != null && current.type !== 'letters') {
+    if (next === 'letters' && suggestedLetters && current != null && current.type !== 'letters') {
       setIcon({ type: 'letters', text: suggestedLetters })
       previewedFromRef.current = { icon: current, epoch: appearanceEpoch }
       return

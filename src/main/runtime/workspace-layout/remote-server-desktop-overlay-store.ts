@@ -26,6 +26,10 @@ export const REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME = 'remote-server-desktop-ov
 export class RemoteServerDesktopOverlayStore {
   private readonly file: PerServerJsonFile<PersistedServerOverlay>
   private readonly entries: Map<string, PersistedServerOverlay>
+  private readonly mergedCache = new Map<
+    string,
+    { readonly entry: PersistedServerOverlay; readonly merged: PureClientDesktopOverlay | null }
+  >()
 
   constructor(debounceMs?: number) {
     this.file = new PerServerJsonFile(
@@ -38,6 +42,7 @@ export class RemoteServerDesktopOverlayStore {
   }
 
   initialize(profileDirectory: string): void {
+    this.mergedCache.clear()
     this.file.initialize(profileDirectory)
   }
 
@@ -58,6 +63,7 @@ export class RemoteServerDesktopOverlayStore {
     const entry: PersistedServerOverlay = existing ?? { draftsInitialized: false, byWindow: {} }
     migrateStoredSessionIntoOverlay(environmentId, entry, readStoredSession())
     this.entries.set(environmentId, entry)
+    this.mergedCache.delete(environmentId)
     this.file.scheduleSave()
   }
 
@@ -69,6 +75,7 @@ export class RemoteServerDesktopOverlayStore {
     }
     const changed = removeWorkspacesFromOverlayEntry(entry, removedWorktreeIds)
     if (changed) {
+      this.mergedCache.delete(environmentId)
       this.file.markMutated(environmentId)
       this.file.scheduleSave()
     }
@@ -80,7 +87,8 @@ export class RemoteServerDesktopOverlayStore {
     environmentId: string,
     windowKey: string,
     patch: PureClientDesktopOverlayPatch,
-    isWindowLive?: (key: string) => boolean
+    isWindowLive?: (key: string) => boolean,
+    preserveRemovedBrowserTab?: (browserTabId: string) => boolean
   ): boolean {
     this.file.markMutated(environmentId)
     let entry = this.entries.get(environmentId)
@@ -88,12 +96,20 @@ export class RemoteServerDesktopOverlayStore {
       entry = { draftsInitialized: false, byWindow: {} }
       this.entries.set(environmentId, entry)
     }
-    const changed = applyOverlayPatchToEntry(entry, windowKey, patch, isWindowLive)
+    const changed = applyOverlayPatchToEntry(
+      entry,
+      windowKey,
+      patch,
+      isWindowLive,
+      preserveRemovedBrowserTab
+    )
     if (!entry.draftsInitialized && Object.keys(entry.byWindow).length === 0) {
       this.entries.delete(environmentId)
+      this.mergedCache.delete(environmentId)
       return false
     }
     if (changed) {
+      this.mergedCache.delete(environmentId)
       this.file.scheduleSave()
     }
     return changed
@@ -101,14 +117,26 @@ export class RemoteServerDesktopOverlayStore {
 
   getMerged(environmentId: string): PureClientDesktopOverlay | null {
     const entry = this.entries.get(environmentId)
-    return entry ? mergeOverlayEntry(entry) : null
+    if (!entry) {
+      this.mergedCache.delete(environmentId)
+      return null
+    }
+    const cached = this.mergedCache.get(environmentId)
+    if (cached && cached.entry === entry) {
+      return cached.merged
+    }
+    const merged = mergeOverlayEntry(entry)
+    this.mergedCache.set(environmentId, { entry, merged })
+    return merged
   }
 
   remove(environmentId: string): void {
+    this.mergedCache.delete(environmentId)
     this.file.remove(environmentId)
   }
 
   dispose(): void {
+    this.mergedCache.clear()
     this.file.dispose()
   }
 }

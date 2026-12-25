@@ -37,6 +37,8 @@ type PRFileContentRequestArgs = {
   file: GitHubPRFile
   headSha: string
   baseSha: string
+  /** A Reload or expand click; kept out of the cache key. */
+  wakeWslDistro?: boolean
 }
 
 function touchPRFileContentCache(
@@ -107,7 +109,8 @@ export function evictPRFileContentRequest(
 export function loadPRFileContents(args: PRFileContentRequestArgs): Promise<GitHubPRFileContents> {
   const cacheKey = getPRFileContentCacheKey(args)
   const cached = prFileContentCache.get(cacheKey)
-  if (cached) {
+  // A wake read never joins a passive read in flight, which a stopped distro would refuse.
+  if (cached && !(args.wakeWslDistro && cached.value instanceof Promise)) {
     touchPRFileContentCache(cacheKey, cached.value)
     return Promise.resolve(cached.value)
   }
@@ -140,7 +143,8 @@ export function loadPRFileContents(args: PRFileContentRequestArgs): Promise<GitH
           oldPath: args.file.oldPath,
           status: args.file.status,
           headSha: args.headSha,
-          baseSha: args.baseSha
+          baseSha: args.baseSha,
+          ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
   )
     .then((contents) => {

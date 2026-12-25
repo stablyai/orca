@@ -63,12 +63,6 @@ export function restoredClaudeStructuredSessionOptions(
   )
 }
 
-const CLAUDE_STRUCTURED_OPTION_KEYS = new Set(['model', 'effort', 'fastMode', 'interactionMode'])
-
-export function isClaudeStructuredOptionKey(key: string): boolean {
-  return CLAUDE_STRUCTURED_OPTION_KEYS.has(key)
-}
-
 /** Native writers can replace more than their named input; uncertain writes retire that proof. */
 export function beginClaudeInputWrite(session: ClaudeSession, key: string, value?: string): number {
   const affected =

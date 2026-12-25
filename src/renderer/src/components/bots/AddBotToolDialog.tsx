@@ -21,6 +21,7 @@ import { useBotHostLabel } from './use-bot-host-label'
 
 /** The tool editor once the bot's tool context (and a saved tool) is read; Add by URL hosts it too. */
 export function LoadedEditor({
+  heading,
   bot,
   name,
   close,
@@ -29,6 +30,7 @@ export function LoadedEditor({
 }: {
   bot: Bot
   name?: string
+  heading?: React.ReactNode
   close: () => void
   /** After a save, with the tool as the host keeps it; defaults to close. */
   onSaved?: (tool: BotOwnTool) => void
@@ -66,12 +68,15 @@ export function LoadedEditor({
   }, [hostId, botId, name])
   if (!loaded || view.status !== 'ready') {
     return (
-      <p className="text-xs text-muted-foreground" role="status">
-        {error ??
-          (view.status === 'error'
-            ? view.message
-            : t('settings.bots.tools.details.reading', 'Reading tool details…'))}
-      </p>
+      <div className="scrollbar-sleek min-h-0 overflow-y-auto wrap-anywhere">
+        {heading}
+        <p className="text-xs text-muted-foreground" role="status">
+          {error ??
+            (view.status === 'error'
+              ? view.message
+              : t('settings.bots.tools.details.reading', 'Reading tool details…'))}
+        </p>
+      </div>
     )
   }
   const taken = new Set(
@@ -84,6 +89,7 @@ export function LoadedEditor({
   )
   return (
     <BotToolEditor
+      heading={heading}
       {...loaded}
       host={host}
       taken={taken}
@@ -109,12 +115,15 @@ export function AddBotToolDialog({
   bot,
   open,
   onOpenChange,
-  name
+  name,
+  onSaved
 }: {
   bot: Bot
   open: boolean
   onOpenChange: (open: boolean) => void
   name?: string
+  /** After a save, with the saved tool; the host closes the dialog. Defaults to closing it. */
+  onSaved?: (tool: BotOwnTool) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
@@ -148,6 +157,7 @@ export function AddBotToolDialog({
             bot={bot}
             name={name}
             close={() => onOpenChange(false)}
+            onSaved={onSaved}
             onSavingChange={setSaving}
           />
         ) : null}

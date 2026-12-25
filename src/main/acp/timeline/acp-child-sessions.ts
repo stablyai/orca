@@ -78,6 +78,12 @@ export class AcpChildSessions {
     return events
   }
 
+  /** Keeps the latest reply so a late completion can still publish it. */
+  acknowledgeStop(id: string): ProviderTimelineEvent[] {
+    this.subagents.acknowledgeStop(id)
+    return this.settle(id)
+  }
+
   dispose(): void {
     this.openText.clear()
     this.replies.clear()
@@ -180,16 +186,17 @@ export class AcpChildSessions {
         this.executing.add(child.agentId)
       }
     } else {
-      this.running.delete(child.agentId)
-      this.executing.delete(child.agentId)
       this.replies.delete(child.agentId)
-      this.activeCalls.clearChild(child.agentId)
-      events.push(
-        ...this.closeText(`${child.agentId}:assistant`),
-        ...this.closeText(`${child.agentId}:reasoning`)
-      )
+      events.push(...this.settle(child.agentId))
     }
     return events
+  }
+
+  private settle(id: string): ProviderTimelineEvent[] {
+    this.running.delete(id)
+    this.executing.delete(id)
+    this.activeCalls.clearChild(id)
+    return [...this.closeText(`${id}:assistant`), ...this.closeText(`${id}:reasoning`)]
   }
 
   /** Messages and tools only; a child's plans, usage and commands are not the root's. */

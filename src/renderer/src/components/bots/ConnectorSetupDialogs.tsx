@@ -8,10 +8,7 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import type { BotConnectorId } from './AddConnectorDialog'
 import { openGitHubInstallPage } from './github/github-install-page'
 import { refreshGoogle } from './google/google-connect-client'
-import {
-  answerGoogleSetup,
-  startGoogleSetupInChat
-} from './google/setup-cards/google-setup-run-store'
+import { startImportedGoogleSetupInChat } from './google/setup-cards/google-setup-run-store'
 import { botErrorMessage } from './bot-presentation'
 import { handOffConnectorSetup } from './connector-setup-handoff'
 import { useOwnedDiscordSetup } from './discord/DiscordSetupMount'
@@ -71,9 +68,9 @@ export function useConnectorSetup(bot: Bot): {
           setSetupOpen('google')
         } else {
           // The app is here: only the owner's sign-in is left, on the setup's own sign-in card.
-          void startGoogleSetupInChat(bot, 'add-connector')
-            .then(() => answerGoogleSetup(bot, 'path', ['import']))
-            .catch((error: unknown) => toast.error(botErrorMessage(error)))
+          void startImportedGoogleSetupInChat(bot).catch((error: unknown) =>
+            toast.error(botErrorMessage(error))
+          )
         }
       })
       return

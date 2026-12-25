@@ -141,17 +141,19 @@ export function useAddRepoLocalFolderFlow({
           const scan = await scanNestedRepos(path, undefined, {
             scanId,
             runtimeEnvironmentId: activeRuntimeEnvironmentId ?? null,
-            onProgress: (progressScan) => {
-              if (
-                gen !== localAddGenRef.current ||
-                mode === 'batch' ||
-                progressScan.selectedPathKind !== 'non_git_folder' ||
-                progressScan.repos.length === 0
-              ) {
-                return
-              }
-              showReview({ scan: progressScan, inProgress: true })
-            }
+            onProgress:
+              mode === 'batch'
+                ? undefined
+                : (progressScan) => {
+                    if (
+                      gen !== localAddGenRef.current ||
+                      progressScan.selectedPathKind !== 'non_git_folder' ||
+                      progressScan.repos.length === 0
+                    ) {
+                      return
+                    }
+                    showReview({ scan: progressScan, inProgress: true })
+                  }
           })
           if (gen !== localAddGenRef.current) {
             return { status: 'cancelled' }

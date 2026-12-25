@@ -9,6 +9,7 @@ import {
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { digestPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
+import { codexTerminalRowIdentity } from '../journal/codex-frame-row-write'
 import { codexMcpElicitationRelayFence } from '../prompts/codex-prompt-registry-bounds'
 import { openKeptCodexState, readKeptThread, type KeptCodexSnapshot } from './codex-kept-snapshot'
 import { readBounded } from './codex-kept-loaded-threads'
@@ -132,6 +133,15 @@ export async function reopenKeptCodexState(input: {
         : []
   )
   const settled = helpers.leads.settled
+  const missingPrimaryFailures: KeptCodexTurn[] = []
+  for (const turn of all) {
+    if (turn.threadId === input.threadId && turn.status === 'failed' && turn.error != null) {
+      const key = agentJournalItemKey(codexTerminalRowIdentity(turn.threadId, turn.turnId))
+      if (!(await input.journal?.reads.itemBody(key).catch(() => null))) {
+        missingPrimaryFailures.push(turn)
+      }
+    }
+  }
   return {
     ...kept,
     turns: all.map((turn) =>
@@ -140,8 +150,22 @@ export async function reopenKeptCodexState(input: {
     spawns,
     ...(open ? { open } : {}),
     // Last, after restate: the tracker has seen each such helper working, so this end closes it.
-    settleUnrebuilt: () =>
+    settleUnrebuilt: () => {
       settleKeptCodexHelperTurns(input.translator, input.sessionId, input.threadId, settle)
+      for (const { threadId, turnId, completedAt, error } of missingPrimaryFailures) {
+        input.translator.handle({
+          type: 'notification',
+          sessionId: input.sessionId,
+          threadId,
+          method: 'error',
+          ...(typeof completedAt === 'number' ? { observedAt: completedAt * 1000 } : {}),
+          params: { threadId, turnId, error, willRetry: false }
+        })
+      }
+      if (missingPrimaryFailures.length > 0) {
+        input.translator.flush()
+      }
+    }
   }
 }
 

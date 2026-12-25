@@ -6,6 +6,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { isProvenProcessExit } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { keepsExitedPane } from '../../terminal/lifecycle/exited-split-pane-layout-close'
 import type { ExitedSplitPaneFacts } from '../../terminal/lifecycle/exited-split-pane-rule'
 import {
@@ -24,6 +25,8 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
   protected abstract findHandleForPtyRecord(
     ...args: Parameters<BindPtyIncarnationHandleMethods['findHandleForPtyRecord']>
   ): ReturnType<BindPtyIncarnationHandleMethods['findHandleForPtyRecord']>
+
+  protected notePaneExited(_paneKey: string, _exitCode: number, _ptyId: string): void {}
 
   /** Retire in the owning host partition; local writes strand SSH ghosts and alter foreign epochs. accepted=held surface, unpersisted=absent/refused partition, kept=main-retained exited pane. Remove closedPane in the same write. */
   protected stageTerminalSurfaceRetirements(
@@ -53,6 +56,13 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
         keepsExitedPane(current, surface, exit)
       ) {
         kept.push(surface)
+        if (isProvenProcessExit(exit.exitCode)) {
+          this.notePaneExited(
+            `${surface.parentTabId}:${surface.leafId}`,
+            exit.exitCode,
+            surface.ptyId
+          )
+        }
         continue
       }
       const retire = (session: WorkspaceSessionState): WorkspaceSessionState => {

@@ -1,4 +1,4 @@
-import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
+import { quoteSearchValue, type ParsedTaskQuery } from '../../../../shared/work-items/task-query'
 // Creation order aligns rich PR rows with numbered Search API issue pages.
 export const WORK_ITEM_NUMBER_SORT_QUALIFIER = 'sort:created-desc'
 
@@ -48,7 +48,7 @@ export function buildSearchQueryString(
 }
 
 export function quoteGitHubSearchValue(value: string): string {
-  return /[\s"]/.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value
+  return /[\s"]/.test(value) ? quoteSearchValue(value) : value
 }
 
 export function defaultOpenWorkItemQuery(): ParsedTaskQuery {

@@ -1,5 +1,9 @@
 import type { ClassifiedError } from '../../errors/classified-error'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
+import {
+  GITHUB_ISSUE_CLOSE_REASONS,
+  type GitHubIssueCloseReason
+} from '../../work-items/issue-mutation-types'
 import type { PRCheckDetail } from '../checks/check-types'
 import type { GitHubIssueTimelineItem, PRComment } from '../comments/comment-types'
 import type {
@@ -17,14 +21,30 @@ import type {
   GitHubRepositoryIdentity
 } from '../repositories/repository-identity'
 
+export const GITHUB_ISSUE_STATE_REASONS = [...GITHUB_ISSUE_CLOSE_REASONS, 'reopened'] as const
+export type GitHubIssueStateReason = (typeof GITHUB_ISSUE_STATE_REASONS)[number]
+
+export function getClosedIssueReason(
+  item: Pick<GitHubWorkItem, 'type' | 'state' | 'stateReason'>
+): GitHubIssueCloseReason | undefined {
+  if (item.type !== 'issue' || item.state !== 'closed') {
+    return undefined
+  }
+  return GITHUB_ISSUE_CLOSE_REASONS.find((reason) => reason === item.stateReason)
+}
+
 export type GitHubWorkItem = {
   id: string
   type: 'issue' | 'pr'
   number: number
   title: string
   state: 'open' | 'closed' | 'merged' | 'draft'
+  /** Issue-only; older hosts omit it. */
+  stateReason?: GitHubIssueStateReason | null
   url: string
   labels: string[]
+  /** 6-digit hex color per label name; absent on older hosts or uncolored labels. */
+  labelColors?: Record<string, string>
   updatedAt: string
   /** Cross-repo lists merge on it; older hosts omit it. */
   createdAt?: string
@@ -43,6 +63,8 @@ export type GitHubWorkItem = {
   changedFiles?: number
   /** Issue-only; older hosts omit it. */
   commentCount?: number
+  /** Issue-only; open blocking dependencies, omitted when none or the host lacks the summary. */
+  openBlockerCount?: number
   reviewDecision?: PRReviewDecision | null
   reviewRequests?: GitHubAssignableUser[]
   latestReviews?: GitHubPRReviewSummary[]

@@ -68,10 +68,8 @@ function listed(catalog: ReturnType<typeof state>) {
 
 describe('a moved project re-added on its host under a new id', () => {
   // Add on host gives the project the host's own id; the entry is linked by its folder instead.
-  it('lets the user hide the entry once the host lists the same folder', () => {
-    const { entries, canHide } = listed(state([hostRow('/home/dev//p2/')]))
-    expect(canHide).toEqual([true])
-    expect(entries).toEqual([])
+  it('is linked by a host row of the same folder', () => {
+    expect(wslMovedProjectHasHostRow(state([hostRow('/home/dev//p2/')]), P2)).toBe(true)
   })
 
   it('keeps the entry, and its chats reachable, while it holds chats', () => {
@@ -84,8 +82,16 @@ describe('a moved project re-added on its host under a new id', () => {
   })
 
   it('does not match the same folder on another distro, or another case', () => {
-    expect(listed(state([hostRow('/home/dev/p2', 'wsl-debian')])).canHide).toEqual([false])
-    expect(listed(state([hostRow('/home/Dev/p2')])).canHide).toEqual([false])
+    expect(wslMovedProjectHasHostRow(state([hostRow('/home/dev/p2', 'wsl-debian')]), P2)).toBe(
+      false
+    )
+    expect(wslMovedProjectHasHostRow(state([hostRow('/home/Dev/p2')]), P2)).toBe(false)
+  })
+
+  // A replacement without Git lists the folder as a folder project; the Git project is not there.
+  it('is not linked by a folder-kind row of the same folder', () => {
+    const row = { ...hostRow('/home/dev/p2'), kind: 'folder' as const }
+    expect(wslMovedProjectHasHostRow(state([row]), P2)).toBe(false)
   })
 })
 
@@ -109,5 +115,20 @@ describe('a moved folder re-added on its host', () => {
       wslMovedProjectHasHostRow(catalog([folderRow('/home/dev/p2', 'wsl-debian')]), FOLDER)
     ).toBe(false)
     expect(wslMovedProjectHasHostRow(catalog([folderRow('/home/Dev/p2')]), FOLDER)).toBe(false)
+  })
+})
+
+describe('a moved project deleted on its host', () => {
+  it('lets the user hide the entry while the distro host is still registered', () => {
+    const { entries, canHide } = listed(state([]))
+    expect(canHide).toEqual([true])
+    expect(entries).toEqual([])
+  })
+
+  it('keeps the entry, unhideable, once the distro host is removed', () => {
+    const catalog = { ...state([]), runtimeEnvironments: [wslEnvironment('wsl-debian', 'Debian')] }
+    const { entries, canHide } = listed(catalog)
+    expect(canHide).toEqual([false])
+    expect(entries.map((entry) => entry.project)).toEqual([P2])
   })
 })

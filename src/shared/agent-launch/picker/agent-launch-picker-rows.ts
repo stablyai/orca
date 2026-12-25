@@ -90,6 +90,8 @@ export function buildNewTabAgentMenuRows(args: {
   chatProgram: (agent: TuiAgent) => ChatProgramObservation
   /** Offer chats for agents the host lacks: the chat walks through installing and signing in. */
   offerAgentSetup?: boolean
+  /** Include installed chat-only agents (no CLI) even when the default surface is terminal. */
+  includeChatOnlyInstalled?: boolean
   hostPlatform?: string | null
 }): NewTabAgentMenuRow[] {
   const { settings } = args
@@ -116,7 +118,13 @@ export function buildNewTabAgentMenuRows(args: {
     ['missing', 'installable'].includes(args.chatProgram(agent))
   const chatToo = new Set<TuiAgent>()
   for (const agent of chatAgents) {
-    const displayed = nativeChatPreferenceFor(settings, agent)
+    // A refused chat-only install is not this host's agent, so the install-first fallback stays.
+    const chatOnly =
+      args.includeChatOnlyInstalled === true &&
+      !installed.includes(agent) &&
+      chatProgramInstalled(args.chatProgram(agent)) &&
+      args.hostChatAnswer(agent) === 'yes'
+    const displayed = chatOnly || nativeChatPreferenceFor(settings, agent)
     if (!displayed && (!installed.includes(agent) || !canOpen(agent))) {
       continue
     }

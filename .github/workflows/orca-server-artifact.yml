@@ -67,6 +67,12 @@ jobs:
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       TARGET: linux-${{ matrix.arch }}-glibc
+      ORCA_INSTALL_PATHS: |
+        .github/actions
+        config
+        native
+        src/packages
+        src/shared
     outputs:
       packed: ${{ steps.smoke.outcome == 'success' }}
     steps:
@@ -74,6 +80,7 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+          sparse-checkout: ${{ !inputs.ref && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
       # A release cut from a ref older than this workflow has nothing to pack; skip instead of failing.
       - name: Check the ref can pack the tarball
         id: supported
@@ -83,10 +90,16 @@ jobs:
           else
             echo '::notice::This ref predates the server-only tarball; skipping it.'
           fi
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: steps.supported.outputs.supported == 'true' && !inputs.ref && !github.event.repository.private
+        background: true
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
       - uses: ./.github/actions/install-node-dependencies
         if: steps.supported.outputs.supported == 'true'
         with:
           cache-pnpm-store: ${{ !inputs.ref }}
+      - wait: full-source
       - name: Pre-pull smoke container images
         id: pull-smoke-images
         if: steps.supported.outputs.supported == 'true'
@@ -103,8 +116,6 @@ jobs:
           name: ${{ inputs.template_artifact }}
           path: out/orcad-template
       # Without a release template, build this runner's slot the way the desktop template does.
-      - uses: ./.github/actions/build-mobile-web-bundle
-        if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == ''
       - name: Ensure Rust toolchain for host-slot build
         if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == ''
         run: |
@@ -115,6 +126,14 @@ jobs:
             export PATH="$HOME/.cargo/bin:$PATH"
           fi
           rustup target add "$(uname -m)-unknown-linux-musl" || true
+      # The template verifies this same host slot before using it.
+      - name: Build Node host slot during the mobile export
+        if: steps.supported.outputs.supported == 'true' && !inputs.ref && !inputs.template_artifact && !inputs.standalone_bun
+        id: node-slot
+        background: true
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
+      - uses: ./.github/actions/build-mobile-web-bundle
+        if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == ''
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == '' && inputs.standalone_bun
         with:
@@ -127,6 +146,7 @@ jobs:
           node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
           node config/scripts/native-build/build-journal-file-lock.mjs
           node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+      - wait: node-slot
       - name: Build this runner's template slot
         if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == ''
         env:
@@ -153,8 +173,9 @@ jobs:
         id: smoke
         if: steps.supported.outputs.supported == 'true'
         run: |
-          for image in ubuntu:24.04 debian:12-slim almalinux:8; do
-            echo "::group::$image"
+          images=(ubuntu:24.04 debian:12-slim almalinux:8)
+          pids=()
+          for image in "${images[@]}"; do
             docker run --rm --init \
               -v "$PWD/out/orca-server:/artifacts:ro" \
               -v "$PWD/config/scripts/orcad-distribution/server-artifact:/smoke:ro" \
@@ -162,13 +183,25 @@ jobs:
                 mkdir -p /tmp/runtime
                 tar -xzf /artifacts/orca-server-linux-${{ matrix.arch }}.tar.gz -C /tmp/runtime --strip-components=1
                 if [ -x /tmp/runtime/orcad/orcad ] && [ ! -d /tmp/runtime/runtimes ]; then
-                  BUN_BE_BUN=1 /tmp/runtime/orcad/orcad /smoke/smoke-orcad-server-artifact.mjs --archive /artifacts/orca-server-linux-${{ matrix.arch }}.tar.gz
+                  if [ "$(cat /tmp/runtime/orcad/.aot 2>/dev/null)" = "1" ]; then
+                    /tmp/runtime/orcad/orcad --orca-internal-child run-script /smoke/smoke-orcad-server-artifact.mjs --archive /artifacts/orca-server-linux-${{ matrix.arch }}.tar.gz
+                  else
+                    BUN_BE_BUN=1 /tmp/runtime/orcad/orcad /smoke/smoke-orcad-server-artifact.mjs --archive /artifacts/orca-server-linux-${{ matrix.arch }}.tar.gz
+                  fi
                 else
                   /tmp/runtime/runtimes/node-*/bin/node /smoke/smoke-orcad-server-artifact.mjs --archive /artifacts/orca-server-linux-${{ matrix.arch }}.tar.gz
                 fi
-              '
+              ' > "$RUNNER_TEMP/$image.log" 2>&1 &
+            pids+=("$!")
+          done
+          status=0
+          for i in "${!images[@]}"; do
+            wait "${pids[i]}" || status=1
+            echo "::group::${images[i]}"
+            cat "$RUNNER_TEMP/${images[i]}.log"
             echo '::endgroup::'
           done
+          exit "$status"
       - uses: actions/upload-artifact@v7
         if: steps.supported.outputs.supported == 'true'
         with:

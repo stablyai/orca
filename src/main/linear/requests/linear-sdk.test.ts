@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { setMainHttpClient } from '../../network/http-client'
+import { toLinearAccessError } from '../issues/context/linear-access-errors'
 import { classifyLinearWriteFailure } from '../issues/linear-issue-write-support'
 import { createLinearClient } from './linear-sdk'
 import { linearTransportErrorCodes } from './linear-request-recovery'
@@ -47,6 +48,35 @@ it('reports a write that Chromium reset as unconfirmed without resending it', as
   expect(transport.attempts()).toBe(1)
   expect(classifyLinearWriteFailure(error).kind).toBe('unconfirmed')
   expect(linearTransportErrorCodes(error)).toEqual(['net::ERR_CONNECTION_RESET'])
+})
+
+it('reports the exhausted window when Linear rejects a mutation before execution', async () => {
+  setMainHttpClient({
+    fetch: async () =>
+      Response.json(
+        { errors: [{ message: 'Quota exhausted', extensions: { code: 'RATELIMITED' } }] },
+        {
+          status: 400,
+          headers: {
+            'X-RateLimit-Requests-Remaining': '12',
+            'X-RateLimit-Requests-Reset': '1792160900000',
+            'X-RateLimit-Complexity-Remaining': '0',
+            'X-RateLimit-Complexity-Reset': '1792160400001',
+            'Retry-After': '15'
+          }
+        }
+      ),
+    proxySession: () => null
+  })
+  const error = await client()
+    .createComment({ issueId: 'issue-1', body: 'hi' })
+    .catch((caught: unknown) => caught)
+
+  expect(classifyLinearWriteFailure(error).kind).toBe('rate_limited')
+  expect(toLinearAccessError(error)).toMatchObject({
+    code: 'linear_rate_limited',
+    data: { resetAt: 1792160401, retryAfter: 15 }
+  })
 })
 
 it('classifies a 2xx write whose body cannot be parsed as unconfirmed', async () => {

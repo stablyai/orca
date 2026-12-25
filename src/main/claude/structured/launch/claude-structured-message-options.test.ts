@@ -346,3 +346,20 @@ describe('dispatchClaudeMessage session-resetting slash commands', () => {
     expect(h.sent).toHaveLength(1)
   })
 })
+
+it('keeps the new Claude turn in front when a stale live batch arrives', async () => {
+  const h = openHarness()
+  await h.startSession()
+  await h.startFirstTurn({ foregroundToolUseId: 'tool-b' })
+  await expect(
+    h.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: 'batch',
+      fence: 1,
+      liveTurnId: 'old-turn',
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'batch' }] }
+    })
+  ).rejects.toMatchObject({ outcome: { rejection: { neverReachedAgent: true } } })
+  expect(h.backgroundTask).not.toHaveBeenCalled()
+  expect(h.sent).toHaveLength(1)
+})

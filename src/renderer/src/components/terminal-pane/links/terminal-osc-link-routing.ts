@@ -3,6 +3,7 @@ import type {
   HttpLinkRoutingPreferenceRequester as TerminalLinkRoutingPreferenceRequester
 } from '@/lib/browser/navigation/http-link-destinations'
 import { resolveFileLinkPath } from './files/terminal-file-link-target'
+import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
 import { extractUncShareHost } from '../../../../../shared/file-access/unc-host'
 import {
   isWindowsFileLinkHost,
@@ -119,6 +120,14 @@ export function handleOscLink(
   if (!file) {
     return false
   }
+  const relativeLinkPath =
+    target?.kind === 'path' &&
+    !target.link.pathText.startsWith('/') &&
+    !target.link.pathText.startsWith('\\') &&
+    !target.link.pathText.startsWith('~') &&
+    !isWindowsAbsolutePathLike(target.link.pathText)
+      ? target.link.pathText
+      : null
   return finish(
     handleTerminalFileLink(
       file.absolutePath,
@@ -127,6 +136,7 @@ export function handleOscLink(
       mouseEvent,
       {
         ...deps,
+        ...(relativeLinkPath ? { relativeLinkPath, relativeLinkCwd: cwd } : {}),
         onOpenFailure: (failure) => showFileLinkOpenFailureToast(file.absolutePath, failure)
       },
       deps.linkActionContext,

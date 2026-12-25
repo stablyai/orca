@@ -5,6 +5,7 @@ import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { botHostKey } from '../../../shared/bots/bot-host-key'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { readBotHostIds, readLiveBotHostIds } from './bot-catalog-snapshot'
@@ -15,9 +16,8 @@ export type BotOnHost = { readonly hostId: ExecutionHostId }
 /** A listed bot: its id names it only on the host it carries. */
 export type BotRef = BotOnHost & { readonly id: string }
 
-/** A key for maps of bots across hosts: the same id on two hosts is two bots. */
 export function botRefKey(bot: BotRef): string {
-  return `${bot.hostId}\u0000${bot.id}`
+  return botHostKey(bot.hostId, bot.id)
 }
 
 /** Whether `bot` is the bot `ref` names. */

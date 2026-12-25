@@ -45,9 +45,9 @@ export async function discardEditorFileChangesAndClose(
   const release = await discardEditorBuffer(fileId)
   try {
     if (tabId) {
-      useAppStore.getState().closeUnifiedTab(tabId)
+      useAppStore.getState().closeUnifiedTab(tabId, { discardUnsavedDraft: true })
     } else {
-      useAppStore.getState().closeFile(fileId)
+      useAppStore.getState().closeFile(fileId, { discardUnsavedDraft: true })
     }
   } finally {
     release()

@@ -1,3 +1,5 @@
+import { providerDetailShown } from './automation-run-content'
+
 // One English table for automation run skip/failure reasons: main persists `error`, the renderer translates by code.
 // Skip coalescing keys on exact `error` text, so wording changes here also split folded runs.
 export const AUTOMATION_RUN_FAILURE_COPY = {
@@ -62,6 +64,8 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
     'The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.',
   wslBridgeOffline:
     'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.',
+  wslBridgeOfflineDrive:
+    'Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.',
   botsOff: 'Bots are turned off in Settings, so Orca skipped this run.',
   botsOffByTeam: 'Bots are turned off by your team, so Orca skipped this run.',
   botMissing: 'The bot this automation runs as no longer exists.',
@@ -103,6 +107,7 @@ export type AutomationAgentNamedFailureCode =
 export type AutomationRunFailureCodeFields = {
   errorCode?: string
   errorParams?: Record<string, string | number>
+  providerDetail?: string
 }
 
 export type AutomationRunFailure = { error: string } & AutomationRunFailureCodeFields
@@ -113,6 +118,7 @@ export function automationRunFailure(
     | 'projectSetupNotReady'
     | 'wslDistroStopped'
     | 'wslBridgeOffline'
+    | 'wslBridgeOfflineDrive'
     | 'managedHostServer'
     | 'botPaused'
     | AutomationLaunchStepTimeoutCode
@@ -125,7 +131,7 @@ export function automationRunFailure(
   params: { setupState: string }
 ): AutomationRunFailure
 export function automationRunFailure(
-  errorCode: 'wslDistroStopped' | 'wslBridgeOffline',
+  errorCode: 'wslDistroStopped' | 'wslBridgeOffline' | 'wslBridgeOfflineDrive',
   params: { distro: string }
 ): AutomationRunFailure
 export function automationRunFailure(
@@ -160,4 +166,12 @@ export function automationRunFailure(
         errorParams: params
       }
     : { error: template, errorCode }
+}
+
+/** A run's provider detail, left out when a text already shown beside it contains it. */
+export function automationRunProviderDetail(
+  detail: string | undefined,
+  shown: readonly (string | null | undefined)[]
+): Pick<AutomationRunFailureCodeFields, 'providerDetail'> {
+  return detail && !providerDetailShown(detail, shown) ? { providerDetail: detail } : {}
 }

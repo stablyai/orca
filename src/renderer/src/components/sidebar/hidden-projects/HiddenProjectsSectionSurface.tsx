@@ -16,7 +16,7 @@ import {
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import { setProjectHidden } from './set-project-hidden'
+import { showHiddenProjectInSidebar } from './set-project-hidden'
 
 function selectHiddenRepos(repos: readonly Repo[]): Repo[] {
   return repos
@@ -51,7 +51,7 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
 
   const show = async (repo: Repo, key: string): Promise<void> => {
     setPendingKeys((previous) => new Set(previous).add(key))
-    await setProjectHidden([repo], false, repo.displayName)
+    await showHiddenProjectInSidebar(repo)
     setPendingKeys((previous) => {
       const next = new Set(previous)
       next.delete(key)

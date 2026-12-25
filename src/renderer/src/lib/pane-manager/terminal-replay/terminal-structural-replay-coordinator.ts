@@ -17,6 +17,7 @@ import {
 type StructuralReplayTask = () => void | Promise<void>
 
 type StructuralReplayOptions = {
+  shouldStart?: () => boolean
   shouldRestore?: () => boolean
   afterRestore?: () => void | Promise<void>
 }
@@ -41,7 +42,7 @@ export function createTerminalStructuralReplayCoordinator(
     const completion = tail
       .catch(() => undefined)
       .then(async () => {
-        if (disposed) {
+        if (disposed || options.shouldStart?.() === false) {
           return
         }
         const intent = captureTerminalStructuralScrollIntent(terminal)

@@ -26,6 +26,10 @@ export function registerLazyWorkspacePortHandlers(
 
   unsubscribeAdvertisedUrlChanges?.()
   unsubscribeAdvertisedUrlChanges = advertisedUrlEvents.onDidChange((event) => {
+    if ('kind' in event) {
+      broadcastWorkspacePortAdvertisedUrlChanged(getWindows, event)
+      return
+    }
     void import('../../ports/workspace-port-ownership')
       .then(({ hasStoreWorkspacePortProbe }) => {
         if (!hasStoreWorkspacePortProbe(store, event.worktreeId)) {

@@ -3,6 +3,7 @@ import {
   createMarkdownFenceTracker,
   getMarkdownFenceRanges
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
+import { encodeMarkdownSourceLinkDestination } from './markdown-link-destination'
 
 type ReferenceLinkDefinition = {
   label: string
@@ -126,7 +127,7 @@ function findClosingBracket(content: string, start: number): number {
 }
 
 function formatInlineReferenceLink(text: string, definition: ReferenceLinkDefinition): string {
-  const escapedUrl = definition.url.replace(/[()\\]/g, '\\$&')
+  const escapedUrl = encodeMarkdownSourceLinkDestination(definition.url)
   if (!definition.title) {
     return `[${text}](${escapedUrl})`
   }

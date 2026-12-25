@@ -6,7 +6,10 @@ import { addAdditionalValidWorkspaceKeys } from '@/lib/workspace/persistence/wor
 import { buildValidWorktreeIdsForSessionHydration } from '../../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
 import { destroyWorkspaceWebviews } from '../cleanup/browser-webview-cleanup'
 import { projectHydratedBrowserSession } from './browser-hydration-state'
-import { mergeScopedBrowserHydration } from './browser-hydration-scoped-merge'
+import {
+  liveHostedBrowserTabIds,
+  mergeScopedBrowserHydration
+} from './browser-hydration-scoped-merge'
 import { ensureBrowserClientHostsForRestoredPages } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
@@ -34,12 +37,13 @@ export function createBrowserHydrationActions(
       addAdditionalValidWorkspaceKeys(validWorktreeIdsForCleanup, options)
 
       // Why: destroy dropped workspaces' webviews before the pure reducer; no-op today (boot registry empty), defends future re-hydration callers.
+      const liveHostedTabIds = liveHostedBrowserTabIds(currentState, replaceKeys)
       const droppedWorkspaceIds: string[] = []
       if (replaceKeys) {
         for (const worktreeId of replaceKeys) {
           const nextTabIds = new Set((persistedTabsByWorktree[worktreeId] ?? []).map((t) => t.id))
           for (const existingTab of currentState.browserTabsByWorktree[worktreeId] ?? []) {
-            if (!nextTabIds.has(existingTab.id)) {
+            if (!liveHostedTabIds.has(existingTab.id) && !nextTabIds.has(existingTab.id)) {
               droppedWorkspaceIds.push(existingTab.id)
             }
           }
@@ -72,7 +76,7 @@ export function createBrowserHydrationActions(
           skipsHostedTabs: true
         })
         const restored = replaceKeys
-          ? mergeScopedBrowserHydration(s, projected, replaceKeys)
+          ? mergeScopedBrowserHydration(s, projected, replaceKeys, liveHostedTabIds)
           : projected
         if (restored.remoteBrowserPageHandlesByPageId !== s.remoteBrowserPageHandlesByPageId) {
           markHydratedBrowserPageHandles(restored.remoteBrowserPageHandlesByPageId)
@@ -99,6 +103,7 @@ export function createBrowserHydrationActions(
             state.createUnifiedTab(worktreeId, 'browser', {
               entityId: bt.id,
               label: bt.title,
+              activate: false,
               recordInteraction: false
             })
           }

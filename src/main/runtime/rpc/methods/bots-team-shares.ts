@@ -1,5 +1,6 @@
 // Who a bot is shared with, by Orca account or invited email: its owner adds and removes them in Orca.
 import { randomUUID } from 'node:crypto'
+import { parseBotAvatar } from '../../../../shared/bot-avatar'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   withBotShareInvites,
@@ -35,9 +36,11 @@ async function emailInvites(
   invites: readonly { shareId: string; email: string }[]
 ): Promise<{ bot: Bot; emailed: string[] }> {
   // One at a time: the cloud sends one invite per sharer at once and answers a second with 429.
+  const avatar = parseBotAvatar(bot.avatar)
+  const mascot = avatar?.kind === 'mascot' ? avatar.id : undefined
   const emailed: string[] = []
   for (const invite of invites) {
-    const email = { to: invite.email, agentName: bot.name }
+    const email = { to: invite.email, agentName: bot.name, ...(mascot ? { mascot } : {}) }
     if (await sendBotInviteEmail(context.runtime.botCloudAuth, email)) {
       emailed.push(invite.shareId)
     }
