@@ -114,7 +114,7 @@ export function normalizeHookPayload(
     worktreeId: stampedWorktreeId,
     launchToken: stampedLaunchToken
   }
-  const resolved =
+  const { paneKey, tabId, worktreeId, launchToken } =
     tuiAdmission === 'preserve-poster'
       ? stamped
       : resolveOpenCodeSharedServerEnvelope({
@@ -124,10 +124,9 @@ export function normalizeHookPayload(
           sessionId: providerSession?.id,
           body: record
         })
-  const { paneKey, tabId, worktreeId } = resolved
   // Track only resolved tokens or stale shared-server stamps can poison the live pane cache.
   if (tuiAdmission !== 'preserve-poster') {
-    trackOpenCodePaneLaunchToken(state, paneKey, resolved.launchToken)
+    trackOpenCodePaneLaunchToken(state, paneKey, launchToken)
   }
   const providerPromptId =
     source === 'claude'
@@ -140,11 +139,6 @@ export function normalizeHookPayload(
     return null
   }
   const previousStatus = state.lastStatusByPaneKey.get(paneKey)
-  // Grok, Droid and DSH child handlers return the previous root object verbatim.
-  const launchToken =
-    providerSession && providerSession === previousStatus?.providerSession
-      ? previousStatus.launchToken
-      : resolved.launchToken
   const agentProcess = readHookAgentProcess(source, record.agentProcess)
   const admissionStatus =
     hasSeparateHookSessionAdmission(source) && options.bindingStatusByPaneKey
