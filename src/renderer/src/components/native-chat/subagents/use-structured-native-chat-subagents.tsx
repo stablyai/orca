@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionCancelResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
@@ -11,6 +12,22 @@ import { useNativeChatOpenSubagent } from './native-chat-open-subagent'
 import { NativeChatStructuredSubagentStop } from './NativeChatStructuredSubagentStop'
 import { NativeChatSubagentSheetPromptSlot } from './NativeChatSubagentSheetLayer'
 import { nativeChatWorkerApprovalParty } from '../worker-approvals/NativeChatWorkerApprovals'
+
+const NO_PROMPTS: readonly StructuredPromptItem[] = []
+
+/** Whether the prompts still come from these subagents, in order. Builds nothing: streaming asks on every update. */
+function sameWaitingAgents(
+  agentIds: readonly string[],
+  prompts: readonly StructuredPromptItem[]
+): boolean {
+  let count = 0
+  for (const { agentId } of prompts) {
+    if (agentId && agentId !== agentIds[count++]) {
+      return false
+    }
+  }
+  return count === agentIds.length
+}
 
 /** A structured chat's agents strip and its subagent sheet, which share the strip's one Stop. */
 export function useStructuredNativeChatSubagents({
@@ -29,6 +46,7 @@ export function useStructuredNativeChatSubagents({
     backgroundTasks: StructuredSessionBackgroundTasksView
     stopBackgroundTask: (taskId?: string) => Promise<AgentSessionCancelResult | null>
     prompts: readonly StructuredPromptItem[]
+    awaitingPromptAuthority: boolean
     epoch: string | null
     contextClear: { clears: number }
   }
@@ -36,6 +54,12 @@ export function useStructuredNativeChatSubagents({
   const openId = useNativeChatOpenSubagent(paneKey)?.agentId ?? null
   const stop = useStructuredSessionTaskStop(sessionId, controller)
   const prompt = controller.prompts[0]
+  // After a reconnect nobody is known to wait until the host confirms its prompts.
+  const confirmed = controller.awaitingPromptAuthority ? NO_PROMPTS : controller.prompts
+  const [waitingAgentIds, setWaitingAgentIds] = useState<readonly string[]>([])
+  if (!sameWaitingAgents(waitingAgentIds, confirmed)) {
+    setWaitingAgentIds(confirmed.flatMap((item) => item.agentId || []))
+  }
   const background = controller.backgroundTasks
   useWorkerDockColdSeed(target, sessionId, isVisible, background.workerDock)
   const hasWork = Boolean(
@@ -94,7 +118,8 @@ export function useStructuredNativeChatSubagents({
             stop={stop}
           />
         ),
-      waiting: prompt === undefined ? undefined : (prompt.agentId ?? null)
+      waiting: prompt === undefined ? undefined : (prompt.agentId ?? null),
+      waitingAgentIds
     },
     /** Draws the chat's prompt card in the open subagent's sheet when that subagent is the one waiting. */
     promptSlot: (card: React.ReactNode) => (
