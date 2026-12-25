@@ -495,7 +495,7 @@
       "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
       "continuedInNewHome": "已在新的主聊天中继续",
       "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
-      "dshSandboxKept": "此聊天保存时已开启 DeepSeek Harness 沙盒，因此命令和文件更改会在沙盒中开始。在完全访问模式下，Orca 会自动批准在沙盒外运行的请求。如需不使用沙盒，请新建聊天",
+      "dshSandboxKept": "此聊天保存时开启了 DeepSeek Harness 沙盒，因此命令和文件更改会从沙盒中开始。在“完全访问”模式下，Orca 会自动批准在沙盒外运行的请求。如需不使用沙盒工作，请开始新聊天",
       "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
       "historyItemTooLarge": "聊天的这一部分过大，无法显示",
       "historyRepaired": "此聊天的部分历史记录无法加载"
@@ -609,8 +609,6 @@
       "permissionDenied": "{{agent}} 拒绝了权限。查看详情",
       "safetyReviewApproved": "{{agent}} 已批准此操作。查看详情",
       "safetyReview": "{{agent}} 报告了安全审查警告。查看详情",
-      "configurationWarning": "{{agent}} 配置警告。查看详情",
-      "deprecationNotice": "{{agent}} 弃用通知。查看详情",
       "autoReviewDenied": "{{agent}} 的自动审查已拒绝：{{action}}",
       "truncatedResponse": "提供方响应已截断（原始大小：{{bytes}} 字节）",
       "accountSwitch": "本轮将在 {{from}} 上完成，你的下一条消息将使用 {{to}}",
@@ -641,8 +639,7 @@
       "harnessSwitched": "已从 {{from}} 切换到 {{to}}",
       "changedFromCli": "已从命令行更改 · {{when}}",
       "changedInChat": "已在此聊天中更改 · {{when}}",
-      "changedAt": "已更改 · {{when}}",
-      "opensDetails": "显示完整通知"
+      "changedAt": "已更改 · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失败:",
@@ -984,6 +981,7 @@
       "temporaryErrorWithHttpStatusRetryingIn": "临时错误 · {{duration}}后重试 (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "临时错误 · 正在重试 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetrying": "临时错误 · 正在重试 (HTTP {{httpStatus}})",
+      "waitingForYou": "等待你处理",
       "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
@@ -1052,7 +1050,9 @@
         "update": "更新来自",
         "message": "消息来自",
         "notSentYet": "尚未发送",
-        "workerWaiting": "等待中"
+        "workerWaiting": "等待中",
+        "notTakenYet": "尚未接收",
+        "namesAndMore": "{{names}} 以及另外 {{count}} 个"
       },
       "unnamedRecipient": "一个智能体",
       "recipientName": "{{name}}",
@@ -1116,7 +1116,7 @@
       "statusLabel": "状态",
       "objectiveLabel": "目标",
       "usageLabel": "用量",
-      "tokenUsage": "{{used}} / {{budget}} Token",
+      "tokenUsage": "{{used}} / {{budget}} 个 Token",
       "status": {
         "active": "进行中",
         "continuation": "继续中",
@@ -1261,7 +1261,7 @@
         "notConnected": "未连接",
         "declined": "已拒绝",
         "waitingOn": "正在等待 {{computer}} 上的批准",
-        "couldNotReach": "无法联系 {{name}}",
+        "couldNotReach": "无法连接到 {{name}}",
         "waiting": "正在等待回复"
       },
       "offer": {
@@ -1557,6 +1557,15 @@
         "notSet": "无",
         "startsRealRun": "会启动一次真实运行"
       },
+      "tool": {
+        "needsSignIn": "{{tool}} 需要登录",
+        "signInAgain": "重新登录 {{tool}}",
+        "finishInBrowser": "完成 {{tool}} 登录",
+        "finishing": "正在完成 {{tool}} 登录…",
+        "cantReach": "无法连接到 {{tool}}",
+        "unsupported": "暂不支持 {{tool}}",
+        "updateNeeded": "{{tool}} 需要更新版本的 Orca"
+      },
       "finishOnComputer": "请在电脑上的 Orca 中完成",
       "importPlan": {
         "bringAgain": "再次从 {{app}} 迁移 {{name}}",
@@ -1796,6 +1805,15 @@
       "waitingOnCommands_other": "正在等待 {{count}} 条命令执行完毕",
       "waitingOnTasks_one": "正在等待 {{count}} 个后台任务完成",
       "waitingOnTasks_other": "正在等待 {{count}} 个后台任务完成"
+    },
+    "botNotice": {
+      "settings": "设置"
+    },
+    "automation": {
+      "waitingUntil": "等待至 {{time}}",
+      "updated": "已更新",
+      "created": "已创建",
+      "ran": "已运行"
     },
     "question": {
       "fromChat": "来自“{{chat}}”",
@@ -7331,11 +7349,11 @@
           "copilotNoWslSignIn": "在 WSL（{{distro}}）中未找到 GitHub Copilot CLI 登录状态 — 请在其中运行 `copilot login`。",
           "copilotUnexpectedUsageResponse": "GitHub Copilot 用量 API 返回了意外响应。",
           "copilotCreditsNotReadYet": "已找到 Copilot CLI 登录状态，但暂无法读取 AI 额度。请运行一条 Copilot CLI 命令，或使用 `gh auth login` 登录同一账号。",
-          "copilotCachedGhSignedOut": "正在显示 Copilot CLI 缓存的用量。使用 `gh auth login` 登录以刷新",
-          "copilotCachedGhMissing": "正在显示 Copilot CLI 缓存的用量。安装 GitHub CLI 并登录以刷新",
-          "copilotCachedGhMismatch": "正在显示 @{{copilotLogin}} 的 Copilot CLI 缓存用量。GitHub CLI 当前登录的是 @{{ghLogin}}",
-          "copilotCachedRefreshFailed": "GitHub CLI 无法刷新 Copilot CLI 缓存的用量",
-          "copilotCachedWslGhSetup": "正在显示来自 WSL（{{distro}}）的 Copilot CLI 缓存用量。在 Windows 的 GitHub CLI 中以 @{{login}} 登录以刷新",
+          "copilotCachedGhSignedOut": "当前显示 Copilot CLI 的缓存用量。请使用 `gh auth login` 登录以刷新",
+          "copilotCachedGhMissing": "当前显示 Copilot CLI 的缓存用量。请安装 GitHub CLI 并登录以刷新",
+          "copilotCachedGhMismatch": "当前显示 @{{copilotLogin}} 的 Copilot CLI 缓存用量。GitHub CLI 当前登录的是 @{{ghLogin}}",
+          "copilotCachedRefreshFailed": "GitHub CLI 无法刷新 Copilot CLI 的缓存用量",
+          "copilotCachedWslGhSetup": "当前显示来自 WSL（{{distro}}）的 Copilot CLI 缓存用量。请以 @{{login}} 登录 Windows 上的 GitHub CLI 以刷新",
           "grokRefreshCancelled": "已取消 Grok 用量刷新。",
           "grokCapabilityCheckFailed": "Grok CLI 能力检查失败",
           "grokUsageTimedOut": "Grok 用量请求超时",
@@ -10565,6 +10583,63 @@
       "screen": "让此页面出错",
       "app": "让应用崩溃",
       "native": "让原生代码崩溃"
+    }
+  },
+  "account": {
+    "title": "账户",
+    "signIn": {
+      "title": "登录 Orca",
+      "apple": "使用 Apple 继续",
+      "google": "使用 Google 继续",
+      "github": "使用 GitHub 继续",
+      "email": "使用邮箱继续",
+      "company": "使用公司 SSO 登录",
+      "companyRequired": "你的公司仅允许通过 SSO 登录",
+      "unreachable": "无法连接到 Orca。请检查网络连接",
+      "failed": "无法登录。请重试"
+    },
+    "delete": {
+      "confirmEmail": "输入你的邮箱以确认",
+      "title": "删除你的 Orca 账户？",
+      "message": "这将永久删除 {{email}} 及其云端数据。你电脑上的项目和文件会保留",
+      "action": "删除账户",
+      "manualTitle": "我们无法自动删除此账户",
+      "manualMessage": "请发送邮件至 help@stably.ai，我们会为你删除",
+      "unnamedTeam": "某个团队",
+      "ownerTitle": "你是 {{name}} 的所有者",
+      "ownerMessage": "将其他人设为所有者并请其将你移除，或删除该团队",
+      "memberTitle": "你是 {{name}} 的成员",
+      "memberMessage": "请团队管理员将你移出团队，之后你再删除自己的账户",
+      "startedTitle": "删除已开始，但遇到了问题",
+      "startedMessage": "如需帮助，请发送邮件至 help@stably.ai",
+      "unsureTitle": "无法确认删除结果",
+      "unsureMessage": "请检查网络连接后重试，或发送邮件至 help@stably.ai",
+      "failedTitle": "无法删除你的账户",
+      "failedMessage": "未做任何更改。请重试，或发送邮件至 help@stably.ai",
+      "failed": "无法删除你的账户。未做任何更改。请重试，或发送邮件至 help@stably.ai"
+    },
+    "noComputer": {
+      "message": "在电脑上以 {{email}} 登录后，它就会显示在这里",
+      "title": "在你的电脑上\n打开 Orca",
+      "scan": "改为扫描二维码",
+      "waiting": "正在等待你的电脑"
+    },
+    "signOut": {
+      "title": "退出 Orca 登录？",
+      "message": "通过二维码配对的电脑会保留在此手机上",
+      "action": "退出登录"
+    },
+    "signedInAs": "登录身份",
+    "start": {
+      "scan": "扫描二维码",
+      "or": "或",
+      "title": "你的智能体，\n就在手机上",
+      "message": "扫描电脑上 Orca 中的二维码，或直接登录"
+    },
+    "workEmail": {
+      "placeholder": "邮箱",
+      "title": "输入你的工作邮箱",
+      "unknownCompany": "此邮箱未设置公司登录"
     }
   },
   "github": {

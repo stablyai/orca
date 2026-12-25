@@ -40,27 +40,6 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
-    "sidebarSections": {
-      "title": "侧边栏分区",
-      "hide": "隐藏此分区",
-      "customize": "自定义侧边栏",
-      "open": "侧边栏设置",
-      "intro": {
-        "title": "打造你的侧边栏",
-        "body": "只显示你用得到的分区：项目、Bots 或新的“对话”视图",
-        "notNow": "暂不",
-        "preview": "试一试",
-        "previewTitle": "选择分区",
-        "previewBody": "切换时侧边栏会随之更新。返回即可撤销更改",
-        "failed": "无法保存侧边栏设置。请重试",
-        "laterTitle": "侧边栏保持原样",
-        "laterDescription": "你可以随时在“设置 › 外观”中显示或隐藏分区",
-        "keptTitle": "已保存侧边栏分区",
-        "keptDescription": "你可以随时在“设置 › 外观”中更改"
-      },
-      "description": "至少保留一个分区可见",
-      "botsUnavailable": "Bots 已关闭"
-    },
     "pages": {
       "groups": {
         "agents": "智能体",
@@ -22851,8 +22830,6 @@
         "permissionDenied": "{{agent}} 拒绝了权限。查看详情",
         "safetyReviewApproved": "{{agent}} 已批准此操作。查看详情",
         "safetyReview": "{{agent}} 报告了安全审查警告。查看详情",
-        "configurationWarning": "{{agent}} 配置警告。查看详情",
-        "deprecationNotice": "{{agent}} 弃用通知。查看详情",
         "autoReviewDenied": "{{agent}} 的自动审查已拒绝：{{action}}",
         "autoReviewNoReason": "未给出原因",
         "autoReviewApprove": "批准一次",
