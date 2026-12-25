@@ -62,6 +62,11 @@ import {
 } from '../cloud-auth/profile-cloud-connect-attempts'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
 import { agentCliPolicy } from '../../../shared/updater/agent-cli-update-mode'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import {
+  initializeActiveTeamProfile,
+  isTeamFeatureBlocked
+} from '../cloud-auth/active-team-capabilities'
 import { decodeStoredOrcaCloudSession } from './profile-cloud-session-codec'
 import {
   readCloudSession,
@@ -576,46 +581,78 @@ describe('commitExchangedCloudSession', () => {
     expect(results.map((result) => result.status)).toEqual(['found', 'found'])
   })
 
-  it.each(['fresh', 'rejected-access'] as const)(
-    'saves an unsaved session for a %s caller once storage recovers, before the pending refresh answers',
-    async (caller) => {
-      const auth = { ...config, refreshEndpoint: 'https://auth.example.test/refresh' }
-      const reply = Promise.withResolvers<Response>()
-      const fetchRefresh = vi.fn<typeof fetch>(() => reply.promise)
-      vi.stubGlobal('fetch', fetchRefresh)
+  describe('a team session whose rotation could not be saved', () => {
+    const auth = { ...config, refreshEndpoint: 'https://auth.example.test/refresh' }
+    const reply = () => Response.json(exchangeFor('user-a', 'rotated'))
+
+    function holdRefresh(caller: 'fresh' | 'rejected-access', failingRetries: number) {
+      const response = Promise.withResolvers<Response>()
+      const request = vi.fn<typeof fetch>(() => response.promise)
+      vi.stubGlobal('fetch', request)
       const unsaved = {
         ...sessionFromExchange(exchangeFor('user-a', 'unsaved')),
         expiresAt: 1,
-        capabilities: { flags: { team_settings: true }, refreshedAt: 1 }
+        capabilities: {
+          flags: { team_settings: true, 'relay.use': false },
+          teamPolicy: { orgIds: ['org_a'] },
+          refreshedAt: 1
+        }
       }
+      let failures = 1 + failingRetries
+      installSealing({ kind: 'os-keychain' }, true, (value) => {
+        if (failures > 0) {
+          failures--
+          throw new Error('sealing failed')
+        }
+        return Buffer.from(`sealed:${value}`)
+      })
       const active = ensureActiveOrcaProfile(userDataPath)
-      const refresh = () =>
-        caller === 'fresh'
-          ? readFreshOrcaCloudSession(auth, active, userDataPath)
-          : refreshAfterRejectedAccessToken(auth, active, userDataPath, unsaved)
-      const readAfterRestart = () => readStoredTeamPolicySession(profileId, userDataPath)
-
-      installSealing({ kind: 'os-keychain' }, true, () => {
-        throw new Error('sealing failed')
-      })
       saveOrcaCloudSession(profileId, userDataPath, unsaved, { spentOnFailure: true })
-      const first = refresh()
-      await expect(readAfterRestart()).resolves.toBeUndefined()
-
-      installSealing({ kind: 'os-keychain' })
-      const joined = refresh()
-      await expect(readAfterRestart()).resolves.toMatchObject({
-        refreshToken: 'unsaved',
-        capabilities: { flags: { team_settings: true } }
-      })
-
-      reply.resolve(Response.json(exchangeFor('user-a', 'rotated')))
-      const results = await Promise.all([first, joined])
-      expect(results.map((result) => result.status)).toEqual(['found', 'found'])
-      expect(fetchRefresh).toHaveBeenCalledTimes(1)
-      expect(storedRefreshToken()).toBe('rotated')
+      return {
+        request,
+        response,
+        refresh: () =>
+          caller === 'fresh'
+            ? readFreshOrcaCloudSession(auth, active, userDataPath)
+            : refreshAfterRejectedAccessToken(auth, active, userDataPath, unsaved),
+        isBlockedAfterRestart: async () => {
+          const finish = initializeActiveTeamProfile(userDataPath, active.profile)
+          finish(await readStoredTeamPolicySession(profileId, userDataPath))
+          return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.mobileRelay)
+        }
+      }
     }
-  )
+
+    it.each(['fresh', 'rejected-access'] as const)(
+      'is saved by the second try of the %s caller that starts the refresh',
+      async (caller) => {
+        const held = holdRefresh(caller, 1)
+        const first = held.refresh()
+        expect(await held.isBlockedAfterRestart()).toBe(true)
+
+        held.response.resolve(reply())
+        expect((await first).status).toBe('found')
+        expect(held.request).toHaveBeenCalledTimes(1)
+      }
+    )
+
+    it.each(['fresh', 'rejected-access'] as const)(
+      'is saved by a joining %s caller after both tries of the first caller fail',
+      async (caller) => {
+        const held = holdRefresh(caller, 2)
+        const first = held.refresh()
+        expect(await held.isBlockedAfterRestart()).toBe(false)
+        const joined = held.refresh()
+        expect(await held.isBlockedAfterRestart()).toBe(true)
+
+        held.response.resolve(reply())
+        const results = await Promise.all([first, joined])
+        expect(results.map((result) => result.status)).toEqual(['found', 'found'])
+        expect(held.request).toHaveBeenCalledTimes(1)
+        expect(storedRefreshToken()).toBe('rotated')
+      }
+    )
+  })
 
   it('does not retry an old operation under a different cloud profile of the same user', async () => {
     const active = ensureActiveOrcaProfile(userDataPath)

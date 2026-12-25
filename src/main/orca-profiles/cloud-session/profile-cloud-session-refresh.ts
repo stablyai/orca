@@ -72,11 +72,18 @@ function refreshAttemptKey(
   return `${orcaCloudSessionKey(profileId, userDataPath)}\0${session.refreshToken}`
 }
 
-// Only for forced refreshes: joining one must not add a save retry. Other callers read
-// normally, so a save that works again reaches disk before the pending reply.
-function readForRefresh(profileId: string, userDataPath: string): OrcaCloudSessionReadResult {
-  return readCloudSession(profileId, userDataPath, (session) =>
-    inflightCloudSessionRefreshes.has(refreshAttemptKey(profileId, userDataPath, session))
+// Retries a failed save before a new refresh waits on the network, but never to join a pending one.
+function readForRefresh(
+  profileId: string,
+  userDataPath: string,
+  session: OrcaCloudSession
+): OrcaCloudSessionReadResult {
+  const isRefreshing = (candidate: OrcaCloudSession): boolean =>
+    inflightCloudSessionRefreshes.has(refreshAttemptKey(profileId, userDataPath, candidate))
+  return readCloudSession(
+    profileId,
+    userDataPath,
+    (stored) => isRefreshing(stored) || isRefreshing(session)
   )
 }
 
@@ -172,14 +179,17 @@ async function refreshStoredCloudSession(
   config: OrcaCloudAuthConfig,
   active: ActiveOrcaProfileState,
   userDataPath: string,
-  session: OrcaCloudSession,
-  current: OrcaCloudSessionReadResult
+  session: OrcaCloudSession
 ): Promise<OrcaCloudSession> {
   const { id: profileId, cloud: linked } = active.profile
   if (!linked) {
     throw new StaleCloudSessionMutationError()
   }
-  const replacement = replacementSession(active, session, current)
+  const replacement = replacementSession(
+    active,
+    session,
+    readForRefresh(profileId, userDataPath, session)
+  )
   if (replacement) {
     return replacement
   }
@@ -234,7 +244,7 @@ export async function readFreshOrcaCloudSession(
   if (!shouldRefreshCloudSession(session.session)) {
     return { status: 'found', session: session.session }
   }
-  return refreshFromSnapshot(config, active, userDataPath, session.session, session)
+  return forceRefreshOrcaCloudSession(config, active, userDataPath, session.session)
 }
 
 export async function forceRefreshOrcaCloudSession(
@@ -243,27 +253,10 @@ export async function forceRefreshOrcaCloudSession(
   userDataPath: string,
   session: OrcaCloudSession
 ): Promise<FreshCloudSessionResult> {
-  return refreshFromSnapshot(
-    config,
-    active,
-    userDataPath,
-    session,
-    readForRefresh(active.profile.id, userDataPath)
-  )
-}
-
-// Only reuse a snapshot from the same synchronous turn. Direct callers read it above.
-async function refreshFromSnapshot(
-  config: OrcaCloudAuthConfig,
-  active: ActiveOrcaProfileState,
-  userDataPath: string,
-  session: OrcaCloudSession,
-  current: OrcaCloudSessionReadResult
-): Promise<FreshCloudSessionResult> {
   try {
     return {
       status: 'found',
-      session: await refreshStoredCloudSession(config, active, userDataPath, session, current)
+      session: await refreshStoredCloudSession(config, active, userDataPath, session)
     }
   } catch (error) {
     if (isRefreshTokenRejected(error)) {
@@ -335,5 +328,5 @@ export async function refreshAfterRejectedAccessToken(
       return { status: 'skipped' }
     }
   }
-  return refreshFromSnapshot(config, active, userDataPath, session, stored)
+  return await forceRefreshOrcaCloudSession(config, active, userDataPath, session)
 }
