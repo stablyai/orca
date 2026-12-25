@@ -47,7 +47,7 @@ export type JsonRpcNotification = {
   params?: Record<string, unknown>
 }
 
-type JsonRpcMessage = JsonRpcRequest | JsonRpcResponse | JsonRpcNotification
+export type JsonRpcMessage = JsonRpcRequest | JsonRpcResponse | JsonRpcNotification
 
 const JSON_RPC_PAYLOAD_BYTES = Symbol('jsonRpcPayloadBytes')
 
