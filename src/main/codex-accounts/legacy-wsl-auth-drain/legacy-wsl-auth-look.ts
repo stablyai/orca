@@ -1,0 +1,66 @@
+/** Read-only check that a distro's retired Codex home holds no sign-in and no interrupted drain. */
+import { WSL_CODEX_RUNTIME_HOME_SEGMENTS } from '../../pty/shell-startup/codex-home-wsl-env'
+import { hasRecordedLegacyWslCodexPane } from '../../codex/configuration/homes/codex-pane-account-registry'
+import { getCodexSelectionLaneKey } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+import { runWslProcess } from '../../wsl/execution/wsl-runner'
+import { DRAIN_MARKER_NAME } from './legacy-wsl-auth-drain-marker'
+
+const NO_SIGN_IN = 'ORCA_NO_LEGACY_SIGN_IN'
+const ROOT_SEGMENTS = WSL_CODEX_RUNTIME_HOME_SEGMENTS.slice(0, -1)
+
+/**
+ * $1/$2: the segments below $HOME of both retired homes; $3: the drain marker below $HOME. Anything
+ * it can't see into ends without an answer. The homes are read again last: a drain that gives up
+ * puts the sign-in back from its leftovers.
+ */
+export const LEGACY_WSL_AUTH_LOOK_SCRIPT = `
+case "$HOME" in /*) ;; *) exit 1 ;; esac
+[ -d "$HOME" ] && [ -x "$HOME" ] || exit 1
+present() { [ -e "$1" ] || [ -L "$1" ]; }
+no_sign_in() {
+  at="$HOME"
+  for part in $1; do
+    at="$at/$part"
+    present "$at" || return 0
+    [ -d "$at" ] && [ -x "$at" ] || return 1
+  done
+  ! present "$at/auth.json"
+}
+no_sign_in "$1" && no_sign_in "$2" || exit 1
+for leftover in source live-source destination destination-path session-links session-commit session-stage; do
+  ! present "$HOME/$3.orca-drain-$leftover" || exit 1
+done
+no_sign_in "$1" && no_sign_in "$2" || exit 1
+echo ${NO_SIGN_IN}
+`
+
+export const LEGACY_WSL_AUTH_LOOK_ARGS = [
+  WSL_CODEX_RUNTIME_HOME_SEGMENTS.join(' '),
+  [...ROOT_SEGMENTS, 'active', 'wsl', 'home'].join(' '),
+  [...ROOT_SEGMENTS, DRAIN_MARKER_NAME].join('/')
+]
+
+/** False for a sign-in, a leftover, a Codex terminal still on the retired home, or no clear answer. */
+export async function isWslDistroFreeOfLegacyAuth(distro: string): Promise<boolean> {
+  try {
+    const { code, stdout, timedOut, outputTruncated } = await runWslProcess({
+      distro,
+      loginPath: 'none',
+      script: LEGACY_WSL_AUTH_LOOK_SCRIPT,
+      args: LEGACY_WSL_AUTH_LOOK_ARGS,
+      timeoutMs: 10_000,
+      maxOutputBytes: 16 * 1024
+    })
+    return (
+      code === 0 &&
+      !timedOut &&
+      !outputTruncated &&
+      stdout.split(/\r?\n/).includes(NO_SIGN_IN) &&
+      !hasRecordedLegacyWslCodexPane(
+        getCodexSelectionLaneKey({ runtime: 'wsl', wslDistro: distro })
+      )
+    )
+  } catch {
+    return false
+  }
+}

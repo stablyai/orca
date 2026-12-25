@@ -130,7 +130,13 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       codex_auth_drain_nothing: countBucketSchema.optional(),
       codex_auth_drain_drained: countBucketSchema.optional(),
       codex_auth_drain_deferred: countBucketSchema.optional(),
-      codex_auth_drain_failed: countBucketSchema.optional()
+      codex_auth_drain_failed: countBucketSchema.optional(),
+      /**
+       * Installed user distros not proven free of a retired Codex sign-in, over all launches. Proven:
+       * Orca looked inside and found neither a sign-in nor an unfinished drain. Never looked, a
+       * failed look and a later find all count here. Omitted while the registry is unreadable.
+       */
+      codex_auth_drain_unproven: countBucketSchema.optional()
     })
     .strict()
 )
