@@ -12,29 +12,11 @@ import { EMPTY_BROWSER_ANNOTATIONS } from '../../describe-page/browser-annotatio
 import { holdNotesForSend, isNoteInFlight } from '@/store/slices/diff-comments/notes-send-in-flight'
 import { useNotesInFlightVersion } from '@/components/notes/delivery/use-notes-in-flight-version'
 import { recomputeOn } from '@/lib/recompute-on'
+import { browserAnnotationsStillSendable } from './browser-annotations-still-sendable'
 import { appStoreActions } from '@/store/actions'
 import { copyBrowserAnnotationsPrompt } from './copy-browser-annotations'
 
-/** The annotations a prompt was built from can still go: unchanged, not already on their way, and their page still showing in this workspace. */
-export function browserAnnotationsStillSendable(
-  state: {
-    browserTabsByWorktree: Readonly<Record<string, readonly { activePageId?: string | null }[]>>
-    browserAnnotationsByPageId: Readonly<Record<string, readonly BrowserPageAnnotation[]>>
-  },
-  worktreeId: string,
-  pageId: string,
-  sendable: readonly BrowserPageAnnotation[]
-): boolean {
-  const pageActive = (state.browserTabsByWorktree[worktreeId] ?? []).some(
-    (workspace) => workspace.activePageId === pageId
-  )
-  const current = new Set(state.browserAnnotationsByPageId[pageId])
-  return (
-    pageActive &&
-    sendable.length > 0 &&
-    sendable.every((annotation) => current.has(annotation) && !isNoteInFlight(annotation))
-  )
-}
+export { browserAnnotationsStillSendable }
 
 export type BrowserAnnotationsClearRequest = {
   description: string
@@ -50,6 +32,7 @@ export function useBrowserPageAnnotationSend({
 }): {
   browserAnnotations: BrowserPageAnnotation[]
   browserAnnotationsPrompt: string
+  sendableImagePaths: readonly string[]
   includePageDetails: boolean
   handleIncludePageDetailsChange: (include: boolean) => void
   browserAnnotationsCopied: boolean
@@ -103,6 +86,10 @@ export function useBrowserPageAnnotationSend({
         includeDiagnostics: includePageDetails
       }),
     [sendableAnnotations, includePageDetails]
+  )
+  const sendableImagePaths = useMemo(
+    () => [...new Set(sendableAnnotations.flatMap((annotation) => annotation.imagePaths ?? []))],
+    [sendableAnnotations]
   )
   const { openAgentSendPopoverTargetMode, closeAgentSendPopoverTargetMode } = appStoreActions
   const activeSendModeId = useAppStoreKey('agentSendPopoverTargetMode', (mode) => mode?.id) ?? null
@@ -306,6 +293,7 @@ export function useBrowserPageAnnotationSend({
   return {
     browserAnnotations,
     browserAnnotationsPrompt,
+    sendableImagePaths,
     includePageDetails,
     handleIncludePageDetailsChange,
     browserAnnotationsCopied,

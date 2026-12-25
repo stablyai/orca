@@ -85,5 +85,7 @@ function codeForStatus(
       return 'submit-send-error'
     case 'unconfirmed':
       return 'runtime-unverifiable'
+    case 'sent-without-all-images':
+      return 'session-send-refused'
   }
 }

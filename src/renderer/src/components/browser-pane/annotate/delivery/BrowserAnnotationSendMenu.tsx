@@ -25,6 +25,7 @@ export function BrowserAnnotationSendMenu({
   worktreeId,
   groupId,
   prompt,
+  imagePaths,
   includePageDetails,
   onIncludePageDetailsChange,
   onPromptDelivered,
@@ -41,6 +42,7 @@ export function BrowserAnnotationSendMenu({
   worktreeId: string
   groupId: string
   prompt: string
+  imagePaths?: readonly string[]
   includePageDetails: boolean
   onIncludePageDetailsChange: (include: boolean) => void
   onPromptDelivered: () => void
@@ -73,6 +75,7 @@ export function BrowserAnnotationSendMenu({
               worktreeId={worktreeId}
               groupId={groupId}
               prompt={prompt}
+              imagePaths={imagePaths}
               includePageDetails={includePageDetails}
               onIncludePageDetailsChange={onIncludePageDetailsChange}
               onPromptDelivered={onPromptDelivered}

@@ -52,6 +52,7 @@ export type ChainedSendReservation = {
     input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
   ) => boolean
   send: (target: RuntimeClientTarget) => unknown
+  fail?: (notice: string | null) => void
 }
 
 export type ChainedSendControls = {
@@ -124,6 +125,10 @@ export function enqueueChainedSend(
           activeAbort = null
         }
         attemptAbort.abort('stalled')
+        if (input.callerKeepsText) {
+          reservation.fail?.(null)
+          return
+        }
         updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
           uploadState: 'failed',
           uploadFailureReason: 'stalled'
@@ -181,6 +186,10 @@ export function enqueueChainedSend(
         }
         if (!attemptAbort.signal.aborted) {
           attemptAbort.abort('failed')
+        }
+        if (input.callerKeepsText) {
+          reservation.fail?.(null)
+          return
         }
         updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
           uploadState: 'failed',

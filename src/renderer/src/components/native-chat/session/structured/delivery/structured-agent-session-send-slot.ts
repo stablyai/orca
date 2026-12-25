@@ -85,7 +85,7 @@ export type StructuredAgentSessionSendRequest = Pick<
 
 export type StructuredAgentSessionReservedSend = {
   clientMessageId: string
-  fail: (notice: string) => void
+  fail: (notice: string | null) => void
   outcome: Promise<StructuredAgentSessionSendOutcome>
   settlement: Promise<StructuredAgentSessionSendSettlement>
   /** Older creates wait for acquisition; their send budget still begins at send. */

@@ -27013,6 +27013,13 @@
     "editor": {
       "formatOnSave": {
         "failed": "Could not format {{file}}. Saving without formatting: {{reason}}"
+      },
+      "reviewNotesSendMenu": {
+        "parentBot": "Parent bot",
+        "otherChildSessions": "Other child sessions",
+        "moreSessions": "More sessions ({{count}})",
+        "queuesNext": "Queues next",
+        "needsYou": "Needs you"
       }
     },
     "contextualTours": {
@@ -27131,7 +27138,9 @@
       "notWritable": "The {{target}} agent did not accept the notes.",
       "selectedSubmitFailed": "The notes may already be pasted in the selected terminal, but Orca could not submit them.",
       "activeSubmitFailed": "The notes may already be pasted in the active terminal, but Orca could not submit them.",
-      "notWritableSelection": "The {{target}} agent did not accept the selection."
+      "notWritableSelection": "The {{target}} agent did not accept the selection.",
+      "sentWithoutAllImages": "Notes sent, but some screenshots could not be attached. Your notes were kept so you can retry.",
+      "sentWithoutImagesHostUnsupported": "Notes sent, but this host does not support screenshot uploads yet. Your notes were kept."
     },
     "dictation": {
       "stoppedAfterSilenceSeconds": "Stopped after {{seconds}} seconds of silence",
@@ -31422,7 +31431,11 @@
     "disabledReason": {
       "needsPermission": "Agent needs permission",
       "approvalUnseen": "Agent may be waiting for approval",
-      "hostUpdateRequired": "Update Orca on this host to send to this agent"
+      "hostUpdateRequired": "Update Orca on this host to send to this agent",
+      "botHostOffline": "Bot host is offline",
+      "botPaused": "Bot is paused",
+      "loadingBotChats": "Loading Bot chats…",
+      "botChatsLoadFailed": "Could not load Bot chats. Reopen to retry."
     }
   },
   "wslDistroHold": {

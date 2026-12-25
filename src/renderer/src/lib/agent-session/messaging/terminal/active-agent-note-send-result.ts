@@ -3,6 +3,8 @@ import { translate } from '@/i18n/i18n'
 
 export type ActiveAgentNotesSendStatus =
   | 'sent'
+  /** Text was delivered, but one or more screenshots failed or were skipped on a capable host. */
+  | 'sent-without-all-images'
   | 'empty'
   | 'no-active-terminal'
   | 'no-agent'
@@ -45,6 +47,7 @@ export type ActiveAgentNotesSendFailureCode =
   | 'runtime-unverifiable'
   | 'runtime-timeout'
   | 'session-send-refused'
+  | 'host-image-upload-unsupported'
 
 export type ActiveAgentNotesSendResult = {
   status: ActiveAgentNotesSendStatus
@@ -152,6 +155,18 @@ export function activeAgentNotesSendFailureMessage(
       break
     case 'unconfirmed':
       message = agentSessionWriteNoticeEnglish(['sendOutcomeLost'])
+      break
+    case 'sent-without-all-images':
+      message =
+        options.code === 'host-image-upload-unsupported'
+          ? translate(
+              'components.agentNotes.sentWithoutImagesHostUnsupported',
+              'Notes sent, but this host does not support screenshot uploads yet. Your notes were kept.'
+            )
+          : translate(
+              'components.agentNotes.sentWithoutAllImages',
+              'Notes sent, but some screenshots could not be attached. Your notes were kept so you can retry.'
+            )
       break
     case 'sent':
       message = ''
