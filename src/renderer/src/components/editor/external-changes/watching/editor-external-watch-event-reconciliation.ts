@@ -11,6 +11,7 @@ import {
   hasActiveEditorPathMoves,
   isActiveMoveSourcePath
 } from '@/lib/editor/file-operations/editor-path-move-inflight'
+import { lazyWorktreeHostIgnoresLetterCase } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
@@ -38,12 +39,6 @@ import {
 } from './editor-external-watch-overflow'
 import { hasRenameCorrelatedCreate } from './editor-external-watch-rename-correlation'
 import { WATCH_BATCH_INTERVAL_MS } from '../../../../../../shared/file-watch/filesystem-watch-batch-window'
-
-function isTargetList(
-  found: EditorExternalWatchTarget | readonly EditorExternalWatchTarget[] | undefined
-): found is readonly EditorExternalWatchTarget[] {
-  return Array.isArray(found)
-}
 
 // Debounce macOS atomic delete/create halves for two batch intervals plus stat jitter, allowing recreation to cancel the tombstone.
 export const EXTERNAL_MUTATION_DEBOUNCE_MS = WATCH_BATCH_INTERVAL_MS * 2 + 50
@@ -93,7 +88,7 @@ export function buildEditorExternalWatchEventHandler(
     // Why: a re-watch resync is about one workspace; fanning it out would clear another's marks and reload its tabs.
     const found =
       onlyTarget ?? findTargets(payload.worktreePath, runtimeEnvironmentId, payload.connectionId)
-    const targets = isTargetList(found) ? found : found ? [found] : []
+    const targets = !found ? [] : 'worktreeId' in found ? [found] : found
     if (targets.length === 0) {
       return
     }
@@ -160,6 +155,7 @@ export function buildEditorExternalWatchEventHandler(
       worktreePath: target.worktreePath,
       runtimeEnvironmentId: target.runtimeEnvironmentId,
       documentPath: target.documentPath,
+      ignoresLetterCase: lazyWorktreeHostIgnoresLetterCase(target.worktreeId, target.worktreePath),
       ...getLocalWindowsWslAliasOption(target)
     })
     supersedeOverflowProbesForBatch(batchPaths, openFilesAtStart)
@@ -304,7 +300,10 @@ export function buildEditorExternalWatchEventHandler(
           continue
         }
       }
-      const recentSelfWrite = getRecentSelfWrite(change.absolutePath, target.runtimeEnvironmentId)
+      // Why: a tab matched under another spelling stamped its own save with its own path.
+      const recentSelfWrite =
+        getRecentSelfWrite(change.absolutePath, target.runtimeEnvironmentId) ??
+        getRecentSelfWrite(matching[0].filePath, target.runtimeEnvironmentId)
       if (recentSelfWrite) {
         scheduleSelfWriteAwareEditorExternalReload(
           target,
