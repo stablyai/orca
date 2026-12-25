@@ -9,15 +9,15 @@ import { measureNativeChatRowElement } from '../native-chat/viewport/virtualizat
 import { useNativeChatRowMeasure } from '../native-chat/viewport/virtualization/use-native-chat-row-measure'
 import { useNativeChatScrollMargin } from '../native-chat/viewport/virtualization/use-native-chat-scroll-margin'
 import { useNativeChatViewMemory } from '../native-chat/pane/ownership/native-chat-view-memory'
-import type { BotGroupRoomLinks } from './use-bot-group-room-links'
+import type { BotGroupRoomLinks } from './groups/use-bot-group-room-links'
 import type { useBotGroupFileContexts } from './BotGroupTranscriptOwner'
-import type { BotGroupSession } from './BotGroupSessionReader'
+import type { BotGroupSession } from './groups/BotGroupSessionReader'
 import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
-import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
-import { useBotGroupMessageRange } from './use-bot-group-message-range'
+import { BotGroupPeerRequestLine } from './groups/BotGroupPeerRequestLine'
+import { useBotGroupMessageRange } from './groups/use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
-import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
-import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
+import { BotGroupRemoteAsk } from './groups/BotGroupRemoteAsk'
+import { BotGroupUnaskedLine } from './groups/BotGroupUnaskedLine'
 
 const BOT_GROUP_WINDOW_OVERSCAN = 6
 

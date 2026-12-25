@@ -14,7 +14,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
