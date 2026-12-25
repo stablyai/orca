@@ -20,7 +20,7 @@ import { useWorkspaceSpaceDecisionProjection } from '../decisions/use-workspace-
 import { useWorkspaceSpaceGitRefreshAction } from '../decisions/use-workspace-space-git-refresh-action'
 import { useWorkspaceSpaceManagerProjection } from './use-workspace-space-manager-projection'
 import { getWorkspaceSpaceWorktreeIdentity } from './workspace-space-delete-selection'
-import { blockRemovalForUnsavedFiles } from '../../../sidebar/workspace-actions/deletion/removal-unsaved-files'
+import { blockRemovalForUnsavedFilesInAnyWindow } from '../../../sidebar/workspace-actions/deletion/removal-unsaved-files'
 
 export function useWorkspaceSpaceManagerPanel() {
   const bindings = useWorkspaceSpaceManagerBindings()
@@ -194,7 +194,7 @@ export function useWorkspaceSpaceManagerPanel() {
   )
 
   const forceDeleteWorktree = useCallback(
-    (worktree: WorkspaceSpaceWorktree): void => {
+    async (worktree: WorkspaceSpaceWorktree): Promise<void> => {
       // Keep bulk deletion non-force; resolve retry toast identity through the store row’s host.
       const storeRow = getWorktreeOnHostFromState(
         useAppStore.getState(),
@@ -203,7 +203,7 @@ export function useWorkspaceSpaceManagerPanel() {
       )
       // Why: this retry has no list of its own, so edits made since the first attempt refuse it.
       if (
-        blockRemovalForUnsavedFiles(
+        await blockRemovalForUnsavedFilesInAnyWindow(
           useAppStore.getState,
           [{ id: worktree.worktreeId, hostId: worktree.executionHostId ?? undefined }],
           worktree.displayName
