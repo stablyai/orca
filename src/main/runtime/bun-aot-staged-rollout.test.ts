@@ -55,15 +55,15 @@ async function boot(options: {
     await import('../daemon/executable-host/macos/macos-daemon-jit-copy')
   const macCopy = join(root, 'daemon-host/macos/terminal-host-0')
   const isMac = process.platform === 'darwin'
-  const jitDaemon = isMac
-    ? describeMacDaemonCopy(macCopy, 'bun-jit').execPath
-    : runtime.daemonJitRuntimePathBeside(bundled)
-  await mkdir(dirname(jitDaemon), { recursive: true })
-  await (options.jitDaemon
-    ? writeFile(jitDaemon, 'runtime', { mode: 0o755 })
-    : rm(jitDaemon, { force: true }))
-  if (isMac && options.jitDaemon) {
-    await recordMacDaemonJitReady(macCopy, APP_VERSION)
+  const jitDaemon = isMac ? describeMacDaemonCopy(macCopy, 'bun-jit').execPath : bundled
+  if (isMac) {
+    await mkdir(dirname(jitDaemon), { recursive: true })
+    await (options.jitDaemon
+      ? writeFile(jitDaemon, 'runtime', { mode: 0o755 })
+      : rm(jitDaemon, { force: true }))
+    if (options.jitDaemon) {
+      await recordMacDaemonJitReady(macCopy, APP_VERSION)
+    }
   }
   const helperApp = join(root, 'Orca Computer Use.app')
   await mkdir(helperApp, { recursive: true })
@@ -194,7 +194,7 @@ describe('Linux and Windows terminal daemon switch', () => {
   )
 })
 
-describe('JIT terminal daemon switch', () => {
+describe('v2 terminal daemon switch', () => {
   const at100 = (helper: string): string =>
     JSON.stringify({ revision: 1, helpers: { [helper]: { rolloutPercent: 100 } } })
   const PLATFORMS = [
@@ -212,20 +212,24 @@ describe('JIT terminal daemon switch', () => {
       }
       const old = await boot({ platform, jitDaemon: true, staged: at100(oldHelper) })
       expect(old.daemonRuntime('daemon-entry.js')).toBe(old.bundled)
-      const notShipped = await boot({ platform, staged: at100(helper) })
-      expect(notShipped.daemonRuntime('daemon-entry.js')).toBeNull()
+      if (platform === 'darwin') {
+        const notDownloaded = await boot({ platform, staged: at100(helper) })
+        expect(notDownloaded.daemonRuntime('daemon-entry.js')).toBeNull()
+      }
       const on = await boot({ platform, jitDaemon: true, staged: at100(helper) })
       expect(on.daemonRuntime('daemon-entry.js')).toBe(on.jitDaemon)
-      expect(on.daemonRuntime('daemon-relay-entry.js')).not.toBe(on.jitDaemon)
+      expect(on.daemonRuntime('daemon-relay-entry.js')).toBe(
+        platform === 'darwin' ? null : on.bundled
+      )
     }
   )
 
-  it('leaves orca serve on its earlier daemon even with the file on disk', async () => {
+  it('leaves orca serve on its earlier daemon', async () => {
     const argv = [...process.argv]
     process.argv.push('--serve')
     try {
       const staged = at100('linux-daemon-v2')
-      const served = await boot({ platform: 'linux', jitDaemon: true, staged })
+      const served = await boot({ platform: 'linux', staged })
       expect(served.daemonRuntime('daemon-entry.js')).toBeNull()
     } finally {
       process.argv = argv
@@ -235,7 +239,6 @@ describe('JIT terminal daemon switch', () => {
   it('stops after its own failures without stopping the other helpers', async () => {
     const app = await boot({
       platform: 'linux',
-      jitDaemon: true,
       staged: at100('linux-daemon-v2')
     })
     app.fail('daemon', 'launch_failed')
