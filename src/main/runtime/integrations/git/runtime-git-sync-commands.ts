@@ -105,7 +105,7 @@ export class RuntimeGitSyncCommands {
     options?: { divergedProbeMode?: GitUpstreamDivergedProbeMode }
   ): Promise<GitUpstreamStatus> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    // A poll no user asked for: never start a stopped WSL distro (E9).
+    // A poll no user asked for: never start a stopped WSL distro.
     await assertRuntimeReadWslDistroRunning(target, localGitOptionsForTarget(target).wslDistro)
     const provider = requireRuntimeGitProvider(target)
     const effective = await resolveRuntimePushTarget(target, pushTarget)
@@ -129,7 +129,7 @@ export class RuntimeGitSyncCommands {
     background = false
   ): Promise<GitForkSyncResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    // Safe-auto sync runs on catalog load, not a user act: never start a stopped WSL distro (E9).
+    // Safe-auto sync runs on catalog load, not a user act: never start a stopped WSL distro.
     if (background) {
       await assertRuntimeReadWslDistroRunning(target, localGitOptionsForTarget(target).wslDistro)
     }
@@ -171,7 +171,7 @@ export class RuntimeGitSyncCommands {
     }
     const { readLocalBaseBranchSyncStatus } =
       await import('../../../git/worktrees/creation/local-base-branch-sync-commands')
-    // A follow-up poll after a lost Sync reply; the Sync itself was the act (E9).
+    // A follow-up poll after a lost Sync reply; only the Sync itself may start a stopped WSL distro.
     return readRuntimeGitUnlessWslStopped(target, () =>
       readLocalBaseBranchSyncStatus(syncScope(target, call), localGitOptionsForTarget(target))
     )

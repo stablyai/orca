@@ -39,6 +39,7 @@ import {
 import { buildLayoutFrameTerminalPatch, keyedDraft, mergeById } from './frame-terminal-rows'
 import {
   advanceFrameOutsideIndexesIfWarm,
+  shownEditorEntities,
   shownEditorEntityOutside,
   shownOutside
 } from './frame-records-shown-outside'
@@ -139,21 +140,25 @@ export function buildLayoutFrameStorePatch(
   keyed('activeGroupIdByWorktree', (key) => frameFocusedGroupId(state, built, key))
   keyed('activeTabIdByWorktree', (key) => heldOr(key, 'terminal', built.activeTabIdByWorktree[key]))
   const pendingEntities = withoutSupersededOpens(state, built, keys, pendingEditorEntityIds())
-  // A file the window selected on open stays selected until main's frame draws its tab, unless main
-  // already replaced that tab.
-  const openingFileId = (key: string): string | null => {
+  // The window's selected file stays while its tab is drawn or still opening: a rebuild restores only
+  // files a restart would, so it would drop a selected diff.
+  const selectedFileId = (key: string): string | null => {
     const fileId = state.activeFileIdByWorktree[key]
-    return fileId && pendingEntities.has(fileId) && isEntityOpenPending(key, fileId) ? fileId : null
+    const isDrawn = built.unifiedTabsByWorktree[key]?.some(
+      (tab) => tab.entityId === fileId && isEditorTabContentType(tab.contentType)
+    )
+    const isOpening = fileId && pendingEntities.has(fileId) && isEntityOpenPending(key, fileId)
+    return fileId && (isDrawn || isOpening) ? fileId : null
   }
   keyed(
     'activeFileIdByWorktree',
-    (key) => openingFileId(key) ?? heldOr(key, 'file', built.activeFileIdByWorktree[key])
+    (key) => selectedFileId(key) ?? heldOr(key, 'file', built.activeFileIdByWorktree[key])
   )
   keyed('activeBrowserTabIdByWorktree', (key) =>
     heldOr(key, 'browser', built.activeBrowserTabIdByWorktree[key])
   )
   keyed('activeTabTypeByWorktree', (key) =>
-    openingFileId(key) && state.activeTabTypeByWorktree[key] === 'editor'
+    selectedFileId(key) && state.activeTabTypeByWorktree[key] === 'editor'
       ? 'editor'
       : heldOr(key, 'tabType', built.activeTabTypeByWorktree[key])
   )
@@ -173,16 +178,8 @@ export function buildLayoutFrameStorePatch(
   // Keep window editor state. Frames carry edit-mode files; diff/preview/conflict records leave with their last tab, while unshown conflict-review selections stay.
   const builtFileIds = new Set(built.openFiles.map((file) => file.id))
   const heldFileIds = new Set(state.openFiles.map((file) => file.id))
-  const editorEntities = (tabs: AppState['unifiedTabsByWorktree']): Set<string> =>
-    new Set(
-      keys.flatMap((key) =>
-        (tabs[key] ?? []).flatMap((tab) =>
-          isEditorTabContentType(tab.contentType) ? [tab.entityId] : []
-        )
-      )
-    )
-  const shown = editorEntities(state.unifiedTabsByWorktree)
-  const stillShown = editorEntities(built.unifiedTabsByWorktree)
+  const shown = shownEditorEntities(state.unifiedTabsByWorktree, keys)
+  const stillShown = shownEditorEntities(built.unifiedTabsByWorktree, keys)
   const editorEntityElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
   const isDrawn = ({ id }: AppState['openFiles'][number]): boolean =>
     builtFileIds.has(id) ||
