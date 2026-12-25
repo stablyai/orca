@@ -19,7 +19,13 @@ export function MobileNativeChatLongPressContent({
   const bubble = (
     // Not one accessible element: screen readers keep reaching the text and controls inside, such as an
     // attached image's button. A Pressable even without a handler, so losing it never remounts the row.
-    <Pressable onLongPress={onLongPress} accessible={false} style={style}>
+    // Without one it does nothing, so the keyboard skips it.
+    <Pressable
+      onLongPress={onLongPress}
+      tabIndex={onLongPress ? undefined : -1}
+      accessible={false}
+      style={style}
+    >
       {children}
     </Pressable>
   )

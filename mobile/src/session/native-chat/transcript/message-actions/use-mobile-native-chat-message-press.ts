@@ -4,6 +4,7 @@ import {
   type NativeChatBlock,
   type NativeChatMessage
 } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { withoutNativeChatVisualDirectiveLines } from '../../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import {
   MobileNativeChatRepliesSelectContext,
   MobileNativeChatRowOverlaysContext
@@ -30,7 +31,11 @@ export function useMobileNativeChatMessagePress(
   const selectsText =
     repliesSelect &&
     replyProse !== null &&
-    replyProse.some((block) => isTextBlock(block) && block.text.trim() !== '')
+    // A visual or card line draws no words to select.
+    replyProse.some(
+      (block) =>
+        isTextBlock(block) && withoutNativeChatVisualDirectiveLines(block.text).trim() !== ''
+    )
   useLayoutEffect(
     () =>
       selectsText
