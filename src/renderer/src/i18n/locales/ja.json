@@ -3847,6 +3847,7 @@
       },
       "useMacosTccPromptNotice": {
         "fileAccessTitle": "macOS がファイルアクセスを確認しました",
+        "titleMany": "macOS がファイルの確認ダイアログを {{count}} 回表示しました",
         "subtitle": "フルディスクアクセスでこれらの確認を減らせます。",
         "enable": "フルディスクアクセスをオンにする",
         "close": "閉じる",

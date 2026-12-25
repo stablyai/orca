@@ -5238,6 +5238,7 @@
       "useMacosTccPromptNotice": {
         "dismiss": "Não mostrar novamente",
         "fileAccessTitle": "O macOS solicitou acesso a arquivos",
+        "titleMany": "O macOS mostrou {{count}} avisos de arquivo",
         "subtitle": "O Acesso Total ao Disco pode reduzir esses avisos.",
         "enable": "Ativar Acesso Total ao Disco",
         "close": "Fechar"

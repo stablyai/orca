@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -36,20 +37,38 @@ export function FullDiskAccessNudgeToast({
   onDontShowAgain
 }: FullDiskAccessNudgeToastProps): React.JSX.Element {
   const t = useTranslate()
+  const titleId = useId()
+  const countId = useId()
+  const subtitleId = useId()
+  const hasRepeatedPrompts = promptCount > 1
 
   return (
-    <div className="@container relative w-[26rem] max-w-full rounded-lg border border-border bg-popover px-3.5 py-3.5 text-popover-foreground shadow-floating">
+    <div
+      role="group"
+      aria-labelledby={titleId}
+      aria-describedby={hasRepeatedPrompts ? `${countId} ${subtitleId}` : subtitleId}
+      className="@container relative w-[26rem] max-w-full rounded-lg border border-border bg-popover px-3.5 py-3.5 text-popover-foreground shadow-floating"
+    >
       <NoticeCloseButton
         label={t('auto.hooks.useMacosTccPromptNotice.close', 'Close')}
         onClick={onClose}
       />
       <div className="flex items-center gap-4">
         <StackedPromptsIllustration promptCount={promptCount} />
-        <div className="min-w-0 space-y-1">
-          <div className="text-[13.5px] leading-snug font-semibold">
+        <div className="min-w-0">
+          <div id={titleId} className="text-[13.5px] leading-snug font-semibold">
             {t('auto.hooks.useMacosTccPromptNotice.fileAccessTitle', 'macOS asked for file access')}
           </div>
-          <p className="text-[12.5px] leading-snug text-muted-foreground">
+          {hasRepeatedPrompts ? (
+            <span id={countId} className="sr-only">
+              {t(
+                'auto.hooks.useMacosTccPromptNotice.titleMany',
+                'macOS showed {{count}} file prompts',
+                { count: promptCount }
+              )}
+            </span>
+          ) : null}
+          <p id={subtitleId} className="mt-1 text-[12.5px] leading-snug text-muted-foreground">
             {t(
               'auto.hooks.useMacosTccPromptNotice.subtitle',
               'Full Disk Access can reduce these prompts.'

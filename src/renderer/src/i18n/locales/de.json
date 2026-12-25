@@ -4965,6 +4965,7 @@
       "useMacosTccPromptNotice": {
         "dismiss": "Nicht mehr anzeigen",
         "fileAccessTitle": "macOS hat nach Dateizugriff gefragt",
+        "titleMany": "macOS hat {{count}} Dateiabfragen angezeigt",
         "subtitle": "Festplattenvollzugriff kann diese Abfragen reduzieren.",
         "enable": "Festplattenvollzugriff aktivieren",
         "close": "Schließen"

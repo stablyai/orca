@@ -5030,6 +5030,7 @@
       },
       "useMacosTccPromptNotice": {
         "fileAccessTitle": "macOS asked for file access",
+        "titleMany": "macOS showed {{count}} file prompts",
         "subtitle": "Full Disk Access can reduce these prompts.",
         "enable": "Turn on Full Disk Access",
         "close": "Close",

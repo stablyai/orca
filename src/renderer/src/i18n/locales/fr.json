@@ -4573,6 +4573,7 @@
       },
       "useMacosTccPromptNotice": {
         "fileAccessTitle": "macOS a demandé l'accès aux fichiers",
+        "titleMany": "macOS a affiché {{count}} demandes d'accès aux fichiers",
         "subtitle": "L'accès complet au disque peut réduire ces demandes.",
         "enable": "Activer l'accès complet au disque",
         "close": "Fermer",
