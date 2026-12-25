@@ -201,8 +201,11 @@ export function useActivityInboxKeyboard({
     [openEntry]
   )
 
-  // A second click can land on the next row as the read result disappears.
+  // A repeated press can focus the next row before its click as the read result disappears.
   const onClickCapture = (event: React.MouseEvent<HTMLElement>): void => {
+    if (event.button !== 0) {
+      return
+    }
     if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
       return
     }
