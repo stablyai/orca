@@ -9,10 +9,7 @@ import {
 } from './stream-schemas'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 import { handleMultiplexInputFrame } from './terminal-multiplex-input-frame'
-import {
-  getOutputAfterSnapshotSeq,
-  normalizeMultiplexSnapshotScrollbackRows
-} from './terminal-stream-replay'
+import * as streamReplay from './terminal-stream-replay'
 import {
   sendSnapshotFrames,
   serializeBudgetedRequestedSnapshot
@@ -20,16 +17,8 @@ import {
 import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-viewport-update'
 import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
 import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
-import {
-  answerUndeliveredYieldedQueries,
-  discardPendingMultiplexOutput,
-  replaySnapshotCoveredStatelessQueries
-} from './terminal-multiplex-yielded-queries'
-import {
-  isMultiplexStreamAttached,
-  type MultiplexSnapshotRequest,
-  type TerminalMultiplexConnection
-} from './terminal-multiplex-connection'
+import * as yieldedQueries from './terminal-multiplex-yielded-queries'
+import * as multiplexConn from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream, TerminalViewportClient } from './terminal-stream-types'
 
 function decodeViewportFrame(
@@ -41,7 +30,7 @@ function decodeViewportFrame(
     : null
 }
 
-export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): void {
+export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiplexConnection): void {
   const { runtime, streams } = state
   const inputSequenceLedger = getTerminalInputSequenceLedger(runtime)
   const applyStreamViewport = (
@@ -60,7 +49,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       !stream.supportsDesktopViewportClaims
     )
   state.handleSlotFrame = (stream: TerminalMultiplexStream, frame: TerminalStreamFrame): void => {
-    if (!isMultiplexStreamAttached(state, stream)) {
+    if (!multiplexConn.isMultiplexStreamAttached(state, stream)) {
       return
     }
     if (frame.opcode === TerminalStreamOpcode.Unsubscribe) {
@@ -100,7 +89,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         // Resumed output starts a new backlog; a stale label would seed slow rate samples.
         stream.ackOutputWaited = false
         releaseAckPendingHoldbackIfDrained(state, stream)
-        answerUndeliveredYieldedQueries(runtime, stream)
+        yieldedQueries.answerUndeliveredYieldedQueries(runtime, stream)
         if (discardsQueuedOutput) {
           notePausedOutputDropped(state, stream)
         }
@@ -131,7 +120,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         stream.desktopClaimTail,
         stream.supportsDesktopViewportClaims,
         () =>
-          isMultiplexStreamAttached(state, stream)
+          multiplexConn.isMultiplexStreamAttached(state, stream)
             ? applyStreamViewport(stream, stream.client!, viewport)
             : Promise.resolve({ applied: false })
       )
@@ -145,7 +134,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       stream.registeredRemoteDesktopDriver = true
       const claim = () => {
         // Unsubscribe can run while an earlier claim is settling. Never re-register a closed viewer.
-        if (!isMultiplexStreamAttached(state, stream)) {
+        if (!multiplexConn.isMultiplexStreamAttached(state, stream)) {
           return false
         }
         return runtime.updateRemoteDesktopViewer(
@@ -169,9 +158,9 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
   }
   state.sendRequestedSnapshot = async (
     stream: TerminalMultiplexStream,
-    request: MultiplexSnapshotRequest
+    request: multiplexConn.MultiplexSnapshotRequest
   ): Promise<void> => {
-    if (!isMultiplexStreamAttached(state, stream)) {
+    if (!multiplexConn.isMultiplexStreamAttached(state, stream)) {
       return
     }
     stream.outputBatcher.flush()
@@ -181,22 +170,24 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
     let sentSnapshotOutputSeq: number | undefined
     let sentSnapshotEscapeTail: string | undefined
     try {
-      const scrollbackRows = normalizeMultiplexSnapshotScrollbackRows(request.scrollbackRows)
+      const scrollbackRows = streamReplay.normalizeMultiplexSnapshotScrollbackRows(
+        request.scrollbackRows
+      )
       let serialized = await serializeBudgetedRequestedSnapshot(
         runtime,
         stream.ptyId,
         scrollbackRows
       )
-      if (!isMultiplexStreamAttached(state, stream)) {
+      if (!multiplexConn.isMultiplexStreamAttached(state, stream)) {
         return
       }
       let size = runtime.getTerminalSize(stream.ptyId)
       let displayMode = runtime.getMobileDisplayMode(stream.ptyId)
       if (stream.pendingOutputOverflowed) {
         // Overflow tail is newer than the initial snapshot; request a current image rather than return null.
-        discardPendingMultiplexOutput(stream)
+        yieldedQueries.discardPendingMultiplexOutput(stream)
         serialized = await serializeBudgetedRequestedSnapshot(runtime, stream.ptyId, scrollbackRows)
-        if (!isMultiplexStreamAttached(state, stream)) {
+        if (!multiplexConn.isMultiplexStreamAttached(state, stream)) {
           return
         }
         size = runtime.getTerminalSize(stream.ptyId)
@@ -274,12 +265,12 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         const shouldFlushPendingOutput = !stream.pendingOutputOverflowed
         stream.buffering = false
         if (!shouldFlushPendingOutput) {
-          discardPendingMultiplexOutput(stream)
+          yieldedQueries.discardPendingMultiplexOutput(stream)
         }
         const pendingOutput = stream.pendingOutput.splice(0)
         if (shouldFlushPendingOutput) {
           if (typeof requestId !== 'number') {
-            replaySnapshotCoveredStatelessQueries(
+            yieldedQueries.replaySnapshotCoveredStatelessQueries(
               state,
               stream,
               pendingOutput,
@@ -292,7 +283,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
             const uncovered =
               typeof requestId === 'number'
                 ? chunk
-                : getOutputAfterSnapshotSeq(chunk, sentSnapshotOutputSeq)
+                : streamReplay.getOutputAfterSnapshotSeq(chunk, sentSnapshotOutputSeq)
             if (uncovered) {
               stream.outputBatcher.push(uncovered.data, uncovered.meta)
             }

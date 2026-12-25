@@ -6,17 +6,7 @@ import {
 } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
-import {
-  ABORT_TRUNCATED_CONTROL_STRING,
-  POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET,
-  POST_REPLAY_LIVE_SNAPSHOT_RESET,
-  POST_REPLAY_LIVE_TUI_RESET,
-  POST_REPLAY_DEAD_TUI_RESET,
-  POST_REPLAY_REATTACH_RESET,
-  REPLAY_BASELINE_TERMINAL_RESET,
-  RESET_AFTER_BYTE_GAP,
-  buildKittyKeyboardRestore
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import * as modeResets from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { recordTerminalOutput } from '@/lib/pane-manager/terminal-scroll/pane-scroll'
@@ -56,7 +46,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
     // The CAN-led reset moves xterm's parser off the stream.
     session.streamPosition.invalidate({ grounded: true })
     session.writePtyOutputToXterm(
-      `${RESET_AFTER_BYTE_GAP}${buildKittyKeyboardRestore(session.kittyKeyboardModes.snapshotFlags)}`,
+      `${modeResets.RESET_AFTER_BYTE_GAP}${modeResets.buildKittyKeyboardRestore(session.kittyKeyboardModes.snapshotFlags)}`,
       true
     )
   }
@@ -192,8 +182,8 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
                   ? '\x1b[?1049l'
                   : ''
             const baselineReset = modeRestoreAnsi
-              ? `${ABORT_TRUNCATED_CONTROL_STRING}${REPLAY_BASELINE_TERMINAL_RESET}`
-              : RESET_AFTER_BYTE_GAP
+              ? `${modeResets.ABORT_TRUNCATED_CONTROL_STRING}${modeResets.REPLAY_BASELINE_TERMINAL_RESET}`
+              : modeResets.RESET_AFTER_BYTE_GAP
             session.writeReplayData(`${baselineReset}${bufferSwitchAnsi}${modeRestoreAnsi}`)
             session.requestRemoteProgramRedraw('restore-imageless')
           } else {
@@ -211,13 +201,13 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           const postReplayReset =
             snapshot.terminalOwner === 'shell'
               ? alternateScreen
-                ? POST_REPLAY_DEAD_TUI_RESET
-                : POST_REPLAY_REATTACH_RESET
+                ? modeResets.POST_REPLAY_DEAD_TUI_RESET
+                : modeResets.POST_REPLAY_REATTACH_RESET
               : hasLiveAgent
-                ? POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET
+                ? modeResets.POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET
                 : alternateScreen
-                  ? POST_REPLAY_LIVE_TUI_RESET
-                  : POST_REPLAY_LIVE_SNAPSHOT_RESET
+                  ? modeResets.POST_REPLAY_LIVE_TUI_RESET
+                  : modeResets.POST_REPLAY_LIVE_SNAPSHOT_RESET
           session.writeReplayEpilogue(postReplayReset)
           // The image cannot carry palette mutations the program made while this pane missed its bytes.
           writeTerminalColorState(session.pane.terminal, snapshot.colorState)
