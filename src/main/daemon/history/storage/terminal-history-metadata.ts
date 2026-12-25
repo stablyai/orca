@@ -25,6 +25,8 @@ export type SessionMeta = {
   resizeModel?: string
   /** Latest probed process cwd since the last checkpoint, for shells without OSC 7. */
   lastProbedCwd?: string
+  /** Orca sent the shell a non-agent startup command. Never its text, which can hold secrets. */
+  startupCommandSent?: boolean
 }
 
 export type SessionMetaRead =
@@ -88,7 +90,7 @@ export async function readTerminalHistoryMetaFromDirAsync(
 
 /** A new session's meta, stamped with the resize model of the daemon hosting it. */
 export function newTerminalHistoryMeta(
-  opts: Pick<SessionMeta, 'cwd' | 'cols' | 'rows'>,
+  opts: Pick<SessionMeta, 'cwd' | 'cols' | 'rows' | 'startupCommandSent'>,
   resizeModel: string | null,
   now = Date.now()
 ): SessionMeta {
@@ -99,7 +101,8 @@ export function newTerminalHistoryMeta(
     startedAt: new Date(now).toISOString(),
     endedAt: null,
     exitCode: null,
-    ...(resizeModel ? { resizeModel } : {})
+    ...(resizeModel ? { resizeModel } : {}),
+    ...(opts.startupCommandSent ? { startupCommandSent: true } : {})
   }
 }
 
@@ -243,6 +246,7 @@ function isSessionMeta(value: unknown): value is SessionMeta {
     (meta.endedAt === null || typeof meta.endedAt === 'string') &&
     (meta.exitCode === null || typeof meta.exitCode === 'number') &&
     (meta.resizeModel === undefined || typeof meta.resizeModel === 'string') &&
-    (meta.lastProbedCwd === undefined || typeof meta.lastProbedCwd === 'string')
+    (meta.lastProbedCwd === undefined || typeof meta.lastProbedCwd === 'string') &&
+    (meta.startupCommandSent === undefined || typeof meta.startupCommandSent === 'boolean')
   )
 }
