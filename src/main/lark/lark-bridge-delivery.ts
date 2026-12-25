@@ -11,7 +11,7 @@ import {
   type LarkCard2
 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
-import { isLarkTransientError, LarkApiError } from './lark-http-transport'
+import { isLarkQuotaExceededError, isLarkTransientError, LarkApiError } from './lark-http-transport'
 import { larkMentionNote } from './lark-mentions'
 import {
   larkConversationExternalId,
@@ -247,6 +247,27 @@ export async function deliverLarkCard(
   }
   const sent = await deliverLarkMessage(client, target, 'interactive', card, options)
   return sent.messageId || undefined
+}
+
+/** Best effort: the reaction's id, or null when Lark did not add it. */
+export async function addLarkPickupReaction(
+  client: LarkRestClient,
+  appId: string,
+  messageId: string
+): Promise<string | null> {
+  try {
+    return (await client.addReaction(messageId, 'OnIt')).reactionId || null
+  } catch (error) {
+    // The quota pause logs itself once; every message fails until it ends.
+    if (!isLarkQuotaExceededError(error)) {
+      const cause =
+        error instanceof LarkApiError
+          ? { code: error.code, httpStatus: error.httpStatus }
+          : { error }
+      console.warn('[lark-bridge] pickup reaction failed', { appId, messageId, ...cause })
+    }
+    return null
+  }
 }
 
 export function notifyLarkDispatchFailed(
