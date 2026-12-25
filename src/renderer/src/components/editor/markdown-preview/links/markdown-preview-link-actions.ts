@@ -131,6 +131,7 @@ export async function handleMarkdownPreviewLinkClick({
 
   // Why: taken before the lookup, so a slow host cannot put this click ahead of a newer one.
   const clickOrder = takeLinkOpenOrder()
+  const activeAtClick = useAppStore.getState().activeWorktreeId
   const source = { ...context, sourceFilePath: filePath, worktreeId: sourceRoutingWorktreeId }
   const href = await preferRepositoryRootHref(rawHref, source, useAppStore.getState)
 
@@ -172,7 +173,19 @@ export async function handleMarkdownPreviewLinkClick({
   }
 
   const isCurrent = beginLinkOpenRequest(clickOrder)
-  if (sourceOwner.kind === 'ssh') {
+  if (!isCurrent()) {
+    return
+  }
+  const targetWorktree =
+    sourceOwner.kind === 'ssh'
+      ? null
+      : findMarkdownPreviewTargetWorktree(
+          worktreesByRepo,
+          absolutePath,
+          sourceWorktree,
+          sourceOwner
+        )
+  if (sourceOwner.kind === 'ssh' || (sourceOwner.kind === 'runtime' && !targetWorktree)) {
     // Why: desktop fs:stat rejects direct ssh connectionId; route SSH links through their served runtime channel.
     await openRemoteMarkdownPreviewLink({
       sourceOwner,
@@ -186,26 +199,7 @@ export async function handleMarkdownPreviewLinkClick({
     })
     return
   }
-  const targetWorktree = findMarkdownPreviewTargetWorktree(
-    worktreesByRepo,
-    absolutePath,
-    sourceWorktree,
-    sourceOwner
-  )
   if (!targetWorktree) {
-    if (sourceOwner.kind === 'runtime') {
-      await openRemoteMarkdownPreviewLink({
-        sourceOwner,
-        sourceRoutingWorktreeId,
-        worktreeRoot,
-        absolutePath,
-        lineTarget,
-        anchor,
-        context,
-        isCurrent
-      })
-      return
-    }
     if (sourceRoutingWorktreeId && worktreeRoot) {
       void activateMarkdownLink(href, {
         sourceFilePath: filePath,
@@ -242,8 +236,7 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
   // Why: not every switch signals, and comparing only afterwards misses a round trip.
-  const activeAtClick = useAppStore.getState().activeWorktreeId
-  let wentElsewhere = false
+  let wentElsewhere = useAppStore.getState().activeWorktreeId !== activeAtClick
   const stopWatching = onWorkspaceActivation(() => {
     wentElsewhere = true
   })
