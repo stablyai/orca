@@ -4,7 +4,7 @@ import {
   isEquivalentPaneKey,
   parsePaneKey
 } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { OrchestrationDb } from '../db/orchestration-db'
+import type { OrchestrationProjectionReads } from './orchestration-projection-view'
 import { buildWorkerAttentionContext } from '../workers/reports/worker-attention-context'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { createOrchestrationProjectionScope } from './runtime-agent-orchestration-scope'
@@ -26,7 +26,7 @@ function activeLegacyRunFor(
   deps: RuntimeAgentOrchestrationDependencies,
   dispatch: DispatchContextRow,
   handle: string,
-  db: OrchestrationDb | null,
+  db: OrchestrationProjectionReads | null,
   owningRun: OwningRun
 ) {
   if (
@@ -35,7 +35,7 @@ function activeLegacyRunFor(
   ) {
     return undefined
   }
-  const activeRun = db?.getActiveCoordinatorRun?.()
+  const activeRun = db?.coordinatorRuns.getActiveCoordinatorRun()
   if (!activeRun) {
     return undefined
   }
@@ -118,7 +118,7 @@ export function composeOrchestrationDispatch(
   deps: RuntimeAgentOrchestrationDependencies,
   dispatch: DispatchContextRow,
   handle: string,
-  db: OrchestrationDb | null,
+  db: OrchestrationProjectionReads | null,
   options: DispatchProjectionOptions,
   scope: ProjectionScope
 ): AgentStatusOrchestrationContext {
@@ -162,7 +162,7 @@ export function composeOrchestrationDispatch(
       coordinatorIsSelf || coordinator.paneKey === selfPane
     ) ?? {}
   const attention =
-    !deferAttention && db && typeof db.getWorkerAttentionFacts === 'function'
+    !deferAttention && db && typeof db.terminalListing.getWorkerAttentionFacts === 'function'
       ? buildWorkerAttentionContext({ db, dispatch, task, evidence, session, now: scope.now })
       : undefined
   return {

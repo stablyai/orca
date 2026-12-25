@@ -48,9 +48,13 @@ function deadBindingStore(): { store: Store; retired: string[] } {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adoption reads the session and retires bindings only.
   const store = {
     getWorkspaceSession: () => session,
-    retirePtyBinding: async (pane: { ptyId: string }) => {
-      retired.push(pane.ptyId)
-      return true
+    parts: {
+      ptyBindings: {
+        retirePtyBinding: async (pane: { ptyId: string }) => {
+          retired.push(pane.ptyId)
+          return true
+        }
+      }
     }
   } as unknown as Store
   return { store, retired }

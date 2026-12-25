@@ -31,7 +31,7 @@ export function claimTaskForStart(
       task
     )
   }
-  if (db.listGates({ taskId: task.id }).some((gate) => gate.status === 'pending')) {
+  if (db.decisionGates.listGates({ taskId: task.id }).some((gate) => gate.status === 'pending')) {
     throw taskNotStartableError(
       db,
       `Task ${task.id} has a pending decision gate; it cannot start until that gate is answered.`,
@@ -64,7 +64,7 @@ export function claimTaskForStart(
         db,
         task,
         start.retryOf,
-        notLatestReason(placement?.dispatch_id ?? db.getDispatchContext(task.id)?.id)
+        notLatestReason(placement?.dispatch_id ?? db.dispatches.getDispatchContext(task.id)?.id)
       )
     }
     if (placement.environment_id !== start.onServer) {
@@ -91,9 +91,9 @@ export function claimTaskForStart(
     }
     requireRetryableStatus(db, task, start.retryOf, ['failed', 'blocked'])
   } else if (start.retryOf) {
-    const prior = db.getDispatchContextById(start.retryOf)
-    const priorWorker = db.getWorkerDispatch(start.retryOf)
-    const latest = db.getDispatchContext(task.id)
+    const prior = db.dispatches.getDispatchContextById(start.retryOf)
+    const priorWorker = db.workerDispatches.getWorkerDispatch(start.retryOf)
+    const latest = db.dispatches.getDispatchContext(task.id)
     if (prior?.task_id === task.id && prior.status === 'circuit_broken') {
       throw circuitBrokenError(db, task, start.retryOf, prior.failure_count, prior.last_failure)
     }

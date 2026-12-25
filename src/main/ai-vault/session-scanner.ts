@@ -142,7 +142,8 @@ async function scanAiVaultSessionStores(
             options,
             limitPerAgent,
             issues,
-            unlimitedIndex
+            unlimitedIndex,
+            excludeArchivedClaude: options.includeArchived !== true
           }).catch(disposeIndexOnFailure)
           if (options.signal?.aborted) {
             disposeIndexOnFailure(createAiVaultScanCancelledError())
