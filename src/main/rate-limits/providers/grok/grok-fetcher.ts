@@ -13,6 +13,7 @@ import {
 } from './grok-auth'
 import {
   billingUsageResult,
+  grokCliUnsupportedResult,
   grokSessionAttemptedAccount,
   grokUsageResult as result,
   parseGrokResetDescription as parseResetDescription,
@@ -222,7 +223,7 @@ export async function fetchGrokRateLimits(
     return result('error', readResult.error)
   }
   let session = readResult.session
-  let cliFallbackError: string | null = null
+  let cliFallbackResult: ProviderRateLimits | null = null
   const cursorSession = readResult.cursorIssued ? readResult.session : readResult.freshCursorSession
   if (cursorSession) {
     const cliUsage = await fetchGrokCliUsage(cursorSession, options)
@@ -230,23 +231,20 @@ export async function fetchGrokRateLimits(
       return cliUsage.limits
     }
     if (cliUsage.kind === 'error') {
+      cliFallbackResult = result('error', cliUsage.message, { source: 'cli' })
       if (readResult.cursorIssued || options.signal?.aborted) {
-        return result('error', cliUsage.message, { source: 'cli' })
+        return cliFallbackResult
       }
-      cliFallbackError = cliUsage.message
-    } else if (readResult.cursorIssued) {
+    } else if (readResult.cursorIssued || cliUsage.reason === 'plan') {
+      // Mixed-session rejections omit attemptedAccount because `grok usage --json` takes no session selector.
       const attemptedAccount =
-        cliUsage.reason === 'plan' ? grokSessionAttemptedAccount(cursorSession) : undefined
-      return result('unavailable', 'Grok usage is not available yet for Grok Build 2.0 sign-ins', {
-        unsupportedUsage: true,
-        ...(cliUsage.reason === 'plan'
-          ? {
-              source: 'cli',
-              failureKind: 'usage-unavailable',
-              ...(attemptedAccount ? { attemptedAccount } : {})
-            }
-          : {})
-      })
+        readResult.cursorIssued && cliUsage.reason === 'plan'
+          ? grokSessionAttemptedAccount(cursorSession)
+          : undefined
+      cliFallbackResult = grokCliUnsupportedResult(cliUsage.reason, attemptedAccount)
+      if (readResult.cursorIssued) {
+        return cliFallbackResult
+      }
     }
   }
   if (!isGrokAccessTokenFresh(session)) {
@@ -271,8 +269,8 @@ export async function fetchGrokRateLimits(
     }
   }
   if (!isGrokAccessTokenFresh(session)) {
-    if (cliFallbackError !== null) {
-      return result('error', cliFallbackError, { source: 'cli' })
+    if (cliFallbackResult !== null) {
+      return cliFallbackResult
     }
     // Missing auth returned earlier; this stored session refreshes on next Grok use, so do not request login (#8497).
     return result(

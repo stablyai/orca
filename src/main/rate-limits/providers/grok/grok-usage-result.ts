@@ -85,6 +85,26 @@ export function grokSessionAttemptedAccount(
   return accountId ? { accountId, runtime: 'host', wslDistro: null } : undefined
 }
 
+export function grokCliUnsupportedResult(
+  reason: 'binary' | 'plan',
+  attemptedAccount?: UsageReadingAccount
+): ProviderRateLimits {
+  return grokUsageResult(
+    'unavailable',
+    'Grok usage is not available yet for Grok Build 2.0 sign-ins',
+    {
+      unsupportedUsage: true,
+      ...(reason === 'plan'
+        ? {
+            source: 'cli',
+            failureKind: 'usage-unavailable',
+            ...(attemptedAccount ? { attemptedAccount } : {})
+          }
+        : {})
+    }
+  )
+}
+
 /** Account-specific `grok usage` plan rejection; does not prove a recent unreset reading expired. */
 export function isGrokCliPlanUnsupportedUsage(limits: ProviderRateLimits): boolean {
   return (

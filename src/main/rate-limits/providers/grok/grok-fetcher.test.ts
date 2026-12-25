@@ -441,6 +441,55 @@ it('reports cursor-only sign-in as unavailable with session identity when grok u
   expect(anonymous.usageMetadata?.attemptedAccount).toBeUndefined()
 })
 
+it('preserves an unstamped plan rejection when mixed expired xAI + fresh Cursor refresh fails (#73964)', async () => {
+  writeAuth({
+    'https://auth.x.ai::client': {
+      key: 'expired-xai',
+      email: 'xai@example.test',
+      expires_at: expiry(-60_000)
+    },
+    'cursor::session': { ...cursorSession, email: 'cursor@example.test' }
+  })
+  const runCommand = vi.fn(async ({ args }: { args?: readonly string[] }) => {
+    if (args?.[0] === '--help') {
+      return {
+        code: 0,
+        signal: null,
+        stdout: GROK_HELP_WITH_USAGE_AND_SESSIONS,
+        stderr: '',
+        timedOut: false
+      }
+    }
+    if (args?.[0] === 'usage') {
+      return {
+        code: 1,
+        signal: null,
+        stdout: '',
+        stderr: GROK_PLAN_UNSUPPORTED_STDERR,
+        timedOut: false
+      }
+    }
+    return { code: 1, signal: null, stdout: '', stderr: '', timedOut: false }
+  })
+
+  const result = await fetchGrokRateLimits({
+    resolveEnvironment: async () => ({}),
+    resolveCommand: async () => '/usr/local/bin/grok',
+    resolveCwd: () => grokHome,
+    runCommand
+  })
+
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(runCommand.mock.calls.some(([call]) => call.args?.[0] === 'sessions')).toBe(true)
+  expect(result.status).toBe('unavailable')
+  expect(result.error).toBe('Grok usage is not available yet for Grok Build 2.0 sign-ins')
+  expect(result.usageMetadata).toEqual({
+    unsupportedUsage: true,
+    source: 'cli',
+    failureKind: 'usage-unavailable'
+  })
+})
+
 it('tries xAI refresh after a CLI usage timeout and preserves the CLI timeout error if unrefreshed (#73598)', async () => {
   writeAuth({
     'https://auth.x.ai::client': { key: 'expired-xai-1', expires_at: expiry(-60_000) },
