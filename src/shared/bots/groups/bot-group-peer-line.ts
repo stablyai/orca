@@ -1,4 +1,4 @@
-import type { BotGroupMessage } from '../bot-group-schema'
+import type { BotGroupMessage } from './bot-group-schema'
 
 /** What a bot's room line says: who asked or told whom, whose reply the asker read, or a plain follow-up. */
 export type BotGroupPeerLine =

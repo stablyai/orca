@@ -4,10 +4,13 @@ import { bodyParts, type Part } from './google-gmail-message'
 const text = (mimeType: string, partId: string, contentId?: string): Part => ({
   mimeType,
   partId,
+  body: { data: 'eA' },
   ...(contentId ? { headers: [{ name: 'Content-ID', value: contentId }] } : {})
 })
 const plain = (partId: string, contentId?: string) => text('text/plain', partId, contentId)
 const html = (partId: string, contentId?: string) => text('text/html', partId, contentId)
+const emptyPlain: Part = { ...plain('empty'), body: { size: 0, data: '' } }
+const storedPlain: Part = { ...plain('stored'), body: { attachmentId: 'a' } }
 const image: Part = { mimeType: 'image/png', partId: 'image' }
 const file: Part = { ...html('file'), filename: 'report.html' }
 const group = (subtype: string, ...parts: Part[]): Part => ({
@@ -53,6 +56,21 @@ describe('bodyParts', () => {
       'does not count a plain attachment as a version',
       group('mixed', html('only'), { ...plain('log'), filename: 'log.txt' }),
       ['only']
+    ],
+    [
+      'shows the HTML version when the plain one is empty',
+      group('alternative', emptyPlain, html('only')),
+      ['only']
+    ],
+    [
+      'keeps an HTML-only section beside an empty plain part',
+      group('mixed', emptyPlain, version, html('second')),
+      ['first', 'second']
+    ],
+    [
+      'prefers plain text that Gmail stores separately',
+      group('alternative', storedPlain, html('stored-html')),
+      ['stored']
     ],
     [
       'prefers plain over HTML split around an attachment',

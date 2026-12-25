@@ -11,7 +11,7 @@ import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/rou
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/workspaces/bot-homes'
 import { findBotByWorkspace } from '../workspaces/bot-workspace'
 import { botItemPanel } from '../../../../../shared/bots/items/bot-item-number-panel'
