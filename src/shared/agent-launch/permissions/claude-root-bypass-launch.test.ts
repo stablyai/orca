@@ -24,6 +24,13 @@ describe('withoutClaudeRootBypass', () => {
         'posix'
       )
     ).toBe('claude --allow-account-switch --tmux --file a:b c:d')
+    expect(
+      withoutClaudeRootBypass(
+        'claude --file=a:b --dangerously-skip-permissions fix',
+        'claude',
+        'posix'
+      )
+    ).toBe('claude --file=a:b fix')
   })
 
   it('leaves commands alone when removal is unsafe or would not stop the refusal', () => {
