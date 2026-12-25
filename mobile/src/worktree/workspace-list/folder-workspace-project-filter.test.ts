@@ -78,16 +78,16 @@ describe('mobile folder workspace project filtering', () => {
       })
     ]
     const listIds = (filterRepoIds: string[]) =>
-      buildSections(
-        (_key, fallback) => fallback,
-        rows,
-        'manual',
-        { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds },
-        '',
-        'repo',
-        new Set(),
-        catalog
-      ).flatMap((section) => section.data.map((item) => item.row.worktreeId))
+      buildSections({
+        t: (_key, fallback) => fallback,
+        worktrees: rows,
+        sortMode: 'manual',
+        filters: { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds },
+        search: '',
+        groupMode: 'repo',
+        pinnedIds: new Set(),
+        projectCatalog: catalog
+      }).flatMap((section) => section.data.map((item) => item.row.worktreeId))
 
     expect(listIds(['repo-a'])).toEqual(['folder:fw-a', 'wt-a'])
     expect(listIds([])).toEqual(['folder:fw-a', 'wt-a', 'folder:fw-b'])
@@ -103,19 +103,19 @@ describe('mobile folder workspace project filtering', () => {
       null,
       'manual'
     )
-    const homeIds = buildSections(
-      (_key, fallback) => fallback,
-      [
+    const homeIds = buildSections({
+      t: (_key, fallback) => fallback,
+      worktrees: [
         row('wt-a', { repoId: homeRepoA }),
         row('folder:fw-home', { repoId: homeFolderRepo, workspaceKind: 'folder-workspace' })
       ],
-      'manual',
-      { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds: [homeRepoA] },
-      '',
-      'none',
-      new Set(),
-      homeCatalog
-    ).flatMap((section) => section.data.map((item) => item.row.worktreeId))
+      sortMode: 'manual',
+      filters: { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds: [homeRepoA] },
+      search: '',
+      groupMode: 'none',
+      pinnedIds: new Set(),
+      projectCatalog: homeCatalog
+    }).flatMap((section) => section.data.map((item) => item.row.worktreeId))
     expect(homeIds).toEqual(['wt-a', 'folder:fw-home'])
 
     const localGroup: ProjectGroup = {
@@ -147,21 +147,21 @@ describe('mobile folder workspace project filtering', () => {
       ['local'],
       'manual'
     )
-    const visibleIds = buildSections(
-      (_key, fallback) => fallback,
-      [
+    const visibleIds = buildSections({
+      t: (_key, fallback) => fallback,
+      worktrees: [
         row('folder:fw-local', {
           repoId: 'folder-workspace:pg-local',
           workspaceKind: 'folder-workspace'
         })
       ],
-      'manual',
-      { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds: ['repo-ssh-hidden'] },
-      '',
-      'repo',
-      new Set(),
-      hostFilteredCatalog
-    ).flatMap((section) => section.data.map((item) => item.row.worktreeId))
+      sortMode: 'manual',
+      filters: { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds: ['repo-ssh-hidden'] },
+      search: '',
+      groupMode: 'repo',
+      pinnedIds: new Set(),
+      projectCatalog: hostFilteredCatalog
+    }).flatMap((section) => section.data.map((item) => item.row.worktreeId))
     expect(visibleIds).toEqual(['folder:fw-local'])
   })
 
