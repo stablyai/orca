@@ -9,6 +9,7 @@ import type { AcpLaunchSpec } from '../../launch/acp-launch-contract'
 import { FakeAcpChild } from '../../process/testing/acp-scripted-connection.test-fixture'
 import { acquireAcpStructuredSession } from '../acp-structured-acquire'
 import { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
+import type { AgentSessionTurnActivity } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionLifecycleEvent } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 
 const ConfigOption = lazyZodSchema(() => z.object({ configId: z.string(), value: z.string() }))
@@ -33,6 +34,7 @@ export async function acquireScriptedAcpRun(input: {
   folders.push(dataDirectory, botFolder)
   const settled: unknown[] = []
   const steps: unknown[] = []
+  const activities: (AgentSessionTurnActivity | null)[] = []
   const lifecycleEvents: StructuredAgentSessionLifecycleEvent[] = []
   const deps = {
     spec,
@@ -65,6 +67,9 @@ export async function acquireScriptedAcpRun(input: {
       ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
       events: {
         publish: () => {},
+        setActivity: (activity: AgentSessionTurnActivity | null) => {
+          activities.push(activity)
+        },
         tryAppendTransition: (transition: { steps: unknown[] }) => {
           steps.push(...transition.steps)
           return { accepted: true }
@@ -120,6 +125,7 @@ export async function acquireScriptedAcpRun(input: {
     settled,
     configured,
     steps,
+    activities,
     lifecycleEvents
   }
 }
