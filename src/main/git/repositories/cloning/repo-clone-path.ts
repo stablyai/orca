@@ -18,8 +18,9 @@ export type ClaimedCloneTarget = {
 type CloneDirectoryIdentity = Pick<Stats, 'dev' | 'ino' | 'birthtimeMs'>
 
 // A github.com repository is exactly owner/name, so anything after that belongs to a web page.
+// Git resolves dot segments itself, so an address holding one is left alone.
 const GITHUB_PAGE_URL =
-  /^(https?:\/\/(?:www\.)?github\.com\/[^/?#\s]+\/[^/?#\s]+)(?:\/+[^/?#]|\/*[?#])/i
+  /^(?!\S*\/\.\.?(?:[/?#]|$))(https?:\/\/(?:www\.)?github\.com\/[^/?#\s]+\/[^/?#\s]+)(?:\/+[^/?#]|\/*[?#])/i
 
 /** The repository address for a pasted github.com page (pull request, branch, tab); other URLs are unchanged. */
 export function cloneUrlFromGitHubPage(url: string): string {
