@@ -1,4 +1,4 @@
-import { exceedsMarkdownRichModeRenderLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
+import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
 import {
   findMarkdownReadingPosition,
   recordMarkdownReadingPosition,
@@ -110,8 +110,8 @@ export function readMarkdownDomPosition(
     !body ||
     root.scrollTop <= 0 ||
     !root.clientHeight ||
-    exceedsMarkdownRichModeRenderLimit(previous) ||
-    exceedsMarkdownRichModeRenderLimit(next)
+    exceedsMarkdownRichModeSizeLimit(previous) ||
+    exceedsMarkdownRichModeSizeLimit(next)
   ) {
     return null
   }

@@ -1095,8 +1095,7 @@
   "editor": {
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
-      "openAnyway": "Open anyway",
-      "tooManyMath": "File has more than {{limit}} math formulas for rich editing. Showing source mode instead."
+      "openAnyway": "Open anyway"
     },
     "markdownPreview": {
       "tooLarge": "File is larger than the {{limit}} preview limit. Open the file to view its source.",

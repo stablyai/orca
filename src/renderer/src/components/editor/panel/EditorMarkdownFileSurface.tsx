@@ -3,10 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
-import {
-  RICH_MARKDOWN_MAX_MATH_EXPRESSIONS,
-  RICH_MARKDOWN_MAX_SIZE_BYTES
-} from '../../../../../shared/editor/markdown/rich-markdown-size-limit'
+import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '../../../../../shared/editor/markdown/rich-markdown-size-limit'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { MarkdownPreview, RichMarkdownEditor } from '../editor-lazy-views'
 import { extractFrontMatter } from '../../../../../shared/markdown/markdown-front-matter'
@@ -15,10 +12,7 @@ import {
   frontMatterRichEditing,
   markdownFrontMatterInner
 } from '../markdown/source-scanning/markdown-frontmatter'
-import {
-  exceedsMarkdownRenderOverrideLimit,
-  exceedsMarkdownRichModeSizeLimit
-} from '../markdown/render-mode/markdown-rich-size-limit'
+import { exceedsMarkdownRenderOverrideSizeLimit } from '../markdown/render-mode/markdown-rich-size-limit'
 import type { MarkdownRenderState } from '../markdown/render-mode/markdown-render-mode'
 import { RichMarkdownErrorBoundary } from '../rich-markdown/instance/RichMarkdownErrorBoundary'
 import { usePendingMarkdownAnchor } from '../markdown/navigation/usePendingMarkdownAnchor'
@@ -90,23 +84,17 @@ export function EditorMarkdownFileSurface({
   }
   const { renderMode, richModeUnsupportedMessage } = inlineMarkdownRenderState
   if (renderMode === 'source' && mdViewMode === 'rich') {
-    // Only size/complexity fallbacks allow override; unsupported syntax cannot safely round-trip.
+    // Only size fallbacks allow override; unsupported syntax cannot safely round-trip.
     const isSizeFallback = richModeUnsupportedMessage === null
-    const canOverrideSize = isSizeFallback && !exceedsMarkdownRenderOverrideLimit(currentContent)
-    const isByteLimitFallback = isSizeFallback && exceedsMarkdownRichModeSizeLimit(currentContent)
+    const canOverrideSize =
+      isSizeFallback && !exceedsMarkdownRenderOverrideSizeLimit(currentContent)
     const richFallbackMessage =
       richModeUnsupportedMessage ??
-      (isByteLimitFallback
-        ? t(
-            'editor.richMarkdown.tooLarge',
-            'File is larger than the {{limit}} rich editing limit. Showing source mode instead.',
-            { limit: formatBytes(RICH_MARKDOWN_MAX_SIZE_BYTES) }
-          )
-        : t(
-            'editor.richMarkdown.tooManyMath',
-            'File has more than {{limit}} math formulas for rich editing. Showing source mode instead.',
-            { limit: RICH_MARKDOWN_MAX_MATH_EXPRESSIONS }
-          ))
+      t(
+        'editor.richMarkdown.tooLarge',
+        'File is larger than the {{limit}} rich editing limit. Showing source mode instead.',
+        { limit: formatBytes(RICH_MARKDOWN_MAX_SIZE_BYTES) }
+      )
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex items-center gap-3 border-b border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">

@@ -1,9 +1,4 @@
-import {
-  MARKDOWN_RENDER_OVERRIDE_MAX_MATH_EXPRESSIONS,
-  RICH_MARKDOWN_MAX_MATH_EXPRESSIONS,
-  RICH_MARKDOWN_MAX_SIZE_BYTES
-} from '../../../../../../shared/editor/markdown/rich-markdown-size-limit'
-import { exceedsMarkdownMathExpressionLimit } from './markdown-math-complexity'
+import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '../../../../../../shared/editor/markdown/rich-markdown-size-limit'
 
 // Even overrides build whole documents synchronously; larger previews previously blocked for seconds and retained gigabytes.
 export const MARKDOWN_RENDER_OVERRIDE_MAX_SIZE_BYTES = 1024 * 1024
@@ -35,33 +30,8 @@ export function exceedsMarkdownRenderOverrideSizeLimit(markdownContent: string):
   return exceedsUtf8ByteLimit(markdownContent, MARKDOWN_RENDER_OVERRIDE_MAX_SIZE_BYTES)
 }
 
-export function exceedsMarkdownRichModeMathLimit(markdownContent: string): boolean {
-  return exceedsMarkdownMathExpressionLimit(markdownContent, RICH_MARKDOWN_MAX_MATH_EXPRESSIONS)
-}
-
-export function exceedsMarkdownRenderOverrideMathLimit(markdownContent: string): boolean {
-  return exceedsMarkdownMathExpressionLimit(
-    markdownContent,
-    MARKDOWN_RENDER_OVERRIDE_MAX_MATH_EXPRESSIONS
-  )
-}
-
-export function exceedsMarkdownRichModeRenderLimit(markdownContent: string): boolean {
-  return (
-    exceedsMarkdownRichModeSizeLimit(markdownContent) ||
-    exceedsMarkdownRichModeMathLimit(markdownContent)
-  )
-}
-
-export function exceedsMarkdownRenderOverrideLimit(markdownContent: string): boolean {
-  return (
-    exceedsMarkdownRenderOverrideSizeLimit(markdownContent) ||
-    exceedsMarkdownRenderOverrideMathLimit(markdownContent)
-  )
-}
-
 export function canRenderMarkdownAtSize(markdownContent: string, sizeOverridden: boolean): boolean {
   return sizeOverridden
-    ? !exceedsMarkdownRenderOverrideLimit(markdownContent)
-    : !exceedsMarkdownRichModeRenderLimit(markdownContent)
+    ? !exceedsMarkdownRenderOverrideSizeLimit(markdownContent)
+    : !exceedsMarkdownRichModeSizeLimit(markdownContent)
 }

@@ -19,7 +19,7 @@ import {
   type MarkdownRenderState
 } from '../markdown/render-mode/markdown-render-mode'
 import { getCachedMarkdownRichModeEligibility } from '../markdown/render-mode/markdown-rich-mode-eligibility-cache'
-import { exceedsMarkdownRichModeRenderLimit } from '../markdown/render-mode/markdown-rich-size-limit'
+import { exceedsMarkdownRichModeSizeLimit } from '../markdown/render-mode/markdown-rich-size-limit'
 import {
   customEditorToggleValue,
   resolveCustomEditorToggle,
@@ -222,7 +222,7 @@ export function getEditorPanelRenderModel({
       fileContents[activeFile.id] !== undefined &&
       fileContents[activeFile.id]?.isBinary !== true &&
       !fileContents[activeFile.id]?.loadError &&
-      !exceedsMarkdownRichModeRenderLimit(
+      !exceedsMarkdownRichModeSizeLimit(
         editorDrafts[activeFile.markdownPreviewSourceFileId ?? activeFile.filePath] ??
           fileContents[activeFile.id].content
       )) ||
@@ -232,7 +232,7 @@ export function getEditorPanelRenderModel({
         inlineMarkdownRenderState !== null &&
         inlineMarkdownRenderState.renderMode !== 'source' &&
         (inlineMarkdownRenderState.renderMode !== 'preview' ||
-          !exceedsMarkdownRichModeRenderLimit(
+          !exceedsMarkdownRichModeSizeLimit(
             editorDrafts[activeFile.id] ?? fileContents[activeFile.id].content
           )) &&
         fileContents[activeFile.id]?.isBinary !== true &&

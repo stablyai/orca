@@ -8,7 +8,7 @@ import {
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { getMarkdownDocumentIndex } from '../../markdown/documents/markdown-doc-links'
-import { exceedsMarkdownRichModeRenderLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
+import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
 import { previewHasAnnotationBlockKey } from '../review/markdown-preview-annotation-shortcut'
 import { selectMarkdownTableOfContents } from '../../markdown/navigation/markdown-toc-visibility-gate'
 import { buildMarkdownPreviewTableOfContents } from '../../markdown/navigation/markdown-preview-table-of-contents'
@@ -58,7 +58,7 @@ export function useMarkdownPreviewFoundation({
   const tableOfContentsItems = useMemo(
     () =>
       selectMarkdownTableOfContents(
-        showTableOfContents && !exceedsMarkdownRichModeRenderLimit(renderedContent),
+        showTableOfContents && !exceedsMarkdownRichModeSizeLimit(renderedContent),
         renderedContent,
         buildMarkdownPreviewTableOfContents
       ),
