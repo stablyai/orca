@@ -45,10 +45,7 @@ import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-probl
 import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import {
-  claudeLastLaunchedHome,
-  claudeLaunchResumesTranscript
-} from './claude-structured-launch-home'
+import * as launchHomes from './claude-structured-launch-home'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
 import { pendingAgentSessionRewindFork } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
@@ -197,7 +194,7 @@ export function claudeStructuredLaunchPart(
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
     // Each start appends a resume, so what began the conversation is the link before them.
     const origin = active.handleChain.findLast((link) => link.origin !== 'resumed')?.origin
-    const launchedHome = claudeLastLaunchedHome(record)
+    const launchedHome = launchHomes.claudeLastLaunchedHome(record)
     const resumeCheck = {
       router,
       recordHome: accountHome.path,
@@ -207,7 +204,7 @@ export function claudeStructuredLaunchPart(
       followDesktopSelection
     }
     const resumes = (claudeConfigDir: string): Promise<boolean> =>
-      claudeLaunchResumesTranscript({
+      launchHomes.claudeLaunchResumesTranscript({
         ...resumeCheck,
         leafUuid,
         adopted: continuesChain && origin === 'adopted',
@@ -260,7 +257,7 @@ export function claudeStructuredLaunchPart(
         : { resumesTranscript: resumedWithoutRouter }
     if (fork?.throughEntryId && !resumesTranscript && !unprepared) {
       // Fork sources must pass the same account-history check as resumes.
-      await claudeLaunchResumesTranscript({
+      await launchHomes.claudeLaunchResumesTranscript({
         ...resumeCheck,
         leafUuid: fork.throughEntryId,
         providerSessionId: fork.sourceSessionId,

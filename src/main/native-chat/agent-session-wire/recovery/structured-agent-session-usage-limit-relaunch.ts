@@ -87,6 +87,9 @@ export type UsageLimitAttributionHost = Pick<
   'usageLimitAutoContinue'
 > & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
 
+export type UsageLimitAccountHost = UsageLimitAttributionHost &
+  Pick<StructuredAgentSessionHostDeps, 'launchAccountHome'>
+
 /** What a chat's usage-limit attribution is computed under, read from its record now. */
 export function usageLimitAttributionBinding(
   id: string,
