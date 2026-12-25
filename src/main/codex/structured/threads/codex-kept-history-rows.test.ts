@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { readTestJournalItems } from '../../../native-chat/agent-session-journal/journal-observation.test-support'
+import { readTestJournalItems } from '../../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
 import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
 import { healLegacyKeptCodexMcpElicitations, reopenKeptCodexState } from './codex-kept-reopen'

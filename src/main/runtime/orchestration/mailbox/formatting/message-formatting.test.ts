@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MessageRow } from '../../db/orchestration-records'
-import type { BotRequestRecord } from '../../../../bots/bot-request-view'
+import type { BotRequestRecord } from '../../../../bots/requests/bot-request-view'
 import { peerMailSenderSnapshot } from '../../federation/peer-mail/peer-mail-sender-snapshot'
 import {
   formatMessageBanner,

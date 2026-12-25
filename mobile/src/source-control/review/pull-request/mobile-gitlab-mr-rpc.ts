@@ -196,7 +196,7 @@ export function fetchGitLabMRDetails(
     iid: number
     projectRef?: GitLabProjectRef | null
     includeReviewDetails?: boolean
-    /** An action's read (Refresh, after a write): may start the host's stopped WSL distro (E9). */
+    /** An action's read (Refresh, after a write): may start the host's stopped WSL distro. */
     wakeWslDistro?: boolean
   }
 ): Promise<GitHubPrReadOutcome<GitLabWorkItemDetails | null>> {

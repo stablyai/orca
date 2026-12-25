@@ -335,7 +335,8 @@ describe('WSL host owner usage', () => {
     }
     const manual = {
       claude: { ...skip, reading: claude, login: 'claude-login' },
-      codex: { ...skip, reading: provider('codex', 24), login: 'codex-login' }
+      // Main could not read this login, so the first check that can supplies it.
+      codex: { ...skip, reading: provider('codex', 24) }
     }
     mocks.readUsageForRuntimeTarget.mockImplementation(
       async (_target: unknown, _providers: unknown, explicit?: boolean) =>
@@ -359,19 +360,20 @@ describe('WSL host owner usage', () => {
 
     await act(async () => result.current.refreshRemote?.())
     await automaticRead()
+    const heldLogins = () => mocks.readUsageForRuntimeTarget.mock.lastCall?.[3]
+    expect(heldLogins()).toEqual({ claude: 'claude-login', codex: null })
     expect(result.current.rateLimits.claude?.weekly?.usedPercent).toBe(17)
     expect(result.current.rateLimits.claude?.updatedAt).toBe(claude.updatedAt)
     expect(result.current.rateLimits.codex?.session?.usedPercent).toBe(24)
     // The session window reset at 150 s, so its old percentage must not outlive it.
     expect(result.current.rateLimits.claude?.session).toBeNull()
 
+    automatic = { claude: skip, codex: { ...skip, login: 'codex-login' } }
+    await automaticRead()
     // The kept readings' logins go with the check, so main can say one was replaced.
-    expect(mocks.readUsageForRuntimeTarget.mock.lastCall?.[3]).toEqual({
-      claude: 'claude-login',
-      codex: 'codex-login'
-    })
     automatic = { claude: { ...skip, heldLoginChanged: true }, codex: skip }
     await automaticRead()
+    expect(heldLogins()).toEqual({ claude: 'claude-login', codex: 'codex-login' })
     // The row stays without a number, or Refresh all could no longer reach the new login.
     const replaced = { status: 'error', session: null, weekly: null }
     expect(result.current.rateLimits.claude).toMatchObject(replaced)

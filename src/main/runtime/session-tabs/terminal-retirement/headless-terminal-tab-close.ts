@@ -6,7 +6,7 @@ import { MainLayoutTabMoves } from '../layout/main-layout-session-tab-move'
 import { MainLayoutRenames } from '../layout/main-layout-renames'
 import type { HeadlessTabMoves } from '../layout/headless-tab-group-moves'
 import { PublishedHeadlessTabs } from '../layout/published-headless-tabs'
-import { OrcaRuntimeWithMainLayoutAgentLaunchTabs } from '../layout/main-layout-agent-launch-tabs'
+import { OrcaRuntimeWithCloseStructuredAgentSessionTab } from '../chat/structured-session-tab-close'
 import { botHomeSessionId } from '../chat/bot-home-snapshot'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { liveTerminalsOfTab } from '../../session-lifecycle/close/closed-tab-terminal'
@@ -29,7 +29,7 @@ import type { RuntimeTerminalRename } from '../../../../shared/terminal/runtime/
 import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { windowOwns } from '../person/person-workspace-target'
 
-export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends OrcaRuntimeWithMainLayoutAgentLaunchTabs {
+export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends OrcaRuntimeWithCloseStructuredAgentSessionTab {
   protected readonly mobileSessionTabOrder = new RuntimeMobileSessionTabOrder({
     isRendererOwnedMobileBrowserTab: (snapshot, tab) =>
       this.mobileBrowserTabs.isRendererOwned(snapshot, tab),
@@ -115,7 +115,7 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
       if (candidate.type !== 'terminal' || candidate.parentTabId !== closedParentTabId) {
         return []
       }
-      const proof = this.getMobileSessionTerminalRetirementProof(
+      const proof = this.sessionRowTerminals.retirementProofOf(
         worktreeId,
         candidate,
         options.authorizedPty

@@ -18,7 +18,7 @@ import {
   structuredAgentSessionAwaitsAnswer
 } from '../../shared/agent-session/view/structured-agent-session-async-questions'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
-import { SqlAgentSessionJournal } from '../native-chat/agent-session-journal/journal-sql-store'
+import { SqlAgentSessionJournal } from '../native-chat/agent-session-journal/store/journal-sql-store'
 import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase

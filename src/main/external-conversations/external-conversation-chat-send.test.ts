@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { JournalSqlBatchError } from '../native-chat/agent-session-journal/journal-sql-batch'
+import { JournalSqlBatchError } from '../native-chat/agent-session-journal/sql-writer/journal-sql-batch'
 import {
   journalSqlFailure,
   restoreJournalSqlFailure

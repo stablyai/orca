@@ -23,9 +23,9 @@ import {
 } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { translate } from '@/i18n/i18n'
 import { describeAiVaultCliForkFailure, launchAiVaultCliFork } from './ai-vault-session-cli-fork'
-import { loadDatabaseAiVaultSessionContinuation } from './ai-vault-session-continuation'
+import { loadHostPreparedAiVaultContinuation } from './ai-vault-session-continuation'
 import { prepareAiVaultSessionContinuation } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
-import { isAiVaultDatabaseSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
+import { isHostPreparedAiVaultHandoff } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { adoptsCliConversations } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 
@@ -237,12 +237,12 @@ export function useAiVaultSessionLaunchActions({
       const target = { session, targetWorktreeId: targetId.worktreeId, targetWorkspacePath }
       const attempt = {}
       continuationAttempt.current = attempt
-      if (!isAiVaultDatabaseSession(session)) {
+      if (!isHostPreparedAiVaultHandoff(session)) {
         setContinuation({ request: prepareAiVaultSessionContinuation(target) })
         return
       }
       setContinuation({ request: null })
-      void loadDatabaseAiVaultSessionContinuation(target).then((request) => {
+      void loadHostPreparedAiVaultContinuation(target).then((request) => {
         if (continuationAttempt.current !== attempt) {
           return
         }

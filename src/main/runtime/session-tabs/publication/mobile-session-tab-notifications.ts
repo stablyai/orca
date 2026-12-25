@@ -1,3 +1,6 @@
+import { CallerTabLists } from '../person/caller-tab-lists'
+import { TabListFileOpen } from '../person/tab-list-file-open'
+import { openEditorFileThroughLayoutOwner } from '../../files/editor-open-through-layout-owner'
 import { syncRuntimeBrowserTabsForWorktree } from '../../session-lifecycle/projection/server-popup-browser-tabs'
 import { toWireTabList } from '../person/person-workspace-target'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as Publication } from './session-tabs-change-publication'
@@ -17,7 +20,8 @@ import type {
   ClientHostedBrowserRowsEvent
 } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
 
-/** Tells session-tab clients that a workspace's tabs changed or went away. */
+/** Tells session-tab clients that a workspace's tabs changed or went away, and names the list a
+ *  caller's write lands in. */
 export abstract class RuntimeMobileSessionTabNotifications extends OrcaRuntimeWithSyncMobileSessionTabs {
   protected abstract getListedBrowserTabsByPageId(
     ...args: Parameters<Publication['getListedBrowserTabsByPageId']>
@@ -62,6 +66,48 @@ export abstract class RuntimeMobileSessionTabNotifications extends OrcaRuntimeWi
       hasServeOrSshOwnedPty: (worktreeId, tab) =>
         this.sessionPtyOwnership.hasLiveOrPersistedServeOrSshBinding(worktreeId, tab)
     }
+  )
+
+  readonly callerTabLists = new CallerTabLists({
+    getBots: () => this.store?.getBots?.() ?? [],
+    explicitWorktreeId: (selector) => this.getExplicitSessionWorktreeIdSelector(selector),
+    resolveWorkspace: (selector) => this.resolveWorkspaceSelector(selector),
+    teammateOfTerminal: (handle) => this.teammateOfTerminalHandle(handle)
+  })
+
+  readonly tabListFiles = new TabListFileOpen(
+    {
+      getBots: () => this.store?.getBots?.() ?? [],
+      resolveWorkspace: (selector) => this.resolveWorkspaceSelector(selector),
+      openInWindow: (selector, { relativePath, mode, oldPath }) =>
+        mode === 'diff'
+          ? this.openMobileDiff(selector, relativePath, false, 'caller', oldPath)
+          : this.openMobileFile(selector, relativePath, 'caller'),
+      openInLayout: (opening) =>
+        openEditorFileThroughLayoutOwner(
+          {
+            applyLayoutCommand: (command) => this.applyLayoutCommand(command),
+            groupFor: (id) => this.editorOpenGroupFor(id),
+            openInWindow: () => {
+              throw new Error('renderer_unavailable')
+            }
+          },
+          opening
+        ),
+      republishFromSaved: (list) => {
+        this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list, { force: true })
+        this.notifyMobileSessionTabsChanged(list)
+      },
+      getRows: (list) => this.mobileSessionTabsByWorktree.get(list),
+      listTabs: (...tabs) => this.listMobileSessionTabs(...tabs),
+      showToCaller: (worktreeId, tabId, caller) =>
+        this.activateMobileSessionTab(`id:${worktreeId}`, tabId, undefined, {
+          person: caller.person,
+          navigation: 'caller',
+          clientNavigationId: caller.clientNavigationId
+        })
+    },
+    this.teammateWorkspaceFrames
   )
 
   resolveLocalStructuredSessionSnapshotWorktreeId(worktreeId: string): string {

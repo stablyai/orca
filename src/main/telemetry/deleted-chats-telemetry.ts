@@ -10,7 +10,7 @@ import { JOURNAL_READER_START_TIMEOUT_CODE } from '../native-chat/agent-session-
 import {
   JOURNAL_WRITER_EXITED_CODE,
   JournalIndeterminateWriteError
-} from '../native-chat/agent-session-journal/journal-sql-owner-worker'
+} from '../native-chat/agent-session-journal/sql-writer/journal-sql-owner-worker'
 import {
   isBackgroundRefreshSuspended,
   systemPowerGeneration

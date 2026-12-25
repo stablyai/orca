@@ -96,7 +96,7 @@ export async function listDetectedGitWorktrees(
   }
   // Git options, runtime key and hygiene all come from one admitted route snapshot.
   const runtimeKey = resolveWorktreeScanRuntime(store, repo).runtimeKey
-  // A stopped distro fails as unavailable (rows are retained) instead of booting it (E9); host scans keep their ticks.
+  // A stopped distro fails as unavailable (rows are retained) instead of booting it; host scans keep their ticks.
   if (wslDistroForPath(repo.path, localWorktreeGitOptions.wslDistro)) {
     await assertWslUncPathRunning(repo.path, localWorktreeGitOptions.wslDistro)
     if (

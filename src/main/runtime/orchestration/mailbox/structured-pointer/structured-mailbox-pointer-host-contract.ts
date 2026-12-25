@@ -17,7 +17,7 @@ import type { ReportFollowUpAction } from '../../../../../shared/orchestration/m
 import type {
   JournalMailAttempt,
   JournalMailObservation
-} from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+} from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 
 export type StructuredPointerSendOutcome =
   /** The chat's queue took it, as it takes a person's message sent while the agent works. */
