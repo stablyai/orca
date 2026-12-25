@@ -18,12 +18,16 @@ import {
   repositoryCount,
   getTaskRepoDetail
 } from '../repositories/mobile-tasks-repository-presentation'
-import { issueSourceSlug } from '../item-detail/mobile-tasks-reviewer-linear'
+import { gitHubOriginSource, issueSourceSlug } from '../item-detail/mobile-tasks-reviewer-linear'
 import {
   renderMobileTasksGitHubProjectPickerBody,
   selectMobileTasksGitHubProjectView
 } from '../project-board/mobile-tasks-github-project-pickers'
-import { openTaskBoard, selectMobileTasksLinearWorkspace } from './mobile-tasks-filter-selection'
+import {
+  openTaskBoard,
+  selectMobileTasksJiraSite,
+  selectMobileTasksLinearWorkspace
+} from './mobile-tasks-filter-selection'
 import { taskBoards } from './mobile-tasks-filter-sources'
 import { ConnectSourcePage } from './mobile-tasks-connect-source-page'
 import { GitLabInboxSourceChoices } from './mobile-tasks-filter-sections'
@@ -174,7 +178,7 @@ function IssueSourcePage({ model }: { model: ConnectionPresentationModel }) {
               {
                 value: 'origin' as const,
                 label: t('tasks.providerPickers.originSource', 'Origin · {{slug}}', {
-                  slug: issueSourceSlug(t, sources.prs)
+                  slug: issueSourceSlug(t, gitHubOriginSource(sources))
                 })
               }
             ]}
@@ -371,9 +375,7 @@ function FilterPageBody({
         <ChoiceRows
           options={model.jiraSiteOptions}
           selected={model.jiraConnection.selection ?? ''}
-          onSelect={(siteId) => {
-            model.setJiraConnection((current) => ({ ...current, selection: siteId }))
-          }}
+          onSelect={(siteId) => selectMobileTasksJiraSite(model, siteId)}
         />
       )
   }

@@ -184,6 +184,9 @@ export class StoreRuntimeState {
   originalExperimentalNativeChat?: { readonly experimentalNativeChat: unknown }
   flushOrThrow!: () => void
   runDurableMutation!: RunDurableMutationFn
+  readonly settingsAppliedListeners = new Set<
+    (previous: GlobalSettings, next: GlobalSettings) => void
+  >()
   settingsChangeListeners = new Set<
     (
       updates: Partial<GlobalSettings>,
@@ -194,9 +197,9 @@ export class StoreRuntimeState {
   uiChangeListeners = new Set<(ui: PersistedState['ui']) => void>()
   readonly workspaceSessionWriteListeners = new Set<WorkspaceSessionWriteListener>()
   readonly workspaceSessionOperationListeners = new Set<WorkspaceSessionOperationListener>()
-  /** In-memory host/leaf binding generations; layout-owner builds only. */
+  /** In-memory host/leaf binding generations. */
   readonly ptyBindingGenerations = new Map<string, number>()
-  /** In-memory editor views by partition; layout-owner builds only. */
+  /** In-memory editor views by partition. */
   readonly heldLayouts = new Map<WorkspaceSessionPartitionId, PartitionHeldLayout>()
   readonly stateWriteListeners = new Set<StateWriteListener>()
   readonly worktreeMetaWriteListeners = new Set<WorktreeMetaWriteListener>()

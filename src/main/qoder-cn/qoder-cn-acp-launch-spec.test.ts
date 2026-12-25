@@ -3,10 +3,8 @@ import { lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import {
-  parseResumeInvocations,
-  resumesOwnedSession
-} from '../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { resumesOwnedSession } from '../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { parseResumeInvocations } from '../ai-vault/structured-sessions/resume-invocations'
 import type { StructuredProviderSessionOwnership } from '../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import { QODER_CN_LAUNCH_SPEC, qoderCnInstallDirectories } from './qoder-cn-acp-launch-spec'
 

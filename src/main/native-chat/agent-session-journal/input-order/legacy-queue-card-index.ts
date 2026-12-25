@@ -243,10 +243,8 @@ export class LegacyQueueCardIndex {
 
   indexCard(state: JournalReducerState, card: QueuedMessageRow): void {
     const prior = this.facts.indexed.get(card.messageId)
-    if (prior) {
-      if (prior.released) {
-        this.released.delete(prior)
-      }
+    if (prior && prior.released) {
+      this.released.delete(prior)
     }
     this.refreshCurrent(state, card)
     this.positions.setPosition(card.messageId, card.position)

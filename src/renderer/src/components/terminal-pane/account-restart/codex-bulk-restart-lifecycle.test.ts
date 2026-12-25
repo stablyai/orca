@@ -141,7 +141,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     vi.unstubAllGlobals()
   })
 
-  it('enforces D2-1 atomic cancelPendingCodexRestart and D2-4 restartConsent cleanup + re-queue preservation', () => {
+  it('enforces atomic cancelPendingCodexRestart and restartConsent cleanup + re-queue preservation', () => {
     vi.spyOn(toast, 'info').mockImplementation(() => 'toast-1')
     queueValidatedCodexBulkRestarts(useAppStore.getState(), {
       originPtyId: 'pty-1',
@@ -167,7 +167,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       ]
     })
 
-    // P2 focusOnRestart is true only for clicked originPtyId.
+    // focusOnRestart is true only for clicked originPtyId.
     expect(
       useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.restartConsent?.focusOnRestart
     ).toBe(true)
@@ -175,11 +175,11 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       useAppStore.getState().codexRestartNoticeByPtyId['pty-2']?.restartConsent?.focusOnRestart
     ).toBe(false)
 
-    // Detached->mounted re-queue without consent preserves existing restartConsent while restartRequested is true (D2-4).
+    // Detached->mounted re-queue without consent preserves existing restartConsent while restartRequested is true.
     useAppStore.getState().queuePaneAccountRestarts(['pty-2'], 'codex')
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-2']?.restartConsent).toBeDefined()
 
-    // While pending, atomic cancel succeeds, drops pending entry, strips restartConsent, and dismisses (D2-1).
+    // While pending, atomic cancel succeeds, drops pending entry, strips restartConsent, and dismisses.
     expect(useAppStore.getState().cancelPendingCodexRestart('pty-2')).toBe(true)
     expect(useAppStore.getState().pendingPaneAccountRestarts['pty-2']).toBeUndefined()
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-2']).toMatchObject({
@@ -192,13 +192,13 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       useAppStore.getState().codexRestartNoticeByPtyId['pty-2']?.restartConsent
     ).toBeUndefined()
 
-    // After claim consumes pending entry, cancel returns false and must NOT dismiss (D2-1).
+    // After claim consumes pending entry, cancel returns false and must NOT dismiss.
     expect(useAppStore.getState().consumePendingPaneAccountRestart('pty-1')).toBe('codex')
     expect(useAppStore.getState().cancelPendingCodexRestart('pty-1')).toBe(false)
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.restartRequested).toBe(true)
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.dismissed).toBeUndefined()
 
-    // Reopen strips both restartRequested and restartConsent so a later single-pane Restart has no stale consent (D2-4).
+    // Reopen strips both restartRequested and restartConsent so a later single-pane Restart has no stale consent.
     useAppStore.getState().reopenCodexRestartPrompt('pty-1')
     expect(
       useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.restartRequested
@@ -212,7 +212,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     ).toBeUndefined()
   })
 
-  it('rejects claim on PTY rebind migration, active-account retargeting (including hosted WSL), or delayed busy/fresh escalation (D2-3, C1)', () => {
+  it('rejects claim on PTY rebind migration, active-account retargeting (including hosted WSL), or delayed busy/fresh escalation', () => {
     queueValidatedCodexBulkRestarts(useAppStore.getState(), {
       originPtyId: 'pty-1',
       runtimeLaneKey: 'local|host',
@@ -229,7 +229,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       ]
     })
 
-    // Locally idle pane passes claim even without synchronous host attention (C1).
+    // Locally idle pane passes claim even without synchronous host attention.
     expect(
       verifyCodexBulkRestartConsentAtClaim(useAppStore.getState(), {
         ptyId: 'pty-1',
@@ -240,7 +240,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       })
     ).toEqual({ allowed: true, focusOnRestart: true })
 
-    // PTY migration onto a replacement PTY ID on the same leaf must fail claim (D2-3).
+    // PTY migration onto a replacement PTY ID on the same leaf must fail claim.
     useAppStore.setState((s) => ({
       codexRestartNoticeByPtyId: {
         'pty-replaced': s.codexRestartNoticeByPtyId['pty-1']
@@ -257,7 +257,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       }).allowed
     ).toBe(false)
 
-    // Restore pty-1 and verify local busy escalation fails claim (D2-3).
+    // Restore pty-1 and verify local busy escalation fails claim.
     useAppStore.setState((s) => ({
       codexRestartNoticeByPtyId: {
         'pty-1': s.codexRestartNoticeByPtyId['pty-replaced']
@@ -277,7 +277,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       }).allowed
     ).toBe(false)
 
-    // Fresh escalation when !wasFresh fails claim (D2-3).
+    // Fresh escalation when !wasFresh fails claim.
     useAppStore.setState({
       agentStatusByPaneKey: acceptedAgentStatuses([
         [
@@ -296,7 +296,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       }).allowed
     ).toBe(false)
 
-    // Hosted WSL settings mismatch fails claim (D2-4).
+    // Hosted WSL settings mismatch fails claim.
     const hostedPty = toRemoteRuntimePtyId('p1', 'env-wsl')
     useAppStore.setState({
       tabsByWorktree: { 'wt-a': [makeTab('tab-1', 'wt-a', hostedPty)] },
@@ -342,7 +342,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     ).toBe(false)
   })
 
-  it('invalidates A->B->C and A->B->A synchronously and blocks stale out-of-order B scan from overwriting C on env:<id> (C4, C5, D2-4)', async () => {
+  it('invalidates A->B->C and A->B->A synchronously and blocks stale out-of-order B scan from overwriting C on env:<id>', async () => {
     const remotePty = toRemoteRuntimePtyId('p1', 'env-1')
     useAppStore.setState({
       tabsByWorktree: {
@@ -393,7 +393,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       }
     })
 
-    // Control inspection resolution order so pass B resolves AFTER pass C (C5).
+    // Control inspection resolution order so pass B resolves AFTER pass C.
     const resolvers: (() => void)[] = []
     const stubProcessInspection = {
       foregroundProcess: 'codex',
@@ -464,7 +464,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.nextAccountId).toBe('acct-b')
   })
 
-  it('restores laneKey on confirmed Windows refusal while leaving successful replacements untouched (D2-5)', async () => {
+  it('restores laneKey on confirmed Windows refusal while leaving successful replacements untouched', async () => {
     vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue('win32')
     vi.spyOn(toast, 'error').mockImplementation(() => 'err-toast')
 

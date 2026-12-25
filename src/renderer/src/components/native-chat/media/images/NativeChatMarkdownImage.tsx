@@ -28,6 +28,7 @@ import { nativeChatLinkActions } from '../../links/actions/native-chat-link-targ
 import { useNativeChatImageOriginal } from './native-chat-image-original'
 import { NativeChatImageActionsMenu } from './NativeChatImageActionsMenu'
 import { NativeChatImageDownloadButton } from './NativeChatImageDownloadButton'
+import { NativeChatImageUnavailable } from './NativeChatImageUnavailable'
 import {
   NativeChatGalleryMessageContext,
   useNativeChatGalleryRecord,
@@ -191,7 +192,7 @@ function NativeChatMarkdownImagePreview({
   const previewSrc = loadedSrc ?? (localImageStatus === 'loading' ? decodedSrc : undefined)
   const imageSrc = external || attachment ? src : previewSrc
   const candidateSrc = imageSrc === failedSrc ? undefined : imageSrc
-  const { src: displaySrc, blocked } = useNativeChatImageOriginal(candidateSrc, decodedSrc)
+  const { src: displaySrc, blocked } = useNativeChatImageOriginal(candidateSrc, decodedSrc, true)
   if (decoded && (!decodedSrc || decodedSrc !== displaySrc)) {
     setDecoded(undefined)
   }
@@ -275,14 +276,6 @@ function NativeChatMarkdownImagePreview({
     })
     void action.run()
   }
-  const fallback = (
-    <span
-      role="status"
-      className="rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground"
-    >
-      {t('components.native-chat.composer.imageUnavailable', 'Preview unavailable')}
-    </span>
-  )
   const copySrc =
     external || attachment || (localImageStatus === 'ready' && decodedSrc === displaySrc)
       ? displaySrc
@@ -380,7 +373,7 @@ function NativeChatMarkdownImagePreview({
         }
       }}
       dialogProps={{
-        fallback,
+        fallback: <NativeChatImageUnavailable />,
         canCopy: Boolean(copySrc),
         onCloseAutoFocus: (event) => {
           if (handingOff.current) {

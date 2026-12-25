@@ -1,9 +1,14 @@
-import { OrcaRuntimeWithGetWorktreeTerminalProvisioningHost } from '../startup/workspace-terminal-provisioning'
+import { OrcaRuntimeWithActivateManagedWorktree } from '../startup/workspace-activation'
+import { prefetchRuntimeWorktreeCreateBase } from './runtime-worktree-create-base-prefetch'
+import { toAgentSessionOptions } from '../../session-construction/agent-session/agent-session-launch-options'
 import type { RuntimeGroupFolderCreateInput } from './runtime-group-folder-setup'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../shared/worktree/types'
-import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import {
+  navigationTargetsHost,
+  type RuntimeNavigationTarget
+} from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { RuntimeLocalWorktreeTerminalPorts } from '../startup/runtime-local-worktree-terminal-startup'
 import { wslUserAct } from '../startup/workspace-create-activation'
 import { resolveStartupAgentLaunchRuntime } from '../../terminal/launch/agent-launch-scope-runtime'
@@ -11,7 +16,7 @@ import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/
 import { readUnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 
-export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGetWorktreeTerminalProvisioningHost {
+export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithActivateManagedWorktree {
   protected finishGroupFolderCreation = async (
     input: RuntimeGroupFolderCreateInput,
     group: ProjectGroup,
@@ -64,7 +69,7 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
             settings: store.getSettings(),
             getLaunchRuntime: (requested) =>
               resolveStartupAgentLaunchRuntime(store, scope, requested),
-            toSessionOptions: (preferences) => this.toAgentSessionOptions(preferences)
+            toSessionOptions: toAgentSessionOptions
           }),
         draft: (draft, requestedAgent, launchSource, inputs) =>
           buildWorktreeStartupForDraft({
@@ -79,7 +84,7 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
             agentArgs: inputs?.startupAgentArgs,
             sessionOptions:
               inputs?.startupSessionOptions ??
-              this.toAgentSessionOptions(inputs?.startupLaunchPreferences),
+              toAgentSessionOptions(inputs?.startupLaunchPreferences),
             launchSource,
             settings: store.getSettings(),
             getLaunchRuntime: (agent) => resolveStartupAgentLaunchRuntime(store, scope, agent)
@@ -87,6 +92,14 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
       }
     })
   }
+
+  protected shouldProvisionWorktreeInBackground(navigation?: RuntimeNavigationTarget): boolean {
+    return (
+      navigationTargetsHost(navigation ?? 'host') &&
+      (!this.notifier || this.graphStatus !== 'ready' || !this.hasAuthoritativeWindow())
+    )
+  }
+
   protected localWorktreeTerminalPorts(
     args: Pick<TerminalCreateOptions, 'terminalImageViewerSupported' | 'wslUserAct' | 'signal'> & {
       navigation?: RuntimeNavigationTarget
@@ -116,5 +129,17 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
         this.provisionManagedWorktreeTerminals({ ...options, ...launchContext, signal }, worktree),
       activate
     }
+  }
+
+  prefetchManagedWorktreeCreateBase(args: {
+    repoSelector: string
+    baseBranch?: string
+  }): Promise<void> {
+    return prefetchRuntimeWorktreeCreateBase({
+      ...args,
+      store: this.store,
+      resolveRepo: (selector) => this.resolveRepoSelector(selector),
+      remoteFetches: this.remoteFetches
+    })
   }
 }

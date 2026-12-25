@@ -13,6 +13,8 @@ type SettingsPageDefinition = {
   titleDefault: string
   /** Existing section ids, in navigation order. The first visible one leads the page. */
   members: readonly string[]
+  /** Members opened from a row on the page instead of stacked on it. */
+  nested?: readonly string[]
 }
 
 export const SETTINGS_PAGE_GROUPS: readonly {
@@ -33,7 +35,8 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     group: 'top',
     titleKey: 'settings.pages.general',
     titleDefault: 'General',
-    members: ['general', 'advanced', 'dev']
+    members: ['general', 'advanced', 'dev'],
+    nested: ['advanced', 'dev']
   },
   {
     id: 'plugins',
@@ -197,6 +200,10 @@ const PAGE_BY_MEMBER = new Map<string, SettingsPageDefinition>(
 
 export function getSettingsPageDefinition(sectionId: string): SettingsPageDefinition | undefined {
   return PAGE_BY_MEMBER.get(sectionId)
+}
+
+export function isNestedSettingsSection(sectionId: string): boolean {
+  return PAGE_BY_MEMBER.get(sectionId)?.nested?.includes(sectionId) ?? false
 }
 
 export type SettingsPageRow = {
