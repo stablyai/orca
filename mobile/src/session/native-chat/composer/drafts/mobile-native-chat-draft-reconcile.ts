@@ -6,7 +6,7 @@ import {
   hasImagePromptMarker,
   imageTranscriptUnitPrompt,
   isImageSourceUserTurn,
-  nativeChatImageTranscriptUnits,
+  nativeChatImageTranscriptGroups,
   normalizeNativeChatUserText,
   normalizedNativeChatUserMessageText
 } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-image-transcript-markers'
@@ -63,7 +63,7 @@ export function mergeSentImagePreviews(
 // Image-source row id -> the prompt row id it folds into.
 function imageSourceFoldTargets(messages: readonly NativeChatMessage[]): Map<string, string> {
   const targets = new Map<string, string>()
-  for (const unit of nativeChatImageTranscriptUnits(messages)) {
+  for (const unit of nativeChatImageTranscriptGroups(messages)) {
     const prompt = imageTranscriptUnitPrompt(unit)
     if (!prompt) {
       continue
