@@ -1,5 +1,5 @@
 // Review may start the host's stopped WSL distro only for the tap that opened it, and its Reload or
-// Retry. A shell remount, a reconnect or a settings change runs its build from an effect, so it must not (E9).
+// Retry. A shell remount, a reconnect or a settings change runs its build from an effect, so it must not.
 import { createElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
