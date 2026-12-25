@@ -13,12 +13,13 @@ function makeCreateSupportCtx(
   const assertWriters = vi.fn(async () => {})
   const assertFolder = vi.fn(async () => {})
   const getStructuredAgentSessionCreateSupport = vi.fn(getCreateSupport)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies caller and the four runtime methods read by handleStructuredAgentSessionCreateSupport.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies caller and the runtime methods read by handleStructuredAgentSessionCreateSupport.
   const ctx = {
     caller: { kind: 'desktop' },
     runtime: {
       getStructuredAgentSessionCreateSupport,
       assertStructuredAdoptionTerminalWritersExited: assertWriters,
+      coordinatorPanes: { expectReplacementChat: vi.fn() },
       structuredResumeCheck: { assertFolder },
       structuredAgentSessionLaunchSeedOptions: vi.fn(seedOptions),
       openAgentSessionRecordStore: vi.fn(async () => ({}))
