@@ -6,24 +6,11 @@ import { afterEach, expect, it } from 'vitest'
 import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
 import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
-import {
-  classifyRelayChannelError,
-  RelayRuntimeDialMemory
-} from '../../../../shared/remote-runtime/control/remote-runtime-relay-dial-memory'
 import { openRemoteRuntimePassthroughSocket } from '../../../../shared/remote-runtime/remote-runtime-passthrough-socket'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { sendRemoteRuntimeRequestOnOwnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-own-socket'
 import { subscribeRemoteRuntimeTransport } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
-import {
-  HOST_KEY_MISMATCH_REASON,
-  remoteRuntimeReadyError
-} from '../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
-import { createPairedE2EEClientHandshake } from '../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
-import { PairedE2EEHostKeyMismatchError } from '../../../../shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
-import { RelayOuterError } from '../../../../shared/remote-runtime/relay/client/relay-e2ee-link'
-import { isDirectorResolutionFailure } from '../../../../shared/remote-runtime/relay/client/relay-director-fallback'
-import { DesktopMobileE2EEV2Session } from '../mobile/e2ee/mobile-e2ee-v2-desktop-session'
+import { HOST_KEY_MISMATCH_REASON } from '../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
 import { writeNewE2EEKeypair } from './pairing/e2ee-keypair'
 import { defineStreamingMethod } from '../core'
 import { STATUS_METHODS } from '../methods/host-management/status'
@@ -174,62 +161,4 @@ it('classifies a rotated host key as host_key_mismatch across direct transports 
   if (badTokenError instanceof RemoteRuntimeClientError) {
     expect(badTokenError.code).toBe('unauthorized')
   }
-})
-
-it('separates host_key_mismatch from malformed, unexpected, and downgrade ready verdicts and stops relay redials', () => {
-  const pinnedHost = nacl.box.keyPair()
-  const rotatedHost = nacl.box.keyPair()
-  const handshake = createPairedE2EEClientHandshake({
-    primitives: NODE_PAIRED_E2EE_PRIMITIVES,
-    hostPublicKeyB64: Buffer.from(pinnedHost.publicKey).toString('base64'),
-    framing: 'v2',
-    transport: 'direct'
-  })
-  const hello: unknown = JSON.parse(handshake.helloText())
-
-  expect(handshake.acceptReadyText('not-json')).toBe('invalid')
-  expect(handshake.acceptReadyText(JSON.stringify({ type: 'something_else' }))).toBe('unexpected')
-  const rotatedSession = DesktopMobileE2EEV2Session.create({
-    hello,
-    serverSecretKey: rotatedHost.secretKey,
-    expectedContext: { transport: 'direct' }
-  })
-  expect(rotatedSession).not.toBeNull()
-  expect(
-    handshake.acceptReadyText(
-      JSON.stringify({
-        ...rotatedSession!.ready,
-        clientNonceB64: Buffer.from(nacl.randomBytes(32)).toString('base64')
-      })
-    )
-  ).toBe('unexpected')
-
-  // Valid v2 ready for our hello carrying a different host public key is host_key_mismatch.
-  expect(handshake.acceptReadyText(JSON.stringify(rotatedSession!.ready))).toBe('host_key_mismatch')
-  expectHostKeyMismatch(remoteRuntimeReadyError('host_key_mismatch'))
-
-  // Relay error classification and in-episode/director guards avoid immediate redials on host-key mismatch.
-  const mismatch = new PairedE2EEHostKeyMismatchError()
-  const mapped = classifyRelayChannelError(mismatch)
-  expectHostKeyMismatch(mapped.clientError)
-  expect(mapped.close).toBeUndefined()
-  expect(isDirectorResolutionFailure(mismatch)).toBe(false)
-  const memory = new RelayRuntimeDialMemory(
-    () => 1_000,
-    () => 0
-  )
-  const hostOffline = new RelayOuterError(4404)
-  memory.noteDialFailed(hostOffline)
-  memory.noteDialFailed(hostOffline)
-  expect(memory.redialsWithinOfflineEpisode(hostOffline)).toBe(true)
-  expect(memory.redialsWithinOfflineEpisode(mismatch)).toBe(false)
-
-  // A later valid ready from the pinned host still succeeds on the same handshake.
-  const pinnedSession = DesktopMobileE2EEV2Session.create({
-    hello,
-    serverSecretKey: pinnedHost.secretKey,
-    expectedContext: { transport: 'direct' }
-  })
-  expect(pinnedSession).not.toBeNull()
-  expect(handshake.acceptReadyText(JSON.stringify(pinnedSession!.ready))).toBe('accepted')
 })

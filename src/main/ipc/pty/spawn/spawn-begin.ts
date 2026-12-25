@@ -1,3 +1,4 @@
+import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type { PtySpawnOperationState } from './spawn-operation-state'
 import type { AdoptStablePaneResult } from '../ipc/spawn-types'
 import {
@@ -6,10 +7,10 @@ import {
 } from '../pane/spawn-pane-coordinates'
 import { consumeExitedPaneOperation } from '../pane/adopt-stable'
 import { codexReattachedHomeRouteField, snapshotCodexPaneHomeRoutes } from '../host-env/codex-home'
-import { allocatePtyLifecycleSequence } from '../host-env/types'
+import { allocatePtyLifecycleSequence } from '../../../pty/host-env/types'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
-import { getAppPtyId } from '../provider/registry'
-import { ptyOwnership, ptyIncarnationById } from '../provider/ownership-state'
+import { getAppPtyId } from '../../../providers/pty/registry'
+import { ptyOwnership, ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { attachOnlyViewOf } from '../pane/attach-only-view'
 import { pendingRuntimePaneCreatesByOwnerKey } from '../pane/spawn-reservation'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -63,6 +64,25 @@ export async function beginPtySpawn(
     ctx.preAdoptedStablePane?.materialized
   ) {
     return null
+  }
+  if (
+    attachOnlyViewOf(args) &&
+    !args.connectionId &&
+    args.worktreeId &&
+    paneKey &&
+    args.sessionId
+  ) {
+    const replacement = ctx.deps.runtime?.pendingPaneReplacement?.(
+      args.worktreeId,
+      paneKey,
+      args.sessionId
+    )
+    if (replacement) {
+      if (!(await replacement)) {
+        throw new Error(PANE_NOT_LIVE_ERROR)
+      }
+      return null
+    }
   }
   const key = resolveEarlyPaneSpawnReservationKey(args)
   const pending = key ? pendingRuntimePaneCreatesByOwnerKey.get(key) : undefined

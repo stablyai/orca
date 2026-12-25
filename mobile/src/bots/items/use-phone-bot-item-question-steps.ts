@@ -1,4 +1,4 @@
-// The desktop's question steps on the phone (src/shared/bots/use-bot-item-question-steps): an ask's
+// The desktop's question steps on the phone (src/shared/bots/items/use-bot-item-question-steps): an ask's
 // held answers stay for the app session, as the comment box's drafts do.
 import {
   useCallback,
@@ -11,7 +11,7 @@ import {
 import {
   botItemHeldAnswersScope,
   createBotItemQuestionStepsHooks
-} from '../../../../src/shared/bots/use-bot-item-question-steps'
+} from '../../../../src/shared/bots/items/use-bot-item-question-steps'
 
 const held = new Map<string, string>()
 const listeners = new Map<string, Set<() => void>>()

@@ -35,8 +35,3 @@ export function createOpenSshPrivateKeyFixture(
     `-----BEGIN OPENSSH PRIVATE KEY-----\n${encoded}\n-----END OPENSSH PRIVATE KEY-----\n`
   )
 }
-
-export function createOpenSshPublicKeyFixture(keyType: string): Buffer {
-  const encoded = sshString(keyType).toString('base64')
-  return Buffer.from(`${keyType} ${encoded} fixture-comment\n`)
-}

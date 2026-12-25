@@ -4,7 +4,6 @@ import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-f
 import {
   automaticAccountSwitchAfter,
   formatHandledSwitchWalkEntry,
-  parseHandledSwitchWalkEntry,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot,
   type AutomaticAccountSwitchProvider,
@@ -28,7 +27,7 @@ import type {
   AutomaticSwitchProvider
 } from './automatic-switch-adapter'
 
-export { formatHandledSwitchWalkEntry, parseHandledSwitchWalkEntry, readHandledSwitchRoot }
+export { formatHandledSwitchWalkEntry, readHandledSwitchRoot }
 
 export const SWITCH_BOUNDED_TIMEOUT = Symbol('switch-bounded-timeout')
 export const SWITCH_LOCAL_OP_TIMEOUT_MS = 15_000

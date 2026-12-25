@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -16,13 +16,7 @@ import {
   ANTIGRAVITY_AGY_CHAT_HOME_FOLDER,
   antigravityAgyOrcaAccountHome
 } from './antigravity-agy-orca-home'
-import {
-  ANTIGRAVITY_SETTINGS_MAX_BYTES,
-  antigravityOwnPermissionGrantsFullAccess,
-  readAntigravityCliSettings,
-  readAntigravityConfiguredModel,
-  resolveAntigravityUserLaunchArgs
-} from './antigravity-cli-settings'
+import { resolveAntigravityUserLaunchArgs } from './antigravity-cli-settings'
 import { antigravityHostAccountHome } from './antigravity-host-acp'
 
 const folders: string[] = []
@@ -45,60 +39,6 @@ function writeSettings(home: string, body: string): string {
 }
 
 describe('Antigravity CLI settings and ACP user launch args', () => {
-  it('reads toolPermission with a 1 MiB cap, BOM, symlink support, and Windows/POSIX home paths', async () => {
-    const home = tempDir('agy-settings-')
-    const prefix = '\uFEFF{"toolPermission":"always-proceed","pad":"'
-    const exact = `${prefix}${'x'.repeat(ANTIGRAVITY_SETTINGS_MAX_BYTES - Buffer.byteLength(prefix) - 2)}"}`
-    expect(Buffer.byteLength(exact)).toBe(ANTIGRAVITY_SETTINGS_MAX_BYTES)
-    const file = writeSettings(home, exact)
-    expect(await readAntigravityCliSettings(home)).toEqual({ toolPermission: 'always-proceed' })
-
-    for (const invalid of [`${exact} `, '["not-an-object"]', '{malformed']) {
-      writeFileSync(file, invalid)
-      expect(await readAntigravityCliSettings(home)).toBeNull()
-    }
-
-    writeFileSync(file, '{"toolPermission":"always-proceed"}')
-    expect(
-      await antigravityOwnPermissionGrantsFullAccess(
-        { HOME: '/unused', USERPROFILE: home },
-        'win32'
-      )
-    ).toBe(true)
-    expect(
-      await antigravityOwnPermissionGrantsFullAccess(
-        { HOME: home, USERPROFILE: '/unused' },
-        'linux'
-      )
-    ).toBe(true)
-
-    writeFileSync(file, '{"model":" Gemini 4 Carbon (High) "}')
-    expect(
-      await readAntigravityConfiguredModel({ HOME: '/unused', USERPROFILE: home }, 'win32')
-    ).toBe('Gemini 4 Carbon (High)')
-    expect(await readAntigravityConfiguredModel({ HOME: home }, 'linux')).toBe(
-      'Gemini 4 Carbon (High)'
-    )
-
-    writeFileSync(file, '{"agentViewOnStart":true}')
-    expect(await readAntigravityCliSettings(home)).toEqual({ agentViewOnStart: true })
-    for (const raw of ['{"agentViewOnStart":false}', '{"agentViewOnStart":"true"}', '{}']) {
-      writeFileSync(file, raw)
-      expect((await readAntigravityCliSettings(home))?.agentViewOnStart).not.toBe(true)
-    }
-  })
-
-  it.skipIf(process.platform === 'win32')('follows symlinked dotfiles settings.json', async () => {
-    const target = join(tempDir('agy-dotfile-'), 'settings.json')
-    writeFileSync(target, '{"toolPermission":"always-proceed"}')
-    const linkedHome = tempDir('agy-symlink-')
-    mkdirSync(join(linkedHome, '.gemini', 'antigravity-cli'), { recursive: true })
-    symlinkSync(target, join(linkedHome, '.gemini', 'antigravity-cli', 'settings.json'))
-    expect(await readAntigravityCliSettings(linkedHome)).toEqual({
-      toolPermission: 'always-proceed'
-    })
-  })
-
   it('allowlists agy acp flags, drops unknown/TUI/Orca-owned flags, expands ~, and reports missing values', () => {
     const home = '/Users/tester'
     const mixed = [

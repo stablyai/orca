@@ -54,8 +54,11 @@ export async function getWorkItemByProjectRef(
       return mapMRToWorkItem(data, projectRef.path, projectRef)
     }
     return mapIssueToWorkItem(data, projectRef.path, projectRef)
-  } catch {
-    return null
+  } catch (error) {
+    if (classifyListFetchError(error).type === 'not_found') {
+      return null
+    }
+    throw error
   } finally {
     release()
   }
@@ -267,7 +270,7 @@ export async function listTodos(
     if (isGlabSignedOutFailure(err)) {
       return []
     }
-    // A stopped-distro refusal keeps its text: it is the contract the Retry copy rests on (E9).
+    // A stopped-distro refusal keeps its text: it is the contract the Retry copy rests on.
     throw isWslDistroNotRunningRefusal(err)
       ? err
       : new Error(classifyListFetchError(err, 'todos').message)
