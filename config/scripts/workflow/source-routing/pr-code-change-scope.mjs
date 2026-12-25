@@ -115,6 +115,12 @@ const MOBILE_WEB_APP_PREFIXES = [
   'src/shared/native-chat/visuals/'
 ]
 
+// The page's builder, not its content: these can break on Windows alone, so Windows packaging builds its own copy.
+const MOBILE_WEB_BUILDER_PREFIXES = [
+  'config/scripts/build/mobile-web-app/',
+  'config/scripts/mobile-web-app/mobile-web-app-'
+]
+
 function changesMobileWebApp(changedFiles) {
   return changedFiles.some((file) => matchesPrefix(file, MOBILE_WEB_APP_PREFIXES))
 }
@@ -444,6 +450,8 @@ export function classifyPrJobs(
         changedFiles.some((file) => !file.startsWith('src/renderer/') && !isDocsOnlyPath(file))),
     native_cache_changed: shouldRun && (emptyDiff || changedFiles.some(isNativeCacheInputPath)),
     main_bundle: mainBundle,
+    mobile_web_builder:
+      forceAll || changedFiles.some((file) => isPackageInput(file, MOBILE_WEB_BUILDER_PREFIXES)),
     mobile_dependencies:
       (shouldRun || jobs.static_analysis) && needsMobileDependencies(changedFiles),
     ...jobs
