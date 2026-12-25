@@ -14,9 +14,7 @@ import { useTerminalPaneReconciliation } from './use-terminal-pane-reconciliatio
 import { useTerminalPaneGlobalListeners } from './use-terminal-pane-global-listeners'
 import { useTerminalPanePasteListeners } from '../input/paste/use-terminal-pane-paste-listeners'
 import { useTerminalPaneTitleEffects } from './use-terminal-pane-title-effects'
-import { useTerminalPaneContextActions } from './use-terminal-pane-context-actions'
-import { useTerminalPaneMobileActions } from './use-terminal-pane-mobile-actions'
-import { useTerminalPaneProjection } from './use-terminal-pane-projection'
+import { useTerminalPaneViewStage } from './use-terminal-pane-view-stage'
 import { useLayoutOwnerPaneTree } from '../layout/ownership/use-layout-owner-pane-tree'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 
@@ -168,41 +166,26 @@ export function useTerminalPaneController(props: TerminalPaneProps): TerminalPan
     restoredBanner,
     mount
   })
-  const { renameActions, paneMenu } = useTerminalPaneContextActions({
+  const viewGroups = useTerminalPaneViewStage({
     tabSurface,
     paneHost,
     expansion,
+    sshReconnect,
     dialogs,
     errors,
     titles,
     rename,
-    config,
-    quickCommands,
-    persistence,
-    titleActions,
-    expandActions,
-    closeActions
-  })
-  const paneActions = useTerminalPaneMobileActions({
-    tabSurface,
-    paneHost,
-    expansion,
-    errors,
-    preferences,
-    expandActions
-  })
-  const { appearance, activeView, chatView } = useTerminalPaneProjection({
-    tabSurface,
-    paneHost,
-    sshReconnect,
-    errors,
     savedTab,
     chat,
     config,
     launch,
+    quickCommands,
     preferences,
-    mount,
-    paneMenu
+    persistence,
+    titleActions,
+    expandActions,
+    closeActions,
+    mount
   })
   return {
     ...foundation,
@@ -228,12 +211,7 @@ export function useTerminalPaneController(props: TerminalPaneProps): TerminalPan
     detachActions,
     mount,
     processExitActions,
-    renameActions,
-    paneMenu,
-    paneActions,
-    appearance,
-    activeView,
-    chatView
+    ...viewGroups
   }
 }
 
