@@ -72,6 +72,8 @@ async function launchHeadlessBrowser() {
         .connect(server.wsEndpoint(), { timeout: CONNECT_TIMEOUT_MS })
         .catch(async (error) => {
           await server.kill()
+          // Teardown during the next launch must wait for it, not inspect this exited process.
+          launchedServer = null
           throw error
         })
       console.log(`[fixtures] browser: ${attempt.label}`)
