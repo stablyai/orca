@@ -8,6 +8,7 @@ import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/R
 import {
   clearPairingInputFromAddressBar,
   decideWebPairingStartup,
+  parseWebPairingInput,
   readPairingInputFromLocation
 } from './pairing/web-pairing'
 import {
@@ -33,6 +34,15 @@ import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 installAppKeyboardRouter()
 const stopWebPresenceReporter = startWebPresenceReporter()
 import.meta.hot?.dispose(stopWebPresenceReporter)
+// Why: a pairing link opened over this page changes only the hash, so the browser loads nothing.
+const loadOpenedPairingLink = (): void => {
+  const pairingInput = readPairingInputFromLocation(window.location)
+  if (pairingInput && parseWebPairingInput(pairingInput)) {
+    window.location.reload()
+  }
+}
+window.addEventListener('hashchange', loadOpenedPairingLink)
+import.meta.hot?.dispose(() => window.removeEventListener('hashchange', loadOpenedPairingLink))
 const App = lazy(() => import('../App'))
 
 type WebRootProps = {

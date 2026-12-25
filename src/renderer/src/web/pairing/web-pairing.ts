@@ -47,6 +47,11 @@ export function parseWebPairingInput(input: string): WebPairingOffer | null {
       const code = extractPairingCodeFromUrl(trimmed)
       return code ? decodePairingPayload(code) : null
     }
+    // The browser link that `orca pair` prints carries the same code in its hash.
+    if (/^https?:\/\//i.test(trimmed)) {
+      const linked = readPairingInputFromLocation(new URL(trimmed))
+      return linked ? parseWebPairingInput(linked) : null
+    }
     return decodePairingPayload(trimmed)
   } catch {
     return null
