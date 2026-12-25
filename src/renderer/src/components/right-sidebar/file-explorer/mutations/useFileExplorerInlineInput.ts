@@ -10,6 +10,7 @@ import { basename, dirname, joinPath } from '@/lib/path'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
+import { awaitUndoAfterFileOperation } from './undo-after-file-operation'
 import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
 import {
   createRuntimePath,
@@ -190,6 +191,10 @@ export function useFileExplorerInlineInput({
       }
       const run = async (): Promise<void> => {
         if (inlineInput.type === 'rename' && inlineInput.existingPath) {
+          // A click elsewhere also submits, and Undo then belongs there.
+          if (scrollRef.current?.contains(document.activeElement)) {
+            awaitUndoAfterFileOperation()
+          }
           await renameFileOnDisk({
             oldPath: inlineInput.existingPath,
             newName: name,
@@ -274,7 +279,15 @@ export function useFileExplorerInlineInput({
       setInlineInput(null)
       scheduleScrollFocus()
     },
-    [inlineInput, activeWorktreeId, worktreePath, refreshDir, openFile, scheduleScrollFocus]
+    [
+      inlineInput,
+      activeWorktreeId,
+      worktreePath,
+      refreshDir,
+      openFile,
+      scheduleScrollFocus,
+      scrollRef
+    ]
   )
 
   return {

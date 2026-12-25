@@ -1,4 +1,4 @@
-import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/journal-writer-changes'
+import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/writing/journal-writer-changes'
 // A finished call's PR obligations, saved in the transaction that commits the call, so a crash
 // between the call and its verification loses nothing and nothing older is ever replayed.
 

@@ -44,7 +44,7 @@ import { withCheckoutOnlyArchiveHook } from '../../../workspace-hooks/checkout-o
 const FOLDER_PROJECT_STATUS_READ_ERROR =
   'fatal: not a git repository (or any of the parent directories): .git'
 
-// Followers nobody is looking at: a stopped distro must stay stopped for them (E9).
+// Followers nobody is looking at: a stopped distro must stay stopped for them.
 async function resolveGatedGitTarget(
   host: RuntimeGitCommandHost,
   worktreeSelector: string
@@ -93,7 +93,7 @@ export class RuntimeGitStatusCommands {
     if (target.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
       return read()
     }
-    // A client's poll must not boot a stopped distro (E9), as the desktop IPC twin refuses it.
+    // A client's poll must not boot a stopped distro, as the desktop IPC twin refuses it.
     return guardWslUncPathAccess(target.worktree.path, read, {
       wake: wakeWslDistro === true,
       wslDistro: localGitOptionsForTarget(target).wslDistro
@@ -101,7 +101,7 @@ export class RuntimeGitStatusCommands {
   }
 
   /**
-   * Runs a client's Git mutation as a user act (E9): it may start a stopped WSL distro, and passive
+   * Runs a client's Git mutation as a user act: it may start a stopped WSL distro, and passive
    * reads trust the distro again once it settles.
    */
   async runRuntimeGitUserAct<T>(worktreeSelector: string, act: () => Promise<T>): Promise<T> {

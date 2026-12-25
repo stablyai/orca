@@ -82,6 +82,14 @@ export const AiVaultPrepareSessionResumeParams = lazyZodSchema(() =>
     AiVaultRowResumeParams,
     z
       .object({
+        agent: z.literal('opencode2'),
+        filePath: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH),
+        executionHostId: z.string(),
+        copyCommandOnly: z.literal(true)
+      })
+      .strict(),
+    z
+      .object({
         sourceChat: z
           .object({
             sessionId: z.string().min(1).max(512),

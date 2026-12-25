@@ -11,7 +11,7 @@ import {
   focusRuntimeTerminalHandle,
   provesTerminalGone
 } from '@/components/terminal-pane/links/handles/terminal-handle-links'
-import { showAgentPaneUnavailable } from '@/components/terminal-pane/agent-status/stale-agent-row'
+import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
 import {
   activateAiVaultStructuredSession,
   structuredSessionOpenFeedback
@@ -24,7 +24,6 @@ import { findTabByChatPaneKey } from '../../../../../shared/agent-session/view/s
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { AppState } from '@/store/types'
-import type { RuntimeTerminalResolvePane } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { LocatedAgentSender } from '@/runtime/native-chat/agent-senders/agent-sender-index'
 
 /** older-host identifies the chat host; update may mean either side, and unreachable proves nothing. */
@@ -108,11 +107,10 @@ async function openUnheldTerminal(
       : undefined
   if (!handle) {
     try {
-      const { terminal } = await callRuntimeRpc<{ terminal: RuntimeTerminalResolvePane }>(
-        host,
-        'terminal.resolvePane',
-        { paneKey: location.hostPaneKey, worktreeId: location.worktreeId }
-      )
+      const { terminal } = await callRuntimeRpc(host, 'terminal.resolvePane', {
+        paneKey: location.hostPaneKey,
+        worktreeId: location.worktreeId
+      })
       handle = terminal.handle
     } catch (error) {
       if (provesTerminalGone(error)) {

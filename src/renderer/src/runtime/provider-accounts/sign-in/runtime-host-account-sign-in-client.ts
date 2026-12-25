@@ -16,6 +16,7 @@ import {
   HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
 } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { runtimeEnvironmentCapabilityProof } from '../../rpc/compatibility/runtime-capability-proof'
@@ -58,7 +59,7 @@ function transportFor(
   pinnedRuntimeId: string | undefined
 ): HostAccountSignInTransport {
   const call = (
-    method: string,
+    method: RpcMethodName,
     params: unknown,
     timeoutMs = CALL_TIMEOUT_MS,
     expectedEnvironmentRuntimeId?: string
