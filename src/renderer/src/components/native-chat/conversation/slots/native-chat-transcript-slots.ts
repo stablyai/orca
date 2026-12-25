@@ -132,6 +132,8 @@ export function buildNativeChatTranscript(
   forkPoint: NativeChatSideChatForkPoint | null
   /** Settled quiet turns, drawn or still fading out. */
   quietTurnKeys: ReadonlySet<string>
+  /** The closed turn that hides this loaded message, if one does. */
+  foldedTurnOf: (messageId: string) => string | undefined
 } {
   const {
     imageSources = nativeChatMarkdownImageSources,
@@ -232,7 +234,7 @@ export function buildNativeChatTranscript(
           ? (turnStatuses.active ?? undefined)
           : (turnStatuses.completedByTurn[turnKey] ?? undefined)
     const endsTurn = turnKey !== undefined && lastRowByTurn.get(turnKey) === index
-    const turnDiff = endsTurn ? turnDiffs.get(turnKey) : undefined
+    const turnDiff = endsTurn && !workingRows[index] ? turnDiffs.get(turnKey) : undefined
     const openedPullRequests = endsTurn ? openedPullRequestsByTurn?.get(turnKey) : undefined
     // An undrawn answer draws only its bar, as a folded row does.
     const folded = !input.unfoldBotUpdates && (foldedRows.has(index) || undrawn.rows.has(index))
@@ -337,6 +339,10 @@ export function buildNativeChatTranscript(
   return {
     slots: drawn,
     quietTurnKeys: leaving.turns.size ? new Set([...quiet.turns, ...leaving.turns]) : quiet.turns,
+    foldedTurnOf: (messageId) => {
+      const index = messages.findIndex(({ id }) => id === messageId)
+      return !input.unfoldBotUpdates && foldedRows.has(index) ? turnKeys[index] : undefined
+    },
     forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null
   }
 }

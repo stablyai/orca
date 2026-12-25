@@ -17,6 +17,7 @@ import { OpenCodeSessionBindingLoop } from './opencode-session-binding-loop'
 import { tmuxCliWriterEvent } from './cli-writer-observation'
 import { agentSightingOf } from '../identity/pane-agent-identities'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { firstHookHeardObserver } from '../../telemetry/agent-hook-telemetry'
 
 export abstract class AgentHookServerTmuxStatus extends AgentHookServerPersistence {
   protected allowLocalHook: HookServerStartOptions['allowLocalHook']
@@ -117,6 +118,9 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerPersisten
     this.notifyStatusChangeListeners()
     this.emitEnrichedStatus(tmuxCliWriterEvent(after))
     this.firstLocalHook?.(event.paneKey)
+    if (firstHookHeardObserver.onHook && event.isReplay !== true) {
+      firstHookHeardObserver.onHook(after.payload.agentType, 'local', event.paneKey)
+    }
   }
 
   protected hookPaneAgent: HookServerStartOptions['hookPaneAgent']
