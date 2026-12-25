@@ -177,6 +177,7 @@
         "alreadyAdded": "{{distro}} 已是主機。",
         "distroStopped": "讀取清單後，{{distro}} 已停止。選擇「啟動並新增」以啟動它。",
         "distroUnverifiable": "WSL 沒有回應 {{distro}} 是否正在執行。請重新整理清單，或從對話框新增，系統會視需要啟動它。",
+        "distroListUnavailable": "Windows 沒有向 Orca 提供已安裝的 WSL 發行版清單。請稍後再試。",
         "wsl1": "{{distro}} 使用 WSL 1，Orca 已不再支援。請在 Windows 終端機中使用以下命令將其轉換為 WSL 2：{{command}}",
         "notRegistered": "{{distro}} 不是已安裝的 WSL 發行版。請在 Windows 終端機中執行 {{command}} 查看已安裝的發行版，或重新安裝它後再試一次。",
         "sshManaged": "{{distro}} 已在為「{{server}}」執行 Orca 伺服器，此電腦透過 SSH 存取該伺服器。請先移除該伺服器；目前尚不支援將其移轉為 WSL 主機。"
@@ -26684,6 +26685,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "此開關僅適用於這台電腦。Orca 透過 WSL 或 SSH 設定的伺服器本身不會傳送匿名使用資料。執行 Orca 應用程式的其他電腦有自己的開關。",
+        "diagnosticsThisComputer": "此檔案涵蓋這台電腦上的 Orca，不包括 {{host}} 上的 Orca。",
         "loadFailed": "無法載入此主機的設定。",
         "updateHostToChange": "請更新 {{host}} 上的 Orca，才能在該處變更此設定。",
         "updateFailed": "無法更新 {{host}} 上的設定。",
