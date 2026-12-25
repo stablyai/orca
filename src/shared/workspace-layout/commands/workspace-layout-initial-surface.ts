@@ -11,7 +11,7 @@ export function admitsInitialSurface(
   reason: InitialSurfaceReason,
   visible?: LayoutClientVisibility
 ): boolean {
-  if (model.workspaces[workspaceKey]?.tabs.some((tab) => !visible || visible(tab))) {
+  if (model.workspaces[workspaceKey]?.tabs.some((tab) => !visible || visible.tab(tab))) {
     return false
   }
   return reason === 'activation' || !model.legacy.terminalRowOwners[workspaceKey]

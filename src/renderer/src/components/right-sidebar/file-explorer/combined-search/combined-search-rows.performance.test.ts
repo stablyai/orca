@@ -22,8 +22,7 @@ describe('combined search keyboard after Show all', () => {
           return relativePath
         },
         name: `cart${index}.ts`,
-        dir: 'src/cart',
-        ranges: []
+        dir: 'src/cart'
       }
     })
     const model = createCombinedSearchRows({

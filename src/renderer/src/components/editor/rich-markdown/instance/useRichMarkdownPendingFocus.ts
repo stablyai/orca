@@ -1,8 +1,9 @@
 import { useEffect, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { autoFocusRichEditor } from './rich-markdown-auto-focus'
 import { matchesPendingEditorFocusRequest } from '../../commands/pending-editor-focus-request'
+import { appStoreActions } from '@/store/actions'
 
 type PendingFocusOptions = {
   editor: Editor | null
@@ -22,13 +23,16 @@ export function useRichMarkdownPendingFocus({
   rootRef,
   cancelAutoFocusRef
 }: PendingFocusOptions): void {
-  const pendingEditorFocusRequest = useAppStore((s) => {
-    const request = s.pendingEditorFocusRequest
-    return matchesPendingEditorFocusRequest(request, { fileId, worktreeId, viewStateId })
-      ? request
-      : null
-  })
-  const consumeEditorFocusRequest = useAppStore((s) => s.consumeEditorFocusRequest)
+  const pendingEditorFocusRequest = useAppStoreKey(
+    'pendingEditorFocusRequest',
+    (pendingEditorFocusRequest) => {
+      const request = pendingEditorFocusRequest
+      return matchesPendingEditorFocusRequest(request, { fileId, worktreeId, viewStateId })
+        ? request
+        : null
+    }
+  )
+  const consumeEditorFocusRequest = appStoreActions.consumeEditorFocusRequest
 
   useEffect(() => {
     if (!pendingEditorFocusRequest) {

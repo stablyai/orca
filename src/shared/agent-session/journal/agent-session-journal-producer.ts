@@ -21,16 +21,17 @@ type ProducerItem = AgentJournalProducerLinkage & {
 /** The subagent section for a row, or null when the session's own agent produced it.
  *  Same reading of absence as {@link isRootAgentJournalItem}. */
 export function agentJournalItemSubagentId(item: ProducerItem | undefined): string | null {
-  const blocks = item?.blocks ?? (item?.body?.kind === 'message' ? item.body.blocks : [])
-  if (
-    item?.agentId !== undefined &&
-    item.producerKind === 'background' &&
-    item.parentAgentId !== undefined &&
-    blocks.some((block) => block.type === 'background-task' && block.taskId === item.agentId)
-  ) {
-    return item.parentAgentId
+  if (item?.agentId === undefined) {
+    return null
   }
-  return item?.agentId ?? null
+  if (item.producerKind === 'background' && item.parentAgentId !== undefined) {
+    const { agentId } = item
+    const blocks = item.blocks ?? (item.body?.kind === 'message' ? item.body.blocks : undefined)
+    if (blocks?.some((block) => block.type === 'background-task' && block.taskId === agentId)) {
+      return item.parentAgentId
+    }
+  }
+  return item.agentId
 }
 
 /** Any linkage member marks attribution; revisions omitting all members retain the existing producer. */

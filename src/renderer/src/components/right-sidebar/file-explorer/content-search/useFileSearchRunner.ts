@@ -19,6 +19,7 @@ import {
   runtimeEnvironmentIdOrLocalUnlessTwin
 } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
+import type { FileSearchTarget } from './useFileSearchScope'
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
 import {
   isFileSearchRequestSnapshotCurrent,
@@ -65,13 +66,13 @@ type ExecuteSearchOptions = {
 }
 
 type UseFileSearchRunnerArgs = {
-  activeWorktreeId: string | null
+  target: FileSearchTarget
   worktreePath: string | null
   updateActiveSearchState: UpdateSearchState
 }
 
 export function useFileSearchRunner({
-  activeWorktreeId,
+  target,
   worktreePath,
   updateActiveSearchState
 }: UseFileSearchRunnerArgs): {
@@ -84,14 +85,7 @@ export function useFileSearchRunner({
   /** Advances once per settled scan, so equal outcomes of two scans are still told apart. */
   settledGeneration: number
 } {
-  const runtimeEnvironmentId = useAppStore((state) =>
-    runtimeEnvironmentIdOrLocalUnlessTwin(state, activeWorktreeId)
-  )
-  const executionHostId = useAppStore((state) =>
-    getExecutionHostIdForWorktree(state, activeWorktreeId)
-  )
-  // Why: a workspace two hosts publish names no owner, so either host's results would mislead.
-  const ownerIsTwin = useAppStore((state) => isTwinWorkspace(state, activeWorktreeId))
+  const { activeWorktreeId, runtimeEnvironmentId, executionHostId, ownerIsTwin } = target
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Reject out-of-order completions so old searches cannot overwrite newer queries.
   const latestSearchIdRef = useRef(0)

@@ -15,7 +15,7 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
     dispatchNotification,
     effectiveMacOptionAsAlt,
     detachPaneToNewTab,
-    handleExternalPaneDrop,
+    beginExternalPaneDrag,
     initialLayoutRef,
     isActive,
     isActiveRef,
@@ -38,12 +38,12 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
     paneTitlesRef,
     paneTransportsRef,
     persistLayoutSnapshot,
+    suppressLayoutPersistRef,
     refreshMobileOverlays,
     replayingPanesRef,
     requestOpenLinksInAppPreference,
     requestTerminalLinkAction,
     settleTabStartupCommand,
-    resolveExternalPaneDropTarget,
     setCacheTimerStartedAt,
     setExpandedPane,
     setPaneCount,
@@ -69,7 +69,8 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
     worktreeId,
     expandedStyleSnapshotRef,
     getTabWideAgentHintLeafIdRef,
-    handlePaneProcessDied
+    handlePaneProcessDied,
+    clearPaneProcessExit
   } = controller
   const { consumeSuppressedPtyExit, isPtyShutdownPending } = useTerminalPaneStoreActions()
 
@@ -109,6 +110,7 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
     onPtyErrorRef,
     onPtyErrorClearedRef,
     onPaneProcessDied: handlePaneProcessDied,
+    clearPaneProcessExit,
     onPtyRecoveryStateRef,
     clearTabPtyId,
     consumeSuppressedPtyExit,
@@ -133,14 +135,14 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
     syncExpandedLayout,
     restructureWhileUnzoomed,
     persistLayoutSnapshot,
+    suppressLayoutPersistRef,
     showPaneTitle,
     setPaneTitles,
     paneTitlesRef,
     setRenamingPaneId,
     setPaneCount,
     setPaneLayoutRevision,
-    resolveExternalPaneDropTarget,
-    onExternalPaneDrop: handleExternalPaneDrop,
+    beginExternalPaneDrag,
     detachPaneToNewTab
   })
   return { terminalMountPhase: mount.phase, terminalManager: mount.manager }

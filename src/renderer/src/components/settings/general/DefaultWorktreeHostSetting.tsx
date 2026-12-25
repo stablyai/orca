@@ -29,6 +29,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { isEphemeralVmProjectHost } from '@/lib/workspace/creation/project-host-setup-options'
 import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import {
@@ -83,8 +84,8 @@ function useDefaultWorktreeHostOptions(
   hostSettingOverrides: GlobalSettings['hostSettingOverrides'],
   t: Translate
 ): DefaultWorktreeHostOption[] {
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const relayManagedSshTargetKey = useAppStore(selectRelayManagedSshTargetKey)
   const relayedWslHosts = useSyncExternalStore(
     subscribeRelayedWslHosts,
@@ -181,7 +182,7 @@ export function DefaultWorktreeHostSetting({
   const title = t('settings.general.defaultWorktreeHost.title', 'Default host for new worktrees')
   const description = t(
     'settings.general.defaultWorktreeHost.description',
-    'Pre-selected in Run on when creating a worktree, if the project is set up there.'
+    'Default host for new worktrees when the project is available there.'
   )
 
   const hostSelectOptions: SettingsSearchableSelectOption[] = hostOptions.map((host) => ({

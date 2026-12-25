@@ -1,5 +1,5 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { basename } from '@/lib/path'
+import { editorTabFileName } from '../../../../../../shared/workspace-layout/editor-tabs/editor-tab-file-name'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -12,7 +12,7 @@ function getBaseLabel(file: OpenFile, variant: EditorLabelVariant): string {
     case 'relativePath':
       return file.relativePath
     case 'fileName':
-      return basename(file.relativePath)
+      return editorTabFileName(file.relativePath, file.filePath)
   }
 }
 

@@ -1,5 +1,5 @@
 /**
- * C5-L312: keys typed into a new local terminal before main's start binds it reach the shell.
+ * Keys typed into a new local terminal before main's start binds it reach the shell.
  * With main starting every terminal, the pane mounts before its terminal exists; it must hold
  * what was typed. Main's start is held back and typing happens on the first frame the pane has no
  * terminal, so the race does not depend on the machine's speed.
@@ -22,8 +22,8 @@ test('keys typed before a new local terminal binds reach its shell', async ({
     )
   await expect.poll(async () => (await tabIds()).length, { timeout: 60_000 }).toBeGreaterThan(0)
   const before = await tabIds()
-  // Hold main's start of every window tab from here on: the new pane mounts with no terminal.
-  await delayWindowTabTerminalCreate(electronApp, '', 1_500)
+  // Hold main's terminal spawn after main writes the tab so the new pane mounts with no terminal.
+  await delayWindowTabTerminalCreate(electronApp, '', 1_500, { writeTabFirst: true })
   await page.evaluate((known) => {
     const knownIds = new Set(known)
     const tick = (): void => {

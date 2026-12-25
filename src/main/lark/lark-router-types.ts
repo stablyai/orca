@@ -1,4 +1,6 @@
 // Public types for the Feishu/Lark router.
+import type { PendingPromptOption } from '../../shared/agent-status/contracts/agent-pending-prompt'
+import type { LarkCardText } from './lark-card-words'
 import type { Bot } from '../../shared/bot-types'
 import type { LarkAppCredential } from './lark-credential-store'
 import type { LarkStateStore } from './lark-state-store'
@@ -13,10 +15,15 @@ export type LarkRoutedMessage = {
   text: string
   role: 'owner' | 'member'
   senderName?: string
+  /** Our own assistant that wrote it on the sender's behalf. */
+  via?: { userId: string; name: string }
   isGroup: boolean
+  mentionedBot?: boolean
   existingThreadId?: string
   existingRootMessageId?: string
   teammateContext: LarkBufferedLine[]
+  /** Told once the message waits in its conversation's queue. */
+  onQueued?: () => void
 }
 
 export type LarkPendingPrompt = {
@@ -24,27 +31,47 @@ export type LarkPendingPrompt = {
   externalId: string
   promptId: string
   kind: 'approval' | 'question'
-  title: string
+  title: string | LarkCardText
   openMessageId: string
-  ownerOnly: boolean
+  chatId?: string
+  isGroup?: boolean
+  /** Its answer reaches the chat as a message. */
+  answeredByMessage?: true
+  options?: readonly PendingPromptOption[]
 }
 
 export type LarkRouterDeps = {
   stateStore: LarkStateStore
   getApp: (appId: string) => LarkAppCredential | null
   getBot: (botId: string) => Bot | null
+  /** A bot's message as the person our own assistant wrote it for, if it did. */
+  asAsker?: (event: LarkInboundMessageEvent) => Promise<LarkInboundMessageEvent>
+  /** Whether an event that came late is for a message recalled since. */
+  isMessageGone?: (event: LarkInboundMessageEvent) => Promise<boolean>
   onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void>
   sendNotice: (
     app: LarkAppCredential,
     event: LarkInboundMessageEvent,
     text: string
-  ) => Promise<void>
+  ) => Promise<boolean | void>
+  sendNote?: (app: LarkAppCredential, event: LarkInboundMessageEvent, text: string) => Promise<void>
   onOwnerPaired?: (app: LarkAppCredential, ownerOpenId: string, chatId: string) => Promise<void>
   onPromptAnswer?: (
     prompt: LarkPendingPrompt,
     optionId: string,
-    actorOpenId: string
+    actorOpenId: string,
+    meta?: { role?: 'owner' | 'member'; bindingId?: string }
   ) => Promise<boolean>
-  onStopRequested?: (appId: string, externalId: string) => Promise<boolean>
+  onStalePromptTap?: (
+    appId: string,
+    externalId: string,
+    promptId: string
+  ) => Promise<{ header?: string; text: string } | null>
+  onStopRequested?: (
+    appId: string,
+    externalId: string,
+    openMessageId?: string,
+    turnId?: number
+  ) => Promise<boolean>
   now?: () => number
 }

@@ -12,6 +12,7 @@ import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existen
 import type { DefinitionSearchHost } from './symbol-definition-resolver'
 import type { ResolvedEditorNavContext } from './monaco-navigation-providers'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
+import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
 
 export type NavigationModelContext = {
   worktreeId: string
@@ -76,10 +77,13 @@ export function registerNavigationModelContext(
 export function buildNavigationTargetUri(
   monaco: typeof Monaco,
   filePath: string,
+  worktreePath: string,
   worktreeId: string,
   runtimeEnvironmentId: string | null
 ): Monaco.Uri {
-  const normalizedPath = filePath.replace(/\\/g, '/')
+  const normalizedPath = isWindowsAbsolutePathLike(worktreePath)
+    ? filePath.replace(/\\/g, '/')
+    : filePath
   const leadingPath = normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`
   const scopeQuery = `wt=${encodeURIComponent(worktreeId)}&env=${encodeURIComponent(runtimeEnvironmentId ?? 'local')}`
   return monaco.Uri.from({

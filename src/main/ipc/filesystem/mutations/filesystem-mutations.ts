@@ -1,4 +1,4 @@
-import { app, ipcMain } from 'electron'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { constants } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
@@ -40,13 +40,11 @@ import {
 import { streamExternalFileToRuntime } from '../../runtime-transfers/runtime-upload-file-stream'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
 import { sweepAbandonedRuntimeUploadTempPath } from '../../runtime-transfers/runtime-upload-temp-sweep'
+import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 
-export function registerFilesystemMutationHandlers(
-  store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerFilesystemMutationHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'fs:createFile',
     async (
@@ -229,13 +227,15 @@ export function registerFilesystemMutationHandlers(
   ipc.handle(
     'fs:uploadExternalFileToRuntime',
     async (event, args: RuntimeUploadFileStreamRequest): Promise<{ byteLength: number }> => {
-      const userDataPath = app.getPath('userData')
+      const userDataPath = getAppEnvironment().getPath('userData')
       const lifetime = abortWhenRendererGone(event.sender)
       let request: RuntimeUploadFileStreamRequest | undefined
       try {
         request = {
           ...args,
-          environmentId: (await resolveEnvironment(userDataPath, args.environmentId)).id
+          environmentId: parseRelayedWslHostEnvironmentId(args.environmentId)
+            ? args.environmentId
+            : (await resolveEnvironment(userDataPath, args.environmentId)).id
         }
         lifetime.signal.throwIfAborted()
         return await streamExternalFileToRuntime({

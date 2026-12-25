@@ -1,8 +1,10 @@
+import { useSubmitAttempt } from '@/components/ui/field-error'
 import { useRef, useState } from 'react'
 import { Lock } from 'lucide-react'
 import type { ProjectSecretConnectorsConfig } from '../../../../../../shared/project/project-types'
 import type { ProjectSecretProviderKind } from '../../../../../../shared/project/secrets/project-secret-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -138,19 +140,19 @@ export function ProjectSecretBindingDialog({
   const opReferenceValid = providerKind !== 'onepassword' || OP_REFERENCE_RE.test(trimmedPrimary)
   const hasValue = trimmedPrimary.length > 0 && opReferenceValid
   const allowEmptyValue = isCreate && providerKind === 'host-vault' && primaryInput.length === 0
-  const canSave =
-    !saving &&
-    !providerNeedsSetup &&
-    !isWhitespaceOnly &&
-    normalizedName.length > 0 &&
-    (hasValue || allowEmptyValue)
+  const [attempted, setAttempted] = useSubmitAttempt(open)
 
   const handleSubmit = (event?: React.FormEvent): void => {
     event?.preventDefault()
+    setAttempted(true)
     if (saving || providerNeedsSetup) {
       return
     }
     if (isCreate) {
+      if (!normalizedName) {
+        setNameError(t('forms.required', 'This field is required.'))
+        return
+      }
       if (!PROJECT_ENV_NAME_RE.test(normalizedName)) {
         setNameError(t('settings.project.env.invalidNameShort', 'Use A–Z, 0–9, and _'))
         return
@@ -163,12 +165,6 @@ export function ProjectSecretBindingDialog({
         )
         return
       }
-    }
-    if (isWhitespaceOnly) {
-      setErrorText(
-        t('settings.project.secrets.whitespaceValueError', 'Secret value cannot be only spaces.')
-      )
-      return
     }
     if (!hasValue && !allowEmptyValue) {
       return
@@ -210,7 +206,7 @@ export function ProjectSecretBindingDialog({
       },
       (error) => {
         setSaving(false)
-        setErrorText(error instanceof Error ? error.message : String(error))
+        setErrorText(readIpcErrorDetail(error) ?? String(error))
       }
     )
   }
@@ -247,6 +243,7 @@ export function ProjectSecretBindingDialog({
                 autoFocus
                 disabled={saving}
                 aria-invalid={Boolean(nameError)}
+                aria-describedby={nameError ? 'secret-name-error' : undefined}
                 onChange={(e) => {
                   setNameInput(e.target.value.toUpperCase())
                   if (nameError) {
@@ -262,7 +259,11 @@ export function ProjectSecretBindingDialog({
                 placeholder={t('settings.project.secrets.addPlaceholder', 'DATABASE_URL')}
                 variant="code"
               />
-              {nameError ? <p className="text-2xs text-destructive">{nameError}</p> : null}
+              {nameError ? (
+                <p id="secret-name-error" role="alert" className="text-2xs text-destructive">
+                  {nameError}
+                </p>
+              ) : null}
             </div>
           ) : null}
 
@@ -302,6 +303,7 @@ export function ProjectSecretBindingDialog({
             awsJsonKey={awsJsonKey}
             awsRegion={awsRegion}
             saving={saving}
+            missing={attempted && !allowEmptyValue && !trimmedPrimary}
             isWhitespaceOnly={isWhitespaceOnly}
             opReferenceValid={opReferenceValid}
             onPrimaryInputChange={(next) => {
@@ -320,7 +322,7 @@ export function ProjectSecretBindingDialog({
 
           <DialogFooter>
             <DialogCancel variant="ghost" />
-            <Button type="submit" size="sm" disabled={!canSave}>
+            <Button type="submit" size="sm" disabled={saving || providerNeedsSetup}>
               {isCreate
                 ? t('settings.project.secrets.addSecret', 'Add secret')
                 : t('common.save', 'Save')}

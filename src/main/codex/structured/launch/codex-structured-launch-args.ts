@@ -1,3 +1,5 @@
+import { CODEX_DISABLE_PLUGINS_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
+import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
 import { CODEX_PERMISSION_CONFIG_ROOTS } from '../../../../shared/agent-launch/permissions/agent-permission-args'
 import { parse as parseToml } from 'smol-toml'
 import { parseTomlKeyPath } from '../../configuration/toml/config-toml-key-path'
@@ -33,6 +35,7 @@ const DROPPED_VALUE_OPTIONS = new Set([
 const DROPPED_SWITCHES = new Set([
   '--dangerously-bypass-approvals-and-sandbox',
   '--yolo',
+  '--full-auto',
   '--approve-for-me',
   '--not-so-yolo',
   '--dangerously-bypass-hook-trust',
@@ -108,6 +111,22 @@ export function codexStructuredLaunchArgs(tokens: readonly string[]): string[] {
     throw new StructuredAgentArgumentsError('Codex', token, 'unsupportedOption')
   }
   return args
+}
+
+/** Builds the app-server argv: hooks-off precedes user args so user hooks.state wins, while read-only disables plugins last so initialize cannot clone marketplaces before thread/start. */
+export function codexAppServerArgs(
+  prefixArgs: readonly string[],
+  codexHome: string,
+  userArgs: readonly string[],
+  readOnly: boolean
+): string[] {
+  return [
+    ...prefixArgs,
+    ...codexOrcaHooksOffArgs(codexHome),
+    ...userArgs,
+    ...(readOnly ? CODEX_DISABLE_PLUGINS_ARGS : []),
+    'app-server'
+  ]
 }
 
 /**

@@ -1,4 +1,5 @@
 import { writeStartupDiagnosticLine } from '../startup/diagnostics/startup-diagnostics'
+import { createLayoutFallbackDeltaReader } from '../../shared/workspace-layout/layout-fallback-counters'
 
 export const MAIN_THREAD_DIAGNOSTICS_ENV = 'ORCA_MAIN_THREAD_DIAGNOSTICS'
 
@@ -125,6 +126,7 @@ export function startMainThreadChurnProbe(options: MainThreadChurnProbeOptions =
   let windowMaxGapMs = 0
   let gapsOver50Ms = 0
   let gapsOver250Ms = 0
+  const readLayoutFallbacks = createLayoutFallbackDeltaReader()
   const timer = setInterval(() => {
     const now = performance.now()
     const gap = now - last - TICK_MS
@@ -143,6 +145,7 @@ export function startMainThreadChurnProbe(options: MainThreadChurnProbeOptions =
     }
     lastReport = now
     const spawns = drainSubprocessSpawnStats()
+    const fb = readLayoutFallbacks()
     const report = {
       t: Math.round(now),
       maxGapMs: Math.max(0, Math.round(windowMaxGapMs)),
@@ -150,6 +153,7 @@ export function startMainThreadChurnProbe(options: MainThreadChurnProbeOptions =
       gapsOver250Ms,
       spawnCount: Object.values(spawns).reduce((sum, s) => sum + s.count, 0),
       spawns,
+      ...(fb ? { layoutFallbackTotal: fb.total, layoutFallbacks: fb.fallbacks } : {}),
       ...options.extraStats?.()
     }
     windowMaxGapMs = 0

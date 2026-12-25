@@ -31,6 +31,8 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { resolveWindowsShiftEnterEncodingForPane } from './terminal-windows-shift-enter'
 import { hasCtrlEnterCsiUAuthorityForPane } from './terminal-ctrl-enter'
+import { resolveKittyCmdArrowEncodingForPane } from './terminal-command-arrow'
+import { resolveCtrlDeleteEncodingForPane } from './terminal-ctrl-delete'
 import { titleHasExplicitAgentIdentity } from '../../titles/title-agent-identity'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platform'
@@ -225,24 +227,27 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
   const resolveShortcutEvent = (
     event: Parameters<typeof resolveTerminalKeyboardShortcutAction>[0]
   ) =>
-    resolveTerminalKeyboardShortcutAction(
-      event,
+    resolveTerminalKeyboardShortcutAction(event, {
       isMac,
-      macOptionAsAltRef.current,
-      optionKeyLocations.get(),
+      macOptionAsAlt: macOptionAsAltRef.current,
+      optionKeyLocations: optionKeyLocations.get(),
       isWindows,
       keybindings,
       isLocalWindowsConptyPane,
       getKittyKeyboardFlagsActivePane,
-      getLayoutCharacterForCode,
-      getActivePaneWindowsShiftEnterEncoding,
-      isActivePaneWindowsTerminalHost,
+      layoutCharacterForCode: getLayoutCharacterForCode,
+      getWindowsShiftEnterEncoding: getActivePaneWindowsShiftEnterEncoding,
+      isWindowsTerminalHost: isActivePaneWindowsTerminalHost,
       terminalShortcutPolicy,
-      hasActivePaneCtrlEnterCsiUAuthority,
+      hasCtrlEnterCsiUAuthority: hasActivePaneCtrlEnterCsiUAuthority,
       getModifyOtherKeysActivePane,
       isActivePaneNonAgentFullScreen,
-      isWindowsCmdPromptPane
-    )
+      isWindowsCmdPromptPane,
+      getActivePaneCtrlDeleteEncoding: () =>
+        resolveCtrlDeleteEncodingForPane(useAppStore.getState(), tabId, getActivePane()),
+      getActivePaneKittyCmdArrowEncoding: () =>
+        resolveKittyCmdArrowEncodingForPane(useAppStore.getState(), tabId, getActivePane())
+    })
   const createCapturedInputSender = (pane: { id: number; leafId: string }, data: string) => {
     const capturedTransport = paneTransportsRef.current.get(pane.id)
     const capturedPtyId = capturedTransport?.getPtyId() ?? null

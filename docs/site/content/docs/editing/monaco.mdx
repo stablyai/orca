@@ -7,7 +7,7 @@ Orca's code editor is Monaco — the same editor VS Code uses — with a few Orc
 
 ## Autosave
 
-Files save on blur and after short idle periods. There is no "dirty" dot because there are no unsaved changes in normal flow.
+Auto save is **off by default** (`editor.autoSave: false`). Save manually with `Cmd-S` (macOS) or `Ctrl-S` (Windows / Linux), or turn on **Settings → General → Auto save** to save edits automatically after a short pause (default `1000` ms, configurable via `editor.autoSaveDelayMs` in `~/.orca/settings.json`).
 
 Before each save, Orca checks that the file has not changed on disk since the tab last read or wrote it. If it has, autosave pauses and the changed-on-disk banner lets you compare, reload, keep your edits, or explicitly overwrite the disk version. Your edits stay in the tab until you choose.
 
@@ -33,7 +33,15 @@ Files with the same path on different hosts keep separate editor text and Undo h
 
 - `Cmd-D` — select next occurrence.
 - `Cmd-F` / `Cmd-Shift-F` — file find / worktree find. File find seeds the search box from the current selection when text is selected.
-- `Cmd-Click` — go to definition (where supported by language extensions).
+- `Cmd-Click` — go to definition where supported. Use the editor context menu to find references, and use Back and Forward to revisit locations you jumped between. The editor also provides a file outline and hover details in supported languages, including in folder workspaces and on remote hosts.
+
+## Vim keybindings
+
+Choose **Vim** under [Settings → General → Editor keybindings](/docs/settings) or toggle **Vim mode** from a file tab’s **⋯** menu. Vim keybindings apply to files and editable diffs. Switching modes keeps your edits and undo history.
+
+## JSON schemas
+
+JSON and JSONC files can use their `$schema` or a matching SchemaStore schema for validation, completions, and hover information. Open the problems popover to inspect validation issues.
 
 ## Git blame
 
@@ -58,3 +66,8 @@ By default the editor and diff views use the same font as the terminal. Leave **
 ## Language support
 
 Syntax highlighting ships for the languages Monaco supports out of the box, plus extras such as Solidity, Twig templates, Quarto (`.qmd`), R Markdown (`.Rmd`), and shell startup dotfiles such as `.bashrc` and `.zshrc`. Nim and Typst are highlighted through Orca's shared TextMate grammar layer, so a single very long line cannot freeze the window. Orca is intentionally editor-first, not IDE-first — run type-checkers and linters in a terminal pane.
+
+## Next steps
+
+- [Rich markdown editor](/docs/editing/markdown) — edit Markdown with slash commands, tables, and inline review notes.
+- [Diff viewer](/docs/review/diff-viewer) — review changes against your base ref and annotate hunks for an agent.

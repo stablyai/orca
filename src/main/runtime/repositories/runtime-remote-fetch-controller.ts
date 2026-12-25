@@ -9,11 +9,16 @@ import {
   setRepoRefMaintenanceBusyProbe
 } from '../../git/refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
+import { abortSignalWithTimeout } from '../../lib/abort-signal-with-timeout'
 import { setBoundedMapEntry } from './remote-fetch-cache'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
+import { probeExactCommitRef } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import { resolveRemoteTrackingBase } from './remote-tracking-base-resolution'
 
-export type RemoteFetchResult = { ok: true } | { ok: false; errorKind: 'git_error' }
+export type RemoteFetchResult =
+  | { ok: true; cached?: boolean }
+  | { ok: false; errorKind: 'git_error' }
 
 export type RemoteTrackingBase = {
   remote: string
@@ -123,11 +128,14 @@ export class RuntimeRemoteFetchController {
         gitOptions,
         { family: 'fetch', reason: 'remote-fetch', cache: 'miss' },
         () =>
-          gitExecFileAsync(['fetch', remote], {
-            cwd: repoPath,
-            ...gitOptions,
-            timeout: REMOTE_FETCH_TIMEOUT_MS
-          })
+          fetchDespiteSubmoduleFailure(['fetch', remote], (args) =>
+            gitExecFileAsync(args, {
+              cwd: repoPath,
+              ...gitOptions,
+              timeout: REMOTE_FETCH_TIMEOUT_MS,
+              admissionSignal: AbortSignal.timeout(REMOTE_FETCH_TIMEOUT_MS)
+            })
+          )
       )
         .then((): RemoteFetchResult => {
           this.rememberFreshFetchCompletedAt(key)
@@ -157,7 +165,7 @@ export class RuntimeRemoteFetchController {
       gitOptions
     )
     if (this.getFreshFetchCompletedAt(key) !== null) {
-      return { ok: true }
+      return { ok: true, cached: true }
     }
     const existing = this.fetchInflight.get(key)
     if (existing) {
@@ -165,7 +173,7 @@ export class RuntimeRemoteFetchController {
     }
     const promise = this.enqueueRemoteFetch(remoteKey, async () => {
       if (this.getFreshFetchCompletedAt(key) !== null) {
-        return { ok: true }
+        return { ok: true, cached: true }
       }
       return this.runExactBaseRefresh(repoPath, base, key, gitOptions)
     }).finally(() => {
@@ -235,7 +243,9 @@ export class RuntimeRemoteFetchController {
     gitOptions: LocalGitExecOptions & Pick<GitExecOptions, 'signal' | 'canStart'>,
     timeout = REMOTE_FETCH_TIMEOUT_MS
   ): Promise<RemoteFetchResult> {
-    return runRemoteTrackingBaseFetch(repoPath, base, gitOptions, timeout)
+    // `timeout` starts at spawn; a stalled lock holder must not block the remote's queue forever.
+    const admissionSignal = abortSignalWithTimeout(gitOptions.signal, timeout)
+    return runRemoteTrackingBaseFetch(repoPath, base, { ...gitOptions, admissionSignal }, timeout)
       .then((): RemoteFetchResult => {
         this.rememberFreshFetchCompletedAt(key)
         return { ok: true }
@@ -270,20 +280,16 @@ export class RuntimeRemoteFetchController {
     base: RemoteTrackingBase,
     gitOptions: LocalGitExecOptions = {}
   ): Promise<boolean> {
-    try {
-      await withRepositoryGitCause(
-        repoPath,
-        gitOptions,
-        { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
-        () =>
-          gitExecFileAsync(['rev-parse', '--verify', `${base.ref}^{commit}`], {
-            cwd: repoPath,
-            ...gitOptions
-          })
-      )
-      return true
-    } catch {
-      return false
-    }
+    const probe = await withRepositoryGitCause(
+      repoPath,
+      gitOptions,
+      { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+      () =>
+        probeExactCommitRef(
+          (gitArgs) => gitExecFileAsync(gitArgs, { cwd: repoPath, ...gitOptions }),
+          base.ref
+        )
+    )
+    return probe.status === 'present'
   }
 }

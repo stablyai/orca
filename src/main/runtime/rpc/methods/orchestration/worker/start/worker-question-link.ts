@@ -14,7 +14,7 @@ import {
 import { noteQuestionEdge } from '../../../../../orchestration/db/messages/question-edges'
 import { botRequestRecord } from '../../messaging/bot-request-record'
 import { getRemoteOwnedQuestion } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
-import { botRequestSenderName } from '../../../../../../bots/bot-request-view'
+import { botRequestSenderName } from '../../../../../../bots/requests/bot-request-view'
 import type { WorkerStartInput } from './worker-start-input'
 
 export type WorkerQuestionLink =
@@ -106,7 +106,7 @@ export function linkWorkerToQuestion(
   const message = db.getMessageById(question)
   const asked =
     message?.type === 'question' &&
-    (db.getBotRequest(question)?.purpose === 'question' ||
+    (db.botRequests.getBotRequest(question)?.purpose === 'question' ||
       db.getQuestionRaw(question) !== undefined ||
       getRemoteOwnedQuestion(db, question) !== undefined)
   if (!message || !asked) {
@@ -274,7 +274,7 @@ function formatOpenQuestionReminder(
   followUpDispatchId?: string
 ): string {
   return followUpDispatchId
-    ? `You have an open question from ${open.asker} (${open.id}). If this worker is for it, run \`orchestration send --to dispatch:${followUpDispatchId} --for ${open.id} --subject "<summary>"\`.`
+    ? `You have an open question from ${open.asker} (${open.id}). If this worker is for it, run \`orchestration send --to dispatch:${followUpDispatchId} --for ${open.id} --subject '<summary>'\`. In cmd.exe use plain words with double quotes, as in \`--subject "Please check"\`.`
     : `You have an open question from ${open.asker} (${open.id}). If this worker is for it, add --for ${open.id}.`
 }
 

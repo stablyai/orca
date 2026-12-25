@@ -17,16 +17,14 @@ vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', (
   resolveEnvironment: mocks.resolveEnvironment
 }))
 
-import {
-  DOC_PREVIEW_FILE_CHANGED_MESSAGE,
-  DOC_PREVIEW_MAX_TEXT_BYTES
-} from '../../../shared/document-preview/doc-preview-file-access'
+import { DOC_PREVIEW_FILE_CHANGED_MESSAGE } from '../../../shared/document-preview/doc-preview-file-access'
 import {
   mintDocPreviewGrant,
   revokeAllDocPreviewGrants,
   revokeDocPreviewGrant
 } from './doc-preview-grant-registry'
 import { readDocPreviewFile } from './doc-preview-file-reader'
+import { streamDocPreviewHtml } from './doc-preview-ranged-read'
 
 const ATTACHMENT_DIR = '/home/host/.local/share/orca/agent-session-attachments/item-1'
 const ATTACHMENT_PATH = `${ATTACHMENT_DIR}/mock.html`
@@ -113,23 +111,6 @@ describe('readDocPreviewFile granted remote fallback', () => {
     vi.clearAllMocks()
   })
 
-  it('pages a granted remote HTML file over 512 KiB in chunks and serves its full bytes', async () => {
-    const html = Buffer.from(`<!doctype html><body>${'a'.repeat(900 * 1024)}</body>`, 'utf8')
-    mockGrantedAttachmentHost({ bytes: html })
-
-    const outcome = await readDocPreviewFile(grantedAttachmentGrant(), 'mock.html')
-
-    expect(outcome).toEqual({
-      ok: true,
-      bytes: html,
-      contentType: 'text/html; charset=utf-8'
-    })
-    const chunkCalls = mocks.callRuntimeEnvironment.mock.calls.filter(
-      (call) => call[2] === 'files.readTerminalArtifactChunk'
-    )
-    expect(chunkCalls.length).toBeGreaterThan(1)
-  })
-
   it('stops paging on grant revocation, rejects mid-read changes, and sniffs binary text', async () => {
     const html = Buffer.from(`<!doctype html><body>${'b'.repeat(600 * 1024)}</body>`, 'utf8')
 
@@ -178,38 +159,29 @@ describe('readDocPreviewFile granted remote fallback', () => {
     })
   })
 
-  it('returns too-large for granted files over 10 MiB and on old hosts without chunk reads', async () => {
+  it('discards a large HTML stream’s in-flight chunk when its grant is revoked', async () => {
+    const grant = grantedAttachmentGrant()
     mockGrantedAttachmentHost({
-      bytes: Buffer.alloc(0),
-      statSize: DOC_PREVIEW_MAX_TEXT_BYTES + 1
-    })
-
-    expect(await readDocPreviewFile(grantedAttachmentGrant(), 'mock.html')).toMatchObject({
-      ok: false,
-      status: 413,
-      reason: 'too-large'
-    })
-    expect(
-      mocks.callRuntimeEnvironment.mock.calls.filter(
-        (call) => call[2] === 'files.readTerminalArtifactChunk'
-      )
-    ).toHaveLength(0)
-
-    mockGrantedAttachmentHost({
-      bytes: Buffer.alloc(600 * 1024, 'x'),
-      onChunk: () => ({
-        ok: false,
-        error: {
-          code: 'method_not_found',
-          message: 'Unknown method: files.readTerminalArtifactChunk'
+      bytes: Buffer.alloc(600 * 1024, 'a'),
+      statSize: 12 * 1024 * 1024,
+      onChunk: (index) => {
+        if (index === 1) {
+          revokeDocPreviewGrant(grant.id)
         }
-      })
+      }
     })
 
-    expect(await readDocPreviewFile(grantedAttachmentGrant(), 'mock.html')).toMatchObject({
-      ok: false,
-      status: 413,
-      reason: 'too-large'
-    })
+    const file = await readDocPreviewFile(grant, 'mock.html')
+    if (!file.ok || !('html' in file)) {
+      throw new Error('Expected a streaming document')
+    }
+    const reader = streamDocPreviewHtml(
+      grant,
+      file.html,
+      new AbortController().signal,
+      () => {}
+    ).getReader()
+    expect((await reader.read()).done).toBe(false)
+    await expect(reader.read()).rejects.toThrow('Not found')
   })
 })

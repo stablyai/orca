@@ -1,3 +1,8 @@
+import type { ChildProcess, ForkOptions, Serializable, SpawnOptions } from 'node:child_process'
+import {
+  decodeStructuredValue,
+  encodeStructuredValue
+} from '../../../../shared/runtime/structured-json-codec'
 import {
   getAppEnvironment,
   hasAppEnvironment
@@ -6,16 +11,46 @@ import {
   isBunAotExecutable,
   isBunCompiledExecutable
 } from '../../../../shared/runtime/bun-compiled-executable'
-import { resolveDesktopBunAotRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  desktopAppResourcesPathEnv,
+  resolveDesktopBunAotRuntimePath
+} from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import { PROXY_ENV_KEYS, PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
 import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
+import { PLUGIN_HOST_STRUCTURED_IPC_ENV } from '../../../../shared/plugins/workers/plugin-host-protocol'
 import {
-  buildConfiguredProxyEnv,
-  PROXY_ENVIRONMENT_KEYS,
-  PROXY_ENV_KEYS
-} from '../../../../shared/network/network-proxy'
-import { readNetworkProxySettings } from '../../../browser/network/execution-routes/browser-network-proxy-settings-source'
+  PLUGIN_WORKER_PARENT_WATCHDOG_ENV,
+  PLUGIN_WORKER_PARENT_WATCHDOG_FD
+} from '../child-runtime/plugin-worker-parent-watchdog'
+
+export const pluginWorkerStdio = ['ignore', 'pipe', 'pipe', 'ipc'] satisfies SpawnOptions['stdio']
+
+export function pluginWorkerForkOptions(
+  env: NodeJS.ProcessEnv,
+  electron = process.versions.electron !== undefined
+): ForkOptions {
+  if (process.platform !== 'win32' || !electron) {
+    return { env, stdio: pluginWorkerStdio }
+  }
+  // Electron workers can leave libuv's job without detaching a hidden Windows console.
+  // Overlapped gives the watchdog an async pipe handle so normal worker exit does not cancel a blocking read.
+  return {
+    detached: true,
+    stdio: [...pluginWorkerStdio, 'overlapped'],
+    env: { ...env, [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: '1' }
+  }
+}
+
+export function attachPluginWorkerWatchdogPipe(child: ChildProcess): void {
+  const watchdogPipe = child.stdio?.[PLUGIN_WORKER_PARENT_WATCHDOG_FD]
+  if (!watchdogPipe) {
+    return
+  }
+  watchdogPipe.on('error', () => {})
+  child.once('exit', () => watchdogPipe.destroy())
+}
 
 // Allowlist worker environment to exclude shell/CI credentials from third-party code.
 
@@ -62,32 +97,17 @@ const WORKER_ENV_ALLOWLIST = [
   'GIT_SSL_CAINFO',
   'GIT_SSL_CAPATH',
   'CURL_CA_BUNDLE',
-  'REQUESTS_CA_BUNDLE'
+  'REQUESTS_CA_BUNDLE',
+  // The proxy Orca was started with; Node's fetch and http ignore it without the opt-in flag.
+  ...PROXY_ENVIRONMENT_KEYS,
+  'NODE_USE_ENV_PROXY'
 ] as const
 
-// Route names only, never credentials: a worker is third-party code, but a worker that cannot reach
-// the network Orca itself was started behind is useless behind a proxy.
-const WORKER_PROXY_ENV_ALLOWLIST = ['NODE_USE_ENV_PROXY'] as const
+const PROXY_URL_KEYS = new Set<string>(PROXY_ENV_KEYS)
 
-function isProxyKey(key: string): boolean {
-  const lowered = key.toLowerCase()
-  return PROXY_ENVIRONMENT_KEYS.some((proxyKey) => proxyKey.toLowerCase() === lowered)
-}
-
-function isProxyUrlKey(key: string): boolean {
-  const lowered = key.toLowerCase()
-  return PROXY_ENV_KEYS.some((proxyKey) => proxyKey.toLowerCase() === lowered)
-}
-
-/** Whether a proxy value carries a user name or password. A URL that will not parse gets the
- * cautious answer, since a malformed value may still embed credentials in its authority. */
-function hasProxyUserinfo(value: string): boolean {
-  try {
-    const url = new URL(value.includes('://') ? value : `http://${value}`)
-    return Boolean(url.username || url.password)
-  } catch {
-    return true
-  }
+// Matches the raw text because `new URL` misses the login in values such as `socks5:/user:pass@host`.
+function isProxyUrlWithLogin(key: string, value: string): boolean {
+  return PROXY_URL_KEYS.has(key) && value.includes('@')
 }
 
 export function buildPluginWorkerEnv(
@@ -107,70 +127,8 @@ export function buildPluginWorkerEnv(
   }
   for (const key of WORKER_ENV_ALLOWLIST) {
     const value = platform === 'win32' ? windowsLookup.get(key) : baseEnv[key]
-    if (value !== undefined) {
+    if (value !== undefined && !isProxyUrlWithLogin(key, value)) {
       env[key === 'SYSTEMROOT' ? 'SystemRoot' : key] = value
-    }
-  }
-  for (const key of WORKER_PROXY_ENV_ALLOWLIST) {
-    const value = platform === 'win32' ? windowsLookup.get(key) : baseEnv[key]
-    if (value !== undefined) {
-      env[key] = value
-    }
-  }
-  // Keep every proxy spelling the platform inherited, so the worker takes the route Orca was
-  // started with rather than reaching the internet directly. Credentials stay out: a proxy login is
-  // as much a secret as a token, and the worker is third-party code.
-  let inheritedProxyUrl = false
-  let inheritedBypassRules = false
-  for (const [key, value] of Object.entries(baseEnv)) {
-    if (typeof value !== 'string' || !isProxyKey(key) || value.trim() === '') {
-      continue
-    }
-    if (!isProxyUrlKey(key)) {
-      // A bypass list is a list of hosts, not a URL: `localhost:8080` would parse as a login if it
-      // went through the URL check, so it is copied verbatim.
-      inheritedBypassRules = true
-      env[key] = value
-      continue
-    }
-    // An inherited proxy, even one held back for its login, still owns the route: the worker must
-    // not end up on the Settings proxy instead, which is a different host the user did not pick here.
-    inheritedProxyUrl = true
-    if (!hasProxyUserinfo(value)) {
-      env[key] = value
-    }
-  }
-  // A proxy configured in Settings never reaches this process's environment. Add it only when the
-  // worker inherited no proxy route at all: a Settings value landing beside an inherited one under
-  // a different spelling would leave the worker on two routes, and the bypass rules would not match.
-  if (!inheritedProxyUrl) {
-    const settingsProxyEnv = buildConfiguredProxyEnv(readNetworkProxySettings())
-    const distributableProxyUrl =
-      !settingsProxyEnv.HTTPS_PROXY || !hasProxyUserinfo(settingsProxyEnv.HTTPS_PROXY)
-    if (distributableProxyUrl) {
-      for (const [key, value] of Object.entries(settingsProxyEnv)) {
-        // An inherited bypass list describes hosts that skip Orca's route, so it outranks the
-        // Settings one even when no inherited proxy URL survived.
-        if (env[key] !== undefined || (inheritedBypassRules && !isProxyUrlKey(key))) {
-          continue
-        }
-        env[key] = value
-      }
-      if (Object.keys(settingsProxyEnv).length > 0 && env.NODE_USE_ENV_PROXY === undefined) {
-        // Node's fetch and http only read the proxy variables when this is on, and a proxy that
-        // exists only in Settings has no way to have set it.
-        env.NODE_USE_ENV_PROXY = '1'
-      }
-      if (settingsProxyEnv.HTTPS_PROXY) {
-        try {
-          if (new URL(settingsProxyEnv.HTTPS_PROXY).protocol === 'socks5:') {
-            // Node has no SOCKS support; undici reads a SOCKS route only from this undici-only name.
-            env.UNDICI_HTTPS_PROXY = settingsProxyEnv.HTTPS_PROXY
-          }
-        } catch {
-          // A value that will not parse as a URL is not a route Node can use either.
-        }
-      }
     }
   }
   if (userDataPath) {
@@ -203,13 +161,35 @@ export function resolvePluginHostAotLaunch(): {
   if (!program) {
     return null
   }
-  const env = pluginWorkerEnv()
+  const serialization = desktopAotRuntime ? 'json' : 'advanced'
+  const env: Record<string, string> = {
+    ...pluginWorkerEnv(),
+    ...desktopAppResourcesPathEnv(),
+    ...(serialization === 'json' ? { [PLUGIN_HOST_STRUCTURED_IPC_ENV]: '1' } : {})
+  }
   deleteEnvKeys(env, ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS'])
+  env.BUN_OPTIONS = '--smol'
   return {
     program,
     args: buildOrcaInternalChildArgs('plugin-host-entry'),
     env,
-    // Node↔Bun IPC uses JSON serialization; Bun↔Bun keeps advanced serialization.
-    serialization: desktopAotRuntime ? 'json' : 'advanced'
+    // Node↔Bun IPC uses structured JSON serialization; Bun↔Bun keeps advanced serialization.
+    serialization
+  }
+}
+
+export function encodePluginIpcMessage(message: unknown, structuredJson: boolean): Serializable {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: encodeStructuredValue produces JSON-serializable structures; otherwise message is a PluginEnvelope.
+  return (structuredJson ? encodeStructuredValue(message) : message) as Serializable
+}
+
+export function decodePluginIpcMessage(raw: unknown, structuredJson: boolean): unknown {
+  if (!structuredJson) {
+    return raw
+  }
+  try {
+    return decodeStructuredValue(raw)
+  } catch {
+    return null
   }
 }

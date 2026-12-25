@@ -1,13 +1,24 @@
 // Editors on Windows often save a BOM, which JSON and config parsers otherwise report as an error.
-// A charCode check, not a regex literal: bundlers emit that as a raw BOM, which the orcad bundle rejects.
+// Char codes, not literals: bundlers emit those as a raw BOM, which the orcad bundle rejects.
+export const BYTE_ORDER_MARK = String.fromCharCode(0xfeff)
+
+export function hasByteOrderMark(content: string): boolean {
+  return content.charCodeAt(0) === 0xfeff
+}
+
 export function withoutByteOrderMark(content: string): string {
-  return content.charCodeAt(0) === 0xfeff ? content.slice(1) : content
+  return hasByteOrderMark(content) ? content.slice(1) : content
+}
+
+/** Gives text held without a BOM the BOM of the file text it came from; empty text is an empty file. */
+export function withByteOrderMarkOf(fileText: string, text: string): string {
+  return text !== '' && hasByteOrderMark(fileText) ? BYTE_ORDER_MARK + text : text
 }
 
 /** For an editor that also edits the same text: the parser sees `text`, and the writer rejoins `bom`. */
 export function splitByteOrderMark(content: string): { bom: string; text: string } {
   const text = withoutByteOrderMark(content)
-  return { bom: content === text ? '' : '\uFEFF', text }
+  return { bom: content === text ? '' : BYTE_ORDER_MARK, text }
 }
 
 /** For hand-written JSON files: the BOM is the editor's, never the author's syntax error. */

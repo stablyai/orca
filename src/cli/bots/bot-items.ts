@@ -2,9 +2,9 @@
 // host checks.
 import { access } from 'node:fs/promises'
 import { z } from 'zod'
-import type { BotItemStatus } from '../../shared/bots/bot-items'
-import { terminalWorkerTargetOfRef } from '../../shared/bots/bot-item-terminal-ref'
-import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/bot-item-version-capability'
+import type { BotItemStatus } from '../../shared/bots/items/bot-items'
+import { terminalWorkerTargetOfRef } from '../../shared/bots/items/bot-item-terminal-ref'
+import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/items/bot-item-version-capability'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
@@ -12,7 +12,6 @@ import {
   getOptionalStringFlag,
   getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
@@ -26,7 +25,7 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
 import { callBots, findBot } from './bot'
-import { botItemAskAdviceWithout } from '../../shared/bots/bot-item-ask-advice'
+import { botItemAskAdviceWithout } from '../../shared/bots/items/bot-item-ask-advice'
 import { botItemAskFromFlags, botItemAskParams } from './bot-item-ask-flags'
 import { BOT_ITEM_ASK_BOOLEAN_FLAGS } from '../specs/bot-items'
 import {
@@ -134,7 +133,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     const { flags, cwd } = ctx
     const status = getOptionalStringFlag(flags, 'status')
     const links = await Promise.all(
-      getRepeatedStringFlag(flags, 'link').map((ref) => linkRefArg(ref, cwd))
+      getPresentNonBlankRepeatedStringFlag(flags, 'link').map((ref) => linkRefArg(ref, cwd))
     )
     await write(ctx, 'bots.items.add', {
       title: getRequiredStringFlag(flags, 'title'),
@@ -203,7 +202,9 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     await write(ctx, 'bots.items.link', {
       item: itemId(ctx.flags),
       refs: await Promise.all(
-        getRepeatedStringFlag(ctx.flags, 'ref').map((ref) => linkRefArg(ref, ctx.cwd))
+        getPresentNonBlankRepeatedStringFlag(ctx.flags, 'ref').map((ref) =>
+          linkRefArg(ref, ctx.cwd)
+        )
       )
     })
   },

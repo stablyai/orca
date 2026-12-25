@@ -1,7 +1,7 @@
 // Main pumps client-local attachment bytes into the paired server store; the renderer receives only server paths.
 
 import { randomUUID } from 'node:crypto'
-import { basename } from 'node:path'
+import type { CopyTranslate } from '#shared/i18n/english-translate'
 import { lstat } from '../../filesystem/asar-transparent-fs'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
@@ -14,7 +14,7 @@ import {
   type AgentSessionAttachmentUploadCommitResult,
   type AgentSessionAttachmentUploadStartResult,
   type AgentSessionAttachmentUploadTarget
-} from '../../../shared/agent-session/agent-session-attachments'
+} from '#shared/agent-session/agent-session-attachments'
 import {
   AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
   AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW,
@@ -22,27 +22,34 @@ import {
   createAttachmentBatchSlotGate,
   createAttachmentChunkPipeline,
   type AttachmentBatchSlotGate
-} from '../../../shared/agent-session/agent-session-attachment-upload-pipeline'
-import { mapWithConcurrencyUntilFailure } from '../../../shared/concurrency/map-with-concurrency'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
-import {
-  isRuntimeEnvironmentManuallyDisconnected,
-  RUNTIME_MANUALLY_DISCONNECTED_MESSAGE
-} from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
+} from '#shared/agent-session/agent-session-attachment-upload-pipeline'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import { stageOneSourceForRuntimeUpload } from '../filesystem/imports/filesystem-runtime-upload-staging'
 import { streamExternalFileSlices } from '../runtime-transfers/runtime-upload-file-stream'
-import { formatByteCeiling } from '../runtime-transfers/runtime-import-limits'
 import {
   ATTACHMENT_STREAM_FRAME_BYTES,
   ATTACHMENT_STREAM_WINDOW_FRAMES
-} from '../../../shared/agent-session/agent-session-attachment-upload-stream'
+} from '#shared/agent-session/agent-session-attachment-upload-stream'
+import { errorMessage } from '#shared/errors/error-message'
+import { uploadOverLimitMessage } from './agent-session-attachment-upload-copy'
 import {
   streamAgentSessionAttachmentUpload,
   type AttachmentUploadBody
 } from './agent-session-attachment-upload-stream-client'
+import {
+  ATTACHMENT_CALL_TIMEOUT_MS,
+  environmentCall,
+  resolveAttachmentEnvironmentId,
+  streamedUploadContext,
+  type AgentSessionAttachmentCall
+} from './agent-session-attachment-environment-call'
 
-const ATTACHMENT_CALL_TIMEOUT_MS = 30_000
+export type {
+  AgentSessionAttachmentCall,
+  AgentSessionAttachmentCallOptions
+} from './agent-session-attachment-environment-call'
+export { resolveAttachmentEnvironmentId } from './agent-session-attachment-environment-call'
+
 const STREAM_FRAMES = {
   byteLength: ATTACHMENT_STREAM_FRAME_BYTES,
   window: ATTACHMENT_STREAM_WINDOW_FRAMES
@@ -58,48 +65,8 @@ const isDirectory = (path: string): Promise<boolean> =>
 type UploadContext = AgentSessionAttachmentUploadTarget & {
   userDataPath: string
   signal?: AbortSignal
+  translate?: CopyTranslate
   onProgress?: (progress: { sourcePath: string; sentBytes: number; totalBytes: number }) => void
-}
-
-export type AgentSessionAttachmentCallOptions = {
-  abort?: boolean
-  timeoutMs?: number
-  signal?: AbortSignal
-  onDispatched?: () => void
-}
-
-/** One `agentSessionAttachment.*` call on the store's host; `abort` is the cleanup call, sent even
- *  after the transfer's signal fired. */
-export type AgentSessionAttachmentCall = (
-  method: string,
-  params: unknown,
-  options?: AgentSessionAttachmentCallOptions
-) => Promise<unknown>
-
-function environmentCall(context: UploadContext): AgentSessionAttachmentCall {
-  return async (method, params, options) => {
-    if (isRuntimeEnvironmentManuallyDisconnected(context.environmentId)) {
-      throw new Error(RUNTIME_MANUALLY_DISCONNECTED_MESSAGE)
-    }
-    const response = await callRuntimeEnvironment(
-      context.userDataPath,
-      context.environmentId,
-      method,
-      params,
-      options?.timeoutMs ?? ATTACHMENT_CALL_TIMEOUT_MS,
-      context.expectedEnvironmentPairingRevision,
-      undefined,
-      {
-        expectedEnvironmentRuntimeId: context.expectedEnvironmentRuntimeId,
-        signal: options?.abort ? undefined : (options?.signal ?? context.signal),
-        onDispatched: options?.onDispatched
-      }
-    )
-    if (!response.ok) {
-      throw new Error(response.error.message || response.error.code)
-    }
-    return response.result
-  }
 }
 
 type AttachmentUploadOptions = {
@@ -221,7 +188,7 @@ export const uploadBufferToAgentSessionAttachments = (
   uploadBufferWith(environmentCall(context), context.sessionId, name, buffer, {
     signal: context.signal,
     pipelinedChunks: context.pipelinedChunks === true,
-    streamedUpload: context.streamedUpload ? context : undefined
+    streamedUpload: streamedUploadContext(context)
   })
 
 export async function uploadPasteToAgentSessionAttachments(
@@ -229,22 +196,18 @@ export async function uploadPasteToAgentSessionAttachments(
   runtimeEnvironmentId: string,
   userDataPath: string,
   buffer: Buffer,
-  name: string = agentSessionPastedImageName(Date.now(), randomUUID())
+  name: string = agentSessionPastedImageName(Date.now(), randomUUID()),
+  translate?: CopyTranslate
 ): Promise<string> {
   const environmentId = await resolveAttachmentEnvironmentId(userDataPath, runtimeEnvironmentId)
   return (
     await uploadBufferToAgentSessionAttachments(
-      { ...target, environmentId, userDataPath },
+      { ...target, environmentId, userDataPath, translate },
       name,
       buffer
     )
   ).path
 }
-
-/** The id uploads go to: a selector resolves to its server's id, which the manual-disconnect check
- *  keys on. */
-export const resolveAttachmentEnvironmentId = async (userDataPath: string, selector: string) =>
-  (await resolveEnvironment(userDataPath, selector)).id
 
 /** Upload files concurrently while preserving input order; folders are unsupported. */
 export async function uploadExternalPathsToAgentSessionAttachments(
@@ -276,7 +239,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
         return () => result.skipped.push({ sourcePath, reason: 'unsupported', sourceIndex })
       }
       if (entry.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-        const reason = `'${basename(sourcePath)}' is ${formatByteCeiling(entry.byteLength)}, over the ${formatByteCeiling(AGENT_SESSION_ATTACHMENT_MAX_BYTES)} chat attachment limit`
+        const reason = uploadOverLimitMessage(sourcePath, entry.byteLength, context.translate)
         return () => result.failed.push({ sourcePath, reason, sourceIndex })
       }
       try {
@@ -298,7 +261,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
           {
             signal: context.signal,
             pipelinedChunks: context.pipelinedChunks === true,
-            streamedUpload: context.streamedUpload ? context : undefined,
+            streamedUpload: streamedUploadContext(context),
             slotGate,
             onProgress: context.onProgress
               ? (s, t) => context.onProgress?.({ sourcePath, sentBytes: s, totalBytes: t })
@@ -310,7 +273,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
         if (context.signal?.aborted) {
           throw error
         }
-        const reason = error instanceof Error ? error.message : String(error)
+        const reason = errorMessage(error)
         return () => result.failed.push({ sourcePath, reason, sourceIndex })
       }
     }

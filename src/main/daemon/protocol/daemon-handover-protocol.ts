@@ -19,6 +19,7 @@ export type CanImportHandoverResult =
 export type ExportHandoverStateRequest = {
   id: string
   type: 'exportHandoverState'
+  payload?: { targetProtocolVersion: number }
 }
 
 export type ExportHandoverStateResult =
@@ -50,7 +51,12 @@ export type ImportHandoverStateRequest = {
 export type ImportHandoverStateResult = {
   ok: true
   importedCount: number
+  failedCount?: number
 }
+
+export type CompleteHandoverRetirementResult =
+  | { retiring: true }
+  | { retiring: false; retainedForChats: true }
 
 export type CompleteHandoverRetirementRequest = {
   id: string

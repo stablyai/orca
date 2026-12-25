@@ -1,10 +1,18 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { PRWatchWorkspace } from '../../../github/pr-watch/pr-watch-types'
 import { hostedReviewSshConnectionId } from '../../../source-control/hosted-review-execution-host'
 import type { ProjectRuntimeResolutionStore } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import type { PRWatchRuntimeDeps } from './pr-watch-runtime'
+import { startPRWatchRuntime, type PRWatchRuntimeDeps } from './pr-watch-runtime'
+import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
+import {
+  createStructuredAgentSessionLogger,
+  neverThrowingStructuredAgentSessionLogger
+} from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 
 type WorkspaceSourcesRuntime = {
   resolveRuntimeFileTarget(selector: string): Promise<{
@@ -50,4 +58,29 @@ export function prWatchWorkspaceSources(
       return { ...repoSource(runtime, repo, executionHostId), checkoutPath: worktree.path, branch }
     }
   }
+}
+
+export type RuntimePullRequestWatchBootstrapContext = WorkspaceSourcesRuntime & {
+  legacySessionTabIds: readonly string[]
+  teammateHomeBots: PRWatchRuntimeDeps['teammateHomeBots']
+}
+
+export function startRuntimePullRequestWatches(
+  context: RuntimePullRequestWatchBootstrapContext,
+  options: { admit?: boolean } = {}
+): Promise<void> {
+  return startPRWatchRuntime(
+    {
+      stateDirectory: getProfileUserDataPath(),
+      legacySessionTabIds: context.legacySessionTabIds,
+      teammateHomeBots: context.teammateHomeBots,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      logger: neverThrowingStructuredAgentSessionLogger(createStructuredAgentSessionLogger()),
+      ...prWatchWorkspaceSources({
+        resolveRuntimeFileTarget: context.resolveRuntimeFileTarget,
+        store: context.store
+      })
+    },
+    options
+  )
 }

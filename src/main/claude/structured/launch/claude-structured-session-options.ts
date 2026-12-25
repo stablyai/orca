@@ -11,7 +11,7 @@ import {
   structuredAgentSessionOptionModels,
   type StructuredAgentSessionLiveOptions
 } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
-import { wireClaudeModels, type WireClaudeModel } from './claude-structured-catalog-listing'
+import { wireClaudeModels } from './claude-structured-catalog-listing'
 import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 
 export function claudeObservedEffort(
@@ -141,10 +141,6 @@ function decodedFastMode(session: ClaudeSession): boolean | undefined {
   }
   const decoded = decodeStructuredAgentSessionOptionValue('fastMode', encoded)
   return typeof decoded === 'boolean' ? decoded : undefined
-}
-
-export function claudeFallbackModelOptions(): WireClaudeModel[] {
-  return wireClaudeModels(seedModels())
 }
 
 export async function readClaudeStructuredSessionOptions(

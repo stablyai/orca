@@ -1,4 +1,3 @@
-import type { BrowserWindow } from 'electron'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { finishPtyShutdown } from '../provider/liveness'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
@@ -39,7 +38,6 @@ export function makeRuntimePtySpawnTestDeps(
     finishPtyShutdown,
     trustedTerminalHandleEnv: new Set(),
     retiredRejectedPtyIds: new Map(),
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only `operations.ts` (write/clearBuffer) reads `mainWindow`; the spawn preflight and option build never touch it, and a real BrowserWindow cannot exist in vitest.
-    mainWindow: {} as BrowserWindow
+    resolvePtyHolderWindow: () => null
   }
 }

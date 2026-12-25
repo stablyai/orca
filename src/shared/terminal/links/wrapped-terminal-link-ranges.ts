@@ -2,6 +2,7 @@ import {
   canStartHardWrappedPath,
   getHardWrappedPathPrefix,
   getHardWrappedPathSuffix,
+  isClosedPathWrapper,
   isHardWrappedPathContinuation,
   isHardWrappedPathFragment,
   isIncompleteHardWrappedPathStart,
@@ -14,14 +15,9 @@ import type {
   TerminalLinkBufferRange
 } from './terminal-link-buffer'
 
-type WrappedLogicalRow = {
+type WrappedLogicalRow = HardWrappedPathFragmentRow & {
   y: number
-  text: string
-  sourceText: string
-  columns: number[]
   startIndex: number
-  isWrapped: boolean
-  lineLength: number
 }
 
 export type WrappedLogicalLine = {
@@ -111,15 +107,7 @@ function toWrappedLogicalRow(
   y: number,
   startIndex: number
 ): WrappedLogicalRow {
-  return {
-    y,
-    text: row.text,
-    sourceText: row.sourceText,
-    columns: row.columns,
-    startIndex,
-    isWrapped: row.isWrapped,
-    lineLength: row.lineLength
-  }
+  return { ...row, y, startIndex }
 }
 
 function getWrappedRowsFingerprint(rows: WrappedLogicalRow[]): string {
@@ -169,22 +157,29 @@ export function buildWrappedLogicalLine(
     if (!line) {
       return null
     }
-    const translated = translateLineWithColumns(line)
+    const { text: sourceText, columns } = translateLineWithColumns(line)
+    const nextLine = rowY < endY ? buffer.getLine(rowY + 1) : undefined
+    // A wide glyph moved to the next row leaves an empty cell; an erased cell looks the same but is a real gap.
+    const trim =
+      sourceText.endsWith(' ') &&
+      nextLine?.getCell?.(0)?.getWidth?.() === 2 &&
+      line.getCell?.(line.length - 1)?.getChars?.() === ''
+    const rowText = trim ? sourceText.slice(0, -1) : sourceText
     // Why: terminal hover runs on the renderer interaction path; enormous
     // no-newline blobs are not useful file links and can freeze the window.
-    if (text.length + translated.text.length > MAX_SOFT_WRAPPED_LINK_CHARS) {
+    if (text.length + rowText.length > MAX_SOFT_WRAPPED_LINK_CHARS) {
       return null
     }
     rows.push({
       y: rowY,
-      text: translated.text,
-      sourceText: translated.text,
-      columns: translated.columns,
+      text: rowText,
+      sourceText,
+      columns: trim ? columns.slice(0, -1) : columns,
       startIndex: text.length,
       isWrapped: line.isWrapped,
       lineLength: line.length
     })
-    text += translated.text
+    text += rowText
   }
 
   return toWrappedLogicalLine(rows, text)
@@ -207,7 +202,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
   for (let startY = currentY; startY >= minY; startY--) {
     const startLine = buffer.getLine(startY)
     const start = startLine ? trimHardWrappedPathRow(startLine) : null
-    if (!start) {
+    if (!start || isClosedPathWrapper(start.text)) {
       continue
     }
     const canStartWholeRow = canStartHardWrappedPath(start.text)
@@ -250,6 +245,9 @@ export function buildHardWrappedPathLogicalLineCandidates(
           candidates.push(toWrappedLogicalLine(rows, text))
           lastWholeCandidateText = text
         }
+        if (isClosedPathWrapper(text)) {
+          break
+        }
       }
     }
 
@@ -264,6 +262,9 @@ export function buildHardWrappedPathLogicalLineCandidates(
       if (isHardWrappedPathContinuation(sourceRow.row.text)) {
         boundaryRows.push(toWrappedLogicalRow(sourceRow.row, sourceRow.y, boundaryText.length))
         boundaryText += sourceRow.row.text
+        if (isClosedPathWrapper(boundaryText)) {
+          break
+        }
         continue
       }
 

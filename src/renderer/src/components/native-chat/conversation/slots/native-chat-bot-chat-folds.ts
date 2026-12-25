@@ -4,11 +4,13 @@
 // which survives a merge that replaces its first row. Anything that isn't an update (the owner's words,
 // the bot's turns and bars, receipts, diffs, Needs you cards, failures) ends the fold.
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { mergedRunFailures } from '../../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
 import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
 import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
-import { mailNoticeMessageIds } from '../../../../../../shared/bots/bot-request-card-view'
-import { anchorNativeChatTimedRows } from '../../../../../../shared/native-chat/transcript/native-chat-timed-row-anchors'
+import { mailNoticeMessageIds } from '../../../../../../shared/bots/requests/bot-request-card-view'
+import {
+  anchorNativeChatTimedRows,
+  type TimedRowMessages
+} from '../../../../../../shared/native-chat/transcript/native-chat-timed-row-anchors'
 import {
   nativeChatBotChatRowKind,
   nativeChatBotNoteAskedItems,
@@ -16,6 +18,7 @@ import {
 } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { NATIVE_CHAT_ONE_LINE_ROW_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
+import { timedSlotMessages } from './native-chat-timed-slot-messages'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type {
   NativeChatMessageSlot,
@@ -44,7 +47,8 @@ function failedWorker(
 /** A drawn background update with nothing of its own around it (a bar, a diff, a receipt). */
 export function nativeChatSlotIsBotUpdate(
   slot: NativeChatTranscriptSlot,
-  workers: readonly OrchestrationSessionWorker[]
+  workers: readonly OrchestrationSessionWorker[],
+  resolvedAskMessageIds?: ReadonlySet<string>
 ): slot is NativeChatMessageSlot {
   if (
     slot.kind !== 'message' ||
@@ -62,10 +66,10 @@ export function nativeChatSlotIsBotUpdate(
     return false
   }
   const { message } = slot
+  const kind = nativeChatBotChatRowKind(message)
   return (
-    nativeChatBotChatRowKind(message) === 'update' &&
-    !failedWorker(message, workers) &&
-    mergedRunFailures(message) === undefined
+    (kind === 'update' || (kind === 'ask' && resolvedAskMessageIds?.has(message.id) === true)) &&
+    !failedWorker(message, workers)
   )
 }
 
@@ -109,7 +113,13 @@ export function nativeChatGroupedSlots(
   slots: readonly NativeChatTranscriptSlot[],
   input: Pick<
     NativeChatTranscriptSlotsInput,
-    'botChat' | 'workers' | 'typography' | 'foldedRequestMail' | 'timedRows' | 'unfoldBotUpdates'
+    | 'botChat'
+    | 'workers'
+    | 'typography'
+    | 'foldedRequestMail'
+    | 'resolvedAskMessageIds'
+    | 'timedRows'
+    | 'unfoldBotUpdates'
   >
 ): NativeChatTranscriptSlot[] {
   const withQuestions = slots.map((slot) => {
@@ -118,6 +128,9 @@ export function nativeChatGroupedSlots(
     }
     const needsYou = nativeChatBotNoteAskedItems(slot.message.botItemNote)
     if (!needsYou.length) {
+      return slot
+    }
+    if (input.botChat && input.resolvedAskMessageIds?.has(slot.message.id)) {
       return slot
     }
     const next = { ...slot, needsYou }
@@ -132,20 +145,20 @@ export function nativeChatGroupedSlots(
   return nativeChatBotChatFolds(withQuestions, input.workers ?? [], input)
 }
 
+const NO_TIMED_ANCHORS: ReadonlySet<string | null> = new Set()
+
 export function nativeChatBotTimedAnchors(
-  messages: readonly NativeChatMessage[],
+  messages: TimedRowMessages,
   timedRows: NativeChatTranscriptSlotsInput['timedRows']
 ): ReadonlySet<string | null> {
-  return new Set(
-    timedRows?.length
-      ? anchorNativeChatTimedRows(
-          messages.flatMap((message) =>
-            message.timestamp === null ? [] : [{ id: message.id, at: message.timestamp }]
-          ),
-          timedRows
-        ).map(([, id]) => id)
-      : []
-  )
+  if (!timedRows?.length) {
+    return NO_TIMED_ANCHORS
+  }
+  const anchors = new Set<string | null>()
+  for (const [, id] of anchorNativeChatTimedRows(messages, timedRows)) {
+    anchors.add(id)
+  }
+  return anchors
 }
 
 export function isHiddenBotRequestMail(
@@ -163,19 +176,17 @@ export function nativeChatBotChatFolds(
   {
     timedRows,
     foldedRequestMail,
+    resolvedAskMessageIds,
     unfoldBotUpdates,
     typography
   }: Pick<
     NativeChatTranscriptSlotsInput,
-    'timedRows' | 'foldedRequestMail' | 'unfoldBotUpdates' | 'typography'
+    'timedRows' | 'foldedRequestMail' | 'resolvedAskMessageIds' | 'unfoldBotUpdates' | 'typography'
   > = {}
 ): NativeChatTranscriptSlot[] {
-  const timedAnchors = nativeChatBotTimedAnchors(
-    timedRows?.length
-      ? slots.flatMap((slot) => (slot.kind === 'message' ? [slot.message] : []))
-      : [],
-    timedRows
-  )
+  const timedAnchors = timedRows?.length
+    ? nativeChatBotTimedAnchors(timedSlotMessages(slots), timedRows)
+    : NO_TIMED_ANCHORS
   const result: NativeChatTranscriptSlot[] = []
   let members: NativeChatMessageSlot[] = []
   const flush = (): void => {
@@ -188,7 +199,10 @@ export function nativeChatBotChatFolds(
     members = []
   }
   for (const slot of slots) {
-    if (nativeChatSlotIsBotUpdate(slot, workers) && !timedAnchors.has(slot.message.id)) {
+    if (
+      nativeChatSlotIsBotUpdate(slot, workers, resolvedAskMessageIds) &&
+      !timedAnchors.has(slot.message.id)
+    ) {
       if (!unfoldBotUpdates && isHiddenBotRequestMail(slot.message, foldedRequestMail)) {
         // The request card already shows this mail; skip it without splitting surrounding updates.
         continue

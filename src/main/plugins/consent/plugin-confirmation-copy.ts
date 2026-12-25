@@ -38,6 +38,32 @@ function automationIdentity(automation: PluginConfirmationAutomation): string {
       )
 }
 
+type AutomationField = Extract<
+  PluginConfirmationSubject,
+  { kind: 'automation.update' }
+>['fields'][number]
+
+function fieldLabel(field: AutomationField): string {
+  switch (field) {
+    case 'name':
+      return translateMain('plugins.actionConfirmation.field.name', 'name')
+    case 'prompt':
+      return translateMain('plugins.actionConfirmation.field.prompt', 'prompt')
+    case 'schedule':
+      return translateMain('plugins.actionConfirmation.field.schedule', 'schedule')
+    case 'timezone':
+      return translateMain('plugins.actionConfirmation.field.timezone', 'timezone')
+    case 'enabled':
+      return translateMain('plugins.actionConfirmation.field.enabled', 'enabled')
+  }
+}
+
+function fieldList(fields: readonly AutomationField[]): string {
+  return fields
+    .map(fieldLabel)
+    .join(translateMain('plugins.actionConfirmation.fieldListSeparator', ', '))
+}
+
 /** The question Orca shows for a plugin's request. */
 export function pluginConfirmationCopy(
   pluginName: string,
@@ -74,12 +100,12 @@ export function pluginConfirmationCopy(
         ? translateMain(
             'plugins.actionConfirmation.changeElevatedAutomationDetail',
             'It runs its agent with extra settings you chose (arguments, a permission mode or a precheck command). It would change: {{fields}}.',
-            { fields: subject.fields.join(', ') }
+            { fields: fieldList(subject.fields) }
           )
         : translateMain(
             'plugins.actionConfirmation.changeAutomationDetail',
             'The plugin did not create it. It would change: {{fields}}.',
-            { fields: subject.fields.join(', ') }
+            { fields: fieldList(subject.fields) }
           ),
       subject.prompt === undefined
         ? null

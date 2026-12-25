@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { Identifier, SessionId } from './structured-agent-session-identifiers'
+import { Identifier, SessionId, WorkspaceIdentifier } from './structured-agent-session-identifiers'
 
 /** Identity only: derive transcript/account paths host-side so clients cannot choose imported files or credential directories. */
 export const ResumeSource = lazyZodSchema(() =>
@@ -9,7 +9,7 @@ export const ResumeSource = lazyZodSchema(() =>
       providerSessionId: Identifier('Invalid provider session id'),
       cliSource: z
         .object({
-          workspaceId: Identifier('Invalid workspace id'),
+          workspaceId: WorkspaceIdentifier,
           paneKey: Identifier('Invalid pane key')
         })
         .strict()
