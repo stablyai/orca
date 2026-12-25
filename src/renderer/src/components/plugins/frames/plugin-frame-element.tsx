@@ -3,7 +3,6 @@ import { ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../../sha
 import type { PluginFrameGuest } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useWebviewDragPassthroughActive } from '../../browser-pane/host-guest/drag/use-webview-drag-passthrough-active'
-import './plugin-frame-host'
 import { pluginWebviewFrameWindow, type PluginFrameWindow } from './plugin-frame-host-lanes'
 import { refuseFocusWhile } from './plugin-frame-focus'
 

@@ -34,13 +34,15 @@ import {
   withLaunchReply,
   withoutUnansweredLaunch
 } from '../../../session/tabs/pending-session-selection'
+import { armCreatedSelection } from '../../../session/tabs/unlisted-created-tab'
 import { clearPendingTerminalSelection } from '../streaming/mobile-terminal-stream-subscribe'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
 import { placeCreatedSessionTab } from '../../../../../src/shared/workspace-layout/tab-groups/session-tab-placement'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import type { MobileSessionTerminalCreateScope } from './mobile-session-terminal-create-scope'
 
-export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttachmentsModel) {
+export function useMobileSessionTerminalCreateActions(scope: MobileSessionTerminalCreateScope) {
   const {
     worktreeId,
     client,
@@ -194,7 +196,8 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
       if (sourceFork || options?.terminalView) {
         scope.nativeChatController.setTabView(created.id, 'terminal')
       }
-      pendingSelectionRef.current = { kind: 'tab', tabId: created.id }
+      // Protect the new tab until host snapshots catch up or the pane can blank.
+      armCreatedSelection(scope, created, afterTabId)
       activeSessionTabTypeRef.current = 'terminal'
       setActiveSessionTabId(created.id)
       // Forks and older hosts need the host snapshot's order, including its pin partition.
@@ -213,8 +216,6 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
       }
       if (typeof created.terminal === 'string') {
         const createdHandle = created.terminal
-        // Protect the new active handle until host snapshots catch up or the pane can blank.
-        pendingSelectionRef.current = { kind: 'terminal', handle: createdHandle, tabId: created.id }
         activeHandleRef.current = createdHandle
         setActiveHandle(createdHandle)
         setTerminals((prev) => {

@@ -301,5 +301,3 @@ export function useAutomationRunPageState({
     isSelectedAutomationRunPageRerunPending
   }
 }
-
-export type AutomationRunPageState = ReturnType<typeof useAutomationRunPageState>

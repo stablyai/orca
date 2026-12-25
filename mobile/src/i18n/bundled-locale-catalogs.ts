@@ -1,6 +1,5 @@
-import { gunzipSync, strFromU8 } from 'fflate'
 import type { SupportedUiLocale } from '../../../src/shared/i18n/ui-locale'
-import { decodeBase64Bytes } from '../transport/encryption/base64-byte-codec'
+import { decodeDeviceStoreValue } from '../device-store/device-store-value-codec'
 
 export type LocaleCatalog = Readonly<Record<string, unknown>>
 
@@ -25,8 +24,7 @@ function isLocaleCatalog(value: unknown): value is LocaleCatalog {
 export async function importBundledLocaleCatalog(
   locale: Exclude<SupportedUiLocale, 'en'>
 ): Promise<LocaleCatalog> {
-  const encoded = await CATALOG_IMPORTS[locale]()
-  const parsed: unknown = JSON.parse(strFromU8(gunzipSync(decodeBase64Bytes(encoded))))
+  const parsed = decodeDeviceStoreValue(await CATALOG_IMPORTS[locale]())
   if (!isLocaleCatalog(parsed)) {
     throw new Error(`Invalid bundled locale catalog for ${locale}`)
   }

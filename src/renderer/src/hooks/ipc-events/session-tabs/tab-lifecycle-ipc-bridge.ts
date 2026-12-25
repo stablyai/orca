@@ -4,6 +4,7 @@ import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { blocksWorkspaceTabShortcut } from '@/lib/keyboard/workspace-tab-shortcut-focus'
+import { runClaimedPluginCommandMissingHere } from '@/lib/plugins/commands/plugin-command-execution'
 
 export function switchRecentTabFromShortcut(): void {
   if (blocksWorkspaceTabShortcut() || isModalBackdropShown()) {
@@ -16,7 +17,10 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
     // Why: main hands back keys it took (a focused page's tab chords, chords a plugin claims) to run
     // through the same app shortcut owners a key pressed in Orca's own UI reaches.
-    window.api.ui.onBrowserPageTabShortcut((input) =>
+    window.api.ui.onBrowserPageTabShortcut((input) => {
+      if (input.pluginCommand && runClaimedPluginCommandMissingHere(input.pluginCommand)) {
+        return
+      }
       replayAppKeyDown(
         Object.assign(
           new KeyboardEvent('keydown', {
@@ -32,7 +36,7 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
           { doubleTapModifier: input.doubleTapModifier }
         )
       )
-    )
+    })
   )
   unsubs.push(
     window.api.ui.onCloseActiveTab((payload) => {

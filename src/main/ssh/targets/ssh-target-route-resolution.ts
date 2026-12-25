@@ -178,6 +178,7 @@ export function sshRouteSnapshotFingerprint(input: {
     target.port,
     target.username,
     target.identityFile,
+    target.identityFiles,
     target.identitiesOnly,
     target.jumpHost,
     target.proxyCommand

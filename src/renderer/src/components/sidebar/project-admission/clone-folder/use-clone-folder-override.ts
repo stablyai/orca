@@ -18,8 +18,7 @@ async function checkCloneTargetOn(
 ): Promise<CloneTargetCheck | null> {
   try {
     return target.kind === 'environment'
-      ? (await callRuntimeRpc<{ target: CloneTargetCheck }>(target, 'repo.checkCloneTarget', args))
-          .target
+      ? (await callRuntimeRpc(target, 'repo.checkCloneTarget', args)).target
       : await window.api.repos.checkCloneTarget(args)
   } catch {
     // Older hosts lack this check; the clone itself still refuses a taken folder.

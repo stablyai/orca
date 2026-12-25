@@ -8,7 +8,10 @@ import {
 } from '@/components/cmd-j/palette-extra-results'
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import { getHostKeyedBotSidebarEntries, botSidebarEntryKey } from './bot-sidebar-entry-keys'
-import { currentBotPaletteGeneration, revealBotSidebarRowAfterOpen } from './reveal-bot-sidebar-row'
+import {
+  currentBotPaletteGeneration,
+  revealBotSidebarRowAfterOpen
+} from './sidebar/reveal-bot-sidebar-row'
 import { matchPaletteDocument } from '../../../../shared/palette-match/match-document'
 import {
   buildPaletteDocument,
@@ -24,17 +27,19 @@ import {
   roomTabIsElsewhere
 } from '@/lib/bot-group-catalog'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectWorkspaceLastActivityAt } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { useBotGroups } from '@/lib/bot-group-list'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
+import { botGroupMemberBots } from '../../../../shared/bots/groups/bot-group-roster'
 import {
   arrangeBotSidebarEntries,
   botSidebarEntryRecency,
   DEFAULT_BOT_SIDEBAR_VIEW,
   type BotSidebarEntryActivity
-} from '../../../../shared/bots/bot-sidebar-view'
+} from '../../../../shared/bots/sidebar/bot-sidebar-view'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
@@ -46,14 +51,14 @@ import {
   BotPaletteLine,
   BotPaletteUpNext,
   readOfflineHostKey
-} from './bot-palette-line'
+} from './sidebar/bot-palette-line'
 import {
   activeTabOf,
   readListedBot,
   readListedGroup,
   requestOpenedChatFocus
-} from './bot-palette-open-focus'
-import { useBotHostLabels } from './use-bot-host-label'
+} from './sidebar/bot-palette-open-focus'
+import { useBotHostLabels } from './hosts/use-bot-host-label'
 import { PaletteHostBadgeChip } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import {
@@ -62,7 +67,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { botErrorMessage } from './bot-presentation'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { useBotPurposes } from './use-bot-purposes'
+import { useBotPurposes } from './create/use-bot-purposes'
 
 const BOT_PALETTE_EMPTY_QUERY_CAP = 3
 const PALETTE_BOT_VIEW = { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'smart' } as const
@@ -79,6 +84,7 @@ export function useBotPaletteSource({
   const bots = useBots()
   const groups = useBotGroups()
   const folderWorkspaces = useBotHomeWorkspaces(bots, groups)
+  const folderActivityStamps = useAppStoreKey('folderActivityStamps')
   const ownershipIndex = useWindowOwnershipIndex()
   const purposes = useBotPurposes(shown && visible)
   // Which bot servers are unreachable, as one string so the catalog rebuilds only when that changes.
@@ -112,13 +118,19 @@ export function useBotPaletteSource({
     if (!shown) {
       return []
     }
+    const homeActivityAt = (home: FolderWorkspace): number =>
+      selectWorkspaceLastActivityAt(
+        folderActivityStamps,
+        home,
+        getFolderWorkspaceHostIdentity(home)
+      )
     const activityOf = (entry: (typeof entries)[number]): BotSidebarEntryActivity => ({
       asleep: false,
       signal: entry.kind === 'bot' && readBotWaits(entry.bot).length > 0 ? 'attention' : null,
       activityAt:
         entry.kind === 'bot'
-          ? entry.home.lastActivityAt
-          : (entry.group.latest?.at ?? entry.home.lastActivityAt)
+          ? homeActivityAt(entry.home)
+          : (entry.group.latest?.at ?? homeActivityAt(entry.home))
     })
     // Waiting on you first, then newest activity, as the section reads with no query.
     return arrangeBotSidebarEntries(entries, PALETTE_BOT_VIEW, activityOf).map((entry) => {
@@ -156,7 +168,16 @@ export function useBotPaletteSource({
         }
       }
     })
-  }, [bots, entries, hostLabels, offlineHosts, ownershipIndex, purposes, shown])
+  }, [
+    bots,
+    entries,
+    folderActivityStamps,
+    hostLabels,
+    offlineHosts,
+    ownershipIndex,
+    purposes,
+    shown
+  ])
   const results = useMemo(() => {
     const prepared = preparePaletteQuery(query)
     if (prepared.state === 'empty') {
@@ -297,10 +318,13 @@ function botRow(
     ),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
-      openBotWorkspace(bot)
+      let quiet = false
+      openBotWorkspace(bot, { onQuietStop: () => (quiet = true) })
         .then((opened) => {
           if (!opened) {
-            toast.error(botErrorMessage(undefined))
+            if (!quiet) {
+              toast.error(botErrorMessage(undefined))
+            }
             return
           }
           // Routed to another window: never mutate main's focus or sidebar selection.
