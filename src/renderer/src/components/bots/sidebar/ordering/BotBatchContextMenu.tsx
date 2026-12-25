@@ -29,9 +29,9 @@ import type { Bot } from '../../../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { resolveBotBatchMenuPlan } from './bot-batch-menu-policy'
 import { BotBatchWindowMenuItems } from './BotBatchWindowMenuItems'
-import { botErrorMessage } from '../../bot-presentation'
+import { botErrorMessage } from '../../core/bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
-import { deleteConfirmedBot } from '../../use-delete-bot'
+import { deleteConfirmedBot } from '../../core/use-delete-bot'
 
 const EMPTY_MUTED_MAP: Readonly<Record<string, boolean>> = {}
 

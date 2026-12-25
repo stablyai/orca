@@ -8,7 +8,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
-import { makeTestBot } from '../../../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../../shared/bots/core/bot.test-fixture'
 import {
   resolveCrossHostSenderBot,
   type CrossHostBotResolutionInput

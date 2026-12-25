@@ -18,9 +18,9 @@ import {
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { createBotMemoryRecord } from '../soul-memory/bot-memory-record'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
-import { botStructuredSessionWiring } from '../bot-structured-session-wiring'
+import { botStructuredSessionWiring } from '../chats/bot-structured-session-wiring'
 import { NO_BOT_CHAT_JOURNAL } from '../turns/bot-turn-rows'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 
 const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000003')
 const TASK: AgentJournalMessageItem = {
