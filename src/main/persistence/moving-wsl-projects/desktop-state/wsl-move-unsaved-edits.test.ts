@@ -390,3 +390,33 @@ it('takes up text first typed during the commit when another workspace was remov
   commit(partitions, 'move-1')
   expect(read(partitions)).toEqual([[HOST_FILE, 'late']])
 })
+
+it("hands over a folder workspace's unsaved text, whose key is the same on the host", () => {
+  const folder = 'folder:notes'
+  const cutover = wslMoveCutoverFixture(
+    'move-1',
+    'destination-committed',
+    { rewrittenStores: ['ui-routing', 'host-session-seed'] },
+    { repoIds: [], folderWorkspaceIds: ['notes'] }
+  )
+  seedWslMoveCutover(profileDir, cutover)
+  const text = {
+    ...draft('typed', '\\\\wsl.localhost\\Ubuntu\\srv\\notes\\a.txt'),
+    worktreeId: folder
+  }
+  const session = {
+    ...getDefaultWorkspaceSession(),
+    openFilesByWorktree: { [folder]: [text], 'folder:other': [text] }
+  }
+  const handed = readKeptWslMoveUnsavedEdits(
+    { getWorkspaceSession: () => session },
+    profileDir,
+    'move-1'
+  )
+  expect(handed).toMatchObject({
+    [folder]: [
+      { filePath: '/srv/notes/a.txt', dirtyDraftContent: 'typed', runtimeEnvironmentId: ENV }
+    ]
+  })
+  expect(handed).not.toHaveProperty(['folder:other'])
+})
