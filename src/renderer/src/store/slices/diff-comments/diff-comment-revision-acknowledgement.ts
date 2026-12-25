@@ -1,7 +1,4 @@
-import type {
-  DiffComment,
-  ReviewedCommit
-} from '../../../../../shared/file-review/diff-comment-types'
+import type { DiffComment, ReviewedCommit } from '#shared/file-review/diff-comment-types'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 

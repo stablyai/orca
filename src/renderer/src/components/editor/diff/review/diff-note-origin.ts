@@ -1,7 +1,7 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { WorkspaceResource } from '@/lib/workspace/ownership/workspace-copy-owner'
-import { parseReviewedCommit } from '../../../../../../shared/file-review/diff-comment-schema'
-import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import { parseReviewedCommit } from '#shared/file-review/diff-comment-schema'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 
 type DiffNoteSource = WorkspaceResource & {
   diffSource?: OpenFile['diffSource']

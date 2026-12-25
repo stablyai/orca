@@ -1,11 +1,8 @@
 import { expect, it } from 'vitest'
-import { applyDiffCommentWrite } from '../../../../../../shared/file-review/diff-comment-mutation'
-import { DiffCommentSchema } from '../../../../../../shared/file-review/diff-comment-schema'
-import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
-import {
-  formatDiffComment,
-  formatDiffComments
-} from '../../../../../../shared/file-review/diff-comments-format'
+import { applyDiffCommentWrite } from '#shared/file-review/diff-comment-mutation'
+import { DiffCommentSchema } from '#shared/file-review/diff-comment-schema'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import { formatDiffComment, formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { diffNoteOrigin } from './diff-note-origin'
 
 it('keeps the reviewed commits on notes handed off together, even after an older client edits one', () => {
