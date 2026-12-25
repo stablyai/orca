@@ -81,19 +81,17 @@ function resolvePinnedIdentity(target: SshTarget, resolved: SshResolvedConfig): 
 }
 
 // A target may connect through ssh2 or system ssh, which order host and proxy differently, so both must agree.
-async function resolveRoute(
+function agreedRouteKey(
   target: SshTarget,
-  resolvers: SshRouteResolvers
-): Promise<ResolvedSshRoute> {
-  // The connection resolves the same alias; without that answer the route is unknown, not alias-equal.
-  const resolved = await (resolvers.config ?? resolveWithSshG)(
-    target.configHost || target.label
-  ).catch(() => null)
+  resolved: SshResolvedConfig | null,
+  system: SshResolvedConfig | null
+): string {
+  const systemProxy = system ? resolvedRouteProxy(system) : null
+  if (!resolved || !system || systemProxy === null) {
+    return ''
+  }
   // `%n` is the destination system ssh is given.
   const alias = target.configHost || target.host
-  if (!resolved) {
-    return { key: '' }
-  }
   const ssh2Key = sshRouteKey(
     {
       alias,
@@ -102,6 +100,27 @@ async function resolveRoute(
     },
     'ssh2'
   )
+  const systemKey = sshRouteKey({
+    alias,
+    host: system.hostname,
+    port: system.port,
+    username: system.user ?? '',
+    proxy: systemProxy
+  })
+  return ssh2Key === systemKey ? ssh2Key : ''
+}
+
+async function resolveRoute(
+  target: SshTarget,
+  resolvers: SshRouteResolvers
+): Promise<ResolvedSshRoute> {
+  // The connection resolves the same alias; without that answer the route is unknown, not alias-equal.
+  const resolved = await (resolvers.config ?? resolveWithSshG)(
+    target.configHost || target.label
+  ).catch(() => null)
+  if (!resolved) {
+    return { key: '' }
+  }
   // An unclaimed alias makes system ssh restore the saved endpoint, as the connection does.
   const aliasClaimed = target.configHost
     ? (resolvers.aliasClaimed ?? mayUserSshConfigClaimAlias)(target.configHost)
@@ -121,20 +140,8 @@ async function resolveRoute(
           target,
           aliasClaimed ? {} : { aliasClaimedByConfig: false }
         ).catch(() => null)
-  const systemProxy = system ? resolvedRouteProxy(system) : null
-  if (!system || systemProxy === null) {
-    return { key: '' }
-  }
-  const systemKey = sshRouteKey({
-    alias,
-    host: system.hostname,
-    port: system.port,
-    username: system.user ?? '',
-    proxy: systemProxy
-  })
-  return ssh2Key === systemKey
-    ? { key: ssh2Key, pinnedIdentity: resolvePinnedIdentity(target, resolved) }
-    : { key: '' }
+  const key = agreedRouteKey(target, resolved, system)
+  return key ? { key, pinnedIdentity: resolvePinnedIdentity(target, resolved) } : { key: '' }
 }
 
 /** Routes for each target, in order, at most four `ssh -G` at once; key '' where the route is unknown. */
@@ -246,4 +253,19 @@ export async function findSshRouteDuplicates(
     }
   })
   return duplicates
+}
+
+/** Whether plain `ssh <configHost>` takes the same route as the saved target; false when unknown. */
+export async function configHostReachesTarget(target: SshTarget): Promise<boolean> {
+  if (!target.configHost) {
+    return false
+  }
+  const viaHost: SshTarget = { ...target, source: 'ssh-config' }
+  const [resolved, system, plain] = await Promise.all([
+    resolveWithSshG(target.configHost),
+    resolveSystemSshRoute(target, {}),
+    resolveSystemSshRoute(viaHost, {})
+  ])
+  const savedKey = agreedRouteKey(target, resolved, system)
+  return savedKey !== '' && savedKey === agreedRouteKey(viaHost, plain, plain)
 }
