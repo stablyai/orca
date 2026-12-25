@@ -136,6 +136,9 @@ export const CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE = 'item.ask.card.refresh'
 /** The cloud reads `source` on `/v1/connector/actions` to scope resolution strictly to that app. */
 export const CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE = 'actions.source'
 
+/** Listed by a host that supports `orca discord read` and `--download` placeholder lines. */
+export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'
+
 /** Cloud feature flag required to leave threads on Slack or Discord. */
 export const leaveThreadCloudFeature = (source: 'slack' | 'discord'): string =>
   source === 'discord'

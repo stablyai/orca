@@ -9,6 +9,7 @@ import {
   type Bot
 } from '../../shared/bot-types'
 import { DISCORD_WORKSPACE } from '../../shared/connector-bot-discord-contract'
+import { CONNECTOR_DISCORD_READ_FEATURE } from '../../shared/connector-cloud-features'
 import { BotUpdate } from '../../shared/rpc-contract/bots-lifecycle-params'
 import { applyBotUpdates } from '../../shared/rpc-contract/bots-params'
 import { hostNeedsConnector } from './connector-connection-need'
@@ -139,6 +140,7 @@ describe('Discord connector persistence and hello projection', () => {
     const machine = fakeMachine(() => null)
     const { body } = connectorHello(machine, connectorHelloSaid(machine, null))
     expect(isRecord(body) ? body.sources : []).toContain('discord')
+    expect(isRecord(body) ? body.features : []).toContain(CONNECTOR_DISCORD_READ_FEATURE)
 
     const sevenServers = Array.from({ length: 7 }, (_, index) => ({
       guildId: `10000000000000000${index + 1}`,

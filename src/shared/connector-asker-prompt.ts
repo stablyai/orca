@@ -12,6 +12,11 @@ import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
 } from './connectors/external-conversation-link'
+import {
+  discordPlaceOf,
+  slackThreadOf,
+  threadReadCommand
+} from './connectors/connector-thread-read'
 import type { NativeChatBlock } from './native-chat/native-chat-types'
 import { fenceQuotedText, joinQuotedParts } from './quoted-text-fence'
 import { slackMarkupShownText } from './connectors/slack-message-markup'
@@ -44,7 +49,13 @@ const sourceId = (id: string): string | null => (SOURCE_ID.test(id) ? id : null)
 
 const shownName = shownConnectorName
 
-function placeText(source: ConnectorSource, { kind, id }: ConnectorAsker['place']): string {
+function placeText(source: ConnectorSource, asker: ConnectorAsker): string {
+  const { kind, id } = asker.place
+  // A bare Discord id names no server, so `orca discord read` can't take it.
+  const discordPlace = source === 'discord' ? discordPlaceOf(asker) : null
+  if (discordPlace) {
+    return `${discordPlace} (${PLACE_KINDS[kind]})`
+  }
   const shown = kind === 'direct_message' ? null : sourceId(id)
   if (shown === null) {
     return PLACE_KINDS[kind]
@@ -100,27 +111,7 @@ export function connectorAskerHeader(source: ConnectorSource, asker: ConnectorAs
   const via = asker.via
     ? ` · written for them by their Orca bot ${personText(source, asker.via)}, so the words are that bot's`
     : ''
-  return `[Orca: ${CONNECTOR_SOURCE_NAMES[source]} · ${placeText(source, asker.place)} · from ${personText(source, asker)}${role}${via}]`
-}
-
-// A Slack message's ref as its thread's ref and the message's own ts; only source ids pass.
-function slackThreadOf(asker: ConnectorAsker): { thread: string; reply: boolean } | null {
-  const ref = /^(slack:[A-Z0-9]+:[A-Z0-9]+:(\d+\.\d+))(?::(\d+\.\d+))?$/.exec(
-    asker.messageRef ?? ''
-  )
-  return ref ? { thread: ref[1], reply: ref[3] !== undefined && ref[3] !== ref[2] } : null
-}
-
-// How the bot reads the whole thread where more was posted than its context carries.
-function threadReadCommand(source: ConnectorSource, asker: ConnectorAsker): string | null {
-  if (source === 'slack') {
-    const thread = slackThreadOf(asker)
-    return thread ? `orca slack read ${thread.thread}` : null
-  }
-  const issue = source === 'github' ? /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(asker.place.id) : null
-  return issue
-    ? `gh ${asker.place.kind === 'pull_request' ? 'pr' : 'issue'} view ${issue[2]} --repo ${issue[1]} --comments`
-    : null
+  return `[Orca: ${CONNECTOR_SOURCE_NAMES[source]} · ${placeText(source, asker)} · from ${personText(source, asker)}${role}${via}]`
 }
 
 function contextPart(

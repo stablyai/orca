@@ -37,7 +37,12 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     command: 'slack',
     verbs: ['find', 'check', 'read', 'post', 'react', 'edit', 'delete']
   },
-  discord: { source: 'discord', label: CONNECTOR_SOURCE_NAMES.discord, command: null },
+  discord: {
+    source: 'discord',
+    label: CONNECTOR_SOURCE_NAMES.discord,
+    command: 'discord',
+    verbs: ['read']
+  },
   lark: {
     source: 'lark',
     label: CONNECTOR_SOURCE_NAMES.lark,

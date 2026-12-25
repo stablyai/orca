@@ -20,6 +20,7 @@ import {
 } from '../../../cloud/packages/connector-contract/src/wake-messages'
 import {
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
+  CONNECTOR_DISCORD_READ_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
   CONNECTOR_SHARE_NAMES_FEATURE,
@@ -62,7 +63,8 @@ const FEATURES = [
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
   CONNECTOR_SHARE_NAMES_FEATURE,
   ITEM_LINKS_FEATURE,
-  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
+  CONNECTOR_DISCORD_READ_FEATURE
 ]
 const PROMPT_KINDS = ['approval', 'question']
 // Listed by hand: a source joins only once this build's seam handles its conversations.
