@@ -19,12 +19,47 @@ type OpenConnection = {
 
 /** State the daemon keeps per session or client; input is never sent before the daemon was reached again. */
 const NOTIFIES_WHILE_SUSPENDED = new Set([
+  'detach',
   'pausePty',
   'resize',
   'resumePty',
   'setColorQueryReplyColors',
   'setSessionBackground'
 ])
+
+/** Refusing these changes nothing in the daemon; any other refusal relies on a close to clean up after it. */
+const REFUSABLE_WHILE_SUSPENDED = new Set([
+  'getCwd',
+  'getForegroundProcess',
+  'getSize',
+  'getSnapshot',
+  'inspectProcess',
+  'listSessions',
+  'ping',
+  'relayAck',
+  'relayAcks',
+  'relayList',
+  'takePendingOutput'
+])
+
+const carriesSeedTransfer = (payload: unknown): boolean =>
+  payload !== null && typeof payload === 'object' && 'historySeedTransferId' in payload
+
+/** The daemon keeps what this request made until its connection closes. */
+export function isTiedToConnection(type: string, payload: unknown): boolean {
+  return (
+    (type.startsWith('relay') && !REFUSABLE_WHILE_SUSPENDED.has(type)) ||
+    type.endsWith('HistorySeedTransfer') ||
+    carriesSeedTransfer(payload)
+  )
+}
+
+export function mayRefuseWhileSuspended(type: string, payload: unknown): boolean {
+  return (
+    REFUSABLE_WHILE_SUSPENDED.has(type) ||
+    (type === 'createOrAttach' && !carriesSeedTransfer(payload))
+  )
+}
 
 /** A connection its client counts as closed, whose stream runs on until a reconnect resumes or replaces it. */
 export class SuspendedDaemonConnection {
@@ -71,6 +106,7 @@ export class SuspendedDaemonConnection {
     ping: (socket: Socket, timeoutMs: number) => Promise<unknown>
   ): Promise<boolean> {
     const socket = await connectDaemonSocket(endpoint.socketPath, remainingMs())
+    socket.on('error', () => {})
     try {
       const { identity } = await sendDaemonHello({
         ...endpoint,

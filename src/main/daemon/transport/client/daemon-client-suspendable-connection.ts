@@ -3,7 +3,10 @@ import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protoco
 import type { DaemonControlCapabilities } from './daemon-client-hello-handshake'
 import { DaemonClientListeners } from './daemon-client-listener-registry'
 import { DaemonPendingRequests } from './daemon-client-pending-requests'
-import { SuspendedDaemonConnection } from './daemon-client-suspended-connection'
+import {
+  mayRefuseWhileSuspended,
+  SuspendedDaemonConnection
+} from './daemon-client-suspended-connection'
 
 /** The connection a `DaemonClient` holds, and how it outlives a respawn check. */
 export abstract class SuspendableDaemonConnection {
@@ -42,7 +45,12 @@ export abstract class SuspendableDaemonConnection {
     }
     const { controlSocket, streamSocket, daemonIdentity: identity } = this
     const canSuspend = this.connected && controlSocket && streamSocket && identity
-    if (!canSuspend || !this.pendingRequests.rejectAllForSuspend()) {
+    // Bytes still queued here would reach the daemon after their request was reported as refused.
+    if (
+      !canSuspend ||
+      controlSocket.writableLength > 0 ||
+      !this.pendingRequests.rejectAllForSuspend()
+    ) {
       return false
     }
     this.suspended = new SuspendedDaemonConnection(
@@ -67,7 +75,14 @@ export abstract class SuspendableDaemonConnection {
     return true
   }
 
+  isSuspended = (): boolean => this.suspended !== null
   discardSuspended = (): void => this.suspended?.discard()
+
+  protected noteRefusal(type: string, payload: unknown): void {
+    if (!mayRefuseWhileSuspended(type, payload)) {
+      this.discardSuspended()
+    }
+  }
 
   protected async resumeSuspended(
     hello: { token: string; protocolVersion: number },

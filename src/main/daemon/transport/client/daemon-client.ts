@@ -62,9 +62,7 @@ export class DaemonClient extends SuspendableDaemonConnection {
     return this.lastHelloDaemonIdentity ? { ...this.lastHelloDaemonIdentity } : null
   }
 
-  getLastAuthenticatedConnectionGeneration(): number {
-    return this.connectionGeneration
-  }
+  getLastAuthenticatedConnectionGeneration = (): number => this.connectionGeneration
 
   getAuthenticatedConnectionGeneration(): number | null {
     return this.daemonIdentity ? this.connectionGeneration : null
@@ -219,6 +217,7 @@ export class DaemonClient extends SuspendableDaemonConnection {
     signal?: AbortSignal
   ): Promise<T> {
     if (!this.connected || !this.controlSocket) {
+      this.noteRefusal(type, payload)
       // No socket is a transport failure, distinct from a daemon refusing the request.
       throw new DaemonRequestNotWrittenError()
     }
@@ -257,6 +256,7 @@ export class DaemonClient extends SuspendableDaemonConnection {
   notify(type: string, payload: unknown): boolean {
     const socket = this.connected ? this.controlSocket : this.suspended?.socketFor(type)
     if (!socket) {
+      this.noteRefusal(type, payload)
       return false
     }
 

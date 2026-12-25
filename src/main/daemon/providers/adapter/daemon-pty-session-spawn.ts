@@ -80,6 +80,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       operations.delete(operation)
       if (operations.size === 0) {
         this.pendingSpawnOperationsBySessionId.delete(sessionId)
+        this.interruptedSpawnSessionIds.delete(sessionId)
       }
     }
   }

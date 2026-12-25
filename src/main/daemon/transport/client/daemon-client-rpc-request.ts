@@ -10,6 +10,7 @@ import {
 } from '../../protocol/daemon-errors'
 
 import type { DaemonPendingRequests } from './daemon-client-pending-requests'
+import { isTiedToConnection } from './daemon-client-suspended-connection'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
 
 type DaemonRpcRequestOptions = {
@@ -197,12 +198,7 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         )
       },
       cancelDeadline,
-      heldByConnection:
-        type.endsWith('HistorySeedTransfer') ||
-        (type === 'createOrAttach' &&
-          payload !== null &&
-          typeof payload === 'object' &&
-          'historySeedTransferId' in payload),
+      heldByConnection: isTiedToConnection(type, payload),
       ...(typeof createSessionId === 'string'
         ? {
             cancelCreate: () => {

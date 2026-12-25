@@ -61,10 +61,18 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
       this.removeEventListener = null
     }
     if (this.activeSessionIds.size > 0 && this.client.suspend(stopEventRouting)) {
-      for (const id of this.pendingSpawnOperationsBySessionId.keys()) {
-        if (!this.activeSessionIds.has(id)) {
-          this.interruptedSpawnSessionIds.add(id)
+      const stopWatching = this.client.onEvent(() => {
+        if (!this.client.isSuspended()) {
+          stopWatching()
+        } else if (this.activeSessionIds.size === 0) {
+          // A daemon left without terminals can only be replaced once no client holds a connection.
+          this.client.discardSuspended()
         }
+      })
+      for (const sessionId of this.pendingSpawnOperationsBySessionId.keys()) {
+        // An attach the daemon still runs would stream what the retry's snapshot repeats.
+        this.interruptedSpawnSessionIds.add(sessionId)
+        this.client.notify('detach', { sessionId })
       }
       return
     }
