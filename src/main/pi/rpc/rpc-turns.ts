@@ -147,8 +147,9 @@ export class PiRpcTurns {
       case 'message_update':
       case 'message_end': {
         const { message, events } = this.messages.message(frame, at)
-        if (!this.active && message?.role === 'custom') {
-          placePiRpcIdleRows(events, this.delivery, this.deps)
+        // An extension message sent once Pi settles starts no work, so the idle check stands.
+        if (message?.role === 'custom' && (!this.active || this.settling)) {
+          this.showRows(events)
           return
         }
         this.touch()
