@@ -21,8 +21,8 @@ import type {
   ServerWorktreeRows
 } from '../../mobile-desktop-relay/mobile-relay-host-rows-reads'
 import { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
+import { refreshRowsUntilSettled } from './paired-server-rows-fetch-round'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
-import { fetchPairedServerEntry } from './paired-server-rows-fetch'
 
 // Owner-approved fallback for changes a server announces no event for (status-only, older servers).
 export const FALLBACK_REFRESH_MS = 30_000
@@ -305,26 +305,17 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     }
   }
 
-  private async fetchUntilCurrent(hosts: MobileDesktopRelayHosts, entry: ServerEntry) {
-    do {
-      entry.refreshAgain = false
-      const stored = await this.fetch(hosts, entry)
-      // A failed fetch with another queued leaves its joiners waiting on that one.
-      if (stored || !entry.refreshAgain) {
-        // A paired Git call may only answer from rows this fetch confirmed under the current pairing.
-        publishRefresh(entry, stored, stored && entry.confirmed ? await hosts.list() : undefined)
-      }
-    } while (entry.refreshAgain && this.servers.get(entry.environmentId) === entry)
-  }
-
-  private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<boolean> {
-    return fetchPairedServerEntry({
-      hosts,
-      reads: this.reads,
-      entry,
-      isCurrent: (candidate) => this.servers.get(candidate.environmentId) === candidate,
-      bumpRevision: () => this.revision.bump(),
-      unconfirm: (candidate) => this.unconfirm(candidate)
-    })
+  private fetchUntilCurrent(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<void> {
+    return refreshRowsUntilSettled(
+      {
+        hosts,
+        reads: this.reads,
+        entry,
+        isCurrent: () => this.servers.get(entry.environmentId) === entry,
+        bump: () => this.revision.bump(),
+        unconfirm: () => this.unconfirm(entry)
+      },
+      (confirmed, listing) => publishRefresh(entry, confirmed, listing)
+    )
   }
 }

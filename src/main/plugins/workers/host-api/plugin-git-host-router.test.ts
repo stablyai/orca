@@ -7,10 +7,16 @@ import {
   type PluginGitHostDeps
 } from './plugin-git-host-router'
 import { PluginHostCallError } from './plugin-host-call-scope'
+import { GIT_REPO_SCOPED_WRITES_RUNTIME_CAPABILITY } from '../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 
 /** A deps set that records where each call went, so a test can prove nothing else was called. */
 function fakeDeps(
-  options: { pairedWorktreeId?: string | null; shownWorktreeId?: string | null } = {}
+  options: {
+    pairedWorktreeId?: string | null
+    shownWorktreeId?: string | null
+    /** Capabilities a paired server reports from `status.get`; absent advertises none. */
+    pairedCapabilities?: readonly string[]
+  } = {}
 ): PluginGitHostDeps & {
   local: ReturnType<typeof vi.fn>
   forwarded: ReturnType<typeof vi.fn>
@@ -20,7 +26,12 @@ function fakeDeps(
       ? { worktree: { id: options.shownWorktreeId ?? 'repo-local::/Users/dev/app' } }
       : { ok: 'local' }
   )
-  const forwarded = vi.fn(async () => ({ ok: 'forwarded' }))
+  // The capability probe is a status read; every other forwarded method is the call under test.
+  const forwarded = vi.fn(async (_environmentId: string, method: string) =>
+    method === 'status.get'
+      ? { capabilities: options.pairedCapabilities ?? [] }
+      : { ok: 'forwarded' }
+  )
   return {
     local,
     forwarded,
@@ -54,12 +65,13 @@ describe('resolveWorkspaceAddress', () => {
     expect(address).toEqual({ kind: 'local', selector: 'identity:wt2:local:inst-1' })
   })
 
-  it('TC-001-6 正常：配对 identity 先换成服务端认识的原始 id 再转发，并带上配对修订', async () => {
+  it('TC-001-6 正常：配对 identity 转为服务端本地实例，保留路径和配对修订供复核', async () => {
     const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
     expect(await resolveWorkspaceAddress(deps, 'identity:wt2:runtime%3Aenv-1:inst-9')).toEqual({
       kind: 'runtime',
       environmentId: 'env-1',
-      selector: 'id:repo::/home/dev/app',
+      selector: 'identity:wt2:local:inst-9',
+      worktreeId: 'repo::/home/dev/app',
       pairingRevision: 3
     })
   })
@@ -84,10 +96,11 @@ describe('resolveWorkspaceAddress', () => {
     ).rejects.toThrow(PluginHostCallError)
   })
 
-  it('TC-001-10 异常：folder 工作区没有 git', async () => {
-    await expect(resolveWorkspaceAddress(fakeDeps(), 'folder:abc')).rejects.toThrow(
-      PluginHostCallError
-    )
+  it('TC-001-10 正常：folder 工作区按自己的行寻址', async () => {
+    expect(await resolveWorkspaceAddress(fakeDeps(), 'folder:abc')).toEqual({
+      kind: 'local',
+      selector: 'id:folder:abc'
+    })
   })
 })
 
@@ -112,8 +125,7 @@ describe('callGitOnWorkspace', () => {
     await callGitOnWorkspace(deps, {
       workspaceId: 'folder:project',
       repo: '',
-      method: 'worktree.scanGitRepos',
-      allowFolderWorkspace: true
+      method: 'worktree.scanGitRepos'
     })
     expect(deps.local).toHaveBeenCalledWith(
       'worktree.scanGitRepos',
@@ -152,8 +164,47 @@ describe('callGitOnWorkspace', () => {
     )
   })
 
-  it('TC-001-14 正常：配对工作区转发时同样带 repoPath，并原样带上配对修订', async () => {
+  it.each(['git.history', 'git.status', 'git.diff'])(
+    '拒绝向不支持嵌套仓库的旧服务转发 %s',
+    async (method) => {
+      const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
+      await expect(
+        callGitOnWorkspace(deps, {
+          workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+          repo: 'sub',
+          method
+        })
+      ).rejects.toMatchObject({ code: 'action_failed' })
+      expect(deps.forwarded).toHaveBeenCalledTimes(1)
+      expect(deps.forwarded).toHaveBeenCalledWith('env-1', 'status.get', {}, undefined, 3)
+      expect(deps.local).not.toHaveBeenCalled()
+    }
+  )
+
+  it('同一路径再次使用时，提交选择器仍锁定原工作树实例', async () => {
     const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'identity:wt2:runtime%3Aenv-1:original%3Ainstance',
+      repo: '',
+      method: 'git.commit',
+      params: { message: 'fix: x' }
+    })
+    expect(deps.forwarded).toHaveBeenCalledWith(
+      'env-1',
+      'git.commit',
+      { worktree: 'identity:wt2:local:original%3Ainstance', repoPath: '.', message: 'fix: x' },
+      undefined,
+      3,
+      undefined
+    )
+    expect(deps.local).not.toHaveBeenCalled()
+  })
+
+  it('TC-001-14 正常：配对工作区转发时同样带 repoPath，并原样带上配对修订', async () => {
+    const deps = fakeDeps({
+      pairedWorktreeId: 'repo::/home/dev/app',
+      pairedCapabilities: [GIT_REPO_SCOPED_WRITES_RUNTIME_CAPABILITY]
+    })
     await callGitOnWorkspace(deps, {
       workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
       repo: 'sub',
@@ -163,7 +214,7 @@ describe('callGitOnWorkspace', () => {
     expect(deps.forwarded).toHaveBeenCalledWith(
       'env-1',
       'git.history',
-      { worktree: 'id:repo::/home/dev/app', repoPath: 'sub', limit: 10 },
+      { worktree: 'identity:wt2:local:inst-9', repoPath: 'sub', limit: 10 },
       undefined,
       3,
       undefined
@@ -183,7 +234,7 @@ describe('callGitOnWorkspace', () => {
     expect(deps.forwarded).toHaveBeenCalledWith(
       'env-1',
       'git.fetch',
-      { worktree: 'id:repo::/home/dev/app' },
+      { worktree: 'identity:wt2:local:inst-9' },
       undefined,
       3,
       plugin
@@ -218,11 +269,133 @@ describe('callGitOnWorkspace', () => {
     expect(deps.forwarded).toHaveBeenCalledWith(
       'env-1',
       'git.history',
-      { worktree: 'id:repo::/home/dev/app', repoPath: '.' },
+      { worktree: 'identity:wt2:local:inst-9', repoPath: '.' },
       undefined,
       undefined,
       undefined
     )
+  })
+
+  it('TC-001-20 正常：配对服务器声明 repo 级批量写后，带 repo 的写被转发', async () => {
+    const deps = fakeDeps({
+      pairedWorktreeId: 'repo::/home/dev/app',
+      pairedCapabilities: [GIT_REPO_SCOPED_WRITES_RUNTIME_CAPABILITY]
+    })
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+      repo: 'sub',
+      method: 'git.bulkStage',
+      params: { filePaths: ['a.txt'] }
+    })
+    expect(deps.forwarded).toHaveBeenCalledWith(
+      'env-1',
+      'git.bulkStage',
+      { worktree: 'identity:wt2:local:inst-9', repoPath: 'sub', filePaths: ['a.txt'] },
+      undefined,
+      3,
+      undefined
+    )
+  })
+
+  it('TC-001-21 异常：配对服务器未声明该能力时，带 repo 的写被拒绝且不转发', async () => {
+    const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
+    await expect(
+      callGitOnWorkspace(deps, {
+        workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+        repo: 'sub',
+        method: 'git.bulkStage',
+        params: { filePaths: ['a.txt'] }
+      })
+    ).rejects.toBeInstanceOf(PluginHostCallError)
+    // Only the capability probe ran; the write itself never reached the server.
+    expect(deps.forwarded).toHaveBeenCalledTimes(1)
+    expect(deps.forwarded).toHaveBeenCalledWith('env-1', 'status.get', {}, undefined, 3)
+  })
+
+  it('TC-001-22 正常：本机工作区与根仓写都不做能力探测', async () => {
+    const local = fakeDeps()
+    await callGitOnWorkspace(local, {
+      workspaceId: 'repo::/Users/dev/app',
+      repo: 'packages/cli',
+      method: 'git.bulkStage',
+      params: { filePaths: ['a.txt'] }
+    })
+    // A local workspace proves nothing to a server: neither probe nor forward ran.
+    expect(local.forwarded).not.toHaveBeenCalled()
+    const paired = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
+    await callGitOnWorkspace(paired, {
+      workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+      repo: '',
+      method: 'git.bulkStage',
+      params: { filePaths: ['a.txt'] }
+    })
+    expect(paired.forwarded).toHaveBeenCalledTimes(1)
+    expect(paired.forwarded).toHaveBeenCalledWith(
+      'env-1',
+      'git.bulkStage',
+      { worktree: 'identity:wt2:local:inst-9', repoPath: '.', filePaths: ['a.txt'] },
+      undefined,
+      3,
+      undefined
+    )
+  })
+
+  it('TC-001-23 正常：folder 工作区里按 repo 寻址的调用被放行', async () => {
+    const deps = fakeDeps()
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'folder:abc',
+      repo: 'sub',
+      method: 'git.status',
+      params: {}
+    })
+    expect(deps.local).toHaveBeenCalledWith(
+      'git.status',
+      { worktree: 'id:folder:abc', repoPath: 'sub' },
+      undefined
+    )
+  })
+
+  it('TC-001-24 正常：folder 工作区的根仓按空 repo 寻址', async () => {
+    const deps = fakeDeps()
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'folder:abc',
+      repo: '',
+      method: 'git.status',
+      params: {}
+    })
+    expect(deps.local).toHaveBeenCalledWith(
+      'git.status',
+      { worktree: 'id:folder:abc', repoPath: '.' },
+      undefined
+    )
+  })
+
+  it('TC-001-25 异常：能力探测期间配对行换到别的检出时拒绝写入', async () => {
+    let resolved = 0
+    const forwarded = vi.fn(async (_environmentId: string, method: string) =>
+      method === 'status.get'
+        ? { capabilities: [GIT_REPO_SCOPED_WRITES_RUNTIME_CAPABILITY] }
+        : { ok: 'forwarded' }
+    )
+    const deps: PluginGitHostDeps = {
+      callLocal: vi.fn(async () => ({ ok: 'local' })),
+      resolvePairedWorktreeId: async () => ({
+        // The first read builds the selector; the re-read after the probe sees a replacement row.
+        worktreeId: resolved++ === 0 ? 'repo::/home/dev/app' : 'repo::/home/dev/app-replaced',
+        pairingRevision: 3
+      }),
+      callRuntimeEnvironment: forwarded
+    }
+    await expect(
+      callGitOnWorkspace(deps, {
+        workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+        repo: 'sub',
+        method: 'git.bulkStage',
+        params: { filePaths: ['a.txt'] }
+      })
+    ).rejects.toMatchObject({ code: 'action_failed' })
+    // The write never reached the replaced checkout.
+    expect(forwarded).toHaveBeenCalledTimes(1)
   })
 
   it('TC-001-15 异常：越界 repo 路径在调用前就被拒绝', async () => {
@@ -288,6 +461,61 @@ describe('callGitOnWorkspace', () => {
         params: {}
       })
     ).rejects.toBe(abort)
+  })
+
+  it('TC-021-1 正常：配对服务器声明仓库级写能力后，嵌套仓库提交被转发', async () => {
+    const deps = fakeDeps({
+      pairedWorktreeId: 'repo::/home/dev/app',
+      pairedCapabilities: [GIT_REPO_SCOPED_WRITES_RUNTIME_CAPABILITY]
+    })
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+      repo: 'sub',
+      method: 'git.commit',
+      params: { message: 'fix: x' }
+    })
+    expect(deps.forwarded).toHaveBeenCalledWith(
+      'env-1',
+      'git.commit',
+      { worktree: 'identity:wt2:local:inst-9', repoPath: 'sub', message: 'fix: x' },
+      undefined,
+      3,
+      undefined
+    )
+  })
+
+  it('TC-021-2 边界：根仓提交不探测能力', async () => {
+    const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+      repo: '',
+      method: 'git.commit',
+      params: { message: 'fix: x' }
+    })
+    expect(deps.forwarded).toHaveBeenCalledTimes(1)
+    expect(deps.forwarded).toHaveBeenCalledWith(
+      'env-1',
+      'git.commit',
+      { worktree: 'identity:wt2:local:inst-9', repoPath: '.', message: 'fix: x' },
+      undefined,
+      3,
+      undefined
+    )
+  })
+
+  it('TC-021-3 异常：未声明能力时嵌套仓库提交被拒绝且不转发写', async () => {
+    const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
+    await expect(
+      callGitOnWorkspace(deps, {
+        workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+        repo: 'sub',
+        method: 'git.commit',
+        params: { message: 'fix: x' }
+      })
+    ).rejects.toBeInstanceOf(PluginHostCallError)
+    // Only the capability probe ran; the commit itself never reached the server.
+    expect(deps.forwarded).toHaveBeenCalledTimes(1)
+    expect(deps.forwarded).toHaveBeenCalledWith('env-1', 'status.get', {}, undefined, 3)
   })
 })
 

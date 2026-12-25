@@ -83,7 +83,7 @@ describe('pluginGitHostDeps', () => {
     expect(relay.callRuntimeEnvironment).toHaveBeenCalledWith(
       'env-1',
       'git.fetch',
-      { worktree: 'id:repo::/home/dev/app' },
+      { worktree: 'identity:wt2:local:inst-9' },
       undefined,
       3,
       { key: 'plugin-1', name: 'Plugin One' }

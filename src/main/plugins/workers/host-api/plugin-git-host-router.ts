@@ -1,7 +1,9 @@
 import { posix } from 'node:path'
+import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { pluginRuntimeFailure } from './plugin-host-runtime-call'
 import type { PairedWorktreeResolution } from '../../../runtime/mobile-desktop-relay/paired-worktree-lookup'
+import { GIT_REPO_SCOPED_WRITES_RUNTIME_CAPABILITY } from '../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 
 /**
  * Where one plugin `git.*` call runs (plan DP-20261129-09 §6.1 "single route").
@@ -26,6 +28,7 @@ export type PluginWorkspaceAddress =
   | {
       kind: 'runtime'
       environmentId: string
+      worktreeId: string
       selector: string
       /** Pins the forwarded call to the pairing its rows were read under, when known. */
       pairingRevision?: number
@@ -81,24 +84,19 @@ export function parseWorktreeIdentityKey(
 /**
  * The host and selector one workspace id names.
  *
+ * A folder workspace resolves to its own row: `git.workspaceRepos` lists the repositories it holds,
+ * the root one included, and a call that names one — `repo: ''` for the root — may address it.
+ *
  * @throws PluginHostCallError `unavailable` when the workspace belongs to a host this Orca cannot
- *   read (an SSH target, a paired server without the instance id that addresses its rows), and
- *   `action_failed` for a folder workspace unless the caller opts into scanning it — a folder has
- *   no Git repository of its own, but `git.workspaceRepos` lists the repositories inside it.
+ *   read (an SSH target, a paired server without the instance id that addresses its rows).
  */
 export async function resolveWorkspaceAddress(
   deps: PluginGitHostDeps,
-  workspaceId: string,
-  options: { allowFolderWorkspace?: boolean } = {}
+  workspaceId: string
 ): Promise<PluginWorkspaceAddress> {
   if (workspaceId.startsWith('folder:')) {
-    if (!options.allowFolderWorkspace) {
-      throw new PluginHostCallError(
-        'action_failed',
-        'this workspace is a folder, not a Git repository'
-      )
-    }
-    // The runtime resolves `id:folder:<id>` to the folder row; only the repository scan asks this.
+    // The runtime resolves `id:folder:<id>` to the folder row; Git answers for its root repository
+    // and refuses a folder that holds none.
     return { kind: 'local', selector: `id:${workspaceId}` }
   }
   if (!workspaceId.startsWith('identity:')) {
@@ -127,7 +125,13 @@ export async function resolveWorkspaceAddress(
     return {
       kind: 'runtime',
       environmentId,
-      selector: `id:${resolution.worktreeId}`,
+      worktreeId: resolution.worktreeId,
+      // 路径只用于复核，服务端执行时须按实例查找，避免写到同路径上的新检出。
+      selector: `identity:${canonicalWorktreeIdentity({
+        worktreeId: resolution.worktreeId,
+        executionHostId: 'local',
+        instanceId: identity.instanceId
+      })}`,
       ...(resolution.pairingRevision !== undefined
         ? { pairingRevision: resolution.pairingRevision }
         : {})
@@ -179,8 +183,6 @@ export async function callGitOnWorkspace<T = unknown>(
     /** The calling plugin's identity, forwarded with a paired call so its server can record who asked. */
     plugin?: { key: string; name: string }
     signal?: AbortSignal
-    /** Accept a `folder:` workspace, for a method that scans its contents instead of reading a repo. */
-    allowFolderWorkspace?: boolean
   }
 ): Promise<T> {
   try {
@@ -191,21 +193,35 @@ export async function callGitOnWorkspace<T = unknown>(
     if (!isWorkspaceRelativeRepo(input.repo)) {
       throw new PluginHostCallError('invalid_params', 'repo must be a path inside the workspace')
     }
-    const address = await resolveWorkspaceAddress(deps, input.workspaceId, {
-      allowFolderWorkspace: input.allowFolderWorkspace
-    })
+    const address = await resolveWorkspaceAddress(deps, input.workspaceId)
     // The worktree selector stays the workspace itself; `repoPath` names a repository inside it, so
     // the runtime never has to resolve a path that is not a registered workspace (REQ-001).
     // 插件显式选择根仓也须校验仓库归属；发现仓库时工作区本身可以是普通目录。
     const repoParams =
       rootWrite || input.method === 'worktree.scanGitRepos' ? {} : { repoPath: input.repo || '.' }
-    const params = { worktree: address.selector, ...repoParams, ...input.params }
+    const params = { ...input.params, worktree: address.selector, ...repoParams }
     if (address.kind === 'local') {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: T names the fields the caller reads; the binding re-validates the projected result against the method schema.
       return (await deps.callLocal(input.method, params, input.signal)) as T
     }
     if (!deps.callRuntimeEnvironment) {
       throw new PluginHostCallError('unavailable', 'this Orca cannot reach the paired server')
+    }
+    if (input.repo !== '') {
+      await assertPairedServerAcceptsRepoPath(deps, address, input.signal)
+      // 探测期间可能重新配对或移动工作树，操作前复核原配对和检出位置。
+      const confirmed = await resolveWorkspaceAddress(deps, input.workspaceId)
+      if (
+        confirmed.kind !== 'runtime' ||
+        confirmed.worktreeId !== address.worktreeId ||
+        confirmed.environmentId !== address.environmentId ||
+        confirmed.pairingRevision !== address.pairingRevision
+      ) {
+        throw new PluginHostCallError(
+          'action_failed',
+          'the workspace changed while this call was prepared, so nothing was changed'
+        )
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the paired server answers the same runtime method, so T describes it the same way.
     return (await deps.callRuntimeEnvironment(
@@ -218,5 +234,33 @@ export async function callGitOnWorkspace<T = unknown>(
     )) as T
   } catch (error) {
     throw pluginRuntimeFailure(error)
+  }
+}
+
+/** 旧服务器会丢弃 repoPath，嵌套仓库的读写都须先确认服务端支持仓库路由。 */
+async function assertPairedServerAcceptsRepoPath(
+  deps: PluginGitHostDeps,
+  address: Extract<PluginWorkspaceAddress, { kind: 'runtime' }>,
+  signal?: AbortSignal
+): Promise<void> {
+  if (!deps.callRuntimeEnvironment) {
+    throw new PluginHostCallError('unavailable', 'this Orca cannot reach the paired server')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers the runtime's capability list, and only that field is read.
+  const status = (await deps.callRuntimeEnvironment(
+    address.environmentId,
+    'status.get',
+    {},
+    signal,
+    address.pairingRevision
+  )) as {
+    capabilities?: readonly string[]
+  } | null
+  const capabilities = status?.capabilities ?? []
+  if (!capabilities.includes(GIT_REPO_SCOPED_WRITES_RUNTIME_CAPABILITY)) {
+    throw new PluginHostCallError(
+      'action_failed',
+      'The paired Orca server cannot access a nested repository (update the server), so nothing was changed.'
+    )
   }
 }

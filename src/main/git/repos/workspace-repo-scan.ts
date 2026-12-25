@@ -52,6 +52,12 @@ async function isDirectory(path: string): Promise<boolean> {
   return info?.isDirectory() === true
 }
 
+/** Text of a regular file; a FIFO or device would block `readFile` and hold a threadpool thread. */
+async function readRegularFile(path: string): Promise<string | null> {
+  const info = await stat(path).catch(() => null)
+  return info?.isFile() ? readFile(path, 'utf8').catch(() => null) : null
+}
+
 /** The checked-out branch and HEAD, or nulls when this repository's gitdir cannot be read. */
 async function readRepoHead(dir: string): Promise<{ branch: string | null; head: string | null }> {
   try {
@@ -71,7 +77,10 @@ async function readBranchAndHead(
   if (await isDirectory(join(await refsGitDirOf(gitDir), 'reftable'))) {
     return { branch: null, head: null }
   }
-  const head = await readFile(join(gitDir, 'HEAD'), 'utf8').catch(() => null)
+  // A FIFO where a Git metadata file belongs would block the read forever; only regular files
+  // (or symlinks to them) are read. `stat` follows a symlink, as Git itself resolves them.
+  const headPath = join(gitDir, 'HEAD')
+  const head = await readRegularFile(headPath)
   if (head === null) {
     return { branch: null, head: null }
   }
@@ -109,7 +118,7 @@ function isSafeRefName(ref: string): boolean {
 
 /** Where a gitdir keeps its refs: its own when standalone, the common one for a linked worktree. */
 async function refsGitDirOf(gitDir: string): Promise<string> {
-  const common = await readFile(join(gitDir, 'commondir'), 'utf8').catch(() => null)
+  const common = await readRegularFile(join(gitDir, 'commondir'))
   if (common === null) {
     return gitDir
   }
@@ -135,11 +144,11 @@ async function readRefFile(refsGitDir: string, ref: string): Promise<string | nu
   if (!refPath.startsWith(`${refsRoot}${sep}`)) {
     return null
   }
-  const loose = await readFile(refPath, 'utf8').catch(() => null)
+  const loose = await readRegularFile(refPath)
   if (loose !== null) {
     return loose.trim() || null
   }
-  const packed = await readFile(join(refsGitDir, 'packed-refs'), 'utf8').catch(() => null)
+  const packed = await readRegularFile(join(refsGitDir, 'packed-refs'))
   if (packed === null) {
     return null
   }
@@ -187,8 +196,8 @@ async function gitDirOf(dir: string): Promise<string> {
   if (info.isDirectory()) {
     return dotGit
   }
-  const text = await readFile(dotGit, 'utf8')
-  const gitDir = text.startsWith('gitdir:') && resolveGitMetadataPath(dir, text.slice(7))
+  const text = await readRegularFile(dotGit)
+  const gitDir = text?.startsWith('gitdir:') && resolveGitMetadataPath(dir, text.slice(7))
   if (!gitDir) {
     throw new Error('Invalid gitdir')
   }

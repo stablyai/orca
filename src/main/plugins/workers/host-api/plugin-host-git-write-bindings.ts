@@ -23,7 +23,8 @@ type RuntimeCreateBranchAnswer = {
 }
 /** A switch answers the branch the checkout now has; `warning` is for Orca's own notice. */
 type RuntimeSwitchBranchAnswer = { branch: string }
-
+/** Commit answers whether Git landed it; `error` is Git's own reason, as Source Control shows it. */
+type RuntimeCommitAnswer = { success: boolean; error?: string; sha?: string }
 /** The caller as the runtime and a paired server record it: the key always, the display name when known. */
 function pluginIdentity(ctx: PluginHostMethodContext): { key: string; name: string } {
   return { key: ctx.pluginId, name: ctx.scope.pluginName ?? ctx.pluginId }
@@ -58,6 +59,26 @@ function callGitWrite(ctx: PluginHostMethodContext): PluginRuntimeRpc {
       throw pluginRuntimeFailure(error)
     }
   }
+}
+
+/**
+ * The runtime call behind a file write: the same route as the reads, the repository named by
+ * `repo`, and paths relative to that repository's root (plan DP-20261208-01 REQ-008).
+ */
+async function runGitFileWrite(
+  ctx: PluginHostMethodContext,
+  params: { workspaceId: string; repo: string; paths: string[] },
+  method: 'git.bulkStage' | 'git.bulkUnstage' | 'git.bulkDiscard'
+): Promise<void> {
+  ctx.scope.assertActive()
+  await callGitOnWorkspace(pluginGitHostDeps(ctx, callGitWrite(ctx)), {
+    workspaceId: params.workspaceId,
+    repo: params.repo,
+    method,
+    params: { filePaths: params.paths },
+    plugin: pluginIdentity(ctx),
+    ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
+  })
 }
 
 /**
@@ -123,5 +144,37 @@ export const PLUGIN_GIT_WRITE_HOST_HANDLERS = {
       }
     )
     return { ok: true as const, branch: answer.branch }
+  }),
+  'git.stage': bind(api['git.stage'], async (params, ctx) => {
+    await runGitFileWrite(ctx, params, 'git.bulkStage')
+    return { ok: true as const }
+  }),
+  'git.unstage': bind(api['git.unstage'], async (params, ctx) => {
+    await runGitFileWrite(ctx, params, 'git.bulkUnstage')
+    return { ok: true as const }
+  }),
+  'git.discard': bind(api['git.discard'], async (params, ctx) => {
+    await runGitFileWrite(ctx, params, 'git.bulkDiscard')
+    return { ok: true as const }
+  }),
+  'git.commit': bind(api['git.commit'], async (params, ctx) => {
+    ctx.scope.assertActive()
+    const deps = pluginGitHostDeps(ctx, callGitWrite(ctx))
+    const answer = await callGitOnWorkspace<RuntimeCommitAnswer>(deps, {
+      workspaceId: params.workspaceId,
+      repo: params.repo,
+      method: 'git.commit',
+      params: { message: params.message },
+      plugin: pluginIdentity(ctx),
+      ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
+    })
+    if (!answer.success) {
+      throw new PluginHostCallError(
+        'action_failed',
+        answer.error ?? 'Orca could not commit the staged changes'
+      )
+    }
+    // 旧服务未返回提交号时，当前 HEAD 可能已属于另一次提交。
+    return { ok: true as const, sha: answer.sha ?? null }
   })
 } satisfies Record<string, ReturnType<typeof bind>>
