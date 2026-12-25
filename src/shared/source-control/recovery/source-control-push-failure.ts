@@ -92,7 +92,8 @@ export function summarizePushFailure(raw: string): string {
     return FALLBACK_PUSH_FAILURE_SUMMARY
   }
 
-  if (lines.some((line) => LINT_FAILURE_PATTERN.test(line))) {
+  // Why: a failed linter stops the hook, so its verdict is near the end of the output.
+  if (LINT_FAILURE_PATTERN.test(raw.slice(-PUSH_FAILURE_SUMMARY_SCAN_CODE_UNITS))) {
     return LINT_PUSH_FAILURE_SUMMARY
   }
 
