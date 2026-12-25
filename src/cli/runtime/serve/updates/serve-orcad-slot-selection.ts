@@ -10,8 +10,6 @@ import {
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { OrcadActivationRecord } from '../../../../main/managed-server/activation/orcad-activation-record'
 import {
-  createLocalOrcadHostTransport,
-  getRemoteHostPlatform,
   readOrcadActivationRecordStrict,
   readRemoteOrcadBuildHash,
   recoverInterruptedOrcadActivation,
@@ -245,22 +243,4 @@ export async function selectSupervisedOrcadBoot(
     )
   }
   return { kind: 'active', slot, ...(paired?.kind === 'bun' ? { supervisor: paired.node } : {}) }
-}
-
-/** Updates are supervised on Linux x64/arm64 only; everything else boots as it always has. */
-export function selectThisSupervisedOrcadBoot(
-  appRoot: string,
-  userDataPath: string,
-  log: (line: string) => void = (line) => process.stderr.write(`${line}\n`)
-): Promise<SupervisedOrcadBoot> {
-  if (process.platform !== 'linux' || (process.arch !== 'x64' && process.arch !== 'arm64')) {
-    return Promise.resolve({ kind: 'base', reason: 'not-node-tarball' })
-  }
-  return selectSupervisedOrcadBoot({
-    appRoot,
-    userDataPath,
-    conn: createLocalOrcadHostTransport(),
-    host: getRemoteHostPlatform(`linux-${process.arch}`),
-    log
-  })
 }

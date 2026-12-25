@@ -397,13 +397,16 @@
     "turnEffects": {
       "automationUpdated": "已更新“{{name}}”",
       "automationCreated": "已创建“{{name}}”",
+      "remembered_one": "已记住 {{count}} 条信息",
       "title": "更改内容",
       "remembered_other": "已记住 {{count}} 条信息"
     },
     "card": {
       "savedForLater": "已保存“{{what}}”，供稍后查看",
       "moreOptions": "更多选项",
-      "notNow": "暂不"
+      "notNow": "暂不",
+      "copyLink": "复制链接",
+      "paste": "粘贴"
     },
     "botContext": {
       "soulUpdated": "灵魂已更新",
@@ -982,11 +985,6 @@
       "switchAccount": "切换账户",
       "accounts": "账户",
       "accountUnavailable": "此聊天无法切换到其他账户。请将其移交给其他智能体",
-      "title": "用量上限",
-      "titleSession": "会话上限",
-      "titleWeekly": "每周上限",
-      "titleWeeklyModel": "模型每周上限",
-      "titleCredits": "额外用量上限",
       "metaReset": "已重置",
       "metaResets": "{{time}} 重置",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -1276,7 +1274,9 @@
         "agentOff": "已在 {{computer}} 的智能体设置中关闭",
         "cantRunOn": "无法在 {{computer}} 上运行",
         "respondOnDesktop": "请在桌面端打开此聊天以回应。",
-        "updateAndRespondOnDesktop": "请更新发起提议的服务器，并在桌面端打开此聊天。"
+        "updateAndRespondOnDesktop": "请更新发起提议的服务器，并在桌面端打开此聊天。",
+        "fallbackTitle": "新建 bot 建议",
+        "createdCapsule": "已创建 {{name}}"
       },
       "toolAdded": {
         "added": "已添加",
@@ -1296,7 +1296,15 @@
         "noCalls": "尚无调用",
         "lastCall": "上次调用：{{ago}}",
         "copied": "已复制",
-        "copyFailed": "重新复制"
+        "copyFailed": "重新复制",
+        "named": "Webhook “{{name}}”",
+        "urlInSettings": "在 {{bot}} 的设置中的“Webhook”下",
+        "urlOnComputer": "请在电脑上的 Orca 中复制其 URL",
+        "ready": "{{name}} 已就绪",
+        "gettingLink": "正在获取链接…",
+        "pasteLink": "将其链接粘贴到要调用它的服务中",
+        "linkTitle": "Webhook 链接",
+        "keyHidden": "密钥在此处已隐藏。复制链接时会一并包含它"
       },
       "memory": {
         "added": "已添加",
@@ -1442,7 +1450,13 @@
       "importDone": {
         "title": "{{name}} 已从 {{app}} 迁移过来",
         "unchanged": "未对 {{app}} 做任何更改",
-        "soulOnComputer": "请在电脑上的 Orca 中打开灵魂与记忆"
+        "soulOnComputer": "请在电脑上的 Orca 中打开灵魂与记忆",
+        "automations_one": "{{count}} 个自动化",
+        "automations_other": "{{count}} 个自动化",
+        "pausedTitle": "{{things}} 已暂停",
+        "pausedWhy": "关闭原来的 {{name}} 后即可重新开启",
+        "openAutomations": "打开自动化",
+        "stayedUnchanged": "{{things}} 留在 {{app}} 中，未做任何更改"
       },
       "composio": {
         "setUpTitle": "{{app}} 需要在 Composio 中完成一次性设置",
@@ -1471,16 +1485,61 @@
         "readyAs": "已以 {{label}} 身份连接。你的应用登录信息由 Composio 保管",
         "custody": "你的应用登录信息由 Composio 保管",
         "browseOnComputer": "在电脑上的 Orca 中，从 bot 的“工具”浏览更多应用",
-        "browse": "浏览更多应用"
+        "browse": "浏览更多应用",
+        "setUpFirst": "在 Composio 中设置 {{app}}",
+        "notSetUpYet": "尚未设置",
+        "setUpOnce": "只需操作一次",
+        "setUpMakeApp": "为 {{app}} 创建开发者应用。Composio 的 <b>{{app}} 页面</b>中有操作说明",
+        "setUpAddConfig": "在 Composio 的 <b>Auth Configs</b> 中，使用该应用的密钥为 {{app}} 添加一个配置",
+        "appGuideDoes": "如何创建开发者应用",
+        "finishInBrowser": "在浏览器中完成",
+        "capsule": {
+          "connected": "{{app}} 已连接",
+          "eventsDone": "触发 {{trigger}} 时由 Composio 调用 {{bot}}",
+          "keyAdded": "已添加 Composio 密钥",
+          "keyAddedChange": "已添加 Composio 密钥，更改"
+        },
+        "eventsStart": "触发“{{trigger}}”时启动 {{bot}}",
+        "eventsWhy": "每次触发时，Composio 都会通知 {{bot}}",
+        "eventsTakesOver": "Composio 当前正将事件发送到另一个地址。切换后，该地址将不再收到事件",
+        "replaceShort": "替换",
+        "setUpShort": "设置",
+        "byHandCopyLink": "轻点<b>复制链接</b>",
+        "byHandPasteUrl": "在 Composio 设置中，将其粘贴到 <b>Webhooks</b> 下",
+        "byHandFinish": "返回此处并轻点<b>完成</b>",
+        "eventsUseButtons": "让 Orca 自动设置",
+        "setUpByHand": "手动设置",
+        "yourComputer": "你的电脑",
+        "keyStopped": "旧密钥已失效",
+        "fallbackTitle": "Composio 设置",
+        "connectKept": "登录信息由 Composio 保管，而非 Orca",
+        "keyForAll": "供你的所有 bots 共用。仅保存在 {{host}} 上",
+        "stopWaiting": "停止等待"
       },
       "webhookSetup": {
         "headerKey": "请求头密钥",
         "copy": "复制",
         "signingSecret": "签名密钥",
         "sampleCall": "示例调用",
-        "send": "发送"
+        "send": "发送",
+        "keysShort": "密钥与签名密钥",
+        "notSet": "无",
+        "startsRealRun": "会启动一次真实运行"
       },
-      "finishOnComputer": "请在电脑上的 Orca 中完成"
+      "finishOnComputer": "请在电脑上的 Orca 中完成",
+      "importPlan": {
+        "bringAgain": "再次从 {{app}} 迁移 {{name}}",
+        "bring": "从 {{app}} 迁移 {{name}}",
+        "things": "将迁移 {{count}} 项内容",
+        "nothingPicked": "尚未选择任何内容",
+        "pick": "选择要迁移的内容",
+        "bringOver": "迁移过来",
+        "bringing": "正在迁移 {{name}}",
+        "neverCopied": "密钥和登录信息绝不会被复制",
+        "leftOutTitle": "已排除",
+        "alreadyTitle": "已存在",
+        "staysTitle": "留在 {{app}} 中"
+      }
     },
     "eventRow": {
       "running": "运行中",
@@ -2248,6 +2307,7 @@
         "runs": "运行记录",
         "since": "自 {{time}} 起运行了 {{count}} 次",
         "all": "全部",
+        "count_one": "{{count}} 次运行",
         "count_other": "{{count}} 次运行"
       },
       "botFold": {
@@ -2317,7 +2377,8 @@
         "permissionAcceptEditsDescription": "批准文件编辑和文件命令，其余操作会询问",
         "permissionAutoDescription": "代你审核批准请求",
         "permissionFullAccessCodexDescription": "从不询问，可以编辑任何文件并使用网络",
-        "permissionFullAccessDescription": "编辑或运行命令前从不询问",
+        "permissionFullAccessDescription": "从不询问；在聊天中，即使 ask 规则或钩子要求确认也不询问",
+        "permissionFullAccessSharedDescription": "编辑或运行命令前从不询问",
         "permissionAgentSettings": "{{agent}} 设置",
         "permissionFromAgentSettings": "{{mode}}，来自 {{agent}} 设置",
         "mcpSkillConnecting": "正在连接… 就绪后将显示其技能。",
@@ -2346,7 +2407,8 @@
         "noAccess": "无访问权限",
         "earlierMessages_one": "话题中更早的 {{count}} 条消息",
         "earlierMessages_other": "话题中更早的 {{count}} 条消息",
-        "via": "{{name}}（通过 {{bot}}）"
+        "via": "{{name}}（通过 {{bot}}）",
+        "itemPlace": "{{source}} {{place}}"
       },
       "slackMirror": {
         "copyText": "复制文本",
@@ -3343,6 +3405,7 @@
       "unchecked": "无法检查更改",
       "ignoredNamesMore": "{{names}} 等",
       "ignoredNamesCount": "{{names}} +{{value0}}",
+      "archiveHookOnlyInCheckout": "归档脚本不会运行：它仅存在于此检出目录的 orca.yaml 中，但项目根目录没有 orca.yaml",
       "ignoredUnchecked": "无法完整检查 Git 忽略的文件",
       "removeTitle": "移除工作区",
       "removeFolderMessage": "要从 Orca 中移除“{{name}}”吗？磁盘上的文件夹会保留"
@@ -3365,7 +3428,8 @@
       "status": "状态",
       "handOff": "移交",
       "handOffToAgent": "给智能体",
-      "handOffToBot": "给 bot"
+      "handOffToBot": "给 bot",
+      "workspaceKept": "已保留“{{name}}”"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "检查项：未通过",
@@ -3479,7 +3543,9 @@
       "removeHostFailed": "无法移除主机，请重试。"
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "信任归档脚本失败。"
+      "trustArchiveScriptFailed": "信任归档脚本失败。",
+      "keptUnconfirmed": "无法通过 Git 确认，因此 Orca 保留了此工作区",
+      "keptListed": "Git 在此路径下列出了一个检出目录，因此 Orca 保留了此工作区"
     }
   },
   "navigation": {
@@ -3710,8 +3776,7 @@
       "stateClosed": "已关闭",
       "stateDraft": "草稿",
       "stateMerged": "已合并",
-      "stateOpen": "开放",
-      "unavailable": "检查不可用"
+      "stateOpen": "开放"
     },
     "tab": {
       "updated": "更新于 {{time}}",
@@ -4011,17 +4076,6 @@
     "backgroundTask": {
       "agent": "后台智能体",
       "command": "后台命令",
-      "countAgents_one": "{{count}} 个智能体",
-      "countAgents_other": "{{count}} 个智能体",
-      "countMonitors_one": "{{count}} 个监控",
-      "countMonitors_other": "{{count}} 个监控",
-      "countShellCommandOne": "1 个 shell 命令",
-      "countShell_one": "{{count}} 个 shell",
-      "countShell_other": "{{count}} 个 shell",
-      "countTasks_one": "{{count}} 个任务",
-      "countTasks_other": "{{count}} 个任务",
-      "countWorkflows_one": "{{count}} 个工作流程",
-      "countWorkflows_other": "{{count}} 个工作流程",
       "detailsUnavailable": "此会话的任务详细信息不可用",
       "outputFile": "输出：{{value0}}",
       "groupAgents": "智能体",
@@ -4029,35 +4083,17 @@
       "groupShell": "Shell",
       "groupTasks": "任务",
       "groupWorkflows": "工作流程",
-      "headerTotalCount_one": "{{count}} 个后台任务",
-      "headerTotalCount_other": "{{count}} 个后台任务",
       "monitor": "后台监控",
-      "monitoring": "监控后台任务",
       "reasonBlocked": "失败",
       "reasonWaiting": "需要批准",
       "stateBlocked": "被阻止",
-      "stateBlockedCount_one": "受阻：{{value0}}",
-      "stateBlockedCount_other": "受阻：{{value0}}",
       "stateDone": "完毕",
-      "stateDoneCount_one": "已完成：{{value0}}",
-      "stateDoneCount_other": "已完成：{{value0}}",
       "stateIdle": "已停止",
-      "stateIdleCount_one": "已停止：{{value0}}",
-      "stateIdleCount_other": "已停止：{{value0}}",
       "stateMonitoring": "监控",
-      "stateMonitoringCount_one": "监控中：{{value0}}",
-      "stateMonitoringCount_other": "监控中：{{value0}}",
       "stateUnverifiable": "状态不可用",
-      "stateUnverifiableCount_one": "状态不可用：{{value0}}",
-      "stateUnverifiableCount_other": "状态不可用：{{value0}}",
       "stateWaiting": "等待",
-      "stateWaitingCount_one": "等待中：{{value0}}",
-      "stateWaitingCount_other": "等待中：{{value0}}",
       "stateWorking": "处理中",
-      "stateWorkingCount_one": "处理中：{{value0}}",
-      "stateWorkingCount_other": "处理中：{{value0}}",
       "stop": "停止",
-      "stopAll": "停止后台任务",
       "stopTask": "停止{{value0}}",
       "task": "后台任务",
       "workflow": "后台工作流程"
@@ -4273,6 +4309,7 @@
       "mcpServerFailed": "无法连接到 {{server}} MCP 服务器。请重新连接或将其移除。",
       "codexSystemHomeMissing": "启动此聊天时，找不到 Codex 的系统默认文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
       "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
+      "conversationHeldByOrcaServer": "Orca 内置的 Codex 服务器仍占用着此对话。请关闭其他 Codex 聊天，等待约两分钟后重试",
       "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。",
       "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。"
     },
@@ -4333,7 +4370,7 @@
       "workspaceFile": "工作区文件"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "在终端中继续"
+      "continueInTerminal": "在终端中打开副本"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "滚动到最新消息"
@@ -4940,7 +4977,7 @@
     },
     "terminalChatContinuation": {
       "busy": "另一个聊天或终端正在打开。请稍候再试。",
-      "continueInChat": "在聊天中继续",
+      "continueInChat": "在新聊天中恢复",
       "failed": "无法在聊天中继续。{{detail}}",
       "failedAfterClose": "无法在聊天中继续。{{detail}} 对话在智能体历史记录中。",
       "otherJob": "此终端中正在运行 {{process}}。请先退出它，然后在聊天中继续。",
@@ -4950,11 +4987,6 @@
       "uncheckable": "Orca 无法检查此终端中正在运行的内容。请重试。",
       "unconfirmed": "Orca 无法确认聊天已打开。重试前请检查你的标签页。",
       "workerTaskOpen": "此终端仍有未完成的工作任务。请在任务结束后重试。"
-    },
-    "textSizeSheet": {
-      "chatTitle": "聊天文字",
-      "size": "大小",
-      "moreChat": "更多文字设置"
     },
     "terminalToolbar": {
       "directionPad": "方向键",
@@ -5349,7 +5381,8 @@
     },
     "commitRunners": {
       "actionFailed": "源代码控制操作失败",
-      "commitFailed": "提交失败"
+      "commitFailed": "提交失败",
+      "unconfirmed": "未能确认提交。请先查看提交记录再重试。"
     },
     "conflictAbort": {
       "abortMerge": "中止合并",
@@ -5513,6 +5546,7 @@
       "discardButton": "放弃",
       "discardConfirmMessage": "放弃对“{{path}}”的更改？此操作无法撤销",
       "discardTitle": "放弃更改",
+      "loadBranchesFailed": "无法加载分支",
       "openPrMessage": "在浏览器中打开？",
       "openPrWithWarning": "在浏览器中打开？\n\n{{warning}}",
       "prCreatedTitle": "PR 已创建",
@@ -6432,6 +6466,7 @@
     "listErrors": {
       "connectJiraFailed": "连接 Jira 失败",
       "connectLinearFailed": "连接 Linear 失败",
+      "createIssueUnconfirmed": "未能确认创建。请先查看 Issue 再重试。",
       "createLinearIssueFailed": "创建 Linear 议题失败",
       "createProviderIssueFailed": "创建 {{provider}} 议题失败",
       "createTaskFailed": "创建任务失败",
@@ -6873,6 +6908,7 @@
       "workspaceHostAmbiguous": "其工作区跨越多个主机，因此没有唯一的所有者"
     },
     "runFailures": {
+      "precheckExitLine": "退出码 {{exitCode}} · {{line}}",
       "noDispatchHost": "没有可用于启动自动化的 Orca 窗口",
       "unevaluableSchedule": "Orca 无法评估此自动化，已跳过此次执行",
       "noRunnableHost": "此自动化没有可运行的主机",
@@ -6930,6 +6966,7 @@
       "agentCommandMissing": "自动化智能体未能启动；此主机无法运行其命令（{{missingCommandLine}}）。",
       "agentNoResultWithin6h": "{{agent}} 在 6 小时内未报告结果。请先打开聊天再重新运行。",
       "agentUnconfirmedAfterRestart": "Orca 重启后，{{agent}} 无法确认本次运行。请先打开其工作区再重新运行。",
+      "agentStoppedOnError": "{{agent}} 在完成此次运行前因出错而停止",
       "agentStoppedReporting": "{{agent}} 已停止报告本次运行的结果。请先打开聊天再重新运行。",
       "blocked": {
         "trustWorkspace": "智能体正在等待你信任此文件夹",
@@ -7081,6 +7118,11 @@
                 "message": "Codex 用量将在下次运行 Codex 时更新"
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "此窗口暂无用量"
+              }
+            },
             "1804cd8c3f": "正在刷新登录",
             "bf2e739f18": "登录不可用",
             "f8f0f9d8cc": "网络问题",
@@ -7127,6 +7169,9 @@
           },
           "StatusBar": {
             "c676918adc": "系统默认"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "较早的读数：{{time}}"
           }
         }
       }
@@ -7227,6 +7272,7 @@
           "museApiKeySignIn": "Muse 用量不可用。Muse 当前使用 API 密钥登录，而非订阅。",
           "museNoAllowance": "Muse 用量不可用。此账号没有 Muse 订阅额度。",
           "museAllowanceNotReported": "Muse 用量不可用。Muse 未报告订阅额度。",
+          "museUsageNotReported": "Muse 尚未报告此窗口的用量。下次使用 Muse 后会显示。",
           "opencodeGoFailedStatus": "OpenCode Go 用量请求失败（{{status}}）",
           "opencodeGoFailedNetwork": "OpenCode Go 用量请求失败（网络错误）",
           "opencodeGoFailedErrorName": "OpenCode Go 用量请求失败（{{errorName}}）",
@@ -7251,6 +7297,7 @@
           "antigravityNoQuotaReported": "Antigravity 用量不可用。Antigravity CLI 未报告配额。",
           "antigravityNoQuotaReportedExit": "Antigravity 用量不可用。Antigravity CLI 未报告配额（退出码 {{code}}）。",
           "antigravitySignedOut": "Antigravity 用量不可用。请使用 `agy` 登录以报告此账号的配额。",
+          "antigravityAccountUnconfirmed": "Antigravity 用量不可用。Orca 无法确认该用量属于哪个账号。请刷新用量后重试。",
           "antigravityRefreshCancelled": "已取消 Antigravity 用量刷新。",
           "antigravityCliTooOld": "获取 Antigravity 用量需要 agy {{minVersion}} 或更高版本（当前为 {{detectedVersion}}）。请更新 agy CLI，以在状态栏中显示配额。",
           "antigravityCliVersionUnreadable": "无法获取 Antigravity 用量，因为无法读取 agy CLI 版本。请将 agy 更新到 {{minVersion}} 或更高版本。",
@@ -7461,7 +7508,19 @@
     },
     "connectorOffer": {
       "paused": "已暂停，等待 {{host}} 登录 Orca",
-      "connect": "连接 {{service}}"
+      "connect": "连接 {{service}}",
+      "slackWhy": "从 Slack 向 {{bot}} 发消息",
+      "googleWhy": "让 {{bot}} 使用你的邮件、日历和文件",
+      "linearWhy": "将 Linear 中的议题交给 {{bot}} 处理",
+      "githubWhy": "在议题和拉取请求中提及 {{bot}}",
+      "ghSignedOut": "{{host}} 上的 GitHub 已退出登录",
+      "ghRunLogin": "请在那里运行 gh auth login",
+      "copyCommand": "复制命令",
+      "addAccess": "添加访问权限",
+      "addMore": "为 {{bot}} 添加更多 {{service}} 权限",
+      "moreGitHub": "更多仓库或组织",
+      "moreWorkspaces": "另一个工作区",
+      "connectedCapsule": "{{service}} 已连接"
     },
     "section": {
       "title": "Bots",
@@ -8059,16 +8118,20 @@
     "items": {
       "chat": {
         "card": {
+          "itemsAdded_one": "已添加 {{count}} 个事项",
           "byYou": "由你操作",
           "byAnotherAgent": "由另一个智能体操作",
           "inChat": "在“{{chat}}”中",
           "newStatus": "新增 · {{status}}",
           "forOwner": "给 {{name}}",
+          "stateWith": "{{state}} · {{context}}",
           "commented": "已评论 · {{status}}",
           "linkedTo": "已关联 {{name}} · {{status}}",
           "linked": "已关联 · {{status}}",
           "itemsAdded_other": "已添加 {{count}} 个事项",
+          "itemsDone_one": "已完成 {{count}} 个事项",
           "itemsDone_other": "已完成 {{count}} 个事项",
+          "itemsUpdated_one": "已更新 {{count}} 个事项",
           "itemsUpdated_other": "已更新 {{count}} 个事项",
           "fromChat": "来自“{{chat}}”"
         },
@@ -8304,7 +8367,8 @@
         "heldImagesLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 张照片。请移除一些后重试",
         "heldSkillsLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个技能。请移除一些后重试",
         "heldTextLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个字符。请缩短某个回答后重试",
-        "sending": "正在发送…"
+        "sending": "正在发送…",
+        "answeredCount": "已回答 {{count}}/{{total}}"
       },
       "write": {
         "unknown": "发送时连接中断，内容可能已经送达。重新连接后请先查看“活动”，再决定是否重新发送",
@@ -9040,7 +9104,8 @@
         "ask": "请求管理员批准",
         "asked": "已通知你的 Slack 管理员。",
         "check": "重新检查",
-        "denied": "Slack 未允许此操作。只有你的 Slack 管理员才能更改。"
+        "denied": "Slack 未允许此操作。只有你的 Slack 管理员才能更改。",
+        "noAnswer": "你的 Slack 管理员尚未答复。"
       }
     },
     "cloudSignIn": {
@@ -10428,6 +10493,18 @@
       "screen": "让此页面出错",
       "app": "让应用崩溃",
       "native": "让原生代码崩溃"
+    }
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "{{author}} 的评论已被标记为滥用",
+      "duplicate": "{{author}} 的评论已被标记为重复",
+      "lowQuality": "{{author}} 的评论已被标记为低质量",
+      "offTopic": "{{author}} 的评论已被标记为偏题",
+      "outdated": "{{author}} 的评论已被标记为过时",
+      "resolved": "{{author}} 的评论已被标记为已解决",
+      "spam": "{{author}} 的评论已被标记为垃圾内容",
+      "hidden": "{{author}} 的已隐藏评论"
     }
   }
 }

@@ -1,4 +1,4 @@
-// Wake token verification, checked at upgrade only (design §2.2): a wake-scoped token from auth,
+// Wake token verification, checked at upgrade only: a wake-scoped token from auth,
 // never the connector token. Same stale-if-error key cache as the edge, plus the colo's last good
 // set (jwks-persist.ts); "could not get keys" is reported apart from "token invalid".
 import { createLocalJWKSet, errors, jwtVerify, type JSONWebKeySet, type JWTVerifyGetKey } from 'jose'

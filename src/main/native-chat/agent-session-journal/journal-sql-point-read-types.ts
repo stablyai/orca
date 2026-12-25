@@ -1,3 +1,5 @@
+import type { CodexRepliesRead, readCodexReplies } from './journal-domain-codex-replies'
+import type { AgentSessionLaunchedAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
 import type { CodexHistoryRead } from './journal-domain-codex-history'
 import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
@@ -83,6 +85,7 @@ export type JournalSqlPointRead = {
         turnId: string
         conversation: { source: string; externalId: string }
       }
+    | { kind: 'codex-replies'; input: CodexRepliesRead }
     | ({ kind: 'codex-history' } & CodexHistoryRead)
     | { kind: 'pi-history'; lineage: readonly string[] }
     | { kind: 'claude-history-head'; sessionId: string }
@@ -104,6 +107,7 @@ export type JournalSqlPointRead = {
     | { kind: 'metadata' }
     | { kind: 'item'; itemId: string }
     | { kind: 'item-detail'; itemId: string }
+    | { kind: 'item-launch-account'; itemId: string }
     | { kind: 'submission'; clientMessageId: string }
     | { kind: 'submission-body'; clientMessageId: string; family?: true }
     | { kind: 'acceptance'; clientMessageId: string }
@@ -142,6 +146,7 @@ export type JournalSqlPointReadResult =
   | { kind: 'provider-turn-in-namespace'; present: boolean }
   | { kind: 'saved-item-ids'; itemIds: string[] }
   | { kind: 'turn-answers-conversation'; answered: boolean }
+  | { kind: 'codex-replies'; order: ReturnType<typeof readCodexReplies> }
   | { kind: 'codex-history'; history: CodexHistoryJournalView }
   | { kind: 'pi-history'; history: ReturnType<typeof readJournalDomainPiHistory> }
   | { kind: 'claude-history-head'; head: ClaudeHistoryHead }
@@ -173,6 +178,7 @@ export type JournalSqlPointReadResult =
     }
   | { kind: 'item'; item: AgentJournalRenderItem | null }
   | { kind: 'item-detail'; item: AgentJournalRenderItem | null }
+  | { kind: 'item-launch-account'; account: AgentSessionLaunchedAccount | undefined }
   | { kind: 'submission'; submission: AgentJournalSubmission | undefined }
   | { kind: 'submission-body'; body: AgentJournalMessageItem | null }
   | { kind: 'acceptance'; receipt: AgentJournalAcceptanceReceipt | null }
