@@ -6,6 +6,7 @@ import { usePendingSidebarReveal } from '../navigation/use-pending-reveal'
 import { useSidebarRevealHighlight } from '../navigation/use-reveal-highlight'
 import type { WorktreeListVirtualizer } from './use-virtualizer'
 import { EMPTY_PROJECT_GROUPS, type VirtualizedWorktreeViewportProps } from './viewport-props'
+import { WorktreeStatusShortcutPicker } from '../navigation/WorktreeStatusShortcutPicker'
 import { useWorktreeViewportKeyboardNavigation } from './use-keyboard-navigation'
 import { useWorktreeSidebarScrollSuppression } from './use-scroll-suppression'
 
@@ -122,6 +123,9 @@ export const WorktreeViewport = React.memo(function WorktreeViewport({
           />
         )}
       </div>
+      {keyboardNav.statusPicker.open ? (
+        <WorktreeStatusShortcutPicker {...keyboardNav.statusPicker} />
+      ) : null}
     </div>
   )
 })
