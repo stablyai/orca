@@ -9,6 +9,7 @@ import { TaskPageLinearCustomViewList } from './views/CustomViewList'
 import { TaskPageLinearCustomViewProjects } from './views/CustomViewProjects'
 import { TaskPageLinearIssueList } from './issues/IssueList'
 import { LinearIcon } from '@/components/icons/LinearIcon'
+import { LINEAR_AUTHENTICATION_ERROR } from '../../../../../shared/secure-storage/integration-credential-errors'
 export function TaskPageLinearContent({
   model
 }: {
@@ -18,6 +19,9 @@ export function TaskPageLinearContent({
   const {
     linearStatusReady,
     linearConnected,
+    linearStatus,
+    linearWorkspaces,
+    selectedLinearWorkspaceId,
     taskSource,
     selectedLinearIssue,
     linearDetailSourceContext,
@@ -31,6 +35,11 @@ export function TaskPageLinearContent({
     setLinearConnectOpen,
     handleUseLinearItem
   } = model
+  // In 'all', a workspace that still works keeps its rows.
+  const linearRefused =
+    linearStatus.credentialError === LINEAR_AUTHENTICATION_ERROR &&
+    (selectedLinearWorkspaceId !== 'all' ||
+      linearWorkspaces.every((workspace) => workspace.credentialError))
   return taskSource === 'linear' && selectedLinearIssue ? (
     <LinearIssueWorkspace
       issue={selectedLinearIssue}
@@ -47,7 +56,7 @@ export function TaskPageLinearContent({
     <div className="mt-4 flex items-center justify-center py-14">
       <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
     </div>
-  ) : !linearConnected ? (
+  ) : !linearConnected || linearRefused ? (
     <div className="mt-4 flex flex-col items-center justify-center rounded-md border border-border/50 bg-muted/50 px-6 py-14 text-center shadow-sm">
       <LinearIcon className="mb-4 size-8 text-muted-foreground/60" />
       <p className="text-base font-medium text-foreground">

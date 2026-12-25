@@ -265,7 +265,6 @@
 6 src/renderer/src/store/slices/jira/jira-read-coordination.ts
 2 src/renderer/src/store/slices/jira/jira.ts # connect, test, select and disconnect read the default host at the click, moved here from jira-connection-actions.ts
 4 src/renderer/src/store/slices/linear/linear-async-actions.ts # no new read: the scan now sees that createLinearConnectionActions compares the default host
-2 src/renderer/src/store/slices/linear/linear-cache.ts
 3 src/renderer/src/store/slices/linear/linear-custom-view-detail-actions.ts
 3 src/renderer/src/store/slices/linear/linear-custom-view-issue-actions.ts
 4 src/renderer/src/store/slices/linear/linear-custom-view-list-actions.ts

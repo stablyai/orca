@@ -124,6 +124,7 @@ function LiveDrawer({ client, shown, binding }: LiveSetup) {
     setJiraConnection: () => {},
     jiraStatusRequestIdRef: useRef(0),
     setLinearConnected: () => {},
+    setLinearNeedsReconnect: () => {},
     setLinearTeams: () => {},
     setLinearWorkspaces: () => {},
     setSelectedLinearTeamIds: () => {},

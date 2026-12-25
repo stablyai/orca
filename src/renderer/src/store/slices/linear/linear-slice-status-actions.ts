@@ -95,12 +95,8 @@ export function acknowledgeLinearAccount(
       ...previous,
       connected: true,
       viewer,
-      credentialError:
-        workspace &&
-        previous?.workspaces?.length === 1 &&
-        previous.workspaces[0].id === workspace.id
-          ? undefined
-          : previous?.credentialError,
+      // Status covers the selected workspace, which is now the accepted one.
+      credentialError: workspace ? undefined : previous?.credentialError,
       ...(workspace
         ? {
             workspaces: [

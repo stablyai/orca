@@ -12,10 +12,7 @@ import {
   linearStatusOfHost,
   linearTestConnectionForTarget
 } from '@/runtime/linear/runtime-linear-account-client'
-import {
-  looksLikeAuthError,
-  withoutLinearAccountWorkspaces
-} from '@/store/slices/linear/linear-cache'
+import { withoutLinearAccountWorkspaces } from '@/store/slices/linear/linear-cache'
 import type { JiraConnectArgs, JiraConnectionStatus } from '../../../../../shared/jira/jira-types'
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
@@ -88,7 +85,7 @@ const LINEAR_ADAPTER: HostIntegrationAdapter<
   test: linearTestConnectionForTarget,
   disconnect: linearDisconnectForTarget,
   afterConnect: (result, status) => (result.ok ? linearStatusWithAccess(status, result) : status),
-  // A passing test can re-file the key under another workspace; a key the provider refuses is dropped.
+  // A passing test can re-file the key under another workspace.
   afterTest: (result, workspaceId, status) =>
     result.ok
       ? linearStatusWithAccess(
@@ -97,9 +94,9 @@ const LINEAR_ADAPTER: HostIntegrationAdapter<
             : status,
           result
         )
-      : looksLikeAuthError(result.error)
-        ? withoutLinearAccountWorkspaces(status, [workspaceId])
-        : status,
+      : status,
+  // Only the host knows whether the failure flagged the saved login.
+  rereadAfterTest: (result) => !result.ok,
   afterDisconnect: (workspaceId, status) => withoutLinearAccountWorkspaces(status, [workspaceId]),
   failedResult: (error) => ({ ok: false, error }),
   updateHostToChange: (t, host) =>

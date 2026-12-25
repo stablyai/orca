@@ -1,6 +1,7 @@
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
-import { defineMethod } from '../../../core'
+import { defineMethod, type RpcContext } from '../../../core'
 import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
+import { LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY } from '../../../../../../shared/linear/linear-client-capabilities'
 import { LINEAR_PROJECT_CREATE_METHOD } from './linear-project-create'
 import { LINEAR_ISSUE_LIST_METHOD, LINEAR_MCP_ISSUE_LIST_METHOD } from './linear-issue-list-method'
 import {
@@ -25,6 +26,16 @@ import {
 // No Settings path: a card there changes the app's default host, which may not be this server.
 const LINEAR_ACCESS_CHANGE_REFUSAL =
   "An agent's CLI cannot change this server's Linear access over a pairing. On the server itself, run the Orca CLI's `linear connect --environment local` with the API key on stdin."
+
+// An older client reads a refused workspace as working and re-reads its status and lists without end.
+const linearStatusOptions = ({
+  clientKind,
+  clientCapabilities
+}: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>) => ({
+  hideRefused:
+    clientKind !== undefined &&
+    clientCapabilities?.includes(LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY) !== true
+})
 
 export const LINEAR_METHODS = [
   defineMethod({
@@ -54,7 +65,10 @@ export const LINEAR_METHODS = [
     params: SelectWorkspace,
     handler: async (params, context) => {
       assertIntegrationCredentialCaller(context, LINEAR_ACCESS_CHANGE_REFUSAL)
-      return context.runtime.linearSelectWorkspace(params.workspaceId.trim())
+      return context.runtime.linearSelectWorkspace(
+        params.workspaceId.trim(),
+        linearStatusOptions(context)
+      )
     }
   }),
   defineMethod({
@@ -62,14 +76,14 @@ export const LINEAR_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: null,
-    handler: async (_params, { runtime }) => runtime.linearStatus()
+    handler: async (_params, context) => context.runtime.linearStatus(linearStatusOptions(context))
   }),
   defineMethod({
     name: 'linear.testConnection',
     permission: 'workspace',
     share: 'not-shared',
     params: WorkspaceSelection,
-    // A test replaces the stored key on success and drops one the provider refuses.
+    // A test replaces the stored key on success.
     handler: async (params, context) => {
       assertIntegrationCredentialCaller(context, LINEAR_ACCESS_CHANGE_REFUSAL)
       return context.runtime.linearTestConnection(params?.workspaceId)

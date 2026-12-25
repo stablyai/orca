@@ -4,7 +4,6 @@ import {
 } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { LinearCollectionResult } from '../../../../../../shared/linear/workspace-types'
-import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
 import type { TaskPageGlobalEffectsModel } from '../../use-task-page-global-effects'
 import { useEffect, useEffectEvent } from 'react'
 import { isIntegrationCredentialDecryptionError } from '../../../../../../shared/secure-storage/integration-credential-errors'
@@ -18,9 +17,9 @@ import {
   buildLinearIssueListRequestSignature
 } from '@/components/task-page/linear/issues/task-page-linear-issue-request'
 import { linearIssueAttributeFilterSignature } from '../../../../../../shared/linear/issue-attribute-filter'
-import { linearIssueReadError } from '@/lib/work-items/linear/linear-read-error'
 import {
   taskPageLinearIssuesHaveMore,
+  taskPageLinearReadError,
   reconcileTaskPageLinearIssuesAfterLandingRefresh,
   shouldRetainTaskPageLinearIssues,
   updateRetainedTaskPageLinearIssues
@@ -228,7 +227,7 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
           }
           const result = view.data
           const issues = result ? (Array.isArray(result) ? result : result.items) : null
-          const collectionError = result && !Array.isArray(result) ? result.errors?.[0] : undefined
+          const failure = taskPageLinearReadError(view, selectedLinearWorkspaceId)
           const retainRows = shouldRetainTaskPageLinearIssues(getLinearRows().length, view)
           consumeLinearRead(lease, view, {
             ...(issues
@@ -240,19 +239,10 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
                       : issues
                 }
               : {}),
-            ...(result && !retainRows
+            ...(result && (!retainRows || failure.partial)
               ? { hasMore: taskPageLinearIssuesHaveMore(result, effectiveLinearIssueLimit) }
               : {}),
-            ...(view.kind === 'data' || view.kind === 'error'
-              ? {
-                  error:
-                    view.kind === 'error'
-                      ? taskProviderErrorText(linearIssueReadError(view.error))
-                      : collectionError
-                        ? taskProviderErrorText(linearIssueReadError(collectionError.message))
-                        : null
-                }
-              : {}),
+            ...failure,
             loading: view.kind === 'loading' && (retainRows || forceRefresh || result === null)
           })
         }

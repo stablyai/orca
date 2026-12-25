@@ -13,7 +13,6 @@ import { isEmptyLinearIssueAttributeFilter } from '../../../shared/linear/issue-
 import { errorMessage } from '../../../shared/errors/error-message'
 import { chromiumNetError } from '../../network/chromium-net-error'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
 import {
   getClients,
   isAuthError,
@@ -129,7 +128,6 @@ async function readListIssuesPageForState(
     state.canPage = false
     state.error = linearWorkspaceError(state.entry, error)
     if (isAuthError(error)) {
-      await clearToken(state.entry.workspace.id)
       if (shouldThrowAuthError(workspaceId)) {
         throw new Error(LINEAR_AUTHENTICATION_ERROR)
       }

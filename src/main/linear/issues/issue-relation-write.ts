@@ -5,8 +5,7 @@ import type {
 } from '../../../shared/linear/issue-relation-write'
 import { LINEAR_ISSUE_API_PAGE_SIZE_MAX } from '../../../shared/linear/issue-read-limits'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
-import { getClients, isAuthError } from '../accounts/linear-account-client'
+import { getClients } from '../accounts/linear-account-client'
 import { linearError } from './context/linear-access-errors'
 import { linearConnectionHasNextPage } from './context/linear-connection-pages'
 import {
@@ -59,11 +58,6 @@ export async function writeIssueRelation(params: {
     params.signal?.throwIfAborted()
     const created = await createLinearIssueRelation(client, relationCreateInput(params))
     return result(params, normalizeRelation(created, params.issue.id), false)
-  } catch (error) {
-    if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
-    }
-    throw error
   } finally {
     release()
   }

@@ -9,7 +9,6 @@ import type {
 } from '../../../shared/linear/workspace-types'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
 import {
   fetchAllTeamLabels,
@@ -33,7 +32,6 @@ export async function listTeams(
         return await fetchAllTeamsForWorkspace(entry)
       } catch (error) {
         if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
           if (workspaceId !== 'all') {
             throw error
           }
@@ -49,31 +47,30 @@ export async function listTeams(
   return results.flat().sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** An 'all' read skips workspaces that refused the login; `authError` is the first refusal. */
 export async function listTeamsOrThrow(
   workspaceId?: LinearWorkspaceSelection | null,
   signal?: AbortSignal
-): Promise<LinearTeam[]> {
+): Promise<{ teams: LinearTeam[]; authError?: unknown }> {
   const entries = await getClients(workspaceId, signal)
-  if (entries.length === 0) {
-    return []
-  }
-
+  let authError: unknown
   const results = await Promise.all(
     entries.map(async (entry) => {
       await acquire(signal)
       try {
         return await fetchAllTeamsForWorkspace(entry, signal)
       } catch (error) {
-        if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
+        if (workspaceId !== 'all' || !isAuthError(error)) {
+          throw error
         }
-        throw error
+        authError ??= error
+        return []
       } finally {
         release()
       }
     })
   )
-  return results.flat().sort((a, b) => a.name.localeCompare(b.name))
+  return { teams: results.flat().sort((a, b) => a.name.localeCompare(b.name)), authError }
 }
 
 export async function listTeamsForAgent(
@@ -90,9 +87,6 @@ export async function listTeamsForAgent(
       try {
         return { teams: await fetchAllTeamsForWorkspace(entry), error: null }
       } catch (error) {
-        if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
-        }
         return {
           teams: [],
           error: {
@@ -132,11 +126,7 @@ async function readTeamResource<T>(
     signal?.throwIfAborted()
     return await fetchAll(team, signal)
   } catch (error) {
-    if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
-      throw error
-    }
-    if (!fallbackWarning) {
+    if (isAuthError(error) || !fallbackWarning) {
       throw error
     }
     console.warn(`[linear] ${fallbackWarning} failed:`, error)
@@ -209,11 +199,6 @@ export async function getViewerForWorkspaceOrThrow(
       displayName: viewer.displayName,
       avatarUrl: viewer.avatarUrl ?? undefined
     }
-  } catch (error) {
-    if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
-    }
-    throw error
   } finally {
     release()
   }

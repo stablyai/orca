@@ -1,5 +1,6 @@
 import React from 'react'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
+import { hasUsableLinearAccess } from '../../../../../shared/linear/linear-usable-access'
 import { Button } from '@/components/ui/button'
 import { CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
@@ -70,8 +71,9 @@ export function SmartWorkspaceSourceResultList({
     linearReadError,
     failedSources
   } = model
+  const linearUsable = hasUsableLinearAccess(linearStatus)
   // Why: only the Linear tab speaks for Linear; Smart lists what the other sources return.
-  const visibleLinearReadError = mode === 'linear' ? linearReadError : null
+  const visibleLinearReadError = mode === 'linear' && linearUsable ? linearReadError : null
   const credentialError =
     visibleLinearReadError && isIntegrationCredentialDecryptionError(visibleLinearReadError)
   const failedSourceLabels = failedSources.length
@@ -220,7 +222,7 @@ export function SmartWorkspaceSourceResultList({
           <div className="px-3 py-6 text-center text-xs text-muted-foreground">
             {jiraSource.intent
               ? null
-              : mode === 'linear' && linearStatusChecked && !linearStatus.connected
+              : mode === 'linear' && linearStatusChecked && !linearUsable
                 ? t(
                     'auto.components.new.workspace.SmartWorkspaceNameField.3e8bb1176a',
                     'Connect Linear in Settings to search issues.'
