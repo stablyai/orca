@@ -10,6 +10,11 @@ vi.mock('../../wsl/execution/wsl-runner', () => ({
   runWslProcess: async (spec: WslSpec) => ({ code: 0, timedOut: false, stdout: await wsl(spec) })
 }))
 
+vi.mock('../../host/full-window-broadcast-port', async (original) => ({
+  ...(await original<object>()),
+  broadcastToAllWindows: () => {}
+}))
+
 const { waitForSlowWslStart } = await import('./slow-wsl-start-wait')
 const { watchPaneStart } = await import('./pane-start-watch')
 const { LegacyWslInspectNotStartedError } =
