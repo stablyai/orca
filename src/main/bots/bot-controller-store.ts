@@ -11,7 +11,7 @@ import {
   type BotHomeOf,
   type BotHomePointer
 } from '../../shared/bots/bot-home-of'
-import { applyBotUpdates, type BotHostUpdates } from '../../shared/rpc-contract/bots-params'
+import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { readBotHomePicture } from './avatars/bot-avatar-revision'
 import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'

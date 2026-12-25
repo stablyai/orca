@@ -139,7 +139,7 @@ export async function discardInstalledBot(
 ): Promise<{ deleted: boolean }> {
   const warn = (error: unknown) => console.warn('[bots] signing out a discarded bot failed', error)
   const discarded = await runtime.bots.discardUnfinished(botId, false, async (bot) => {
-    await composioBotsOf(runtime).willDelete(bot.id).catch(warn)
+    await composioBotsOf(runtime).willDiscard(bot.id).catch(warn)
     await forgetDeletedBotTools(runtime, bot).catch(warn)
   })
   await composioBotsOf(runtime).forget(botId).catch(warn)

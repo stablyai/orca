@@ -23,7 +23,7 @@ import type { Bot } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/folders/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './access/bot-team-policy'
-import type { BotCreateParams, BotDeleteParams } from '../../shared/rpc-contract/bots-params'
+import type { BotCreateParams, BotDeleteParams } from '#shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from './requests/bot-offer-creation'
 import {
