@@ -1,3 +1,4 @@
+import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import type { WslPaneBootIdentity } from '../wsl/daemon-wsl-pane-boot-identity'
 import { DaemonPtyInputClosedIncarnations } from './daemon-pty-input-closed-incarnations'
 import { DaemonPtyInventoryObservation } from './daemon-pty-inventory-observation'
@@ -14,6 +15,8 @@ export class DaemonPtySessions {
   readonly wslPaneKeys = new Map<string, string>()
   /** Bridge sessions this adapter turned into host loss; only their later close may find them gone. */
   readonly hostLost = new Set<string>()
+  /** Exits not reported yet: their host is still being asked whether it is going away. */
+  readonly undecidedExits = new Map<string, Omit<DaemonPtyRouterExitEvent, 'id'>>()
 
   constructor(readonly wslBootIdentity: WslPaneBootIdentity) {}
 
