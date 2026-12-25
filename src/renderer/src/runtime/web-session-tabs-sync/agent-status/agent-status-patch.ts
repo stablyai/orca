@@ -223,7 +223,7 @@ export function buildMirroredAgentStatusPatch(
     sortRelevantChange = true
   }
 
-  let retirement: ReturnType<typeof retirePaneLaunchNote> = {}
+  const retirement: ReturnType<typeof retirePaneLaunchNote> = {}
   let nextConversations = state.agentConversationsByPaneKey ?? {}
   const originalConversations = nextConversations
   const conversationDraft = recordDraft(nextConversations)
@@ -241,7 +241,7 @@ export function buildMirroredAgentStatusPatch(
     const existing = nextAgentStatusByPaneKey.get(paneKey)
     // The host's retirement of this pane's launch ends the client's copies of its note.
     if (retiresLaunch(existing, entry)) {
-      retirement = { ...retirement, ...retirePaneLaunchNote({ ...state, ...retirement }, paneKey) }
+      Object.assign(retirement, retirePaneLaunchNote({ ...state, ...retirement }, entry))
     }
     if (
       agentStatusEntryEqual(existing, entry) &&

@@ -172,15 +172,25 @@ type PaneNoteCopies = Partial<
   Pick<AppState, 'agentLaunchConfigByPaneKey' | 'sleepingAgentSessionsByPaneKey'>
 >
 
-/** An accepted retirement ends the pane's note: its launch registry entry and its saved record's note. */
-export function retirePaneLaunchNote(state: PaneNoteCopies, paneKey: string): PaneNoteCopies {
+/** A paired retirement applies only to copies of the named conversation. */
+export function retirePaneLaunchNote(
+  state: PaneNoteCopies,
+  entry: AgentStatusEntry
+): PaneNoteCopies {
+  const { paneKey } = entry
   const patch: PaneNoteCopies = {}
-  if (state.agentLaunchConfigByPaneKey?.[paneKey]) {
+  const launch = state.agentLaunchConfigByPaneKey?.[paneKey]?.identity
+  if (
+    state.agentLaunchConfigByPaneKey &&
+    launch?.providerSession &&
+    launch.agentType === entry.agentType &&
+    agentProviderSessionsEqual(entry.agentType, launch.providerSession, entry.providerSession)
+  ) {
     const { [paneKey]: _retired, ...rest } = state.agentLaunchConfigByPaneKey
     patch.agentLaunchConfigByPaneKey = rest
   }
   const record = state.sleepingAgentSessionsByPaneKey?.[paneKey]
-  if (record?.launchConfig) {
+  if (record && recordLaunchConfigForStatus(record, entry)) {
     const { launchConfig: _note, ...withoutNote } = record
     patch.sleepingAgentSessionsByPaneKey = {
       ...state.sleepingAgentSessionsByPaneKey,
