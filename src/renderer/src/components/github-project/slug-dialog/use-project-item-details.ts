@@ -27,7 +27,7 @@ export function useProjectItemDetails(
       host,
       number,
       type,
-      // Opening an item is a click (E9).
+      // Opening an item is a click, so it may start a stopped WSL distro.
       wakeWslDistro: true
     })
     request
