@@ -39,7 +39,7 @@
 1 src/main/runtime/sidebar-inputs/orca-runtime-sidebar-temporal.ts # census: workspace activity times for the sidebar
 3 src/main/runtime/sidebar-inputs/workspace-facts/orca-runtime-workspace-activity-facts.ts # census: workspace liveness and activity facts for the sidebar
 1 src/main/runtime/terminal/adoption/unshown-live-terminal-placement.ts # lookup by pane: live terminals no window shows yet, to place them on the host's layout
-1 src/main/runtime/terminal/focus/focus-terminal.ts # lookup by tab: a workspace's terminals grouped by tab, to focus one
+1 src/main/runtime/terminal/focus/tab-terminals.ts # lookup by tab: a workspace's terminals grouped by tab, to focus one
 1 src/main/runtime/terminal/identity/pty-worktree-record.ts # lookup by pane: follows exported pane keys to their PTY
 2 src/main/runtime/terminal/launch/terminal-workspace-scope.ts # lookup by id: a workspace selector's exact spelling among live PTYs (canonicalizeWorktreeIdSelector)
 2 src/main/runtime/terminal/lifecycle/floating-session-liveness.ts # liveness: known PTY ids and pruning disconnected records

@@ -215,7 +215,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspac
     canProbePtyLiveness: () => Boolean(this.ptyController?.probePtyLiveness),
     controllerKnowsPtyIsLive: (ptyId) => this.leafPtyAbsence.controllerKnowsPtyIsLive(ptyId),
     isLeafPtyProvenAbsent: (ptyId) => this.leafPtyAbsence.isProvenAbsent(ptyId),
-    foregroundShellProbe: (ptyId) => this.mailForegroundShellProbe(ptyId)
+    foregroundShellProbe: (ptyId) => this.mailForeground.shellProbe(ptyId)
   })
 
   protected readonly orchestrationMailboxPointerDelivery = new OrchestrationMailboxPointerDelivery({

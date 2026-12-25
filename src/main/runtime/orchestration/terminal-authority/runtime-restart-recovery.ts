@@ -46,8 +46,6 @@ export abstract class RuntimeRestartRecovery extends RuntimeOrchestrationDatabas
     'reportRestingPane' | 'backgroundWaits'
   >
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
-  protected abstract notePaneSleeping(paneKey: string): void
-  protected abstract clearPaneSleepingStatus(paneKey: string): void
   protected abstract rebuildLeafPtyIndex(): void
   protected abstract getWorkspaceSessionHostIdForWorktree(
     worktreeId: string
@@ -94,7 +92,7 @@ export abstract class RuntimeRestartRecovery extends RuntimeOrchestrationDatabas
       this.terminalLeases.hasActiveSpawns(pty.worktreeId),
     applyLayoutCommand: (command) => this.applyLayoutCommand(command),
     setPaneSleeping: (paneKey, sleeping) =>
-      sleeping ? this.notePaneSleeping(paneKey) : this.clearPaneSleepingStatus(paneKey)
+      sleeping ? this.paneStarts.noteSleeping(paneKey) : this.paneStarts.clearSleeping(paneKey)
   })
 
   protected readonly legacyWorkerAdoption = new LegacyWorkerTerminalAdoption({

@@ -106,7 +106,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     getTopologyRevisions: () => this.terminalTopologyRevisionByRepoId,
     storeSnapshot: (worktreeId, snapshot) => this.storeMobileSessionSnapshot(worktreeId, snapshot),
     notifyTabsChanged: (worktreeId) => this.notifyMobileSessionTabsChanged(worktreeId),
-    notePaneExited: (...exit) => this.notePaneExited(...exit)
+    notePaneExited: (...exit) => this.paneStarts.noteExited(...exit)
   })
 
   private readonly headlessTabHydration = new HeadlessTabHydration(
@@ -189,8 +189,6 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     getWorktreeIdForPane: (paneKey) => this.getTerminalWorktreeIdForPaneKey(paneKey),
     getSnapshots: () => this.mobileSessionTabsByWorktree
   })
-
-  protected abstract notePaneExited(paneKey: string, exitCode: number, ptyId: string): void
 
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
   protected abstract markPaneLiveTitlesDirty(ref: string): void

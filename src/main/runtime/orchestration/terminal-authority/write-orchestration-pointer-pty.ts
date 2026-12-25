@@ -44,7 +44,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
       preparePtyScreenBeforeEnter: (ptyId, options) =>
         this.terminalInputHolds.prepareScreenBeforeEnter(ptyId, options),
-      confirmForegroundBeforeEnter: (ptyId) => this.confirmForegroundBeforeEnter(ptyId),
+      confirmForegroundBeforeEnter: (ptyId) => this.mailForeground.confirmBeforeEnter(ptyId),
       isPtyBlockedBeforeEnter: (ptyId) => this.terminalInputHolds.blocksMail(ptyId),
       verifyDeferredPointerInComposer: (ptyId, pointer) =>
         this.heldPromptDrafts.verifyDeferredMailPointer(ptyId, pointer),

@@ -297,7 +297,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     refreshRetainedSourceExclusions: (inv) => this.refreshRetainedSourcePartitionExclusions(inv),
     remoteTerminalHandle: (ptyId) => this.resolveRemotePaneTerminalHandle(ptyId),
     isQuitting: () => this.isFrozenForQuit(),
-    ...this.paneFactSources()
+    ...this.paneStarts.sources()
   })
 
   protected markPaneLiveTitlesDirty(ref: string): void {

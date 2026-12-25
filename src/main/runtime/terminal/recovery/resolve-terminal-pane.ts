@@ -1,4 +1,4 @@
-import type { OrcaRuntimeWithCreateTerminal } from '../launch/terminal-create'
+import type { OrcaRuntimeWithTerminalCreation } from '../launch/terminal-creation-runtime'
 import { OrcaRuntimeWithAdoptTerminalOrphansFromInventory } from '../adoption/adopt-terminal-orphans-from-inventory'
 import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import { RestoredHandlePanes } from '../surface/restored-handle-panes'
@@ -74,8 +74,8 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
 
   protected abstract assertLiveTerminalHandleTargetsPty(handle: string, expectedPtyId: string): void
   abstract createTerminal(
-    ...args: Parameters<OrcaRuntimeWithCreateTerminal['createTerminal']>
-  ): ReturnType<OrcaRuntimeWithCreateTerminal['createTerminal']>
+    ...args: Parameters<OrcaRuntimeWithTerminalCreation['createTerminal']>
+  ): ReturnType<OrcaRuntimeWithTerminalCreation['createTerminal']>
 
   abstract getTerminalHandleForPaneKey(paneKey: string): string | null
   abstract getPtyExecutionHostMetadata(

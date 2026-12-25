@@ -2,11 +2,9 @@ import { withRuntimeBrowserEngineSessionTabsPass } from '../../browser/installat
 import { SessionPtyRecordsRefresh } from '../../session-tabs/restoration/session-pty-records-refresh'
 import type { SessionRowTerminals } from '../../session-tabs/terminal-retirement/session-row-terminals'
 import type { CoordinatorPaneRetirement } from '../../terminal/lifecycle/coordinator-pane-retirement'
-import type { OrcaRuntimeWithCreateMobileSessionTerminal as MobileTerminalStartup } from '../../terminal/launch/mobile-terminal-create'
-import type { OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal as OwnedMobileTerminalCreate } from '../../terminal/launch/mobile-terminal-owned-create'
+import type { OrcaRuntimeWithMobileTerminals as MobileTerminals } from '../../terminal/launch/mobile-terminals-runtime'
 import type { OrcaRuntimeWithCloseStructuredAgentSessionTab as StructuredSessionClose } from '../../session-tabs/chat/structured-session-tab-close'
 import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState as SessionGraphAuthority } from '../../session-graph/session-graph-authority'
-import type { OrcaRuntimeWithWaitForMobileTerminalSurface as MobileTerminalSurface } from '../../terminal/view/mobile-terminal-surface'
 import type { OrcaRuntimeWithCloseHeadlessMobileTerminalTab as HeadlessTerminalClose } from '../../session-tabs/terminal-retirement/headless-terminal-tab-close'
 import { OrcaRuntimeWithTouchMobileSessionTabsForWorktree } from '../../session-tabs/restoration/mobile-session-membership'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -52,8 +50,8 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
   ): ReturnType<SessionGraphAuthority['assertRendererGraphFence']>
 
   protected abstract resolvePtyTabCloseSurfaceAuthority(
-    ...args: Parameters<MobileTerminalSurface['resolvePtyTabCloseSurfaceAuthority']>
-  ): ReturnType<MobileTerminalSurface['resolvePtyTabCloseSurfaceAuthority']>
+    ...args: Parameters<MobileTerminals['resolvePtyTabCloseSurfaceAuthority']>
+  ): ReturnType<MobileTerminals['resolvePtyTabCloseSurfaceAuthority']>
 
   protected abstract closeHeadlessMobileTerminalTab(
     ...args: Parameters<HeadlessTerminalClose['closeHeadlessMobileTerminalTab']>
@@ -64,11 +62,11 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
   ): ReturnType<StructuredSessionClose['notifyRendererOfHeadlessTerminalClose']>
 
   protected abstract resolveMobileSessionTerminalCommand(
-    ...args: Parameters<MobileTerminalStartup['resolveMobileSessionTerminalCommand']>
-  ): ReturnType<MobileTerminalStartup['resolveMobileSessionTerminalCommand']>
+    ...args: Parameters<MobileTerminals['resolveMobileSessionTerminalCommand']>
+  ): ReturnType<MobileTerminals['resolveMobileSessionTerminalCommand']>
   protected abstract createRuntimeOwnedMobileSessionTerminal(
-    ...args: Parameters<OwnedMobileTerminalCreate['createRuntimeOwnedMobileSessionTerminal']>
-  ): ReturnType<OwnedMobileTerminalCreate['createRuntimeOwnedMobileSessionTerminal']>
+    ...args: Parameters<MobileTerminals['createRuntimeOwnedMobileSessionTerminal']>
+  ): ReturnType<MobileTerminals['createRuntimeOwnedMobileSessionTerminal']>
   protected abstract readonly coordinatorPanes: CoordinatorPaneRetirement
 
   protected captureTerminalTabRetirement(worktreeId: string, tabId: string) {

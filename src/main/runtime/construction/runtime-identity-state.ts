@@ -16,7 +16,6 @@ import type { OrchestrationEnvironmentTransport } from '../orchestration/federat
 import type { LazyRuntimeOrchestrationFederation } from '../orchestration/federation/lazy-runtime-orchestration-federation'
 import type {
   RuntimeGraphStatus,
-  RuntimeMobileSessionCreateTerminalResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
@@ -181,12 +180,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected clientSessionTabSelections = new ClientSessionTabSelectionStore()
 
-  // Retried mobile creates share their in-flight mutation instead of spawning twice.
-  protected mobileTerminalCreateByMutationId = new Map<
-    string,
-    Promise<RuntimeMobileSessionCreateTerminalResult>
-  >()
-
   protected readonly terminalLeases = new WorktreeTerminalLeases((event) =>
     this.emitClientEvent(event)
   )
@@ -196,7 +189,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   // #7587: hidden renderer graph-sync can time out after a live PTY spawns.
   // In-flight mobile creates let the spawn publish main-side; ordinary renderer spawns must not.
-  protected pendingMobileTerminalCreatesByKey = new Map<
+  protected readonly pendingMobileTerminalCreatesByKey = new Map<
     string,
     SessionState.PendingMobileTerminalCreate
   >()
@@ -351,7 +344,8 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
           : null,
       resolve: (waiter, result) => this.terminalWaiters.resolve(waiter, result),
       requestReattachedRepaint: (ptyId) => this.reattachedAgentStatus.requestRepaint(ptyId),
-      confirmRestTitle: (ptyId, agent) => this.confirmReattachedRestTitle(ptyId, agent)
+      confirmRestTitle: (ptyId, agent) =>
+        this.launchedAgentForegrounds.confirmRestTitle(ptyId, agent)
     }
   )
 

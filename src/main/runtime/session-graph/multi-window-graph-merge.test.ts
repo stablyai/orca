@@ -57,7 +57,7 @@ function readFirstPaneSize(
   runtime: ReturnType<typeof setupLayoutOwnerRuntime>['runtime'],
   pane: { workspaceId: string; groupId?: string }
 ) {
-  return runtime['firstPaneSize'](pane)
+  return runtime['terminalStarts'].inputs.firstPaneSize(pane)
 }
 
 describe('multi-window graph merge', () => {

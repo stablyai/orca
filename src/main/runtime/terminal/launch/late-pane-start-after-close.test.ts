@@ -27,11 +27,13 @@ type RuntimeInternals = {
   toMobileSessionTabsResult: (
     snapshot: RuntimeMobileSessionTabsSnapshot
   ) => RuntimeMobileSessionTabsResult
-  deliverTerminalStartupFollowup: (
-    terminal: { incarnationId?: string },
-    launchOpts: unknown,
-    adoptedStablePane: boolean
-  ) => Promise<unknown>
+  agentTerminalLaunches: {
+    deliverFollowup: (
+      terminal: { incarnationId?: string },
+      launchOpts: unknown,
+      adoptedStablePane: boolean
+    ) => Promise<unknown>
+  }
   applySplitWorkspaceCommand: (command: WindowLayoutCommand) => Promise<{ ok: boolean }>
   recordPtyWorktree: (
     ptyId: string,
@@ -132,8 +134,9 @@ describe('late pane start racing rapid split/equalize/close', () => {
       folderWorkspace: null
     })
 
-    const originalDeliverFollowup = internals.deliverTerminalStartupFollowup.bind(runtime)
-    vi.spyOn(internals, 'deliverTerminalStartupFollowup').mockImplementation(
+    const launches = internals.agentTerminalLaunches
+    const originalDeliverFollowup = launches.deliverFollowup.bind(launches)
+    vi.spyOn(launches, 'deliverFollowup').mockImplementation(
       async (terminal, launchOpts, adoptedStablePane) => {
         // Inventory/restart registers a newer process reusing the same PTY ID while the split stays open.
         internals.recordPtyWorktree(LATE_PTY_ID, WORKTREE_ID, {
@@ -217,8 +220,9 @@ describe('late pane start racing rapid split/equalize/close', () => {
       folderWorkspace: null
     })
 
-    const originalDeliverFollowup = internals.deliverTerminalStartupFollowup.bind(runtime)
-    vi.spyOn(internals, 'deliverTerminalStartupFollowup').mockImplementation(
+    const launches = internals.agentTerminalLaunches
+    const originalDeliverFollowup = launches.deliverFollowup.bind(launches)
+    vi.spyOn(launches, 'deliverFollowup').mockImplementation(
       async (terminal, launchOpts, adoptedStablePane) => {
         await internals.applySplitWorkspaceCommand({
           type: 'closePane',

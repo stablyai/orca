@@ -1,70 +1,78 @@
-import type { RendererTerminalRescue } from '../../session-tabs/restoration/renderer-session-terminal-rescue'
-import { isReadyMobileTerminalSurface } from '../view/mobile-terminal-surface-readiness'
+import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup-cwd'
+import { assertMobileTerminalShellSupported } from './mobile-terminal-shell-refusal'
+import { anchorTabOfCreate, mainPlacedAfter } from './mobile-terminal-create-anchor'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
-import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { deterministicAgentSessionUuid } from './runtime-agent-launch-resolution'
+import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import {
-  MOBILE_TERMINAL_READY_FALLBACK_MS,
-  MOBILE_TERMINAL_SURFACE_TIMEOUT_MS
+  MOBILE_TERMINAL_SURFACE_TIMEOUT_MS,
+  MOBILE_TERMINAL_READY_FALLBACK_MS
 } from '../view/terminal-surface-deadlines'
-import { isClientDisconnectedError } from '../../client/runtime-client-disconnect'
-import { deterministicAgentSessionUuid } from './runtime-agent-launch-resolution'
-import {
-  assertMobileTerminalShellSupported,
-  listMobileTerminalShellChoices
-} from './mobile-terminal-shell-refusal'
-import { anchorTabOfCreate, mainPlacedAfter } from './mobile-terminal-create-anchor'
-import {
-  OrcaRuntimeWithCreateMobileSessionTerminal,
-  type MobileTerminalCreateOptions
-} from './mobile-terminal-create'
-import { windowOwns } from '../../session-tabs/person/person-workspace-target'
+import { isReadyMobileTerminalSurface } from '../view/mobile-terminal-surface-readiness'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
+import { isClientDisconnectedError } from '../../client/runtime-client-disconnect'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
+import type { ResolveTerminalLaunchScope } from './terminal-workspace-launch-target'
+import type {
+  RuntimeMobileSessionTabsSnapshot,
+  RuntimeMobileSessionCreateTerminalResult
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileTerminalCommands } from './mobile-terminal-startup'
+import type { MobileChatForkCreation } from './mobile-terminal-chat-fork-create'
+import type { OwnedMobileTerminals } from './owned-mobile-terminals'
+import type { MobileTerminalSurfaces } from '../view/mobile-terminal-surfaces'
+import type { RendererTerminalRescue } from '../../session-tabs/restoration/renderer-session-terminal-rescue'
+import type { MainLayoutTabMoves } from '../../session-tabs/layout/main-layout-session-tab-move'
+import type { PendingMobileTerminalCreate } from '../../construction/runtime-session-state-types'
+import type { MobileTerminalCreateOptions } from './mobile-terminal-create-options'
 
-export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends OrcaRuntimeWithCreateMobileSessionTerminal {
-  protected abstract ensurePtyBackedMobileSurfaceForRendererTab(
-    worktreeId: string,
-    tabId: string
-  ): RuntimeMobileSessionCreateTerminalResult | null
+export type MobileTerminalCreateRunsHost = {
+  getStore(): RuntimeStore | null
+  getNotifier(): Pick<RuntimeNotifier, 'focusTerminal' | 'closeTerminal'> | null
+  captureReadyGraphEpoch(): number
+  assertStableReadyGraph(expectedGraphEpoch: number): void
+  resolveLaunchScope: ResolveTerminalLaunchScope
+  hydrateTabList(worktreeId: string): void
+  getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
+  getAvailableWindowId(): number | null
+}
 
-  protected abstract waitForMobileTerminalSurface(
-    worktreeId: string,
-    parentTabId: string,
-    options?: { timeoutMs?: number; requireReady?: boolean; signal?: AbortSignal }
-  ): Promise<RuntimeMobileSessionCreateTerminalResult>
+type MobileTerminalCreateRunsParts = {
+  commands: RuntimeMobileTerminalCommands
+  chatForks: MobileChatForkCreation
+  ownedTerminals: Pick<OwnedMobileTerminals, 'create'>
+  surfaces: MobileTerminalSurfaces
+  rescue: RendererTerminalRescue
+  tabMoves: MainLayoutTabMoves
+  /** Creates the window has yet to show, by workspace and tab: their terminals are published from main. */
+  pendingCreates: Map<string, PendingMobileTerminalCreate>
+}
 
-  protected abstract findMobileTerminalSurface(
-    worktreeId: string,
-    parentTabId: string,
-    options?: { requireReady?: boolean }
-  ): RuntimeMobileSessionCreateTerminalResult | null
+/** Runs one create for a paired client: in the window when one shows the workspace, else in main. */
+export class MobileTerminalCreateRuns {
+  constructor(
+    private readonly host: MobileTerminalCreateRunsHost,
+    private readonly parts: MobileTerminalCreateRunsParts
+  ) {}
 
-  protected abstract readonly rendererTerminalRescue: RendererTerminalRescue
-
-  /** The Windows shells a paired client may offer for a new terminal here; empty off Windows and over SSH. */
-  async listMobileSessionTerminalShellChoices(worktreeSelector: string) {
-    const settings = this.store?.getSettings()
-    return listMobileTerminalShellChoices(this.store, settings, worktreeSelector, (selector) =>
-      this.resolveTerminalWorkspaceLaunchScope(selector, undefined, { readOnly: true })
-    )
-  }
-
-  protected async runCreateMobileSessionTerminal(
+  async run(
     worktreeSelector: string,
     opts: MobileTerminalCreateOptions = {}
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
     const pairedCreate = Boolean(opts.clientNavigationId)
-    const graphEpoch = this.captureReadyGraphEpoch()
+    const graphEpoch = this.host.captureReadyGraphEpoch()
     // The paired client's own create: its user's act, as every start below.
-    const workspace = await this.resolveTerminalWorkspaceLaunchScope(worktreeSelector, undefined, {
+    const workspace = await this.host.resolveLaunchScope(worktreeSelector, undefined, {
       wslUserAct: true
     })
     const worktreeId = workspace.id
     // The tab list it joins: a teammate's own workspace in their agent's Home, else the one it runs in.
     const list = opts.tabList ?? worktreeId
-    const cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, opts.cwd)
-    assertMobileTerminalShellSupported(this.store, workspace, opts.shellOverride, cwd)
-    this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list)
+    const cwd = resolveTerminalStartupCwd(workspace.path, opts.cwd)
+    assertMobileTerminalShellSupported(this.host.getStore(), workspace, opts.shellOverride, cwd)
+    this.host.hydrateTabList(list)
     // Older mobile clients optimistically append; match until they advertise grouped placement.
     const requestedAfterTabId = opts.afterTabId
     const afterTabId =
@@ -72,7 +80,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
         ? undefined
         : requestedAfterTabId
     if (opts.sourceChatFork) {
-      return this.mobileChatForks.create({
+      return this.parts.chatForks.create({
         workspace,
         worktreeId,
         list,
@@ -82,15 +90,15 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
       })
     }
     const afterDesktopTabId = anchorTabOfCreate(
-      this.mobileSessionTabsByWorktree.get(list)?.tabs,
+      this.host.getSnapshot(list)?.tabs,
       requestedAfterTabId,
       afterTabId !== undefined
     )
     const startupCommand = applyRemoteViewerLaunchEnv(
-      await this.resolveMobileSessionTerminalCommand(workspace, opts),
+      await this.parts.commands.resolveLaunch(workspace, opts),
       opts.terminalImageViewerSupported
     )
-    this.assertStableReadyGraph(graphEpoch)
+    this.host.assertStableReadyGraph(graphEpoch)
     if (opts.signal?.aborted) {
       throw new Error('client_disconnected')
     }
@@ -98,57 +106,47 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
       const clientIdentity = opts.clientNavigationId ?? 'local'
       const seed = `${clientIdentity}\0${worktreeId}\0${opts.clientMutationId}`
       // A command-bearing retry must reconcile the owning PTY before delivering the resume again.
-      return await this.createRuntimeOwnedMobileSessionTerminal(
-        list,
-        opts.activate !== false,
-        afterTabId,
-        {
-          // The paired client's own create: its user's act.
-          wslUserAct: true,
-          ...startupCommand,
-          ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
-          cwd,
-          identity: {
-            tabId: deterministicAgentSessionUuid(`mobile-qoder-tab\0${seed}`),
-            leafId: deterministicAgentSessionUuid(`mobile-qoder-leaf\0${seed}`)
-          },
-          createMutation: { clientIdentity, id: opts.clientMutationId },
-          viewMode: opts.viewMode,
-          targetGroupId: opts.targetGroupId,
-          supportsSplitGroupPlacement: opts.supportsSplitGroupPlacement,
-          signal: opts.signal
-        }
-      )
+      return await this.parts.ownedTerminals.create(list, opts.activate !== false, afterTabId, {
+        // The paired client's own create: its user's act.
+        wslUserAct: true,
+        ...startupCommand,
+        ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
+        cwd,
+        identity: {
+          tabId: deterministicAgentSessionUuid(`mobile-qoder-tab\0${seed}`),
+          leafId: deterministicAgentSessionUuid(`mobile-qoder-leaf\0${seed}`)
+        },
+        createMutation: { clientIdentity, id: opts.clientMutationId },
+        viewMode: opts.viewMode,
+        targetGroupId: opts.targetGroupId,
+        supportsSplitGroupPlacement: opts.supportsSplitGroupPlacement,
+        signal: opts.signal
+      })
     }
-    const windowId = windowOwns(list) ? this.getAvailableAuthoritativeWindowId() : null
+    const windowId = windowOwns(list) ? this.host.getAvailableWindowId() : null
     if (windowId === null) {
-      return await this.createRuntimeOwnedMobileSessionTerminal(
-        list,
-        opts.activate !== false,
-        afterTabId,
-        {
-          wslUserAct: true,
-          command: startupCommand.command,
-          ...(opts.shellOverride ? { shellOverride: opts.shellOverride } : {}),
-          cwd,
-          env: startupCommand.env,
-          envToDelete: startupCommand.envToDelete,
-          startupCommandDelivery: startupCommand.startupCommandDelivery,
-          launchAgent: startupCommand.launchAgent,
-          ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
-          viewMode: opts.viewMode,
-          targetGroupId: opts.targetGroupId,
-          ...mainPlacedAfter(
-            () => this.mainLayoutTabMoves.tabOfRow(list, requestedAfterTabId),
-            afterDesktopTabId
-          ),
-          supportsSplitGroupPlacement: opts.supportsSplitGroupPlacement,
-          launchConfig: startupCommand.launchConfig,
-          appliedSessionOptions: startupCommand.sessionOptions,
-          launchRuntime: startupCommand.launchRuntime,
-          signal: opts.signal
-        }
-      )
+      return await this.parts.ownedTerminals.create(list, opts.activate !== false, afterTabId, {
+        wslUserAct: true,
+        command: startupCommand.command,
+        ...(opts.shellOverride ? { shellOverride: opts.shellOverride } : {}),
+        cwd,
+        env: startupCommand.env,
+        envToDelete: startupCommand.envToDelete,
+        startupCommandDelivery: startupCommand.startupCommandDelivery,
+        launchAgent: startupCommand.launchAgent,
+        ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
+        viewMode: opts.viewMode,
+        targetGroupId: opts.targetGroupId,
+        ...mainPlacedAfter(
+          () => this.parts.tabMoves.tabOfRow(list, requestedAfterTabId),
+          afterDesktopTabId
+        ),
+        supportsSplitGroupPlacement: opts.supportsSplitGroupPlacement,
+        launchConfig: startupCommand.launchConfig,
+        appliedSessionOptions: startupCommand.sessionOptions,
+        launchRuntime: startupCommand.launchRuntime,
+        signal: opts.signal
+      })
     }
     const desktop = getRuntimeDesktopSurface()
     if (!desktop.hasLiveRenderer(windowId)) {
@@ -198,12 +196,12 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
       const reply = { tabId: response.tabId!, title: response.title ?? '' }
 
       if (opts.activate !== false) {
-        this.notifier?.focusTerminal(reply.tabId, worktreeId, null)
+        this.host.getNotifier()?.focusTerminal(reply.tabId, worktreeId, null)
       }
       // Register before spawn arrival so registerPty can publish despite stalled graph sync; remove in finally (#7587).
       const pendingCreateKey = `${worktreeId}::${reply.tabId}`
       // Rescue uses the active group; renderer reconciliation later moves the tab into its requested group.
-      this.pendingMobileTerminalCreatesByKey.set(pendingCreateKey, {
+      this.parts.pendingCreates.set(pendingCreateKey, {
         activate: opts.activate !== false,
         paired: pairedCreate,
         selectIfNoActiveTab: true,
@@ -212,24 +210,26 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
       })
       try {
         // Spawn and tabCreate replies race across IPC channels; publish already-registered PTYs without waiting for graph sync.
-        this.ensurePtyBackedMobileSurfaceForRendererTab(worktreeId, reply.tabId)
-        const surface = await this.waitForMobileTerminalSurface(worktreeId, reply.tabId, {
+        this.parts.surfaces.publishPending(worktreeId, reply.tabId)
+        const surface = await this.parts.surfaces.waitFor(worktreeId, reply.tabId, {
           timeoutMs: MOBILE_TERMINAL_SURFACE_TIMEOUT_MS,
           signal: opts.signal
         })
         if (isReadyMobileTerminalSurface(surface)) {
-          this.rendererTerminalRescue.deliverPendingStartupCommand(worktreeId, reply.tabId)
+          this.parts.rescue.deliverPendingStartupCommand(worktreeId, reply.tabId)
           // The window spawned it outside this RPC, so the runtime's spawn point never saw the caller.
           noteCallerOpenedTerminal(surface.tab.terminal)
           return surface
         }
-        const readySurface = await this.waitForMobileTerminalSurface(worktreeId, reply.tabId, {
-          timeoutMs: MOBILE_TERMINAL_READY_FALLBACK_MS,
-          requireReady: true,
-          signal: opts.signal
-        }).catch(() => null)
+        const readySurface = await this.parts.surfaces
+          .waitFor(worktreeId, reply.tabId, {
+            timeoutMs: MOBILE_TERMINAL_READY_FALLBACK_MS,
+            requireReady: true,
+            signal: opts.signal
+          })
+          .catch(() => null)
         if (readySurface) {
-          this.rendererTerminalRescue.deliverPendingStartupCommand(worktreeId, reply.tabId)
+          this.parts.rescue.deliverPendingStartupCommand(worktreeId, reply.tabId)
           noteCallerOpenedTerminal(readySurface.tab.terminal)
           return readySurface
         }
@@ -237,12 +237,12 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
           // Disconnected callers no longer await creation; let renderer publication settle the tab.
           throw new Error('client_disconnected')
         }
-        const pendingSurface = this.findMobileTerminalSurface(worktreeId, reply.tabId)
+        const pendingSurface = this.parts.surfaces.find(worktreeId, reply.tabId)
         if (!pendingSurface) {
           throw new Error('Timed out waiting for terminal surface after creation')
         }
         // Hidden renderers may publish tab shells before spawn; reuse identity so later focus adopts the tab.
-        return await this.createRuntimeOwnedMobileSessionTerminal(
+        return await this.parts.ownedTerminals.create(
           worktreeId,
           opts.activate !== false,
           afterTabId,
@@ -268,25 +268,25 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
         )
       } catch (error) {
         // Hidden-renderer publication can time out; rescue only a live-backed tab or rollback would leave a ghost (#7587).
-        if (this.rendererTerminalRescue.findRegisteredPty(worktreeId, reply.tabId)) {
-          const rescued = this.ensurePtyBackedMobileSurfaceForRendererTab(worktreeId, reply.tabId)
+        if (this.parts.rescue.findRegisteredPty(worktreeId, reply.tabId)) {
+          const rescued = this.parts.surfaces.publishPending(worktreeId, reply.tabId)
           if (rescued) {
-            this.rendererTerminalRescue.deliverPendingStartupCommand(worktreeId, reply.tabId)
+            this.parts.rescue.deliverPendingStartupCommand(worktreeId, reply.tabId)
             return rescued
           }
         }
         // Disconnect or a live backing shell must never trigger tab rollback (#7718).
         if (
           isClientDisconnectedError(error) ||
-          this.rendererTerminalRescue.hasLiveShell(worktreeId, reply.tabId)
+          this.parts.rescue.hasLiveShell(worktreeId, reply.tabId)
         ) {
           throw error
         }
         // A real spawn/handle failure left no live backing PTY; remove the ghost tab.
-        this.notifier?.closeTerminal(reply.tabId, worktreeId)
+        this.host.getNotifier()?.closeTerminal(reply.tabId, worktreeId)
         throw error
       } finally {
-        this.pendingMobileTerminalCreatesByKey.delete(pendingCreateKey)
+        this.parts.pendingCreates.delete(pendingCreateKey)
       }
     } finally {
       releasePublicationThrottle()

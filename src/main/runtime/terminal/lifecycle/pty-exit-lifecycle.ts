@@ -33,7 +33,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
   protected abstract rememberPtyLivenessVerdict(ptyId: string, verdict: PtyLivenessVerdict): void
 
   /** Its process ended on its own: no close, kill, sleep or restart, nor a lost host or replayed exit. */
-  protected notePtyEndedOnItsOwn(_pty: RuntimePtyWorktreeRecord): void {}
+  protected abstract notePtyEndedOnItsOwn(pty: RuntimePtyWorktreeRecord): void
 
   async onPtyExit(
     ptyId: string,

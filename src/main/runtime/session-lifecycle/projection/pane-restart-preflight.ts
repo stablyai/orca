@@ -19,14 +19,14 @@ import { PaneMoveResumeRecords } from './pane-move-resume-record'
 import { withoutStoppedTerminal } from './stopped-pane-terminal'
 import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal as OwnedMobileTerminalCreate } from '../../terminal/launch/mobile-terminal-owned-create'
+import type { OrcaRuntimeWithMobileTerminals as MobileTerminals } from '../../terminal/launch/mobile-terminals-runtime'
 import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
 import type { AgentPaneRestartResult, PaneRestartSession } from './restart-agent-pane-types'
 
 export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWithMobileSessionTabActivation {
   protected abstract createRuntimeOwnedMobileSessionTerminal(
-    ...args: Parameters<OwnedMobileTerminalCreate['createRuntimeOwnedMobileSessionTerminal']>
-  ): ReturnType<OwnedMobileTerminalCreate['createRuntimeOwnedMobileSessionTerminal']>
+    ...args: Parameters<MobileTerminals['createRuntimeOwnedMobileSessionTerminal']>
+  ): ReturnType<MobileTerminals['createRuntimeOwnedMobileSessionTerminal']>
 
   private readonly workspaceAgentSessionResume = new WorkspaceAgentSessionResume({
     claims: this.agentSessionResumeClaims,
