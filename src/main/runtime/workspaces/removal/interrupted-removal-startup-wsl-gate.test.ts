@@ -1,4 +1,4 @@
-// Startup resumes interrupted removals through the stopped-distro gate, not straight into Git (E9).
+// Startup resumes interrupted removals through the stopped-distro gate, not straight into Git.
 import { expect, it, vi } from 'vitest'
 import type { WorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-records'
 
