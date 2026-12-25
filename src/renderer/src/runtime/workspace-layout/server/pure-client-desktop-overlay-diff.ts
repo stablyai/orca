@@ -53,6 +53,19 @@ function sameTabMeta(
   )
 }
 
+/** Workspaces with sent content that left this window whole; closing its last tab leaves the workspace. */
+export function goneWorkspaces(
+  state: Pick<AppState, 'groupsByWorktree'>,
+  sentDrafts: ReadonlyMap<string, TrackedDraft>,
+  sentPages: ReadonlyMap<string, TrackedPages>
+): string[] {
+  const sent = new Set([
+    ...[...sentDrafts.values()].flatMap(({ entry, inTab }) => (inTab ? [entry.worktreeId] : [])),
+    ...[...sentPages.values()].flatMap(({ pagesRef }) => pagesRef[0]?.worktreeId ?? [])
+  ])
+  return [...sent].filter((key) => state.groupsByWorktree?.[key] === undefined)
+}
+
 /** What main still has to forget of `recovered`, whose texts other tabs hold now. */
 export function recoveredDraftPatches(
   state: DraftState,

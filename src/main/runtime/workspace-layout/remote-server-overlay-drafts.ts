@@ -308,6 +308,7 @@ export function applyRemoteDesktopOverlayPatch(
   const window = [layouts.cacheFor(envId), layouts.shareForWindow, envId, windowKey] as const
   return layouts.partitions.applyDesktopOverlayPatch(envId, windowKey, patch, {
     browserTab: hasBrowserRemoval ? createDesktopOnlyHeldOutsideWindowCheck(...window) : undefined,
-    draft: patch.draftsRemove?.length ? createDraftHeldOutsideWindowCheck(...window) : undefined
+    draft: patch.draftsRemove?.length ? createDraftHeldOutsideWindowCheck(...window) : undefined,
+    layoutOf: (key) => layouts.cacheFor(envId)?.get(key)
   })
 }

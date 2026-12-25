@@ -14,6 +14,7 @@ import {
   extractRemoteStructuralDelta
 } from './remote-server-layout-types'
 import { applyRemoteDesktopOverlayPatch } from './remote-server-overlay-drafts'
+import { forgetRemovedProjectWorkspaces } from './remote-server-removed-project'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
 
 const ENV = 'env-missing'
@@ -26,12 +27,26 @@ const file = (ws: string) => ({
 })
 const keyOf = (ws: string) => pureClientDraftTabKey(ws, file(ws).filePath)
 
+const tabOf = (ws: string) => ({
+  id: 'tab',
+  kind: 'editor' as const,
+  entityId: file(ws).filePath,
+  executionHostId: 'local' as const,
+  createdAt: 1,
+  customTitle: null,
+  color: null
+})
+
 let profileDir: string
 let partitions: RemoteServerPureClientPartitions
 let cache: RemoteServerLayoutCache
 let seq = 0
 
 function hostLists(epoch: string, ...workspaces: string[]): void {
+  hostListsWithFiles(epoch, workspaces, workspaces)
+}
+
+function hostListsWithFiles(epoch: string, workspaces: string[], withFile: string[]): void {
   const applied = cache.applyFrame({
     type: 'snapshot',
     epoch,
@@ -40,19 +55,9 @@ function hostLists(epoch: string, ...workspaces: string[]): void {
       key,
       layout: {
         worktreeId: key,
-        groups: [{ id: 'g', tabIds: ['tab'] }],
-        tabs: [
-          {
-            id: 'tab',
-            kind: 'editor',
-            entityId: file(key).filePath,
-            executionHostId: 'local',
-            createdAt: 1,
-            customTitle: null,
-            color: null
-          }
-        ],
-        editorFiles: [file(key)],
+        groups: [{ id: 'g', tabIds: withFile.includes(key) ? ['tab'] : [] }],
+        tabs: withFile.includes(key) ? [tabOf(key)] : [],
+        editorFiles: withFile.includes(key) ? [file(key)] : [],
         browserTabs: []
       }
     }))
@@ -111,6 +116,63 @@ it.each([
 it('keeps a text the window lets go of because the host left its workspace out', () => {
   hostLists('epoch-1', HERE)
   send({ draftsSet: { [keyOf(AWAY)]: { ...file(AWAY), dirtyDraftContent: 'last words' } } })
-  send({ draftsRemove: [keyOf(AWAY)] })
+  send({ draftsRemove: [keyOf(AWAY)], workspacesGone: [AWAY] })
   expect(keptTexts()[AWAY]).toBe('last words')
+})
+
+it('keeps a text the window lets go of before the list leaves its workspace out', () => {
+  send({ draftsRemove: [keyOf(AWAY)], workspacesGone: [AWAY] })
+  hostLists('epoch-1', HERE)
+  expect(keptTexts()[AWAY]).toBe(`typed in ${AWAY}`)
+})
+
+it('keeps a text whose workspace returned without the tab before the window let go of it', () => {
+  hostLists('epoch-1', HERE)
+  hostListsWithFiles('epoch-1', [HERE, AWAY], [HERE])
+  send({ draftsRemove: [keyOf(AWAY)] })
+  expect(keptTexts()[AWAY]).toBe(`typed in ${AWAY}`)
+})
+
+it('does not bring back a text saved or discarded while its workspace was missing', () => {
+  hostLists('epoch-1', HERE)
+  send({ draftsRemove: [keyOf(AWAY)], draftsEnded: [keyOf(AWAY)] })
+  hostLists('epoch-1', HERE, AWAY)
+  expect(keptTexts()).toEqual({ [HERE]: `typed in ${HERE}` })
+})
+
+it.each(['before', 'after'])(
+  'deletes the texts of a workspace removed here %s the list leaves it out',
+  (order) => {
+    if (order === 'after') {
+      hostLists('epoch-1', HERE)
+    }
+    send({ workspacesRemoved: [AWAY] })
+    send({ draftsSet: { [keyOf(AWAY)]: { ...file(AWAY), dirtyDraftContent: 'typed meanwhile' } } })
+    if (order === 'before') {
+      hostLists('epoch-1', HERE)
+    }
+    send({ draftsRemove: [keyOf(AWAY)], workspacesGone: [AWAY] })
+    hostLists('epoch-1', HERE, AWAY)
+    expect(keptTexts()).toEqual({ [HERE]: `typed in ${HERE}` })
+  }
+)
+
+it('deletes the texts of a project removed here while its server is away, and only those', () => {
+  const OTHER = 'other-repo::/there'
+  send({ draftsSet: { [keyOf(OTHER)]: { ...file(OTHER), dirtyDraftContent: 'other' } } })
+  forgetRemovedProjectWorkspaces(
+    { cacheFor: () => undefined, shareForWindow: () => ({ kind: 'all' }), partitions },
+    ENV,
+    'repo'
+  )
+  expect(keptTexts()).toEqual({ [OTHER]: 'other' })
+})
+
+it('keeps a text again once a workspace removed here was made anew', () => {
+  send({ workspacesRemoved: [AWAY] })
+  hostLists('epoch-1', HERE)
+  hostLists('epoch-1', HERE, AWAY)
+  send({ draftsSet: { [keyOf(AWAY)]: { ...file(AWAY), dirtyDraftContent: 'new' } } })
+  send({ draftsRemove: [keyOf(AWAY)], workspacesGone: [AWAY] })
+  expect(keptTexts()[AWAY]).toBe('new')
 })

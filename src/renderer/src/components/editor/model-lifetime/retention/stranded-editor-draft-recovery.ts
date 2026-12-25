@@ -2,7 +2,6 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
-import { recoveredDraftPatches } from '@/runtime/workspace-layout/server/pure-client-desktop-overlay-diff'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -10,6 +9,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { subscribeSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
+import { reportReopenedTexts } from './reopened-text-report'
 import {
   getWindowOwnershipSnapshot,
   subscribeWindowOwnershipSnapshot
@@ -136,9 +136,7 @@ async function moveStrandedDrafts(): Promise<void> {
     // Why only after the tab holds it: the live draft now persists, so the stranded copy may go.
     useAppStore.getState().settleRecoveredStrandedEditorDrafts(new Set(recovered))
     // Why here too: the server's own sync may start later and would not know what it no longer holds.
-    for (const [environmentId, patch] of recoveredDraftPatches(useAppStore.getState(), recovered)) {
-      await window.api.session.savePureClientDesktopOverlay?.(environmentId, patch).catch(() => {})
-    }
+    await reportReopenedTexts(recovered)
   } finally {
     moving = false
   }

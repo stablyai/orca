@@ -14,6 +14,7 @@ import {
   diffBrowserOverlayEntries,
   diffDraftOverlayEntries,
   diffTabSelectionEntries,
+  goneWorkspaces,
   type TrackedDraft,
   type TrackedPages
 } from './pure-client-desktop-overlay-diff'
@@ -98,6 +99,7 @@ export function createPureClientDesktopOverlaySync(
   const flushState = (state: AppState): void => {
     clearTimer()
     pendingState = null
+    const workspacesGone = goneWorkspaces(state, sentDrafts, sentPages)
     let draftPatch: ReturnType<typeof diffDraftOverlayEntries> = {}
     if (
       !initializedSent ||
@@ -149,7 +151,10 @@ export function createPureClientDesktopOverlaySync(
     const patch: PureClientDesktopOverlayPatch = {
       ...draftPatch,
       ...browserPatch,
-      ...selectionPatch
+      ...selectionPatch,
+      ...(workspacesGone.length > 0 && (draftPatch.draftsRemove || browserPatch.browserPagesRemove)
+        ? { workspacesGone }
+        : {})
     }
     initializedSent = true
     if (Object.keys(patch).length === 0) {

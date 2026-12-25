@@ -18,6 +18,8 @@ import { ipcOrRuntimeTargetForHostId } from '../../runtime/rpc/targets/runtime-c
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
+import { forgetRemovedWorkspaceContent } from '../slices/worktrees/teardown/removed-workspace-kept-content'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -121,7 +123,15 @@ export function createProjectGroupMutationActions(
         if (!deleted) {
           return false
         }
+        const { folderWorkspaces } = get()
         set((s) => applyProjectGroupDeleteCascade(s, groupId, ownerHostId))
+        if (target.kind === 'environment') {
+          const left = new Set(get().folderWorkspaces)
+          forgetRemovedWorkspaceContent(
+            target.environmentId,
+            folderWorkspaces.flatMap((row) => (left.has(row) ? [] : [folderWorkspaceKey(row.id)]))
+          )
+        }
         return true
       } catch (err) {
         console.error('Failed to delete project group:', err)

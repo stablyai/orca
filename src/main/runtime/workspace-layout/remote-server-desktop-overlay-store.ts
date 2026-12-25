@@ -12,7 +12,6 @@ import {
   applyOverlayPatchToEntry,
   mergeOverlayEntry,
   migrateStoredSessionIntoOverlay,
-  removeWorkspacesFromOverlayEntry,
   type OverlayHeldOutsideWindow
 } from './remote-server-desktop-overlay-mutate'
 import {
@@ -33,9 +32,16 @@ import {
   withoutRecoveredTexts,
   type RecoveredTextsByPage
 } from './remote-server-recovered-texts'
+import {
+  markUnlistedTexts,
+  removeWorkspacesFromOverlayEntry,
+  WorkspacesRemovedHere,
+  type ListedLayoutOf
+} from './remote-server-unlisted-workspaces'
 import { keepTextOfClosedWindow } from './remote-server-draft-origins'
 import type { PureClientPartitionsHooks } from './remote-server-layout-types'
 import { PerServerJsonFile } from './per-server-json-file'
+import type { RemoteServerLastSeenStore } from './remote-server-last-seen-store'
 import { RemoteServerTabSelectionStore } from './remote-server-tab-selection-store'
 
 export const REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME = 'remote-server-desktop-overlay.json'
@@ -47,6 +53,7 @@ type OverlayHooks = Pick<
 
 export class RemoteServerDesktopOverlayStore {
   private hooks: OverlayHooks = {}
+  private readonly removedHere = new WorkspacesRemovedHere()
   private readonly recoveredTexts = new Map<string, RecoveredTextsByPage>()
   private readonly file: PerServerJsonFile<PersistedServerOverlay>
   private readonly entries: Map<string, PersistedServerOverlay>
@@ -110,7 +117,24 @@ export class RemoteServerDesktopOverlayStore {
     this.file.scheduleSave()
   }
 
-  /** Trim drafts and local browser pages belonging to workspaces deleted on the server. */
+  /** The server's list changed: these are the workspaces it names now. */
+  noteListed(environmentId: string, listed: ReturnType<RemoteServerLastSeenStore['update']>): void {
+    const layoutOf: ListedLayoutOf = (key) => listed[key]
+    this.removedHere.noteListed(environmentId, layoutOf)
+    const entry = this.entries.get(environmentId)
+    if (entry && markUnlistedTexts(entry, layoutOf)) {
+      this.mergedCache.delete(environmentId)
+      this.file.markMutated(environmentId)
+      this.file.scheduleSave()
+    }
+  }
+
+  draftWorkspaceKeys = (environmentId: string): string[] =>
+    Object.values(this.entries.get(environmentId)?.byWindow ?? {}).flatMap(({ drafts }) =>
+      Object.values(drafts).map((draft) => draft.worktreeId)
+    )
+
+  /** Removed here, or gone for good: nothing else deletes what a workspace held. */
   removeWorkspaces(environmentId: string, removedWorktreeIds: readonly string[]): boolean {
     const entry = this.entries.get(environmentId)
     const entryChanged = entry ? removeWorkspacesFromOverlayEntry(entry, removedWorktreeIds) : false
@@ -134,14 +158,18 @@ export class RemoteServerDesktopOverlayStore {
     isWindowLive?: (key: string) => boolean,
     heldOutside?: OverlayHeldOutsideWindow
   ): boolean {
-    const { tabSelectionSet, ...contentPatch } = patch
+    const { tabSelectionSet, workspacesRemoved = [], workspacesGone = [], ...rest } = patch
+    this.removedHere.note(environmentId, workspacesRemoved, heldOutside?.layoutOf)
+    const isRemoved = this.removeWorkspaces(environmentId, workspacesRemoved)
+    const gone = workspacesGone.filter((key) => !this.removedHere.has(environmentId, key))
+    const contentPatch = gone.length > 0 ? { ...rest, workspacesGone: gone } : rest
     const selectionChanged = tabSelectionSet
       ? this.tabSelection.apply(environmentId, tabSelectionSet)
       : false
     const contentChanged =
       Object.keys(contentPatch).length > 0 &&
       this.applyContentPatch(environmentId, windowKey, contentPatch, isWindowLive, heldOutside)
-    const changed = selectionChanged || contentChanged
+    const changed = isRemoved || selectionChanged || contentChanged
     if (changed) {
       this.mergedCache.delete(environmentId)
     }
@@ -169,7 +197,7 @@ export class RemoteServerDesktopOverlayStore {
   private applyContentPatch(
     environmentId: string,
     windowKey: string,
-    patch: Omit<PureClientDesktopOverlayPatch, 'tabSelectionSet'>,
+    patch: Omit<PureClientDesktopOverlayPatch, 'tabSelectionSet' | 'workspacesRemoved'>,
     isWindowLive?: (key: string) => boolean,
     heldOutside?: OverlayHeldOutsideWindow
   ): boolean {
@@ -291,6 +319,7 @@ export class RemoteServerDesktopOverlayStore {
   }
 
   remove(environmentId: string): void {
+    this.removedHere.forget(environmentId)
     this.recoveredTexts.delete(environmentId)
     this.mergedCache.delete(environmentId)
     this.file.remove(environmentId)
