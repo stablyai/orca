@@ -729,3 +729,50 @@ it('never hands over queued briefs early for an unnamed stop when automatic cont
   }
   expect(handedOver).toBe(0)
 })
+
+it('keeps the stored reset date in published state for an unnamed stop when continue is off or cancelled', async () => {
+  const resetsAt = NOW + 24 * HOUR_MS
+  let enabled = false
+  const { current, pass } = await sameAccountLimitedChat({
+    provider: 'claude',
+    usageLimit: { resetsAt },
+    enabled: () => enabled
+  })
+  const fresh = sameAccountReading(
+    NOW + 10_000,
+    {
+      session: rateWindow(10, NOW + 2 * HOUR_MS, 300),
+      weekly: rateWindow(10, resetsAt, 10_080)
+    },
+    'claude'
+  )
+
+  expect(await pass(NOW + 30_000, fresh)).toEqual([])
+  const off = await current.host.readUsageLimitContinue(SESSION)
+  expect(off).toMatchObject({ state: 'off', resetsAt })
+  expect(off?.continueAt).toBeUndefined()
+
+  enabled = true
+  const cut = (await (await current.host.conversation(SESSION)).journal.reads.usageLimitCut())!
+  await current.host.usageLimitContinue.cancel({
+    sessionId: SESSION,
+    turnItemId: cut.turnItemId,
+    resetsAt
+  })
+  expect(await pass(NOW + 30_000, fresh)).toEqual([])
+  const cancelled = await current.host.readUsageLimitContinue(SESSION)
+  expect(cancelled).toMatchObject({ state: 'cancelled', resetsAt })
+  expect(cancelled?.continueAt).toBeUndefined()
+
+  await current.host.usageLimitContinue.resume({
+    sessionId: SESSION,
+    turnItemId: cut.turnItemId,
+    resetsAt
+  })
+  expect(await current.host.readUsageLimitContinue(SESSION)).toMatchObject({
+    state: 'scheduled',
+    resetsAt,
+    continueAt: NOW + 10_000
+  })
+  expect(await pass(NOW + 30_000, fresh)).toHaveLength(1)
+})

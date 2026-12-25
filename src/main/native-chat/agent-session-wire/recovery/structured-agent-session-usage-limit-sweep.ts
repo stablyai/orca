@@ -36,7 +36,7 @@ export function resolveUsageLimitReadState(args: {
   const record = deps.host.store.getRecord(id)
   return disp.resolvePublishedUsageLimitState({
     cut,
-    hold: holds.verdict(id, cut, now),
+    hold: (verdictCut) => holds.verdict(id, verdictCut, now),
     cancel: record?.usageLimitContinueCancel,
     attempt: attempts.get(id),
     isEligible: () => eligible(id, cut),
