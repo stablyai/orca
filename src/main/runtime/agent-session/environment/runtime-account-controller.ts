@@ -107,6 +107,11 @@ export class RuntimeAccountController {
     return this.hostAccounts.hostLaunchEnvFor(agent)
   }
 
+  /** The whole account state the owning desktop pushed; null on a host with its own services. */
+  pushedHostAccounts(): HostAccountLaunchEnv | null {
+    return this.services ? null : this.hostAccounts.current
+  }
+
   /** Null where the desktop that owns this host's accounts polls usage instead (a WSL host). */
   usageRateLimits(): RateLimitService | null {
     return this.services?.rateLimits ?? null

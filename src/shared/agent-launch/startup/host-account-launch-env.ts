@@ -12,7 +12,9 @@ export const HostAccountLaunchEnvParams = lazyZodSchema(() =>
       /** For a `claude` the host starts directly: the selected account's CLAUDE_CONFIG_DIR. */
       claude: AgentLaunchAccountEnv,
       /** For every other process: the pointer a typed `claude` follows, plus CODEX_HOME. */
-      terminal: AgentLaunchAccountEnv
+      terminal: AgentLaunchAccountEnv,
+      /** The desktop's "Check Claude usage" switch; absent is off, so an older desktop allows none. */
+      readsClaudeUsage: z.boolean().optional()
     })
     .strict()
 )

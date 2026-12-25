@@ -24,6 +24,10 @@ export const ORCAD_MIGRATION_BLOB_CHANNEL_RUNTIME_CAPABILITY = 'orcad.migration-
 // Push desktop-owned host accounts (WSL) only to hosts supporting accounts.setHostLaunchEnv.
 export const HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY = 'accounts.host-launch-env.v1' as const
 
+// accounts.setHostLaunchEnv accepts readsClaudeUsage; an older host refuses the whole push over it.
+export const HOST_CLAUDE_USAGE_READS_RUNTIME_CAPABILITY =
+  'accounts.host-claude-usage-reads.v1' as const
+
 // settings.update accepts nativeChatAutoName, so a WSL host's chat naming follows the desktop switch.
 export const HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY =
   'settings.native-chat-auto-name.v1' as const
@@ -73,6 +77,7 @@ export const ORCAD_RUNTIME_CAPABILITIES = [
   ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY,
   ORCAD_MIGRATION_CATALOG_ABORT_BY_REFERENCE_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY,
+  HOST_CLAUDE_USAGE_READS_RUNTIME_CAPABILITY,
   HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY,
   HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY,
   HOST_CHAT_NAMING_RECIPE_SETTING_RUNTIME_CAPABILITY,

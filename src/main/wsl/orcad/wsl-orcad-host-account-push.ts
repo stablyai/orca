@@ -1,6 +1,9 @@
 /** Push selected distro account homes on connect/selection changes so host-initiated CLI, automation, chat and text-generation launches use the same account. */
 import type { HostAccountLaunchEnv } from '../../../shared/agent-launch/startup/host-account-launch-env'
-import { HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import {
+  HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY,
+  HOST_CLAUDE_USAGE_READS_RUNTIME_CAPABILITY
+} from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
@@ -23,8 +26,9 @@ export type WslOrcadHostAccountPush = {
   call: (method: string, params: unknown) => Promise<RuntimeRpcResponse<unknown>>
 }
 
-/** The settings whose change can move a distro's selected Claude or Codex account. */
+/** The settings a host's pushed account state is made of. */
 export const WSL_HOST_ACCOUNT_SETTING_KEYS = [
+  'claudeOAuthUsageEnabled',
   'activeClaudeManagedAccountId',
   'activeClaudeManagedAccountIdsByRuntime',
   'claudeManagedAccounts',
@@ -64,7 +68,13 @@ async function pushOnce(
     return
   }
   const launchEnv = await prepareWslOrcadHostLaunchEnv(push.distro, dependencies)
-  const response = await push.call('accounts.setHostLaunchEnv', launchEnv)
+  const takesUsageSwitch = await push.hostSupports(HOST_CLAUDE_USAGE_READS_RUNTIME_CAPABILITY)
+  const response = await push.call('accounts.setHostLaunchEnv', {
+    ...launchEnv,
+    ...(takesUsageSwitch === 'supported'
+      ? { readsClaudeUsage: dependencies.readsClaudeUsage() }
+      : {})
+  })
   if (!response.ok) {
     throw new Error(response.error.message)
   }

@@ -25,6 +25,7 @@ import type { StructuredAgentId } from '../../../../shared/agent-session/lifecyc
 import type { OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory } from '../../terminal/lifecycle/pty-controller-inventory-refresh'
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
+import { DesktopManagedAccountUsage } from '../environment/desktop-managed-account-usage'
 import type { StructuredAgentAccountHomes } from '../../session-tabs/chat/structured-session-account-home'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { RuntimeAgentLaunchServices } from '../../orchestration/workers/launch/runtime-agent-launch-services'
@@ -143,8 +144,11 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
       process.platform === 'linux' && agyHost
         ? isWslGuestProcessAsync().then((wsl) => (agyHost = !wsl))
         : Promise.resolve(agyHost)
+    const pushedAccounts = () => this.accounts.pushedHostAccounts()
+    const desktopManagedUsage = new DesktopManagedAccountUsage(pushedAccounts, settings)
     const sources = usageLimitAccountSources({
-      rateLimits: () => this.accounts.usageRateLimits(),
+      rateLimits: () =>
+        this.accounts.usageRateLimits() ?? (pushedAccounts() ? desktopManagedUsage : null),
       settings,
       shellEnvironment: () => hostShellEnvironment(true),
       shellEnvironmentRevision: hostShellEnvironmentRevision,
