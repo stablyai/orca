@@ -199,7 +199,10 @@ export function useLinearIssueEditController({
               linearUpdateIssue(
                 providerSettings,
                 issue.id,
-                { labelIds: newLabelIds },
+                {
+                  labelIds: newLabelIds,
+                  ...(isRemoving ? { removedLabelIds: [labelId] } : { addedLabelIds: [labelId] })
+                },
                 issue.workspaceId
               )
           ),
