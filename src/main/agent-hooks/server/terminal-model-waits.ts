@@ -1,6 +1,7 @@
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import { CLAUDE_LATE_TOOL_RESULT_EVENT } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-prompt-turn-order'
 import { PaneTimers } from './program-status/pane-timers'
 import type { IncomingAgentHookEvent, NormalizedLocalHook } from './server-types'
 import { paneCacheKeyMatchesTab } from './server-status-identity'
@@ -131,7 +132,8 @@ export class TerminalModelWaits {
     const paneKey = this.host.resolvePaneKey(event.paneKey)
     const lead = event.toolAgentId === undefined
     // A nested Claude run by the lead's open tool is that tool's work, not the lead's turn.
-    if (this.fromNestedSession(paneKey, event)) {
+    // A tool result that outlived its turn opens no model time either.
+    if (name === CLAUDE_LATE_TOOL_RESULT_EVENT || this.fromNestedSession(paneKey, event)) {
       return
     }
     if (lead && TURN_ENDS.has(name)) {

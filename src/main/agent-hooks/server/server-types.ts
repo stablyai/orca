@@ -3,7 +3,11 @@ import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
 import type { RowAgentIdentity } from '../identity/pane-agent-identities'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { PersistedAgentExitEvidence } from './agent-exit-evidence'
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import type {
+  AgentHookEventPayload,
+  ClaudeToolResult
+} from '../../../shared/agent-hook-listener/listener-event'
+import type { AgentToolCallOwner } from '../tool-events/agent-tool-call-reader'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusObservation } from '../../../shared/agent-status/contracts/agent-status-observation'
 import type { LegacyPaneKeyAliasEntry } from '../../../shared/orca-profiles/persisted-state-types'
@@ -207,11 +211,18 @@ export type LastStatusFile = {
 
 export type NormalizedLocalHook = {
   event: AgentHookEventPayload | null
+  claudeToolResult?: ClaudeToolResult
   onAccepted?: () => void
   /** A Stop without its text whose transcript normalize skipped; read it off the event loop. */
   stopTranscriptPath?: string
   /** A Droid Stop's transcript, read off the event loop for the turn verdict Droid appends after it. */
   droidVerdictTranscriptPath?: string
+}
+
+/** What a local hook post may do: write its pane's status, and tell plugins of its tool call. */
+export type LocalHookAdmission = {
+  event: AgentHookEventPayload | null
+  toolCallOwner: AgentToolCallOwner
 }
 
 export type ServerStatusLineListener = ((event: ClaudeStatusLineRateLimits) => void) | null

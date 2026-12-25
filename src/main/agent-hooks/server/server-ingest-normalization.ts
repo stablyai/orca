@@ -23,7 +23,11 @@ import {
   bindOpenCodeTuiSession,
   isOpenCodeSharedServerPost
 } from '../../../shared/agent-hook-listener/opencode-session-registry'
-import type { EnrichedAgentHookEventPayload, NormalizedLocalHook } from './server-types'
+import type {
+  EnrichedAgentHookEventPayload,
+  LocalHookAdmission,
+  NormalizedLocalHook
+} from './server-types'
 import { AgentHookServerSavedStatus } from './server-saved-status'
 import { getClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
@@ -158,7 +162,11 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     }
     const previousRunningTask = this.state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)
     const previousActiveCron = this.state.claudeActiveSessionCronPaneKeys.has(paneKey)
-    const event = normalizeHookPayload(this.state, source, body, this.env, { isReplay })
+    const admitted: Pick<NormalizedLocalHook, 'claudeToolResult'> = {}
+    const event = normalizeHookPayload(this.state, source, body, this.env, {
+      isReplay,
+      onClaudeToolResult: (result) => (admitted.claudeToolResult = result)
+    })
     const transcriptPath = event?.providerSession?.transcriptPath
     if (transcriptPath) {
       // A wrapper's CLAUDE_CONFIG_DIR is only visible here; History scans it too (#23505).
@@ -168,20 +176,21 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     const nextActiveCron = this.state.claudeActiveSessionCronPaneKeys.has(paneKey)
     this.setClaudeBackgroundEvidence(paneKey, previousRunningTask, previousActiveCron)
     if (!event || event.paneKey !== paneKey) {
-      return { event }
+      return { event, ...admitted }
     }
     // Nested CLIs inherit pane keys; rejected status must not change the owner's background-work gate.
     return {
       event,
+      ...admitted,
       onAccepted: () => this.setClaudeBackgroundEvidence(paneKey, nextRunningTask, nextActiveCron)
     }
   }
 
-  /** Normalizes and applies one local hook; returns the row that owns its tool call, if any. */
+  /** Normalizes and applies one local hook; null when its pane refuses it. */
   protected ingestLocalHook(
     source: AgentHookSource,
     aliasedBody: unknown
-  ): NormalizedLocalHook['event'] {
+  ): LocalHookAdmission | null {
     if (!this.localHooks.accepts(source, aliasedBody)) {
       return null
     }
@@ -230,9 +239,12 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
         this.transcriptPolls.schedule(source, aliasedBody, enriched)
         this.localHooks.notifyFirst(source, aliasedBody, enriched.paneKey)
       }
-      return event
+      return { event, toolCallOwner: normalized.claudeToolResult ?? event }
     }
-    return null
+    const result = normalized.event ? undefined : normalized.claudeToolResult
+    return result && this.paneGate.decide(result.paneKey, { source, ...result }) === 'accept'
+      ? { event: null, toolCallOwner: result }
+      : null
   }
 
   // Spool records are durable replay evidence, not a live observation.

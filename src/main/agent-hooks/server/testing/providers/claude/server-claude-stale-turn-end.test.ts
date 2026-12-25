@@ -7,9 +7,12 @@ vi.mock('../../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: 
 
 const SESSION_1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const SESSION_2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+const SESSION_3 = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const PROMPT_1 = '11111111-1111-4111-8111-111111111111'
 const PROMPT_2 = '22222222-2222-4222-8222-222222222222'
 const PROMPT_3 = '33333333-3333-4333-8333-333333333333'
+const TEAMMATE = 'areviewer-0123456789abcdef'
+const ONE_SHOT = 'a0123456789abcdef'
 let server: AgentHookServer
 
 async function hook(sessionId: string, payload: Record<string, unknown>) {
@@ -142,4 +145,58 @@ it('never lets a late Claude tool result reopen a turn or replace a newer turn, 
     prompt: 'third',
     providerSession: { id: SESSION_2 }
   })
+
+  // Children share the lead's prompt_id, and their results can outlive their own turn or session.
+  const child = { agent_id: TEAMMATE, prompt_id: PROMPT_3 }
+  await hook(SESSION_2, { hook_event_name: 'PreToolUse', ...child, ...call('e') })
+  await hook(SESSION_2, { hook_event_name: 'PostToolUse', ...child, ...call('e') })
+  expect(row()).toMatchObject({ state: 'working', subagents: [{ state: 'working' }] })
+  await hook(SESSION_2, { hook_event_name: 'SubagentStop', ...child })
+  await hook(SESSION_2, { hook_event_name: 'TeammateIdle', teammate_name: 'reviewer' })
+  await hook(SESSION_2, { hook_event_name: 'PostToolUse', ...child, ...call('e') })
+  await hook(SESSION_2, { hook_event_name: 'PostToolUseFailure', ...child, ...call('e') })
+  expect(row()).toMatchObject({ state: 'done', subagents: [{ state: 'idle' }] })
+
+  const oneShot = { agent_id: ONE_SHOT, prompt_id: PROMPT_3 }
+  await hook(SESSION_2, { hook_event_name: 'PreToolUse', ...oneShot, ...call('f') })
+  await hook(SESSION_2, { hook_event_name: 'PreToolUse', ...oneShot, ...call('g') })
+  await hook(SESSION_2, { hook_event_name: 'Elicitation', ...oneShot, mcp_server_name: 'forms' })
+  await hook(SESSION_2, { hook_event_name: 'PostToolUse', ...oneShot, ...call('f') })
+  expect(row().state).toBe('waiting')
+  await hook(SESSION_2, { hook_event_name: 'SessionEnd', reason: 'clear' })
+  await hook(SESSION_3, { hook_event_name: 'SessionStart', source: 'clear' })
+  await hook(SESSION_2, { hook_event_name: 'PostToolUse', ...oneShot, ...call('g') })
+  expect(row()).toMatchObject({ state: 'done', providerSession: { id: SESSION_3 } })
+  expect(row().subagents ?? []).toEqual([])
+})
+
+it('settles a Claude turn whose Bash call ran nested sessions, though its result lands after its Stop', async () => {
+  const bash = { tool_name: 'Bash', tool_input: { command: 'claude -p hi' }, tool_use_id: 'bash' }
+  const nestedStart = async (sessionId: string, promptId: string) => {
+    await hook(sessionId, { hook_event_name: 'SessionStart', source: 'startup' })
+    await hook(sessionId, {
+      hook_event_name: 'UserPromptSubmit',
+      prompt: 'nested',
+      prompt_id: promptId
+    })
+  }
+  const nestedEnd = async (sessionId: string, promptId: string) => {
+    await hook(sessionId, { hook_event_name: 'Stop', prompt_id: promptId })
+    await hook(sessionId, { hook_event_name: 'SessionEnd', reason: 'other' })
+    await hook(sessionId, { hook_event_name: 'PostToolUse', prompt_id: promptId, ...bash })
+  }
+  await hook(SESSION_1, {
+    hook_event_name: 'UserPromptSubmit',
+    prompt: 'lead',
+    prompt_id: PROMPT_1
+  })
+  await hook(SESSION_1, { hook_event_name: 'PreToolUse', prompt_id: PROMPT_1, ...bash })
+  await nestedStart(SESSION_2, PROMPT_2)
+  await nestedStart(SESSION_3, PROMPT_3)
+  await nestedEnd(SESSION_2, PROMPT_2)
+  await nestedEnd(SESSION_3, PROMPT_3)
+
+  await hook(SESSION_1, { hook_event_name: 'Stop', prompt_id: PROMPT_1 })
+  await hook(SESSION_1, { hook_event_name: 'PostToolUse', prompt_id: PROMPT_1, ...bash })
+  expect(row()).toMatchObject({ state: 'done', providerSession: { id: SESSION_1 } })
 })

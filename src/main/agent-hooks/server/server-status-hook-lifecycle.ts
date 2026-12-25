@@ -11,11 +11,11 @@ import { AgentHookServerIngestRemote } from './server-ingest-remote'
 import { PaneClaudeAgentViews } from './pane-claude-agent-views'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import {
   isServerRow,
   type EnrichedAgentHookEventPayload,
-  type HookServerStartOptions
+  type HookServerStartOptions,
+  type LocalHookAdmission
 } from './server-types'
 import { respondAfterAgentToolPluginHooks } from '../tool-events/agent-tool-plugin-hooks'
 import { clearAgentToolCallInputs } from '../tool-events/agent-tool-input-cache'
@@ -71,12 +71,14 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     res: ServerResponse,
     source: AgentHookSource,
     body: unknown,
-    accepted: AgentHookEventPayload | null
+    admission: LocalHookAdmission | null
   ): Promise<void> {
-    if (accepted && source === 'claude' && this.claudePermissionHooks.hold(req, res, accepted)) {
+    const event = admission?.event
+    if (event && source === 'claude' && this.claudePermissionHooks.hold(req, res, event)) {
       return
     }
-    await respondAfterAgentToolPluginHooks(res, source, body, req.headers, accepted)
+    const owner = admission?.toolCallOwner ?? null
+    await respondAfterAgentToolPluginHooks(res, source, body, req.headers, owner)
   }
 
   claudeSubagentInView(paneKeys: Iterable<string>): boolean {

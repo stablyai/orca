@@ -9,10 +9,17 @@ import { buildClaudeStatusPayload } from './claude-status-build'
 // Covers direct plugin calls and plugin agent calls (toolu_plugin_agent_); Claude Code makes both for a plugin.
 const CLAUDE_PLUGIN_TOOL_USE_ID_PREFIX = 'toolu_plugin_'
 
+export function isClaudeToolResult(eventName: unknown): boolean {
+  return eventName === 'PostToolUse' || eventName === 'PostToolUseFailure'
+}
+
+/** Claude does not wait for these hooks, so they can land after their turn or session ended. */
+export function isClaudePostToolEvent(eventName: unknown): boolean {
+  return isClaudeToolResult(eventName) || eventName === 'PostToolBatch'
+}
+
 export function isClaudeToolEvent(eventName: unknown): boolean {
-  return (
-    eventName === 'PreToolUse' || eventName === 'PostToolUse' || eventName === 'PostToolUseFailure'
-  )
+  return eventName === 'PreToolUse' || isClaudeToolResult(eventName)
 }
 
 export function reportedClaudeStateName(
@@ -66,7 +73,7 @@ export function restatePluginToolCall(
   }
   const eventToolUseId = readFirstString(hookPayload, ['tool_use_id', 'toolUseId'])
   if (
-    (eventName === 'PostToolUse' || eventName === 'PostToolUseFailure') &&
+    isClaudeToolResult(eventName) &&
     eventToolUseId !== undefined &&
     eventToolUseId !== lead.waitingToolUseId
   ) {

@@ -6,8 +6,7 @@ import {
   claudeRosterHasRuntimeWorkingSubagent,
   foldClaudeBackgroundTasksIntoRoster,
   isClaudeChildTurnEndEvent,
-  reapUnconfirmedRestoredClaudeSubagents,
-  upsertWorkingClaudeSubagent
+  reapUnconfirmedRestoredClaudeSubagents
 } from './lifecycle/claude-subagent-roster'
 import type { HookListenerState } from '../../listener-state'
 import { readFirstString } from '../../interactive-tool'
@@ -30,8 +29,13 @@ import {
 } from './lifecycle/claude-pane-hold-evidence'
 import { buildClaudeStatusPayload } from './lifecycle/claude-status-build'
 import {
+  isResultFromReplacedClaudeSession,
+  trackClaudeChildActivity
+} from './lifecycle/claude-child-activity'
+import {
   claudeStateBeforeWait,
   claudeWaitRequest,
+  isResultOfAnotherClaudeCall,
   restateWaitOnAnotherClaudeCall,
   settleClaudeToolBatch
 } from './lifecycle/claude-tool-request-wait'
@@ -51,8 +55,6 @@ import {
   reportedClaudeStateName,
   restatePluginToolCall
 } from './lifecycle/claude-tool-events'
-
-const CLAUDE_HOOK_AGENT_ID_PREFIX = 'hook-agent-'
 
 export function normalizeClaudeEvent(
   state: HookListenerState,
@@ -153,6 +155,9 @@ export function normalizeClaudeEvent(
       updateToolSnapshot: true
     })
   }
+  if (isResultFromReplacedClaudeSession(state, eventName, paneKey, eventAgentId, hookPayload)) {
+    return null
+  }
   if (eventName === 'PostToolBatch') {
     return settleClaudeToolBatch(state, eventName, promptText, paneKey, hookPayload, eventAgentId)
   }
@@ -190,15 +195,8 @@ export function normalizeClaudeEvent(
   const isWaitingInducing = reportedStateName === 'waiting'
   const subagentOriginId =
     !isWaitingInducing && isClaudeToolEvent(eventName) ? eventAgentId : undefined
-  // Why: `"type": "agent"` hook runs emit tool hooks (agent_type only if inherited) but never SubagentStop, so their row would stay working forever; real children may be untyped and start-less.
-  const isClaudeHookAgent = eventAgentId?.startsWith(CLAUDE_HOOK_AGENT_ID_PREFIX) === true
-  if (eventAgentId && (subagentOriginId || isWaitingInducing) && !isClaudeHookAgent) {
-    upsertWorkingClaudeSubagent(
-      getOrCreateClaudeSubagentRoster(state, paneKey),
-      eventAgentId,
-      { agentType: readString(hookPayload, 'agent_type') },
-      Date.now()
-    )
+  if (eventAgentId && (subagentOriginId || isWaitingInducing)) {
+    trackClaudeChildActivity(state, eventName, paneKey, eventAgentId, hookPayload)
   }
   if (subagentOriginId) {
     const lead = state.claudeLeadStateByPaneKey.get(paneKey)
@@ -207,12 +205,7 @@ export function normalizeClaudeEvent(
         workingChildEvidence: true
       })
     }
-    const isParallelSiblingCompletionDuringChildQuestion =
-      (eventName === 'PostToolUse' || eventName === 'PostToolUseFailure') &&
-      lead.waitingToolUseId !== undefined &&
-      eventToolUseId !== undefined &&
-      eventToolUseId !== lead.waitingToolUseId
-    if (isParallelSiblingCompletionDuringChildQuestion) {
+    if (isResultOfAnotherClaudeCall(state, eventName, paneKey, hookPayload, lead)) {
       // Restating the wait would replace the prompt row a receiver holds against other agents.
       return null
     }

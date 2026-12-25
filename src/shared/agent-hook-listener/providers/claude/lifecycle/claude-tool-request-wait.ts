@@ -13,7 +13,7 @@ import { buildClaudeCachedLeadStatusPayload } from './claude-lifecycle-events'
 import { resolveClaudePaneStatus } from './claude-pane-hold-evidence'
 import { setClaudeMainAgentTurnState } from './claude-roster-state'
 import { buildClaudeStatusPayload } from './claude-status-build'
-import { isClaudePluginToolUseId } from './claude-tool-events'
+import { isClaudePluginToolUseId, isClaudeToolResult } from './claude-tool-events'
 
 /** A batch end proves its listed requests ended, not that the owner's current prompt did or that work began. */
 export function settleClaudeToolBatch(
@@ -65,7 +65,27 @@ export function settleClaudeToolBatch(
   })
 }
 
-/** A lead result, late or from a parallel call, for another call than the one the pane waits on. */
+/** A tool result, late or from a parallel call, for another call than the one the pane waits on. */
+export function isResultOfAnotherClaudeCall(
+  state: HookListenerState,
+  eventName: unknown,
+  paneKey: string,
+  hookPayload: Record<string, unknown>,
+  { waitingToolUseId }: ClaudeLeadTurnState
+): boolean {
+  const toolUseId = readFirstString(hookPayload, ['tool_use_id', 'toolUseId'])
+  if (!isClaudeToolResult(eventName) || toolUseId === undefined || toolUseId === waitingToolUseId) {
+    return false
+  }
+  // Only an MCP call can own a dialog, so another tool's result never answers it.
+  return (
+    waitingToolUseId !== undefined ||
+    (claudeHasOpenElicitation(state, paneKey) &&
+      readString(hookPayload, 'tool_name')?.startsWith('mcp__') !== true)
+  )
+}
+
+/** Keeps the pane's wait when a lead result is for another call. */
 export function restateWaitOnAnotherClaudeCall(
   state: HookListenerState,
   eventName: unknown,
@@ -73,13 +93,10 @@ export function restateWaitOnAnotherClaudeCall(
   hookPayload: Record<string, unknown>
 ): { payload: ParsedAgentStatusPayload | null } | null {
   const lead = state.claudeLeadStateByPaneKey.get(paneKey)
-  const toolUseId = readFirstString(hookPayload, ['tool_use_id', 'toolUseId'])
   if (
     lead?.state !== 'waiting' ||
-    toolUseId === undefined ||
-    toolUseId === lead.waitingToolUseId ||
     readString(hookPayload, 'agent_id') !== undefined ||
-    (eventName !== 'PostToolUse' && eventName !== 'PostToolUseFailure')
+    !isResultOfAnotherClaudeCall(state, eventName, paneKey, hookPayload, lead)
   ) {
     return null
   }
@@ -95,13 +112,7 @@ export function restateWaitOnAnotherClaudeCall(
       })
     }
   }
-  // Only an MCP call can own a dialog, so another tool's result never answers it.
-  const waitsOnDialog =
-    claudeHasOpenElicitation(state, paneKey) &&
-    readString(hookPayload, 'tool_name')?.startsWith('mcp__') !== true
-  return lead.waitingToolUseId !== undefined || waitsOnDialog
-    ? { payload: buildClaudeCachedLeadStatusPayload(state, eventName, paneKey, hookPayload) }
-    : null
+  return { payload: buildClaudeCachedLeadStatusPayload(state, eventName, paneKey, hookPayload) }
 }
 
 /** The request a new wait belongs to; an Elicitation after a permission must not inherit its ID. */
