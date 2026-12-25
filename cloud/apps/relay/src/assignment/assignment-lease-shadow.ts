@@ -46,7 +46,7 @@ export class AssignmentLeaseShadow {
     relayHostId: string
     helloEpoch: number
   }): Promise<AssignmentLeaseClass> | null {
-    if (!this.input.enabled()) return null
+    if (!this.input.enabled()) { return null }
     return classifyAssignmentLease({ ...input, key: this.input.key, cellId: this.input.cellId })
   }
 
@@ -55,9 +55,9 @@ export class AssignmentLeaseShadow {
       .then((leaseClass) => {
         const shadowClass: AssignmentLeaseShadowClass =
           leaseClass === 'valid' ? (dbValid ? 'agree' : 'disagree') : leaseClass
-        if (!dbValid) this.dbRefused += 1
+        if (!dbValid) { this.dbRefused += 1 }
         this.classes.set(shadowClass, (this.classes.get(shadowClass) ?? 0) + 1)
-        if (this.dbReadMs.length < MAX_DB_READ_SAMPLES) this.dbReadMs.push(dbReadMs)
+        if (this.dbReadMs.length < MAX_DB_READ_SAMPLES) { this.dbReadMs.push(dbReadMs) }
         this.flushIfDue()
       })
       .catch(() => undefined)
@@ -65,7 +65,7 @@ export class AssignmentLeaseShadow {
 
   private flushIfDue(): void {
     const now = this.now()
-    if (now - this.windowStartedAt < WINDOW_MS) return
+    if (now - this.windowStartedAt < WINDOW_MS) { return }
     const log = this.input.log ?? console.log
     log(
       JSON.stringify({

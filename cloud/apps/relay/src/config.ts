@@ -275,7 +275,7 @@ export type RelayConfig = {
 
 function canonicalOrigin(value: string, name: string): string {
   const url = new URL(value)
-  if (url.origin !== value || url.pathname !== '/') throw new Error(`${name} must be an origin`)
+  if (url.origin !== value || url.pathname !== '/') { throw new Error(`${name} must be an origin`) }
   const loopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(url.hostname)
   if (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) {
     throw new Error(`${name} must use HTTPS outside loopback development`)
@@ -348,7 +348,7 @@ export function loadRelayConfig(env: NodeJS.ProcessEnv = process.env): RelayConf
     throw new Error('connection unobserved bound must leave ordinary admission capacity')
   }
   const cells = parsed.ORCA_RELAY_ROLE === 'director' ? configuredCells : [ownCell]
-  if (cells.length === 0) throw new Error('director requires at least one configured cell')
+  if (cells.length === 0) { throw new Error('director requires at least one configured cell') }
   if (new Set(cells.map(({ id }) => id)).size !== cells.length) {
     throw new Error('relay cell ids must be unique')
   }

@@ -48,7 +48,7 @@ export class ReserveLedgerWriter {
   }
 
   stop(): void {
-    if (this.timer) clearInterval(this.timer)
+    if (this.timer) { clearInterval(this.timer) }
     this.timer = null
   }
 
@@ -95,7 +95,7 @@ export class ReserveLedgerWriter {
     for (const entry of batch) {
       const key = `${entry.userId}\u0000${entry.relayHostId}`
       const known = latest.get(key)
-      if (!known || entry.epoch > known.epoch) latest.set(key, entry)
+      if (!known || entry.epoch > known.epoch) { latest.set(key, entry) }
     }
     await this.upsert([...latest.values()])
   }
@@ -161,7 +161,7 @@ export class ReserveLedgerWriter {
 
   private logSummary(): void {
     const now = this.now()
-    if (now - this.summaryAt < SUMMARY_INTERVAL_MS) return
+    if (now - this.summaryAt < SUMMARY_INTERVAL_MS) { return }
     this.summaryAt = now
     ;(this.input.log ?? ((line: string) => console.log(line)))(
       JSON.stringify({
@@ -204,7 +204,7 @@ export async function reconcileReserveLedger(input: {
       demoted += 1
       continue
     }
-    if (row && row.epoch >= seat.epoch) continue
+    if (row && row.epoch >= seat.epoch) { continue }
     input.writer.enqueue(seat)
     upserted += 1
   }

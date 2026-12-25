@@ -18,7 +18,7 @@ export class AssignmentIdentityQueue {
     try {
       return await result
     } finally {
-      if (this.tails.get(key) === tail) this.tails.delete(key)
+      if (this.tails.get(key) === tail) { this.tails.delete(key) }
     }
   }
 }

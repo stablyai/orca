@@ -232,8 +232,8 @@ export class ShadowSeatDirectory {
     this.required = new Set([...required].filter((cellId) => wanted.has(cellId)))
     this.heartbeats = heartbeats
     for (const [cellId, cursor] of this.cells) {
-      if (wanted.has(cellId)) continue
-      for (const key of cursor.seats.keys()) this.unindex(key, cellId)
+      if (wanted.has(cellId)) { continue }
+      for (const key of cursor.seats.keys()) { this.unindex(key, cellId) }
       this.cells.delete(cellId)
     }
     for (const cellId of wanted) {
@@ -246,7 +246,7 @@ export class ShadowSeatDirectory {
   // The `since` cursor for the next poll, or undefined to ask for a full snapshot.
   since(cellId: string): string | undefined {
     const cursor = this.cells.get(cellId)
-    if (cursor?.incarnation === undefined || cursor.seq === undefined) return undefined
+    if (cursor?.incarnation === undefined || cursor.seq === undefined) { return undefined }
     return `${cursor.incarnation}:${cursor.seq}`
   }
 
@@ -258,7 +258,7 @@ export class ShadowSeatDirectory {
 
   private applyResponse(cellId: string, response: SeatFeedResponse, now: number, polledAt: number): void {
     const cursor = this.cells.get(cellId)
-    if (!cursor) return
+    if (!cursor) { return }
     if (response.cellId !== cellId) {
       this.fail(cellId, 'cell_id_mismatch')
       return
@@ -268,7 +268,7 @@ export class ShadowSeatDirectory {
       this.replaceSeats(cursor, response.full, now, response.incarnation)
       for (const left of response.recentlyLeft ?? []) {
         const key = hostKey(left.userId, left.relayHostId)
-        if (cursor.seats.has(key)) continue
+        if (cursor.seats.has(key)) { continue }
         this.rememberLeft(key, {
           cellId,
           epoch: left.epoch,
@@ -320,7 +320,7 @@ export class ShadowSeatDirectory {
   // Applied state only: what the cell last said its switch is, never the desired object.
   admitModeOf(cellId: string): 'db' | 'reserve' {
     const cursor = this.cells.get(cellId)
-    if (cursor?.admitModeEffective) return cursor.admitModeEffective
+    if (cursor?.admitModeEffective) { return cursor.admitModeEffective }
     return cursor?.flagsApplied?.flags.admitMode === 'reserve' ? 'reserve' : 'db'
   }
 
@@ -336,14 +336,14 @@ export class ShadowSeatDirectory {
 
   seatsOnCell(cellId: string): { userId: string; relayHostId: string; seat: ShadowSeat }[] {
     const cursor = this.cells.get(cellId)
-    if (!cursor) return []
+    if (!cursor) { return [] }
     return [...cursor.seats].map(([key, seat]) => ({ ...parseHostKey(key), seat }))
   }
 
   // An old cell (404) has no feed; its last known seats stay, marked by status.
   markNoFeed(cellId: string, now: number, runtimeIncarnation?: string): void {
     const cursor = this.cells.get(cellId)
-    if (!cursor) return
+    if (!cursor) { return }
     cursor.status = 'no-feed'
     cursor.lastAnsweredAt = now
     cursor.incarnation = undefined
@@ -368,26 +368,26 @@ export class ShadowSeatDirectory {
 
   fail(cellId: string, reason: string): void {
     const cursor = this.cells.get(cellId)
-    if (!cursor) return
-    if (cursor.status !== 'pending' && cursor.status !== 'no-feed') cursor.status = 'unverifiable'
+    if (!cursor) { return }
+    if (cursor.status !== 'pending' && cursor.status !== 'no-feed') { cursor.status = 'unverifiable' }
     cursor.lastFailure = reason
   }
 
   // Completeness waits only for required live cells’ feed/404 answers, not dead/empty/isolated cells.
   isComplete(): boolean {
-    if (this.required.size === 0) return false
+    if (this.required.size === 0) { return false }
     for (const cellId of this.required) {
-      if (this.cells.get(cellId)?.lastAnsweredAt === undefined) return false
+      if (this.cells.get(cellId)?.lastAnsweredAt === undefined) { return false }
     }
     return true
   }
 
   // Database liveness from <=30s-old cell list; expired-since-read heartbeat is unknown pending refresh.
   cellLiveness(cellId: string, now: number): 'live' | 'unlive' | 'unknown' {
-    if (!this.heartbeats) return this.cells.has(cellId) ? 'live' : 'unlive'
+    if (!this.heartbeats) { return this.cells.has(cellId) ? 'live' : 'unlive' }
     const expiresAt = this.heartbeats.expiresAt.get(cellId)
-    if (expiresAt === undefined) return 'unlive'
-    if (expiresAt > now) return 'live'
+    if (expiresAt === undefined) { return 'unlive' }
+    if (expiresAt > now) { return 'live' }
     return expiresAt > this.heartbeats.readAt ? 'unknown' : 'unlive'
   }
 
@@ -410,12 +410,12 @@ export class ShadowSeatDirectory {
   observeDatabaseEpoch(userId: string, relayHostId: string, epoch: number, now: number): number {
     const key = hostKey(userId, relayHostId)
     const known = this.databaseEpochs.get(key)
-    if (known && known.epoch >= epoch) return known.firstSeenAt
+    if (known && known.epoch >= epoch) { return known.firstSeenAt }
     this.databaseEpochs.delete(key)
     this.databaseEpochs.set(key, { epoch, firstSeenAt: now })
     if (this.databaseEpochs.size > SHADOW_SEAT_RECENTLY_LEFT_MAX_HOSTS) {
       const oldest = this.databaseEpochs.keys().next().value
-      if (oldest !== undefined) this.databaseEpochs.delete(oldest)
+      if (oldest !== undefined) { this.databaseEpochs.delete(oldest) }
     }
     return now
   }
@@ -430,7 +430,7 @@ export class ShadowSeatDirectory {
     const userIds = new Set<string>()
     for (const keys of [this.hosts.keys(), this.recentlyLeft.keys()]) {
       for (const key of keys) {
-        if (key.endsWith(suffix)) userIds.add(key.slice(0, -suffix.length))
+        if (key.endsWith(suffix)) { userIds.add(key.slice(0, -suffix.length)) }
       }
     }
     return [...userIds].sort()
@@ -444,7 +444,7 @@ export class ShadowSeatDirectory {
 
   cellState(cellId: string): SeatFeedCellState | undefined {
     const cursor = this.cells.get(cellId)
-    if (!cursor) return undefined
+    if (!cursor) { return undefined }
     const { seats: _seats, ...state } = cursor
     return state
   }
@@ -470,7 +470,7 @@ export class ShadowSeatDirectory {
         }
         // A cross-check only: closing sockets keep it briefly below the map.
         const controls = cursor.reportedControls
-        if (controls !== undefined && controls < seatCount) controlsBelowMapCells += 1
+        if (controls !== undefined && controls < seatCount) { controlsBelowMapCells += 1 }
         oldestLiveAgeMs = Math.max(oldestLiveAgeMs, now - (cursor.lastLiveAt ?? now))
       }
     }
@@ -494,8 +494,8 @@ export class ShadowSeatDirectory {
   ): number | null {
     let seq = cursor.seq ?? 0
     for (const change of changes) {
-      if (change.seq <= seq) continue
-      if (change.seq !== seq + 1) return null
+      if (change.seq <= seq) { continue }
+      if (change.seq !== seq + 1) { return null }
       seq = change.seq
       const key = hostKey(change.userId, change.relayHostId)
       // A booking is not a seat and carries no generation.
@@ -505,7 +505,7 @@ export class ShadowSeatDirectory {
       }
       const seat = cursor.seats.get(key)
       // A superseded generation's leave can arrive after its successor's join.
-      if (seat && change.generation < seat.generation) continue
+      if (seat && change.generation < seat.generation) { continue }
       if (change.kind === 'join') {
         this.seat(cursor, key, {
           cellId: cursor.cellId,
@@ -539,12 +539,10 @@ export class ShadowSeatDirectory {
             at: change.at
           })
         }
-      } else if (change.kind === 'drain-only' || change.kind === 'active') {
+      } else if (seat && (change.kind === 'drain-only' || change.kind === 'active')) {
         // `active`: a token refresh lifted an auth-expiry drain-only.
-        if (seat) {
-          seat.state = change.kind
-          seat.observedAt = now
-        }
+        seat.state = change.kind
+        seat.observedAt = now
       }
     }
     return seq
@@ -569,7 +567,7 @@ export class ShadowSeatDirectory {
       })
     }
     for (const [key, seat] of cursor.seats) {
-      if (next.has(key)) continue
+      if (next.has(key)) { continue }
       this.unseat(cursor, key)
       this.rememberLeft(key, {
         cellId: cursor.cellId,
@@ -580,7 +578,7 @@ export class ShadowSeatDirectory {
         at: now
       })
     }
-    for (const [key, seat] of next) this.seat(cursor, key, seat)
+    for (const [key, seat] of next) { this.seat(cursor, key, seat) }
   }
 
   private seat(cursor: CellCursor, key: string, seat: ShadowSeat): void {
@@ -591,7 +589,7 @@ export class ShadowSeatDirectory {
       this.hosts.set(key, seats)
     }
     seats.set(cursor.cellId, seat)
-    if (this.onOutranked && seats.size > 1) this.joinedSinceApply.add(key)
+    if (this.onOutranked && seats.size > 1) { this.joinedSinceApply.add(key) }
   }
 
   // Judge after full response applies mode, once per join. Later reserve flips/lost demotes/later lower epochs rely on silence close or reconcile.
@@ -599,20 +597,20 @@ export class ShadowSeatDirectory {
     const report = this.onOutranked
     const keys = [...this.joinedSinceApply]
     this.joinedSinceApply.clear()
-    if (!report) return
+    if (!report) { return }
     for (const key of keys) {
       const seats = [...(this.hosts.get(key)?.values() ?? [])]
       for (const seat of seats) {
-        if (seat.state !== 'active' || this.admitModeOf(seat.cellId) !== 'reserve') continue
+        if (seat.state !== 'active' || this.admitModeOf(seat.cellId) !== 'reserve') { continue }
         const by = seats.find((other) => seatOutranks(other, seat))
-        if (!by) continue
+        if (!by) { continue }
         const { cellId, epoch, joinedAt } = seat
         const reported = `${key}\u0000${cellId}\u0000${epoch}\u0000${joinedAt}`
-        if (this.reportedOutranked.has(reported)) continue
+        if (this.reportedOutranked.has(reported)) { continue }
         this.reportedOutranked.add(reported)
         if (this.reportedOutranked.size > SHADOW_SEAT_OUTRANKED_REPORTS_MAX) {
           const oldest = this.reportedOutranked.values().next().value
-          if (oldest !== undefined) this.reportedOutranked.delete(oldest)
+          if (oldest !== undefined) { this.reportedOutranked.delete(oldest) }
         }
         report({ ...parseHostKey(key), cellId, epoch, joinedAt, byCellId: by.cellId })
       }
@@ -626,19 +624,19 @@ export class ShadowSeatDirectory {
 
   private unindex(key: string, cellId: string): void {
     const seats = this.hosts.get(key)
-    if (!seats) return
+    if (!seats) { return }
     seats.delete(cellId)
-    if (seats.size === 0) this.hosts.delete(key)
+    if (seats.size === 0) { this.hosts.delete(key) }
   }
 
   private rememberBooking(key: string, cellId: string, epoch: number, at: number): void {
     const known = this.bookings.get(key)
-    if (known && known.epoch > epoch) return
+    if (known && known.epoch > epoch) { return }
     this.bookings.delete(key)
     this.bookings.set(key, { cellId, epoch, at })
     if (this.bookings.size > SHADOW_SEAT_RECENTLY_LEFT_MAX_HOSTS) {
       const oldest = this.bookings.keys().next().value
-      if (oldest !== undefined) this.bookings.delete(oldest)
+      if (oldest !== undefined) { this.bookings.delete(oldest) }
     }
   }
 
@@ -652,9 +650,9 @@ export class ShadowSeatDirectory {
     this.recentlyLeft.set(key, entries)
     const cutoff = entry.at - SHADOW_SEAT_RECENTLY_LEFT_TTL_MS
     for (const [oldestKey, oldest] of this.recentlyLeft) {
-      const newest = oldest[oldest.length - 1]
+      const newest = oldest.at(-1)
       const withinBound = this.recentlyLeft.size <= SHADOW_SEAT_RECENTLY_LEFT_MAX_HOSTS
-      if (withinBound && newest && newest.at > cutoff) break
+      if (withinBound && newest && newest.at > cutoff) { break }
       this.recentlyLeft.delete(oldestKey)
     }
   }
@@ -722,9 +720,9 @@ export function startShadowSeatPoller(
   const identity = reusedIdentityToken(() => tokenProvider(audience), now, IDENTITY_TOKEN_REUSE_MS)
 
   const refreshCells = async (): Promise<void> => {
-    if (cellListInFlight) return
-    if (cellsReadAt !== undefined && now() - cellsReadAt < SHADOW_SEAT_CELL_LIST_REFRESH_MS) return
-    if (now() < cellListRetryAt) return
+    if (cellListInFlight) { return }
+    if (cellsReadAt !== undefined && now() - cellsReadAt < SHADOW_SEAT_CELL_LIST_REFRESH_MS) { return }
+    if (now() < cellListRetryAt) { return }
     cellListInFlight = true
     try {
       const readAt = now()
@@ -768,9 +766,9 @@ export function startShadowSeatPoller(
     const url = new URL('/v1/admin/cell-seats', cell.cellUrl)
     const polledAt = now()
     const since = directory.since(cell.cellId)
-    if (since !== undefined) url.searchParams.set('since', since)
+    if (since !== undefined) { url.searchParams.set('since', since) }
     // Placing on reserve cells: keeps each cell's dead-man from flipping it back to db.
-    if (options.reserver?.()) url.searchParams.set('reserver', '1')
+    if (options.reserver?.()) { url.searchParams.set('reserver', '1') }
     // Outside the request: a token this director cannot mint says nothing about the cell.
     const token = await identity()
     const response = await fetchImpl(url, {
@@ -780,9 +778,9 @@ export function startShadowSeatPoller(
       reachability.unanswered(cell.cellId, now())
       throw error
     })
-    if (stopped) return false
-    if (isNoBackendStatus(response.status)) reachability.unanswered(cell.cellId, now())
-    else reachability.answered(cell.cellId)
+    if (stopped) { return false }
+    if (isNoBackendStatus(response.status)) { reachability.unanswered(cell.cellId, now()) }
+    else { reachability.answered(cell.cellId) }
     if (response.status === 404) {
       await response.body?.cancel().catch(() => undefined)
       directory.markNoFeed(cell.cellId, now(), cell.incarnation)
@@ -803,11 +801,11 @@ export function startShadowSeatPoller(
   }
 
   const poll = async (cell: SeatFeedCell): Promise<void> => {
-    if (inFlight.has(cell.cellId)) return
+    if (inFlight.has(cell.cellId)) { return }
     inFlight.add(cell.cellId)
     try {
       let page = 1
-      while ((await fetchPage(cell)) && page < MAX_PAGES_PER_POLL) page += 1
+      while ((await fetchPage(cell)) && page < MAX_PAGES_PER_POLL) { page += 1 }
     } catch (error) {
       directory.fail(
         cell.cellId,
@@ -819,13 +817,13 @@ export function startShadowSeatPoller(
   }
 
   const round = async (awaitPolls: boolean): Promise<void> => {
-    if (stopped) return
+    if (stopped) { return }
     const refresh = refreshCells()
     // Await only the first cell list; later slow refreshes must not skip a poll round.
-    if (cellsReadAt === undefined) await refresh
+    if (cellsReadAt === undefined) { await refresh }
     // A slow cell holds only its own slot; the timer never waits on it.
     const polls = cells.map((cell) => poll(cell))
-    if (awaitPolls) await Promise.all([refresh, ...polls])
+    if (awaitPolls) { await Promise.all([refresh, ...polls]) }
     if (now() - lastSummaryAt >= SUMMARY_INTERVAL_MS) {
       lastSummaryAt = now()
       log(JSON.stringify({ event: 'orca_relay_shadow_seat_summary', ...directory.summary(now()) }))
@@ -851,8 +849,8 @@ export function startShadowSeatPoller(
     deadCellVerdict: (cellId, at) => {
       // Count peers with feed evidence, plus the candidate: PostgreSQL reserve implies a feed image, even if director restarted after it died.
       const feedCells = cells.filter((cell) => {
-        if ((cell.capacityRequests ?? 1) <= 0) return false
-        if (cell.cellId === cellId) return true
+        if ((cell.capacityRequests ?? 1) <= 0) { return false }
+        if (cell.cellId === cellId) { return true }
         const state = directory.cellState(cell.cellId)
         return state?.status !== 'no-feed' && state?.lastLiveAt !== undefined
       })

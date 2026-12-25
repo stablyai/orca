@@ -75,7 +75,7 @@ export function parseIp(text: string): { v6: boolean; value: bigint } | null {
   const left = head ? head.split(':') : []
   const right = tail ? tail.split(':') : []
   const fill = tail === undefined ? 0 : 8 - left.length - right.length
-  const groups = [...left, ...new Array<string>(Math.max(fill, 0)).fill('0'), ...right]
+  const groups = [...left, ...Array.from({ length: Math.max(fill, 0) }, () => '0'), ...right]
   if (groups.length !== 8 || (tail !== undefined && fill < 1) || groups.some((g) => !/^[0-9a-fA-F]{1,4}$/.test(g))) { return null }
   return { v6: true, value: groups.reduce((acc, g) => (acc << 16n) | BigInt(Number.parseInt(g, 16)), 0n) }
 }

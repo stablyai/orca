@@ -52,7 +52,7 @@ export type PushServerOptions = {
 type PushVariables = { hostFingerprint: string }
 
 export function readBearer(header: string | undefined): string | null {
-  if (!header) return null
+  if (!header) { return null }
   const [scheme, ...rest] = header.split(' ')
   const token = rest.join(' ').trim()
   return scheme?.toLowerCase() === 'bearer' && token.length > 0 ? token : null
@@ -159,16 +159,16 @@ export function createPushServer(
 
   const bearerSession: MiddlewareHandler<{ Variables: PushVariables }> = async (context, next) => {
     const ip = readClientIp(context, config.trustedProxyHops)
-    if (!invalidBearerIps.available(ip)) return context.json({ error: 'rate_limited' }, 429)
+    if (!invalidBearerIps.available(ip)) { return context.json({ error: 'rate_limited' }, 429) }
     const bearer = readBearer(context.req.header('authorization'))
     if (!bearer) {
       invalidBearerIps.allow(ip)
       return context.json({ error: 'invalid_token' }, 401)
     }
     const session = await authAdmission.run(async () => {
-      if (!invalidBearerIps.available(ip)) return null
+      if (!invalidBearerIps.available(ip)) { return null }
       const result = await sessions.resolve(bearer)
-      if (!result.ok) invalidBearerIps.allow(ip)
+      if (!result.ok) { invalidBearerIps.allow(ip) }
       return result
     })
     if (!session) {
@@ -182,7 +182,7 @@ export function createPushServer(
       )
     }
     if (!authenticatedHosts.allow(session.hostFingerprint))
-      return context.json({ error: 'rate_limited' }, 429)
+      {return context.json({ error: 'rate_limited' }, 429)}
     context.set('hostFingerprint', session.hostFingerprint)
     await next()
   }
@@ -195,7 +195,7 @@ export function createPushServer(
     const body = PushHostChallengeRequestSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) { return context.json({ error: 'invalid_request' }, 400) }
     const issued = await challenges.issue(body.data.hostPublicKeyB64)
     if (!issued) {
       observability.record('challenge_rejected')
@@ -208,7 +208,7 @@ export function createPushServer(
 
   app.post('/v1/host/session', limitUnauthenticatedIp, limitBody, async (context) => {
     const body = PushHostSessionRequestSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) { return context.json({ error: 'invalid_request' }, 400) }
     const verification = await challenges.verify(body.data.challengeId, body.data.proofB64)
     if (!verification.ok) {
       observability.record('session_rejected')
@@ -227,7 +227,7 @@ export function createPushServer(
     const body = PushDeviceRegistrationRequestSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) { return context.json({ error: 'invalid_request' }, 400) }
     const registered = await devices.upsert({
       hostFingerprint: context.get('hostFingerprint'),
       deviceId: body.data.deviceId,
@@ -250,7 +250,7 @@ export function createPushServer(
       context.get('hostFingerprint'),
       context.req.param('registrationId')
     )
-    if (!deleted) return context.json({ error: 'not_found' }, 404)
+    if (!deleted) { return context.json({ error: 'not_found' }, 404) }
     observability.record('device_deleted')
     return context.body(null, 204)
   })
@@ -261,7 +261,7 @@ export function createPushServer(
 
   app.post('/v1/send', limitBody, async (context) => {
     const body = PushSendRequestSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) { return context.json({ error: 'invalid_request' }, 400) }
     const hostFingerprint = context.get('hostFingerprint')
     const owned = await devices.findOwned(hostFingerprint, body.data.registrationIds)
     const results: PushSendResult[] = []
@@ -290,7 +290,7 @@ export function createPushServer(
       observability.record(`send_${result.status}`)
       results.push(result)
     }
-    if (results.some((result) => result.status === 'queued')) worker.wake()
+    if (results.some((result) => result.status === 'queued')) { worker.wake() }
     return context.json({ results })
   })
 

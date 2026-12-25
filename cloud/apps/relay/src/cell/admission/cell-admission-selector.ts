@@ -88,7 +88,7 @@ export async function cellAdmissionState(
       [cellId]
     )
   )[0]
-  if (!row) throw new Error('cell_admission_missing')
+  if (!row) { throw new Error('cell_admission_missing') }
   return admissionState(row)
 }
 
@@ -125,7 +125,7 @@ export async function setCellAdmissionBeforeBoundary(
      WHERE cell_id = ?`,
     [enabledForState(state), now, enabledForState(state), cellId]
   )
-  if (integer(updated[0]!, 'changes') !== 1) throw new Error('cell_not_found')
+  if (integer(updated[0]!, 'changes') !== 1) { throw new Error('cell_not_found') }
   await ensureCellAdmission(transaction, cellId, state, now)
   await transaction.query(
     `UPDATE relay_cell_admission
@@ -287,14 +287,14 @@ export class RelayCellAdmissionSelector {
       await transaction.queryLocked(`SELECT cell_id FROM relay_cells ORDER BY cell_id ASC`)
       const selector = await lockedSelector(transaction)
       await requireSelectorMatchesAdmission(transaction, selector)
-      if (!attemptId) return { selector, intent: null }
+      if (!attemptId) { return { selector, intent: null } }
       const row = (
         await transaction.queryLocked(
           `SELECT * FROM relay_admission_selector_intents WHERE attempt_id = ?`,
           [attemptId]
         )
       )[0]
-      if (!row) return { selector, intent: null }
+      if (!row) { return { selector, intent: null } }
       const membership = decodeMembership(text(row, 'membership_json'))
       const previousMembership = decodeMembership(text(row, 'previous_membership_json'))
       const intendedGeneration = integer(row, 'intended_generation')
@@ -380,7 +380,7 @@ function requireExpectedMembership(
   selector: CellAdmissionSelector,
   expectedSha256: string | undefined
 ): void {
-  if (expectedSha256 === undefined) return
+  if (expectedSha256 === undefined) { return }
   if (
     !/^[a-f0-9]{64}$/.test(expectedSha256) ||
     membershipSha256(encodeMembership(selector.membership)) !== expectedSha256
@@ -417,7 +417,7 @@ export async function lockedSelector(
       )
     )[0]
   }
-  if (!row) throw new Error('admission_selector_missing')
+  if (!row) { throw new Error('admission_selector_missing') }
   return {
     generation: integer(row, 'generation'),
     attemptId: optionalText(row, 'attempt_id'),
@@ -437,7 +437,7 @@ async function currentMembership(database: RelayDatabase): Promise<CellAdmission
     migrationOnly: [],
     general: []
   }
-  for (const row of rows) membership[keyForState(admissionState(row))].push(text(row, 'cell_id'))
+  for (const row of rows) { membership[keyForState(admissionState(row))].push(text(row, 'cell_id')) }
   return membership
 }
 
@@ -460,7 +460,7 @@ export function normalizeMembership(
     general: [...input.general].sort()
   }
   const all = [...membership.existingOnly, ...membership.migrationOnly, ...membership.general]
-  if (new Set(all).size !== all.length) throw new Error('admission_selector_duplicate_cell')
+  if (new Set(all).size !== all.length) { throw new Error('admission_selector_duplicate_cell') }
   return membership
 }
 
@@ -514,8 +514,8 @@ function admissionState(row: SqlRow): CellAdmissionState {
 }
 
 function keyForState(state: CellAdmissionState): keyof CellAdmissionMembership {
-  if (state === 'existing-only') return 'existingOnly'
-  if (state === 'migration-only') return 'migrationOnly'
+  if (state === 'existing-only') { return 'existingOnly' }
+  if (state === 'migration-only') { return 'migrationOnly' }
   return 'general'
 }
 
@@ -536,18 +536,18 @@ function validateAttempt(input: {
 }
 
 function optionalText(row: SqlRow, field: string): string | null {
-  if (row[field] === null || row[field] === undefined) return null
+  if (row[field] === null || row[field] === undefined) { return null }
   return text(row, field)
 }
 
 function integer(row: SqlRow, field: string): number {
   const value = Number(row[field])
-  if (!Number.isSafeInteger(value)) throw new Error(`invalid integer field ${field}`)
+  if (!Number.isSafeInteger(value)) { throw new Error(`invalid integer field ${field}`) }
   return value
 }
 
 function text(row: SqlRow, field: string): string {
   const value = row[field]
-  if (typeof value !== 'string') throw new Error(`invalid text field ${field}`)
+  if (typeof value !== 'string') { throw new Error(`invalid text field ${field}`) }
   return value
 }

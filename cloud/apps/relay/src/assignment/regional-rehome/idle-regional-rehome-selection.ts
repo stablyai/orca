@@ -92,8 +92,8 @@ export async function selectIdleRegionalRehomes(
      ORDER BY user_id, relay_host_id LIMIT ?`,
     [...decisionParams, ...after, IDLE_REHOME_DECISION_WINDOW]
   )
-  if (!window.length) return { candidates: [], cursor: null, skippedOffRegionSourceCells }
-  const windowEnd = window[window.length - 1]!
+  if (!window.length) { return { candidates: [], cursor: null, skippedOffRegionSourceCells } }
+  const windowEnd = window.at(-1)!
   const windowWasFull = window.length === IDLE_REHOME_DECISION_WINDOW
 
   const sourceList = [...cells.sources.values()]
@@ -156,7 +156,7 @@ export async function selectIdleRegionalRehomes(
     const source = cells.sources.get(String(row.source_cell_id))!
     const sourceUnits = units.get(hostKey(row)) ?? 0
     for (const target of cells.targetsByRegion.get(String(row.preferred_region)) ?? []) {
-      if (target.reservedRequests + 1 + sourceUnits > target.capacityRequests) continue
+      if (target.reservedRequests + 1 + sourceUnits > target.capacityRequests) { continue }
       candidates.push(idleRehomeCandidate(row, source, target.cellId))
     }
     stoppedAt = { userId: String(row.user_id), relayHostId: String(row.relay_host_id) }
@@ -198,7 +198,7 @@ async function readCellInventory(
   for (const cell of inventory) {
     const cellId = String(cell.cell_id)
     const runtime = runtimes.get(cellId)
-    if (!runtime || !input.cellIsClean(safety.get(cellId), runtime, now)) continue
+    if (!runtime || !input.cellIsClean(safety.get(cellId), runtime, now)) { continue }
     if (
       Number(cell.enabled) !== 1 ||
       cell.admission_state !== 'general' ||
@@ -225,7 +225,7 @@ async function readCellInventory(
     } else {
       skippedOffRegionSourceCells += 1
     }
-    if (input.connectionHeadroom.get(cellId) === false) continue
+    if (input.connectionHeadroom.get(cellId) === false) { continue }
     const capacityRequests = Number(cell.capacity_requests)
     const reservedRequests = Number(cell.reserved_requests)
     const targets = targetsByRegion.get(region) ?? []
@@ -250,7 +250,7 @@ async function sourceRequestUnits(
   const seen = new Set<string>()
   const params: unknown[] = []
   for (const row of rows) {
-    if (seen.has(hostKey(row))) continue
+    if (seen.has(hostKey(row))) { continue }
     seen.add(hostKey(row))
     params.push(row.user_id, row.relay_host_id, row.source_cell_id)
   }

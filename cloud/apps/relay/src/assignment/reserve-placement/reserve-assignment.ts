@@ -145,7 +145,7 @@ export class ReserveAssignment {
     const { directory } = this.input
     return this.input.cells().flatMap((cell) => {
       const state = directory.cellState(cell.cellId)
-      if (!state) return []
+      if (!state) { return [] }
       const reserve = directory.placementModeOf(cell.cellId) === 'reserve'
       return [
         {
@@ -177,12 +177,12 @@ export class ReserveAssignment {
     request: { reconnect: boolean; region: RelayRegion; regionCorrection?: boolean; preferred?: boolean }
   ): Promise<ReservePlan> {
     this.flushSummary()
-    if (this.input.mode === 'off') return { kind: 'database' }
+    if (this.input.mode === 'off') { return { kind: 'database' } }
     if (this.input.mode === 'dry-run') {
-      if (request.regionCorrection) return { kind: 'database' }
+      if (request.regionCorrection) { return { kind: 'database' } }
       return { kind: 'database', placeFresh: async () => await this.dryRun(identity, request.region) }
     }
-    if (!this.hasReserveCells()) return { kind: 'database' }
+    if (!this.hasReserveCells()) { return { kind: 'database' } }
     const now = this.now()
     const { directory } = this.input
     // Until every live cell has answered, only a host that may be on an unheard cell waits.
@@ -190,8 +190,7 @@ export class ReserveAssignment {
     const seats = directory.seatsOf(identity.userId, identity.relayHostId)
     const left = directory
       .recentlyLeftOf(identity.userId, identity.relayHostId, now)
-      .filter((entry) => now - entry.at <= RESERVE_STICKY_RECENT_MS)
-      .at(-1)
+      .findLast((entry) => now - entry.at <= RESERVE_STICKY_RECENT_MS)
     const booking = directory.bookingOf(identity.userId, identity.relayHostId)
     const rowFloor = this.rowFloor(identity, now)
     const drainedFrom = this.drainSource(identity, seats, left, booking)
@@ -219,7 +218,7 @@ export class ReserveAssignment {
           return { kind: 'retry', retryAfterSeconds: 2, reason: 'database' }
         }
       }
-      if (row) known.push(row.assignmentEpoch)
+      if (row) { known.push(row.assignmentEpoch) }
     }
     const epochFloor = known.length === 0 ? 0 : Math.max(...known)
     const lastCellId = seats[0]?.cellId ?? left?.cellId ?? row?.cellId
@@ -250,7 +249,7 @@ export class ReserveAssignment {
         return { kind: 'retry', retryAfterSeconds: 1, reason: 'map-incomplete' }
       }
       // Fresh placement waits for the full map; today's path places meanwhile.
-      if (lastCellId === undefined) return { kind: 'database', epochFloor }
+      if (lastCellId === undefined) { return { kind: 'database', epochFloor } }
     }
 
     if (request.reconnect) {
@@ -273,7 +272,7 @@ export class ReserveAssignment {
     }
     const placed = await placeFresh()
     if (placed) {
-      if (drainedFrom !== undefined) this.recordDrainReplaced(identity, drainedFrom, placed)
+      if (drainedFrom !== undefined) { this.recordDrainReplaced(identity, drainedFrom, placed) }
       return { kind: 'answer', assignment: placed, lane: 'placement' }
     }
     return { kind: 'database', epochFloor, regionReserve, reserveSpill }
@@ -293,9 +292,9 @@ export class ReserveAssignment {
     const own = this.ownBookings.get(hostKey(identity))
     let newest: { cellId: string; epoch: number; state?: string } | undefined
     for (const entry of [...seats, ...(left ? [left] : []), ...(booking ? [booking] : []), ...(own ? [own] : [])]) {
-      if (!newest || entry.epoch > newest.epoch) newest = entry
+      if (!newest || entry.epoch > newest.epoch) { newest = entry }
     }
-    if (!newest) return undefined
+    if (!newest) { return undefined }
     const drained =
       newest.state === 'drain-only' || this.input.directory.cellState(newest.cellId)?.draining === true
     return drained ? newest.cellId : undefined
@@ -310,7 +309,7 @@ export class ReserveAssignment {
       this.drainCounted.set(fromCellId, counted)
     }
     const key = hostKey(identity)
-    if (counted.hosts.has(key)) return
+    if (counted.hosts.has(key)) { return }
     counted.hosts.add(key)
     this.summary.drainReplaced[fromCellId] = (this.summary.drainReplaced[fromCellId] ?? 0) + 1
     this.log(
@@ -329,8 +328,8 @@ export class ReserveAssignment {
     runtimeIncarnation: string | undefined
   ): { ok: true; reserve: ReserveCellStatus } | { ok: false; reason: ReserveCellStatusUnavailable } {
     const now = this.now()
-    if (this.input.mode !== 'on') return { ok: false, reason: 'placement-off' }
-    if (this.mapIncomplete(now)) return { ok: false, reason: 'map-incomplete' }
+    if (this.input.mode !== 'on') { return { ok: false, reason: 'placement-off' } }
+    if (this.mapIncomplete(now)) { return { ok: false, reason: 'map-incomplete' } }
     const { directory } = this.input
     const state = directory.cellState(cellId)
     const placement = this.placementCells().find((cell) => cell.cellId === cellId)
@@ -347,7 +346,7 @@ export class ReserveAssignment {
     ) {
       return { ok: false, reason: 'no-feed' }
     }
-    if (state.incarnation !== runtimeIncarnation) return { ok: false, reason: 'incarnation-mismatch' }
+    if (state.incarnation !== runtimeIncarnation) { return { ok: false, reason: 'incarnation-mismatch' } }
     return {
       ok: true,
       reserve: {
@@ -379,10 +378,10 @@ export class ReserveAssignment {
     const hasRoom = this.placementCells().some(
       (cell) => this.input.placer.isCandidate(cell, region, now) && this.input.placer.hasSeat(cell)
     )
-    if (!hasRoom) return undefined
+    if (!hasRoom) { return undefined }
     return async () => {
       const placed = await this.placeFresh(identity, region, epochFloor, seats, true, false, drainedFrom)
-      if (placed) this.summary.regionKept += 1
+      if (placed) { this.summary.regionKept += 1 }
       return placed
     }
   }
@@ -569,7 +568,7 @@ export class ReserveAssignment {
           sticky: true
         })
         this.summary.stickyReserves += 1
-        if (answer.outcome !== 'ok') continue
+        if (answer.outcome !== 'ok') { continue }
       }
       return {
         ...identity,
@@ -595,7 +594,7 @@ export class ReserveAssignment {
     drainedFrom?: string
   ): Promise<RelayAssignment | null> {
     const placements = this.placementCells()
-    if (!regionFull && this.random() >= this.input.placer.reservePoolShare(placements, region)) return null
+    if (!regionFull && this.random() >= this.input.placer.reservePoolShare(placements, region)) { return null }
     const regions = regionFull || region === RELAY_DEFAULT_REGION ? [region] : [region, RELAY_DEFAULT_REGION]
     for (const target of regions) {
       const result = await this.input.placer.place({
@@ -605,7 +604,7 @@ export class ReserveAssignment {
         regionFull,
         reserve: async (cellId, epoch) => {
           const cell = this.input.cells().find((entry) => entry.cellId === cellId)
-          if (!cell) return { outcome: 'unreachable' }
+          if (!cell) { return { outcome: 'unreachable' } }
           const answer = await this.input.client.reserve(cell, {
             ...identity,
             epoch,
@@ -640,7 +639,7 @@ export class ReserveAssignment {
       const hasDatabaseCells = placements.some(
         (cell) => !cell.reserve && cell.region === target && cell.general && !cell.draining
       )
-      if (hasDatabaseCells) break
+      if (hasDatabaseCells) { break }
     }
     if (!spill) {
       this.summary.database += 1
@@ -653,7 +652,7 @@ export class ReserveAssignment {
     const placements = this.placementCells(true)
     const cell = this.input.placer.pick(placements, region, new Set())
     const target = cell && this.input.cells().find((entry) => entry.cellId === cell.cellId)
-    if (!target) return null
+    if (!target) { return null }
     // The map's free room at pick time; pick only returns a cell with a ceiling.
     const freeShare = cell.ceiling ? this.input.placer.free(cell) / cell.ceiling : 0
     const startedAt = performance.now()
@@ -668,7 +667,7 @@ export class ReserveAssignment {
         dryRun.cells[cell.cellId] = perCell
         perCell.outcomes[answer.outcome] = (perCell.outcomes[answer.outcome] ?? 0) + 1
         if (answer.outcome === 'full') {
-          if (freeShare > RESERVE_DRY_RUN_ROOM_BOUND) perCell.fullWithRoom += 1
+          if (freeShare > RESERVE_DRY_RUN_ROOM_BOUND) { perCell.fullWithRoom += 1 }
           perCell.minFullFreeShare = Math.min(perCell.minFullFreeShare ?? 1, freeShare)
         }
       })
@@ -708,8 +707,8 @@ export class ReserveAssignment {
   private rowFloor(identity: Identity, now: number): number | undefined {
     const key = hostKey(identity)
     const floor = this.rowFloors.get(key)
-    if (!floor) return undefined
-    if (floor.expiresAt > now) return floor.epoch
+    if (!floor) { return undefined }
+    if (floor.expiresAt > now) { return floor.epoch }
     this.rowFloors.delete(key)
     return undefined
   }
@@ -717,7 +716,7 @@ export class ReserveAssignment {
   // Fire-and-forget; the cell checks the seat's epoch and join itself. False: no such cell listed.
   demoteSeat(seat: DemotedSeat, via: DemoteVia): boolean {
     const cell = this.input.cells().find((entry) => entry.cellId === seat.cellId)
-    if (!cell) return false
+    if (!cell) { return false }
     void this.input.client
       .demote(cell, {
         v: 1,
@@ -748,8 +747,8 @@ export class ReserveAssignment {
   // Supersede mapped reserve seats at placement; cells check epoch/join so stale maps only miss old seats.
   private supersede(identity: Identity, seats: readonly ShadowSeat[], cellId: string, epoch: number): void {
     for (const seat of seats) {
-      if (seat.cellId === cellId || seat.epoch >= epoch) continue
-      if (this.input.directory.admitModeOf(seat.cellId) !== 'reserve') continue
+      if (seat.cellId === cellId || seat.epoch >= epoch) { continue }
+      if (this.input.directory.admitModeOf(seat.cellId) !== 'reserve') { continue }
       this.demoteSuperseded({ ...identity, ...seat }, cellId, 'placement')
     }
   }
@@ -764,7 +763,7 @@ export class ReserveAssignment {
     toCellId: string,
     via: 'placement' | 'feed'
   ): void {
-    if (!this.demoteSeat(seat, via)) return
+    if (!this.demoteSeat(seat, via)) { return }
     this.summary.supersedes += 1
     this.log(
       JSON.stringify({
@@ -779,7 +778,7 @@ export class ReserveAssignment {
 
   private flushSummary(): void {
     const now = this.now()
-    if (now - this.summaryAt < SUMMARY_INTERVAL_MS) return
+    if (now - this.summaryAt < SUMMARY_INTERVAL_MS) { return }
     this.summaryAt = now
     // A drain ends when the cell stops reporting it or restarts; its next drain counts afresh.
     for (const [cellId, counted] of this.drainCounted) {

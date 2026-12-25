@@ -75,8 +75,8 @@ export function hasAdmissionCapacity(input: {
   sourcePreAuthConnections: number
   totalRequestCeiling?: number
 }): boolean {
-  if (input.preAuthConnections >= RELAY_ADMISSION_BUDGETS.maxPreAuthConnections) return false
-  if (input.sourcePreAuthConnections >= RELAY_ADMISSION_BUDGETS.maxPreAuthPerSource) return false
+  if (input.preAuthConnections >= RELAY_ADMISSION_BUDGETS.maxPreAuthConnections) { return false }
+  if (input.sourcePreAuthConnections >= RELAY_ADMISSION_BUDGETS.maxPreAuthPerSource) { return false }
   const totalRequestCeiling =
     input.totalRequestCeiling ??
     RELAY_ADMISSION_BUDGETS.cloudRunConcurrency -

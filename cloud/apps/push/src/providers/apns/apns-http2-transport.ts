@@ -16,10 +16,10 @@ export function createApnsHttp2Transport(): ApnsTransport & { close(): void } {
 
   const sessionFor = (host: string): ClientHttp2Session => {
     const existing = sessions.get(host)
-    if (existing && !existing.closed && !existing.destroyed) return existing
+    if (existing && !existing.closed && !existing.destroyed) { return existing }
     const session = connect(`https://${host}`)
     const forget = (): void => {
-      if (sessions.get(host) === session) sessions.delete(host)
+      if (sessions.get(host) === session) { sessions.delete(host) }
     }
     session.on('error', forget)
     session.on('close', forget)
@@ -41,7 +41,7 @@ export function createApnsHttp2Transport(): ApnsTransport & { close(): void } {
 
   return Object.assign(transport, {
     close(): void {
-      for (const session of sessions.values()) session.close()
+      for (const session of sessions.values()) { session.close() }
       sessions.clear()
     }
   })

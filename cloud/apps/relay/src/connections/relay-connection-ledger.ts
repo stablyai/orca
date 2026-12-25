@@ -43,18 +43,18 @@ class HostDataReservation implements PendingHostDataReservation {
   }
 
   claim(): void {
-    if (this.state !== 'reserved') throw new Error('host_data_reservation_unavailable')
+    if (this.state !== 'reserved') { throw new Error('host_data_reservation_unavailable') }
     this.state = 'claimed'
   }
 
   consume(): boolean {
-    if (this.state !== 'claimed') return false
+    if (this.state !== 'claimed') { return false }
     this.state = 'consumed'
     return true
   }
 
   restore(): void {
-    if (this.state !== 'claimed') return
+    if (this.state !== 'claimed') { return }
     this.state = this.ledger.restoreReserved(this) ? 'reserved' : 'released'
   }
 
@@ -77,7 +77,7 @@ export class RelayConnectionUpgrade {
   ) {}
 
   promote(socket: WebSocket): void {
-    if (this.state !== 'in-flight') throw new Error('connection_upgrade_not_in_flight')
+    if (this.state !== 'in-flight') { throw new Error('connection_upgrade_not_in_flight') }
     this.state = 'physical'
     this.ledger.promoteUpgrade()
     socket.once('close', () => this.release())
@@ -88,9 +88,9 @@ export class RelayConnectionUpgrade {
   }
 
   release(): void {
-    if (this.state === 'released') return
-    if (this.state === 'in-flight') this.ledger.releaseUpgrade()
-    else this.ledger.releasePhysical()
+    if (this.state === 'released') { return }
+    if (this.state === 'in-flight') { this.ledger.releaseUpgrade() }
+    else { this.ledger.releasePhysical() }
     this.state = 'released'
     this.hostDataReservation?.restore()
   }
@@ -122,7 +122,7 @@ export class RelayConnectionLedger {
   }
 
   tryReservePhone(): PhoneConnectionAdmission | null {
-    if (this.enforcedConnectionUnits + 2 > this.normalAdmissionLimit) return null
+    if (this.enforcedConnectionUnits + 2 > this.normalAdmissionLimit) { return null }
     const reservation = new HostDataReservation(this)
     const inclusionWatermark = this.advanceWatermark()
     this.inFlightConnections++
@@ -148,13 +148,13 @@ export class RelayConnectionLedger {
 
   // Bookings stop at the placement ceiling to preserve phone headroom below the socket ceiling.
   tryReserveBooking(limit: number): { release(): void } | null {
-    if (!this.canReserveBooking(limit)) return null
+    if (!this.canReserveBooking(limit)) { return null }
     this.advanceWatermark()
     this.reservedConnectionUnits++
     let released = false
     return {
       release: () => {
-        if (released) return
+        if (released) { return }
         released = true
         this.advanceWatermark()
         this.reservedConnectionUnits--
@@ -226,7 +226,7 @@ export class RelayConnectionLedger {
   }
 
   private reserveUpgrade(limit: number): RelayConnectionUpgrade | null {
-    if (this.enforcedConnectionUnits + 1 > limit) return null
+    if (this.enforcedConnectionUnits + 1 > limit) { return null }
     const inclusionWatermark = this.advanceWatermark()
     this.inFlightConnections++
     return new RelayConnectionUpgrade(this, inclusionWatermark)

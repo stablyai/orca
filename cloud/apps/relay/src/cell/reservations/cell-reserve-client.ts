@@ -41,7 +41,7 @@ export class CellReserveClient {
         timer.unref?.()
       }
       batch.items.push({ item, resolve })
-      if (batch.items.length >= CELL_RESERVE_MAX_ITEMS) this.flush(key)
+      if (batch.items.length >= CELL_RESERVE_MAX_ITEMS) { this.flush(key) }
     })
   }
 
@@ -62,7 +62,7 @@ export class CellReserveClient {
 
   private flush(key: string): void {
     const batch = this.batches.get(key)
-    if (!batch) return
+    if (!batch) { return }
     this.batches.delete(key)
     void this.send(batch.target, batch.dryRun, batch.items)
   }
@@ -78,7 +78,7 @@ export class CellReserveClient {
       })
       if (response.ok) {
         const body = ReserveResponseSchema.safeParse(await response.json().catch(() => null))
-        if (body.success && body.data.results.length === items.length) results = body.data.results
+        if (body.success && body.data.results.length === items.length) { results = body.data.results }
       } else {
         await response.body?.cancel().catch(() => undefined)
       }

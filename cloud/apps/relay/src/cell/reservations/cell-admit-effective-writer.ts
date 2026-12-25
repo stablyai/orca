@@ -37,8 +37,8 @@ export class CellAdmitEffectiveWriter {
     switchReserve: boolean,
     trip?: { slots: number; permit: () => void } | null
   ): void {
-    if (switchReserve) this.owed = true
-    else if (!this.owed) return
+    if (switchReserve) { this.owed = true }
+    else if (!this.owed) { return }
     else if (this.written?.mode === 'db' && !this.inFlight) {
       this.owed = false
       return
@@ -87,7 +87,7 @@ export class CellAdmitEffectiveWriter {
         }
       })
       .catch((error: unknown) => {
-        if (at - this.failureLoggedAt < CELL_ADMIT_EFFECTIVE_FAILURE_LOG_MS) return
+        if (at - this.failureLoggedAt < CELL_ADMIT_EFFECTIVE_FAILURE_LOG_MS) { return }
         this.failureLoggedAt = at
         ;(this.input.log ?? ((line: string) => console.warn(line)))(
           JSON.stringify({

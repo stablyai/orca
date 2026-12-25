@@ -30,7 +30,7 @@ export function createPushReadiness(
   }
 
   return async () => {
-    if (now() - cachedAt < cacheMs) return cached
+    if (now() - cachedAt < cacheMs) { return cached }
     pending ??= check().finally(() => {
       pending = null
     })

@@ -43,6 +43,6 @@ export async function commitWithFinalWrite(
   sql: string,
   params: unknown[] = []
 ): Promise<boolean> {
-  if (database.commitWithFinal) return await database.commitWithFinal(sql, params)
+  if (database.commitWithFinal) { return await database.commitWithFinal(sql, params) }
   return (await database.query(sql, params)).length > 0
 }

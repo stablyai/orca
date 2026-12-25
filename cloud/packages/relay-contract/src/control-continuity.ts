@@ -17,8 +17,8 @@ export function controlLossDisposition(input: {
   matchingResumeSecret: boolean
   competingGeneration: boolean
 }): 'rebind' | 'fence-old' | 'orphan-grace' {
-  if (input.matchingResumeSecret) return 'rebind'
-  if (input.competingGeneration) return 'fence-old'
+  if (input.matchingResumeSecret) { return 'rebind' }
+  if (input.competingGeneration) { return 'fence-old' }
   return 'orphan-grace'
 }
 

@@ -1,21 +1,15 @@
 {
   "$schema": "../node_modules/oxlint/configuration_schema.json",
   "extends": ["../.oxlintrc.json"],
-  "rules": {
-    "curly": "off",
-    "no-lonely-if": "off",
-    "prefer-template": "off",
-    "unicorn/consistent-existence-index-check": "off",
-    "unicorn/no-lonely-if": "off",
-    "unicorn/no-new-array": "off",
-    "unicorn/prefer-array-find": "off",
-    "unicorn/prefer-at": "off",
-    "unicorn/prefer-ternary": "off"
-  },
   "overrides": [
     {
+      // check-cloud-file-size-ratchet.mjs applies the root caps here, less its baseline.
       "files": ["**/*.ts"],
       "rules": { "max-lines": "off" }
+    },
+    {
+      "files": ["apps/relay-edge/src/host-relay-phones.ts"],
+      "rules": { "unicorn/no-new-array": "off" }
     }
   ]
 }

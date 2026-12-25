@@ -70,7 +70,7 @@ export function loadConfig(
     parsed.ORCA_RELAY_FENCE_FAILED_TARGET_CELL_ID,
     parsed.ORCA_RELAY_FENCE_REPLACEMENT_TARGET_CELL_ID
   ])
-  if (cells.size !== 3) throw new Error('broker cells must be distinct')
+  if (cells.size !== 3) { throw new Error('broker cells must be distinct') }
   return {
     port: parsed.PORT,
     project: parsed.ORCA_RELAY_FENCE_PROJECT,

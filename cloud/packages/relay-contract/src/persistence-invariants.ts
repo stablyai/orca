@@ -55,7 +55,7 @@ function withoutLease(invite: InviteRecord): InviteRecord {
 }
 
 export function transitionInvite(invite: InviteRecord, event: InviteEvent, now: number): InviteRecord {
-  if (event.type === 'transaction-rollback') return invite
+  if (event.type === 'transaction-rollback') { return invite }
   if (event.type === 'direct-install-committed') {
     return { ...withoutLease(invite), state: INVITE_STATE.INVALIDATED }
   }
@@ -63,7 +63,7 @@ export function transitionInvite(invite: InviteRecord, event: InviteEvent, now: 
     return { ...withoutLease(invite), state: INVITE_STATE.CONSUMED }
   }
   if (event.type === 'cleanup') {
-    if (now >= invite.expiresAt) return { ...withoutLease(invite), state: INVITE_STATE.EXPIRED }
+    if (now >= invite.expiresAt) { return { ...withoutLease(invite), state: INVITE_STATE.EXPIRED } }
     if (
       invite.state === INVITE_STATE.RESERVED &&
       invite.reservationExpiresAt !== undefined &&
@@ -79,7 +79,7 @@ export function transitionInvite(invite: InviteRecord, event: InviteEvent, now: 
     const available =
       invite.state === INVITE_STATE.AVAILABLE ||
       (invite.state === INVITE_STATE.COOLDOWN && (invite.cooldownUntil ?? 0) <= now)
-    if (!available || now >= invite.expiresAt || invite.attemptCount >= invite.maxAttempts) return invite
+    if (!available || now >= invite.expiresAt || invite.attemptCount >= invite.maxAttempts) { return invite }
     return {
       ...invite,
       state: INVITE_STATE.RESERVED,
@@ -89,7 +89,7 @@ export function transitionInvite(invite: InviteRecord, event: InviteEvent, now: 
       cooldownUntil: undefined
     }
   }
-  if (invite.state !== INVITE_STATE.RESERVED) return invite
+  if (invite.state !== INVITE_STATE.RESERVED) { return invite }
   const state =
     invite.attemptCount >= invite.maxAttempts ? INVITE_STATE.INVALIDATED : INVITE_STATE.COOLDOWN
   return { ...withoutLease(invite), state, cooldownUntil: event.cooldownUntil }
@@ -161,7 +161,7 @@ export function decideResumeCommit(
   acceptedVersion: number,
   now: number
 ): ResumeCommitDecision {
-  if (family.revokedAt !== undefined && family.revokedAt <= now) return 'reject-revoked'
+  if (family.revokedAt !== undefined && family.revokedAt <= now) { return 'reject-revoked' }
   if (acceptedVersion === family.currentVersion) {
     return family.currentExpiresAt > now ? 'renew-current' : 'reject-expired'
   }

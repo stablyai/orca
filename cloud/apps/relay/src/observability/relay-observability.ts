@@ -279,7 +279,7 @@ function keepInReservoir(
     return
   }
   const slot = Math.floor(Math.random() * (observedBefore + 1))
-  if (slot < limit) samples[slot] = value
+  if (slot < limit) { samples[slot] = value }
 }
 
 type MetricWriter = (entry: Record<string, unknown>) => void
@@ -362,7 +362,7 @@ function nearestRank(sorted: number[], percentileRank: number): number {
 }
 
 export function percentile(values: number[], percentileRank: number): number {
-  if (values.length === 0) return 0
+  if (values.length === 0) { return 0 }
   return nearestRank(ascending(values), percentileRank)
 }
 
@@ -423,8 +423,8 @@ export class RelayObservability implements RelayRuntimeObserver {
   }
 
   recordAuth(success: boolean): void {
-    if (success) this.deltas.authSuccesses++
-    else this.deltas.authFailures++
+    if (success) { this.deltas.authSuccesses++ }
+    else { this.deltas.authFailures++ }
   }
 
   recordForwardedBytes(bytes: number): void {
@@ -444,12 +444,12 @@ export class RelayObservability implements RelayRuntimeObserver {
   }
 
   recordAssignmentAdmission(outcome: AssignmentAdmissionOutcome): void {
-    if (outcome === 'sticky') this.deltas.stickyAssignments++
-    else if (outcome === 'sticky-rejected') this.deltas.stickyAssignmentRejections++
-    else if (outcome === 'placement') this.deltas.placementAssignments++
-    else if (outcome === 'drain-return') this.deltas.drainReturnAssignments++
-    else if (outcome === 'drain-return-deferred') this.deltas.drainReturnDeferrals++
-    else this.deltas.placementAssignmentRejections++
+    if (outcome === 'sticky') { this.deltas.stickyAssignments++ }
+    else if (outcome === 'sticky-rejected') { this.deltas.stickyAssignmentRejections++ }
+    else if (outcome === 'placement') { this.deltas.placementAssignments++ }
+    else if (outcome === 'drain-return') { this.deltas.drainReturnAssignments++ }
+    else if (outcome === 'drain-return-deferred') { this.deltas.drainReturnDeferrals++ }
+    else { this.deltas.placementAssignmentRejections++ }
   }
 
   recordAssignmentRejectionReason(lane: AssignmentAdmissionLane, reason: string): void {
@@ -471,8 +471,8 @@ export class RelayObservability implements RelayRuntimeObserver {
   }
 
   recordAdmissionServiceMs(lane: 'sticky' | 'drain-return', durationMs: number): void {
-    if (lane === 'sticky') this.deltas.stickyServiceMs.push(durationMs)
-    else this.deltas.drainReturnServiceMs.push(durationMs)
+    if (lane === 'sticky') { this.deltas.stickyServiceMs.push(durationMs) }
+    else { this.deltas.drainReturnServiceMs.push(durationMs) }
   }
 
   recordStickySlot(sample: StickySlotSample): void {
@@ -534,14 +534,14 @@ export class RelayObservability implements RelayRuntimeObserver {
     selectedRegion?: RelayRegion
     fallback: boolean
   }): void {
-    if (input.selectedRegion) increment(this.deltas.selectedRegions, input.selectedRegion)
-    else increment(this.deltas.unavailableRegions, input.targetRegion)
-    if (input.fallback) increment(this.deltas.regionFallbacks, input.targetRegion)
+    if (input.selectedRegion) { increment(this.deltas.selectedRegions, input.selectedRegion) }
+    else { increment(this.deltas.unavailableRegions, input.targetRegion) }
+    if (input.fallback) { increment(this.deltas.regionFallbacks, input.targetRegion) }
   }
 
   recordSql(durationMs: number, success: boolean): void {
     this.deltas.sqlQueries++
-    if (!success) this.deltas.sqlFailures++
+    if (!success) { this.deltas.sqlFailures++ }
     this.deltas.sqlLatencyMsMax = Math.max(this.deltas.sqlLatencyMsMax, durationMs)
   }
 
@@ -560,8 +560,8 @@ export class RelayObservability implements RelayRuntimeObserver {
   }
 
   recordControlActivityRecovery(success: boolean): void {
-    if (success) this.deltas.controlActivityRecoveries++
-    else this.deltas.controlActivityRecoveryFailures++
+    if (success) { this.deltas.controlActivityRecoveries++ }
+    else { this.deltas.controlActivityRecoveryFailures++ }
   }
 
   recordReadiness(observation: RelayReadinessObservation): void {
@@ -612,7 +612,7 @@ export class RelayObservability implements RelayRuntimeObserver {
   }
 
   recordClientAcceptCompleted(sample: RelayClientAcceptSample): void {
-    if (sample.phonePath) increment(this.deltas.clientAcceptsByPhonePath, sample.phonePath)
+    if (sample.phonePath) { increment(this.deltas.clientAcceptsByPhonePath, sample.phonePath) }
     this.deltas.clientAcceptTotalsMs.push(sample.totalMs)
     for (const stage of RELAY_CLIENT_ACCEPT_TIMED_STAGES) {
       this.deltas.clientAcceptStageSamplesMs[stage].push(sample.stageMs[stage])
@@ -660,14 +660,14 @@ export class RelayObservability implements RelayRuntimeObserver {
   }
 
   start(readCounts: () => RelayProcessCounts, intervalMs = 30_000): void {
-    if (this.timer) return
+    if (this.timer) { return }
     this.eventLoop.enable()
     this.timer = setInterval(() => this.flush(readCounts()), intervalMs)
     this.timer.unref()
   }
 
   stop(): void {
-    if (this.timer) clearInterval(this.timer)
+    if (this.timer) { clearInterval(this.timer) }
     this.timer = null
     this.eventLoop.disable()
   }
@@ -845,7 +845,7 @@ function preAuthLatencyFields(
   latency: PreAuthLatency
 ): Record<HostPreAuthPath, Record<HostPreAuthOutcome, Record<string, unknown>>> {
   const summarize = (group: PreAuthLatencyGroup): Record<string, unknown> => {
-    if (group.observed === 0) return { count: 0 }
+    if (group.observed === 0) { return { count: 0 } }
     const { p50, p95, p99 } = latencySummary(group.samplesMs)
     const bucketsLeMs: Record<string, number> = {}
     PRE_AUTH_BUCKET_BOUNDS_MS.forEach((bound, index) => {
@@ -871,7 +871,7 @@ function preAuthLatencyFields(
 // What the sticky slot spent its hold on: the queue before it, then pool waits and
 // round trips inside it; per connection, whether one slow connection keeps serving it.
 function stickySlotFields(deltas: RelayMetricDeltas): Record<string, unknown> {
-  if (deltas.stickySlotQueueWaitMs.length === 0) return {}
+  if (deltas.stickySlotQueueWaitMs.length === 0) { return {} }
   const queueWait = latencySummary(deltas.stickySlotQueueWaitMs)
   const poolWait = latencySummary(deltas.stickySlotPoolWaitMs)
   const sql = latencySummary(deltas.stickySlotSqlMs)

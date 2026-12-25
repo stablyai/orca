@@ -81,7 +81,7 @@ describe('relay credential store', () => {
         await database.transaction(async (transaction) =>
           await operation({
             query: async (sql, params) => {
-              if (sql.includes('INSERT INTO relay_install_results')) throw new Error('injected SQL failure')
+              if (sql.includes('INSERT INTO relay_install_results')) { throw new Error('injected SQL failure') }
               return await transaction.query(sql, params)
             },
             queryLocked: (sql, params) => transaction.queryLocked(sql, params),

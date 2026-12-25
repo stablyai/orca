@@ -16,7 +16,7 @@ class FakePoolClient extends EventEmitter {
 
   query = vi.fn(async (sql: string) => {
     this.statements.push(sql)
-    if (this.timesOut(sql)) throw readTimeout()
+    if (this.timesOut(sql)) { throw readTimeout() }
     return { rows: [{ one: 1 }], rowCount: 1 }
   })
 

@@ -99,14 +99,14 @@ export class ControlRenewalBatch {
     // leads the next one.
     const deferred = this.deferred
     this.deferred = []
-    for (const queued of deferred) this.admit(queued)
-    if (batch.length === 0) return
+    for (const queued of deferred) { this.admit(queued) }
+    if (batch.length === 0) { return }
     const startedAt = performance.now()
     let outcomes: ControlRenewalOutcome[]
     try {
       outcomes = await this.renew(batch.map((entry) => entry.request))
     } catch (error) {
-      for (const entry of batch) for (const waiter of entry.waiters) waiter.reject(error)
+      for (const entry of batch) { for (const waiter of entry.waiters) {waiter.reject(error)} }
       this.report(batch.length, performance.now() - startedAt, { flush_failed: batch.length })
       return
     }
@@ -115,8 +115,8 @@ export class ControlRenewalBatch {
       const outcome = outcomes[index] ?? 'database_error'
       counts[outcome] = (counts[outcome] ?? 0) + 1
       for (const waiter of entry.waiters) {
-        if (outcome === 'renewed') waiter.resolve()
-        else waiter.reject(new Error(outcome))
+        if (outcome === 'renewed') { waiter.resolve() }
+        else { waiter.reject(new Error(outcome)) }
       }
     }
     this.report(batch.length, performance.now() - startedAt, counts)
@@ -125,7 +125,7 @@ export class ControlRenewalBatch {
   private report(rows: number, durationMs: number, outcomes: Record<string, number>): void {
     this.observe?.({ rows, durationMs, outcomes })
     const renewed = outcomes.renewed ?? 0
-    if (durationMs <= CONTROL_RENEWAL_SLOW_FLUSH_MS && renewed === rows) return
+    if (durationMs <= CONTROL_RENEWAL_SLOW_FLUSH_MS && renewed === rows) { return }
     console.warn(
       JSON.stringify({
         event: 'orca_relay_control_renewal_flush',

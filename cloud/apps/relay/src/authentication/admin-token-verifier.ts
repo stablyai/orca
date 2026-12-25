@@ -99,7 +99,7 @@ function createGoogleServiceTokenIdentityVerifier(input: {
         audience: input.audience,
         algorithms: ['RS256']
       })
-      if (payload.email_verified !== true || typeof payload.email !== 'string') return null
+      if (payload.email_verified !== true || typeof payload.email !== 'string') { return null }
       return input.serviceAccounts.get(payload.email) ?? null
     } catch {
       return null
@@ -111,7 +111,7 @@ export function relayAdminIdentityMayAccess(
   identity: RelayAdminIdentity,
   route: string
 ): boolean {
-  if (identity === 'deploy') return route.startsWith('/v1/admin/')
+  if (identity === 'deploy') { return route.startsWith('/v1/admin/') }
   if (identity === 'capacity') {
     return (RELAY_CAPACITY_ADMIN_ROUTES as readonly string[]).includes(route)
   }
@@ -143,8 +143,8 @@ export function createAdminIdentityVerifier(
   if (config.asiaProofServiceAccount) {
     serviceAccounts.set(config.asiaProofServiceAccount, 'asia-proof')
   }
-  if (config.monitorServiceAccount) serviceAccounts.set(config.monitorServiceAccount, 'monitor')
-  if (config.fenceServiceAccount) serviceAccounts.set(config.fenceServiceAccount, 'fence')
+  if (config.monitorServiceAccount) { serviceAccounts.set(config.monitorServiceAccount, 'monitor') }
+  if (config.fenceServiceAccount) { serviceAccounts.set(config.fenceServiceAccount, 'fence') }
   if (config.fenceBrokerServiceAccount) {
     serviceAccounts.set(config.fenceBrokerServiceAccount, 'fence-broker')
   }
@@ -189,7 +189,7 @@ export function createRegionalRehomeControlApplyTokenVerifier(
 export function createRuntimeTokenVerifier(
   config: RelayConfig
 ): (token: string) => Promise<boolean> {
-  if (!config.heartbeatAudience) return async () => false
+  if (!config.heartbeatAudience) { return async () => false }
   return createGoogleServiceTokenVerifier({
     jwksUrl: config.adminJwksUrl,
     audience: config.heartbeatAudience,
@@ -213,7 +213,7 @@ export function createRegionalRehomeTokenVerifier(
 export function createRegionalRehomeRuntimeTokenVerifier(
   config: RelayConfig
 ): (token: string) => Promise<boolean> {
-  if (!config.rehomeAudience) return async () => false
+  if (!config.rehomeAudience) { return async () => false }
   return createGoogleServiceTokenVerifier({
     jwksUrl: config.adminJwksUrl,
     audience: config.rehomeAudience,

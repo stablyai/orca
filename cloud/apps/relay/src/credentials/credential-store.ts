@@ -75,7 +75,7 @@ function equalHash(left: string, right: string): boolean {
 
 function number(row: SqlRow, field: string): number {
   const value = Number(row[field])
-  if (!Number.isSafeInteger(value)) throw new RelayStoreError(`invalid_${field}`)
+  if (!Number.isSafeInteger(value)) { throw new RelayStoreError(`invalid_${field}`) }
   return value
 }
 
@@ -85,7 +85,7 @@ function optionalNumber(row: SqlRow, field: string): number | undefined {
 
 function string(row: SqlRow, field: string): string {
   const value = row[field]
-  if (typeof value !== 'string') throw new RelayStoreError(`invalid_${field}`)
+  if (typeof value !== 'string') { throw new RelayStoreError(`invalid_${field}`) }
   return value
 }
 
@@ -112,7 +112,7 @@ function resumeReservation(
   reservationId: string,
   now: number
 ): CredentialReservation | null {
-  if (optionalNumber(device, 'revoked_at') !== undefined) return null
+  if (optionalNumber(device, 'revoked_at') !== undefined) { return null }
   const currentHash = string(device, 'current_hash')
   const currentExpiresAt = number(device, 'current_expires_at')
   const graceHash = device.grace_hash
@@ -225,7 +225,7 @@ export class RelayCredentialStore {
         const maxAttempts = number(invite, 'max_attempts')
         let state = string(invite, 'state')
         const reservationExpiresAt = optionalNumber(invite, 'reservation_expires_at')
-        if (expiresAt <= now) state = 'expired'
+        if (expiresAt <= now) { state = 'expired' }
         else if (state === 'reserved' && (reservationExpiresAt ?? 0) <= now) {
           await transaction.query(
             `UPDATE relay_invites SET state = ?, reservation_id = NULL,
@@ -311,7 +311,7 @@ export class RelayCredentialStore {
       [relayHostId, tokenHash, tokenHash]
     )
     const device = rows[0]
-    if (!device) return { outcome: 'none' }
+    if (!device) { return { outcome: 'none' } }
     const reservation = resumeReservation(device, relayHostId, tokenHash, reservationId, this.now())
     return reservation ? { outcome: 'resume', reservation } : { outcome: 'refused' }
   }
@@ -338,7 +338,7 @@ export class RelayCredentialStore {
   }
 
   async failReservation(reservation: CredentialReservation): Promise<void> {
-    if (reservation.credentialKind !== 'invite') return
+    if (reservation.credentialKind !== 'invite') { return }
     const now = this.now()
     await this.database.transaction(async (transaction) => {
       const rows = await transaction.query(
@@ -347,7 +347,7 @@ export class RelayCredentialStore {
         [reservation.tokenHash, reservation.reservationId, 'reserved']
       )
       const invite = rows[0]
-      if (!invite) return
+      if (!invite) { return }
       const exhausted = number(invite, 'attempt_count') >= number(invite, 'max_attempts')
       await transaction.query(
         `UPDATE relay_invites SET state = ?, reservation_id = NULL,
@@ -388,12 +388,12 @@ export class RelayCredentialStore {
       try {
         return await this.installCredentialOnce(input)
       } catch (error) {
-        if (error instanceof RelayStoreError) throw error
+        if (error instanceof RelayStoreError) { throw error }
         const committed = await this.installStatus(input)
-        if (committed) return committed
+        if (committed) { return committed }
         const code = (error as { code?: unknown }).code
         const retryable = ['23505', '40P01', '55P03', '40001'].includes(String(code))
-        if (!retryable || attempt === 3) throw error
+        if (!retryable || attempt === 3) { throw error }
         lastError = error
       }
     }
@@ -403,7 +403,7 @@ export class RelayCredentialStore {
   private async installCredentialOnce(input: InstallInput): Promise<DeviceCredentialInstalled> {
     return await this.database.transaction(async (transaction) => {
       const existing = await this.installStatusWith(transaction, input)
-      if (existing) return existing
+      if (existing) { return existing }
       const now = this.now()
       const basisInviteHash = await this.validateInstallAuthorization(transaction, input, now)
       const devices = await transaction.query(
@@ -412,10 +412,11 @@ export class RelayCredentialStore {
         [input.userId, input.relayHostId, input.relayDeviceId]
       )
       const current = devices[0]
-      if (input.expectedCurrentHash) {
-        if (!current || !equalHash(string(current, 'current_hash'), input.expectedCurrentHash)) {
-          throw new RelayStoreError('current_hash_mismatch')
-        }
+      if (
+        input.expectedCurrentHash &&
+        (!current || !equalHash(string(current, 'current_hash'), input.expectedCurrentHash))
+      ) {
+        throw new RelayStoreError('current_hash_mismatch')
       }
       const currentVersion = current ? number(current, 'current_version') + 1 : 1
       const resumeExpiresAt = now + RELAY_PROTOCOL_LIMITS.resumeTtlMs
@@ -440,24 +441,22 @@ export class RelayCredentialStore {
           current ? number(current, 'current_version') : null, graceExpiresAt, now
         ]
       )
-      if (basisInviteHash) {
-        await transaction.query(
-          `UPDATE relay_invites SET state = ?, reservation_id = NULL,
+      await (basisInviteHash
+        ? transaction.query(
+            `UPDATE relay_invites SET state = ?, reservation_id = NULL,
            reservation_expires_at = NULL, updated_at = ? WHERE token_hash = ?`,
-          ['consumed', now, basisInviteHash]
-        )
-      } else {
-        await transaction.query(
-          `UPDATE relay_invites SET state = ?, reservation_id = NULL,
+            ['consumed', now, basisInviteHash]
+          )
+        : transaction.query(
+            `UPDATE relay_invites SET state = ?, reservation_id = NULL,
            reservation_expires_at = NULL, updated_at = ?
            WHERE user_id = ? AND relay_host_id = ? AND relay_device_id = ?
              AND state IN (?, ?, ?)`,
-          [
-            'invalidated', now, input.userId, input.relayHostId, input.relayDeviceId,
-            'available', 'reserved', 'cooldown'
-          ]
-        )
-      }
+            [
+              'invalidated', now, input.userId, input.relayHostId, input.relayDeviceId,
+              'available', 'reserved', 'cooldown'
+            ]
+          ))
       await transaction.query(
         `UPDATE relay_direct_authorizations SET consumed_at = ?
          WHERE user_id = ? AND relay_host_id = ? AND relay_device_id = ?
@@ -545,10 +544,10 @@ export class RelayCredentialStore {
         [input.userId, input.relayHostId, relayDeviceId]
       )
       const device = devices[0]
-      if (!device) throw new RelayStoreError('credential_not_found')
+      if (!device) { throw new RelayStoreError('credential_not_found') }
       const acceptedVersion = number(basis, 'accepted_credential_version')
       const decision = decideResumeCommit(tokenFamily(device), acceptedVersion, now)
-      if (decision.startsWith('reject-')) throw new RelayStoreError(decision)
+      if (decision.startsWith('reject-')) { throw new RelayStoreError(decision) }
       const renewed = decision === 'renew-current'
       const resumeExpiresAt = renewed
         ? now + RELAY_PROTOCOL_LIMITS.resumeTtlMs
@@ -617,9 +616,9 @@ export class RelayCredentialStore {
       [input.userId, input.relayHostId, input.relayDeviceId]
     )
     const device = devices[0]
-    if (!device) throw new RelayStoreError('credential_not_found')
+    if (!device) { throw new RelayStoreError('credential_not_found') }
     const decision = decideResumeCommit(tokenFamily(device), input.acceptedCredentialVersion, now)
-    if (decision.startsWith('reject-')) throw new RelayStoreError(decision)
+    if (decision.startsWith('reject-')) { throw new RelayStoreError(decision) }
     const renewed = decision === 'renew-current'
     let resumeExpiresAt = number(device, 'current_expires_at')
     const renewalDue = resumeExpiresAt < now + RELAY_PROTOCOL_LIMITS.resumeTtlMs - RESUME_RENEWAL_INTERVAL_MS
@@ -941,7 +940,7 @@ export class RelayCredentialStore {
        SET count = relay_rate_windows.count + 1 RETURNING count`,
       [scopeKey, kind, windowStartedAt, 1]
     )
-    if (number(rows[0]!, 'count') > limit) throw new RelayStoreError('rate_limit_exceeded')
+    if (number(rows[0]!, 'count') > limit) { throw new RelayStoreError('rate_limit_exceeded') }
   }
 
   private async auditWith(

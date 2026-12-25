@@ -77,7 +77,7 @@ export class PhoneConnectionLog {
   }
 
   private record(kind: string, anomaly: PhoneConnectionAnomaly): void {
-    if (this.window.admit(`${anomaly.event}:${kind}`, anomaly)) this.write(anomaly, 0)
+    if (this.window.admit(`${anomaly.event}:${kind}`, anomaly)) { this.write(anomaly, 0) }
   }
 
   private write(anomaly: PhoneConnectionAnomaly, suppressed: number): void {

@@ -79,7 +79,7 @@ export function supportedCellFlags(): Record<string, SupportedCellFlag> {
     while (inner instanceof z.ZodDefault || inner instanceof z.ZodOptional) {
       inner = inner instanceof z.ZodDefault ? inner.removeDefault() : inner.unwrap()
     }
-    if (inner instanceof z.ZodBoolean) supported[key] = { type: 'boolean' }
+    if (inner instanceof z.ZodBoolean) { supported[key] = { type: 'boolean' } }
     else if (inner instanceof z.ZodEnum) {
       const unoffered = UNOFFERED_FLAG_VALUES[key] ?? []
       supported[key] = {
@@ -113,7 +113,7 @@ export function cellFlagParser(cellId: string): ControlFlagParse<CellFlags> {
   })
   return (body) => {
     const parsed = ObjectSchema.safeParse(body)
-    if (!parsed.success) return null
+    if (!parsed.success) { return null }
     const named = body !== null && typeof body === 'object' && 'flags' in body ? body.flags : {}
     const ignoredKeys =
       named !== null && typeof named === 'object'

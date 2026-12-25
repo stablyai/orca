@@ -47,7 +47,7 @@ class AfterTransactionDatabase implements RelayDatabase {
     const result = await this.delegate.transaction(operation)
     const after = this.afterTransaction
     this.afterTransaction = undefined
-    if (after) await after()
+    if (after) { await after() }
     return result
   }
 

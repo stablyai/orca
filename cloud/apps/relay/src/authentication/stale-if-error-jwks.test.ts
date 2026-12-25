@@ -31,7 +31,7 @@ async function relayToken(key: SigningKey): Promise<string> {
 function auth(initial: SigningKey) {
   const state = { key: initial, up: true }
   const fetch = vi.fn(async () => {
-    if (!state.up) throw new TypeError('fetch failed')
+    if (!state.up) { throw new TypeError('fetch failed') }
     return Response.json({ keys: [state.key.jwk] })
   })
   return { state, fetch }

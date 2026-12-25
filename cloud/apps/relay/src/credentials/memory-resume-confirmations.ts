@@ -58,7 +58,7 @@ export class MemoryResumeConfirmations {
     const key = resultKey(request)
     const prior = this.results.get(key)
     if (prior) {
-      if (prior.basisConnId !== request.basisConnId) throw new RelayStoreError('confirmation_tuple_mismatch')
+      if (prior.basisConnId !== request.basisConnId) { throw new RelayStoreError('confirmation_tuple_mismatch') }
       return prior.result
     }
     const basis = this.bases.get(request.basisConnId)
@@ -90,7 +90,7 @@ export class MemoryResumeConfirmations {
   private expireResults(): void {
     const cutoff = this.now() - MEMORY_CONFIRM_RESULT_RETENTION_MS
     for (const [key, stored] of this.results) {
-      if (stored.at > cutoff) break
+      if (stored.at > cutoff) { break }
       this.results.delete(key)
     }
   }

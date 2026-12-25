@@ -125,7 +125,7 @@ describePostgres('PostgreSQL migration recovery', () => {
         observedRequests: 0
       })
     }
-    for (const cell of Object.values(cells)) await heartbeat(cell)
+    for (const cell of Object.values(cells)) { await heartbeat(cell) }
     const identity = {
       userId: `recovery-user-${suffix}`,
       relayHostId: `recoveryhost${suffix.padStart(4, '0')}`

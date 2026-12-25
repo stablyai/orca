@@ -101,7 +101,7 @@ export function createApp(
     const parsed = supersessionRequestSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!parsed.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!parsed.success) { return context.json({ error: 'invalid_request' }, 400) }
     if (parsed.data.fenceCommit !== config.imageCommit) {
       return context.json({ error: 'fence_commit_mismatch' }, 409)
     }
