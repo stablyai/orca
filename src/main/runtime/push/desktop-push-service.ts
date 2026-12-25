@@ -69,7 +69,11 @@ export class DesktopPushService {
       deliveryMode: this.deliveryMode,
       prompt: desktopPushPrompt(this.runtime, client),
       replyFor: (event) => notificationReplyTarget(this.runtime, event),
-      replyCategory: new PushReplyCategoryGate(() => client.readReplyCategory()),
+      replyCategory: new PushReplyCategoryGate(() =>
+        typeof client.readReplyCategory === 'function'
+          ? client.readReplyCategory()
+          : Promise.resolve(false)
+      ),
       coverage: options.coverage,
       onRegistrationsDropped: () => this.badgeSync.noteRegistrationsChanged()
     })
