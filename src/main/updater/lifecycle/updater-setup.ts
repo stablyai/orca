@@ -27,7 +27,7 @@ import { createUpdaterDiagnosticLogger } from '../linux-package/linux-package-in
 import { LinuxPackageRecoveryActions } from '../linux-package/updater-package-recovery'
 import { configureMacShipItScheduling } from '../mac-install/macos-shipit-scheduling'
 import type { UpdateNudgeStore } from '../nudges/update-nudge-campaign'
-import { getServeUpdateHandoffFailure, hasServeUpdateSupervisor } from '../serve-update-handoff'
+import { getServeUpdateHandoffFailure } from '../serve-update-handoff'
 import { reportUpdateBlockedMarker } from '../update-blocked-marker'
 import { createUpdaterCollaborators } from '../updater-collaborators'
 import { registerAutoUpdaterHandlers } from '../updater-events'
@@ -36,7 +36,7 @@ import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { handleElectronUpdaterProxyLogin } from './electron-updater-proxy-session'
 import { RemoteServerUpdates } from './remote-server-updates'
 import { sameTeamUpdateRestartScope } from './team-update-restart-record'
-import type { UpdaterSettingsSource } from './updater-settings'
+import { resolveUpdateInstallMode, type UpdaterSettingsSource } from './updater-settings'
 import type {
   PreQuitCleanupFailureMode,
   UpdateInstallMode,
@@ -158,10 +158,7 @@ export class UpdaterSetup {
   }
 
   resolveUpdateInstallMode(isServeMode: boolean): UpdateInstallMode {
-    if (!isServeMode) {
-      return 'interactive'
-    }
-    return hasServeUpdateSupervisor() ? 'supervised-headless-serve' : 'unsupported-headless-serve'
+    return resolveUpdateInstallMode(isServeMode)
   }
 
   async getLinuxPackageInstallInstructions(): Promise<LinuxPackageInstallInstructions> {

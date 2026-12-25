@@ -7,6 +7,7 @@ import {
   requiredMinimumVersion,
   type TeamUpdatePolicy
 } from '../releases/updater-release-policy'
+import { hasServeUpdateSupervisor } from '../serve-update-handoff'
 import type { UpdateInstallMode } from './updater-state'
 import type { UpdateCheckVariant } from './updater-types'
 
@@ -19,6 +20,13 @@ export type UpdaterSettingsSource = {
   getAutomaticUpdateMode?: () => AutomaticUpdateMode
   getAutomaticUpdates?: () => boolean
   installMode?: UpdateInstallMode
+}
+
+export function resolveUpdateInstallMode(isServeMode: boolean): UpdateInstallMode {
+  if (!isServeMode) {
+    return 'interactive'
+  }
+  return hasServeUpdateSupervisor() ? 'supervised-headless-serve' : 'unsupported-headless-serve'
 }
 
 /** What this device and its team ask of updates, read fresh on every use. */
