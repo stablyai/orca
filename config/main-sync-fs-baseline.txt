@@ -376,7 +376,6 @@
 1 src/main/qwen-code/workspace-trust.ts # Qwen fresh-launch trust (#43989): sync read-modify-write like qoder/workspace-trust.ts so concurrent launches and the sync Qwen hook install cannot lose entries
 2 src/main/rate-limits/providers/grok/grok-auth.ts
 2 src/main/rate-limits/providers/opencode-go/opencode-go-api-key-source.ts
-1 src/main/rate-limits/providers/zcode/zcode-usage-credentials.ts
 2 src/main/ripgrep/bundled-ripgrep-path.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-attachment-wiring.ts
 8 src/main/runtime/agent-session/ownership/agent-session-claim-identity.ts

@@ -1,4 +1,5 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
+import { configureZcodePlans, refreshZcodeSite } from '../../zcode/zcode-plan-service'
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import {
@@ -224,8 +225,7 @@ export function createProviderAccountServices(
     }
     // Clear quota data from the old GLM Coding Plan site before the next poll.
     if ('zcodePlanSite' in updates) {
-      rateLimits.invalidateZcodeCredentialState()
-      void rateLimits.refresh().catch((error: unknown) => {
+      void refreshZcodeSite(rateLimits, updates.zcodePlanSite).catch((error: unknown) => {
         console.warn(
           '[rate-limits] Failed to refresh GLM Coding Plan usage after a settings change:',
           error
@@ -275,13 +275,7 @@ export function createProviderAccountServices(
       apiKey
     }
   })
-  rateLimits.setZcodePlanConfigResolver(async () => {
-    const { readZcodePlanApiKey } = await import('../../zcode/zcode-plan-api-key-store')
-    return {
-      site: store.getSettings().zcodePlanSite ?? 'zai',
-      apiKey: (await readZcodePlanApiKey()) ?? ''
-    }
-  })
+  configureZcodePlans(rateLimits, () => store.getSettings().zcodePlanSite ?? 'zai')
   rateLimits.setDeepSeekConfigResolver(async () => {
     const { readDeepSeekApiKey } = await import('../../deepseek/deepseek-api-key-store')
     const resolved = await readDeepSeekApiKey()

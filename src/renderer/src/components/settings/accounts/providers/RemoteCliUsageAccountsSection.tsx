@@ -46,7 +46,7 @@ function formatResetDate(resetsAt: number | null, locale: string): string | null
 }
 
 export async function refreshRemoteCliUsage(args: {
-  provider?: RemoteCliUsageProvider
+  provider?: RemoteCliUsageProvider | 'zcode'
   environmentId: string
   isActive: () => boolean
   onRefreshed: (rateLimits: RateLimitState | null) => void

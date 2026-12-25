@@ -46,7 +46,10 @@ export function createZcodePlanCredentialsApi(): PreloadApi['zcodePlanCredential
   return {
     getStatus: () => Promise.resolve(status),
     saveApiKey: unsupported,
-    clearApiKey: unsupported
+    clearApiKey: unsupported,
+    savePlan: unsupported,
+    removePlan: unsupported,
+    selectPlan: unsupported
   }
 }
 

@@ -26,6 +26,7 @@ export type RemoteMergedUsageProvider =
   | 'cursor'
   | 'copilot'
   | 'mistral-vibe'
+  | 'zcode'
 
 /** Apply only the refreshed provider's fields so overlapping refreshes never revert each other. */
 export function mergeRemoteProviderUsage(
@@ -63,6 +64,14 @@ export function mergeRemoteProviderUsage(
   }
   if (provider === 'cursor') {
     return { ...current, cursor: next.cursor, cursorAuthConfigured: next.cursorAuthConfigured }
+  }
+  if (provider === 'zcode') {
+    return {
+      ...current,
+      zcode: next.zcode,
+      zcodePlanApiKeyConfigured: next.zcodePlanApiKeyConfigured,
+      zcodePlans: next.zcodePlans
+    }
   }
   return { ...current, copilot: next.copilot, copilotAuthConfigured: next.copilotAuthConfigured }
 }

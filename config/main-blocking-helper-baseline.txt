@@ -508,7 +508,6 @@
 1 src/main/ipc/accounts/codex-config-sync.ts
 1 src/main/ipc/accounts/grok-accounts.ts
 1 src/main/ipc/accounts/lazy-codex-accounts-handlers.ts # codex account handler charge moved from register-core-handlers; module imports on first invoke, never at boot
-3 src/main/ipc/accounts/zcode-plan-credentials.ts
 1 src/main/ipc/ai-vault/ai-vault-search.ts
 1 src/main/ipc/ai-vault/ai-vault-subagent-list.ts
 1 src/main/ipc/app.ts
@@ -995,9 +994,6 @@
 1 src/main/rate-limits/providers/muse/muse-usage-fetcher.ts
 1 src/main/rate-limits/providers/opencode-go/opencode-go-api-key-source.ts
 1 src/main/rate-limits/providers/opencode-go/opencode-go-usage-source-selection.ts
-4 src/main/rate-limits/providers/zcode/zcode-usage-credentials.ts
-2 src/main/rate-limits/providers/zcode/zcode-usage-fetcher.ts
-1 src/main/rate-limits/service/service-full-cycle-application.ts
 1 src/main/rate-limits/service/service-state.ts
 1 src/main/remote-policies/release-asset-policy-live-update.ts
 2 src/main/ripgrep/bundled-ripgrep-path.ts
@@ -1110,7 +1106,6 @@
 2 src/main/runtime/repositories/runtime-repository-registration-controller.ts
 1 src/main/runtime/repositories/runtime-repository-settings-controller.ts
 2 src/main/runtime/rpc/dispatcher.ts
-3 src/main/runtime/rpc/methods/accounts/usage-credentials.ts
 1 src/main/runtime/rpc/methods/bots-tools-owned-sign-in.ts
 5 src/main/runtime/rpc/methods/bots-tools.ts # +1 botOwnTool now reads the credential store in its own file; it always did, through botToolSignInState
 1 src/main/runtime/rpc/methods/browser/browser-identity-rpc.ts
@@ -1384,8 +1379,6 @@
 1 src/main/wsl/orcad/wsl-orcad-pairing-repair.ts
 1 src/main/zcode/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
 7 src/main/zcode/hook-service.ts # zcode-app-cli setting.json is read on the same one-shot startup, toggle and uninstall paths as config.json
-3 src/main/zcode/zcode-plan-credential-commands.ts
-3 src/main/zcode/zcode-v2-plan-credentials.ts
 2 src/shared/agent-hook-listener/command-code-transcript.ts
 1 src/shared/agent-hook-listener/configuration/orca-root-trace-read.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 3 src/shared/agent-hook-listener/grok-result-discovery.ts

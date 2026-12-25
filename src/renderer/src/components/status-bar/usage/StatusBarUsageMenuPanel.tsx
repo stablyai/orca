@@ -5,6 +5,7 @@ import { ClaudeSwitcherMenu } from '../accounts/ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from '../accounts/CodexSwitcherMenu'
 import { AntigravitySwitcherMenu } from '../accounts/AntigravitySwitcherMenu'
 import { ProviderDetailsMenu } from './ProviderDetailsMenu'
+import { ZcodePlansDetailsMenu } from './ZcodePlansDetailsMenu'
 import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
 import type { useStatusBarController } from '../composition/use-status-bar-controller'
 
@@ -87,6 +88,16 @@ export function StatusBarUsageMenuPanel({
           return (
             <AntigravitySwitcherMenu
               antigravity={p}
+              ownerUsage={ownerUsage}
+              asSubmenu
+              triggerContent={rowNode}
+            />
+          )
+        }
+        if (p.provider === 'zcode') {
+          return (
+            <ZcodePlansDetailsMenu
+              zcode={p}
               ownerUsage={ownerUsage}
               asSubmenu
               triggerContent={rowNode}

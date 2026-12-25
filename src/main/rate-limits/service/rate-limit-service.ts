@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
+import { RateLimitServiceZcodeRefresh } from './service-zcode-refresh'
 import {
   bindRateLimitWindowListeners,
   readPersistedCredentialFlags
@@ -18,7 +18,6 @@ import {
   type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
   type ProviderUsagePolicyResolver,
-  type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
   type GeminiCliOAuthEnabledResolver,
   type InactiveCodexAccountInfo
@@ -39,7 +38,7 @@ import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settin
 import type { AccountStreamUsage } from './service-publication'
 import { withCodexUsageRetry } from '../providers/codex/codex-usage-refresh-retry'
 
-export class RateLimitService extends RateLimitServiceTargetUsageRead {
+export class RateLimitService extends RateLimitServiceZcodeRefresh {
   /** A person's Codex refresh: a held Codex login it checks may send once more. */
   refreshCodexForUser = (target?: CodexAccountSelectionTarget): Promise<RateLimitState> =>
     withCodexUsageRetry(() => this.refreshCodexForTarget(target, true))
@@ -97,11 +96,6 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     resolver: () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
   ): void {
     this.miniMaxUsage.configResolver = resolver
-  }
-  setZcodePlanConfigResolver(
-    resolver: () => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>
-  ): void {
-    this.zcodeUsage.configResolver = resolver
   }
   setGeminiCliOAuthEnabledResolver(resolver: GeminiCliOAuthEnabledResolver): void {
     this.geminiCliOAuthEnabledResolver = resolver
@@ -273,6 +267,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   stop(): void {
     this.publicationStopped = true
+    this.zcodeAdditionalPlans.invalidate()
     this.cursorSignInRefresh.forget()
     this.usagePublication.clear()
     this.abortActiveFetchCycle()
@@ -309,6 +304,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         cursorAuthConfigured: this.cursorUsage.authConfigured,
         cursorStatusRevision: this.cursorUsage.statusRevision,
         copilotAuthConfigured: this.copilotAuthConfigured,
+        zcodePlans: this.zcodeAdditionalPlans.publish(this.state.zcode),
         claudeTarget: this.claudeFetchTarget,
         codexTarget: this.codexFetchTarget,
         antigravityTarget: this.antigravityFetchTarget,

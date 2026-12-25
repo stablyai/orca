@@ -119,6 +119,16 @@ export type ZcodePlanCredentialsApi = {
   getStatus: () => Promise<ZcodePlanCredentialsStatus>
   saveApiKey: (key: string) => Promise<ZcodePlanCredentialsStatus>
   clearApiKey: () => Promise<ZcodePlanCredentialsStatus>
+  savePlan: (plan: ZcodePlanSaveRequest) => Promise<ZcodePlanCredentialsStatus>
+  removePlan: (id: string) => Promise<ZcodePlanCredentialsStatus>
+  selectPlan: (id: string) => Promise<ZcodePlanCredentialsStatus>
+}
+
+export type ZcodePlanSaveRequest = {
+  id?: string
+  label?: string
+  site?: 'zai' | 'bigmodel'
+  apiKey?: string
 }
 
 export type DeepSeekCredentialsApi = {

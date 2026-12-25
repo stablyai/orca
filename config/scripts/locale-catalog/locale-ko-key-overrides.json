@@ -4346,9 +4346,6 @@
   "auto.components.settings.GrokAccountsSection.0bb18642b7": {
     "ko": "사용량"
   },
-  "auto.components.settings.ZcodePlanAccountsSection.keySaved": {
-    "ko": "GLM Coding Plan API 키를 저장했습니다."
-  },
   "auto.components.settings.ZcodePlanAccountsSection.keySaveFailed": {
     "ko": "GLM Coding Plan 자격 증명 업데이트에 실패했습니다."
   },
@@ -4375,9 +4372,6 @@
   },
   "auto.components.settings.ZcodePlanAccountsSection.keyPlaceholder": {
     "ko": "GLM Coding Plan API 키를 붙여넣으세요"
-  },
-  "auto.components.settings.ZcodePlanAccountsSection.forgetKey": {
-    "ko": "저장된 키 삭제"
   },
   "auto.components.settings.ZcodePlanAccountsSection.keyHelp": {
     "ko": "코딩 도구의 플랜 키를 사용하세요. 사이트를 바꾸면 Orca가 키를 전송하는 위치도 바뀝니다."

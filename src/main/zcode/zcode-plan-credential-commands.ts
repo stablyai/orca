@@ -1,16 +1,13 @@
 /** Share host-local key ownership across IPC/RPC so paired clients save where usage polling runs; remain Electron-free. */
+import { isPlainRecord } from '../../shared/validation/plain-record'
 import {
-  clearZcodePlanApiKey,
-  getZcodePlanApiKeyProtection,
-  hasZcodePlanApiKey,
-  API_KEY_ENVELOPE_PREFIX,
-  getZcodePlanApiKeyPath,
-  saveZcodePlanApiKey
-} from './zcode-plan-api-key-store'
-import {
-  refuseCredentialSealedElsewhere,
-  savedCredentialUnreadable
-} from '../credentials/saved-credential-readability'
+  removeZcodePlan,
+  selectPrimaryZcodePlan,
+  saveZcodePlan,
+  summarizeZcodePlans,
+  type ZcodePlanSaveInput
+} from './zcode-plan-list-store'
+import { refuseCredentialSealedElsewhere } from '../credentials/saved-credential-readability'
 import { hasZcodeCliPlanCredentials } from '../rate-limits/providers/zcode/zcode-usage-credentials'
 import { refreshAfterCredentialChange } from '../ipc/accounts/credential-change-rate-limit-refresh'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
@@ -19,30 +16,32 @@ import type { ZcodePlanCredentialsStatus } from '../../shared/agent-accounts/usa
 type UsageRefresher = Pick<RateLimitService, 'refresh' | 'invalidateZcodeCredentialState'>
 
 export async function getZcodePlanCredentialsStatus(): Promise<ZcodePlanCredentialsStatus> {
-  const apiKeyConfigured = await hasZcodePlanApiKey()
+  const plans = await summarizeZcodePlans()
+  const primary = plans[0]
   return {
-    apiKeyConfigured,
-    zcodeCliConfigured: hasZcodeCliPlanCredentials(),
-    apiKeyProtection: await getZcodePlanApiKeyProtection(),
-    apiKeyUnreadable: apiKeyConfigured ? await apiKeyUnreadable() : undefined
+    plans,
+    apiKeyConfigured: primary !== undefined,
+    zcodeCliConfigured: await hasZcodeCliPlanCredentials(),
+    apiKeyProtection: primary?.protection ?? null,
+    apiKeyUnreadable: primary?.unreadable
   }
 }
 
-async function apiKeyUnreadable(): Promise<ReturnType<typeof savedCredentialUnreadable>> {
-  return savedCredentialUnreadable({
-    path: getZcodePlanApiKeyPath(),
-    envelopePrefix: API_KEY_ENVELOPE_PREFIX
-  })
-}
-
-/** Reject save when this host cannot open the existing seal; forgetting remains allowed. */
-export async function assertZcodePlanApiKeyOpensHere(): Promise<void> {
-  if ((await apiKeyUnreadable()) === 'sealed-elsewhere') {
+/** Reject paired writes when this host cannot open the existing seal; forgetting remains allowed. */
+export async function assertZcodePlanOpensHere(id: string | undefined): Promise<void> {
+  const plans = await summarizeZcodePlans()
+  const plan = id === undefined ? plans[0] : plans.find((entry) => entry.id === id)
+  if (plan?.unreadable === 'sealed-elsewhere') {
     refuseCredentialSealedElsewhere('GLM Coding Plan API key')
   }
 }
 
-function refreshAfterChange(rateLimits: UsageRefresher | null, action: 'save' | 'clear'): void {
+/** Reject save when this host cannot open the existing primary seal; forgetting remains allowed. */
+export function assertZcodePlanApiKeyOpensHere(): Promise<void> {
+  return assertZcodePlanOpensHere(undefined)
+}
+
+function refreshAfterChange(rateLimits: UsageRefresher | null, action: string): void {
   refreshAfterCredentialChange(
     rateLimits,
     (service) => service.invalidateZcodeCredentialState(),
@@ -50,23 +49,81 @@ function refreshAfterChange(rateLimits: UsageRefresher | null, action: 'save' | 
   )
 }
 
-export async function saveZcodePlanApiKeyCredential(
+function readSaveInput(input: unknown): ZcodePlanSaveInput {
+  if (!isPlainRecord(input)) {
+    throw new Error('GLM Coding Plan input is invalid')
+  }
+  const { id, label, site, apiKey } = input
+  const optionalString = (value: unknown, name: string): string | undefined => {
+    if (value === undefined) {
+      return undefined
+    }
+    if (typeof value !== 'string') {
+      throw new Error(`GLM Coding Plan ${name} must be a string`)
+    }
+    return value
+  }
+  if (site !== undefined && site !== 'zai' && site !== 'bigmodel') {
+    throw new Error('GLM Coding Plan site is invalid')
+  }
+  return {
+    id: optionalString(id, 'id'),
+    label: optionalString(label, 'label'),
+    site,
+    apiKey: optionalString(apiKey, 'API key')
+  }
+}
+
+function assertSummaryOpensHere(summary: { unreadable?: 'sealed-elsewhere' | 'unreadable' }): void {
+  if (summary.unreadable === 'sealed-elsewhere') {
+    refuseCredentialSealedElsewhere('GLM Coding Plan API key')
+  }
+}
+
+export async function saveZcodePlanCredential(
   rateLimits: UsageRefresher | null,
-  key: unknown
+  input: unknown,
+  target: 'plan' | 'primary' = 'plan',
+  options?: { requireOpenSeal?: boolean }
 ): Promise<ZcodePlanCredentialsStatus> {
-  // Runtime-check IPC/RPC input; compile-time types do not constrain the wire.
-  if (typeof key !== 'string') {
+  const parsed = readSaveInput(input)
+  if (target === 'primary' && parsed.apiKey === undefined) {
     throw new Error('GLM Coding Plan API key must be a string')
   }
-  await saveZcodePlanApiKey(key)
-  refreshAfterChange(rateLimits, 'save')
+  await saveZcodePlan(parsed, {
+    target,
+    assertWritable: options?.requireOpenSeal ? assertSummaryOpensHere : undefined
+  })
+  refreshAfterChange(rateLimits, 'plan save')
   return getZcodePlanCredentialsStatus()
 }
 
-export async function clearZcodePlanApiKeyCredential(
-  rateLimits: UsageRefresher | null
+export async function removeZcodePlanCredential(
+  rateLimits: UsageRefresher | null,
+  id: unknown,
+  target: 'plan' | 'primary' = 'plan'
 ): Promise<ZcodePlanCredentialsStatus> {
-  await clearZcodePlanApiKey()
-  refreshAfterChange(rateLimits, 'clear')
+  if (target === 'primary') {
+    await removeZcodePlan(undefined, { target: 'primary' })
+    refreshAfterChange(rateLimits, 'plan removal')
+    return getZcodePlanCredentialsStatus()
+  }
+  if (typeof id !== 'string' || !id) {
+    throw new Error('GLM Coding Plan id must be a string')
+  }
+  await removeZcodePlan(id)
+  refreshAfterChange(rateLimits, 'plan removal')
+  return getZcodePlanCredentialsStatus()
+}
+
+export async function selectZcodePlanCredential(
+  rateLimits: UsageRefresher | null,
+  id: unknown
+): Promise<ZcodePlanCredentialsStatus> {
+  if (typeof id !== 'string' || !id) {
+    throw new Error('GLM Coding Plan id must be a string')
+  }
+  await selectPrimaryZcodePlan(id, { assertWritable: assertSummaryOpensHere })
+  refreshAfterChange(rateLimits, 'plan selection')
   return getZcodePlanCredentialsStatus()
 }

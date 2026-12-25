@@ -16,7 +16,10 @@ import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
 import { MistralVibeAccountsSection } from './providers/MistralVibeAccountsSection'
 import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
-import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
+import {
+  refreshRemoteCliUsage,
+  RemoteCliUsageAccountsSection
+} from './providers/RemoteCliUsageAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
 import { ZcodePlanAccountsSection } from './usage/ZcodePlanAccountsSection'
@@ -38,7 +41,7 @@ export function renderAccountsUsageSections(options: {
     rateLimits: RateLimitState | null
     loaded: boolean
     onRefreshed: (
-      provider: 'cursor' | 'copilot' | 'mistral-vibe',
+      provider: 'cursor' | 'copilot' | 'mistral-vibe' | 'zcode',
       next: RateLimitState | null
     ) => void
   } | null
@@ -133,6 +136,22 @@ export function renderAccountsUsageSections(options: {
           host={usageCredentialHost}
           hostNamed={usageCredentialHostNamed}
           usageSettings={usageHostSettings}
+          remoteUsage={
+            remoteCliUsage
+              ? {
+                  usage: remoteCliUsage.rateLimits?.zcode ?? null,
+                  plans: remoteCliUsage.rateLimits?.zcodePlans,
+                  onRefresh: (isActive) =>
+                    refreshRemoteCliUsage({
+                      provider: 'zcode',
+                      environmentId: remoteCliUsage.environmentId,
+                      isActive,
+                      onRefreshed: (next) => remoteCliUsage.onRefreshed('zcode', next),
+                      onFinished: () => {}
+                    })
+                }
+              : null
+          }
         />
       </SettingsSearchScope>
     ) : null,
