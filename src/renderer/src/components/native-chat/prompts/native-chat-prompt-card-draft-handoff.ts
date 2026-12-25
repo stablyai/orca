@@ -1,5 +1,9 @@
 import { NATIVE_CHAT_ROOT_SELECTOR } from '@/components/native-chat/paste/native-chat-paste-request'
-import { shouldRedirectNativeChatTyping } from '../composer/focus/native-chat-typing-redirect'
+import {
+  isNativeChatTextKey,
+  shouldRedirectNativeChatTyping,
+  type KeyboardRedirectEvent
+} from '../composer/focus/native-chat-typing-redirect'
 import { isMacPlatform } from '../pane/routing/native-chat-shortcut'
 
 // Longer than a pause to think mid-sentence, about as long as it takes to read a question.
@@ -7,8 +11,18 @@ const TYPING_QUIET_MS = 3000
 
 // Chat roots whose focused composer, holding unsent text, went away in the current commit.
 const rootsLeftMidDraft = new WeakSet<Element>()
-// When a message last took a key in each chat root; not per card, which can remount as it opens.
+// When each chat root's composer last took a text key; no wait by itself, as that message may be sent.
+const composerTypedAt = new WeakMap<Element, number>()
+// When the draft a card interrupted last took a key; not per card, which can remount as it opens.
 const lastTypedAt = new WeakMap<Element, number>()
+
+export function noteComposerKey(event: KeyboardRedirectEvent): void {
+  const root =
+    event.target instanceof Element ? event.target.closest(NATIVE_CHAT_ROOT_SELECTOR) : null
+  if (root && (event.key === 'Backspace' || isNativeChatTextKey(event, isMacPlatform()))) {
+    composerTypedAt.set(root, performance.now())
+  }
+}
 
 /** Called as a composer unmounts: a card replacing a focused draft must not put its keys on an answer. */
 export function noteComposerLeavingWithDraft(active: Element | null, draft: string): void {
@@ -17,7 +31,12 @@ export function noteComposerLeavingWithDraft(active: Element | null, draft: stri
     return
   }
   rootsLeftMidDraft.add(root)
-  lastTypedAt.set(root, performance.now())
+  const typedAt = composerTypedAt.get(root)
+  if (typedAt !== undefined) {
+    lastTypedAt.set(root, typedAt)
+    // Used once: the next card in a run must not revive a wait the person has ended.
+    composerTypedAt.delete(root)
+  }
   // Only a card mounted in the same commit is replacing that composer.
   queueMicrotask(() => rootsLeftMidDraft.delete(root))
 }

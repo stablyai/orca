@@ -8,6 +8,7 @@ import { NativeChatQuestionCard, type NativeChatQuestionCardProps } from './Nati
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useNativeChatComposerMount } from '../composer/focus/native-chat-composer-mount'
 import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
+import { noteComposerKey } from './native-chat-prompt-card-draft-handoff'
 import {
   NATIVE_CHAT_DOCK_FIT_ATTRIBUTE,
   runNativeChatDockFit
@@ -72,7 +73,7 @@ const notComposing = (): boolean => false
 
 function ComposerWithDraft(): React.JSX.Element {
   useNativeChatComposerMount('scope', draftInput, notComposing, false)
-  return <textarea autoFocus />
+  return <textarea autoFocus onKeyDownCapture={noteComposerKey} />
 }
 
 const tabsOrSpaces: AskPrompt = {
@@ -334,6 +335,7 @@ describe('NativeChatQuestionCard', () => {
     const openOverDraft = (prompt = tabsOrSpaces): void => {
       container.setAttribute('data-native-chat-root', 'true')
       act(() => root.render(<ComposerWithDraft />))
+      type('p')
       renderCard({ prompt, onAnswer })
       expect(document.activeElement).toBe(card())
     }
@@ -360,6 +362,29 @@ describe('NativeChatQuestionCard', () => {
     pressKey({ key: 'ArrowRight' }, card())
     type('2')
     expect(onAnswer).toHaveBeenCalledTimes(4)
+  })
+
+  it('answers at once over a draft nobody is typing, also after a card whose wait was ended', () => {
+    vi.useFakeTimers()
+    const onAnswer = vi.fn()
+    container.setAttribute('data-native-chat-root', 'true')
+    act(() => root.render(<ComposerWithDraft />))
+    pressKey({ key: 'p' }, document.activeElement!)
+    act(() => vi.advanceTimersByTime(3000))
+    renderCard({ prompt: tabsOrSpaces, onAnswer })
+    pressKey({ key: '2' }, card())
+    act(() => vi.advanceTimersByTime(300))
+    expect(onAnswer).toHaveBeenCalledTimes(1)
+
+    act(() => root.render(<ComposerWithDraft />))
+    pressKey({ key: 'p' }, document.activeElement!)
+    renderCard({ prompt: tabsOrSpaces, onAnswer })
+    act(() => card().dispatchEvent(new Event('pointerdown', { bubbles: true })))
+    act(() => root.render(<ComposerWithDraft />))
+    renderCard({ prompt: tabsOrSpaces, onAnswer })
+    pressKey({ key: '2' }, card())
+    act(() => vi.advanceTimersByTime(300))
+    expect(onAnswer).toHaveBeenCalledTimes(2)
   })
 
   it('answers with a digit right after a letter when no draft was interrupted', () => {
