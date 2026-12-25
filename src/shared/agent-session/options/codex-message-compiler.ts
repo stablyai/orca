@@ -18,7 +18,14 @@ export type CodexMessageCompilerInputs = {
   active: AgentSessionExecutionOptions
   activeInput: AgentSessionExecutionOptions
   defaults: AgentSessionExecutionOptions
-  models: readonly { id: string; serviceTiers?: readonly string[]; fastServiceTier?: string }[]
+  models: readonly {
+    id: string
+    serviceTiers?: readonly string[]
+    fastServiceTier?: string
+    /** Absent when the model's efforts are unknown. */
+    efforts?: readonly string[]
+    defaultEffort?: string
+  }[]
   listedServiceTiers: readonly string[]
   reportedServiceTier?: string | null
 }
@@ -60,6 +67,13 @@ export function normalizeCodexMessageOptions(
       listedTiers: input.listedServiceTiers,
       reported: tier === input.reportedServiceTier
     })
+  }
+  if (options.effort && model?.efforts && !model.efforts.includes(options.effort)) {
+    // Codex sends an unsupported effort as is, and its API refuses the turn.
+    delete options.effort
+    if (model.defaultEffort && model.efforts.includes(model.defaultEffort)) {
+      options.effort = model.defaultEffort
+    }
   }
   return options
 }
