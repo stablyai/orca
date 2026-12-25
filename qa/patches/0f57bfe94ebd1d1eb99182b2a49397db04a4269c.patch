@@ -1,0 +1,594 @@
+diff --git a/src/renderer/src/components/terminal-pane/pty-connection/pane-transport-options.ts b/src/renderer/src/components/terminal-pane/pty-connection/pane-transport-options.ts
+index fa94a441d2a25904b3a9657803e00041dd89cf9a..b9e6b360b2017ee3b3c0512e83b8bf74b2587f94 100644
+--- a/src/renderer/src/components/terminal-pane/pty-connection/pane-transport-options.ts
++++ b/src/renderer/src/components/terminal-pane/pty-connection/pane-transport-options.ts
+@@ -1,7 +1,10 @@
+ import { measurePtyCellSize } from './geometry/pty-cell-size'
+ import { useAppStore } from '@/store'
+ import { resolveWindowsShellOverride } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
+-import { notifyTerminalTypingDiscardedBeforeBind } from '../input/terminal-input-not-sent-notice'
++import {
++  notifyTerminalInputNotSent,
++  notifyTerminalTypingDiscardedBeforeBind
++} from '../input/terminal-input-not-sent-notice'
+ import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+ import { mirroredPaneResumeHint } from './startup/mirrored-pane-resume-hint'
+ import { shouldRetainDisposedPaneSpawn } from './spawn/disposed-spawn-retention'
+@@ -191,6 +194,7 @@ export function buildPaneTransportOptions(
+       session.interruptedLine.onTerminalReplaced()
+       notifyTerminalTypingDiscardedBeforeBind(session.deps.tabId)
+     },
++    onTypingDiscardedAtReplacement: () => notifyTerminalInputNotSent(session.deps.tabId),
+     onTerminalReplaced: () => session.interruptedLine.onTerminalReplaced(),
+     env: session.paneEnv,
+     ...(session.paneStartup?.envToDelete ? { envToDelete: session.paneStartup.envToDelete } : {}),
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts b/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts
+index 944d82b574aa2498d061345e311b047d4bfdd247..cd4853075507adf19a62fea02de3e7649344c936 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts
++++ b/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts
+@@ -338,6 +338,8 @@ export type IpcPtyTransportOptions = {
+   releasePreconnectInput?: () => boolean
+   /** Keys typed before a remote pane bound its terminal were dropped for safety, unsent. */
+   onTypingDiscardedBeforeBind?: () => void
++  /** A bound remote pane moved to another terminal, so keys held or never confirmed were dropped. */
++  onTypingDiscardedAtReplacement?: () => void
+   /** A bound remote pane moved to another terminal; the start of the current line stayed behind. */
+   onTerminalReplaced?: () => void
+   /** Seed a fresh transport with input handed off from a remounted deferred split. */
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/input/remote-runtime-input-journal.ts b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/input/remote-runtime-input-journal.ts
+index 6a1f29ae81030e096bc9c15bb0515086ec51f159..cb7ec72819864915541535d031dd646af1c80b70 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/input/remote-runtime-input-journal.ts
++++ b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/input/remote-runtime-input-journal.ts
+@@ -62,6 +62,8 @@ export function createRemoteRuntimeInputJournal(deps: {
+   } | null
+   /** Called once per stall when the host keeps refusing input with no progress. */
+   onRefusalsPersist?: () => void
++  /** The next stream belongs to another terminal or a restarted host, which never gets earlier input. */
++  onHostReplaced?: (droppedInput: boolean) => void
+ }): RemoteRuntimeInputJournal {
+   const sessionId = createBrowserUuid()
+   let bound: { endpoint: RemoteRuntimeInputEndpoint; ledgerId: string } | null = null
+@@ -82,6 +84,8 @@ export function createRemoteRuntimeInputJournal(deps: {
+     waiters.delete(seq)
+   }
+ 
++  const hasUnacknowledgedInput = (): boolean => entries.some((entry) => entry.text.length > 0)
++
+   const dropEntries = (): void => {
+     for (const entry of entries) {
+       settle(entry.seq, false)
+@@ -100,8 +104,10 @@ export function createRemoteRuntimeInputJournal(deps: {
+       (!isSameRemoteRuntimeInputEndpoint(bound.endpoint, endpoint) || bound.ledgerId !== ledgerId)
+     ) {
+       // New terminal/runtime ledgers lack dedup history; skip old writes and start their sequence at fresh input to avoid duplicates (#10065).
++      const droppedInput = hasUnacknowledgedInput()
+       dropEntries()
+       ackedSeq = nextSeq - 1
++      deps.onHostReplaced?.(droppedInput)
+     }
+     bound = { endpoint, ledgerId }
+   }
+@@ -245,9 +251,7 @@ export function createRemoteRuntimeInputJournal(deps: {
+         waiters.set(seq, resolve)
+       })
+     },
+-    hasUnacknowledgedInput() {
+-      return entries.some((entry) => entry.text.length > 0)
+-    },
++    hasUnacknowledgedInput,
+     cancel(seq) {
+       const index = entries.findIndex((entry) => entry.seq === seq)
+       if (index !== -1) {
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/input/remote-runtime-recovery-input-hold.ts b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/input/remote-runtime-recovery-input-hold.ts
+index 9bcafe21bd576791b31eeb17c4113ab4eaced3f8..f7bda416da0d7169d477567821bb54f5961f2cc6 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/input/remote-runtime-recovery-input-hold.ts
++++ b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/input/remote-runtime-recovery-input-hold.ts
+@@ -66,7 +66,8 @@ export type RemoteRuntimeRecoveryInputHold = {
+     bound: RemoteRuntimeInputEndpoint,
+     writer: HeldInputWriter
+   ) => { done: Promise<void> } | undefined
+-  discard: () => void
++  /** `replaced`: the pane moved to another terminal, so the typing is reported as not sent. */
++  discard: (replaced?: 'replaced') => void
+ }
+ 
+ export function isSameRemoteRuntimeInputEndpoint(
+@@ -88,6 +89,8 @@ export function createRemoteRuntimeRecoveryInputHold(
+     holdBeforeFirstConnect?: boolean
+     /** Keys typed before the pane bound a terminal were dropped for safety, unsent. */
+     onTypingDiscardedBeforeBind?: () => void
++    /** Keys held for a bound terminal were dropped because the pane moved to another one. */
++    onTypingDiscardedAtReplacement?: () => void
+   } = {}
+ ): RemoteRuntimeRecoveryInputHold {
+   const newHold = (endpoint: HeldEndpoint, beforeBind: boolean): HeldInput => ({
+@@ -100,14 +103,15 @@ export function createRemoteRuntimeRecoveryInputHold(
+   // Why: only the latest connect may settle pre-bind typing; a superseded one must not drop it.
+   let latestExpectation: RestoredInputExpectation | null = null
+ 
+-  const discard = (): void => {
++  const discard = (replaced?: 'replaced'): void => {
+     const current = held
+     held = null
+-    const droppedTyping =
+-      current?.beforeBind === true && current.typed && current.buffer.hasPendingInput()
++    const droppedTyping = current?.typed === true && current.buffer.hasPendingInput()
+     current?.buffer.clear()
+-    if (droppedTyping) {
++    if (droppedTyping && current.beforeBind) {
+       options.onTypingDiscardedBeforeBind?.()
++    } else if (droppedTyping && replaced) {
++      options.onTypingDiscardedAtReplacement?.()
+     }
+   }
+ 
+@@ -122,7 +126,7 @@ export function createRemoteRuntimeRecoveryInputHold(
+   ): PtyPreconnectInputBuffer => {
+     if (held && !matches(endpoint)) {
+       // Why: input typed at one shell must never run in its replacement (#10065).
+-      discard()
++      discard('replaced')
+     }
+     if (!held?.buffer.isBuffering()) {
+       // Why: a drained buffer refuses input; its release bookkeeping may still be settling.
+@@ -198,7 +202,7 @@ export function createRemoteRuntimeRecoveryInputHold(
+         return
+       }
+       if (!current.endpoint || !isSameRemoteRuntimeInputEndpoint(current.endpoint, bound)) {
+-        discard()
++        discard('replaced')
+         if (current.beforeBind) {
+           // Why: the restored screen still shows the original terminal until its connect settles.
+           held = newHold(current.endpoint, true)
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport-wake-input.test.ts b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport-wake-input.test.ts
+index 0e9190cae0114a3c543d5a278ba33f84622dade5..ce49ffbbd96e65091bb237a6fedc3385f9770f71 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport-wake-input.test.ts
++++ b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport-wake-input.test.ts
+@@ -42,7 +42,10 @@ function sentText(): string {
+     .join('')
+ }
+ 
+-type PaneOptions = { keepTypeAheadThroughWake?: () => boolean }
++type PaneOptions = {
++  keepTypeAheadThroughWake?: () => boolean
++  onTypingDiscardedAtReplacement?: () => void
++}
+ 
+ async function createServerPaneTransport(options: PaneOptions = {}) {
+   const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
+@@ -59,12 +62,17 @@ async function createServerPaneTransport(options: PaneOptions = {}) {
+ }
+ 
+ /** Completes the latest subscribe as a real host does: `subscribed`, then the snapshot. */
+-async function completeSubscribe(count: number): Promise<void> {
++async function completeSubscribe(count: number, inputLedgerId?: string): Promise<void> {
+   await vi.waitFor(() => expect(subscribeFrameCount()).toBe(count))
+   const streamId = latestSubscribePayload().streamId
+   subscriptionCallbacks?.onResponse({
+     ok: true,
+-    result: { type: 'subscribed', streamId, capabilities: {} }
++    result: {
++      type: 'subscribed',
++      streamId,
++      capabilities: inputLedgerId ? { inputAck: 1 } : {},
++      ...(inputLedgerId ? { inputLedgerId } : {})
++    }
+   })
+   emitSnapshot(streamId, 'prompt$ ')
+ }
+@@ -286,3 +294,260 @@ describe('a server pane against a host that sleeps it', () => {
+     expect(fake.received('terminal-1')).toBe('')
+   })
+ })
++
++describe('a bound server pane whose terminal is replaced while it reconnects', () => {
++  beforeEach(resetRemoteRuntimeTransport)
++
++  it.each([
++    { typed: 'echo typed\r', successor: 'terminal-2', notices: 1, sent: '' },
++    { typed: '', successor: 'terminal-2', notices: 0, sent: '' },
++    { typed: 'echo typed\r', successor: 'terminal-1', notices: 0, sent: 'echo typed\r' }
++  ])(
++    'typing "$typed" and binding $successor reports $notices losses',
++    async ({ typed, successor, notices, sent }) => {
++      const onTypingDiscardedAtReplacement = vi.fn()
++      const transport = await createServerPaneTransport({ onTypingDiscardedAtReplacement })
++      resolvedPaneHandle = 'terminal-1'
++      transport.attach({
++        existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
++        cols: 80,
++        rows: 24,
++        callbacks: {}
++      })
++      await completeSubscribe(1)
++      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
++
++      resolvedPaneHandle = successor
++      subscriptionCallbacks?.onClose?.()
++      if (typed) {
++        transport.sendInput(typed, 'driving')
++      }
++      await completeSubscribe(2)
++      await vi.waitFor(() => expect(transport.hasUndeliveredInput?.()).toBe(false))
++      transport.sendInput('echo after\r', 'driving')
++
++      await vi.waitFor(() => expect(sentText()).toBe(`${sent}echo after\r`))
++      expect(onTypingDiscardedAtReplacement).toHaveBeenCalledTimes(notices)
++    }
++  )
++
++  it.each([
++    { how: 'binds another terminal', replacedBy: 'publish', notices: 1 },
++    { how: 'gets its expired SSH terminal replaced', replacedBy: 'recoverPane', notices: 1 },
++    { how: 'finds its host restarted', replacedBy: 'restart', notices: 1 },
++    { how: 'comes back to the same terminal', replacedBy: null, notices: 0 }
++  ])(
++    'reports $notices losses for keys the host never confirmed when the pane $how',
++    async ({ replacedBy, notices }) => {
++      const onTypingDiscardedAtReplacement = vi.fn()
++      const transport = await createServerPaneTransport({ onTypingDiscardedAtReplacement })
++      const answer = runtimeCall.getMockImplementation()!
++      runtimeCall.mockImplementation(async (request: { method: string }) =>
++        request.method === 'terminal.recoverPane'
++          ? { ok: true, result: { terminal: { handle: 'terminal-2' } } }
++          : answer(request)
++      )
++      transport.attach({
++        existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
++        cols: 80,
++        rows: 24,
++        callbacks: {}
++      })
++      await completeSubscribe(1, 'ledger-1')
++      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
++      // The connection still looks alive, so the line is sent, to a terminal that is already gone.
++      transport.sendInput('echo typed\r', 'driving')
++      await vi.waitFor(() => expect(sentText()).toBe('echo typed\r'))
++
++      if (replacedBy === 'publish') {
++        resolvedPaneHandle = 'terminal-2'
++      }
++      subscriptionCallbacks?.onClose?.()
++      if (replacedBy === 'recoverPane') {
++        await vi.waitFor(() => expect(subscribeFrameCount()).toBe(2))
++        subscriptionCallbacks?.onResponse({
++          ok: true,
++          result: {
++            type: 'error',
++            streamId: latestSubscribePayload().streamId,
++            message: 'SSH_SESSION_EXPIRED: pty-1'
++          }
++        })
++      }
++      await completeSubscribe(
++        replacedBy === 'recoverPane' ? 3 : 2,
++        replacedBy ? 'ledger-2' : 'ledger-1'
++      )
++      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
++      subscriptionSendBinary.mockClear()
++      transport.sendInput('echo after\r', 'driving')
++
++      await vi.waitFor(() => expect(sentText()).toContain('echo after\r'))
++      expect(sentText()).toBe('echo after\r')
++      expect(onTypingDiscardedAtReplacement).toHaveBeenCalledTimes(notices)
++    }
++  )
++
++  it.each([
++    { how: 'another terminal', handle: 'terminal-2', ledger: 'ledger-2', notices: 1 },
++    {
++      how: 'the same terminal name on a restarted host',
++      handle: 'terminal-1',
++      ledger: 'ledger-2',
++      notices: 1
++    },
++    { how: 'the same terminal', handle: 'terminal-1', ledger: 'ledger-1', notices: 0 }
++  ])(
++    'reports $notices losses for a line typed after a relay dropped the stream when the pane gets $how',
++    async ({ handle, ledger, notices }) => {
++      const onTypingDiscardedAtReplacement = vi.fn()
++      const transport = await createServerPaneTransport({ onTypingDiscardedAtReplacement })
++      transport.attach({
++        existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
++        cols: 80,
++        rows: 24,
++        callbacks: {}
++      })
++      await completeSubscribe(1, 'ledger-1')
++      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
++      let failSend = (): void => {}
++      const answer = runtimeCall.getMockImplementation()!
++      runtimeCall.mockImplementation((request: { method: string }) =>
++        request.method === 'terminal.send'
++          ? new Promise((resolve) => {
++              failSend = () =>
++                resolve({
++                  ok: false,
++                  error: {
++                    code: 'remote_runtime_unavailable',
++                    message: 'The host is not available.'
++                  }
++                })
++            })
++          : answer(request)
++      )
++      // Any other refusal leaves the pane bound without a stream, so typing goes out as a single call.
++      subscriptionCallbacks?.onError?.({ code: 'forbidden', message: 'Not relayed.' })
++      transport.sendInput('echo typed\r', 'driving')
++      await vi.waitFor(() =>
++        expect(runtimeCall).toHaveBeenCalledWith(
++          expect.objectContaining({ method: 'terminal.send' })
++        )
++      )
++      resolvedPaneHandle = handle
++      failSend()
++      await completeSubscribe(2, ledger)
++      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
++      transport.sendInput('echo after\r', 'driving')
++
++      await vi.waitFor(() => expect(sentText()).toBe('echo after\r'))
++      expect(onTypingDiscardedAtReplacement).toHaveBeenCalledTimes(notices)
++    }
++  )
++
++  it.each([
++    { host: 'a host that confirms input', ledger: 'ledger-1', failsAfterReturn: false },
++    { host: 'an older host', ledger: undefined, failsAfterReturn: false },
++    { host: 'a host that confirms input', ledger: 'ledger-1', failsAfterReturn: true }
++  ])(
++    'forgets failed lines once $host brings the same terminal back (fails after return: $failsAfterReturn)',
++    async ({ ledger, failsAfterReturn }) => {
++      const onTypingDiscardedAtReplacement = vi.fn()
++      const transport = await createServerPaneTransport({ onTypingDiscardedAtReplacement })
++      transport.attach({
++        existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
++        cols: 80,
++        rows: 24,
++        callbacks: {}
++      })
++      await completeSubscribe(1, ledger)
++      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
++      const failSends: (() => void)[] = []
++      const answer = runtimeCall.getMockImplementation()!
++      runtimeCall.mockImplementation((request: { method: string }) =>
++        request.method === 'terminal.send'
++          ? new Promise((resolve) => {
++              failSends.push(() =>
++                resolve({
++                  ok: false,
++                  error: {
++                    code: 'remote_runtime_unavailable',
++                    message: 'The host is not available.'
++                  }
++                })
++              )
++            })
++          : answer(request)
++      )
++      subscriptionCallbacks?.onError?.({ code: 'forbidden', message: 'Not relayed.' })
++      transport.sendInput('echo one\r', 'driving')
++      await vi.waitFor(() => expect(failSends).toHaveLength(1))
++      transport.sendInput('echo two\r', 'driving')
++      await vi.waitFor(() => expect(failSends).toHaveLength(2))
++
++      failSends[0]()
++      if (!failsAfterReturn) {
++        failSends[1]()
++      }
++      await completeSubscribe(2, ledger)
++      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
++      failSends[1]()
++
++      resolvedPaneHandle = 'terminal-2'
++      subscriptionCallbacks?.onClose?.()
++      await completeSubscribe(3, ledger && 'ledger-2')
++      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
++      transport.sendInput('echo after\r', 'driving')
++
++      await vi.waitFor(() => expect(sentText()).toBe('echo after\r'))
++      expect(onTypingDiscardedAtReplacement).not.toHaveBeenCalled()
++    }
++  )
++
++  it.each([
++    { when: 'before new keys', typedInReplacement: '' },
++    { when: 'as new keys arrive', typedInReplacement: 'echo new\r' }
++  ])(
++    'reports held keys once, $when, when the host replaces an expired SSH terminal',
++    async ({ typedInReplacement }) => {
++      const onTypingDiscardedAtReplacement = vi.fn()
++      const transport = await createServerPaneTransport({ onTypingDiscardedAtReplacement })
++      const answer = runtimeCall.getMockImplementation()!
++      runtimeCall.mockImplementation(async (request: { method: string }) =>
++        request.method === 'terminal.recoverPane'
++          ? { ok: true, result: { terminal: { handle: 'terminal-2' } } }
++          : answer(request)
++      )
++      transport.attach({
++        existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
++        cols: 80,
++        rows: 24,
++        callbacks: {}
++      })
++      await completeSubscribe(1)
++      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
++
++      subscriptionCallbacks?.onClose?.()
++      transport.sendInput('echo typed\r', 'driving')
++      await vi.waitFor(() => expect(subscribeFrameCount()).toBe(2))
++      subscriptionCallbacks?.onResponse({
++        ok: true,
++        result: {
++          type: 'error',
++          streamId: latestSubscribePayload().streamId,
++          message: 'SSH_SESSION_EXPIRED: pty-1'
++        }
++      })
++      await vi.waitFor(() => expect(latestSubscribePayload().terminal).toBe('terminal-2'))
++      if (typedInReplacement) {
++        transport.sendInput(typedInReplacement, 'driving')
++      }
++      await completeSubscribe(3)
++      await vi.waitFor(() => expect(transport.hasUndeliveredInput?.()).toBe(false))
++      transport.sendInput('echo after\r', 'driving')
++
++      await vi.waitFor(() => expect(sentText()).toBe(`${typedInReplacement}echo after\r`))
++      expect(onTypingDiscardedAtReplacement).toHaveBeenCalledTimes(1)
++    }
++  )
++})
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport.ts b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport.ts
+index 6516fcef9c2c9796460ebfd4031abbb31da79b3c..a5d3a4c777cb86834500e68107398a39cff38bdf 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport.ts
++++ b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport.ts
+@@ -390,7 +390,8 @@ export function createRemoteRuntimePtyTransport(
+       if (!destroyed) {
+         opts.onTypingDiscardedBeforeBind?.()
+       }
+-    }
++    },
++    onTypingDiscardedAtReplacement: reportTypingLostToReplacement
+   })
+   let isFirstConnect = true
+   // A reveal or key on a pane whose terminal is gone is the user's wake; recovery alone never wakes a slept one.
+@@ -423,7 +424,12 @@ export function createRemoteRuntimePtyTransport(
+   const inputJournal = createRemoteRuntimeInputJournal({
+     currentStream: sequencedInputTarget,
+     // Why: a refusal that never clears would drop every keystroke behind a connected-looking pane.
+-    onRefusalsPersist: () => notifyWriteUnavailable()
++    onRefusalsPersist: () => notifyWriteUnavailable(),
++    onHostReplaced: (droppedInput) => {
++      if (takeUnconfirmedOneShotInput() || droppedInput) {
++        reportTypingLostToReplacement()
++      }
++    }
+   })
+   const disconnectedInputGrace = createRemoteRuntimeDisconnectedInputGrace()
+   let previousRecoveryPhase: RemoteRuntimePtyRecoveryPhase = 'idle'
+@@ -1996,6 +2002,7 @@ export function createRemoteRuntimePtyTransport(
+           if (replacedPtyId !== remotePtyId) {
+             replaceFitOverridePtyId(replacedPtyId, remotePtyId)
+             replaceDriverPtyId(replacedPtyId, remotePtyId)
++            discardUnconfirmedInput()
+             opts.onTerminalReplaced?.()
+           }
+           if (authoritativePtyIncarnationId) {
+@@ -2105,10 +2112,54 @@ export function createRemoteRuntimePtyTransport(
+     return true
+   }
+ 
+-  function discardPendingInput(): void {
++  function discardPendingInput(replaced?: 'replaced'): void {
+     heldInputRelease = null
+-    recoveryInputHold.discard()
++    recoveryInputHold.discard(replaced)
++    if (replaced) {
++      discardUnconfirmedInput()
++    } else {
++      inputJournal.discard()
++    }
++  }
++
++  // Sent to the old terminal but never confirmed, so it may be lost; the new one must not get it.
++  function discardUnconfirmedInput(): void {
++    const mayBeLost = takeUnconfirmedOneShotInput() || inputJournal.hasUnacknowledgedInput()
+     inputJournal.discard()
++    if (mayBeLost) {
++      reportTypingLostToReplacement()
++    }
++  }
++
++  // Input sent without a stream has no replay copy: a failed send is lost, a pending one may be.
++  const oneShotInputInFlight = new Set<symbol>()
++  let oneShotInputFailed = false
++  function takeUnconfirmedOneShotInput(): boolean {
++    const mayBeLost = oneShotInputFailed || oneShotInputInFlight.size > 0
++    oneShotInputFailed = false
++    oneShotInputInFlight.clear()
++    return mayBeLost
++  }
++  async function trackOneShotInput<TResult>(send: Promise<TResult>): Promise<TResult> {
++    const id = Symbol('one-shot input')
++    oneShotInputInFlight.add(id)
++    try {
++      const result = await send
++      oneShotInputInFlight.delete(id)
++      return result
++    } catch (error) {
++      // Why only if still listed: a replacement meanwhile has already reported it.
++      if (oneShotInputInFlight.delete(id)) {
++        oneShotInputFailed = true
++      }
++      throw error
++    }
++  }
++
++  function reportTypingLostToReplacement(): void {
++    if (!destroyed) {
++      opts.onTypingDiscardedAtReplacement?.()
++    }
+   }
+ 
+   // Why: these bytes never reached a stream, so holding them for the reattach cannot duplicate them.
+@@ -2166,6 +2217,8 @@ export function createRemoteRuntimePtyTransport(
+       // Why: without acks, delivery of earlier bytes is unknown; replaying could run them twice.
+       inputJournal.discard()
+     }
++    // Any replacement is reported by now; a later one must not count input meant for this terminal.
++    takeUnconfirmedOneShotInput()
+   }
+ 
+   function sequencedInputTarget() {
+@@ -2412,14 +2465,18 @@ export function createRemoteRuntimePtyTransport(
+           return false
+         }
+         // Why: acknowledged sends order behind pending debounce text but must not collapse large paste back into one remote RPC.
+-        const result = await trackTerminalSend(
+-          targetHandle,
+-          callRuntime<{ send: RuntimeTerminalSend }>('terminal.send', {
+-            terminal: targetHandle,
+-            text: chunk,
+-            client: { id: clientId, type: 'desktop' },
+-            ...(desiredViewport ? { viewport: desiredViewport, claimViewport: true as const } : {})
+-          })
++        const result = await trackOneShotInput(
++          trackTerminalSend(
++            targetHandle,
++            callRuntime<{ send: RuntimeTerminalSend }>('terminal.send', {
++              terminal: targetHandle,
++              text: chunk,
++              client: { id: clientId, type: 'desktop' },
++              ...(desiredViewport
++                ? { viewport: desiredViewport, claimViewport: true as const }
++                : {})
++            })
++          )
+         )
+         if (result.send.accepted !== true) {
+           return false
+@@ -2496,7 +2553,7 @@ export function createRemoteRuntimePtyTransport(
+       return true
+     }
+     fallbackSendsInFlight += 1
+-    void trackTerminalSend(
++    const send = trackTerminalSend(
+       targetHandle,
+       callRuntime<{ send: RuntimeTerminalSend }>('terminal.send', {
+         terminal: targetHandle,
+@@ -2505,6 +2562,7 @@ export function createRemoteRuntimePtyTransport(
+         ...(desiredViewport ? { viewport: desiredViewport, claimViewport: true as const } : {})
+       })
+     )
++    void (queryReply ? send : trackOneShotInput(send))
+       .then((result) => {
+         fallbackInputRefused = result.send.accepted !== true
+         if (
+@@ -2874,7 +2932,7 @@ export function createRemoteRuntimePtyTransport(
+       inputJournal.discard()
+       recoveryInputHold.retarget(handle, { handle: nextHandle, incarnationId: nextIncarnationId })
+     } else if (changed) {
+-      discardPendingInput()
++      discardPendingInput('replaced')
+       opts.onTerminalReplaced?.()
+     }
+ 
