@@ -33,7 +33,7 @@ async function codexHost(
   }))
   store.recordSuccess('account', 'codex', { models, origin: 'probe', complete: true }, 'discovery')
   const sent: { method: string; params?: Record<string, unknown> }[] = []
-  const request = async (method: string, params?: Record<string, unknown>) => {
+  const request: CodexTurnHost['connection']['request'] = async (method, params) => {
     sent.push({ method, params })
     return { turn: { id: 'turn' } }
   }
@@ -158,3 +158,93 @@ it('installs the model default for work that starts without a turn, and remember
   expect(session.appliedTurnOptions.effort).toBe('medium')
   expect(session.appliedTurnInputOptions.effort).toBe('minimal')
 })
+
+it.each([
+  { effort: 'minimal', expected: 'medium', mode: 'cold' },
+  { effort: 'high', expected: 'high', mode: 'cold' },
+  { effort: 'minimal', expected: 'medium', mode: 'warm' },
+  { effort: 'high', expected: 'high', mode: 'unavailable' },
+  { effort: 'minimal', expected: 'medium', mode: 'partial' }
+])(
+  'sends $expected on kickoff with $mode catalog and saved $effort',
+  async ({ effort, expected, mode }) => {
+    const saved = { model: MODEL, effort }
+    const model = { model: MODEL, ...row(LEVELS, 'medium') }
+    const { host, sent } = await codexHost(mode === 'warm' ? model : null, saved)
+    const request = host.connection.request
+    const listing = Promise.withResolvers<void>()
+    const requested = Promise.withResolvers<void>()
+    let catalogRequests = 0
+    host.connection.request = async (method, params) => {
+      if (method !== 'model/list') {
+        return request(method, params)
+      }
+      catalogRequests++
+      requested.resolve()
+      await listing.promise
+      if (mode === 'unavailable' || params?.cursor) {
+        throw new Error('Catalog unavailable')
+      }
+      return { data: [model], nextCursor: mode === 'partial' ? 'next' : null }
+    }
+    const send = startCodexTurn(host, {
+      clientMessageId: 'first',
+      body: {
+        kind: 'message',
+        role: 'user',
+        origin: 'bot-created',
+        blocks: [{ type: 'text', text: 'go' }]
+      },
+      executionOptions: saved,
+      turnOptions: compileCodexMessageOptions(captureCodexMessageCompilerInputs(host), saved)
+    })
+    await Promise.race([requested.promise, send])
+    if (mode !== 'warm') {
+      expect(sent).toEqual([])
+    }
+    listing.resolve()
+    await send
+    expect(catalogRequests).toBe(mode === 'warm' ? 0 : mode === 'partial' ? 2 : 1)
+    expect(sent[0].params).toMatchObject({
+      effort: expected,
+      collaborationMode: { settings: { reasoning_effort: expected } }
+    })
+    expect(Object.fromEntries(host.options)).toEqual(saved)
+  }
+)
+
+it.each([false, true])(
+  'steers once when a turn is running (opens during listing: %s)',
+  async (opensDuringListing) => {
+    const saved = { model: MODEL, effort: 'minimal' }
+    const { host, sent } = await codexHost(null, saved)
+    const activeTurnIds = new Set(opensDuringListing ? [] : ['turn'])
+    const request = host.connection.request
+    host.connection.request = async (method, params) => {
+      if (method === 'model/list') {
+        sent.push({ method })
+        activeTurnIds.add('turn')
+        return { data: [] }
+      }
+      return request(method, params)
+    }
+
+    await startCodexTurn(
+      { ...host, activeTurnIds },
+      {
+        clientMessageId: 'kickoff',
+        body: {
+          kind: 'message',
+          role: 'user',
+          origin: 'bot-created',
+          blocks: [{ type: 'text', text: 'go' }]
+        },
+        executionOptions: saved
+      }
+    )
+
+    expect(sent.map(({ method }) => method)).toEqual(
+      opensDuringListing ? ['model/list', 'turn/steer'] : ['turn/steer']
+    )
+  }
+)
