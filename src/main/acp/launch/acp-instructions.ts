@@ -193,10 +193,12 @@ export const deliverAppendSystemPromptFileInstructions = givenEachStart(async ({
 
 export const deliverDroidInstructions = deliverAppendSystemPromptFileInstructions
 
-// CodeM takes inline text only; `--append-system-prompt-file` is rejected (0.1.295).
-export const deliverCodemInstructions = givenEachStart(async ({ text }) => ({
-  args: ['--append-system-prompt', text]
-}))
+// CodeM loads the folder's .codem/AGENTS.md with a session's first turn and again on a reopen
+// (checked live on 0.8.115); inline text would put a grown bot preamble on Windows' command line.
+export const deliverCodemInstructions = givenEachStart(async ({ text, cwd }) => {
+  await writeFolderContextFile(cwd, join('.codem', 'AGENTS.md'), 'CodeM', text)
+  return {}
+})
 
 // Cursor reads its folder's rules once per process, at its first open, and keeps none with the
 // session, so every open places them.
