@@ -11,16 +11,13 @@ import {
   type PersistedWindowListFile,
   type PersistedWindowRecord
 } from './window-list-types'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export const WINDOW_LIST_FILE_NAME = 'window-list.json'
 const DEFAULT_SAVE_DEBOUNCE_MS = 500
 
 export function windowListFilePath(profileDirectory: string): string {
   return join(profileDirectory, WINDOW_LIST_FILE_NAME)
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function parseWindowRect(value: unknown): WindowRect | null {

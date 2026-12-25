@@ -6,6 +6,10 @@ export const SEARCH_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['search'],
     summary: 'Search the full text of agent sessions indexed on the selected Orca host',
+    rootHelp: {
+      section: 'Agent Sessions',
+      summary: 'Search the full text of agent sessions on one Orca host'
+    },
     usage:
       'orca search <query> [--scope conversation|all] [--fresh] [--limit <n>] [--cursor <c>] [--agent <id>] [--path <p>] [--since <iso>] [--sort relevance|newest] [--debug] [--json]\n  orca search --index-status [--json]',
     allowedFlags: [

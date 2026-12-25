@@ -1,7 +1,7 @@
 import { checkpointTerminalPaneAccounts } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
 import { bindDeferredDaemonPreview } from './daemon-deferred-preview'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
-import { hasInProcessTerminalSessions } from '../../../ipc/pty/provider/kill-all'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
+import { hasInProcessTerminalSessions } from '../../../providers/pty/kill-all'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import {
   setKnownLocalDaemonPidReader,
@@ -40,7 +40,7 @@ import {
 } from '../../permissions/daemon-tcc-attribution'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonSessionInfo, SessionInfo } from '../../protocol/daemon-session-info'
-import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
+import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-adapter-options'
 import {
   canStartDeferredDaemonForManualRestart as canManualRestartDeferred,
   cancelDeferredDaemonProviderInit,
@@ -152,8 +152,6 @@ export function getDaemonEndpointFacts() {
   }
 }
 
-export type DaemonEndpointFacts = NonNullable<ReturnType<typeof getDaemonEndpointFacts>>
-
 /** Read the daemon's build from its record: it may outlive the app version now running. */
 export const readDaemonPidRecord = (): ParsedDaemonPid | null =>
   readDaemonPidRecordAt(getDaemonEndpointFacts()?.pidPath ?? null)
@@ -240,19 +238,8 @@ export async function listLiveDaemonSessions(): Promise<SessionInfo[] | null> {
   return sessions?.map(({ protocolVersion: _protocolVersion, ...session }) => session) ?? null
 }
 
-/** Live sessions plus chat relays across every daemon generation; null when one cannot answer. */
-export async function countLiveDaemonSessionsAndRelays(): Promise<number | null> {
-  const counts = adapter
-    ? await listEveryDaemonGeneration(adapter, async (a) => {
-        const { sessions, liveRelays } = await a.listSessionsAndRelays()
-        return [sessions.length + liveRelays]
-      })
-    : null
-  return counts?.reduce((sum, count) => sum + count, 0) ?? null
-}
-
 /** Like listLiveDaemonSessions, with the protocol of the daemon generation owning each session. */
-export async function listLiveDaemonSessionsWithProtocol(): Promise<DaemonSessionInfo[] | null> {
+async function listLiveDaemonSessionsWithProtocol(): Promise<DaemonSessionInfo[] | null> {
   return adapter
     ? listEveryDaemonGeneration(adapter, async (a) =>
         (await a.listSessions()).map((session) => ({

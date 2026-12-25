@@ -31,13 +31,13 @@ import {
 } from './send-dispatch-target'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
-import { assertFollowUpForItem, dropWorkingWorkerSameItem, splitForItem } from './worker-follow-up'
+import { assertFollowUpForItem, splitForItem, workingWorkerIsOnItem } from './worker-follow-up'
 import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
 import { admitPointToPointDelivery, finishPointToPointReceipt } from './send-delivery-admission'
 import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
-import { prepareGroupMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
+import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import { withRecipientWarnings, type SendRecipientWarning } from './send-recipient-warning'
 
 export const ORCHESTRATION_SEND_METHODS = [
@@ -208,10 +208,9 @@ export const ORCHESTRATION_SEND_METHODS = [
             forItem,
             planFollowUp: params.delivery === 'immediate' ? () => undefined : planFollowUp
           }
-          if (targetArgs.forItem !== undefined) {
-            targetArgs.forItem = await dropWorkingWorkerSameItem(targetArgs)
-          }
-          const target = resolveLocalDispatchSendTarget(targetArgs)
+          const alreadyOnItem =
+            forItem !== undefined && (await workingWorkerIsOnItem({ ...targetArgs, forItem }))
+          const target = resolveLocalDispatchSendTarget({ ...targetArgs, alreadyOnItem })
           const resolved = target instanceof Promise ? await target : target
           if (resolved.kind === 'started') {
             return withUnavailableSendInterrupt(resolved.receipt, params.interrupt)

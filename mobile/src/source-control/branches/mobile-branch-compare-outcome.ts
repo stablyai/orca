@@ -3,8 +3,7 @@ import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-
 import { refusedRpcMessageOrFallback } from '../../transport/rpc/rpc-refusal-message'
 import {
   resolveMobileBranchBaseRefs,
-  type MobileBranchBaseRefs,
-  type MobileBranchCompareTarget
+  type MobileBranchCompareBases
 } from './mobile-branch-base-ref'
 import { gitBranchCompareRead } from '../git/mobile-git-read-operations'
 import { isMobileGitUnavailableReply } from '../changes/mobile-git-status'
@@ -15,28 +14,30 @@ export type BranchCompareOutcome =
   | { readonly kind: 'unavailable' }
   | { readonly kind: 'failed'; readonly message: string }
 
-// Every attempt reports the rebase target it resolved, whether or not the compare itself worked.
-export type BranchCompareAttempt = BranchCompareOutcome & {
-  readonly effectiveBaseRef: string | null
-}
-
 // Return failures because callers void this load.
 export async function readBranchCompareOutcome(
   client: UnvalidatedRpcRequestPort,
-  worktreeId: string,
-  compare?: MobileBranchCompareTarget
-): Promise<BranchCompareAttempt> {
-  let baseRefs: MobileBranchBaseRefs
+  worktreeId: string
+): Promise<BranchCompareOutcome> {
   try {
-    baseRefs = await resolveMobileBranchBaseRefs(client, worktreeId, compare)
+    const bases = await resolveMobileBranchBaseRefs(client, worktreeId)
+    return await readBranchCompareForBases(client, worktreeId, bases)
   } catch (err) {
-    return { ...failedCompare(err), effectiveBaseRef: null }
+    return failedCompare(err)
   }
-  const [outcome, effectiveBaseRef] = await Promise.all([
-    readCompare(client, worktreeId, baseRefs.compareBaseRef),
-    baseRefs.readEffectiveBaseRef()
-  ])
-  return { ...outcome, effectiveBaseRef }
+}
+
+export async function readBranchCompareForBases(
+  client: UnvalidatedRpcRequestPort,
+  worktreeId: string,
+  { compareBaseRef, missingReviewBaseFallback }: MobileBranchCompareBases
+): Promise<BranchCompareOutcome> {
+  const outcome = await readCompare(client, worktreeId, compareBaseRef)
+  return missingReviewBaseFallback &&
+    outcome.kind === 'ready' &&
+    outcome.result.summary.status === 'invalid-base'
+    ? readCompare(client, worktreeId, missingReviewBaseFallback)
+    : outcome
 }
 
 async function readCompare(
@@ -82,14 +83,11 @@ async function readCompare(
 }
 
 function failedCompare(err: unknown): BranchCompareOutcome {
-  return {
-    kind: 'failed',
-    message:
-      err instanceof Error
-        ? err.message
-        : translate(
-            'sourceControl.branchCompareOutcome.loadFailed',
-            'Unable to load committed changes'
-          )
-  }
+  return { kind: 'failed', message: branchCompareFailureMessage(err) }
+}
+
+export function branchCompareFailureMessage(err: unknown): string {
+  return err instanceof Error
+    ? err.message
+    : translate('sourceControl.branchCompareOutcome.loadFailed', 'Unable to load committed changes')
 }

@@ -10,7 +10,7 @@ import {
   findBotByWorkspace,
   useBotGroupForWorkspace,
   useWorkspaceAgents
-} from '@/components/bots/bot-workspace'
+} from '@/components/bots/workspaces/bot-workspace'
 import {
   useSharedBotHostShells,
   useSharedBotOwnerAgents
@@ -117,7 +117,7 @@ function SidebarWorktreeNewTabMenuBodyHost({
       worktreeId={worktreeId}
       resolvedGroupId={runtime.resolvedGroupId}
       terminalOnly={false}
-      showAgentLaunchItems={true}
+      showAgentLaunchItems
       excludedTabId={isActive ? (activeUnifiedTabId ?? null) : null}
       newTabMenuOpen={createMenu.newTabMenuOpen}
       setNewTabMenuOpen={createMenu.setNewTabMenuOpen}

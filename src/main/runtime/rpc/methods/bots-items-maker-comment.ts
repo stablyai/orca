@@ -2,11 +2,11 @@
 // that bot's request, like the `--for` that made it, so the chain and whom the turn acts for travel
 // with it. Written once the request is stored and before that chat is woken.
 import { randomUUID } from 'node:crypto'
-import { BotItemError } from '../../../bots/bot-item-error'
+import { BotItemError } from '../../../bots/items/bot-item-error'
 import { assertBotItemText, type BotItemWriteOutcome } from '../../../bots/bot-items-input'
-import { botItemMakerCommentMail } from '../../../bots/bot-items-mail-text'
-import type { BotItemRecord } from '../../../bots/bot-items-schema'
-import type { BotItemCommentImage } from '../../../../shared/bots/bot-items'
+import { botItemMakerCommentMail } from '../../../bots/items/bot-items-mail-text'
+import type { BotItemRecord } from '../../../bots/items/bot-items-schema'
+import type { BotItemCommentImage } from '../../../../shared/bots/items/bot-items'
 import type { RpcContext } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { sendItemRequest } from './bots-items-add'

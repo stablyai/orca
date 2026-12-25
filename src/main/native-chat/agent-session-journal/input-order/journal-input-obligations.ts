@@ -1,14 +1,11 @@
-import { journalInputAttemptEndedFromFacts } from './journal-input-attempt-ended'
-import { memoryJournalMap } from '../journal-memory-collections'
-import type { JournalInputIndexStorage } from '../journal-index-storage'
-import { memoryJournalInputIndexStorage } from '../journal-memory-input-index-storage'
+import type { JournalInputIndexStorage } from './journal-index-storage'
+import { memoryJournalInputIndexStorage } from '../in-memory/journal-memory-input-index-storage'
 import { journalInputOrder } from './journal-input-order'
 import {
   agentJournalSubmissionKey,
   parseAgentJournalItemKey
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
-  AgentJournalRenderItem,
   AgentJournalSubmission,
   AgentJournalStatusItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -24,14 +21,16 @@ import {
 import type { JournalQueueRow } from '../queued-messages/journal-queue-events'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import type {
+  JournalItemRow,
   JournalRow,
+  JournalStopEvent,
+  JournalSubmissionRow,
   JournalDispatchRow,
   JournalTombstoneRow
 } from '../durable-rows/journal-row-schema'
 import { foldQueuedHandOffInDoubt } from '../submissions/journal-submission-fold'
 import { queuedHandOffOutcome } from '../projection/journal-dispatch-settlement'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
-import type { JournalItemLinkageVisitor } from '../journal-store-contracts'
 
 export type JournalInputWork = {
   allowsObservation: () => boolean
@@ -63,153 +62,202 @@ export function createJournalInputObligations(
   }
 }
 
+function recordSubmittedSource(state: JournalReducerState, row: JournalSubmissionRow): void {
+  state.inputs.sources.set(row.clientMessageId, row)
+  const family = journalInputSourceFamily(row)
+  const prior = family && journalInputOrder(state).familyOriginal(family)
+  if (prior) {
+    state.inputs.candidates.delete(prior.clientMessageId)
+  }
+  journalInputOrder(state).refreshLink(row.clientMessageId)
+}
+
+/** A handover joins the turn its input is scoped to, while that turn runs and the row names none. */
+function recordHandover(state: JournalReducerState, row: JournalDispatchRow): void {
+  const { handovers, sources } = state.inputs
+  const body = journalInputSourceBody(sources.get(row.clientMessageId))
+  const scope = body && state.derivedTurnScope.scopeFor(body)
+  const joinsRunningTurn =
+    scope?.kind === 'turn' &&
+    readAgentJournalTurn(state.items.get(scope.turnItemId)?.body)?.state === 'running' &&
+    row.turnScope?.kind !== 'turn'
+  handovers.delete(row.clientMessageId)
+  handovers.set(row.clientMessageId, joinsRunningTurn ? { ...row, turnScope: scope } : row)
+}
+
+/** A queued hand-off whose outcome is in doubt keeps the rejection and stays undecided. */
+function foldRejectedHandOff(state: JournalReducerState, row: JournalDispatchRow): void {
+  const send = state.submissions.get(row.clientMessageId)
+  if (
+    send &&
+    journalInputSourceFamily(state.inputs.sources.get(row.clientMessageId)) &&
+    queuedHandOffOutcome(send) === 'inDoubt'
+  ) {
+    state.normalizedHandOffs.add(row.clientMessageId)
+    state.inputs.rejections.set(row.clientMessageId, row)
+    foldQueuedHandOffInDoubt(send)
+  }
+}
+
+function foldQueuedInput(
+  state: JournalReducerState,
+  { recovers, attempt }: Extract<JournalQueueRow['change'], { op: 'queued' }>
+): void {
+  if (recovers) {
+    state.inputs.candidates.delete(recovers)
+    state.inputs.revision++
+  }
+  if (attempt) {
+    refreshJournalInputCandidate(state, attempt)
+  }
+}
+
+/** Whether an ended turn answered this input, by its scope, its opening message, or else its order. */
+function inputBelongsToEndedTurn(
+  state: JournalReducerState,
+  item: JournalItemRow,
+  userItemId: string | undefined,
+  send: AgentJournalSubmission,
+  latestSequence: number
+): boolean {
+  const handover = state.inputs.handovers.get(send.clientMessageId)
+  const source = state.inputs.sources.get(send.clientMessageId)
+  const sentAt =
+    handover?.seq ??
+    (send.handoverRecorded ? Infinity : (journalInputSourceSequence(source) ?? Infinity))
+  if (item.seq <= sentAt) {
+    return false
+  }
+  const scope = handover?.turnScope ?? journalInputSourceScope(source)
+  if (scope?.kind === 'turn') {
+    const endedTurnItemId =
+      item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : item.itemId
+    return scope.turnItemId === endedTurnItemId
+  }
+  return userItemId
+    ? userItemId === agentJournalSubmissionKey(send.clientMessageId)
+    : sentAt === latestSequence
+}
+
+function foldItemEnd(state: JournalReducerState, item: JournalItemRow): void {
+  if (item.agentId || state.items.get(item.itemId)?.body !== item.body) {
+    return
+  }
+  const input = state.inputs
+  const turn = readAgentJournalTurn(item.body)
+  const ended =
+    (turn && turn.state !== 'running' && turn.state !== 'unverifiable') ||
+    (item.body.kind === 'status' && providerAttemptEnded(item.body.providerFrame))
+  if (turn || ended) {
+    input.ends.set(item.itemId, { kind: 'item', turnId: turn?.turnId ?? null })
+  }
+  if (!ended) {
+    return
+  }
+  const candidates = state.queries.candidatesForFence(
+    state,
+    item.executionOwner ?? item.ownerFence ?? item.fence
+  )
+  const latestSequence = candidates.reduce(
+    (last, send) =>
+      Math.max(last, input.handovers.get(send.clientMessageId)?.seq ?? send.submittedSequence ?? 0),
+    0
+  )
+  for (const send of candidates) {
+    if (
+      inputBelongsToEndedTurn(state, item, turn?.userItemId, send, latestSequence) &&
+      !input.ended.has(send.clientMessageId)
+    ) {
+      input.ended.add(send.clientMessageId)
+      input.revision++
+    }
+  }
+}
+
+function readHandoverTurnId(
+  state: JournalReducerState,
+  handover: JournalDispatchRow
+): string | null | undefined {
+  if (handover.turnScope?.kind !== 'turn') {
+    return undefined
+  }
+  const { turnItemId } = handover.turnScope
+  const end = state.inputs.ends.get(turnItemId)
+  return end?.kind === 'item'
+    ? end.turnId
+    : readAgentJournalTurn(state.items.get(turnItemId)?.body)?.turnId
+}
+
+function foldStop(
+  state: JournalReducerState,
+  row: JournalTombstoneRow,
+  event: JournalStopEvent
+): void {
+  const input = state.inputs
+  const previous = input.ends.get(row.itemId)
+  if (previous?.kind === 'stop' && JSON.stringify(previous.event) === JSON.stringify(event)) {
+    return
+  }
+  input.ends.set(row.itemId, { kind: 'stop', event })
+  for (const send of state.queries.candidatesForHandoverFence(state, row.fence)) {
+    const handover = input.handovers.get(send.clientMessageId)
+    if (
+      handover &&
+      handover.fence === row.fence &&
+      row.seq > handover.seq &&
+      event.reason === 'user-stop' &&
+      (!event.turnId || readHandoverTurnId(state, handover) === event.turnId) &&
+      !input.ended.has(send.clientMessageId)
+    ) {
+      input.ended.add(send.clientMessageId)
+    }
+  }
+  input.revision++
+}
+
 /** Reconstructed source ownership is independent of the replaceable render timeline. */
 export function foldJournalInputObligations(
   state: JournalReducerState,
   row: JournalRow,
   dispatchApplies = true
 ): void {
-  const input = state.inputs
-  if (row.kind === 'submission') {
-    input.sources.set(row.clientMessageId, row)
-    const family = journalInputSourceFamily(row)
-    const prior = family && journalInputOrder(state).familyOriginal(family)
-    if (prior) {
-      input.candidates.delete(prior.clientMessageId)
-    }
-    journalInputOrder(state).refreshLink(row.clientMessageId)
-  }
-  if (row.kind === 'dispatch' && !dispatchApplies) {
-    return
-  }
-  if (row.kind === 'dispatch' && row.state === 'pending') {
-    const target = input.handovers
-    const source = input.sources.get(row.clientMessageId)
-    const body = journalInputSourceBody(source)
-    const scope = body && state.derivedTurnScope.scopeFor(body)
-    target.delete(row.clientMessageId)
-    target.set(
-      row.clientMessageId,
-      row.state === 'pending' &&
-        scope?.kind === 'turn' &&
-        readAgentJournalTurn(state.items.get(scope.turnItemId)?.body)?.state === 'running' &&
-        row.turnScope?.kind !== 'turn'
-        ? { ...row, turnScope: scope }
-        : row
-    )
-  }
-  if (row.kind === 'submission' || row.kind === 'dispatch') {
-    const send = state.submissions.get(row.clientMessageId)
-    if (
-      row.kind === 'dispatch' &&
-      row.state === 'rejected' &&
-      send &&
-      journalInputSourceFamily(input.sources.get(row.clientMessageId)) &&
-      queuedHandOffOutcome(send) === 'inDoubt'
-    ) {
-      state.normalizedHandOffs.add(row.clientMessageId)
-      input.rejections.set(row.clientMessageId, row)
-      foldQueuedHandOffInDoubt(send)
-    }
-    refreshJournalInputCandidate(state, row.clientMessageId)
-  }
-  if (row.kind === 'queue' && row.change.op === 'queued') {
-    if (row.change.recovers) {
-      input.candidates.delete(row.change.recovers)
-      input.revision++
-    }
-    if (row.change.attempt) {
-      refreshJournalInputCandidate(state, row.change.attempt)
-    }
-  }
-
-  const items =
-    row.kind === 'item'
-      ? [row]
-      : row.kind === 'lifecycle-batch'
-        ? row.mutations.flatMap((m) =>
-            m.kind === 'item' ? [{ ...row, ...m, kind: 'item' as const }] : []
-          )
-        : []
-  for (const item of items) {
-    if (item.agentId || state.items.get(item.itemId)?.body !== item.body) {
-      continue
-    }
-    const turn = readAgentJournalTurn(item.body)
-    const frame = item.body.kind === 'status' ? item.body.providerFrame : undefined
-    if (turn) {
-      input.ends.set(item.itemId, { kind: 'item', turnId: turn?.turnId ?? null })
-    }
-    if (
-      (turn && turn.state !== 'running' && turn.state !== 'unverifiable') ||
-      providerAttemptEnded(frame)
-    ) {
-      input.ends.set(item.itemId, { kind: 'item', turnId: turn?.turnId ?? null })
-      const candidates = state.queries.candidatesForFence(
-        state,
-        item.executionOwner ?? item.ownerFence ?? item.fence
-      )
-      const latest = candidates.reduce(
-        (last, send) =>
-          Math.max(
-            last,
-            input.handovers.get(send.clientMessageId)?.seq ?? send.submittedSequence ?? 0
-          ),
-        0
-      )
-      for (const send of candidates) {
-        const handover = input.handovers.get(send.clientMessageId)
-        const source = input.sources.get(send.clientMessageId)
-        const after =
-          handover?.seq ??
-          (send.handoverRecorded ? Infinity : (journalInputSourceSequence(source) ?? Infinity))
-        const scope = handover?.turnScope ?? journalInputSourceScope(source)
-        const target = item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : item.itemId
-        const user = turn?.userItemId
-        const matches =
-          scope?.kind === 'turn'
-            ? scope.turnItemId === target
-            : user
-              ? user === agentJournalSubmissionKey(send.clientMessageId)
-              : after === latest
-        if (matches && item.seq > after && !input.ended.has(send.clientMessageId)) {
-          input.ended.add(send.clientMessageId)
-          input.revision++
+  switch (row.kind) {
+    case 'epoch':
+      return
+    case 'submission':
+      recordSubmittedSource(state, row)
+      refreshJournalInputCandidate(state, row.clientMessageId)
+      return
+    case 'dispatch':
+      if (!dispatchApplies) {
+        return
+      }
+      if (row.state === 'pending') {
+        recordHandover(state, row)
+      } else if (row.state === 'rejected') {
+        foldRejectedHandOff(state, row)
+      }
+      refreshJournalInputCandidate(state, row.clientMessageId)
+      return
+    case 'queue':
+      if (row.change.op === 'queued') {
+        foldQueuedInput(state, row.change)
+      }
+      return
+    case 'item':
+      foldItemEnd(state, row)
+      return
+    case 'lifecycle-batch':
+      for (const mutation of row.mutations) {
+        if (mutation.kind === 'item') {
+          foldItemEnd(state, { ...row, ...mutation, kind: 'item' })
         }
       }
-    }
-  }
-  if (row.kind === 'tombstone' && row.stopEvent) {
-    const previous = input.ends.get(row.itemId)
-    if (
-      previous?.kind === 'stop' &&
-      JSON.stringify(previous.event) === JSON.stringify(row.stopEvent)
-    ) {
       return
-    }
-    input.ends.set(row.itemId, { kind: 'stop', event: row.stopEvent })
-    for (const send of state.queries.candidatesForHandoverFence(state, row.fence)) {
-      const handover = input.handovers.get(send.clientMessageId)
-      const scope = handover?.turnScope
-      const end = scope?.kind === 'turn' ? input.ends.get(scope.turnItemId) : undefined
-      const turnId =
-        end?.kind === 'item'
-          ? end.turnId
-          : scope?.kind === 'turn'
-            ? readAgentJournalTurn(state.items.get(scope.turnItemId)?.body)?.turnId
-            : undefined
-      if (
-        handover &&
-        handover.fence === row.fence &&
-        row.seq > handover.seq &&
-        row.stopEvent.reason === 'user-stop' &&
-        (!row.stopEvent.turnId || turnId === row.stopEvent.turnId) &&
-        !input.ended.has(send.clientMessageId)
-      ) {
-        input.ended.add(send.clientMessageId)
+    case 'tombstone':
+      if (row.stopEvent) {
+        foldStop(state, row, row.stopEvent)
       }
-    }
-    input.revision++
   }
 }
 
@@ -226,21 +274,6 @@ function providerAttemptEnded(frame: AgentJournalStatusItem['providerFrame']): b
   } catch {
     return false
   }
-}
-
-/** End of this execution attempt is an observation, never evidence of delivery. */
-export function journalInputAttemptEnded(
-  state: JournalReducerState,
-  send: AgentJournalSubmission,
-  work: JournalInputWork | null
-): boolean {
-  return journalInputAttemptEndedFromFacts(send, work, {
-    fence:
-      state.inputs.handovers.get(send.clientMessageId)?.fence ??
-      state.inputs.sources.get(send.clientMessageId)?.fence ??
-      send.fence,
-    ended: state.inputs.ended.has(send.clientMessageId)
-  })
 }
 
 export function refreshJournalInputCandidate(state: JournalReducerState, id: string): void {
@@ -271,33 +304,5 @@ export function journalInputPresentationMember(
     identity?.provider !== 'orca' ||
     !state.inputs.rejections.has(identity.clientMessageId) ||
     state.inputs.presentations.has(identity.clientMessageId)
-  )
-}
-
-export function visitJournalInputItems(
-  state: JournalReducerState,
-  visit: JournalItemLinkageVisitor
-): void {
-  for (const item of memoryJournalMap(state.items).values()) {
-    if (journalInputPresentationMember(state, item.itemId)) {
-      visit(item.itemId, item.sequence, item.body, item, item)
-    }
-  }
-}
-
-export function readJournalInputItem(
-  state: JournalReducerState,
-  itemId: string
-): AgentJournalRenderItem | null {
-  return journalInputPresentationMember(state, itemId) ? (state.items.get(itemId) ?? null) : null
-}
-
-export function journalInputPresentationRemoved(
-  state: JournalReducerState,
-  itemId: string
-): boolean {
-  return (
-    state.tombstones.has(state.aliases.get(itemId) ?? itemId) ||
-    !journalInputPresentationMember(state, state.aliases.get(itemId) ?? itemId)
   )
 }

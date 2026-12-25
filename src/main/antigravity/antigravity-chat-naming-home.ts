@@ -44,7 +44,7 @@ export function antigravityChatNamingHome(
     home,
     spec: {
       ...orcaHomeSpec,
-      scrubEnvironment: scrubAgyOrcaHomeEnvironment,
+      scrubEnvironment: (env, inherited, auth) => scrubAgyOrcaHomeEnvironment(env, inherited, auth),
       prepareSessionStore: undefined,
       prepareCopyStore: undefined,
       account: antigravityAgyNamingAccount(folder, chatAppDataDir),
