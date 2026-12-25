@@ -31,7 +31,7 @@ import {
   settledWslMoveDrivePaths
 } from '../manifest-scope/wsl-move-drive-workspaces'
 import { pendingWslMoveDesktopRewriteStores } from '../desktop-state/wsl-move-desktop-rewrite-stores'
-import { refuseForUnkeptText } from './wsl-move-driver-unkept-text'
+import { refuseForTextEarlierMoveWaitsFor } from './wsl-move-driver-unkept-text'
 import type { WslMoveDriverDeps, WslMoveHost, WslMoveTerminalScope } from './wsl-move-driver-ports'
 
 import { assertWslMoveManifestFits } from '../manifest-scope/wsl-move-manifest-budget'
@@ -161,7 +161,7 @@ async function finishCommittedOnDesktop(
     )
   // The window must reload before another move starts under it; naming what it waits for comes first.
   return (
-    (windowsWait ? await refuseForUnkeptText('late-rewrite') : null) ??
+    (windowsWait ? await refuseForTextEarlierMoveWaitsFor() : null) ??
     refusal('wsl_move_finished_earlier_move')
   )
 }

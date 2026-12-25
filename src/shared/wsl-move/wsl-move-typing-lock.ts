@@ -22,6 +22,8 @@ export type WslMoveUnsavedFile = {
   path: string
   /** False for text no session save carries, such as an edited diff. */
   inSession: boolean
+  /** With an edited combined diff, whose tab may be closed. */
+  workspaceName?: string
 }
 
 export type WslMoveWindowSave = {

@@ -155,7 +155,7 @@ async function rewriteMainStores(
       // A late step asks each time: a slow one before it may have outlasted the lock.
       locked =
         (followsCommit && locked) ||
-        (await lockWindowsForRewriteStep(initial, store.windowState, followsCommit))
+        (await lockWindowsForRewriteStep(initial, store.windowState, followsCommit, locked))
       if (!locked) {
         postponed = true
         continue

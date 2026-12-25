@@ -150,13 +150,14 @@ export function isWslMoveCommitReloadDue(migrationIds: readonly string[]): boole
 /**
  * Before a late rewrite, which can wait: false, with input back, unless every window saved and
  * `keepsText` finds all its unsaved text in the store. Looks before it locks, so an edit left open
- * does not interrupt the user at every retry.
+ * does not interrupt the user at every retry. `held`: nothing new was saved, as when an earlier step
+ * of the rewrite still has the windows locked.
  */
 export async function lockWslMoveWindowsForLateRewrite(
   keepsText: (files: readonly WslMoveUnsavedFile[]) => boolean
-): Promise<boolean> {
+): Promise<'saved' | 'held' | false> {
   if (reloadOwed && !typing) {
-    return true
+    return 'held'
   }
   // Another move's commit has the windows, or their new pages are still loading.
   const taken = (): boolean => commits.size > 0 || held
@@ -167,9 +168,12 @@ export async function lockWslMoveWindowsForLateRewrite(
   ) {
     return false
   }
+  if (openWindows().length === 0) {
+    return 'held'
+  }
   const { saved, unsavedFiles } = await lockWslMoveWindows('late-rewrite')
   if (saved && keepsText(unsavedFiles)) {
-    return true
+    return 'saved'
   }
   unlockWslMoveWindows()
   return false

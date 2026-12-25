@@ -127,7 +127,7 @@ async function runMove(
   if (prepared.blockers.length > 0) {
     return refusal('wsl_move_terminals_blocked', { blockers: prepared.blockers })
   }
-  const unkeptText = await refuseForUnkeptText('move')
+  const unkeptText = await refuseForUnkeptText()
   if (unkeptText) {
     return unkeptText
   }

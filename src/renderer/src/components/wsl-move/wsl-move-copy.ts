@@ -4,6 +4,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { wslMoveHostUpdateRequiredMessage } from './wsl-move-host-copy'
 import { wslMovePauseFailedMessage } from './wsl-move-pause-failed-copy'
 import {
+  WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL,
   WSL_MOVE_MAPPED_DRIVE_UNVERIFIABLE_DETAIL,
   type WslMoveProgressStep,
   type WslMoveRefusal
@@ -134,6 +135,13 @@ export function wslMoveRefusalMessage(
     case 'wsl_move_pause_failed':
       return wslMovePauseFailedMessage(refusal, t)
     case 'wsl_move_scope_changed':
+      if (refusal.detail === WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL) {
+        return t(
+          'wslMove.refusal.earlierMoveWaitsForText',
+          'This move did not start. Orca is still finishing an earlier move into {{distro}}, which waits for unsaved changes in the files below. Save or undo those changes, then try again. If a file is not open, reopen the changes view where you edited it, such as All Changes. Restarting Orca also finishes the earlier move, but can discard these changes.',
+          { distro }
+        )
+      }
       if (refusal.detail === 'unsaved-text-not-kept') {
         return t(
           'wslMove.refusal.unsavedTextNotKept',

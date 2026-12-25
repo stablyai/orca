@@ -28,7 +28,9 @@ import {
   buildHostSessionRouting,
   persistWorkspaceSessionByHost
 } from '@/lib/workspace/persistence/workspace-session-host-persistence'
+import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { useAppStore } from '@/store'
+import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 
 /** Why the window takes no input: main is about to replace this page. Null when it does. */
 export const useWslMoveTypingLock = create<{ reason: WslMoveTypingLockReason | null }>(() => ({
@@ -83,12 +85,16 @@ function unsavedFilesOf(
   const diffs =
     reason === 'move'
       ? []
-      : unsavedCombinedDiffSections().map(({ worktreeId, section }) => ({
-          worktreeId,
-          fileKey: section.key,
-          path: section.path,
-          inSession: false
-        }))
+      : unsavedCombinedDiffSections().map(({ worktreeId, section }) => {
+          const worktree = findKnownWorktreeById(state, worktreeId)
+          return {
+            worktreeId,
+            fileKey: section.key,
+            path: section.path,
+            inSession: false,
+            workspaceName: worktree && resolveWorktreeDisplayName(worktree)
+          }
+        })
   return [...files, ...diffs]
 }
 

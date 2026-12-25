@@ -17,24 +17,30 @@ export function setWslMoveSavedTextKeeper(keep: (cutover: WslMoveCutover) => voi
 
 /**
  * False when the step must wait for a later pass. `followsCommit`: it never waits, since the windows
- * were checked before the commit and may not keep the page from before it.
+ * were checked before the commit and may not keep the page from before it. `textKept`: an earlier
+ * step of this move kept the text, a disk write that only a newer save is worth repeating for.
  */
 export async function lockWindowsForRewriteStep(
   cutover: WslMoveCutover,
   windowState: NonNullable<WslMoveMainRewriteStore['windowState']>,
-  followsCommit: boolean
+  followsCommit: boolean,
+  textKept: boolean
 ): Promise<boolean> {
   if (followsCommit) {
     if (!(await lockWslMoveWindows()).saved) {
       console.warn('[wsl-move] A window did not save before the desktop rewrite')
     }
-  } else if (
-    !(await lockWslMoveWindowsForLateRewrite((files) =>
+  } else {
+    const lock = await lockWslMoveWindowsForLateRewrite((files) =>
       reloadKeepsUnsavedFiles(files, windowState())
-    ))
-  ) {
-    console.warn('[wsl-move] Desktop rewrite waits: a window has text its reload could lose')
-    return false
+    )
+    if (!lock) {
+      console.warn('[wsl-move] Desktop rewrite waits: a window has text its reload could lose')
+      return false
+    }
+    if (lock === 'held' && textKept) {
+      return true
+    }
   }
   try {
     keepSavedText(cutover)
