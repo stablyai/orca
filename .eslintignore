@@ -1,4 +1,0 @@
-# Upstream xterm code keeps its own style. The /** form also covers files named on oxlint's command line.
-src/packages/xterm/src/**
-src/packages/xterm/addons/**
-src/packages/xterm/typings/**
