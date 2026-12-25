@@ -176,9 +176,9 @@ describe('SecretRequestRegistry', () => {
     const waiting = registry.wait(requestId, claim, 60_000, connection.signal)
     const first = registry.respond(requestId, { decision: 'provide', value: 'key-1' })
     connection.abort()
-    await expect(waiting).resolves.toEqual({ state: 'pending' })
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    // Fails in the same macrotask as the abort, before any timer could record the departure.
     fail(new Error('disk full'))
+    await expect(waiting).resolves.toEqual({ state: 'pending' })
     await expect(first).rejects.toThrow('disk full')
 
     await expect(

@@ -195,14 +195,16 @@ export class SecretRequestRegistry {
     this.settle(entry.card.id, { state: 'cancelled' })
   }
 
-  /** Withdraws the request unless its requester waits on it again soon; at once when it is `gone`. */
+  /** Withdraws the request unless its requester waits on it again soon; at once, with no timer, when `gone`. */
   private watchRequester(entry: Entry, gone = false): void {
     clearTimeout(entry.unattended)
     if (entry.outcome || entry.waiters.size > 0) {
       return
     }
-    const after = gone ? 0 : SECRET_REQUEST_UNATTENDED_MS
-    entry.unattended = setTimeout(() => this.withdraw(entry), after)
+    if (gone) {
+      return this.withdraw(entry)
+    }
+    entry.unattended = setTimeout(() => this.withdraw(entry), SECRET_REQUEST_UNATTENDED_MS)
     entry.unattended.unref?.()
   }
 
@@ -245,11 +247,8 @@ export class SecretRequestRegistry {
         this.settle(requestId, { state: 'cancelled' })
         throw error
       }
-      const left = entry.card.expiresAt - this.now()
-      entry.expiry = setTimeout(
-        () => this.settle(requestId, { state: 'expired' }),
-        Math.max(0, left)
-      )
+      const left = Math.max(0, entry.card.expiresAt - this.now())
+      entry.expiry = setTimeout(() => this.settle(requestId, { state: 'expired' }), left)
       entry.expiry.unref?.()
       // A requester that left while the answer was handled still withdraws the request.
       this.watchRequester(entry)
