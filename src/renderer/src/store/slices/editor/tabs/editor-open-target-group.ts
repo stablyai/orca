@@ -4,6 +4,7 @@ import { pickAdjacentEditorOpenGroupId } from './editor-open-adjacent-group'
 import { captureLinkOpenIntent, isLiveLinkOpenGroup } from '@/lib/links/placement/link-open-intent'
 import type { LinkPlacementState } from '@/lib/links/placement/link-open-intent'
 import { resolveLinkOpenSidePlacement } from '@/lib/links/placement/adjacent-link-open-group'
+import { layoutFrameWorkspace } from '@/runtime/workspace-layout/frames/layout-frame-workspaces'
 import { toVisibleTabType } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
 import type {
@@ -147,6 +148,16 @@ export function resolveEditorLinkOpenPlacement(
     fileId,
     contentType: editorTabContentTypeForMode(mode)
   })
+  // Why: a tab moved to another window is absent from this window's tabs, so the pick falls back to
+  // the source group and the split below would stay empty once main focuses the other window's tab.
+  if (
+    groupId === source.groupId &&
+    layoutFrameWorkspace(worktreeId)?.tabs.some(
+      (tab) => tab.entityId === fileId && tab.kind === editorTabContentTypeForMode(mode)
+    )
+  ) {
+    return { kind: 'default' }
+  }
   if (
     groupId === source.groupId &&
     !tabs.some(
