@@ -7,7 +7,6 @@ import {
   type PendingPRCommentAiAckGithubResolveTarget
 } from '../comments/pr-comments-ai-launch-ack'
 import type { ChecksAgentComposerState } from '../panel/panel-state-types'
-import type { ChecksPanelAiAcknowledgementState } from './use-checks-panel-ai-acknowledgement'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { toast } from 'sonner'
 import { buildResolvePullRequestConflictsPrompt } from '../../../../../../shared/source-control/recovery/source-control-conflict-prompts'
@@ -19,63 +18,46 @@ import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/reposi
 import type { PRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelCommentResolutionState } from '../comments/use-checks-panel-comment-resolution'
-import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
-import type { ChecksPanelComposerState } from './use-checks-panel-composer-state'
-
-type ChecksPanelAiQueueInput = Pick<
-  ChecksPanelContextState,
-  'activeConflictReview' | 'activeReview' | 'pr' | 'prNumber'
-> &
-  Pick<
-    ChecksPanelControllerState,
-    | 'activeConnectionId'
-    | 'activeSourceControlLaunchPlatform'
-    | 'settings'
-    | 'asyncResultKeyRef'
-    | 'activeWorktree'
-    | 'activeWorktreeId'
-    | 'activeWorktreePath'
-    | 'claimedCommentResolutionRef'
-    | 'commentResolutionAckBusyRef'
-    | 'commentResolutionLaunchAcceptedRef'
-    | 'pendingCommentResolutionRef'
-    | 'repo'
-    | 'setAgentComposerState'
-  > &
-  Pick<ChecksPanelCommentResolutionState, 'resolveCommentsWithAIDisabledReason'> &
-  Pick<ChecksPanelReviewState, 'sourceControlAiActionsVisible'> &
-  Pick<ChecksPanelComposerState, 'stateRequestKey'> &
-  Pick<ChecksPanelAiAcknowledgementState, 'commentLaunchCallbacks'>
-
-export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
+export function useChecksPanelAiQueue({
+  workspace,
+  readTracking,
+  agentLaunch,
+  review,
+  eligibility,
+  activeRead,
+  commentResolution,
+  acknowledgement
+}: Pick<
+  ChecksPanelGroups,
+  | 'workspace'
+  | 'readTracking'
+  | 'agentLaunch'
+  | 'review'
+  | 'eligibility'
+  | 'activeRead'
+  | 'commentResolution'
+  | 'acknowledgement'
+>) {
   const t = useTranslate()
+  const { activeWorktree, activeWorktreeId, activeWorktreePath, repo } = workspace
   const {
-    activeConflictReview,
-    activeReview,
-    activeWorktree,
-    activeWorktreeId,
-    activeWorktreePath,
     claimedCommentResolutionRef,
     commentResolutionAckBusyRef,
     commentResolutionLaunchAcceptedRef,
     pendingCommentResolutionRef,
-    pr,
-    prNumber,
-    repo,
-    resolveCommentsWithAIDisabledReason,
-    setAgentComposerState,
-    sourceControlAiActionsVisible,
-    stateRequestKey
-  } = model
+    setAgentComposerState
+  } = agentLaunch
+  const { activeConflictReview, activeReview, pr, prNumber } = review
+  const { sourceControlAiActionsVisible } = eligibility
+  const { stateRequestKey } = activeRead
+  const { commentResolutionBlockedReason } = commentResolution
   const savedStart = useSavedSourceControlActionStart()
   const openOrStart = (composer: ChecksAgentComposerState): void => {
     void savedStart.start(() => {
       const selection = captureSourceControlActionSelection({
-        settings: model.settings,
+        settings: workspace.settings,
         repo,
         actionId: composer.actionId
       })
@@ -89,7 +71,7 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
         clearPendingPRCommentAiAck()
       }
       const callbacks = resolution
-        ? model.commentLaunchCallbacks(resolution)
+        ? acknowledgement.commentLaunchCallbacks(resolution)
         : {
             onLaunched: () =>
               toast.success(
@@ -103,16 +85,16 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
         initialSelection: selection,
         worktreeId: activeWorktreeId,
         groupId: activeWorktreeId,
-        connectionId: model.activeConnectionId,
+        connectionId: workspace.activeConnectionId,
         repoId: repo?.id,
-        launchPlatform: model.activeSourceControlLaunchPlatform,
+        launchPlatform: workspace.activeSourceControlLaunchPlatform,
         ...callbacks
       }
       return {
         ...launchContext,
         selection,
         basePrompt: composer.prompt,
-        settings: model.settings,
+        settings: workspace.settings,
         repo,
         actionId: composer.actionId,
         launchSource: composer.launchSource,
@@ -120,7 +102,7 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
         onClose: () => {},
         onFallback: () => {
           if (
-            checksPanelReviewStableKey(model.asyncResultKeyRef.current) ===
+            checksPanelReviewStableKey(readTracking.asyncResultKeyRef.current) ===
             checksPanelReviewStableKey(stateRequestKey)
           ) {
             setAgentComposerState({ ...composer, launchContext })
@@ -153,6 +135,7 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
       prompt: buildResolvePullRequestConflictsPrompt({
         reviewKind: activeConflictReview.provider === 'gitlab' ? 'MR' : 'PR',
         baseRef: activeConflictReview.conflictSummary?.baseRef,
+        baseRemote: activeConflictReview.conflictSummary?.baseRemote,
         entries: conflictFiles.map((path) => ({ path })),
         worktreePath: activeWorktreePath ?? null
       }),
@@ -166,7 +149,7 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
       !activeWorktreeId ||
       !activeReview ||
       !repo ||
-      resolveCommentsWithAIDisabledReason
+      commentResolutionBlockedReason
     ) {
       return
     }
@@ -289,7 +272,7 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
     handleResolveCommentsWithAI,
     resolveCommentsWithAIDisabledReason: savedStart.isStarting
       ? 'Still finishing the previous comment launch.'
-      : resolveCommentsWithAIDisabledReason,
+      : commentResolutionBlockedReason,
     isResolvingConflictsWithAI: savedStart.isStarting
   }
 }

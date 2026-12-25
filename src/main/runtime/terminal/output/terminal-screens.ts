@@ -291,6 +291,17 @@ export class TerminalScreens {
     return state
   }
 
+  /** The whole model once every PTY chunk is applied and no repaint is under way; null otherwise. */
+  caughtUpModel(ptyId: string): RuntimeHeadlessTerminal | null {
+    const state = this.wholeModel(ptyId)
+    return state &&
+      state.unrepaintedReflowGrid === undefined &&
+      state.outputSequence >= this.host.getOutputSequence(ptyId) &&
+      !state.emulator.isSynchronizedOutput
+      ? state
+      : null
+  }
+
   /** For a PTY whose screen restarts or ends. */
   forgetProviderFrame(ptyId: string): void {
     this.providerFrames.delete(ptyId)

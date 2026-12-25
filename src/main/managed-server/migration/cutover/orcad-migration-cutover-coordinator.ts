@@ -61,7 +61,9 @@ export type OrcadMigrationDestinationCatalog = {
 
 export type OrcadMigrationCutoverContext = {
   userDataPath: string
-  store: OrcadMigrationPreflightStore & OrcadMigrationSnapshotSource
+  store: OrcadMigrationPreflightStore & {
+    parts: { orcadSourceExport: OrcadMigrationSnapshotSource }
+  }
   claims: SshTargetOrcadClaims
   destination: OrcadMigrationDestinationCatalog
   /** Rebuild copied stores for each check so concurrent edits remain visible. */
@@ -97,7 +99,7 @@ export async function stageOrcadMigrationDestination(
   cutover = recordObservedState(context, cutover, state)
   if (state.state === 'staged') {
     await transferOrcadMigrationSnapshots({
-      source: context.store,
+      source: context.store.parts.orcadSourceExport,
       manifest: cutover.manifest,
       state,
       destination: { readState: destination.readState, stageChunk: destination.stageChunk }

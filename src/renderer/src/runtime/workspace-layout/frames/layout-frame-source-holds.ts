@@ -2,6 +2,8 @@
 
 import {
   getWindowOwnershipSnapshot,
+  hasWindowOwnershipSnapshotHydrated,
+  isWorkspaceOwnedByThisWindow,
   workspaceIdentityForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -31,10 +33,16 @@ export function layoutFrameSourceHolds(
     held: eitherHeld(WINDOW_HELD, source.heldTabs),
     hidesHosted: isRemote ? 'desktopOnly' : hostedTabsHiddenBy(source.target),
     bindsRows: isRemote,
-    isSplitAcrossWindows: (key) => {
+    draftsOnArrivalOnly: isRemote,
+    arrivingFiles: source.arrivingFiles,
+    isShownInAnotherWindow: (key) => {
       const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : null
       const { splitByWorkspace } = getWindowOwnershipSnapshot()
-      return Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length)
+      return (
+        // Until it knows the owners, a second window counts every workspace as not its own.
+        (hasWindowOwnershipSnapshotHydrated() && !isWorkspaceOwnedByThisWindow(key, hostId)) ||
+        Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length)
+      )
     },
     newRowFields: (tabId) => {
       const fields = takeTabRowFields(tabId)

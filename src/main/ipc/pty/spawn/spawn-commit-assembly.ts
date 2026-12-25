@@ -5,7 +5,8 @@ import { isValidTerminalTabId } from '../../../../shared/workspace-layout/termin
 import type { AgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { Store, PtyBindingSourceExpectation } from '../../../persistence/loading-store/store'
+import type { Store } from '../../../persistence/loading-store/store'
+import type { PtyBindingSourceExpectation } from '../../../persistence/loading-store/terminal-bindings/pty-binding-refusals'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import { markNativeWindowsConptyPty } from '../../../runtime/terminal/output/terminal-model-query-authority'
@@ -15,7 +16,7 @@ import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/code
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { PtySpawnTiming } from './pty-spawn-timing'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
-import type { CodexHomePtySpawnedLifecycleArgs } from '../host-env/types'
+import type { CodexHomePtySpawnedLifecycleArgs } from '../../../pty/host-env/types'
 import {
   codexReattachedHomeRouteField,
   shouldSkipCodexHomeEnvForWindowsShell

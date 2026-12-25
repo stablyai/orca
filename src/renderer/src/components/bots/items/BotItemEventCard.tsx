@@ -14,7 +14,7 @@ import {
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import { BotFoldChevron } from '../BotFoldChevron'
+import { BotFoldChevron } from '../sidebar/BotFoldChevron'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -25,11 +25,11 @@ import {
   BOT_ITEM_STATUSES,
   type BotItem,
   type BotItemEvent
-} from '../../../../../shared/bots/bot-items'
+} from '../../../../../shared/bots/items/bot-items'
 import {
   botItemActorName,
   showsBotItemSenderHeader
-} from '../../../../../shared/bots/bot-item-actor-name'
+} from '../../../../../shared/bots/items/bot-item-actor-name'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
 import { BotItemBotNamesContext, botItemOwnerAssigneeLabel } from './BotItemAssigneeMenu'
 import { botItemStatusName } from './bot-item-status-name'

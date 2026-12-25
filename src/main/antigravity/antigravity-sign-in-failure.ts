@@ -182,15 +182,7 @@ export function agyLoginFailureInfo(
   return { error: agyLoginFailure(output, options) }
 }
 
-/** What a failed `agy login` or `agy acp --login` says, from its output. */
-export function agyLoginFailure(
-  output: string,
-  options?: { beforeLink?: boolean; truncated?: boolean; proxyFallbackReason?: string }
-): string {
-  const verification = verificationFailureInfo(output, options)
-  if (verification) {
-    return verification.error
-  }
+export function agyLoginRefusal(output: string): string | null {
   if (output.includes('SUBSCRIPTION_REQUIRED')) {
     return ANTIGRAVITY_SUBSCRIPTION_REQUIRED
   }
@@ -213,6 +205,22 @@ export function agyLoginFailure(
   }
   if (/access_denied|denied access|cancelled/i.test(output)) {
     return 'Google sign-in for Antigravity was not approved. Start sign-in again.'
+  }
+  return null
+}
+
+/** What a failed `agy login` or `agy acp --login` says, from its output. */
+export function agyLoginFailure(
+  output: string,
+  options?: { beforeLink?: boolean; truncated?: boolean; proxyFallbackReason?: string }
+): string {
+  const verification = verificationFailureInfo(output, options)
+  if (verification) {
+    return verification.error
+  }
+  const refusal = agyLoginRefusal(output)
+  if (refusal) {
+    return refusal
   }
   if (isProxyAuthenticationError(output)) {
     return 'Google sign-in for Antigravity failed: the network proxy requires authentication (HTTP 407). Configure proxy credentials under Settings → Advanced → Network.'
