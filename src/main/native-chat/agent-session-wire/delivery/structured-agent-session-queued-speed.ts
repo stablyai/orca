@@ -1,11 +1,11 @@
-import { structuredAgentSessionDomainFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { structuredAgentSessionDomainFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { queuedCardTurnOptions } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
   CODEX_MESSAGE_CONTROL_KEYS,
   codexMessageInputOptions
-} from '../../../../shared/agent-session/options/codex-message-compiler'
-import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { QUEUE_BATCH_BLOCK_COPY } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+} from '#shared/agent-session/options/codex-message-compiler'
+import { refuseUnclassified } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { QUEUE_BATCH_BLOCK_COPY } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import { queuedByPersonInOrca } from '../../agent-session-journal/queued-messages/queued-message-table'
 import { structuredAgentSessionChildAcceptsInput } from './structured-agent-session-input-readiness'
 import { prepareQueuedSendDispatch } from './structured-agent-session-queued-send-pick'

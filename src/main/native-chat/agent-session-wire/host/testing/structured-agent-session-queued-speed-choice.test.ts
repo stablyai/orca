@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { QueuedMessageSendParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
-import { QUEUE_BATCH_BLOCK_COPY } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { QueuedMessageSendParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
+import { QUEUE_BATCH_BLOCK_COPY } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   QUEUED_RIG_CALLER,
   createQueuedMessageTestRig,
