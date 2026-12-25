@@ -121,11 +121,13 @@ export function CommentRow({
         closeEdit()
         return
       }
+      // An untouched draft can differ by its trimmed whitespace; keep it shown while it saves.
+      setDraft(draft)
       if (await sendEdit(() => onEditComment(comment, trimmedDraft))) {
         setStartedEdit(false)
       }
     },
-    [closeEdit, comment, draft, images.pendingRef, onEditComment, sendEdit]
+    [closeEdit, comment, draft, images.pendingRef, onEditComment, sendEdit, setDraft]
   )
 
   const handleDelete = useCallback((): void => {
