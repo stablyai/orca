@@ -84,6 +84,7 @@ const MOBILE_WEB_APP_PREFIXES = [
   // Every file here feeds the page build (its plugins, chunking, manifest, verifier), so all of it.
   'config/scripts/build/mobile-web-app/',
   'src/packages/process-host/',
+  'src/packages/xterm/',
   'config/scripts/verify-mobile-web-app-bundle',
   'config/scripts/mobile-web-app-',
   'config/scripts/mobile-web-app/',

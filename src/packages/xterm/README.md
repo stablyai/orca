@@ -12,8 +12,9 @@ The folders match upstream's, so its diffs line up:
 | `addons/addon-*/`                                 | one package per addon                         |
 | `variants/`, `scripts/`, `tests/`, `*.config.mts` | Orca's build, upstream merge and test setup   |
 
-Each package is a pnpm workspace member, and the root `package.json` links to it with `workspace:*`. The mobile app has
-its own npm copy and patch under `mobile/patches`.
+Each package is a pnpm workspace member, and the root `package.json` links to it with `workspace:*`. The mobile app links
+to the same folders. Its WebView engine compiles the TypeScript, because mobile release builds skip the root install and
+so have no `lib/`; `mobile/scripts/vendored-xterm-source.mjs` holds that setup.
 
 ## Commands
 
@@ -32,7 +33,9 @@ Run these from the repo root:
 1. Edit the source. Mark a changed test or a surprising line with an `// Orca:` comment.
 2. `pnpm dev` and `pnpm dev:web` rebuild xterm and reload the page when a file here changes. The terminal daemon
    keeps the `@xterm/headless` it started with, and it can outlive `pnpm dev`.
-3. `pnpm xterm test`.
+3. For the mobile app, `node scripts/build-terminal-webview-engine.mjs` in `mobile/` rebuilds its engine. The mobile
+   terminal uses WebGL on iOS and the DOM renderer on Android.
+4. `pnpm xterm test`.
 
 Do not add a pnpm patch for these packages. `pnpm install` stops with a message if there is one
 (`config/pnpmfile.cjs`).

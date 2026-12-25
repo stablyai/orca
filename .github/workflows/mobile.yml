@@ -14,6 +14,8 @@ on:
       - 'src/shared/**'
       # Mobile's Node RPC recording tools import this package.
       - 'src/packages/process-host/**'
+      # The terminal engine compiles this source.
+      - 'src/packages/xterm/**'
       - 'pnpm-lock.yaml'
       # Mobile launch contracts exercise the real host dispatcher and durable receipt store.
       - 'src/main/agent-launch/**'
@@ -125,6 +127,7 @@ on:
       - '!src/packages/process-host/**/*.test.[jt]s'
       - '!src/packages/process-host/**/*.test.[jt]sx'
       - '!src/packages/process-host/**/*.test.[cm][jt]s'
+      - '!src/packages/xterm/**/*.test.[jt]s'
       - '!src/main/**/*.test.[jt]s'
       - '!src/main/**/*.test.[jt]sx'
       - '!src/main/**/*.test.[cm][jt]s'
@@ -136,6 +139,7 @@ on:
       - 'mobile/**'
       - 'src/shared/**'
       - 'src/packages/process-host/**'
+      - 'src/packages/xterm/**'
       - 'pnpm-lock.yaml'
       - 'src/main/agent-launch/**'
       - 'src/main/runtime/rpc/**'
@@ -236,6 +240,7 @@ on:
       - '!src/packages/process-host/**/*.test.[jt]s'
       - '!src/packages/process-host/**/*.test.[jt]sx'
       - '!src/packages/process-host/**/*.test.[cm][jt]s'
+      - '!src/packages/xterm/**/*.test.[jt]s'
       - '!src/main/**/*.test.[jt]s'
       - '!src/main/**/*.test.[jt]sx'
       - '!src/main/**/*.test.[cm][jt]s'

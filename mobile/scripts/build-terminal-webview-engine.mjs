@@ -8,6 +8,7 @@ import {
   terminalNerdFontCss,
   terminalSymbolsFontCss
 } from '../src/terminal/fonts/terminal-font-face-css.mjs'
+import { vendoredXtermBuildOptions } from './vendored-xterm-source.mjs'
 
 const require = createRequire(import.meta.url)
 const scriptDir = import.meta.dirname
@@ -52,6 +53,7 @@ function htmlText(value, closingTag) {
 
 async function buildEngineJs() {
   const result = await esbuild.build({
+    ...vendoredXtermBuildOptions(),
     stdin: {
       contents: `
         import { Terminal } from '@xterm/xterm'

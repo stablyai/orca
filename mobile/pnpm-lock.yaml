@@ -173,7 +173,6 @@ overrides:
 pnpmfileChecksum: sha256-YKYPSRJBXMuAT8LA5TRsoetc/EOg37LxVs4xRg2anhQ=
 
 patchedDependencies:
-  '@xterm/addon-webgl@0.20.0-beta.333': faa812df61708f22d551502fb599839db2521c07ab9d7401a554fd6ca2d75383
   braces@3.0.3: c07bb14cec04bc891e1fe529720444cc9729a25117f9aaf24253cfe3132a34fd
   deepmerge@4.3.1: 5371a4fe16a3e7446d4718575820cf706b1ccafa19d2f5eeea9225df692f07b5
   expo-router@58.1.0: fab44bb6bffb3c44f12f9d19c485cf36c740adffce5d8bcba0f265af042b2f82
@@ -217,14 +216,14 @@ importers:
         specifier: 3.31.3
         version: 3.31.3
       '@xterm/addon-unicode11':
-        specifier: 0.10.0-beta.334
-        version: 0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340)
+        specifier: link:../src/packages/xterm/addons/addon-unicode11
+        version: link:../src/packages/xterm/addons/addon-unicode11
       '@xterm/addon-webgl':
-        specifier: 0.20.0-beta.333
-        version: 0.20.0-beta.333(patch_hash=faa812df61708f22d551502fb599839db2521c07ab9d7401a554fd6ca2d75383)(@xterm/xterm@6.1.0-beta.340)
+        specifier: link:../src/packages/xterm/addons/addon-webgl
+        version: link:../src/packages/xterm/addons/addon-webgl
       '@xterm/xterm':
-        specifier: 6.1.0-beta.340
-        version: 6.1.0-beta.340
+        specifier: link:../src/packages/xterm
+        version: link:../src/packages/xterm
       diff:
         specifier: 9.0.0
         version: 9.0.0
@@ -3411,27 +3410,6 @@ packages:
   '@xmldom/xmldom@0.9.12':
     resolution: {integrity: sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A==}
     engines: {node: '>=14.6'}
-
-  '@xterm/addon-unicode11@0.10.0-beta.334':
-    resolution: {integrity: sha512-fTuRLTlQkjLWQ/csZCgC5W+W8HmfT12bg+6oiQySTyPLmfqVWd0I1I9WIYcB24YKAsY6CjfBExPz/VSwe1OTaw==}
-    peerDependencies:
-      '@types/xterm__xterm': '*'
-      '@xterm/xterm': ^6.1.0-beta.340
-    peerDependenciesMeta:
-      '@types/xterm__xterm':
-        optional: true
-
-  '@xterm/addon-webgl@0.20.0-beta.333':
-    resolution: {integrity: sha512-XtI5fOB4rpnaTGMZKjpapCY9a1p/lJzRnPQK6J85WPTySEZbeVax04G3Nkd35HFtXrGC26xRMQlFQEmsE8DbeQ==}
-    peerDependencies:
-      '@types/xterm__xterm': '*'
-      '@xterm/xterm': ^6.1.0-beta.340
-    peerDependenciesMeta:
-      '@types/xterm__xterm':
-        optional: true
-
-  '@xterm/xterm@6.1.0-beta.340':
-    resolution: {integrity: sha512-lZcQAUI/CRT5MktEUmmEOo+MIDSEJjuHB2FxNNyJocr9jX114w2r5NL+xgTmCUmXE3YvzC79OnXOvBkLfVs8Gw==}
 
   abab@2.0.6:
     resolution: {integrity: sha512-j2afSsaIENvHZN2B8GOpF566vZ5WVk5opAiMTvWgaQT8DkbOqsTfvNAvHoRGU2zzP8cPoqys+xHTRDWW8L+/BA==}
@@ -10803,16 +10781,6 @@ snapshots:
   '@xmldom/xmldom@0.8.15': {}
 
   '@xmldom/xmldom@0.9.12': {}
-
-  '@xterm/addon-unicode11@0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340)':
-    dependencies:
-      '@xterm/xterm': 6.1.0-beta.340
-
-  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=faa812df61708f22d551502fb599839db2521c07ab9d7401a554fd6ca2d75383)(@xterm/xterm@6.1.0-beta.340)':
-    dependencies:
-      '@xterm/xterm': 6.1.0-beta.340
-
-  '@xterm/xterm@6.1.0-beta.340': {}
 
   abab@2.0.6: {}
 

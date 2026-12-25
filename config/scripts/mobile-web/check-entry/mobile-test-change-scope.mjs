@@ -15,6 +15,7 @@ const NON_TEST_FILES = new Set([
 const DESKTOP_SUITE_PREFIXES = [
   'src/shared/',
   'src/packages/process-host/',
+  'src/packages/xterm/',
   'src/main/agent-launch/',
   'src/main/runtime/rpc/',
   'src/main/runtime/agent-session/ownership/agent-session-',
