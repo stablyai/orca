@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject
-} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   encodeServeSimKeyboardFrame,
   type ServeSimKeyboardFrame
@@ -60,13 +52,13 @@ export function useEmulatorControlStream(
   wsUrl: string | undefined,
   enabled: boolean,
   scrcpyDeviceId: string | null,
-  configRef: RefObject<ServeSimConfig | null>
+  reportConfig: (config: ServeSimConfig) => ServeSimConfig
 ): EmulatorControlStream {
   const wsRef = useRef<WebSocket | null>(null)
   const lastTouchRef = useRef<ServeSimTouchFrame | null>(null)
   const keyboardTimerIdsRef = useRef<Set<number>>(new Set())
   const pressedKeyboardUsagesRef = useRef<Set<number>>(new Set())
-  const [connection, setConnection] = useState<'closed' | 'open' | 'configured'>('closed')
+  const [connected, setConnected] = useState(false)
   // Keyed by socket URL so a paused socket keeps the last orientation instead of dropping the picture's turn.
   const [reportedConfig, setReportedConfig] = useState<{
     wsUrl: string
@@ -127,7 +119,7 @@ export function useEmulatorControlStream(
   // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- cleanup closes the socket held in wsRef and stops reconnects.
   useEffect(() => {
     if (!enabled || !wsUrl) {
-      setConnection('closed')
+      setConnected(false)
       return
     }
 
@@ -150,15 +142,14 @@ export function useEmulatorControlStream(
       ws.onopen = () => {
         if (!disposed && wsRef.current === ws) {
           releasePressedKeyboardUsages()
-          setConnection('open')
+          setConnected(true)
         }
       }
 
       ws.onmessage = (event) => {
         const config = decodeServeSimConfig(event.data)
         if (config && !disposed && wsRef.current === ws) {
-          setReportedConfig({ wsUrl, config })
-          setConnection('configured')
+          setReportedConfig({ wsUrl, config: reportConfig(config) })
         }
       }
 
@@ -174,7 +165,7 @@ export function useEmulatorControlStream(
         wsRef.current = null
         lastTouchRef.current = null
         clearKeyboardTimers()
-        setConnection('closed')
+        setConnected(false)
         if (!disposed) {
           reconnectTimerId = window.setTimeout(connect, RECONNECT_DELAY_MS)
         }
@@ -200,9 +191,16 @@ export function useEmulatorControlStream(
         wsRef.current = null
         ws.close()
       }
-      setConnection('closed')
+      setConnected(false)
     }
-  }, [cancelKeyboardFrames, clearKeyboardTimers, enabled, releasePressedKeyboardUsages, wsUrl])
+  }, [
+    cancelKeyboardFrames,
+    clearKeyboardTimers,
+    enabled,
+    releasePressedKeyboardUsages,
+    reportConfig,
+    wsUrl
+  ])
 
   const sendTouch = useCallback(
     (touch: ServeSimTouchFrame): boolean => {
@@ -288,17 +286,9 @@ export function useEmulatorControlStream(
   )
 
   const config = reportedConfig && reportedConfig.wsUrl === wsUrl ? reportedConfig.config : null
-  // Keep drawing the last Duo frame during reconnect, but let Rotate use its last successful target.
-  const rotationConfig =
-    config?.hingeDegrees !== undefined && connection !== 'configured' ? null : config
-  useImperativeHandle<ServeSimConfig | null, ServeSimConfig | null>(
-    configRef,
-    () => rotationConfig,
-    [rotationConfig]
-  )
   return {
     cancelKeyboardFrames,
-    connected: connection !== 'closed',
+    connected,
     config,
     scrcpyKeyboard,
     sendKeyboardFrames,

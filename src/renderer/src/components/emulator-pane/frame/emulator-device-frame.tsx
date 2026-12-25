@@ -1,6 +1,6 @@
 import {
   useCallback,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -50,7 +50,7 @@ type EmulatorDeviceFrameProps = {
   loading: boolean
   isLive: boolean
   visualOrientation: EmulatorDeviceVisualOrientation
-  configRef: RefObject<ServeSimConfig | null>
+  reportConfig: (config: ServeSimConfig) => ServeSimConfig
   keyboardCaptureRef: RefObject<EmulatorKeyboardCapture | null>
   frameStyle: DeviceFrameStyle
   /** False when backgrounded; parks the stream with the pane's visibility. */
@@ -77,7 +77,7 @@ export function EmulatorDeviceFrame({
   loading,
   isLive,
   visualOrientation,
-  configRef,
+  reportConfig,
   keyboardCaptureRef,
   frameStyle,
   isActive,
@@ -101,7 +101,7 @@ export function EmulatorDeviceFrame({
   }
   const canInteract = isLive && !loading && !streamError
   const scrcpyDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)
-  const controlStream = useEmulatorControlStream(wsUrl, canInteract, scrcpyDeviceId, configRef)
+  const controlStream = useEmulatorControlStream(wsUrl, canInteract, scrcpyDeviceId, reportConfig)
   const { connected, config, sendTouch } = controlStream
   const visualStreamGeometry = useMemo(
     () =>
@@ -139,30 +139,37 @@ export function EmulatorDeviceFrame({
     [inputRotation, visualStreamGeometry.size]
   )
 
-  const sendGesturePoints = useCallback(
-    (points: EmulatorGesturePoint[]) => {
-      void onGesture(points)
-    },
-    [onGesture]
-  )
-
   const [dropsWheelForHeldTouch] = useState(createHeldTouchWheelGuard)
   const { cancel: cancelWheelGesture, queue: queueWheelGesture } =
     useEmulatorWheelGesture(sendTouch)
-  useEffect(cancelWheelGesture, [cancelWheelGesture, canInteract, connected, inputRotation, wsUrl])
+  const cancelPointer = useCallback(() => {
+    const point = lastTouchPointRef.current
+    if (liveTouchRef.current && point) {
+      void sendTouch(buildEmulatorGesturePoint(point, 'end', liveTouchEdgeRef.current))
+    }
+    pointerSamplesRef.current = null
+    activePointerIdRef.current = null
+    liveTouchRef.current = false
+    liveTouchEdgeRef.current = undefined
+    lastTouchPointRef.current = null
+  }, [sendTouch])
 
-  useEffect(
-    () => () => {
-      const point = lastTouchPointRef.current
-      if (liveTouchRef.current && point) {
-        void sendTouch(buildEmulatorGesturePoint(point, 'end', liveTouchEdgeRef.current))
-      }
-      liveTouchRef.current = false
-      liveTouchEdgeRef.current = undefined
-      lastTouchPointRef.current = null
-    },
-    [sendTouch]
+  // A Duo can switch screens mid-drag. Release in the old panel's coordinates.
+  const duoSize = config?.hingeDegrees !== undefined ? visualStreamGeometry.size : null
+  const duoRotation = config?.hingeDegrees !== undefined && connected ? inputRotation : null
+  useLayoutEffect(
+    () => cancelPointer,
+    [cancelPointer, canInteract, duoRotation, duoSize?.width, duoSize?.height, wsUrl]
   )
+  useLayoutEffect(cancelWheelGesture, [
+    cancelWheelGesture,
+    canInteract,
+    connected,
+    inputRotation,
+    duoSize?.width,
+    duoSize?.height,
+    wsUrl
+  ])
 
   const handlePointerDown = useCallback(
     (event: PointerEvent<HTMLDivElement>) => {
@@ -202,7 +209,7 @@ export function EmulatorDeviceFrame({
   const handlePointerMove = useCallback(
     (event: PointerEvent<HTMLDivElement>) => {
       const samples = pointerSamplesRef.current
-      if (!samples || activePointerIdRef.current !== event.pointerId) {
+      if (!canInteract || !samples || activePointerIdRef.current !== event.pointerId) {
         return
       }
       event.preventDefault()
@@ -225,25 +232,7 @@ export function EmulatorDeviceFrame({
         void sendTouch(buildEmulatorGesturePoint(point, 'move', liveTouchEdgeRef.current))
       }
     },
-    [mapEventToScreenPoint, sendTouch]
-  )
-
-  const handlePointerCancel = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => {
-      if (activePointerIdRef.current !== event.pointerId) {
-        return
-      }
-      const point = lastTouchPointRef.current
-      if (liveTouchRef.current && point) {
-        void sendTouch(buildEmulatorGesturePoint(point, 'end', liveTouchEdgeRef.current))
-      }
-      pointerSamplesRef.current = null
-      activePointerIdRef.current = null
-      liveTouchRef.current = false
-      liveTouchEdgeRef.current = undefined
-      lastTouchPointRef.current = null
-    },
-    [sendTouch]
+    [canInteract, mapEventToScreenPoint, sendTouch]
   )
 
   const handlePointerUp = useCallback(
@@ -282,10 +271,10 @@ export function EmulatorDeviceFrame({
       if (action.kind === 'tap') {
         void onTap(action.point.x, action.point.y)
       } else {
-        sendGesturePoints(action.points)
+        void onGesture(action.points)
       }
     },
-    [canInteract, mapEventToScreenPoint, onTap, sendGesturePoints, sendTouch, visualStreamGeometry]
+    [canInteract, mapEventToScreenPoint, onTap, onGesture, sendTouch, visualStreamGeometry]
   )
 
   const handleWheel = useCallback(
@@ -336,10 +325,7 @@ export function EmulatorDeviceFrame({
   const streamAspectRatio = streamSize ? streamSize.width / streamSize.height : 9 / 19
   // An iOS simulator's orientation follows successful rotate requests even if portrait-locked apps keep portrait pixels.
   const screenAspectRatio = visualStreamGeometry.aspectRatio
-  const frameKind = useMemo(
-    () => resolveDeviceFrameKind(deviceName, streamAspectRatio),
-    [deviceName, streamAspectRatio]
-  )
+  const frameKind = resolveDeviceFrameKind(deviceName, streamAspectRatio)
   const frameLayout = useMemo(
     () => fitDeviceFrameToPane(paneSize, screenAspectRatio, frameKind, frameStyle),
     [frameKind, frameStyle, screenAspectRatio, paneSize]
@@ -387,7 +373,11 @@ export function EmulatorDeviceFrame({
             onKeyboardProxyInput={onKeyboardProxyInput}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
-            onPointerCancel={handlePointerCancel}
+            onPointerCancel={(event) => {
+              if (activePointerIdRef.current === event.pointerId) {
+                cancelPointer()
+              }
+            }}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}

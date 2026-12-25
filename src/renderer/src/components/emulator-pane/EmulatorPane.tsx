@@ -14,7 +14,6 @@ import { EmulatorPaneNotice } from './emulator-pane-notice'
 import type { EmulatorKeyboardCapture } from './input/emulator-keyboard-submenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { ServeSimConfig } from './streaming/serve-sim-config'
 import { useEffect, useMemo, useRef } from 'react'
 import { emulatorServerLabel } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { EMULATOR_STREAM_LOST_EVENT } from '@/lib/simulator/runtime/emulator-runtime-attach'
@@ -43,6 +42,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     sendTap,
     sendButton,
     sendGesture,
+    reportConfig,
     sendRotate,
     displayName,
     deviceId,
@@ -67,14 +67,13 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     streamsFromAndroid ||
     devices.find((device) => device.udid === (deviceId ?? selectedUdid))?.backend === 'android'
   const platform = isAndroid ? 'android' : 'ios'
-  const configRef = useRef<ServeSimConfig | null>(null)
   const keyboardCaptureRef = useRef<EmulatorKeyboardCapture | null>(null)
   const { busy, pressButton, rotate, shake, takeScreenshot, openUrl } = useEmulatorDeviceActions({
     worktreeId,
     deviceId,
     deviceName: displayName,
     sendButton,
-    sendRotate: (direction) => sendRotate(platform, configRef.current, direction)
+    sendRotate: (direction) => sendRotate(platform, deviceId, direction)
   })
   const dropRootProps = useEmulatorFileDrop({
     worktreeId,
@@ -184,7 +183,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             loading={loading}
             isLive={isLive}
             visualOrientation={visualOrientation}
-            configRef={configRef}
+            reportConfig={reportConfig}
             keyboardCaptureRef={keyboardCaptureRef}
             frameStyle={frame === 'match' ? platform : frame}
             isActive={isActive}

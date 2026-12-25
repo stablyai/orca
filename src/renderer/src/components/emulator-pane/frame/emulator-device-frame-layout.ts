@@ -67,6 +67,7 @@ const orientationDegrees = {
 
 // The inner panel is mounted a quarter turn clockwise relative to the cover.
 const innerDegrees = {
+  portrait: 90,
   landscape_left: 180,
   portrait_upside_down: -90,
   landscape_right: 0
@@ -91,11 +92,7 @@ export function resolveVisualStreamGeometry(
   if (streamSize && config) {
     const { width, height } = streamSize
     const { orientation: reportedOrientation, hingeDegrees, duoViewOrientation } = config
-    // serve-sim starts the Duo view at 'portrait' without reading the device, so only a turned view is trusted.
-    const shouldUseDuoView =
-      hingeDegrees !== undefined &&
-      duoViewOrientation !== undefined &&
-      duoViewOrientation !== 'portrait'
+    const shouldUseDuoView = hingeDegrees !== undefined && duoViewOrientation !== undefined
     // Landscape-sized frames already carry upright pixels, matching serve-sim's own preview.
     const streamRotation = shouldUseDuoView
       ? duoRotation(streamSize, hingeDegrees, duoViewOrientation)
