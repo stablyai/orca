@@ -11,7 +11,9 @@ import {
 } from '../../terminal-pane/parking/retention/terminal-hidden-worktree-retention'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { selectEvictionExemptTerminalTabIds } from '../../terminal-pane/parking/retention/terminal-eviction-exempt-tabs'
+import { OrdinaryParkCaptureEpisodes } from '../../terminal-pane/parking/capture/ordinary-park-capture-episodes'
 import { captureParkedTerminalBuffers } from '../../terminal-pane/parking/capture/parked-terminal-buffer-capture'
+import { invalidateTerminalParkingInputs } from '../../terminal-pane/parking/terminal-parking-input-events'
 import { warnTerminalLifecycleAnomaly } from '../../terminal-pane/layout/reconciliation/terminal-lifecycle-diagnostics'
 import { recordTerminalWorktreeParkingDebugVerdicts } from '../../terminal-pane/parking/instrumentation/terminal-parking-e2e-overrides'
 import { getTerminalWorktreeColdParkRecheckDelayMs } from '../../terminal-pane/parking/retention/terminal-cold-park-recheck-deadlines'
@@ -52,17 +54,15 @@ export function useTerminalParkingPass(
     forceParked: ReadonlySet<string>
     evictionExempt: ReadonlySet<string>
   } | null>(null)
-  const parkingPassGenerationRef = useRef(0)
 
   const { revision, takeChangedWorkspaces } =
     useTerminalParkingWorkspaceChanges(workspaceSurfaceIds)
   const previousController = useRef<TerminalParkingFoundation | null>(null)
   const forcedParking = useRef<ReadonlySet<string>>(new Set())
   const exemptionByWorktree = useRef(new Map<string, ReadonlySet<string>>())
+  const ordinaryCapturesRef = useRef<OrdinaryParkCaptureEpisodes>(undefined!)
+  ordinaryCapturesRef.current ??= new OrdinaryParkCaptureEpisodes(invalidateTerminalParkingInputs)
   useEffect(() => {
-    // Why a pass token: a yielding capture can outlive this effect; an older settlement
-    // must not overwrite a newer park verdict or mark a worktree captured after a reveal.
-    const passGuard = beginParkedCapturePass(parkingPassGenerationRef)
     const previous = previousController.current
     previousController.current = controller
     const dirty = takeChangedWorkspaces()
@@ -162,28 +162,25 @@ export function useTerminalParkingPass(
       }
     }
     const repos = useAppStore.getState().repos
-    const pendingCaptures: Promise<unknown>[] = []
     // Capture before unmount while xterm still owns client scrollback; paired-parking capability
     // does not guarantee host buffer retention. Force-parks capture below under their eviction exemption.
-    // Why localOnly: the ordinary park is the every-hide cadence; its bytes stay off the upload.
-    // Yielding captures return a Promise; local and no-op captures stay synchronous.
+    ordinaryCapturesRef.current.retain(pass.nextParkedTerminalWorktreeIds)
     for (const worktreeId of changedParkedIds) {
       if (!pass.nextParkedTerminalWorktreeIds.has(worktreeId) || capturedParked.has(worktreeId)) {
         continue
       }
-      enqueueParkedTerminalCapture(
-        captureParkedTerminalBuffers({
-          worktreeId,
-          tabIds: (tabsByWorktree[worktreeId] ?? []).map((tab) => tab.id),
-          repos,
-          localOnly: true
-        }),
-        () => {
-          capturedParked.add(worktreeId)
-        },
-        pendingCaptures,
-        passGuard.isCurrent
-      )
+      const coverage = ordinaryCapturesRef.current.advance({
+        key: worktreeId,
+        worktreeId,
+        tabIds: (tabsByWorktree[worktreeId] ?? []).map((tab) => tab.id),
+        repos
+      })
+      if (coverage === 'complete') {
+        capturedParked.add(worktreeId)
+      } else if (coverage === 'pending' && !previousParked.has(worktreeId)) {
+        // Settling invalidates this workspace, and that pass commits the park.
+        pass.nextParkedTerminalWorktreeIds.delete(worktreeId)
+      }
     }
     for (const id of exemptionByWorktree.current.keys()) {
       if (!forceParkedWorktreeIds.has(id)) {
@@ -218,47 +215,36 @@ export function useTerminalParkingPass(
           })
         }
         // Rare force-parks share captures so another desktop can cold-restore them.
-        enqueueParkedTerminalCapture(
+        if (
           captureParkedTerminalBuffers({
             worktreeId,
             tabIds: evictableTabIds,
-            repos,
-            localOnly: false
-          }),
-          () => {
-            capturedParked.add(worktreeId)
-          },
-          pendingCaptures,
-          passGuard.isCurrent
-        )
+            repos
+          })
+        ) {
+          capturedParked.add(worktreeId)
+        }
       }
       pass.nextParkedTerminalWorktreeIds.add(worktreeId)
     }
     // No-op functional updaters still queue renders in PTY-exit commit cascades and can exceed React’s nested-update limit (#185).
-    const commitParkedIds = (): void => {
-      const dispatched = (dispatchedIdSetsRef.current ??= {
-        parked: new Set(),
-        forceParked: new Set(),
-        evictionExempt: new Set()
-      })
-      if (!haveSameIdSet(dispatched.parked, pass.nextParkedTerminalWorktreeIds)) {
-        dispatched.parked = pass.nextParkedTerminalWorktreeIds
-        setParkedTerminalWorktreeIds(pass.nextParkedTerminalWorktreeIds)
-      }
-      if (!haveSameIdSet(dispatched.forceParked, forceParkedWorktreeIds)) {
-        dispatched.forceParked = forceParkedWorktreeIds
-        setForceParkedTerminalWorktreeIds(forceParkedWorktreeIds)
-      }
-      if (!haveSameIdSet(dispatched.evictionExempt, nextEvictionExemptTabIds)) {
-        dispatched.evictionExempt = nextEvictionExemptTabIds
-        setEvictionExemptTerminalTabIds(nextEvictionExemptTabIds)
-      }
+    const dispatched = (dispatchedIdSetsRef.current ??= {
+      parked: new Set(),
+      forceParked: new Set(),
+      evictionExempt: new Set()
+    })
+    if (!haveSameIdSet(dispatched.parked, pass.nextParkedTerminalWorktreeIds)) {
+      dispatched.parked = pass.nextParkedTerminalWorktreeIds
+      setParkedTerminalWorktreeIds(pass.nextParkedTerminalWorktreeIds)
     }
-    whenParkedCaptureSettles(
-      pendingCaptures.length > 0 ? Promise.all(pendingCaptures) : undefined,
-      commitParkedIds,
-      passGuard.isCurrent
-    )
+    if (!haveSameIdSet(dispatched.forceParked, forceParkedWorktreeIds)) {
+      dispatched.forceParked = forceParkedWorktreeIds
+      setForceParkedTerminalWorktreeIds(forceParkedWorktreeIds)
+    }
+    if (!haveSameIdSet(dispatched.evictionExempt, nextEvictionExemptTabIds)) {
+      dispatched.evictionExempt = nextEvictionExemptTabIds
+      setEvictionExemptTerminalTabIds(nextEvictionExemptTabIds)
+    }
     const retentionTtlEligibleIds = new Set(
       retentionBudgetCandidates
         .filter((candidate) => !candidate.ordinaryParkingCovers && !candidate.hasPendingSpawnWork)
@@ -298,11 +284,6 @@ export function useTerminalParkingPass(
       })
       if (delayMs !== null && delayMs > 0) {
         scheduleColdParkRecheckTimer(pass.parkingTimers, candidate.worktreeId, delayMs)
-      }
-    }
-    return () => {
-      if (passGuard.isCurrent()) {
-        parkingPassGenerationRef.current += 1
       }
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- `controller` is rebuilt every render; the pass reads only the listed values and stable refs.

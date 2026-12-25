@@ -1,11 +1,18 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { useAppStore } from '../../../store'
-import { beginParkedCapturePass } from '../parking/capture/parked-terminal-buffer-capture'
 import {
   shutdownBufferCaptures,
   type ShutdownBufferCaptureOptions
 } from '@/store/terminals/sleep/shutdown-buffer-captures'
-import { captureTerminalShutdownLayout } from './terminal-shutdown-layout-capture'
+import {
+  ordinaryParkCaptures,
+  type OrdinaryParkCapture
+} from '../parking/capture/ordinary-park-capture-episodes'
+import {
+  captureTerminalShutdownLayout,
+  serializePanesInSeparateTasks,
+  type SerializedPaneScrollback
+} from './terminal-shutdown-layout-capture'
 import { resolveLeafScrollbackBuffers } from './leaf-scrollback-resolution'
 import { shouldPreserveTerminalScrollbackBuffers } from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
@@ -21,7 +28,11 @@ export function useTerminalShutdownBufferCapture({
   const { clearedScrollbackLeafIdsRef } = layoutWrites
   const { setTabLayout, setTabLocalOnlyScrollback } = storeActions
   useEffect(() => {
-    const captureBuffers = (options?: ShutdownBufferCaptureOptions): void | Promise<void> => {
+    let sharedCaptureCount = 0
+    const captureBuffers = (
+      options?: ShutdownBufferCaptureOptions,
+      parkedScrollback?: SerializedPaneScrollback
+    ): void => {
       const manager = managerRef.current
       const state = useAppStore.getState()
       const existing = state.terminalLayoutsByTabId[tabId]
@@ -37,10 +48,7 @@ export function useTerminalShutdownBufferCapture({
       const shouldCaptureScrollbackBuffers = includeLocalBuffers
         ? true
         : shouldPreserveTerminalScrollbackBuffers(worktreeId, state.repos)
-      // Why generation + re-read: the yield can admit a concurrent layout write;
-      // applying the pre-yield snapshot would revert it.
-      const pass = beginParkedCapturePass(shutdownCaptureGenerationRef)
-      const args = {
+      const layout = captureTerminalShutdownLayout({
         manager,
         paneTransports: paneTransportsRef.current,
         existingLayout: existing,
@@ -50,37 +58,43 @@ export function useTerminalShutdownBufferCapture({
           localOnly: state.localOnlyScrollbackByTabId[tabId]
         }),
         captureBuffers: shouldCaptureScrollbackBuffers,
+        serializedScrollback: parkedScrollback,
         clearedScrollbackLeafIds: clearedScrollbackLeafIdsRef.current
+      })
+      if (!parkedScrollback) {
+        sharedCaptureCount += 1
       }
-      const applyLayout = (layout: ReturnType<typeof captureTerminalShutdownLayout>): void => {
-        if (!pass.isCurrent()) {
-          return
-        }
-        if (options?.localOnly && layout.buffersByLeafId) {
-          // Cold parks are frequent: keep layout structure shared but buffer bytes in the local-only field excluded from remote export.
-          const { buffersByLeafId, ...structureOnly } = layout
-          setTabLayout(tabId, structureOnly)
-          setTabLocalOnlyScrollback(tabId, buffersByLeafId)
-        } else {
-          setTabLayout(tabId, layout)
-          // A shared capture supersedes whatever the last park left behind, so the local copy goes.
-          setTabLocalOnlyScrollback(tabId, null)
-        }
-        for (const pane of panes) {
-          clearedScrollbackLeafIdsRef.current.delete(pane.leafId)
-        }
+      if (parkedScrollback && layout.buffersByLeafId) {
+        // Cold parks are frequent: keep layout structure shared but buffer bytes in the local-only field excluded from remote export.
+        const { buffersByLeafId, ...structureOnly } = layout
+        setTabLayout(tabId, structureOnly)
+        setTabLocalOnlyScrollback(tabId, buffersByLeafId)
+      } else {
+        setTabLayout(tabId, layout)
+        // A shared capture supersedes whatever the last park left behind, so the local copy goes.
+        setTabLocalOnlyScrollback(tabId, null)
       }
-      if (options?.yieldBetweenPanes) {
-        return captureTerminalShutdownLayoutYielding({
-          ...args,
-          readExistingLayout: () => useAppStore.getState().terminalLayoutsByTabId[tabId]
-        }).then(applyLayout)
+      for (const pane of panes) {
+        clearedScrollbackLeafIdsRef.current.delete(pane.leafId)
       }
-      applyLayout(captureTerminalShutdownLayout(args))
+    }
+    const captureForPark: OrdinaryParkCapture = async (signal) => {
+      const sharedCaptureCountAtStart = sharedCaptureCount
+      const scrollback = await serializePanesInSeparateTasks(
+        managerRef.current?.getPanes() ?? [],
+        signal
+      )
+      // A sleep or shutdown capture taken meanwhile is newer, and must stay shared.
+      if (!signal.aborted && sharedCaptureCount === sharedCaptureCountAtStart) {
+        captureBuffers({ includeLocalBuffers: false }, scrollback)
+      }
     }
     shutdownBufferCaptures.set(tabId, captureBuffers)
+    ordinaryParkCaptures.set(tabId, captureForPark)
     return () => {
-      shutdownCaptureGenerationRef.current += 1
+      if (ordinaryParkCaptures.get(tabId) === captureForPark) {
+        ordinaryParkCaptures.delete(tabId)
+      }
       if (shutdownBufferCaptures.get(tabId) === captureBuffers) {
         shutdownBufferCaptures.delete(tabId)
       }

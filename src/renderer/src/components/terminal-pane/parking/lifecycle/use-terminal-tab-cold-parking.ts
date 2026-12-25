@@ -20,14 +20,18 @@ import {
 } from '../retention/terminal-hidden-view-parking'
 import { usePairedRuntimeParkingEnvironmentIds } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { ParkVerdictFlipRecord } from '../verdict/terminal-park-verdict-flip-telemetry'
-import { useTerminalParkVerdictPin } from '../verdict/use-terminal-park-verdict-pin'
+import {
+  haveSameTerminalTabIds,
+  useTerminalParkVerdictPin
+} from '../verdict/use-terminal-park-verdict-pin'
 import { withholdUnparkableTerminalTabs } from '../retention/terminal-cold-park-withheld-tabs'
 import { getTerminalParkingPolicyOverrides } from '../instrumentation/terminal-parking-e2e-overrides'
 import { selectEvictionExemptTerminalTabIds } from '../retention/terminal-eviction-exempt-tabs'
 import { selectSleepingRecordParkExemptTabIds } from '../retention/sleeping-record-park-exemption'
 import { usePendingStartupParkPresence } from '../retention/terminal-pending-startup-park-presence'
 import { canWatcherCoverParkedTerminalTab } from '../output-watchers/parked-terminal-tab-coverage'
-import { scheduleNewlyParkedTerminalTabCapture } from '../capture/parked-terminal-tab-capture-episodes'
+import { OrdinaryParkCaptureEpisodes } from '../capture/ordinary-park-capture-episodes'
+import { captureNewlyParkedTerminalTabs } from '../capture/parked-terminal-tab-capture-episodes'
 import { createTerminalTabActivationOrder } from '../retention/terminal-tab-activation-order'
 import { buildTerminalTabColdParkCandidates } from '../retention/terminal-tab-park-candidates'
 import { isTerminalActivationSpawnSettled } from '../retention/settled-activation-spawn'
@@ -112,7 +116,15 @@ export function useTerminalTabColdParking(args: {
   const measureParkCooldownUntilRef = useRef<number | null>(null)
   const terminalTabParkingTimersRef = useRef<TerminalTabColdParkRecheckTimers>(new Map())
   const parkVerdictRecordsRef = useRef(new Map<string, ParkVerdictFlipRecord>())
+  const parkedTabCaptureDoneRef = useRef(new Set<string>())
   const [terminalTabParkingRevision, setTerminalTabParkingRevision] = useState(0)
+  const ordinaryCapturesRef = useRef<OrdinaryParkCaptureEpisodes>(undefined!)
+  ordinaryCapturesRef.current ??= new OrdinaryParkCaptureEpisodes((_tabId, othersRunning) => {
+    // Tabs hidden together park in one commit rather than one re-render each.
+    if (!othersRunning) {
+      setTerminalTabParkingRevision((revision) => revision + 1)
+    }
+  })
   const [coldParkedTerminalTabIds, setColdParkedTerminalTabIds] = useState<ReadonlySet<string>>(
     () => new Set()
   )
@@ -184,20 +196,27 @@ export function useTerminalTabColdParking(args: {
       },
       ...overrides
     })
-    const { parkedTabIds, parkVerdictPinUntilMsByTabId } = withholdUnparkableTerminalTabs({
+    const { parkedTabIds: parkableTabIds, parkVerdictPinUntilMsByTabId } =
+      withholdUnparkableTerminalTabs({
+        worktreeId,
+        terminalTabs,
+        coldParkedTabIds: nextColdParkedTerminalTabIds,
+        parkVerdictRecords: parkVerdictRecordsRef.current,
+        nowMs
+      })
+    // Capture scrollback while panes are still mounted, before committing the park unmount.
+    const parkedTabIds = captureNewlyParkedTerminalTabs({
       worktreeId,
-      terminalTabs,
-      coldParkedTabIds: nextColdParkedTerminalTabIds,
-      parkVerdictRecords: parkVerdictRecordsRef.current,
-      nowMs
+      parkableTabIds,
+      committedTabIds: coldParkedTerminalTabIdsRef.current,
+      capturedTabIds: parkedTabCaptureDoneRef.current,
+      captures: ordinaryCapturesRef.current
     })
-    // Capture while panes are still mounted. A later pass drops an older settlement so a reveal cannot be overwritten.
-    scheduleNewlyParkedTerminalTabCapture(
-      worktreeId,
-      parkedTabIds,
-      coldParkedTerminalTabIdsRef,
-      setColdParkedTerminalTabIds
-    )
+    // Compare via ref before dispatch: no-op updater dispatches can still hit React’s global nested-update limit inside a commit cascade.
+    if (!haveSameTerminalTabIds(coldParkedTerminalTabIdsRef.current, parkedTabIds)) {
+      coldParkedTerminalTabIdsRef.current = parkedTabIds
+      setColdParkedTerminalTabIds(parkedTabIds)
+    }
 
     const recheckDeadlineMsByTabId = new Map<string, number>()
     for (const candidate of candidates) {

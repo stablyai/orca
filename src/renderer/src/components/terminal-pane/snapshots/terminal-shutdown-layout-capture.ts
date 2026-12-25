@@ -1,4 +1,5 @@
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { mergeCapturedLeafState } from './merge-captured-leaf-state'
@@ -28,6 +29,8 @@ type ShutdownPane = {
   serializeAddon: Parameters<typeof serializeWithAbsoluteCursor>[0]
 }
 
+export type SerializedPaneScrollback = ReadonlyMap<ShutdownTerminal, string>
+
 type ShutdownPaneManager = {
   getPanes(): ShutdownPane[]
 }
@@ -39,9 +42,9 @@ type CaptureTerminalShutdownLayoutArgs = {
   existingLayout: TerminalLayoutSnapshot
   /** Merge prior for buffers, resolved across both scrollback homes; defaults to the shared layout's. */
   priorBuffersByLeafId?: Record<string, string>
-  /** Re-read after a yielding serialize so a concurrent layout write is the merge prior. */
-  readExistingLayout?: () => TerminalLayoutSnapshot | undefined
   captureBuffers?: boolean
+  /** Scrollback already serialized by a park; panes missing from it are serialized here. */
+  serializedScrollback?: SerializedPaneScrollback
   clearedScrollbackLeafIds?: ReadonlySet<string>
 }
 
@@ -189,90 +192,63 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
   return best ?? ''
 }
 
-function serializeShutdownPaneScrollback(pane: ShutdownPane): string | undefined {
+function serializePaneScrollback(pane: ShutdownPane): string {
   try {
     // Drain throttled output before capture so hidden/nonfocused panes retain queued bytes.
     flushTerminalOutput(pane.terminal)
-    const scrollback = pane.terminal.options?.scrollback ?? 10_000
-    // Absolute cursor restore avoids SerializeAddon’s one-column-short relative restore after wrap-pending rows.
-    let serialized = serializeWithAbsoluteCursor(pane.serializeAddon, pane.terminal, {
-      scrollback
-    })
     // Cap persisted SSH sleep history by UTF-8 bytes so non-ASCII cannot bypass the limit.
-    if (!fitsSessionScrollbackByteLimit(serialized) && scrollback > 1) {
-      serialized = serializeWithinSessionScrollbackByteLimit(pane, serialized, scrollback)
-    }
-    return serialized.length > 0 ? serialized : undefined
+    return serializeWithinSessionScrollbackByteLimit(
+      pane,
+      pane.terminal.options.scrollback ?? 10_000
+    )
   } catch {
     // Serialization failure for one pane should not block others.
-    return undefined
+    return ''
   }
 }
+
+let previousPaneTask = Promise.resolve()
+
+/** Serializes one pane per task across all parks, so terminal echo and input run between panes. */
+export async function serializePanesInSeparateTasks(
+  panes: readonly ShutdownPane[],
+  signal: AbortSignal
+): Promise<SerializedPaneScrollback> {
+  const serialized = new Map<ShutdownTerminal, string>()
+  for (const pane of panes) {
+    previousPaneTask = previousPaneTask.then(yieldToEventLoop)
+    await previousPaneTask
+    if (signal.aborted) {
+      break
+    }
+    serialized.set(pane.terminal, serializePaneScrollback(pane))
+  }
+  return serialized
+}
+
+export function captureTerminalShutdownLayout({
+  manager,
+  paneTransports,
+  existingLayout,
+  priorBuffersByLeafId = existingLayout.buffersByLeafId,
+  captureBuffers = true,
+  serializedScrollback,
+  clearedScrollbackLeafIds
+}: CaptureTerminalShutdownLayoutArgs): TerminalLayoutSnapshot {
+  const panes = manager.getPanes()
+  const buffers: Record<string, string> = {}
 
   if (captureBuffers) {
     for (const pane of panes) {
-      try {
-        // Drain throttled output before capture so hidden/nonfocused panes retain queued bytes.
-        flushTerminalOutput(pane.terminal)
-        const leafId = pane.leafId
-        // Cap persisted SSH sleep history by UTF-8 bytes so non-ASCII cannot bypass the limit.
-        const serialized = serializeWithinSessionScrollbackByteLimit(
-          pane,
-          pane.terminal.options.scrollback ?? 10_000
-        )
-        if (serialized.length > 0) {
-          buffers[leafId] = serialized
-        }
-      } catch {
-        // Serialization failure for one pane should not block others.
+      const serialized = serializedScrollback?.get(pane.terminal) ?? serializePaneScrollback(pane)
+      if (serialized.length > 0) {
+        buffers[pane.leafId] = serialized
       }
     }
   }
-  return buffers
-}
 
-async function captureMountedPaneBuffersYielding(
-  manager: ShutdownPaneManager,
-  panes: readonly ShutdownPane[]
-): Promise<Record<string, string>> {
-  const buffers: Record<string, string> = {}
-  for (let index = 0; index < panes.length; index += 1) {
-    if (index > 0) {
-      // One remote pane's serialize can take a frame; yield so a multi-pane park cannot freeze the UI.
-      await yieldToEventLoop()
-    }
-    const pane = panes[index]
-    if (!isShutdownPaneMounted(manager, pane)) {
-      continue
-    }
-    const serialized = serializeShutdownPaneScrollback(pane)
-    if (serialized !== undefined) {
-      buffers[pane.leafId] = serialized
-    }
-  }
-  return buffers
-}
-
-function assembleStoredShutdownLayout(
-  {
-    paneTransports,
-    existingLayout,
-    priorBuffersByLeafId = existingLayout.buffersByLeafId,
-    captureBuffers = true,
-    clearedScrollbackLeafIds
-  }: CaptureTerminalShutdownLayoutArgs,
-  panes: readonly ShutdownPane[],
-  buffers: Record<string, string>,
-  unionCapturedLeaves: boolean
-): TerminalLayoutSnapshot {
   // Why the stored tree, not the mounted panes: reconciliation can leave a stored leaf unmounted.
   const currentLeafIds = new Set(collectLeafIds(existingLayout.root))
-  if (unionCapturedLeaves) {
-    // A pane may unmount after its serialize; dropping that leaf would throw away the only copy the yield just wrote.
-    for (const leafId of Object.keys(buffers)) {
-      currentLeafIds.add(leafId)
-    }
-  }
   const livePtyIdsByLeafId: Record<string, string> = {}
   const preservedPtyIdsByLeafId: Record<string, string> = {}
   const mountedLeafIds = new Set<string>(panes.map((p) => p.leafId))
@@ -300,7 +276,7 @@ function assembleStoredShutdownLayout(
   const mergedBuffers = captureBuffers
     ? mergeCapturedLeafState({
         prior: omitClearedLeafState(priorBuffersByLeafId, clearedScrollbackLeafIds),
-        fresh: omitClearedLeafState(buffers, clearedScrollbackLeafIds) ?? {},
+        fresh: buffers,
         currentLeafIds
       })
     : {}
@@ -330,38 +306,4 @@ function assembleStoredShutdownLayout(
       : {}),
     ...(Object.keys(ptyIdsByLeafId).length > 0 ? { ptyIdsByLeafId } : {})
   }
-}
-
-export function captureTerminalShutdownLayout(
-  args: CaptureTerminalShutdownLayoutArgs
-): TerminalLayoutSnapshot {
-  const panes = args.manager.getPanes()
-  const buffers = args.captureBuffers === false ? {} : captureMountedPaneBuffers(panes)
-  return assembleStoredShutdownLayout(args, panes, buffers, false)
-}
-
-/** Same stored-tree snapshot as `captureTerminalShutdownLayout`, yielding between panes so a park cannot monopolize a frame. */
-export async function captureTerminalShutdownLayoutYielding(
-  args: CaptureTerminalShutdownLayoutArgs
-): Promise<TerminalLayoutSnapshot> {
-  const panesAtStart = args.manager.getPanes()
-  const buffers =
-    args.captureBuffers === false
-      ? {}
-      : await captureMountedPaneBuffersYielding(args.manager, panesAtStart)
-  let panesNow: ShutdownPane[]
-  try {
-    panesNow = args.manager.getPanes()
-  } catch {
-    panesNow = []
-  }
-  const reread = args.readExistingLayout?.()
-  const nextArgs = reread
-    ? {
-        ...args,
-        existingLayout: reread,
-        priorBuffersByLeafId: reread.buffersByLeafId ?? args.priorBuffersByLeafId
-      }
-    : args
-  return assembleStoredShutdownLayout(nextArgs, panesNow, buffers, true)
 }
