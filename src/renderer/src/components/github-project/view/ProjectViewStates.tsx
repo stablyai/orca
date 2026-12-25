@@ -146,14 +146,12 @@ export function ProjectViewErrorState({
   error,
   totalCount,
   host,
-  onOpenInGitHub,
-  onRetry
+  onOpenInGitHub
 }: {
   error: GitHubProjectViewError
   totalCount?: number
   host?: string
   onOpenInGitHub: () => void
-  onRetry: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   if (error.type === 'auth_required' || error.type === 'scope_missing') {
@@ -163,10 +161,7 @@ export function ProjectViewErrorState({
           error={error as GitHubProjectViewError & { type: 'auth_required' | 'scope_missing' }}
           host={host}
         />
-        <div className="flex gap-2">
-          <RetryButton onClick={onRetry} />
-          <OpenInGitHubButton onClick={onOpenInGitHub} />
-        </div>
+        <OpenInGitHubButton onClick={onOpenInGitHub} />
       </div>
     )
   }
@@ -179,20 +174,8 @@ export function ProjectViewErrorState({
   return (
     <div className="flex flex-1 flex-col items-start gap-3 p-6 text-sm">
       <div className="text-muted-foreground">{copy}</div>
-      <div className="flex gap-2">
-        <RetryButton onClick={onRetry} />
-        <OpenInGitHubButton onClick={onOpenInGitHub} />
-      </div>
+      <OpenInGitHubButton onClick={onOpenInGitHub} />
     </div>
-  )
-}
-
-function RetryButton({ onClick }: { onClick: () => void }): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <Button size="sm" variant="secondary" onClick={onClick}>
-      {t('projectViews.error.retry', 'Retry')}
-    </Button>
   )
 }
 

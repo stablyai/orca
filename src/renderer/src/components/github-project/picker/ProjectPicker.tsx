@@ -1,6 +1,7 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -76,10 +77,8 @@ export default function ProjectPicker({
   const [viewPickFor, setViewPickFor] = useState<ResolvedProjectSelection | null>(null)
   const [viewList, setViewList] = useState<GitHubProjectViewSummary[]>([])
   const [viewLoading, setViewLoading] = useState(false)
-  const [viewError, setViewError] = useState<string | null>(null)
   // Only the newest view list may be shown.
   const viewRequestRef = useRef(0)
-  const lastChoiceRef = useRef<ProjectPickerChoice | null>(null)
   const browseHost = getProjectPickerBrowseHost(activeProject ?? projectSettings.activeProject)
   const browse = useProjectPickerBrowse(sourceTarget, browseHost)
   const { loadBrowse } = browse
@@ -151,10 +150,8 @@ export default function ProjectPicker({
       }
       const selection = toSelection(choice)
       const request = ++viewRequestRef.current
-      lastChoiceRef.current = choice
       setViewPickFor(selection)
       setViewList([])
-      setViewError(null)
       setViewLoading(true)
       try {
         const result = await listProjectViewsForRuntime(
@@ -171,7 +168,7 @@ export default function ProjectPicker({
           return
         }
         if (!result.ok) {
-          setViewError(
+          toast.error(
             projectViewErrorMessage(result.error, { host: githubProjectHost(choice.host) })
           )
           return
@@ -183,7 +180,7 @@ export default function ProjectPicker({
         }
       } catch (error) {
         if (mountedRef.current && request === viewRequestRef.current) {
-          setViewError(
+          toast.error(
             translate(
               'auto.components.github.project.ProjectPicker.44b2c6326b',
               'Failed to load views: {{value0}}',
@@ -288,12 +285,6 @@ export default function ProjectPicker({
           <ProjectViewPickStep
             loading={viewLoading}
             views={viewList}
-            error={viewError}
-            onRetry={() => {
-              if (lastChoiceRef.current) {
-                void handleChooseProject(lastChoiceRef.current)
-              }
-            }}
             onPick={(view) => commitSelection({ ...viewPickFor, viewId: view.id })}
             onBack={() => {
               viewRequestRef.current += 1

@@ -53,7 +53,6 @@ export function useProjectViewTable(
   const [appliedQueryByView, setAppliedQueryByView] = useState<Record<string, string>>({})
   const parentDroppedToastedRef = useRef<Set<string>>(new Set())
   const fetchRunIdRef = useRef(0)
-  const autoFetchedKeyRef = useRef<string | null>(null)
 
   const doFetch = useCallback(
     async (selection: ResolvedProjectSelection, force = false, queryOverride?: string) => {
@@ -112,16 +111,12 @@ export function useProjectViewTable(
     sourceTarget
   )
 
+  // A failed load also writes to the cache, so depending on the cache itself would refetch forever.
+  const hasCachedTable = Boolean(currentCacheKey && projectViewCache[currentCacheKey]?.data)
   useEffect(() => {
-    if (!activeProject || !viewId || !currentCacheKey) {
+    if (!activeProject || !viewId || !currentCacheKey || hasCachedTable) {
       return
     }
-    const cached = projectViewCache[currentCacheKey]
-    // A failure is written to the cache too; fetching again on that write would never stop.
-    if (cached?.data || (cached?.error && autoFetchedKeyRef.current === currentCacheKey)) {
-      return
-    }
-    autoFetchedKeyRef.current = currentCacheKey
     void doFetch(
       {
         owner: activeProject.owner,
@@ -133,7 +128,7 @@ export function useProjectViewTable(
       false,
       currentAppliedOverride
     )
-  }, [activeProject, currentAppliedOverride, currentCacheKey, doFetch, projectViewCache, viewId])
+  }, [activeProject, currentAppliedOverride, currentCacheKey, doFetch, hasCachedTable, viewId])
 
   useEffect(() => {
     if (!activeProject) {
