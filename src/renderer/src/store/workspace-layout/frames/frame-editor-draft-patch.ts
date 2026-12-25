@@ -16,6 +16,7 @@ export type FrameEditorDraftStoreState = Pick<AppState, 'openFiles'> &
       | 'editorBufferIdOf'
       | 'editorBufferViews'
       | 'frameEditorDraftsByFileId'
+      | 'strandedEditorDrafts'
     >
   >
 

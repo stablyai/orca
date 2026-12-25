@@ -5799,8 +5799,6 @@
             "8c17d6786d": "Cerrar panel",
             "copyTerminalId": "Copiar ID de terminal",
             "2cf85a6a55": "Copiar ID del panel",
-            "39809d152f": "Establecer título…",
-            "clearPaneTitle": "Borrar título del panel",
             "06c2b0f043": "Igualar tamaños de paneles",
             "98bccf4fa2": "Dividir terminal hacia abajo",
             "20e565d865": "Dividir terminal a la derecha",
@@ -23130,7 +23128,10 @@
         "show": "Mostrar",
         "role": {
           "generalPurpose": "Propósito general"
-        }
+        },
+        "loadingSteps": "Cargando sus pasos…",
+        "earlierSteps": "Los pasos anteriores no se muestran",
+        "stepsUnread": "No se pudieron leer sus pasos"
       },
       "queuedMessages": {
         "alreadySent": "Este mensaje ya se envió.",
@@ -24388,7 +24389,13 @@
         "subagentsAndCommandsRegion": "Subagentes y comandos en segundo plano",
         "allMixedRegion": "Trabajadores, subagentes y comandos en segundo plano",
         "subagentCount_many": "{{count}} subagentes",
-        "unknownAgent": "Agente"
+        "unknownAgent": "Agente",
+        "workflowCount_one": "{{count}} flujo de trabajo",
+        "workflowCount_other": "{{count}} flujos de trabajo",
+        "workflowCount_many": "{{count}} flujos de trabajo",
+        "workflowsRegion": "Flujos de trabajo",
+        "tasksRegion": "Tareas en segundo plano",
+        "workflowAgentCount": "{{done}}/{{total}} agentes"
       },
       "webhookSetup": {
         "heading": "Configura un webhook",
@@ -24698,6 +24705,23 @@
       },
       "groupMember": {
         "sendInRoom": "Envía mensajes en el chat de grupo."
+      },
+      "workflowRun": {
+        "failed": "Fallido",
+        "running": "En ejecución",
+        "queued": "En cola",
+        "stopped": "Detenido",
+        "unknown": "Estado desconocido",
+        "notRun": "No ejecutado",
+        "done": "Completado",
+        "failedCount": "{{count}} con error",
+        "runFailed": "La ejecución falló",
+        "progress": "{{done}} de {{total}} agentes asignados completados",
+        "unphased": "Agentes",
+        "more": "+{{count}} más",
+        "phaseTitle": "Fase {{index}}",
+        "phasePosition": "Fase {{position}}/{{phases}}",
+        "notListed": "{{count}} más sin mostrar"
       }
     },
     "tab": {

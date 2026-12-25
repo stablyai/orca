@@ -6,9 +6,9 @@ import type { AgentJournalItemBody } from '../../../../../../shared/agent-sessio
 import { ensureAgentSessionAttachmentClaimTables } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { runJournalTransaction } from '../../../../../native-chat/agent-session-journal/database/journal-database'
 import { migrateJournalDomainSchema } from '../../../../../native-chat/agent-session-journal/database/journal-domain-migrations'
-import { readJournalDomainEntity } from '../../../../../native-chat/agent-session-journal/journal-domain-entity-read'
-import { applyJournalDomainItem } from '../../../../../native-chat/agent-session-journal/journal-domain-item'
-import { JournalSqlScope } from '../../../../../native-chat/agent-session-journal/journal-sql-scope'
+import { readJournalDomainEntity } from '../../../../../native-chat/agent-session-journal/chat-reads/journal-domain-entity-read'
+import { applyJournalDomainItem } from '../../../../../native-chat/agent-session-journal/items/journal-domain-item'
+import { JournalSqlScope } from '../../../../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import Database from '../../../../../sqlite/sync-database'
 import {
