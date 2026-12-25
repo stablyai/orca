@@ -44,7 +44,7 @@ const BotBoardSnapshotSchema = lazyZodSchema(() => {
     lane: z.enum(['needsYou', 'working', 'waiting']),
     unread: z.boolean(),
     paused: z.boolean(),
-    down: z.enum(['connecting', 'offline']).nullable(),
+    down: z.enum(['connecting', 'offline', 'full']).nullable(),
     status: z.custom<WorktreeStatus>((value) => typeof value === 'string' && value.length <= 64),
     hostLabel: text.nullable(),
     groupKeys: z.array(id).max(MAX_GROUPS),
