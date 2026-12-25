@@ -66,6 +66,10 @@ function renderDeletionOnDisk(
   holdNextRefresh: () => { started: Promise<void>; release: () => void }
 } {
   vi.stubGlobal('api', {
+    ui: {
+      onAppMenuPaste: () => () => {},
+      onWindowShortcutConsumed: () => () => {}
+    },
     fs: {
       // Reads follow links, but a folder's listing marks them. `C:` names the drive's current
       // folder, not its root `C:\`, so it lists none of the root's files.
