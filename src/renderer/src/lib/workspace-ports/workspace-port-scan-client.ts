@@ -17,8 +17,6 @@ import { normalizeExecutionHostId } from '../../../../shared/execution-host/exec
 import { WORKSPACE_PORTS_HOST_SCOPED_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import { translate } from '@/i18n/i18n'
 
-export const WORKSPACE_PORTS_SERVER_SSH_UPDATE_REASON =
-  'Update the server to see ports on its SSH hosts.'
 // Why: call-time so the reason follows the UI language instead of the module's first evaluation.
 const workspacePortsServerSshUpdateReason = (): string =>
   translate(
@@ -77,6 +75,7 @@ function isWorkspacePort(value: unknown): value is WorkspacePort {
     typeof value.port !== 'number' ||
     !Number.isFinite(value.port) ||
     !isOptionalFiniteNumber(value.pid) ||
+    !isOptionalString(value.socketId) ||
     !isOptionalString(value.processName) ||
     !WORKSPACE_PORT_PROTOCOLS.has(value.protocol as WorkspacePort['protocol'])
   ) {

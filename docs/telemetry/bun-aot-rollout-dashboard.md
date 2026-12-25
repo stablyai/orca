@@ -36,6 +36,116 @@ _(Optional: set `POSTHOG_HOST=https://eu.posthog.com` if your project is in EU C
 
 ---
 
+## Release health check
+
+Apps after 1.4.321 add rows to `bun_aot_runtime_health`. `phase` says what a row is:
+
+| `phase`   | Sent                                                                | Fields                                                             |
+| --------- | ------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| absent    | A start or a failed start, as before                                | `daemon_kind`, `helper_switch` (daemon and sidecar)                |
+| `adopted` | Once per terminal daemon the app found already running              | `uptime_bucket`, `daemon_app_version_match`                        |
+| `exited`  | A helper ended after a good start, up to 3 per helper and session   | `uptime_bucket`, `exit_code` or `exit_signal`                      |
+| `memory`  | Once per helper and session, after 30 minutes. macOS and Linux only | `memory_mb`, `memory_metric` (PSS or footprint, RSS as a fallback) |
+
+- `adopted` and `memory` rows for Node are a 10% sample and carry `sample_rate`. Bun rows are never sampled.
+- Quitting, idle stops and planned restarts are not `exited`. `SIGTERM` usually means Orca stopped a helper that no longer answered. The Electron backend reports a signal as `exit_code` 128 + n. A daemon this app did not start has neither field.
+- `daemon_kind = 'provider_relay'` still runs on Bun on Linux and Windows. Filter on `terminal` for the slow-output daemon.
+- `helper_switch` is what the helper's own switch said: `on`, `killed`, `all_killed`, `breaker`, `opted_out` or `not_in_rollout`. It is absent when the launch never asked it, such as for people outside the Bun rollout.
+
+**Failed starts**
+
+```sql
+SELECT version, platform, helper, daemon_kind,
+  countIf(ok) AS bun_started,
+  countIf(failed) AS bun_failed,
+  round(100 * bun_failed / count(), 2) AS failed_pct,
+  topKIf(3)(why, failed) AS reasons
+FROM (
+  SELECT distinct_id, properties.app_version AS version, properties.platform AS platform,
+    properties.child_role AS helper, properties.daemon_kind AS daemon_kind,
+    countIf(properties.runtime_mode = 'bun_aot' AND properties.ready_ms IS NOT NULL) > 0 AS ok,
+    countIf(properties.fallback_reason IS NOT NULL AND (properties.runtime_mode = 'bun_aot' OR properties.enrollment IS NOT NULL)) > 0 AS failed,
+    anyIf(toString(properties.fallback_reason), properties.fallback_reason IS NOT NULL) AS why
+  FROM events
+  WHERE event = 'bun_aot_runtime_health' AND timestamp >= now() - INTERVAL 3 DAY
+  GROUP BY distinct_id, version, platform, helper, daemon_kind
+  HAVING ok OR failed
+)
+GROUP BY version, platform, helper, daemon_kind
+ORDER BY version DESC, platform, helper
+```
+
+**Exits after a good start.** Versions up to 1.4.321 never send `exited`, so they always show 100.
+
+```sql
+SELECT version, platform, helper, runtime,
+  round(sum(weight)) AS sessions,
+  round(sumIf(weight, exits > 0)) AS sessions_with_exit,
+  round(100 * (1 - sumIf(weight, exits > 0) / sum(weight)), 3) AS exit_free_pct,
+  sum(sigterms) AS sigterm_exits,
+  topKIf(5)(first_exit, exits > 0) AS how
+FROM (
+  SELECT properties.session_id AS session, properties.app_version AS version, properties.platform AS platform,
+    properties.child_role AS helper, properties.runtime_mode AS runtime,
+    countIf(properties.ready_ms IS NOT NULL) AS starts,
+    countIf(properties.phase = 'adopted') AS adoptions,
+    if(starts > 0, 1, 1 / ifNull(max(toFloat(properties.sample_rate)), 1)) AS weight,
+    countIf(properties.phase = 'exited') AS exits,
+    countIf(properties.phase = 'exited' AND properties.exit_signal = 'SIGTERM') AS sigterms,
+    anyIf(concat(ifNull(toString(properties.exit_signal), ''), ' ', ifNull(toString(properties.exit_code), '')), properties.phase = 'exited') AS first_exit
+  FROM events
+  WHERE event = 'bun_aot_runtime_health' AND timestamp >= now() - INTERVAL 3 DAY
+    AND ifNull(properties.daemon_kind, '') != 'provider_relay'
+  GROUP BY session, version, platform, helper, runtime
+  HAVING starts > 0 OR adoptions > 0
+)
+GROUP BY version, platform, helper, runtime
+ORDER BY version DESC, platform, helper, runtime
+```
+
+**What runs the terminal daemon.** On versions after 1.4.321, `bun_aot` should have no `installs_started`, and `installs_kept` should fall to zero. For `electron_node` both `installs_kept` columns count only the 10% sample.
+
+```sql
+SELECT
+  toDate(timestamp) AS day,
+  properties.app_version AS version,
+  properties.platform AS platform,
+  properties.runtime_mode AS runtime,
+  uniqIf(distinct_id, properties.ready_ms IS NOT NULL) AS installs_started,
+  uniqIf(distinct_id, properties.phase = 'adopted') AS installs_kept,
+  uniqIf(distinct_id, properties.phase = 'adopted'
+    AND properties.daemon_app_version_match = 'different') AS installs_kept_from_other_version,
+  topKIf(3)(properties.helper_switch, properties.helper_switch IS NOT NULL) AS switches
+FROM events
+WHERE event = 'bun_aot_runtime_health'
+  AND properties.daemon_kind = 'terminal'
+  AND timestamp >= now() - INTERVAL 7 DAY
+GROUP BY day, version, platform, runtime
+ORDER BY day DESC, version DESC, platform, runtime
+```
+
+**Memory after 30 minutes.** Compare runtimes only within one `metric`.
+
+```sql
+SELECT
+  properties.app_version AS version,
+  properties.platform AS platform,
+  properties.child_role AS helper, properties.daemon_kind AS daemon_kind,
+  properties.runtime_mode AS runtime,
+  properties.memory_metric AS metric,
+  count() AS readings,
+  round(quantile(0.5)(toFloat(properties.memory_mb))) AS p50_mb,
+  round(quantile(0.95)(toFloat(properties.memory_mb))) AS p95_mb
+FROM events
+WHERE event = 'bun_aot_runtime_health'
+  AND properties.phase = 'memory'
+  AND timestamp >= now() - INTERVAL 3 DAY
+GROUP BY version, platform, helper, daemon_kind, runtime, metric
+ORDER BY version DESC, platform, helper, runtime
+```
+
+---
+
 ## Ramping macOS
 
 Apps after 1.4.319 read `config/bun-aot-policy/v2/{next,stable}.json`. macOS has two platforms there:
@@ -162,7 +272,7 @@ GROUP BY enrollment, reason
 ORDER BY macs DESC
 ```
 
-**Daemons that died while running.** That event does not name the runtime, so this uses the one the Mac last started.
+**Daemons that died while running, up to 1.4.321.** That event does not name the runtime, so this uses the one the Mac last started. For later versions use the exits query above, which does.
 
 ```sql
 SELECT

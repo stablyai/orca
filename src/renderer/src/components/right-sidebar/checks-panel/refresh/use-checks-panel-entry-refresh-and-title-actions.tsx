@@ -157,7 +157,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     ]
   )
 
-  // Check freshness on tab entry to catch external changes before TTL expiry; see docs/refresh-on-checks-tab.md.
+  // Check freshness on tab entry to catch external changes before TTL expiry.
   const entryKey =
     isPanelVisible && repo && !isFolder && branch
       ? `${activeWorktreeId ?? ''}::${activeGitLabReview ? hostedReviewCacheKey : prCacheKey}`

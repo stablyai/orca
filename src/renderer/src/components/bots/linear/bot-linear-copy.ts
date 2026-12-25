@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_LINEAR_OFF } from '../../../../../shared/connector-bot-linear-contract'
-import { HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
+import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { hostSetupErrorMessage } from '../bot-host-copy'
 
 /** What to tell the owner for a Linear error code, the cloud's or the host's; `hostName` names a server. */

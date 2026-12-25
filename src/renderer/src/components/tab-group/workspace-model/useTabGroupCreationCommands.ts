@@ -19,6 +19,7 @@ import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-
 import { useTranslate } from '@/i18n/use-translate'
 import type { TabGroupWorktreeSnapshot } from './useTabGroupItemProjections'
 import { appStoreActions } from '@/store/actions'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export function useTabGroupCreationCommands({
   groupId,
@@ -37,7 +38,7 @@ export function useTabGroupCreationCommands({
   return {
     newBrowserTab: () => {
       void openNewBrowserTabInActiveWorkspace(groupId).catch((error) => {
-        toast.error(error instanceof Error ? error.message : String(error))
+        toast.error(errorMessage(error))
       })
     },
     newSimulatorTab: worktreeState.mobileEmulatorEnabled
@@ -50,7 +51,7 @@ export function useTabGroupCreationCommands({
             placement: 'rightSplit',
             targetGroupId: groupId
           }).catch((error) => {
-            toast.error(error instanceof Error ? error.message : String(error))
+            toast.error(errorMessage(error))
           })
         }
       : undefined,
@@ -101,7 +102,7 @@ export function useTabGroupCreationCommands({
           afterTabId: sourceUnifiedTabId
         })
       })().catch((error) => {
-        toast.error(error instanceof Error ? error.message : String(error))
+        toast.error(errorMessage(error))
       })
     },
     // Why: target the owning group explicitly; the "+" menu can fire from an unfocused panel without updating global group focus.

@@ -283,22 +283,6 @@ export function isOrphanedWorktreeError(error: unknown): boolean {
   return /is not a working tree/.test(msg)
 }
 
-export function isWindowsLongPathWorktreeRemovalError(
-  error: unknown,
-  platform: NodeJS.Platform = process.platform
-): boolean {
-  if (platform !== 'win32' || typeof error !== 'object' || error === null) {
-    return false
-  }
-  const errorWithDetails = error as { message?: unknown; stderr?: unknown; stdout?: unknown }
-  const details = [errorWithDetails.stderr, errorWithDetails.stdout, errorWithDetails.message]
-    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-    .join('\n')
-
-  // Git for Windows varies filename/path wording and may report via stderr or thrown message.
-  return /(?:file ?name|path).{0,40}too long|too long.{0,40}(?:file ?name|path)/i.test(details)
-}
-
 export function isOrphanCompatiblePreflightError(error: unknown): boolean {
   if (isOrphanedWorktreeError(error)) {
     return true

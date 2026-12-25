@@ -66,7 +66,7 @@ vi.mock('expo-file-system', () => ({}))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: () => {} }) }))
 
 // Exercise real useOpenFeedAsk; mock only the leaf navigation hook with a stable callback.
-vi.mock('../../bots/use-open-bot-home', () => {
+vi.mock('../../bots/chats/use-open-bot-home', () => {
   const openBotHome = () => {}
   return { useOpenBotHome: () => openBotHome }
 })
@@ -107,7 +107,7 @@ vi.mock('../../components/feedback/MobileStateView', () => ({
   MobileStateView: () => null
 }))
 vi.mock('../../bots/MobileBotRowView', () => ({ MobileBotRowView: () => null }))
-vi.mock('../../bots/use-mobile-bot-usage-limit-stop', () => ({
+vi.mock('../../bots/core/use-mobile-bot-usage-limit-stop', () => ({
   useMobileBotUsageLimitStop: () => null
 }))
 vi.mock('../bots/MobileHomeBotFace', async (importOriginal) => {
@@ -116,9 +116,9 @@ vi.mock('../bots/MobileHomeBotFace', async (importOriginal) => {
 })
 vi.mock('../bots/HomeBotsReadFailure', () => ({ HomeBotsReadFailure: () => null }))
 vi.mock('../../components/list/ListGroup', () => ({ ListGroup: () => null }))
-vi.mock('../../bots/MobileBotAvatar', () => ({ BOT_HERO_FACE: 44 }))
+vi.mock('../../bots/avatars/MobileBotAvatar', () => ({ BOT_HERO_FACE: 44 }))
 vi.mock('../../host-update-notice/HostUpdateNotice', () => ({ HostUpdateNotice: () => null }))
-vi.mock('../../bots/MobileBotFaceStack', () => ({ MobileBotFaceStack: () => null }))
+vi.mock('../../bots/avatars/MobileBotFaceStack', () => ({ MobileBotFaceStack: () => null }))
 vi.mock('../../bots/MobileBotsSectionHeader', () => ({ MobileBotsListEnd: () => null }))
 vi.mock('./FeedSkeletonRows', () => ({ FeedSkeletonRows: () => null }))
 vi.mock('./MobileHomeTabEmpty', () => ({ MobileHomeTabEmpty: () => null }))

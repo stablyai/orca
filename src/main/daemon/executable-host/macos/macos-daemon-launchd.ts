@@ -30,7 +30,7 @@ import { START_TIME_TOLERANCE_MS } from '../../endpoint/identity/daemon-process-
 import { discoverRetiredMacPrimary, RetiredMacPrimaryBlockedError } from './macos-retired-primary'
 import { recoverRetiredMacDaemonJob } from './macos-retired-daemon-recovery'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
-import { startBunAotHelperHealthProbe } from '../../../runtime/bun-aot-runtime-health'
+import { markDaemonReady, startDaemonHealthProbe } from '../../observability/daemon-runtime-health'
 
 const BOOTSTRAP_TIMEOUT_MS = 10_000
 const STARTUP_TIMEOUT_MS = 15_000
@@ -212,7 +212,7 @@ export async function launchMacDaemonFromStableBundle(
     throw error
   }
   // Do not inherit the preparation abort signal: interrupted bootstrap leaves job ownership unknown.
-  const healthProbe = startBunAotHelperHealthProbe('daemon', false)
+  const healthProbe = startDaemonHealthProbe({ forkEntryPath: options.entryFileName ?? '' }, false)
   const bootstrap = await runProcess({
     program: '/bin/launchctl',
     args: ['bootstrap', domain, jobPath],
@@ -281,7 +281,7 @@ export async function launchMacDaemonFromStableBundle(
     const error = new DaemonEndpointOwnershipError('Another daemon owns the terminal endpoint')
     return fallBackToFork('endpoint-taken', error, deadlineMs)
   }
-  healthProbe.markReady(owner.pid)
+  markDaemonReady(healthProbe, owner)
   const shutdown = async (): Promise<void> => {
     const job = await readMacDaemonRecoveryJob(
       options.userDataPath,

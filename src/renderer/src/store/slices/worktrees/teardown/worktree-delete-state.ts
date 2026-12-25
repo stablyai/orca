@@ -1,6 +1,5 @@
 import type { WorktreeDeleteState, WorktreeDeleteStateTarget } from './worktree-delete-state-types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import {
   composeWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
@@ -13,6 +12,7 @@ import {
   type KeptForCheckoutAtPath,
   type RemoveWorktreeResult
 } from '../../../../../../shared/worktree/create-types'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 type DeleteStateKeyState = Parameters<typeof findKnownWorktreeById>[0]
 
@@ -66,8 +66,8 @@ export function removeDeleteStatesForWorktreeIds(
   return next ?? (states as Record<string, WorktreeDeleteState>)
 }
 export function createMarkWorktreesDeleting(
-  set: WorktreeSliceSet,
-  _get: WorktreeSliceGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): WorktreeSlice['markWorktreesDeleting'] {
   return (worktrees) => {
     if (worktrees.length === 0) {
@@ -106,8 +106,8 @@ export function createMarkWorktreesDeleting(
 }
 
 export function createMarkWorktreesQueuedForDeletion(
-  set: WorktreeSliceSet,
-  _get: WorktreeSliceGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): WorktreeSlice['markWorktreesQueuedForDeletion'] {
   return (worktrees) => {
     if (worktrees.length === 0) {
@@ -140,8 +140,8 @@ export function createMarkWorktreesQueuedForDeletion(
 }
 
 export function createClearWorktreeDeleteState(
-  set: WorktreeSliceSet,
-  _get: WorktreeSliceGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): WorktreeSlice['clearWorktreeDeleteState'] {
   return (worktreeId, executionHostId) => {
     set((s) => {
@@ -158,7 +158,7 @@ export function createClearWorktreeDeleteState(
 
 /** A kept checkout path keeps its row; only clear the pending deletion state. */
 export function keepReplaced(
-  set: WorktreeSliceSet,
+  set: AppStoreSet,
   deleteStateKey: string,
   kept: Pick<RemoveWorktreeResult, 'replacementCheckoutUnconfirmed'>
 ): { ok: true } & KeptForCheckoutAtPath {

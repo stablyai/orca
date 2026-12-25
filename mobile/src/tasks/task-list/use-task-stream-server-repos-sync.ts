@@ -14,11 +14,8 @@ import {
   staleCachedHostedQueries,
   type TargetedHostedSync
 } from './hosted-stream-cache-diff'
-import { readStreamInFlightSource } from './stream-snapshot-sources'
-import {
-  readStreamSnapshotSource,
-  type InvalidateTaskStreamsOptions
-} from './task-stream-cache-sync'
+import { readStreamInFlightSource, readStreamSnapshotSource } from './stream-snapshot-sources'
+import type { InvalidateTaskStreamsOptions } from './task-stream-cache-sync'
 import type { StreamFailureScope } from './task-stream-failures'
 import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-actions'
 

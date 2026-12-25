@@ -11,6 +11,16 @@ import {
 import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { PROGRAM_STATUS_RUNTIME_CAPABILITY } from '../../../../../../shared/program-status/protocol'
 import { readCachedRuntimeEnvironmentCapability } from '../../../../runtime/rpc/compatibility/runtime-compatibility-cache'
+import type { IDisposable } from '@xterm/xterm'
+
+export type PaneCapabilityReplies = {
+  canSendDesktopQueryReply: () => boolean
+  sendDesktopQueryReplyImmediate: (data: string) => boolean
+  terminalCapabilityRepliesDisposable: IDisposable & {
+    replyPrimaryDeviceAttributesQuery: () => boolean
+  }
+  respondToDiscardedPixelSizeQueries: (data: string) => void
+}
 
 export function bindDesktopCapabilityReplyGate(session: ConnectPanePtySession): void {
   session.canSendDesktopQueryReply = (): boolean => {

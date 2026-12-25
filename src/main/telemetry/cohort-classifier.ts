@@ -1,4 +1,4 @@
-// Read current repo count at emit time, after repo additions land; zero identifies pre-repo sessions. Uninitialized/failed reads omit the optional cohort field so telemetry never blocks the app (onboarding-funnel-cohort-addendum.md).
+// Read current repo count at emit time, after repo additions land; zero identifies pre-repo sessions. Uninitialized/failed reads omit the optional cohort field so telemetry never blocks the app.
 
 import type { Store } from '../persistence/loading-store/store'
 

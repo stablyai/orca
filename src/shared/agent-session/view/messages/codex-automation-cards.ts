@@ -61,10 +61,11 @@ function withoutCodexAutomationCards(text: string): string {
 
 /** Holds a card still being typed at the tail; only for streaming text, as a finished reply shows it. */
 export function withoutPendingCodexAutomationCard(text: string): string {
-  const start = text.lastIndexOf('\uE200')
-  if (start === -1) {
+  // A held card has no line break, so earlier lines need no search.
+  if (!text.includes('\uE200', text.lastIndexOf('\n') + 1)) {
     return text
   }
+  const start = text.lastIndexOf('\uE200')
   const tail = text.slice(start)
   const head = tail.slice(0, PENDING_CARD_HEAD_LENGTH).replaceAll(' ', '')
   const pending =

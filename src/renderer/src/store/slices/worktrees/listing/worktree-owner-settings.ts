@@ -2,13 +2,13 @@ import { tryRuntimeTargetForWorktreeOwner } from './worktree-owner-target'
 import { warnAmbiguousOwnerOnce } from '@/lib/workspace/ownership/ambiguous-owner-warning'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet } from '../../../types'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from './worktree-host-ownership'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { isRuntimeSelectorNotFoundError } from './runtime-worktree-rpc-errors'
 import { persistWorktreeMeta } from '../metadata/worktree-meta-persist'
-import type { WorktreeWithLineage, WorktreeSliceGet } from './worktree-slice-types'
+import type { WorktreeWithLineage } from './worktree-slice-types'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 
 /** A delayed parent reply must not undo newer rank, pin or status edits to this row. */
@@ -47,7 +47,7 @@ export function mergeRemoteWorktreeLineage(
 }
 
 export function persistPassiveWorktreeMetaForOwner(
-  get: WorktreeSliceGet,
+  get: AppStoreGet,
   worktreeId: string,
   updates: Partial<WorktreeMeta>,
   errorLabel: string,

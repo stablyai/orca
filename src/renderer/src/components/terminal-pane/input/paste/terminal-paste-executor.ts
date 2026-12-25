@@ -1,5 +1,4 @@
 import { yieldToEventLoop as yieldToEventLoopTask } from '../../../../../../shared/concurrency/event-loop-yield'
-import './terminal-bracketed-paste'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START
@@ -27,6 +26,7 @@ type ExecuteTerminalPastePlanArgs = {
   writePtyBatch?: (chunks: readonly string[], signal?: AbortSignal) => boolean | Promise<boolean>
   isTargetCurrent?: () => boolean
   canContinue?: () => boolean
+  isHoldingInput?: () => boolean
   yieldToEventLoop?: () => Promise<void>
   operationTimeoutMs?: number
   now?: () => number
@@ -49,6 +49,7 @@ async function executeTerminalPastePlanNow(
     writePtyBatch,
     isTargetCurrent,
     canContinue,
+    isHoldingInput,
     yieldToEventLoop = yieldToEventLoopTask,
     operationTimeoutMs = getTerminalPasteOperationTimeoutMs(plan),
     now = defaultNow
@@ -99,7 +100,8 @@ async function executeTerminalPastePlanNow(
     }
     try {
       const closeResult = await runTerminalPasteOperationWithTimeout(
-        (signal) => writePty(BRACKETED_PASTE_END, signal),
+        // Why no signal: a hold outlasting this wait replays later keys, which need the close first.
+        () => writePty(BRACKETED_PASTE_END),
         operationTimeoutMs
       )
       if (closeResult.timedOut) {
@@ -120,7 +122,7 @@ async function executeTerminalPastePlanNow(
       if (isTargetCurrent && !isTargetCurrent()) {
         return { status: 'cancelled', reason: 'stale-target' }
       }
-      if (canContinue && !canContinue()) {
+      if ((canContinue && !canContinue()) || isHoldingInput?.()) {
         return { status: 'cancelled', reason: 'target-disconnected' }
       }
       if (

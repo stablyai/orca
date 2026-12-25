@@ -183,6 +183,7 @@ export function MobileHomeFeedTab(
               <MobileHomeFeedAgents
                 rows={data.activeAgents}
                 pending={!agentsDone}
+                known={data.activeKnown}
                 placeholder={activePlaceholder}
                 hosts={data.sortedHosts}
                 handlers={props.agentHandlers}

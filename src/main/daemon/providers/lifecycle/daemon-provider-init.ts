@@ -42,6 +42,7 @@ import {
   rememberAbandonedDaemonSpawner
 } from './daemon-provider-lazy-init'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+import { reportAdoptedDaemonRuntimes } from '../../observability/daemon-runtime-health'
 import { trackDaemonAdopted } from '../../observability/daemon-adoption-telemetry-event'
 import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getMacDaemonTccAttributionHealth } from '../../permissions/daemon-tcc-attribution'
@@ -224,6 +225,9 @@ export async function initDaemonPtyProvider(
     logDaemonMilestone('daemon-init-done', {
       legacyAdapters: legacyAdapters.length
     })
+    void reportAdoptedDaemonRuntimes(
+      [newAdapter, ...legacyAdapters].map((adapter) => adapter.getDaemonIdentity())
+    )
     if (process.platform === 'darwin' && newSpawner.getHandle()?.adopted) {
       void reportDaemonAdoption(runtimeDir, info.socketPath, info.tokenPath, newAdapter)
     }

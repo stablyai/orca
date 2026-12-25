@@ -10,16 +10,13 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import { threadMuteSaves } from '../connector-cloud/connector-thread-mute-saves'
 import {
   installLeaveLines,
-  leaveLineReplyId,
   leaveLines,
   THREAD_LEFT_LINE
 } from '../external-conversations/external-conversation-leave-lines'
+import { leaveLineReplyId } from '../external-conversations/external-conversation-leave-line-rows'
 import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
 import { writeLink } from '../external-conversations/external-conversation-links'
-import {
-  enqueueLocalPostRow,
-  localReplyAccount
-} from '../external-conversations/local-connector-replies'
+import { localLeaveLineJournalDeps } from '../external-conversations/local-connector-replies'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
@@ -239,23 +236,12 @@ describe('TelegramHostService leave-thread end-to-end', () => {
     const lines = leaveLines({
       store,
       cloud: () => null,
-      localReply: async (link, turnId, text) => {
-        const account = localReplyAccount(link)
-        if (!account) {
-          return false
-        }
-        const saved = await enqueueLocalPostRow(journal, {
-          account,
-          postId: leaveLineReplyId(link, turnId),
-          conversation: { source: link.source, externalId: link.externalId },
-          sessionId: link.sessionId,
-          text
-        })
-        if (saved) {
-          host.repliesFilled()
-        }
-        return saved
-      }
+      localReply: localLeaveLineJournalDeps(
+        undefined,
+        () => journal,
+        () => host.repliesFilled(),
+        leaveLineReplyId
+      ).localReply
     })
     installLeaveLines(lines)
     await host.start()

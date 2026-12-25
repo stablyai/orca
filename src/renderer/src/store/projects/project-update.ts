@@ -1,6 +1,5 @@
-import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Project } from '../../../../shared/project/project-types'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
@@ -23,8 +22,8 @@ import {
 import { translate } from '@/i18n/i18n'
 
 export function createProjectUpdateActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'updateProject'> {
   return {
     updateProject: async (projectId, updates, hostId) => {

@@ -59,6 +59,7 @@ export type WorkspaceCleanupKeptReplacementFolder = {
 export type WorkspaceCleanupRemoveResult = {
   removedIds: string[]
   removedIdentities: string[]
+  removalGuards?: Map<string, (() => boolean) | undefined>
   failures: WorkspaceCleanupFailure[]
   keptReplacementFolders?: WorkspaceCleanupKeptReplacementFolder[]
   preservedBranches?: PreservedBranchCleanup[]
@@ -185,15 +186,7 @@ export async function removeWorkspaceCleanupCandidates(
       removedIds.push(candidate.worktreeId)
       removed.set(getWorkspaceCleanupCandidateIdentity(candidate), result.canPruneScan)
       if (result.preservedBranch) {
-        preservedBranches.push({
-          worktreeId: candidate.worktreeId,
-          branchName: result.preservedBranch.branchName,
-          expectedHead: result.preservedBranch.head,
-          ...(result.preservedBranch.hostId ? { hostId: result.preservedBranch.hostId } : {}),
-          ...(result.preservedBranch.runtimeEnvironmentId
-            ? { runtimeEnvironmentId: result.preservedBranch.runtimeEnvironmentId }
-            : {})
-        })
+        preservedBranches.push(result.preservedBranch.cleanup)
       }
     } else if (
       result.ok &&
@@ -294,6 +287,7 @@ export async function removeWorkspaceCleanupCandidates(
   return {
     removedIds,
     removedIdentities: [...removed.keys()],
+    ...(Array.from(removed.values()).some(Boolean) && { removalGuards: removed }),
     failures,
     ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {}),
     ...(preservedBranches.length > 0 ? { preservedBranches } : {})

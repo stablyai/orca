@@ -15,8 +15,6 @@ import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { wslBridgeOffline } from './wsl-bridge-offline'
 
 export const WSL_HOSTS_DISABLED_MESSAGE = WSL_HOST_ADD_REFUSAL_COPY.turnedOff
-export const WSL_HOST_SERVER_FILES_MISSING_MESSAGE = WSL_HOST_ADD_REFUSAL_COPY.serverFilesMissing
-
 type WslHostAddRefusal = Extract<WslHostAddResult, { ok: false }>
 
 /** A refusal whose English `message` and translation code come from one table. */

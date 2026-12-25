@@ -16,7 +16,6 @@ import {
   parkedTerminalCaptureRevision
 } from './terminal-parked-watcher-registry'
 import type { ParkableTerminalTabModel } from './terminal-parked-watcher-reconciliation'
-import '../../layout/terminal-layout-leaf-traversal'
 import {
   collectLayoutLeafIdsInOrder,
   resolveRootlessTerminalLayoutLeafId

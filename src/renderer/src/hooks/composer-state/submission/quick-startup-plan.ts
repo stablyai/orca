@@ -17,7 +17,6 @@ import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-w
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
 
 import { resolveAgentStartupPlanInputs } from '../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
-import '@/diagnostics/telemetry/telemetry'
 import { tuiAgentToAgentKind } from '../../../../../shared/agent-status/identity/agent-kind'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'

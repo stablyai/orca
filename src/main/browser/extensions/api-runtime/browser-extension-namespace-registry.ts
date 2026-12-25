@@ -95,10 +95,6 @@ export function getBrowserExtensionNamespace(name: string): BrowserExtensionName
   return namespaces.get(name) ?? null
 }
 
-export function listBrowserExtensionNamespaces(): [string, BrowserExtensionNamespace][] {
-  return [...namespaces.entries()]
-}
-
 type GrantedPermissionsLookup = (
   extension: Electron.Extension,
   session: Electron.Session

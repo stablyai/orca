@@ -12,6 +12,10 @@ import type { RuntimeTerminalResolvePane } from '../../../../../../shared/termin
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type PtyKittyFileReader = {
+  cleanupKittyFileReader: () => void
+}
+
 export function installPtyKittyFileReader(session: ConnectPanePtySession): void {
   const lifetime = new AbortController()
   const unbind = bindTerminalKittyFileReader(session.pane.terminal, async (request) => {

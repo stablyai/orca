@@ -109,13 +109,6 @@ export function hasHooksFile(repoPath: string): boolean {
   return existsSync(orcaYamlPath(repoPath))
 }
 
-export function getEffectiveHooks(
-  repo: WorkspaceHookOwner,
-  worktreePath?: string
-): OrcaHooks | null {
-  return getEffectiveHooksFromConfig(repo, loadHooks(worktreePath ?? repo.path))
-}
-
 export async function getEffectiveHooksAsync(
   repo: WorkspaceHookOwner,
   worktreePath?: string
@@ -139,13 +132,6 @@ function resolveSetupCommandSource(
     return { source: 'both', command: `${yamlSetup}\n${localSetup}` }
   }
   return yamlSetup ? { source: 'yaml', command: yamlSetup } : null
-}
-
-export function getSetupCommandSource(
-  repo: WorkspaceHookOwner,
-  worktreePath?: string
-): { source: 'yaml' | 'local' | 'both'; command: string } | null {
-  return resolveSetupCommandSource(repo, loadHooks(worktreePath ?? repo.path))
 }
 
 export async function getSetupCommandSourceAsync(

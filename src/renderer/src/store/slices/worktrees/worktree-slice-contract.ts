@@ -48,6 +48,7 @@ import type {
 import type { WorktreeRemovalTarget } from '../../../../../shared/worktree/removal/removal'
 import type { TerminalGitHubPRLink } from '../../../../../shared/terminal/links/terminal-github-pr-link-detector'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { PreservedBranchCleanup } from '../../../../../shared/git/branches/preserved-branch-cleanup'
 import type { PreservedBranchForceDeleteFailure } from '../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
 import type { TerminalPaneRecoveryOutcome } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type {
@@ -90,6 +91,8 @@ export type WorktreeSlice = {
   worktreeCatalogVersionByRepoHost: Record<string, WorktreeCatalogVersion>
   /** Host-qualified evidence from admitted Git listings, including empty results. */
   worktreeCatalogAuthorityByRepoHost: Partial<Record<string, WorktreeCatalogAuthority>>
+  /** True once any listing result has been applied; session-hydrated placeholder rows don't count. */
+  hasAppliedWorktreeListing: boolean
   worktreeLineageById: Readonly<Record<string, WorktreeLineage>>
   workspaceLineageByChildKey: Readonly<Record<WorkspaceKey, WorkspaceLineage>>
   /** Each store's saved cross-store parents as it keeps them, by lineage store key (OWN_LINEAGE_STORE_KEY or a paired environment id). */
@@ -117,7 +120,7 @@ export type WorktreeSlice = {
   sortOrderEpoch: number
   /** Session-only first-activation set; tag click-driven PTY reattach/spawn to suppress activity bumps (counts cover split remounts). Later real work must count normally. */
   everActivatedWorktreeIds: Set<string>
-  /** Persisted user-visit recency for empty-query Cmd+J; mark only through user activation, never background/raw setActiveWorktree (cmd-j-empty-query-ordering.md). */
+  /** Persisted user-visit recency for empty-query Cmd+J; mark only through user activation, never background/raw setActiveWorktree. */
   /** New host-qualified rows use `${host}|${worktreeId}`; legacy bare ids remain readable. */
   lastVisitedAtByWorktreeId: Record<string, number>
   /** Live worktree activity stamps; read through selectWorkspaceLastActivityAt, which falls back to the record. */
@@ -248,6 +251,7 @@ export type WorktreeSlice = {
     expectedHead: string,
     options?: {
       suppressToast?: boolean
+      confirmation?: PreservedBranchCleanup
       hostId?: ExecutionHostId
       runtimeEnvironmentId?: string
     }
@@ -274,7 +278,7 @@ export type WorktreeSlice = {
     context?: WorkspaceReferenceObservationContext
   ) => void
   bumpWorktreeActivity: (worktreeId: string) => void
-  /** User-activation-only recency stamp; ignore non-increasing timestamps (cmd-j-empty-query-ordering.md). */
+  /** User-activation-only recency stamp; ignore non-increasing timestamps. */
   markWorktreeVisited: (
     worktreeId: string,
     visitedAt?: number,
@@ -312,7 +316,7 @@ export type WorktreeSlice = {
   setActiveFolderWorkspace: (
     folderWorkspaceId: string,
     executionHostId?: ExecutionHostId,
-    options?: { fromOwnerRouting?: boolean }
+    options?: { stateTransition?: ActiveWorktreeStateTransition; fromOwnerRouting?: boolean }
   ) => boolean
   setRenamingWorktreeId: (request: string | WorktreeRenameRequest | null) => void
   allWorktrees: () => Worktree[]

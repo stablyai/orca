@@ -190,7 +190,7 @@ function readReadyPtyProvider(
     }
     const startupPromise = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
     if (startupPromise && !settledLocalPtyProviderStartups.has(startupPromise)) {
-      // Sync probes cannot await daemon handoff; report unknown until it settles (docs/reference/ssh-execution-boundary.md).
+      // Sync probes cannot await daemon handoff; report unknown until it settles (docs/agents-md-refs/ssh-execution-boundary.md).
       if (!watchedLocalPtyProviderStartups.has(startupPromise)) {
         watchedLocalPtyProviderStartups.add(startupPromise)
         const markSettled = (): void => {

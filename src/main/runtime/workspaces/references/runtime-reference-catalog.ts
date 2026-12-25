@@ -110,7 +110,7 @@ export function listReferenceWorkspaces(
       linkedItems: getWorkspaceAttachments(worktree)
     })
   }
-  const groups = new Map((store.getProjectGroups?.() ?? []).map((group) => [group.id, group]))
+  const groups = new Map(store.getProjectGroups().map((group) => [group.id, group]))
   for (const folder of store.getFolderWorkspaces?.() ?? []) {
     const worktree = folderWorkspaceToWorktree(folder)
     result.push({

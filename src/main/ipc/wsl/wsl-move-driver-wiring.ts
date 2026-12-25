@@ -11,20 +11,12 @@ import {
 } from '../../../shared/wsl-move/wsl-move-driver-types'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { getDaemonHistoryDir } from '../../daemon/launch/daemon-launch-paths'
-import {
-  countInProcessFallbackTerminals,
-  ensureDaemonPtyProviderInitialized,
-  getDaemonProvider,
-  isDeferredDaemonInitPending,
-  listLiveDaemonSessions
-} from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { HistoryReader } from '../../daemon/history/restoration/history-reader'
 import type { Store } from '../../persistence/loading-store/store'
 import { exportWslMoveManifest } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export'
 import { runGatedWslMoveDesktopRewritePass } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
 import { ensureWslMoveStartupRegisteredInMain } from '../../persistence/moving-wsl-projects/startup/wsl-move-main-registration'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
-import { proveWslMoveTerminalsExited } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-exit-proof'
 import { wslMoveSleepFailures } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-sleep-failures'
 import {
   collectWslMoveGateInputs,
@@ -58,6 +50,8 @@ import { inspectPtyProviderProcessForRenderer } from '../../providers/pty/proces
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { mainWindow, mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
+import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
+import { proveWslMoveExitedInApp } from './wsl-move-exit-proof-wiring'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
@@ -159,6 +153,7 @@ export function createWslMoveDriverDeps(
       (await store.statTerminalScrollbackSnapshotSize(
         makeTerminalScrollbackSnapshotRef(tabId, leafId)
       )) ?? 0,
+    chats: (workspaceIds) => readWslMoveBlockingChats(runtime, workspaceIds),
     automationRuns: () => store.listAutomationRuns(),
     dispatches: () =>
       (runtime.getExistingOrchestrationDb()?.listLegacyWorkerTerminalRecoveryRows() ?? []).map(
@@ -220,23 +215,12 @@ export function createWslMoveDriverDeps(
           distro,
           mappedDrives
         ),
-      proveExited: async (scope) => {
-        if (!getDaemonProvider() && isDeferredDaemonInitPending()) {
-          await ensureDaemonPtyProviderInitialized()
-        }
-        const fallback = await countInProcessFallbackTerminals()
-        return proveWslMoveTerminalsExited(
-          {
-            listSessions: listLiveDaemonSessions,
-            countFallbackSessions: () => fallback,
-            isScopeFenced: () =>
-              [...scope.workspaceKeys].every((key) =>
-                isWslMoveProjectFenced(store, wslMoveProjectRefForWorkspace(key))
-              )
-          },
-          scope
+      proveExited: (scope) =>
+        proveWslMoveExitedInApp(store, scope, () =>
+          [...scope.workspaceKeys].every((key) =>
+            isWslMoveProjectFenced(store, wslMoveProjectRefForWorkspace(key))
+          )
         )
-      }
     },
     snapshots: store,
     sleptScrollback: (panes, distro, migrationId, workspaceIds, reported, mappedDrives) =>

@@ -18,7 +18,6 @@ import type {
 } from './agent-session-store-state'
 import { collectClearPredecessors } from './agent-session-record-lineage'
 import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   isReadableAgentSessionStoreOperation,
   isReadableAgentSessionStoreRecord,
@@ -270,23 +269,6 @@ function writeTabIndex(
     )
   }
   writeAgentSessionBackgroundMeta(db, index)
-}
-
-// TEMPORARY: ledger co-write preserves cross-family identity until every mutation uses receipts.
-export function insertAgentSessionOperationRowsIfAbsent(
-  db: Database.Database,
-  rows: AgentSessionStoreRowWrites['operations']['upsert']
-): void {
-  const insert = db.prepare(
-    'INSERT INTO agent_session_operations (operation_key, row_json) VALUES (?, ?) ON CONFLICT(operation_key) DO NOTHING'
-  )
-  for (const [key, json] of rows) {
-    if (insert.run(key, json).changes === 0) {
-      throw agentSessionRefusalError('agent_session_operation_unknown', {
-        reason: 'outcomeUnknown'
-      })
-    }
-  }
 }
 
 /** Exactly the rows a transaction changed. The caller holds the journal transaction. */

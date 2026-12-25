@@ -1,5 +1,4 @@
 // `bots.chatTree`: a bot's chats with the workers each started, built on the bot's host from its own records.
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { handedAgentRows } from '../../shared/bots/bot-activity-handed-agents'
 import type { BotChatTreeWorker } from '../../shared/bots/bot-chat-tree'
 import {
@@ -23,9 +22,10 @@ import type { BotBackgroundRuns } from './bot-background-run-records'
 import { buildBotChatBase, orderedBaseChats, readBotChatInputs } from './bot-chat-tree-base'
 import { workerRecordDispatchIds } from './bot-chat-dispatches'
 import { createBotChatTreeIndex, type BotChatTreeIndex } from './bot-chat-tree-index'
+import { withFoldableRuns } from './bot-chat-foldable-runs'
 import { overlayBotChats } from './bot-chat-tree-overlay'
 import { botChatUnreadForTree, type BotChatUnread } from './bot-chat-tree-rows'
-import type { BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
+import { workerStatusEvidence, type BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
 import { createSharedBotBuilds } from './shared-bot-builds'
 import {
   botStatusRowsByPaneKey,
@@ -80,27 +80,6 @@ function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatT
     note: 'handed-over',
     ...(row.hostId ? { hostId: row.hostId } : {})
   }
-}
-
-/** The status row a worker's agent and host are read from, as a key that changes when that row does. */
-function workerStatusEvidence(
-  rows: readonly AgentStatusIpcPayload[]
-): (worker: OrchestrationSessionWorker) => string {
-  const byPane = new Map<string, AgentStatusIpcPayload>()
-  const byHandle = new Map<string, AgentStatusIpcPayload>()
-  for (const row of rows) {
-    byPane.set(row.paneKey, row)
-    if (row.terminalHandle) {
-      byHandle.set(row.terminalHandle, row)
-    }
-  }
-  const key = (row: AgentStatusIpcPayload | undefined): string =>
-    row ? `${row.agentType ?? ''}|${row.connectionId ?? ''}` : ''
-  // A worker's row is matched by its pane, else by its terminal handle.
-  return (worker) =>
-    `${key(worker.paneKey ? byPane.get(worker.paneKey) : undefined)}/${key(
-      worker.address ? byHandle.get(worker.address) : undefined
-    )}`
 }
 
 async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
@@ -158,7 +137,7 @@ export async function readBotChatTreeParts(
   if (!bot) {
     throw new Error('bot_not_found')
   }
-  const { inputs, build } = await readBotChatBase(host, bot)
+  const { store, inputs, build } = await readBotChatBase(host, bot)
   const { rootOf } = build
   const tabs = await host.chatTabs(inputs.workspaceId).catch(() => [])
   const handedWorkspaces =
@@ -276,7 +255,11 @@ export async function readBotChatTreeParts(
     // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
     tree: page
       ? tree
-      : { ...tree, workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists) },
+      : {
+          ...tree,
+          chats: await withFoldableRuns(tree.chats, inputs, build, store),
+          workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists)
+        },
     placed,
     workerChats,
     rootOf,

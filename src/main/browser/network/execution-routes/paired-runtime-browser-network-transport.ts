@@ -1,6 +1,5 @@
 import { BrowserNetworkTunnelEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { subscribePreparedRemoteRuntimeTransport } from '../../../ipc/runtime-environments/shared-host-folder-scope'
 import type {
   RemoteRuntimeTransportSubscription,

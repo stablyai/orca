@@ -61,7 +61,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       handle,
       ptyId,
       admissionSignal,
-      options.onPermission
+      options
     )
     const writeHostPlatform = this.getPtyWriteHostPlatform(ptyId)
     const pty = this.ptysById.get(ptyId)

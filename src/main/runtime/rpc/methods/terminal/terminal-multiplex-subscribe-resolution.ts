@@ -21,7 +21,7 @@ function finalizeResolvedMultiplexPty(
   if (state.closed) {
     return null
   }
-  // If another subscribe replaced this slot during await, detach the orphan or it silences the model responder (terminal-query-authority.md).
+  // If another subscribe replaced this slot during await, detach the orphan or it silences the model responder.
   state.detachStream(request.streamId, null)
   if (state.streams.size >= TERMINAL_MULTIPLEX_MAX_ACTIVE_STREAMS_PER_CONNECTION) {
     state.sendStreamError(request.streamId, TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR)

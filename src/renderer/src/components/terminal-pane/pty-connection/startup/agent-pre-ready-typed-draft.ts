@@ -19,6 +19,12 @@ import { appendTypedDraftText } from '../../input/draft/typed-draft-text'
 
 type DraftPhase = 'capturing' | 'delivering' | 'closed'
 
+export type AgentPreReadyTypedDraft = {
+  captureAgentPreReadyInput: (data: string, wasUserInput: boolean) => boolean
+  onAgentPreReadyDraftPtyBound: (ptyId: string, freshSpawn: boolean) => void
+  discardAgentPreReadyDraft: () => void
+}
+
 export function installAgentPreReadyTypedDraft(session: ConnectPanePtySession): void {
   let phase: DraftPhase = 'capturing'
   let draft = ''

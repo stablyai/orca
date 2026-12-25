@@ -250,6 +250,50 @@ it('clears an attempt rejection and keeps child and successive attempt evidence 
   expect(limits.result({}, NOW, false, null, {}, attempt)).toBeNull()
 })
 
+it.each([
+  // [line, rejection reset (s after 13:00), expected reset, keeps the 5h blocker]
+  ["You've hit your limit", 7237, 7237, true],
+  // The line drops the seconds, so on its own it resets 37s early.
+  ["You've hit your limit · resets 3pm (UTC)", 7237, 7237, true],
+  ["You've hit your usage limit · resets 2pm (UTC)", 7237, 7237, true],
+  // Read within the reset's own minute, 1pm is now and not tomorrow.
+  ["You've hit your limit · resets 1pm (UTC)", 37, 37, true],
+  // A later reset names a limit this attempt never saw rejected.
+  ["You've hit your limit · resets 5pm (UTC)", 7237, 14400, false],
+  ["You've hit your limit · resets 3pm (UTC)", undefined, 7200, false],
+  ["You've hit your limit", undefined, undefined, true]
+] as const)(
+  'reads "%s" with a session rejection resetting in %s seconds',
+  (text, rejectedFor, expectedIn, scoped) => {
+    const hour = Date.parse('2026-10-15T13:00:00.000Z')
+    const at = hour + 10_000
+    const reset = expectedIn === undefined ? {} : { resetsAt: hour + expectedIn * 1000 }
+    const expected = scoped
+      ? { window: 'session', ...reset, blockers: [{ provider: 'claude', scope: '5h', ...reset }] }
+      : reset
+    const limits = new ClaudeUsageLimits()
+    const attempt = {}
+    const turn = { usageLimitAttempt: attempt, isOpen: true, usageLimitEvidence: null }
+    limits.observe(
+      rejection(
+        'five_hour',
+        'rejected',
+        rejectedFor === undefined ? undefined : hour / 1000 + rejectedFor
+      ),
+      at,
+      attempt
+    )
+    expect(limits.assistant(limitAssistant(text), at, turn)?.failure.usageLimit).toEqual(expected)
+    const read = (result: string, evidence: typeof turn.usageLimitEvidence) =>
+      limits.result({ result }, at, true, evidence, undefined, attempt)?.failure.usageLimit
+    expect(read(text, turn.usageLimitEvidence)).toEqual(expected)
+    expect(read('', turn.usageLimitEvidence)).toEqual(expected)
+    expect(read(text, null)).toEqual(expected)
+    limits.observe(rejection('five_hour', 'allowed'), at, attempt)
+    expect(read(text, turn.usageLimitEvidence)).toEqual(expected)
+  }
+)
+
 it('retains distinct unknown rejection times conservatively', () => {
   const limits = new ClaudeUsageLimits()
   const attempt = {}

@@ -111,22 +111,3 @@ export function editAgentPickerPermission(
           .join(' ') || null
   }
 }
-
-export function editAgentPickerPermissionArguments(
-  entry: AgentPickerEntry,
-  draft: AgentPickerDraft,
-  text: string
-): AgentPickerDraft {
-  if (agentPickerArgumentsText(entry, draft) === undefined) {
-    return draft
-  }
-  const next = {
-    ...draft,
-    arguments: text || null,
-    ...(entry.ownerKey ? { argumentsOwner: entry.ownerKey } : {})
-  }
-  const carrier = agentPickerArgumentPermission(entry, next)
-  const permissionMode = carrier?.choice ?? (!carrier ? 'own' : undefined)
-  const { permissionMode: _previous, ...choices } = draft.choices
-  return { ...next, choices: { ...choices, ...(permissionMode ? { permissionMode } : {}) } }
-}

@@ -52,6 +52,7 @@ export function structuredAgentSessionToolCallBlock(
     ...(action.durationMs !== undefined ? { durationMs: action.durationMs } : {}),
     ...(action.webSearchResults !== undefined ? { webSearchResults: action.webSearchResults } : {}),
     ...(action.outputImagePaths !== undefined ? { outputImagePaths: action.outputImagePaths } : {}),
+    ...(action.readImagePaths !== undefined ? { readImagePaths: action.readImagePaths } : {}),
     ...(action.mcpApp !== undefined ? { mcpApp: nativeChatMcpAppRef(action.mcpApp, itemId) } : {})
   }
 }

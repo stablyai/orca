@@ -1,7 +1,7 @@
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import type {
   AccountDeletionPreviewResult,
-  AccountDeletionStartResult
+  DesktopAccountDeletionStartResult
 } from '../../../shared/orca-profiles/account-deletion'
 import { ensureActiveOrcaProfile, type ActiveOrcaProfileState } from '../profile-index-store'
 import {
@@ -100,7 +100,7 @@ export async function previewCurrentOrcaAccountDeletion(
   }
 }
 
-function mapStartRequestError(error: OrcaCloudRequestError): AccountDeletionStartResult {
+function mapStartRequestError(error: OrcaCloudRequestError): DesktopAccountDeletionStartResult {
   if (error.statusCode === 409 && error.errorCode === 'blocked') {
     const blockerReason =
       error instanceof AccountDeletionRequestError ? error.blockerReason : undefined
@@ -132,7 +132,7 @@ export async function startCurrentOrcaAccountDeletion(
   email: string,
   expectedUserId: string,
   fetchImpl: typeof fetch = mainSessionFetch
-): Promise<AccountDeletionStartResult> {
+): Promise<DesktopAccountDeletionStartResult> {
   const trimmedEmail = email.trim()
   if (!trimmedEmail) {
     return { status: 'failed', error: 'email_mismatch', errorCode: 'email_mismatch' }
@@ -167,7 +167,7 @@ export async function startCurrentOrcaAccountDeletion(
       if (result.value.status === 'account_changed') {
         return { status: 'failed', error: 'reconnect_required', errorCode: 'reconnect_required' }
       }
-      return { status: result.value.status }
+      return { status: result.value.status, userId: trimmedUserId }
     }
     return mapStartRequestError(result.error)
   } catch (error) {

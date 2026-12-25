@@ -22,6 +22,7 @@ import type { AgentSessionFastModeState } from '../../../shared/agent-session/ag
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ClaudeBackgroundTaskTracker } from '../background-tasks/claude-background-task-tracker'
 import type { ClaudeChildWorkDecoder } from '../child-work/claude-child-work-decoder'
+import type { ClaudeLiveSchedules } from '../child-work/claude-live-schedules'
 import type { ClaudeSlashCommandCatalog } from '../command-catalog/claude-slash-command-catalog'
 import type { ClaudeAtRestCommandCatalog } from '../command-catalog/claude-at-rest-commands'
 import type { ClaudeInitProof } from './startup/claude-structured-init-proof'
@@ -29,6 +30,7 @@ import type { ClaudeLaunchExternalAuth } from './startup/claude-external-auth'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { ClaudeNamingInputs } from '../conversation-naming/claude-naming-invocation'
+import type { ClaudeAccountOverrideNotice } from './startup/claude-account-override-notice'
 import type { ClaudeInitializeFacts } from './startup/claude-structured-session-startup'
 
 import type { ClaudeStructuredSessionEvent } from './lifecycle/claude-structured-session-event'
@@ -191,6 +193,7 @@ export type ClaudeSession = {
   capabilities: readonly string[]
   backgroundTasks: ClaudeBackgroundTaskTracker
   childWork: ClaudeChildWorkDecoder
+  schedules: ClaudeLiveSchedules
   /** Commands seeded by init and updated by later init or commands_changed frames. */
   commands: ClaudeSlashCommandCatalog
   mcpSkills?: ClaudeMcpSkills
@@ -221,6 +224,8 @@ export type ClaudeSession = {
   link: AgentSessionProviderHandleLink
   /** True when Claude routes through a custom endpoint, 3P provider, or external credential. */
   usesExternalAuth?: boolean
+  /** Says an environment credential won over the saved account; taken by the first turn. */
+  accountOverrideNotice?: ClaudeAccountOverrideNotice | null
   initialization: {
     facts?: Promise<ClaudeInitializeFacts>
     proof: ClaudeInitProof
@@ -299,10 +304,7 @@ export class ClaudeAcquisitionRegistry {
   start(
     sessionId: string,
     prompts: ClaudePromptRegistry
-  ): {
-    previous: ClaudeAcquisitionAttempt | undefined
-    attempt: ClaudeAcquisitionAttempt
-  } {
+  ): { previous: ClaudeAcquisitionAttempt | undefined; attempt: ClaudeAcquisitionAttempt } {
     if (this.closing) {
       throw new Error('claude structured session adapter is closing')
     }

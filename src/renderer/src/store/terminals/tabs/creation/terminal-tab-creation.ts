@@ -33,11 +33,12 @@ import {
   type ReservedTerminalTabIds
 } from './terminal-tab-draft'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
+import type { TerminalSlice } from '../../terminal-state'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createTerminalTabCreationActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'createTab'> {
   return {
     createTab: (worktreeId, targetGroupId, shellOverride, options) => {

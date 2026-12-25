@@ -2,7 +2,6 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { keptProviderRelayUnreachableErrorWithin } from '../../../provider-relay/provider-relay-kept-rebind'
 import { providerRelayPlacementLogFields } from '../../../provider-relay/provider-relay-placed-records'
 import type { AttachFlowInput } from './structured-agent-session-attach-flow'
-import '../providers/structured-agent-session-adapter'
 import {
   AgentSessionAcquisitionExitUnprovenError,
   AgentSessionAcquisitionRootExitObservedError

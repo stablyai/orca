@@ -113,7 +113,7 @@ export type RuntimePtySpawnState = {
     agentSessionEnsure?: unknown
   }
   stablePaneOwner: StablePaneOwner | null
-  /** A dead pane binding kept for the fresh bind to swap (layout-owner build). */
+  /** A dead pane binding kept for the fresh bind to swap. */
   replacedPaneOwner?: ReplacedPaneOwner | null
   stablePaneBindingPersisted: boolean
   rejectedRegistrationCandidate: PtySpawnResult | null

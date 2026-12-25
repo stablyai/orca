@@ -7,6 +7,7 @@ const storeState: {
   terminalLayoutsByTabId: Record<string, { ptyIdsByLeafId?: Record<string, string> }>
   ptyIdsByTabId: Record<string, string[]>
   terminalPaneResumeOutcomesByPaneKey: Record<string, unknown>
+  terminalPaneStartsByPaneKey: Record<string, { status: string }>
   worktreesByRepo: Record<string, unknown[]>
   detectedWorktreesByRepo: Record<string, unknown[]>
   folderWorkspaces: unknown[]
@@ -19,6 +20,7 @@ const storeState: {
   terminalLayoutsByTabId: {},
   ptyIdsByTabId: {},
   terminalPaneResumeOutcomesByPaneKey: {},
+  terminalPaneStartsByPaneKey: {},
   worktreesByRepo: {},
   detectedWorktreesByRepo: {},
   folderWorkspaces: [],
@@ -27,6 +29,20 @@ const storeState: {
   rememberSleepingAgentSession: vi.fn()
 }))
 
+const layoutCommands: unknown[] = vi.hoisted(() => [])
+
+vi.mock('@/runtime/workspace-layout/commands/layout-apply-send', () => ({
+  sendLayoutApply: (
+    _state: unknown,
+    _worktreeId: string,
+    command: unknown,
+    handlers: { apply: (result: unknown) => void }
+  ) => {
+    layoutCommands.push(command)
+    handlers.apply({})
+    return true
+  }
+}))
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => storeState } }))
 vi.mock('@/store', () => ({ useAppStore: { getState: () => storeState } }))
 vi.mock('@/hooks/ipc-events/agent-status/agent-status-startup-snapshot', () => ({
@@ -44,7 +60,10 @@ import {
   wakeHibernatedPaneIfArmed
 } from '../lifecycle/hibernated-pane-wake'
 import { startDeferredSessionReattach } from './deferred-session-reattach-connect'
+import { startPaneThroughMainThenAttach } from '../spawn/main-pane-start-request'
+import { PANE_NOT_LIVE_ERROR } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 
 const WORKTREE = 'repo::/wt'
 const TAB_ID = 'tab-1'
@@ -118,14 +137,14 @@ function makeSession(
     settlePaneAttachAttempt: vi.fn(),
     reportError: vi.fn(),
     handleReattachResult: vi.fn(async () => true),
-    captureTransportOutputCallbacks: () => ({
+    captureTransportOutputCallbacks: (onError: (message: string) => void) => ({
       generation: 1,
       launchContext: {},
       callbacks: {
         onData: () => {},
         onExit: () => {},
-        onError: () => {},
-        onSpawnDeferred: (reason: string) => {
+        onError,
+        onSpawnDeferred: (reason: SpawnDeferralReason) => {
           session.pendingSpawnDeferral = reason
         }
       }
@@ -218,6 +237,46 @@ describe('deferred dead-session reattach admission and live-replacement attach',
       expect.objectContaining({ sessionId: PRESERVED_SESSION_ID })
     )
     expect(wakeHibernated).not.toHaveBeenCalled()
+  })
+
+  it('starts a held agent pane whose listed terminal ended while Orca was closed (#79786)', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only serializer IPC is read by startDeferredSessionReattach.
+    globalThis.window = {
+      api: {
+        pty: {
+          declarePendingPaneSerializer: async () => 1,
+          clearPendingPaneSerializer: async () => {}
+        }
+      }
+    } as unknown as Window & typeof globalThis
+    layoutCommands.length = 0
+    const connect = vi.fn(async (opts: { callbacks: { onError: (message: string) => void } }) =>
+      opts.callbacks.onError(PANE_NOT_LIVE_ERROR)
+    )
+    const { session } = makeSession(connect, true)
+    const startFailed = vi.fn()
+    const ended = vi.fn()
+    session.deps.onPtyErrorRef = { current: startFailed }
+    session.deps.onPaneProcessDied = ended
+    session.resetFreshSpawnFollowOutput = vi.fn()
+    session.startFreshColdRestoreAgentResume = () =>
+      startPaneThroughMainThenAttach(session, async () => null)
+    session.hibernatedWakeTarget = { ptyId: null, record: SLEEPING_RECORD }
+    // Launch lists the saved id for the tab although its terminal ended with the last session.
+    storeState.terminalLayoutsByTabId[TAB_ID] = {
+      ptyIdsByLeafId: { [LEAF_ID]: PRESERVED_SESSION_ID }
+    }
+    storeState.ptyIdsByTabId[TAB_ID] = [PRESERVED_SESSION_ID]
+
+    session.consumeHibernatedAgentWake()
+    await vi.waitFor(() => {
+      expect(startFailed.mock.calls).toEqual([])
+      expect(ended).toHaveBeenCalledTimes(1)
+    })
+
+    // One start: the terminal main then started is gone too, so the pane offers Restart, not a loop.
+    expect(layoutCommands).toEqual([{ type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY }])
+    expect(connect).toHaveBeenCalledTimes(2)
   })
 
   it('does not treat a dead persisted layoutPtyId as a live replacement when ptyIdsByTabId is empty', async () => {

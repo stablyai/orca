@@ -63,17 +63,17 @@ export function createDaemonPtySubprocessHandle(args: {
   let masterError: string | null = null
   let masterRetiredTimer: ReturnType<typeof setTimeout> | null = null
   let inputClosedNotified = false
-  let inputClosedListener: ((reason: string) => void) | null = null
-  const notifyInputClosed = (reason: string): void => {
+  let inputClosedListener: ((reason: string, error?: unknown) => void) | null = null
+  const notifyInputClosed = (reason: string, error?: unknown): void => {
     if (dead || inputClosedNotified) {
       return
     }
     inputClosedNotified = true
-    inputClosedListener?.(reason)
+    inputClosedListener?.(reason, error)
   }
-  const failIo = (operation: 'write' | 'resize'): void => {
+  const failIo = (operation: 'write' | 'resize', error: unknown): void => {
     ioFailed = true
-    notifyInputClosed(`${operation}_failed`)
+    notifyInputClosed(`${operation}_failed`, error)
   }
   const clearMasterRetiredTimer = (): void => {
     if (masterRetiredTimer) {
@@ -195,8 +195,8 @@ export function createDaemonPtySubprocessHandle(args: {
       }
       try {
         proc.write(data)
-      } catch {
-        failIo('write')
+      } catch (error) {
+        failIo('write', error)
       }
     },
     ...(nativeProc.fencedWrite
@@ -205,8 +205,8 @@ export function createDaemonPtySubprocessHandle(args: {
             if (!dead && !ioFailed && !masterRetired) {
               try {
                 nativeProc.fencedWrite?.(expectedFgPgid, data)
-              } catch {
-                failIo('write')
+              } catch (error) {
+                failIo('write', error)
               }
             }
           }
@@ -222,18 +222,20 @@ export function createDaemonPtySubprocessHandle(args: {
       }
       try {
         resizeNativePty(proc, cols, rows, cell)
-      } catch {
-        failIo('resize')
+      } catch (error) {
+        // ConPTY throws only once the root exits; its input pipe stays open while clients remain.
+        if (process.platform !== 'win32' || runsOnWinpty(proc)) {
+          failIo('resize', error)
+        }
       }
     },
     // WindowsTerminal also wires _socket to the ConPTY conout pipe, so pausing backpressures the child.
     pause: () => {
-      if (dead) {
-        return
+      if (!dead) {
+        try {
+          proc.pause()
+        } catch {}
       }
-      try {
-        proc.pause()
-      } catch {}
     },
     resume: () => {
       if (dead) {

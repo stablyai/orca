@@ -63,14 +63,58 @@ async function readPage(
   sourceOrder: boolean,
   beforeOffset?: number
 ): Promise<Frame> {
+  return readAgentPage('claude', transcriptPath, sourceOrder, 40, beforeOffset)
+}
+
+async function readAgentPage(
+  agent: string,
+  transcriptPath: string,
+  sourceOrder: boolean,
+  limit: number,
+  beforeOffset?: number
+): Promise<Frame> {
   const read = METHODS.find((method) => method.name === 'nativeChat.readSession')
   if (!read || 'stream' in read) {
     throw new Error('nativeChat.readSession missing')
   }
-  const params = { agent: 'claude', sessionId: 's', transcriptPath, limit: 40, beforeOffset }
+  const params = { agent, sessionId: 's', transcriptPath, limit, beforeOffset }
   const capabilities = sourceOrder ? { transcriptSourceOrder: 1 } : {}
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a readable transcript yields a page.
   return (await read.handler({ ...params, capabilities }, mobile())) as Frame
+}
+
+const MUSE_AT = 1793949171954000
+const museAssistant = (id: string, text: string): string =>
+  JSON.stringify({
+    id,
+    recorded_at: MUSE_AT,
+    payload_type: 'runtime.session',
+    payload: { kind: 'run', event: { kind: 'assistant_message_committed', text } }
+  })
+const museUser = (id: string, text: string): string =>
+  JSON.stringify({
+    id,
+    recorded_at: MUSE_AT,
+    payload_type: 'runtime.user_intent.accepted',
+    payload: { refill_blocks: [{ text }] }
+  })
+const museFrame = (...children: string[]): string =>
+  JSON.stringify({
+    retained_frame: 'x',
+    children: children.map((record_json) => ({ record_json }))
+  })
+
+function museTranscript(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'native-chat-muse-window-'))
+  dirs.push(dir)
+  const path = join(dir, 'session.jsonl')
+  const lines = [
+    museUser('u0', 'first'),
+    museFrame(museAssistant('a1', 'one'), museUser('u1', 'second'), museAssistant('a2', 'two')),
+    museAssistant('a3', 'three')
+  ]
+  writeFileSync(path, `${lines.join('\n')}\n`)
+  return path
 }
 
 async function subscribe(
@@ -168,6 +212,15 @@ describe('nativeChat mobile frame bounds', () => {
       expect(bridgeEventBytes(frame)).toBeLessThanOrEqual(MOBILE_BRIDGE_MAX_FRAME_BYTES)
     }
     expect(frames.flatMap((frame) => frame.messages ?? [])).toEqual(rows.slice(2))
+  })
+
+  it('keeps a Muse frame whole when the RPC window is smaller than the frame', async () => {
+    const transcriptPath = museTranscript()
+    const tail = await readAgentPage('muse', transcriptPath, true, 2)
+    expect(tail.messages?.map((message) => message.id)).toEqual(['a1', 'u1', 'a2', 'a3'])
+    expect(tail.hasMore).toBe(true)
+    const older = await readAgentPage('muse', transcriptPath, true, 2, tail.beforeOffset)
+    expect(older.messages?.map((message) => message.id)).toEqual(['u0'])
   })
 
   it('delivers a lone row that fits the frame cap instead of a placeholder', async () => {

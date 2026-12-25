@@ -45,6 +45,7 @@ import { PREFLIGHT_METHODS } from './preflight/preflight'
 import { WORKSPACE_PORT_METHODS } from './workspace-ports/workspace-ports'
 import { NETWORK_PORT_FORWARD_METHODS } from './workspace-ports/network-port-forward'
 import { RECIPE_VM_WAKE_METHODS } from './host-management/recipe-vm-wake'
+import { WSL_HOST_RECONNECT_METHODS } from './host-management/wsl-host-reconnect'
 import { ENVIRONMENT_DOCTOR_METHODS } from './host-management/environment-doctor'
 import { PAIRING_METHODS } from './pairing/pairing'
 import { MOBILE_RELAY_HOSTS_METHODS } from './pairing/mobile-relay-hosts'
@@ -166,6 +167,7 @@ const SERVICE_RPC_METHODS = [
   ...WORKSPACE_PORT_METHODS,
   ...NETWORK_PORT_FORWARD_METHODS,
   ...RECIPE_VM_WAKE_METHODS,
+  ...WSL_HOST_RECONNECT_METHODS,
   ...ENVIRONMENT_DOCTOR_METHODS,
   ...PAIRING_METHODS,
   ...MOBILE_RELAY_HOSTS_METHODS,

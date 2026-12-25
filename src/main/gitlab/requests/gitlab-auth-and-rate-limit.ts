@@ -130,16 +130,6 @@ function parseGitLabRateLimitSnapshot(
   }
 }
 
-/** @internal — test-only */
-export function _resetGitLabRateLimitCache(): void {
-  gitLabRateLimitCache.clear()
-}
-
-/** @internal — test-only */
-export function _getGitLabRateLimitCacheSize(): number {
-  return gitLabRateLimitCache.size
-}
-
 function pruneGitLabRateLimitCache(now = Date.now()): void {
   for (const [cacheKey, snapshot] of gitLabRateLimitCache) {
     if (now - snapshot.fetchedAt >= GITLAB_RATE_LIMIT_CACHE_TTL_MS) {

@@ -109,10 +109,9 @@ export class PluginMarketplaceService {
     if (!this.teamPolicy.allows(parsedSource)) {
       throw new Error('This plugin catalog is turned off by your team.')
     }
-    const sourceId = marketplaceSourceId(parsedSource)
-    const existing = (await this.store.listSources()).find((candidate) => candidate.id === sourceId)
+    const existing = await this.teamPolicy.findRepeated(this.store, parsedSource)
     const candidate: PluginMarketplaceRegisteredSource = existing ?? {
-      id: sourceId,
+      id: marketplaceSourceId(parsedSource),
       source: parsedSource,
       addedAt: Date.now()
     }

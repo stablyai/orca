@@ -59,6 +59,25 @@ export function salvageDiscardedDeliveryQueries(
   session.skippedQueryCarry = ptyId && tail ? { ptyId, endSeq: seq, pending: tail } : null
 }
 
+export type HiddenStartupRendererQueryWrite = {
+  hiddenStartupRendererQueryPending: string
+  takeHiddenStartupRendererQueryPendingForForeground: (data: string) => {
+    statelessQueryData: string
+    statefulQueryData: string
+    oscColorQueryData: string
+    remainingData: string
+    consumedCurrentChars: number
+  }
+  metaAfterConsumingCurrentChars: (
+    meta: PtyDataMeta | undefined,
+    consumedCurrentChars: number
+  ) => PtyDataMeta | undefined
+  skipHiddenRendererOutput: (data: string) => void
+  salvageRendererQueriesFromDiscardedRestoreData: (data: string, pending?: string) => string
+  shouldSkipHiddenRendererOutput: (foreground: boolean, data: string) => boolean
+  writeHiddenStartupRendererQueries: (data: string) => void
+}
+
 /** Hidden-pane startup renderer query extraction, output skipping, and salvage from discarded restore data. */
 export function bindHiddenStartupRendererQueryWrite(session: ConnectPanePtySession): void {
   session.takeHiddenStartupRendererQueryPendingForForeground = function (data: string): {

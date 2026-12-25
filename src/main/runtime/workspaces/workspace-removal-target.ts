@@ -295,13 +295,15 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     worktreeSelector: string,
     branchName: string,
     expectedHead: string,
-    hostId?: string
+    hostId?: string,
+    cleanupId?: string
   ): Promise<ForceDeleteWorktreeBranchResult> {
     return this.preservedBranchCleanup.forceDelete(
       worktreeSelector,
       branchName,
       expectedHead,
-      hostId
+      hostId,
+      cleanupId
     )
   }
 }

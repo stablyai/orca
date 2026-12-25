@@ -54,6 +54,7 @@ import {
   pluginSourceModuleDocumentBody,
   PLUGIN_SOURCE_MODULE_QUERY
 } from './frame-serving/plugin-frame-source-serving'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 export type PluginFrameProtocolDependencies = {
   /** Installed, enabled and consented plugins only. */
@@ -238,7 +239,7 @@ export function createPluginFrameRequestHandler(
       return bufferedResponse(request, contentType, body)
     } catch (error) {
       // A missing file is an ordinary 404; only refusals are worth the plugin's log.
-      if (!isMissingFileError(error)) {
+      if (!isFileMissing(error)) {
         dependencies.log?.(
           plugin.pluginKey,
           `frame asset ${relativePath} rejected: ${error instanceof Error ? error.message : String(error)}`
@@ -317,8 +318,4 @@ function isNavigationRequest(request: Request): boolean {
     destination === 'document' ||
     destination === 'iframe'
   )
-}
-
-function isMissingFileError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }

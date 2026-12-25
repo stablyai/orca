@@ -61,6 +61,7 @@ export function BotSidebarChats({
   showOlder,
   onToggleOlder,
   onOpen,
+  onFrontRowShown,
   onShortcutWorkersChange
 }: {
   bot: Bot
@@ -78,6 +79,8 @@ export function BotSidebarChats({
   showOlder: boolean
   onToggleOlder: () => void
   onOpen: () => void
+  /** Whether one of the rows drawn here is the chat in front. */
+  onFrontRowShown?: (shown: boolean) => void
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
@@ -153,9 +156,21 @@ export function BotSidebarChats({
     activeLineId: activeLine?.id ?? null,
     reveal: revealHeld,
     front,
-    fresh: tree.state === 'ready' && tree.landed && !tree.refreshFailed && !tree.changeUnread,
+    fresh: tree.state === 'ready' && tree.landed && !tree.refreshFailed,
+    changes: tree.changes,
     held
   })
+  const frontRowShown =
+    front !== null &&
+    (showOlder ? [...recent, ...older] : recent).some(({ chat }) => chat.chatId === front.entityId)
+  // Before paint, so the bot's card and the row never both draw as current.
+  useLayoutEffect(() => {
+    if (!frontRowShown || !onFrontRowShown) {
+      return
+    }
+    onFrontRowShown(true)
+    return () => onFrontRowShown(false)
+  }, [frontRowShown, onFrontRowShown])
   useLayoutEffect(() => {
     const ids = new Set(older.map((chatView) => chatView.chat.chatId))
     // A chat that leaves the older list no longer counts as a focused older row, even if it folds again.

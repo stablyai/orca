@@ -36,7 +36,10 @@ import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/
 import { assertGitCanRemoveMarker } from '../../../workspaces/removal/symlinked-git-marker'
 import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
 import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
-import { findRegisteredDeletableWorktree } from '../../../workspaces/removal/worktree-removal-safety'
+import {
+  assertNoNestedRegisteredWorktree,
+  findRegisteredDeletableWorktree
+} from '../../../workspaces/removal/worktree-removal-safety'
 import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import { staleExistingWorktreeGuidance } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
@@ -255,6 +258,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       if (current.markerOptions.forbidAnyMarker) {
         await preflight(current.markerOptions)
       }
+      await assertNoNestedRegisteredWorktree(repo.path, canonicalWorktreePath, localOptions)
     },
     removeLinkedPaths: () =>
       removeVerifiedWorktreeLinkedPaths(

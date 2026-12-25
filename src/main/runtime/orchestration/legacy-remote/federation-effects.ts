@@ -9,6 +9,8 @@ export type FederationEffect = {
   createdAt?: number
   /** JSON WorkerTerminalHostScope where a created worktree lives. */
   hostScope?: string
+  /** Ref a created worktree's branch started from. */
+  baseRef?: string
   state?: string
   tabId?: string
   leafId?: string

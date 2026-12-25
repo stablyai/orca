@@ -10,7 +10,7 @@ import {
   TUI_AGENT_DISPLAY_NAMES
 } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword, uniqueKeywords } from '../search/settings-search-keywords'
+import { searchKeywords, uniqueKeywords } from '../search/settings-search-keywords'
 import { botsSearchKeywords } from '../workspace-cleanup/workspace-cleanup-settings-search'
 
 type StaticKeybindingActionId = Exclude<
@@ -207,18 +207,14 @@ const FORMER_TITLE_KEYWORDS_BY_ID = new Map<string, () => string[]>([
   [
     'worktree.palette',
     () =>
-      translateSearchKeyword(
-        'keybindings.searchKeyword.worktreePaletteFormerTitle',
-        'Switch worktree'
-      )
+      searchKeywords([['keybindings.searchKeyword.worktreePaletteFormerTitle', 'Switch worktree']])
   ],
   [
     'tab.openQuickCommandsMenu',
     () =>
-      translateSearchKeyword(
-        'keybindings.searchKeyword.quickCommandsMenuFormerTitle',
-        'Toggle Quick Commands menu'
-      )
+      searchKeywords([
+        ['keybindings.searchKeyword.quickCommandsMenuFormerTitle', 'Toggle Quick Commands menu']
+      ])
   ]
 ])
 

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // A pasted link's first resolve may start a stopped WSL distro; a background re-run of it may not (E9).
 import { renderHook, waitFor } from '@testing-library/react'
+import { useMemo } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -59,30 +60,40 @@ type Props = { query: string; row: Repo; idle?: boolean }
 function render(mode: 'project' | 'task-source', query: string) {
   const setGithubLoading = vi.fn()
   const initialProps: Props = { query, row: repoRow() }
+  const fixture = {
+    disabled: false,
+    handledCrossRepoUrlRef: { current: null },
+    repoSlugCacheRef: { current: new Map() },
+    crossRepoSwitchTarget: mode,
+    githubSourceContext: null,
+    getCachedWorkItems: vi.fn(),
+    fetchWorkItems: vi.fn(),
+    fetchWorkItemsAcrossRepos: vi.fn(),
+    setGithubItems: vi.fn(),
+    setGithubLoading,
+    setCrossRepoPrompt: vi.fn()
+  }
   const view = renderHook(
-    ({ query: debouncedQuery, row, idle = false }: Props) =>
-      useSmartWorkspaceGithubSearch({
+    function useFixture({ query: debouncedQuery, row, idle = false }: Props) {
+      // Keep the repository scope stable across local failure-state renders, as the composer does.
+      const repos = useMemo(() => [row], [row])
+      const repoBackedSearchTargets = useMemo(
+        () => [{ repo: row, githubSourceContext: null }],
+        [row]
+      )
+      return useSmartWorkspaceGithubSearch({
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the link branch reads only these fields.
         foundation: {
+          ...fixture,
           debouncedQuery,
-          disabled: false,
-          handledCrossRepoUrlRef: { current: null },
-          repoSlugCacheRef: { current: new Map() },
-          crossRepoSwitchTarget: mode,
-          repoBackedSearchTargets: [{ repo: row, githubSourceContext: null }],
+          repoBackedSearchTargets,
           selectedRepo: row,
-          githubSourceContext: null,
-          repos: [row],
-          getCachedWorkItems: vi.fn(),
-          fetchWorkItems: vi.fn(),
-          fetchWorkItemsAcrossRepos: vi.fn(),
-          setGithubItems: vi.fn(),
-          setGithubLoading,
-          setCrossRepoPrompt: vi.fn()
+          repos
         } as unknown as Parameters<typeof useSmartWorkspaceGithubSearch>[0]['foundation'],
         sourceQueryWithinLimit: true,
         shouldQueryGithub: !idle
-      }),
+      })
+    },
     { initialProps }
   )
   const settled = () => waitFor(() => expect(setGithubLoading).toHaveBeenLastCalledWith(false))

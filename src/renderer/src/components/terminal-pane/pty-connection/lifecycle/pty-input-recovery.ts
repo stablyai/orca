@@ -8,6 +8,11 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 // Bound connect grace so wedged RPCs cannot suppress input recovery forever; late reattach does not authorize killing pre-existing sessions.
 const TRANSPORT_CONNECT_SETTLE_GRACE_MS = 60_000
 
+export type PtyInputRecovery = {
+  requestRecoveryForUndeliverableInput: (providerRejected?: boolean) => void
+  unregisterUndeliverableWriteHandler: () => void
+}
+
 export function installPtyInputRecovery(session: ConnectPanePtySession): void {
   // Live PTYs with detached bindings can reject input while showing cached frames; remount because dead-session checks cannot detect that state (#8104).
   session.transportConnectInFlightSince = null

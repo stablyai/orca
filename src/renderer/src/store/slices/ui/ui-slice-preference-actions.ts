@@ -2,7 +2,7 @@ import {
   DEFAULT_STATUS_BAR_USAGE_FORMAT,
   normalizeStatusBarUsageFormat
 } from '../../../../../shared/status-bar/status-bar-usage-format'
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { workspaceHostScopeForVisibleHosts } from '../../../../../shared/workspace-view/workspace-host-visibility'
 import { createAgentsViewPreferenceActions } from './ui-slice-agents-view-preference-actions'
@@ -44,9 +44,10 @@ import {
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { createGroupPreferenceActions } from './collapsed-group-toggle'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
-export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
     gitGraphFiltersByWorktree: {},
     sidebarBody: 'workspaces',

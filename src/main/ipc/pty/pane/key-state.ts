@@ -46,10 +46,12 @@ export function rememberPaneKeyForPty(
   }
   // Re-registering a PTY must remove stale reverse lookup for its previous pane key.
   const previousPaneKey = ptyPaneKey.get(ptyId)
-  if (previousPaneKey && previousPaneKey !== normalizedPaneKey) {
-    if (paneKeyPtyId.get(previousPaneKey) === ptyId) {
-      paneKeyPtyId.delete(previousPaneKey)
-    }
+  if (
+    previousPaneKey &&
+    previousPaneKey !== normalizedPaneKey &&
+    paneKeyPtyId.get(previousPaneKey) === ptyId
+  ) {
+    paneKeyPtyId.delete(previousPaneKey)
   }
   if (isReattach && !previousPaneKey) {
     reattachedPtys.add(ptyId)

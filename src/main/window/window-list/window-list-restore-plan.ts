@@ -100,10 +100,11 @@ function orderSecondariesParentsFirst(
   while (remaining.size > 0) {
     let next: IndexedRecord | null = null
     for (const item of remaining.values()) {
-      if ((inDegree.get(item.record.windowKey) ?? 0) === 0) {
-        if (!next || compareIndexed(item, next) < 0) {
-          next = item
-        }
+      if (
+        (inDegree.get(item.record.windowKey) ?? 0) === 0 &&
+        (!next || compareIndexed(item, next) < 0)
+      ) {
+        next = item
       }
     }
     // Break any cycle deterministically by kind rank, then original order.
@@ -186,8 +187,14 @@ export function planWindowRestore(
         prunedKeys.push(key)
         continue
       }
+      const nextKind = verdict.kind ?? secondaryRecord.kind
+      if (supportedSecondaryKinds && !supportedSecondaryKinds.has(nextKind)) {
+        prunedKeys.push(key)
+        continue
+      }
       secondaryRecords.push({
         ...secondaryRecord,
+        kind: nextKind,
         ...('payload' in verdict ? { payload: verdict.payload } : {})
       })
       continue

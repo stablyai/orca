@@ -174,7 +174,7 @@ async function buildStatus(
     : status(configPath, 'partial', `Managed hook missing for events: ${missing.join(', ')}`, true)
 }
 
-/** DSH patch-layer and env-scrub constraints: docs/reference/dsh-harness-integration.md. */
+/** Installs hooks as an Orca-owned block in the DSH patch layer; user entries outside it are preserved. */
 export class DshHookService {
   async refreshManagedScripts(): Promise<void> {
     await refreshManagedScriptIfPresent(getDshManagedScriptPath(), getManagedScript())

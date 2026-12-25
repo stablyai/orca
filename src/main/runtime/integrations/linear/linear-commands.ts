@@ -1,7 +1,7 @@
 import type { RuntimeTerminalShow } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { OrcaRuntimeWithRepositoryCommands } from '../../construction/runtime-repository-command-state'
-import type { RuntimeLinearCommands } from './runtime-linear-connection-commands'
+import type { RuntimeLinearCommands } from './runtime-linear-commands'
 import {
   readWorktreeMetaForHost,
   worktreeRowTarget
@@ -20,9 +20,9 @@ export abstract class OrcaRuntimeWithLinearCommands extends OrcaRuntimeWithRepos
       return Promise.resolve(this.linearCommandsInstance)
     }
     if (!this.linearCommandsPromise) {
-      this.linearCommandsPromise = import('./runtime-linear-connection-commands')
-        .then(({ RuntimeLinearCommands }) => {
-          this.linearCommandsInstance = new RuntimeLinearCommands({
+      this.linearCommandsPromise = import('./runtime-linear-commands')
+        .then(({ createRuntimeLinearCommands }) => {
+          this.linearCommandsInstance = createRuntimeLinearCommands({
             runtimeAvailable: () => this.store !== null,
             showTerminal: (handle) => this.showTerminal(handle),
             resolveWorkspaceSelector: (selector) => this.resolveWorkspaceSelector(selector),

@@ -72,6 +72,7 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
     [linkedId]: mergeWorktreeMetaForWrite(undefined, { displayName: 'Task' })
   }
   const fixtureStore = partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [repo],
     getRepo: (id) => (id === repo.id ? repo : undefined),
     getProjectHostSetups: () => [],

@@ -1,3 +1,4 @@
+import type { AgentSessionLaunchedAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
 import type { CodexHistoryRead } from './journal-domain-codex-history'
 import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
@@ -56,6 +57,7 @@ import type {
   JournalAcpHistoryRow,
   JournalAcpHistoryRowsRead
 } from './journal-domain-acp-history'
+import type { JournalAcpBackgroundTasksRead } from './journal-domain-acp-background-tasks'
 
 export type JournalSqlPointRead = {
   sessionId: string
@@ -88,6 +90,7 @@ export type JournalSqlPointRead = {
     | JournalAcpHistoryRead
     | JournalAcpHistoryItemsRead
     | JournalAcpHistoryRowsRead
+    | JournalAcpBackgroundTasksRead
     | { kind: 'generation'; input: JournalGenerationRead }
     | { kind: 'observer'; input: JournalObserverRead }
     | { kind: 'work'; input: JournalSqlWorkRead }
@@ -102,6 +105,7 @@ export type JournalSqlPointRead = {
     | { kind: 'metadata' }
     | { kind: 'item'; itemId: string }
     | { kind: 'item-detail'; itemId: string }
+    | { kind: 'item-launch-account'; itemId: string }
     | { kind: 'submission'; clientMessageId: string }
     | { kind: 'submission-body'; clientMessageId: string; family?: true }
     | { kind: 'acceptance'; clientMessageId: string }
@@ -146,6 +150,7 @@ export type JournalSqlPointReadResult =
   | { kind: 'acp-history'; history: JournalAcpHistory }
   | ({ kind: 'acp-history-items' } & JournalAcpHistoryItems)
   | { kind: 'acp-history-rows'; rows: JournalAcpHistoryRow[] }
+  | { kind: 'acp-background-tasks'; items: AgentJournalRenderItem[] }
   | { kind: 'generation'; generation: JournalGenerationResult }
   | { kind: 'observer'; observation: JournalObserverResult }
   | { kind: 'work'; answer: JournalSqlWorkResult }
@@ -170,6 +175,7 @@ export type JournalSqlPointReadResult =
     }
   | { kind: 'item'; item: AgentJournalRenderItem | null }
   | { kind: 'item-detail'; item: AgentJournalRenderItem | null }
+  | { kind: 'item-launch-account'; account: AgentSessionLaunchedAccount | undefined }
   | { kind: 'submission'; submission: AgentJournalSubmission | undefined }
   | { kind: 'submission-body'; body: AgentJournalMessageItem | null }
   | { kind: 'acceptance'; receipt: AgentJournalAcceptanceReceipt | null }

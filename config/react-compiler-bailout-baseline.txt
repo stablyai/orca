@@ -37,7 +37,7 @@
 1 src/renderer/src/components/bots/BotAgentLaunchPicker.tsx
 1 src/renderer/src/components/bots/BotGroupChat.tsx
 2 src/renderer/src/components/bots/BotGroupTranscriptOwner.tsx
-1 src/renderer/src/components/bots/ImportBotDialog.tsx
+1 src/renderer/src/components/bots/create/ImportBotDialog.tsx
 1 src/renderer/src/components/bots/github/BotGitHubSetupDialog.tsx
 1 src/renderer/src/components/bots/google/setup-cards/GoogleSetupChoiceCards.tsx
 1 src/renderer/src/components/bots/google/use-google-client-file.ts
@@ -105,7 +105,6 @@
 1 src/renderer/src/components/editor/panel/EditorPanelShell.tsx
 1 src/renderer/src/components/editor/panel/header/editor-header-file-rename.ts
 1 src/renderer/src/components/editor/plugin-editors/PluginCustomEditorFrame.tsx
-2 src/renderer/src/components/editor/review-note-delivery/ReviewNotesSendMenuContent.tsx
 7 src/renderer/src/components/editor/rich-markdown/commands/useRichMarkdownMenuController.ts
 1 src/renderer/src/components/editor/rich-markdown/document/useRichMarkdownReconcileRoundTrip.ts
 1 src/renderer/src/components/editor/rich-markdown/instance/useRichMarkdownEditorInstance.ts
@@ -188,7 +187,7 @@
 2 src/renderer/src/components/native-chat/media/visuals/NativeChatVisualFrame.tsx
 1 src/renderer/src/components/native-chat/media/visuals/use-native-chat-visual-theme.ts
 6 src/renderer/src/components/native-chat/messages/actions/use-native-chat-fork.ts
-4 src/renderer/src/components/native-chat/messages/agent-senders/native-chat-agent-message-sender-source.ts
+2 src/renderer/src/components/native-chat/messages/agent-senders/native-chat-agent-message-sender-source.ts
 6 src/renderer/src/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts.ts
 1 src/renderer/src/components/native-chat/pane/actions/use-native-chat-hand-off.tsx
 1 src/renderer/src/components/native-chat/paste/native-chat-paste-destination.ts
@@ -400,10 +399,9 @@
 1 src/renderer/src/components/sidebar/workspace-card/review/use-workspace-reference-details.ts
 3 src/renderer/src/components/sidebar/workspace-visibility/dialog/WorktreeVisibilityDialog.tsx
 4 src/renderer/src/components/sidebar/worktree-list/drag/host-header-drag.ts
-5 src/renderer/src/components/sidebar/worktree-list/drag/project-group-header-drag.ts
+4 src/renderer/src/components/sidebar/worktree-list/drag/project-group-header-drag.ts
 8 src/renderer/src/components/sidebar/worktree-list/drag/project-header-drag.ts
 2 src/renderer/src/components/sidebar/worktree-list/drag/use-native-autoscroll.ts
-2 src/renderer/src/components/sidebar/worktree-list/drag/use-native-drag.ts
 2 src/renderer/src/components/sidebar/worktree-list/drag/use-pointer-autoscroll.ts
 2 src/renderer/src/components/sidebar/worktree-list/drag/use-pointer-drag.ts
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-reused-array-identity.ts
@@ -473,7 +471,6 @@
 1 src/renderer/src/components/task-page/linear/issues/IssueTable.tsx
 7 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-board.ts
 4 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-filter-selection.ts
-1 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-list-effects.ts
 6 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-list-presentation.ts
 13 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-list-projection.ts
 20 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-list-selection.ts

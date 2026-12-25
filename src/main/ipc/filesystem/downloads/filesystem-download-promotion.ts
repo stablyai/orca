@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { link, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { changeMacosFileFlags } from '../../../filesystem/macos-file-flags'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 
 export function decodeDownloadedFileContent(content: string, encoding: 'utf8' | 'base64'): Buffer {
@@ -11,6 +12,13 @@ export function decodeDownloadedFileContent(content: string, encoding: 'utf8' | 
 export function createSiblingTransferPath(destinationPath: string, suffix: string): string {
   // Keep staging beside destination so promotion rename stays on one volume.
   return join(dirname(destinationPath), `.${randomUUID()}.${suffix}`)
+}
+
+/** iCloud Drive marks the staged dot-file hidden, and the file keeps that flag under its saved name. */
+async function showSavedFileInFinder(filePath: string): Promise<void> {
+  if (process.platform === 'darwin') {
+    await changeMacosFileFlags(filePath, 'nohidden')
+  }
 }
 
 export async function cleanupLocalTransferPath(filePath: string | null): Promise<void> {
@@ -57,6 +65,7 @@ export async function promoteDownloadedFile(
   if (!destinationExisted) {
     await assertDestinationStillUnclaimed(destinationPath)
     await rename(tempPath, destinationPath)
+    await showSavedFileInFinder(destinationPath)
     return
   }
 
@@ -67,6 +76,7 @@ export async function promoteDownloadedFile(
     backupCreated = true
     await rename(tempPath, destinationPath)
     await cleanupLocalTransferPath(backupPath)
+    await showSavedFileInFinder(destinationPath)
   } catch (error) {
     if (backupCreated) {
       await rename(backupPath, destinationPath).catch(() => {})
@@ -98,6 +108,7 @@ export async function promoteDownloadedFileWithoutOverwrite(
     try {
       await (hardLinks ? link(tempPath, target) : copyIntoNewFile(tempPath, target))
       await cleanupLocalTransferPath(tempPath)
+      await showSavedFileInFinder(target)
       return target
     } catch (error) {
       const code = errnoCodeOrUnknown(error)

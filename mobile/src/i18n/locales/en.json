@@ -241,6 +241,7 @@
         "chatFrom": "{{chat}} · from {{source}}",
         "kept": "Orca · {{chat}} wrote over it",
         "owner": "You, in Settings",
+        "cli": "From the Orca CLI",
         "bot": "Forget, from {{chat}}",
         "undo": "Undo",
         "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes"
@@ -1176,6 +1177,7 @@
       "unchecked": "Changes could not be checked",
       "ignoredNamesMore": "{{names}} and more",
       "ignoredNamesCount": "{{names}} +{{value0}}",
+      "archiveHookOnlyInCheckout": "The archive script won't run: it's in the checkout's orca.yaml, but the project root has no orca.yaml.",
       "ignoredUnchecked": "Ignored files could not be fully checked",
       "removeTitle": "Remove workspace",
       "removeFolderMessage": "Remove \"{{name}}\" from Orca? The folder on disk is kept."
@@ -1198,7 +1200,8 @@
       "status": "Status",
       "handOff": "Hand off",
       "handOffToAgent": "To an agent",
-      "handOffToBot": "To a bot"
+      "handOffToBot": "To a bot",
+      "workspaceKept": "Kept \"{{name}}\""
     },
     "workspaceRenameSheet": {
       "title": "Rename Workspace",
@@ -1312,7 +1315,9 @@
       "removeHostFailed": "Could not remove host. Please try again."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "Failed to trust archive script."
+      "trustArchiveScriptFailed": "Failed to trust archive script.",
+      "keptUnconfirmed": "Couldn't check with Git, so Orca kept the workspace.",
+      "keptListed": "Git lists a checkout at this path, so Orca kept the workspace."
     }
   },
   "webShell": {
@@ -2032,7 +2037,11 @@
         "ran": "Ran",
         "automationCreated": "Automation created",
         "automationUpdated": "Automation updated",
-        "waitOver": "Wait over"
+        "waitOver": "Wait over",
+        "ranTimes": "Ran {{count}} times",
+        "didNotFinish": "{{count}} didn't finish",
+        "messages": "{{count}} messages",
+        "since": "since {{time}}"
       },
       "botRequest": {
         "asked": "Asked",
@@ -2073,7 +2082,8 @@
         "permissionAcceptEditsDescription": "Approves file edits and file commands; asks for the rest",
         "permissionAutoDescription": "Reviews approval requests for you",
         "permissionFullAccessCodexDescription": "Never asks; can edit any file and use the network",
-        "permissionFullAccessDescription": "Never asks before edits or commands",
+        "permissionFullAccessDescription": "Never asks; in chats, not even for your ask rules and hooks",
+        "permissionFullAccessSharedDescription": "Never asks before edits or commands",
         "permissionAgentSettings": "{{agent}} settings",
         "permissionFromAgentSettings": "{{mode}}, from {{agent}} settings",
         "clearDescription": "Clear conversation context",
@@ -2095,10 +2105,12 @@
         "noAccess": "no access",
         "earlierMessages_one": "{{count}} earlier message in the thread",
         "earlierMessages_other": "{{count}} earlier messages in the thread",
-        "via": "{{name}} via {{bot}}"
+        "via": "{{name}} via {{bot}}",
+        "itemPlace": "{{source}} {{place}}",
+        "captionPlace": "via {{place}}",
+        "caption": "{{name}} via {{place}}"
       },
       "slackMirror": {
-        "retry": "Retry",
         "switch": "Post this chat to Slack",
         "delete": "Delete from Slack",
         "channel": "Also posts to {{channel}} thread",
@@ -2129,7 +2141,11 @@
         "shortThread": "Slack thread",
         "someonesDm": "Also posts to a DM with {{bot}}",
         "theirDm": "Also posts to {{name}}'s DM with {{bot}}",
-        "thread": "Also posts to the Slack thread"
+        "thread": "Also posts to the Slack thread",
+        "copyText": "Copy text",
+        "reasonEmpty": "There was nothing to post.",
+        "reasonTooLong": "The message is too long for Slack.",
+        "reasonFile": "A file is too large for Slack."
       },
       "dismissDeliveryNotice": "Dismiss",
       "typedBy": {
@@ -2230,6 +2246,17 @@
       },
       "usageLimitActions": {
         "statusUnknown": "Reset time unknown."
+      },
+      "botRuns": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "didNotFinish": "Didn’t finish",
+        "finished": "Finished",
+        "runs": "Runs",
+        "since": "{{count}} runs since {{time}}",
+        "all": "All",
+        "count_one": "{{count}} run",
+        "count_other": "{{count}} runs"
       }
     },
     "hostOfflineBanner": {
@@ -2442,7 +2469,6 @@
       "passed_other": "{{count}} passed",
       "neutral_one": "{{count}} neutral",
       "neutral_other": "{{count}} neutral",
-      "unavailable": "Checks unavailable",
       "stateOpen": "Open",
       "stateMerged": "Merged",
       "stateDraft": "Draft",
@@ -3339,7 +3365,7 @@
       "goal": "Set a goal"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Continue in terminal"
+      "continueInTerminal": "Open a copy in terminal"
     },
     "nativeChatRenderData": {
       "notFoundTitle": "Can't find this conversation yet",
@@ -3968,7 +3994,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Another chat or terminal is opening. Wait, then try again.",
-      "continueInChat": "Continue in chat",
+      "continueInChat": "Resume in new chat",
       "failed": "Couldn't continue in chat. {{detail}}",
       "failedAfterClose": "Couldn't continue in chat. {{detail}} The conversation is in Agent History.",
       "otherJob": "{{process}} is running in this terminal. Quit it, then continue in chat.",
@@ -3978,11 +4004,6 @@
       "uncheckable": "Orca couldn't check what's running in this terminal. Try again.",
       "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again.",
       "workerTaskOpen": "This terminal still has an open worker task. Try again after that task ends."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Chat text",
-      "size": "Size",
-      "moreChat": "More text settings"
     },
     "terminalToolbar": {
       "directionPad": "D-pad",
@@ -4294,7 +4315,8 @@
       "temporaryErrorWithHttpStatusRetryingIn": "Temporary error · retrying in {{duration}} (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "Temporary error · retrying ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetrying": "Temporary error · retrying (HTTP {{httpStatus}})",
-      "waitingForYou": "Waiting for you"
+      "waitingForYou": "Waiting for you",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "message": {
       "copyMessage": "Copy message",
@@ -4351,8 +4373,7 @@
       "harnessSwitched": "Switched from {{from}} to {{to}}",
       "changedFromCli": "Changed from the command line · {{when}}",
       "changedInChat": "Changed in this chat · {{when}}",
-      "changedAt": "Changed · {{when}}",
-      "opensDetails": "Shows the whole notice"
+      "changedAt": "Changed · {{when}}"
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -4549,12 +4570,19 @@
       "metaResets": "Resets {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Auto-continue",
-      "autoContinueAt": "Auto-continue at {{time}}",
       "autoContinueFailed": "Couldn't change auto-continue. Try again.",
       "providerAccounts": "{{agent}} account",
       "providerAccountsNote": "Changes the account for every {{agent}} chat on this computer.",
       "accountOutUntil": "Out until {{time}}",
-      "accountPercentUsed": "{{value}}% used"
+      "accountPercentUsed": "{{value}}% used",
+      "continuesAt": "Continues at {{time}}",
+      "continueAt": "Continue at {{time}}",
+      "continueOnReset": "Continue when it resets",
+      "sessionReached": "Session limit reached",
+      "weeklyReached": "Weekly limit reached",
+      "weeklyModelReached": "Weekly model limit reached",
+      "creditsReached": "Extra usage limit reached",
+      "limitReached": "Usage limit reached"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Waiting for terminal…"
@@ -4728,9 +4756,9 @@
       "chip": "Goal",
       "exitMode": "Exit goal mode",
       "placeholder": "Describe your goal, define measurable outcomes for best results",
-      "pursuing": "Pursuing goal",
-      "set": "Goal set",
-      "paused": "Paused goal",
+      "pursuing": "Goal",
+      "set": "Goal",
+      "paused": "Goal paused",
       "blocked": "Goal blocked",
       "limited": "Goal limited",
       "clear": "Clear goal",
@@ -4912,8 +4940,6 @@
         "template": "Template",
         "dismiss": "Dismiss",
         "notSent": "Couldn't send that to the bot. Try again.",
-        "notNow": "Not now",
-        "heading": "New bot",
         "runsOn": "Runs on {{agent}}",
         "runsOnLike": "Runs on {{agent}}, like {{bot}}",
         "asksFor": "Asks for {{agent}}",
@@ -4923,7 +4949,9 @@
         "agentOff": "Off in Agent settings on {{computer}}",
         "cantRunOn": "Can’t run on {{computer}}",
         "respondOnDesktop": "Open this chat on desktop to respond.",
-        "updateAndRespondOnDesktop": "Update the proposing server and open this chat on desktop."
+        "updateAndRespondOnDesktop": "Update the proposing server and open this chat on desktop.",
+        "fallbackTitle": "New bot offer",
+        "createdCapsule": "Created {{name}}"
       },
       "toolAdded": {
         "added": "Added",
@@ -4943,8 +4971,15 @@
         "noCalls": "No calls yet",
         "lastCall": "Last call {{ago}}",
         "copied": "Copied",
-        "copyUrl": "Copy URL",
-        "copyFailed": "Retry copy"
+        "copyFailed": "Retry copy",
+        "named": "Webhook “{{name}}”",
+        "urlInSettings": "In {{bot}}’s settings, under Webhooks",
+        "urlOnComputer": "Copy its URL from Orca on a computer",
+        "ready": "{{name}} is ready",
+        "gettingLink": "Getting its link…",
+        "pasteLink": "Paste its link into the service that calls it.",
+        "linkTitle": "Webhook link",
+        "keyHidden": "Its key is hidden here. Copy link includes it."
       },
       "memory": {
         "added": "Added",
@@ -4954,64 +4989,34 @@
         "openMemory": "Open memory"
       },
       "google": {
-        "ended": "This Google setup ended.",
-        "receipt": {
-          "change": "Change",
-          "dismissed": "✓ Dismissed",
-          "imported": "✓ You added your team’s file",
-          "chose": "✓ You chose {{what}}",
-          "signedInAs": "✓ Signed in as {{email}}",
-          "signedIn": "✓ Signed in",
-          "done": "✓ Done",
-          "takeOver": "✓ {{bot}} takes over from here",
-          "stopped": "Setup stopped"
-        },
-        "heading": "Connect Google",
         "path": {
           "title": "How should we set it up?",
-          "why": "You create your own Google app, so your sign-in stays on your computer.",
           "doIt": "Do it for me",
           "guideHere": "Guide me here",
           "guideBrowser": "Guide me in my browser",
           "doItNote": "{{bot}} clicks through it",
-          "guideHereNote": "You click, in Orca",
-          "guideBrowserNote": "You click, in your browser"
+          "stays": "Your sign-in stays on your computer.",
+          "guideHereHow": "You click, in Orca",
+          "guideBrowserHow": "You click, with a step at a time here"
         },
-        "notNow": "Not now",
         "progress": {
           "heading": "Setting up Google",
-          "done": "Done",
-          "waiting": "Waiting for you",
-          "working": "Working",
-          "stopped": "Stopped",
-          "doneCount": "{{count}} steps done",
-          "more": "+ {{count}} more steps"
-        },
-        "account": {
-          "title": "Which Google account should I use?",
-          "personal": "Personal account",
-          "work": "Work account",
-          "note": "Every Google Cloud page opens as the account you pick."
-        },
-        "services": {
-          "title": "Which Google services should I use?",
-          "note": "With any of these, I can find people by name. You can add more later."
+          "waiting": "Waiting for you"
         },
         "continue": "Continue",
         "connect": {
-          "titleAccount": "Sign in to connect {{email}}",
-          "title": "Sign in to connect",
-          "onComputer": "Sign in to Google in Orca on your computer.",
-          "signIn": "Sign in to Google"
+          "signIn": "Sign in to Google",
+          "inOrca": "In Orca on your computer",
+          "whichAccount": "Which account should {{bot}} use?",
+          "signedInAs": "You signed in as {{email}}.",
+          "orOnComputer": "To use {{email}}, sign in on your computer.",
+          "finish": "Sign in to finish"
         },
-        "movedDown": "Continued further down.",
         "connected": {
-          "heading": "Google connected",
-          "canUse": "{{bot}} can use {{services}}."
+          "heading": "Google connected"
         },
         "copied": "Copied. Send it to your Google admin.",
         "action": {
-          "onComputer": "For “{{action}}”, use Orca on your computer.",
           "makeNewKey": "Make a new key",
           "importKey": "Import a key file",
           "allow": "Allow {{services}}",
@@ -5023,14 +5028,12 @@
           "copyForAdmin": "Copy for your admin",
           "checkAgain": "Check again",
           "continue": "Continue",
-          "startOver": "Start over"
+          "startOver": "Start over",
+          "orOnComputer": "{{action}} in Orca on your computer"
         },
         "otherAccount": "Switch account",
         "letMe": "Let me do this one",
         "step": {
-          "headingCount": "Your turn · {{n}} of {{total}}",
-          "watching": "Watching the page",
-          "onComputer": "Do this in Google Cloud on your computer.",
           "account": "Sign in to Google",
           "project": "Create a project",
           "apis": "Turn on {{services}}",
@@ -5041,14 +5044,10 @@
           "connect": "Connect and check"
         },
         "done": "Done",
-        "takeOver": "Take over from here",
         "choice": {
           "gmail": "Gmail",
           "calendar": "Calendar",
-          "files": "Drive, Docs and Sheets",
-          "gmailDescription": "Search and read mail, write drafts, send when you say so",
-          "calendarDescription": "See, create and move events",
-          "filesDescription": "Find, read and edit files"
+          "files": "Drive, Docs and Sheets"
         },
         "notes": {
           "project": {
@@ -5058,15 +5057,6 @@
           "apis": {
             "project": "Check the project at the top is the one you just made.",
             "enable": "Click <b>Next</b>, then <b>Enable</b>."
-          },
-          "branding": {
-            "start": "Click <b>Get started</b>.",
-            "name": "App name <b>Orca</b>, and your email as the support email.",
-            "external": "Audience: <b>External</b>.",
-            "internal": "Audience: <b>Internal</b>.",
-            "either": "Audience: <b>External</b> for a Gmail account, <b>Internal</b> for a work account.",
-            "contact": "Your email as the contact email.",
-            "agree": "Tick <b>I agree to the Google API Services: User Data Policy</b>, then <b>Create</b>."
           },
           "links": {
             "domain": "Under <b>App domain</b>, paste the home page and privacy policy links.",
@@ -5081,12 +5071,20 @@
             "type": "Application type: <b>Desktop app</b>, then <b>Create</b>.",
             "agent": "If you see <b>Use this client for an AI-powered agent</b>, tick it.",
             "download": "Click <b>Download JSON</b>. Orca saves the key."
+          },
+          "branding": {
+            "begin": "Click <b>Get started</b>",
+            "app": "App name <b>Orca</b>",
+            "emails": "Your own email for <b>support</b> and <b>contact</b>",
+            "isExternal": "Audience <b>External</b>",
+            "isInternal": "Audience <b>Internal</b>",
+            "isEither": "Audience <b>External</b> for Gmail, <b>Internal</b> for work",
+            "accept": "Tick <b>I agree</b>, then <b>Create</b>"
           }
         },
         "blocker": {
           "stoppedWhy": "Setup stopped: {{reason}}",
           "stopped": "Setup stopped.",
-          "paused": "The setup paused at {{step}}. Everything so far is saved.",
           "yourTurn": "Your turn: {{step}}.",
           "noKey": "Orca needs the app’s key first.",
           "keyGone": "This app’s key no longer works: it was removed in Google Cloud.",
@@ -5096,104 +5094,112 @@
           "needsPermission": "Almost there: allow {{services}}. Google shows a box for each one; tick them all.",
           "apiOff": "{{services}} is turned off in Google Cloud.",
           "adminBlocked": "Your company’s Google admin blocked {{services}}.",
-          "checkFailed": "Orca couldn’t check {{services}}."
+          "checkFailed": "Orca couldn’t check {{services}}.",
+          "pausedHere": "Paused here. Everything so far is saved."
         },
-        "ownerStep": "Step {{step}} of 3",
-        "adminRequest": "Please mark this Google app as Trusted in the Admin console (Security › API controls › Manage third-party app access): {{clientId}}"
+        "adminRequest": "Please mark this Google app as Trusted in the Admin console (Security › API controls › Manage third-party app access): {{clientId}}",
+        "fallbackTitle": "Google setup",
+        "endedCapsule": "Google setup ended",
+        "changeServices": "Change what {{bot}} can use",
+        "changeAccount": "Use another Google account",
+        "connectTitle": "Connect Google",
+        "connectHow": "{{bot}} sets it up for you in Google Cloud.",
+        "dontSetUp": "Don’t set up Google",
+        "account": {
+          "which": "Which Google account?"
+        },
+        "services": {
+          "canUse": "What can {{bot}} use?",
+          "changesToo": "It can read and change what you pick.",
+          "findsNames": "It also looks up names in your contacts."
+        },
+        "keepChatting": "You can keep chatting.",
+        "paused": "Google setup is paused",
+        "savedSoFar": "Everything so far is saved.",
+        "letBot": "Let {{bot}} do it",
+        "capsule": {
+          "stopped": "Google setup stopped"
+        },
+        "stopSetup": "Stop setup"
       },
       "importDone": {
-        "heading": "Import finished",
         "title": "{{name}} came over from {{app}}",
-        "open": "Open",
-        "stayed": "Stayed in {{app}}: {{things}}. Nothing in {{app}} was changed.",
         "unchanged": "Nothing in {{app}} was changed.",
-        "paused": "Automations are paused so nothing runs twice. Turn them on once the old bot is switched off in {{app}}.",
-        "soulOnComputer": "Open the soul and memory in Orca on your computer."
-      },
-      "importPlan": {
-        "comes": "Comes over",
-        "changed": "Comes over with changes",
-        "already": "Already here",
-        "stays": "Stays in {{app}}",
-        "fromAgain": "From {{app}}, again",
-        "from": "From {{app}}",
-        "selected": "{{chosen}} of {{total}} selected · keys and logins are never copied",
-        "importOne": "Import 1 item",
-        "importMany": "Import {{count}} items",
-        "askedOne": "Asked to import 1 item",
-        "askedMany": "Asked to import {{count}} items"
+        "soulOnComputer": "Open the soul and memory in Orca on your computer.",
+        "automations_one": "{{count}} automation",
+        "automations_other": "{{count}} automations",
+        "pausedTitle": "{{things}} paused",
+        "pausedWhy": "Turn them on once the old {{name}} is off.",
+        "openAutomations": "Open automations",
+        "stayedUnchanged": "{{things}} stayed in {{app}}, unchanged."
       },
       "composio": {
-        "heading": "Composio",
-        "step": "Step {{index}} of {{total}}",
         "setUpTitle": "{{app}} needs a one-time setup in Composio",
-        "setUpDeveloperApp": "Create a developer app on {{app}}’s developer site. Composio’s {{app}} page shows how.",
         "setUpAuthConfig": "In Composio, open Auth Configs, add one for {{app}}, and paste your developer app’s keys.",
-        "setUpCheckAgain": "Come back here and choose Check again.",
-        "setUpNotYet": "Composio has no Auth Config for {{app}} yet.",
         "openAuthConfigs": "Open Auth Configs",
         "appGuide": "{{app}} page",
         "checkAgain": "Check again",
         "connectTitle": "Connect {{app}}",
         "connecting": "Waiting for you to finish signing in, in your browser",
-        "connectKeyNote": "Opens Composio to enter your {{app}} API key. Composio keeps it, not Orca.",
-        "connectNote": "Opens {{app}}’s sign-in from Composio in your browser. Composio keeps this sign-in, not Orca.",
-        "signInOnComposio": "Sign in to {{app}} on Composio’s page.",
         "openAgain": "Open again",
-        "cancel": "Cancel",
         "keyFirst": "Add your Composio key first.",
-        "connect": "Connect {{app}}",
-        "byHandCopy": "Copy {{bot}}’s address.",
-        "byHandPaste": "In Composio, open your project’s settings, then Webhooks, and paste it.",
         "byHandOpen": "Open Composio",
         "byHandDone": "Done",
-        "byHandDoneNote": "Orca then turns on {{trigger}} and saves Composio’s signing secret.",
-        "eventsTitle": "Have Composio call {{bot}} on {{trigger}}",
-        "eventsReplaceNote": "Your Composio project already sends its events to another address. Setting this up sends them here instead, and that address stops getting them.",
-        "eventsOneAddressNote": "Orca turns on {{trigger}} for your sign-in. Your Composio project’s events come to Orca at one address, and each goes to the bot it’s for.",
-        "eventsDone": "✓ Set up",
-        "eventsChosenByHand": "Doing it in Composio",
         "eventsReplace": "Replace and set up",
-        "eventsSetUp": "Set it up",
-        "eventsByHand": "Manual setup",
-        "keyAdded": "✓ Key added",
-        "declined": "Dismissed",
         "keyRejectedTitle": "Replace your Composio key",
         "keyTitle": "Add your Composio key",
         "keyRejectedNote": "Composio no longer accepts the saved key. Make a new one in Composio under Settings, API Keys.",
         "keyLabel": "Composio API key",
         "keyPlaceholder": "Paste your key",
-        "keyPurposeOnHost": "Your Composio project key lets the bots on {{host}} use the apps you connect there. It stays on {{host}}; bots never see it.",
-        "keyPurpose": "Your Composio project key lets your bots use the apps you connect there. It stays on your computer; bots never see it.",
-        "checking": "Checking…",
         "replaceKey": "Replace key",
         "addKey": "Add key",
         "getKey": "Get a key",
-        "dismiss": "Dismiss",
-        "goneHeading": "Needs setup",
-        "ready": "Ready",
         "goneTitle": "{{bot}} can’t use {{app}} now",
         "readyTitle": "{{bot}} can now use {{app}}",
         "goneDetail": "Set it up again from the bot’s Tools.",
         "readyAs": "As {{label}}. Your app sign-ins are held by Composio.",
         "custody": "Your app sign-ins are held by Composio.",
         "browseOnComputer": "Browse more apps from the bot’s Tools in Orca on your computer.",
-        "browse": "Browse more apps"
+        "browse": "Browse more apps",
+        "setUpFirst": "Set up {{app}} in Composio",
+        "notSetUpYet": "Not set up yet",
+        "setUpOnce": "You do this once",
+        "setUpMakeApp": "Make a developer app for {{app}}. Composio’s <b>{{app}} page</b> shows how",
+        "setUpAddConfig": "In Composio’s <b>Auth Configs</b>, add one for {{app}} with that app’s keys",
+        "appGuideDoes": "How to make the developer app",
+        "finishInBrowser": "Finish in your browser",
+        "capsule": {
+          "connected": "{{app}} connected",
+          "eventsDone": "Composio calls {{bot}} on {{trigger}}",
+          "keyAdded": "Composio key added",
+          "keyAddedChange": "Composio key added, Change"
+        },
+        "eventsStart": "Start {{bot}} on “{{trigger}}”",
+        "eventsWhy": "Composio tells {{bot}} each time.",
+        "eventsTakesOver": "Composio sends its events to another address now. That one will stop getting them.",
+        "replaceShort": "Replace",
+        "setUpShort": "Set up",
+        "byHandCopyLink": "Tap <b>Copy link</b>",
+        "byHandPasteUrl": "In Composio’s settings, paste it under <b>Webhooks</b>",
+        "byHandFinish": "Come back and tap <b>Done</b>",
+        "eventsUseButtons": "Let Orca set it up",
+        "setUpByHand": "Set it up by hand",
+        "yourComputer": "your computer",
+        "keyStopped": "The old key stopped working",
+        "fallbackTitle": "Composio setup",
+        "connectKept": "Composio keeps the sign-in, not Orca.",
+        "keyForAll": "For all your bots. Stays on {{host}}.",
+        "stopWaiting": "Stop waiting"
       },
       "webhookSetup": {
-        "heading": "Set up a webhook",
-        "on": "On",
-        "hint": "Point your service at this URL",
-        "gettingUrl": "Getting the URL…",
-        "keyAndSecret": "Key and signing secret",
         "headerKey": "Header key",
         "copy": "Copy",
         "signingSecret": "Signing secret",
-        "noSecret": "None",
         "sampleCall": "Sample call",
-        "sampleNote": "Starts a real run",
         "send": "Send",
-        "copiedReceipt": "✓ URL copied"
+        "keysShort": "Key and secret",
+        "notSet": "None",
+        "startsRealRun": "Starts a real run"
       },
       "tool": {
         "needsSignIn": "{{tool}} needs sign-in",
@@ -5203,6 +5209,28 @@
         "cantReach": "Can’t reach {{tool}}",
         "unsupported": "{{tool}} isn’t supported yet",
         "updateNeeded": "{{tool}} needs a newer Orca"
+      },
+      "step": {
+        "asks": "Waiting for you",
+        "done": "Done",
+        "current": "In progress",
+        "stopped": "Paused",
+        "failed": "Failed",
+        "todo": "Not started"
+      },
+      "finishOnComputer": "Finish it in Orca on your computer",
+      "importPlan": {
+        "bringAgain": "Bring {{name}} over from {{app}} again",
+        "bring": "Bring {{name}} over from {{app}}",
+        "things": "{{count}} things come over.",
+        "nothingPicked": "Nothing is picked.",
+        "pick": "Pick what comes over",
+        "bringOver": "Bring it over",
+        "bringing": "Bringing {{name}} over",
+        "neverCopied": "Keys and logins are never copied.",
+        "leftOutTitle": "Left out",
+        "alreadyTitle": "Already here",
+        "staysTitle": "Stays in {{app}}"
       }
     },
     "eventRow": {
@@ -5410,8 +5438,7 @@
       "waitingUntil": "Waiting until {{time}}",
       "updated": "Updated",
       "created": "Created",
-      "ran": "Ran",
-      "didNotStart": "{{name}} didn’t start"
+      "ran": "Ran"
     },
     "botContext": {
       "soulUpdated": "Soul updated",
@@ -5425,6 +5452,35 @@
       "earlierMessages": "Earlier messages",
       "notCarriedOver": "Not carried over",
       "carriedOver": "Carried over"
+    },
+    "card": {
+      "savedForLater": "{{what}} saved for later",
+      "moreOptions": "More options",
+      "notNow": "Not now",
+      "copyLink": "Copy link",
+      "paste": "Paste"
+    },
+    "question": {
+      "fromChat": "From {{chat}}",
+      "saved": "Question saved in Items",
+      "answer": "Answer",
+      "notSent": "Couldn’t send your answer. Try again.",
+      "movedOn": "This question was already answered.",
+      "typeAnswer": "Type your answer",
+      "answering": "Answering “{{question}}”",
+      "stopAnswering": "Stop answering",
+      "ownWords": "Answer in your own words",
+      "readMore": "Tap to read more",
+      "wordsOnly": "An answer here is words only. Close this to send files to the chat.",
+      "noLongerOpen": "This no longer needs an answer. Close this to go back to the chat.",
+      "openInItems": "Open in Items"
+    },
+    "turnEffects": {
+      "automationUpdated": "{{name}} updated",
+      "automationCreated": "{{name}} created",
+      "remembered_one": "{{count}} thing remembered",
+      "remembered_other": "{{count}} things remembered",
+      "title": "What changed"
     }
   },
   "sourceControl": {
@@ -7015,17 +7071,20 @@
       "changeTemplate": "Change template, {{name}}"
     },
     "connectorOffer": {
-      "connected": "Connected",
       "paused": "Paused until {{host}} signs in to Orca.",
-      "onComputer": "Connect it in Orca on your computer, from the card in this chat.",
-      "addGitHubAccess": "Add repositories or organizations in Orca on your computer, from the card in this chat.",
-      "addWorkspace": "Add another workspace in Orca on your computer, from the card in this chat.",
-      "slack": "Chat with the bot from Slack channels and direct messages.",
-      "google": "Let the bot work in your Gmail, Calendar and Drive, and start automations on new mail.",
-      "linear": "Hand the bot issues by @mentioning or assigning it, and start automations on Linear events.",
-      "github": "Hand the bot work by @mentioning it, and start automations on GitHub events.",
-      "heading": "Connect a service",
-      "connect": "Connect {{service}}"
+      "connect": "Connect {{service}}",
+      "slackWhy": "Message {{bot}} from Slack.",
+      "googleWhy": "So {{bot}} can use your mail, calendar and files.",
+      "linearWhy": "Give {{bot}} issues from Linear.",
+      "githubWhy": "Mention {{bot}} on issues and pull requests.",
+      "ghSignedOut": "GitHub is signed out on {{host}}",
+      "ghRunLogin": "Run gh auth login there.",
+      "copyCommand": "Copy command",
+      "addAccess": "Add access",
+      "addMore": "Give {{bot}} more of {{service}}",
+      "moreGitHub": "More repositories or organizations",
+      "moreWorkspaces": "Another workspace",
+      "connectedCapsule": "{{service}} connected"
     },
     "section": {
       "title": "Bots",
@@ -7662,6 +7721,8 @@
       "showMoreWorkers_other": "Show {{count}} more workers",
       "moreMatches_one": "{{count}} more match. Search for more of a name to narrow it.",
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
+      "moreRuns_one": "{{count}} more run",
+      "moreRuns_other": "{{count}} more runs",
       "readFailedTitle": "Couldn’t load chats",
       "runningCount": "{{count}} running",
       "needsYouCount": "{{count}} needs you",
@@ -7702,8 +7763,6 @@
     "items": {
       "chat": {
         "opensInItems": "Opens in Items",
-        "moreItems": "+{{count}} more",
-        "commentOn": "On",
         "marked": "Marked {{items}} done",
         "canceled": "Canceled {{items}}",
         "added": "Added {{items}}",
@@ -7722,12 +7781,10 @@
         "youMoved": "You moved {{items}} to {{status}}",
         "youChanged": "You changed {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} changes",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "Added and moved {{items}} to {{status}}",
         "addedAndAsked": "Added and asked you about {{items}}",
         "addedAndDone": "Added and marked {{items}} done",
         "addedAndCanceled": "Added and canceled {{items}}",
-        "openChat": "Open {{chat}}",
         "byChat": {
           "moved": "{{chat}} moved {{items}} to {{status}}",
           "askedYou": "{{chat}} asked you about {{items}}",
@@ -7744,7 +7801,25 @@
         "forBotLead": "For",
         "forBot": "For {{name}}",
         "itemUpdate": "Item update",
-        "itemUpdateForBot": "Item update, for {{name}}"
+        "itemUpdateForBot": "Item update, for {{name}}",
+        "card": {
+          "itemsAdded_one": "{{count}} item added",
+          "itemsAdded_other": "{{count}} items added",
+          "itemsDone_one": "{{count}} item done",
+          "itemsDone_other": "{{count}} items done",
+          "itemsUpdated_one": "{{count}} item updated",
+          "itemsUpdated_other": "{{count}} items updated",
+          "byYou": "by you",
+          "byAnotherAgent": "by another agent",
+          "inChat": "in {{chat}}",
+          "newStatus": "New · {{status}}",
+          "forOwner": "for {{name}}",
+          "stateWith": "{{state}} · {{context}}",
+          "commented": "Commented · {{status}}",
+          "linkedTo": "Linked {{name}} · {{status}}",
+          "linked": "Linked · {{status}}",
+          "fromChat": "From {{chat}}"
+        }
       },
       "status": {
         "planned": "Planned",
@@ -7959,7 +8034,8 @@
         "heldImagesLimit": "Your answers go as one comment, which takes up to {{max}} photos. Remove some and try again.",
         "heldSkillsLimit": "Your answers go as one comment, which takes up to {{max}} skills. Remove some and try again.",
         "heldTextLimit": "Your answers go as one comment, which takes up to {{max}} characters. Shorten an answer and try again.",
-        "sending": "Sending…"
+        "sending": "Sending…",
+        "answeredCount": "{{count}} of {{total}} answered"
       },
       "readFailedClosedPage": "Couldn’t read more closed items.",
       "skillLimit": "Message not sent. Keep at most {{limit}} selected skill files and try again.",
@@ -8305,8 +8381,6 @@
       "startAgent": "Start {{agent}}",
       "stepReply": "First message",
       "retryFailed": "Could not try again. Try in a moment.",
-      "subtitle": "Your new bot · runs your {{agent}}",
-      "setup": "Setup",
       "failed": "Couldn’t finish setting up",
       "tryAgain": "Try again",
       "reading": "Getting to know your setup…",
@@ -8335,7 +8409,9 @@
       "toolsDone": "Looked at your MCP servers",
       "toolsNone": "No MCP servers yet",
       "toolsOne": "1 MCP server: {{names}}",
-      "toolsMany": "{{count}} MCP servers: {{names}}"
+      "toolsMany": "{{count}} MCP servers: {{names}}",
+      "settingUp": "Setting up {{name}}",
+      "fewMoments": "This takes a few moments."
     },
     "accessRequest": {
       "review": "Review"
@@ -8668,6 +8744,12 @@
         "already": "{{workspace}} already has Orca in Slack. Press Allow there to add {{name}}.",
         "waitingDetail": "Finish in Slack. If an admin has to approve Orca, come back here once they do.",
         "continue": "Continue in Slack"
+      },
+      "admin": {
+        "ask": "Ask your admin",
+        "asked": "Your Slack admin has been notified.",
+        "check": "Check again",
+        "denied": "Slack didn’t allow this. Only your Slack admin can change that."
       }
     },
     "cloudSignIn": {
@@ -9618,6 +9700,7 @@
       "workspaceHostAmbiguous": "Its workspace spans more than one host, so it has no single owner."
     },
     "runFailures": {
+      "precheckExitLine": "Exit {{exitCode}} · {{line}}",
       "noDispatchHost": "No Orca window was available to launch the automation.",
       "unevaluableSchedule": "Orca could not evaluate this automation and skipped the occurrence.",
       "noRunnableHost": "This automation has no host to run on.",
@@ -9675,6 +9758,7 @@
       "agentCommandMissing": "Automation agent did not start; this host could not run its command ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} did not report a result within 6 hours. Open the chat before running again.",
       "agentUnconfirmedAfterRestart": "{{agent}} could not confirm this run after Orca restarted. Open its workspace before running again.",
+      "agentStoppedOnError": "{{agent}} stopped on an error before it finished this run.",
       "agentStoppedReporting": "{{agent}} stopped reporting this run's result. Open the chat before running again.",
       "blocked": {
         "trustWorkspace": "The agent is waiting for you to trust this folder.",
@@ -9826,6 +9910,11 @@
                 "message": "Codex usage updates the next time Codex runs."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "No usage in this window yet"
+              }
+            },
             "1804cd8c3f": "Refreshing sign-in",
             "bf2e739f18": "Sign-in unavailable",
             "f8f0f9d8cc": "Network issue",
@@ -9877,6 +9966,9 @@
           },
           "StatusBar": {
             "c676918adc": "System default"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Earlier reading from {{time}}"
           }
         }
       }
@@ -9982,6 +10074,7 @@
           "museApiKeySignIn": "Muse usage is unavailable. Muse is signed in with an API key, not a subscription.",
           "museNoAllowance": "Muse usage is unavailable. This account has no Muse subscription allowance.",
           "museAllowanceNotReported": "Muse usage is unavailable. Muse did not report a subscription allowance.",
+          "museUsageNotReported": "Muse has not reported usage in this window yet. Usage appears after you next use Muse.",
           "opencodeGoFailedStatus": "OpenCode Go usage request failed ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go usage request failed (network error)",
           "opencodeGoFailedErrorName": "OpenCode Go usage request failed ({{errorName}})",
@@ -10006,6 +10099,7 @@
           "antigravityNoQuotaReported": "Antigravity usage is not available. The Antigravity CLI did not report a quota.",
           "antigravityNoQuotaReportedExit": "Antigravity usage is not available. The Antigravity CLI did not report a quota (exit {{code}}).",
           "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
+          "antigravityAccountUnconfirmed": "Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.",
           "antigravityRefreshCancelled": "Antigravity usage refresh was cancelled.",
           "antigravityCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer (found {{detectedVersion}}). Update the agy CLI to show quota in the status bar.",
           "antigravityCliVersionUnreadable": "Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to {{minVersion}} or newer.",
@@ -10550,6 +10644,18 @@
       "placeholder": "Email",
       "title": "Enter your work email",
       "unknownCompany": "This email isn’t set up for company sign-in."
+    }
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Comment by {{author}} marked as abuse",
+      "duplicate": "Comment by {{author}} marked as duplicate",
+      "lowQuality": "Comment by {{author}} marked as low quality",
+      "offTopic": "Comment by {{author}} marked as off-topic",
+      "outdated": "Comment by {{author}} marked as outdated",
+      "resolved": "Comment by {{author}} marked as resolved",
+      "spam": "Comment by {{author}} marked as spam",
+      "hidden": "Hidden comment by {{author}}"
     }
   }
 }

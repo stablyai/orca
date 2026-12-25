@@ -2,7 +2,6 @@ import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode
 } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import '../terminal-layout-leaf-traversal'
 import { collectLayoutLeafIdsInOrder } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { normalizeTerminalLayoutSnapshot } from '../terminal-layout-normalization'
 import { resolveTerminalLayoutActiveLeafId } from '../ownership/terminal-layout-active-leaf'

@@ -276,10 +276,8 @@ function hasAncestorInSet(gitPath: string, directories: ReadonlySet<string>): bo
 export function findContainingSubmodule(submodulePaths: string[], gitPath: string): string | null {
   let best: string | null = null
   for (const sub of submodulePaths) {
-    if (gitPath === sub || gitPath.startsWith(`${sub}/`)) {
-      if (!best || sub.length > best.length) {
-        best = sub
-      }
+    if ((gitPath === sub || gitPath.startsWith(`${sub}/`)) && (!best || sub.length > best.length)) {
+      best = sub
     }
   }
   return best

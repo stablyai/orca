@@ -69,8 +69,8 @@ import { appStoreActions } from '@/store/actions'
 
 const NO_BOTS: readonly Bot[] = []
 const NO_KEYS: ReadonlySet<string> = new Set()
-// Project, title, two body lines and the context line; rows measure themselves once mounted.
-const ROW_HEIGHT_ESTIMATE_PX = 120
+// Title, two body lines and the context line; rows measure themselves once mounted.
+const ROW_HEIGHT_ESTIMATE_PX = 96
 const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
 
 /**

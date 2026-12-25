@@ -1,4 +1,4 @@
-/** Pinned external Node runtime (docs/reference/node-runtime-design.html D1). Keep erasable TypeScript only:
+/** Pinned external Node runtime. Keep erasable TypeScript only:
  * Node build scripts import via type stripping, which rejects enums/namespaces/parameter properties. */
 
 export const SERVER_TARGETS = [
@@ -56,7 +56,7 @@ export type NodeRuntimeAsset = {
 // @generated-begin by config/scripts/node-runtime/archive-identity/update-node-runtime-pin.mjs
 export const NODE_RUNTIME_PIN: NodeRuntimePin = {
   version: '24.22.3',
-  electron: '45.6.1',
+  electron: '45.8.0',
   napi: 10,
   headers: {
     file: 'node-v24.22.3-headers.tar.gz',

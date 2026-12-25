@@ -36,12 +36,13 @@ export function WorktreeCardLineEnd({
 }: {
   card: WorktreeCardController
   status: TitleStatus
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const markId = useId()
   const countId = useId()
   const { lineageChildCount, lineageCollapsed, onLineageToggle } = card
-  const fold = lineageChildCount > 0 && onLineageToggle ? onLineageToggle : null
+  const fold =
+    !card.windowMarkerOwnerKey && lineageChildCount > 0 && onLineageToggle ? onLineageToggle : null
   const showCount = fold !== null && lineageCollapsed
   const mark = worktreeLineMark(status)
   const label =
@@ -49,6 +50,10 @@ export function WorktreeCardLineEnd({
       ? t('browserTab.pendingPrompt', 'Page is waiting for a response')
       : mark && getWorktreeStatusLabel(mark)
   const foldDescribedBy = [showCount && countId, mark && markId].filter(Boolean).join(' ')
+  // Open in another window: only its state shows, before the window icon.
+  if (card.windowMarkerOwnerKey && !mark) {
+    return null
+  }
   return (
     <span className="relative flex h-5 shrink-0 items-center gap-1.5 not-can-hover:pr-7">
       {showCount ? (

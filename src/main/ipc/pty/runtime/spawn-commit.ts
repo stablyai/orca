@@ -1,4 +1,3 @@
-import '../spawn/spawn-outcome'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
 import {
   isNativeWindowsLocalPtySpawn,

@@ -15,6 +15,7 @@ import {
   WORKTREE_ID_SEPARATOR
 } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { MARKDOWN_PREVIEW_ID_PREFIX } from '../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import {
   parseEditorFileId,
@@ -120,6 +121,10 @@ export function createWslDriveUncRewriter(scope: WslDriveUncRewriteScope): WslDr
       return value.slice(0, bar) === LOCAL_EXECUTION_HOST_ID
         ? `${value.slice(0, bar + 1)}${identity(value.slice(bar + 1))}`
         : value
+    }
+    if (value.startsWith(MARKDOWN_PREVIEW_ID_PREFIX)) {
+      const documentId = value.slice(MARKDOWN_PREVIEW_ID_PREFIX.length)
+      return `${MARKDOWN_PREVIEW_ID_PREFIX}${identity(documentId)}`
     }
     const editor = parseEditorFileId(value)
     if (editor) {

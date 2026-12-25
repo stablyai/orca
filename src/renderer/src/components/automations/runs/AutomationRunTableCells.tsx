@@ -7,8 +7,15 @@ import type {
   AutomationRunStatus
 } from '../../../../../shared/automations/history/automation-run'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import {
+  getAutomationPrecheckSkipDetail,
+  type AutomationPrecheckSkipDetail
+} from '../../../../../shared/automations/launch/automation-precheck'
 import type { AutomationRunsDashboardRun } from './automation-runs-dashboard-model'
-import { formatAutomationDateTime } from '../automation-page-parts'
+import {
+  formatAutomationDateTime,
+  formatAutomationPrecheckSkipDetail
+} from '../automation-page-parts'
 import { formatAutomationCost, getAutomationUsageStatusLabel } from './automation-usage-model'
 import { AutomationRunStatusLabel } from './AutomationRunStatusDot'
 import { formatAutomationRunLabel } from './automation-run-identity-label'
@@ -73,7 +80,14 @@ export const AutomationRunTableCells = React.memo(function AutomationRunTableCel
           {automationName}
         </div>
       ) : null}
-      <AutomationRunResultCell status={run.status} />
+      <AutomationRunResultCell
+        status={run.status}
+        precheckSkipDetail={
+          automationName === undefined
+            ? getAutomationPrecheckSkipDetail(run)
+            : run.precheckSkipDetail
+        }
+      />
       <AutomationRunWorkspaceCell
         workspaceId={run.workspaceId}
         workspaceDisplayName={run.workspaceDisplayName}
@@ -123,11 +137,32 @@ function AutomationRunIdentityCell(
   )
 }
 
-function AutomationRunResultCell({ status }: { status: AutomationRunStatus }): React.JSX.Element {
-  return (
+function AutomationRunResultCell({
+  status,
+  precheckSkipDetail
+}: {
+  status: AutomationRunStatus
+  precheckSkipDetail: AutomationPrecheckSkipDetail | null
+}): React.JSX.Element {
+  const t = useTranslate()
+  const detail = precheckSkipDetail
+    ? formatAutomationPrecheckSkipDetail(precheckSkipDetail, t)
+    : null
+  const label = (
     <div className="flex min-w-0 justify-start">
       {/* Shrink so a long translation truncates instead of overflowing into Workspace. */}
       <AutomationRunStatusLabel status={status} className="shrink" />
+    </div>
+  )
+  if (!detail) {
+    return label
+  }
+  return (
+    <div className="min-w-0">
+      {label}
+      <div className="mt-0.5 truncate text-xs text-muted-foreground" title={detail}>
+        {detail}
+      </div>
     </div>
   )
 }

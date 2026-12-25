@@ -78,6 +78,13 @@ describe('wsl_move chats paused without proof', () => {
     expect(finished).toMatchObject({ outcome: 'finished', unproven_chats_bucket: '1' })
     expect(wslMoveSchema.parse(finished)).toEqual(finished)
     expect(JSON.stringify(finished)).not.toContain('chat-a')
+
+    const crashed = runTrackedWslMove(deps, 'user', async (tracked) => {
+      await tracked.quiesce.sleepWorkspaces(['w1'], [])
+      throw new Error('crashed')
+    })
+    await expect(crashed).rejects.toThrow('crashed')
+    expect(rows('wsl_move').at(-1)).toMatchObject({ outcome: 'reset', unproven_chats_bucket: '1' })
   })
 })
 

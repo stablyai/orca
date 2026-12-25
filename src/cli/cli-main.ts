@@ -215,7 +215,8 @@ export async function runCliMain(
           remotePairingCode,
           remoteEnvironment,
           resolveOrchestrationCliExecutable(),
-          argv
+          argv,
+          storeEnvironment !== null
         )
         return client
       },

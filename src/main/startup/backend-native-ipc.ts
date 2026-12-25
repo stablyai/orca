@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
+import { hiddenKeybindingActionIds } from '../../shared/keybindings/hidden-actions'
 import { getUnavailableKeybindingActionIds } from '../../shared/keybindings/keybinding-feature-gates'
 import {
   createDefaultLocalOrcaProfile,
@@ -136,7 +137,9 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
           : settings.nonMacSearchKeybindingSeed) === 'legacy',
       getFloatingWorkspaceShortcutsActive: () =>
         areFloatingWorkspaceShortcutsActive(nativeSettings.getSettings()),
-      getUnavailableActionIds: () => getUnavailableKeybindingActionIds(nativeSettings.getSettings())
+      getUnavailableActionIds: () =>
+        getUnavailableKeybindingActionIds(nativeSettings.getSettings()),
+      getHiddenActionIds: () => hiddenKeybindingActionIds(nativeSettings.getSettings())
     })
   let keybindings = createKeybindings()
   let hydratedKeybindings = false

@@ -50,6 +50,9 @@ export const EMULATOR_COMMAND_NAMES = [
   'emulatorPermissions',
   'emulatorAx',
   'emulatorLogcat',
+  'emulatorOpenUrl',
+  'emulatorScreenshot',
+  'emulatorReadCapture',
   'emulatorKill',
   'emulatorShutdown',
   'emulatorExecRaw'

@@ -88,7 +88,7 @@ export function toWindowsWslUncPath(linuxPath: string, distro: string): string {
  * WSL shows Linux name characters a Windows path cannot hold as U+F000 plus the character, on 9p
  * and drvfs alike. Without this, the file `a\b` would become the nested path `a` then `b`.
  */
-function toWindowsWslNameChars(linuxPath: string): string {
+export function toWindowsWslNameChars(linuxPath: string): string {
   return linuxPath.replace(/[\\:*?"<>|]/g, (char) =>
     String.fromCharCode(0xf000 + char.charCodeAt(0))
   )

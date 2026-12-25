@@ -29,9 +29,7 @@ export const UPDATE_CHECK_STALL_TIMEOUT_MS = 45_000
 export const MAC_DEFERRED_STAGING_TIMEOUT_MS = 120_000
 
 export type CheckFailureSource = 'event' | 'promise' | 'fallback-promise'
-export type MissingManifestPrereleaseFallbackResult = { userInitiated: boolean }
 export type ReleaseFeedPreflightFailure = 'manifest-unavailable' | 'release-not-ready'
-export type ReleaseFeedPreflightResult = 'ready' | 'not-available'
 export type UpdateInstallMode =
   | 'interactive'
   | 'supervised-headless-serve'

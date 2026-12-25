@@ -34,6 +34,7 @@ import {
   buildWindowMenuState,
   canMoveFocusedTabToNewWindow,
   canMoveFocusedWindowBackToMain,
+  focusedWindowMovesBackOnlyToMain,
   canMoveFocusedWorkspaceToNewWindow
 } from './main-window-menu-state'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
@@ -58,7 +59,8 @@ function syncWindowMenuFocusInPlace(): void {
     allWindowKeys: keys,
     canMoveWorkspaceToNewWindow: canMoveFocusedWorkspaceToNewWindow(),
     canMoveTabToNewWindow: canMoveFocusedTabToNewWindow(),
-    canMoveBackToMainWindow: canMoveFocusedWindowBackToMain()
+    canMoveBackToMainWindow: canMoveFocusedWindowBackToMain(),
+    moveBackLandsOnlyInMain: focusedWindowMovesBackOnlyToMain()
   })
 }
 

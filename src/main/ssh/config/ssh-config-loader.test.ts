@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { searchSshConfigHosts } from './ssh-config-host-picker'
 import {
   loadUserSshConfig,
-  loadUserSshConfigWithText,
+  loadUserSshConfigText,
   parseSshConfig,
   sshConfigHostsToTargets
 } from './ssh-config-parser'
@@ -249,9 +249,8 @@ Host 'quoted-key' team#1 # comment
       'Include recursive.conf\nHost nested\n  HostName nested.example.com\n'
     )
 
-    const { hosts, text } = loadUserSshConfigWithText()
-    expect(text.match(/^Host shared$/gm)).toHaveLength(2)
-    expect(hosts.map((host) => host.host)).toEqual(['shared', 'nested', 'recursive'])
+    expect(loadUserSshConfigText().match(/^Host shared$/gm)).toHaveLength(2)
+    expect(loadUserSshConfig().map((host) => host.host)).toEqual(['shared', 'nested', 'recursive'])
   })
 })
 
@@ -324,6 +323,7 @@ describe('ssh config IdentityFile', () => {
         'Host multi-key',
         '  IdentityFile /keys/primary',
         '  IdentityFile /keys/fallback',
+        '  IdentityFile /keys/primary',
         'Host none-then-key',
         '  IdentityFile none',
         '  IdentityFile /keys/explicit',
@@ -360,6 +360,9 @@ describe('ssh config IdentityFile', () => {
       { label: 'none-then-key', identityFile: '/keys/explicit', identityFileNone: undefined },
       { label: 'key-then-none', identityFile: '/keys/explicit', identityFileNone: undefined }
     ])
+    expect(
+      sshConfigHostsToTargets(hosts, new Set()).flatMap((target) => target.identityFiles ?? [])
+    ).toEqual(['/keys/primary', '/keys/fallback'])
   })
 })
 

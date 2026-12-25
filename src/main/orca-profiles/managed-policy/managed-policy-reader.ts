@@ -19,6 +19,7 @@ import {
   loadWindowsNativeRegistry,
   type WindowsNativeRegistryValue
 } from '../../windows/windows-native-registry'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
 const OS_TOOL_TIMEOUT_MS = 4_000
 
@@ -61,15 +62,6 @@ async function readDevOverrideManagedPolicy(
   return null
 }
 
-function isMissingFileError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-  )
-}
-
 async function readMacOsManagedPolicy(
   paths: readonly string[] = getMacOsManagedPreferencesPaths(safeUsername())
 ): Promise<OrcaManagedPolicyLoadState> {
@@ -78,7 +70,7 @@ async function readMacOsManagedPolicy(
     try {
       stats = await lstat(plistPath)
     } catch (error) {
-      if (isMissingFileError(error)) {
+      if (isDefinitiveAbsence(error)) {
         continue
       }
       return {
@@ -249,7 +241,7 @@ export async function readLinuxManagedPolicyFromPath(
   try {
     stats = await lstat(policyPath)
   } catch (error) {
-    if (isMissingFileError(error)) {
+    if (isDefinitiveAbsence(error)) {
       return { status: 'none' }
     }
     return {

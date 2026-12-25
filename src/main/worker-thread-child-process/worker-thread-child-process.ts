@@ -1,4 +1,5 @@
 import { assertWslNotLatchedAbsent } from '@orca/process-host/wsl-not-installed-latch'
+import { monotonicNow } from '../../shared/concurrency/deadline-settle-notifier'
 import { LazyWorkerThreadHost } from '../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import { createChildProcessWorker } from './child-process-worker-factory'
@@ -22,6 +23,7 @@ export { isWorkerChildStdinWriteError, WorkerThreadChildProcess }
 
 // Amortize worker startup across nearby probes without holding an idle isolate for minutes.
 export const IDLE_TEARDOWN_MS = 45_000
+const MAX_START_RETRY_DELAY_MS = 5 * 60_000
 
 /** Error code for a child whose worker died: its pipes closed with the worker, but no close event will arrive. */
 export const WORKER_CHILD_ABANDONED_CODE = 'ERR_ORCA_WORKER_CHILD_ABANDONED'
@@ -45,8 +47,9 @@ export class WorkerThreadChildProcessHost {
   private nextId = 1
   private workerAnswered = false
   private workerError: string | null = null
-  // A worker that dies before answering anything is broken here (e.g. an unloadable chunk); stop offering it.
-  private failedToStart = false
+  // Consecutive workers that died before answering; one may be transient, an unloadable chunk is not, so back off.
+  private startFailures = 0
+  private retryStartAt = 0
   // Settles true on the current worker's 'ready', false if it exits first.
   private ready: { promise: Promise<boolean>; settle: (ready: boolean) => void } | null = null
 
@@ -73,9 +76,9 @@ export class WorkerThreadChildProcessHost {
     })
   }
 
-  /** Starts or reuses the worker; false while it cannot run, including during an idle retirement or after it failed to start. */
+  /** Starts or reuses the worker; false while it cannot run. After a failed start, false until a replacement answers. */
   available(): boolean {
-    return this.ensureWorker()
+    return this.ensureWorker() && (this.startFailures === 0 || this.workerAnswered)
   }
 
   /** True once the worker has loaded its entry; false if it can't start or dies first. */
@@ -89,11 +92,10 @@ export class WorkerThreadChildProcessHost {
   }
 
   private ensureWorker(): boolean {
-    // A worker that died before answering is not started again; direct spawns report it unavailable.
-    if (this.failedToStart) {
-      return false
-    }
     if (!this.host.current) {
+      if (monotonicNow() < this.retryStartAt) {
+        return false
+      }
       // A fresh worker (first use or after idle teardown) has not proven it starts yet.
       this.workerAnswered = false
       this.workerError = null
@@ -210,6 +212,7 @@ export class WorkerThreadChildProcessHost {
 
   private route(event: WorkerThreadServerEvent): void {
     this.workerAnswered = true
+    this.startFailures = 0
     if (event.type === 'discovered') {
       this.discoveries.get(event.id)?.(event.result)
       return
@@ -266,9 +269,14 @@ export class WorkerThreadChildProcessHost {
   // Worker death closes stdin for graceful stop but proves no child exit; omit close so drain windows/home locks still expire normally.
   private abandonAll(message: string): void {
     this.ready?.settle(false)
-    if (!this.workerAnswered && !this.failedToStart) {
-      this.failedToStart = true
-      console.warn(`[worker-thread-child-process] worker died before answering. ${message}`)
+    if (!this.workerAnswered) {
+      if (this.startFailures === 0) {
+        console.warn(`[worker-thread-child-process] worker died before answering. ${message}`)
+      }
+      // The first retry is immediate; repeated failures wait 1 s, 3 s, 7 s and so on.
+      this.retryStartAt =
+        monotonicNow() + Math.min((2 ** this.startFailures - 1) * 1_000, MAX_START_RETRY_DELAY_MS)
+      this.startFailures++
     }
     this.workerAnswered = false
     this.workerError = null

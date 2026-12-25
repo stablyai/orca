@@ -23,6 +23,13 @@ export function classifyHiddenOutputSnapshotReject(
     : { kind: 'retry-worthy', source: 'host' }
 }
 
+export type HiddenOutputSnapshotSerialize = {
+  serializeHiddenOutputSnapshot: (
+    ptyId: string,
+    opts: { scrollbackRows?: number }
+  ) => Promise<HiddenOutputSnapshotResult>
+}
+
 export function bindSerializeHiddenOutputSnapshot(session: ConnectPanePtySession): void {
   session.serializeHiddenOutputSnapshot = async function (
     ptyId: string,

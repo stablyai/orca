@@ -141,7 +141,8 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
         await created.ensureForRuntimeCall(environmentId, () => true, true)
         return true
       },
-      reconnectRequested: (environmentId) => created.reconnectRequested(environmentId),
+      reconnectRequested: (environmentId, evenIdleStopped) =>
+        created.reconnectRequested(environmentId, evenIdleStopped),
       ...runGate
     })
   )

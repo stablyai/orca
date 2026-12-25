@@ -93,10 +93,12 @@ export async function rejectedSendRefusal(
   send: RejectedSend | null | undefined
 ): Promise<Delivery> {
   // Read just after the rejection, so the latest Stop is the one that could have caused it.
-  if (send && stopMayHaveRejected(send)) {
-    if (personStopTookBack(send, await savedStop(chat, link.sessionId))) {
-      return refused('conversation_cancelled')
-    }
+  if (
+    send &&
+    stopMayHaveRejected(send) &&
+    personStopTookBack(send, await savedStop(chat, link.sessionId))
+  ) {
+    return refused('conversation_cancelled')
   }
   const fact = readAgentSessionFailureFact(send?.rejection)
   const agent = chat.deps?.store?.getConversation(link.sessionId)?.provider ?? link.agent

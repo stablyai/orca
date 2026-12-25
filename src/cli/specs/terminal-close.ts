@@ -5,6 +5,11 @@ export const TERMINAL_CLOSE_COMMAND_SPEC: CommandSpec = {
   path: ['terminal', 'close'],
   destructive: true,
   summary: 'Close one terminal, its whole tab, or every terminal in a workspace',
+  rootHelp: {
+    section: 'Terminals',
+    order: 2,
+    summary: 'Close one terminal, its whole tab with --tab, or all in a worktree'
+  },
   usage:
     'orca terminal close ([--terminal <handle>] [--tab] | --worktree <selector> --all) [--json]',
   allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'tab', 'worktree', 'all'],

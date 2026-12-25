@@ -13,6 +13,13 @@ export function readPaneSize(
   return { width: rect.width, height: rect.height }
 }
 
+export type ReadPaneSize = {
+  lastObservedPaneSize: { width: number; height: number } | null
+  pendingPaneGeometryChanged: boolean
+  readProposedTerminalGrid: () => { cols: number; rows: number } | null
+  measureTerminalGridFitDrift: () => TerminalGridFitDrift
+}
+
 export function initializePaneGeometry(session: ConnectPanePtySession): void {
   session.pendingGeometryReportRaf = null
   session.lastObservedDesktopGrid = null

@@ -54,7 +54,8 @@ function buildBotGroupJournalIndex(
     snapshot.submissions
   ),
   readSubmission = indexedSubmissionOf,
-  takesOver?: BotGroupTakesOver
+  takesOver?: BotGroupTakesOver,
+  visibleOperations?: ReadonlySet<string>
 ) {
   const openedBy = new Map([...turnAnchors].map(([turn, anchor]) => [anchor, turn]))
   const items = new Map<string, AgentJournalRenderItem>()
@@ -98,12 +99,42 @@ function buildBotGroupJournalIndex(
     return { submission, prompt, turnId }
   }
   const continues = snapshot.submissions.filter(botGroupOrcaContinue)
-  const { openers, takeoversOf } = indexTurnTakeovers(
+  const { openers, steers, takeoversOf } = indexTurnTakeovers(
     snapshot,
     turnAnchors,
     takesOver,
     continues.length > 0
   )
+  const carriedOn = new Map<string, string[]>()
+  const continuationOwners = new Map<string, string>()
+  const answeredTurns = continues.length ? indexAnsweredTurns(turnAnchors, openers) : undefined
+  for (const send of continues) {
+    const { turnId } = readOperation(send.clientMessageId)
+    const answered = turnId && answeredTurns?.get(turnId)
+    const opener = answered && openers.get(answered)
+    if (opener) {
+      const takeover = takeoversOf(answered, byTurn.get(answered) ?? []).at(-1)
+      const operation = takeover?.operationId ?? botGroupSendOperation(opener)
+      carriedOn.set(operation, [...(carriedOn.get(operation) ?? []), turnId])
+      continuationOwners.set(turnId, operation)
+    }
+  }
+  const fallbackSteers = new Map<string, string>()
+  if (visibleOperations) {
+    for (const [id, sends] of steers) {
+      const turn = items.get(id)?.body
+      if (turn?.kind !== 'turn' || turn.state !== 'running') {
+        continue
+      }
+      const fallback = sends.findLast((send) => {
+        const operation = botGroupSendOperation(send)
+        return visibleOperations.has(operation) && readSubmission(snapshot, operation) === send
+      })
+      if (fallback) {
+        fallbackSteers.set(id, botGroupSendOperation(fallback))
+      }
+    }
+  }
   const readTurn = (
     operationId: string,
     workerDispatchIds: readonly string[] = []
@@ -128,7 +159,24 @@ function buildBotGroupJournalIndex(
       const turn = items.get(steered)
       // A person's post keeps its own end and reply even when its takeover rows aren't loaded.
       const openerKeepsTurn = takesOver?.(operationId, 'steer') !== true
-      return { items: turn ? [turn] : [], ...(openerKeepsTurn ? { openerKeepsTurn } : {}) }
+      const opener = openers.get(steered)
+      const owner =
+        continuationOwners.get(steered) ??
+        takeovers.at(-1)?.operationId ??
+        (opener && botGroupSendOperation(opener))
+      const visibleOwner =
+        owner !== undefined && visibleOperations?.has(owner) ? owner : fallbackSteers.get(steered)
+      const workingElsewhere =
+        openerKeepsTurn &&
+        visibleOwner !== undefined &&
+        visibleOwner !== operationId &&
+        turn?.body.kind === 'turn' &&
+        turn.body.state === 'running'
+      return {
+        items: turn ? [turn] : [],
+        ...(openerKeepsTurn ? { openerKeepsTurn } : {}),
+        ...(workingElsewhere ? { workingElsewhere } : {})
+      }
     }
     if (!turnId) {
       return { items: [] }
@@ -138,18 +186,6 @@ function buildBotGroupJournalIndex(
     return withWorkers(
       takeovers.length ? takeoverStretch(rows, turnId, takeovers, null) : { items: rows }
     )
-  }
-  const carriedOn = new Map<string, string[]>()
-  const answeredTurns = continues.length ? indexAnsweredTurns(turnAnchors, openers) : undefined
-  for (const send of continues) {
-    const { turnId } = readOperation(send.clientMessageId)
-    const answered = turnId && answeredTurns?.get(turnId)
-    const opener = answered && openers.get(answered)
-    if (opener) {
-      const takeover = takeoversOf(answered, byTurn.get(answered) ?? []).at(-1)
-      const operation = takeover?.operationId ?? botGroupSendOperation(opener)
-      carriedOn.set(operation, [...(carriedOn.get(operation) ?? []), turnId])
-    }
   }
   return {
     readTurn: (operationId: string, workerDispatchIds?: readonly string[]) =>
@@ -217,9 +253,9 @@ export function createBotGroupJournalIndexer() {
       snapshot,
       turnAnchors,
       indexedSubmissionOf,
-      takesOver
-        ? (id, role) => (role === 'opener' && !allowed.has(id)) || takesOver(id, role)
-        : undefined
+      (id, role) =>
+        takesOver !== undefined && ((role === 'opener' && !allowed.has(id)) || takesOver(id, role)),
+      allowed
     )
     const stretch = (operationId: string, workers: readonly string[] = []) => {
       const next = readTurn(operationId, workers)
@@ -228,6 +264,7 @@ export function createBotGroupJournalIndexer() {
         previous?.items.length === next.items.length &&
         previous.continuedBy === next.continuedBy &&
         previous.openerKeepsTurn === next.openerKeepsTurn &&
+        previous.workingElsewhere === next.workingElsewhere &&
         previous.carryingOn === next.carryingOn &&
         next.items.every((item, index) => item === previous.items[index])
       ) {

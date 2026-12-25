@@ -25,6 +25,9 @@ import { resolveWslHostAgentResumeInputs } from '../../terminal/launch/wsl-host-
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { resolveSavedRestoreLaunchRecipe } from './saved-restore-launch-recipe'
+import { hasExplicitTuiLaunchCommand } from '../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
+import { installedOpenCode2Command } from '../../../opencode2/installed-opencode2-command'
+import { resolveLocalLaunchRuntime } from '../../terminal/launch/agent-launch-scope-runtime'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import {
   resolveTuiAgentLaunchRawArgs,
@@ -97,7 +100,8 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
   /** A saved restore replays the source pane as this host ran it; History and other user resumes keep current settings. */
   private savedRestoreRecipe(
     worktreeId: string,
-    request: Extract<RuntimeEnsureAgentSessionRequest, { kind: 'explicit' }>
+    request: Extract<RuntimeEnsureAgentSessionRequest, { kind: 'explicit' }>,
+    settings: Parameters<typeof resolveSavedRestoreLaunchRecipe>[0]['settings']
   ): SleepingAgentLaunchConfig {
     // Why the source pane: a Wake opens a new tab, so `placement` names a pane that never ran it.
     const { tabId, leafId } = request.placement ?? {}
@@ -120,7 +124,8 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
         ? this.getAgentProviderSessionRowsForPaneFn?.(sourcePaneKey).find(
             (row) => row.paneKey === sourcePaneKey
           )
-        : undefined
+        : undefined,
+      settings
     })
   }
 
@@ -170,12 +175,25 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     // Use the resolved PTY route, not display repo metadata that may belong to another host.
     const isRemote = Boolean(workspace.connectionId)
     const restored =
-      request.resumeOrigin === 'saved' ? this.savedRestoreRecipe(workspace.id, request) : undefined
+      request.resumeOrigin === 'saved'
+        ? this.savedRestoreRecipe(workspace.id, request, settings)
+        : undefined
+    const installedCommand =
+      request.agent === 'opencode2' &&
+      !restored?.agentCommand?.trim() &&
+      !hasExplicitTuiLaunchCommand(settings, request.agent)
+        ? await installedOpenCode2Command(
+            resolveLocalLaunchRuntime({ launchRuntime }, workspace, this.store).wsl?.distro ?? null
+          )
+        : undefined
     const startup = buildAgentResumeStartupPlan(
       resolveWslHostAgentResumeInputs({
         agent: request.agent,
         providerSession: identity.providerSession,
-        cmdOverrides: settings.agentCmdOverrides ?? {},
+        cmdOverrides: {
+          ...settings.agentCmdOverrides,
+          ...(installedCommand ? { [request.agent]: installedCommand } : {})
+        },
         ...(restored ?? {
           agentArgs:
             request.agentArgs !== undefined

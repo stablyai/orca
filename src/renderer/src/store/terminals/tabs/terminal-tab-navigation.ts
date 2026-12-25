@@ -8,13 +8,14 @@ import {
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { focusedTabSelectionKey } from '../../slices/tabs/focused-tab-selection-key'
 import { getTerminalTabOwnerWorktreeId } from '../ownership/terminal-tab-owner-index'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
+import type { TerminalSlice } from '../terminal-state'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
 import { replaceTabBuckets } from '../../record-transitions/keyed-record-transitions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTerminalTabNavigationActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   TerminalSlice,
   | 'reorderTabs'

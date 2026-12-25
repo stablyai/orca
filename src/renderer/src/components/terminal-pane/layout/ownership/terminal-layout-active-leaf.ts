@@ -1,6 +1,5 @@
 import type { PaneStartStatus } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { TerminalPaneLayoutNode } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import '../terminal-layout-leaf-traversal'
 import { collectLayoutLeafIdsInOrder } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 /** Statuses for an unbound pane that is still sleeping or resuming, not failed or exited. */

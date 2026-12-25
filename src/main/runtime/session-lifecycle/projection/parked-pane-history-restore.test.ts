@@ -762,7 +762,7 @@ describe('parked terminal history restoration through the terminal host', () => 
     ).toBe(260)
   })
 
-  it('refuses bind on unreadable, ended, empty-payload, protected/populated, or sync-failing destinations without deleting existing files or source refs', async () => {
+  it('refuses bind on unreadable, ended, empty-payload, protected/populated, or sync-failing destinations without deleting existing files or source refs, and lets a split sibling start', async () => {
     const tabs = [
       'tab-bad-meta',
       'tab-ended-meta',
@@ -828,12 +828,14 @@ describe('parked terminal history restoration through the terminal host', () => 
       [tabs[1], leaves[1], 'parked_pane_history_destination_ended'],
       [tabs[2], leaves[2], 'parked_pane_history_destination_protected'],
       [tabs[4], leaves[4], 'parked_pane_history_not_restorable'],
-      [splitTab, LEAF_6, 'parked_pane_history_not_restorable']
+      [splitTab, LEAF_7, 'parked_pane_history_not_restorable']
     ] as const) {
       await expect(
         runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId })
       ).rejects.toThrow(expectedErr)
     }
+
+    await runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId: splitTab, leafId: LEAF_6 })
 
     // Injected EIO on copied file sync must fail before publishing meta.json.
     const probePath = join(tempDir, 'sync-proto-probe')
@@ -859,7 +861,7 @@ describe('parked terminal history restoration through the terminal host', () => 
       expect(existsSync(join(snapshotRoot, `${refs[i]}.bin`))).toBe(true)
     }
     const savedSplit = store.getWorkspaceSession().terminalLayoutsByTabId[splitTab]
-    expect(savedSplit?.ptyIdsByLeafId?.[LEAF_6]).toBeUndefined()
+    expect(isMovedPaneHistorySessionId(savedSplit?.ptyIdsByLeafId?.[LEAF_6] ?? '')).toBe(true)
     expect(savedSplit?.ptyIdsByLeafId?.[LEAF_7]).toBeUndefined()
     expect(savedSplit?.scrollbackRefsByLeafId?.[LEAF_7]).toBe(splitRefB)
     expect(existsSync(join(snapshotRoot, `${splitRefB}.bin`))).toBe(true)

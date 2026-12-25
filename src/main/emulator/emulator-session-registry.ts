@@ -6,7 +6,8 @@ import type {
 import type { EmulatorSessionState } from './emulator-bridge-types'
 import type { EmulatorBackend } from './backends/emulator-backend'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { deriveAvccUrlFromStreamUrl } from './serve-sim-detached-session'
+import { EmulatorError } from './emulator-errors'
+import { deriveAvccUrlFromStreamUrl, deriveAxUrlFromStreamUrl } from './serve-sim-detached-session'
 
 const DEVICE_LISTING_BUDGET_MS = 5_000
 
@@ -68,6 +69,20 @@ export class EmulatorSessionRegistry {
     return session?.backend === 'ios'
       ? (deriveAvccUrlFromStreamUrl(session.streamUrl) ?? null)
       : null
+  }
+
+  resolveIosAxUrl(udid: string, worktreeId?: string): string | undefined {
+    // Explicit device reads must work without an active workspace attachment.
+    const session =
+      (worktreeId ? this.getActiveForWorktree(worktreeId) : null) ?? this.sessions.get(udid)
+    if (worktreeId && session && session.deviceUdid !== udid) {
+      throw new EmulatorError(
+        'emulator_no_active',
+        `iOS simulator ${udid} is not active for this worktree (active: ${session.deviceUdid}); attach the requested simulator first.`
+      )
+    }
+    // Older registered sessions may lack the AX URL derived for fresh sessions.
+    return session?.axUrl ?? deriveAxUrlFromStreamUrl(session?.streamUrl)
   }
 
   toSessionInfo(session: EmulatorSessionState): EmulatorSessionInfo {

@@ -352,6 +352,10 @@ it('preserves the unanswered-question person-turn count across an Orca restart a
     )
   }
 
+  // The restart is a crash, which may lose a count not saved yet.
+  await eventually(() =>
+    expect(rig!.store.getRecord(SESSION)?.botContextKeys?.personTurns).toBe('4')
+  )
   await chat.restartOrca()
 
   // Mail after restart must not count toward the 5-turn cadence.

@@ -20,15 +20,15 @@ import {
 } from './agent-status-child-work'
 import { parseAgentStatusSubject } from '../contracts/agent-status-subject'
 import {
-  hasOnlyKeys,
   isBoundedString,
   isChildWorkText,
   isChildWorkTokenCount,
-  isRecord,
   isTimestamp
 } from './agent-status-child-work-value-guards'
 import { parseAgentChildWorkActivityFields } from './agent-status-child-work-activity-codec'
 import { isAgentChildWorkLifecycleLegal } from './agent-status-child-work-legality'
+import { isPlainRecord } from '../../validation/plain-record'
+import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
 
 const CHILD_WORK_KIND_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_KINDS)
 const CHILD_WORK_STATE_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_STATES)
@@ -59,7 +59,7 @@ export function parseAgentChildWorkInvocationFence(
   value: unknown
 ): AgentChildWorkInvocationFence | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasOnlyKeys(value, ['invocationId', 'generation']) ||
     !isBoundedString(value.invocationId) ||
     !isRevision(value.generation)
@@ -72,7 +72,7 @@ export function parseAgentChildWorkInvocationFence(
 export function parseAgentChildWorkProviderTiming(
   value: unknown
 ): AgentChildWorkProviderTiming | null {
-  if (!isRecord(value) || !hasOnlyKeys(value, [], ['startedAt', 'completedAt'])) {
+  if (!isPlainRecord(value) || !hasOnlyKeys(value, [], ['startedAt', 'completedAt'])) {
     return null
   }
   if (
@@ -89,7 +89,7 @@ export function parseAgentChildWorkProviderTiming(
 
 function parseProvenance(value: unknown): AgentChildWorkProvenance | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasOnlyKeys(value, ['source', 'producerId']) ||
     (value.source !== 'hook' &&
       value.source !== 'structured-session' &&
@@ -109,7 +109,7 @@ function parseInvocationHistory(value: unknown): AgentChildWorkInvocationHistory
   const history: AgentChildWorkInvocationHistory[] = []
   for (const candidate of value) {
     if (
-      !isRecord(candidate) ||
+      !isPlainRecord(candidate) ||
       !hasOnlyKeys(candidate, ['fence'], ['outcome', 'settledAt']) ||
       (candidate.outcome !== undefined && !isOutcome(candidate.outcome)) ||
       (candidate.settledAt !== undefined && !isTimestamp(candidate.settledAt))
@@ -136,10 +136,10 @@ function parseOptionalLabel(
   return value === undefined ? '' : isChildWorkText(value, maxLength) ? value : null
 }
 
-/** Strict host-store integrity gate, never a cross-version decoder: unknown keys/arms or malformed facts reject the record as a writer bug. Admission drops bad provider facts first. Foreign records/views need permissive decoding or negotiation (remote-wire-compatibility.md, Rules 1/4). */
+/** Strict host-store integrity gate, never a cross-version decoder: unknown keys/arms or malformed facts reject the record as a writer bug. Admission drops bad provider facts first. Foreign records/views need permissive decoding or negotiation. */
 export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasOnlyKeys(
       value,
       [
@@ -167,6 +167,7 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
         'providerTiming',
         'parentChildWorkId',
         'residency',
+        'startUnsaved',
         'operation',
         'lastMessage',
         'settledAt',
@@ -181,6 +182,7 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
     (value.outcome !== undefined && !isOutcome(value.outcome)) ||
     (value.outcomeBasis !== undefined &&
       (value.outcomeBasis !== 'stop-acknowledged' || value.membership !== 'settled')) ||
+    (value.startUnsaved !== undefined && value.startUnsaved !== true) ||
     (value.settledAt !== undefined && !isTimestamp(value.settledAt)) ||
     !isTimestamp(value.firstObservedAt) ||
     !isTimestamp(value.observedAt) ||
@@ -274,6 +276,7 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
     ...(typeof value.totalTokens === 'number' ? { totalTokens: value.totalTokens } : {}),
     ...(timing ? { providerTiming: timing } : {}),
     ...activity,
+    ...(value.startUnsaved === true ? { startUnsaved: true } : {}),
     firstObservedAt: value.firstObservedAt,
     observedAt: value.observedAt,
     ...(settledAt !== undefined ? { settledAt } : {}),
@@ -285,7 +288,7 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
 }
 
 export function parseAgentChildWorkRecord(value: unknown): AgentChildWorkRecord | null {
-  if (!isRecord(value) || !isRevision(value.revision)) {
+  if (!isPlainRecord(value) || !isRevision(value.revision)) {
     return null
   }
   const input = { ...value }

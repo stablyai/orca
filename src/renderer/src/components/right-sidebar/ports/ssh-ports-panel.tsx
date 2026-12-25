@@ -11,6 +11,7 @@ import type {
   PortForwardEntry,
   UnrestoredPortForward
 } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
@@ -118,7 +119,7 @@ export function SshPortsPanel({
         url,
         intent: { kind: 'url' }
       }).catch((error) => {
-        toast.error(error instanceof Error ? error.message : String(error))
+        toast.error(errorMessage(error))
       })
     },
     [activeWorktreeId, settings]

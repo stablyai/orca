@@ -230,9 +230,15 @@ export function useEditorPanelDiffContentLoader({
             if (!isCurrentRead()) {
               return
             }
+            const hasDraft = useAppStore.getState().editorDrafts[file.id] !== undefined
             setDiffContents((prev) => {
+              const shown = prev[file.id]
+              // An unsaved edit keeps the diff it was typed in; the error would replace its original side.
+              if (hasDraft && shown && !shown.loadError) {
+                return prev
+              }
               // A poll's reload refused for a stopped WSL distro keeps the diff already shown.
-              if (prev[file.id] && isWslDistroNotRunningRefusal(err)) {
+              if (shown && isWslDistroNotRunningRefusal(err)) {
                 return prev
               }
               const message = translate(

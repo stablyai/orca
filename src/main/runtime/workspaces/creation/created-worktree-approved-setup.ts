@@ -50,9 +50,7 @@ export async function runApprovedCreatedWorktreeSetup(
   })
   const store = runtime.requireStore()
   const groupId = projectGroupIdFromRepoId(worktree.repoId)
-  const group = groupId
-    ? store.getProjectGroups?.().find((entry) => entry.id === groupId)
-    : undefined
+  const group = groupId ? store.getProjectGroups().find((entry) => entry.id === groupId) : undefined
   const storedRepo = groupId ? undefined : store.getRepo(worktree.repoId)
   const repo = group ? projectGroupHookOwner(group) : storedRepo
   const hooksRoot = group ? group.parentPath : worktree.path

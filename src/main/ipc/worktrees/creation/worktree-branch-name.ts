@@ -28,18 +28,19 @@ export function computeBranchName(
 export function computeValidatedBranchName(
   sanitizedName: string,
   settings: BranchPrefixSettings,
-  gitUsername: string | null
+  gitUsername: string | null,
+  gitPlatform: NodeJS.Platform
 ): string {
   const prefix = getConfiguredBranchPrefix(settings, gitUsername)
   if (prefix === null) {
     return sanitizedName
   }
-  if (getBranchPrefixIssue(prefix) !== null) {
+  if (getBranchPrefixIssue(prefix, gitPlatform) !== null) {
     // Git username lookup can return error payloads; skip invalid derived prefixes but reject custom ones.
     if (settings.branchPrefix === 'git-username') {
       return sanitizedName
     }
-    assertBranchPrefixValid(prefix)
+    assertBranchPrefixValid(prefix, gitPlatform)
   }
   return `${prefix}/${sanitizedName}`
 }

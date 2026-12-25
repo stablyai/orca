@@ -19,8 +19,6 @@ import {
 } from './worktree-card-agent-summary'
 import { useTranslate } from '@/i18n/use-translate'
 
-import './worktree-card-compact-agent-row'
-
 function stopActivationKeyPropagation(e: React.KeyboardEvent): void {
   // Keep nested button Enter/Space local instead of activating the surrounding workspace row.
   if (e.key === 'Enter' || e.key === ' ') {

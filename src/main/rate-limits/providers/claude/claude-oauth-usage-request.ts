@@ -13,8 +13,7 @@ import {
 import { ClaudeAdmissionHeldError, ClaudeDispatchCancelledError } from './claude-usage-holds'
 import { mapClaudeUsageWindow, type ClaudeUsageWindowInput } from './claude-usage-window'
 import { abortedClaudeRateLimitResult } from './claude-usage-result'
-import { readClaudeSettingsProxy } from './claude-settings-proxy'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import { readClaudeSettingsProxy, type ClaudeUsageProxySettings } from './claude-settings-proxy'
 import {
   mapClaudeExtraUsage,
   mapClaudeSpendLimitWindow,
@@ -102,9 +101,9 @@ function oauthRequestInit(
 }
 
 export type ClaudeUsageAccount = {
-  /** The account's Claude folder, whose settings.json proxy Claude uses over the one Orca launches it with. */
+  /** The account's Claude folder, whose settings.json and agent env proxy Claude uses over the app-wide route. */
   configDir: string
-  networkProxySettings?: NetworkProxySettings
+  networkProxySettings?: ClaudeUsageProxySettings
 }
 
 const FAILED_PROXY_BACKOFF_MS = 60_000
@@ -142,12 +141,10 @@ export async function requestClaudeOAuthEndpoint(
   const client = getMainHttpClient()
   // Headless client.fetch does not apply app networkProxySettings, so compare only against process.env there.
   const accountProxy = account
-    ? await readClaudeSettingsProxy(
-        account.configDir,
-        client.appliesConfiguredProxy !== false && client.fetchThroughProxy
-          ? account.networkProxySettings
-          : undefined
-      )
+    ? await readClaudeSettingsProxy(account.configDir, account.networkProxySettings, {
+        appWideAppliesConfiguredProxy:
+          client.appliesConfiguredProxy !== false && Boolean(client.fetchThroughProxy)
+      })
     : null
   const abortIf = (): void => {
     if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
@@ -159,11 +156,9 @@ export async function requestClaudeOAuthEndpoint(
   const beforeSend = (): void => guard(options.onBeforeDispatch)
   if (accountProxy?.httpProxyUrl) {
     abortIf()
-    // Fail closed: a resolved settings.json proxy must never leak tokens onto the app-wide route.
+    // Fail closed: a resolved Claude proxy must never leak tokens onto the app-wide route.
     if (!client.fetchThroughProxy) {
-      throw new Error(
-        'Claude account settings.json configures a proxy that this host cannot enforce for usage checks.'
-      )
+      throw new Error('Claude configures a proxy that this host cannot enforce for usage checks.')
     }
     const isPost = options.method === 'POST'
     const proxyKey = `${accountProxy.httpProxyUrl}\0${accountProxy.httpProxyBypassRules}`

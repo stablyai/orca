@@ -1,3 +1,4 @@
+import { isOlderWindowTerminalStreamEnd } from '../../../../../shared/terminal/stream/terminal-stream-end-verdict'
 import { RELEASE_SYNCHRONIZED_OUTPUT } from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import {
   TerminalStreamOpcode,
@@ -182,6 +183,9 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
     }
     if (frame.opcode === TerminalStreamOpcode.Error) {
       const message = decodeTerminalStreamText(frame.payload)
+      if (isOlderWindowTerminalStreamEnd(message)) {
+        return
+      }
       if (message === TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR) {
         stream.capacityRejected = true
         return

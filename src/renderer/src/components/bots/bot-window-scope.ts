@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useBots } from '@/lib/bot-catalog'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
+import { readBotListsRead, subscribeToBotLists } from '@/lib/bot-lists-read'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useBotHostDown } from '@/lib/bot-host-views'
 import { useCurrentWindowBotClaims } from '@/lib/workspace/ownership/window-ownership-client'
@@ -23,6 +24,7 @@ import {
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { botSidebarEntryKey, useHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import { buildBotWindowShortcutTargets } from './bot-window-shortcut-targets'
 
 export type UnresolvedBotWindowClaim = {
@@ -119,8 +121,9 @@ export function useBotWindowScopedLists(
   const windowClaims = scopedClaimsOverride ?? currentBotClaims
   const allBots = useBots(true, 'roster')
   const needGroups = useMemo(
-    () => !windowScoped || hasUnmatchedBotClaim(windowClaims, allBots),
-    [windowScoped, windowClaims, allBots]
+    // Orders are saved among all entries, so the groups in other windows count too.
+    () => !scopedClaimsOverride || hasUnmatchedBotClaim(windowClaims, allBots),
+    [scopedClaimsOverride, windowClaims, allBots]
   )
   const allGroups = useBotGroups(needGroups)
   const scoped = useMemo(
@@ -129,6 +132,19 @@ export function useBotWindowScopedLists(
   )
   const bots = scoped ? scoped.bots : allBots
   const groups = scoped ? scoped.groups : allGroups
+  const workspaces = useBotHomeWorkspaces(allBots, allGroups)
+  const allEntries = useHostKeyedBotSidebarEntries(allBots, allGroups, workspaces)
+  const savedEntries = useMemo(() => {
+    const here = scoped && new Set([...scoped.bots, ...scoped.groups].map(botSidebarEntryKey))
+    return here ? allEntries.filter(({ id }) => here.has(id)) : allEntries
+  }, [scoped, allEntries])
+  const listsRead = useSyncExternalStore(subscribeToBotLists, readBotListsRead)
+  const incomplete = !listsRead || allEntries.length < allBots.length + allGroups.length
+  // Missing rows would come back above any others this wrote down, so then only the rows here are.
+  const order = useMemo(
+    () => (incomplete ? savedEntries : allEntries).map(({ id }) => id),
+    [incomplete, savedEntries, allEntries]
+  )
   const primaryClaim = windowScoped ? (windowClaims[0] ?? null) : null
   const primaryBotId = windowScoped ? (bots[0]?.id ?? primaryClaim?.botId) : undefined
   const primaryHostId = windowScoped
@@ -136,7 +152,20 @@ export function useBotWindowScopedLists(
     : LOCAL_EXECUTION_HOST_ID
   const singleClaimHostDown = useBotHostDown(primaryHostId)
   const offlineStripDown = windowScoped && windowClaims.length === 1 ? singleClaimHostDown : null
-  return { windowClaims, allBots, bots, groups, primaryBotId, primaryHostId, offlineStripDown }
+  return {
+    windowClaims,
+    allBots,
+    bots,
+    groups,
+    savedEntries,
+    /** Also the entries in other windows, in saved order. */
+    allEntries,
+    /** The entries a folder change may place. */
+    order,
+    primaryBotId,
+    primaryHostId,
+    offlineStripDown
+  }
 }
 
 export type BotWindowEntryWorkersHandler = (

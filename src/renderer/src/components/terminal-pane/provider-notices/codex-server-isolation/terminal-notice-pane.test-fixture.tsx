@@ -104,11 +104,11 @@ export async function deliverNoticePaneStartupExit(
   const state = useAppStore.getState()
   const session = {
     pane: { id: 1 },
-    transport: transport,
+    transport,
     runtimeEnvironmentId: null,
     manager: { getPanes: () => [{ id: 1 }], setPaneGpuRendering: () => {} },
     deps: {
-      tabId: tabId,
+      tabId,
       worktreeId: 'wt-1',
       paneTransportsRef: { current: transports },
       isPtyShutdownPending: state.isPtyShutdownPending,

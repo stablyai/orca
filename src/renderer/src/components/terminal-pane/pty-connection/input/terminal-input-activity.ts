@@ -1,12 +1,26 @@
 import {
   createTerminalInputEchoDelay,
-  noteTerminalInputAwaitingEcho
+  noteTerminalInputAwaitingEcho,
+  type TerminalInputEchoDelay
 } from '../output/terminal-input-echo-delay'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { useAppStore } from '@/store'
 import { requestTerminalWritePipelineProbe } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import { subscribeToTerminalInputData } from '../../input/terminal-user-input-signal'
 import { isTerminalHoverOrWheelReportOnly } from '../../../../../../shared/terminal/input/terminal-untyped-input'
+
+export type TerminalInputActivity = {
+  lastTerminalInputAt: number
+  lastInteractiveRedrawInputAt: number
+  inputEchoDelay: TerminalInputEchoDelay
+  markTerminalInputSent: () => void
+  markInteractiveRedrawInput: () => void
+  recordTerminalInputForHibernation: () => void
+  recordRealUserTerminalInput: () => void
+  userInputActivity: { hasUserInputSignal: boolean; dispose: () => void }
+  recordTerminalInputForHibernationFallback: () => void
+  markAcceptedTerminalInputSent: () => void
+}
 
 export function initializeTerminalInputActivityState(session: ConnectPanePtySession): void {
   session.lastTerminalInputAt = Number.NEGATIVE_INFINITY

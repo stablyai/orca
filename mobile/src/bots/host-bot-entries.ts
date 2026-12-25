@@ -1,6 +1,6 @@
 import { isHome } from '../../../src/shared/bots/bot-homes'
 import { botPreviewFacts } from '../../../src/shared/bots/bot-collapsed-preview'
-import { hostBotActivity } from './host-bot-activity'
+import { hostBotActivity } from './work/host-bot-activity'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
 import { foldBotStatus, type BotRowStatus } from '../../../src/shared/bots/bot-row-status'
@@ -24,14 +24,14 @@ import {
   hostAgentsByPaneKey,
   listedHostBotGroups
 } from './host-bot-group-row'
-import { hostBotWorkerLines, type lazyHostBotLineage } from './host-bot-worker-lines'
+import { hostBotWorkerLines, type lazyHostBotLineage } from './work/host-bot-worker-lines'
 import { readersRows } from './mobile-bot-row-line'
 import { hostBotChatItems } from './host-bot-chat-items'
 import { botLineLive } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
-import { hostBotsKey } from './host-bots-read'
-import { hostBotTreeKey } from './bot-chat-tree-reads'
+import { hostBotsKey } from './core/host-bots-read'
+import { hostBotTreeKey } from './chat-tree/bot-chat-tree-reads'
 
 import {
   isLiveStatus,
@@ -185,7 +185,7 @@ export function drawHostBotEntries(
         ? []
         : hostBotChatItems({
             tree,
-            branches: branches.map((branch) => ({ id: branch.id, lines: branch.lines.map(place) })),
+            branches: branches.map((branch) => ({ ...branch, lines: branch.lines.map(place) })),
             home: drawnHome,
             homeIdentity: identity(home.row),
             hostKey,

@@ -5,6 +5,15 @@ import { shouldSeedCacheTimerOnInitialTitle } from '../../titles/cache-timer-see
 import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/agent-status/title/terminal-title-agent-type'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type PaneTitleObservation = {
+  hasConsideredInitialCacheTimerSeed: boolean
+  onTitleChange: (
+    title: string,
+    rawTitle: string,
+    meta?: { staleWorkingTitleClear?: boolean }
+  ) => void
+}
+
 export function installPaneTitleObservation(session: ConnectPanePtySession): void {
   session.onTitleChange = (
     title: string,

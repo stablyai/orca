@@ -33,7 +33,7 @@ export type AutomationRunMessage = {
   /** As saved when it ran: a wait is deleted after, and a recurring one may be edited. */
   automation: BotAutomationFacts
   trigger: AutomationRunTrigger
-  /** When a scheduled run was due; the message's own time is when it ran. */
+  /** When a scheduled run, or the run a Rerun retries, was due; the message's own time is when it ran. */
   scheduledFor?: number
   /** A wait's run: how the wait ended, matching its Wait over card. */
   wait?: WaitEnding

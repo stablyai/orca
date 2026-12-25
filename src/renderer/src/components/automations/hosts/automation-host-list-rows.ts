@@ -66,21 +66,6 @@ export type AutomationHostVisibleGroup = Omit<AutomationHostGroup, 'hosts'> & {
   hosts: readonly AutomationHostGroupVisibleHost[]
 }
 
-/** Keep host status groups even when search hides every row; filtering must not look like host removal. */
-export function filterAutomationHostGroups(
-  groups: readonly AutomationHostGroup[],
-  visibleRowKeys: ReadonlySet<string>
-): readonly AutomationHostVisibleGroup[] {
-  return groups.map((group) => ({
-    ...group,
-    hosts: group.hosts.map((host) => ({
-      ...host,
-      hostRowCount: host.rows.length,
-      rows: host.rows.filter((row) => visibleRowKeys.has(row.key))
-    }))
-  }))
-}
-
 /** Which hosts the current filter puts on screen, in catalog order. */
 export function automationHostEntriesInView(
   input: Pick<AutomationHostListRowsInput, 'catalog' | 'resolution'>

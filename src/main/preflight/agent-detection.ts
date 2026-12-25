@@ -25,8 +25,8 @@ import {
 } from './hosted-cli-auth-probe'
 
 export type { PreflightRuntimeContext }
-import { refreshAgentCommandSearchPath } from '../ipc/command-path/agent-detection-shell-path'
-import { isCliSelectionStale } from '../ipc/command-path/command-path-resolver'
+import { refreshAgentCommandSearchPath } from '../command-path/agent-detection-shell-path'
+import { isCliSelectionStale } from '../command-path/command-path-resolver'
 import {
   findRunnableLocalCommand,
   isCommandAvailable
@@ -53,6 +53,7 @@ export {
   detectInstalledAgentsWithShellPathHydration
 } from './installed-agent-detection'
 
+import { rereadGitea, type LocalPreflightCache } from './local-preflight-cache'
 import type { PreflightStatus, ProviderCliStatus } from './preflight-status'
 export type { PreflightStatus }
 
@@ -60,7 +61,7 @@ export { detectRemoteWindowsTerminalCapabilities }
 export type { RemoteWindowsTerminalCapabilities }
 
 const LOCAL_UNREADY_PREFLIGHT_TTL_MS = 30_000
-let cachedLocal: { result: PreflightStatus; expiresAt: number } | null = null
+let cachedLocal: LocalPreflightCache | null = null
 // Statuses whose native probe found no CLI at all, as opposed to one that failed to run.
 const nativeAbsentClis = new WeakMap<PreflightStatus, Record<'gh' | 'glab', boolean>>()
 const MAX_WSL_PREFLIGHT_DISTRO_ENTRIES = 128
@@ -225,7 +226,9 @@ async function readPreflightStatus(
         return entry.result
       }
     } else if (cachedLocal && cachedLocal.expiresAt > Date.now()) {
-      return cachedLocal.result
+      return cachedLocal.result.gitea?.loginShellPending
+        ? rereadGitea(cachedLocal)
+        : cachedLocal.result
     }
     const inFlight = preflightInFlight.get(cacheKey)
     if (inFlight) {
@@ -316,7 +319,9 @@ async function executePreflightCheck(
     readProviderCliStatus('glab', isGlabAuthenticated, context, previousLocalStatus?.glab),
     previousLocalStatus ? previousLocalStatus.bitbucket : getBitbucketAuthStatus(),
     previousLocalStatus ? previousLocalStatus.azureDevOps : getAzureDevOpsAuthStatus(),
-    previousLocalStatus ? previousLocalStatus.gitea : getGiteaAuthStatus()
+    previousLocalStatus && !previousLocalStatus.gitea?.loginShellPending
+      ? previousLocalStatus.gitea
+      : getGiteaAuthStatus()
   ])
 
   const status = {

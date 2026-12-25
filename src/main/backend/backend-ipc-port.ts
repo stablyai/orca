@@ -177,6 +177,7 @@ export function createBackendChildIpcParent(): BackendParentChannel | undefined 
 export function createBackendParentIpcBridge(child: ChildProcess): {
   readonly pid: number | undefined
   readonly rawExitCode: number | null
+  readonly rawExitSignal: NodeJS.Signals | null
   readonly stdout: ChildProcess['stdout']
   readonly stderr: ChildProcess['stderr']
   postMessage(message: unknown, transfer?: BackendNativePort[]): void
@@ -250,6 +251,9 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
     },
     get rawExitCode() {
       return child.exitCode
+    },
+    get rawExitSignal() {
+      return child.signalCode
     },
     get stdout() {
       return child.stdout

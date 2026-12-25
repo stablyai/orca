@@ -27,6 +27,7 @@ import { createUpdaterDiagnosticLogger } from '../linux-package/linux-package-in
 import { registerAutoUpdaterHandlers } from '../updater-events'
 import { getServeUpdateHandoffFailure } from '../serve-update-handoff'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
+import { reportUpdateBlockedMarker } from '../update-blocked-marker'
 import { UpdaterDownloadInstall } from './updater-download-install'
 import type { TeamRestartOptions } from './updater-required-restart'
 import { sameTeamUpdateRestartScope } from './team-update-restart-record'
@@ -236,6 +237,9 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       return
     }
     this.autoUpdaterInitialized = true
+    if (process.platform === 'win32') {
+      void reportUpdateBlockedMarker()
+    }
     autoUpdater.on('login', handleElectronUpdaterProxyLogin)
 
     let previousPolicy = this.getTeamUpdatePolicy?.()

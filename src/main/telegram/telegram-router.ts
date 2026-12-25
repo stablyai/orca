@@ -20,6 +20,7 @@ import {
   type TelegramRouteDecision
 } from './telegram-addressing'
 import type { TelegramBotCredential } from './telegram-credential-store'
+import { telegramTextWithLinks } from './telegram-linked-text'
 import { hasTelegramAttachments } from './telegram-media'
 import { quotedTelegramContext } from './telegram-quoted-message'
 import type { TelegramRecentContext } from './telegram-recent-context'
@@ -123,6 +124,7 @@ export class TelegramRouter {
     const person = { userId, name, username: from.username, seenInDm: msg.chat.type === 'private' }
     await this.deps.stateStore.recordPerson(botId, person, now)
     const rawText = (msg.text ?? msg.caption ?? '').trim()
+    const text = telegramTextWithLinks(msg)
     const ageSec = Math.floor(now / 1000) - msg.date
 
     if (msg.chat.type === 'private') {
@@ -176,7 +178,7 @@ export class TelegramRouter {
         message: msg,
         externalId: telegramConversationExternalId(target),
         target,
-        text: rawText,
+        text,
         senderId: author.id,
         senderName: author.name,
         role: decision.role,
@@ -225,7 +227,7 @@ export class TelegramRouter {
         accountId: botId,
         place: g.place,
         author,
-        text: rawText || null,
+        text: text || null,
         hasContent: Boolean(rawText || hasMedia),
         mentioned: isBotAddressed(msg, botId, botRef.botUsername),
         addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
@@ -274,7 +276,7 @@ export class TelegramRouter {
       message: msg,
       externalId: g.externalId,
       target: g.target,
-      text: stripMention(rawText, botRef.botUsername) || (hasMedia ? '' : rawText),
+      text: stripMention(text, botRef.botUsername) || (hasMedia ? '' : text),
       senderId: author.id,
       senderName: author.name,
       role: decision.role,

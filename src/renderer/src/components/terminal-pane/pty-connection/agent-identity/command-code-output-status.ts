@@ -2,6 +2,10 @@ import { createCommandCodeOutputStatusDetector } from '../../../../../../shared/
 import { readInFlightCommandCodeTurn } from '../../parking/output-watchers/parked-terminal-command-status'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type CommandCodeOutputStatus = {
+  commandCodeOutputStatusDetector: ReturnType<typeof createCommandCodeOutputStatusDetector> | null
+}
+
 export function installCommandCodeOutputStatusDetector(session: ConnectPanePtySession): void {
   // Only byte mode runs Command Code scraping; main facts already drive seed/settle under main authority.
   session.commandCodeOutputStatusDetector = session.mainSideEffectAuthority

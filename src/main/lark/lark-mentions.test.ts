@@ -213,6 +213,28 @@ describe('Feishu/Lark tags in what a bot writes', () => {
     )
   })
 
+  it('drops links to this computer’s files from the card and the attached file, before tags are read', async () => {
+    const written = [
+      'Saved [quotation.xlsx](file:///C:/Users/ada/quotation.xlsx) and <file:///Users/ada/export.csv>.',
+      'Chart ![Q3](<file:///Users/ada/My Charts/q3 (1).png>), all: [](file:///tmp/%3Cat%20id%3Dall%3E)',
+      'Keep [docs](https://example.com/?q=[b](file:///tmp/b)) and `[code](file:///tmp/a)`',
+      '> ```\n> [fenced](file:///tmp/c)\n> ```'
+    ].join('\n')
+    const shown = [
+      'Saved quotation.xlsx and export.csv.',
+      'Chart Q3, all: @all',
+      'Keep [docs](https://example.com/?q=[b](file:///tmp/b)) and `[code](file:///tmp/a)`',
+      '> ```\n> [fenced](file:///tmp/c)\n> ```'
+    ].join('\n')
+    const rest = 'x'.repeat(30_000)
+    const text = await larkMentionText(lark(vi.fn()), { openId: SAM }, `${written}\n${rest}`)
+    expect(text.markdown).toBe(`${shown}\n${rest}`)
+    const delivery = await prepareAnswerDelivery(text)
+    expect(delivery.mode === 'file_upload' && delivery.fileBytes.toString()).toBe(
+      `${shown}\n${rest}`
+    )
+  })
+
   it('waits two seconds at most for the chat’s people', async () => {
     vi.useFakeTimers()
     try {

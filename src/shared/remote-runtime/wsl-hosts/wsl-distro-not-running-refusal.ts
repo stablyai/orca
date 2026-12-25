@@ -100,3 +100,9 @@ export function isWslDistroStoppedRefusal(error: unknown): boolean {
   const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   return NOT_RUNNING_REFUSAL.exec(message)?.[1] !== undefined
 }
+
+/** A stopped refusal reworded for a surface whose Retry can't start the distro; null for any other error. */
+export function wslStoppedRefusalWithoutRetry(error: unknown): string | null {
+  const distro = NOT_RUNNING_REFUSAL.exec(messageOf(error))?.[1]
+  return distro === undefined ? null : wslDistroStoppedMessage(distro, false)
+}

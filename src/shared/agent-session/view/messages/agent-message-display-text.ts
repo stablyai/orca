@@ -2,6 +2,7 @@ import type {
   AgentMessageSource,
   OrchestrationMailMessage
 } from '../../journal/agent-session-message-source'
+import { mailMessageSender, mailSenderKey } from './mail-message-sender'
 import { orchestrationMailDisplayText } from './orchestration-mail-display-text'
 import type { NativeChatBlock } from '../../../native-chat/native-chat-types'
 import { nativeChatProseToMarkdown } from '../../../native-chat/transcript/row-content/native-chat-prose'
@@ -40,7 +41,12 @@ export function agentMessageDisplayText(
       return undefined
     }
     const key = JSON.stringify([
-      mail.map(({ messageId, from: sender, content }) => [messageId, sender, content]),
+      mail.map(({ messageId, from: sender, senderIndex, content }) => [
+        messageId,
+        sender,
+        senderIndex,
+        content
+      ]),
       shortened
     ])
     const cached = mailBodies.get(blocks)
@@ -76,13 +82,17 @@ function foldedMailDisplayText(
     return orchestrationMailDisplayText(text, mail[0], shortened)
   }
   // Several senders on one card: each message says whose it is.
-  const named = new Set(mail.map((member) => member.from)).size > 1
-  const label = (address: string) =>
-    senders.find((sender) => sender.party.address === address)?.name ?? address
+  const mailSenders = mail.map((member) => mailMessageSender(senders, member))
+  const named =
+    new Set(mail.map(({ from }, i) => (mailSenders[i] ? mailSenderKey(mailSenders[i]) : from)))
+      .size > 1
   const parts: string[] = []
-  for (const member of mail) {
+  for (const [index, member] of mail.entries()) {
     const body = orchestrationMailDisplayText(text, member, false)
-    const part = body === undefined || !named ? body : `**${label(member.from)}**\n\n${body}`
+    const part =
+      body === undefined || !named
+        ? body
+        : `**${mailSenders[index]?.name ?? member.from}**\n\n${body}`
     if (part === undefined) {
       if (!shortened) {
         return undefined

@@ -30,7 +30,8 @@ export const CLAUDE_LIMIT_SCOPES = new Map<string, ClaudeScope>([
 const RESET =
   /\bresets (?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,| at) )?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?/i
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
-const DAY_MS = 24 * 60 * 60 * 1000
+const MINUTE_MS = 60 * 1000
+const DAY_MS = 24 * 60 * MINUTE_MS
 
 /** Only for text the CLI sent as a rate-limit error or failed result, never for prose. */
 export function claudeLimitLine(text: string, now: number): AgentSessionUsageLimit | null {
@@ -163,4 +164,36 @@ function zonedMatches(format: Intl.DateTimeFormat, clock: WallClock) {
     matches: matches.sort((a, b) => a - b),
     gapThreshold: after > before ? wall - before : Infinity
   }
+}
+
+/** A limit line that names no known meter, and when it was read. */
+export type UnscopedLimitLine = { text: string; at: number }
+
+/** An unscoped line's limit. The attempt's own evidence is exact, so it wins unless the line waits
+ *  for a later reset. */
+export function unscopedLineLimit(
+  { text, at }: UnscopedLimitLine,
+  tracked: AgentSessionUsageLimit | null | undefined
+): AgentSessionUsageLimit {
+  // The line drops seconds, so one read within its own minute would otherwise mean tomorrow.
+  const lineReset = claudeLimitLine(text, at - MINUTE_MS)?.resetsAt
+  if (tracked && (lineReset === undefined || (tracked.resetsAt ?? 0) >= lineReset)) {
+    return tracked
+  }
+  return claudeLimitLine(text, at) ?? {}
+}
+
+// A pool of Claude accounts answers 429 in prose once all of them are spent; no rate_limit_event or
+// typed api_error comes with it.
+const POOLED_LIMIT = /all available accounts have exhausted a shared session or weekly usage limit/i
+const POOLED_RESET = /earliest reset at (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z)/i
+
+/** The limit a pooled-accounts 429 names, with its earliest reset when given; null for other text. */
+export function claudePooledUsageLimit(text: string, now: number): AgentSessionUsageLimit | null {
+  if (!POOLED_LIMIT.test(text)) {
+    return null
+  }
+  const at = POOLED_RESET.exec(text)?.[1]
+  const resetsAt = at ? usageLimitResetsAt(Date.parse(at), now) : undefined
+  return resetsAt ? { resetsAt } : {}
 }

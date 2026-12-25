@@ -5,13 +5,13 @@ import {
   parseAgentBrowserJsonOutput,
   UnreadableAgentBrowserReply
 } from '../protocol/agent-browser-batch-command'
-import { AgentBrowserBridgeElementCalls } from '../commands/agent-browser-bridge-element-calls'
+import { AgentBrowserBridgeExecution } from './agent-browser-bridge-execution'
 import {
   AGENT_BROWSER_EXEC_TIMEOUT_MS,
   type AgentBrowserExecOptions
 } from './agent-browser-exec-options'
 
-export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeElementCalls {
+export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeExecution {
   protected abstract destroySession(
     sessionName: string,
     options?: { closeTimeoutMs?: number }
@@ -59,7 +59,7 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
           }
 
           if (error && (error as NodeJS.ErrnoException & { killed?: boolean }).killed) {
-            if (execOptions?.timeoutError) {
+            if (execOptions?.timeoutError && !execOptions.connectOnly) {
               reject(execOptions.timeoutError)
               return
             }
@@ -70,7 +70,10 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
                 this.destroySession(sessionName)
               }
             }
-            reject(new BrowserError('browser_error', 'Browser command timed out'))
+            reject(
+              execOptions?.timeoutError ??
+                new BrowserError('browser_error', 'Browser command timed out')
+            )
             return
           }
 

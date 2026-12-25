@@ -1,6 +1,6 @@
 import type { AgentSessionUsageLimit } from '../../../../../../src/shared/agent-session/failures/agent-session-usage-limit'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { mobileUsageLimitClock } from '../../../../bots/mobile-usage-limit-copy'
+import { mobileUsageLimitClock } from '../../../../bots/core/mobile-usage-limit-copy'
 
 /** A reset as the card says it: "3:40 PM" today, "Mon 9:00 AM" this week. */
 export function nativeChatUsageLimitClock(at: number, locale: string): string {
@@ -44,6 +44,25 @@ export function nativeChatUsageLimitTitle(
       return t('chat.usageLimit.titleCredits', 'Extra usage limit')
     case undefined:
       return t('chat.usageLimit.title', 'Usage limit')
+  }
+}
+
+/** The limit as something that happened, for its line or card. */
+export function nativeChatUsageLimitReached(
+  limit: AgentSessionUsageLimit | undefined,
+  t: Translate
+): string {
+  switch (limit?.window) {
+    case 'session':
+      return t('chat.usageLimit.sessionReached', 'Session limit reached')
+    case 'weekly':
+      return t('chat.usageLimit.weeklyReached', 'Weekly limit reached')
+    case 'weeklyModel':
+      return t('chat.usageLimit.weeklyModelReached', 'Weekly model limit reached')
+    case 'credits':
+      return t('chat.usageLimit.creditsReached', 'Extra usage limit reached')
+    case undefined:
+      return t('chat.usageLimit.limitReached', 'Usage limit reached')
   }
 }
 

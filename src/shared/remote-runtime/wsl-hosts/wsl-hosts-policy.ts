@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT } from '../../wsl-move/wsl-move-rollout-stage'
+import { errorMessage } from '../../errors/error-message'
 
 /**
  * Remote kill switch for WSL hosts. `block` closes the internal gate on the next launch, so saved
@@ -57,7 +58,7 @@ export function parseWslHostsPolicy(text: string): WslHostsPolicyParse {
   try {
     return { ok: true, policy: WslHostsPolicySchema.parse(JSON.parse(text)) }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
 }
 

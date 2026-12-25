@@ -23,7 +23,6 @@ import {
   type OrcadEndedNamespaceReclaimHooks
 } from './orcad-lock-ended-pid-namespace'
 import { orcadDataRootIsOnLocalDisk } from './orcad-data-root-locality'
-import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import { resolveUserDataPath } from '../host-runtime/orcad-app-paths'
 import { readRuntimeMetadata } from '../../runtime/rpc/server/runtime-metadata'
 import {
@@ -39,6 +38,7 @@ import {
   type OrcadStaleLockEvidence,
   type OrcadStaleLockReclaimStatus
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 const ENDPOINT_PROBE_TIMEOUT_MS = 1_500
 
@@ -268,7 +268,7 @@ function lockIsAbsent(path: string): boolean {
     statSync(path)
     return false
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT')
+    return isFileMissing(error)
   }
 }
 

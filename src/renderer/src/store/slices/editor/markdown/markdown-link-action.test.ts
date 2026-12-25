@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMarkdownLinkAction } from './markdown-link-action'
 import type * as editorFocusReveal from '../focus/editor-focus-reveal'
-import type { EditorGet } from '../types/editor-set-get'
+import type { AppStoreGet } from '../../../types'
 
 const statRuntimePathMock = vi.fn()
 const scheduleEditorLineRevealMock = vi.fn()
@@ -51,7 +51,7 @@ function click(rawHref: string): Promise<void> {
     setMarkdownViewMode
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the action reads only the members above.
-  const get = (() => state) as unknown as EditorGet
+  const get = (() => state) as unknown as AppStoreGet
   const { activateMarkdownLink } = createMarkdownLinkAction(vi.fn(), get)
   return activateMarkdownLink(rawHref, {
     sourceFilePath: '/repo/docs/index.md',

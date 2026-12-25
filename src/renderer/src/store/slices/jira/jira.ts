@@ -1,13 +1,13 @@
 import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import { deferAsyncActions } from '../../lazy-async-slice-actions'
 import { createJiraIssuePatchAction } from './jira-issue-patch-action'
 import { jiraStatusUpdate } from './jira-read-coordination'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
-import type { JiraSlice, JiraSliceGet, JiraSliceSet } from './jira-slice-contract'
+import type { JiraSlice } from './jira-slice-contract'
 
 // Mirrors the failed status read so cards leave "Checking" and show disconnected.
-function settleFailedJiraStatusCheck(set: JiraSliceSet, get: JiraSliceGet): void {
+function settleFailedJiraStatusCheck(set: AppStoreSet, get: AppStoreGet): void {
   const state = get()
   const contextKey = getProviderRuntimeContextKey(state.settings)
   if (state.jiraStatusContextKey !== contextKey || state.jiraStatus.connected) {

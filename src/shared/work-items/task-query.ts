@@ -1,7 +1,6 @@
 import {
   hasQuoteOpeningApostrophe,
   quoteSearchValue,
-  tokenizeSearchQueryWithRaw,
   tokenizeTaskSearchQuery,
   type SearchQueryToken
 } from './search-query-tokens'
@@ -16,10 +15,6 @@ export type ParsedTaskQuery = {
   reviewedBy: string | null
   labels: string[]
   freeText: string
-}
-
-export function tokenizeSearchQuery(rawQuery: string): string[] {
-  return tokenizeSearchQueryWithRaw(rawQuery).map((token) => token.value)
 }
 
 // GitHub accepts type:issue / type:pr as aliases for the is: scope qualifiers.

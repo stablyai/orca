@@ -26,11 +26,12 @@ import {
 import {
   EXPORT_BOUNDED_PAYLOAD,
   EXPORT_PAYLOAD,
-  ITEM_CLIPPED_SQL
+  ITEM_CLIPPED_SQL,
+  continuedPayload
 } from './journal-sql-continuation-payload'
 import { readHandoffContinuation } from './journal-sql-continuation-fallback'
 import { journalPromptEligibilityReady } from './database/journal-prompt-eligibility'
-import { EXPORT_STORED_BLOB, continuedPayload } from './journal-stored-output-continuation'
+import { EXPORT_STORED_BLOB } from './journal-stored-output-continuation'
 import { readStoredOutputExcerpts } from './journal-stored-output-excerpt'
 
 const PAGE = 256

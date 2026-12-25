@@ -122,7 +122,7 @@ export function buildDashboardSnapshotCard(args: {
     workspaceStatusColor: context?.workspaceStatus.color,
     hasReview: context ? context.hasReview || context.review !== undefined : undefined,
     review: context?.review,
-    subagents: subagents,
+    subagents,
     lastUserMessage: isTitleDerived ? undefined : nonEmpty(row.entry.prompt),
     lastAgentMessage: isTitleDerived ? undefined : nonEmpty(row.entry.lastAssistantMessage),
     startedAt: row.startedAt,

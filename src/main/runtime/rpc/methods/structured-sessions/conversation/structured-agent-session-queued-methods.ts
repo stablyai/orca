@@ -4,21 +4,18 @@ import {
 } from '../../../../../../shared/bots/bot-share-rpc-methods'
 // Do not gate queued-card actions on queued-messages.v2: hosts without it still publish unsent cards. Older pre-queue/edit hosts lack the methods.
 
-import { defineMethod, type RpcContext } from '../../../core'
-import type { StructuredAgentSessionCaller } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import { defineMethod } from '../../../core'
 import {
   requireStructuredSessionHost as requireSessionHost,
   requireStructuredCleanupHost,
-  structuredCallerFor as callerFor
+  structuredCallerFor as callerFor,
+  structuredSendCallerFor as sendCallerFor
 } from '../creation/structured-agent-session-gate'
-import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
 import {
   QueuedMessageActionParams,
   QueuedMessagesResumeParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { QueuedMessagesSendAllParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
 import {
   QueuedMessageMoveParams,
   QueuedMessageUpdateParams,
@@ -26,11 +23,6 @@ import {
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
-
-// A card picked for another agent switches the chat to it, so this client must use it too.
-function sendCallerFor(ctx: RpcContext): StructuredAgentSessionCaller {
-  return { ...callerFor(ctx), readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent) }
-}
 
 export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
   defineMethod({

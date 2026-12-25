@@ -10,7 +10,8 @@ import {
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
 import {
   WSL_HOOK_FS_METHODS,
-  type WslFsResult
+  type WslFsResult,
+  type WslFsStat
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 
@@ -78,23 +79,38 @@ export async function installWslGuestHooks(options: {
 }
 
 type SftpCallback<T = void> = (err: Error | null, value?: T) => void
-type WslHookStat = Pick<Stats, 'mode' | 'isDirectory'>
+type WslHookStat = Pick<Stats, 'mode' | 'uid' | 'gid' | 'isDirectory' | 'isSymbolicLink'>
 
 const POSIX_FILE_TYPE_MASK = 0o170000
 const POSIX_DIRECTORY_TYPE = 0o040000
+const POSIX_SYMLINK_TYPE = 0o120000
 
 // Translate guest errno to ssh2 status codes for the shared installer error classifiers.
 const ERRNO_TO_SFTP_CODE: Record<string, number> = {
   ENOENT: 2,
   ENOTDIR: 2,
   EACCES: 3,
-  EEXIST: 4
+  EPERM: 3,
+  EROFS: 3,
+  EEXIST: 4,
+  EBUSY: 4
 }
 
 function toSftpError(failure: { errno?: string; message?: string }): Error {
   const err = new Error(failure.message ?? 'wsl fs bridge failure') as Error & { code?: number }
   err.code = ERRNO_TO_SFTP_CODE[failure.errno ?? ''] ?? 5
   return err
+}
+
+function toHookStat({ mode, uid, gid }: WslFsStat): WslHookStat {
+  const type = mode & POSIX_FILE_TYPE_MASK
+  return {
+    mode,
+    uid,
+    gid,
+    isDirectory: () => type === POSIX_DIRECTORY_TYPE,
+    isSymbolicLink: () => type === POSIX_SYMLINK_TYPE
+  }
 }
 
 export function createWslHookSftpAdapter(mux: SshChannelMultiplexer): SFTPWrapper {
@@ -142,10 +158,18 @@ export function createWslHookSftpAdapter(mux: SshChannelMultiplexer): SFTPWrappe
       callVoid(WSL_HOOK_FS_METHODS.writeFile, { path, content, mode: options?.mode }, callback)
     },
     stat(path: string, callback: SftpCallback<WslHookStat>): void {
-      call<{ mode: number }, WslHookStat>(WSL_HOOK_FS_METHODS.stat, { path }, callback, (r) => ({
-        mode: r.mode,
-        isDirectory: () => (r.mode & POSIX_FILE_TYPE_MASK) === POSIX_DIRECTORY_TYPE
-      }))
+      call<WslFsStat, WslHookStat>(WSL_HOOK_FS_METHODS.stat, { path }, callback, toHookStat)
+    },
+    lstat(path: string, callback: SftpCallback<WslHookStat>): void {
+      call<WslFsStat, WslHookStat>(WSL_HOOK_FS_METHODS.lstat, { path }, callback, toHookStat)
+    },
+    realpath(path: string, callback: SftpCallback<string>): void {
+      call<{ path: string }, string>(
+        WSL_HOOK_FS_METHODS.realpath,
+        { path },
+        callback,
+        (r) => r.path
+      )
     },
     // Guest POSIX rename supplies OpenSSH atomic overwrite semantics.
     ext_openssh_rename(src: string, dst: string, callback: SftpCallback): void {

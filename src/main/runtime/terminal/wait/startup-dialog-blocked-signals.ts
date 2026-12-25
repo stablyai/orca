@@ -1,4 +1,4 @@
-import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { BlockedTextSignal } from '../../agent-state-rules/agent-state-text-anchors'
 
 // Match rows by their first ·, before provisional startup mistakes it for a chat footer.
 // Codex 0.157+ cell-diff painting corrupts heading text; fixed key/update rows survive.
@@ -7,6 +7,13 @@ const CODEX_UPDATE_ROW_RE = /available\s*\u00B7\s*\d+\.\d+|enter\s*continue\s*\u
 const CODEX_HOOKS_REVIEW_KEY_ROW_RE = /enter\s*confirm\s*\u00B7(?!\s*esc\s*back)/g
 // Why both verbs: the retired-model notice says `continue`, the new-model announcement `confirm`.
 const CODEX_MODEL_MIGRATION_KEY_ROW_RE = /enter\/esc\s*(?:continue|confirm)\s*\u00B7/g
+// Mistral Vibe 3.x update menu; narrow panes cut "is available", so match only its start.
+const VIBE_UPDATE_HEADING_RE = /new\s*vibe\s*release/g
+const VIBE_UPDATE_NOW_RE = /update\s*now/
+// Why the key row: a reply quoting the menu's wording must not read as the menu.
+const VIBE_UPDATE_KEY_ROW_RE = /\u2190\u2192\s*navigate/
+// Why the composer (`>` under its rule): every first main frame paints it, only once the menu is answered.
+const VIBE_COMPOSER_RE = /\u2500\s*>/
 // Claude 2.1.316 menus shown before its first prompt; mid-session pickers share the key row, not these headings.
 const CLAUDE_STARTUP_MENU_HEADING_RE =
   /new\s*mcp\s*servers?\s*found|detected\s*a\s*custom\s*api\s*key|running\s*in\s*bypass\s*permissions\s*mode|allow\s*external\s*claude\.md\s*file\s*imports/g
@@ -20,6 +27,11 @@ function lastMatchIndex(text: string, row: RegExp): number {
     index = match.index
   }
   return index
+}
+
+function sliceFromMatch(text: string, row: RegExp): string {
+  const index = text.search(row)
+  return index === -1 ? '' : text.slice(index)
 }
 
 // Use the last match because answered dialogs persist in text; include pre-0.157 Press enter wording.
@@ -37,10 +49,8 @@ function findDialogIndex(
 }
 
 // Startup dialogs own Enter before chat exists; submitting a brief could accept Update now instead.
-export function findStartupDialogBlockedSignals(
-  normalized: string
-): { reason: RuntimeTerminalWaitBlockedReason; index: number }[] {
-  const candidates: { reason: RuntimeTerminalWaitBlockedReason; index: number }[] = []
+export function findStartupDialogBlockedSignals(normalized: string): BlockedTextSignal[] {
+  const candidates: BlockedTextSignal[] = []
   const updateIndex = findDialogIndex(
     normalized,
     'update available',
@@ -49,6 +59,19 @@ export function findStartupDialogBlockedSignals(
   )
   if (updateIndex !== -1) {
     candidates.push({ reason: 'agent-update-prompt', index: updateIndex })
+  }
+  // Vibe's ratatui diff skips blank cells, so tail text loses spaces; VIBE_ENABLE_UPDATE_CHECKS cannot skip this menu.
+  const vibeUpdateIndex = lastMatchIndex(normalized, VIBE_UPDATE_HEADING_RE)
+  if (vibeUpdateIndex !== -1) {
+    const options = sliceFromMatch(normalized.slice(vibeUpdateIndex), VIBE_UPDATE_NOW_RE)
+    const fromKeyRow = sliceFromMatch(options, VIBE_UPDATE_KEY_ROW_RE)
+    if (fromKeyRow !== '' && !VIBE_COMPOSER_RE.test(fromKeyRow)) {
+      candidates.push({
+        reason: 'agent-update-prompt',
+        index: vibeUpdateIndex,
+        alternateScreenOnly: true
+      })
+    }
   }
   const cwdIndex = normalized.lastIndexOf('choose working directory to')
   if (cwdIndex !== -1 && normalized.includes('press enter to continue', cwdIndex)) {

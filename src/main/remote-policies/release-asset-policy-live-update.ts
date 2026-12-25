@@ -6,6 +6,7 @@ import {
 } from '../../shared/file-content/node-bounded-file-reader'
 import { getVersionChannel, MAIN_RELEASE_REPO } from '../../shared/updater/release-channel'
 import { writePluginFileAtomically } from '../plugins/installation/plugin-atomic-file-write'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 const REFRESH_INTERVAL_MS = 4 * 60 * 60 * 1000
 const FETCH_TIMEOUT_MS = 30_000
@@ -73,10 +74,6 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function isMissingFile(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-}
-
 /** The last policy a download cached, read synchronously so a startup gate can use it. */
 export function readCachedReleaseAssetPolicy<P extends { revision: number }>(
   spec: ReleaseAssetPolicySpec<P>,
@@ -100,7 +97,7 @@ export function readCachedReleaseAssetPolicy<P extends { revision: number }>(
     }
     return parsed.policy
   } catch (error) {
-    if (!isMissingFile(error)) {
+    if (!isFileMissing(error)) {
       console.warn(`[${spec.name}] cached policy unreadable: ${describeError(error)}`)
     }
     return null

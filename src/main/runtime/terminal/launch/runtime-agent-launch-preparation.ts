@@ -1,5 +1,5 @@
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
-import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveStartupCwdWithFallback } from '../../../ipc/pty/host-env/spawn-startup-target'
 import { getWslContextFromWorktreeId } from '../../../providers/local-pty/local-pty-launch-context'
@@ -14,12 +14,14 @@ import {
   resolveAgentTerminalCreateOptions,
   prepareHostAgentTerminalLaunch
 } from './runtime-agent-terminal-startup'
+import { resolveLocalLaunchRuntime } from './agent-launch-scope-runtime'
 import { RuntimeTerminalNames } from '../title/runtime-terminal-names'
 import {
   firstSizeFor,
   type FirstSize,
   type FirstSizePane
 } from '../../../ipc/pty/delivery/pty-first-size'
+import { reconcileManagedAgentHooksForLaunch } from '../../../agent-hooks/installation/managed-agent-hook-launch-reconcile'
 
 export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames {
   async resolveAgentTerminalCreateOptions(
@@ -37,6 +39,14 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
       },
       sessionOptions
     )
+    const { store } = this
+    if (store && resolvedLaunch.launchAgent && !workspace.connectionId) {
+      await reconcileManagedAgentHooksForLaunch(
+        () => store.getSettings(),
+        resolvedLaunch.launchAgent,
+        () => Boolean(resolveLocalLaunchRuntime(resolvedLaunch, workspace, store).wsl)
+      )
+    }
     return prepareHostAgentTerminalLaunch(workspace, opts, resolvedLaunch, this.accounts)
   }
 

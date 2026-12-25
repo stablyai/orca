@@ -11,8 +11,7 @@ import {
   sameAgentList,
   type LocalAgentInventoryLifecycle
 } from './local-agent-inventory-refresh'
-import type { StoreApi } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 
 /** Minimum age before opening a local agent surface silently revalidates cached inventory. */
@@ -33,8 +32,8 @@ function scopeContextKeys(
 }
 
 export function refreshStaleLocalAgentInventory(
-  set: StoreApi<AppState>['setState'],
-  get: StoreApi<AppState>['getState'],
+  set: AppStoreSet,
+  get: AppStoreGet,
   lifecycle: LocalAgentInventoryLifecycle,
   worktreeId?: string | null,
   includeDisabled = false

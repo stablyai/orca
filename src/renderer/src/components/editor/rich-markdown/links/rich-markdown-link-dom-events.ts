@@ -15,7 +15,8 @@ export function getClickedLinkHref(view: EditorView, event: MouseEvent): string 
         ? event.target.parentElement
         : null
   const link = target?.closest('a')
-  if (!link || !view.dom.contains(link)) {
+  // A broken image's fallback link is uneditable and opens the image itself.
+  if (!link || link.contentEditable === 'false' || !view.dom.contains(link)) {
     return ''
   }
   // The rendered href is blanked for file:, drive-path and custom schemes, so read the mark instead.

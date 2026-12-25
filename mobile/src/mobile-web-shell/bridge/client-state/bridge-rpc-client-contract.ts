@@ -10,6 +10,7 @@ import type { PageBackConsumer, PageBackHold } from '../page-lifecycle/page-back
 import type { BridgeClearableRouteParam } from '../page-lifecycle/bridge-route-update'
 import type { createBridgeClientTerminalKeys } from './bridge-client-terminal-keys'
 import type { ConnectorLinkSource } from '../../../../../src/shared/connectors/connector-return-link-url'
+import type { BridgeChatDismissZone } from '../page-geometry/bridge-chat-dismiss-zone'
 
 export type BridgeRpcClientOptions = {
   send: (json: string) => void
@@ -50,6 +51,8 @@ export type BridgeRpcClient = RpcClient &
     claimBack: (consumer: PageBackConsumer, hold?: PageBackHold) => () => void
     // Declare which connector sources this document is waiting on so the native shell routes return links only here.
     claimConnectorReturns: (sources: readonly ConnectorLinkSource[]) => void
+    // Report the focused chat composer bar's bounds for native interactive keyboard dismissal, or null when inactive.
+    publishChatDismissZone: (zone: BridgeChatDismissZone | null) => void
     notifyStorageWrite: (key: string, value: string | null) => boolean
     notifyHaptics: (kind: BridgeHapticsKind) => boolean
     // Never throw from error-boundary reporting. False means no frame left; shell load recovery covers reports that cannot be sent, without retrying this fault.

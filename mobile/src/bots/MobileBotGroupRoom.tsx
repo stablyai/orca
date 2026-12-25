@@ -1,7 +1,7 @@
 import { botGroupRoom } from '../../../src/shared/bots/bot-group'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
-import { hostBotsKey } from './host-bots-read'
-import { botFailureMessage } from './bot-failure-message'
+import { hostBotsKey } from './core/host-bots-read'
+import { botFailureMessage } from './core/bot-failure-message'
 import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupReader'
@@ -32,7 +32,7 @@ import { useMobileBotQueueFollowUps } from '../session/native-chat/preferences/u
 import { sendGroupPost, groupStop } from './bot-group-operations'
 import { MobileBotGroupRoomBar } from './MobileBotGroupRoomBar'
 import { useMobileBotGroupThreads, useStartBotGroupThread } from './use-closed-bot-group-threads'
-import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
@@ -40,6 +40,7 @@ import { MobileBotGroupPost } from './MobileBotGroupPost'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ModelPill } from '../session/native-chat/input/session-options/MobileNativeChatSessionOptionRows'
 import { MobileNativeChatComposer } from '../session/native-chat/composer/MobileNativeChatComposer'
+import { liveKeyboardBottomPadStyle } from '../session/native-chat/composer/use-chat-dismiss-zone'
 import { MobileNativeChatComposerMenuHost } from '../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
 import { structuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -114,7 +115,7 @@ export function MobileBotGroupRoom({
     visible && connected,
     setError
   )
-  const { data, group: anyRoomGroup, apply, bots, readers } = transcript
+  const { data, group: anyRoomGroup, apply, bots, readers, loadEarlier, timeline } = transcript
   // Null until the paired desktop reports it, so the execution host applies its own.
   const followUps = useMobileBotQueueFollowUps(executionHost ? pairedHostClient : null, visible)
   const botFolderById = useMemo(
@@ -135,7 +136,11 @@ export function MobileBotGroupRoom({
     draft: composerDraft,
     deferSetupSheet: itemsOpen
   })
-  const dockComposer = { draftKey: composerDraft.key, photos, mic: dictation.mic }
+  const dockComposer = {
+    draftKey: composerDraft.key,
+    photos: { images: photos.images, uploading: photos.uploading },
+    mic: dictation.mic
+  }
   const selectedMember = group?.members.find((member) => member.botId === recipientId)
   const stop = async (botId?: string) => {
     try {
@@ -166,7 +171,7 @@ export function MobileBotGroupRoom({
     <View
       style={[
         styles.screen,
-        { paddingTop: insets.top, paddingBottom: insets.bottom + keyboardLift }
+        liveKeyboardBottomPadStyle(insets.bottom + keyboardLift, insets.bottom, insets.top)
       ]}
     >
       {readers.map((turn) => (
@@ -234,10 +239,10 @@ export function MobileBotGroupRoom({
           roomId={roomId}
           data={data}
           members={faces}
-          onLoadEarlier={() => void transcript.loadEarlier()}
+          onLoadEarlier={() => void loadEarlier()}
         >
           {(fontScale) =>
-            transcript.timeline.map((message) => (
+            timeline.map((message) => (
               <MobileBotGroupPost
                 key={message.id}
                 message={message}

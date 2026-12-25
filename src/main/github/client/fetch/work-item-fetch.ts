@@ -27,7 +27,7 @@ import { mapIssueWorkItem, mapPullRequestWorkItem } from './../map/work-item'
 import { readCompletePRCheckObservation } from '../check/complete-pr-check-observation'
 import { summarizePRCheckRollup } from '../../../../shared/source-control/checks/pr-check-status'
 
-type PRWorkItemReadOptions = { includeChecksSummary?: boolean }
+type PRWorkItemReadOptions = { includeChecksSummary?: boolean; rejectOnFailure?: boolean }
 
 async function withCompletePRChecks(
   item: MainWorkItem,
@@ -256,6 +256,7 @@ export async function fetchPullRequestWorkItemFromCandidates(
       readOptions
     )
   }
+  let denied: unknown
   for (const candidate of candidates) {
     try {
       return await fetchPullRequestWorkItem(
@@ -269,10 +270,15 @@ export async function fetchPullRequestWorkItemFromCandidates(
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       const classification = classifyGhError(message).type
-      if (classification !== 'not_found' && classification !== 'permission_denied') {
+      if (classification === 'permission_denied') {
+        denied = err
+      } else if (classification !== 'not_found') {
         throw err
       }
     }
+  }
+  if (readOptions?.rejectOnFailure && denied) {
+    throw denied
   }
   return null
 }

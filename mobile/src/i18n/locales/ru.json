@@ -408,6 +408,22 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "{{name}} · обновлена",
+      "automationCreated": "{{name}} · создана",
+      "title": "Что изменилось",
+      "remembered_one": "Сохранена {{count}} запись в памяти",
+      "remembered_few": "Сохранено {{count}} записи в памяти",
+      "remembered_many": "Сохранено {{count}} записей в памяти",
+      "remembered_other": "Сохранено {{count}} записи в памяти"
+    },
+    "card": {
+      "savedForLater": "{{what}} · сохранено на потом",
+      "moreOptions": "Дополнительные параметры",
+      "notNow": "Не сейчас",
+      "copyLink": "Копировать ссылку",
+      "paste": "Вставить"
+    },
     "botContext": {
       "soulUpdated": "Душа обновлена",
       "bothUpdated": "Душа и память обновлены",
@@ -491,7 +507,8 @@
       "antigravityOutdated": "Версия Antigravity CLI ниже 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
       "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
       "historyItemTooLarge": "Эта часть чата слишком велика для отображения.",
-      "historyRepaired": "Часть истории этого чата не удалось загрузить."
+      "historyRepaired": "Часть истории этого чата не удалось загрузить.",
+      "dshSandboxKept": "Этот чат был сохранён с включённой песочницей DeepSeek Harness, поэтому команды и изменения файлов запускаются в ней. При «Полном доступе» Orca автоматически одобряет запросы на выход за её пределы. Чтобы работать без песочницы, начните новый чат."
     },
     "message": {
       "copyMessage": "Копировать сообщение",
@@ -630,7 +647,9 @@
       "harnessSwitched": "Переключено: {{from}} → {{to}}",
       "changedFromCli": "Изменено из командной строки · {{when}}",
       "changedInChat": "Изменено в этом чате · {{when}}",
-      "changedAt": "Изменено · {{when}}"
+      "changedAt": "Изменено · {{when}}",
+      "configurationWarning": "Предупреждение конфигурации {{agent}}. Подробнее.",
+      "deprecationNotice": "Уведомление об устаревании {{agent}}. Подробнее."
     },
     "ciResultLine": {
       "failingLead": "CI с ошибками в",
@@ -1024,7 +1043,9 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "Временная ошибка · повтор через {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingIn": "Временная ошибка · повтор через {{duration}} (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "Временная ошибка · повтор ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
-      "temporaryErrorWithHttpStatusRetrying": "Временная ошибка · повтор (HTTP {{httpStatus}})"
+      "temporaryErrorWithHttpStatusRetrying": "Временная ошибка · повтор (HTTP {{httpStatus}})",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+      "waitingForYou": "Ждёт вас"
     },
     "usageLimit": {
       "reached": "{{agent}} достиг лимита использования.",
@@ -1046,11 +1067,18 @@
       "metaResets": "Сброс: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Продолжать автоматически",
-      "autoContinueAt": "Автоматическое продолжение: {{time}}",
       "autoContinueFailed": "Не удалось изменить настройку автоматического продолжения. Повторите попытку.",
       "providerAccounts": "Учётная запись {{agent}}",
       "providerAccountsNote": "Меняет учётную запись для всех чатов с {{agent}} на этом компьютере.",
       "accountOutUntil": "Лимит исчерпан до {{time}}",
+      "continuesAt": "Продолжится · {{time}}",
+      "continueAt": "Продолжить · {{time}}",
+      "continueOnReset": "Продолжить после сброса лимита",
+      "sessionReached": "Достигнут лимит на сессию",
+      "weeklyReached": "Достигнут лимит на неделю",
+      "weeklyModelReached": "Достигнут недельный лимит для модели",
+      "creditsReached": "Достигнут лимит дополнительного использования",
+      "limitReached": "Достигнут лимит использования",
       "accountPercentUsed": "Использовано {{value}} %"
     },
     "useImageUpload": {
@@ -1098,8 +1126,8 @@
       "chip": "Цель",
       "exitMode": "Выйти из режима цели",
       "placeholder": "Опишите цель и укажите измеримые результаты",
-      "pursuing": "Достигает цели",
-      "set": "Цель задана",
+      "pursuing": "Цель",
+      "set": "Цель",
       "paused": "Цель приостановлена",
       "blocked": "Цель заблокирована",
       "limited": "Достигнут лимит цели",
@@ -1247,7 +1275,9 @@
         "update": "Обновление от",
         "message": "Сообщение от",
         "notSentYet": "ещё не отправлено",
-        "forItems": "для"
+        "forItems": "для",
+        "notTakenYet": "Ещё не взято в работу",
+        "namesAndMore": "{{names}} и ещё {{count}}"
       },
       "kind": {
         "started": "Запущен",
@@ -1279,6 +1309,14 @@
       "finishedWith": "Вход завершён · {{message}}"
     },
     "botCards": {
+      "step": {
+        "asks": "Ждём вас",
+        "done": "Готово",
+        "current": "В работе",
+        "stopped": "На паузе",
+        "failed": "Ошибка",
+        "todo": "Ещё не начато"
+      },
       "request": {
         "notSentTo": "Не отправлено",
         "asked": "Спросили",
@@ -1289,7 +1327,9 @@
         "pairedComputer": "Сопряжённый компьютер",
         "notConnected": "Не был подключён",
         "declined": "Отклонено",
-        "waitingOn": "Ожидает одобрения ({{computer}})"
+        "waitingOn": "Ожидает одобрения ({{computer}})",
+        "couldNotReach": "Не удалось связаться с {{name}}",
+        "waiting": "Ожидание ответа"
       },
       "offer": {
         "unknownAgent": "{{bot}} запускает агента, которого это приложение не знает. Измените, чтобы выбрать другого.",
@@ -1322,8 +1362,6 @@
         "template": "Шаблон",
         "dismiss": "Скрыть",
         "notSent": "Не удалось отправить это боту. Повторите попытку.",
-        "notNow": "Не сейчас",
-        "heading": "Новый бот",
         "runsOn": "Работает на {{agent}}",
         "runsOnLike": "Работает на {{agent}}, как и {{bot}}",
         "asksFor": "Запрашивает {{agent}}",
@@ -1334,7 +1372,9 @@
         "cantRunOn": "{{computer}}: нельзя запустить",
         "openBot": "Открыть {{name}}",
         "respondOnDesktop": "Откройте этот чат на компьютере, чтобы ответить.",
-        "updateAndRespondOnDesktop": "Обновите предложивший сервер и откройте этот чат на компьютере."
+        "updateAndRespondOnDesktop": "Обновите предложивший сервер и откройте этот чат на компьютере.",
+        "fallbackTitle": "Новое предложение бота",
+        "createdCapsule": "Создан {{name}}"
       },
       "toolAdded": {
         "removed": "Удалён",
@@ -1354,8 +1394,15 @@
         "noCalls": "Вызовов пока нет",
         "lastCall": "Последний вызов {{ago}}",
         "copied": "Скопировано",
-        "copyUrl": "Скопировать URL",
-        "copyFailed": "Повторить копирование"
+        "copyFailed": "Повторить копирование",
+        "named": "Вебхук «{{name}}»",
+        "urlInSettings": "В настройках {{bot}}, раздел «Вебхуки»",
+        "urlOnComputer": "Скопируйте URL в Orca на компьютере",
+        "ready": "{{name}} готов",
+        "gettingLink": "Получение ссылки…",
+        "pasteLink": "Вставьте ссылку в сервис, который будет вызывать вебхук.",
+        "linkTitle": "Ссылка вебхука",
+        "keyHidden": "Ключ скрыт здесь. При копировании ссылки он включён."
       },
       "memory": {
         "added": "Добавлено",
@@ -1365,64 +1412,34 @@
         "openMemory": "Открыть память"
       },
       "google": {
-        "ended": "Эта настройка Google завершена.",
-        "receipt": {
-          "change": "Изменить",
-          "dismissed": "✓ Отклонено",
-          "imported": "✓ Вы добавили файл вашей команды",
-          "chose": "✓ Вы выбрали {{what}}",
-          "signedInAs": "✓ Вход выполнен как {{email}}",
-          "signedIn": "✓ Вход выполнен",
-          "done": "✓ Готово",
-          "takeOver": "✓ Дальше {{bot}} берёт на себя",
-          "stopped": "Настройка остановлена"
-        },
-        "heading": "Подключить Google",
         "path": {
           "title": "Как это настроить?",
-          "why": "Вы создаёте собственное приложение Google, поэтому данные для входа остаются на вашем компьютере.",
           "doIt": "Сделайте за меня",
           "guideHere": "Подскажите шаги здесь",
           "guideBrowser": "Подскажите шаги в браузере",
           "doItNote": "{{bot}} делает все шаги сам",
-          "guideHereNote": "Вы нажимаете сами, в Orca",
-          "guideBrowserNote": "Вы нажимаете сами, в браузере"
+          "guideBrowserHow": "Вы нажимаете сами, шаг за шагом по подсказкам здесь",
+          "guideHereHow": "Вы нажимаете сами, в Orca",
+          "stays": "Данные для входа остаются на вашем компьютере."
         },
-        "notNow": "Не сейчас",
         "progress": {
           "heading": "Настройка Google",
-          "done": "Готово",
-          "waiting": "Ждём вас",
-          "working": "В работе",
-          "stopped": "Остановлено",
-          "doneCount": "Выполнено шагов: {{count}}",
-          "more": "Ещё шагов: {{count}}"
-        },
-        "account": {
-          "title": "Какую учётную запись Google использовать?",
-          "personal": "Личная учётная запись",
-          "work": "Рабочая учётная запись",
-          "note": "Каждая страница Google Cloud откроется под выбранной учётной записью."
-        },
-        "services": {
-          "title": "Какие сервисы Google использовать?",
-          "note": "С любым из них я смогу находить людей по имени. Позже можно добавить другие."
+          "waiting": "Ждём вас"
         },
         "continue": "Продолжить",
         "connect": {
-          "titleAccount": "Войдите, чтобы подключить {{email}}",
-          "title": "Войдите, чтобы подключить",
-          "onComputer": "Войдите в Google в Orca на компьютере.",
-          "signIn": "Войти в Google"
+          "signIn": "Войти в Google",
+          "finish": "Войдите, чтобы завершить",
+          "inOrca": "В Orca на компьютере",
+          "orOnComputer": "Чтобы использовать {{email}}, войдите на компьютере.",
+          "signedInAs": "Вы вошли как {{email}}.",
+          "whichAccount": "Какую учётную запись использовать для {{bot}}?"
         },
-        "movedDown": "Продолжение ниже.",
         "connected": {
-          "heading": "Google подключён",
-          "canUse": "{{bot}} может использовать: {{services}}."
+          "heading": "Google подключён"
         },
         "copied": "Скопировано. Отправьте это администратору Google.",
         "action": {
-          "onComputer": "Для действия «{{action}}» используйте Orca на компьютере.",
           "makeNewKey": "Создать новый ключ",
           "importKey": "Импортировать файл ключа",
           "allow": "Разрешить: {{services}}",
@@ -1434,14 +1451,12 @@
           "copyForAdmin": "Скопировать для администратора",
           "checkAgain": "Проверить снова",
           "continue": "Продолжить",
-          "startOver": "Начать заново"
+          "startOver": "Начать заново",
+          "orOnComputer": "{{action}} в Orca на компьютере"
         },
         "otherAccount": "Сменить учётную запись",
         "letMe": "Я сделаю этот шаг сам",
         "step": {
-          "headingCount": "Ваш ход · {{n}} из {{total}}",
-          "watching": "Следим за страницей",
-          "onComputer": "Выполните это в Google Cloud на компьютере.",
           "account": "Войдите в Google",
           "project": "Создайте проект",
           "apis": "Включите: {{services}}",
@@ -1452,14 +1467,10 @@
           "connect": "Подключение и проверка"
         },
         "done": "Готово",
-        "takeOver": "Передать боту",
         "choice": {
           "gmail": "Gmail",
           "calendar": "Календарь",
-          "files": "Диск, Документы и Таблицы",
-          "gmailDescription": "Поиск и чтение почты, написание черновиков, отправка по вашей команде",
-          "calendarDescription": "Просмотр, создание и перенос событий",
-          "filesDescription": "Поиск, чтение и редактирование файлов"
+          "files": "Диск, Документы и Таблицы"
         },
         "notes": {
           "project": {
@@ -1469,15 +1480,6 @@
           "apis": {
             "project": "Проверьте, что вверху выбран только что созданный проект.",
             "enable": "Нажмите <b>Далее</b>, затем <b>Включить</b>."
-          },
-          "branding": {
-            "start": "Нажмите <b>Начать</b>.",
-            "name": "Название приложения <b>Orca</b>, а ваш адрес электронной почты укажите как адрес поддержки.",
-            "external": "Аудитория: <b>Внешняя</b>.",
-            "internal": "Аудитория: <b>Внутренняя</b>.",
-            "either": "Аудитория: <b>Внешняя</b> для учётной записи Gmail, <b>Внутренняя</b> для рабочей учётной записи.",
-            "contact": "Ваш адрес электронной почты как контактный адрес.",
-            "agree": "Отметьте <b>Я принимаю Политику в отношении пользовательских данных в сервисах Google API</b>, затем нажмите <b>Создать</b>."
           },
           "links": {
             "domain": "В разделе <b>Домен приложения</b> вставьте ссылки на главную страницу и политику конфиденциальности.",
@@ -1492,12 +1494,20 @@
             "type": "Тип приложения: <b>Классическое приложение</b>, затем <b>Создать</b>.",
             "agent": "Если вы видите <b>Использовать этот клиент для ИИ-агента</b>, отметьте это.",
             "download": "Нажмите <b>Скачать JSON</b>. Orca сохранит ключ."
+          },
+          "branding": {
+            "accept": "Отметьте <b>Я принимаю</b>, затем <b>Создать</b>",
+            "app": "Название приложения <b>Orca</b>",
+            "begin": "Нажмите <b>Начать</b>",
+            "emails": "Ваш адрес электронной почты для <b>поддержки</b> и <b>связи</b>",
+            "isEither": "Аудитория <b>Внешняя</b> для Gmail, <b>Внутренняя</b> для работы",
+            "isExternal": "Аудитория <b>Внешняя</b>",
+            "isInternal": "Аудитория <b>Внутренняя</b>"
           }
         },
         "blocker": {
           "stoppedWhy": "Настройка остановлена: {{reason}}",
           "stopped": "Настройка остановлена.",
-          "paused": "Настройка приостановлена на шаге «{{step}}». Всё, что сделано, сохранено.",
           "yourTurn": "Ваш ход: {{step}}.",
           "noKey": "Сначала Orca нужен ключ приложения.",
           "keyGone": "Ключ этого приложения больше не работает: он удалён в Google Cloud.",
@@ -1507,104 +1517,137 @@
           "needsPermission": "Почти готово: разрешите {{services}}. Google показывает флажок для каждого; отметьте все.",
           "apiOff": "В Google Cloud отключено: {{services}}.",
           "adminBlocked": "Администратор Google в вашей компании заблокировал {{services}}.",
-          "checkFailed": "Orca не смогла проверить {{services}}."
+          "checkFailed": "Orca не смогла проверить {{services}}.",
+          "pausedHere": "Приостановлено здесь. Всё, что сделано, сохранено."
         },
-        "ownerStep": "Шаг {{step}} из 3",
-        "adminRequest": "Пожалуйста, отметьте это приложение Google как доверенное в консоли администратора (Безопасность › Управление доступом к API › Управление доступом сторонних приложений): {{clientId}}"
+        "adminRequest": "Пожалуйста, отметьте это приложение Google как доверенное в консоли администратора (Безопасность › Управление доступом к API › Управление доступом сторонних приложений): {{clientId}}",
+        "account": {
+          "which": "Какую учётную запись Google использовать?"
+        },
+        "capsule": {
+          "stopped": "Настройка Google остановлена"
+        },
+        "changeAccount": "Использовать другую учётную запись Google",
+        "changeServices": "Изменить доступ для {{bot}}",
+        "connectHow": "{{bot}} настроит всё за вас в Google Cloud.",
+        "connectTitle": "Подключить Google",
+        "dontSetUp": "Не настраивать Google",
+        "endedCapsule": "Настройка Google завершена",
+        "fallbackTitle": "Настройка Google",
+        "keepChatting": "Вы можете продолжать общаться.",
+        "letBot": "Пусть сделает {{bot}}",
+        "paused": "Настройка Google приостановлена",
+        "savedSoFar": "Всё, что сделано, сохранено.",
+        "services": {
+          "canUse": "Что может использовать {{bot}}?",
+          "changesToo": "Он сможет читать и изменять выбранное.",
+          "findsNames": "Он также ищет имена в ваших контактах."
+        },
+        "stopSetup": "Остановить настройку"
       },
       "importDone": {
-        "heading": "Импорт завершён",
         "title": "{{name}} перенесён из {{app}}",
-        "open": "Открыть",
-        "stayed": "Осталось в {{app}}: {{things}}. В {{app}} ничего не изменено.",
         "unchanged": "В {{app}} ничего не изменено.",
-        "paused": "Автоматизации приостановлены, чтобы ничего не запускалось дважды. Включите их, когда старый бот будет выключен в {{app}}.",
-        "soulOnComputer": "Откройте душу и память в Orca на компьютере."
-      },
-      "importPlan": {
-        "comes": "Переносится",
-        "changed": "Переносится с изменениями",
-        "already": "Уже здесь",
-        "stays": "Остаётся в {{app}}",
-        "fromAgain": "Из {{app}}, повторно",
-        "from": "Из {{app}}",
-        "selected": "Выбрано {{chosen}} из {{total}} · ключи и данные для входа никогда не копируются",
-        "importOne": "Импортировать 1 элемент",
-        "importMany": "Импортировать элементов: {{count}}",
-        "askedOne": "Запрошен импорт 1 элемента",
-        "askedMany": "Запрошен импорт элементов: {{count}}"
+        "soulOnComputer": "Откройте душу и память в Orca на компьютере.",
+        "automations_one": "{{count}} автоматизация",
+        "automations_few": "{{count}} автоматизации",
+        "automations_many": "{{count}} автоматизаций",
+        "automations_other": "{{count}} автоматизации",
+        "pausedTitle": "{{things}} на паузе",
+        "pausedWhy": "Включите их, когда старый {{name}} будет выключен.",
+        "openAutomations": "Открыть автоматизации",
+        "stayedUnchanged": "{{things}} остались в {{app}} без изменений."
       },
       "composio": {
-        "heading": "Composio",
-        "step": "Шаг {{index}} из {{total}}",
         "setUpTitle": "{{app}} требует разовой настройки в Composio",
-        "setUpDeveloperApp": "Создайте приложение разработчика на сайте для разработчиков {{app}}. Как это сделать, показано на странице {{app}} в Composio.",
         "setUpAuthConfig": "В Composio откройте Auth Configs, добавьте конфигурацию для {{app}} и вставьте ключи вашего приложения разработчика.",
-        "setUpCheckAgain": "Вернитесь сюда и выберите «Проверить снова».",
-        "setUpNotYet": "В Composio пока нет Auth Config для {{app}}.",
         "openAuthConfigs": "Открыть Auth Configs",
         "appGuide": "Страница {{app}}",
         "checkAgain": "Проверить снова",
         "connectTitle": "Подключить {{app}}",
         "connecting": "Ждём, пока вы завершите вход в браузере",
-        "connectKeyNote": "Открывает Composio для ввода вашего ключа API {{app}}. Ключ хранит Composio, а не Orca.",
-        "connectNote": "Открывает в браузере вход в {{app}} через Composio. Этот вход хранит Composio, а не Orca.",
-        "signInOnComposio": "Войдите в {{app}} на странице Composio.",
         "openAgain": "Открыть снова",
-        "cancel": "Отмена",
         "keyFirst": "Сначала добавьте ключ Composio.",
-        "connect": "Подключить {{app}}",
-        "byHandCopy": "Скопируйте адрес {{bot}}.",
-        "byHandPaste": "В Composio откройте настройки проекта, затем Webhooks и вставьте его.",
         "byHandOpen": "Открыть Composio",
         "byHandDone": "Готово",
-        "byHandDoneNote": "После этого Orca включит {{trigger}} и сохранит секрет подписи Composio.",
-        "eventsTitle": "Пусть Composio вызывает {{bot}} при событии {{trigger}}",
-        "eventsReplaceNote": "Ваш проект Composio уже отправляет свои события на другой адрес. Эта настройка перенаправит их сюда, и тот адрес перестанет их получать.",
-        "eventsOneAddressNote": "Orca включает {{trigger}} для вашего входа. События вашего проекта Composio приходят в Orca на один адрес, и каждое попадает к нужному боту.",
-        "eventsDone": "✓ Настроено",
-        "eventsChosenByHand": "Настраивается в Composio",
         "eventsReplace": "Заменить и настроить",
-        "eventsSetUp": "Настроить",
-        "eventsByHand": "Настроить вручную",
-        "keyAdded": "✓ Ключ добавлен",
-        "declined": "Отклонено",
         "keyRejectedTitle": "Замените ключ Composio",
         "keyTitle": "Добавьте ключ Composio",
         "keyRejectedNote": "Composio больше не принимает сохранённый ключ. Создайте новый в Composio: Settings, API Keys.",
         "keyLabel": "Ключ API Composio",
         "keyPlaceholder": "Вставьте ключ",
-        "keyPurposeOnHost": "Ключ проекта Composio позволяет ботам на {{host}} использовать подключённые там приложения. Он остаётся на {{host}}; боты его не видят.",
-        "keyPurpose": "Ключ проекта Composio позволяет вашим ботам использовать подключённые там приложения. Он остаётся на вашем компьютере; боты его не видят.",
-        "checking": "Проверка…",
         "replaceKey": "Заменить ключ",
         "addKey": "Добавить ключ",
         "getKey": "Получить ключ",
-        "dismiss": "Скрыть",
-        "goneHeading": "Требуется настройка",
-        "ready": "Готово",
         "goneTitle": "{{bot}} больше не может использовать {{app}}",
         "readyTitle": "{{bot}} теперь может использовать {{app}}",
         "goneDetail": "Настройте заново в разделе «Инструменты» бота.",
         "readyAs": "Как {{label}}. Данные для входа в ваши приложения хранит Composio.",
         "custody": "Данные для входа в ваши приложения хранит Composio.",
         "browseOnComputer": "Другие приложения можно найти в разделе «Инструменты» бота в Orca на компьютере.",
-        "browse": "Другие приложения"
+        "browse": "Другие приложения",
+        "setUpFirst": "Настройте {{app}} в Composio",
+        "notSetUpYet": "Ещё не настроено",
+        "setUpOnce": "Это нужно сделать один раз",
+        "setUpMakeApp": "Создайте приложение разработчика для {{app}}. Подробности на <b>странице {{app}}</b> в Composio",
+        "setUpAddConfig": "В разделе <b>Auth Configs</b> в Composio добавьте конфигурацию для {{app}} с ключами этого приложения",
+        "appGuideDoes": "Как создать приложение разработчика",
+        "finishInBrowser": "Завершите в браузере",
+        "capsule": {
+          "connected": "{{app}} подключён",
+          "eventsDone": "Composio вызывает {{bot}} при {{trigger}}",
+          "keyAdded": "Ключ Composio добавлен",
+          "keyAddedChange": "Ключ Composio добавлен, изменить"
+        },
+        "eventsStart": "Запускать {{bot}} при «{{trigger}}»",
+        "eventsWhy": "Composio уведомляет {{bot}} каждый раз.",
+        "eventsTakesOver": "Сейчас Composio отправляет события на другой адрес. Тот адрес перестанет их получать.",
+        "replaceShort": "Заменить",
+        "setUpShort": "Настроить",
+        "byHandCopyLink": "Нажмите <b>Копировать ссылку</b>",
+        "byHandPasteUrl": "В настройках Composio вставьте её в раздел <b>Webhooks</b>",
+        "byHandFinish": "Вернитесь и нажмите <b>Готово</b>",
+        "eventsUseButtons": "Настроить через Orca",
+        "setUpByHand": "Настроить вручную",
+        "yourComputer": "ваш компьютер",
+        "keyStopped": "Старый ключ перестал работать",
+        "fallbackTitle": "Настройка Composio",
+        "connectKept": "Вход хранится в Composio, а не в Orca.",
+        "keyForAll": "Для всех ваших ботов. Хранится на {{host}}.",
+        "stopWaiting": "Не ждать"
       },
       "webhookSetup": {
-        "on": "Включено",
-        "hint": "Укажите этот URL в вашем сервисе",
-        "gettingUrl": "Получение URL…",
         "copy": "Копировать",
-        "noSecret": "Нет",
         "sampleCall": "Пример вызова",
         "send": "Отправить",
-        "heading": "Настройка вебхука",
-        "keyAndSecret": "Ключ и секрет подписи",
         "headerKey": "Ключ заголовка",
         "signingSecret": "Секрет подписи",
-        "sampleNote": "Запускает реальное выполнение",
-        "copiedReceipt": "✓ URL скопирован"
+        "keysShort": "Ключ и секрет",
+        "notSet": "Нет",
+        "startsRealRun": "Выполняет настоящий запуск"
+      },
+      "finishOnComputer": "Завершите в Orca на компьютере",
+      "tool": {
+        "needsSignIn": "Для {{tool}} требуется вход",
+        "signInAgain": "Войдите в {{tool}} снова",
+        "finishInBrowser": "Завершите вход в {{tool}}",
+        "finishing": "Завершение входа в {{tool}}…",
+        "cantReach": "Нет связи с {{tool}}",
+        "unsupported": "{{tool}} пока не поддерживается",
+        "updateNeeded": "Для {{tool}} нужна более новая версия Orca"
+      },
+      "importPlan": {
+        "bringAgain": "Снова перенести {{name}} из {{app}}",
+        "bring": "Перенести {{name}} из {{app}}",
+        "things": "Будет перенесено элементов: {{count}}.",
+        "nothingPicked": "Ничего не выбрано.",
+        "pick": "Выберите, что перенести",
+        "bringOver": "Перенести",
+        "bringing": "Перенос {{name}}",
+        "neverCopied": "Ключи и учётные данные никогда не копируются.",
+        "leftOutTitle": "Не перенесено",
+        "alreadyTitle": "Уже здесь",
+        "staysTitle": "Остаётся в {{app}}"
       }
     },
     "eventRow": {
@@ -1653,7 +1696,12 @@
       "turnedOff_one": "Уборка отключена после {{count}} неудачной уборки подряд. {{error}}",
       "turnedOff_few": "Уборка отключена после {{count}} неудачных уборок подряд. {{error}}",
       "turnedOff_many": "Уборка отключена после {{count}} неудачных уборок подряд. {{error}}",
-      "turnedOff_other": "Уборка отключена после {{count}} неудачной уборки подряд. {{error}}"
+      "turnedOff_other": "Уборка отключена после {{count}} неудачной уборки подряд. {{error}}",
+      "title": "Уборка выключена",
+      "meta_one": "Последняя уборка не удалась",
+      "meta_few": "Последние {{count}} уборки не удались",
+      "meta_many": "Последние {{count}} уборок не удались",
+      "meta_other": "Последние {{count}} уборок не удались"
     },
     "approvalRecord": {
       "cancelled": "Запрос на <tool>{{tool}}</tool> отменён",
@@ -1670,7 +1718,12 @@
       "turnedOff_one": "Осмотр отключён: последний {{count}} осмотр не удался. Включите его снова в настройках.",
       "turnedOff_few": "Осмотр отключён: последние {{count}} осмотра не удались. Включите его снова в настройках.",
       "turnedOff_many": "Осмотр отключён: последние {{count}} осмотров не удались. Включите его снова в настройках.",
-      "turnedOff_other": "Осмотр отключён: последние {{count}} осмотра не удались. Включите его снова в настройках."
+      "turnedOff_other": "Осмотр отключён: последние {{count}} осмотра не удались. Включите его снова в настройках.",
+      "title": "Осмотр выключен",
+      "meta_one": "Последний осмотр не удался",
+      "meta_few": "Последние {{count}} осмотра не удались",
+      "meta_many": "Последние {{count}} осмотров не удались",
+      "meta_other": "Последние {{count}} осмотров не удались"
     },
     "sharedHeld": {
       "waiting": "Ожидание компьютера {{owner}}",
@@ -1826,6 +1879,54 @@
       "waitingOnTasks_other": "Ожидание завершения {{count}} фоновой задачи",
       "waitingOnTasks_few": "Ожидание завершения {{count}} фоновых задач",
       "waitingOnTasks_many": "Ожидание завершения {{count}} фоновых задач"
+    },
+    "question": {
+      "fromChat": "Из чата «{{chat}}»",
+      "saved": "Вопрос сохранён в разделе «Элементы»",
+      "answer": "Ответить",
+      "notSent": "Не удалось отправить ответ. Повторите попытку.",
+      "movedOn": "На этот вопрос уже ответили.",
+      "typeAnswer": "Введите ответ",
+      "answering": "Ответ на вопрос «{{question}}»",
+      "stopAnswering": "Прекратить ввод ответа",
+      "ownWords": "Ответьте своими словами",
+      "readMore": "Нажмите, чтобы прочитать дальше",
+      "wordsOnly": "Здесь доступен только текст. Закройте эту панель, чтобы отправить файлы в чат.",
+      "noLongerOpen": "Ответ больше не нужен. Закройте эту панель, чтобы вернуться в чат.",
+      "openInItems": "Открыть в «Элементах»"
+    },
+    "piGoal": {
+      "label": "Цель",
+      "statusLabel": "Статус",
+      "objectiveLabel": "Цель",
+      "usageLabel": "Использование",
+      "tokenUsage": "{{used}} / {{budget}} токенов",
+      "status": {
+        "active": "активна",
+        "continuation": "продолжается",
+        "paused": "на паузе",
+        "resumed": "возобновлена",
+        "cleared": "сброшена",
+        "budgetLimited": "лимит исчерпан",
+        "complete": "достигнута"
+      }
+    },
+    "botNotice": {
+      "settings": "Настройки"
+    },
+    "automation": {
+      "waitingUntil": "Ожидание до {{time}}",
+      "updated": "Обновлено",
+      "created": "Создано",
+      "ran": "Выполнено"
+    },
+    "sessionDivider": {
+      "newAgentSession": "Новая сессия {{agent}}",
+      "newSession": "Новая сессия агента",
+      "historyNotCarried": "Предыдущие сообщения не перенесены",
+      "earlierMessages": "Предыдущие сообщения",
+      "notCarriedOver": "Не перенесены",
+      "carriedOver": "Перенесены"
     }
   },
   "common": {
@@ -2363,7 +2464,24 @@
       "label": "Диаграмма Mermaid"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "Сегодня",
+        "yesterday": "Вчера",
+        "didNotFinish": "Не завершено",
+        "finished": "Завершено",
+        "runs": "Запуски",
+        "since": "Запусков: {{count}} · Начало: {{time}}",
+        "all": "Все",
+        "count_one": "{{count}} запуск",
+        "count_few": "{{count}} запуска",
+        "count_many": "{{count}} запусков",
+        "count_other": "{{count}} запуска"
+      },
       "botFold": {
+        "ranTimes": "Запусков: {{count}}",
+        "didNotFinish": "Не завершено: {{count}}",
+        "messages": "Сообщений: {{count}}",
+        "since": "Начало: {{time}}",
         "automationCreated": "Автоматизация создана",
         "automationUpdated": "Автоматизация обновлена",
         "count": "Обновлений: {{count}}",
@@ -2416,7 +2534,8 @@
         "permissionAcceptEditsDescription": "Разрешает правки и команды для работы с файлами; для остального спрашивает",
         "permissionAutoDescription": "Проверяет запросы разрешений за вас",
         "permissionFullAccessCodexDescription": "Не спрашивает разрешение; может менять любые файлы и использовать сеть",
-        "permissionFullAccessDescription": "Не спрашивает перед правками и командами",
+        "permissionFullAccessDescription": "Не спрашивает; в чатах — даже если этого требуют ваши правила ask или хуки",
+        "permissionFullAccessSharedDescription": "Не спрашивает перед правками и командами",
         "backToBots": "Назад к ботам",
         "loadingBotChats": "Загрузка чатов {{name}}…",
         "noOtherChats": "Других чатов нет",
@@ -2445,6 +2564,8 @@
         "showMoreFiles": "Показать ещё {{count}}"
       },
       "connectorAsker": {
+        "captionPlace": "через {{place}}",
+        "caption": "{{name}} через {{place}}",
         "directMessage": "Личное сообщение в {{source}}",
         "groupMessage": "Групповое сообщение в {{source}}",
         "you": "Вы",
@@ -2457,10 +2578,14 @@
         "earlierMessages_few": "{{count}} более ранних сообщения в ветке",
         "earlierMessages_many": "{{count}} более ранних сообщений в ветке",
         "via": "{{name}} через {{bot}}",
-        "anApp": "Приложение"
+        "anApp": "Приложение",
+        "itemPlace": "{{source}} {{place}}"
       },
       "slackMirror": {
-        "retry": "Повторить",
+        "copyText": "Копировать текст",
+        "reasonEmpty": "Нечего было публиковать.",
+        "reasonTooLong": "Сообщение слишком длинное для Slack.",
+        "reasonFile": "Файл слишком большой для Slack.",
         "switch": "Опубликовать этот чат в Slack",
         "delete": "Удалить из Slack",
         "channel": "Также публикуется в обсуждении в {{channel}}",
@@ -3625,7 +3750,8 @@
       "ignoredNamesCount": "{{names}} +{{value0}}",
       "ignoredUnchecked": "Не удалось полностью проверить игнорируемые файлы",
       "removeTitle": "Убрать рабочее пространство",
-      "removeFolderMessage": "Убрать «{{name}}» из Orca? Папка на диске сохранится."
+      "removeFolderMessage": "Убрать «{{name}}» из Orca? Папка на диске сохранится.",
+      "archiveHookOnlyInCheckout": "Скрипт архивации не запустится: он задан в orca.yaml этой рабочей копии, но в корне проекта нет orca.yaml."
     },
     "hostBottomBar": {
       "workspaceOptions": "Параметры рабочих пространств",
@@ -3908,8 +4034,7 @@
       "stateClosed": "Закрыт",
       "stateDraft": "Черновик",
       "stateMerged": "Слит",
-      "stateOpen": "Открыт",
-      "unavailable": "Проверки недоступны"
+      "stateOpen": "Открыт"
     },
     "prSidebarCreateEmptyState": {
       "branchNotLinked": "Ветка {{branch}} не связана с открытым PR.",
@@ -4597,7 +4722,7 @@
       "workspaceFile": "Файл рабочего пространства"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Продолжить в терминале"
+      "continueInTerminal": "Открыть копию в терминале"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Прокрутить к последним сообщениям"
@@ -5214,7 +5339,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Открывается другой чат или терминал. Подождите и повторите попытку.",
-      "continueInChat": "Продолжить в чате",
+      "continueInChat": "Продолжить в новом чате",
       "failed": "Не удалось продолжить в чате. {{detail}}",
       "failedAfterClose": "Не удалось продолжить в чате. {{detail}} Разговор находится в истории агентов.",
       "otherJob": "В этом терминале работает {{process}}. Завершите его, затем продолжите в чате.",
@@ -5224,11 +5349,6 @@
       "uncheckable": "Orca не удалось проверить, что запущено в этом терминале. Повторите попытку.",
       "unconfirmed": "Orca не удалось подтвердить, что чат открылся. Проверьте вкладки, прежде чем пробовать снова.",
       "workerTaskOpen": "В этом терминале ещё открыта задача воркера. Повторите попытку после её завершения."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Текст чата",
-      "size": "Размер",
-      "moreChat": "Другие настройки текста"
     },
     "terminalToolbar": {
       "directionPad": "Крестовина",
@@ -5519,6 +5639,7 @@
         "keptMany": "Сохранено строк, перезаписанных другими чатами: {{count}}",
         "keptOne": "Сохранена строка, которую перезаписал другой чат",
         "owner": "Вы, в настройках",
+        "cli": "Через Orca CLI",
         "secret": "{{author}} · Нельзя отменить: в строке был секрет",
         "tidied_one": "Упорядочена {{count}} строка",
         "tidied_other": "Упорядочено {{count}} строки",
@@ -7296,7 +7417,8 @@
         "approval": "Агент ждёт, пока вы одобрите действие.",
         "signIn": "Агент ждёт, пока вы выполните вход.",
         "prompt": "Агент остановился на запросе, которому нужен ваш ответ."
-      }
+      },
+      "agentStoppedOnError": "{{agent}} остановился с ошибкой до завершения этого запуска."
     },
     "eventsWontFire": "Запускается только по расписанию: нужен коннектор {{connectors}}",
     "wontFire": "Не запустится: нужен коннектор {{connectors}}",
@@ -7438,6 +7560,11 @@
                 "message": "Данные об использовании Codex обновятся при следующем запуске Codex."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "В этом окне использования пока нет"
+              }
+            },
             "1804cd8c3f": "Обновление авторизации",
             "bf2e739f18": "Авторизация недоступна",
             "f8f0f9d8cc": "Проблема с сетью",
@@ -7480,10 +7607,18 @@
                 "label": "Запустите Vibe для обновления",
                 "message": "Запустите vibe в терминале на компьютере, где работает Orca. Дождитесь запуска и снова запросите данные об использовании."
               }
+            },
+            "copilot": {
+              "cached": {
+                "label": "Из кэша"
+              }
             }
           },
           "StatusBar": {
             "c676918adc": "Как в системе"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Более ранние данные: {{time}}"
           }
         }
       }
@@ -7584,6 +7719,7 @@
           "museApiKeySignIn": "Использование Muse недоступно. В Muse выполнен вход по API-ключу, а не по подписке.",
           "museNoAllowance": "Использование Muse недоступно. У этого аккаунта нет квоты подписки Muse.",
           "museAllowanceNotReported": "Использование Muse недоступно. Muse не сообщил квоту подписки.",
+          "museUsageNotReported": "Muse ещё не сообщил об использовании в этом окне. Данные появятся после следующего использования Muse.",
           "opencodeGoFailedStatus": "Ошибка запроса использования OpenCode Go ({{status}})",
           "opencodeGoFailedNetwork": "Ошибка запроса использования OpenCode Go (сетевая ошибка)",
           "opencodeGoFailedErrorName": "Ошибка запроса использования OpenCode Go ({{errorName}})",
@@ -7608,11 +7744,17 @@
           "antigravityNoQuotaReported": "Использование Antigravity недоступно. Antigravity CLI не сообщил квоту.",
           "antigravityNoQuotaReportedExit": "Использование Antigravity недоступно. Antigravity CLI не сообщил квоту (код {{code}}).",
           "antigravitySignedOut": "Использование Antigravity недоступно. Войдите с помощью `agy`, чтобы получать квоту этого аккаунта.",
+          "antigravityAccountUnconfirmed": "Использование Antigravity недоступно. Orca не удалось подтвердить, к какому аккаунту оно относится. Обновите данные об использовании, чтобы повторить попытку.",
           "antigravityRefreshCancelled": "Обновление данных об использовании Antigravity было отменено.",
           "antigravityCliTooOld": "Для данных об использовании Antigravity нужен agy {{minVersion}} или новее (обнаружен {{detectedVersion}}). Обновите agy CLI, чтобы видеть квоту в строке состояния.",
           "antigravityCliVersionUnreadable": "Данные об использовании Antigravity недоступны: не удалось прочитать версию agy CLI. Обновите agy до версии {{minVersion}} или новее.",
           "antigravityUnifiedSessionCliTooOld": "Для данных об использовании Antigravity в активном едином сеансе нужен agy {{minVersion}} или новее (обнаружен {{detectedVersion}}). Выполните `agy update`, чтобы видеть точную квоту.",
-          "zcodeAccountChanged": "Аккаунт ZCode Coding Plan изменился во время обновления"
+          "zcodeAccountChanged": "Аккаунт ZCode Coding Plan изменился во время обновления",
+          "copilotCachedGhSignedOut": "Показаны кэшированные данные использования Copilot CLI. Выполните `gh auth login`, чтобы обновить.",
+          "copilotCachedGhMissing": "Показаны кэшированные данные использования Copilot CLI. Установите GitHub CLI и войдите в аккаунт, чтобы обновить.",
+          "copilotCachedGhMismatch": "Показаны кэшированные данные использования Copilot CLI для @{{copilotLogin}}. В GitHub CLI выполнен вход как @{{ghLogin}}.",
+          "copilotCachedRefreshFailed": "GitHub CLI не удалось обновить кэшированные данные использования Copilot CLI.",
+          "copilotCachedWslGhSetup": "Показаны кэшированные данные использования Copilot CLI из WSL ({{distro}}). Войдите в Windows GitHub CLI как @{{login}}, чтобы обновить."
         }
       },
       "codex": {
@@ -7738,7 +7880,8 @@
       "memoryFiles_many": "{{count}} файлов",
       "memoryFiles_other": "{{count}} файла",
       "tidyEveryDayLine": "Ежедневно после {{time}}",
-      "tidyEveryWeekLine": "Каждые 7 дней после {{time}}"
+      "tidyEveryWeekLine": "Каждые 7 дней после {{time}}",
+      "backToChat": "Вернуться в чат"
     },
     "newHomeChat": {
       "action": "Новый главный чат",
@@ -7768,17 +7911,20 @@
       "footer": "Только чтение. Каждый осмотр расходует лимит вашего тарифа агента."
     },
     "connectorOffer": {
-      "slack": "Общайтесь с ботом в каналах и личных сообщениях Slack.",
-      "google": "Пусть бот работает в вашей почте Gmail, Календаре и Drive и запускает автоматизации по новым письмам.",
-      "linear": "Поручайте боту задачи, упоминая его через @ или назначая, и запускайте автоматизации по событиям Linear.",
-      "github": "Поручайте боту работу, упоминая его через @, и запускайте автоматизации по событиям GitHub.",
-      "heading": "Подключить сервис",
-      "connected": "Подключено",
       "paused": "Приостановлено, пока {{host}} не войдёт в Orca.",
-      "onComputer": "Подключите это в Orca на компьютере, используя карточку в этом чате.",
-      "addGitHubAccess": "Добавьте репозитории или организации в Orca на компьютере, используя карточку в этом чате.",
-      "addWorkspace": "Добавьте ещё одно рабочее пространство в Orca на компьютере, используя карточку в этом чате.",
-      "connect": "Подключить {{service}}"
+      "connect": "Подключить {{service}}",
+      "slackWhy": "Пишите {{bot}} из Slack.",
+      "googleWhy": "Чтобы {{bot}} мог работать с почтой, календарём и файлами.",
+      "linearWhy": "Передавайте {{bot}} задачи из Linear.",
+      "githubWhy": "Упоминайте {{bot}} в задачах и PR.",
+      "ghSignedOut": "Вы не вошли в GitHub на {{host}}",
+      "ghRunLogin": "Выполните там gh auth login.",
+      "copyCommand": "Копировать команду",
+      "addAccess": "Добавить доступ",
+      "addMore": "Дать {{bot}} больше доступа к {{service}}",
+      "moreGitHub": "Другие репозитории или организации",
+      "moreWorkspaces": "Другое рабочее пространство",
+      "connectedCapsule": "{{service}} подключён"
     },
     "groups": {
       "group": "Группа",
@@ -8447,12 +8593,35 @@
         "heldImagesLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} фото. Уберите часть и попробуйте снова.",
         "heldSkillsLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} навыков. Уберите часть и попробуйте снова.",
         "heldTextLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} символов. Сократите один из ответов и попробуйте снова.",
-        "sending": "Отправка…"
+        "sending": "Отправка…",
+        "answeredCount": "Отвечено: {{count}} из {{total}}"
       },
       "chat": {
+        "card": {
+          "byYou": "действие: вы",
+          "byAnotherAgent": "действие: другой агент",
+          "inChat": "в чате «{{chat}}»",
+          "newStatus": "Новый · {{status}}",
+          "forOwner": "владелец: {{name}}",
+          "commented": "Добавлен комментарий · {{status}}",
+          "linkedTo": "Добавлена связь с «{{name}}» · {{status}}",
+          "linked": "Добавлена связь · {{status}}",
+          "itemsAdded_one": "Добавлен {{count}} элемент",
+          "itemsAdded_few": "Добавлено {{count}} элемента",
+          "itemsAdded_many": "Добавлено {{count}} элементов",
+          "itemsAdded_other": "Добавлено {{count}} элемента",
+          "itemsDone_one": "Завершён {{count}} элемент",
+          "itemsDone_few": "Завершено {{count}} элемента",
+          "itemsDone_many": "Завершено {{count}} элементов",
+          "itemsDone_other": "Завершено {{count}} элемента",
+          "itemsUpdated_one": "Обновлён {{count}} элемент",
+          "itemsUpdated_few": "Обновлено {{count}} элемента",
+          "itemsUpdated_many": "Обновлено {{count}} элементов",
+          "itemsUpdated_other": "Обновлено {{count}} элемента",
+          "fromChat": "Из чата «{{chat}}»",
+          "stateWith": "{{state}} · {{context}}"
+        },
         "opensInItems": "Открывается в «Элементах»",
-        "moreItems": "ещё {{count}}",
-        "commentOn": "К",
         "marked": "Выполнено: {{items}}",
         "canceled": "Отменено: {{items}}",
         "added": "Добавлено: {{items}}",
@@ -8471,12 +8640,10 @@
         "youMoved": "Вы переместили {{items}} в «{{status}}»",
         "youChanged": "Вы изменили {{items}}",
         "changes": "{{from}} → {{to}} · изменений: {{count}}",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "Добавлено и перемещено в «{{status}}»: {{items}}",
         "addedAndAsked": "Добавлено, и вас спросили про {{items}}",
         "addedAndDone": "Добавлено и отмечено выполненным: {{items}}",
         "addedAndCanceled": "Добавлено и отменено: {{items}}",
-        "openChat": "Открыть {{chat}}",
         "byChat": {
           "moved": "{{chat}} переместил {{items}} в «{{status}}»",
           "askedYou": "{{chat}} спросил вас про {{items}}",
@@ -8827,11 +8994,11 @@
       "generic": "Что-то пошло не так. Попробуйте ещё раз."
     },
     "firstScreen": {
+      "settingUp": "Настройка {{name}}",
+      "fewMoments": "Это займёт немного времени.",
       "stepCreate": "Создать бота",
       "stepReply": "Первое сообщение",
       "retryFailed": "Не удалось повторить. Попробуйте чуть позже.",
-      "subtitle": "Ваш новый бот · работает на {{agent}}",
-      "setup": "Настройка",
       "failed": "Не удалось завершить настройку",
       "tryAgain": "Повторить попытку",
       "reading": "Знакомлюсь с вашей средой…",
@@ -9134,6 +9301,10 @@
       "moreMatches_other": "Ещё {{count}} совпадения. Уточните имя в поиске, чтобы сузить результаты.",
       "moreMatches_few": "Ещё {{count}} совпадения. Уточните имя в поиске, чтобы сузить результаты.",
       "moreMatches_many": "Ещё {{count}} совпадений. Уточните имя в поиске, чтобы сузить результаты.",
+      "moreRuns_one": "Ещё {{count}} запуск",
+      "moreRuns_few": "Ещё {{count}} запуска",
+      "moreRuns_many": "Ещё {{count}} запусков",
+      "moreRuns_other": "Ещё {{count}} запуска",
       "runningCount": "Выполняются: {{count}}",
       "needsYouCount": "Требуют внимания: {{count}}",
       "open": "Открыть",
@@ -9879,6 +10050,12 @@
         "continue": "Продолжить в Slack",
         "adding": "Добавляем {{name}} в Slack…",
         "ownApproval": "Slack требует одобрить {{name}} отдельно."
+      },
+      "admin": {
+        "ask": "Запросить у администратора",
+        "asked": "Администратор Slack уведомлён.",
+        "check": "Проверить снова",
+        "denied": "Slack не разрешил это. Изменить это может только администратор Slack."
       }
     },
     "cloudSignIn": {
@@ -10857,5 +11034,62 @@
       "app": "Аварийно завершить приложение"
     },
     "dontSend": "Не отправлять"
+  },
+  "account": {
+    "title": "Учётная запись",
+    "signIn": {
+      "title": "Войти в Orca",
+      "apple": "Продолжить с Apple",
+      "google": "Продолжить с Google",
+      "github": "Продолжить с GitHub",
+      "email": "Продолжить по электронной почте",
+      "company": "Войти через корпоративный SSO",
+      "companyRequired": "Ваша компания разрешает вход только через SSO.",
+      "unreachable": "Не удалось подключиться к Orca. Проверьте подключение к интернету.",
+      "failed": "Не удалось войти. Попробуйте ещё раз."
+    },
+    "delete": {
+      "confirmEmail": "Введите свой email для подтверждения",
+      "title": "Удалить ваш аккаунт Orca?",
+      "message": "Это навсегда удалит {{email}} и связанные облачные данные. Проекты и файлы на ваших компьютерах останутся.",
+      "action": "Удалить аккаунт",
+      "manualTitle": "Мы не можем удалить этот аккаунт автоматически",
+      "manualMessage": "Напишите на help@stably.ai, и мы удалим его.",
+      "unnamedTeam": "команда",
+      "ownerTitle": "Вы владелец: {{name}}",
+      "ownerMessage": "Передайте право владения другому участнику и попросите его исключить вас, либо удалите команду.",
+      "memberTitle": "Вы участник: {{name}}",
+      "memberMessage": "Попросите администратора команды исключить вас, затем удалите аккаунт.",
+      "startedTitle": "Удаление началось, но возникла ошибка",
+      "startedMessage": "Напишите на help@stably.ai, если нужна помощь.",
+      "unsureTitle": "Не удалось подтвердить удаление",
+      "unsureMessage": "Напишите на help@stably.ai перед повторной попыткой.",
+      "failedTitle": "Не удалось удалить аккаунт",
+      "failedMessage": "Ничего не изменилось. Попробуйте снова или напишите на help@stably.ai.",
+      "failed": "Не удалось удалить аккаунт. Ничего не изменилось. Попробуйте снова или напишите на help@stably.ai."
+    },
+    "noComputer": {
+      "message": "Войдите там как {{email}}, и компьютер появится здесь.",
+      "title": "Откройте Orca на\nкомпьютере",
+      "scan": "Или отсканируйте QR-код",
+      "waiting": "Ожидание компьютера"
+    },
+    "signOut": {
+      "title": "Выйти из учётной записи Orca?",
+      "message": "Компьютеры, подключённые по QR-коду, останутся на этом телефоне.",
+      "action": "Выйти"
+    },
+    "signedInAs": "Выполнен вход как",
+    "start": {
+      "scan": "Сканировать QR-код",
+      "or": "или",
+      "title": "Ваши агенты —\nна телефоне",
+      "message": "Отсканируйте код в Orca на компьютере или войдите в аккаунт."
+    },
+    "workEmail": {
+      "placeholder": "Эл. почта",
+      "title": "Введите рабочий email",
+      "unknownCompany": "Этот адрес не настроен для корпоративного входа."
+    }
   }
 }

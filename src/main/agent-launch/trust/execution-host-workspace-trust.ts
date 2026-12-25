@@ -155,10 +155,11 @@ export async function applyWorkspaceTrustOnThisHost(
   try {
     const host = describeHost()
     const homes = host.homes.filter((home): home is string => Boolean(home))
-    if (AGENT_TRUST_INHERITS_FROM_A_HOME[preset] || AGENT_TRUST_UNSAFE_AT_A_HOME.has(preset)) {
-      if (homes.length === 0 || (await wouldTrustAHomeAsync(workspacePath, homes))) {
-        return
-      }
+    if (
+      (AGENT_TRUST_INHERITS_FROM_A_HOME[preset] || AGENT_TRUST_UNSAFE_AT_A_HOME.has(preset)) &&
+      (homes.length === 0 || (await wouldTrustAHomeAsync(workspacePath, homes)))
+    ) {
+      return
     }
     // Why: removals edit the same Antigravity files on the worker; the deadline bounds the wait
     // behind them, and a late grant still runs in queue order.

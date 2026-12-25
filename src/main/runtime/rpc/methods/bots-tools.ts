@@ -19,10 +19,8 @@ import { revokeBotToolSignIns } from '../../../bots/tool-oauth/bot-tool-oauth-re
 import { botOwnTool, readBotToolServers } from '../../../bots/bot-tools-file'
 import {
   addSortedBotTool,
-  BOT_TOOL_SIGN_IN_NEEDS_UPDATE,
   connectOwnedBotTool,
-  ownedBotToolSignInStatus,
-  ownedSignInKey
+  ownedBotToolSignInStatus
 } from '../../../bots/tool-oauth/bot-tool-owned-sign-in'
 import { ClaudeMirrorScrubs } from '../../../bots/bot-tool-secret-scrub'
 import { existsSync } from 'node:fs'
@@ -299,15 +297,11 @@ export const BOT_TOOLS_METHODS = [
     handler: async (params, context) => {
       refuseFromLook(params, context)
       const bot = targetBot(params, context)
-      if (await ownedSignInKey(botHomeFolder(bot), params.name)) {
-        throw new Error(BOT_TOOL_SIGN_IN_NEEDS_UPDATE)
+      const { name, address } = params
+      if (!(await connectOwnedBotTool(botHomeFolder(bot), name, context, address))) {
+        await finishBotToolSignIn(await botToolsHome(context.runtime, bot), name, address)
       }
-      await finishBotToolSignIn(
-        await botToolsHome(context.runtime, bot),
-        params.name,
-        params.address
-      )
-      return { finished: params.name }
+      return { finished: name }
     }
   }),
   defineMethod({

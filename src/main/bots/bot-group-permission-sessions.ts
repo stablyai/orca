@@ -38,7 +38,7 @@ export function readBotGroupPermissionSessions(
     const hasLegacy = db.listLegacyBotGroups().length > 0
     return { readable: !hasLegacy, byBotId: collectBotGroupMemberSessions(all) }
   } catch (error: unknown) {
-    console.warn('[bots] could not read group member sessions for permission sync', error)
+    console.warn('[bots] could not read group member sessions', error)
     return { readable: false, byBotId: new Map() }
   }
 }

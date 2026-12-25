@@ -8,12 +8,13 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '../requests/structured-agent-session-call'
 import { structuredAgentSessionHostKey } from '../host-capabilities/structured-agent-session-host-capability'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 // Per host and agent; absence or an account-setting change drops them.
 const snapshots = new Map<string, HostModelCatalogSnapshot>()
 // Bumped when a host's answers are dropped, so a preload sent before then records nothing.
 const generations = new Map<string, number>()
-const forgottenListeners = new Set<() => void>()
+const forgottenListeners = createListenerSet()
 // Bumped per host and agent by each chat's answer, so an older preload never replaces it.
 const chatAnswers = new Map<string, number>()
 
@@ -65,7 +66,7 @@ export function forgetHostModelCatalogSnapshots(
       snapshots.delete(key)
     }
   }
-  forgottenListeners.forEach((listener) => listener())
+  forgottenListeners.notify()
 }
 
 /** Changes whenever this host's answers are dropped, so a held answer can tell it is out of date. */
@@ -73,10 +74,7 @@ export function hostModelCatalogGeneration(target: RuntimeClientTarget): number 
   return generations.get(structuredAgentSessionHostKey(target)) ?? 0
 }
 
-export function subscribeHostModelCatalogForgotten(listener: () => void): () => void {
-  forgottenListeners.add(listener)
-  return () => forgottenListeners.delete(listener)
-}
+export const subscribeHostModelCatalogForgotten = forgottenListeners.subscribe
 
 /** The agents a host has answered for, so a reconnect can read them again. */
 export function hostModelCatalogSnapshotAgents(target: RuntimeClientTarget): string[] {

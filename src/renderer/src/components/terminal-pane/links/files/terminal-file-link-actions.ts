@@ -27,7 +27,6 @@ import {
   getLocalPathOpenOwnerForRoute,
   isLocalPathOpenBlocked
 } from '@/lib/files/os-open/local-path-open-guard'
-import '@/store/slices/editor/tabs/editor-open-target-group'
 import { canOpenLinkInSourceGroup } from '@/lib/links/placement/link-open-intent'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { wslHostDefaultAppOwner } from '@/runtime/files/reads/runtime-file-wsl-host-open'

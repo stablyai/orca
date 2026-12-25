@@ -18,24 +18,29 @@ export type BotTurnAudience =
   /** People the owner shared the bot with, by Orca account, however they asked (in Orca, or from
    *  a Slack login linked to that account); one each, in account order. */
   | { kind: 'teammates'; people: readonly BotTurnTeammate[] }
-  /** No teammate and not only the owner (a Slack or GitHub asker who isn't one, a look-around
-   *  run), or not recorded yet. */
+  /** Someone on the bot's Who can ask without a linked Orca account, whichever connector they asked
+   *  through (Slack, GitHub, Discord, Telegram, Feishu/Lark), alone or beside the owner. */
+  | { kind: 'guests' }
+  /** No teammate or guest and not only the owner (someone Orca can't name, another app, a
+   *  look-around run), or not recorded yet. */
   | { kind: 'other' }
 
-/** What a turn hears besides its person's items: `ownerWork` the owner's other chats and the bot's
- *  workers, and `ownerAsks` the owner's questions. */
-export type BotTurnScope = { ownerWork: boolean; ownerAsks: boolean }
+/** What a turn hears besides its person's items: `ownerChats` the owner's other chats, `ownerWork`
+ *  the bot's workers, and `ownerAsks` the owner's questions. */
+export type BotTurnScope = { ownerChats: boolean; ownerWork: boolean; ownerAsks: boolean }
 
 const NAME_CHARS = 80
 
 export function botTurnScope(audience: BotTurnAudience): BotTurnScope {
   switch (audience.kind) {
     case 'owner':
-      return { ownerWork: true, ownerAsks: true }
+      return { ownerChats: true, ownerWork: true, ownerAsks: true }
     case 'teammates':
-      return { ownerWork: false, ownerAsks: false }
+      return { ownerChats: false, ownerWork: false, ownerAsks: false }
+    case 'guests':
+      return { ownerChats: false, ownerWork: true, ownerAsks: false }
     case 'other':
-      return { ownerWork: true, ownerAsks: false }
+      return { ownerChats: true, ownerWork: true, ownerAsks: false }
   }
 }
 
@@ -101,11 +106,14 @@ export function botTurnAudienceOf(
       people.set(teammate.accountId, teammate)
     }
   }
-  return people.size > 0
-    ? {
-        kind: 'teammates',
-        people: [...people.values()].toSorted((a, b) => a.accountId.localeCompare(b.accountId))
-      }
+  if (people.size > 0) {
+    return {
+      kind: 'teammates',
+      people: [...people.values()].toSorted((a, b) => a.accountId.localeCompare(b.accountId))
+    }
+  }
+  return actsFor.some((asker) => asker.kind === 'person' && asker.role === 'member')
+    ? { kind: 'guests' }
     : { kind: 'other' }
 }
 

@@ -12,6 +12,11 @@ import { terminalMouseEncodingRestoreAnsi } from '@/lib/pane-manager/terminal-pr
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type PaneSerializerRegister = {
+  registerPaneSerializerFor: (ptyId: string) => void
+  replayWriteQueue: Promise<void>
+}
+
 export function bindRegisterPaneSerializer(session: ConnectPanePtySession): void {
   session.registerPaneSerializerFor = (ptyId: string): void => {
     // Ignore disposed StrictMode mounts whose spawn resolved late; stale serializer registration could shadow the live xterm’s owner token.

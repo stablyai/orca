@@ -67,7 +67,7 @@ export function approvalJournalOptionLabel(
 }
 
 export function approvalJournalTitle(
-  body: AgentJournalApprovalItem,
+  body: Pick<AgentJournalApprovalItem, 'title' | 'toolName' | 'subject'>,
   say: NativeChatApprovalJournalSay
 ): string {
   const { title, toolName } = body

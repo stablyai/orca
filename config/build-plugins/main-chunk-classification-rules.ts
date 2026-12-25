@@ -16,6 +16,9 @@ export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
   '/src/main/updater/lifecycle/serve-supervisor-install-park.ts'
 ] as const
 
+export const RENDERER_RECOVERY_WATCHDOG_SUFFIX =
+  '/src/main/window/renderer-recovery/renderer-recovery-reload-watchdog.ts'
+
 // The renderer's first agentSession RPCs; packed-backend-lazy-misc would also load every lazy domain.
 export const PACKED_BACKEND_AGENT_SESSION_CHUNK = 'packed-backend-lazy-agent-session'
 export const AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES = [
@@ -182,6 +185,8 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/bots/bot-chat-status-line.ts',
   // Google Docs and Telegram share this pattern. PR refresh must not pull in bots through it.
   '/src/shared/markdown/markdown-glob-stars.ts',
+  // PR file contents and the plugin catalog share this; PR files must not load plugin startup through it.
+  '/src/main/git/objects/git-blob-sha1.ts',
   // Boot agentSession.availability, preflight RPCs and plugin workspace names; inside
   // packed-backend-lazy-orchestration-db they would load the database graph on every profile.
   '/src/main/runtime/agent-session/launch/structured-agent-availability.ts',

@@ -228,6 +228,23 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
     })
   }
 
+  rerunAutomation(
+    id: string,
+    runId: string,
+    expectedOwner?: AutomationOwnerPrecondition
+  ): Promise<AutomationRun> {
+    return this.withAutomationProbePriority(async () => {
+      await this.loadDeferredAutomations()
+      const service = this.automation.service
+      if (!service) {
+        throw new Error('runtime_unavailable')
+      }
+      // Unlike Run now, a removed target adds no row: that would be a run for today.
+      this.automation.assertOwner(id, expectedOwner, 'execute')
+      return service.runNow(id, undefined, runId)
+    })
+  }
+
   /** A connector event for a bot automation; null once the automation no longer takes it. */
   runAutomationForEvent(...args: Parameters<RuntimeAutomationController['runForEvent']>) {
     return this.withAutomationProbePriority(async () => {

@@ -7,8 +7,8 @@ import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import {
   closedThread,
+  closedDeadline,
   completionDeadline,
-  settleInactive,
   type SavedThread,
   type SidebarThread
 } from './thread-record'
@@ -81,8 +81,7 @@ export function useClosedThreads(
     ]
   )
   const eligible = useMemo(() => {
-    const candidates: { row: SavedThread; worktree: Worktree }[] = []
-    let deadline = Infinity
+    const candidates: { row: SavedThread; worktree: Worktree; deadline: number }[] = []
     const removed: string[] = []
     for (const row of rows.values()) {
       if (row.deleted || visible.has(row.key)) {
@@ -105,23 +104,27 @@ export function useClosedThreads(
       ) {
         continue
       }
-      deadline = Math.min(deadline, completionDeadline(row))
-      candidates.push({ row, worktree })
+      candidates.push({ row, worktree, deadline: closedDeadline(row) })
     }
-    return { candidates, deadline, removed }
+    return { candidates, removed }
   }, [rows, visible, excluded, runtimeAgentOrchestrationByPaneKey, hidden, catalog, isBot])
-  const due = now >= eligible.deadline ? now : 0
+  // The last deadline passed, so a tick that settles nothing recomputes nothing.
+  const due = eligible.candidates.reduce(
+    (last, { deadline }) => (deadline <= now ? Math.max(last, deadline) : last),
+    0
+  )
   return useMemo(() => {
     const updates: SavedThread[] = []
     const records = new Map<string, SavedThread>()
     const threads: SidebarThread[] = []
     const doneThreads: SidebarThread[] = []
-    for (const { row, worktree } of eligible.candidates) {
-      const record = settleInactive(row, due)
-      if (record !== row) {
+    for (const { row, worktree, deadline } of eligible.candidates) {
+      const record = deadline <= due ? { ...row, done: true, completionAt: due } : row
+      // A protected pane may only be out of reach, so its Done is not saved: it returns as it was.
+      if (completionDeadline(row) <= due) {
         updates.push(record)
       }
-      const closed = closedThread(record, worktree, catalog)
+      const closed = closedThread(row, worktree, catalog)
       records.set(closed.paneKey, record)
       const list = record.done || record.archived ? doneThreads : threads
       list.push(closed)

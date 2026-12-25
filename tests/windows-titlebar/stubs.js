@@ -21,6 +21,7 @@ export {
   empty as TitleBarOverlaySync,
   empty as ActivityTitlebarControls,
   empty as isWebClientLocation,
+  empty as supportsUnreadIconBadge,
   empty as isManagedAuthBlocked,
   empty as useAppSessionPersistence,
   empty as useAppShellServices,

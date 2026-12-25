@@ -15,6 +15,7 @@ import type {
   WorkspacePortHostScanResult
 } from '../../../../../shared/workspace/ports/workspace-ports'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { LocalPortSection } from './local-port-section'
@@ -53,7 +54,7 @@ export function HostScopedPortsPanel({
       const next = await scanWorkspacePortsOnExecutionHost(host)
       setScanned({ key: hostKey, scan: next })
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       setScanned({
         key: hostKey,
         scan: {
@@ -96,7 +97,7 @@ export function HostScopedPortsPanel({
         port: port.port
       }).catch((error: unknown) => ({
         ok: false as const,
-        reason: error instanceof Error ? error.message : String(error)
+        reason: errorMessage(error)
       }))
       if (!result.ok) {
         toast.error(result.reason)

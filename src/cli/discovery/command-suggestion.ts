@@ -9,6 +9,14 @@ const MAX_SUGGESTIONS = 3
 // Distance 1 recovers remov→remove without suggesting deletion for move.
 const DESTRUCTIVE_INTENT_THRESHOLD = 1
 
+// Likely guesses whose real commands are too many edits away.
+const COMMAND_ALTERNATIVES = new Map([
+  [
+    'orchestration task-show',
+    ['orchestration dispatch-show --task <task_id>', 'orchestration task-list --run <run_id>']
+  ]
+])
+
 function finalToken(path: string[]): string {
   return path.at(-1) ?? ''
 }
@@ -111,6 +119,7 @@ function terminalFlagSuggestion(specs: CommandSpec[], commandPath: string[]): st
 
 export function unknownCommandData(specs: CommandSpec[], commandPath: string[]): CommandErrorData {
   const suggestions = [
+    ...(COMMAND_ALTERNATIVES.get(commandPath.slice(0, 2).join(' ')) ?? []),
     ...terminalFlagSuggestion(specs, commandPath),
     ...suggestCommands(specs, commandPath)
   ].slice(0, MAX_SUGGESTIONS)

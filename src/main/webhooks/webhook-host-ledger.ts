@@ -2,7 +2,6 @@
 // starts and settles every call it took. Tagged with the account, as the turn outbox is.
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { isMissingFileError } from '../runtime/rpc/server/pairing/device-registry-corruption'
 import { NewerAgentHooks } from './webhook-host-newer-agent-hooks'
 import {
   LedgerHook,
@@ -11,6 +10,7 @@ import {
   type LedgerCallState,
   type LedgerIntent
 } from './webhook-host-ledger-schemas'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 export type { LedgerCall, LedgerCallState, LedgerHook, LedgerIntent }
 
@@ -71,7 +71,7 @@ export class WebhookHostLedger {
       const parsed = StoredLedger.safeParse(JSON.parse(readFileSync(this.path, 'utf8')))
       return parsed.success ? parsed.data : null
     } catch (error) {
-      if (!isMissingFileError(error)) {
+      if (!isFileMissing(error)) {
         console.warn('[webhooks] the host ledger was unreadable; starting a new one')
       }
       return null

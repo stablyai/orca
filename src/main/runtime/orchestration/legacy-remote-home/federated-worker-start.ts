@@ -119,6 +119,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     taskId: task?.id,
     taskSpec: params.spec,
     taskTitle: params.taskTitle,
+    taskDisplayName: params.taskDisplayName,
     taskDeps: args.taskDeps,
     taskParentId: params.parent,
     taskRunId: runId,
@@ -182,6 +183,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             dispatchId: started.dispatch.id,
             taskId: taskForRemote.id,
             taskSpec: taskForRemote.spec,
+            ...(createdTask.display_name ? { taskDisplayName: createdTask.display_name } : {}),
             // Carry home dispatch depth so remote workers cannot re-enter as roots when nesting.
             depth: started.dispatch.depth,
             protocolVersion: federationProtocolVersion,

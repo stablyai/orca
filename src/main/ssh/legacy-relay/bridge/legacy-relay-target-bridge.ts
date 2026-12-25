@@ -1,5 +1,5 @@
 import type { LegacyRelayTargetBridgeDeps } from './legacy-relay-target-bridge-contract'
-/** Bridge leased legacy panes until relay-proven exit or a complete census proves absence. Lost contact stays unverifiable (docs/reference/ssh-execution-boundary.md). COMPAT(legacy-relay-bridge): revisit 2027-01-15. */
+/** Bridge leased legacy panes until relay-proven exit or a complete census proves absence. Lost contact stays unverifiable (docs/agents-md-refs/ssh-execution-boundary.md). COMPAT(legacy-relay-bridge): revisit 2027-01-15. */
 import { toAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 
 import type {

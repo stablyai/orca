@@ -13,6 +13,7 @@ import { applyKernelOutput } from './ipynb-kernel-outputs'
 import { fenced, noticeOutput, startRun, stopRuns } from './ipynb-kernel-runs'
 import {
   getSession,
+  queueCells,
   runningCellKey,
   setEnvironment,
   store,
@@ -53,7 +54,10 @@ function pump(filePath: string): void {
   if (session.status !== 'ready' || !next || runningCellKey(session) !== null) {
     return
   }
-  updateSession(filePath, ({ runs }) => ({ queue, runs: { ...runs, [next.key]: startRun() } }))
+  updateSession(filePath, ({ runs }) => ({
+    queue,
+    runs: { ...runs, [next.key]: startRun(next.code) }
+  }))
   void window.api.notebook.execute({ filePath, code: next.code })
 }
 
@@ -149,13 +153,7 @@ export async function runCells(
   cells: QueuedCell[],
   rootPath: string | null
 ): Promise<void> {
-  updateSession(filePath, (session) => {
-    const running = runningCellKey(session)
-    const fresh = cells.filter(
-      (cell) => cell.key !== running && !session.queue.some((queued) => queued.key === cell.key)
-    )
-    return { queue: [...session.queue, ...fresh] }
-  })
+  updateSession(filePath, (session) => ({ queue: queueCells(session, cells) }))
   const { status, setup } = getSession(filePath)
   if (status === 'ready') {
     pump(filePath)
@@ -185,12 +183,14 @@ export function selectEnvironment(filePath: string, environment: PythonEnvironme
 }
 
 export function interruptKernel(filePath: string): void {
-  void window.api.notebook.interrupt({ filePath })
   const session = getSession(filePath)
   const key = runningCellKey(session)
   if (key === null) {
+    // Cells waiting for a starting kernel have no execution to interrupt, so drop them instead.
+    updateSession(filePath, () => ({ queue: [] }))
     return
   }
+  void window.api.notebook.interrupt({ filePath })
   // A rerun of the same cell reuses its key, so match the execution by its start time.
   const { startedAt } = session.runs[key]
   setTimeout(() => {

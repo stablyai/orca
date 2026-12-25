@@ -43,16 +43,15 @@ export function toLinearAccessError(error: unknown): LinearAgentAccessError {
 }
 
 export function includeErrorCode(error: unknown): LinearIncludeErrorCode {
-  if (error instanceof LinearAgentAccessError) {
-    if (
-      error.code === 'linear_timeout' ||
+  if (
+    error instanceof LinearAgentAccessError &&
+    (error.code === 'linear_timeout' ||
       error.code === 'linear_rate_limited' ||
       error.code === 'linear_permission_denied' ||
       error.code === 'linear_auth_expired' ||
-      error.code === 'linear_network_error'
-    ) {
-      return error.code
-    }
+      error.code === 'linear_network_error')
+  ) {
+    return error.code
   }
   return 'linear_include_failed'
 }

@@ -14,11 +14,11 @@ import {
 import {
   readWslMovedChatRecord,
   reconcileWslMovedChatRecord,
-  sameWslMovedProjects,
   writeWslMovedChatRecord,
   wslMovedRecordKey
 } from './wsl-moved-chat-record'
 import { journalWslMovedProjects, repairWslMovedChatRecord } from './wsl-moved-chat-record-repair'
+import { sameWslMovedProjects } from '../../../../shared/wsl-move/wsl-moved-project'
 
 type MovedRepoRow = Pick<Repo, 'id' | 'displayName' | 'path' | 'connectionId' | 'executionHostId'>
 type MovedFolderRow = Pick<

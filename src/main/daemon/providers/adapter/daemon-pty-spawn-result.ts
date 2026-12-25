@@ -119,7 +119,13 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
 
     // StrictMode can spawn twice; cached cold restore must survive the second, non-new result.
     const cachedRestore = this.recoverCachedColdRestore(sessionId, result, historyRecovery)
+    const recordRestoredStart = (): void => {
+      if (result.isNew && effectiveCwd && !historyRecovery.identityChanged) {
+        this.historyManager?.recordRestoredStart(sessionId, effectiveCwd)
+      }
+    }
     if (cachedRestore?.kind === 'cold') {
+      recordRestoredStart()
       return finalizeSpawnResult({
         id: sessionId,
         ...daemonSpawnResultIdentity(result),
@@ -216,6 +222,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
           this.historyManager.suspendSession(sessionId, recoveryFreeze)
         }
       }
+      recordRestoredStart()
       if (coldRestore) {
         this.coldRestoreCache.set(sessionId, coldRestore)
         return finalizeSpawnResult({

@@ -6,13 +6,13 @@
  * The host's own rows carry the same project ids, so a workspace counts as moved only when it is
  * not one the catalog lists: a listed worktree or folder of that id is the host's.
  */
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   wslMovedProjectKey,
-  type WslMovedProject
+  type WslMovedProject,
+  sameWslMovedProjects
 } from '../../../../shared/wsl-move/wsl-moved-project'
 
 import {
@@ -37,10 +37,7 @@ export { wslMovedProjectHasHostRow, wslMovedProjectOnHost } from './wsl-moved-pr
 
 type MovedCatalog = Pick<AppState, 'wslMovedProjects' | 'worktreesByRepo' | 'folderWorkspaces'>
 
-export async function fetchWslMovedProjects(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
-): Promise<void> {
+export async function fetchWslMovedProjects(set: AppStoreSet, get: AppStoreGet): Promise<void> {
   const list = window.api?.repos?.listWslMoved
   if (typeof list !== 'function') {
     return
@@ -48,7 +45,9 @@ export async function fetchWslMovedProjects(
   try {
     const projects = await list()
     set((state) =>
-      sameMovedProjects(state.wslMovedProjects, projects) ? state : { wslMovedProjects: projects }
+      sameWslMovedProjects(state.wslMovedProjects, projects)
+        ? state
+        : { wslMovedProjects: projects }
     )
     // Desktop only: a web client's list is always empty, and its prune would drop the desktop's keys.
     if (!isWebClientLocation()) {
@@ -58,25 +57,6 @@ export async function fetchWslMovedProjects(
     // Without the list the moved chats stay hidden, as before this entry existed; nothing breaks.
     console.warn('[wsl-move] Could not list moved projects:', error)
   }
-}
-
-function sameMovedProjects(
-  left: readonly WslMovedProject[],
-  right: readonly WslMovedProject[]
-): boolean {
-  return (
-    left.length === right.length &&
-    left.every((project, index) => {
-      const other = right[index]
-      return (
-        project.kind === other.kind &&
-        project.id === other.id &&
-        project.displayName === other.displayName &&
-        project.path === other.path &&
-        project.distro === other.distro
-      )
-    })
-  )
 }
 
 /** The moved project a session key names by id alone, before the catalog says whose it is. */

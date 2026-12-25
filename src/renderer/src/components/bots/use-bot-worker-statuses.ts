@@ -1,12 +1,17 @@
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 // The live statuses of a bot's worker workspaces, for its fold's counts and its row line alike.
-import { useCallback, useMemo } from 'react'
+import { useMemo } from 'react'
+import {
+  selectWorktreeActivityStatus,
+  type WorktreeActivityInputs
+} from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
-import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
-import { isWorktreeHostDisconnected } from '@/lib/workspace/ownership/worktree-host-disconnected'
-import { useAppStore } from '@/store'
+import {
+  createDisconnectedWorkspacesSelector,
+  NO_DISCONNECTED_WORKSPACES
+} from '@/lib/workspace/ownership/worktree-host-disconnected'
 import { useShallow } from '@/store/shallow'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -75,13 +80,10 @@ export function selectStampedBotWorktrees(
   return rows
 }
 
-// Read both fields even without a bot so an inactive row releases the previous catalog.
 const stampFields = ['worktreesByRepo', 'folderWorkspaces'] as const
 
 export function useStampedBotWorktrees(enabled: boolean): readonly Worktree[] {
-  return useAppStoreFields(stampFields, (state) =>
-    enabled ? selectStampedBotWorktrees(state) : EMPTY_STAMPED_ROWS
-  )
+  return useAppStoreFieldsWhen(enabled, stampFields, selectStampedBotWorktrees, EMPTY_STAMPED_ROWS)
 }
 
 const stampsByRows = new WeakMap<
@@ -104,8 +106,20 @@ export function workerStampsFor(
   return select(owner)
 }
 
+const installationFields = [
+  'runtimeStatusByEnvironmentId',
+  'ownLineageInstallationId',
+  'removedRuntimeEnvironmentIds'
+] as const
+type StoreIdentityInputs = Pick<
+  AppState,
+  'ownLineageInstallationId' | 'removedRuntimeEnvironmentIds'
+>
+export type BotStoreInstallations = ReadonlyMap<ExecutionHostId, string>
+const NO_INSTALLATIONS: BotStoreInstallations = new Map()
+
 export function selectBotStoreInstallationId(
-  state: AppState,
+  state: StoreIdentityInputs,
   statuses: RuntimeStatuses,
   hostId: ExecutionHostId
 ): string | undefined {
@@ -115,14 +129,82 @@ export function selectBotStoreInstallationId(
     : undefined
 }
 
+const lineageFields = [
+  ...installationFields,
+  'worktreesByRepo',
+  'worktreeLineageById',
+  'crossStoreLineageByStoreKey',
+  'workspaceLineageByChildKey',
+  'pendingSidebarParents',
+  'folderWorkspaces'
+] as const
+
+const NO_CHILDREN: ReadonlyMap<string, readonly Worktree[]> = new Map()
+
+export function useBotLineageChildren(enabled: boolean): ReadonlyMap<string, readonly Worktree[]> {
+  return useAppStoreFieldsWhen(
+    enabled,
+    lineageFields,
+    (s) => selectSidebarChildrenByParentIdentity(s, s.runtimeStatusByEnvironmentId),
+    NO_CHILDREN
+  )
+}
+
+export function selectBotStoreInstallations(
+  state: StoreIdentityInputs,
+  statuses: RuntimeStatuses,
+  hosts: ReadonlySet<ExecutionHostId>
+): BotStoreInstallations {
+  const installations = new Map<ExecutionHostId, string>()
+  for (const hostId of hosts) {
+    const id = selectBotStoreInstallationId(state, statuses, hostId)
+    if (id) {
+      installations.set(hostId, id)
+    }
+  }
+  return installations
+}
+
+export function useBotStoreInstallations<T>(
+  rows: readonly T[],
+  hostOf: (row: T) => ExecutionHostId | undefined
+): BotStoreInstallations {
+  const hosts = useMemo(() => {
+    const ids = new Set<ExecutionHostId>()
+    for (const row of rows) {
+      const id = hostOf(row)
+      if (id) {
+        ids.add(id)
+      }
+    }
+    return ids
+  }, [rows, hostOf])
+  return useAppStoreFieldsWhen(
+    hosts.size > 0,
+    installationFields,
+    useShallow((state) =>
+      selectBotStoreInstallations(state, state.runtimeStatusByEnvironmentId, hosts)
+    ),
+    NO_INSTALLATIONS
+  )
+}
+
 /** The bot's worker workspaces, as its sidebar lists them: home lineage plus stamped rows. */
 export function useBotWorkerWorkspaces(
   bot: BotRef | null,
   home: FolderWorkspace
 ): ReturnType<typeof getBotWorkerWorktrees> {
-  const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
-  const installationId = useAppStoreWithHostStatuses((s, statuses) =>
-    bot ? selectBotStoreInstallationId(s, statuses, bot.hostId) : undefined
+  const [childrenByParent, installationId] = useAppStoreFields(
+    lineageFields,
+    useShallow(
+      (s) =>
+        [
+          selectSidebarChildrenByParentIdentity(s, s.runtimeStatusByEnvironmentId),
+          bot
+            ? selectBotStoreInstallationId(s, s.runtimeStatusByEnvironmentId, bot.hostId)
+            : undefined
+        ] as const
+    )
   )
   const owner = useMemo(
     () => (bot ? { botId: bot.id, hostId: bot.hostId, installationId } : null),
@@ -149,30 +231,23 @@ export function useBotStatusWorkerWorkspaces(
   return useBotStatusWorkers(bot, useBotWorkerWorkspaces(bot, home).childWorktrees)
 }
 
-/** Worker workspaces' statuses as bot surfaces count them (`botWorkerWorkspaceStatus`). */
+function readWorkerStatus(state: WorktreeActivityInputs, id: string): WorktreeStatus {
+  const status = selectWorktreeActivityStatus(state, id)
+  const statuses = state.agentStatusByPaneKey
+  const agentAsks =
+    status === 'permission' &&
+    statuses.projection.keys(id).some((key) => {
+      const current = statuses.get(key)?.state
+      return current === 'blocked' || current === 'waiting'
+    })
+  return botWorkerWorkspaceStatus(status, agentAsks)
+}
+
+/** Worker workspaces' statuses as bot surfaces count them. */
 export function useBotWorkerWorkspaceStatuses(
   workspaceIds: readonly string[]
 ): Map<string, WorktreeStatus> {
-  const statusById = useWorktreeActivityStatuses(workspaceIds)
-  // Joined ids keep the selector's result stable between unrelated store writes.
-  const selectAsking = useCallback(
-    (state: AppState) =>
-      workspaceIds
-        .filter((id) =>
-          selectLiveAgentStatusEntriesForWorktree(state, id).some(
-            (entry) => entry.state === 'blocked' || entry.state === 'waiting'
-          )
-        )
-        .join('\n'),
-    [workspaceIds]
-  )
-  const askingIds = useAppStore(selectAsking)
-  return useMemo(() => {
-    const asking = new Set(askingIds ? askingIds.split('\n') : [])
-    return new Map(
-      [...statusById].map(([id, status]) => [id, botWorkerWorkspaceStatus(status, asking.has(id))])
-    )
-  }, [statusById, askingIds])
+  return useWorktreeActivityStatuses(workspaceIds, readWorkerStatus)
 }
 
 /** Each workspace's status; a line whose own server is down shows no live work, whatever its bot's server does. */
@@ -180,13 +255,19 @@ export function useLiveWorkspaceStatuses(
   workspaceIds: readonly string[]
 ): ReadonlyMap<string, WorktreeStatus> {
   const statusById = useBotWorkerWorkspaceStatuses(workspaceIds)
-  const downIds = useAppStoreWithHostStatuses((s, statuses) =>
-    workspaceIds.filter((id) => isWorktreeHostDisconnected(s, statuses, id)).join('\n')
+  const selectDown = useMemo(
+    () => createDisconnectedWorkspacesSelector(workspaceIds),
+    [workspaceIds]
   )
-  return useMemo(() => {
-    const down = new Set(downIds ? downIds.split('\n') : [])
-    return new Map([...statusById].filter(([id]) => !down.has(id)))
-  }, [statusById, downIds])
+  const down = useAppStoreWithHostStatusesWhen(
+    workspaceIds.length > 0,
+    selectDown,
+    NO_DISCONNECTED_WORKSPACES
+  )
+  return useMemo(
+    () => (down.size === 0 ? statusById : new Map([...statusById].filter(([id]) => !down.has(id)))),
+    [statusById, down]
+  )
 }
 
 /** The viewer's live lines (`botLineLive`), the same Map until which lines are live, or how, changes. */

@@ -1,4 +1,5 @@
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -51,10 +52,7 @@ export async function activateWebRuntimeSessionWorktree(args: {
     )
     return true
   } catch (error) {
-    console.warn(
-      '[web-runtime-session] failed to activate worktree:',
-      error instanceof Error ? error.message : String(error)
-    )
+    console.warn('[web-runtime-session] failed to activate worktree:', errorMessage(error))
     return false
   }
 }

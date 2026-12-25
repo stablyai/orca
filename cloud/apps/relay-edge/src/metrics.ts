@@ -68,6 +68,12 @@ export type MetricEvent =
   // that close code; double2 = seconds between last-known-alive and the actual close.
   // reason 'keepalive' | 'legacy' of the new control.
   | 'reconnect_gap'
+  // A host's control came back although its last one never closed here: the object was reset (code
+  // update, runtime restart), which drops sockets without close events. Written instead of
+  // reconnect_gap. A count only: the object cannot know when it was reset, and it usually starts
+  // again only when the desktop returns. For the same reason label 'rebind' (else 'new') does not
+  // mean a quick return. reason 'keepalive' | 'legacy'.
+  | 'control_lost'
   // Pre-auth socket refused by the per-source limiter: label 'phone' | 'data' | 'health' | 'resolve'. Unpushed-host phones: 'not_on_edge'.
   | 'preauth_limited'
   | 'not_on_edge'
@@ -87,7 +93,7 @@ export type MetricEvent =
   // Director calls through a front door (front-door-director.ts): label '<route>:<status>', or
   // 'config:<problem>' for a malformed FRONT_DOOR_DIRECTOR (per isolate).
   | 'front_door_director'
-  // A phone met a full host (8 live slots): label 'refused' (4429) | 'reclaimed' (it replaced its own
+  // A phone met a full host (32 live slots): label 'refused' (4429) | 'reclaimed' (it replaced its own
   // silent splice, SLOT_RECLAIM_SILENT_MS), reason = its credential kind, place = the desktop's.
   // value = distinct devices holding slots; double2 = slots of the dialing device; double3 = age of
   // the oldest slot in s (-1 unknown); double4..7 = slots whose phone last spoke < 1 min, < 5 min,
