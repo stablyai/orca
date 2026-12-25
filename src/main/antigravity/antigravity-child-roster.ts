@@ -236,7 +236,8 @@ export class AntigravityChildRoster {
       (child) =>
         (!onlyIds || onlyIds.has(child.id)) &&
         (child.kind === 'swarm'
-          ? !isTerminalChildState(child.state) &&
+          ? noticeTime === undefined &&
+            !isTerminalChildState(child.state) &&
             (onlyIds !== undefined ||
               child.stopAllFenceOffset === undefined ||
               (stopAllOffset !== undefined && stopAllOffset > child.stopAllFenceOffset))

@@ -4,6 +4,10 @@ import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { isFileMissing } from '../../shared/errors/errno-code'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import {
+  FileTooLargeError,
+  NOT_A_REGULAR_FILE_MESSAGE
+} from '../filesystem/local-file-io/local-regular-file-read'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import {
   applyAntigravityParentDirective,
@@ -78,7 +82,16 @@ export function createParentInbox(ctx: DirectiveApplyContext, isParentTurnOpen?:
     } else if (watcher) {
       return
     }
-    const ids = await readdir(pending).catch(() => [])
+    let ids: string[]
+    try {
+      ids = await readdir(pending)
+    } catch (error) {
+      if (!isFileMissing(error)) {
+        dirty = true
+      }
+      return
+    }
+    const handled = new Set(ids)
     const notices: { directive: ParentTranscriptDirective; time: number }[] = []
     for (const id of ids) {
       if (interrupted()) {
@@ -98,8 +111,17 @@ export function createParentInbox(ctx: DirectiveApplyContext, isParentTurnOpen?:
         if (directive && Number.isFinite(time)) {
           notices.push({ directive, time })
         }
-      } catch {
-        // A missing or malformed delivery must not hide sibling outcomes.
+      } catch (error) {
+        if (
+          error instanceof SyntaxError ||
+          error instanceof z.ZodError ||
+          error instanceof FileTooLargeError ||
+          (error instanceof Error && error.message === NOT_A_REGULAR_FILE_MESSAGE)
+        ) {
+          continue
+        }
+        handled.delete(id)
+        dirty = true
       }
     }
     for (const { directive, time } of notices.sort((a, b) => a.time - b.time)) {
@@ -112,7 +134,7 @@ export function createParentInbox(ctx: DirectiveApplyContext, isParentTurnOpen?:
       await applyAntigravityParentDirective(ctx, directive, time)
     }
     if (!interrupted()) {
-      seen = new Set(ids)
+      seen = handled
     }
   }
 
