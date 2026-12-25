@@ -3098,7 +3098,7 @@
       "usage": "使用状況",
       "agents": "Agent",
       "bots": "Bots",
-      "chooseComputer": "{{desktop}}、別のデスクトップを選択",
+      "chooseComputer": "{{desktop}}、別のコンピュータを選択",
       "more": "その他",
       "activity": "アクティビティ",
       "sessions": "セッション"
@@ -3113,7 +3113,7 @@
       "updatedJustNow": "たった今更新",
       "pairComputer": "Agent アカウントの使用状況を表示するには、コンピュータとペアリングしてください。",
       "addAccountsOnComputer": "コンピュータの Orca で「設定」→「AI プロバイダーアカウント」を開き、アカウントを追加してください。",
-      "openComputerAccountsHint": "このデスクトップのアカウントを開きます"
+      "openComputerAccountsHint": "このコンピュータのアカウントを開きます"
     },
     "bots": {
       "noBotsTitle": "ボットはまだありません",
@@ -3229,13 +3229,13 @@
       "updateStepsSourceCheckout": "ソースチェックアウトから更新してください。",
       "updateStepsServer": "サーバーで Orca を更新してから、再起動してください。",
       "orcaVersion": "Orca のバージョン",
-      "computerNotFound": "このホストはこのスマートフォンに登録されていません。",
+      "computerNotFound": "このコンピュータはこのスマートフォンに登録されていません。",
       "goBack": "戻る",
       "name": "名前",
       "editComputer": "コンピュータを編集",
       "computerRemoved": "このコンピュータはこのスマートフォンから削除されました。",
-      "couldNotLoad": "ホストの読み込みに失敗しました。",
-      "couldNotSave": "ホストの保存に失敗しました。",
+      "couldNotLoad": "コンピュータの読み込みに失敗しました。",
+      "couldNotSave": "コンピュータの保存に失敗しました。",
       "save": "保存",
       "removeComputer": "コンピュータを削除",
       "updateStepsDesktop": "コンピュータで Orca を開き、アップデートを確認してください。",
@@ -3511,7 +3511,7 @@
       "workspace": "ワークスペース",
       "automations": "自動化",
       "mcpServers": "MCP サーバー",
-      "editComputer": "ホストを編集"
+      "editComputer": "コンピュータを編集"
     }
   },
   "newWorkspace": {
