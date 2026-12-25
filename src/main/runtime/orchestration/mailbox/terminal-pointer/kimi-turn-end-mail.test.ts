@@ -60,6 +60,15 @@ function kimiHookRow(eventName: string): AgentStatusIpcPayload {
   }
 }
 
+/** Kimi's box at the bottom of the 24-row pane, its hidden native cursor parked at the caret. */
+const composer = (draft = ''): string =>
+  [
+    `\x1b[?25l\x1b[20;1H╭${'─'.repeat(78)}╮`,
+    `\r\n│ > ${draft.padEnd(75)}│`,
+    `\r\n╰${'─'.repeat(78)}╯`,
+    `\x1b[21;${5 + draft.length}H`
+  ].join('')
+
 /** Kimi 2.8 after a turn: its reply's OSC 133;A ended the OSC 7501 status it had reported. */
 async function kimiWorker(statusReport = '\x1b]7501;state=working:app=kimi\x1b\\') {
   vi.useFakeTimers()
@@ -98,11 +107,12 @@ async function kimiWorker(statusReport = '\x1b]7501;state=working:app=kimi\x1b\\
   await runtime.listTerminals()
   await print(statusReport)
   hook('UserPromptSubmit')
-  await print('\x1b]133;A\x07Asked the coordinator.\r\n\x1b]133;B\x07')
+  await print(`\x1b]133;A\x07Asked the coordinator.\r\n\x1b]133;B\x07${composer()}`)
   await vi.advanceTimersByTimeAsync(4_000)
   const run = createBoundRun(db, 'Kimi worker')
   return {
     write,
+    print,
     hook,
     foreground,
     send: () => {
@@ -168,4 +178,25 @@ it('does not take a turn end from before the latest input', async () => {
   await vi.advanceTimersByTimeAsync(60_000)
 
   expect(worker.write).not.toHaveBeenCalled()
+})
+
+it("holds mail while Kimi's composer shows a draft or is covered, then delivers one notice", async () => {
+  const worker = await kimiWorker()
+  await worker.print(composer('please do not del'))
+  worker.type()
+  await vi.advanceTimersByTimeAsync(5_000)
+  const message = worker.send()
+  worker.hook('Stop')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(worker.write).not.toHaveBeenCalled()
+
+  await worker.print('\x1b[2J\x1b[HAllow this command?')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(worker.write).not.toHaveBeenCalled()
+
+  await worker.print(composer())
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(worker.deliveredAt(message)).toEqual(expect.any(String))
+  expect(pointerCount(worker.write)).toBe(1)
+  expect(worker.enters()).toBe(1)
 })

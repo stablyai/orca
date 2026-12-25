@@ -17,7 +17,7 @@ import {
   isScreenIdleAgent,
   showsQuietCommandCodeComposer
 } from './command-code-mail-composer'
-import { hasKimiEndedTurn } from './kimi-mail-turn-end'
+import { hasKimiEndedTurn, isKimiAtEmptyComposer } from './kimi-mail-turn-end'
 import type { RuledScreen } from './screen-input-veto'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { hasQuietReadyScreen } from './tui-idle-evidence'
@@ -152,7 +152,7 @@ export function isStatuslessPty(
 }
 
 /** Whether a statusless agy, Codex or Command Code pane shows its own quiet, caught-up ready composer,
- *  or Kimi ended its turn. */
+ *  or Kimi ended its turn at its empty one. */
 function hasQuietStatuslessComposer(
   pty: RuntimePtyWorktreeRecord,
   deps: QuietComposerDeps
@@ -165,7 +165,7 @@ function hasQuietStatuslessComposer(
     return false
   }
   if (agent === 'kimi') {
-    return hasKimiEndedTurn(pty, deps.tuiIdleEvidenceSource)
+    return isKimiAtEmptyComposer(pty, deps.tuiIdleEvidenceSource)
   }
   if (isScreenIdleAgent(agent)) {
     return showsQuietCommandCodeComposer(pty, deps.tuiIdleEvidenceSource)
@@ -277,7 +277,7 @@ export function prepareUnverifiedStatuslessMail(
   } else if (readsScreenIdle && !composerReady) {
     deps.armDeliveryRecheckOnQuietText(ptyId, screenSettled, options.reservedByMailbox)
   } else {
-    // Neither agy nor Codex reports its draft or dialog clearing, so poll the held pane until it reads ready.
+    // None of agy, Codex and Kimi reports its draft or dialog clearing, so poll the held pane until it reads ready.
     deps.armDeliveryRecheck(ptyId, options.reservedByMailbox)
   }
 }
