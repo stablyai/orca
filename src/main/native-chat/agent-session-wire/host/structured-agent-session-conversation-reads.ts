@@ -29,7 +29,7 @@ import {
   structuredSendAnswer
 } from '../delivery/structured-agent-session-queued-send-answer'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
-import type { JournalMailAttempt } from '../../agent-session-journal/journal-mail-observation'
+import type { JournalMailAttempt } from '../../agent-session-journal/submissions/journal-mail-observation'
 import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
 import {
   quitKeepsStartingStructuredAgent,

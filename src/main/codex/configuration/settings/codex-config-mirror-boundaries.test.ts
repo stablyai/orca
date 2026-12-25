@@ -23,7 +23,7 @@ const merge = (
   mergeSystemCodexConfigIntoRuntime(runtime, system, {
     system: { path: '/system/.codex', realPath: realPaths.system },
     runtime: { path: '/orca/home', realPath: realPaths.runtime }
-  })
+  }).content
 
 it('keeps runtime-owned tables, including home-keyed hook trust, inside comment-delimited blocks', () => {
   const system = `model = "new"\n${block('/system/.codex')}`
@@ -107,7 +107,7 @@ trusted_hash = "slash"
     mergeSystemCodexConfigIntoRuntime(runtime, system, {
       system: { path: systemHome, realPath: systemHome },
       runtime: { path: runtimeHome, realPath: runtimeHome }
-    })
+    }).content
   const merged = mergeWindows(`model = "old"\n${variants(runtimeHome)}`)
   expect(merged.indexOf('"backslash"')).toBeLessThan(merged.indexOf('"slash"'))
   expect(merged).toContain(String.raw`[hooks.state.'C:\Users\me\.orca\codex\config.toml`)

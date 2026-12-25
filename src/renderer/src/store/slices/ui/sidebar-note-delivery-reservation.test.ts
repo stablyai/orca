@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type * as RunningAgentTargetsModule from '@/lib/agent-session/messaging/running-agent-targets'
-import { holdNotesForSend, isNoteInFlight } from '@/components/notes/delivery/notes-send-in-flight'
+import { holdNotesForSend, isNoteInFlight } from '@/store/slices/diff-comments/notes-send-in-flight'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 
 const delivery = vi.hoisted(() => Promise.withResolvers<{ status: 'not-ready' }>())

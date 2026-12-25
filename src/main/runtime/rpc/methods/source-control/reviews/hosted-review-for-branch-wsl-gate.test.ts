@@ -1,4 +1,4 @@
-// The sidebar cards' and phones' PR poll is passive (E9): it must not run gh or glab in the stopped
+// The sidebar cards' and phones' PR poll is passive: it must not run gh or glab in the stopped
 // WSL distro of a Windows-drive project, and must refuse rather than answer "no review".
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../../../../wsl/discovery/wsl-background-distro-gate'

@@ -10,7 +10,7 @@ export function spendGitHubLandingEntry(visibleTaskProviders: readonly TaskProvi
 /**
  * A Refresh or Retry, or the user opening, searching or picking a one-repo list, may start its
  * stopped WSL distro. The intent is the query and the user's picks, so a re-run from background
- * state (a host probe, a resolved source context, a repo changed elsewhere) is no user act (E9).
+ * state (a host probe, a resolved source context, a repo changed elsewhere) is no user act.
  */
 export function taskPageGitHubLandingWake(
   model: {

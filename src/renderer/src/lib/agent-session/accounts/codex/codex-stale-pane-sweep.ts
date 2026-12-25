@@ -1,5 +1,5 @@
 import { markRestoredStaleCodexSessionsForRestart } from './codex-session-restart'
-import type { CodexPaneScanResult } from './codex-session-restart'
+import type { CodexPaneScanResult } from './codex-pane-scan'
 import { isForeignMachineCodexPtyId } from '../codex-pane-selection-lane'
 
 // Coalesce startup binds, then retry reattach beyond the measured 5.8s Windows tail; keep retries bounded so unresolved panes cannot become polling loops.

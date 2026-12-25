@@ -294,16 +294,15 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
       reattachPayloadApplied: !shouldApplyStructuralPayload,
       skippedAltFrameCaptureCols: null
     }
-    const { applyReattachPayload, fitAfterReattachRestore } = createReattachPayloadHandlers(
-      session,
-      reattachPayload
-    )
+    const { applyReattachPayload, fitAfterReattachRestore, restoreImagesAfterPresent } =
+      createReattachPayloadHandlers(session, reattachPayload)
     if (shouldApplyStructuralPayload) {
       await runStructuralReattachAfterWebgl(
         sessionBag,
         reattachPayload,
         applyReattachPayload,
-        fitAfterReattachRestore
+        fitAfterReattachRestore,
+        restoreImagesAfterPresent
       )
     } else {
       await applyReattachPayload()
