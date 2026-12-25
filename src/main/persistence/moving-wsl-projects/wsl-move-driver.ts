@@ -46,10 +46,8 @@ import {
   wslMoveCopyBytes
 } from './execution/wsl-move-driver-transfer'
 import { proveStillExited, WslMoveStop } from './execution/wsl-move-driver-exit-recheck'
-import {
-  refuseForUnkeptText,
-  saveWindowsBeforeCommit
-} from './execution/wsl-move-driver-window-save'
+import { refuseForUnkeptText } from './execution/wsl-move-driver-unkept-text'
+import { saveWindowsBeforeCommit } from './execution/wsl-move-driver-window-save'
 import { pauseWslMoveScope } from './execution/wsl-move-driver-pause'
 import { quiesceWslMove } from './quiescence/wsl-move-quiesce'
 import { finishWslMove as finish } from './execution/wsl-move-driver-finish'
