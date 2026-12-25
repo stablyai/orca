@@ -35,7 +35,6 @@ type Inputs = {
   threadActions: ThreadActions
   selection: ActivityInboxSelection
   unreadsOnly: boolean
-  popoverItemKey: string | null
   openedKey: string | null
   setOpened: (entry: ActivityInboxEntry | null) => void
   setPopoverItem: (item: null) => void
@@ -79,14 +78,15 @@ export function useActivityInboxActions(inputs: Inputs) {
   }, [])
 
   const clear = useCallback((entries: readonly ActivityInboxEntry[]): boolean => {
-    const { openedKey, setOpened, itemsByBot } = ref.current
+    const { openedKey, setOpened, setPopoverItem, itemsByBot } = ref.current
     const cleared = entries.filter(isActivityInboxEntryClearable)
     if (clearActivityInboxEntries(cleared, itemsByBot) === 0) {
       return false
     }
-    // The opened row would otherwise come back as a kept, gone row.
+    // The opened row would otherwise come back as a kept, gone row, and new activity would reopen its reply.
     if (cleared.some((entry) => entry.key === openedKey)) {
       setOpened(null)
+      setPopoverItem(null)
     }
     return true
   }, [])
@@ -107,7 +107,7 @@ export function useActivityInboxActions(inputs: Inputs) {
       } else if (entry.kind === 'item') {
         markRead([entry])
       }
-      return unreadsOnly && entry.kind !== 'access'
+      return unreadsOnly
     },
     [markRead]
   )
@@ -197,12 +197,12 @@ export function useActivityInboxActions(inputs: Inputs) {
         if (!entry || !isActivityInboxEntryNews(entry)) {
           return false
         }
-        const { unreadsOnly, popoverItemKey } = ref.current
+        const { unreadsOnly, openedKey } = ref.current
         const leaves =
           unreadsOnly &&
           entry.kind !== 'access' &&
           !entry.read &&
-          !isListedUnderUnreads({ ...entry, read: true }, popoverItemKey)
+          !isListedUnderUnreads({ ...entry, read: true }, openedKey)
         toggleRead(entry)
         return leaves
       },

@@ -127,6 +127,8 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--conversation',
     '-effort',
     '--effort',
+    '-hub-port',
+    '--hub-port',
     '-i',
     '--i',
     '-input-format',

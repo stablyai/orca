@@ -27,6 +27,7 @@ import {
   watchFallbackOwnershipRows,
   type CatalogBotGroupRef
 } from './runtime-window-ownership-bot-catalog'
+import { reconcileServerProjects } from './server-project-rows'
 import { WindowOwnershipService } from './window-ownership'
 import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
@@ -45,7 +46,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     {
       onQuitAborted: () =>
         resumeQuitAbortedRuntimeProjection(this, this.getOwnershipLayoutStream(), () =>
-          this.restoreHeadlessGraphIfDetached()
+          this.graphLifecycle.headlessFallback.restoreIfDetached()
         )
     }
   )
@@ -100,7 +101,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
           this.getOwnershipLayoutStream().publishOwnerChange(workspaces)
           this.remoteServerLayouts.publishOwnerChange(workspaces)
         },
-        reportedEditorFiles: (key, id) => this.windowPublishers.views.editorFilesForWindow(key, id),
+        reportedEditorFiles: (key, id) =>
+          this.graphAuthority.publishers.views.editorFilesForWindow(key, id),
         isOutdatedHost: this.remoteServerLayouts.isOutdatedHost,
         ...this.splitWorkspaces.layoutPort()
       },
@@ -165,14 +167,15 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       const unsubBotsOff = watchBotsDisabledForOwnership({
         onClientEvent: (listener, options) => this.onClientEvent(listener, options),
         isBotsEnabled: () => this.bots.enabled(),
-        onBotsDisabled: () => {
-          void this.windowOwnership.dropAllBotClaims()
-        }
+        onBotsDisabled: () => void this.windowOwnership.dropAllBotClaims()
       })
       // Claim pruning and the strip-chip rebroadcast run after layout writes, only while windows hold claims.
       const onCommitted = (): void => this.windowOwnership.groups.noteLayoutCommitted()
       const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(onCommitted)
-      const unsubRemoteLayout = this.remoteServerLayouts.onLayoutCommitted(onCommitted)
+      const unsubRemoteLayout = this.remoteServerLayouts.onLayoutCommitted((environmentId) => {
+        onCommitted()
+        reconcileServerProjects(this.windowOwnership, environmentId)
+      })
       stopMembershipWatches = () => {
         this.resolvedWorktrees.onInvalidate = undefined
         unsubRows?.()

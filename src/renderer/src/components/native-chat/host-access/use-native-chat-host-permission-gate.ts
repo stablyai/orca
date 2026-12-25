@@ -18,14 +18,16 @@ const OPEN: NativeChatHostPermissionGate = { sendBlockedReason: null, notice: nu
 export function useNativeChatHostPermissionGate(
   target: RuntimeClientTarget,
   agent: string,
-  agentLabel: string
+  agentLabel: string,
+  hostDown: boolean
 ): NativeChatHostPermissionGate {
   const t = useTranslate()
   const verdict = useStructuredChatHostPermissionVerdict(target, agent)
   const requested = useAppStoreKey('settings', (settings) =>
     newChatPermissionModeForSettings(agent, settings)
   )
-  if (verdict.kind === 'allowed') {
+  // Asking a host that is down again can't help; its outage already holds Send and says why.
+  if (verdict.kind === 'allowed' || (hostDown && verdict.kind !== 'refused')) {
     return OPEN
   }
   if (verdict.kind === 'checking') {
