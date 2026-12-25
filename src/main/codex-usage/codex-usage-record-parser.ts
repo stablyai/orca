@@ -63,6 +63,13 @@ function extractModel(value: unknown): string | null {
   return null
 }
 
+/** Settings are a full snapshot: without a tier, Codex sends none and the standard price applies. */
+function extractServiceTier(settings: unknown): string | null {
+  return settings !== null && typeof settings === 'object' && 'service_tier' in settings
+    ? extractString(settings.service_tier)
+    : null
+}
+
 export function parseCodexUsageRecord(
   line: string,
   context: CodexUsageParseContext
@@ -96,12 +103,7 @@ export function parseCodexUsageRecord(
   }
 
   if (parsed.type === 'event_msg' && parsed.payload.type === 'thread_settings_applied') {
-    const settings = parsed.payload.thread_settings
-    // A full snapshot: without a tier, Codex sends none and the standard price applies.
-    context.currentServiceTier =
-      settings !== null && typeof settings === 'object' && 'service_tier' in settings
-        ? extractString(settings.service_tier)
-        : null
+    context.currentServiceTier = extractServiceTier(parsed.payload.thread_settings)
     return null
   }
 
