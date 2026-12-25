@@ -8786,7 +8786,8 @@
           "deleteFailed": "Orca konnte dieses Element nicht aus der Cloud löschen.",
           "deleted": "Aus der Cloud gelöscht",
           "moreActions": "Weitere Aktionen für {{name}}",
-          "deletePackage": "Aus der Cloud löschen"
+          "deletePackage": "Aus der Cloud löschen",
+          "deleteWithLinks": "Mit allen Links löschen"
         },
         "SkillSharedLinksView": {
           "loading": "Geteilte Links werden geladen…",

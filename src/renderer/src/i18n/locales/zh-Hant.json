@@ -8864,7 +8864,8 @@
           "deleteFailed": "Orca 無法從雲端刪除此內容。",
           "deleted": "已從雲端刪除",
           "moreActions": "{{name}} 的更多操作",
-          "deletePackage": "從雲端刪除"
+          "deletePackage": "從雲端刪除",
+          "deleteWithLinks": "連同所有連結一起刪除"
         },
         "SkillSharedLinksView": {
           "loading": "正在載入共用連結…",

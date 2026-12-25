@@ -7660,7 +7660,8 @@
           "deleteFailed": "Orca가 클라우드에서 이 항목을 삭제할 수 없습니다.",
           "deleted": "클라우드에서 삭제됨",
           "moreActions": "{{name}}에 대한 추가 작업",
-          "deletePackage": "클라우드에서 삭제"
+          "deletePackage": "클라우드에서 삭제",
+          "deleteWithLinks": "모든 링크와 함께 삭제"
         },
         "SkillSharedLinksView": {
           "loading": "공유 링크 로드 중…",
