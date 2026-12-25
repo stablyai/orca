@@ -4,25 +4,30 @@ import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-me
 import {
   EarlierOperationsParams,
   SendRecordedParams,
-  type EarlierOperationsResult
+  type EarlierOperationsResult,
+  type SendRecordedResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
-import type { StructuredSendAnswer } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
+import {
+  settledStructuredSendAnswer,
+  type StructuredSendAnswer
+} from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 
 /** Recorded in any state, as a loaded row or card settles a send; a rejection stays in history, as a live reply's does. */
-function sendRecorded(answer: StructuredSendAnswer): boolean {
+function sendRecorded(answer: StructuredSendAnswer): SendRecordedResult {
   switch (answer.kind) {
     case 'waiting':
     case 'withdrawn':
     case 'accepted':
     case 'rejected':
     case 'unknown':
-      return true
+      return { recorded: true }
     case 'refused':
     case 'absent':
+      return { recorded: false, neverAdmitted: true }
     case 'unreadable':
-      return false
+      return { recorded: false }
   }
 }
 
@@ -32,11 +37,11 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: SendRecordedParams,
-    handler: async (params, ctx): Promise<{ recorded: boolean }> => {
+    handler: async (params, ctx): Promise<SendRecordedResult> => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
-      return {
-        recorded: sendRecorded(await host.sendAnswer(params.sessionId, params.clientMessageId))
-      }
+      return sendRecorded(
+        await settledStructuredSendAnswer(host, params.sessionId, params.clientMessageId)
+      )
     }
   }),
   defineMethod({

@@ -7,6 +7,7 @@ import {
   mailRejectionRetry,
   dispatchWasWithdrawn
 } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import type { SqlJournalQueuedMessages } from '../../agent-session-journal/store/journal-sql-queued-messages'
 
 type SendAnswerJournal = {
@@ -147,4 +148,18 @@ export async function structuredSendAnswer(
         ? { kind: 'refused' }
         : { kind: 'unknown' }
   }
+}
+
+/** A send still waiting its turn on the chat reads as absent, so that is asked again after it. */
+export async function settledStructuredSendAnswer(
+  host: Pick<StructuredAgentSessionHost, 'sendAnswer' | 'serialize'>,
+  sessionId: string,
+  operationId: string
+): Promise<StructuredSendAnswer> {
+  const answer = await host.sendAnswer(sessionId, operationId)
+  if (answer.kind !== 'absent') {
+    return answer
+  }
+  await host.serialize(sessionId, async () => {})
+  return host.sendAnswer(sessionId, operationId)
 }

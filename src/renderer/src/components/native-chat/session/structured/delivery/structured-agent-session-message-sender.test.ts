@@ -330,7 +330,7 @@ describe('structured agent session message sender', () => {
     expect(sendCalls()).toBe(1)
   })
 
-  it('gives back only the message its paired host never got, once contact held for the whole wait', async () => {
+  it('gives back only the message its paired host proves it never got, once contact held for the whole wait', async () => {
     const environmentId = 'paired-1'
     const setContact = (reachable: boolean, hostContactEpoch: number): void => {
       const { status, ...entry } = connectedRuntimeStatus('runtime-1', 1)
@@ -341,31 +341,40 @@ describe('structured agent session message sender', () => {
       })
     }
     setContact(true, 0)
-    let arrivedId = ''
+    let lostId = ''
+    let asked = 0
     mocks.call.mockImplementation(async (_target, method, params) => {
       if (method === 'agentSession.sendRecorded') {
-        return { recorded: params.clientMessageId === arrivedId }
+        asked += 1
+        if (asked === 1) {
+          throw new Error('Timed out waiting for the remote Orca runtime to respond')
+        }
+        return { recorded: false, neverAdmitted: params.clientMessageId === lostId || undefined }
       }
       throw new Error('connection closed')
     })
     const paired = { target: { kind: 'environment', environmentId } } as const
     const lost = send('lost', paired)
-    const arrived = send('arrived', paired)
-    arrivedId = arrived.clientMessageId
-    expect(await arrived.outcome).toBe('unconfirmed')
+    const unproven = send('unproven', paired)
+    lostId = lost.clientMessageId
+    expect(await unproven.outcome).toBe('unconfirmed')
 
-    await vi.advanceTimersByTimeAsync(20_000)
-    setContact(false, 0)
     await vi.advanceTimersByTimeAsync(60_000)
+    setContact(false, 0)
+    await vi.advanceTimersByTimeAsync(120_000)
     setContact(true, 1)
-    await vi.advanceTimersByTimeAsync(29_999)
-    expect(phases()).toEqual(['lost:unconfirmed', 'arrived:unconfirmed'])
+    await vi.advanceTimersByTimeAsync(74_999)
+    expect(asked).toBe(0)
+    // The host's first answer is lost with contact unchanged, so it is asked again.
+    await vi.advanceTimersByTimeAsync(75_000)
+    expect(phases()).toEqual(['lost:unconfirmed', 'unproven:unconfirmed'])
     expect(mocks.handBack).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(1)
-    expect(phases()).toEqual(['arrived:unconfirmed'])
+    expect(phases()).toEqual(['unproven:unconfirmed'])
     expect(getStructuredAgentSessionSendNotice(SESSION)).toContain('Your message was not sent.')
-    await vi.advanceTimersByTimeAsync(120_000)
+    await vi.advanceTimersByTimeAsync(300_000)
+    expect(asked).toBe(3)
     expect(mocks.handBack.mock.calls.map((call) => call[1])).toEqual([lost.clientMessageId])
     expect(sendCalls()).toBe(2)
   })

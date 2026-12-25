@@ -2,12 +2,17 @@ import { AGENT_SESSION_SEND_RECORDED_RUNTIME_CAPABILITY } from '../../../../../.
 import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
+  isRecoverableRemoteRuntimeConnectionError,
+  toRemoteRuntimeClientErrorLike
+} from '../../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+import type { SendRecordedResult } from '../../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
+import {
   readRuntimeHostContact,
   runtimeHostContactRegainedSince,
   subscribeRuntimeHostContactRegained
 } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
-import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import { structuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
@@ -16,8 +21,8 @@ import {
 } from './structured-agent-session-pending-sends'
 import { handBack } from './structured-agent-session-send-runtime'
 
-/** So long that a copy left in a frozen link's old socket cannot reach the host after the check. */
-export const STRUCTURED_AGENT_SESSION_LOST_SEND_CHECK_MS = 30_000
+/** The host closes a silent old socket within 60 s, so no copy left in one can arrive after the check. */
+export const STRUCTURED_AGENT_SESSION_LOST_SEND_CHECK_MS = 75_000
 
 type LostSendCheck = { messageIds: Set<string>; wait: () => void }
 
@@ -31,29 +36,30 @@ function unconfirmedSend(
   return entry?.phase === 'unconfirmed' ? entry : undefined
 }
 
-/** Null when the host gave no answer, which proves nothing. */
-async function sendRecorded(
+/** Whether the host proves it never took the message; null when it gave no answer. */
+async function neverAdmitted(
   target: RuntimeClientTarget,
   sessionId: string,
   clientMessageId: string
 ): Promise<boolean | null> {
+  const support = await structuredAgentSessionHostCapabilityState(
+    target,
+    AGENT_SESSION_SEND_RECORDED_RUNTIME_CAPABILITY
+  )
+  if (support !== 'supported') {
+    return support === 'unknown' ? null : false
+  }
   try {
-    if (
-      !(await structuredAgentSessionHostSupports(
-        target,
-        AGENT_SESSION_SEND_RECORDED_RUNTIME_CAPABILITY
-      ))
-    ) {
-      return null
-    }
-    const answer = await callStructuredAgentSession<{ recorded: boolean }>(
+    const answer = await callStructuredAgentSession<SendRecordedResult>(
       target,
       'agentSession.sendRecorded',
       { sessionId, clientMessageId }
     )
-    return answer.recorded
-  } catch {
-    return null
+    return answer.neverAdmitted === true
+  } catch (error) {
+    return isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))
+      ? null
+      : false
   }
 }
 
@@ -88,13 +94,17 @@ export function returnStructuredAgentSessionSendIfLost(
     // One at a time, so several come back in the order they were sent.
     for (const id of Array.from(messageIds)) {
       if (unconfirmedSend(sessionId, id)) {
-        const recorded = inContact() ? await sendRecorded(target, sessionId, id) : null
-        if (recorded === null || !inContact()) {
+        const lost = inContact() ? await neverAdmitted(target, sessionId, id) : null
+        if (!inContact()) {
           return
         }
-        const lost = unconfirmedSend(sessionId, id)
-        if (lost && !recorded) {
-          handBack(lost, ['unreachable', ...agentSessionWriteNotDoneParts('composer-send')])
+        if (lost === null) {
+          wait()
+          return
+        }
+        const entry = unconfirmedSend(sessionId, id)
+        if (entry && lost) {
+          handBack(entry, ['unreachable', ...agentSessionWriteNotDoneParts('composer-send')])
         }
       }
       messageIds.delete(id)

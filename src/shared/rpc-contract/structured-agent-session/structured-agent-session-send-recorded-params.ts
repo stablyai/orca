@@ -11,6 +11,12 @@ export const SendRecordedParams = lazyZodSchema(() =>
   }).strict()
 )
 
+export type SendRecordedResult = {
+  recorded: boolean
+  /** Proven never taken. Absent when the host cannot read its record, and on older hosts. */
+  neverAdmitted?: true
+}
+
 export const MAX_EARLIER_OPERATIONS_QUERY = 128
 
 export type EarlierOperationsResult = {
