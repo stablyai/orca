@@ -186,11 +186,9 @@ export function remarkAutolinkLiteralProseBoundary(
         ? splitAtProseUrlTerminators(literal.text)
         : emphasizedUrlPieces(child, source)
       const plain = pieces.map((piece, index) => plainPiece(piece, index, strikesSingleTilde))
-      const parses = isCutAfterBold(pieces) || !literal ? plain.filter((nodes) => !nodes).length : 0
+      const parses = isCutAfterBold(pieces) ? plain.filter((nodes) => !nodes).length : 0
       if (pieces.length < 2 || parses > remaining.boldCutParses) {
-        if (parses <= remaining.boldCutParses) {
-          splitAutolinkLiterals(child, source, remaining)
-        }
+        splitAutolinkLiterals(child, source, remaining)
         children.push(child)
         continue
       }
