@@ -15,7 +15,6 @@ import {
 import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../workspace/ownership/worktree-runtime-owner'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-signal-reason'
 import {
@@ -34,8 +33,8 @@ import {
 } from './structured-session-restore'
 import { pairedBotThreadRecovery, revealedChat } from './paired-bot-thread-recovery'
 import { nextReceivedSessionTabsFrame } from '@/runtime/web-session-tabs-sync/state'
-import { historyChatOpenKey, watchChatOpenIntent } from './chat-open-intent'
-import { withChatOpenPickFence } from './chat-open-still-wanted'
+import type { createBrowseOpenAdmission } from './browse-open-admission'
+import { runDesktopStructuredSessionAdmission } from './desktop-structured-session-admission'
 
 export type StructuredSessionOpenAdapterDeps = {
   activate: typeof activateStructuredAgentSessionById
@@ -131,21 +130,17 @@ export function structuredSessionOpenOutcome(
   return 'unavailable'
 }
 
-type DesktopInteractionOptions = {
+export type DesktopInteractionOptions = {
   target?: RuntimeClientTarget
   deps?: StructuredSessionOpenAdapterDeps
   current?: () => boolean
+  openingScoped?: boolean
   locate?: StructuredSessionOpenDeps['locate']
   initialize?: () => boolean
   onGroupMember?: (member: LocatedBotGroupMember) => void
   present: (result: StructuredSessionOpenResult, owner: RuntimeClientTarget) => void
   onError?: () => void
 }
-
-const activationsInFlight = new Map<
-  string,
-  { current: () => boolean; result: Promise<StructuredSessionOpenResult> }
->()
 
 /** Admission precedes every owner effect; joiners only observe the rich settlement. */
 export async function openDesktopStructuredSessionInteraction(
@@ -169,60 +164,13 @@ export async function openDesktopStructuredSessionInteraction(
     options.onError?.()
     throw error
   }
-  const key = options.deps?.signal
-    ? undefined
-    : historyChatOpenKey(source, executionHostIdForStructuredTarget(owner))
-  const intent = options.current ? undefined : watchChatOpenIntent(key)
-  const pending = key === undefined ? undefined : activationsInFlight.get(key)
-  if (pending?.current()) {
-    intent?.stop()
-    return pending.result
-  }
-  const { deps, stop: stopPickFence } = withChatOpenPickFence(options.deps ?? defaultDeps, source)
-  const current = () =>
-    options.current?.() !== false && deps.current?.() !== false && !intent?.moved()
-  let initialized = true
-  const execute = async (): Promise<StructuredSessionOpenResult> => {
-    if (!current()) {
-      return { kind: 'superseded' }
-    }
-    if (options.initialize) {
-      initialized = (intent ? intent.navigate(options.initialize) : options.initialize()) !== false
-    }
-    return initialized
-      ? executeDesktopStructuredSession(source, owner, { ...deps, current }, options)
-      : {
-          kind: 'failed' as const,
-          failure: { reason: 'unreachable' as const, beforeEffects: true }
-        }
-  }
-  const activation = (key === undefined ? execute() : Promise.resolve().then(execute))
-    .then(
-      (result) => {
-        if (!current()) {
-          return { kind: 'superseded' } as const
-        }
-        if (initialized) {
-          options.present(result, owner)
-        }
-        return result
-      },
-      (error: unknown) => {
-        options.onError?.()
-        throw error
-      }
-    )
-    .finally(() => {
-      stopPickFence()
-      intent?.stop()
-      if (key !== undefined && activationsInFlight.get(key)?.result === activation) {
-        activationsInFlight.delete(key)
-      }
-    })
-  if (key !== undefined) {
-    activationsInFlight.set(key, { current, result: activation })
-  }
-  return activation
+  return runDesktopStructuredSessionAdmission(
+    source,
+    owner,
+    options,
+    defaultDeps,
+    (deps, capture) => executeDesktopStructuredSession(source, owner, deps, options, capture)
+  )
 }
 
 export async function openExistingStructuredSession(
@@ -242,7 +190,8 @@ async function executeDesktopStructuredSession(
   source: StructuredSessionOpenSource,
   owner: RuntimeClientTarget,
   deps: StructuredSessionOpenAdapterDeps,
-  options: Pick<DesktopInteractionOptions, 'locate' | 'onGroupMember'>
+  options: Pick<DesktopInteractionOptions, 'locate' | 'onGroupMember'>,
+  captureActivation?: ReturnType<typeof createBrowseOpenAdmission>['activate']
 ): Promise<StructuredSessionOpenResult> {
   const { locate, onGroupMember } = options
   let minimumReceivedFrame: number | undefined
@@ -276,11 +225,14 @@ async function executeDesktopStructuredSession(
     ...(locate ? {} : { open: party('orchestration.partyOpen') }),
     tabs: (target) =>
       captureBotGroupMemberTarget(target, owner, onGroupMember) ? [] : deps.tabs(target, owner),
-    activate: (tab, target) =>
-      deps
-        .tabs(target, owner)
-        .some((row) => row.id === tab.id && row.sessionId === target.sessionId) &&
-      deps.activate({ ...target, target: owner }),
+    activate: (tab, target) => {
+      const activate = () =>
+        deps
+          .tabs(target, owner)
+          .some((row) => row.id === tab.id && row.sessionId === target.sessionId) &&
+        deps.activate({ ...target, target: owner })
+      return captureActivation ? captureActivation(tab, target, activate) : activate()
+    },
     refresh: async (target) => {
       if (captureBotGroupMemberTarget(target, owner, onGroupMember)) {
         return

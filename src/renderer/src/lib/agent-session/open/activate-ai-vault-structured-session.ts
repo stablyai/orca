@@ -1,5 +1,4 @@
 import { openDesktopStructuredSessionInteraction } from './open-existing-structured-session'
-import type { StructuredSessionOpenAdapterDeps } from './open-existing-structured-session'
 import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
@@ -14,8 +13,7 @@ import {
 import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
   StructuredSessionOpenSource,
-  StructuredSessionOpenResult,
-  StructuredSessionOpenDeps
+  StructuredSessionOpenResult
 } from '../../../../../shared/agent-session/view/open-structured-agent-session'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { nativeChatRestartStillStarting } from '@/components/native-chat-recovery/offers/native-chat-restart-runtimes'
@@ -40,9 +38,10 @@ import { openingPairedHostId, selectsOtherHost } from './structured-session-open
 import { focusOpenSessionInTwinRow } from './twin-row-session-focus'
 import { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-
-type StructuredSessionActivationDeps = StructuredSessionOpenAdapterDeps &
-  StructuredSessionOpenFeedback
+import type {
+  DesktopStructuredSessionOpenOptions,
+  StructuredSessionActivationDeps
+} from './structured-session-open-options'
 
 export const structuredSessionOpenFeedback: StructuredSessionOpenFeedback = {
   unavailable: (agent, context) => showChatOpenUnavailable(context, agent),
@@ -111,7 +110,13 @@ export async function activateAiVaultStructuredSession(
     }
     const result = await openDesktopStructuredSessionWhileCurrent(
       source,
-      { target: owner, deps: options?.deps, feedback: options?.feedback, retry },
+      {
+        target: owner,
+        deps: options?.deps,
+        feedback: options?.feedback,
+        retry,
+        current: options?.current
+      },
       current
     )
     if (result.kind === 'superseded') {
@@ -122,17 +127,6 @@ export async function activateAiVaultStructuredSession(
   } finally {
     intent.stop()
   }
-}
-
-type DesktopStructuredSessionOpenOptions = {
-  target?: RuntimeClientTarget
-  pairedServer?: string
-  allowPairedRedirect?: boolean
-  deps?: StructuredSessionActivationDeps
-  locate?: StructuredSessionOpenDeps['locate']
-  feedback?: StructuredSessionOpenFeedback
-  retry?: 'open' | (() => Promise<unknown>)
-  current?: () => boolean
 }
 
 export async function openDesktopStructuredSession(
@@ -173,6 +167,7 @@ async function openDesktopStructuredSessionWhileCurrent(
     target,
     deps,
     current,
+    openingScoped: options.current !== undefined,
     locate,
     onGroupMember: (found) => {
       groupMember = found

@@ -210,7 +210,8 @@ function AiVaultPanelContents({
     activeWorktree: activeWorktree ?? null,
     activeWorktreeId: effectiveActiveWorktreeId,
     targetState: resumeTargetState,
-    agentCmdOverrides
+    agentCmdOverrides,
+    current: isSessionOpenCurrent
   })
   // The Session History picker always hides empty sessions, so the sidebar's empty-session setting does not apply.
   const alwaysHideEmptySessions = resumeHere !== undefined

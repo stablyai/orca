@@ -194,6 +194,25 @@ test('warm fixture rendering restores the desktop browser state', async ({ page 
   await expect(page.locator('html')).toHaveAttribute('data-fixture-history-loaded-pair', '')
 })
 
+test('warm fixture teardown restores the prior synthetic runtime dispatcher', async ({ page }) => {
+  await page.goto('/fixtures.html?id=worktree-jump/WorktreeJumpPalette:noMatches&theme=dark', {
+    waitUntil: 'domcontentloaded'
+  })
+  await page.waitForFunction(() => document.documentElement.dataset.fixtureState === 'ready')
+  const restored = await page.evaluate(async () => {
+    const host: { render: (id: string, theme: string) => Promise<void> } = Reflect.get(
+      window,
+      '__orcaComponentFixtureHost'
+    )
+    const before = window.api.runtime.call
+    await host.render('worktree-jump/WorktreeJumpPalette:sessionHistoryPairedBrowser', 'dark')
+    const replaced = window.api.runtime.call !== before
+    await host.render('worktree-jump/WorktreeJumpPalette:noMatches', 'dark')
+    return { replaced, restored: window.api.runtime.call === before }
+  })
+  expect(restored).toEqual({ replaced: true, restored: true })
+})
+
 test('browser pairing revision changes require a fresh explicit search', async ({ page }) => {
   await page.goto(
     '/fixtures.html?id=worktree-jump/WorktreeJumpPalette:sessionHistoryPairedBrowser&theme=dark',
@@ -232,6 +251,39 @@ test('browser pairing revision changes require a fresh explicit search', async (
   await dialog.getByRole('button', { name: /Choose host/ }).click()
   await expect(page.getByRole('menuitemradio')).toHaveCount(0)
   await expectNoNewSearch(page, newCalls)
+})
+
+test('a stale terminal resume does not navigate over a replacement history opening', async ({
+  page
+}) => {
+  await page.goto(
+    '/fixtures.html?id=worktree-jump/WorktreeJumpPalette:sessionHistorySearch&theme=dark',
+    {
+      waitUntil: 'domcontentloaded'
+    }
+  )
+  await page.waitForFunction(() => document.documentElement.dataset.fixtureState === 'ready')
+  await page.getByRole('option', { name: /Search Session History for/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Agent Session History' })
+  await dialog.getByText('Archived roadmap review', { exact: true }).hover()
+  const resume = dialog.getByTestId('ai-vault-session-resume')
+  await expect(resume).toBeEnabled()
+  await resume.click()
+  await expect(page.locator('html')).toHaveAttribute('data-fixture-history-resume-started', 'true')
+  await page.evaluate(() => document.dispatchEvent(new Event('fixture-history-replace-opening')))
+  await expect(dialog.getByRole('textbox', { name: 'Search sessions' })).toHaveValue(
+    'second request'
+  )
+  await page.evaluate(() => document.dispatchEvent(new Event('fixture-history-release-resume')))
+  await expect(page.locator('html')).toHaveAttribute('data-fixture-history-resume-settled', 'true')
+  await expect(dialog.getByRole('textbox', { name: 'Search sessions' })).toHaveValue(
+    'second request'
+  )
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-fixture-history-origin',
+    'wt-cn:tab-chat-cn'
+  )
+  await expect(page.locator('html')).toHaveAttribute('data-fixture-history-resume-tab-count', '8')
 })
 
 test('replacement request resets history inside the same modal slot', async ({ page }) => {

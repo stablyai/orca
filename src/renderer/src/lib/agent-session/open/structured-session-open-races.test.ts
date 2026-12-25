@@ -25,7 +25,16 @@ import {
 } from '@/runtime/web-session-tabs-sync/closing/web-session-close-intent'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '@/runtime/native-chat/local-sessions/local-structured-session-owner'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import {
+  CHAT,
+  PAIRED,
+  GROUP_MEMBER,
+  room,
+  selectWorkspace,
+  located,
+  listedChat,
+  deferredFixtureReveal
+} from './structured-session-open-races.test-fixture'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import type * as RuntimeCapabilityProof from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import type * as WorktreeActivation from '@/lib/workspace/activation/worktree-activation'
@@ -92,49 +101,6 @@ vi.mock('@/lib/workspace/activation/worktree-activation', async (load) => ({
   activateAndRevealFolderWorkspaceWithOutcome: (id: string) => activateFolder(id)
 }))
 
-const CHAT = 'chat-without-tab'
-const PAIRED = { kind: 'environment', environmentId: ENV } as const
-const GROUP_MEMBER = 'bot-group-member-researcher'
-const room: BotGroup = {
-  id: 'research-room',
-  name: 'Research',
-  hostId: 'local',
-  revision: 1,
-  createdAt: 1,
-  folder: 'research-room',
-  folderWorkspaceId: 'research-home',
-  replyMode: { kind: 'mentions' },
-  members: [{ botId: 'researcher', sessionId: GROUP_MEMBER }]
-}
-
-function selectWorkspace(worktreeId: string) {
-  useAppStore.setState({
-    activeWorktreeId: worktreeId,
-    activeWorkspaceKey: null,
-    activeView: 'terminal'
-  })
-}
-
-function located(sessionId: string, worktreeId = WT) {
-  return { location: { kind: 'chat', sessionId, worktreeId } }
-}
-
-function listedChat(sessionId: string) {
-  return makeSnapshot(
-    [
-      {
-        type: 'agent-session',
-        id: `agent-session:${sessionId}`,
-        sessionId,
-        title: 'Restored chat',
-        agent: 'codex',
-        isActive: true
-      }
-    ],
-    { snapshotVersion: 2 }
-  )
-}
-
 let main: TabsDrawnFromMain | undefined
 
 beforeEach(async () => {
@@ -182,25 +148,15 @@ it('opens a revealed paired chat from the list before any subscription frame arr
 })
 
 it('keeps the newer workspace selection after a pending paired reveal completes', async () => {
-  const revealStarted = Promise.withResolvers<void>()
-  const reveal = Promise.withResolvers<unknown>()
-  rpc.mockImplementation(async (method) => {
-    if (method === 'orchestration.partyLocation') {
-      return located(CHAT)
-    }
-    if (method === 'agentSession.reveal') {
-      revealStarted.resolve()
-      return reveal.promise
-    }
-    return makeSnapshot([])
-  })
+  const reveal = deferredFixtureReveal()
+  rpc.mockImplementation(reveal.respond)
 
   const opening = activateAiVaultStructuredSession(
     { structuredSession: { sessionId: CHAT, workspaceId: WT } },
     undefined,
     PAIRED
   )
-  await revealStarted.promise
+  await reveal.started
   selectWorkspace('repo::/new-selection')
   // Represent a subscription that did catch up, so the old open would normally show its workspace.
   useAppStore.getState().createUnifiedTab(WT, 'agent-session', {
@@ -216,18 +172,8 @@ it('keeps the newer workspace selection after a pending paired reveal completes'
 })
 
 it('does not navigate after a browse opening has been replaced during reveal', async () => {
-  const revealStarted = Promise.withResolvers<void>()
-  const reveal = Promise.withResolvers<unknown>()
-  rpc.mockImplementation(async (method) => {
-    if (method === 'orchestration.partyLocation') {
-      return located(CHAT)
-    }
-    if (method === 'agentSession.reveal') {
-      revealStarted.resolve()
-      return reveal.promise
-    }
-    return makeSnapshot([])
-  })
+  const reveal = deferredFixtureReveal()
+  rpc.mockImplementation(reveal.respond)
   const original = 'repo::/original-workspace'
   const first = { mode: 'browse', initialQuery: 'first' }
   selectWorkspace(original)
@@ -236,7 +182,7 @@ it('does not navigate after a browse opening has been replaced during reveal', a
     { kind: 'history', structuredSession: { sessionId: CHAT, workspaceId: WT } },
     { target: PAIRED, current: () => useAppStore.getState().modalData === first }
   )
-  await revealStarted.promise
+  await reveal.started
   const second = { mode: 'browse', initialQuery: 'second' }
   useAppStore.setState({ modalData: second })
   useAppStore.getState().createUnifiedTab(WT, 'agent-session', {
@@ -249,6 +195,93 @@ it('does not navigate after a browse opening has been replaced during reveal', a
   expect(await opening).toEqual({ kind: 'superseded' })
   expect(useAppStore.getState().activeWorktreeId).toBe(original)
   expect(useAppStore.getState().modalData).toBe(second)
+})
+
+it('reports a completed browse activation when its own tab change dismisses history', async () => {
+  rpc.mockResolvedValue(makeSnapshot([]))
+  const start = { mode: 'browse', initialQuery: 'first' }
+  useAppStore.setState({ activeModal: 'agent-session-history', modalData: start })
+  useAppStore.getState().createUnifiedTab(WT, 'agent-session', {
+    entityId: CHAT,
+    label: 'Restored chat',
+    executionHostId: 'runtime:web-env-1',
+    activate: false
+  })
+  const stop = useAppStore.subscribe(() => {
+    if (
+      useAppStore.getState().getActiveTab(WT)?.entityId === CHAT &&
+      useAppStore.getState().activeModal === 'agent-session-history'
+    ) {
+      useAppStore.setState({ activeModal: 'none', modalData: {} })
+    }
+  })
+  try {
+    const result = await openDesktopStructuredSession(
+      { kind: 'history', structuredSession: { sessionId: CHAT, workspaceId: WT } },
+      { target: PAIRED, current: () => useAppStore.getState().modalData === start }
+    )
+    expect(useAppStore.getState().getActiveTab(WT)?.entityId).toBe(CHAT)
+    expect(useAppStore.getState().activeModal).toBe('none')
+    expect(result).toMatchObject({ kind: 'opened', target: { sessionId: CHAT } })
+  } finally {
+    stop()
+  }
+})
+
+it('keeps a separate wanted open when the initiating browse dialog is dismissed', async () => {
+  const reveal = deferredFixtureReveal()
+  rpc.mockImplementation(reveal.respond)
+  const first = { mode: 'browse', initialQuery: 'first' }
+  useAppStore.setState({ activeModal: 'agent-session-history', modalData: first })
+  const source = {
+    kind: 'history',
+    structuredSession: { sessionId: CHAT, workspaceId: WT }
+  } as const
+  const browse = openDesktopStructuredSession(source, {
+    target: PAIRED,
+    current: () => useAppStore.getState().modalData === first
+  })
+  await reveal.started
+  const independent = openDesktopStructuredSession(source, { target: PAIRED })
+  useAppStore.setState({ activeModal: 'none', modalData: {} })
+  useAppStore.getState().createUnifiedTab(WT, 'agent-session', {
+    entityId: CHAT,
+    label: 'Restored chat',
+    executionHostId: 'runtime:web-env-1',
+    activate: false
+  })
+  reveal.resolve({ ok: true, sessionId: CHAT, workspaceId: WT, agent: 'codex' })
+  expect(await independent).toMatchObject({ kind: 'opened', target: { sessionId: CHAT } })
+  expect(useAppStore.getState().getActiveTab(WT)?.entityId).toBe(CHAT)
+  expect(await browse).toEqual({ kind: 'superseded' })
+  expect(reveal.calls()).toBe(1)
+})
+
+it('does not report a shared open to a scoped participant that no longer wants it', async () => {
+  const reveal = deferredFixtureReveal()
+  rpc.mockImplementation(reveal.respond)
+  const source = {
+    kind: 'history',
+    structuredSession: { sessionId: CHAT, workspaceId: WT }
+  } as const
+  let joiningCurrent = true
+  const opening = openDesktopStructuredSession(source, { target: PAIRED, current: () => true })
+  await reveal.started
+  const joining = openDesktopStructuredSession(source, {
+    target: PAIRED,
+    current: () => joiningCurrent
+  })
+  joiningCurrent = false
+  useAppStore.getState().createUnifiedTab(WT, 'agent-session', {
+    entityId: CHAT,
+    label: 'Restored chat',
+    executionHostId: 'runtime:web-env-1',
+    activate: false
+  })
+  reveal.resolve({ ok: true, sessionId: CHAT, workspaceId: WT, agent: 'codex' })
+  expect(await opening).toMatchObject({ kind: 'opened', target: { sessionId: CHAT } })
+  expect(await joining).toEqual({ kind: 'superseded' })
+  expect(useAppStore.getState().getActiveTab(WT)?.entityId).toBe(CHAT)
 })
 
 it('keeps the latest chat open when the older reveal finishes first', async () => {

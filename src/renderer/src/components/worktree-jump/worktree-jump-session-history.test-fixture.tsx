@@ -1,5 +1,6 @@
 import { defineFixture, type ComponentFixture } from '../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
+import { fixtureHistoryResume } from './worktree-jump-history-resume.test-fixture'
 import { appStoreActions } from '@/store/actions'
 import { openAgentSessionHistoryModal } from '../right-sidebar/ai-vault/panel/agent-session-history-modal'
 import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -96,6 +97,7 @@ export function makeSessionHistoryPaletteFixture(
     },
     setup: () => {
       const previousFlag = Reflect.getOwnPropertyDescriptor(window, '__ORCA_WEB_CLIENT__')
+      const previousRuntime = window.api.runtime
       const previousRuntimeApi = window.api.runtimeEnvironments
       const previousVaultApi = window.api.aiVault
       const listeners = new AbortController()
@@ -112,6 +114,7 @@ export function makeSessionHistoryPaletteFixture(
         } else {
           Reflect.deleteProperty(window, '__ORCA_WEB_CLIENT__')
         }
+        Reflect.set(window.api, 'runtime', previousRuntime)
         Reflect.set(window.api, 'runtimeEnvironments', previousRuntimeApi)
         Reflect.set(window.api, 'aiVault', previousVaultApi)
         const data = document.documentElement.dataset
@@ -235,12 +238,14 @@ export function makeSessionHistoryPaletteFixture(
         messageCount: 3,
         score: 1,
         source: { presence: 'present', filePath: '/fixture/closed-roadmap.jsonl' },
+        resumeCommand: 'fixture resume',
         evidence: null
       }
       Reflect.set(window.api, 'aiVault', {
         ...api,
         listSessions: async () => ({ sessions: [], issues: [], scannedAt: '2026-12-01T12:00:00Z' }),
         cancelListSessions: async () => {},
+        prepareSessionResume: fixtureHistoryResume(listeners.signal),
         searchSessions: async (
           request: AiVaultSearchRequest,
           scope: string
