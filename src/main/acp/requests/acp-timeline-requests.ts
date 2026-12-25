@@ -12,14 +12,13 @@ import {
   type AcpDialect,
   type AcpRequestPresentation
 } from '../acp-dialects/acp-dialect'
-import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
+import type { RequestPermissionRequest, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpToolTimeline } from '../timeline/acp-tool-timeline'
 import type { AcpSteerReadRequest } from '../turns/acp-steer-read-point'
 import { AcpRpcError } from '../transport/acp-errors'
 import { ACP_FORM_ELICITATION_METHOD, acpFormElicitationPresentation } from './acp-form-elicitation'
 import { acpUrlElicitationPresentation, isAcpUrlElicitation } from './acp-url-elicitation'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
-import type { RequestPermissionRequest } from '../generated/acp-protocol.generated'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   isAgentJournalPromptIntent,
