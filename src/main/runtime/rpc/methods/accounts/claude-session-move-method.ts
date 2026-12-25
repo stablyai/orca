@@ -5,5 +5,5 @@ export const CLAUDE_SESSION_MOVE_METHOD = defineMethod({
   name: 'accounts.moveClaudeSession',
   ...notShared('accounts-admin'),
   params: MoveClaudeSessionParams,
-  handler: async (params, { runtime }) => runtime.moveClaudeSessionToAccount(params)
+  handler: async (params, { runtime }) => runtime.claudeSessionMoves.move(params)
 })

@@ -5,5 +5,5 @@ export const CLAUDE_SESSION_ACCOUNT_METHOD = defineMethod({
   name: 'accounts.claudeSessionAccount',
   ...notShared('accounts-admin'),
   params: ClaudeSessionAccountParams,
-  handler: async (params, { runtime }) => runtime.describeClaudeSessionAccount(params.paneKey)
+  handler: async (params, { runtime }) => runtime.claudeSessionMoves.describe(params.paneKey)
 })

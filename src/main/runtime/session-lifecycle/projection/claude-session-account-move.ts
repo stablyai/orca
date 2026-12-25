@@ -1,8 +1,9 @@
-import { OrcaRuntimeWithClaudeRunningPaneAccountMove } from './claude-running-pane-account-move'
+import type { ClaudeRunningPaneMoves } from './claude-running-pane-account-move'
+import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
 import { resolveHostClaudePaneFolder } from './claude-host-account-switch'
 import { isBusyAgentStatusRow } from './mcp-stale-terminal-pane-state'
 import { canReadClaudeTranscript } from './claude-transcript-access'
-import { readPaneFront } from './agent-pane-foreground-read'
+import type { readPaneFront } from './agent-pane-foreground-read'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeSystemDefaultHasOtherLogin } from '../../../claude-accounts/selection/claude-system-default-sign-in'
 import { accountHoldsNoLogin } from '../../../claude-accounts/selection/claude-account-selection-sync'
@@ -33,15 +34,15 @@ import type {
 import type { AgentPaneRestartRefusal } from './restart-agent-pane-in-place'
 import type { PaneRestartSession } from './restart-agent-pane-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 
 type PinChoice = PinnedAccount | { refusal: ClaudeSessionMoveRefusal }
 
-const RESTART_REFUSALS: Record<AgentPaneRestartRefusal, ClaudeSessionMoveRefusal> = {
+/** The other restart refusals stop nothing and read as `busy`. */
+const RESTART_REFUSALS: Partial<Record<AgentPaneRestartRefusal, ClaudeSessionMoveRefusal>> = {
   not_local: 'not_found',
-  viewer_cannot_follow: 'busy',
   no_resume_command: 'no_session',
-  busy: 'busy',
-  saved_layout_differs: 'busy',
   stop_failed: 'restart_failed',
   create_failed: 'restart_failed'
 }
@@ -59,21 +60,35 @@ const terminalOf = (pty: RuntimePtyWorktreeRecord): ClaudeSessionTerminal => ({
 const sameTerminal = (a: ClaudeSessionTerminal, pty: RuntimePtyWorktreeRecord): boolean =>
   a.ptyId === pty.ptyId && a.incarnationId === (pty.incarnationId ?? null)
 
+export type ClaudeSessionAccountMovesHost = {
+  getSettings(): ReturnType<RuntimeStore['getSettings']> | undefined
+  getAccounts(): ClaudeRateLimitAccountsState
+  ptyOfPane(paneKey: string): RuntimePtyWorktreeRecord | null
+  readFront(ptyId: string): ReturnType<typeof readPaneFront>
+}
+
 /** Moves one Claude terminal to another account without touching the host's selection. */
-export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntimeWithClaudeRunningPaneAccountMove {
+export class ClaudeSessionAccountMoves {
+  constructor(
+    private readonly panes: RunningAgentPanes,
+    private readonly restarts: AgentPaneRestarts,
+    private readonly claudePanes: Pick<ClaudeRunningPaneMoves, 'paneOf' | 'restartedPanes'>,
+    private readonly host: ClaudeSessionAccountMovesHost
+  ) {}
+
   /** accounts.moveClaudeSession: restarts the terminal in `paneKey` and resumes its conversation
    *  pinned to `accountId` (null: System default), so later launches there stay on it too. Every
    *  other terminal and the selection stay as they are. A mid-turn Claude moves only with `stopWork`,
    *  with `sessionId` only while the pane still runs that conversation, and with `terminal` only
    *  while that terminal still holds the pane. */
-  async moveClaudeSessionToAccount(args: {
+  async move(args: {
     paneKey: string
     accountId: string | null
     stopWork?: boolean
     sessionId?: string
     terminal?: ClaudeSessionTerminal
   }): Promise<ClaudeSessionMoveResult> {
-    const pty = this.getPtyRecordForPaneKey(args.paneKey)
+    const pty = this.host.ptyOfPane(args.paneKey)
     if (!pty?.connected) {
       return refused('not_found')
     }
@@ -82,9 +97,8 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     if (!sameTerminal(asked, pty)) {
       return refused('session_changed')
     }
-    const pane = this.claudePaneOf(pty)
-    const handle = this.handleByPtyId.get(pty.ptyId)
-    if (!pane || (handle !== undefined && this.claudeAgentTeams.holdsHandle(handle))) {
+    const pane = this.claudePanes.paneOf(pty)
+    if (!pane || this.panes.isAgentTeamsLead(pty.ptyId)) {
       return refused('not_supported')
     }
     const { session } = pane
@@ -95,7 +109,7 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
       return refused('session_changed')
     }
     const isWorking = (): boolean =>
-      this.getAgentStatusRowsForPane(args.paneKey).some(isBusyAgentStatusRow)
+      this.panes.statusRowsOf(args.paneKey).some(isBusyAgentStatusRow)
     const working = isWorking()
     if (working && !args.stopWork) {
       return refused('working')
@@ -157,16 +171,16 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
       providerSession: session,
       extraLaunchEnv: { [CLAUDE_ACCOUNT_PIN_ENV]: encodeClaudeAccountPin(choice.pin) },
       lastCheck: async () => {
-        const front = await readPaneFront(this.ptyController, pty.ptyId, 'claude')
+        const front = await this.host.readFront(pty.ptyId)
         // A turn keeps Claude in front, whatever its tools show as.
         if (front === 'other' && !isWorking()) {
           refusal = 'other_program'
         } else if (
           front === 'agent' &&
           // Until a hook names it, a Claude in front may be a new conversation started in the pane.
-          !this.getAgentStatusRowsForPane(args.paneKey).some(
-            (row) => row.agentType === 'claude' && !row.providerSessionOnly
-          )
+          !this.panes
+            .statusRowsOf(args.paneKey)
+            .some((row) => row.agentType === 'claude' && !row.providerSessionOnly)
         ) {
           refusal = 'busy'
         }
@@ -174,16 +188,16 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
       }
     }
     const runsSession = (current: RuntimePtyWorktreeRecord): boolean => {
-      const id = this.claudePaneOf(current)?.session?.id
+      const id = this.claudePanes.paneOf(current)?.session?.id
       refusal = id !== undefined && id !== session.id ? 'session_changed' : undefined
       return id === session.id
     }
-    const result = await this.restartAgentPaneInPlace(
+    const result = await this.restarts.restart(
       pty.ptyId,
       restart,
       async () => {
         refusal = undefined
-        const current = this.ptysById.get(pty.ptyId)
+        const current = this.panes.ptys.get(pty.ptyId)
         if (!current?.connected || !runsSession(current)) {
           return false
         }
@@ -200,11 +214,7 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
             refusal = 'session_changed'
             return false
           }
-          const currentHandle = this.handleByPtyId.get(current.ptyId)
-          if (
-            !runsSession(current) ||
-            (currentHandle !== undefined && this.claudeAgentTeams.holdsHandle(currentHandle))
-          ) {
+          if (!runsSession(current) || this.panes.isAgentTeamsLead(current.ptyId)) {
             return false
           }
           const host = this.freshClaudeHostFolders()
@@ -223,21 +233,23 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
       }
     )
     if (!result.ok) {
-      const holder = this.getPtyRecordForPaneKey(args.paneKey)
+      const holder = this.host.ptyOfPane(args.paneKey)
       const replaced =
         result.reason === 'not_local' && holder?.connected && !sameTerminal(asked, holder)
-      return refused(refusal ?? (replaced ? 'session_changed' : RESTART_REFUSALS[result.reason]))
+      return refused(
+        refusal ?? (replaced ? 'session_changed' : (RESTART_REFUSALS[result.reason] ?? 'busy'))
+      )
     }
     // Its launch-seeded row still names the old folder until a hook names the pinned one.
-    this.restartedClaudePanes.set(result.ptyId, { session, accountId: choice.accountId })
+    this.claudePanes.restartedPanes.set(result.ptyId, { session, accountId: choice.accountId })
     return { ok: true }
   }
 
   /** accounts.claudeSessionAccount: the account the conversation in `paneKey` runs on, a move
    *  included before its restarted Claude names the new folder, and the accounts it cannot move to. */
-  async describeClaudeSessionAccount(paneKey: string): Promise<ClaudeSessionAccount> {
-    const pty = this.getPtyRecordForPaneKey(paneKey)
-    const session = pty?.connected ? this.claudePaneOf(pty)?.session : null
+  async describe(paneKey: string): Promise<ClaudeSessionAccount> {
+    const pty = this.host.ptyOfPane(paneKey)
+    const session = pty?.connected ? this.claudePanes.paneOf(pty)?.session : null
     if (!pty || !session) {
       return {
         folder: null,
@@ -247,7 +259,7 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
         systemDefaultNeedsSignIn: false
       }
     }
-    const host = this.accounts.getClaudeAccountsSnapshot()
+    const host = this.host.getAccounts()
     const folder = this.claudeSessionFolder(pty.ptyId, session.transcriptPath, host)
     return {
       folder: folder ?? null,
@@ -266,7 +278,7 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
 
   /** The host's folders with System default's login read now; the snapshot keeps it five seconds. */
   private freshClaudeHostFolders(): ClaudeHostFolders {
-    const host = this.accounts.getClaudeAccountsSnapshot()
+    const host = this.host.getAccounts()
     const router = getClaudeProfileRouter()
     if (!router) {
       return host
@@ -287,9 +299,9 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     host: ClaudeHostFolders
   ): ClaudePaneFolder | undefined {
     return resolveHostClaudePaneFolder(
-      this.restartedClaudePanes.get(ptyId),
+      this.claudePanes.restartedPanes.get(ptyId),
       transcriptPath,
-      this.store?.getSettings().claudeManagedAccounts ?? [],
+      this.host.getSettings()?.claudeManagedAccounts ?? [],
       host,
       process.platform
     )
@@ -309,7 +321,7 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     if (router.coveredBySystemDefault(accountId)) {
       return { pin: { kind: 'system-default' }, accountId: null }
     }
-    if (claudeFolderNeedsSignIn(this.accounts.getClaudeAccountsSnapshot(), accountId)) {
+    if (claudeFolderNeedsSignIn(this.host.getAccounts(), accountId)) {
       return { refusal: 'needs_sign_in' }
     }
     try {
