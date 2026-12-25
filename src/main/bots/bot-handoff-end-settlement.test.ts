@@ -32,6 +32,7 @@ import type * as ChatSession from './bot-chat-session'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { BotRequestRecord } from './bot-request-view'
+import { handOverReplacedBotChatRuns } from './bot-chat-replacement'
 
 // When an answered handoff's work ends (bot_request_outcomes.ended_at), on the chat's real journal
 // and orchestration database. Stubbed: which bot owns the chat and where its journal reads come from.
@@ -104,6 +105,7 @@ const runtime = () =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settlement reads only these runtime members on this path
   ({
     getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db,
     bots: { list: () => [] },
     readMachineName: () => 'Receiving computer',
     orchestrationSenderNames: {
@@ -115,7 +117,7 @@ const runtime = () =>
   }) as never
 
 /** Another bot's handoff to this chat, admitted as the orchestration database admits it. */
-function request(subject: string): string {
+function request(subject: string, to = MAILBOX): string {
   const record: BotRequestRecord = {
     fromBotId: 'asker',
     fromBotName: 'Asker',
@@ -134,7 +136,7 @@ function request(subject: string): string {
     purpose: 'handoff',
     depth: 1,
     record: JSON.stringify(record),
-    message: { from: `run:${runId}`, to: MAILBOX, subject, type: 'handoff', runId }
+    message: { from: `run:${runId}`, to, subject, type: 'handoff', runId }
   })
   if (admitted.kind !== 'sent') {
     throw new Error(`not admitted: ${admitted.kind}`)
@@ -230,7 +232,7 @@ function send(id: string, messageIds: string[], turnId: string, accepted = true)
   }
 }
 
-function turn(turnId: string, openerId: string, state: 'running' | 'success'): void {
+function turn(turnId: string, openerId: string, state: 'running' | 'success' | 'failure'): void {
   transaction(() =>
     applyJournalDomainItem(
       journalDb,
@@ -252,10 +254,14 @@ function turn(turnId: string, openerId: string, state: 'running' | 'success'): v
   )
 }
 
-/** Turn `turnId`, opened by `messageIds`' send, ran to success. */
-function ranTurn(turnId: string, messageIds: string[]): void {
+/** Turn `turnId`, opened by `messageIds`' send, ran to its end. */
+function ranTurn(
+  turnId: string,
+  messageIds: string[],
+  outcome: 'success' | 'failure' = 'success'
+): void {
   send(`send-${turnId}`, messageIds, turnId)
-  turn(turnId, `send-${turnId}`, 'success')
+  turn(turnId, `send-${turnId}`, outcome)
 }
 
 /** A card holding `messageId`, reserved for the chat (stamped delivered) and not yet retired. */
@@ -517,4 +523,77 @@ it("finds the chat's reserved cards through its session index", () => {
   expect(plan).toEqual([
     'SEARCH structured_mail_sends USING INDEX idx_structured_mail_sends_session (session_id=?)'
   ])
+})
+
+// A Home Chat read a handoff and was then replaced. The new Home (its turns read from the journal
+// above) hears of it only from the handover notice, so its turns on that notice settle the handoff.
+const OLD_HOME = testOrcaSessionId('00000000-0000-4000-8000-0000000001d0')
+const NEW_HOME = testOrcaSessionId('00000000-0000-4000-8000-00000000e3e0')
+
+function readInOldHome(): string {
+  const id = request('fix login', `orca_session_id:${OLD_HOME}`)
+  db.markAsReadAndDelivered([id], { kind: 'session', sessionId: OLD_HOME })
+  return id
+}
+
+/** The new Home's handover notice. */
+async function replaceHome(): Promise<string> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handover reads only the bot's id.
+  await handOverReplacedBotChatRuns(runtime(), { id: 'helper' } as never, OLD_HOME, NEW_HOME)
+  const mail = db.getAllMessagesForHandle(`orca_session_id:${NEW_HOME}`)
+  return mail.find((message) => !message.read)!.id
+}
+
+const askerTold = () => db.getAllMessagesForHandle(`run:${runId}`).map(({ body }) => body)
+
+it("a new Home's turn on its handover notice ends the handoff the old one had read", async () => {
+  const handoff = readInOldHome()
+  ranTurn('turn-a', [await replaceHome()])
+
+  await settleBotRequestTurn(runtime(), NEW_HOME, 'turn-a', SUCCESS)
+  expect(db.getBotRequestOutcome(handoff)).toBe('unanswered')
+  expect(askerTold()).toEqual([])
+})
+
+it("a new Home's failed turn on its handover notice tells the handoff's sender why", async () => {
+  const handoff = readInOldHome()
+  ranTurn('turn-a', [await replaceHome()], 'failure')
+
+  await settleBotRequestFailure(runtime(), {
+    sessionId: NEW_HOME,
+    agent: 'codex',
+    kind: 'turn',
+    id: agentJournalItemKey(turnOf('turn-a')),
+    outcome: 'failure',
+    read: async () => null
+  })
+  expect(db.getBotRequestOutcome(handoff)).toBe('unanswered')
+  expect(askerTold()).toEqual([expect.stringContaining('It ended without answering')])
+})
+
+it('a worker the old Home started holds its handoffs open until the new Home hears its report', async () => {
+  const [open, answered] = [readInOldHome(), readInOldHome()]
+  const run = db.createRun({
+    objective: 'fix login',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: OLD_HOME
+  })
+  const { dispatch } = db.createStartingWorkerDispatch({
+    creator: { kind: 'session', orcaSessionId: OLD_HOME },
+    maxDepth: Number.MAX_SAFE_INTEGER,
+    taskId: db.createTask({ runId: run.id, spec: 'fix login' }).id,
+    startOptions: {}
+  })
+  ranTurn('turn-a', [await replaceHome()])
+  db.recordBotAnswer(answered)
+  await settleBotRequestTurn(runtime(), NEW_HOME, 'turn-a', SUCCESS)
+  expect(db.getBotRequestOutcome(open)).toBeNull()
+  expect(endedAt(answered)).toBeNull()
+
+  finish(dispatch.id)
+  ranTurn('turn-r', [report('done')])
+  await settleBotRequestTurn(runtime(), NEW_HOME, 'turn-r', SUCCESS)
+  expect(db.getBotRequestOutcome(open)).toBe('unanswered')
+  expect(endedAt(answered)).toEqual(expect.any(String))
 })

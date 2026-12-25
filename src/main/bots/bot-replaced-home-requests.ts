@@ -7,7 +7,6 @@ import {
 } from '../../shared/agent-session/identity/orca-session-address'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { runLifecycleWriteTransaction } from '../runtime/orchestration/db/lifecycle-write-transaction-runner'
 import { mailTakerKey, sessionMailTaker } from '../runtime/orchestration/db/messages/mail-taker'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { clipTitle } from './bot-side-chat-active-runs'
@@ -21,14 +20,14 @@ export type ReadBotRequest = {
 }
 
 type CarriedBotRequests = {
+  replaced: OrcaSessionId
+  next: OrcaSessionId
   read: ReadBotRequest[]
-  /** The new mailbox and each type of the unread ones it is still to be handed. */
-  unread: { mailbox: string; type: string }[]
-  /** Mailboxes whose old cards still hold some of the unread ones. */
+  unread: { id: string; type: string }[]
+  /** Old mailboxes whose cards still hold some of the unread ones. */
   heldIn: string[]
 }
 
-const NONE: CarriedBotRequests = { read: [], unread: [], heldIn: [] }
 const LISTED = 10
 
 // Read requests in a Run mailbox come too when no other live chat coordinates that Run: a finished Run
@@ -50,35 +49,51 @@ const OPEN_REQUESTS_SQL = `SELECT m.id, m.type, m.read, m.subject, r.purpose,
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 
+function inOneWrite<T>(db: OrchestrationDb, write: () => T): T {
+  db.db.exec('BEGIN IMMEDIATE')
+  try {
+    const result = write()
+    db.db.exec('COMMIT')
+    return result
+  } catch (error) {
+    db.db.exec('ROLLBACK')
+    throw error
+  }
+}
+
+/** One the old Chat was only pointed at, or whose card was cancelled there, is still to be handed to the
+ *  new one. One still in a card waits for that card's own settlement, which knows if the agent took it. */
+function markUnheldUndelivered(db: OrchestrationDb, ids: string): void {
+  db.db
+    .prepare(
+      `UPDATE messages
+       SET delivered_at = NULL, pointer_pty_id = NULL, pointer_process_incarnation = NULL
+       WHERE id IN (SELECT value FROM json_each(?)) AND read = 0 AND pointer_enter_pending = 0
+         AND id NOT IN (SELECT message_id FROM structured_mail_sends)`
+    )
+    .run(ids)
+}
+
 function moveOpenRequests(
   db: OrchestrationDb,
   botId: string,
   from: readonly OrcaSessionId[],
   to: OrcaSessionId
-): CarriedBotRequests {
+): Pick<CarriedBotRequests, 'read' | 'unread' | 'heldIn'> | null {
   const mailbox = formatOrcaSessionAddress(to)
   const mailboxes = from.map((id) => formatOrcaSessionAddress(id))
-  return runLifecycleWriteTransaction(db.db, 'carry_bot_requests', () => {
+  return inOneWrite(db, () => {
     const rows = db.db
       .prepare(OPEN_REQUESTS_SQL)
       .all(botId, JSON.stringify(mailboxes), JSON.stringify(from))
     if (rows.length === 0) {
-      return NONE
+      return null
     }
     const ids = JSON.stringify(rows.map((row) => row.id))
     db.db
       .prepare('UPDATE messages SET to_handle = ? WHERE id IN (SELECT value FROM json_each(?))')
       .run(mailbox, ids)
-    // One the old Chat was only pointed at is handed to the new one; one still in a card there is
-    // released by that card's own settlement, which knows whether the agent took it.
-    db.db
-      .prepare(
-        `UPDATE messages
-         SET delivered_at = NULL, pointer_pty_id = NULL, pointer_process_incarnation = NULL
-         WHERE id IN (SELECT value FROM json_each(?)) AND read = 0 AND pointer_enter_pending = 0
-           AND id NOT IN (SELECT message_id FROM structured_mail_sends)`
-      )
-      .run(ids)
+    markUnheldUndelivered(db, ids)
     // A question still owed its answer (a worker started for it runs on) waits on the new Chat now.
     db.db
       .prepare(
@@ -87,7 +102,11 @@ function moveOpenRequests(
            AND taken_by IN (SELECT 'session:' || value FROM json_each(?3))`
       )
       .run(mailTakerKey(sessionMailTaker(to)), ids, JSON.stringify(from))
-    const unread = rows.filter((row) => row.read === 0)
+    const unread = rows.flatMap((row) => {
+      const id = text(row.id)
+      const type = text(row.type)
+      return row.read === 0 && id && type ? [{ id, type }] : []
+    })
     return {
       read: rows.flatMap((row) => {
         const id = text(row.id)
@@ -96,10 +115,7 @@ function moveOpenRequests(
           ? [{ id, purpose, sender: text(row.sender), subject: clipTitle(text(row.subject)) }]
           : []
       }),
-      unread: [...new Set(unread.flatMap((row) => text(row.type) ?? []))].map((type) => ({
-        mailbox,
-        type
-      })),
+      unread,
       heldIn: unread.length > 0 ? mailboxes.filter((old) => db.hasStructuredMailSend(old)) : []
     }
   })
@@ -131,29 +147,84 @@ export function carryOpenBotRequests(
   botId: string,
   replacedSessionId: string,
   nextSessionId: string
-): CarriedBotRequests {
+): CarriedBotRequests | null {
   const db = runtime.getExistingOrchestrationDb()
   if (!db || !isOrcaSessionId(replacedSessionId) || !isOrcaSessionId(nextSessionId)) {
-    return NONE
+    return null
   }
   const from = [...new Set([canonicalOrcaSessionId(replacedSessionId), replacedSessionId])]
+  const next = canonicalOrcaSessionId(nextSessionId)
   try {
-    return moveOpenRequests(db, botId, from, canonicalOrcaSessionId(nextSessionId))
+    const moved = moveOpenRequests(db, botId, from, next)
+    return moved && { ...moved, replaced: replacedSessionId, next }
   } catch (error) {
     console.warn('[bots] could not move open requests to the new Home Chat', error)
-    return NONE
+    return null
   }
 }
 
-/** Hands the new Chat the unread ones, once the old Chat's cards of them are gone. */
+/** Requests the new Chat can't answer go back to the replaced one, for `dropReplacedChatMail` to end:
+ *  read ones it was never told of, or unread ones an old card still holds after settling. */
+function giveBackRequests(
+  runtime: OrcaRuntimeService,
+  { replaced, next, heldIn, ...carried }: CarriedBotRequests,
+  which: 'read' | 'unread'
+): void {
+  const db = runtime.getExistingOrchestrationDb()
+  if (!db || carried[which].length === 0) {
+    return
+  }
+  const ids = JSON.stringify(carried[which].map(({ id }) => id))
+  try {
+    inOneWrite(db, () => {
+      const back = db.db
+        .prepare(
+          `UPDATE messages SET to_handle = ?1
+           WHERE id IN (SELECT value FROM json_each(?2)) AND to_handle = ?3 AND read = ?4
+             AND id IN (SELECT message_id FROM open_bot_requests)
+             AND (?4 = 1 OR id IN (SELECT message_id FROM structured_mail_sends
+               WHERE mailbox_handle IN (SELECT value FROM json_each(?5))))
+           RETURNING id`
+        )
+        .all(
+          formatOrcaSessionAddress(replaced),
+          ids,
+          formatOrcaSessionAddress(next),
+          which === 'read' ? 1 : 0,
+          JSON.stringify(heldIn)
+        )
+      db.db
+        .prepare(
+          `UPDATE bot_requests SET taken_by = ?1
+           WHERE message_id IN (SELECT value FROM json_each(?2)) AND awaiting = 1 AND taken_by = ?3`
+        )
+        .run(
+          mailTakerKey(sessionMailTaker(replaced)),
+          JSON.stringify(back.map((row) => row.id)),
+          mailTakerKey(sessionMailTaker(next))
+        )
+      markUnheldUndelivered(db, ids)
+    })
+  } catch (error) {
+    console.warn('[bots] could not return open requests to the replaced Home Chat', error)
+  }
+}
+
+/** Hands the new Chat the unread ones, once the old Chat's cards of them are gone. `listedRead`: its
+ *  handover notice, which lists the read ones, was posted. */
 export async function deliverCarriedRequests(
   runtime: OrcaRuntimeService,
-  { heldIn, unread }: CarriedBotRequests
+  carried: CarriedBotRequests,
+  listedRead: boolean
 ): Promise<void> {
-  if (heldIn.length > 0) {
-    await runtime.structuredSessionMail.settleMoved(heldIn)
+  if (!listedRead) {
+    giveBackRequests(runtime, carried, 'read')
   }
-  for (const { mailbox, type } of unread) {
-    runtime.notifyMessageArrived(mailbox, type)
+  if (carried.heldIn.length > 0) {
+    await runtime.structuredSessionMail.settleMoved(carried.heldIn)
+    giveBackRequests(runtime, carried, 'unread')
+  }
+  for (const type of new Set(carried.unread.map((request) => request.type))) {
+    runtime.notifyMessageArrived(formatOrcaSessionAddress(carried.next), type)
   }
 }

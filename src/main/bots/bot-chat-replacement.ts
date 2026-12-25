@@ -36,7 +36,7 @@ export async function handOverReplacedBotChatRuns(
   const carried = isBotHandoverSuppressed(bot.id)
     ? null
     : carryOpenBotRequests(runtime, bot.id, replacedSessionId, nextSessionId)
-  await handOverBotChatToHome(runtime, bot, {
+  const { notified } = await handOverBotChatToHome(runtime, bot, {
     sessionIds: [replacedSessionId],
     chatId: replacedSessionId,
     chatTitle,
@@ -46,7 +46,7 @@ export async function handOverReplacedBotChatRuns(
     ...(carried ? { readRequests: carried.read } : {})
   })
   if (carried) {
-    await deliverCarriedRequests(runtime, carried)
+    await deliverCarriedRequests(runtime, carried, notified)
   }
   // After a handover no Run is bound here; if handover returned early, retire as before.
   retireChatRuns(runtime, replacedSessionId)
@@ -66,8 +66,8 @@ export async function handOverReplacedBotChatRuns(
   }
 }
 
-/** `/new` and an agent change alike, after the handover carried the open requests: only status mail is
- *  left, or a request it could not carry, whose sender is told. */
+/** `/new` and an agent change alike, after the handover carried the open requests: any still here (not
+ *  moved, or given back because the new Home could not be handed or told of it) ends, telling its sender. */
 export async function dropReplacedChatMail(
   runtime: OrcaRuntimeService,
   botId: string,

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
@@ -8,11 +8,11 @@ import type { Bot } from '../../shared/bot-types'
 import type { StructuredSendAnswer } from '../native-chat/agent-session-journal/journal-mail-observation'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { StructuredSessionMail } from '../runtime/orchestration/mailbox/routing/structured-session-mail'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import { dropUnreadBotRequests } from '../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { handOverReplacedBotChatRuns } from './bot-chat-replacement'
 
-const ASKER = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1300')
 const OLD_HOME = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1301')
 const NEW_HOME = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1302')
 
@@ -20,6 +20,7 @@ const NEW_HOME = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1302')
 const bot = { id: 'helper', name: 'Helper', chatSessionId: OLD_HOME } as unknown as Bot
 
 let db: OrchestrationDb
+let asker: string
 let home: OrcaSessionId
 let cards: Map<string, StructuredSendAnswer>
 let sends: { sessionId: string; operationId: string }[]
@@ -28,6 +29,15 @@ let runtime: OrcaRuntimeService
 
 beforeEach(() => {
   db = new OrchestrationDb(':memory:')
+  // A Run's mailbox needs no session record, so a sender told of a drop would show here.
+  asker = `run:${
+    db.createRun({
+      objective: 'asker',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1300')
+    }).id
+  }`
   home = OLD_HOME
   cards = new Map()
   sends = []
@@ -56,6 +66,10 @@ beforeEach(() => {
         withdrawal: cards.get(attempt.operation_id)?.kind === 'withdrawn' ? 'system' : 'unknown'
       }),
       withdraw: async (_sessionId, operationId) => {
+        const card = cards.get(operationId)
+        if (card?.kind === 'unreadable') {
+          return card
+        }
         const withdrawn = { kind: 'withdrawn' } as const
         cards.set(operationId, withdrawn)
         return withdrawn
@@ -73,15 +87,25 @@ beforeEach(() => {
     getOrchestrationDb: () => db,
     listAutomations: () => [],
     notifyMessageArrived: (to: string) => void delivery.deliverForHandle(to),
-    structuredSessionMail: {
-      settleMoved: async (mailboxes: readonly string[]) => {
-        await Promise.all(mailboxes.map((mailbox) => delivery.deliverRestoredForHandle(mailbox)))
-      }
-    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling moved mail reads only the delivery.
+    structuredSessionMail: new StructuredSessionMail({
+      getPointerDelivery: () => delivery
+    } as never),
+    orchestrationSenderNames: {
+      sender: () => ({ name: 'Helper', party: { orcaSessionId: null } })
+    },
+    getLiveTerminalPaneKey: () => null
   } as unknown as OrcaRuntimeService
 })
 
-afterEach(() => db.close())
+// Deliveries a test started read `db`, `home` and `cards`, so they end before the next test's.
+afterEach(async () => {
+  await Promise.all([OLD_HOME, NEW_HOME].map((id) => settled(id)))
+  db.close()
+})
+
+const settled = (sessionId: OrcaSessionId) =>
+  delivery.deliverRestoredForHandle(formatOrcaSessionAddress(sessionId))
 
 function request(id: string, to: OrcaSessionId, purpose: 'handoff' | 'question'): string {
   db.admitBotRequest({
@@ -103,7 +127,7 @@ function request(id: string, to: OrcaSessionId, purpose: 'handoff' | 'question')
     }),
     message: {
       id,
-      from: formatOrcaSessionAddress(ASKER),
+      from: asker,
       to: formatOrcaSessionAddress(to),
       subject: `Subject of ${id}`,
       type: purpose
@@ -122,6 +146,8 @@ async function replaceHome(next: OrcaSessionId): Promise<void> {
 const mailTo = (sessionId: OrcaSessionId) =>
   db.getAllMessagesForHandle(formatOrcaSessionAddress(sessionId))
 
+const askerTold = () => db.getAllMessagesForHandle(asker).map(({ body }) => body)
+
 it('moves a replaced Home Chat its open requests once, telling no sender', async () => {
   const read = request('msg_read', OLD_HOME, 'handoff')
   db.markAsReadAndDelivered([read], { kind: 'session', sessionId: OLD_HOME })
@@ -137,7 +163,7 @@ it('moves a replaced Home Chat its open requests once, telling no sender', async
 
   await replaceHome(NEW_HOME)
 
-  expect(mailTo(ASKER)).toEqual([])
+  expect(askerTold()).toEqual([])
   expect([read, pointed].map((id) => db.getBotRequestOutcome(id))).toEqual([null, null])
   const [readRow, pointedRow, notice, ...rest] = mailTo(NEW_HOME).toSorted(
     (a, b) => a.sequence - b.sequence
@@ -155,11 +181,11 @@ it('moves a replaced Home Chat its open requests once, telling no sender', async
 
 it('hands the new Home Chat a request still waiting as a card in the old one, once', async () => {
   const waiting = request('msg_waiting', OLD_HOME, 'handoff')
-  await delivery.deliverRestoredForHandle(formatOrcaSessionAddress(OLD_HOME))
+  await settled(OLD_HOME)
   expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME])
 
   await replaceHome(NEW_HOME)
-  await delivery.deliverRestoredForHandle(formatOrcaSessionAddress(NEW_HOME))
+  await settled(NEW_HOME)
 
   expect(cards.get(sends[0]!.operationId)).toEqual({ kind: 'withdrawn' })
   expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME, NEW_HOME])
@@ -167,7 +193,44 @@ it('hands the new Home Chat a request still waiting as a card in the old one, on
     NEW_HOME
   ])
   expect(db.getBotRequestOutcome(waiting)).toBeNull()
-  expect(mailTo(ASKER)).toEqual([])
+  expect(askerTold()).toEqual([])
+})
+
+it('hands the new Home Chat a request whose card was cancelled in the old one', async () => {
+  const cancelled = request('msg_cancelled', OLD_HOME, 'handoff')
+  await settled(OLD_HOME)
+  cards.set(sends[0]!.operationId, { kind: 'rejected', cancelled: true, recovered: false })
+
+  await replaceHome(NEW_HOME)
+  await settled(NEW_HOME)
+
+  expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME, NEW_HOME])
+  expect(db.getBotRequestOutcome(cancelled)).toBeNull()
+})
+
+it('tells the sender of a request whose card in the old Home Chat cannot be settled', async () => {
+  const held = request('msg_held', OLD_HOME, 'handoff')
+  await settled(OLD_HOME)
+  cards.set(sends[0]!.operationId, { kind: 'unreadable' })
+
+  await replaceHome(NEW_HOME)
+
+  expect(askerTold()).toEqual([expect.stringContaining('before it read your handoff')])
+  expect(db.getBotRequestOutcome(held)).toBe('dropped')
+  expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME])
+})
+
+it('tells the sender of a read request when the new Home Chat could not be told of it', async () => {
+  const read = request('msg_read', OLD_HOME, 'handoff')
+  db.markAsReadAndDelivered([read], { kind: 'session', sessionId: OLD_HOME })
+  vi.spyOn(db, 'insertMessage').mockImplementationOnce(() => {
+    throw new Error('disk full')
+  })
+
+  await replaceHome(NEW_HOME)
+
+  expect(askerTold()).toEqual([expect.stringContaining('before it answered your handoff')])
+  expect(db.getBotRequestOutcome(read)).toBe('dropped')
 })
 
 it('moves a question a running worker answers for, and its asker is still owed an answer', async () => {
