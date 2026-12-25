@@ -7,6 +7,7 @@ import { persistConfirmationSkipPreference } from '@/components/dismiss/confirma
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { removeBotTeamShare } from './bot-team-share-rpc'
 
 export type RemovableTeammate = { shareId: string; name: string }
@@ -48,12 +49,12 @@ export function useRemoveTeammateAccess(
   const remove = useCallback(
     (person: RemovableTeammate, dontAskAgain = false): Promise<boolean> => {
       if (dontAskAgain) {
-        persistConfirmationSkipPreference({ skipRemoveAccessConfirm: true })
+        persistConfirmationSkipPreference('skipRemoveAccessConfirm')
       }
       return removeBotTeamShare(bot, person.shareId).then(
         () => true,
         (error: unknown) => {
-          toast.error(error instanceof Error ? error.message : String(error))
+          toast.error(errorMessage(error))
           return false
         }
       )

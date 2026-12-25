@@ -34,7 +34,7 @@ import {
   toLarkAppStatus
 } from '../../../lark/lark-setup-service'
 import { defineMethod } from '../core'
-import { fail, larkRpc, ok } from './bots-lark-rpc'
+import { fail, larkAppsLinkedWith, larkRpc, ok } from './bots-lark-rpc'
 
 export const BOT_LARK_METHODS = [
   defineMethod({
@@ -55,9 +55,9 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkStartQr,
     handler: ({ botId, region }, ctx): Promise<ConnectorLarkResult<ConnectorLarkQrStartResult>> =>
-      larkRpc.withSetupHost(ctx, async () => {
+      larkRpc.withSetupHost(ctx, async (host, recovery) => {
         const bot = ctx.runtime.bots.list().find((entry) => entry.id === botId)
-        return bot ? startLarkQrSession(botId, bot.name, region) : fail('bot_not_found')
+        return bot ? startLarkQrSession(bot, region, host ?? recovery) : fail('bot_not_found')
       })
   }),
   defineMethod({
@@ -233,7 +233,9 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkPeople,
     handler: ({ appId, query }, ctx): Promise<ConnectorLarkResult<ConnectorLarkPeopleResult>> =>
-      larkRpc.withHost(ctx, async (host) => ok(await listLarkCandidatePeople(host, appId, query)))
+      larkRpc.withHost(ctx, async (host) =>
+        ok(await listLarkCandidatePeople(host, appId, larkAppsLinkedWith(ctx, appId), query))
+      )
   }),
   defineMethod({
     name: 'bots.lark.hearsApps',

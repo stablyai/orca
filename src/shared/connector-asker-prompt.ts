@@ -16,6 +16,7 @@ import type { NativeChatBlock } from './native-chat/native-chat-types'
 import { fenceQuotedText, joinQuotedParts } from './quoted-text-fence'
 import { slackMarkupShownText } from './connectors/slack-message-markup'
 import { formatConnectorFileLine, shownConnectorName } from './connectors/connector-file-line'
+import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
 const PLACE_KINDS: Record<ConnectorAsker['place']['kind'], string> = {
   direct_message: 'direct message',
@@ -64,9 +65,8 @@ function shownPersonName(name: string | undefined): string | null {
     return shownName(name)
   }
   const label = `(${standing[1]})`
-  const base = shownName(name.slice(0, standing.index))
-    ?.slice(0, MAX_NAME_LENGTH - label.length - 1)
-    .trim()
+  const shown = shownName(name.slice(0, standing.index))
+  const base = shown && sliceAtCodeUnitLimit(shown, MAX_NAME_LENGTH - label.length - 1).trim()
   return base ? `${base} ${label}` : label
 }
 
@@ -138,10 +138,16 @@ function contextPart(
       return `[Orca: ${item.kind === 'issue' ? 'the issue as written' : 'forwarded messages'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'unreadable':
       return '[Orca: the earlier messages in this thread couldn’t be read]'
-    case 'quoted':
+    case 'quoted': {
+      const author = shownName(item.name) ?? (item.noAccess ? 'someone' : null)
+      return `[Orca: the message being replied to${author ? `, from ${author}` : ''}${item.noAccess ? ', who does not have access' : ''} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
+    }
     case 'bot':
-      return `[Orca: ${item.kind === 'quoted' ? `the message being replied to${shownName(item.name) ? `, from ${shownName(item.name)}` : ''}` : `posted in the thread by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'}`} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
+      return `[Orca: posted in the thread by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'more': {
+      if (source === 'telegram') {
+        return '[Orca: more was posted in this thread than fits here; older messages are not available]'
+      }
       const read = threadReadCommand(source, asker)
       return `[Orca: more was posted in this thread than fits here; read the rest${read ? ` with \`${read}\`` : ''}]`
     }

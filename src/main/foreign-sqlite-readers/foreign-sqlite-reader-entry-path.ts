@@ -1,12 +1,7 @@
-import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
-import {
-  resolveBundledBunAotWorkerPath,
-  resolveWorkerThreadEntryPath,
-  type WorkerEntryLayout
-} from '../worker-threads/worker-thread-entry-path'
+import { resolveBundledBunAotWorkerPath } from '../worker-threads/worker-thread-entry-path'
 
 // Electron-free: the OpenCode scanner reaches this from plain-Node processes too.
 
@@ -23,14 +18,6 @@ function foreignSqliteReaderEntryCandidates(runtimeDir: string): string[] {
   ]
 }
 
-export function findForeignSqliteReaderEntry(
-  runtimeDir: string,
-  pathExists: (path: string) => boolean = existsSync
-): string {
-  const candidates = foreignSqliteReaderEntryCandidates(runtimeDir)
-  return candidates.find((candidate) => pathExists(candidate)) ?? candidates[0]!
-}
-
 /** The entry that exists, found off the main thread; null when the bundle is missing. */
 export async function locateForeignSqliteReaderEntry(runtimeDir: string): Promise<string | null> {
   for (const candidate of foreignSqliteReaderEntryCandidates(runtimeDir)) {
@@ -44,14 +31,4 @@ export async function locateForeignSqliteReaderEntry(runtimeDir: string): Promis
     }
   }
   return null
-}
-
-export function resolveForeignSqliteReaderEntryPath(
-  layout: WorkerEntryLayout,
-  pathExists: (path: string) => boolean = existsSync
-): string {
-  if (layout.isPackaged && layout.resourcesPath) {
-    return resolveWorkerThreadEntryPath(layout, FOREIGN_SQLITE_READER_ENTRY_FILENAME)
-  }
-  return findForeignSqliteReaderEntry(layout.moduleDir, pathExists)
 }

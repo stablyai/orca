@@ -1,12 +1,13 @@
 // `bots.takeOver`: the owner handed a bot a workspace (Hand to bot…), which Orca already moved under
 // the bot's home. Orca tells the bot in its Home when the bot was just made for it, else in a new chat.
 // A turn the chat refuses is an error, so the owner's client puts the workspace back and can retry.
-import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
-import { botTakeOverKickoff, type BotTakeOver } from '../../../../shared/bots/bot-take-over'
+import { OWNER_ACTS_FOR } from '../../../../shared/bots/access/bot-acts-for'
+import { botTakeOverKickoff, type BotTakeOver } from '../../../../shared/bots/work/bot-take-over'
 import { tookOverLabel, type TookOverNotice } from '../../../../shared/native-chat/took-over-notice'
 import { BOT_HANDED_PAIRED_WORKSPACES_MAX, type Bot } from '../../../../shared/bot-types'
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import { BotTakeOverParams } from '../../../../shared/rpc-contract/bots-params'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   closeBotSession,
   requireStructuredHost,
@@ -44,7 +45,7 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
     })
     const refused = (error: unknown): InvalidArgumentError =>
       new InvalidArgumentError(
-        `${bot.name} couldn't take ${takeOver.workspace.name}: ${error instanceof Error ? error.message : String(error)}`
+        `${bot.name} couldn't take ${takeOver.workspace.name}: ${errorMessage(error)}`
       )
     let sessionId: string
     if (chat === 'home') {
@@ -71,8 +72,9 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
         )
       } catch (error) {
         // No empty chat stays behind for a hand-over that did not happen.
-        await closeBotSession(runtime, sessionId).catch((closeError: unknown) =>
-          console.warn('[bots] could not close a refused hand-over chat', closeError)
+        await closeBotSession(runtime, sessionId, 'bot-take-over-refused').catch(
+          (closeError: unknown) =>
+            console.warn('[bots] could not close a refused hand-over chat', closeError)
         )
         throw refused(error)
       }

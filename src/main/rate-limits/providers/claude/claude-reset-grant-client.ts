@@ -11,7 +11,7 @@ import type {
   RateLimitState
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isSameUsageSlot } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import type { ClaudeUsageProxySettings } from './claude-settings-proxy'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { readUserClaudeConfigDir } from '../../../claude-accounts/profiles/claude-profile-paths'
@@ -206,7 +206,7 @@ export async function executeClaudeResetGrant(args: {
   isChargedAccountActive: () => boolean
   resolveAuthPreparation: () => Promise<ClaudeRuntimeAuthPreparation | undefined> | undefined
   getCurrentReading: () => ProviderRateLimits | null
-  getNetworkProxySettings: () => NetworkProxySettings | undefined
+  getNetworkProxySettings: () => ClaudeUsageProxySettings | undefined
   refreshClaude: () => Promise<void>
   invalidateChargedAccountCache: () => void
   getState: () => Promise<RateLimitState>

@@ -36,7 +36,7 @@ export type AiVaultScanOptions = {
   includeAntigravityIdeSessions?: boolean
   copilotSessionsDir?: string
   cursorProjectsDir?: string
-  /** Cursor Desktop's workspaceStorage; defaults to the macOS location and is unread elsewhere. */
+  /** Cursor Desktop's workspaceStorage; defaults to the platform location on macOS, Windows, and Linux. */
   cursorWorkspaceStorageDir?: string
   /** Native Chat's Cursor sessions and the config folders they run in; resolved by the host process. */
   cursorAcpSessions?: {
@@ -209,6 +209,8 @@ export type SessionAccumulator = {
   // The earliest retained preview is no longer the opening turn.
   previewMessagesTruncated: boolean
   antigravityOpeningPrompt?: AiVaultSession['antigravityOpeningPrompt'] | null
+  // Opened on a subagent dispatch and has no user turn yet; such a transcript yields no session.
+  antigravitySubagent?: boolean
   // Tokens of the last Copilot shutdown that wrote accountingSnapshot; the next such one repeats them.
   copilotCumulativeShutdownTokens?: number
   firstUserPrompt: string | null

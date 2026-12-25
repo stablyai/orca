@@ -1,5 +1,6 @@
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   createManagedCommandMatcher,
   removeManagedCommands
@@ -10,7 +11,11 @@ import {
   writeHooksJsonRemote
 } from '../agent-hooks/installation/configuration/hooks-json-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
-import { COPILOT_EVENTS, getPosixManagedCommand } from './copilot-managed-hook-definitions'
+import {
+  COPILOT_CONFIG_KEYS,
+  COPILOT_HOOKS,
+  getPosixManagedCommand
+} from './copilot-managed-hook-definitions'
 import { getManagedScript } from './copilot-managed-script'
 
 function getRemoteManagedHookDefinition(command: string): HookDefinition {
@@ -38,25 +43,24 @@ export async function installCopilotHooksRemote(
     }
 
     const nextHooks = { ...config.hooks }
-    const managedEvents = new Set<string>(COPILOT_EVENTS)
     const isManagedCommand = createManagedCommandMatcher('copilot-hook.sh')
 
-    for (const [eventName, definitions] of Object.entries(nextHooks)) {
-      if (managedEvents.has(eventName) || !Array.isArray(definitions)) {
+    for (const [configKey, definitions] of Object.entries(nextHooks)) {
+      if (COPILOT_CONFIG_KEYS.has(configKey) || !Array.isArray(definitions)) {
         continue
       }
       const cleaned = removeManagedCommands(definitions, isManagedCommand)
       if (cleaned.length === 0) {
-        delete nextHooks[eventName]
+        delete nextHooks[configKey]
       } else {
-        nextHooks[eventName] = cleaned
+        nextHooks[configKey] = cleaned
       }
     }
 
-    for (const eventName of COPILOT_EVENTS) {
-      const current = Array.isArray(nextHooks[eventName]) ? nextHooks[eventName] : []
+    for (const { configKey, eventName } of COPILOT_HOOKS) {
+      const current = Array.isArray(nextHooks[configKey]) ? nextHooks[configKey] : []
       const cleaned = removeManagedCommands(current, isManagedCommand)
-      nextHooks[eventName] = [
+      nextHooks[configKey] = [
         ...cleaned,
         getRemoteManagedHookDefinition(getPosixManagedCommand(remoteScriptPath, eventName))
       ]
@@ -82,7 +86,7 @@ export async function installCopilotHooksRemote(
       state: 'error',
       configPath: remoteConfigPath,
       managedHooksPresent: false,
-      detail: err instanceof Error ? err.message : String(err)
+      detail: errorMessage(err)
     }
   }
 }

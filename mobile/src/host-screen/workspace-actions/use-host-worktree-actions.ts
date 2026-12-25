@@ -334,5 +334,3 @@ export function useHostWorktreeActions(args: {
     togglePin
   }
 }
-
-export type HostWorktreeActions = ReturnType<typeof useHostWorktreeActions>

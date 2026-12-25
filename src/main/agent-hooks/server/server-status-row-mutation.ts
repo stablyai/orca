@@ -1,4 +1,5 @@
 import type { AgentStatusObservationOrigin } from '../../../shared/agent-status/contracts/agent-status-observation'
+import { HookRowWorkspaceFiling, type HookRowWorkspace } from './hook-row-workspace-filing'
 import { resumedAcceptedTurn } from './pane-agent-turn-continuity'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import { RelaySessionGenerations } from './server-relay-sessions'
@@ -13,9 +14,18 @@ import {
   shouldKeepClaudePermissionVisible,
   withHeldChildWaitMainAgent
 } from './server-claude-status-rules'
+import { programBlockKeptByHook } from './program-status/hook-precedence'
 import { AgentHookServerStatusApplication } from './server-status-application'
 
 export abstract class AgentHookServerStatusRowMutation extends AgentHookServerStatusApplication {
+  protected readonly rowFiling = new HookRowWorkspaceFiling()
+
+  /** Files each row under its terminal's workspace (a teammate's own, in a shared agent's Home); a
+   *  null answer drops the row. Without one, rows keep the workspace they report. */
+  setHookRowWorkspace(resolve: HookRowWorkspace | null): void {
+    this.rowFiling.setResolver(resolve)
+  }
+
   protected stripIngestOnlyFields(event: IncomingAgentHookEvent) {
     const {
       authorityRestartId,
@@ -61,7 +71,7 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
       ) {
         return undefined
       }
-      this.scheduleStatusPersist()
+      this.statusPersistence.schedule()
     } else if (previous.toolAgentId) {
       onCommitted?.()
     }
@@ -71,6 +81,25 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
       this.emitEnrichedStatus(held)
     }
     return held
+  }
+
+  /** A kept block stays the program's, so its next report settles it; an unnamed event opens no turn. */
+  protected keepProgramBlock(
+    previous: EnrichedAgentHookEventPayload | undefined,
+    event: AgentHookEventPayload,
+    origin: AgentStatusObservationOrigin
+  ): { effectivePayload: AgentHookEventPayload; rowOrigin: AgentStatusObservationOrigin } {
+    const payload =
+      origin === 'hook' && previous && this.sameTerminalOwner(previous, event)
+        ? programBlockKeptByHook(
+            previous,
+            event.payload,
+            this.programStatusFacets.get(event.paneKey)
+          )
+        : undefined
+    return payload
+      ? { effectivePayload: { ...event, hookEventName: undefined, payload }, rowOrigin: 'osc' }
+      : { effectivePayload: event, rowOrigin: origin }
   }
 
   protected preserveAcceptedTurn(
@@ -89,7 +118,7 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
     }
     this.runtimeObservedStatusPaneKeys.add(resumed.paneKey)
     this.commitStatusRowMutation(before, resumed)
-    this.scheduleStatusPersist()
+    this.statusPersistence.schedule()
     return resumed
   }
 
@@ -107,7 +136,7 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
     }
   }
 
-  protected rearmIgnoredDshHook(source: string, body: unknown): null {
+  private rearmIgnoredDshHook(source: string, body: unknown): null {
     if (source === 'dsh') {
       const paneKey = dshHookPaneKey(this.state, body, this.env)
       if (paneKey) {
@@ -115,6 +144,14 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
       }
     }
     return null
+  }
+
+  protected fileLocalHookRow(
+    row: AgentHookEventPayload | null,
+    source: string,
+    body: unknown
+  ): AgentHookEventPayload | null {
+    return row ? this.rowFiling.file(row) : this.rearmIgnoredDshHook(source, body)
   }
 
   // Every row mutation passes here, including cancellation and pane moves.
