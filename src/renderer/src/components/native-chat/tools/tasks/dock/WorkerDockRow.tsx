@@ -175,7 +175,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   const detail = row
     ? [workerDockLineLead(row, state, progressNote), failure || doing].filter(Boolean).join(' · ')
     : ''
-  const twoLines = Boolean(detail || facts)
+  // A model alone keeps line 2 only while running, so the row does not jump between tools.
+  const twoLines = Boolean(detail || row?.facts || (row?.state === 'running' && facts))
   return (
     <div
       data-worker-dock-row={rowId}
