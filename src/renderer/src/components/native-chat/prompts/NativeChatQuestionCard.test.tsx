@@ -461,8 +461,8 @@ describe('NativeChatQuestionCard', () => {
     expect(container.querySelector('[data-native-chat-answer-field]')).toBeNull()
     expect(queryByRole(container, 'button', { name: 'Back' })).toBeNull()
     expect(container.querySelector('[data-native-chat-question-count]')).toBeNull()
-    const footer = container.querySelector('.native-chat-question-card-footer')!
-    expect(getByRole(footer as HTMLElement, 'button', { name: 'Skip' })).toBeTruthy()
+    const footer = container.querySelector<HTMLElement>('.native-chat-question-card-footer')!
+    expect(getByRole(footer, 'button', { name: 'Skip' })).toBeTruthy()
   })
 
   it('shows a trailing (Recommended) as a pill while the option keeps its full name', () => {

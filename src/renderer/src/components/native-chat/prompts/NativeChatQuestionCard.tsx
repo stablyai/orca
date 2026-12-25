@@ -405,11 +405,11 @@ export function NativeChatQuestionCard({
               ) : total > 1 ? (
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="ghost-muted"
                   size="sm"
                   disabled={isSubmitting || index === 0}
                   onClick={() => goTo(index - 1)}
-                  className="rounded-lg px-2 text-muted-foreground hover:text-foreground focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-ring"
+                  className="-ml-1"
                 >
                   {t('components.native-chat.question.back', 'Back')}
                 </Button>

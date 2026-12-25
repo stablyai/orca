@@ -1,5 +1,4 @@
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 
 export const CONFIRM_LABEL = {
@@ -27,11 +26,7 @@ export function NativeChatQuestionConfirmButton({
       size="sm"
       disabled={disabled}
       onClick={onConfirm}
-      className={cn(
-        'ml-auto h-auto min-h-8 max-w-full rounded-lg px-3 py-1 text-balance whitespace-normal wrap-anywhere focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-ring',
-        !answered &&
-          'border-question-option-border bg-transparent shadow-none hover:bg-foreground/5 dark:border-question-option-border dark:bg-transparent dark:hover:bg-foreground/5'
-      )}
+      className="ml-auto max-w-full"
     >
       {label}
     </Button>
