@@ -1,3 +1,5 @@
+import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentSessionStoreOnDisk } from '../../agent-session/records/agent-session-record-store-slot'
+import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithGetWorktreePs } from '../../workspaces/process-listing/workspace-process-listing'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { resolveStructuredAgentSessionForkIntent } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-intent'
@@ -303,5 +305,9 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       await this.refreshMobileSessionPtyRecords()
       await getStructuredAgentSessionHost()?.reconcileRestartLeases()
     }
+  }
+
+  protected hasPersistedStructuredAgentSessionStore(): boolean {
+    return hasPersistedStructuredAgentSessionStoreOnDisk(getProfileUserDataPath())
   }
 }

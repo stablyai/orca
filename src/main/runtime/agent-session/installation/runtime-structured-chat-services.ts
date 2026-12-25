@@ -9,8 +9,6 @@ import type { AgentSessionExecutionLocation } from '../../../../shared/agent-ses
 import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
 import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace-catalog'
 import type { RuntimeWorkspaceSelectors } from '../../workspaces/workspace-selectors'
-import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentSessionStoreOnDisk } from '../records/agent-session-record-store-slot'
-import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import type { AdmittedMessage } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { StructuredAgentCliSourceRoute } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
@@ -137,10 +135,6 @@ export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAge
   /** A message a chat took; the connector seam keeps its turn's source for the chat's thread. */
   abstract onChatMessageAdmitted(message: AdmittedMessage): void
 
-  protected hasPersistedStructuredAgentSessionStore(): boolean {
-    return hasPersistedStructuredAgentSessionStoreOnDisk(getProfileUserDataPath())
-  }
-
   prepareStructuredAgentSessionRevealWorkspace(location: AgentSessionExecutionLocation) {
     return prepareStructuredWorkspaceAuthority(this.requireStore(), location, (repo) =>
       this.listRepoWorktreesForResolution(repo)
@@ -164,6 +158,8 @@ export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAge
     })
     return support.supported
   }
+
+  protected abstract hasPersistedStructuredAgentSessionStore(): boolean
 
   abstract openAgentSessionRecordStore(): Promise<AgentSessionRecordStore>
 
