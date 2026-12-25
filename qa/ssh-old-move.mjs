@@ -2,7 +2,8 @@
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, readFileSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { copyFileSync, cpSync, existsSync, readFileSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { during, moves, serverLogs } from './host-state.mjs'
@@ -64,21 +65,36 @@ async function round(tag, name, how) {
   await end(); await start(tag, 'new'); await connect(); await sleep(15000); const first = await shown(`${how} restarted, connected, nothing clicked`); log(`RESULT ${how}: recovered copies right after the restart ${short([...new Set(first.match(/[^"\\/]+\/a \(recovered[^"\\]*/g) ?? [])])}`); await open(name, false); await files(tag, `${how} d, after the restart`); const t = await shown(`${how} after the restart`); const l2 = await settingsLine(); await q.shot(`${how}-line-after`); await q.leaveSettings()
   log(`RESULT ${how}: after the restart the moved text shows ${t.includes('MOVED-TEXT')}, as recovered ${/\(recovered/.test(t)}, line about the restart ${LINE.test(l2)}, on disk ${short(disk(name))}`); await end()
 }
+// what is saved on this computer while no Orca runs: the server files, a.txt of one project in the saved session, and the server's entry without tokens or keys
+const put = (o, p, v) => { if (!p.length) return v; o ??= {}; o[p[0]] = put(o[p[0]], p.slice(1), v); return o }
+function saved(tag, t, name) {
+  const all = q.stateFiles(tag), json = (f) => JSON.parse(readFileSync(f, 'utf8')), base = (f) => f.split(/[\\/]/).pop()
+  for (const f of all.filter((f) => /remote-server-(desktop-overlay|last-seen)\.json$/.test(f))) try { log(`DUMP ${t}, ${base(f)}: ${JSON.stringify(json(f)).slice(0, 14000)}`) } catch (e) { log(`DUMP ${t}, ${base(f)}: ${e.message}`) }
+  for (const f of all.filter((f) => /profile-state\.db$/.test(f))) try {
+    const d = join(q.tmp, `copy-${Date.now()}`); mkdirSync(d); for (const x of ['', '-wal']) if (existsSync(f + x)) copyFileSync(f + x, join(d, 's.db' + x)); const db = new DatabaseSync(join(d, 's.db')), found = []
+    for (const doc of db.prepare('select * from profile_state_documents').all()) { let v; const m = db.prepare('select * from profile_state_document_parts_meta where domain=?').get(doc.domain); if (m && m.legacy_revision === doc.revision) for (const x of db.prepare('select part_key,payload from profile_state_document_parts where domain=? order by ordinal').all(doc.domain)) v = put(v, JSON.parse(x.part_key), JSON.parse(x.payload)); else try { v = JSON.parse(doc.payload) } catch { continue }
+      const walk = (x, at) => { if (!x || typeof x !== 'object') return; if (typeof x.filePath === 'string' && x.filePath.replaceAll('\\', '/').endsWith(`${name}/a.txt`)) found.push({ at: at.join(' > '), text: x.dirtyDraftContent ?? null, runtimeEnvironmentId: x.runtimeEnvironmentId ?? null }); for (const [k, y] of Object.entries(x)) walk(y, [...at, k]) }; walk(v, [doc.domain]) }
+    db.close(); log(`SESSION ${t}: ${found.length} rows for ${name}/a.txt`); for (const x of found) log(`SESSION ROW ${t}: ${JSON.stringify(x).slice(0, 700)}`) } catch (e) { log(`SESSION ${t}: ${e.message}`) }
+  for (const f of all.filter((f) => /orca-environment-sidecar\.json$/.test(f))) try { for (const [id, x] of Object.entries(json(f).entries ?? {})) log(`SIDECAR ${t}, ${id}: orcadDeployment ${!!x?.orcadDeployment}, binding ${JSON.stringify({ createdAt: x?.binding?.createdAt, pairingRevision: x?.binding?.pairingRevision, preferredEndpointId: x?.binding?.preferredEndpointId })}`) } catch (e) { log(`SIDECAR ${t}: ${e.message}`) }
+  for (const f of all.filter((f) => /orca-environments\.json$/.test(f))) try { const j = json(f); for (const x of Object.values(j.environments ?? j)) if (x?.id) log(`ENVIRONMENT ${t}, ${x.id}: ${JSON.stringify({ createdAt: x.createdAt, pairingRevision: x.pairingRevision, preferredEndpointId: x.preferredEndpointId })}`) } catch (e) { log(`ENVIRONMENT ${t}: ${e.message}`) }
+}
 const texts = () => js(`return Object.entries(g().editorDrafts||{}).map(([k,v])=>[decodeURIComponent(k).split('/').slice(-2).join('/'),v])`)
 // #82436: the file saved on the server carries the older moved text as unsaved: does Ctrl+S overwrite it? Overwrite is never pressed
 async function savedCheck(tag) {
   const d = (await texts()).find(([k, v]) => k === 'new2save/a.txt' && v.includes('MOVED-TEXT')); if (!d) return log('RESULT saved file with the moved text unsaved: that state did not come up, Ctrl+S not tried')
   log('recovered copy ' + short(await js(`const f=(g().openFiles||[]).find(f=>/new2save\\/a \\(recovered\\)/.test(f.filePath));if(!f)return 'not open';g().setActiveView('terminal');g().setActiveWorktree(f.worktreeId);await zz(4000);g().setActiveFile?.(f.id);await zz(3000);return {file:f.filePath,dirty:f.isDirty,draft:g().editorDrafts[f.id]??null,editor:[...document.querySelectorAll('.monaco-editor .view-lines')].filter(e=>e.offsetParent).map(e=>e.innerText)}`).catch(String))); await q.shot('recovered-opened')
-  log('open ' + short(await open('new2save', true))); log(`on disk before ${short(disk('new2save'))}`); log('focus ' + await q.click(q.rect(`[...document.querySelectorAll('.monaco-editor .view-lines')].find(e=>e.offsetParent)`))); await q.ctrl('s', 83); await sleep(6000); await q.shot('ctrl-s')
+  log('open the unsaved a.txt ' + short(await js(`const f=(g().openFiles||[]).find(f=>/new2save\\/a\\.txt$/.test(f.filePath)&&f.isDirty);if(!f)return 'not open';g().setActiveView('terminal');g().setActiveWorktree(f.worktreeId);await zz(5000);g().setActiveFile?.(f.id);await zz(3000);return {tabs:(g().openFiles||[]).filter(f=>/new2save\\/a\\.txt$/.test(f.filePath)).map(f=>[f.isDirty,f.runtimeEnvironmentId??null]),active:g().activeFileId===f.id}`).catch(String)))
+  const on = async () => js(`return [...document.querySelectorAll('.monaco-editor .view-lines')].filter(e=>e.offsetParent).map(e=>e.innerText)`), before = await on(); log('editor before Ctrl+S ' + short(before)); await q.shot('before-ctrl-s'); if (before.length !== 1 || !/MOVED/.test(before[0])) return log('RESULT Ctrl+S: the editor does not show MOVED-TEXT, not pressed, no result')
+  log(`on disk before ${short(disk('new2save'))}`); log('focus ' + await q.click(q.rect(`[...document.querySelectorAll('.monaco-editor .view-lines')].find(e=>e.offsetParent)`))); await q.ctrl('s', 83); await sleep(6000); await q.shot('ctrl-s')
   log(`RESULT Ctrl+S: on disk ${short(disk('new2save'))}; drafts ${short(await texts())}; Orca says ${short(await js(`return (document.body.innerText.match(/[^\\n]*(changed on disk|Overwrite|conflict|Compare|Reload)[^\\n]*/gi)||[]).slice(0,8)`))}`)
 }
 // #82436: is a text of the moved project there twice after the older Orca ran in between
 async function twice(tag) {
   await round(tag, 'new1text', 'text'); await start(tag, 'new'); await connect(); await sleep(8000); log('open ' + short(await open('new1text', true)))
-  if (!(await texts()).some(([k, v]) => k === 'new1text/a.txt' && /TEXT/.test(v))) log('typed on the server ' + short(await typeIn('NEW-TEXT '))); await sleep(5000); const t = await texts(); log('left unsaved ' + short(t)); if (!t.some(([k]) => k === 'new1text/a.txt')) return log('SETUP: a.txt is not unsaved in the new Orca, case not run'); await end()
+  if (!(await texts()).some(([k, v]) => k === 'new1text/a.txt' && /TEXT/.test(v))) log('typed on the server ' + short(await typeIn('NEW-TEXT '))); await sleep(5000); const t = await texts(); log('left unsaved ' + short(t)); if (!t.some(([k]) => k === 'new1text/a.txt')) return log('SETUP: a.txt is not unsaved in the new Orca, case not run'); await end(); saved(tag, 'NEW-TEXT typed, Orca ended', 'new1text')
   for (let k = 1; k <= 3; k++) {
-    await start(tag, 'old'); await connect(); await project(`second${k}`); log('open ' + short(await open(`second${k}`, true))); log('typed ' + short(await typeIn('SECOND-TEXT '))); await sleep(4000); const o = await texts(); log('older Orca, unsaved ' + short(o)); if (!o.some(([k]) => k === 'new1text/a.txt')) log('SETUP: a.txt is not unsaved in the older Orca any more, this try proves nothing'); await quiet(); await end()
-    await start(tag, 'new'); await connect(); await sleep(15000); const n = (await texts()).filter(([k]) => /^new1text\//.test(k)); await q.shot(`twice-${k}`); await files(tag, `try ${k}`); log(`RESULT try ${k}: unsaved texts of the moved project ${n.length} | ${short(n)}`); await end(); if (n.length > 1) return
+    await start(tag, 'old'); await connect(); await project(`second${k}`); log('open ' + short(await open(`second${k}`, true))); log('typed ' + short(await typeIn('SECOND-TEXT '))); await sleep(4000); const o = await texts(); log('older Orca, unsaved ' + short(o)); if (!o.some(([k]) => k === 'new1text/a.txt')) log('SETUP: a.txt is not unsaved in the older Orca any more, this try proves nothing'); await quiet(); await end(); saved(tag, `try ${k}, older Orca ended`, 'new1text')
+    await start(tag, 'new'); await connect(); await sleep(15000); const n = (await texts()).filter(([k]) => /^new1text\//.test(k)); await q.shot(`twice-${k}`); await files(tag, `try ${k}`); log(`RESULT try ${k}: unsaved texts of the moved project ${n.length} | ${short(n)}`); await end(); saved(tag, `try ${k}, new Orca ended`, 'new1text'); if (n.length > 1) return
   }
 }
 // #82770: what Stop… (and Forget…) say with one unsaved file, and with none. Nothing is confirmed
@@ -105,7 +121,7 @@ async function renewCase(tag) {
 }
 export async function run(...hows) {
   app(); const tag = 'sm' + Date.now().toString(36).slice(-4); try {
-    q.hold('qarun'); buildOld(); const key = sshd(tag)
+    q.hold('qarun'); log('fresh box ' + root(`pkill -u u -f 'orca|sshd: u@' ; sleep 2; pkill -9 -u u -f orca; find /home/u -mindepth 1 -maxdepth 1 ! -name .ssh -exec rm -rf {} +; cp -rT /etc/skel /home/u; chown -R u:u /home/u; ls -A /home/u; ps -u u -o pid=,args= | cut -c1-120`)); buildOld(); const key = sshd(tag)
     log('##### first move'); await start(tag, 'old'); log('version ' + await q.mainJs(`return require('electron').app.getVersion()`).catch(String)); await step('settings', () => js("await g().updateSettings({checkAgentCliUpdates:false,agentCliUpdateMode:'off'});return 1")).catch(String)
     log('host added ' + short(await js(`const r=await window.api.ssh.addTarget({target:{label:'box',host:'127.0.0.1',port:2222,username:'u',identityFile:A.key}}).catch(e=>'ERROR '+e.message);return JSON.stringify(r).slice(0,400)`, { key }))); if ((await connect())?.status !== 'connected') throw new Error('SETUP: the older Orca does not connect to the host')
     await project('first'); log('open ' + short(await open('first', false))); log('older Orca lists ' + short(await rows())); await quiet(); await end()
