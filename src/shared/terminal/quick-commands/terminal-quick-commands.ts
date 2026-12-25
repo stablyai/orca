@@ -71,6 +71,15 @@ export function isTerminalQuickCommandComplete(command: TerminalQuickCommand): b
   return command.label.trim().length > 0 && getTerminalQuickCommandBody(command).trim().length > 0
 }
 
+export function quickCommandOptions(input: { model?: unknown; effort?: unknown }): {
+  model?: string
+  effort?: string
+} {
+  const model = typeof input.model === 'string' ? input.model.trim() : ''
+  const effort = typeof input.effort === 'string' ? input.effort.trim() : ''
+  return { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
+}
+
 export function normalizeTerminalQuickCommands(input: unknown): TerminalQuickCommand[] {
   if (!Array.isArray(input)) {
     return getDefaultTerminalQuickCommands()
@@ -127,6 +136,7 @@ export function normalizeTerminalQuickCommands(input: unknown): TerminalQuickCom
         ...base,
         action: 'agent-prompt',
         agent: agentId,
+        ...quickCommandOptions(record),
         prompt: hasPrompt ? String(record.prompt).trimEnd() : ''
       })
     } else {
@@ -180,7 +190,9 @@ function isNormalizedTerminalQuickCommand(value: unknown, expected: TerminalQuic
   }
   if (isTerminalAgentQuickCommand(expected)) {
     return (
-      hasExactKeys(command, ['id', 'label', 'action', 'agent', 'prompt', 'scope']) &&
+      hasExactKeys(command, Object.keys(expected)) &&
+      command.model === expected.model &&
+      command.effort === expected.effort &&
       command.action === 'agent-prompt' &&
       command.agent === expected.agent &&
       command.prompt === expected.prompt

@@ -154,6 +154,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         onClose={() => setShowTerminalLayout(false)}
       />
       <QuickCommandsSheet
+        worktreeId={worktreeId}
         visible={showQuickCommands && quickCommandsSupported === true}
         onClose={() => setShowQuickCommands(false)}
         client={client}

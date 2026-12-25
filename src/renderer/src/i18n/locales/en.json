@@ -1,4 +1,7 @@
 {
+  "quickCommand": {
+    "modelUnavailable": "Cannot verify model {{model}} on this host. Edit the quick command or try again."
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",

@@ -67,6 +67,7 @@ async function openNewCommandAfterFailedSave(client: RpcClient) {
   await act(async () => {
     tree = create(
       createElement(QuickCommandsSheet, {
+        worktreeId: 'workspace',
         visible: true,
         onClose: () => {},
         client,
@@ -135,6 +136,7 @@ async function renderSheet(sheetProps: {
   visible?: boolean
 }) {
   const element = createElement(QuickCommandsSheet, {
+    worktreeId: 'workspace',
     visible: sheetProps.visible ?? true,
     onClose: () => {},
     client: sheetProps.client,

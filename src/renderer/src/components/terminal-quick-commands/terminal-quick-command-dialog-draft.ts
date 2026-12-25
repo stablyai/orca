@@ -1,4 +1,5 @@
 import {
+  quickCommandOptions,
   getTerminalQuickCommandScope,
   isTerminalAgentQuickCommand
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
@@ -27,6 +28,8 @@ export type TerminalQuickCommandDialogDraftMemory = {
   terminalCommand: string
   terminalAppendEnter: boolean
   agent: TuiAgent
+  model?: string
+  effort?: string
   agentPrompt: string
 }
 
@@ -39,6 +42,7 @@ export function createTerminalQuickCommandDialogDraftMemory(
       terminalCommand: '',
       terminalAppendEnter: true,
       agent: command.agent,
+      ...quickCommandOptions(command),
       agentPrompt: command.prompt
     }
   }
@@ -58,6 +62,8 @@ export function rememberTerminalQuickCommandDialogDraft(
     return {
       ...memory,
       agent: draft.agent,
+      model: draft.model,
+      effort: draft.effort,
       agentPrompt: draft.prompt
     }
   }
@@ -91,6 +97,7 @@ export function switchTerminalQuickCommandDialogAction(
         ...base,
         action: 'agent-prompt',
         agent: nextMemory.agent,
+        ...quickCommandOptions(nextMemory),
         prompt: nextMemory.agentPrompt
       }
     }

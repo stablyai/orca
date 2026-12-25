@@ -1,3 +1,5 @@
+import { AgentChoiceFields } from '../agent/launch-settings/AgentChoiceControls'
+import { useAgentSettingsModelCatalog } from '../agent/launch-settings/use-agent-settings-model-catalog'
 import {
   useCallback,
   useId,
@@ -107,6 +109,15 @@ export function TerminalQuickCommandContentSection({
         : (agentDetectionTargetForHost(hostId) ?? { kind: 'local' as const }),
     [open, isAgentAction, hostId]
   )
+  const { catalog, usesSeedModels } = useAgentSettingsModelCatalog(
+    selectedAgent,
+    detectionTarget?.kind === 'runtime'
+      ? { kind: 'environment', environmentId: detectionTarget.environmentId }
+      : detectionTarget?.kind === 'local'
+        ? { kind: 'local' }
+        : null,
+    isTerminalAgentQuickCommand(draft) ? draft.model : undefined
+  )
   const detection = useDetectedAgents(detectionTarget, 'enabled')
   const readyAgentIds = useMemo(
     () => new Set(listedAgentIds({ detected: detection.detectedIds, disabled: disabledTuiAgents })),
@@ -167,7 +178,11 @@ export function TerminalQuickCommandContentSection({
     (nextAgent: TuiAgent) => {
       draftMemoryRef.current = { ...draftMemoryRef.current, agent: nextAgent }
       setDraft((current) =>
-        isTerminalAgentQuickCommand(current) ? { ...current, agent: nextAgent } : current
+        isTerminalAgentQuickCommand(current)
+          ? current.agent === nextAgent
+            ? current
+            : { ...current, agent: nextAgent, model: undefined, effort: undefined }
+          : current
       )
     },
     [draftMemoryRef, setDraft]
@@ -229,6 +244,28 @@ export function TerminalQuickCommandContentSection({
               disabled={disabled || !isAgentAction}
               onPick={selectAgent}
             />
+            {isTerminalAgentQuickCommand(draft) && (
+              <AgentChoiceFields
+                agent={draft.agent}
+                disabled={disabled}
+                liveCatalog={catalog}
+                usesSeedModels={usesSeedModels}
+                optionIds={['effort']}
+                value={{
+                  model: draft.model,
+                  options: draft.effort ? { effort: draft.effort } : undefined
+                }}
+                onSelect={(patch) =>
+                  setDraft((current) =>
+                    isTerminalAgentQuickCommand(current)
+                      ? patch.model !== undefined
+                        ? { ...current, model: patch.model ?? undefined, effort: undefined }
+                        : { ...current, effort: patch.options?.effort ?? undefined }
+                      : current
+                  )
+                }
+              />
+            )}
           </div>
         </div>
       </div>
