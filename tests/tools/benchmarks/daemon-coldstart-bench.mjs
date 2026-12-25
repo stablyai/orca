@@ -185,18 +185,11 @@ function runIteration({ exe, fixtureDir, timeoutMs, lingerMs }) {
       USERPROFILE: isolatedHome,
       ORCA_E2E_HOME_DIR: isolatedHome,
       ORCA_E2E_HEADLESS: '1',
-      // Why: hidden windows can still take focus (e.g. a pairing open request) unless background launch is set.
+      // Why: overrides an inherited ORCA_E2E_FOREGROUND or ORCA_E2E_HEADFUL, either of which would show the window.
       ORCA_BACKGROUND_LAUNCH: '1'
     }
     delete env.CODEX_HOME
     delete env.ORCA_CODEX_HOME
-    // An inherited foreground/headful flag would show the window this bench keeps hidden; Windows env names
-    // ignore case, so drop every case variant.
-    for (const key of Object.keys(env)) {
-      if (/^ORCA_E2E_(FOREGROUND|HEADFUL)$/i.test(key)) {
-        delete env[key]
-      }
-    }
     const child = spawn(command, commandArgs, {
       env,
       stdio: ['ignore', 'ignore', 'pipe']
