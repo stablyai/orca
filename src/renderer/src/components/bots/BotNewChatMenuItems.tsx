@@ -39,7 +39,22 @@ export function BotNewChatMenuItems({
   const loading = !isTeammate && model?.state === 'loading'
   const hasReady = !(isTeammate ? false : isAgentMenuZeroReady(model)) && entries.length > 0
   if (loading) {
-    return <AgentMenuLoadingRows count={model.placeholderCount} variant="create" />
+    return (
+      <>
+        <DropdownMenuLabel variant="create">
+          <span className="min-w-0 truncate font-medium">{bot.name}</span>
+          <span className="shrink-0 whitespace-nowrap opacity-75">
+            · {t('bots.sideChats', 'Side chats')}
+          </span>
+        </DropdownMenuLabel>
+        <DropdownMenuItem variant="create" disabled>
+          <span className="font-normal text-muted-foreground">
+            {t('auto.components.tab.bar.QuickLaunchButton.agentsLoading', 'Loading agents')}
+          </span>
+        </DropdownMenuItem>
+        <AgentMenuLoadingRows count={model.placeholderCount} variant="create" />
+      </>
+    )
   }
   if (!hasReady) {
     return (

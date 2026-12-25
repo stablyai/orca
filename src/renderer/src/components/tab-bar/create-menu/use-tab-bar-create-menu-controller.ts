@@ -28,6 +28,7 @@ export function useTabBarCreateMenuController({
   newTabMenuOpen,
   terminalOnly,
   showAgentLaunchItems = true,
+  pickerInventoryNeeded = true,
   includeChatOnlyInstalled = false,
   mobileEmulatorEnabled,
   managedBrowserCreationEnabled,
@@ -54,6 +55,7 @@ export function useTabBarCreateMenuController({
   newTabMenuOpen: boolean
   terminalOnly: boolean
   showAgentLaunchItems?: boolean
+  pickerInventoryNeeded?: boolean
   includeChatOnlyInstalled?: boolean
   mobileEmulatorEnabled: boolean
   managedBrowserCreationEnabled: boolean
@@ -106,7 +108,7 @@ export function useTabBarCreateMenuController({
   const agentPickerInventory = useAgentLaunchPickerInventorySource(
     worktreeId,
     agentMenu,
-    newTabMenuOpen && showAgentLaunchItems,
+    newTabMenuOpen && showAgentLaunchItems && pickerInventoryNeeded,
     selectedPickerAgent,
     'chat'
   )
