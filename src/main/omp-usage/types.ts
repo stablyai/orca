@@ -1,10 +1,4 @@
-import type {
-  UsageDailyAggregate,
-  UsageLocationBreakdown,
-  UsageLocationModelBreakdown,
-  UsageModelBreakdown,
-  UsageSession
-} from '../usage/rollups/usage-rollup-records'
+import type { UsageDailyAggregate, UsageSession } from '../usage/rollups/usage-rollup-records'
 
 /** OMP records each call's USD cost; null means no record in the rollup carried one. */
 export type OmpUsageMetric = {
@@ -14,9 +8,6 @@ export type OmpUsageMetric = {
   unpricedEventCount: number
 }
 
-export type OmpUsageLocationBreakdown = UsageLocationBreakdown<OmpUsageMetric>
-export type OmpUsageModelBreakdown = UsageModelBreakdown<OmpUsageMetric>
-export type OmpUsageLocationModelBreakdown = UsageLocationModelBreakdown<OmpUsageMetric>
 export type OmpUsageSession = UsageSession<OmpUsageMetric>
 export type OmpUsageDailyAggregate = UsageDailyAggregate<OmpUsageMetric>
 
