@@ -57,17 +57,24 @@ function buildOfferRevision(limits: ProviderRateLimits): string {
 
 export type AnnouncedCodexResetCredit = { id: string; expiresAt: number }
 
-/** The reset whose expiry the offer shows; null when the reading gives it no id. */
+/** The reset whose expiry the offer shows, lowest id on a tie; null when the reading gives it no id. */
 export function getAnnouncedCodexResetCredit(
   limits: ProviderRateLimits | null
 ): AnnouncedCodexResetCredit | null {
   const resets = limits?.rateLimitResetCredits
+  let announced: AnnouncedCodexResetCredit | null = null
   for (const { id, status, expiresAt } of resets?.credits ?? []) {
-    if (id && status === 'available' && expiresAt !== null && expiresAt === resets?.nextExpiresAt) {
-      return { id, expiresAt }
+    if (
+      id &&
+      status === 'available' &&
+      expiresAt !== null &&
+      expiresAt === resets?.nextExpiresAt &&
+      (!announced || id < announced.id)
+    ) {
+      announced = { id, expiresAt }
     }
   }
-  return null
+  return announced
 }
 
 /** The reset an earlier offer announced; null once the listed resets differ from that offer's. */

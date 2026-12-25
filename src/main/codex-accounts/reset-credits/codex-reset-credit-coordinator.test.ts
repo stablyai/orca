@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
@@ -12,6 +13,7 @@ import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import {
   createCodexAccountRecord,
   createManagedAuth,
+  getSystemCodexAuthPath,
   setupRuntimeHomeTest,
   teardownRuntimeHomeTest,
   testState
@@ -41,7 +43,7 @@ afterEach(() => {
   teardownRuntimeHomeTest()
 })
 
-function createProfileStore(): Store {
+function createProfileStore(activeAccountId: string | null = 'work'): Store {
   const home = createManagedAuth(
     testState.userDataDir,
     'work',
@@ -51,7 +53,7 @@ function createProfileStore(): Store {
   state.settings.codexManagedAccounts = [
     createCodexAccountRecord('work', 'work@example.test', 'acct', home)
   ]
-  state.settings.activeCodexManagedAccountIdsByRuntime = { host: 'work', wsl: {} }
+  state.settings.activeCodexManagedAccountIdsByRuntime = { host: activeAccountId, wsl: {} }
   const done = async (): Promise<void> => {}
   return new Store({
     dataFile: join(testState.userDataDir, 'orca-data.json'),
@@ -83,28 +85,19 @@ async function startOrca(store: Store): Promise<CodexAccountService> {
   return new CodexAccountService(store, rateLimits, runtimeHome)
 }
 
-it('names the reset the offer announced, and the same one again after a restart and a lost answer', async () => {
-  const credits = [
-    {
-      id: 'in-25-days',
-      status: 'available',
-      grantedAt: NOW_SECONDS,
-      expiresAt: NOW_SECONDS + 25 * DAY_SECONDS
-    },
-    {
-      id: 'in-3-days',
-      status: 'available',
-      grantedAt: NOW_SECONDS,
-      expiresAt: NOW_SECONDS + 3 * DAY_SECONDS
-    },
-    {
-      id: 'in-12-days',
-      status: 'available',
-      grantedAt: NOW_SECONDS,
-      expiresAt: NOW_SECONDS + 12 * DAY_SECONDS
-    }
-  ]
-  const requests: unknown[] = []
+function createCredit(id: string, daysLeft: number) {
+  return {
+    id,
+    status: 'available',
+    grantedAt: NOW_SECONDS,
+    expiresAt: NOW_SECONDS + daysLeft * DAY_SECONDS
+  }
+}
+
+function serveCodex(
+  credits: ReturnType<typeof createCredit>[],
+  consume: (params: unknown) => { outcome: string } | 'crash'
+): void {
   spawn.mockImplementation(() =>
     createFakeAppServerChild(({ id, method, params }, emitStdout, emitClose) => {
       const reply = (result: unknown) => emitStdout(JSON.stringify({ jsonrpc: '2.0', id, result }))
@@ -116,18 +109,37 @@ it('names the reset the offer announced, and the same one again after a restart 
           rateLimitResetCredits: { availableCount: credits.length, credits }
         })
       } else if (method === 'account/rateLimitResetCredit/consume') {
-        requests.push(params)
-        if (requests.length === 1) {
-          emitClose(1, null)
-        } else if (requests.length === 2) {
-          credits.splice(1, 1)
+        const answer = consume(params)
+        if (answer === 'crash') {
           emitClose(1, null)
         } else {
-          reply({ outcome: 'alreadyRedeemed' })
+          reply(answer)
         }
       }
     })
   )
+}
+
+it('names the reset that expires first, and the same one after a restart reorders a tie and an answer is lost', async () => {
+  const credits = [
+    createCredit('in-25-days', 25),
+    createCredit('in-3-days-b', 3),
+    createCredit('in-3-days-a', 3),
+    createCredit('in-12-days', 12)
+  ]
+  const requests: unknown[] = []
+  serveCodex(credits, (params) => {
+    requests.push(params)
+    if (requests.length === 1) {
+      credits.reverse()
+      return 'crash'
+    }
+    if (requests.length === 2) {
+      credits.splice(1, 1)
+      return 'crash'
+    }
+    return { outcome: 'alreadyRedeemed' }
+  })
   const store = createProfileStore()
 
   const beforeRestart = await startOrca(store)
@@ -139,8 +151,30 @@ it('names the reset the offer announced, and the same one again after a restart 
   expect(outcome).toBe('alreadyRedeemed')
   const { idempotencyKey } = store.getCodexResetCreditAttemptLedger().attempts[0]
   expect(requests).toEqual([
-    { idempotencyKey, creditId: 'in-3-days' },
-    { idempotencyKey, creditId: 'in-3-days' },
-    { idempotencyKey, creditId: 'in-3-days' }
+    { idempotencyKey, creditId: 'in-3-days-a' },
+    { idempotencyKey, creditId: 'in-3-days-a' },
+    { idempotencyKey, creditId: 'in-3-days-a' }
+  ])
+})
+
+it('names a reset that is still left when a System default request waited behind another one', async () => {
+  writeFileSync(getSystemCodexAuthPath(), chatgptAuth(NOW_SECONDS + DAY_SECONDS))
+  const credits = [createCredit('in-12-days', 12), createCredit('in-3-days', 3)]
+  const requests: unknown[] = []
+  serveCodex(credits, (params) => {
+    requests.push(params)
+    credits.pop()
+    return { outcome: 'reset' }
+  })
+  const orca = await startOrca(createProfileStore(null))
+
+  await Promise.all([
+    orca.consumeCurrentRateLimitResetCredit(),
+    orca.consumeCurrentRateLimitResetCredit()
+  ])
+
+  expect(requests).toEqual([
+    expect.objectContaining({ creditId: 'in-3-days' }),
+    expect.objectContaining({ creditId: 'in-12-days' })
   ])
 })

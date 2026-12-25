@@ -151,7 +151,7 @@ export class CodexResetCreditCoordinator {
       if (this.ledger.error) {
         throw this.ledger.error
       }
-      const target = (await this.dependencies.rateLimits.getState()).codexTarget
+      const { codex, codexTarget: target } = await this.dependencies.rateLimits.getState()
       if (!sameTarget(target, initialTarget)) {
         throw new Error('The active Codex rate-limit target changed before reset.')
       }
@@ -168,7 +168,7 @@ export class CodexResetCreditCoordinator {
       }
       return this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
         idempotencyKey: randomUUID(),
-        creditId: spendableCreditId(getAnnouncedCodexResetCredit(initialRateLimits.codex)),
+        creditId: spendableCreditId(getAnnouncedCodexResetCredit(codex)),
         target,
         codexHomePath: homeResolution.codexHomePath
       })
