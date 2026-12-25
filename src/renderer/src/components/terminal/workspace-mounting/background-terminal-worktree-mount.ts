@@ -3,9 +3,10 @@ import type { BackgroundMountTerminalWorktreeDetail } from '@/constants/terminal
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { requestSleepingAgentWakeOnMount } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { carryActivationAdmissionDrained } from './activation-deferred-tab-admission'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 const pendingMounts = new Map<string, BackgroundMountTerminalWorktreeDetail>()
-const requestListeners = new Set<() => void>()
+const requestListeners = createListenerSet()
 let hasRequestedMount = false
 
 function mergePendingMount(detail: BackgroundMountTerminalWorktreeDetail): void {
@@ -41,9 +42,7 @@ export function requestBackgroundTerminalWorktreeMount(
   mergePendingMount(detail)
   if (!hasRequestedMount) {
     hasRequestedMount = true
-    for (const listener of requestListeners) {
-      listener()
-    }
+    requestListeners.notify()
   }
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
@@ -72,10 +71,7 @@ export function takeAllPendingBackgroundTerminalWorktreeMounts(): BackgroundMoun
   return pending
 }
 
-export function subscribeBackgroundTerminalWorktreeMountRequests(listener: () => void): () => void {
-  requestListeners.add(listener)
-  return () => requestListeners.delete(listener)
-}
+export const subscribeBackgroundTerminalWorktreeMountRequests = requestListeners.subscribe
 
 export function hasRequestedBackgroundTerminalWorktreeMount(): boolean {
   return hasRequestedMount
@@ -250,7 +246,8 @@ export function revealActivationDeferredTabs(opts: {
     }
   }
   const next = grew ? new Set([...existing, ...immediateTabIds]) : existing
-  if (allTabIds.length > 0 && allTabIds.every((tabId) => next.has(tabId))) {
+  // No tabs left also ends the deferral; a kept restriction would block every tab created later.
+  if (allTabIds.every((tabId) => next.has(tabId))) {
     restrictions.delete(worktreeId)
     deferredMountTabIdsByWorktree.delete(worktreeId)
     return

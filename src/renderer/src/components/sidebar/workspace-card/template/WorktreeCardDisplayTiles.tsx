@@ -12,6 +12,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { TASK_WORKTREE_CARD_PROPERTIES } from '../../../../../../shared/worktree/row-display/card-properties'
 import type { WorktreeCardIdentityScope } from './worktree-card-identity-scope'
@@ -32,7 +33,7 @@ export function WorktreeCardDisplayTiles({
   disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const cardProperties = useAppStore((s) => s.worktreeCardProperties)
+  const cardProperties = useAppStoreKey('worktreeCardProperties')
 
   const toggleProperties = useCallback(
     (properties: readonly WorktreeCardProperty[], currentlyOn: boolean) => {

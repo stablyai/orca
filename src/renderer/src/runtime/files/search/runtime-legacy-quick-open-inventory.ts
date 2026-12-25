@@ -98,6 +98,14 @@ export function hasCachedLegacyQuickOpenInventory(
   return entry !== undefined && entry.expiresAt > Date.now()
 }
 
+export function invalidateLegacyQuickOpenInventory(
+  target: EnvironmentTarget,
+  worktreeSelector: string,
+  worktreePath: string | null | undefined
+): void {
+  inventoryCache.delete(cacheKey(target, worktreeSelector, worktreePath))
+}
+
 async function loadLegacyQuickOpenInventory(
   target: EnvironmentTarget,
   worktreeSelector: string,

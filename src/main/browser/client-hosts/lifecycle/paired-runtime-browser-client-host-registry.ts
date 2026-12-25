@@ -12,7 +12,8 @@ type RegisteredBrowserClientHost<Start> = {
   replaceAuthority(input: Start): Promise<BrowserClientHostLeaseAuthority>
   retirePage(browserPageId: string, pageHostGeneration: number): Promise<boolean>
   hostsPage(browserPageId: string): boolean
-  /** Hosts no page and runs no command, so its lease only holds the host awake. */
+  /** Hosts no page and runs no command: its lease is held while it hosts pages and released two
+   *  minutes after the last one. On a WSL host the lease is idle-passive and never holds it awake. */
   isIdle(): boolean
   close(error?: Error): Promise<boolean>
   whenClosed(): Promise<void>
@@ -120,7 +121,15 @@ export class PairedRuntimeBrowserClientHostRegistry<
     })
   }
 
-  hostsPage(environmentId: string, browserPageId: string): boolean {
+  hostsPage(environmentId: string | null, browserPageId: string): boolean {
+    if (environmentId === null) {
+      for (const record of this.hosts.values()) {
+        if (!record.cleanupPending && record.composition.hostsPage(browserPageId)) {
+          return true
+        }
+      }
+      return false
+    }
     const record = this.hosts.get(environmentId)
     return (
       record !== undefined && !record.cleanupPending && record.composition.hostsPage(browserPageId)

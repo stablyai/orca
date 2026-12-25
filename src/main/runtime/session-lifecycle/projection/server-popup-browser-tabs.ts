@@ -1,6 +1,10 @@
 import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
 import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  hasEngineBrowserRowsToReconcile,
+  hasRuntimeBrowserEngineSessionTab
+} from '../../browser/installation/runtime-browser-commands-factory'
 
 type RuntimeMobileSessionSnapshotTab = RuntimeMobileSessionTabsSnapshot['tabs'][number]
 
@@ -73,6 +77,7 @@ export function resolveHeadlessBrowserActivationHydration(
 }
 
 export function shouldPreserveServerBrowserSessionTab(input: {
+  worktreeId?: string
   tab: RuntimeMobileSessionSnapshotTab
   hasOffscreenBackend: boolean
   isHeadlessPublicationBase: boolean
@@ -88,7 +93,12 @@ export function shouldPreserveServerBrowserSessionTab(input: {
     return input.getListedTabsByPageId().has(input.tab.browserPageId)
   }
   if (!input.hasOffscreenBackend) {
-    return false
+    return (
+      typeof input.worktreeId === 'string' &&
+      input.tab.type === 'browser' &&
+      typeof input.tab.browserPageId === 'string' &&
+      hasRuntimeBrowserEngineSessionTab(input.worktreeId, input.tab.browserPageId)
+    )
   }
   return (
     input.isHeadlessPublicationBase ||
@@ -113,11 +123,14 @@ export function syncRuntimeBrowserTabsForWorktree(input: {
 }): void {
   const { worktreeId, hasOffscreenBackend, hasClientBrowserPages } = input
   const existingSnapshot = input.getSnapshot(worktreeId)
+  const hasEngineTabs =
+    !hasOffscreenBackend && hasEngineBrowserRowsToReconcile(worktreeId, existingSnapshot?.tabs)
   const hasServerPopups =
     !hasOffscreenBackend &&
+    !hasEngineTabs &&
     !hasClientBrowserPages &&
     hasServerPopupSessionTabs(existingSnapshot, worktreeId, input.bridge)
-  if (!hasOffscreenBackend && !hasClientBrowserPages && !hasServerPopups) {
+  if (!hasOffscreenBackend && !hasEngineTabs && !hasClientBrowserPages && !hasServerPopups) {
     return
   }
   const reconciled =
@@ -125,7 +138,7 @@ export function syncRuntimeBrowserTabsForWorktree(input: {
       ? undefined
       : input.hydrate(
           worktreeId,
-          hasClientBrowserPages || hasServerPopups
+          (hasClientBrowserPages && !hasEngineTabs) || hasServerPopups
             ? { allowAttachedWindow: true, onlyRuntimeOwnedTerminals: true }
             : undefined
         )

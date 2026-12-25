@@ -1,21 +1,12 @@
+import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { hasAutomaticInstallBlockingWork } from './automatic-install-blocking-work'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
 import { wslMoveInstallHold } from './updater-wsl-move-install-hold'
 import { app } from 'electron'
-import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
-import {
-  isWindowsSignatureCheckUnavailableFailure,
-  isWindowsSignatureMismatchFailure
-} from '../../../shared/updater/updater-windows-signature-check'
-import { redactLinuxPackageInstallText } from '../linux-package/linux-package-install-diagnostic'
-import { getTrackedLinuxPackageArtifact } from '../linux-package/linux-package-update-recovery'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { disarmUpdateInstallExitWatchdog } from '../update-install-exit-watchdog'
 import { resetMacInstallState } from '../mac-install/updater-mac-install'
-import type {
-  LinuxPackageInstallRecovery,
-  UpdateStatus
-} from '../../../shared/updater/update-status-types'
+import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { compareVersions } from '../releases/updater-fallback'
 import {
   AUTO_UPDATE_RETRY_INTERVAL_MS,
@@ -25,6 +16,7 @@ import {
 } from './updater-state'
 import { UpdaterCheckState } from './updater-check-state'
 import { releaseServeSupervisorPark } from './serve-supervisor-install-park'
+import { resumeWindowListAfterInstallerAbort } from './updater-installer-session-release'
 import {
   managesUpdates,
   teamAllowsUpdate,
@@ -66,7 +58,7 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     if (this.autoUpdater) {
       this.autoUpdater.autoInstallOnAppQuit = false
     }
-    this.finishActiveUpdateCheckAttempt()
+    this.checkAttempts.finish()
     this.clearBackgroundCheckLaunchPending()
     this.clearAvailableUpdateContext()
     this.restoreReleaseUpdateSource()
@@ -136,15 +128,8 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
         }
       )
     }
-    this.sendErrorStatus(
-      'This orca serve process was not started by an update-capable supervisor. Keep it running and update Orca through its service manager.',
-      true
-    )
+    this.sendErrorStatus(updaterCodedMessage('serveNotSupervised'), true)
     return true
-  }
-
-  protected getCheckFailureKey(message: string, userInitiated?: boolean): string {
-    return `${userInitiated ? 'user' : 'auto'}:${message}`
   }
 
   protected canProceedWithInstall(version: string, trigger: UpdateInstallTrigger): boolean {
@@ -220,6 +205,7 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     this.clearMacDeferredStagingTimer()
     disarmUpdateInstallExitWatchdog()
     resetMacInstallState()
+    resumeWindowListAfterInstallerAbort()
     void releaseServeSupervisorPark()
   }
 
@@ -230,38 +216,11 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     }
   }
 
-  /** macOS quitting re-stages a Squirrel-rejected update; elsewhere restart is not known to help. */
-  protected getPreCommitInstallFailureMessage(): string {
-    return process.platform === 'darwin'
-      ? 'Could not restart to install the update. Quit and reopen Orca, then try again.'
-      : 'Could not start the update installer. Orca remains open.'
-  }
-
   /** Force repeated failures through the preload abort relay or identical retries leave the renderer stuck at its restart checkpoint. */
   protected sendInstallFailureStatus(status: UpdateStatus): void {
     this.sendStatus(status.state === 'error' ? { ...status, failurePhase: 'install' } : status, {
       force: true
     })
-  }
-
-  /** Preserve the native failure cause, including Linux manual-install instructions, for local and remote clients. */
-  protected withInstallFailureCause(baseMessage: string, error: unknown): string {
-    const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
-    // Sanitize even without a tracked artifact so home paths, usernames and terminal escapes cannot leak into recovery cards.
-    const redacted =
-      redactLinuxPackageInstallText(raw, getTrackedLinuxPackageArtifact()?.path ?? null) ?? ''
-    const cause = redacted.slice(0, this.installFailureCauseMaxLength)
-    if (!cause || cause === 'Unknown error') {
-      return baseMessage
-    }
-    // UpdateCard routes on this text; signature verdicts must not carry contradictory restart advice.
-    if (
-      isWindowsSignatureCheckUnavailableFailure(cause) ||
-      isWindowsSignatureMismatchFailure(cause)
-    ) {
-      return cause
-    }
-    return `${baseMessage} (${cause})`
   }
 
   protected isQuitAndInstallHandoffActive(): boolean {
@@ -324,6 +283,4 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
       }
     }
   }
-
-  protected abstract getActiveLinuxPackageRecovery(): LinuxPackageInstallRecovery | null
 }

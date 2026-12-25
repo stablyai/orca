@@ -97,7 +97,7 @@ export function BrowserPageViewportOverlays({
 }): React.JSX.Element {
   const t = useTranslate()
   const getAgentCursorHost = useCallback(() => containerRef.current, [containerRef])
-  useBrowserAgentCursor(browserTab.id, webviewRef, getAgentCursorHost)
+  useBrowserAgentCursor(browserTab.id, webviewRef, getAgentCursorHost, isActive)
   return (
     <>
       <BrowserGuestAnnotateOverlays

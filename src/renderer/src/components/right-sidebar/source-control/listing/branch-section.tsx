@@ -14,6 +14,10 @@ import { formatSourceControlRefLabel } from '../panel/branch-context-stats'
 import { SourceControlBranchTreeDirectoryRow } from './tree-directory-rows'
 import { VirtualizedList } from '../../../ui/virtualized-list'
 
+const getTreeRowKey = (node: SourceControlTreeNode<GitBranchChangeEntry, 'branch'>): string =>
+  node.key
+const getListRowKey = (entry: GitBranchChangeEntry): string => `branch::${entry.path}`
+
 /** Count title for Committed on Branch: what its file count measures against the compare base. */
 export function branchSectionCountTitle(
   t: Translate,
@@ -56,7 +60,7 @@ export function SourceControlBranchSection({
   revealInExplorer,
   activeConnectionId,
   openEntry,
-  diffCommentCountByPath,
+  getDiffCommentCount,
   workingTreeAbsentPaths,
   headerButtonRef,
   children
@@ -80,7 +84,7 @@ export function SourceControlBranchSection({
   revealInExplorer: (worktreeId: string, absolutePath: string) => void
   activeConnectionId: string | null
   openEntry: (entry: GitBranchChangeEntry, event?: SourceControlRowOpenEvent) => void
-  diffCommentCountByPath: Map<string, number>
+  getDiffCommentCount: (path: string) => number
   workingTreeAbsentPaths: ReadonlySet<string>
   headerButtonRef?: React.Ref<HTMLButtonElement>
   /** Replaces the rows, for loading/error/empty states. */
@@ -121,7 +125,8 @@ export function SourceControlBranchSection({
             <VirtualizedList
               rows={visibleBranchTreeRows}
               scrollElement={fileListScrollElement}
-              getRowKey={(node) => node.key}
+              fixedRowHeight
+              getRowKey={getTreeRowKey}
               renderRow={(node) => {
                 if (node.type === 'directory') {
                   return (
@@ -144,7 +149,7 @@ export function SourceControlBranchSection({
                     onRevealInExplorer={revealInExplorer}
                     connectionId={activeConnectionId}
                     onOpen={openEntry}
-                    commentCount={diffCommentCountByPath.get(node.entry.path) ?? 0}
+                    commentCount={getDiffCommentCount(node.entry.path)}
                     workingFileAbsent={workingTreeAbsentPaths.has(node.entry.path)}
                     showPathHint={false}
                   />
@@ -155,7 +160,8 @@ export function SourceControlBranchSection({
             <VirtualizedList
               rows={filteredBranchEntries}
               scrollElement={fileListScrollElement}
-              getRowKey={(entry) => `branch::${entry.path}`}
+              fixedRowHeight
+              getRowKey={getListRowKey}
               renderRow={(entry) => (
                 <BranchEntryRow
                   key={`branch::${entry.path}`}
@@ -166,7 +172,7 @@ export function SourceControlBranchSection({
                   onRevealInExplorer={revealInExplorer}
                   connectionId={activeConnectionId}
                   onOpen={openEntry}
-                  commentCount={diffCommentCountByPath.get(entry.path) ?? 0}
+                  commentCount={getDiffCommentCount(entry.path)}
                   workingFileAbsent={workingTreeAbsentPaths.has(entry.path)}
                 />
               )}

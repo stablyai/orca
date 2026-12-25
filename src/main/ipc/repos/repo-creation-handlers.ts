@@ -1,4 +1,5 @@
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { access, mkdir, readdir, rm } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
@@ -10,11 +11,11 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
+import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { probeGitAvailability } from '../../git/command-runner/host-routing/git-availability'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
 import {
-  ensureCloneDestination,
   getClonePathComparisonKey,
   getSavedProjectPathKeys
 } from '../../git/repositories/cloning/repo-clone-path'
@@ -25,10 +26,13 @@ import {
   repoCreateFailure,
   type RepoCreateFailure
 } from '../../../shared/repository/creation/repo-create-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from './repos-changed-notification'
 import { addLocalRepoFromPath } from './local-repo-registration'
+import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
 import { getDefaultCreateProjectParent } from '../../runtime/repositories/default-create-project-parent'
+import { withoutWin32Namespace } from '../../runtime/repositories/win32-namespaced-project-path'
 
 const GIT_AVAILABILITY_TIMEOUT_MS = 1500
 
@@ -41,10 +45,10 @@ export async function probeLocalGitAvailability(): Promise<boolean> {
 }
 
 export function registerRepoCreationHandlers(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
   enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata'],
-  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('repos:isGitAvailable', () => probeLocalGitAvailability())
   ipc.handle('repos:getDefaultCreateProjectParent', () =>
@@ -63,6 +67,8 @@ export function registerRepoCreationHandlers(
       }
       if (result.alreadyExisted) {
         await prepareLocalWorktreeRootForRepo(store, result.repo)
+      } else {
+        void restoreOrphanedChats(store, result.repo)
       }
       invalidateAuthorizedRootsCache()
       notifyReposChanged(mainWindow)
@@ -80,7 +86,7 @@ export function registerRepoCreationHandlers(
       args: { parentPath: string; name: string; kind: 'git' | 'folder' }
     ): Promise<{ repo: Repo } | RepoCreateFailure> => {
       const name = args.name?.trim() ?? ''
-      const parentPath = args.parentPath?.trim() ?? ''
+      const parentPath = withoutWin32Namespace(args.parentPath?.trim() ?? '')
       // Untrusted IPC kinds must not skip Git initialization yet persist as Git projects.
       const repoKind: 'git' | 'folder' = args.kind === 'folder' ? 'folder' : 'git'
 
@@ -118,7 +124,7 @@ export function registerRepoCreationHandlers(
       let targetExists = false
       try {
         // Fresh installs may lack the default project parent.
-        await ensureCloneDestination(parentPath)
+        await ensureDirectory(parentPath)
         await access(targetPath)
         targetExists = true
       } catch (err) {
@@ -131,7 +137,7 @@ export function registerRepoCreationHandlers(
           code === 'ENOENT' ||
           (code === undefined && err instanceof Error && /ENOENT/.test(err.message))
         if (!looksLikeEnoent) {
-          const message = err instanceof Error ? err.message : String(err)
+          const message = errorMessage(err)
           return repoCreateFailure('targetInaccessible', { detail: message })
         }
       }
@@ -143,7 +149,7 @@ export function registerRepoCreationHandlers(
             return repoCreateFailure('targetNotEmpty', { name })
           }
         } catch (err) {
-          const message = err instanceof Error ? err.message : String(err)
+          const message = errorMessage(err)
           return repoCreateFailure('readDirectoryFailed', { detail: message })
         }
       } else {
@@ -163,7 +169,7 @@ export function registerRepoCreationHandlers(
               return { repo: raceWinner }
             }
           }
-          const message = err instanceof Error ? err.message : String(err)
+          const message = errorMessage(err)
           return repoCreateFailure('createDirectoryFailed', {
             detail: message
           })
@@ -192,7 +198,7 @@ export function registerRepoCreationHandlers(
               force: true
             }).catch(() => {})
           }
-          const message = err instanceof Error ? err.message : String(err)
+          const message = errorMessage(err)
           if (
             step === 'commit' &&
             /Please tell me who you are|user\.name|user\.email/i.test(message)

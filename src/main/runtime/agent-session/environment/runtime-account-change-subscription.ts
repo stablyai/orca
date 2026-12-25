@@ -2,7 +2,7 @@ import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
 import type { RuntimeAccountsStreamSnapshot } from './runtime-account-snapshot'
-import type { AccountStreamUsage } from '../../../rate-limits/service/service-publication'
+import type { AccountStreamUsage } from '../../../rate-limits/service/usage-state-publisher'
 import {
   applyAccountUsageUpdates,
   setAccountUsageUpdate,
@@ -57,7 +57,9 @@ export function subscribeRuntimeAccountChanges(
               ? {
                   snapshot: {
                     ...snapshots.dataAccounts(),
-                    claude: services.claudeAccounts.listAccounts(),
+                    claude: await services.claudeAccounts.withSystemDefaultSignInStatus(
+                      services.claudeAccounts.listAccounts()
+                    ),
                     codex: await services.codexAccounts.listAccounts(),
                     rateLimits: change.usage.rateLimits
                   },

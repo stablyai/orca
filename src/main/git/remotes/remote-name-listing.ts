@@ -1,3 +1,4 @@
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { readEffectiveLocalGitConfigSignature } from './effective-git-config-signature'
 import { runCoalescedProbe, type CoalescedProbes } from './coalesced-probe'
@@ -59,7 +60,7 @@ function remoteNameListingCacheKey(
   repoPath: string,
   localGitOptions: RemoteNameListingGitOptions = {}
 ): string {
-  return `local:${localGitOptions.wslDistro ?? 'host'}\0${repoPath}`
+  return `local:${localGitOptions.wslDistro ?? 'host'}\0${normalizeRuntimePathForComparison(repoPath)}`
 }
 
 function pruneRemoteNameListingCache(now: number): void {

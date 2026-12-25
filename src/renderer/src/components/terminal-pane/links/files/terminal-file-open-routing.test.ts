@@ -65,7 +65,7 @@ afterEach(() => {
   useAppStore.setState(initialState)
 })
 
-describe('openDetectedFilePath confineToWorktree invariants', () => {
+describe('openDetectedFilePath confineTo invariants', () => {
   it('skips worktree-root switching and host cross-workspace resolution, refusing outside-worktree errors', async () => {
     vi.mocked(statUserOpenedPath).mockRejectedValue(new Error(PATH_OUTSIDE_ALLOWED_DIRECTORIES))
     const onContainmentRefused = vi.fn()
@@ -75,7 +75,7 @@ describe('openDetectedFilePath confineToWorktree invariants', () => {
       worktreeId: 'folder:fw-remote',
       worktreePath: '/srv/bots/cos',
       runtimeEnvironmentId: 'paired-studio',
-      confineToWorktree: true,
+      confineTo: { worktreeId: 'folder:fw-remote', worktreePath: '/srv/bots/cos' },
       onContainmentRefused,
       onOpenFailure
     })
@@ -102,7 +102,7 @@ describe('openDetectedFilePath confineToWorktree invariants', () => {
       worktreeId: 'folder:fw-cos',
       worktreePath: '/bots/cos',
       runtimeEnvironmentId: null,
-      confineToWorktree: true,
+      confineTo: { worktreeId: 'folder:fw-cos', worktreePath: '/bots/cos' },
       downloadOnly: true,
       onContainmentRefused
     })
@@ -116,7 +116,7 @@ describe('openDetectedFilePath confineToWorktree invariants', () => {
       worktreeId: 'folder:fw-cos',
       worktreePath: '/bots/cos',
       runtimeEnvironmentId: null,
-      confineToWorktree: true,
+      confineTo: { worktreeId: 'folder:fw-cos', worktreePath: '/bots/cos' },
       onContainmentRefused
     })
     await flush()

@@ -85,7 +85,7 @@ export function agentMessageSender(
   const party = senderParty(address, db, sentAt)
   const snapshot = snapshotSender(senderSnapshot, party, reportedDispatchId, recorded)
   // Mail from another server is named by its label: "term_9f3c on Jinwoo's Mac".
-  const peerLabel = !snapshot.name && db?.isPeerMailSenderLabel(address) ? address : null
+  const peerLabel = !snapshot.name && db?.peerMail.isPeerMailSenderLabel(address) ? address : null
   return {
     // A coordinator's terminal can later host another agent; only its session identifies it.
     party: address.startsWith('run:') ? { ...party, terminalHandle: null } : party,

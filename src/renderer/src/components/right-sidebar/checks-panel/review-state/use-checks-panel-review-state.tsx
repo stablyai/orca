@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { prChecksCacheSuffix, prCommentsCacheSuffix } from '@/store/github/cache/cache-identity'
 import { getGitHubRepoCacheKey } from '../../../../../../shared/github/cache/github-cache-key'
 import {
@@ -69,9 +69,9 @@ export function useChecksPanelReviewState(model: ChecksPanelReviewStateInput) {
     settings,
     updatePullRequestGenerationRecord
   } = model
-  // Select timestamps only to avoid rerunning entry-refresh on unrelated cache mutations; see docs/refresh-on-checks-tab.md.
-  const prFetchedAt = useAppStore((s) =>
-    prCacheKey ? s.prCache[prCacheKey]?.fetchedAt : undefined
+  // Select timestamps only to avoid rerunning entry-refresh on unrelated cache mutations.
+  const prFetchedAt = useAppStoreKey('prCache', (prCache) =>
+    prCacheKey ? prCache[prCacheKey]?.fetchedAt : undefined
   )
   const checksCacheKey =
     repo && prNumber
@@ -97,11 +97,11 @@ export function useChecksPanelReviewState(model: ChecksPanelReviewStateInput) {
           true
         )
       : ''
-  const checksFetchedAt = useAppStore((s) =>
-    checksCacheKey ? s.checksCache[checksCacheKey]?.fetchedAt : undefined
+  const checksFetchedAt = useAppStoreKey('checksCache', (checksCache) =>
+    checksCacheKey ? checksCache[checksCacheKey]?.fetchedAt : undefined
   )
-  const commentsFetchedAt = useAppStore((s) =>
-    commentsCacheKey ? s.commentsCache[commentsCacheKey]?.fetchedAt : undefined
+  const commentsFetchedAt = useAppStoreKey('commentsCache', (commentsCache) =>
+    commentsCacheKey ? commentsCache[commentsCacheKey]?.fetchedAt : undefined
   )
 
   const hostedReviewCreationRequestKey =

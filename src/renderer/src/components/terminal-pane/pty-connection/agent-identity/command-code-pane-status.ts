@@ -1,4 +1,5 @@
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 import { useAppStore } from '@/store'
 import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import {
@@ -12,7 +13,19 @@ import {
   hostOwnsCommandCodeStatus
 } from '@/lib/agent-status/evidence/renderer-agent-status-observations'
 
-export function bindCommandCodeOutputStatus(session: ConnectPanePtySession): void {
+export type CommandCodePaneStatus = {
+  canApplyCommandCodeOutputStatus: () => boolean
+  seedCommandCodeOutputWorkingStatus: (prompt: string) => void
+  releaseCommandCodeDoneSettleExecutor: () => void
+  clearCommandCodeOutputDoneTimer: () => void
+  scheduleCommandCodeOutputDoneStatus: (prompt: string) => void
+}
+
+type CommandCodePaneStatusSession = PaneSessionBase &
+  CommandCodePaneStatus &
+  Pick<ConnectPanePtySession, 'getAuthoritativePaneAgent' | 'resolveCurrentAgentStatusRouting'>
+
+export function bindCommandCodeOutputStatus(session: CommandCodePaneStatusSession): void {
   session.canApplyCommandCodeOutputStatus = (): boolean => {
     const state = useAppStore.getState()
     if (hostOwnsCommandCodeStatus(state.agentStatusByPaneKey.get(session.cacheKey))) {

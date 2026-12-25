@@ -1,6 +1,6 @@
 import type { GitFileStatus, GitStatusEntry } from './git-status-types'
 
-type StatusPath = Pick<GitStatusEntry, 'path' | 'status'>
+type StatusPath = Pick<GitStatusEntry, 'path' | 'status' | 'submodule'>
 import { normalizeRelativePath } from '../../file-access/cross-platform-path'
 
 const STATUS_PRIORITY: Record<GitFileStatus, number> = {
@@ -53,12 +53,13 @@ export function buildFolderStatusMap(
     }
 
     const segments = entry.path.split('/').filter(Boolean)
-    if (segments.length <= 1) {
-      continue
+    // A changed submodule is reported as its own folder's path.
+    if (!entry.submodule) {
+      segments.pop()
     }
 
     let currentPath = ''
-    for (const segment of segments.slice(0, -1)) {
+    for (const segment of segments) {
       currentPath = currentPath ? `${currentPath}/${segment}` : segment
       const statuses = folderStatuses.get(currentPath)
       if (statuses) {
@@ -129,6 +130,42 @@ export function listedPathSpelling(
     }
   }
   return relativePath
+}
+
+/** Matches `target` as spelled, or its NFC/NFD twin where the host reads both as one file. */
+export function pathSpellingMatcher(
+  target: string,
+  foldsUnicodeSpellings: () => boolean
+): (path: string) => boolean {
+  if (!NON_ASCII.test(target)) {
+    return (path) => path === target
+  }
+  const twins = new Set(UNICODE_TWIN_FORMS.map((form) => target.normalize(form)))
+  twins.delete(target)
+  return (path) => path === target || (twins.has(path) && foldsUnicodeSpellings())
+}
+
+/** Counts `paths` so either NFC/NFD spelling looks up one total where the host reads both as one file. */
+export function countPathSpellings(
+  paths: Iterable<string>,
+  foldsUnicodeSpellings: () => boolean
+): (path: string) => number {
+  const counts = new Map<string, number>()
+  const isCounted = (path: string): boolean => counts.has(path)
+  let hasUnicodePath = false
+  for (const path of paths) {
+    let key = path
+    if (NON_ASCII.test(path)) {
+      hasUnicodePath = true
+      key = listedPathSpelling(path, isCounted, foldsUnicodeSpellings)
+    }
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  if (!hasUnicodePath) {
+    return (path) => counts.get(path) ?? 0
+  }
+  return (path) =>
+    counts.get(path) ?? counts.get(listedPathSpelling(path, isCounted, foldsUnicodeSpellings)) ?? 0
 }
 
 function hasPathOrComposed(paths: ReadonlySet<string>, relativePath: string): boolean {

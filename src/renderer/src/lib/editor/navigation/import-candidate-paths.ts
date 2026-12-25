@@ -1,4 +1,6 @@
 import type { LanguageFamilyId } from './language-grammar-registry'
+import type { PackageSubpathMode } from './package-subpath-targets'
+import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 
 const ECMASCRIPT_SUFFIXES = [
   '.ts',
@@ -20,7 +22,8 @@ const ECMASCRIPT_SUFFIXES = [
 
 const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]> = {
   ecmascript: ECMASCRIPT_SUFFIXES,
-  python: ['.py', '.pyi', '/__init__.py', ''],
+  // CPython imports a package (`foo/__init__.py`) ahead of a same-named module (`foo.py`).
+  python: ['/__init__.py', '.py', '.pyi', ''],
   // C++ includes frequently name extensionless headers (e.g. `#include "MyHeader"`).
   cpp: ['', '.h', '.hpp', '.hh', '.hxx', '.c', '.cpp'],
   go: [''],
@@ -28,7 +31,8 @@ const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]
   java: ['.java', ''],
   csharp: ['.cs', ''],
   ruby: ['.rb', ''],
-  php: ['.php', ''],
+  // PHP loads the exact name and never adds an extension.
+  php: [''],
   bash: ['.sh', '.bash', '']
 }
 
@@ -37,6 +41,61 @@ const ES_SUFFIX_SUBSTITUTIONS: Record<string, readonly string[]> = {
   '.cjs': ['.cjs', '.cts', '.d.cts'],
   '.js': ['.js', '.ts', '.tsx', '.d.ts'],
   '.jsx': ['.jsx', '.tsx', '.ts', '.d.ts']
+}
+
+const MODULE_FILE_SUFFIXES: Partial<Record<LanguageFamilyId, readonly string[]>> = {
+  python: ['.py', '/__init__.py'],
+  rust: ['.rs', '/mod.rs']
+}
+
+/** True when `relPath` is module `name`'s own file (`name.py`, `name/__init__.py`, `name.rs`, `name/mod.rs`). */
+export function isModuleFilePath(family: LanguageFamilyId, relPath: string, name: string): boolean {
+  return (MODULE_FILE_SUFFIXES[family] ?? []).some((suffix) => {
+    const fileTail = `${name}${suffix}`
+    return relPath === fileTail || relPath.endsWith(`/${fileTail}`)
+  })
+}
+
+/**
+ * True when module file `relPath` exists under its exact on-disk name. Case-insensitive filesystems
+ * report `Expr.rs` as existing when only `expr.rs` is on disk, so the module's own entry (`name.rs`, or
+ * the `name` directory of `name/mod.rs`) must appear in its parent's listing.
+ */
+export async function isModuleFileExactlyOnDisk(
+  family: LanguageFamilyId,
+  worktreePath: string,
+  relPath: string,
+  listDir: ((dirPath: string) => Promise<readonly { name: string }[]>) | undefined
+): Promise<boolean> {
+  if (!listDir) {
+    return false
+  }
+  const packageFile = MODULE_FILE_SUFFIXES[family]?.find(
+    (suffix) => suffix.startsWith('/') && relPath.endsWith(suffix)
+  )
+  const entryRel = packageFile ? relPath.slice(0, -packageFile.length) : relPath
+  const lastSlash = entryRel.lastIndexOf('/')
+  const entryName = entryRel.slice(lastSlash + 1)
+  const dirAbs =
+    lastSlash === -1 ? worktreePath : joinWorktreePath(worktreePath, entryRel.slice(0, lastSlash))
+  const entries = await listDir(dirAbs).catch(() => null)
+  return entries?.some((entry) => entry.name === entryName) ?? false
+}
+
+/** Falls back to an ES import's path without its query or fragment (`?url`, `#x`) only when no file has the literal name. */
+export async function resolveLiteralThenStrippedPath<T>(
+  specifier: string,
+  family: LanguageFamilyId,
+  packageMode: PackageSubpathMode,
+  resolvePath: (path: string) => Promise<T | null>,
+  signal?: AbortSignal
+): Promise<T | null> {
+  const literalTarget = await resolvePath(specifier)
+  if (literalTarget || signal?.aborted || family !== 'ecmascript' || packageMode !== 'import') {
+    return literalTarget
+  }
+  const strippedPath = specifier.replace(/(?<=.)[?#].*/, '')
+  return strippedPath === specifier ? null : resolvePath(strippedPath)
 }
 
 export function isRelativeSpecifier(specifier: string): boolean {
@@ -195,6 +254,22 @@ export function joinWorktreePath(worktreePath: string, relativePath: string): st
   return `${trimmedRoot}${sep}${normalizedRel}`
 }
 
+/** Target for the start of a whole module, which has no declaration line to preview. */
+export function toModuleStartTarget(module: {
+  filePath: string
+  relativePath: string
+}): SymbolDefinitionTarget {
+  return {
+    filePath: module.filePath,
+    relativePath: module.relativePath,
+    line: 1,
+    column: 1,
+    endLine: 1,
+    endColumn: 1,
+    isModule: true
+  }
+}
+
 export async function resolveFirstExistingCandidatePaths(
   worktreePath: string,
   relCandidates: readonly string[],
@@ -223,16 +298,4 @@ export async function resolveFirstExistingCandidatePaths(
     return { filePath: abs, relativePath: rel }
   }
   return null
-}
-
-export async function resolveFirstExistingRelativeImport(
-  worktreePath: string,
-  currentRelativePath: string,
-  specifier: string,
-  family: LanguageFamilyId,
-  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
-  readFile?: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
-): Promise<{ filePath: string; relativePath: string } | null> {
-  const relCandidates = buildRelativeImportCandidates(currentRelativePath, specifier, family)
-  return resolveFirstExistingCandidatePaths(worktreePath, relCandidates, pathsExist, readFile)
 }

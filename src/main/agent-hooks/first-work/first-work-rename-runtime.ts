@@ -137,6 +137,19 @@ export function firstWorkRenameDeps(
         firstAgentMessageRenameError: null
       })
     },
+    getTaskFolder: (worktreeId) => {
+      const meta = localMeta(worktreeId)
+      return meta?.taskFolderRoot && meta.taskFolderMembers
+        ? { root: meta.taskFolderRoot, members: meta.taskFolderMembers }
+        : undefined
+    },
+    // Renames run on this host only, so write this host's row.
+    setTaskFolderMembers: (worktreeId, taskFolderMembers) => {
+      store.setWorktreeMeta(
+        hostWorktreeTarget({ id: worktreeId, hostId: LOCAL_EXECUTION_HOST_ID }),
+        { taskFolderMembers }
+      )
+    },
     renameWorktreeFolder: ENABLE_FIRST_WORK_FOLDER_RENAME
       ? (worktreeId, newLeaf) =>
           renameWorktreeFolderOnFirstWork(worktreeId, newLeaf, {
@@ -244,7 +257,7 @@ export function firstWorkDismissDeps(
 export function firstWorkRetryDeps(
   store: Parameters<typeof firstWorkRenameDeps>[0],
   runtime: Parameters<typeof firstWorkRenameDeps>[1] &
-    Pick<OrcaRuntimeService, 'listWorkspaceStructuredSessions' | 'openAgentSessionRecordStore'>
+    Pick<OrcaRuntimeService, 'workspaceChatRecords' | 'openAgentSessionRecordStore'>
 ): FirstWorkRetryDeps {
   const localMeta = (worktreeId: string) =>
     store.getWorktreeMetaForHost?.(worktreeId, LOCAL_EXECUTION_HOST_ID) ??
@@ -261,7 +274,7 @@ export function firstWorkRetryDeps(
     },
     getBaseRef: (worktreeId) => localMeta(worktreeId)?.baseRef,
     nativeReads: (worktreeId) => ({
-      listSessions: () => runtime.listWorkspaceStructuredSessions(worktreeId),
+      listSessions: () => runtime.workspaceChatRecords.ofWorkspace(worktreeId),
       readFirst: async (sessionId, sinceMs) =>
         (await runtime.openAgentSessionRecordStore()).firstSubmittedUserPrompt(sessionId, sinceMs)
     })

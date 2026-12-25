@@ -2,7 +2,8 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { AiVaultSessionPathRemover } from '../../ai-vault/deletion/session-delete'
 import {
   configureRemoteAiVaultSessionDelete,
-  deleteHostAiVaultSession
+  deleteHostAiVaultSession,
+  ensureAntigravitySlotDeleteOwnership
 } from '../../ai-vault/deletion/host-session-delete'
 import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
@@ -19,6 +20,7 @@ export type RuntimeAiVaultSessionDeleter = (
 type AiVaultDeleteDeps = {
   invalidateMultiHostListCache: () => void
   invalidateBackgroundCache?: (paths: string[]) => Promise<void>
+  ensureStructuredSessionOwnership?: () => Promise<void>
   deleteRuntimeSession?: RuntimeAiVaultSessionDeleter
   removePath?: AiVaultSessionPathRemover
 }
@@ -37,16 +39,23 @@ const unavailableTrash: AiVaultSessionPathRemover = () =>
 
 export function registerAiVaultDeleteHandler(
   deps: AiVaultDeleteDeps,
-  ipc: IpcHandleRegistrar
+  ipc: IpcHandleRegistrar,
+  options?: Pick<AiVaultDeleteDeps, 'removePath' | 'ensureStructuredSessionOwnership'>
 ): void {
+  const wiredDeps: AiVaultDeleteDeps = {
+    ...deps,
+    removePath: options?.removePath ?? deps.removePath,
+    ensureStructuredSessionOwnership:
+      options?.ensureStructuredSessionOwnership ?? deps.ensureStructuredSessionOwnership
+  }
   ipc.handle('aiVault:deleteSession', (_event, args?: AiVaultDeleteSessionArgs) =>
-    deleteAiVaultSession(args, deps)
+    deleteAiVaultSession(args, wiredDeps)
   )
   // A paired client deleting on this desktop gets the same Trash and cache fencing as a local delete.
   configureRemoteAiVaultSessionDelete({
-    removePath: deps.removePath ?? unavailableTrash,
-    invalidateMultiHostListCache: deps.invalidateMultiHostListCache,
-    invalidateBackgroundCache: deps.invalidateBackgroundCache
+    removePath: wiredDeps.removePath ?? unavailableTrash,
+    invalidateMultiHostListCache: wiredDeps.invalidateMultiHostListCache,
+    invalidateBackgroundCache: wiredDeps.invalidateBackgroundCache
   })
 }
 
@@ -67,6 +76,13 @@ export async function deleteAiVaultSession(
       deps.invalidateMultiHostListCache()
     }
     return result
+  }
+  const hostFailed = await ensureAntigravitySlotDeleteOwnership(
+    args,
+    deps.ensureStructuredSessionOwnership
+  )
+  if (hostFailed) {
+    return hostFailed
   }
   return deleteHostAiVaultSession(args, {
     removePath: deps.removePath ?? unavailableTrash,

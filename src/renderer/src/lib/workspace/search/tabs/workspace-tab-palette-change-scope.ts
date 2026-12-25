@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import type { BuildSearchableWorkspaceTabsOptions } from './workspace-tab-search-types'
 
 type WorkspaceKeyedRecord = Readonly<Record<string, unknown>>

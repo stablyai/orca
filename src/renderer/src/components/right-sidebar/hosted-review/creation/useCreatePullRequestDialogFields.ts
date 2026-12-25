@@ -87,6 +87,8 @@ export function useCreatePullRequestDialogFields({
   const hasExternalGeneration = Boolean(generation)
   const currentEligibilityKey =
     open && eligibility ? `${repoId}:${worktreeId ?? worktreePath}:${branch}` : null
+  const initializedFromEligibility =
+    currentEligibilityKey !== null && initializedEligibilityKey === currentEligibilityKey
   const jiraIssueKey =
     eligibility?.provider === 'github' || eligibility?.provider === 'gitlab'
       ? getWorkspaceJiraIssueKey(workspace)
@@ -226,7 +228,7 @@ export function useCreatePullRequestDialogFields({
     handleGenerate,
     handleCancelGenerate
   } = useCreatePullRequestFieldGeneration({
-    open,
+    initializedFromEligibility,
     submitting,
     resolvedPullRequestAi,
     base,
@@ -259,8 +261,7 @@ export function useCreatePullRequestDialogFields({
     imageUploadPendingRef: images.pendingRef,
     onImageUploadPending: images.onPending,
     aiGenerationEnabled: sourceControlAiActionsVisible && resolvedPullRequestAi?.ok === true,
-    initializedFromEligibility:
-      currentEligibilityKey !== null && initializedEligibilityKey === currentEligibilityKey,
+    initializedFromEligibility,
     base,
     setBase: setUserBase,
     title,

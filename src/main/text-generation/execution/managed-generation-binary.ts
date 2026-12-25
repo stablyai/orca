@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { pathEnvRelativeTo } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { isCodexAppFallback } from '../../../shared/shell/command-resolution/codex-app-launcher'
 import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
 import {
   installedManagedAgentCommand,
@@ -8,6 +9,10 @@ import {
   managedAgentCommand
 } from '../../managed-agent-cli/managed-agent-cli-registry'
 import { resolveGuestNativeProgramAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../pty/environment/windows-app-path'
 import type { LocalGenerationTarget } from '../source-control-text-generation-types'
 
 /** The user's own resolved executable, else Orca's installed copy; null keeps the planned command.
@@ -28,11 +33,23 @@ export async function managedGenerationBinary(
     return null
   }
   const env = mergeCommandEnvironment(target.env, plan.env, process.platform) ?? process.env
+  if (target.env) {
+    inheritWindowsDiscoveryPath(target.env, env)
+  }
+  const pathEnv = pathEnvRelativeTo(
+    readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path,
+    useCwdForNative ? target.cwd : process.cwd()
+  )
   const own = await resolveGuestNativeProgramAsync(plan.binary, {
-    pathEnv: pathEnvRelativeTo(env.PATH ?? env.Path, useCwdForNative ? target.cwd : process.cwd()),
+    pathEnv,
     homePath: process.platform === 'win32' ? (env.USERPROFILE ?? env.HOME) : env.HOME,
     ...(signal ? { signal } : {})
   })
   // Keep the resolved executable so launch cannot look it up in a different home.
-  return own !== null && isAbsolute(own) ? own : managedAgentCommand(agentId)
+  if (own !== null && isAbsolute(own)) {
+    return agentId === 'codex' && isCodexAppFallback(own, pathEnv)
+      ? (managedAgentCommand(agentId) ?? own)
+      : own
+  }
+  return managedAgentCommand(agentId)
 }

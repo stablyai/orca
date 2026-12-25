@@ -2,9 +2,9 @@ import type * as Monaco from 'monaco-editor'
 import {
   collectDocumentHighlightsForSymbol,
   findDocumentHighlightAtPosition,
-  findLinkedJsxTagRangesInText,
-  isCursorLikelyInJsxTagName
-} from './ast-editor-queries'
+  findLinkedJsxTagRangesInText
+} from './navigation-worker-client'
+import { isCursorLikelyInJsxTagName } from './ast-editor-queries'
 import { createTimedLruCache } from './definition-candidate-ranking'
 import {
   resolveGrammarForFile,

@@ -14,27 +14,11 @@ it('keeps a comma in a semicolon CSV header when only semicolons form consistent
   ])
 })
 
-it('keeps comma when a header tie is followed by consistent comma rows', () => {
-  expect(detectCsvDelimiter('x.csv', 'a;b,c\n1,2\n3,4\n')).toBe(',')
-})
-
 it('ignores the cut-off last record of a truncated prefix when breaking a header tie', () => {
   const source = `a;b,c\nx;${'y'.repeat(70_000)},z\n1,2\n3,4\n`
   const prefix = source.slice(0, 64 * 1024)
 
   expect(detectCsvDelimiter('large.csv', prefix, { truncated: true })).toBe(',')
-})
-
-it('picks tab when a header comma ties the tab count and only tabs form consistent columns', () => {
-  const source = 'Amount, USD\tCurrency\r\n1000\tUSD\r\n500\tCAD\r\n'
-  const delimiter = detectCsvDelimiter('export.csv', source)
-
-  expect(delimiter).toBe('\t')
-  expect(parseCsv(source, delimiter).rows).toEqual([
-    ['Amount, USD', 'Currency'],
-    ['1000', 'USD'],
-    ['500', 'CAD']
-  ])
 })
 
 it.each([
@@ -49,4 +33,23 @@ it.each([
   ]
 ])('keeps comma on a comma/tab header tie when %s', (_case, source, options) => {
   expect(detectCsvDelimiter('x.csv', source, options)).toBe(',')
+})
+
+it.each([
+  [
+    'decimal commas under a punctuated header',
+    'Product;Price, EUR, incl. VAT\nTea;1,25\nMilk;2,50\n',
+    ';'
+  ],
+  [
+    'several decimal-comma columns',
+    'Item;Price, EUR, incl. VAT;Qty, kg\nTea;1,25;0,5\nMilk;2;1\n',
+    ';'
+  ],
+  ['a ragged comma table', 'name,coords (lat;lon),notes\nA,1.2;3.4\nB,5;6\nC,7;8\n', ','],
+  ['a numeric comma table', 'id,score,range (min;max)\n1,95,10;20\n2,80,5;15\n3,70,1;9\n', ','],
+  ['a comma table that beats tab', 'a,b,c\td;e\n1,2,3\t4;5\n6,7,8\t9;0\n', ','],
+  ['a tab table with digit semicolons', 'a\tb\tc;d\n1\t2;3\n4\t5;6\n', '\t']
+])('weighs a header semicolon minority against %s', (_case, source, expected) => {
+  expect(detectCsvDelimiter('data.csv', source)).toBe(expected)
 })

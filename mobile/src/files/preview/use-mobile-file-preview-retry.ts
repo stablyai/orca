@@ -11,17 +11,18 @@ export function useMobileFilePreviewRetry(
   loadPreview: () => Promise<void>
 ): (() => void) | null {
   const forceReconnect = useForceReconnect()
-  return useMemo(
-    () =>
-      connectionRetryAction({
-        hostId,
-        needsReconnect:
-          preview.status === 'waiting' ||
-          (preview.status === 'error' && preview.reconnect) ||
-          connState !== 'connected',
-        forceReconnect,
-        reload: () => void loadPreview()
-      }),
-    [connState, forceReconnect, hostId, loadPreview, preview]
-  )
+  return useMemo(() => {
+    if (preview.status === 'error' && preview.unavailable) {
+      return null
+    }
+    return connectionRetryAction({
+      hostId,
+      needsReconnect:
+        preview.status === 'waiting' ||
+        (preview.status === 'error' && preview.reconnect) ||
+        connState !== 'connected',
+      forceReconnect,
+      reload: () => void loadPreview()
+    })
+  }, [connState, forceReconnect, hostId, loadPreview, preview])
 }

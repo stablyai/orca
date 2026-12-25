@@ -4,6 +4,7 @@ import { RuntimeClientError } from '../../runtime/connection/types'
 import { getTerminalHandle } from '../../terminals/terminal-selector'
 import { wasForeignTerminalHandleDropped } from '../../runtime/connection/runtime-source-fence'
 import { hasStructuredSessionMarker } from '../../../shared/agent-launch/environment/structured-session-marker'
+import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   injectedSessionAddress,
   readInjectedAgentSessionId
@@ -107,8 +108,8 @@ async function resolveOrchestrationPaneTerminalHandle(
   client: RuntimeClient,
   options: { optional?: boolean } = {}
 ): Promise<string | undefined> {
-  const paneKey = process.env.ORCA_PANE_KEY
-  if (!paneKey || paneKey.length === 0) {
+  const paneKey = readCallerPaneKey(process.env)
+  if (!paneKey) {
     return undefined
   }
   try {

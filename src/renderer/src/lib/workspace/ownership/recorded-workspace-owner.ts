@@ -1,4 +1,9 @@
 import {
+  selectWorktreesByRepo,
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
@@ -17,10 +22,15 @@ export function recordedWorkspaceOwner(
 ): ExecutionHostId | null {
   const owner = resolveOwner(
     {
-      ...state,
-      activeWorktreeId: null,
-      activeWorkspaceExecutionHostId: null,
-      restoredRuntimeHostIdByWorkspaceSessionKey: undefined
+      repos: state.repos,
+      settings: state.settings,
+      worktreesByRepo: selectWorktreesByRepo(state),
+      detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
+      folderWorkspaces: selectFolderWorkspaces(state),
+      projectGroups: state.projectGroups,
+      runtimeEnvironments: state.runtimeEnvironments,
+      runtimeEnvironmentCatalogHydrated: state.runtimeEnvironmentCatalogHydrated,
+      removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds
     },
     { workspaceId }
   )

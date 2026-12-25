@@ -246,8 +246,7 @@ export const antigravitySwitchedEffort: StructuredAgentSwitchedEffort = (recorde
   ).findLast((level) => row.efforts.some(({ value }) => value === level))
 }
 
-/** agy acp groups built-in `-<level>` models itself, but exposes custom `:<level>` gateway models
- *  flatly on the `model` select with no `thought_level` option. */
+/** Unifies gateway `:<level>` variants into families when agy lists them as separate choices. */
 export const ANTIGRAVITY_MODEL_VARIANT_FAMILIES: AcpModelVariantFamilies = {
   collapseChoices: (models) => {
     const counts = colonFamilyCounts(models)

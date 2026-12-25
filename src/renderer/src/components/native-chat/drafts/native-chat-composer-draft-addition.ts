@@ -10,12 +10,36 @@ import { isLoneStructuredAgentSessionConversationCommand } from '../../../../../
 import { basename } from '@/lib/path'
 import type {
   NativeChatComposerDraft,
-  NativeChatComposerDraftImage
+  NativeChatComposerDraftImage,
+  NativeChatComposerDraftOwner
 } from './native-chat-composer-draft-storage'
 
+import {
+  parseDraftOwner,
+  pendingCreationId,
+  type LaunchMoveTarget
+} from './native-chat-draft-scope'
+
+export function parseLaunchAddition(addition: Record<string, unknown>) {
+  const { launchSource } = addition
+  return typeof launchSource === 'string' && pendingCreationId(launchSource)
+    ? {
+        launchSource,
+        owner: parseDraftOwner(addition.owner),
+        transferId: typeof addition.transferId === 'string' ? addition.transferId : undefined
+      }
+    : {}
+}
+
 export type NativeChatComposerDraftAddition = {
+  readonly owner?: NativeChatComposerDraftOwner
+  readonly launchMoveTarget?: LaunchMoveTarget
+  readonly launchSource?: string
+  readonly transferId?: string
+  readonly targetSelection?: NativeChatComposerDraft['targetSelection']
   readonly text?: string
   readonly document?: JSONContent
+  readonly skillOrigin?: string
   readonly pastedTextFiles?: Readonly<Record<string, string>>
   readonly images?: readonly NativeChatComposerDraftImage[]
   /** Only an image the user attaches takes the place of a placeholder with its file name. */
@@ -24,6 +48,19 @@ export type NativeChatComposerDraftAddition = {
   readonly before?: string
   /** Placeholders the images with their ids fill; see `placeNativeChatComposerDraftAddition`. */
   readonly fills?: readonly string[]
+}
+
+export function additionMetadata(
+  base: NativeChatComposerDraft,
+  addition: NativeChatComposerDraftAddition
+) {
+  if (!addition.transferId) {
+    return {}
+  }
+  return {
+    launchReceipt: addition.transferId,
+    targetSelection: base.targetSelection ?? addition.targetSelection
+  }
 }
 
 /** Assign matching placeholder ids once at attach time so replay preserves chip identity and fills each slot only once. */
@@ -52,7 +89,14 @@ export function placeNativeChatComposerDraftAddition(
 export function withNativeChatComposerDraftAddition(
   draft: NativeChatComposerDraft,
   addition: NativeChatComposerDraftAddition
-): Pick<NativeChatComposerDraft, 'text' | 'images' | 'document' | 'pastedTextFiles'> {
+): Pick<
+  NativeChatComposerDraft,
+  'text' | 'images' | 'document' | 'skillOrigin' | 'pastedTextFiles'
+> {
+  // Launch moves are deduplicated by their receipt, including when joinPaneDrafts passes the source.
+  if (addition.transferId || addition.launchMoveTarget) {
+    return withIndependentNativeChatComposerDraft(draft, addition)
+  }
   const fills = new Set(addition.fills)
   // An existing unique image id proves the addition already landed, regardless of later typing.
   if (
@@ -62,6 +106,7 @@ export function withNativeChatComposerDraftAddition(
       text: draft.text,
       images: draft.images,
       document: draft.document,
+      skillOrigin: draft.skillOrigin,
       pastedTextFiles: draft.pastedTextFiles
     }
   }
@@ -120,6 +165,7 @@ export function withNativeChatComposerDraftAddition(
     text,
     images,
     document,
+    skillOrigin: replaces ? addition.skillOrigin : draft.skillOrigin,
     pastedTextFiles: { ...draft.pastedTextFiles, ...addition.pastedTextFiles }
   }
 }
@@ -154,6 +200,7 @@ export function withIndependentNativeChatComposerDraft(
   return {
     text,
     document,
+    skillOrigin: replaces ? contribution.skillOrigin : base.skillOrigin,
     images: [...base.images, ...(contribution.images ?? []).filter((image) => !held.has(image.id))],
     pastedTextFiles: { ...base.pastedTextFiles, ...contribution.pastedTextFiles }
   }

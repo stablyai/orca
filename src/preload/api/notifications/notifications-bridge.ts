@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import { NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL } from '../../../shared/notifications/notification-channels'
 import type {
   NotificationAttentionAcknowledgement,
@@ -13,6 +14,7 @@ import type {
   StructuredNotificationRead
 } from '../../../shared/notifications/notification-settings-types'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { PreloadApi } from '../../api-types'
 
 // Reuse sound data to avoid reading large files for every notification.
@@ -51,9 +53,18 @@ export const notificationsApi = {
   settleStructuredPrompts: (
     scope: AgentSessionExecutionLocation,
     sessionId: string,
-    executionHost?: NotificationDispatchRequest['executionHost']
+    executionHost?: NotificationDispatchRequest['executionHost'],
+    journalCursor?: AgentJournalCursor
   ): Promise<void> =>
-    ipcRenderer.invoke('notifications:settleStructuredPrompts', scope, sessionId, executionHost),
+    ipcRenderer.invoke(
+      'notifications:settleStructuredPrompts',
+      scope,
+      sessionId,
+      executionHost,
+      journalCursor
+    ),
+  structuredChatClosed: (paneKey: string): Promise<void> =>
+    ipcRenderer.invoke('notifications:structuredChatClosed', paneKey),
   openSystemSettings: (): Promise<void> => ipcRenderer.invoke('notifications:openSystemSettings'),
   getPermissionStatus: (): Promise<NotificationPermissionStatusResult> =>
     ipcRenderer.invoke('notifications:getPermissionStatus'),
@@ -65,8 +76,7 @@ export const notificationsApi = {
         callback(input.soundId, input.volume)
       }
     }
-    ipcRenderer.on(NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL, listener)
+    return subscribeToIpc(NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL, listener)
   },
   playSound: async (options?: {
     force?: boolean

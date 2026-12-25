@@ -20,6 +20,10 @@ import {
   annotateRelayedWslHosts,
   readRelayedWslHosts
 } from '../remote-runtime/relay/relayed-wsl-hosts'
+import {
+  foldRelayedWslDirectCopies,
+  relayedWslDirectCopies
+} from '../remote-runtime/relay/relayed-wsl-direct-copies'
 import { getSshConnectionHealth, type EphemeralVmHostLifecycle } from './execution-host-health'
 import { applyEphemeralVmHostLifecycles } from './execution-host-vm-lifecycle'
 import type {
@@ -229,6 +233,15 @@ export function buildExecutionHostRegistry(args: {
     runtimeEnvironments: args.runtimeEnvironments ?? [],
     sshConnectionStates: args.sshConnectionStates
   })
+  // A relayed WSL host this client also pairs directly folds into the direct pairing's row.
+  foldRelayedWslDirectCopies(
+    hosts,
+    relayedWslDirectCopies(
+      readRelayedWslHosts(),
+      args.runtimeEnvironments ?? [],
+      args.runtimeStatusByEnvironmentId
+    )
+  )
   applyEphemeralVmHostLifecycles(hosts, args.ephemeralVmHosts, args.runtimeStatusByEnvironmentId)
 
   const overrides = args.hostLabelOverrides

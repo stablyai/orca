@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
@@ -85,9 +85,12 @@ export function useDeleteWorktreeDirtyChanges({
     () => createScopedWorktreeRecordSelector(EMPTY_GIT_STATUS_ERRORS),
     []
   )
-  const gitStatusByWorktree = useAppStore((s) => selectStatus(deleteTargets, s.gitStatusByWorktree))
-  const gitStatusReadErrorByWorktree = useAppStore((s) =>
-    selectErrors(deleteTargets, s.gitStatusReadErrorByWorktree)
+  const gitStatusByWorktree = useAppStoreKey('gitStatusByWorktree', (gitStatusByWorktree) =>
+    selectStatus(deleteTargets, gitStatusByWorktree)
+  )
+  const gitStatusReadErrorByWorktree = useAppStoreKey(
+    'gitStatusReadErrorByWorktree',
+    (gitStatusReadErrorByWorktree) => selectErrors(deleteTargets, gitStatusReadErrorByWorktree)
   )
   return useMemo(() => {
     const statusInput = {

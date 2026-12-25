@@ -4,9 +4,10 @@ import { PRChatSweepCadence, sweepGonePRChats } from './pr-watch-chat-retirement
 // each new final result on a head becomes one line in every chat that owned the PR when it landed.
 
 import type * as reads from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { pullRequestKey } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
-import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/journal-writer-changes'
-import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/journal-store'
+import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/writing/journal-writer-changes'
+import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/store/journal-store'
 import { resolveGitHubApiRepositoryCandidates } from '../repositories/github-api-repository'
 import { observedPRCheckRollup } from '../client/lookup/pr-refresh-outcome-assembly'
 import * as refresh from '../pull-requests/refresh/pr-refresh-coordinator'
@@ -19,6 +20,7 @@ import {
 import { PREarlierHeadJobs } from './pr-earlier-head-jobs'
 import { PREventDeliveryTrigger } from './pr-event-delivery'
 import { isCommitInPRHead, resolvePRCommitSha } from './pr-head-check-read'
+import { createPRWatchHeadRecorder } from './pr-watch-head-recorder'
 import { PRPendingActionResume } from './pr-pending-action-resume'
 import type { PRVerifiedAction } from './pr-pending-action-types'
 import { finishesPRActionCall, type PRPendingActionRow } from './pr-pending-actions'
@@ -36,13 +38,17 @@ export class PRWatchService {
   private readonly resume: PRPendingActionResume
   private readonly earlierHeads: PREarlierHeadJobs
   private readonly deliveries: PREventDeliveryTrigger
+  private readonly applyHeadRead: ReturnType<typeof createPRWatchHeadRecorder>
   private stopObserving: (() => void) | null = null
   private readonly outcomes = new Map<string, Promise<unknown>>()
+  private readonly watchUpdates = new Map<string, Promise<void>>()
   private readonly sweeps = new PRChatSweepCadence(() => this.now())
   private readonly now: () => number
 
   constructor(private readonly deps: PRWatchServiceDeps) {
     this.now = deps.now ?? Date.now
+    this.deliveries = new PREventDeliveryTrigger(deps)
+    this.applyHeadRead = createPRWatchHeadRecorder(deps, this.deliveries, () => this.stopped)
     this.resume = new PRPendingActionResume({
       ...deps,
       repositories: async ({ repoPath, connectionId, wslDistro }) =>
@@ -52,7 +58,8 @@ export class PRWatchService {
       readAfterPush: (candidate) => refresh.enqueuePRRefresh(candidate, 'post-push'),
       resolveCommitSha: resolvePRCommitSha,
       isCommitInPRHead,
-      settle: (row, indices, verified) => this.settleActions(row, indices, verified),
+      settle: (row, indices, verified) =>
+        this.updateWatches(() => this.settleActions(row, indices, verified)),
       now: this.now
     })
     this.earlierHeads = new PREarlierHeadJobs({
@@ -62,7 +69,6 @@ export class PRWatchService {
       logger: deps.logger,
       now: this.now
     })
-    this.deliveries = new PREventDeliveryTrigger(deps)
   }
 
   async start(): Promise<void> {
@@ -97,7 +103,7 @@ export class PRWatchService {
     }
     let index = 0
     for (const [prKey, action] of active) {
-      await this.watchChatPR(prKey, action, this.now() + STARTUP_SPACING_MS * index++)
+      await this.restoreWatch(prKey, action, this.now() + STARTUP_SPACING_MS * index++)
       if (this.stopped) {
         return
       }
@@ -163,31 +169,45 @@ export class PRWatchService {
       return
     }
     for (const { action, candidate } of verified) {
-      await this.watchChatPR(pullRequestKey(action), action, this.now(), candidate)
+      this.renewWatch(pullRequestKey(action), action, candidate, this.now())
     }
   }
 
-  private async watchChatPR(
+  /** The chat sweep reconciles every PR, so no other watch update may overlap it. */
+  private updateWatches(update: () => Promise<void>): Promise<void> {
+    return runKeyedSerializedOperation(this.watchUpdates, 'watches', update)
+  }
+
+  private async restoreWatch(prKey: string, action: PRChatAction, dueAt: number): Promise<void> {
+    const workspace = this.chatWatches.has(prKey)
+      ? null
+      : await this.deps.chatWorkspace(action.chatId)
+    await this.updateWatches(async () => {
+      const existing = this.chatWatches.get(prKey)
+      if (this.stopped || (existing && existing.lastActionAt >= action.observedAt)) {
+        return
+      }
+      const candidate =
+        existing?.candidate ??
+        (workspace && workspace !== 'not-git'
+          ? prWatchCandidate(workspace, action.number)
+          : undefined)
+      if (candidate) {
+        this.renewWatch(prKey, action, candidate, dueAt)
+      }
+    })
+  }
+
+  /** Runs inside `updateWatches`. */
+  private renewWatch(
     prKey: string,
     action: PRChatAction,
-    dueAt: number,
-    known?: reads.GitHubPRRefreshCandidate
-  ): Promise<void> {
-    const existing = this.chatWatches.get(prKey)
-    let candidate = known ?? existing?.candidate
-    if (!candidate) {
-      const workspace = await this.deps.chatWorkspace(action.chatId)
-      candidate =
-        workspace && workspace !== 'not-git'
-          ? prWatchCandidate(workspace, action.number)
-          : undefined
-    }
-    if (!candidate || this.stopped) {
-      return
-    }
+    candidate: reads.GitHubPRRefreshCandidate,
+    dueAt: number
+  ): void {
     this.chatWatches.set(prKey, {
       candidate,
-      lastActionAt: Math.max(existing?.lastActionAt ?? 0, action.observedAt)
+      lastActionAt: Math.max(this.chatWatches.get(prKey)?.lastActionAt ?? 0, action.observedAt)
     })
     refresh.schedulePRWatchRead({ prKey }, candidate, dueAt)
   }
@@ -196,26 +216,25 @@ export class PRWatchService {
     if (job.headSha) {
       return this.earlierHeads.has(job)
     }
-    const watch = this.chatWatches.get(job.prKey)
+    const { prKey } = job
+    const watch = this.chatWatches.get(prKey)
     if (watch && watch.lastActionAt + ACTION_WINDOW_MS <= this.now()) {
-      void this.endChatWatch(job.prKey).catch(this.failed)
+      void this.updateWatches(() => this.endChatWatch(prKey, watch)).catch(this.failed)
       return false
     }
     return watch !== undefined
   }
 
   /** Ending a watch retains its reported results. */
-  private async endChatWatch(prKey: string): Promise<void> {
+  private async endChatWatch(prKey: string, watch = this.chatWatches.get(prKey)): Promise<void> {
+    if (!watch || this.chatWatches.get(prKey) !== watch) {
+      return
+    }
     this.chatWatches.delete(prKey)
     refresh.cancelPRWatchRead({ prKey })
     if (!this.stopped) {
       await this.deps.database.write({ kind: 'end', prKey })
     }
-  }
-
-  private activeCandidate(prKey: string): reads.GitHubPRRefreshCandidate | null {
-    const watch = this.chatWatches.get(prKey)
-    return watch && watch.lastActionAt + ACTION_WINDOW_MS > this.now() ? watch.candidate : null
   }
 
   private async observe(
@@ -230,72 +249,48 @@ export class PRWatchService {
     }
     const pr = outcome.kind === 'found' ? outcome.pr : null
     const prKey = pr ? prKeyOf(pr) : null
-    if (!pr?.headSha || !prKey || outcome.kind !== 'found') {
+    const headSha = pr?.headSha
+    if (!pr || !headSha || !prKey) {
       return
     }
     await this.resume.verifyRead(candidate, pr, outcome.fetchedAt)
-    if (this.stopped) {
-      return
-    }
-    const active = this.activeCandidate(prKey)
-    if (!active) {
+    const active = this.chatWatches.get(prKey)
+    if (!active || this.stopped || active.lastActionAt + ACTION_WINDOW_MS <= this.now()) {
       return
     }
     await this.sweepGoneChats(false)
-    if (this.stopped) {
-      return
-    }
-    const rollup = observedPRCheckRollup(outcome)
-    if (rollup) {
-      await this.applyHeadRead(prKey, pr.headSha, rollup, true, outcome.fetchedAt)
+    await this.updateWatches(async () => {
+      const watch = this.chatWatches.get(prKey)
+      if (this.stopped || !watch) {
+        return
+      }
+      // An action time in the future means the clock was set back, so it cannot date this read.
+      if (outcome.fetchedAt < watch.lastActionAt && watch.lastActionAt <= this.now()) {
+        return
+      }
+      const rollup = observedPRCheckRollup(outcome)
+      if (rollup) {
+        await this.applyHeadRead(prKey, headSha, rollup, true, outcome.fetchedAt)
+        if (this.stopped) {
+          return
+        }
+      }
+      await (pr.state === 'merged' || pr.state === 'closed'
+        ? this.deps.database.write({ kind: 'delete-moved', prKey })
+        : this.earlierHeads.scheduleMoved(prKey, watch.candidate))
       if (this.stopped) {
         return
       }
-    }
-    await (pr.state === 'merged' || pr.state === 'closed'
-      ? this.deps.database.write({ kind: 'delete-moved', prKey })
-      : this.earlierHeads.scheduleMoved(prKey, active))
-    if (this.stopped) {
-      return
-    }
-    if (prWatchSettled(pr)) {
-      await this.endChatWatch(prKey)
-      return
-    }
-    const plan = prWatchReadPlan(outcome)
-    const nextDueAt = plan && prWatchPlanDueAt(plan)
-    if (plan && nextDueAt !== null) {
-      refresh.schedulePRWatchRead({ prKey }, active, nextDueAt, { defer: true, plan })
-    }
-  }
-
-  private async applyHeadRead(
-    prKey: string,
-    headSha: string,
-    rollup: readonly unknown[],
-    isCurrentHead: boolean,
-    observedAt = this.now()
-  ): Promise<boolean> {
-    if (this.stopped) {
-      return false
-    }
-    const written = await this.deps.database.write({
-      kind: 'head',
-      read: {
-        prKey,
-        headSha,
-        rollup,
-        isCurrentHead,
-        observedAt
+      if (prWatchSettled(pr)) {
+        await this.endChatWatch(prKey)
+        return
+      }
+      const plan = prWatchReadPlan(outcome)
+      const nextDueAt = plan && prWatchPlanDueAt(plan)
+      if (plan && nextDueAt !== null) {
+        refresh.schedulePRWatchRead({ prKey }, watch.candidate, nextDueAt, { defer: true, plan })
       }
     })
-    if (this.stopped) {
-      return written.final
-    }
-    for (const chatId of written.chatIds) {
-      this.deliveries.owe(chatId, this.deps.openJournal(chatId))
-    }
-    return written.final
   }
 
   private async sweepGoneChats(force: boolean): Promise<void> {
@@ -303,13 +298,15 @@ export class PRWatchService {
     if (!due) {
       return
     }
-    await sweepGonePRChats(
-      this.deps,
-      () => this.stopped,
-      this.chatWatches.keys(),
-      (id) => this.deliveries.forget(id),
-      (key) => this.endChatWatch(key),
-      due
+    await this.updateWatches(() =>
+      sweepGonePRChats(
+        this.deps,
+        () => this.stopped,
+        this.chatWatches.keys(),
+        (id) => this.deliveries.forget(id),
+        (key) => this.endChatWatch(key),
+        due
+      )
     )
   }
   private readonly failed = (error: unknown): void =>

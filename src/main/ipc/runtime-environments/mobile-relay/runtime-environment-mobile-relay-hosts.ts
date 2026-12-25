@@ -1,4 +1,5 @@
 import { describePairedServerHosts } from '../../../../shared/remote-runtime/host-catalog/paired-server-hosts'
+import * as recipeVmAsleep from '../../../ephemeral-vm/recipe-vm-asleep'
 import {
   pairedRuntimeBrowserClientHostId,
   pairedRuntimeBrowserClientHostsPage
@@ -15,19 +16,16 @@ import {
   type RuntimeEnvironmentStatus
 } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { MobileDesktopRelayHosts } from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
-import {
-  prepareManagedRuntimeRequest,
-  type ManagedRuntimeCallPreparation
-} from '../managed-orcad/runtime-environment-managed-tunnel'
+import { prepareManagedRuntimeRequest } from '../managed-orcad/runtime-environment-managed-tunnel'
 import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
+import { isWslHostIdleStopped } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import {
   getWslHostService,
   onWslHostStatusesChanged
 } from '../../../wsl/host-lifecycle/wsl-host-service-instance'
 import {
   findRelayableEnvironment,
-  listRelayableEnvironments,
-  type RelayableEnvironmentEntry
+  listRelayableEnvironments
 } from './relayable-runtime-environments'
 import type { SshConnectionState } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import {
@@ -42,7 +40,7 @@ import { watchRuntimeEnvironmentRegistry } from '../catalog/runtime-environment-
 import { watchRuntimeEnvironmentChanges } from './watch-runtime-environment-changes'
 import { getRuntimeEnvironmentRegistryRoot } from '../catalog/runtime-environment-registry-root'
 import { recipeVmServerState } from '../managed-orcad/runtime-environment-recipe-vm-wake'
-import { RECIPE_VM_PHONE_OPEN_HOLD_MS } from '../../../../shared/remote-runtime/recipe-vm-wake'
+import { PHONE_CALL_PREPARATION, relayedCallPreparation } from './relayed-call-preparation'
 import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 
@@ -55,13 +53,6 @@ export function retireMobileDesktopRelayEnvironment(environmentId: string): void
   for (const listener of retirementListeners) {
     listener(environmentId)
   }
-}
-
-// Why: a WSL host is this desktop's own distro; a phone reaches it only while it already runs.
-// A phone's open of a sleeping recipe VM is answered before the phone itself gives up.
-const PHONE_CALL_PREPARATION: ManagedRuntimeCallPreparation = {
-  wslStart: 'never',
-  recipeVmHoldMs: RECIPE_VM_PHONE_OPEN_HOLD_MS
 }
 
 // Why: a phone never starts a WSL host, so a host not ready here says where it can be started.
@@ -83,10 +74,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
   return {
     list: async () => {
       const relayable = await listRelayableEnvironments(userDataPath)
-      const relayableById = new Map<string, RelayableEnvironmentEntry>()
-      for (const entry of relayable) {
-        relayableById.set(entry.environment.id, entry)
-      }
+      const relayableById = new Map(relayable.map((entry) => [entry.environment.id, entry]))
       const statusByEnvironmentId = new Map<string, RuntimeEnvironmentStatus>()
       for (const snapshot of getRuntimeEnvironmentStatusSnapshots()) {
         const entry = relayableById.get(snapshot.environmentId)
@@ -112,6 +100,10 @@ export function createRuntimeEnvironmentMobileRelayHosts(
           sshConnectionStates.set(target.id, state)
         }
       }
+      const ephemeralVmHosts = await recipeVmAsleep.ephemeralVmHostLifecyclesFor(
+        userDataPath,
+        relayable.map((e) => e.environment)
+      )
       return {
         sshTargetLabels,
         sshConnectionStates,
@@ -121,14 +113,20 @@ export function createRuntimeEnvironmentMobileRelayHosts(
           source: environment.source,
           orcadDeployment: environment.orcadDeployment,
           ...(isWslHostRuntimeEnvironment(environment)
-            ? { wslDistro: environment.orcadDeployment.distro }
+            ? {
+                wslDistro: environment.orcadDeployment.distro,
+                // Listed ready, as a phone's own call may wake it; clients follow it only awake.
+                ...(isWslHostIdleStopped(environment.id) ? { idleOnDesktop: true as const } : {})
+              }
             : {}),
           pairingRevision: pairingRevision(environment),
           runtimeId: environment.runtimeId,
           ...(environment.pairedDeviceId ? { pairedDeviceId: environment.pairedDeviceId } : {}),
+          ...(environment.installationId ? { installationId: environment.installationId } : {}),
           ...desktopWslHostFlags(relayableById.get(environment.id)?.reach ?? null)
         })),
-        statusByEnvironmentId
+        statusByEnvironmentId,
+        ...(ephemeralVmHosts?.length ? { ephemeralVmHosts } : {})
       }
     },
     // A WSL listing carries its reach; any other server's is null, and a hidden host is not listed.
@@ -136,25 +134,42 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       (await findRelayableEnvironment(userDataPath, environmentId))?.reach != null,
     configuredIds: async () =>
       (await listEnvironments(userDataPath)).map((environment) => environment.id),
-    resolve: async (environmentId, openingMethod, signal) => {
+    resolve: async (
+      environmentId,
+      openingMethod,
+      signal,
+      openingBackground,
+      audience,
+      personAsked
+    ) => {
       if (!(await findRelayableEnvironment(userDataPath, environmentId))) {
         return null
       }
+      const idleBefore = isWslHostIdleStopped(environmentId)
       const prepared = await prepareManagedRuntimeRequest(
         userDataPath,
         environmentId,
-        PHONE_CALL_PREPARATION,
+        relayedCallPreparation({ audience, background: openingBackground, personAsked }),
         openingMethod,
         signal
       )
       const { environment } = prepared
+      const wokenByOpening = prepared.wokenPairingRevision === pairingRevision(environment)
+      if (openingMethod !== undefined) {
+        // Names what opened a client's link to the host and whether that woke it, so a host that
+        // restarts after an idle stop can be traced to its caller. Never the call's params.
+        console.debug('[mobile-relay] link to host opened', {
+          host: environmentId,
+          method: loggedMethod(openingMethod),
+          background: openingBackground === true,
+          wokeHost: wokenByOpening || (idleBefore && !isWslHostIdleStopped(environmentId))
+        })
+      }
       return {
         environmentId,
         fence: relayHostFence(environment),
         pairingRevision: pairingRevision(environment),
-        ...(prepared.wokenPairingRevision === pairingRevision(environment)
-          ? { wokenByOpening: true as const }
-          : {}),
+        ...(wokenByOpening ? { wokenByOpening: true as const } : {}),
         pairing: getPreferredPairingOffer(environment)
       }
     },
@@ -168,7 +183,8 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         options?.expected?.pairingRevision,
         undefined,
         {
-          preparation: PHONE_CALL_PREPARATION,
+          preparation: relayedCallPreparation({ audience: options?.audience }),
+          ...(options?.background ? { background: true } : {}),
           ...(options?.signal ? { signal: options.signal } : {}),
           ...(options?.expected?.runtimeId
             ? { expectedEnvironmentRuntimeId: options.expected.runtimeId }
@@ -248,6 +264,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         stopWsl()
       }
     },
+    onVmStateChanged: recipeVmAsleep.onRecipeVmHostStateChanged,
     // Its own watch: serve has no window, so the renderer catalog broadcast never runs there.
     onCatalogChanged: (listener) =>
       watchRuntimeEnvironmentRegistry(userDataPath, listener, 'Phone server list', {
@@ -271,6 +288,15 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         callbacks
       })
   }
+}
+
+// The method arrives unvalidated from a client's frame; a debug line keeps only a name's worth.
+const LOGGED_METHOD_MAX_LENGTH = 80
+
+function loggedMethod(method: string): string {
+  return method.length > LOGGED_METHOD_MAX_LENGTH
+    ? `${method.slice(0, LOGGED_METHOD_MAX_LENGTH)}…`
+    : method
 }
 
 function pairingRevision(environment: KnownRuntimeEnvironment): number {

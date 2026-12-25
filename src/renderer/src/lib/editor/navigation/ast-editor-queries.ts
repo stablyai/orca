@@ -17,29 +17,59 @@ export type LinkedTagRanges = {
   close: SymbolDefinitionSite
 }
 
+const WRITE_FIELD_BY_PARENT_TYPE = new Map<string, string>([
+  ['assignment', 'left'],
+  ['assignment_expression', 'left'],
+  ['assignment_pattern', 'left'],
+  ['augmented_assignment', 'left'],
+  ['variable_assignment', 'name'],
+  ['variable_declarator', 'name'],
+  ['default_parameter', 'name'],
+  ['typed_default_parameter', 'name'],
+  ['arrow_function', 'parameter'],
+  ['required_parameter', 'pattern'],
+  ['optional_parameter', 'pattern']
+])
+
+const GO_LEFT_EXPRESSION_LIST_OWNER_TYPES = new Set([
+  'short_var_declaration',
+  'assignment_statement',
+  'range_clause'
+])
+
 function isLocalHighlightWriteNode(node: Node): boolean {
   const parent = node.parent
   if (!parent) {
     return false
   }
   const pType = parent.type
-  if (pType === 'variable_name' && parent.parent) {
+  if (
+    pType === 'variable_name' ||
+    pType === 'rest_pattern' ||
+    pType === 'list_splat_pattern' ||
+    pType === 'dictionary_splat_pattern'
+  ) {
     return isLocalHighlightWriteNode(parent)
   }
-  if (
-    pType === 'assignment' ||
-    pType === 'assignment_expression' ||
-    pType === 'augmented_assignment'
-  ) {
-    return parent.childForFieldName('left')?.id === node.id
+  if (pType === 'expression_list') {
+    const owner = parent.parent
+    return (
+      !!owner &&
+      GO_LEFT_EXPRESSION_LIST_OWNER_TYPES.has(owner.type) &&
+      owner.childForFieldName('left')?.id === parent.id
+    )
   }
-  if (pType === 'variable_assignment' || pType === 'variable_declarator') {
-    return parent.childForFieldName('name')?.id === node.id
+  const writeField = WRITE_FIELD_BY_PARENT_TYPE.get(pType)
+  if (writeField) {
+    return parent.childForFieldName(writeField)?.id === node.id
+  }
+  if (pType === 'parameter_declaration' || pType === 'variadic_parameter_declaration') {
+    return parent.childrenForFieldName('name').some((child) => child?.id === node.id)
   }
   return (
     pType === 'parameters' ||
+    pType === 'formal_parameters' ||
     pType === 'typed_parameter' ||
-    pType === 'default_parameter' ||
     pType === 'simple_parameter'
   )
 }
@@ -72,7 +102,10 @@ export async function collectDocumentHighlightsForSymbol(
       const declKeys = new Set<string>()
       const bareName =
         grammarId === 'php' && symbolName.startsWith('$') ? symbolName.slice(1) : symbolName
-      for (const capture of grammar.query.captures(tree.rootNode)) {
+      // Not `captures()`: it is quadratic when many matches share a node, as in a large `module.exports = {...}`.
+      for (const capture of grammar.query
+        .matches(tree.rootNode)
+        .flatMap((match) => match.captures)) {
         if (
           capture.name === 'name' &&
           (capture.node.text === symbolName || capture.node.text === bareName)

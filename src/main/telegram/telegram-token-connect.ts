@@ -1,5 +1,5 @@
 // Connect a Telegram bot with a pasted @BotFather token; it answers no one until its pair code claims it.
-import type { Bot } from '../../shared/bot-types'
+import { botTelegramBots, type Bot } from '../../shared/bot-types'
 import {
   BOT_TELEGRAM_CONNECT_FAILED,
   BOT_TELEGRAM_LINK_LIMIT,
@@ -9,9 +9,13 @@ import {
   extractTelegramBotIdFromToken,
   type ConnectorTelegramClaimResult
 } from '../../shared/connector-bot-telegram-contract'
+import type { LocalConnectorConnectHost } from '../connector-cloud/local-connector-host-rpc'
+import type { TelegramBotCredential } from './telegram-credential-store'
 import type { TelegramHostService } from './telegram-host-service'
 import { telegramPairingRefusal } from './telegram-link-record'
 import { finishTelegramConnect, type UpdateBotFn } from './telegram-setup-service'
+
+type TelegramConnectHost = LocalConnectorConnectHost<TelegramHostService, TelegramBotCredential>
 
 type ClaimRpcResult =
   | { ok: true; value: ConnectorTelegramClaimResult }
@@ -19,7 +23,8 @@ type ClaimRpcResult =
 
 /** The same local connect as one-tap's handoff, with no owner yet; the token never leaves this host. */
 export async function connectTelegramWithToken(p: {
-  host: TelegramHostService
+  host: TelegramConnectHost
+  allBots?: readonly Pick<Bot, 'id' | 'telegramBots'>[]
   updateBot: UpdateBotFn
   bot: Pick<Bot, 'id' | 'telegramBots'>
   token: string
@@ -31,20 +36,44 @@ export async function connectTelegramWithToken(p: {
   if (refused) {
     return { ok: false, error: refused }
   }
+  const { host } = p
+  const recovering = typeof host === 'function'
+  let activeHost: TelegramHostService | null = recovering ? null : host
   const id = extractTelegramBotIdFromToken(p.token)
-  const known = id ? p.host.getCredential(id) : null
-  if (known && known.botId !== p.bot.id) {
+  const known = id ? (activeHost?.getCredential(id) ?? null) : null
+  const usedElsewhere =
+    (known && known.botId !== p.bot.id) ||
+    Boolean(
+      recovering &&
+      id &&
+      p.allBots?.some(
+        (entry) =>
+          entry.id !== p.bot.id && botTelegramBots(entry).some((b) => b.telegramBotId === id)
+      )
+    )
+  if (usedElsewhere) {
     return { ok: false, error: BOT_TELEGRAM_TOKEN_IN_USE }
   }
+  const savedLink =
+    recovering && id
+      ? botTelegramBots(p.bot).find((entry) => entry.telegramBotId === id)
+      : undefined
+  const connectHost: TelegramConnectHost = recovering
+    ? async (cred) => {
+        activeHost = await host(cred)
+        return activeHost
+      }
+    : host
   const res = await finishTelegramConnect({
     ...p,
+    host: connectHost,
     input: {
       botId: p.bot.id,
       token: p.token,
       // The same bot pasted again keeps whoever already claimed it.
-      ownerUserId: known?.ownerUserId,
-      ownerName: known?.ownerName,
-      ownerUsername: known?.ownerUsername,
+      ownerUserId: known?.ownerUserId ?? savedLink?.ownerTelegramUserId,
+      ownerName: known?.ownerName ?? savedLink?.ownerName,
+      ownerUsername: known?.ownerUsername ?? savedLink?.ownerUsername,
       ...(p.replaceTelegramBotId ? { replaceTelegramBotId: p.replaceTelegramBotId } : {})
     }
   })
@@ -63,7 +92,9 @@ export async function connectTelegramWithToken(p: {
           : BOT_TELEGRAM_CONNECT_FAILED
     }
   }
-  return telegramClaimState(p.host, res.bot.telegramBotId)
+  return activeHost
+    ? telegramClaimState(activeHost, res.bot.telegramBotId)
+    : { ok: false, error: BOT_TELEGRAM_CONNECT_FAILED }
 }
 
 /** Whether a bot connected by token has its owner yet, with the code to send while it does not. */
