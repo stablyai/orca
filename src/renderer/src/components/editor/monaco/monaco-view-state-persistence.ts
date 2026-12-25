@@ -167,17 +167,17 @@ export function resolveMountedEditorAutoFocus(params: {
     if (params.suppressedBySiblingReveal || params.autoFocusOwnerRef.current === false) {
       return false
     }
+    const active = typeof document !== 'undefined' ? document.activeElement : null
     if (matchedRequest) {
       if (matchedRequest.expiresAt <= Date.now()) {
         return false
       }
-      const active = typeof document !== 'undefined' ? document.activeElement : null
       return (
         active === null ||
         active === document.body ||
         active === matchedRequest.focusedAtOpen?.deref()
       )
     }
-    return true
+    return !(active instanceof Element && active.closest('[data-orca-explorer-shell]'))
   }
 }

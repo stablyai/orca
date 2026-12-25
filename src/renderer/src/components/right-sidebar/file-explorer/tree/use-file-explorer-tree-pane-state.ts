@@ -115,14 +115,7 @@ export function useFileExplorerTreePaneState({
     isDirStale,
     resetAndLoad
   } = tree
-  const {
-    setSingleSelectedPath,
-    setSelectedPaths,
-    resetSelection,
-    selectRowWithModifiers,
-    moveSelection,
-    selectedPaths
-  } = selection
+  const { setSingleSelectedPath, setSelectedPaths, resetSelection } = selection
 
   const ownerRuntimeEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (s) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
@@ -283,16 +276,18 @@ export function useFileExplorerTreePaneState({
     containerRef: rowScrolling.explorerShellRef,
     rowProjection,
     rowExpandedPaths,
-    selectedPaths,
+    selectedPaths: selection.selectedPaths,
     selectedNode,
-    selectRowWithModifiers,
-    moveSelection,
+    selectRowWithModifiers: selection.selectRowWithModifiers,
+    moveSelection: selection.moveSelection,
     inlineInput,
     startRename: inlineInputState.startRename,
     requestDelete: deletion.requestDelete,
     requestDeleteAll: deletion.requestDeleteAll,
     refreshDir,
     handleClick: handlers.handleClick,
+    handleKeyboardActivate: handlers.handleKeyboardActivate,
+    previewNode: handlers.handlePreviewNavigate,
     toggleDir,
     scrollToIndex: rowScrolling.scrollToIndex,
     onOpenSearch,

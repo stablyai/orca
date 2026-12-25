@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createEditorTabsStore } from '../editor-slice-test-harness'
+import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { captureEditorOpenLinkIntent } from '../tabs/editor-open-target-group'
 import { findReusableEditorFile, mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
 import { decisionTab } from '@/components/editor/external-changes/reload-from-disk/editor-reload-tab-state'
@@ -430,4 +431,49 @@ it('treats equivalent Windows path spellings as shared backing files without col
       makeFile({ filePath: 'C:/tmp/untitled.md', externalSshTargetId: 'ssh-b' })
     )
   ).toBe(false)
+})
+
+it('scopes pendingEditorFocusRequest clearing to the opened workspace', () => {
+  const store = createEditorTabsStore()
+  const fileAId = openEdit(store, '/repo-a/a.ts', { worktreeId: 'wt-a' }, { focusEditor: false })
+  store.getState().createUnifiedTab('wt-a', 'editor', { entityId: fileAId, label: 'a.ts' })
+  openEdit(store, '/repo-a/a.ts', { worktreeId: 'wt-a' }, { focusEditor: true })
+  expect(store.getState().pendingEditorFocusRequest?.worktreeId).toBe('wt-a')
+  expect(store.getState().pendingEditorFocusRequest?.fileId).toBe('/repo-a/a.ts')
+
+  // Foreground non-focus open in workspace B must not clear workspace A's pending focus request.
+  openEdit(store, '/repo-b/b.ts', { worktreeId: 'wt-b' }, { focusEditor: false, preview: true })
+  expect(store.getState().pendingEditorFocusRequest?.worktreeId).toBe('wt-a')
+  expect(store.getState().pendingEditorFocusRequest?.fileId).toBe('/repo-a/a.ts')
+
+  // Foreground non-focus open in workspace A supersedes workspace A's pending focus request.
+  openEdit(store, '/repo-a/c.ts', { worktreeId: 'wt-a' }, { focusEditor: false, preview: true })
+  expect(store.getState().pendingEditorFocusRequest).toBeNull()
+})
+
+it('does not let a deferred focusEditor open arm after a newer non-focus open in the same workspace', () => {
+  const store = createEditorTabsStore()
+  const fileAId = openEdit(store, '/repo-a/a.ts', { worktreeId: 'wt-a' }, { focusEditor: false })
+  const tabA = store.getState().createUnifiedTab('wt-a', 'editor', {
+    entityId: fileAId,
+    label: 'a.ts'
+  })
+  const fileCId = openEdit(store, '/repo-a/c.ts', { worktreeId: 'wt-a' }, { focusEditor: false })
+  store.getState().createUnifiedTab('wt-a', 'editor', { entityId: fileCId, label: 'c.ts' })
+  store.setState({ pendingEditorFocusRequest: null })
+
+  // Simulate a layout-owner round trip deferring fileA's focus handoff.
+  const settleTabA = beginPendingTab(tabA.id, 'wt-a', fileAId, { kind: 'open' })
+  openEdit(store, '/repo-a/a.ts', { worktreeId: 'wt-a' }, { focusEditor: true })
+  expect(store.getState().pendingEditorFocusRequest).toBeNull()
+
+  // While fileA waits on main's frame, a newer Explorer non-focus preview runs in wt-a.
+  openEdit(store, '/repo-a/b.ts', { worktreeId: 'wt-a' }, { focusEditor: false, preview: true })
+  settleTabA(tabA.id)
+  expect(store.getState().pendingEditorFocusRequest).toBeNull()
+
+  // A later explicit focus open still arms pendingEditorFocusRequest normally.
+  openEdit(store, '/repo-a/c.ts', { worktreeId: 'wt-a' }, { focusEditor: true })
+  expect(store.getState().pendingEditorFocusRequest?.fileId).toBe('/repo-a/c.ts')
+  expect(store.getState().pendingEditorFocusRequest?.worktreeId).toBe('wt-a')
 })

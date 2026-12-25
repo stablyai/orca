@@ -108,6 +108,8 @@ export type NavigationHandlers = {
   toggleDir: (worktreeId: string, dirPath: string) => void
   scrollToIndex: (index: number) => void
   focusRowAtIndex: (index: number) => void
+  onNavigateNode?: (node: TreeNode, options: { repeat: boolean }) => void
+  cancelPendingPreview?: () => void
 }
 
 export type NavigationContext = {
@@ -140,6 +142,7 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
       e.preventDefault()
       e.stopPropagation()
       ctx.handlers.moveSelection(next.dataset.compactPath, 'replace')
+      ctx.handlers.cancelPendingPreview?.()
       next.focus({ preventScroll: true })
       return true
     }
@@ -166,6 +169,7 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
   if (resolved.type === 'toggle-expand' || resolved.type === 'toggle-collapse') {
     e.preventDefault()
     e.stopPropagation()
+    ctx.handlers.cancelPendingPreview?.()
     // Projected/transient trees may disable changes to persisted expansion state.
     if (ctx.activeWorktreeId && ctx.canToggleDirectories !== false) {
       ctx.handlers.toggleDir(ctx.activeWorktreeId, resolved.dirPath)
@@ -184,6 +188,11 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
   // Match tree selection conventions: bare arrows replace, Shift+arrows extend from the anchor.
   const mode: SelectionMode = e.shiftKey && currentIndex !== null ? 'range' : 'replace'
   ctx.handlers.moveSelection(targetNode.path, mode)
+  if (mode === 'replace') {
+    ctx.handlers.onNavigateNode?.(targetNode, { repeat: e.repeat })
+  } else {
+    ctx.handlers.cancelPendingPreview?.()
+  }
 
   // Scroll before focusing so large virtualized jumps (PageDown/End) mount the target row without losing explorer focus.
   ctx.handlers.scrollToIndex(resolved.targetIndex)
