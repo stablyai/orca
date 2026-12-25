@@ -5,7 +5,7 @@ import type { BotComputerAnswer } from '../../bots/links/bot-link-host-reads'
 import type { PhoneBot } from '../../bots/core/host-bots-operations'
 import { hostBotsKey } from '../../bots/core/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { pairedNewBotComputers, type NewBotComputer } from '../../bots/create/new-bot-computers'
+export { homeNewBotComputers } from './home-new-bot-computers'
 import type { KeptComputerBots } from '../../bots/hosts/kept-computer-bots'
 import type { HomeBotFolderSource } from './home-bot-folders'
 import type { HomeBotOwnWork } from './home-bot-own-work-query'
@@ -13,8 +13,6 @@ import {
   bestHomeRoutes,
   foldComputerRead,
   homeComputerProblem,
-  keptComputerEntries,
-  placeholderComputerEntry,
   type HomeComputerEntry,
   type HomeComputerProblem
 } from './home-computer-record'
@@ -22,7 +20,8 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import type { HomeComputerBots } from './home-bots-query'
 import { liveComputerRows, nextRowsAgeChangeAt } from './home-bot-row-time'
-import { agentsByHome, keptRows, placeKey, type HomeBotRow, type Place } from './home-bot-row-views'
+import { keptEntriesWithStatus, keptRows, settledPlaceholderEntry } from './home-bot-kept-rows'
+import { agentsByHome, placeKey, type HomeBotRow, type Place } from './home-bot-row-views'
 
 export type { HomeBotRow } from './home-bot-row-views'
 export { reuseUnchangedHomeBotRows } from './home-bot-row-stability'
@@ -53,6 +52,8 @@ export type HomeBotRowsInput = {
   hostStates: Readonly<Record<string, ConnectionState>>
   /** Paired computers that answer nothing until something changes, as their Home rows say. */
   unreachableHosts: ReadonlySet<string>
+  /** Paired computers Home skipped auto-connecting (beyond limit): kept rows show Not connected instead of Offline. */
+  notConnectedHosts?: ReadonlySet<string>
   botsByHost: Readonly<Record<string, HomeComputerBots | undefined>>
   /** Each paired computer's own agents' chats and other people's work; absent unread. */
   ownWorkByHost?: Readonly<Record<string, HomeBotOwnWork>>
@@ -102,15 +103,11 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
   let awaiting = false
   const all: HomeComputerEntry[] = []
   const placeholders = new Set<HomeComputerEntry>()
-  const holdPlace = (hostId: string, mode: 'pending' | 'offline', installationId?: string) => {
-    const entry = placeholderComputerEntry(hostId, mode, installationId)
-    placeholders.add(entry)
-    all.push(entry)
-  }
   const groupsOf = new Map<string, readonly BotGroup[]>()
   const freshGroupsOf = new Map<string, readonly BotGroup[]>()
   for (const host of input.hosts) {
     const offline = input.unreachableHosts.has(host.id)
+    const notConnected = !offline && (input.notConnectedHosts?.has(host.id) ?? false)
     const read = input.botsByHost[host.id]
     const last = input.kept[host.id]
     const hydrated = input.hydrated.has(host.id)
@@ -126,14 +123,21 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       Object.entries(read.groupsByKey).forEach(([key, groups]) => freshGroupsOf.set(key, groups))
       awaiting ||= !hydrated
     } else if (last) {
-      all.push(...keptComputerEntries(last, offline ? 'offline' : 'pending', host.installationId))
+      all.push(...keptEntriesWithStatus(last, offline, notConnected, host.installationId))
       Object.entries(last.groupsByKey).forEach(([key, groups]) => groupsOf.set(key, groups))
     }
     // No answer of its own to show (none yet, a failed first read, an empty kept copy): Runs on still
     // lists the computer, Offline while it is down and Checking… while it may answer.
     if (!all.slice(start).some(isOwnEntry)) {
-      const settled = offline && hydrated
-      holdPlace(host.id, settled ? 'offline' : 'pending', host.installationId)
+      const entry = settledPlaceholderEntry(
+        host.id,
+        offline,
+        notConnected,
+        hydrated,
+        host.installationId
+      )
+      placeholders.add(entry)
+      all.push(entry)
     }
   }
   // A paired computer's Bots switch off hides its servers too, as on the desktop: in the list, Runs on and
@@ -195,9 +199,9 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     labels.set(entry.key, hostLabel)
     // A computer with no answer yet and nothing kept lists nothing; Runs on shows it, disabled.
     if (placeholders.has(entry)) {
-      if (entry.mode === 'offline') {
+      if (entry.mode === 'offline' && !entry.notConnected) {
         unavailable.push({ key: entry.pairedHostId, label: hostLabel, reason: 'unreachable' })
-      } else {
+      } else if (!entry.notConnected) {
         awaiting = true
       }
       continue
@@ -237,8 +241,18 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     const first = rows.length
     if (entry.mode !== 'live') {
       const lastActivity = input.kept[pairedHostId]?.lastActivity ?? {}
-      rows.push(...keptRows(place, answer, entry.mode, groups, lastActivity, input.now, input.t))
-      if (entry.mode === 'offline') {
+      rows.push(
+        ...keptRows(
+          place,
+          answer,
+          entry.notConnected ? 'not-connected' : entry.mode,
+          groups,
+          lastActivity,
+          input.now,
+          input.t
+        )
+      )
+      if (entry.mode === 'offline' || entry.notConnected) {
         nextTimeChangeAt = Math.min(nextTimeChangeAt, nextRowsAgeChangeAt(rows, first, input.now))
       }
     } else {
@@ -284,17 +298,4 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     activityByHost,
     nextTimeChangeAt
   }
-}
-
-/** A stale answer can still show rows, but never authorizes creation. */
-export function homeNewBotComputers(bots: HomeBots, t: Translate): NewBotComputer[] {
-  const asAnswered = bots.computers.map((computer): BotComputerAnswer & { readFailed?: true } =>
-    computer.mode === 'live'
-      ? computer
-      : {
-          ...computer,
-          answer: { kind: computer.mode === 'offline' ? 'unreachable' : 'unreadable' }
-        }
-  )
-  return pairedNewBotComputers(asAnswered, (computer) => bots.labels.get(computer.key) ?? '', t)
 }

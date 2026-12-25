@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest'
+import type { Translate } from '../i18n/mobile-i18n'
+import { hostAgents, type AgentListInput } from '../agents/agent-list-rows'
+import { buildAgentList, DEFAULT_AGENT_LIST_VIEW } from '../agents/agent-list-model'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/bot-sidebar-view'
+import { hostBotsKey } from '../bots/core/host-bots-read'
+import type { KeptComputerBots } from '../bots/hosts/kept-computer-bots'
+import { homeBotRows, homeNewBotComputers } from './bots/home-bot-rows'
+import {
+  classifyHomeHostConnection,
+  homeNotConnectedHostIds,
+  homeUnreachableHostIds,
+  type HomeHostConnectionInputs
+} from './home-host-connection-projection'
+
+const t: Translate = (_key, fallback) => fallback
+
+describe('non-auto-connected paired hosts', () => {
+  const hosts = [
+    { id: 'h1', name: 'Mac One', endpoint: 'https://h1.invalid' },
+    { id: 'h2', name: 'Mac Two', endpoint: 'https://h2.invalid' }
+  ]
+
+  const inputs: HomeHostConnectionInputs = {
+    autoConnectHostIds: ['h1'],
+    hostAttempts: {},
+    hostConnections: {},
+    hostLastConnected: { h1: 1000 },
+    hostStates: { h1: 'connected' }
+  }
+
+  it('classifies hosts beyond auto-connect limit as Not connected instead of unreachable/offline', () => {
+    const h2 = classifyHomeHostConnection(hosts[1]!, inputs, t)
+    expect(h2).toEqual({
+      state: 'disconnected',
+      verdict: { kind: 'normal', label: 'Not connected' }
+    })
+
+    expect(homeNotConnectedHostIds(hosts, inputs)).toEqual(['h2'])
+    expect(homeUnreachableHostIds(hosts, inputs, 2000, t)).toEqual([])
+  })
+
+  it('labels kept bots on un-auto-connected hosts as Not connected rather than Offline', () => {
+    const keptH2: KeptComputerBots = {
+      answers: [
+        {
+          key: hostBotsKey('h2'),
+          pairedHostId: 'h2',
+          executionHost: LOCAL_EXECUTION_HOST_ID,
+          readAt: 500,
+          answer: {
+            kind: 'bots',
+            bots: [
+              {
+                id: 'bot-1',
+                name: 'Triage Bot',
+                folder: 'triage-bot',
+                folderWorkspaceId: 'ws-triage',
+                avatar: null,
+                paused: false,
+                agent: 'claude',
+                notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+                members: [],
+                slack: null,
+                linear: null,
+                github: null,
+                chatSessionId: 'chat-1',
+                chatStartedAt: 400
+              }
+            ],
+            hideBotCreated: false,
+            view: DEFAULT_BOT_SIDEBAR_VIEW,
+            enabled: true,
+            takesCreate: true,
+            takesTemplates: false,
+            waits: {},
+            needsYou: {}
+          }
+        }
+      ],
+      groupsByKey: {},
+      lastActivity: { [`${hostBotsKey('h2')}\nbot:bot-1`]: 400 }
+    }
+
+    const result = homeBotRows({
+      hosts,
+      hostStates: { h1: 'connected' },
+      unreachableHosts: new Set(homeUnreachableHostIds(hosts, inputs, 2000, t)),
+      notConnectedHosts: new Set(homeNotConnectedHostIds(hosts, inputs)),
+      botsByHost: {},
+      freshHosts: new Set(),
+      kept: { h2: keptH2 },
+      hydrated: new Set(['h1', 'h2']),
+      worktreeInfo: {},
+      now: 60_000,
+      t
+    })
+
+    const botRow = result.rows.find((row) => row.pairedHostId === 'h2')
+    expect(botRow?.offline).toBeUndefined()
+    expect(botRow?.notConnected).toBe(true)
+    expect(botRow?.preview).toBe('Not connected')
+    expect(result.unavailable.filter((entry) => entry.key.startsWith('h2'))).toEqual([])
+
+    const newBotComputers = homeNewBotComputers(result, t)
+    expect(newBotComputers.find((c) => c.id === hostBotsKey('h2'))?.refusal).toBe('Not connected')
+  })
+
+  it('marks un-auto-connected agent hosts as notConnected rather than offline', () => {
+    const agentInput: AgentListInput = {
+      hosts,
+      hostStates: { h1: 'connected' },
+      notConnectedHosts: new Set(['h2']),
+      worktreeInfo: {
+        h2: {
+          hostId: 'h2',
+          totalWorktrees: 0,
+          activeCount: 0,
+          rows: [],
+          agents: [],
+          countsProvenAt: 500
+        }
+      },
+      now: 60_000
+    }
+    const h2Agents = hostAgents(agentInput, 'h2')
+    expect(h2Agents.offline).toBe(false)
+    expect(h2Agents.notConnected).toBe(true)
+
+    const list = buildAgentList(agentInput, {
+      view: { ...DEFAULT_AGENT_LIST_VIEW, groupBy: 'desktop' },
+      hostFilter: null,
+      query: ''
+    })
+    const h2Section = list.sections.find((section) => section.hostId === 'h2')
+    expect(h2Section?.lastSeen).toEqual({ offline: false, notConnected: true, at: 500 })
+  })
+})

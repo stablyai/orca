@@ -261,6 +261,11 @@
       "title": "Shared links",
       "bots": "Bots",
       "description": "Links you’ve published."
+    },
+    "hosts": {
+      "autoConnectLimitAll": "All",
+      "autoConnectLimitTitle": "Auto-connected hosts",
+      "autoConnectLimitHint": "Most recently used desktops kept connected on Home"
     }
   },
   "common": {

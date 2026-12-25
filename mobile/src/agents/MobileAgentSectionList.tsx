@@ -325,15 +325,17 @@ function AgentSectionHeading(props: {
   const seenAgo =
     seen?.at === undefined || now - seen.at < 60_000 ? null : formatTimeAgo(seen.at, now, t)
   const aside = seen
-    ? seen.offline
-      ? seen.at === undefined
-        ? t('agents.sections.offline', 'Offline')
+    ? seen.notConnected
+      ? t('hostScreen.hostScreenHeader.notConnected', 'Not connected')
+      : seen.offline
+        ? seen.at === undefined
+          ? t('agents.sections.offline', 'Offline')
+          : seenAgo
+            ? t('agents.sections.offlineSeenAgo', 'Offline · seen {{ago}} ago', { ago: seenAgo })
+            : t('agents.sections.offlineSeenJustNow', 'Offline · seen just now')
         : seenAgo
-          ? t('agents.sections.offlineSeenAgo', 'Offline · seen {{ago}} ago', { ago: seenAgo })
-          : t('agents.sections.offlineSeenJustNow', 'Offline · seen just now')
-      : seenAgo
-        ? t('agents.sections.seenAgo', 'Seen {{ago}} ago', { ago: seenAgo })
-        : t('agents.sections.seenJustNow', 'Seen just now')
+          ? t('agents.sections.seenAgo', 'Seen {{ago}} ago', { ago: seenAgo })
+          : t('agents.sections.seenJustNow', 'Seen just now')
     : props.nameDesktop && (section.kind === 'workspace' || section.kind === 'project')
       ? desktop
       : undefined
