@@ -6,6 +6,7 @@ import type { IMessageCard } from '../../../../../shared/connector-imessage-cont
 import { imessageState } from '@/lib/bot-imessage-state'
 import { botTarget, ownBotHost } from '@/lib/bot-hosts'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { readBotDiscord, useBotDiscord, type BotDiscordView } from '@/lib/bot-discord-state'
 import { readBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
 import { readBotLark, useBotLark, type BotLarkView } from '@/lib/bot-lark-state'
@@ -91,8 +92,10 @@ export function useBotConnectorInventory(
   const supported = useIMessageSupported(hostId)
   const card = imessageState.useView(hostId, shown && supported)
   const imessage = supported && card?.botId === bot?.id ? card : null
-  const telegram = useBotTelegram(hostId, shown)
-  const lark = useBotLark(hostId, shown)
+  // A shared bot's host refuses these two reads.
+  const shared = useIsSharedBotHost(bot?.hostId)
+  const telegram = useBotTelegram(hostId, shown && !shared)
+  const lark = useBotLark(hostId, shown && !shared)
   const github = useBotGitHub(hostId, shown)
   // No bot shown (or one without Google) reads nothing, so the host it would read is only a placeholder.
   const google = useGoogleHost(bot ? botTarget(bot) : ownBotHost().target, bot?.google === true)

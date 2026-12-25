@@ -111,9 +111,8 @@ export function revealBotSidebarRow({
     const card = found.row.querySelector<HTMLElement>('[data-worktree-card-surface]')
     scrollListToRow(found.list, card ?? found.row)
     if (focusName) {
-      // A name that can't be edited takes no focus; the box around it does.
       found.row
-        .querySelector('[data-worktree-title-inline-rename]')
+        .querySelector<HTMLElement>('[data-worktree-title-inline-rename]')
         ?.closest<HTMLElement>('[tabindex="0"]')
         ?.focus({ preventScroll: true })
     }
