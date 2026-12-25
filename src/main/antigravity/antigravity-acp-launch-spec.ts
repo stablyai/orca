@@ -56,6 +56,7 @@ import { agyHomeAuthFilePaths } from './agy-non-google-auth'
 import { clearStaleAgyOverrideAuthState } from './agy-acp-auth-state'
 import { agySessionModelDiscovery } from './agy-session-model-discovery'
 import { antigravityChatNamingHome } from './antigravity-chat-naming-home'
+import { observeAntigravityContextUsage } from './context-usage/antigravity-context-observer'
 import { observeAntigravityChildSessions } from './antigravity-child-session-observer'
 import { AGY_CONVERSATION_BACKEND } from './agy-conversation-backend'
 import {
@@ -216,6 +217,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   forgetAtRestHistory: forgetReconcileCacheEntry,
   transcriptImport: ANTIGRAVITY_TRANSCRIPT_IMPORT,
   observeChildSessions: observeAntigravityChildSessions,
+  observeContextUsage: observeAntigravityContextUsage,
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,
   // Each Antigravity chat runs its own `agy acp` process with an isolated `--app-data-dir` slot.
   ...ANTIGRAVITY_SESSION_STORE_HOOKS,

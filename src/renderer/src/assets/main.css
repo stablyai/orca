@@ -156,6 +156,17 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-context-messages: var(--context-messages);
+  --color-context-system-prompt: var(--context-system-prompt);
+  --color-context-system-tools: var(--context-system-tools);
+  --color-context-skills: var(--context-skills);
+  --color-context-rules: var(--context-rules);
+  --color-context-agents: var(--context-agents);
+  --color-context-mcp: var(--context-mcp);
+  --color-context-plugins: var(--context-plugins);
+  --color-context-other: var(--context-other);
+  --color-context-cache-reused: var(--context-cache-reused);
+  --color-context-cache-fresh: var(--context-cache-fresh);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-worktree-sidebar: var(--worktree-sidebar);
@@ -443,6 +454,19 @@
   --chart-3: var(--color-blue-600);
   --chart-4: var(--color-blue-700);
   --chart-5: var(--color-blue-800);
+  /* Context-usage categories. Neighbors stay apart for color-blind readers in this order; red is
+     left out because it marks a nearly full window. */
+  --context-messages: #257de0;
+  --context-system-prompt: #f47230;
+  --context-system-tools: #00b894;
+  --context-skills: #f2a600;
+  --context-rules: #ee7fac;
+  --context-agents: #008a17;
+  --context-mcp: #6a4ce2;
+  --context-plugins: color-mix(in srgb, var(--foreground) 62%, var(--background));
+  --context-other: color-mix(in srgb, var(--foreground) 36%, var(--background));
+  --context-cache-reused: var(--context-system-tools);
+  --context-cache-fresh: var(--context-system-prompt);
   --worktree-sidebar: #f5f5f5;
   --worktree-sidebar-foreground: #0a0a0a;
   --worktree-sidebar-accent: #eaeaea;
@@ -629,6 +653,19 @@
   --chart-3: var(--color-blue-600);
   --chart-4: var(--color-blue-700);
   --chart-5: var(--color-blue-800);
+  /* Context-usage categories. Neighbors stay apart for color-blind readers in this order; red is
+     left out because it marks a nearly full window. */
+  --context-messages: #338ced;
+  --context-system-prompt: #e76624;
+  --context-system-tools: #00a888;
+  --context-skills: #d28e05;
+  --context-rules: #e24d8b;
+  --context-agents: #0aac23;
+  --context-mcp: #9887ef;
+  --context-plugins: color-mix(in srgb, var(--foreground) 62%, var(--background));
+  --context-other: color-mix(in srgb, var(--foreground) 36%, var(--background));
+  --context-cache-reused: var(--context-system-tools);
+  --context-cache-fresh: var(--context-system-prompt);
   /* Mirror light mode’s lifted worktree sidebar above the dark canvas. */
   --worktree-sidebar: #2a2a2a;
   --worktree-sidebar-foreground: #f0f0f0;

@@ -2615,6 +2615,12 @@
         "earlierMessages_one": "{{count}} earlier message in the thread",
         "earlierMessages_other": "{{count}} earlier messages in the thread"
       },
+      "contextUsage": {
+        "children": {
+          "rest_one": "{{count}} more",
+          "rest_other": "{{count}} more"
+        }
+      },
       "failureWords": {
         "accountSwitchInProgress": "{{agent}}'s setup is changing on this host. Try again after it finishes.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",

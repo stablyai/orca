@@ -1,4 +1,5 @@
 import {
+  contextUsageReset,
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage
 } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
@@ -22,6 +23,36 @@ function positiveCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
 }
 
+function nonNegativeInt(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? Math.round(value)
+    : null
+}
+
+function readCodexLastRequest(
+  value: unknown,
+  capturedAt: number
+): NonNullable<AgentSessionContextUsage['lastRequest']> {
+  const rec = readRecord(value)
+  const inputTokens = nonNegativeInt(rec.inputTokens ?? rec.input_tokens)
+  const cachedInputTokens = nonNegativeInt(
+    rec.cachedInputTokens ??
+      rec.cached_input_tokens ??
+      rec.cacheReadInputTokens ??
+      rec.cache_read_input_tokens
+  )
+  if (cachedInputTokens === null || !inputTokens) {
+    return { kind: 'unknown', capturedAt }
+  }
+  const cacheReadTokens = Math.min(cachedInputTokens, inputTokens)
+  return {
+    kind: 'measured',
+    cacheReadTokens,
+    freshInputTokens: inputTokens - cacheReadTokens,
+    capturedAt
+  }
+}
+
 // last.totalTokens measures context, including after compaction; total is cumulative thread spend.
 export function readCodexContextUsage(
   params: unknown,
@@ -36,9 +67,10 @@ export function readCodexContextUsage(
   const windowTokens = positiveCount(usage.modelContextWindow)
   if (windowTokens === null) {
     // The reading the journal already holds may be measured against another model's window.
-    return { used: { kind: 'unknown', capturedAt } }
+    return contextUsageReset(capturedAt)
   }
   return {
+    lastRequest: readCodexLastRequest(usage.last, capturedAt),
     used: {
       kind: 'report',
       // The frame names no model.

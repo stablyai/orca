@@ -26,8 +26,9 @@ import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
+import { NativeChatContextUsagePlaceholder } from '../../usage/NativeChatContextUsagePill'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
-import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
+import type { NativeChatContextUsageReading } from '../../usage/native-chat-context-usage-presentation'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
 import type { NativeChatSteerChordPreview } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 
@@ -72,7 +73,7 @@ export type NativeChatComposerActionsProps = {
   /** Present while the composer is in goal mode; the chip calls it to leave. */
   onExitGoalMode?: () => void
   /** Absent until the session has reported or the transcript can estimate. */
-  contextUsage?: NativeChatContextUsageSummary | null
+  contextUsage?: NativeChatContextUsageReading | null
   /** The chat's agent, whose permission modes the picker describes. */
   agent?: string
   /** A launch prompt: dictation is its only control; launching is the panel's. */
@@ -312,7 +313,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
             content: contextUsage ? (
               <NativeChatContextUsageRing usage={contextUsage} />
             ) : (
-              <span aria-hidden className="size-7 pointer-coarse:size-11" />
+              <NativeChatContextUsagePlaceholder />
             )
           }
         ]

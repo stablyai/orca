@@ -24342,9 +24342,13 @@
       "contextUsage": {
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
         "percentLabel": "已使用 {{percent}}% 的上下文",
-        "title": "上下文",
         "estimated": "根據上一次回應的估算值。",
         "deferredNote": "按需載入，不計入已用總量。",
+        "windowTitle": "上下文視窗",
+        "usedPercent": "已使用 {{percent}}%",
+        "pending": "上下文已變更，下次回覆後更新",
+        "used": "已使用",
+        "breakdownEstimated": "分類為估算值，已按實際用量折算。",
         "categories": {
           "systemPrompt": "系統提示詞",
           "systemTools": "系統工具",
@@ -24358,7 +24362,28 @@
           "messages": "訊息",
           "autocompactBuffer": "自動壓縮緩衝區",
           "compactBuffer": "壓縮緩衝區",
-          "freeSpace": "剩餘空間"
+          "freeSpace": "剩餘空間",
+          "userRules": "規則",
+          "subagents": "子代理程式",
+          "plugins": "外掛程式",
+          "other": "其他開銷"
+        },
+        "children": {
+          "rest_one": "其餘 {{count}} 項",
+          "rest_other": "其餘 {{count}} 項",
+          "userMessages": "使用者訊息",
+          "assistantMessages": "助理回覆",
+          "systemMessages": "系統訊息",
+          "toolCalls": "工具呼叫",
+          "toolResults": "工具結果",
+          "attachments": "附件",
+          "checkpoints": "壓縮檢查點",
+          "otherSteps": "其他步驟"
+        },
+        "cache": {
+          "title": "快取重用",
+          "reused": "從快取重用的上下文",
+          "fresh": "此步驟新增輸入"
         }
       },
       "contextMenu": {

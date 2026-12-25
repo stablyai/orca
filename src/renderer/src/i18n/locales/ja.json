@@ -23139,7 +23139,6 @@
       "contextUsage": {
         "label": "コンテキスト {{used}} / {{window}} トークン、{{percent}}% 使用済み",
         "percentLabel": "コンテキストを {{percent}}% 使用",
-        "title": "コンテキスト",
         "estimated": "最後の応答から推定。",
         "deferredNote": "必要時に読み込まれます。使用量には含まれません。",
         "categories": {

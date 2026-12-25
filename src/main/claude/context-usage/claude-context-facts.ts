@@ -1,8 +1,7 @@
 import {
   contextTokensFromUsage,
-  MAX_CONTEXT_MODEL_ID_CHARS,
+  contextUsageReset,
   sameAgentSessionContextUsageFacts,
-  type AgentSessionContextReport,
   type AgentSessionContextUsage,
   type AgentSessionContextWindow
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
@@ -13,13 +12,14 @@ import {
   claudeContextResetKind,
   claudeContextWindowFromResult,
   claudeContextWindowHint,
-  claudeTokenUsage,
+  type ClaudeContextReport,
   type ClaudeContextReportListener,
   type ClaudeContextReportTarget,
   type ClaudeMainThreadModel
 } from './claude-context-usage'
 import type { ClaudeOpenTurn, ClaudeStoppedTurnEnd } from '../structured/turns/claude-open-turn'
-import { claudeRecord, claudeText } from '../structured/journal/claude-structured-item-translation'
+import { ClaudeRequestUsage } from './claude-request-usage'
+import { claudeText } from '../structured/journal/claude-structured-item-translation'
 import { claudeChecksContextWithoutQueueing } from '../cli-capabilities/claude-hook-event-versions'
 import type { ClaudeTurnEnd } from '../structured/turns/claude-turn-lifecycle-item'
 import { isRootClaudeFrame } from '../structured/turns/claude-turn-opening'
@@ -50,6 +50,7 @@ export class ClaudeContextFacts {
   private asksMidTurn = false
   /** The Claude CLI version named by the latest root init. */
   cliVersion: string | null = null
+  private readonly requests = new ClaudeRequestUsage()
   private lastResponse: string | null = null
   private livePublished = false
   private readonly throttle = new TurnContextUsageThrottle<{
@@ -105,7 +106,7 @@ export class ClaudeContextFacts {
       this.knownWindowTokens = this.windowHint
     }
     const reset = claudeContextResetKind(message)
-    if (reset) {
+    if (reset && isRootClaudeFrame(message)) {
       this.forget(observedAt, reset === 'compaction')
     }
   }
@@ -128,14 +129,12 @@ export class ClaudeContextFacts {
     if (message.type !== 'assistant' || !isRootClaudeFrame(message)) {
       return
     }
-    const response = claudeRecord(message.message)
-    // Synthetic responses have zero usage and placeholder models.
-    const usage = claudeTokenUsage(response?.usage)
-    if (!usage || contextTokensFromUsage(usage) === 0) {
+    const turnIdentity = this.turn.identity
+    const response = this.requests.observeResponse(message.message, turnIdentity, observedAt)
+    if (!response) {
       return
     }
-    const named = claudeText(response?.model)
-    const model = named && named.length <= MAX_CONTEXT_MODEL_ID_CHARS ? named : null
+    const { usage, model, lastRequest } = response
     if (model) {
       this.mainModel = { ...this.mainModel, responseModel: model }
     }
@@ -156,7 +155,7 @@ export class ClaudeContextFacts {
       return
     }
     this.servedModel = model ?? this.servedModel
-    const dedupe = JSON.stringify([this.turn.id, usage])
+    const dedupe = JSON.stringify([this.turn.id, usage, lastRequest.kind])
     if (dedupe === this.lastResponse && !this.throttle.hasPending) {
       return
     }
@@ -167,9 +166,9 @@ export class ClaudeContextFacts {
     }
     const contextUsage: AgentSessionContextUsage = {
       used: { kind: 'estimate', usage, capturedAt: observedAt },
+      lastRequest,
       ...(window ? { window } : {})
     }
-    const turnIdentity = this.turn.identity
     if (this.knownWindowTokens === null && this.asksMidTurn && !this.windowAsked) {
       // Estimates cannot draw the ring without a window, so ask now instead of at settle.
       this.windowAsked = true
@@ -252,34 +251,32 @@ export class ClaudeContextFacts {
   /** A report asked for before a newer used count retains only the window; otherwise it also replaces usage. */
   recordReport(
     target: ClaudeContextReportTarget,
-    report: AgentSessionContextReport,
+    answer: ClaudeContextReport,
     askedAt: number
   ): void {
-    const window = { tokens: report.windowTokens, capturedAt: report.capturedAt }
     // Keep the response-model baseline so a later root-model switch is still caught.
     if (this.servedModel === STALE) {
       this.servedModel = null
     }
     this.windowReported = true
     // Before the first turn exists, retain the report's window for the first response.
-    this.windowHint = report.windowTokens
-    this.knownWindowTokens = report.windowTokens
-    if (askedAt !== this.usedCounts) {
-      this.write({ window }, undefined, target)
-      return
-    }
-    if (target) {
+    this.windowHint = answer.windowTokens
+    this.knownWindowTokens = answer.windowTokens
+    const replacesUsed = askedAt === this.usedCounts
+    if (replacesUsed && target) {
       this.throttle.recordPersisted({
         turnKey: agentJournalItemKey(target),
-        usedTokens: report.usedTokens,
-        windowTokens: report.windowTokens,
-        at: report.capturedAt
+        usedTokens: answer.usedTokens,
+        windowTokens: answer.windowTokens,
+        at: answer.capturedAt
       })
-    } else {
+    } else if (replacesUsed) {
       this.throttle.clear()
     }
-    this.write({ used: { kind: 'report', ...report }, window }, undefined, target)
-    this.setLiveContextUsage(null)
+    this.write(this.requests.reportUsage(target, answer, replacesUsed), undefined, target)
+    if (replacesUsed) {
+      this.setLiveContextUsage(null)
+    }
   }
 
   subscribeReportRequests(listener: ClaudeContextReportListener): () => void {
@@ -322,9 +319,10 @@ export class ClaudeContextFacts {
 
   private forget(observedAt: number, requestReport: boolean): void {
     this.markActivity()
+    this.requests.forget()
     this.lastResponse = null
     this.throttle.clear()
-    this.write({ used: { kind: 'unknown', capturedAt: observedAt } })
+    this.write(contextUsageReset(observedAt))
     this.setLiveContextUsage(null)
     if (requestReport) {
       this.requestReport(this.turn.identity)

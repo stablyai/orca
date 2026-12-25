@@ -2,6 +2,7 @@ import type {
   ForeignSqliteReaderRequest,
   ForeignSqliteReaderResponse
 } from './foreign-sqlite-reader-protocol'
+import { readAntigravityContext } from './readers/antigravity-context'
 import { readBrowserHistorySqlite } from './readers/browser-history'
 import { readCursorProfile } from './readers/cursor-profile'
 import { readOpenCodeBinderSessions } from './readers/opencode-binder-sessions'
@@ -22,6 +23,8 @@ export function handleForeignSqliteReaderRequest(
   const { id, kind } = request
   try {
     switch (kind) {
+      case 'antigravityContext':
+        return { id, ok: true, value: readAntigravityContext(request.dbPath) }
       case 'cursorProfile':
         return { id, ok: true, value: readCursorProfile(request.dbPath) }
       case 'openCodeBinderSessions':

@@ -93,6 +93,7 @@ export function closeAcpSessionJournal(
   session.journalClosed = reason
   session.prompts.clear()
   session.turns.end(reason, cause)
+  session.lane.translator.context?.disposeObserver()
   session.lane.apply([{ type: 'session.ended', verdict, endedAt }])
   session.lane.flush()
   session.lane.dispose()

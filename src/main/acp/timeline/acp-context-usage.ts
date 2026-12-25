@@ -1,3 +1,4 @@
+import type { AcpContextObserver } from './acp-context-observer'
 import { AcpHiddenContextReport } from '../turns/acp-hidden-context-report'
 import {
   sameAgentSessionContextUsageFacts,
@@ -20,6 +21,89 @@ export class AcpContextTimeline {
   private lastEmitted?: { turn: string | undefined; usage: AgentSessionContextUsage }
   private responded = false
   private reportsUsed = false
+  private observer?: AcpContextObserver
+  private apply?: (events: ProviderTimelineEvent[]) => void
+  private generation = 0
+  private held?: { update: UsageUpdate; at: number; join: ProviderTimelineJoin }
+  private deadline?: ReturnType<typeof setTimeout>
+
+  observe(observer: AcpContextObserver, apply: (events: ProviderTimelineEvent[]) => void): void {
+    this.disposeObserver()
+    this.observer = observer
+    this.apply = apply
+  }
+
+  disposeObserver(): void {
+    this.release()
+    this.cancelPending()
+    this.observer = undefined
+    this.apply = undefined
+  }
+
+  cancelPending(): void {
+    this.generation++
+    clearTimeout(this.deadline)
+    this.held = undefined
+    this.observer?.cancel()
+  }
+
+  cancelIfCompacted(
+    events: ProviderTimelineEvent[] | undefined
+  ): ProviderTimelineEvent[] | undefined {
+    if (events?.some((event) => event.type === 'context.usage')) {
+      this.cancelPending()
+    }
+    return events
+  }
+
+  usageUpdate(
+    update: UsageUpdate,
+    at: number,
+    join: ProviderTimelineJoin
+  ): ProviderTimelineEvent[] {
+    if (!this.observer) {
+      return this.update(acpWindowUsage(update, at), join)
+    }
+    if (!this.observer.healthy) {
+      return this.update(this.fallback(update, at), join)
+    }
+    const generation = ++this.generation
+    clearTimeout(this.deadline)
+    this.held = { update, at, join }
+    this.deadline = setTimeout(() => this.release(), 1_200)
+    this.deadline.unref()
+    this.observer.request(update.used, at, (usage) => {
+      if (this.generation !== generation) {
+        return
+      }
+      if (!usage) {
+        this.release()
+        return
+      }
+      // A match may still upgrade a released estimate until another update or reset.
+      this.held = undefined
+      clearTimeout(this.deadline)
+      this.apply?.(this.update(usage, join))
+    })
+    return []
+  }
+
+  private fallback(update: UsageUpdate, at: number): AgentSessionContextUsage {
+    return {
+      window: { tokens: this.observer?.windowTokens ?? update.size, capturedAt: at },
+      used: acpUsedEstimate(update.used, at),
+      lastRequest: { kind: 'unknown', capturedAt: at }
+    }
+  }
+
+  private release(): void {
+    const held = this.held
+    this.held = undefined
+    clearTimeout(this.deadline)
+    if (held) {
+      this.apply?.(this.update(this.fallback(held.update, held.at), held.join))
+    }
+  }
 
   beginLoad(hasPrompt = false): void {
     if (hasPrompt || this.loading) {
@@ -106,9 +190,10 @@ export class AcpContextTimeline {
     this.window = validWindow ?? this.window
     const merged: AgentSessionContextUsage = {
       ...(usage.used ? { used: usage.used } : {}),
-      ...(this.window ? { window: this.window } : {})
+      ...(this.window ? { window: this.window } : {}),
+      ...(usage.lastRequest ? { lastRequest: usage.lastRequest } : {})
     }
-    if (!merged.used && !merged.window) {
+    if (!merged.used && !merged.window && !merged.lastRequest) {
       return []
     }
     if (
@@ -137,9 +222,12 @@ export class AcpContextTimeline {
     }
     const validWindow = next.window && next.window.tokens > 0 ? next.window : undefined
     this.window = validWindow ?? this.window
+    // A replayed request is not the newest one, so its `lastRequest` is dropped. An observed session
+    // voids it too, or the row's measured split would sit under the replayed count.
     const sanitized: AgentSessionContextUsage = {
       ...(next.used ? { used: next.used } : {}),
-      ...(this.window ? { window: this.window } : {})
+      ...(this.window ? { window: this.window } : {}),
+      ...(next.used && this.observer ? { lastRequest: { kind: 'unknown', capturedAt: at } } : {})
     }
     if (!sanitized.used && !sanitized.window) {
       return []

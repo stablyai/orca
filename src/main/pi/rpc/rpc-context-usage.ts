@@ -1,4 +1,9 @@
 import { z } from 'zod'
+import {
+  contextUsageReset,
+  type AgentSessionContextLastRequest,
+  type AgentSessionContextUsed
+} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { piRpcUsageSchema } from './rpc-protocol'
@@ -19,6 +24,8 @@ const statsSchema = lazyZodSchema(() =>
 export class PiRpcContextUsage {
   private model?: PiRpcModel
   private compactedTokens?: number
+  private lastRequest?: AgentSessionContextLastRequest
+  private sawCache = false
 
   constructor(
     private readonly hooks?: {
@@ -28,9 +35,15 @@ export class PiRpcContextUsage {
     private readonly activeTurn?: () => string | undefined
   ) {}
 
-  compacting(): ProviderTimelineEvent[] {
+  private reset(): void {
     this.compactedTokens = undefined
-    return [{ type: 'context.usage', usage: { used: { kind: 'unknown', capturedAt: Date.now() } } }]
+    this.lastRequest = undefined
+    this.sawCache = false
+  }
+
+  compacting(): ProviderTimelineEvent[] {
+    this.reset()
+    return [{ type: 'context.usage', usage: contextUsageReset(Date.now()) }]
   }
 
   compacted(result: unknown): void {
@@ -45,20 +58,25 @@ export class PiRpcContextUsage {
   ): { readBack: boolean; events: ProviderTimelineEvent[] } {
     const readBack = model?.id !== this.model?.id || model?.provider !== this.model?.provider
     const switched = readBack && this.model !== undefined
+    if (switched) {
+      this.reset()
+    }
     this.model = model
     this.hooks?.onModelInForce?.(model)
-    const events: ProviderTimelineEvent[] =
+    const events: ProviderTimelineEvent[] = []
+    const window =
       model?.contextWindow && model.contextWindow > 0
-        ? [
-            {
-              type: 'context.usage',
-              usage: {
-                window: { tokens: model.contextWindow, capturedAt: at },
-                ...(switched ? { used: { kind: 'unknown' as const, capturedAt: at } } : {})
-              }
-            }
-          ]
-        : []
+        ? { tokens: model.contextWindow, capturedAt: at }
+        : undefined
+    if (window || switched) {
+      events.push({
+        type: 'context.usage',
+        usage: {
+          ...(window ? { window } : {}),
+          ...(switched ? contextUsageReset(at) : {})
+        }
+      })
+    }
     return { readBack, events }
   }
 
@@ -68,21 +86,27 @@ export class PiRpcContextUsage {
       return []
     }
     this.compactedTokens = undefined
-    this.hooks?.onUsageObserved?.(
-      usage.data.input + usage.data.output + usage.data.cacheRead + usage.data.cacheWrite,
-      this.activeTurn?.()
-    )
+    const { input, output, cacheWrite, cacheRead } = usage.data
+    // Pi also sends zeros when a provider omits both cache counters.
+    this.sawCache ||= cacheRead + cacheWrite > 0
+    const freshInputTokens = input + cacheWrite
+    this.lastRequest =
+      this.sawCache && freshInputTokens + cacheRead > 0
+        ? { kind: 'measured', cacheReadTokens: cacheRead, freshInputTokens, capturedAt: at }
+        : { kind: 'unknown', capturedAt: at }
+    this.hooks?.onUsageObserved?.(freshInputTokens + cacheRead + output, this.activeTurn?.())
     return [
       {
         type: 'context.usage',
         usage: {
+          lastRequest: this.lastRequest,
           used: {
             kind: 'estimate',
             usage: {
-              inputTokens: usage.data.input,
-              outputTokens: usage.data.output,
-              cacheCreationInputTokens: usage.data.cacheWrite,
-              cacheReadInputTokens: usage.data.cacheRead
+              inputTokens: input,
+              outputTokens: output,
+              cacheCreationInputTokens: cacheWrite,
+              cacheReadInputTokens: cacheRead
             },
             capturedAt: at
           }
@@ -99,35 +123,40 @@ export class PiRpcContextUsage {
     }
     if (context.tokens != null) {
       this.hooks?.onUsageObserved?.(context.tokens, this.activeTurn?.())
+    } else {
+      this.lastRequest = undefined
     }
+    const used: AgentSessionContextUsed | undefined =
+      context.tokens != null
+        ? {
+            kind: 'report',
+            model: this.model ? `${this.model.provider}/${this.model.id}` : 'unknown',
+            usedTokens: context.tokens,
+            windowTokens: context.contextWindow,
+            percentage: context.percent ?? (context.tokens / context.contextWindow) * 100,
+            categories: [],
+            capturedAt: at
+          }
+        : this.compactedTokens === undefined
+          ? undefined
+          : {
+              kind: 'estimate',
+              usage: {
+                inputTokens: this.compactedTokens,
+                outputTokens: 0,
+                cacheCreationInputTokens: 0,
+                cacheReadInputTokens: 0
+              },
+              capturedAt: at
+            }
     return [
       {
         type: 'context.usage',
         usage: {
           window: { tokens: context.contextWindow, capturedAt: at },
-          used:
-            context.tokens == null
-              ? this.compactedTokens === undefined
-                ? { kind: 'unknown', capturedAt: at }
-                : {
-                    kind: 'estimate',
-                    usage: {
-                      inputTokens: this.compactedTokens,
-                      outputTokens: 0,
-                      cacheCreationInputTokens: 0,
-                      cacheReadInputTokens: 0
-                    },
-                    capturedAt: at
-                  }
-              : {
-                  kind: 'report',
-                  model: this.model ? `${this.model.provider}/${this.model.id}` : 'unknown',
-                  usedTokens: context.tokens,
-                  windowTokens: context.contextWindow,
-                  percentage: context.percent ?? (context.tokens / context.contextWindow) * 100,
-                  categories: [],
-                  capturedAt: at
-                }
+          ...(used
+            ? { used, lastRequest: this.lastRequest ?? { kind: 'unknown', capturedAt: at } }
+            : contextUsageReset(at))
         }
       }
     ]

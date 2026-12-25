@@ -96,6 +96,7 @@ export class AcpTimelineTranslator {
   }
 
   dispose(): void {
+    this.context.disposeObserver()
     this.failures.provisional.dispose()
     this.prompts.dispose()
     this.ownership.dispose()
@@ -190,9 +191,8 @@ export class AcpTimelineTranslator {
   reconcileBackgroundTask = (taskId: string): ProviderTimelineEvent[] =>
     this.backgroundTasks.reconcile(taskId, this.options.sessionId)
 
-  sessionEvent(event: AcpSessionEvent, at: number): ProviderTimelineEvent[] {
-    const params = event.kind === 'known' ? event.notification : event.raw
-    return this.notification('session/update', params, at)
+  sessionEvent(ev: AcpSessionEvent, at: number): ProviderTimelineEvent[] {
+    return this.notification('session/update', ev.kind === 'known' ? ev.notification : ev.raw, at)
   }
 
   notification(method: string, params: unknown, at: number): ProviderTimelineEvent[] {
@@ -289,15 +289,16 @@ export class AcpTimelineTranslator {
   }
 
   /** The running prompt whose end abandons this request, when the agent never withdraws it. */
-  abandoningPrompt(method: string, params: unknown): string | undefined {
-    return this.dialect.requestEndsWithPrompt?.(method, params)
+  abandoningPrompt = (method: string, params: unknown): string | undefined =>
+    this.dialect.requestEndsWithPrompt?.(method, params)
       ? this.prompts.current?.clientMessageId
       : undefined
-  }
 
   // Write failure reasons before ending the turn so their rows join it.
   private endTurn(turn: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {
-    const events = this.prompts.endCompaction(turn, ending, this.failures) ?? [
+    const events = this.context.cancelIfCompacted(
+      this.prompts.endCompaction(turn, ending, this.failures)
+    ) ?? [
       ...this.failures.settlePending(turn, ending.stopReason, this.emitStandardUpdate),
       ...this.agentTurns.background(turn, ending, this.options.sessionId),
       ...this.failures.ended(turn, ending),
@@ -341,8 +342,6 @@ export class AcpTimelineTranslator {
     this.failures.provisional.clearTurn(turn)
     this.ownership.end(turn)
     this.context.clearEmitted()
-    if (this.activeTurn === turn) {
-      this.activeTurn = undefined
-    }
+    this.activeTurn = this.activeTurn === turn ? undefined : this.activeTurn
   }
 }

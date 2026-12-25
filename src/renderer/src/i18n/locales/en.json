@@ -24370,9 +24370,13 @@
       "contextUsage": {
         "label": "Context {{used}} of {{window}} tokens, {{percent}}% used",
         "percentLabel": "Context {{percent}}% used",
-        "title": "Context",
         "estimated": "Estimated from the last response.",
         "deferredNote": "Loaded on demand. Not counted in the used total.",
+        "windowTitle": "Context window",
+        "usedPercent": "{{percent}}% used",
+        "pending": "Context changed. Updates after the next reply.",
+        "used": "Used",
+        "breakdownEstimated": "Categories are estimates, scaled to actual usage.",
         "categories": {
           "systemPrompt": "System prompt",
           "systemTools": "System tools",
@@ -24386,7 +24390,28 @@
           "messages": "Messages",
           "autocompactBuffer": "Autocompact buffer",
           "compactBuffer": "Compact buffer",
-          "freeSpace": "Free space"
+          "freeSpace": "Free space",
+          "userRules": "Rules",
+          "subagents": "Subagents",
+          "plugins": "Plugins",
+          "other": "Other"
+        },
+        "children": {
+          "rest_one": "{{count}} more",
+          "rest_other": "{{count}} more",
+          "userMessages": "User messages",
+          "assistantMessages": "Assistant replies",
+          "systemMessages": "System messages",
+          "toolCalls": "Tool calls",
+          "toolResults": "Tool results",
+          "attachments": "Attachments",
+          "checkpoints": "Compaction checkpoints",
+          "otherSteps": "Other steps"
+        },
+        "cache": {
+          "title": "Cache reuse",
+          "reused": "Reused from cache",
+          "fresh": "New input this step"
         }
       },
       "contextMenu": {

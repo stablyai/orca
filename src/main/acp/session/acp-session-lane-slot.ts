@@ -47,7 +47,7 @@ type LaneSlotLaunch = Pick<AcpStructuredLaunch, 'args' | 'env' | 'sessionStoreAr
   cwd?: string
   spec: Pick<
     AcpStructuredLaunch['spec'],
-    'observeChildSessions' | 'observeTurnRetries' | 'historyCatchUp'
+    'observeChildSessions' | 'observeTurnRetries' | 'observeContextUsage' | 'historyCatchUp'
   >
 }
 
@@ -90,6 +90,14 @@ export class AcpSessionLaneSlot {
     this.disposeChildObserver()
     this.lane = input.lane
     this.reattaching = input.attaching
+    const observer = input.launch.spec.observeContextUsage?.({
+      launch: input.launch,
+      providerSessionId: input.providerSessionId,
+      now: input.now
+    })
+    if (observer) {
+      input.lane.translator.context.observe(observer, (events) => input.lane.apply(events))
+    }
     this.laneBackpressured = input.lane.backpressure.isBackpressured
     this.unbindLaneBackpressure = input.lane.backpressure.onChange((backpressured) => {
       if (this.lane !== input.lane) {
@@ -248,6 +256,7 @@ export class AcpSessionLaneSlot {
   }
 
   disposeChildObserver(): void {
+    this.lane?.translator.context.disposeObserver()
     this.unbindLaneBackpressure?.()
     this.unbindLaneBackpressure = null
     this.laneBackpressured = false

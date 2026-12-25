@@ -11,11 +11,16 @@ const HEADER = /^Context window: (\d+) tokens \((\d+)% used\)$/u
 const ROW = /^ {2}(\S.*?) +\[[\u2588\u2591]+\] +\d+% +(\d+) tokens$/u
 // Savings estimates after the bars, not part of the window: `Snapcompact: …` or `Snapcompact (…):`.
 const TRAILER = /^Snapcompact\b/u
+const USED_IDS = new Map([
+  ['System prompt', 'system_prompt'],
+  ['System tools', 'system_tools'],
+  ['Messages', 'messages']
+])
 // Rows for space not in use, under the names Claude's report gives them.
-const UNUSED_ROWS: Readonly<Record<string, { id: string; name: string }>> = {
-  'Auto-compact buf': { id: 'autocompact_buffer', name: 'Autocompact buffer' },
-  Free: { id: 'free_space', name: 'Free space' }
-}
+const UNUSED_ROWS = new Map([
+  ['Auto-compact buf', { id: 'autocompact_buffer', name: 'Autocompact buffer' }],
+  ['Free', { id: 'free_space', name: 'Free space' }]
+])
 
 /** Reads `/context` (context-report.ts): a header, then one bar per category. */
 export function readOmpContextReport(text: string): AcpContextReport | null {
@@ -44,7 +49,7 @@ export function readOmpContextReport(text: string): AcpContextReport | null {
     }
     const label = row[1]!
     const tokens = Number(row[2])
-    const unused = UNUSED_ROWS[label]
+    const unused = UNUSED_ROWS.get(label)
     if (unused === undefined) {
       usedTokens += tokens
     }
@@ -52,7 +57,9 @@ export function readOmpContextReport(text: string): AcpContextReport | null {
       categories.length < MAX_CONTEXT_CATEGORIES &&
       label.length <= MAX_CONTEXT_CATEGORY_NAME_CHARS
     ) {
-      categories.push(unused ? { ...unused, tokens } : { name: label, tokens })
+      const id = USED_IDS.get(label)
+      const category = unused ?? { ...(id ? { id } : {}), name: label }
+      categories.push({ ...category, tokens })
     }
   }
   return usedTokens > 0

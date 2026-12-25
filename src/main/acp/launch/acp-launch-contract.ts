@@ -1,3 +1,4 @@
+import type { AcpContextObserverFactory } from '../timeline/acp-context-observer'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
@@ -25,6 +26,8 @@ import type {
 } from './acp-launch-observers'
 import type { AcpAuthErrorClassifier } from './acp-auth-error-classifier'
 import type { AcpConversationBackend } from './acp-conversation-backend-contract'
+
+type AcpLaunchEnv = Readonly<Record<string, string>>
 
 type AcpAuthObservedLaunch = Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
   Partial<Pick<AcpStructuredLaunch, 'command' | 'env' | 'envToDelete' | 'defaultEnv'>> & {
@@ -95,7 +98,7 @@ export type AcpSharedServerArgsResolver = (input: {
   command: string
   prefixArgs: readonly string[]
   args: readonly string[]
-  env: Readonly<Record<string, string>>
+  env: AcpLaunchEnv
   cwd?: string
   signal?: AbortSignal
 }) => Promise<readonly string[]> | readonly string[]
@@ -147,17 +150,13 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     model?: string
   }): string[]
   /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
-  userLaunchArgs?(
-    tokens: readonly string[],
-    env: Readonly<Record<string, string>>,
-    cwd?: string
-  ): string[]
+  userLaunchArgs?(tokens: readonly string[], env: AcpLaunchEnv, cwd?: string): string[]
   /** Whether `permissionMode === 'own'` launches with full-access flags per the agent's own config. */
-  ownPermissionGrantsFullAccess?(env: Readonly<Record<string, string>>): Promise<boolean>
+  ownPermissionGrantsFullAccess?(env: AcpLaunchEnv): Promise<boolean>
   /** The model (name or id) the agent's own settings start it on, which its ACP server does not
    *  apply to a new session. */
   configuredModel?(
-    env: Readonly<Record<string, string>>,
+    env: AcpLaunchEnv,
     antigravityChatAuth?: AntigravityChatAuthConfig
   ): Promise<string | undefined>
   /** `configuredModel` can include an effort, which a chat that picked only that model inherits. */
@@ -165,9 +164,9 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true
   /** Applied after the account and user environment. */
-  env: Readonly<Record<string, string>>
+  env: AcpLaunchEnv
   /** Applied after scrubbing, only when `fullAccess` is granted at launch. Never set on a spec with `sharedServer` or `sharedToolProcess`. */
-  fullAccessEnv?: Readonly<Record<string, string>>
+  fullAccessEnv?: AcpLaunchEnv
   /** Process spawn working directory when the agent process must not start in the session's `cwd`. */
   processCwd?(input: {
     cwd: string
@@ -192,7 +191,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   authMethod?(input: {
     advertised: readonly string[]
     antigravityChatAuth?: AntigravityChatAuthConfig
-    env: Readonly<Record<string, string>>
+    env: AcpLaunchEnv
   }): string | undefined
   /** Authenticate before opening or resuming a session instead of waiting for -32000. */
   authMethodBeforeSession?: true
@@ -218,7 +217,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** Arguments before `--version` when the bare flag is slow or not the chat server's version. */
   versionArgs?: readonly string[]
   /** Searched after PATH. */
-  installDirectories(input: { env: Readonly<Record<string, string>>; homePath: string }): string[]
+  installDirectories(input: { env: AcpLaunchEnv; homePath: string }): string[]
   /** Installed only on request, then kept at its pin when it `updatesToPin`; takes precedence over
    *  PATH and excludes `minimumVersions`. */
   managedRuntime?: ManagedRuntime
@@ -301,7 +300,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   resolveSessionMeta?(input: {
     initialized: acpProtocol.InitializeResponse
     cwd: string
-    env: Readonly<Record<string, string>>
+    env: AcpLaunchEnv
     signal?: AbortSignal
   }): Promise<Readonly<Record<string, unknown>> | undefined>
   launchGate?: AcpLaunchGate
@@ -323,13 +322,14 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   observeChildSessions?: AcpChildSessionObserverFactory
   /** Optional live retry observer for agents that retry internally without ACP status updates. */
   observeTurnRetries?: AcpTurnRetryObserverFactory
+  observeContextUsage?: AcpContextObserverFactory
   /** Prepares a per-chat session store (such as a derived `--app-data-dir` slot and lazy migration).
    *  Runs during launch preparation and again right before spawn if the account or direct login changed. */
   prepareSessionStore?(input: {
     sessionId: string
     dataDirectory: string
     accountHome?: AgentSessionAccountHome
-    env: Readonly<Record<string, string>>
+    env: AcpLaunchEnv
     antigravityChatAuth?: AntigravityChatAuthConfig
     resumeNativeId?: string
     assertCurrent: () => void
@@ -348,7 +348,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     targetSessionId?: string
     providerSessionId: string
     accountHome?: AgentSessionAccountHome
-    env: Readonly<Record<string, string>>
+    env: AcpLaunchEnv
     antigravityChatAuth?: AntigravityChatAuthConfig
     assertCurrent: () => void
   }): Promise<{
@@ -368,7 +368,7 @@ export type {
 /** Reads on the host the agent runs on; a missing or unreadable file contributes none. */
 export type AcpOwnMcpServersLoader = (input: {
   cwd: string
-  env: Readonly<Record<string, string>>
+  env: AcpLaunchEnv
   version: string | null
 }) => Promise<acpProtocol.McpServer[]>
 
@@ -390,7 +390,7 @@ export type AcpHostBackendInput = {
   stateDirectory: string
   /** The shell environment before the host program's scrub, for a credential that a launch on
    *  another home keeps. */
-  shellEnv?: Readonly<Record<string, string>>
+  shellEnv?: AcpLaunchEnv
   /** The account type Orca's own Chat signs in with, saved on this host. */
   settings: AcpHostBackendSettings
   /** The question comes from someone using the agent, so it may start the program to answer;
@@ -405,7 +405,7 @@ export type AcpTextTaskHome = {
   /** Read before anything is written to the home; false runs no task, as when the agent could
    *  ask for a login or would sign in differently than the chat. */
   admits(launch: {
-    env: Readonly<Record<string, string>>
+    env: AcpLaunchEnv
     envToDelete: readonly string[]
     antigravityChatAuth?: AntigravityChatAuthConfig
   }): Promise<boolean>
