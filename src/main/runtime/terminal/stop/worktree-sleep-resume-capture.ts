@@ -4,7 +4,7 @@ import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentProcessVerdict } from '#shared/agent-status/process/agent-process-presence'
 import type { PtyLaunchFacts } from '../launch/launch-evidence'
-import type { AgentResumeRecords } from './worktree-sleep-resume-recording'
+import type { AgentResumeRecords } from './agent-resume-records'
 import {
   applyWorktreeSleepResumeRecords,
   captureWorktreeSleepResumeRecords,

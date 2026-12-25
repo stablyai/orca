@@ -4,7 +4,7 @@ import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent
 import type { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { launchStatement, type PtyLaunchFacts } from '../launch/launch-evidence'
-import type { AgentResumeRecords } from './worktree-sleep-resume-recording'
+import type { AgentResumeRecords } from './agent-resume-records'
 import { quitResumeRecords, resumeStatusFromHookRow } from './hook-status-resume-records'
 
 export type QuitResumeCaptureHost = {

@@ -1,6 +1,6 @@
 import { OrcaRuntimeWithSerializeMainTerminalBuffer } from './terminal-buffer-operations'
 import { readScreenClearingBlockedTail } from '../wait/blocked-tail-screen-clear'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { TerminalHandleLeaves } from '../identity/terminal-handle-leaves'
 import { RuntimeKittyFileReader } from '../../files/paths/runtime-kitty-file-reader'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'

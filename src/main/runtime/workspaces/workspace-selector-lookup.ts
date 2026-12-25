@@ -1,5 +1,5 @@
-import type { ResolvedWorktreeCatalog } from './catalog/workspace-catalog'
-import type { RepoWorktreeScans } from './catalog/workspace-repo-scan-refresh'
+import type { ResolvedWorktreeCatalog } from './catalog/resolved-worktree-catalog'
+import type { RepoWorktreeScans } from './catalog/repo-worktree-scans'
 import type { RuntimeResolvedWorktreeCache } from './catalog/runtime-resolved-worktree-cache'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import {

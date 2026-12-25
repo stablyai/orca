@@ -1,4 +1,4 @@
-import type { MainLayoutRowClose } from './close-mobile-row-in-main-layout'
+import type { MainLayoutRowClose } from './main-layout-row-close'
 import type { SavedBrowserTabClose } from './saved-browser-tab-close'
 import type { MobileBrowserTabClose } from './mobile-browser-tab-close'
 import type { MobileEditorSessionTab } from './close-mobile-editor-session-tab'

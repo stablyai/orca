@@ -20,7 +20,7 @@ import { ProjectTerminalSpawnAdmission } from './project-terminal-spawn-admissio
 import { ProjectTerminalStop } from './project-terminal-stop'
 import { QuitResumeCapture } from './quit-resume-capture'
 import { SharedWorktreeSleeps } from './shared-worktree-sleeps'
-import { AgentResumeRecords } from './worktree-sleep-resume-recording'
+import { AgentResumeRecords } from './agent-resume-records'
 import { WorktreeSleepResumeCapturer } from './worktree-sleep-resume-capture'
 import { WorktreeTerminalClose } from './worktree-terminal-close'
 import { WorktreeTerminalSleep } from './worktree-terminal-sleep'
@@ -29,7 +29,7 @@ import {
   WorktreeTerminalStops,
   type ReadyGraphWorkspaces
 } from './worktree-terminal-stop'
-import { WorktreeTerminalInventory } from './worktree-terminal-stop-targets'
+import { WorktreeTerminalInventory } from './worktree-terminal-inventory'
 
 /** Stops, closes and puts to sleep the terminals of a worktree or project, keeping what resumes their agents. */
 export abstract class OrcaRuntimeWithWorktreeTerminalStops extends OrcaRuntimeWithClaudeAgentTeamLeads {

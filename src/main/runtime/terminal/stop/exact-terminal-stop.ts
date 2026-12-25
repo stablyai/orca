@@ -3,7 +3,7 @@ import {
   teammateOfPty
 } from '../records/runtime-terminal-state-records'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
-import type { WorktreeTerminalInventory } from './worktree-terminal-stop-targets'
+import type { WorktreeTerminalInventory } from './worktree-terminal-inventory'
 import type { TerminalIntentionalStops } from './terminal-intentional-stops'
 import type { ReadyGraphWorkspaces } from './worktree-terminal-stop'
 import { setsEqual } from '../identity/runtime-worktree-binding-index'

@@ -1,5 +1,5 @@
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
-import type { ProviderSessionHolders } from './agent-session-resume-ownership'
+import type { ProviderSessionHolders } from './provider-session-holders'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type {
   AgentSessionResumeClaims,

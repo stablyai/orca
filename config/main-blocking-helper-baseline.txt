@@ -1162,7 +1162,7 @@
 1 src/main/runtime/terminal/launch/wsl-host-windows-drive-guard.ts
 1 src/main/runtime/terminal/output/tail/terminal-history-last-output.ts
 2 src/main/runtime/terminal/output/terminal-kitty-file-read.ts
-1 src/main/runtime/workspaces/catalog/workspace-repo-scan-refresh.ts
+1 src/main/runtime/workspaces/catalog/repo-worktree-scans.ts
 1 src/main/runtime/workspaces/workspace-removal-target.ts
 1 src/main/server/serve-pairing-readiness.ts
 2 src/main/skills/cloud/skill-cloud-auth.ts

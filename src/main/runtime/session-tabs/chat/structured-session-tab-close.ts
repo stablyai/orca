@@ -1,7 +1,7 @@
 import type { ExplicitClosePtyStops } from '../terminal-retirement/explicit-terminal-close-pty-stops'
 import { MainLayoutLaunchTabs } from '../layout/main-layout-agent-launch-tabs'
 import { SessionRowTerminals } from '../terminal-retirement/session-row-terminals'
-import { MainLayoutRowClose } from '../../session-lifecycle/close/close-mobile-row-in-main-layout'
+import { MainLayoutRowClose } from '../../session-lifecycle/close/main-layout-row-close'
 import { SavedBrowserTabClose } from '../../session-lifecycle/close/saved-browser-tab-close'
 import { MobileBrowserTabClose } from '../../session-lifecycle/close/mobile-browser-tab-close'
 import { BrowserRowRetirement } from '../layout/browser-row-retirement'

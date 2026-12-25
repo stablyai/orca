@@ -1,4 +1,4 @@
-import type { HeadlessTabHydrationOptions } from '../restoration/mobile-session-hydration'
+import type { HeadlessTabHydrationOptions } from '../restoration/headless-tab-hydration'
 import type { SessionTabsInventoryPublication } from './session-tabs-inventory-publication'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'

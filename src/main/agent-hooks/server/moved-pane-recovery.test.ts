@@ -20,7 +20,7 @@ import {
 } from '../../runtime/terminal/recovery/terminal-usage-limit-onward'
 import { makeRow, NOW } from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
 import { AgentSessionResumeClaims } from '../../runtime/session-lifecycle/projection/agent-session-resume-claims'
-import { rowsReportResumeHold } from '../../runtime/session-lifecycle/projection/agent-session-resume-ownership'
+import { rowsReportResumeHold } from '../../runtime/session-lifecycle/projection/provider-session-holders'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { automaticSwitchCutIdentity } from '../../providers/accounts/automatic-account-switch'
 import { filterManagedSwitchCuts } from '../../providers/accounts/automatic-switch-onward-cuts'

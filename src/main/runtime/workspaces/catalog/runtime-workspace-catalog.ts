@@ -18,7 +18,7 @@ import type {
   AgentWorkerWorkspace,
   AgentWorkspaceSet
 } from '../process-listing/agent-workspace-set'
-import { WorkspaceSelectorLookup } from '../workspace-selectors'
+import { WorkspaceSelectorLookup } from '../workspace-selector-lookup'
 import type { RuntimeRepoSelector } from './runtime-repo-selector'
 import {
   RuntimeResolvedWorktreeCache,
@@ -26,8 +26,8 @@ import {
 } from './runtime-resolved-worktree-cache'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 import type { ScopedWorktreeReads } from './scoped-worktree-row-resolution'
-import { ResolvedWorktreeCatalog } from './workspace-catalog'
-import { RepoWorktreeScans } from './workspace-repo-scan-refresh'
+import { ResolvedWorktreeCatalog } from './resolved-worktree-catalog'
+import { RepoWorktreeScans } from './repo-worktree-scans'
 
 /** The host's workspaces: their Git scans, the listing joined from them, selectors and lineage. */
 export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithAgentOrchestrationDependencies {

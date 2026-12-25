@@ -29,7 +29,7 @@ import {
   type FolderCatalog,
   type WorkspaceSelectorOptions
 } from './catalog/workspace-selector-candidates'
-import type { WorkspaceSelectorLookup } from './workspace-selectors'
+import type { WorkspaceSelectorLookup } from './workspace-selector-lookup'
 
 export type RuntimeWorkspaceSelectionHost = {
   getStore(): RuntimeStore | null

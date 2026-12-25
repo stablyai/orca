@@ -1,4 +1,4 @@
-import { ProviderSessionHolders, rowsReportResumeHold } from './agent-session-resume-ownership'
+import { ProviderSessionHolders, rowsReportResumeHold } from './provider-session-holders'
 import { PaneOwnedResume } from './pane-owned-resume'
 import { ClientTabNavigation } from '../../client/navigation/client-tab-navigation'
 import {

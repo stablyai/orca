@@ -1,5 +1,5 @@
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { ResolvedWorktreeCatalog } from '../../../runtime/workspaces/catalog/workspace-catalog'
+import { ResolvedWorktreeCatalog } from '../../../runtime/workspaces/catalog/resolved-worktree-catalog'
 import type { ResolvedWorktree } from '../../../runtime/workspaces/catalog/runtime-worktree-path-identity'
 import { makeRepo } from '../../persistence-test-harness'
 import { Store } from '../store'

@@ -4,7 +4,7 @@ import type {
   ChatWorkerRelease
 } from '../records/runtime-terminal-state-records'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
-import type { WorktreeTerminalInventory } from './worktree-terminal-stop-targets'
+import type { WorktreeTerminalInventory } from './worktree-terminal-inventory'
 import type { TerminalIntentionalStops } from './terminal-intentional-stops'
 import type { WorktreeTerminalLeases } from './worktree-terminal-leases'
 import type { WorktreeSleepResumeRecorder } from './worktree-sleep-resume-records'

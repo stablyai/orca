@@ -1,5 +1,5 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { RepoWorktreeScans } from './workspace-repo-scan-refresh'
+import type { RepoWorktreeScans } from './repo-worktree-scans'
 import type {
   RuntimeResolvedWorktreeCache,
   ResolvedWorktreeSnapshot

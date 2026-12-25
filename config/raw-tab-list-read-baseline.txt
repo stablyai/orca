@@ -24,7 +24,7 @@
 1 src/main/runtime/rpc/methods/browser/browser-client-host.ts # census: page placements when a computer attaches, for reconnect adoption
 3 src/main/runtime/session-graph/session-graph-promotion.ts # census: every live PTY's partition during graph promotion, each partition's own list, and live PTY ids for a workspace's window holder lookup
 3 src/main/runtime/session-lifecycle/projection/agent-session-resume-claims.ts # not PTY records: a resume hold's exit watchers, kept in a map named ptys
-1 src/main/runtime/session-lifecycle/projection/agent-session-resume-ownership.ts # lookup by pane: checks whether any other live pane on the host holds the same provider session
+1 src/main/runtime/session-lifecycle/projection/provider-session-holders.ts # lookup by pane: checks whether any other live pane on the host holds the same provider session
 1 src/main/runtime/session-lifecycle/projection/antigravity-running-pane-account-move.ts # census: every live agy terminal on this machine, teammates' included, for a switch of this machine's agy login
 1 src/main/runtime/session-lifecycle/projection/automatic-terminal-adapters.ts # census: every live local PTY id on this machine, teammates' included, to validate the host account-switch holder snapshot
 1 src/main/runtime/session-lifecycle/projection/claude-running-pane-account-move.ts # census: every live Claude terminal on this machine, teammates' included, for a move of this machine's account
@@ -53,7 +53,7 @@
 1 src/main/runtime/terminal/records/pty-audience.ts # ptysVisibleTo itself: the owner-facing view of every PTY (the owner's, and a teammate's own for them)
 2 src/main/runtime/terminal/stop/project-terminal-stop.ts # teardown: a stopping project's terminals and pages
 1 src/main/runtime/terminal/stop/worktree-pty-collection.ts # teardown: a workspace's terminals to stop, each checked with ptyInList
-2 src/main/runtime/terminal/stop/worktree-terminal-stop-targets.ts # teardown: a workspace's stop targets, filtered by list after
+2 src/main/runtime/terminal/stop/worktree-terminal-inventory.ts # teardown: a workspace's stop targets, filtered by list after
 1 src/main/runtime/window-ownership/orca-runtime-window-ownership.ts # census: bind pre-existing PTYs to workspace window ownership on startup
 2 src/main/runtime/workspaces/persisted-surfaces/restored-terminal-placement.ts # lookup by pane: where a restored terminal is placed
 2 src/main/runtime/workspaces/process-listing/runtime-worktree-ps-activity.ts # census: process activity per terminal

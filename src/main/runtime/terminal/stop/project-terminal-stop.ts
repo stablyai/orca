@@ -4,7 +4,7 @@ import type {
   RuntimeLeafRecord
 } from '../records/runtime-terminal-state-records'
 import type { WorktreeTerminalLeases } from './worktree-terminal-leases'
-import type { WorktreeTerminalInventory } from './worktree-terminal-stop-targets'
+import type { WorktreeTerminalInventory } from './worktree-terminal-inventory'
 import type { ProjectTerminalSpawnAdmission } from './project-terminal-spawn-admission'
 import type { WorktreeTerminalStops } from './worktree-terminal-stop'
 import type { RuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'

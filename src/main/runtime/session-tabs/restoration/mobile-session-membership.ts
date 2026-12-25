@@ -1,5 +1,5 @@
 import type { SessionPtyRecordsRefresh } from './session-pty-records-refresh'
-import { HeadlessTabHydration } from './mobile-session-hydration'
+import { HeadlessTabHydration } from './headless-tab-hydration'
 import { SessionTabsInventoryReader } from '../inventory/session-tabs-inventory'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { hasRuntimeBrowserEngineSessionTab } from '../../browser/installation/runtime-browser-commands-factory'
