@@ -36,6 +36,7 @@ import { closingChatActsFor } from './bots-items-close-acts-for'
 import { checkBotItemCloseGuard } from './bots-items-close-guard'
 import { shouldSuppressSlackOriginAsk } from './orchestration/messaging/bot-turn-origin'
 import {
+  botOfName,
   itemLinksByUid,
   parseWritableItemLink,
   resolveItem,
@@ -255,6 +256,7 @@ const LINK = defineMethod({
     const requested = await itemLinksByUid(
       store,
       params.refs.map((ref) => parseWritableItemLink(ref, item.number)),
+      (name) => botOfName(name, writer.bot, context.runtime.bots.list()),
       item.uid
     )
     const startedBy: Record<string, string | null> =
@@ -280,7 +282,7 @@ const LINK = defineMethod({
       Date.now(),
       linkedAutomationFacts(context.runtime, links)
     )
-    return writeResult(context, outcome, writer)
+    return writeResult(context, outcome, writer, requested)
   }
 })
 

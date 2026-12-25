@@ -17,7 +17,7 @@ export async function assertItemLinkRefsSupported(
   if (!status.result.capabilities?.includes(BOTS_ITEM_LINKS_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
-      'This Orca host cannot link items to other items (item:<n>). Update Orca on that host.'
+      'This Orca host cannot link items to other items (item:<n> or item:<bot>#<n>). Update Orca on that host.'
     )
   }
 }

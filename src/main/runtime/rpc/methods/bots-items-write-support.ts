@@ -12,7 +12,9 @@ import {
   terminalItemLinkRefusal,
   terminalWorkerTargetOfRef
 } from '../../../../shared/bots/bot-item-terminal-ref'
+import type { BotItemNamedLink } from '../../../../shared/bots/bot-item-linked-item'
 import type { BotItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
+import { botOfCaller } from '../../../bots/access/bot-of-caller'
 import { botNotFound } from '../../../bots/requests/bot-request-policy'
 import { BotItemError } from '../../../bots/bot-item-error'
 import type { BotItemLinkInput, BotItemWriteOutcome } from '../../../bots/bot-items-input'
@@ -33,6 +35,8 @@ export type BotItemWriteResult = {
   unchanged?: boolean
   /** A Needs you ask that may be hard to read: why, and one tip for the bot. */
   advice?: BotItemAskAdvice
+  /** The items this write's `item:` refs named, so a mistyped number shows whose item it reached. */
+  linkedItems?: BotItemNamedLink[]
 }
 
 /** Stops a write when the caller is not a bot chat, before any store work. The writer is the session
@@ -74,7 +78,8 @@ export async function resolveItem(store: BotItemsRemote, ref: string): Promise<B
 export async function writeResult(
   context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
   outcome: BotItemWriteOutcome,
-  writer: BotItemWriter
+  writer: BotItemWriter,
+  named: readonly BotItemLinkInput[] = []
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
   const store = runtime.botItems.store()
@@ -110,22 +115,50 @@ export async function writeResult(
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()
   const { uid: _uid, eventId, ...rest } = outcome
-  return { item: item!, eventId: eventId === null ? null : botItemEventId(eventId), ...rest }
+  const linkedItems = namedItemLinks(item!, named, writer.bot.id)
+  return {
+    item: item!,
+    eventId: eventId === null ? null : botItemEventId(eventId),
+    ...rest,
+    ...(linkedItems.length > 0 ? { linkedItems } : {})
+  }
+}
+
+/** The item links among `named` as `item` now shows them, marked when not the writing bot's own. */
+export function namedItemLinks(
+  item: BotItem,
+  named: readonly BotItemLinkInput[],
+  writerBotId: string
+): BotItemNamedLink[] {
+  const refs = new Set(named.flatMap((link) => (link.kind === 'item' ? [link.ref] : [])))
+  return item.links.flatMap((link) => {
+    if (link.kind !== 'item' || !link.item || !refs.has(link.ref)) {
+      return []
+    }
+    const { number, owner, title } = link.item
+    return [{ ref: link.ref, number, owner, title, anotherBot: owner.botId !== writerBotId }]
+  })
 }
 
 /** A bot named the way mail names it, or `me`: the caller's own bot. */
 export function botNamed(value: string, writer: Bot, bots: readonly Bot[]): Bot {
-  const name = parseBotAddress(value) ?? value
-  const bot = name.toLowerCase() === 'me' ? writer : botOfAddress(bots, name)
+  const bot = botOfName(value, writer, bots)
   if (!bot) {
+    const name = parseBotAddress(value) ?? value
     throw new BotItemError('invalid_argument', botNotFound(name, bots).message)
   }
   return bot
 }
 
-/** `dispatch:<id>`, `automation:<id>`, `item:<uid or number>`, `pr:<owner/repo#n>`, a URL (a GitHub PR
- *  URL is that PR), or a path. One form per thing, so `item list --link` finds it however it was
- *  written; an `item:` link is stored by uid once `itemLinksByUid` resolves it. */
+/** `botNamed`, or null when no bot has that name (`me` with no calling bot included). */
+export function botOfName(value: string, caller: Bot | null, bots: readonly Bot[]): Bot | null {
+  const name = parseBotAddress(value) ?? value
+  return name.toLowerCase() === 'me' ? caller : botOfAddress(bots, name)
+}
+
+/** `dispatch:<id>`, `automation:<id>`, `item:<uid, number or bot#number>`, `pr:<owner/repo#n>`,
+ *  a URL (a GitHub PR URL is that PR), or a path. One form per thing, so `item list --link` finds it
+ *  however it was written; an `item:` link is stored by uid once `itemLinksByUid` resolves it. */
 export function parseItemLink(ref: string): BotItemLinkInput {
   const value = ref.trim()
   const [scheme = '', ...rest] = value.split(':')
@@ -135,7 +168,10 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   }
   if (scheme === 'item') {
     if (!body.trim()) {
-      throw new BotItemError('invalid_argument', `${value}: an item link is item:<number or uid>.`)
+      throw new BotItemError(
+        'invalid_argument',
+        `${value}: an item link is item:<number>, item:<bot>#<number> or item:<uid>.`
+      )
     }
     return { kind: 'item', ref: body.trim() }
   }
@@ -171,11 +207,12 @@ export function parseWritableItemLink(ref: string, item: number | string): BotIt
   return parsed
 }
 
-/** Each `item:` link by the uid of the item its number or uid names on this host; refused when it
- *  names no item, or `self`, the item being linked. */
+/** Each `item:` link by the uid of the item it names on this host; refused when it names no item,
+ *  another bot's than the one it says, or `self`, the item being linked. */
 export async function itemLinksByUid(
   store: BotItemsRemote,
   links: readonly BotItemLinkInput[],
+  botOf: (name: string) => Bot | null,
   self?: string
 ): Promise<BotItemLinkInput[]> {
   return Promise.all(
@@ -183,7 +220,7 @@ export async function itemLinksByUid(
       if (link.kind !== 'item') {
         return link
       }
-      const target = await linkedItemOf(store, link.ref)
+      const target = await linkedItemOf(store, link.ref, botOf)
       if (!target) {
         throw new BotItemError(
           'not_found',
@@ -198,19 +235,52 @@ export async function itemLinksByUid(
   )
 }
 
-/** The link `item list --link` finds; an `item:` naming no item matches nothing, as any other would. */
+/** The link `item list --link` finds; an `item:` naming no item matches nothing, as any other would,
+ *  and one naming the wrong bot is refused, as in a write. */
 export async function listedItemLink(
-  store: BotItemsRemote,
-  ref: string
+  params: { link?: string; callerSessionId?: string },
+  context: RpcContext
 ): Promise<BotItemLinkInput> {
-  const link = parseItemLink(ref)
-  const target = link.kind === 'item' ? await linkedItemOf(store, link.ref) : null
+  const { runtime, pairedDeviceId } = context
+  const link = parseItemLink(params.link ?? '')
+  const botOf = (name: string) =>
+    botOfName(
+      name,
+      botOfCaller(runtime, params.callerSessionId, pairedDeviceId),
+      runtime.bots.list()
+    )
+  const target =
+    link.kind === 'item' ? await linkedItemOf(runtime.botItems.store(), link.ref, botOf) : null
   return target ? { kind: 'item', ref: target.uid } : link
 }
 
-/** The item an `item:` link's number or uid names on this host. */
-async function linkedItemOf(store: BotItemsRemote, ref: string): Promise<BotItemRecord | null> {
-  return /^\d+$/.test(ref) ? store.byNumber(Number(ref)) : store.get(ref)
+/** The item an `item:` link's number, `<bot>#<number>` or uid names on this host. */
+async function linkedItemOf(
+  store: BotItemsRemote,
+  ref: string,
+  botOf: (name: string) => Bot | null
+): Promise<BotItemRecord | null> {
+  // The last `#`: a bot's name can hold one. `#4` alone is how an item whose bot is gone shows.
+  const [, name = '', number] = /^(?:(.*)#)?(\d+)$/s.exec(ref) ?? []
+  if (number === undefined) {
+    return store.get(ref)
+  }
+  const botName = name.trim()
+  const bot = botName ? botOf(botName) : null
+  if (botName && !bot) {
+    throw new BotItemError(
+      'invalid_argument',
+      `item:${ref}: no bot named ${botName} on this computer. \`orca bot list\` lists them.`
+    )
+  }
+  const target = await store.byNumber(Number(number))
+  if (bot && target && target.ownerBotId !== bot.id) {
+    throw new BotItemError(
+      'invalid_argument',
+      `item:${ref}: item ${number} is another bot's, not ${bot.name}'s. \`orca bot item show ${number}\` shows whose it is.`
+    )
+  }
+  return target
 }
 
 /** A list cursor as a list printed it. */

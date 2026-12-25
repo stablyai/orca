@@ -42,7 +42,7 @@ export type BotItemLinkRow =
       name: string | null
       on?: AutomationLabelTrigger[]
     }
-  /** Another item, opened by `uid`; `item` null when it can't be read. */
+  /** Another item, opened by its number; `item` null when it can't be read. */
   | { kind: 'item'; key: string; uid: string; item: BotItemLinkedItem | null }
 
 /** A GitHub PR or issue on one line; `title` and `state` are null until the host's cache has read it. */

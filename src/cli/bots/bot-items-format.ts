@@ -16,7 +16,11 @@ import {
   type BotItemLinkView,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
-import { botItemLinkedItemName } from '../../shared/bots/bot-item-linked-item'
+import {
+  botItemLinkedItemName,
+  botItemLinkedWords,
+  type BotItemNamedLink
+} from '../../shared/bots/bot-item-linked-item'
 
 export type BotItemWriteView = {
   item: BotItem
@@ -24,6 +28,7 @@ export type BotItemWriteView = {
   created?: boolean
   unchanged?: boolean
   advice?: { codes: string[]; tip: string }
+  linkedItems?: BotItemNamedLink[]
 }
 
 export type BotItemListView = {
@@ -52,7 +57,7 @@ function statusWord(value: unknown): string {
 }
 
 /** A title on the header's one line, however it was written. */
-function titleLine(item: BotItem): string {
+function titleLine(item: Pick<BotItem, 'title'>): string {
   return item.title.replace(/\s+/g, ' ').trim()
 }
 
@@ -75,6 +80,10 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
       ...(view.unchanged ? ['nothing changed'] : [])
     ].join(' · ')
   ]
+  for (const linked of view.linkedItems ?? []) {
+    const whose = linked.anotherBot ? " (another bot's item)" : ''
+    lines.push(`  links ${botItemLinkedItemName(linked)} · ${titleLine(linked)}${whose}`)
+  }
   if (view.advice) {
     lines.push(view.advice.tip)
   }
@@ -173,7 +182,7 @@ function linkLine(link: BotItemLinkView): string {
       return `automation:${link.ref} · ${link.name ?? 'automation'} · ${link.active ? 'on' : 'gone or off'}`
     case 'item':
       return link.item
-        ? `item:${link.ref} · ${botItemLinkedItemName(link.item)} · ${link.item.title} · ${STATUS_WORDS[link.item.status]}`
+        ? `item:${link.ref} · ${botItemLinkedItemName(link.item)} · ${titleLine(link.item)} · ${STATUS_WORDS[link.item.status]}`
         : `item:${link.ref} · not found`
   }
 }
@@ -191,7 +200,7 @@ function shownLinkLines(links: readonly BotItemLinkView[]): string[] {
   ]
 }
 
-function eventLine(event: BotItemEvent): string | null {
+function eventLine(event: BotItemEvent, links: readonly BotItemLinkView[]): string | null {
   const who =
     event.actor.kind === 'bot'
       ? ''
@@ -213,7 +222,7 @@ function eventLine(event: BotItemEvent): string | null {
       }
       case 'linked': {
         const names = linkedWaitFacts(data).map((facts) => ` (${facts.name})`)
-        return `linked ${Array.isArray(data.links) ? data.links.join(', ') : ''}${names.join('')}`
+        return `linked ${botItemLinkedWords(data.links, links).join(', ')}${names.join('')}`
       }
       case 'reassigned': {
         const [from, to] = [data.from, data.to].map((v) => {
@@ -257,7 +266,7 @@ export function formatBotItemShow(view: BotItemShowView, now = Date.now()): stri
     ...shownLinkLines(item.links),
     '',
     ...view.events.flatMap((event) => {
-      const line = eventLine(event)
+      const line = eventLine(event, item.links)
       return line === null ? [] : [line]
     }),
     ...(view.nextCursor ? [`More: --after ${view.nextCursor}`] : [])

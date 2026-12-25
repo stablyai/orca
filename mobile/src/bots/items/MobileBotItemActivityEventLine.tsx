@@ -9,6 +9,7 @@ import {
 import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-name'
 import type { Bot } from '../../../../src/shared/bot-types'
 import { linkedWaitsOnly } from '../../../../src/shared/automations/item-wait-events'
+import { botItemLinkedWords } from '../../../../src/shared/bots/bot-item-linked-item'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -123,7 +124,7 @@ export function MobileBotItemEventLine({
         <Text style={styles.line}>
           <Text style={styles.actor}>{by}</Text>{' '}
           {t('bots.items.activity.linked', 'linked {{links}}', {
-            links: Array.isArray(data.links) ? data.links.join(', ') : ''
+            links: botItemLinkedWords(data.links, item.links).join(', ')
           })}
         </Text>
       )

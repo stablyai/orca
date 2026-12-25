@@ -7,6 +7,9 @@ const ITEM_NOTES = [
   'Each text flag has a -file twin that reads a file or - (stdin), so quotes and backticks need no escaping.'
 ]
 
+const ITEM_REF_NOTE =
+  "Item numbers are shared by all bots, so item:<n> can reach another bot's item: the result names each linked item's bot, number and title. When you know whose it is, write item:<bot>#<n> (quote a name with spaces: 'item:QA Lead#4'); it links nothing if the item isn't that bot's."
+
 const WRITE_FLAGS = GLOBAL_FLAGS
 
 export const BOT_ITEM_ASK_BOOLEAN_FLAGS = ['multi'] as const
@@ -35,6 +38,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
       ...ITEM_NOTES,
       'Before adding an item about a PR, issue or thread, run `orca bot item list --link <it>`; if one already covers it, update that item.',
       'For work already underway, --link its workers (dispatch:<ctx_id>) and its PR by full URL when known; workers started later with `worker-start --item <n>` link themselves.',
+      ITEM_REF_NOTE,
       '--for bot:<name> makes the item for another bot, in its Home Chat or --chat; --chat alone makes it in another of your own chats. Either is sent as a request, carrying whom your turn is for, and a refused request makes no item.'
     ]
   },
@@ -131,7 +135,8 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     variadicPositional: true,
     notes: [
       ...ITEM_NOTES,
-      "<ref> is dispatch:<ctx_id>, automation:<id>, item:<n or uid> (another item, any bot's: link it rather than naming it in the title), pr:<owner/repo#n> (or the PR URL), a URL or a file path. Terminal handles (`term_…`, `terminal:…`) and agent session IDs (`orca_session_id:…`) are refused: hand the task to an agent already running in a terminal with `orca orchestration worker-start --terminal <handle> --item <n> --spec '...'`, which creates and links a worker. Workers started with `worker-start --item` link themselves. Items of other bots take your own workers, PRs, URLs and files too; their status stays with their bot.",
+      "<ref> is dispatch:<ctx_id>, automation:<id>, item:<n>, item:<bot>#<n> or item:<uid> (another item, any bot's: link it rather than naming it in the title), pr:<owner/repo#n> (or the PR URL), a URL or a file path. Terminal handles (`term_…`, `terminal:…`) and agent session IDs (`orca_session_id:…`) are refused: hand the task to an agent already running in a terminal with `orca orchestration worker-start --terminal <handle> --item <n> --spec '...'`, which creates and links a worker. Workers started with `worker-start --item` link themselves. Items of other bots take your own workers, PRs, URLs and files too; their status stays with their bot.",
+      ITEM_REF_NOTE,
       "Linked `.html` files in the bot's folder can be opened live in the browser: rewrite the file in place to update it and keep any assets self-contained or in a subfolder; use `item comment --file` for frozen snapshots."
     ]
   },
@@ -169,7 +174,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['here', 'everyone'],
     notes: [
       'Open items (Needs you, In progress, Waiting, Planned) by default; --all adds closed ones; --status picks exact statuses and wins over --all.',
-      '--link <ref> lists only items linking that PR, URL, file or item; a PR URL and pr:<owner/repo#n> match.',
+      '--link <ref> lists only items linking that PR, URL, file or item (item:<n> or item:<bot>#<n>); a PR URL and pr:<owner/repo#n> match.',
       '50 a page (at most 100 with --limit); pass the printed --cursor for the next page.'
     ]
   },

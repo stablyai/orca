@@ -73,7 +73,7 @@ const LIST = defineMethod({
     const limit = pageSize(params.limit, BOT_ITEM_LIMITS.listPage, BOT_ITEM_LIMITS.listPageMax)
     const cursor = parseCursor(params.cursor)
     const store = runtime.botItems.store()
-    const link = params.link !== undefined ? await listedItemLink(store, params.link) : undefined
+    const link = params.link !== undefined ? await listedItemLink(params, context) : undefined
     const page = await store.list({
       botId: bot.id,
       statuses,
