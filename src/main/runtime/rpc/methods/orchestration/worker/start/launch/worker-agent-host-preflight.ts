@@ -37,7 +37,6 @@ export async function preflightWorkerLaunchMode(
       launch: {
         preferences: AgentLaunchPreferences | undefined
         receipt: OrchestrationWorkerLaunchReceipt
-        acceptedEfforts?: readonly string[]
       }
       warning?: string
     }

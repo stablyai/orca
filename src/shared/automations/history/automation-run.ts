@@ -1,7 +1,7 @@
 import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
-import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
+import type { AutomationTriggeredBy } from '../../bots/access/bot-acts-for'
 import { AUTOMATION_RUN_FAILURE_COPY } from './automation-run-failure-copy'
 
 export type AutomationRunStatus =
@@ -110,6 +110,8 @@ export type AutomationRunUsage = {
   totalTokens: number | null
   estimatedCostUsd: number | null
   estimatedCostSource: 'api_equivalent' | null
+  /** Some of the run's tokens have no price, so `estimatedCostUsd` leaves them out. Older hosts and records omit it. */
+  hasUnpricedModels?: true
   providerSessionId: string | null
   attribution: AutomationRunUsageAttribution | null
   collectedAt: number

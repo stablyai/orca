@@ -8,10 +8,8 @@ import {
 } from '../../agent-session/options/agent-session-option-catalog'
 import { isAntigravityDiscoveredOnlyEffort } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
-import {
-  launchAcceptsChoice,
-  resolveAgentSessionOptionLaunch
-} from '../../agent-session/options/launch/agent-session-option-launch'
+import { launchAcceptsChoice } from '../../agent-session/options/launch/agent-session-option-launch-values'
+import { resolveAgentSessionOptionLaunch } from '../../agent-session/options/launch/agent-session-option-launch'
 import type { AgentLaunchSurface } from '../contracts/agent-launch-surface'
 import type { TuiAgent } from '../catalog/tui-agent'
 
@@ -29,7 +27,7 @@ export type AgentLaunchModelPreferenceRefusal = {
 }
 
 export type AgentLaunchModelPreferenceCheck =
-  | { preferences: AgentLaunchPreferences | undefined }
+  | { preferences: Omit<AgentLaunchPreferences, 'listedEfforts'> | undefined }
   | { refusal: AgentLaunchModelPreferenceRefusal }
 
 export function isStructuredOnlyWorkerLaunchPreferences(agent: TuiAgent): boolean {
@@ -49,8 +47,8 @@ export function checkAgentLaunchModelPreferences(args: {
   surface?: AgentLaunchSurface
   model?: string
   effort?: string
-  /** Host-verified efforts for this model from the execution host's discovered catalog. */
-  acceptedEfforts?: readonly string[]
+  /** Efforts the launching host's own listing offers this model; absent when it could not be read. */
+  listedEfforts?: readonly string[]
   /** Defer Antigravity discovered-only efforts (xhigh/max/none/minimal) to the execution host. */
   deferAntigravityDiscoveredEffort?: boolean
 }): AgentLaunchModelPreferenceCheck {
@@ -90,15 +88,11 @@ export function checkAgentLaunchModelPreferences(args: {
     return refuse('invalid_argument', piRefusal)
   }
 
-  const acceptedEfforts =
-    args.agent === 'antigravity' &&
-    args.deferAntigravityDiscoveredEffort === true &&
-    args.effort &&
-    isAntigravityDiscoveredOnlyEffort(args.effort)
-      ? [args.effort]
-      : args.acceptedEfforts
-
+  const effectiveListedEfforts = resolveEffectiveListedEfforts(args)
   if (args.effort) {
+    const supported = args.listedEfforts
+      ? ` Supported efforts: ${args.listedEfforts.join(', ')}.`
+      : ''
     if (args.agent === 'opencode' && args.model.includes('#')) {
       return refuse(
         'invalid_argument',
@@ -112,19 +106,17 @@ export function checkAgentLaunchModelPreferences(args: {
         ? catalog.unknownModelOptions?.find((candidate) => candidate.id === 'effort')
         : undefined)
     const accepted = option
-      ? launchAcceptsChoice(catalog, model, option, args.effort, acceptedEfforts)
-      : !model &&
-        (catalog.unknownModelLaunchOnlyEfforts?.includes(args.effort) === true ||
-          acceptedEfforts?.includes(args.effort) === true)
+      ? launchAcceptsChoice(catalog, model, option, args.effort, effectiveListedEfforts)
+      : !model && catalog.unknownModelLaunchOnlyEfforts?.includes(args.effort) === true
     if (!accepted) {
       return refuse(
         'invalid_argument',
-        `Agent ${args.agent} model ${args.model} does not support effort ${args.effort}.`
+        `Agent ${args.agent} model ${args.model} does not support effort ${args.effort}.${supported}`
       )
     }
   }
 
-  const requested: AgentLaunchPreferences = {
+  const requested: { model: string; effort?: string } = {
     model: args.model,
     ...(args.effort ? { effort: args.effort } : {})
   }
@@ -139,7 +131,7 @@ export function checkAgentLaunchModelPreferences(args: {
     [],
     undefined,
     undefined,
-    acceptedEfforts
+    effectiveListedEfforts
   )
   // OpenCode applies effort in the execution-host config overlay (2.x terminal) or ACP (chat), not CLI argv.
   if (
@@ -152,6 +144,23 @@ export function checkAgentLaunchModelPreferences(args: {
     )
   }
   return { preferences: requested }
+}
+
+function resolveEffectiveListedEfforts(args: {
+  agent: TuiAgent
+  effort?: string
+  listedEfforts?: readonly string[]
+  deferAntigravityDiscoveredEffort?: boolean
+}): readonly string[] | undefined {
+  if (
+    !args.listedEfforts &&
+    args.agent === 'antigravity' &&
+    args.deferAntigravityDiscoveredEffort === true &&
+    isAntigravityDiscoveredOnlyEffort(args.effort)
+  ) {
+    return [args.effort]
+  }
+  return args.listedEfforts
 }
 
 function refuse(

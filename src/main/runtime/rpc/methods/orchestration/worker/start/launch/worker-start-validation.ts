@@ -18,14 +18,12 @@ import { hostDetectionOptions } from '../../../../preflight/preflight'
 import type { FederationAttachStartInput } from '../../../../../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
 import {
   assertWorkerLaunchPreferencesCreateTerminal,
-  createWorkerLaunchReceipt
+  createWorkerLaunchReceipt,
+  resolveWorkerLaunchPreferences
 } from './worker-launch-preferences'
-import {
-  resolveWorkerStartAgentLaunch,
-  type WorkerStartLaunch,
-  type WorkerStartTarget
-} from './worker-antigravity-effort-preflight'
 import type { WorkerStartInput } from '../worker-start-input'
+
+type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences>
 
 const inFlightMissingAgentDetection = new Map<string, Promise<string[] | null>>()
 
@@ -140,7 +138,7 @@ export async function prepareLocalWorkerStart(args: {
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
-  resolveTarget?: () => Promise<WorkerStartTarget>
+  listedEfforts?: readonly string[]
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
@@ -159,13 +157,6 @@ export async function prepareLocalWorkerStart(args: {
       selectors: ['new-child', 'new-top-level']
     })
   }
-  const fallbackTarget = createsWorktree
-    ? params.repo
-      ? { repo: params.repo }
-      : undefined
-    : params.worktree && params.worktree !== 'current'
-      ? { worktree: params.worktree }
-      : undefined
   return resolveWorkerStartAgent({
     runtime,
     openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
@@ -174,8 +165,8 @@ export async function prepareLocalWorkerStart(args: {
     agent: params.agent,
     model: params.model,
     effort: params.effort,
+    listedEfforts: args.listedEfforts,
     inheritedLaunchPreferences: params.inheritedLaunchPreferences,
-    resolveTarget: args.resolveTarget ?? (fallbackTarget ? async () => fallbackTarget : undefined),
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
 }
@@ -185,6 +176,7 @@ export async function prepareFederationAttachmentWorkerStart(args: {
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
+  listedEfforts?: readonly string[]
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
@@ -206,11 +198,6 @@ export async function prepareFederationAttachmentWorkerStart(args: {
   if (params.terminal && params.agent) {
     throw new OrchestrationError('invalid_argument', TERMINAL_WITH_AGENT_REFUSAL)
   }
-  const federatedTarget = createsWorktree
-    ? params.repo
-      ? { repo: params.repo }
-      : undefined
-    : { worktree: params.worktree }
   return resolveWorkerStartAgent({
     runtime,
     openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
@@ -220,7 +207,7 @@ export async function prepareFederationAttachmentWorkerStart(args: {
     agent: params.agent,
     model: params.model,
     effort: params.effort,
-    resolveTarget: federatedTarget ? async () => federatedTarget : undefined,
+    listedEfforts: args.listedEfforts,
     missingAgentMessage:
       'A configured --agent is required when federated worker-start creates a terminal.'
   })
@@ -235,8 +222,8 @@ async function resolveWorkerStartAgent(args: {
   agent?: string
   model?: string
   effort?: string
+  listedEfforts?: readonly string[]
   inheritedLaunchPreferences?: boolean
-  resolveTarget?: () => Promise<WorkerStartTarget>
   missingAgentMessage: string
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const agent = args.agent
@@ -269,20 +256,22 @@ async function resolveWorkerStartAgent(args: {
   }
   if (agent) {
     args.runtime.validateOrchestrationAgentLauncher(agent)
-    return {
+    const launch = resolveWorkerLaunchPreferences({
       agent,
-      launch: await resolveWorkerStartAgentLaunch({
-        runtime: args.runtime,
-        agent,
-        openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
-        createsWorktree: args.createsWorktree,
-        surface: args.surface,
-        model: args.model,
-        effort: args.effort,
-        inheritedLaunchPreferences: args.inheritedLaunchPreferences,
-        resolveTarget: args.resolveTarget
-      })
-    }
+      openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
+      createsWorktree: args.createsWorktree,
+      ...(args.surface ? { surface: args.surface } : {}),
+      model: args.model,
+      effort: args.effort,
+      listedEfforts: args.listedEfforts,
+      inheritedLaunchPreferences: args.inheritedLaunchPreferences
+    })
+    // The command builder needs the listing that admitted this effort, or it drops the flag.
+    const preferences =
+      launch.preferences?.effort && args.listedEfforts
+        ? { ...launch.preferences, listedEfforts: args.listedEfforts }
+        : launch.preferences
+    return { agent, launch: { ...launch, preferences } }
   }
   return {
     agent: undefined,

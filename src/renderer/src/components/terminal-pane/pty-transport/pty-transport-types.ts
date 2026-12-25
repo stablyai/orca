@@ -200,9 +200,9 @@ export type PtyTransport = {
     sessionId?: string
     /** Declare hidden before spawn bytes so main’s gate/model responder owns queries from byte zero; remote runtimes ignore this local-only field. */
     initiallyHidden?: boolean
-    /** Layout-owner build: attach to `sessionId` or start nothing; main starts the pane. */
+    /** Attach to `sessionId` or start nothing; main starts the pane. */
     attachOnlyView?: true
-    /** Layout-owner build: attach to whatever main holds for this pane, sending no start input. */
+    /** Attach to whatever main holds for this pane, sending no start input. */
     attachPane?: { onReply: (reply: PaneAttachReply<unknown>) => void }
     /** Skip the incarnation-blind early pre-handler exit shortcut so reused PTY IDs verify host incarnation first. */
     verifyPreHandlerExitIncarnation?: true

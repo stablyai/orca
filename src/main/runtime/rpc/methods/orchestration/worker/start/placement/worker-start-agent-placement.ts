@@ -14,6 +14,11 @@ import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../
 import { tearDownFailedWorkerStart } from '../readiness/failed-worker-start-teardown'
 import type { WorkerStartInput } from '../worker-start-input'
 import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
+import {
+  findEarlierSameNameWorker,
+  formatSameNameWorkerWarning,
+  type SameNameWorker
+} from '../../../../../../orchestration/db/worker-dispatch/same-name-worker-start'
 import { createWorkerWorktree, type WorkerWorktreeCreationTarget } from './worker-worktree-creation'
 import { workerSurfaceFactory, type WorkerStructuredSession } from './worker-surface-factory'
 import type { ReopenedWorker, WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
@@ -68,7 +73,6 @@ type WorkerAgentPlacementArgs = {
   launch: {
     preferences: AgentLaunchPreferences | undefined
     receipt: OrchestrationWorkerLaunchReceipt
-    acceptedEfforts?: readonly string[]
   }
   effects: WorkerEffect[]
   /** Attributes a throw to the step that was running, the way the caller's own stages do. */
@@ -108,12 +112,7 @@ export async function placeWorkerAgent(
     }
   }
   const reopened =
-    existing &&
-    (await args.followUp?.reopen?.(
-      args.dispatchId,
-      args.launch.preferences,
-      args.launch.acceptedEfforts
-    ))
+    existing && (await args.followUp?.reopen?.(args.dispatchId, args.launch.preferences))
   if (existing && reopened) {
     args.effects.push({
       kind: 'terminal',
@@ -150,6 +149,7 @@ async function launchWorkerAgent(
 ): Promise<WorkerAgentPlacement> {
   const agent = requireAgent(args.agent)
   let created: Awaited<ReturnType<typeof createWorkerWorktree>> | undefined
+  let sameNameWorker: SameNameWorker | undefined
   let structuredSession: WorkerStructuredSession | null = null
   let terminalCreation: RuntimeTerminalCreate | undefined
   let startupPromptCarried = false
@@ -167,7 +167,6 @@ async function launchWorkerAgent(
           ? { kind: 'existing', worktree: existing.id }
           : { kind: 'create-worktree', create: {} },
         ...(args.launch.preferences ? { sessionOptions: args.launch.preferences } : {}),
-        ...(args.launch.acceptedEfforts ? { acceptedEfforts: args.launch.acceptedEfforts } : {}),
         launchSource: 'orchestration'
       },
       decidedMode: args.mode,
@@ -188,13 +187,19 @@ async function launchWorkerAgent(
           })
         },
         createWorktree: async ({ startupAgent, promisedAgentChat, onWorkspaceCreated }) => {
+          const target = requirePlacement(args.creationTarget)
+          sameNameWorker = await findEarlierSameNameWorker(args.runtime, args.db, {
+            dispatchId: args.dispatchId,
+            name: args.params.name,
+            repoSelector: target.repoSelector
+          })
           created = await createWorkerWorktree({
             runtime: args.runtime,
             db: args.db,
             dispatchId: args.dispatchId,
             requestedWorktree: args.requestedWorktree,
             terminalTitle: args.terminalTitle,
-            target: requirePlacement(args.creationTarget),
+            target,
             orchestrationContext: {
               taskId: args.taskId,
               orchestrationRunId: args.orchestrationRunId
@@ -206,9 +211,6 @@ async function launchWorkerAgent(
             promisedAgentChat,
             onWorkspaceCreated,
             ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
-            ...(args.launch.acceptedEfforts
-              ? { acceptedEfforts: args.launch.acceptedEfforts }
-              : {}),
             ...(startupPrompt ? { startupPrompt } : {}),
             ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
             effects: args.effects
@@ -243,7 +245,11 @@ async function launchWorkerAgent(
     })
     throw error
   }
-  const warning = joinWorkerStartWarnings(created?.warning, launched.warning)
+  const warning = joinWorkerStartWarnings(
+    created && sameNameWorker && formatSameNameWorkerWarning(sameNameWorker, created.worktree.id),
+    created?.warning,
+    launched.warning
+  )
   const agentTerminal = created?.terminalCreation ?? terminalCreation
   return {
     mode: launched.receipt,

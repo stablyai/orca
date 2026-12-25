@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
-import { detachTerminalLayoutLeaf } from '@/components/terminal-pane/layout/detach/terminal-layout-leaf-detach'
+import { detachTerminalLayoutLeaf } from '@/lib/terminal/layout/terminal-layout-leaf-detach'
 import { collapseParkedTerminalLeaf } from '@/components/terminal-pane/parking/output-watchers/parked-terminal-leaf-collapse'
 import {
   capturedPanesByTabId,
@@ -10,7 +10,7 @@ import {
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
-} from '@/components/terminal-pane/provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { releaseTerminalScrollIntentKey } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-key-store'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import { commitTerminalSurfaceClose } from '@/store/terminals/retirement/terminal-surface-close-intent'

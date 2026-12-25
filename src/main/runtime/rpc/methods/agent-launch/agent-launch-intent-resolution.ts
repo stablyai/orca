@@ -1,22 +1,21 @@
 import { decideAgentLaunchIntentMode } from '../../../../agent-launch/agent-launch-intent-mode'
 /** Resolve selectors and validate terminal reuse without creating a surface. */
 
+import { checkAgentLaunchModelPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import type {
   AgentLaunchIntent,
+  AgentLaunchMode,
   AgentLaunchTarget,
   AgentLaunchModeReceipt
 } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
+import { isAntigravityEffortLevel } from '../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-launch-surface-factories'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-launch-mode'
 import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-agent-launch-refusal'
 import {
-  isAntigravityDiscoveredOnlyEffort,
-  isAntigravityEffortLevel
-} from '../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
-import {
-  resolveAntigravityLaunchAcceptedEfforts,
+  readAntigravityLaunchListedEfforts,
   type AntigravityLaunchTarget
 } from '../../../agent-session/model-catalog/antigravity-launch-effort'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
@@ -34,18 +33,29 @@ function normalizeLaunchSessionOptions(
   if (!sessionOptions) {
     return undefined
   }
-  const model = sessionOptions.model?.trim()
-  const effort = sessionOptions.effort?.trim()
-  const modelChanged = Boolean(model) && model !== sessionOptions.model
-  const effortChanged = Boolean(effort) && effort !== sessionOptions.effort
-  if (!modelChanged && !effortChanged) {
+  const rawModel = sessionOptions.model
+  const rawEffort = sessionOptions.effort
+  const model = rawModel?.trim()
+  const effort = rawEffort?.trim()
+  if (model === rawModel && effort === rawEffort) {
     return sessionOptions
   }
-  return {
-    ...sessionOptions,
-    ...(modelChanged ? { model } : {}),
-    ...(effortChanged ? { effort } : {})
+  const next = { ...sessionOptions }
+  if (rawModel !== undefined) {
+    if (model) {
+      next.model = model
+    } else {
+      delete next.model
+    }
   }
+  if (rawEffort !== undefined) {
+    if (effort) {
+      next.effort = effort
+    } else {
+      delete next.effort
+    }
+  }
+  return Object.keys(next).length > 0 ? next : undefined
 }
 
 /** Resolve the selector once to avoid id:id: prefixes below the executor.
@@ -86,55 +96,67 @@ async function resolveAgentLaunchTarget(
   }
 }
 
-function assertValidAntigravityEffortSpelling(params: AgentLaunchParams): void {
-  if (params.reuseTerminal || params.agent !== 'antigravity') {
-    return
-  }
-  const model = params.sessionOptions?.model?.trim()
-  const effort = params.sessionOptions?.effort?.trim()
-  if (model && effort && !isAntigravityEffortLevel(effort)) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      `Agent antigravity model ${model} does not support effort ${effort}.`
-    )
-  }
-}
-
-async function resolveAgentLaunchAntigravityEfforts(
+async function resolveAgentLaunchListedEfforts(
   params: AgentLaunchParams,
+  sessionOptions: ResolvedAgentLaunchIntent['sessionOptions'],
+  mode: AgentLaunchMode,
   runtime: OrcaRuntimeService,
   antigravityTarget: AntigravityLaunchTarget
 ): Promise<readonly string[] | undefined> {
   if (params.reuseTerminal || params.agent !== 'antigravity') {
     return undefined
   }
-  const model = params.sessionOptions?.model?.trim()
-  const effort = params.sessionOptions?.effort?.trim()
-  if (!model || !isAntigravityDiscoveredOnlyEffort(effort)) {
-    return undefined
+  const explicitModel = sessionOptions?.model
+  const explicitEffort = sessionOptions?.effort
+  if (explicitModel && explicitEffort) {
+    const knownLevel = isAntigravityEffortLevel(explicitEffort)
+    const listedEfforts = knownLevel
+      ? await readAntigravityLaunchListedEfforts(
+          runtime,
+          antigravityTarget,
+          explicitModel,
+          explicitEffort,
+          params.cwd
+        )
+      : undefined
+    // Structured chats can run under non-personal Chat auth or Windows WSL where terminal listings are skipped.
+    if (mode === 'terminal' || !knownLevel || listedEfforts !== undefined) {
+      const checked = checkAgentLaunchModelPreferences({
+        agent: params.agent,
+        model: explicitModel,
+        effort: explicitEffort,
+        listedEfforts
+      })
+      if ('refusal' in checked) {
+        throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
+      }
+    }
+    return listedEfforts
   }
-  const checked = await resolveAntigravityLaunchAcceptedEfforts({
-    runtime,
-    agent: params.agent,
-    model,
-    effort,
-    target: antigravityTarget
-  })
-  if (checked.kind === 'refused') {
-    throw new OrchestrationError('invalid_argument', checked.message)
+  if (!sessionOptions && mode === 'terminal') {
+    const chatModel = params.chatOptions?.model?.trim()
+    const chatEffort = params.chatOptions?.effort?.trim()
+    if (chatModel && chatEffort && isAntigravityEffortLevel(chatEffort)) {
+      return readAntigravityLaunchListedEfforts(
+        runtime,
+        antigravityTarget,
+        chatModel,
+        chatEffort,
+        params.cwd
+      )
+    }
   }
-  return checked.kind === 'accepted' ? checked.acceptedEfforts : undefined
+  return undefined
 }
 
 function agentLaunchIntent(
   params: AgentLaunchParams,
   target: AgentLaunchTarget,
+  sessionOptions: ResolvedAgentLaunchIntent['sessionOptions'],
   /** The pane of a tab already shown for this launch; the spawn must land in it. */
-  publishedPaneKey: string | undefined,
-  acceptedEfforts?: readonly string[]
+  publishedPaneKey: string | undefined
 ): ResolvedAgentLaunchIntent {
   const paneKey = publishedPaneKey ?? params.paneKey
-  const sessionOptions = normalizeLaunchSessionOptions(params.sessionOptions)
   return {
     agent: params.agent,
     target,
@@ -152,8 +174,7 @@ function agentLaunchIntent(
     ...(params.nativeChatDefault !== undefined
       ? { nativeChatDefault: params.nativeChatDefault }
       : {}),
-    ...(params.surface ? { surface: params.surface } : {}),
-    ...(acceptedEfforts ? { acceptedEfforts } : {})
+    ...(params.surface ? { surface: params.surface } : {})
   }
 }
 
@@ -197,32 +218,35 @@ export async function resolveUnlaunchedIntent(
       runtime.requireStore().getSettings().disabledTuiAgents
     )
   }
-  assertValidAntigravityEffortSpelling(params)
+  const sessionOptions = normalizeLaunchSessionOptions(params.sessionOptions)
   const { target, antigravityTarget } = await resolveAgentLaunchTarget(params, runtime)
-  const acceptedEfforts = await resolveAgentLaunchAntigravityEfforts(
-    params,
-    runtime,
-    antigravityTarget
-  )
-  const intent = agentLaunchIntent(params, target, early?.paneKey, acceptedEfforts)
-  await validateReusedTerminal(intent, runtime)
-  const preflight = decideAgentLaunchIntentMode({ intent, runtime, ...modeOptions })
+  const baseIntent = agentLaunchIntent(params, target, sessionOptions, early?.paneKey)
+  await validateReusedTerminal(baseIntent, runtime)
+  const preflight = decideAgentLaunchIntentMode({ intent: baseIntent, runtime, ...modeOptions })
   const decidedMode =
-    intent.target.kind === 'existing'
+    baseIntent.target.kind === 'existing'
       ? await resolveAgentLaunchModeOnHost(
           runtime,
           preflight,
-          { worktreeId: intent.target.worktree },
-          intent.agent,
+          { worktreeId: baseIntent.target.worktree },
+          baseIntent.agent,
           undefined,
           {
             phase: 'before-effects',
-            agent: intent.agent,
-            workspacePath: intent.target.workspacePath,
-            cwd: intent.cwd
+            agent: baseIntent.agent,
+            workspacePath: baseIntent.target.workspacePath,
+            cwd: baseIntent.cwd
           }
         )
       : preflight
+  const listedEfforts = await resolveAgentLaunchListedEfforts(
+    params,
+    sessionOptions,
+    decidedMode.mode,
+    runtime,
+    antigravityTarget
+  )
+  const intent = listedEfforts ? { ...baseIntent, listedEfforts } : baseIntent
   assertTerminalLaunchAdmissible(intent, decidedMode.mode)
   return { intent, decidedMode }
 }

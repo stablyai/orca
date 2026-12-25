@@ -169,11 +169,11 @@ export function agentLaunchSurfaceFactory(
       options,
       viewMode,
       accountEnv,
-      acceptedEfforts,
+      listedEfforts,
       signal
     }) => {
       assertActive?.()
-      const launchPreferences = toAgentLaunchPreferences(options, agent, acceptedEfforts)
+      const launchPreferences = toAgentLaunchPreferences(options, agent, listedEfforts)
       const sessionOptions = toTerminalSessionOptionValues(options, agent)
       const attributedLaunchSource = callerLaunchSource(context, launchSource)
       // Plugin CLI prompts go through the programmatic prompt hook after the agent starts.
@@ -186,7 +186,10 @@ export function agentLaunchSurfaceFactory(
         // The user closed its tab while it waited: nothing is spawned, and that is the answer.
         terminalSpawn.rethrow(new AgentLaunchTabClosedError())
       }
-      const holder = await context.runtime.tabListHolderOf(`id:${worktreeId}`, context.callerScope)
+      const holder = await context.runtime.callerTabLists.holderOf(
+        `id:${worktreeId}`,
+        context.callerScope
+      )
       const created = context.runtime.createTerminal(`id:${worktreeId}`, {
         ...(holder ? { holder } : {}),
         // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
@@ -209,7 +212,6 @@ export function agentLaunchSurfaceFactory(
         // The model the user picked outranks configured args here too, as it does on a chat.
         ...(launchPreferences ? { launchPreferences } : {}),
         ...(sessionOptions ? { sessionOptions } : {}),
-        ...(acceptedEfforts ? { acceptedEfforts } : {}),
         // A live reserved pane would be attached, not launched into, so the runtime refuses it.
         ...(paneKey ? { ...paneIdentity(paneKey), requireFreshPane: true } : {}),
         ...(attributedLaunchSource ? { launchSource: attributedLaunchSource } : {}),

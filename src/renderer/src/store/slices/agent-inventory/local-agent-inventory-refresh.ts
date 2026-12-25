@@ -1,3 +1,4 @@
+import { emitAgentInventoryRefreshed } from './agent-inventory-refresh-events'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { filterEnabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -198,6 +199,13 @@ export function refreshLocalAgentInventory(
             )
           }
         })
+        const isWslContext =
+          Boolean(context?.wslDistro || context?.wslDefault) ||
+          (context?.projectRuntime?.status === 'resolved' &&
+            context.projectRuntime.runtime.kind === 'wsl')
+        if (options.userInitiated && !isWslContext && result.modelCatalogsExpired !== false) {
+          emitAgentInventoryRefreshed({ kind: 'local' })
+        }
       }
       return typed
     })
@@ -286,20 +294,14 @@ export function refreshLocalAgentInventory(
   return pending
 }
 
-/** Records whether a context's failed probe was an E9 refusal: a stopped distro, not a missing agent. */
+/** Records whether a context's failed probe was refused because its distro is stopped, not a missing agent. */
 export function markLocalAgentRefusal(
   lifecycle: Pick<LocalAgentInventoryLifecycle, 'refusedContextKeys' | 'stoppedContextKeys'>,
   contextKey: string,
   error: unknown
 ): void {
-  if (isWslDistroNotRunningRefusal(error)) {
-    lifecycle.refusedContextKeys.add(contextKey)
-  } else {
-    lifecycle.refusedContextKeys.delete(contextKey)
-  }
-  if (isWslDistroStoppedRefusal(error)) {
-    lifecycle.stoppedContextKeys.add(contextKey)
-  } else {
-    lifecycle.stoppedContextKeys.delete(contextKey)
-  }
+  const toggle = (keys: Set<string>, active: boolean) =>
+    active ? keys.add(contextKey) : keys.delete(contextKey)
+  toggle(lifecycle.refusedContextKeys, isWslDistroNotRunningRefusal(error))
+  toggle(lifecycle.stoppedContextKeys, isWslDistroStoppedRefusal(error))
 }

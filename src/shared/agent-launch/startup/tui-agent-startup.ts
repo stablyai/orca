@@ -1,7 +1,6 @@
 import { withoutBlockedFullAccess } from '../permissions/agent-full-access-args'
 import { withFreshOmpLaunch, isFreshOmpLaunchCommand } from './omp-fresh-launch'
 import { withOmpDraftCleanup } from './omp-draft-launch'
-import '../../agent-status/process/shell-process-detection'
 import type { SleepingAgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
 import {
   clearEnvCommand,
@@ -18,6 +17,7 @@ import { planHermesStartupQuery } from './hermes-startup-query'
 import { inlineAgentDraftFitsPlatform } from './agent-draft-platform-limit'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
+import type { AgentLaunchOptionInputs } from '../../agent-session/options/launch/agent-session-option-launch'
 import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
 import { withPlanPowerShellCallOperator } from './powershell-call-operator'
 import { argvPromptSeparator } from './argv-prompt-separator'
@@ -37,7 +37,7 @@ export type AgentStartupPlan = {
   sessionOptions?: Record<string, SessionOptionValue>
 }
 
-type AgentStartupPlanArgs = {
+type AgentStartupPlanArgs = AgentLaunchOptionInputs & {
   agent: TuiAgent
   prompt: string
   cmdOverrides: Partial<Record<TuiAgent, string>>
@@ -46,8 +46,6 @@ type AgentStartupPlanArgs = {
   allowEmptyPromptLaunch?: boolean
   agentArgs?: string | null
   agentEnv?: Record<string, string> | null
-  sessionOptions?: Record<string, SessionOptionValue>
-  sessionOptionsOverrideAgentArgs?: boolean
   /** Remote Linux deploys orca, so skip the local-only orca-ide rename. */
   isRemote?: boolean
   /** Orca types into this launch after start, so a startup update prompt would take that input. */
@@ -55,7 +53,6 @@ type AgentStartupPlanArgs = {
   antigravityAgentViewOnStart?: true
   /** Orca pastes a prompt or draft into this launch after start rather than carrying it on the line. */
   pastesPromptAfterStart?: boolean
-  acceptedEfforts?: readonly string[]
 }
 
 export function buildAgentStartupPlan(args: AgentStartupPlanArgs): AgentStartupPlan | null {
@@ -80,14 +77,14 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
     shell,
     agentArgs: usesQuery ? null : args.agentArgs,
     sessionOptions: args.sessionOptions,
+    listedEfforts: args.listedEfforts,
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
     isRemote: args.isRemote,
     suppressStartupUpdatePrompt: args.suppressStartupUpdatePrompt,
     // Agent View on Start takes whatever Orca types or pastes after start; an argv prompt reaches the composer.
     suppressAntigravityAgentView:
       args.antigravityAgentViewOnStart &&
-      Boolean(args.suppressStartupUpdatePrompt || args.pastesPromptAfterStart),
-    acceptedEfforts: args.acceptedEfforts
+      Boolean(args.suppressStartupUpdatePrompt || args.pastesPromptAfterStart)
   })
   if (!baseCommand.ok) {
     return null
@@ -113,21 +110,18 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   const agentEnv = baseCommand.startupEnv
     ? { ...args.agentEnv, ...baseCommand.startupEnv }
     : args.agentEnv
-  const basePlan = {
-    agent,
-    expectedProcess: config.expectedProcess,
-    launchConfig,
-    ...appliedSessionOptionProps(baseCommand.appliedSessionOptions)
-  }
 
   if (!trimmedPrompt) {
     if (!allowEmptyPromptLaunch) {
       return null
     }
     return {
-      ...basePlan,
+      agent,
       launchCommand,
+      expectedProcess: config.expectedProcess,
       followupPrompt: null,
+      launchConfig,
+      ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
       ...(agentEnv ? { env: { ...agentEnv } } : {})
     }
   }
@@ -145,12 +139,15 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
         ? ''
         : argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
     return {
-      ...basePlan,
+      agent,
       launchCommand:
         agent === 'omp'
           ? withFreshOmpLaunch(baseCommand.command, shell, `${promptSeparator} ${quotedPrompt}`)
           : `${launchCommand}${promptSeparator} ${quotedPrompt}`,
+      expectedProcess: config.expectedProcess,
       followupPrompt: null,
+      launchConfig,
+      ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
       ...(agent === 'codex' ? { startupCommandDelivery: 'shell-ready' as const } : {}),
       ...(agentEnv ? { env: { ...agentEnv } } : {})
     }
@@ -183,36 +180,48 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
       return null
     }
     return {
-      ...basePlan,
+      agent,
       // Hermes chat --query owns readiness/submission; Orca only bounds and quotes its native invocation.
       launchCommand: queryPlan.command,
+      expectedProcess: config.expectedProcess,
       followupPrompt: null,
+      launchConfig,
+      ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
       ...(queryPlan.env ? { env: queryPlan.env } : {})
     }
   }
 
   if (config.promptInjectionMode === 'flag-prompt-interactive' && !windowsUnsafeInlinePrompt) {
     return {
-      ...basePlan,
+      agent,
       launchCommand: `${launchCommand} --prompt-interactive ${quotedPrompt}`,
+      expectedProcess: config.expectedProcess,
       followupPrompt: null,
+      launchConfig,
+      ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
       ...(agentEnv ? { env: { ...agentEnv } } : {})
     }
   }
 
   if (config.promptInjectionMode === 'flag-interactive' && !windowsUnsafeInlinePrompt) {
     return {
-      ...basePlan,
+      agent,
       launchCommand: `${launchCommand} -i ${quotedPrompt}`,
+      expectedProcess: config.expectedProcess,
       followupPrompt: null,
+      launchConfig,
+      ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
       ...(agentEnv ? { env: { ...agentEnv } } : {})
     }
   }
 
   return {
-    ...basePlan,
+    agent,
     launchCommand,
+    expectedProcess: config.expectedProcess,
     followupPrompt: trimmedPrompt,
+    launchConfig,
+    ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
     ...(agentEnv ? { env: { ...agentEnv } } : {})
   }
 }
@@ -232,23 +241,21 @@ export type AgentDraftLaunchPlan = {
   sessionOptions?: Record<string, SessionOptionValue>
 }
 
-export function buildAgentDraftLaunchPlan(requested: {
-  agent: TuiAgent
-  draft: string
-  cmdOverrides: Partial<Record<TuiAgent, string>>
-  platform: NodeJS.Platform
-  shell?: AgentStartupShell
-  agentArgs?: string | null
-  agentEnv?: Record<string, string> | null
-  sessionOptions?: Record<string, SessionOptionValue>
-  sessionOptionsOverrideAgentArgs?: boolean
-  isRemote?: boolean
-  acceptedEfforts?: readonly string[]
-}): AgentDraftLaunchPlan | null {
+export function buildAgentDraftLaunchPlan(
+  requested: AgentLaunchOptionInputs & {
+    agent: TuiAgent
+    draft: string
+    cmdOverrides: Partial<Record<TuiAgent, string>>
+    platform: NodeJS.Platform
+    shell?: AgentStartupShell
+    agentArgs?: string | null
+    agentEnv?: Record<string, string> | null
+    isRemote?: boolean
+  }
+): AgentDraftLaunchPlan | null {
   const { agent, draft, platform } = requested
   const shell = resolveStartupShell(platform, requested.shell)
   const args = withoutBlockedFullAccess(requested, { agent, platform, shell })
-  const { cmdOverrides } = args
   const config = TUI_AGENT_CONFIG[agent]
   const trimmed = draft.trim()
   if (!trimmed) {
@@ -256,14 +263,14 @@ export function buildAgentDraftLaunchPlan(requested: {
   }
   const baseCommand = resolveAgentLaunchCommand({
     agent,
-    cmdOverrides,
+    cmdOverrides: args.cmdOverrides,
     platform,
     shell,
     agentArgs: args.agentArgs,
     sessionOptions: args.sessionOptions,
+    listedEfforts: args.listedEfforts,
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
-    isRemote: args.isRemote,
-    acceptedEfforts: args.acceptedEfforts
+    isRemote: args.isRemote
   })
   if (!baseCommand.ok) {
     return null

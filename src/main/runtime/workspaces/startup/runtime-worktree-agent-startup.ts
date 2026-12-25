@@ -56,8 +56,8 @@ type StartupEnvironment = {
   suppressStartupUpdatePrompt?: boolean
   /** Caller-supplied telemetry attribution, validated leniently at the host boundary. */
   launchSource?: string
-  /** Host-verified efforts for this launch's model (e.g. Antigravity discovered catalog). */
-  acceptedEfforts?: readonly string[]
+  /** Host-only: efforts this host's own listing offers this launch's model. */
+  listedEfforts?: readonly string[]
 }
 
 /** Choose requested, default or execution-host-detected agent; null means no agent. */
@@ -125,7 +125,7 @@ export async function buildWorktreeStartupForDraft(
     ...(agent === (environment.originalAgent ?? environment.requestedAgent)
       ? {
           ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
-          ...(environment.acceptedEfforts ? { acceptedEfforts: environment.acceptedEfforts } : {}),
+          listedEfforts: environment.listedEfforts,
           sessionOptions: environment.sessionOptions
         }
       : {})
@@ -215,9 +215,9 @@ export async function buildWorktreeStartupForAgent(
     ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
     ...(environment.extraAgentArgs ? { extraAgentArgs: environment.extraAgentArgs } : {}),
     ...(environment.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
-    ...(environment.acceptedEfforts ? { acceptedEfforts: environment.acceptedEfforts } : {}),
     sessionOptions:
-      environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences)
+      environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences),
+    listedEfforts: environment.launchPreferences?.listedEfforts
   })
   const prepared = await prepareWorktreeModelStartupInputs({
     inputs: await withAntigravityAgentViewOnStart(resolvedInputs),
@@ -275,29 +275,29 @@ export async function buildWorktreeStartupForAgent(
   }
 }
 
+type BuiltWorktreeAgentStartup = {
+  agent: TuiAgent
+  startup: WorktreeStartupLaunch
+  followup?: WorktreeStartupFollowup
+  launchRuntime: AgentLaunchRuntime | Error
+}
+
 export async function resolveWorktreeCreateAgentStartup(
   args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,
   build: (
     agent: TuiAgent,
     prompt: string | undefined,
     preferences: AgentLaunchPreferences | undefined,
-    inputs: Omit<StartupEnvironment, 'repo' | 'settings' | 'getLaunchRuntime'> & {
+    inputs: {
+      agentArgs?: string | null
+      sessionOptions?: Readonly<Record<string, SessionOptionValue>>
+      extraAgentArgs?: string
+      suppressStartupUpdatePrompt?: boolean
+      launchSource?: string
       onPromptCarry?: (carried: boolean) => void
       forceLine?: true
     }
-  ) =>
-    | Promise<{
-        agent: TuiAgent
-        startup: WorktreeStartupLaunch
-        followup?: WorktreeStartupFollowup
-        launchRuntime: AgentLaunchRuntime | Error
-      }>
-    | {
-        agent: TuiAgent
-        startup: WorktreeStartupLaunch
-        followup?: WorktreeStartupFollowup
-        launchRuntime: AgentLaunchRuntime | Error
-      }
+  ) => Promise<BuiltWorktreeAgentStartup> | BuiltWorktreeAgentStartup
 ) {
   if (args.startup || !args.startupAgent) {
     return null
@@ -308,7 +308,6 @@ export async function resolveWorktreeCreateAgentStartup(
     ...(args.startupExtraAgentArgs ? { extraAgentArgs: args.startupExtraAgentArgs } : {}),
     ...(args.startupSuppressUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
     ...(args.startupLaunchSource ? { launchSource: args.startupLaunchSource } : {}),
-    ...(args.startupAcceptedEfforts ? { acceptedEfforts: args.startupAcceptedEfforts } : {}),
     ...(args.onStartupPromptCarry ? { onPromptCarry: args.onStartupPromptCarry } : {}),
     ...(args.startupPromptCarry === 'force-line' ? { forceLine: true as const } : {})
   })

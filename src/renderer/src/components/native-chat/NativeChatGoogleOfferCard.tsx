@@ -22,6 +22,7 @@ import { useGoogleSignIn } from '../bots/google/use-google-sign-in'
 import { useTurnOnBotGoogle } from '../bots/google/use-turn-on-bot-google'
 import { giveBotGoogleAccount, readFreshBot } from '../bots/google/give-bot-google-account'
 import type { Bot } from '../../../../shared/bot-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   NativeChatCardActions,
   NativeChatCardFrame,
@@ -111,7 +112,7 @@ export function NativeChatGoogleOfferCard({
 
   const { newApp, updateNotice } = useGoogleNewApp(botTarget(bot), signIn, () => {
     void startGoogleSetupInChat(bot, 'chat', { newApp: true }).catch((error: unknown) =>
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     )
   })
 

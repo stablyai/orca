@@ -31,12 +31,7 @@ export async function launchFederatedWorkerAgent(args: {
   db: OrchestrationDb
   params: FederationAttachStartInput
   agent: TuiAgent | undefined
-  launchPreferences?: AgentLaunchPreferences | undefined
-  acceptedEfforts?: readonly string[]
-  launch?: {
-    preferences?: AgentLaunchPreferences | undefined
-    acceptedEfforts?: readonly string[]
-  }
+  launchPreferences: AgentLaunchPreferences | undefined
   /** The workspace to start in; absent creates the new top-level worktree the params describe. */
   worktree?: { id: string }
   /** The paired client that asked, so its own sidebar counts the new worktree as its own. */
@@ -60,8 +55,6 @@ export async function launchFederatedWorkerAgent(args: {
     )
   }
   const agent = args.agent
-  const launchPreferences = args.launchPreferences ?? args.launch?.preferences
-  const acceptedEfforts = args.acceptedEfforts ?? args.launch?.acceptedEfforts
   const terminalTitle = params.taskDisplayName || `worker-${params.taskId}`
   let created: { id: string } | undefined
   let terminalCreation: RuntimeTerminalCreate | undefined
@@ -74,8 +67,7 @@ export async function launchFederatedWorkerAgent(args: {
       target: args.worktree
         ? { kind: 'existing', worktree: args.worktree.id }
         : { kind: 'create-worktree', create: {} },
-      ...(launchPreferences ? { sessionOptions: launchPreferences } : {}),
-      ...(acceptedEfforts ? { acceptedEfforts } : {}),
+      ...(args.launchPreferences ? { sessionOptions: args.launchPreferences } : {}),
       launchSource: 'orchestration'
     },
     terminalOnly: true,
@@ -132,8 +124,7 @@ export async function launchFederatedWorkerAgent(args: {
           startupTitle: terminalTitle,
           startupLaunchSource: 'orchestration',
           startupSuppressUpdatePrompt: true,
-          ...(launchPreferences ? { startupLaunchPreferences: launchPreferences } : {}),
-          ...(acceptedEfforts ? { startupAcceptedEfforts: acceptedEfforts } : {}),
+          ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {}),
           activate: false,
           ...(args.creatorProvenance ? { creatorProvenance: args.creatorProvenance } : {}),
           ...(params.botOwner ? { botOwner: { ...params.botOwner, how: 'created' as const } } : {}),
@@ -217,8 +208,7 @@ export async function launchFederatedWorkerAgent(args: {
           startupAgent: agent,
           launchSource: 'orchestration',
           suppressStartupUpdatePrompt: true,
-          ...(launchPreferences ? { launchPreferences } : {}),
-          ...(acceptedEfforts ? { acceptedEfforts } : {}),
+          ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
           title: terminalTitle,
           presentation: 'background'
         })

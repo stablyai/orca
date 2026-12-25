@@ -168,7 +168,7 @@ export async function callAgentLaunch(
     )
   }
   const antigravityEffort =
-    launch.agent === 'antigravity' ? launch.sessionOptions?.effort : undefined
+    launch.agent === 'antigravity' ? launch.sessionOptions?.effort?.trim() : undefined
   if (
     isAntigravityDiscoveredOnlyEffort(antigravityEffort) &&
     !capabilities.includes(AGENT_LAUNCH_ANTIGRAVITY_DISCOVERED_EFFORT_RUNTIME_CAPABILITY)

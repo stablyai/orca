@@ -126,7 +126,7 @@ export async function beginPaneAgentLaunch(args: {
   const launchPreferences = toAgentLaunchPreferences(
     intent.sessionOptions,
     intent.agent,
-    intent.acceptedEfforts
+    intent.listedEfforts
   )
   return {
     launch: tracked,
@@ -145,7 +145,6 @@ export async function beginPaneAgentLaunch(args: {
           }
         : {}),
       ...(launchPreferences ? { launchPreferences } : {}),
-      ...(intent.acceptedEfforts ? { acceptedEfforts: intent.acceptedEfforts } : {}),
       ...(intent.launchSource ? { launchSource: intent.launchSource } : {}),
       ...(intent.cwd ? { cwd: intent.cwd } : {}),
       ...(suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt } : {})

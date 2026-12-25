@@ -87,7 +87,6 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   worktreeId: string
   agent: TuiAgent
   launchPreferences?: AgentLaunchPreferences
-  acceptedEfforts?: readonly string[]
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
   title: string
@@ -113,7 +112,6 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
     ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
-    ...(args.acceptedEfforts ? { acceptedEfforts: args.acceptedEfforts } : {}),
     title: args.title,
     // Worker creation is background work and must not pull the sidebar away.
     surfaceOwner: false

@@ -56,8 +56,8 @@ export type AgentLaunchSurfaceFactory = {
     viewMode?: 'terminal' | 'chat'
     /** Account routing overrides merged over the agent environment. */
     accountEnv?: Readonly<Record<string, string>>
-    /** Host-verified efforts for this launch's model (e.g. Antigravity discovered catalog). */
-    acceptedEfforts?: readonly string[]
+    /** Host-only: efforts this host's own listing offers this launch's model. */
+    listedEfforts?: readonly string[]
     /** The launch's caller gave up: the terminal does not spawn. */
     signal?: AbortSignal
   }): Promise<{
@@ -123,8 +123,8 @@ export type AgentLaunchWorkspaceFactory = {
     options?: Readonly<Record<string, unknown>>
     /** Account routing overrides merged over the startup agent environment. */
     accountEnv?: Readonly<Record<string, string>>
-    /** Host-verified efforts for this launch's model (e.g. Antigravity discovered catalog). */
-    acceptedEfforts?: readonly string[]
+    /** Host-only: efforts this host's own listing offers this launch's model. */
+    listedEfforts?: readonly string[]
   }): Promise<{
     worktreeId: string
     /** Host-resolved root, available only after creation. */
@@ -192,6 +192,6 @@ export function terminalLaunchInputs(intent: AgentLaunchIntent) {
     ...(intent.launchSource ? { launchSource: intent.launchSource } : {}),
     ...(intent.paneKey ? { paneKey: intent.paneKey } : {}),
     ...(intent.accountEnv ? { accountEnv: intent.accountEnv } : {}),
-    ...(intent.acceptedEfforts ? { acceptedEfforts: intent.acceptedEfforts } : {})
+    ...(intent.listedEfforts ? { listedEfforts: intent.listedEfforts } : {})
   }
 }

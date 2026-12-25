@@ -3,6 +3,7 @@ import {
   resolveWorkerConfiguredAgentParams
 } from './worker-configured-agent-preflight'
 import { formatDroppedInheritedLaunchWarning } from './worker-launch-preferences'
+import { readWorkerListedEfforts } from './worker-listed-efforts'
 import {
   prepareLocalWorkerStart,
   type prepareFederationAttachmentWorkerStart
@@ -71,22 +72,15 @@ export async function resolveLocalWorkerStartLaunch(args: {
       }
     }
   }
-  const prepared = await refuseUnmatchedWorkerSelector(targetLabel, () =>
-    prepareLocalWorkerStart({
-      params: probeDropWarning
-        ? {
-            ...launchParams,
-            model: undefined,
-            effort: undefined,
-            inheritedLaunchPreferences: false
-          }
-        : launchParams,
-      createsWorktree,
-      runtime,
-      openCodeModelLaunchSupported,
-      resolveTarget
-    })
-  )
+  const prepared = await prepareLocalWorkerStart({
+    params: probeDropWarning
+      ? { ...launchParams, model: undefined, effort: undefined, inheritedLaunchPreferences: false }
+      : launchParams,
+    createsWorktree,
+    runtime,
+    openCodeModelLaunchSupported,
+    listedEfforts: await readWorkerListedEfforts(runtime, launchParams, resolveTarget)
+  })
   const warning = probeDropWarning ?? prepared.launch.warning
   return { ...prepared, ...(warning ? { warning } : {}) }
 }
@@ -94,16 +88,21 @@ export async function resolveLocalWorkerStartLaunch(args: {
 export async function prepareFederationWorkerLaunchOnHost(
   args: Omit<
     Parameters<typeof prepareFederationAttachmentWorkerStart>[0],
-    'openCodeModelLaunchSupported'
+    'openCodeModelLaunchSupported' | 'listedEfforts'
   >
 ) {
-  const params = await resolveWorkerConfiguredAgentParams(args.runtime, args.params, async () =>
+  const resolveTarget = async () =>
     args.createsWorktree ? { repo: args.params.repo } : { worktree: args.params.worktree }
-  )
+  const params = await resolveWorkerConfiguredAgentParams(args.runtime, args.params, resolveTarget)
   const openCodeModelLaunchSupported =
     !args.createsWorktree &&
     (await probeWorkerOpenCodeModelLaunchSupport(args.runtime, params, {
       worktree: params.worktree
     }))
-  return prepareFederationConfiguredWorkerStart({ ...args, params, openCodeModelLaunchSupported })
+  return prepareFederationConfiguredWorkerStart({
+    ...args,
+    params,
+    openCodeModelLaunchSupported,
+    listedEfforts: await readWorkerListedEfforts(args.runtime, params, resolveTarget)
+  })
 }

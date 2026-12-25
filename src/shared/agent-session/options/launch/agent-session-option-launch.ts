@@ -31,6 +31,14 @@ import {
   tokenizeStartupCommand
 } from '../../../agent-launch/startup/tui-agent-startup-shell'
 import { decodeCatalogOptionValue } from '../selection/structured-agent-session-option-codec'
+import { launchModelValues } from './agent-session-option-launch-values'
+
+export type AgentLaunchOptionInputs = {
+  sessionOptions?: Record<string, SessionOptionValue>
+  /** The launching host's own listing for the requested model, which admits efforts beyond the built-in ones. */
+  listedEfforts?: readonly string[]
+  sessionOptionsOverrideAgentArgs?: boolean
+}
 
 export type ResolvedSessionOptionLaunch = {
   args: string[]
@@ -122,12 +130,26 @@ export function hasIndependentAgentLaunchOptions(
   )
 }
 
-function withLaunchPermissionArgs(
+export function resolveAgentSessionOptionLaunch(
   agent: AgentType,
   values: Record<string, SessionOptionValue> | null | undefined,
-  permissionTrailingArgs: readonly string[],
-  resolved: ResolvedSessionOptionLaunch
+  trailingAgentArgs: readonly string[] = [],
+  includeCatalogDefaults = true,
+  permissionTrailingArgs = trailingAgentArgs,
+  modelContext?: string,
+  effortContext?: string,
+  listedEfforts?: readonly string[]
 ): ResolvedSessionOptionLaunch {
+  const resolved = resolveModelOptionLaunch(
+    agent,
+    values,
+    trailingAgentArgs,
+    includeCatalogDefaults,
+    permissionTrailingArgs,
+    modelContext,
+    effortContext,
+    listedEfforts
+  )
   const permission = allowedAgentPermission(readLaunchPermissionChoice(values))
   if (!permission || !isTuiAgent(agent) || !agentPermissionHasTerminalChoice(agent, permission)) {
     return resolved
@@ -146,26 +168,24 @@ function withLaunchPermissionArgs(
   }
 }
 
-export function resolveAgentSessionOptionLaunch(
+function resolveModelOptionLaunch(
   agent: AgentType,
   values: Record<string, SessionOptionValue> | null | undefined,
-  trailingAgentArgs: readonly string[] = [],
-  includeCatalogDefaults = true,
-  permissionTrailingArgs = trailingAgentArgs,
+  trailingAgentArgs: readonly string[],
+  includeCatalogDefaults: boolean,
+  originalArgs: readonly string[],
   modelContext?: string,
   effortContext?: string,
-  acceptedEfforts?: readonly string[]
+  listedEfforts?: readonly string[]
 ): ResolvedSessionOptionLaunch {
-  const applyPermission = (resolved: ResolvedSessionOptionLaunch) =>
-    withLaunchPermissionArgs(agent, values, permissionTrailingArgs, resolved)
   if (!hasAgentModelOptionValues(values)) {
-    return applyPermission({ args: [], appliedValues: {} })
+    return { args: [], appliedValues: {} }
   }
   const catalog = getAgentSessionOptionLaunchCatalog(agent)
   const requestedModelId = typeof values?.model === 'string' ? values.model : null
   const modelId = requestedModelId ?? modelContext ?? null
   if (!catalog || !values) {
-    return applyPermission({ args: [], appliedValues: {} })
+    return { args: [], appliedValues: {} }
   }
 
   const { model, options: modelOptions } = launchOptionsFor(catalog, modelId, values)
@@ -180,7 +200,7 @@ export function resolveAgentSessionOptionLaunch(
         modelOptions,
         values,
         includeCatalogDefaults,
-        acceptedEfforts
+        listedEfforts
       ),
       ...(requestedModelId ? { model: requestedModelId } : {})
     },
@@ -230,78 +250,22 @@ export function resolveAgentSessionOptionLaunch(
     }
     const settings = option.apply.cli?.find((form) => form.kind === 'settings')
     const effective =
-      settings &&
-      agentChoiceSettingsOccurrences(agent, settings.names, permissionTrailingArgs).at(-1)
+      settings && agentChoiceSettingsOccurrences(agent, settings.names, originalArgs).at(-1)
     if (effective && !readAgentChoiceSettings(effective.value)) {
       continue
     }
-    const compiled = option.apply.launchArgs(value, permissionTrailingArgs)
+    const compiled = option.apply.launchArgs(value, originalArgs)
     args.push(...compiled)
     appliedValues[option.id] = value
   }
-  return applyPermission({ args, appliedValues })
-}
-
-/** Unlisted models also accept the catalog's launch-only efforts, which their picker menu never offers. */
-export function launchAcceptsChoice(
-  catalog: AgentSessionOptionCatalog,
-  model: CatalogModel | null | undefined,
-  option: CatalogOption,
-  value: SessionOptionValue,
-  acceptedEfforts?: readonly string[]
-): boolean {
-  return (
-    option.kind.type === 'select' &&
-    (option.kind.choices.some((choice) => choice.value === value) ||
-      (!model &&
-        option.id === 'effort' &&
-        typeof value === 'string' &&
-        (catalog.unknownModelLaunchOnlyEfforts?.includes(value) === true ||
-          acceptedEfforts?.includes(value) === true)))
-  )
-}
-
-function launchModelValues(
-  catalog: AgentSessionOptionCatalog,
-  model: CatalogModel | null,
-  options: readonly CatalogOption[],
-  values: Readonly<Record<string, unknown>>,
-  includeCatalogDefaults: boolean,
-  acceptedEfforts?: readonly string[]
-): Record<string, SessionOptionValue> {
-  return Object.fromEntries(
-    options.flatMap((option) => {
-      const raw = values[option.id]
-      const explicitValue = decodeCatalogOptionValue(
-        option.kind,
-        typeof raw === 'string' || typeof raw === 'boolean' ? raw : undefined
-      )
-      if (explicitValue !== undefined) {
-        if (
-          !model &&
-          option.kind.type === 'select' &&
-          option.kind.choices.length > 0 &&
-          !launchAcceptsChoice(catalog, model, option, explicitValue, acceptedEfforts)
-        ) {
-          return []
-        }
-        return [[option.id, explicitValue]]
-      }
-      const launchDefault =
-        !option.apply.cli?.some((form) => form.kind === 'settings') &&
-        !(option.kind.type === 'select' && option.kind.choices.length === 0)
-      return model && includeCatalogDefaults && launchDefault
-        ? [[option.id, option.kind.defaultValue]]
-        : []
-    })
-  )
+  return { args, appliedValues }
 }
 
 /** The model id a launch passes, with the options its argv composes into it (Cursor) folded in. */
 export function composeAgentLaunchModel(
   agent: AgentType,
   values: Readonly<Record<string, unknown>>,
-  acceptedEfforts?: readonly string[]
+  listedEfforts?: readonly string[]
 ): string | undefined {
   const modelId = typeof values.model === 'string' ? values.model.trim() : ''
   const catalog = getAgentSessionOptionLaunchCatalog(agent)
@@ -311,6 +275,6 @@ export function composeAgentLaunchModel(
   const { model, options } = launchOptionsFor(catalog, modelId, values)
   return catalog.composeModelValue(
     modelId,
-    launchModelValues(catalog, model, options, values, false, acceptedEfforts)
+    launchModelValues(catalog, model, options, values, false, listedEfforts)
   )
 }

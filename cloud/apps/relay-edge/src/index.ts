@@ -205,7 +205,7 @@ export default {
         const cf = (request as Request & { cf?: { colo?: string; country?: string } }).cf
         return Response.json({ colo: cf?.colo ?? 'local', country: cf?.country ?? null, version: env.EDGE_VERSION ?? 'dev', now: Date.now() })
       }
-      // R6: per-operation database latency from this colo (fresh client per op, as the backend does).
+      // Per-operation database latency from this colo (fresh client per op, as the backend does).
       if (url.pathname === '/__spike/db' && env.HYPERDRIVE) {
         // Query strings are rejected above, so the count is fixed.
         const cf = (request as Request & { cf?: { colo?: string } }).cf

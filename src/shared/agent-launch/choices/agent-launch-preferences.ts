@@ -18,12 +18,12 @@ import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-sessi
 export function toAgentLaunchPreferences(
   sessionOptions: Readonly<Record<string, unknown>> | null | undefined,
   agent: AgentType,
-  acceptedEfforts?: readonly string[]
+  listedEfforts?: readonly string[]
 ): AgentLaunchPreferences | undefined {
   if (!sessionOptions) {
     return undefined
   }
-  const model = composeAgentLaunchModel(agent, sessionOptions, acceptedEfforts)
+  const model = composeAgentLaunchModel(agent, sessionOptions, listedEfforts)
   const effort =
     typeof sessionOptions.effort === 'string' &&
     sessionOptions.effort.trim() &&
@@ -34,6 +34,7 @@ export function toAgentLaunchPreferences(
   const preferences: AgentLaunchPreferences = {
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
+    ...(effort && listedEfforts ? { listedEfforts } : {}),
     ...(mode && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, mode) ? { mode } : {})
   }
   return Object.keys(preferences).length > 0 ? preferences : undefined

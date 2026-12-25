@@ -57,10 +57,10 @@ export function agentLaunchWorkspaceFactory(
       paneKey,
       options,
       accountEnv,
-      acceptedEfforts
+      listedEfforts
     }) => {
       const startupLaunchPreferences =
-        startupAgent && toAgentLaunchPreferences(options, startupAgent, acceptedEfforts)
+        startupAgent && toAgentLaunchPreferences(options, startupAgent, listedEfforts)
       const startupSessionOptions =
         startupAgent && toTerminalSessionOptionValues(options, startupAgent)
       let promptRodeLaunchCommand = false
@@ -120,7 +120,6 @@ export function agentLaunchWorkspaceFactory(
           ...(paneKey ? { startupPaneKey: paneKey } : {}),
           ...(startupLaunchPreferences ? { startupLaunchPreferences } : {}),
           ...(startupSessionOptions ? { startupSessionOptions } : {}),
-          ...(acceptedEfforts ? { startupAcceptedEfforts: acceptedEfforts } : {}),
           ...(startupDraft && startupAgent ? { startupDraftAgent: startupAgent } : {}),
           ...(accountEnv ? { startupAccountEnv: { ...accountEnv } } : {}),
           // Record the launch's agent on the workspace even when it has no startup terminal.
