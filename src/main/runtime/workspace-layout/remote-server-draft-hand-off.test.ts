@@ -467,3 +467,19 @@ it('stops leaving a reopened text out once the page let go of the file, and spar
   await restartOrca()
   expect(keptText()).toBe('abc')
 })
+
+it('stops leaving a reopened text out once its window closed: one opened later typed it anew', async () => {
+  showFileIn('g-1', 'g-2')
+  const waiting = { ...file, dirtyDraftContent: 'abc', waiting: true as const }
+  send(POP_OUT, { draftsSet: { [KEY]: waiting } })
+  send(MAIN_WINDOW_KEY, {
+    draftsRemove: [KEY],
+    draftsEnded: [KEY],
+    draftsRecovered: { [KEY]: ['abc'] }
+  })
+  expect(keptText()).toBeUndefined()
+  partitions.onWindowClosed(POP_OUT, () => undefined)
+  send(POP_OUT, { draftsSet: { [KEY]: waiting } })
+  await restartOrca()
+  expect(keptText()).toBe('abc')
+})
