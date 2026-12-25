@@ -15,7 +15,8 @@ import {
 // The marker distinguishes a user-deleted statusline from a first install.
 export function installClaudeManagedStatusLine(
   config: HooksConfig,
-  settings: ClaudeCompatibleHookSettings
+  settings: ClaudeCompatibleHookSettings,
+  options?: { onCommitMarker?: (commit: () => void) => void }
 ): HooksConfig {
   const scriptFileName = getStatusLineScriptFileName(settings)
   const markerPath = getStatusLineInstallMarkerPath(settings)
@@ -30,10 +31,17 @@ export function installClaudeManagedStatusLine(
     getManagedStatusLineCommand(scriptPath),
     scriptFileName
   )
-  try {
-    writeFileSync(markerPath, '')
-  } catch {
-    // Marker failure may cause a later user deletion to be reinstalled.
+  const writeMarker = (): void => {
+    try {
+      writeFileSync(markerPath, '')
+    } catch {
+      // Marker failure may cause a later user deletion to be reinstalled.
+    }
+  }
+  if (options?.onCommitMarker) {
+    options.onCommitMarker(writeMarker)
+  } else {
+    writeMarker()
   }
   return next
 }
@@ -41,17 +49,25 @@ export function installClaudeManagedStatusLine(
 // Older CLIs reject statusLine; clear the marker so an upgrade can reinstall it.
 export function retireClaudeManagedStatusLine(
   config: HooksConfig,
-  settings: ClaudeCompatibleHookSettings
+  settings: ClaudeCompatibleHookSettings,
+  options?: { onCommitMarker?: (commit: () => void) => void }
 ): HooksConfig {
   const { config: next, changed } = removeManagedStatusLine(
     config,
     getStatusLineScriptFileName(settings)
   )
   if (changed) {
-    try {
-      rmSync(getStatusLineInstallMarkerPath(settings), { force: true })
-    } catch {
-      // A stale marker can suppress reinstall after an upgrade.
+    const clearMarker = (): void => {
+      try {
+        rmSync(getStatusLineInstallMarkerPath(settings), { force: true })
+      } catch {
+        // A stale marker can suppress reinstall after an upgrade.
+      }
+    }
+    if (options?.onCommitMarker) {
+      options.onCommitMarker(clearMarker)
+    } else {
+      clearMarker()
     }
   }
   return next

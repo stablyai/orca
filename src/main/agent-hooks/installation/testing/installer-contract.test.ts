@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -99,6 +100,33 @@ describe('writeHooksJson', () => {
     writeHooksJson(configPath, updated)
     const bak = JSON.parse(readFileSync(`${configPath}.bak`, 'utf-8'))
     expect(bak).toEqual(config)
+  })
+
+  it('refuses a stale computedFrom write without overwriting or rotating .bak', () => {
+    const original = `${JSON.stringify(stopHookConfig('before'), null, 2)}\n`
+    const newer = `${JSON.stringify({ ...stopHookConfig('before'), sentinel_race: 'kept' }, null, 2)}\n`
+    writeFileSync(configPath, original)
+    writeFileSync(`${configPath}.bak`, '{"bak":true}\n')
+
+    writeFileSync(configPath, newer)
+    expect(writeHooksJson(configPath, stopHookConfig('stale'), { computedFrom: original })).toBe(
+      false
+    )
+    expect(readFileSync(configPath, 'utf-8')).toBe(newer)
+    expect(readFileSync(`${configPath}.bak`, 'utf-8')).toBe('{"bak":true}\n')
+  })
+
+  it('refuses computedFrom null creation if another writer created the file, and leaves no temp file on success', () => {
+    const createdPath = join(tmpDir, 'created.json')
+    expect(writeHooksJson(createdPath, stopHookConfig('first'), { computedFrom: null })).toBe(true)
+    expect(readdirSync(tmpDir)).toEqual(['created.json'])
+    expect(JSON.parse(readFileSync(createdPath, 'utf-8'))).toEqual(stopHookConfig('first'))
+
+    const racedContent = '{"sentinel_race":"kept"}\n'
+    writeFileSync(createdPath, racedContent)
+    expect(writeHooksJson(createdPath, stopHookConfig('late'), { computedFrom: null })).toBe(false)
+    expect(readFileSync(createdPath, 'utf-8')).toBe(racedContent)
+    expect(readdirSync(tmpDir)).toEqual(['created.json'])
   })
 })
 

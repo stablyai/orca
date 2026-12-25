@@ -1,7 +1,6 @@
 import { rethrowFileWriteError } from '../../../filesystem/file-write-error'
 import {
   readObservedFileSync as readFileSync,
-  observedExistsSync as existsSync,
   observeFilePublication
 } from '../../../filesystem/file-content-observation'
 import { mkdirSync, statSync, writeFileSync, chmodSync, unlinkSync } from 'node:fs'
@@ -9,9 +8,13 @@ import { mkdirSync, statSync, writeFileSync, chmodSync, unlinkSync } from 'node:
 import { dirname, join } from 'node:path'
 
 import { randomUUID } from 'node:crypto'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
 import { resolveHooksJsonWritePath } from './hook-config-write-path'
-import { writeRollingFileBackup } from '../../../filesystem/rolling-file-backup'
+import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
+import { isHardLinkUnsupported } from '../../../filesystem/hard-link-unsupported-error'
+import { isPermissionError } from '../../../filesystem/permission-errors'
+import { stageRollingFileBackup } from '../../../filesystem/rolling-file-backup'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
 import {
   isBlankFileContent,
@@ -40,34 +43,72 @@ export function writeHooksJson(
   // Fallback serialization accepts provider-specific JSON shapes, including nested hooks.events.
   config: Record<string, unknown>,
   // JSONC callers supply edited text while retaining atomic writes and backups.
-  options?: { preserveMode?: boolean; defaultMode?: number; serialized?: string }
-): void {
-  const writePath = resolveHooksJsonWritePath(configPath)
-  const dir = dirname(writePath)
-  mkdirSync(dir, { recursive: true })
-
-  // Unique temp paths isolate concurrent writers and preserve the original on write failure.
-  const tmpPath = join(dir, `.${Date.now()}-${randomUUID()}.tmp`)
-  const serialized = options?.serialized ?? `${JSON.stringify(config, null, 2)}\n`
-  // Preserve owner-only permissions: agent configs can contain API keys.
-  const existingMode =
-    options?.preserveMode !== false && existsSync(writePath)
-      ? statSync(writePath).mode & 0o777
-      : options?.defaultMode
-
-  let existing: string | null = null
-  if (existsSync(writePath)) {
+  options?: {
+    preserveMode?: boolean
+    defaultMode?: number
+    serialized?: string
+    computedFrom?: string | null
+  }
+): boolean {
+  const hasComputedFrom =
+    options !== undefined && 'computedFrom' in options && options.computedFrom !== undefined
+  const readRaw = (target: string): string | null | undefined => {
     try {
-      existing = readFileSync(writePath, 'utf-8')
-    } catch {
-      // Retry through the write path after a failed read.
+      return readFileSync(target, 'utf-8')
+    } catch (error) {
+      return isDefinitiveAbsence(error) ? null : undefined
     }
   }
+  const writePath = resolveHooksJsonWritePath(configPath)
+  const serialized = options?.serialized ?? `${JSON.stringify(config, null, 2)}\n`
+  const existing = readRaw(writePath)
   // Identical reinstalls must not rotate away the last recoverable backup.
   if (existing === serialized) {
-    return
+    return true
+  }
+  if (hasComputedFrom && existing !== options.computedFrom) {
+    return false
+  }
+  // Preserve owner-only permissions: agent configs can contain API keys.
+  let existingMode = options?.defaultMode
+  if (options?.preserveMode !== false && existing !== null) {
+    try {
+      existingMode = statSync(writePath).mode & 0o777
+    } catch (error) {
+      if (hasComputedFrom && isDefinitiveAbsence(error)) {
+        return false
+      }
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+    }
   }
 
+  const dir = dirname(writePath)
+  mkdirSync(dir, { recursive: true })
+  // Unique temp paths isolate concurrent writers and preserve the original on write failure.
+  const tmpPath = join(dir, `.${Date.now()}-${randomUUID()}.tmp`)
+  const stillCurrent = (): boolean => {
+    if (hasComputedFrom) {
+      let currentPath: string
+      try {
+        currentPath = resolveHooksJsonWritePath(configPath)
+      } catch (error) {
+        if (isDefinitiveAbsence(error)) {
+          return false
+        }
+        throw error
+      }
+      if (currentPath !== writePath) {
+        return false
+      }
+    }
+    assertGuardedFileCurrent(writePath)
+    return !hasComputedFrom || readRaw(writePath) === options.computedFrom
+  }
+
+  let renamed = false
+  let backup: ReturnType<typeof stageRollingFileBackup> | null = null
   try {
     // Windows read-only mode could prevent deleting a failed temporary write.
     const tmpMode = process.platform === 'win32' ? undefined : existingMode
@@ -77,21 +118,60 @@ export function writeHooksJson(
       chmodSync(tmpPath, existingMode)
     }
     // A rejected update must not rotate the backup first.
-    assertGuardedFileCurrent(writePath)
+    if (!stillCurrent()) {
+      return false
+    }
     // Keep one prior version for recovery from a bad merge; any blank file (0-byte, whitespace or
     // a crash's NULs, #18766) never replaces the last good one.
-    if (existsSync(writePath) && (existing === null || !isBlankFileContent(existing))) {
-      writeRollingFileBackup(writePath, `${writePath}.bak`)
+    if (
+      (typeof existing === 'string' && !isBlankFileContent(existing)) ||
+      (!hasComputedFrom && existing === undefined)
+    ) {
+      backup = stageRollingFileBackup(writePath, `${writePath}.bak`)
+      if (!stillCurrent()) {
+        return false
+      }
     }
-    renameFileWithWindowsRetry(tmpPath, writePath, () => {
-      assertGuardedFileCurrent(writePath)
-      return true
-    })
+    if (hasComputedFrom && options.computedFrom === null) {
+      try {
+        const created = publishFileWithoutOverwrite(tmpPath, writePath, {
+          repairWindowsAcl: false
+        })
+        if (created) {
+          observeFilePublication(writePath, serialized)
+        }
+        return created
+      } catch (error) {
+        const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+        if (
+          !isHardLinkUnsupported(error) &&
+          !isPermissionError(error) &&
+          !(process.platform === 'win32' && code === 'EBUSY')
+        ) {
+          throw error
+        }
+      }
+    }
+    // Checked right before every rename attempt; POSIX rename has no content-compare precondition.
+    renamed = renameFileWithWindowsRetry(tmpPath, writePath, stillCurrent)
+    if (!renamed) {
+      return false
+    }
     observeFilePublication(writePath, serialized)
+    if (backup) {
+      try {
+        backup.commit()
+        backup = null
+      } catch (backupError) {
+        console.warn(`[agent-hooks] Failed to rotate backup ${writePath}.bak:`, backupError)
+      }
+    }
+    return true
   } catch (error) {
     rethrowFileWriteError(error, writePath)
   } finally {
-    if (existsSync(tmpPath)) {
+    backup?.discard()
+    if (!renamed) {
       try {
         unlinkSync(tmpPath)
       } catch {
