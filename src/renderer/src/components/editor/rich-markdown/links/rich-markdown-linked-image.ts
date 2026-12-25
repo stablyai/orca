@@ -7,14 +7,18 @@ const isLinkedImage = (node: JSONContent): boolean =>
   node.type === 'image' && !!node.marks?.some((mark) => mark.type === 'link')
 
 /** Whether an image would lose the address of a link that lies wholly in the text it replaces. */
-function losesLinkAddress({ state, range }: Parameters<InputRule['handler']>[0]): boolean {
+function losesLinkAddress({ state, range, match }: Parameters<InputRule['handler']>[0]): boolean {
   const { link } = state.schema.marks
+  const typingMarks = state.storedMarks ?? state.selection.$from.marks()
   const marksBeside = [range.from - 1, range.to].flatMap(
     (pos) => state.doc.nodeAt(pos)?.marks ?? []
   )
+  const altEnd = range.from + match[0].lastIndexOf('](')
   let loses = false
-  state.doc.nodesBetween(range.from, range.to, (node) => {
-    loses ||= hidesLinkAddress(node, link) && !link.isInSet(node.marks)?.isInSet(marksBeside)
+  state.doc.nodesBetween(range.from, range.to, (node, pos) => {
+    // An address pasted and then edited keeps its old link up to the cursor.
+    const ownMarks = pos + node.nodeSize > altEnd ? [...marksBeside, ...typingMarks] : marksBeside
+    loses ||= hidesLinkAddress(node, link) && !link.isInSet(node.marks)?.isInSet(ownMarks)
   })
   return loses
 }

@@ -172,8 +172,37 @@ describe('rich markdown emphasis shortcuts', () => {
     expect(afterUrl).toBe('[https://e.com/one](https://e.com/one) ![alt](https://e.com/two.png) z')
   })
 
+  it('makes an image from a pasted address that was edited, but keeps a link inside its address', () => {
+    const editedAddress = withEditor((editor) => {
+      type(editor, '![alt](')
+      editor.view.pasteText('https://e.com/a.png?size=large')
+      const { to } = editor.state.selection
+      editor.view.dispatch(editor.state.tr.delete(to - '?size=large'.length, to))
+      type(editor, ') z')
+    }, readMarkdown)
+    expect(editedAddress).toBe('![alt](https://e.com/a.png) z')
+    expect(typed('![a]([docs](docs/a.md)) z')).toBe('!\\[a\\]([docs](docs/a.md)) z')
+  })
+
+  it('formats text with a link in it that was typed after a pasted url', () => {
+    const afterUrl = (text: string): string =>
+      withEditor((editor) => {
+        editor.view.pasteText('https://e.com/one')
+        type(editor, text)
+      }, readMarkdown)
+    expect(afterUrl(' **see [doc](docs/v.md) x** z')).toBe(
+      '[https://e.com/one **see**](https://e.com/one) <strong>[doc](docs/v.md) x</strong> z'
+    )
+  })
+
+  it('keeps a delimiter in a label that starts with a file path or a bare domain', () => {
+    for (const link of ['[docs/a.md \\_old](docs/a.md)', '[e.com \\_old](https://e.com)']) {
+      expect(typed(`${link.replace('\\', '')} and user_ x`)).toBe(`${link} and user\\_ x`)
+    }
+  })
+
   it('formats a pasted url when the opening delimiter was typed after another link', () => {
-    const typedUrl = (mark: string, source: string, before: string): string =>
+    const typedUrl = (mark: string, source: string, before: string, label = ''): string =>
       withEditor(
         (editor) => {
           if (source) {
@@ -181,7 +210,7 @@ describe('rich markdown emphasis shortcuts', () => {
           } else {
             editor.view.pasteText('https://e.com/one')
           }
-          type(editor, `${before}${mark}`)
+          type(editor, `${before}${mark}${label}`)
           editor.view.pasteText('https://e.com/two')
           type(editor, `${mark} z`)
         },
@@ -193,6 +222,12 @@ describe('rich markdown emphasis shortcuts', () => {
         `[https://e.com/one and](https://e.com/one) [${mark}https://e.com/two${mark} z](https://e.com/two)`
       )
     }
+    expect(typedUrl('**', '', ' and ', 'see ')).toBe(
+      '[https://e.com/one and **see**](https://e.com/one) [<strong>https://e.com/two</strong> z](https://e.com/two)'
+    )
+    expect(typedUrl('~~', '', ' and ', 'see ')).toBe(
+      '[https://e.com/one and ~~see~~](https://e.com/one) [~~https://e.com/two~~ z](https://e.com/two)'
+    )
     expect(typedUrl('**', '- [guide](u)', ': ')).toBe(
       '- [guide:](u) [**https://e.com/two** z](https://e.com/two)'
     )

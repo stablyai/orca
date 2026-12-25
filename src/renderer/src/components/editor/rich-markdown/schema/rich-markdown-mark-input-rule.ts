@@ -1,6 +1,7 @@
-import { InputRule } from '@tiptap/core'
+import { getMarkRange, InputRule } from '@tiptap/core'
 import type { MarkType } from '@tiptap/pm/model'
 import type { EditorState } from '@tiptap/pm/state'
+import { startsWithAutolink } from '../links/rich-markdown-typed-link'
 
 type InputRuleProps = Parameters<InputRule['handler']>[0]
 
@@ -31,10 +32,15 @@ function delimitersAreProtected({ state, range, match }: InputRuleProps): boolea
   const opening = { from: range.from + match[0].search(/\S/), to: labelFrom }
   const closing = { from: labelFrom + label.length, to: range.to }
   const linkAt = (pos: number) => doc.nodeAt(pos)?.marks.find((mark) => mark.type.name === 'link')
-  // Typed at the end of one link and closed in the next, the opening delimiter only inherited its link.
+  const link = linkAt(opening.from)
+  const linkRange = link && getMarkRange(doc.resolve(opening.from), link.type, link.attrs)
+  const linkTextBefore = linkRange ? doc.textBetween(linkRange.from, opening.from) : ''
+  // Typed after an autolink, or at the end of one link and closed in the next, it only inherited the link.
   const openingIsTyped =
-    linkAt(opening.from)?.isInSet(doc.nodeAt(opening.from - 1)?.marks ?? []) &&
-    linkAt(labelFrom)?.isInSet(storedMarks ?? selection.$from.marks())
+    link !== undefined &&
+    linkTextBefore !== '' &&
+    (startsWithAutolink(linkTextBefore, link) ||
+      linkAt(labelFrom)?.isInSet(storedMarks ?? selection.$from.marks()))
   return (
     rangeHasExistingMark(state, opening, openingIsTyped ? ['code'] : ['link', 'code']) ||
     rangeHasExistingMark(state, closing, ['link', 'code'])
