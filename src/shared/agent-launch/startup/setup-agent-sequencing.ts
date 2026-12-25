@@ -78,9 +78,10 @@ export function createSequencedSetupAgentCommands(args: {
       startupCommand: buildWindowsStartupCommand(markerPath, nonce, waitTimeoutSeconds),
       startupEnv: {
         // The gate always runs Windows PowerShell 5.1, whatever shell the pane uses.
-        [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.launchAgent
-          ? escapeWindowsPowerShellPrompt(args.startupCommand)
-          : args.startupCommand,
+        [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: escapeWindowsPowerShellPrompt(
+          args.startupCommand,
+          args.launchAgent
+        ),
         // Why env: inlined, the wrappers push the encoded gate past the pane's command-line budget.
         [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: getPowerShellAgentWrappers()
       }

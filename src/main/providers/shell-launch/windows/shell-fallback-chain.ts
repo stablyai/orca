@@ -109,9 +109,7 @@ function startupCommandForShell(
     // The line was quoted for PowerShell; cmd.exe would pass its single quotes through literally.
     return convertPowerShellStartupCommandToCmd(command) ?? command
   }
-  return shell === 'powershell.exe' && launchAgent
-    ? escapeWindowsPowerShellPrompt(command)
-    : command
+  return shell === 'powershell.exe' ? escapeWindowsPowerShellPrompt(command, launchAgent) : command
 }
 
 /** Requested PowerShell → inbox PowerShell → cmd.exe, with absolute ConPTY-safe paths and per-shell argv.

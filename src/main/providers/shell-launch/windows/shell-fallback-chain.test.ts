@@ -59,6 +59,7 @@ describe('Windows PowerShell agent prompt quotes', () => {
     ['a prompt 5.1 already delivers', "gemini -i 'it''s $5 in C:\\x'", 'gemini'],
     ['an agent whose Orca wrapper escapes', 'claude \'say "hi"\'', 'claude'],
     ['a line PowerShell evaluates', 'gemini $(Get-Date) \'say "hi"\'', 'gemini'],
+    ['an agent whose prompt is typed after start', 'aider --read \'a "b"\'', 'aider'],
     ['a line the user wrote', 'gemini -i \'say \\"hi\\"\'', undefined]
   ])('keeps %s', (_label, command, launchAgent) => {
     expect(powershellLines(command, launchAgent).map(([, line]) => line)).toEqual([

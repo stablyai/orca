@@ -1,4 +1,6 @@
 import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
+import type { TuiAgent } from '../catalog/tui-agent'
+import { isTuiAgent, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import { unwrapAgentCommandSlice } from './agent-command-setup-prefix'
 import { freshOmpPowerShellCallSlice } from './omp-fresh-launch'
 import { POWERSHELL_PROGRAM_CALL_OPERATOR } from './powershell-call-operator'
@@ -9,7 +11,17 @@ const ESCAPING_WRAPPERS = new Set(['claude', 'codex'])
 
 /** Windows PowerShell 5.1 passes `"` to native programs unescaped, which splits an agent's prompt (#61481).
  * Quote the prompt, the last argument of the line Orca builds, the way the program will parse it. */
-export function escapeWindowsPowerShellPrompt(command: string): string {
+export function escapeWindowsPowerShellPrompt(
+  command: string,
+  launchAgent: TuiAgent | undefined
+): string {
+  // An agent that gets its prompt typed after start has only the user's own arguments on the line.
+  if (
+    !isTuiAgent(launchAgent) ||
+    TUI_AGENT_CONFIG[launchAgent].promptInjectionMode === 'stdin-after-start'
+  ) {
+    return command
+  }
   const { start, end } =
     freshOmpPowerShellCallSlice(command) ?? unwrapAgentCommandSlice(command, 'powershell')
   const invocation = command.slice(start, end)
