@@ -58,7 +58,7 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
     if (livePty) {
       return await this.splitPtyBackedTerminal(livePty.pty, opts, createdWorktree)
     }
-    this.assertGraphReady()
+    this.graphAuthority.assertReady()
     const { leaf } = this.getLiveLeafForHandle(handle)
     const direction = opts.direction ?? 'horizontal'
     // Main writes the split and starts its terminal; the window attaches to it.

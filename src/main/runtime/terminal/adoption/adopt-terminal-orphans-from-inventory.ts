@@ -39,8 +39,6 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     context?: TerminalIdentityReadContext
   ): string | null
 
-  abstract assertGraphReady(): void
-
   protected async adoptTerminalOrphansFromInventoryUnderMutation(
     request: RuntimeTerminalOrphanAdoptionRequest,
     workspace: TerminalWorkspaceLaunchScope,
@@ -190,7 +188,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
       }
       throw new Error('no_active_terminal')
     }
-    this.assertGraphReady()
+    this.graphAuthority.assertReady()
 
     for (const scope of scopes) {
       const handle = this.findGraphTerminal(scope, options.requireUnambiguous ?? false)

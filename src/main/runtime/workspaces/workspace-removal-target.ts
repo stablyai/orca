@@ -237,7 +237,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
       const removedPublicationEpoch =
         acceptedRendererSnapshot?.publicationEpoch ??
         storedSnapshot?.publicationEpoch ??
-        this.rendererGeneration ??
+        this.graphAuthority.rendererGeneration ??
         undefined
       this.removedMobileSessionWorktreeIds.set(
         worktreeId,

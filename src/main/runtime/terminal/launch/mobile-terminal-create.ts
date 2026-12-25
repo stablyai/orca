@@ -111,19 +111,17 @@ export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRun
     getStore: () => this.store,
     ensureStructuredAgentSessionHost: () => this.ensureStructuredAgentSessionHost(),
     prepareSessionResume: (args) => this.aiVault.prepare(args),
-    assertStableReadyGraph: (graphEpoch) => this.assertStableReadyGraph(graphEpoch),
+    assertStableReadyGraph: (graphEpoch) => this.graphAuthority.assertStableReady(graphEpoch),
     readMobileTabs: (list) => this.mobileSessionTabsByWorktree.get(list),
     resolveAgentLaunchRuntime: (workspace, agent) =>
       this.resolveAgentLaunchRuntime(workspace, agent),
-    getAvailableAuthoritativeWindowId: () => this.getAvailableAuthoritativeWindowId(),
+    getAvailableAuthoritativeWindowId: () => this.graphAuthority.liveWindowId(),
     getWorkspaceSession: (list) => this.getWorkspaceSessionForWorktree(list),
     createOwnedTerminal: (...args) => this.createRuntimeOwnedMobileSessionTerminal(...args),
     getLivePty: (handle) => this.getLivePtyForHandle(handle)?.pty,
     getNotifier: () => this.notifier
   })
 
-  protected abstract captureReadyGraphEpoch(): number
-  protected abstract assertStableReadyGraph(expectedGraphEpoch: number): void
   protected abstract createRuntimeOwnedMobileSessionTerminal(
     worktreeId: string,
     activate: boolean,

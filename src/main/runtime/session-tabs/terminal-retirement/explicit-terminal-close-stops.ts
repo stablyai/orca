@@ -228,7 +228,7 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
       }
       return this.explicitCloseStops.describe(handle, tabId, pty.pty.ptyId, stop)
     }
-    this.assertGraphReady()
+    this.graphAuthority.assertReady()
     const { leaf } = this.getLiveLeafForHandle(handle)
     const paneTarget = { kind: 'pane' as const, tabId: leaf.tabId, leafId: leaf.leafId }
     const hostClose = await this.closeOnOwningPairedHost(
@@ -295,7 +295,7 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
       this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
       return reported
     }
-    this.assertGraphReady()
+    this.graphAuthority.assertReady()
     const { leaf } = this.getLiveLeafForHandle(handle)
     const hostClose = await this.closeOnOwningPairedHost(handle, leaf, 'terminal.closeTab', true)
     if (hostClose && !hostClose.stillBound) {

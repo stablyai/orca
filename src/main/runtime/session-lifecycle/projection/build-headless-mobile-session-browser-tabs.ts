@@ -5,7 +5,6 @@ import type { CoordinatorPaneRetirement } from '../../terminal/lifecycle/coordin
 import type { OrcaRuntimeWithCreateMobileSessionTerminal as MobileTerminalStartup } from '../../terminal/launch/mobile-terminal-create'
 import type { OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal as OwnedMobileTerminalCreate } from '../../terminal/launch/mobile-terminal-owned-create'
 import type { OrcaRuntimeWithCloseStructuredAgentSessionTab as StructuredSessionClose } from '../../session-tabs/chat/structured-session-tab-close'
-import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState as SessionGraphAuthority } from '../../session-graph/session-graph-authority'
 import type { OrcaRuntimeWithWaitForMobileTerminalSurface as MobileTerminalSurface } from '../../terminal/view/mobile-terminal-surface'
 import type { OrcaRuntimeWithCloseHeadlessMobileTerminalTab as HeadlessTerminalClose } from '../../session-tabs/terminal-retirement/headless-terminal-tab-close'
 import { OrcaRuntimeWithTouchMobileSessionTabsForWorktree } from '../../session-tabs/restoration/mobile-session-membership'
@@ -38,18 +37,6 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
   protected abstract republishMobileSessionTabsSnapshot(
     ...args: Parameters<StructuredSessionClose['republishMobileSessionTabsSnapshot']>
   ): ReturnType<StructuredSessionClose['republishMobileSessionTabsSnapshot']>
-
-  protected abstract captureReadyGraphEpoch(
-    ...args: Parameters<SessionGraphAuthority['captureReadyGraphEpoch']>
-  ): ReturnType<SessionGraphAuthority['captureReadyGraphEpoch']>
-
-  protected abstract captureRendererGraphFence(
-    ...args: Parameters<SessionGraphAuthority['captureRendererGraphFence']>
-  ): ReturnType<SessionGraphAuthority['captureRendererGraphFence']>
-
-  protected abstract assertRendererGraphFence(
-    ...args: Parameters<SessionGraphAuthority['assertRendererGraphFence']>
-  ): ReturnType<SessionGraphAuthority['assertRendererGraphFence']>
 
   protected abstract resolvePtyTabCloseSurfaceAuthority(
     ...args: Parameters<MobileTerminalSurface['resolvePtyTabCloseSurfaceAuthority']>

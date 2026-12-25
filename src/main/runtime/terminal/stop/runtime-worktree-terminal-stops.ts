@@ -99,8 +99,8 @@ export abstract class OrcaRuntimeWithWorktreeTerminalStops extends OrcaRuntimeWi
   })
 
   private readonly readyGraphWorkspaces: ReadyGraphWorkspaces = {
-    captureReadyGraphEpoch: () => this.captureReadyGraphEpoch(),
-    assertStableReadyGraph: (epoch) => this.assertStableReadyGraph(epoch),
+    captureReadyGraphEpoch: () => this.graphAuthority.captureReadyEpoch(),
+    assertStableReadyGraph: (epoch) => this.graphAuthority.assertStableReady(epoch),
     resolveWorkspaceSelector: (selector) => this.resolveWorkspaceSelector(selector)
   }
 

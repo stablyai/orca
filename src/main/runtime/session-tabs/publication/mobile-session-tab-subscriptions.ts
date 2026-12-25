@@ -11,6 +11,7 @@ import { MobileMarkdownTabs } from '../../files/paths/runtime-markdown-tab-opera
 import { RuntimeHeadlessTabProperties } from '../layout/headless-tab-properties'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../../terminal/launch/terminal-workspace-scope'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from './session-tabs-change-publication'
+import { HostedPageListDelivery } from './hosted-page-list-delivery'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
 import { CHAT_PANE_ADDRESS_PREFIX } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
@@ -77,6 +78,15 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadle
       environmentPairingRevision: async (environmentId) =>
         (await this.resolveOrchestrationWorkerServer(environmentId)).pairingRevision
     }
+  })
+
+  readonly hostedPageLists = new HostedPageListDelivery({
+    reconciliation: this.clientHostedPageReconciliation,
+    selectListeners: (...args) => this.selectMobileSessionTabsListeners(...args),
+    listOf: (deviceId, worktree) => this.sessionTabListOwners.listNameOf(deviceId, worktree),
+    createDelivery: (list) => this.createMobileSessionTabsDelivery(list),
+    readTabs: (...args) => this.getMobileSessionTabsForWorktree(...args),
+    nextSequence: () => ++this.mobileSessionTabsChangeSequence
   })
 
   protected resolveRuntimeGitTarget(
@@ -148,7 +158,7 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadle
       windowStatusReplicaPool(this).awaitingSnapshot(
         frame.worktree,
         this.authoritativeWindowId,
-        this.rendererGeneration
+        this.graphAuthority.rendererGeneration
       )
     ) {
       return

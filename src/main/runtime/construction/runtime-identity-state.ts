@@ -19,10 +19,6 @@ import type {
   RuntimeMobileSessionCreateTerminalResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import {
-  RUNTIME_GRAPH_RELOAD_TIMEOUT_MS,
-  RuntimeGraphReloadLifecycle
-} from '../session-graph/runtime-graph-reload-lifecycle'
 import { ClientHostedPageReconciliationWindow } from '../browser/client-pages/client-hosted-page-reconciliation-window'
 import { ClientSessionTabSelectionStore } from '../client/navigation/client-session-tab-selection'
 import { WorktreeCreateIdempotencyLedger } from '../workspaces/creation/worktree-create-idempotency'
@@ -63,7 +59,7 @@ import type { MobileSessionTabSubscription } from './mobile-session-tab-subscrip
 export type { MobileSessionTabSubscription } from './mobile-session-tab-subscription'
 import { RuntimeBotConstructionHooks } from './runtime-bot-construction-hooks'
 import type { TerminalCursorContext } from '../../../shared/terminal/input/terminal-composer-draft'
-import { AttachedWindowPublishers } from '../session-graph/attached-window-publishers'
+import { WindowGraphAuthority } from '../session-graph/window-graph-authority'
 
 export type ClientHostedPageObservation = MobileSessionTabSubscription | symbol
 
@@ -98,30 +94,22 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   protected abstract readonly terminalIdentity: TerminalIdentitySource
   protected abstract readonly rendererGraphEpoch: number
 
-  protected graphStatus: RuntimeGraphStatus = 'unavailable'
-
-  protected authoritativeWindowId: number | null = null
-
-  protected readonly windowPublishers = new AttachedWindowPublishers()
-
-  protected headlessGraphFallbackAvailable = false
-
-  /** Unlike the fallback flag, promotion never clears this: a serve host owns its graph for life. */
-  protected servesHeadlessGraph = false
-
-  protected pendingHeadlessPromotionWindowId: number | null = null
-
-  protected rendererGeneration: string | null = null
-
-  protected readonly graphReloadLifecycle = new RuntimeGraphReloadLifecycle({
-    timeoutMs: RUNTIME_GRAPH_RELOAD_TIMEOUT_MS,
-    onSettled: ({ revision, windowId, outcome, durationMs }) => {
-      console.info(
-        `[runtime-graph] reload revision=${revision} window=${windowId} outcome=${outcome} durationMs=${durationMs}`
-      )
-    },
-    onTimeout: (_revision, windowId) => this.handleGraphReloadTimeout(windowId)
+  readonly graphAuthority = new WindowGraphAuthority({
+    getRendererEpoch: () => this.rendererGraphEpoch,
+    isFrozenForQuit: () => this.isFrozenForQuit()
   })
+
+  protected get graphStatus(): RuntimeGraphStatus {
+    return this.graphAuthority.status
+  }
+
+  protected get authoritativeWindowId(): number | null {
+    return this.graphAuthority.windowId
+  }
+
+  protected hasAuthoritativeWindow(): boolean {
+    return this.graphAuthority.liveWindowId() !== null
+  }
 
   protected abstract readonly tabs: TerminalIdentitySource['tabs']
 

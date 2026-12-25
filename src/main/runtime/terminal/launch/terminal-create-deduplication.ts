@@ -82,7 +82,6 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
     baseEnv: Record<string, string>,
     agentTeamsEnv?: Record<string, string>
   ): Record<string, string>
-  abstract getAuthoritativeWindowId(missingWindowMessage?: string): number
   abstract readonly paneWaits: TerminalPaneWaits
 
   createAgentSession(
@@ -120,10 +119,10 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
   /** The first grid of a terminal this process starts in `pane`, from what its windows last measured. */
   protected firstPaneSize(pane: FirstSizePane): FirstSize {
     return firstSizeFor(this.getWorkspaceSessionForWorktree(pane.workspaceId), pane, {
-      byGroupId: this.windowPublishers.grids.byGroupId ?? this.terminalGroupGridSizes,
+      byGroupId: this.graphAuthority.publishers.grids.byGroupId ?? this.terminalGroupGridSizes,
       singleGroup:
-        this.windowPublishers.grids.singleGroupFor(
-          this.windowPublishers.views.windowIdFor(pane.workspaceId),
+        this.graphAuthority.publishers.grids.singleGroupFor(
+          this.graphAuthority.publishers.views.windowIdFor(pane.workspaceId),
           this.authoritativeWindowId
         ) ?? this.singleGroupWorkspaceGridSize
     })

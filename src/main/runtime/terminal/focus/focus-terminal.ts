@@ -13,7 +13,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
   readonly terminalFocus = new TerminalFocus({
     getLivePtyForHandle: (handle) => this.getLivePtyForHandle(handle),
     getLiveLeafForHandle: (handle) => this.getLiveLeafForHandle(handle),
-    assertGraphReady: () => this.assertGraphReady(),
+    assertGraphReady: () => this.graphAuthority.assertReady(),
     paneOfPty: (pty) => this.paneOfPty(pty),
     tabWorkspaceOf: (pty) => this.tabWorkspaceOf(pty),
     titleOf: (pty) =>
@@ -27,7 +27,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
       getLeaves: () => this.leaves,
       getLivePtyForHandle: (handle) => this.getLivePtyForHandle(handle),
       getLiveLeafForHandle: (handle) => this.getLiveLeafForHandle(handle),
-      assertGraphReady: () => this.assertGraphReady(),
+      assertGraphReady: () => this.graphAuthority.assertReady(),
       hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
       paneOfPty: (pty) => this.paneOfPty(pty),
       touchMobileSessionSnapshotsForPty: (ptyId) => this.touchMobileSessionSnapshotsForPty(ptyId)

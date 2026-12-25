@@ -123,7 +123,6 @@ export abstract class RuntimeConstructionServices {
     ...args: Calls.ResolveTerminalWorkspaceLaunchScopeArgs
   ): Calls.ResolveTerminalWorkspaceLaunchScopeResult
 
-  protected abstract handleGraphReloadTimeout(windowId: number): void
   protected abstract flushScheduledMobileSessionTabsChanged(worktreeId: string): void
   abstract touchSessionTabList(
     list: TabListRef,
@@ -204,7 +203,6 @@ export abstract class RuntimeConstructionServices {
     context?: IdentityRead,
     rows?: AgentStatusIpcPayload[]
   ): ReturnType<typeof readOrchestrationFleetAgentStatusSnapshot>
-  protected abstract assertStableReadyGraph(expectedGraphEpoch: number): void
   protected abstract getValidatedExplicitWorktreeIdSelector(
     selector: string | undefined
   ): string | null
@@ -270,6 +268,7 @@ export abstract class RuntimeConstructionServices {
   protected abstract getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
   abstract notifyMessageArrived(handle: string, type?: string, escalationId?: string): void
   protected abstract resolveWorkspaceSelector(...args: Calls.SelectorArgs): Calls.SelectorResult
+  protected abstract isFrozenForQuit(): boolean
   protected abstract refreshPtyWorktreeRecordsWithControllerInventory(
     resolvedWorktrees: ResolvedWorktree[],
     targetWorktreeId?: string | null,

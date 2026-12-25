@@ -54,7 +54,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
     opts: MobileTerminalCreateOptions = {}
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
     const pairedCreate = Boolean(opts.clientNavigationId)
-    const graphEpoch = this.captureReadyGraphEpoch()
+    const graphEpoch = this.graphAuthority.captureReadyEpoch()
     // The paired client's own create: its user's act, as every start below.
     const workspace = await this.resolveTerminalWorkspaceLaunchScope(worktreeSelector, undefined, {
       wslUserAct: true
@@ -90,7 +90,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
       await this.resolveMobileSessionTerminalCommand(workspace, opts),
       opts.terminalImageViewerSupported
     )
-    this.assertStableReadyGraph(graphEpoch)
+    this.graphAuthority.assertStableReady(graphEpoch)
     if (opts.signal?.aborted) {
       throw new Error('client_disconnected')
     }
@@ -120,7 +120,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
         }
       )
     }
-    const windowId = windowOwns(list) ? this.getAvailableAuthoritativeWindowId() : null
+    const windowId = windowOwns(list) ? this.graphAuthority.liveWindowId() : null
     if (windowId === null) {
       return await this.createRuntimeOwnedMobileSessionTerminal(
         list,

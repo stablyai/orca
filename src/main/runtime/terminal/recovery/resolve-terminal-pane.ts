@@ -177,15 +177,15 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
         ...(agentWait !== undefined ? { agentWait } : {})
       }
     }
-    const graphEpoch = this.captureReadyGraphEpoch()
+    const graphEpoch = this.graphAuthority.captureReadyEpoch()
     const worktreesById = await this.getResolvedWorktreeMap()
-    this.assertStableReadyGraph(graphEpoch)
+    this.graphAuthority.assertStableReady(graphEpoch)
     const leaf = this.sleptAgents.unmountedLeaf(handle) ?? this.getLiveLeafForHandle(handle).leaf
     const summary = this.buildTerminalSummary(leaf, worktreesById)
     const preview = leaf.ptyId
       ? await this.paintedReads.preview(leaf.ptyId, summary.preview)
       : summary.preview
-    this.assertStableReadyGraph(graphEpoch)
+    this.graphAuthority.assertStableReady(graphEpoch)
     if (leaf.ptyId) {
       this.assertLiveTerminalHandleTargetsPty(handle, leaf.ptyId)
     }

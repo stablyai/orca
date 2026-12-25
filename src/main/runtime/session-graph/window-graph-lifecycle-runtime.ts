@@ -1,6 +1,4 @@
 import type { OrcaRuntimeWithResolveExitWaiters as ResolveExitWaitersMethods } from '../terminal/wait/terminal-wait-settlements'
-import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import type { OrcaRuntimeWithSessionGraphReload as SessionGraphReloadMethods } from './session-graph-reload-lifecycle'
 import type { OrcaRuntimeWithBindPtyIncarnationHandle as BindPtyIncarnationHandleMethods } from '../terminal/identity/terminal-handle-bindings'
 import type { OrcaRuntimeWithGetPtyRecordForPaneKey as GetPtyRecordForPaneKeyMethods } from '../orchestration/mailbox/routing/terminal-pane-mail-routing'
 import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as MarkPtyLivenessUnverifiableMethods } from '../terminal/layout/terminal-input-floor'
@@ -10,20 +8,127 @@ import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileS
 import type { OrcaRuntimeWithSyncMobileSessionTabs as SyncMobileSessionTabsMethods } from '../session-tabs/restoration/mobile-session-reconciliation'
 import { SessionTabsInventoryPublication } from '../session-tabs/inventory/session-tabs-inventory-publication'
 import { OrcaRuntimeWithNotifySshStateChanged } from '../workspaces/workspace-host-notifications'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { ReportedWorkspaceView } from '../../../shared/workspace-layout/workspace-layout-reported-view'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import type { SessionTitlePublishers } from '../session-tabs/publication/session-title-publisher'
-import { isDirectSshReconnectTarget } from '../../ssh/host-server/ssh-host-server-status'
+import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
+import { RendererStatusBatches } from './renderer-status-batches'
+import { RendererStatusMembership } from './renderer-status-membership'
+import { WindowGraphLifecycle } from './window-graph-lifecycle'
+import { WindowGraphSyncReplies } from './window-graph-sync-replies'
+import { windowStatusReplicaPool } from './window-status-replica-pool'
+import { saveWindowlessTerminals } from './windowless-terminal-handoff'
 
-export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifySshStateChanged {
+export abstract class OrcaRuntimeWithWindowGraphLifecycle extends OrcaRuntimeWithNotifySshStateChanged {
   protected readonly sessionTabsInventoryPublication = new SessionTabsInventoryPublication({
     getGraphStatus: () => this.graphStatus,
     getRendererGraphEpoch: () => this.rendererGraphEpoch
   })
 
   protected abstract readonly sessionTitles: SessionTitlePublishers
+  protected abstract clearPtyIncarnationHandles(): void
+  protected abstract invalidatePtyIncarnationHandle(ptyId: string): void
+  protected abstract refreshWritableFlags(): void
+  protected abstract rememberDetachedPreAllocatedLeaves(): void
+  protected abstract windowGraphReady(wasReady: boolean): void
+  protected abstract windowReloadCancelled(wasReady: boolean, restored: boolean): void
+  protected abstract hasTerminalStatusListeners(): boolean
+  protected abstract releaseAgentSenderHistoryIfUnobserved(): void
+  protected abstract republishMobileSessionTabsSnapshot(worktreeId: string): void
+
+  readonly graphLifecycle = new WindowGraphLifecycle({
+    authority: this.graphAuthority,
+    terminals: {
+      identity: this.terminalIdentity,
+      adoptPreAllocatedHandle: (leaf) => this.adoptPreAllocatedHandle(leaf),
+      reconcileIncarnationHandles: () => this.reconcilePtyIncarnationHandles(),
+      invalidateIncarnationHandle: (ptyId) => this.invalidatePtyIncarnationHandle(ptyId),
+      rememberDetachedLeaves: () => this.rememberDetachedPreAllocatedLeaves(),
+      refreshWritable: () => this.refreshWritableFlags(),
+      clearLeafIndex: () => this.leavesByPtyId.clear(),
+      clearIncarnationHandles: () => this.clearPtyIncarnationHandles(),
+      rejectRendererWaiters: () =>
+        this.terminalWaiters.rejectRendererBound('terminal_handle_stale'),
+      setSideEffectConsumerAvailable: (available) =>
+        this.terminalSideEffects.setConsumerAvailable(available)
+    },
+    tabLists: {
+      inventory: this.sessionTabsInventoryPublication,
+      snapshots: this.mobileSessionTabsByWorktree,
+      acceptedRendererSnapshots: this.acceptedRendererMobileSnapshotByWorktree,
+      titles: {
+        capture: () => this.sessionTitles.capture(),
+        republishChanges: (...changes) => this.sessionTitles.republishChanges(...changes)
+      },
+      republish: (worktreeId) => this.republishMobileSessionTabsSnapshot(worktreeId),
+      scheduleChanged: (worktreeId) => this.scheduleMobileSessionTabsChanged(worktreeId),
+      releaseSenderHistoryIfUnobserved: () => this.releaseAgentSenderHistoryIfUnobserved()
+    },
+    statusReplicas: () => windowStatusReplicaPool(this),
+    startedSurfaces: () => startedMainTerminalSurfaces(this),
+    saveWindowlessTerminals: () =>
+      saveWindowlessTerminals({
+        getStore: () => this.store,
+        ptys: this.ptysById,
+        tabIdOf: (pty) => this.paneOfPty(pty).tabId,
+        sessionHostOf: (worktreeId) => this.getWorkspaceSessionHostIdForWorktree(worktreeId)
+      }),
+    graphReady: (wasReady) => this.windowGraphReady(wasReady),
+    reloadCancelled: (...outcome) => this.windowReloadCancelled(...outcome)
+  })
+
+  readonly rendererStatusBatches = new RendererStatusBatches({
+    authority: this.graphAuthority,
+    snapshots: this.mobileSessionTabsByWorktree,
+    statusReplicas: () => windowStatusReplicaPool(this),
+    hasTerminalStatusListeners: () => this.hasTerminalStatusListeners(),
+    scheduleTabsChanged: (worktreeId) => this.scheduleMobileSessionTabsChanged(worktreeId)
+  })
+
+  protected readonly rendererStatusMembership = new RendererStatusMembership({
+    terminals: this.terminalIdentity,
+    snapshots: this.mobileSessionTabsByWorktree,
+    acceptedRendererSnapshots: this.acceptedRendererMobileSnapshotByWorktree,
+    getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId),
+    statusReplicas: () => windowStatusReplicaPool(this),
+    captureMainOwnership: () => this.captureMainOwnership(),
+    mainOwnedWorkspaces: () => startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null
+  })
+
+  protected readonly graphSyncReplies = new WindowGraphSyncReplies({
+    authority: this.graphAuthority,
+    projections: this.agentProjections,
+    getStatus: () => this.getStatus(),
+    launchDraftResolutions: () => this.getNativeChatLaunchDraftResolutionClientEventSnapshot(),
+    senderReply: (base) => this.agentSenderGraphReply(base)
+  })
+
+  private readHasPairedRemoteClients: (() => boolean | Promise<boolean>) | null = null
+
+  shouldRelayTerminalBrowserOpens(): boolean {
+    return this.graphAuthority.isHeadless
+  }
+
+  /** Reports whether this host has any authenticated off-computer paired clients (#74772). */
+  setHasPairedRemoteClients(read: () => boolean | Promise<boolean>): void {
+    this.readHasPairedRemoteClients = read
+  }
+
+  async hasPairedRemoteClients(): Promise<boolean> {
+    return (await this.readHasPairedRemoteClients?.()) === true
+  }
+
+  attachWindow(windowId: number): void {
+    this.graphLifecycle.attachWindow(windowId)
+  }
+
+  /** A reloading graph keeps main-created tabs; only an unavailable one cannot hold a run terminal. */
+  canOpenRunTerminals(): boolean {
+    return this.graphStatus !== 'unavailable'
+  }
+
+  isAuthoritativeWindowLive(windowId: number | null): boolean {
+    return this.graphAuthority.isWindowLive(windowId)
+  }
 
   protected abstract agentSenderGraphReply(
     ...args: Parameters<ScheduleMobileSessionTabsChangedMethods['agentSenderGraphReply']>
@@ -64,19 +169,9 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
   /** mainWritesSessionRows (and mainDecidesLiveness) read once for a loop over many workspaces. */
   protected abstract captureMainOwnership(): (worktreeId: string) => boolean
 
-  protected hasHostWindow(): boolean {
-    if (
-      this.authoritativeWindowId !== null &&
-      this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID
-    ) {
-      return true
-    }
-    return this.windowPublishers.entries.size > 0
-  }
-
   /** The window id currently reporting a desktop view for `worktreeId`, if any. */
   windowIdReportingWorkspace(worktreeId: string): number | null {
-    return this.windowPublishers.views.windowIdFor(worktreeId)
+    return this.graphAuthority.publishers.views.windowIdFor(worktreeId)
   }
 
   /** Live PTY ids currently registered or mounted in `worktreeId`, for holder lookup when no window resolver is installed. */
@@ -101,15 +196,15 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
     liveViewIds?: readonly string[]
   ): void {
     if (closed) {
-      const affected = this.windowPublishers.views.dropClientView(connectionId, viewId)
+      const affected = this.graphAuthority.publishers.views.dropClientView(connectionId, viewId)
       if (affected.length > 0) {
         this.mainOwnedViewReported(affected)
       }
       return
     }
-    const beforeCursor = this.windowPublishers.views.changeCursor
+    const beforeCursor = this.graphAuthority.publishers.views.changeCursor
     if (
-      this.windowPublishers.views.reportFromClient(
+      this.graphAuthority.publishers.views.reportFromClient(
         connectionId,
         activeGroupByWorkspace,
         viewByWorkspace,
@@ -120,11 +215,12 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
     ) {
       this.registerSubscriptionCleanup(
         `layout-view:${connectionId}`,
-        () => this.mainOwnedViewReported(this.windowPublishers.views.dropClient(connectionId)),
+        () =>
+          this.mainOwnedViewReported(this.graphAuthority.publishers.views.dropClient(connectionId)),
         connectionId
       )
     }
-    const changed = this.windowPublishers.views.changedWorkspacesSince(beforeCursor)
+    const changed = this.graphAuthority.publishers.views.changedWorkspacesSince(beforeCursor)
     this.mainOwnedViewReported(
       changed ??
         new Set([...Object.keys(activeGroupByWorkspace), ...Object.keys(viewByWorkspace ?? {})])
@@ -132,17 +228,17 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
   }
 
   protected editorOpenGroupFor(worktreeId: string): string | undefined {
-    return this.windowPublishers.views.groupFor(worktreeId, this.hasHostWindow(), () => {
-      const hostId = this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
-      return hostId
-        ? this.store?.getWorkspaceSession?.(hostId)?.activeGroupIdByWorktree?.[worktreeId]
-        : undefined
-    })
+    return this.graphAuthority.publishers.views.groupFor(
+      worktreeId,
+      this.graphAuthority.hasHostWindow(),
+      () => {
+        const hostId = this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
+        return hostId
+          ? this.store?.getWorkspaceSession?.(hostId)?.activeGroupIdByWorktree?.[worktreeId]
+          : undefined
+      }
+    )
   }
-
-  protected abstract beginGraphReload(
-    ...args: Parameters<SessionGraphReloadMethods['beginGraphReload']>
-  ): ReturnType<SessionGraphReloadMethods['beginGraphReload']>
 
   protected abstract adoptFirstPtyForLeafHandle(
     ...args: Parameters<BindPtyIncarnationHandleMethods['adoptFirstPtyForLeafHandle']>
@@ -167,10 +263,6 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
   protected abstract makeRuntimePaneKey(
     ...args: Parameters<RecordPtyWorktreeMethods['makeRuntimePaneKey']>
   ): ReturnType<RecordPtyWorktreeMethods['makeRuntimePaneKey']>
-
-  abstract markGraphReady(
-    ...args: Parameters<SessionGraphReloadMethods['markGraphReady']>
-  ): ReturnType<SessionGraphReloadMethods['markGraphReady']>
 
   protected abstract nextTitleObservationSequence(
     ...args: Parameters<GetPtyRecordForPaneKeyMethods['nextTitleObservationSequence']>
@@ -202,108 +294,4 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
     absorbedAliases: ReadonlyMap<string, readonly string[]>,
     changedWorktrees: Set<string>
   ): void
-
-  attachWindow(windowId: number): void {
-    if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
-      if (this.authoritativeWindowId === null) {
-        this.authoritativeWindowId = HEADLESS_RUNTIME_WINDOW_ID
-      }
-      return
-    }
-    if (this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID) {
-      if (
-        this.pendingHeadlessPromotionWindowId !== null &&
-        windowId !== this.pendingHeadlessPromotionWindowId
-      ) {
-        return
-      }
-      // Promotion reloads the same owner; transition stale handles before its real window publishes.
-      this.persistWindowlessPtyBindingsForDesktopAttach()
-      this.pendingHeadlessPromotionWindowId = windowId
-      this.authoritativeWindowId = windowId
-      this.windowPublishers.ensure(windowId)
-      this.beginGraphReload(windowId)
-      return
-    }
-    if (this.authoritativeWindowId === null) {
-      // Every windowless gap needs handoff: promoted serve windows can close while new PTYs arrive.
-      this.persistWindowlessPtyBindingsForDesktopAttach()
-      this.authoritativeWindowId = windowId
-    }
-    this.windowPublishers.ensure(windowId)
-  }
-
-  protected persistWindowlessPtyBindingsForDesktopAttach(): void {
-    if (!this.store?.getWorkspaceSession || !this.store.setWorkspaceSession) {
-      return
-    }
-    const partitions = new Map<
-      WorkspaceSessionPartitionId,
-      {
-        session: WorkspaceSessionState
-        ptys: { pty: RuntimePtyWorktreeRecord; tabId: string }[]
-      }
-    >()
-    for (const pty of this.ptysById.values()) {
-      const tabId = pty.connected ? this.paneOfPty(pty).tabId : null
-      if (!pty.connected || !tabId) {
-        continue
-      }
-      const hostId = this.getWorkspaceSessionHostIdForWorktree(pty.worktreeId)
-      const session = this.store.getWorkspaceSession(hostId)
-      const tab = session.tabsByWorktree[pty.worktreeId]?.find(
-        (candidate) => candidate.id === tabId
-      )
-      if (!tab) {
-        continue
-      }
-      const layoutPtyIds = Object.values(
-        session.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId ?? {}
-      )
-      if (tab.ptyId !== pty.ptyId && !layoutPtyIds.includes(pty.ptyId)) {
-        continue
-      }
-      const partition = partitions.get(hostId) ?? { session, ptys: [] }
-      partition.ptys.push({ pty, tabId })
-      partitions.set(hostId, partition)
-    }
-
-    const sshTargetsById = new Map(
-      (this.store.getSshTargets?.() ?? []).map((target) => [target.id, target])
-    )
-    for (const [hostId, { session, ptys }] of partitions) {
-      // Hand windowless SSH PTYs to desktop through their SSH partition, never the local session.
-      const activeWorktreeIdsOnShutdown = [
-        ...new Set([
-          ...(session.activeWorktreeIdsOnShutdown ?? []),
-          ...ptys.map(({ pty }) => pty.worktreeId)
-        ])
-      ]
-      const activeConnectionIdsAtShutdown = [
-        ...new Set([
-          ...(session.activeConnectionIdsAtShutdown ?? []),
-          ...ptys
-            .map(({ pty }) => pty.connectionId)
-            .filter((connectionId): connectionId is string => connectionId !== null)
-        ])
-      ].filter((id) => isDirectSshReconnectTarget(id, sshTargetsById.get(id)))
-      const remoteSessionIdsByTabId = { ...session.remoteSessionIdsByTabId }
-      for (const { pty, tabId } of ptys) {
-        if (pty.connectionId && tabId) {
-          remoteSessionIdsByTabId[tabId] = pty.ptyId
-        }
-      }
-
-      const { activeConnectionIdsAtShutdown: _prevConnections, ...baseSession } = session
-      this.store.setWorkspaceSession(
-        {
-          ...baseSession,
-          activeWorktreeIdsOnShutdown,
-          ...(activeConnectionIdsAtShutdown.length > 0 ? { activeConnectionIdsAtShutdown } : {}),
-          ...(Object.keys(remoteSessionIdsByTabId).length > 0 ? { remoteSessionIdsByTabId } : {})
-        },
-        hostId
-      )
-    }
-  }
 }

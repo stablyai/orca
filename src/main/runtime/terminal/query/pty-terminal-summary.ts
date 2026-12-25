@@ -130,7 +130,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     record: TerminalHandleRecord
     leaf: RuntimeLeafRecord
   } {
-    this.assertGraphReady()
+    this.graphAuthority.assertReady()
     const record = this.handles.get(handle)
     if (!record || record.runtimeId !== this.runtimeId) {
       // Structured workers are live sessions without terminals; read paths answer before this refusal, and stale-handle errors would send callers hunting nonexistent remints.

@@ -100,7 +100,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspac
 
   protected readonly terminalList = new LazyTerminalIo.LazyRuntimeTerminalList({
     getGraphEpoch: () => (this.graphStatus === 'ready' ? this.rendererGraphEpoch : null),
-    assertGraphEpoch: (epoch) => this.assertStableReadyGraph(epoch),
+    assertGraphEpoch: (epoch) => this.graphAuthority.assertStableReady(epoch),
     getExplicitWorktreeId: (selector) => this.getExplicitSessionWorktreeIdSelector(selector),
     getResolvedCache: () => this.resolvedWorktrees.peek(),
     buildWorktreeFromId: (worktreeId) => this.worktreeCatalog.fromId(worktreeId),

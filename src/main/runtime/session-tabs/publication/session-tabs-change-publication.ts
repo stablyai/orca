@@ -154,7 +154,7 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Ru
         runtime: this,
         readGraphStatus: () => this.graphStatus,
         readAuthoritativeWindowId: () => this.authoritativeWindowId,
-        readRendererGeneration: () => this.rendererGeneration,
+        readRendererGeneration: () => this.graphAuthority.rendererGeneration,
         readStore: () => this.store,
         tabs: this.tabs,
         leaves: this.leaves,

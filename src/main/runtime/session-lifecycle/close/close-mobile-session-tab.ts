@@ -59,14 +59,16 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
     tabId: string,
     options: MobileSessionTabCloseOptions
   ): Promise<MobileSessionTabCloseOutcome> {
-    const graphFence = options.clientNavigationId ? this.captureRendererGraphFence() : undefined
+    const graphFence = options.clientNavigationId
+      ? this.graphAuthority.captureRendererFence()
+      : undefined
     const explicitWorktreeId = this.getExplicitSessionWorktreeIdSelector(worktreeSelector)
     const worktreeId =
       explicitWorktreeId ?? (await this.resolveWorkspaceSelector(worktreeSelector)).id
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
     const observedPtyIds = await this.refreshMobileSessionPtyRecords()
     if (graphFence !== undefined) {
-      this.assertRendererGraphFence(graphFence)
+      this.graphAuthority.assertRendererFence(graphFence)
     }
     this.pairedRendererTerminals.restoreLive(worktreeId)
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
@@ -198,7 +200,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
         // Commit the acknowledged identity even if renderer flush rebased its omission.
         const acknowledgeRetirement = this.captureTerminalTabRetirement(worktreeId, tab.parentTabId)
         // Await renderer pin guard, retirement and forced session flush.
-        const windowId = this.getAvailableAuthoritativeWindowId()
+        const windowId = this.graphAuthority.liveWindowId()
         const desktop = getRuntimeDesktopSurface()
         if (windowId !== null && !desktop.hasLiveRenderer(windowId)) {
           throw new Error('runtime_unavailable')

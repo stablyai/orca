@@ -30,8 +30,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
   declare protected singleGroupWorkspaceGridSize?: RuntimeSyncWindowGraph['singleGroupWorkspaceGridSize']
 
   /** A serve or orcad host: no owner window here ever answers a card. */
-  servesWithoutWindow = (): boolean => this.servesHeadlessGraph
-  private headlessGraphIsDesktopPlaceholder = false
+  servesWithoutWindow = (): boolean => this.graphAuthority.servesHeadless
 
   async syncWindowGraph(
     windowId: number,
@@ -55,18 +54,14 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
     // Reject duplicate bare tab ids before mutating authority/state or indexes could route PTYs to the wrong worktree.
     assertUniqueRuntimeGraphTabIds(graph.tabs)
     assertBrowserPageInventoryFrames(graph.mobileSessionTabs)
-    const rendererGeneration = this.admitWindowPublisher(windowId, graph)
+    const rendererGeneration = this.graphAuthority.admitPublisher(windowId, graph, (id) =>
+      this.graphLifecycle.attachWindow(id)
+    )
     const scopedTitleAuthority = this.sessionTitles.beginScoped(windowId, rendererGeneration)
     const previousTitleAuthority = scopedTitleAuthority ? null : this.sessionTitles.capture()
     const rendererGraph = graph
     if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
-      this.headlessGraphFallbackAvailable = true
-      if (options?.permanentHeadless === false) {
-        this.headlessGraphIsDesktopPlaceholder = true
-      } else if (!this.headlessGraphIsDesktopPlaceholder) {
-        this.servesHeadlessGraph = true
-      }
-      this.rendererGeneration = null
+      this.graphAuthority.noteHeadlessGraph(options?.permanentHeadless)
     }
     const previousActiveScoped = this.activeScopedTitleAuthority
     this.lastInstallActivityDelta = null
@@ -78,7 +73,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
       graph = this.withMainSurfaces(windowId, graph, options?.republishedByMain)
       let trackedMainOwned = startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null
 
-      const grids = this.syncWindowGraphGrids(windowId, graph, options?.republishedByMain)
+      const grids = this.graphAuthority.recordGrids(windowId, graph, options?.republishedByMain)
       if (grids) {
         this.terminalGroupGridSizes = grids.terminalGroupGridSizes
         this.singleGroupWorkspaceGridSize = grids.singleGroupWorkspaceGridSize
@@ -115,9 +110,10 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
           absorbedMobileAliases,
           windowId
         )
-        this.consumeWindowGraphMobileResync(
+        this.graphAuthority.publishers.consumeWindowMobileResync(
           windowId,
           graph.mobileSessionTabs,
+          this.mobileSessionTabsByWorktree,
           mobileSessionResyncWorktrees
         )
         const nextLeaves = new Map<string, RuntimeLeafRecord>()
@@ -125,7 +121,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
         const rendererBindings =
           graph === rendererGraph
             ? new Map<string, string | null>()
-            : this.captureRendererStatusBindings(
+            : this.rendererStatusMembership.captureBindings(
                 rendererGraph,
                 changedMobileWorktrees,
                 boundStatusWorktrees
@@ -313,7 +309,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
       this.activeScopedTitleAuthority = previousActiveScoped
     }
     // Main reinstalling its own panes under the same publisher does not supersede that publisher's graph.
-    return this.buildWindowGraphSyncReply({
+    return this.graphSyncReplies.build({
       windowId,
       graph,
       options,

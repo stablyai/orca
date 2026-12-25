@@ -49,7 +49,6 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   protected abstract scheduleMobileSessionTabsChanged(
     ...args: Parameters<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>
   ): ReturnType<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>
-  protected abstract hasAuthoritativeWindow(): boolean
 
   protected abstract createMobileSessionTabsDelivery(): ReturnType<
     ScheduleMobileSessionTabsChangedMethods['createMobileSessionTabsDelivery']
@@ -86,9 +85,10 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   protected readonly sessionTitles = new SessionTitlePublishers({
     getGraphStatus: () => this.graphStatus,
     getWindowId: () => this.authoritativeWindowId,
-    getRendererGeneration: () => this.rendererGeneration,
+    getRendererGeneration: () => this.graphAuthority.rendererGeneration,
     hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
-    isCurrentPublisher: (...publisher) => this.windowPublishers.isCurrentPublisher(...publisher),
+    isCurrentPublisher: (...publisher) =>
+      this.graphAuthority.publishers.isCurrentPublisher(...publisher),
     getRows: () => this.mobileSessionTabsByWorktree,
     getAcceptedWindowRows: () => this.acceptedRendererMobileSnapshotByWorktree,
     mainWritesRows: (worktreeId) => this.mainWritesSessionRows(worktreeId),

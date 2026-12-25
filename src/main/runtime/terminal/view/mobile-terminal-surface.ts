@@ -29,7 +29,7 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
   readonly rendererTerminalSerializer = new RendererTerminalSerializer({
     getHandleRecord: (handle) => this.handles.get(handle),
     getPty: (ptyId) => this.ptysById.get(ptyId),
-    getAvailableAuthoritativeWindowId: () => this.getAvailableAuthoritativeWindowId(),
+    getAvailableAuthoritativeWindowId: () => this.graphAuthority.liveWindowId(),
     getPtyController: () => this.ptyController
   })
 

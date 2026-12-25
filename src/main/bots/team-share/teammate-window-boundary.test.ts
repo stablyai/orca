@@ -102,7 +102,7 @@ async function besideOwnerWindow() {
   )
   const probe = ownerWindowProbe(r.runtime, r.profile, r.home)
   r.runtime.attachWindow(1)
-  r.runtime['graphStatus'] = 'ready'
+  r.runtime.graphAuthority.status = 'ready'
   const saved = () => r.profile.getWorkspaceSession(TEAM).tabsByWorktree[K] ?? []
   return { r, K, probe, saved, before: await probe.ownerState() }
 }
