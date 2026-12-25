@@ -332,6 +332,7 @@ it.each([
     const store = new Store({ serializedState: JSON.stringify(state) })
     const runtime = new (class extends OrcaRuntimeService {
       seed() {
+        vi.spyOn(this.antigravityPaneMoves, 'isInFront').mockResolvedValue(true)
         for (const id of ['limited', 'ordinary', 'inferred']) {
           this.terminalIdentity.createPty(makePty(id))
         }
@@ -339,7 +340,6 @@ it.each([
       protected override getPtyRecordForPaneKey(key: string) {
         return this.ptysById.get(key) ?? null
       }
-      protected override agyInFront = async () => true as const
       protected override paneOfPty(pty?: { ptyId: string } | null) {
         return { paneKey: pty?.ptyId ?? null, tabId: null, recordedAtGraphSequence: 0 }
       }

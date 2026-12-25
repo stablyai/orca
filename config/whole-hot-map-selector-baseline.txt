@@ -411,7 +411,6 @@
 1 src/renderer/src/components/terminal-pane/chat/TerminalPaneNativeChatPortal.tsx:wildcard
 1 src/renderer/src/components/terminal-pane/chat/TerminalPaneResumeInChatButton.tsx:wildcard
 1 src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts:wildcard
-2 src/renderer/src/components/terminal-pane/controller/TerminalPaneLazyOverlays.tsx:wildcard
 1 src/renderer/src/components/terminal-pane/controller/use-terminal-pane-foundation.ts:wildcard
 1 src/renderer/src/components/terminal-pane/parking/lifecycle/use-terminal-tab-cold-parking.ts:wildcard
 1 src/renderer/src/components/terminal-pane/provider-notices/agent-presence/agent-terminal-presence.ts:wildcard
@@ -425,11 +424,6 @@
 1 src/renderer/src/components/terminal-pane/pty-connection/output/hidden-graphics-delivery.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/predictive-echo/remote-echo-settings-sync.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-wait.ts:wildcard
-3 src/renderer/src/components/terminal-pane/pty-transport/recovery/server-outage/RemoteServerOutageNotice.tsx:wildcard
-1 src/renderer/src/components/terminal-pane/pty-transport/recovery/server-outage/remote-server-outage.ts:wildcard
-2 src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals.tsx:wildcard
-2 src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalRemoteRuntimeReconnectBanner.tsx:wildcard
-2 src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/use-managed-pairing-refused.ts:wildcard
 1 src/renderer/src/components/terminal-pane/quick-commands/TerminalQuickCommandEditorDialog.tsx:wildcard
 1 src/renderer/src/components/terminal/provider-snapshots/use-terminal-provider-snapshot-capability.ts:wildcard
 1 src/renderer/src/components/terminal/tab-lifecycle/use-terminal-window-lifecycle.ts:wildcard

@@ -5,6 +5,7 @@ import type {
   AntigravityTargetUsageRead,
   ClaudeRateLimitResetResult,
   CodexRateLimitResetResult,
+  HeldTargetUsageLogins,
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
@@ -49,9 +50,16 @@ export const rateLimitsApi = {
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,
     providers: TargetUsageReadProvider[],
-    explicit?: boolean
+    explicit?: boolean,
+    heldLogins?: HeldTargetUsageLogins
   ): Promise<RuntimeTargetUsageRead | null> =>
-    ipcRenderer.invoke('rateLimits:readUsageForRuntimeTarget', target, providers, explicit),
+    ipcRenderer.invoke(
+      'rateLimits:readUsageForRuntimeTarget',
+      target,
+      providers,
+      explicit,
+      heldLogins
+    ),
   readAntigravityUsageForTarget: (
     target: RateLimitRuntimeTarget,
     explicit?: boolean
