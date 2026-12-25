@@ -29,7 +29,7 @@ const PLAIN_URL =
 // Each parse sets up a whole parser (~0.1 ms), so a tree of cut bold or struck urls stays within a frame.
 const MAX_CUT_PARSES = { bold: 32, strike: 32 }
 // One piece can hold thousands of `~~`, so its length needs a limit too.
-const MAX_STRIKE_CUT_CHARS = 2048
+const MAX_STRIKE_CUT_CHARS = 1024
 
 /** The text of a bare-url link written as itself, not `<url>` or `[url](url)`. */
 function autolinkLiteralText(node: MarkdownNode): { text: string; start: number } | null {
