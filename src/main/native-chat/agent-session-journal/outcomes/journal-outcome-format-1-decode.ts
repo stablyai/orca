@@ -52,15 +52,6 @@ export function decodeOutcomeFormat1Onto(
   }
 }
 
-// Live Stop settlement belongs to its process; only the row-derived pause facts are stored, so a
-// stored value decodes as it is.
-export function durableQueuePauseMarks(
-  marks: JournalReducerState['queuePauseMarks']
-): JournalReducerState['queuePauseMarks'] {
-  const stop = marks.latestStop
-  return { ...marks, latestStop: stop && { sequence: stop.sequence, event: stop.event } }
-}
-
 const f = outcomeFormat1StoredScalars.shape
 const admittedPauseMarks = lazyZodSchema(() => z.custom<JournalReducerState['queuePauseMarks']>())
 const admittedHistoryOrigin = lazyZodSchema(() => z.custom<JournalReducerState['historyOrigin']>())

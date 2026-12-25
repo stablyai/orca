@@ -245,7 +245,8 @@ export abstract class RuntimeHostServices extends OrcaRuntimeWithTerminalDrivers
     canRecoverPersistentLocalPtys: () => this.canRecoverPersistentLocalPtysFn(),
     isTerminalProvenAbsent: (candidate) => this.leafPtyAbsence.isProvenAbsent(candidate.ptyId),
     hasRequestedReleases: () =>
-      (this.getExistingOrchestrationDb()?.listWorkerTerminalReleaseBacklog(1).length ?? 0) > 0,
+      (this.getExistingOrchestrationDb()?.terminalListing.listWorkerTerminalReleaseBacklog(1)
+        .length ?? 0) > 0,
     reconcileRequestedReleases: async () => {
       const [{ reconcileRequestedWorkerTerminalReleases }, { sweepStoppedWorkerTerminals }] =
         await Promise.all([

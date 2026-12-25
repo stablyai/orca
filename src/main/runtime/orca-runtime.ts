@@ -119,17 +119,18 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     this.peerMailRelay?.stop()
   }
 
-  // Idle without relay hosts; refresh only while a window or phone consumes sidebar state.
-  readonly pairedServerRows = ORCA_SIDEBAR_INPUTS_IS_MAIN
-    ? new PairedServerRowsProducer({
-        hasDemand: () =>
+  // Ownership needs a paired project's rows even with window-owned sidebars, where nothing polls.
+  readonly ownershipRows = new PairedServerRowsProducer({
+    fallbackDemand: ORCA_SIDEBAR_INPUTS_IS_MAIN
+      ? () =>
           this.sidebarInputsFeed?.subscribed === true ||
           (this.authoritativeWindowId !== null &&
             this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
-            this.store?.getUI?.().sidebarOpen !== false),
-        hostLabelOverrides: () => getHostDisplayLabelOverrides(this.requireStore().getSettings())
-      })
-    : null
+            this.store?.getUI?.().sidebarOpen !== false)
+      : null,
+    hostLabelOverrides: () => getHostDisplayLabelOverrides(this.store?.getSettings?.())
+  })
+  readonly pairedServerRows = ORCA_SIDEBAR_INPUTS_IS_MAIN ? this.ownershipRows : null
   // The phone's page shell loads no https image, so it draws repo icons from these.
   readonly repoIconDataUrls = new RepoIconDataUrls({
     repos: () => this.store?.getRepos() ?? [],
@@ -220,7 +221,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
 
   protected override getOwnershipLayoutStream = () => this.workspaceLayoutStream
   protected override getOwnershipWorkspaceRows = () => this.workspaceRows
-  protected override getOwnershipPairedServerRows = () => this.pairedServerRows
+  protected override getOwnershipPairedServerRows = () => this.ownershipRows
 
   readonly openedOrchestrationDb = () => this._orchestrationDb
   readonly watchPtyChanges = this.terminalIdentity.watchPtyChanges

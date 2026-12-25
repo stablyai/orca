@@ -138,7 +138,7 @@ describe('orchestration.check audience isolation on bound external conversations
       orchestrationCaller: caller
     }
 
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'bound thread run',
       coordinatorHandle: SESSION_HANDLE,
       coordinatorPaneKey: PANE_KEY,
@@ -155,8 +155,8 @@ describe('orchestration.check audience isolation on bound external conversations
         priority?: MessageRow['priority']
       }
     ): MessageRow {
-      const task = db.createTask({ runId: run.id, spec: `work ${index}` })
-      const dispatch = db.createDispatchContext({
+      const task = db.tasks.createTask({ runId: run.id, spec: `work ${index}` })
+      const dispatch = db.dispatches.createDispatchContext({
         taskId: task.id,
         assigneeHandle: `term_worker_${index}`,
         creator: {
@@ -166,7 +166,7 @@ describe('orchestration.check audience isolation on bound external conversations
         },
         maxDepth: Number.MAX_SAFE_INTEGER
       })
-      const message = db.insertMessage({
+      const message = db.messages.insertMessage({
         runId: run.id,
         from: `term_worker_${index}`,
         to: mailbox,
@@ -237,8 +237,8 @@ describe('orchestration.check audience isolation on bound external conversations
     expect(first.messages.map((m) => m.id)).toEqual([connectorMsg.id])
     expect(first.count).toBe(1)
     expect(first.next).toBeUndefined()
-    expect(db.getMessageById(connectorMsg.id)?.read).toBe(1)
-    expect(db.getMessageById(orcaMsg.id)?.read).toBe(0)
+    expect(db.inbox.getMessageById(connectorMsg.id)?.read).toBe(1)
+    expect(db.inbox.getMessageById(orcaMsg.id)?.read).toBe(0)
     expect(withdrawn.map((w) => w.operationId)).toEqual(['op-card-connector'])
     expect(
       db.structuredMailSends
@@ -248,7 +248,7 @@ describe('orchestration.check audience isolation on bound external conversations
 
     const second = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
     expect(second.count).toBe(0)
-    expect(db.getMessageById(orcaMsg.id)?.read).toBe(0)
+    expect(db.inbox.getMessageById(orcaMsg.id)?.read).toBe(0)
 
     const peeked = await callCheck({ run: run.id, terminal: SESSION_HANDLE, peek: true }, ctx)
     expect(peeked.count).toBe(0)
@@ -256,7 +256,7 @@ describe('orchestration.check audience isolation on bound external conversations
     activeOpener = card2Opener
     const orcaCheck = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
     expect(orcaCheck.messages.map((m) => m.id)).toEqual([orcaMsg.id])
-    expect(db.getMessageById(orcaMsg.id)?.read).toBe(1)
+    expect(db.inbox.getMessageById(orcaMsg.id)?.read).toBe(1)
   })
 
   it('scans past more than one page of wrong-audience unread mail to find matching mail', async () => {
@@ -272,8 +272,8 @@ describe('orchestration.check audience isolation on bound external conversations
 
     expect(result.messages.map((m) => m.id)).toEqual([connectorMsg.id])
     expect(result.next).toBeUndefined()
-    expect(db.getMessageById(connectorMsg.id)?.read).toBe(1)
-    expect(orcaIds.every((id) => db.getMessageById(id)?.read === 0)).toBe(true)
+    expect(db.inbox.getMessageById(connectorMsg.id)?.read).toBe(1)
+    expect(orcaIds.every((id) => db.inbox.getMessageById(id)?.read === 0)).toBe(true)
   })
 
   it('takes urgent mail from past the scanned page in the first batch, each batch oldest first', async () => {
@@ -307,7 +307,7 @@ describe('orchestration.check audience isolation on bound external conversations
   it('recovers when a cross-audience outstanding delivery sits ahead of matching mail', async () => {
     const { db, ctx, run, mailbox, addRunMessage, pointerOpenerFor } = setupBoundEnv()
     const orcaMsg = addRunMessage('orca', 0)
-    const stale = db.getOrCreateMailboxDelivery({
+    const stale = db.mailboxDeliveries.getOrCreateMailboxDelivery({
       runId: run.id,
       mailboxHandle: mailbox,
       consumerGeneration: run.consumer_generation
@@ -320,14 +320,14 @@ describe('orchestration.check audience isolation on bound external conversations
     const extCheck = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
 
     expect(extCheck.messages.map((m) => m.id)).toEqual([connectorMsg.id])
-    expect(db.getMessageById(connectorMsg.id)?.read).toBe(1)
-    expect(db.getMessageById(orcaMsg.id)?.read).toBe(0)
-    expect(db.getDeliveryRaw(stale!.delivery.id)?.status).toBe('fenced')
+    expect(db.inbox.getMessageById(connectorMsg.id)?.read).toBe(1)
+    expect(db.inbox.getMessageById(orcaMsg.id)?.read).toBe(0)
+    expect(db.mailboxDeliveries.getDeliveryRaw(stale!.delivery.id)?.status).toBe('fenced')
 
     activeOpener = pointerOpenerFor(orcaMsg, 'item-card-orca')
     const orcaCheck = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
     expect(orcaCheck.messages.map((m) => m.id)).toEqual([orcaMsg.id])
-    expect(db.getMessageById(orcaMsg.id)?.read).toBe(1)
+    expect(db.inbox.getMessageById(orcaMsg.id)?.read).toBe(1)
   })
 
   it.each([
@@ -336,7 +336,7 @@ describe('orchestration.check audience isolation on bound external conversations
   ])('keeps mail visible to peeks after its take rolls back ($cached)', async ({ peekFirst }) => {
     const { db, ctx, run, mailbox, addRunMessage, pointerOpenerFor } = setupBoundEnv()
     const connectorMsg = addRunMessage('connector', 0)
-    db.getOrCreateMailboxDelivery({
+    db.mailboxDeliveries.getOrCreateMailboxDelivery({
       runId: run.id,
       mailboxHandle: mailbox,
       consumerGeneration: run.consumer_generation
@@ -360,7 +360,7 @@ describe('orchestration.check audience isolation on bound external conversations
       )
     ).rejects.toThrow('receipt write failed')
 
-    expect(db.getMessageById(connectorMsg.id)?.read).toBe(0)
+    expect(db.inbox.getMessageById(connectorMsg.id)?.read).toBe(0)
     expect((await callCheck(peek, ctx)).messages.map((m) => m.id)).toEqual([connectorMsg.id])
   })
 })

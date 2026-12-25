@@ -1391,7 +1391,14 @@
       "importDone": {
         "title": "{{name}} se importó desde {{app}}",
         "unchanged": "No se cambió nada en {{app}}.",
-        "soulOnComputer": "Abre el alma y la memoria en Orca, en tu equipo."
+        "soulOnComputer": "Abre el alma y la memoria en Orca, en tu equipo.",
+        "automations_one": "{{count}} automatización",
+        "automations_other": "{{count}} automatizaciones",
+        "automations_many": "{{count}} automatizaciones",
+        "pausedTitle": "{{things}} en pausa",
+        "pausedWhy": "Actívalas cuando el antiguo {{name}} esté desactivado.",
+        "openAutomations": "Abrir automatizaciones",
+        "stayedUnchanged": "Se quedan en {{app}} sin cambios: {{things}}."
       },
       "composio": {
         "setUpTitle": "{{app}} necesita una configuración única en Composio",
@@ -1429,7 +1436,20 @@
         "sampleCall": "Llamada de muestra",
         "send": "Enviar"
       },
-      "finishOnComputer": "Termínalo en Orca en tu equipo"
+      "finishOnComputer": "Termínalo en Orca en tu equipo",
+      "importPlan": {
+        "bringAgain": "Volver a traer {{name}} desde {{app}}",
+        "bring": "Traer {{name}} desde {{app}}",
+        "things": "Se traerán {{count}} elementos.",
+        "nothingPicked": "No hay nada seleccionado.",
+        "pick": "Elige qué traer",
+        "bringOver": "Traerlo",
+        "bringing": "Trayendo {{name}}",
+        "neverCopied": "Las claves y los inicios de sesión nunca se copian.",
+        "leftOutTitle": "Excluidos",
+        "alreadyTitle": "Ya está aquí",
+        "staysTitle": "Se quedará en {{app}}"
+      }
     },
     "messageTime": {
       "today": "Hoy {{time}}",
@@ -6660,8 +6680,6 @@
     "hostedReview": {
       "priorityUrgent": "Urgente",
       "noReviewers": "Sin revisores",
-      "unknownHead": "head desconocido",
-      "base": "base",
       "closePullRequestTitle": "Cerrar pull request",
       "closePrConfirm": "¿Cerrar PR #{{number}}?",
       "closePrLabel": "Cerrar PR",

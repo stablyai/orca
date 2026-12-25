@@ -76,22 +76,6 @@ export function agentSessionReadRefusalText(
   )
 }
 
-// Read refusal words from error data: thrown messages contain bare codes, and stream failures nest them under error.
-export function agentSessionReadFailureText(failure: unknown): string {
-  const refusal = agentSessionReadFailureRefusal(failure)
-  if (refusal) {
-    return agentSessionReadRefusalText(refusal)
-  }
-  if (failure instanceof Error) {
-    return failure.message
-  }
-  return typeof failure === 'object' && failure !== null
-    ? 'message' in failure
-      ? String(failure.message ?? '')
-      : ''
-    : String(failure)
-}
-
 const TRACKED_AGENT_SESSION_READS = new Set([
   'agentSession.history',
   'agentSession.options',

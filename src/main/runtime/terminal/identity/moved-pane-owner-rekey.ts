@@ -39,7 +39,7 @@ function rekeyPaneOwners(
     console.warn('[pty] moved pane kept its old agent-status key:', error)
   }
   try {
-    runtime?.getExistingOrchestrationDb()?.rekeyWorkerTerminalResourcePaneKey({
+    runtime?.getExistingOrchestrationDb()?.workerTerminals.rekeyWorkerTerminalResourcePaneKey({
       fromPaneKey,
       toPaneKey
     })

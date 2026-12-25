@@ -1,4 +1,4 @@
-import { botGroupSessionIds, isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { botGroupSessionIds, isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { InvalidArgumentError } from '../../runtime/rpc/core'

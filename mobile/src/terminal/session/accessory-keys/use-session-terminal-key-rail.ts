@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useMemo, useState } from 'react'
 import type {
   BridgeTerminalKeyId,
@@ -10,27 +11,21 @@ import {
 import { isTerminalPhoneDisplayMode } from '../pane-layout/terminal-phone-display-mode'
 import { isMobileTerminalTabRunningAgent } from '../../../session/tabs/mobile-terminal-tab-agent'
 import { useShellTerminalKeyRail } from './shell-terminal-key-rail'
-import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 import { useKeyboardOcclusion } from '../../../platform/keyboard/keyboard-occlusion'
 
 const ESC = '\x1b'
 const CTRL_C = '\x03'
 
 export type SessionTerminalKeyRailController = Pick<
-  MobileSessionController,
-  | 'activeHandle'
-  | 'activeSessionTab'
-  | 'terminalModes'
-  | 'canSend'
-  | 'directionPadEnabled'
+  MobileSessionGroups,
+  | 'tabState'
+  | 'terminalState'
+  | 'keyPreferences'
+  | 'selection'
+  | 'liveInput'
+  | 'streamDisplay'
+  | 'terminalSend'
   | 'dockKeys'
-  | 'showCustomKeyModal'
-  | 'deleteKeyTarget'
-  | 'activeHandleRef'
-  | 'dismissSoftwareKeyboard'
-  | 'liveInputRef'
-  | 'toggleDisplayMode'
-  | 'handleAccessoryKey'
 > &
   SessionCommandDockVisibilityState
 
@@ -44,13 +39,17 @@ export function useSessionTerminalKeyRail(controller: SessionTerminalKeyRailCont
   openMoreKeys: () => void
   closeMoreKeys: () => void
 } {
-  const { activeHandle, activeSessionTab, terminalModes, canSend, directionPadEnabled, dockKeys } =
-    controller
+  const { activeHandle } = controller.tabState
+  const { activeSessionTab } = controller.selection
+  const { terminalModes } = controller.terminalState
+  const { canSend } = controller.liveInput
+  const { directionPadEnabled } = controller.keyPreferences
+  const { dockKeys } = controller
   const [moreKeysVisible, setMoreKeysVisible] = useState(false)
   const railShown =
     sessionCommandDockShown(controller) &&
-    !controller.showCustomKeyModal &&
-    !controller.deleteKeyTarget
+    !controller.keyPreferences.showCustomKeyModal &&
+    !controller.keyPreferences.deleteKeyTarget
   const keyboardVisible = useKeyboardOcclusion() > 0
   const runsAgent =
     activeSessionTab?.type === 'terminal' && isMobileTerminalTabRunningAgent(activeSessionTab)
@@ -74,14 +73,14 @@ export function useSessionTerminalKeyRail(controller: SessionTerminalKeyRailCont
     railShown,
     (id: BridgeTerminalKeyId) => {
       // A press queued for a terminal that is no longer active must not land on the new one.
-      if (!railShown || controller.activeHandleRef.current !== activeHandle) {
+      if (!railShown || controller.selection.activeHandleRef.current !== activeHandle) {
         return
       }
       if (id === 'toggleKeyboard') {
         if (keyboardVisible) {
-          controller.dismissSoftwareKeyboard()
+          controller.terminalSend.dismissSoftwareKeyboard()
         } else if (canSend) {
-          controller.liveInputRef.current?.focus()
+          controller.liveInput.liveInputRef.current?.focus()
         }
         return
       }
@@ -98,14 +97,14 @@ export function useSessionTerminalKeyRail(controller: SessionTerminalKeyRailCont
       }
       if (id === 'toggleDisplayMode') {
         if (activeHandle) {
-          void controller.toggleDisplayMode(activeHandle)
+          void controller.streamDisplay.toggleDisplayMode(activeHandle)
         }
       } else if (id === 'ctrl' || id === 'alt' || id === 'shift') {
         dockKeys.tapModifier(id)
       } else if (id === 'shiftTab') {
-        void controller.handleAccessoryKey({ bytes: `${ESC}[Z` })
+        void controller.terminalSend.handleAccessoryKey({ bytes: `${ESC}[Z` })
       } else if (id === 'ctrlC') {
-        void controller.handleAccessoryKey({ bytes: CTRL_C })
+        void controller.terminalSend.handleAccessoryKey({ bytes: CTRL_C })
       } else {
         dockKeys.sendKey(id.startsWith('char:') ? id.slice('char:'.length) : id)
       }

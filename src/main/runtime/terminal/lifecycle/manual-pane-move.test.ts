@@ -164,7 +164,7 @@ it.each([
         }
         phase = final
         if (scenario === 'lost assignment') {
-          db.completeDispatch(id!)
+          db.dispatchCompletion.completeDispatch(id!)
         }
         return { busy: scenario === 'history' }
       },
@@ -280,7 +280,7 @@ it.each([
         runtime['_orchestrationDb']?.close()
       }
       if (stage === 'moved') {
-        const dispatch = db.getDispatchContextById(id)!
+        const dispatch = db.dispatches.getDispatchContextById(id)!
         expect(dispatch.process_incarnation).toBe('new:inc')
         const reports = db.db.prepare('SELECT id FROM messages WHERE from_handle = ?')
         expect(reports.all(dispatch.assignee_handle)).toHaveLength(
