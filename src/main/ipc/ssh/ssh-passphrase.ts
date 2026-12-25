@@ -95,7 +95,8 @@ export function requestCredential(
 
   if (userAskpass) {
     void runUserAskpass(userAskpass, helperRun.signal).then((value) =>
-      submitCredential({ requestId, value })
+      // No answer is no decline: the caller asks again with Orca's dialog.
+      value === null ? finish(undefined) : submitCredential({ requestId, value })
     )
     return promise
   }

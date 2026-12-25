@@ -121,20 +121,23 @@ describe.skipIf(process.platform === 'win32')("the user's own SSH_ASKPASS helper
     expect(await runUserAskpass({ helperPath: join(dir, 'missing'), prompt }, signal)).toBeNull()
   })
 
-  it('runs a failing helper once per attempt and records the decline', async () => {
-    const { helperPath, prompts } = writeLoggingHelper('exit 1')
+  it('leaves only the prompt it cannot answer to the dialog', async () => {
+    const { helperPath, prompts } = writeLoggingHelper(
+      'case "$1" in *second*) echo helper ;; *) exit 1 ;; esac'
+    )
     vi.stubEnv('SSH_ASKPASS', helperPath)
     vi.stubEnv('SSH_ASKPASS_REQUIRE', 'force')
-    const opened = await openBridge((userAskpass) =>
-      requestCredential(TARGET, 'password', 'host', false, undefined, undefined, userAskpass)
+    const opened = await openBridge(async (userAskpass) =>
+      userAskpass
+        ? requestCredential(TARGET, 'password', 'host', false, undefined, undefined, userAskpass)
+        : 'orca'
     )
 
-    for (const user of ['first', 'second', 'third']) {
-      expect((await askAsSsh(opened, `${user}@host's password:`)).failed).toBe(true)
-    }
-    expect(prompts()).toBe("first@host's password:\n")
-    expect(opened.wasCancelled()).toBe(true)
-    expect(isSshCredentialDeclined(TARGET)).toBe(true)
+    expect((await askAsSsh(opened, 'first password:')).stdout).toBe('orca\n')
+    expect((await askAsSsh(opened, 'second password:')).stdout).toBe('helper\n')
+    expect(prompts()).toBe('first password:\nsecond password:\n')
+    expect(opened.wasCancelled()).toBe(false)
+    expect(isSshCredentialDeclined(TARGET)).toBe(false)
   })
 
   it('ends the helper and its dialog without a decline when its ssh has gone', async () => {

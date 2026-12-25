@@ -164,15 +164,18 @@ export async function createSystemSshAskpassBridge(
       return
     }
     probeHooks.onInteractionStart?.()
+    const { kind, detail, echo } = classification
     let answer: string | null | undefined
+    let helperAnswered = false
     try {
-      answer = await options.requestCredential(
-        classification.kind,
-        classification.detail,
-        classification.echo,
-        abandoned,
-        helperPath ? { helperPath, prompt } : undefined
-      )
+      if (helperPath) {
+        const userAskpass = { helperPath, prompt }
+        answer = await options.requestCredential(kind, detail, echo, abandoned, userAskpass)
+        helperAnswered = typeof answer === 'string'
+      }
+      if (answer === undefined && !abandoned.aborted) {
+        answer = await options.requestCredential(kind, detail, echo, abandoned)
+      }
     } catch {
       writeJsonReply(socket, { ok: false })
       return
@@ -190,7 +193,7 @@ export async function createSystemSshAskpassBridge(
       writeJsonReply(socket, { ok: false })
       return
     }
-    if (helperPath && promptWindow.isRefusedAnswer(admitted, answer)) {
+    if (helperAnswered && promptWindow.isRefusedAnswer(admitted, answer)) {
       cancelled = true
       options.onUserAskpassRefused?.()
       writeJsonReply(socket, { ok: false })
