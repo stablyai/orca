@@ -13,8 +13,11 @@ import {
   isPerfNoticeOff,
   type PerfNoticeId
 } from '../../../../shared/perf-notices/perf-notice-settings'
-import { canShowPerfNotice } from './perf-notice-ledger'
-import { isDiskAlmostFull } from '../../../../shared/diagnostics/perf-notice-signals'
+import { canShowPerfNotice, pickLeastRecentlyShownPerfNotice } from './perf-notice-ledger'
+import {
+  isDiskAlmostFull,
+  isMemoryUnderPressure
+} from '../../../../shared/diagnostics/perf-notice-signals'
 import { ORCA_CHAT_HISTORY_NOTICE_BYTES } from '../../../../shared/workspace-cleanup/orca-chat-history-disk-usage'
 import { HIDDEN_TAB_MIN } from './perf-notice-rules'
 import { memorySaverHours, showPerfNotice, type PerfNotice } from './perf-notice-toast'
@@ -62,13 +65,29 @@ async function nextNotice(
   tracking: NoticeTracking
 ): Promise<PerfNotice | null> {
   // Why: a notice that can't show (off, snoozed, capped) never pays for its reading.
-  if (mayShow('disk-almost-full', now)) {
-    const signals = await window.api.memory.readPerfNoticeSignals()
+  if (mayShow('disk-almost-full', now) || mayShow('memory-pressure', now)) {
+    // Why: disk-off must not pay for (or wait on) a workspace disk scan for a memory-only warning.
+    const signals = await window.api.memory.readPerfNoticeSignals({
+      includeDisk: mayShow('disk-almost-full', now)
+    })
     if (blocked()) {
       return null
     }
-    if (signals?.disk && isDiskAlmostFull(signals.disk)) {
-      return { id: 'disk-almost-full', freeBytes: signals.disk.freeBytes }
+    const disk =
+      mayShow('disk-almost-full', now) && signals?.disk && isDiskAlmostFull(signals.disk)
+        ? signals.disk
+        : null
+    const memoryPressed =
+      mayShow('memory-pressure', now) && signals?.memory && isMemoryUnderPressure(signals.memory)
+    const picked = pickLeastRecentlyShownPerfNotice([
+      ...(disk ? (['disk-almost-full'] as const) : []),
+      ...(memoryPressed ? (['memory-pressure'] as const) : [])
+    ])
+    if (picked === 'disk-almost-full' && disk) {
+      return { id: 'disk-almost-full', freeBytes: disk.freeBytes }
+    }
+    if (picked === 'memory-pressure') {
+      return { id: 'memory-pressure' }
     }
   }
   if (
@@ -219,7 +238,7 @@ function startPerfNoticeLoop(): () => void {
   }
 }
 
-/** Disk and hidden-tab toasts for this machine. */
+/** Disk, memory and hidden-tab toasts for this machine. */
 export function usePerfNotices(): void {
   // Why: a paired web client's disk and tabs live on the host, not on this machine.
   useEffect(() => (isPairedWebClientWindow() ? undefined : startPerfNoticeLoop()), [])

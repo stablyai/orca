@@ -2767,11 +2767,17 @@
           "tabs": "tabs",
           "memory": "memory",
           "chat": "chat",
-          "history": "history"
+          "history": "history",
+          "pressure": "pressure",
+          "swap": "swap"
         },
         "orcaChatHistory": {
           "label": "Large chat history",
           "description": "Suggest deleting chats with their workspace when history takes up too much space."
+        },
+        "memory": {
+          "label": "Memory pressure",
+          "description": "Warn when this machine is low on available memory or swap."
         }
       }
     },
@@ -35976,6 +35982,10 @@
       "freeUpSpace": "Free up space",
       "deletedWorkspacesTitle": "You have about {{size}} of chats from deleted workspaces",
       "deletedWorkspacesDescription": "Free up space by removing them."
+    },
+    "memory": {
+      "title": "Memory pressure is high",
+      "description": "Your machine is low on available memory or swap. Close apps or terminals you no longer need to free up memory."
     }
   },
   "ui": {

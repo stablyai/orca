@@ -10,8 +10,8 @@ const DAY = 24 * 60 * MINUTE
 const WEEK = 7 * DAY
 const LAUNCH_QUIET_MS = 10 * MINUTE
 
-/** Disk breaks work now: it skips the launch quiet period, and repeats and snoozes by the day. */
-const URGENT: ReadonlySet<PerfNoticeId> = new Set(['disk-almost-full'])
+/** Disk and memory pressure break work now: they skip the launch quiet period, and repeat and snooze by the day. */
+const URGENT: ReadonlySet<PerfNoticeId> = new Set(['disk-almost-full', 'memory-pressure'])
 
 /** One-shot suggestions never repeat once shown. */
 const ONCE_ONLY: ReadonlySet<PerfNoticeId> = new Set(['orca-chat-history'])
@@ -59,6 +59,23 @@ function write(ledger: Ledger): void {
   } catch {
     storageFailed = true
   }
+}
+
+/** Least recently shown first (never shown counts oldest), so persistent disk pressure cannot starve memory, or vice versa. */
+export function pickLeastRecentlyShownPerfNotice(
+  ids: readonly PerfNoticeId[]
+): PerfNoticeId | null {
+  const { notices } = read()
+  let picked: PerfNoticeId | null = null
+  let pickedAt = Infinity
+  for (const id of ids) {
+    const shownAt = notices[id]?.lastShownAt ?? -1
+    if (picked === null || shownAt < pickedAt) {
+      picked = id
+      pickedAt = shownAt
+    }
+  }
+  return picked
 }
 
 export function canShowPerfNotice(id: PerfNoticeId, now: number): boolean {

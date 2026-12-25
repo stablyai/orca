@@ -3,9 +3,12 @@ import { webContents } from 'electron'
 import {
   isDiskAlmostFull,
   type PerfNoticeDisk,
+  type PerfNoticeMemory,
+  type PerfNoticeSignalRequest,
   type PerfNoticeSignals
 } from '../../shared/diagnostics/perf-notice-signals'
 import { getLoadedBrowserHub, type BrowserHub } from '../browser/hub/browser-hub-loader'
+import { availablePhysicalKB, windowsCommitHeadroomKB } from '../memory/system-memory-pressure'
 import { localWorktreeRoots, type PerfNoticeSignalStore } from './perf-notice-worktree-roots'
 
 const DISK_READ_INTERVAL_MS = 10 * 60_000
@@ -65,15 +68,49 @@ function withDeadline(read: Promise<DiskReading | null>): Promise<DiskReading | 
   return Promise.race([read, deadline]).finally(() => clearTimeout(timer))
 }
 
-/** Cached for 10 minutes per set of roots. Callers share the scan and its deadline. */
-export function readPerfNoticeSignals(store: PerfNoticeSignalStore): Promise<PerfNoticeSignals> {
+function readMemorySignal(): PerfNoticeMemory | null {
+  try {
+    const info = process.getSystemMemoryInfo()
+    const availableKB = availablePhysicalKB(process.platform, info)
+    const totalKB = Number.isFinite(info.total) && info.total > 0 ? info.total : null
+    // Windows swapFree is commit headroom; elsewhere it is swap free (system-memory-pressure).
+    const swapFreeKB = windowsCommitHeadroomKB(info)
+    const swapTotalKB =
+      Number.isFinite(info.swapTotal) && info.swapTotal > 0 ? info.swapTotal : null
+    // Physical unavailable must not drop a valid swap/commit reading: the predicate
+    // can still count swap-only pressure from those fields alone.
+    if ((availableKB === null || totalKB === null) && swapFreeKB === null) {
+      return null
+    }
+    return {
+      availableBytes: availableKB === null ? null : availableKB * 1024,
+      totalBytes: totalKB === null ? null : totalKB * 1024,
+      swapTotalBytes: swapTotalKB === null ? null : swapTotalKB * 1024,
+      swapFreeBytes: swapFreeKB === null ? null : swapFreeKB * 1024
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Cached for 10 minutes per set of roots. Callers share the scan and its deadline.
+ *  A memory-only request (includeDisk false) returns immediately: it never starts,
+ *  joins, or waits for a disk scan, so a slow scan cannot delay the memory warning. */
+export function readPerfNoticeSignals(
+  store: PerfNoticeSignalStore,
+  request?: PerfNoticeSignalRequest
+): Promise<PerfNoticeSignals> {
+  const memory = readMemorySignal()
+  if (request?.includeDisk === false) {
+    return Promise.resolve({ disk: null, memory })
+  }
   const roots = localWorktreeRoots(store)
   const key = [...roots.values()].join('\0')
   if (!topology || topology.key !== key) {
     topology = { key, roots }
   }
   if (roots.size === 0) {
-    return Promise.resolve({ disk: null })
+    return Promise.resolve({ disk: null, memory })
   }
   const requested = topology
   const now = Date.now()
@@ -95,17 +132,17 @@ export function readPerfNoticeSignals(store: PerfNoticeSignalStore): Promise<Per
     current = disk = read
   }
   if (!current || current.topology !== requested) {
-    return Promise.resolve({ disk: null })
+    return Promise.resolve({ disk: null, memory })
   }
   return current.bounded.then((value) => {
     if (topology !== requested) {
-      return { disk: null }
+      return { disk: null, memory }
     }
     // A workspace can disappear during the await without another renderer requesting a scan.
     if (value && isDiskAlmostFull(value.disk) && !localWorktreeRoots(store).has(value.key)) {
-      return { disk: null }
+      return { disk: null, memory }
     }
-    return { disk: value?.disk ?? null }
+    return { disk: value?.disk ?? null, memory }
   })
 }
 

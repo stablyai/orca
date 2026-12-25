@@ -8,7 +8,10 @@ vi.mock('@/store/index', () => ({
   useAppStore: {
     getState: () => ({
       activeModal: 'none',
-      settings: { orcaChatHistoryNoticeEligible: true, perfNoticesOff: ['disk-almost-full'] }
+      settings: {
+        orcaChatHistoryNoticeEligible: true,
+        perfNoticesOff: ['disk-almost-full', 'memory-pressure']
+      }
     })
   }
 }))

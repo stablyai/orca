@@ -1,4 +1,4 @@
-import { Globe, HardDrive, History } from 'lucide-react'
+import { Globe, HardDrive, History, MemoryStick } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   isPerfNoticeOff,
@@ -23,6 +23,16 @@ export function PerfNoticeToggles({ settings }: { settings: GlobalSettings }): R
         )}
         checked={!isPerfNoticeOff(settings, 'disk-almost-full')}
         onToggle={() => toggle('disk-almost-full')}
+      />
+      <NotificationSettingToggle
+        icon={<MemoryStick className="size-4" />}
+        label={t('settings.notifications.perfNotices.memory.label', 'Memory pressure')}
+        description={t(
+          'settings.notifications.perfNotices.memory.description',
+          'Warn when this machine is low on available memory or swap.'
+        )}
+        checked={!isPerfNoticeOff(settings, 'memory-pressure')}
+        onToggle={() => toggle('memory-pressure')}
       />
       <NotificationSettingToggle
         icon={<Globe className="size-4" />}

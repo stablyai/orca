@@ -16,6 +16,7 @@ import { setPerfNoticeOff } from './perf-notice-opt-out'
 export type PerfNotice =
   | { id: 'hidden-browser-tabs'; count: number; hours: number }
   | { id: 'disk-almost-full'; freeBytes: number }
+  | { id: 'memory-pressure' }
   | ({ id: 'orca-chat-history' } & OldOrcaChatsPreview)
 
 type Copy = {
@@ -85,6 +86,14 @@ function copyFor(notice: PerfNotice): Copy {
         }
       }
     }
+    case 'memory-pressure':
+      return {
+        title: translate('perfNotices.memory.title', 'Memory pressure is high'),
+        description: translate(
+          'perfNotices.memory.description',
+          'Your machine is low on available memory or swap. Close apps or terminals you no longer need to free up memory.'
+        )
+      }
     case 'orca-chat-history':
       return {
         title: translate(

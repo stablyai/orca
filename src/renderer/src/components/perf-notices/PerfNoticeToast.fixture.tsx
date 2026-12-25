@@ -41,9 +41,37 @@ function DiskAlmostFullTip(): React.JSX.Element {
   )
 }
 
+function MemoryPressureTip(): React.JSX.Element {
+  useEffect(() => {
+    showPerfNotice({ id: 'memory-pressure' }, Date.now())
+    return () => {
+      toast.dismiss('perf-notice-memory-pressure')
+    }
+  }, [])
+  return (
+    <div className="h-[180px]">
+      <Toaster position="top-left" closeButton toastOptions={{ className: 'font-sans text-sm' }} />
+    </div>
+  )
+}
+
 export const orcaChatHistory = defineFixture({
   width: 520,
   render: () => <OrcaChatHistoryTip />,
+  interact: async () => {
+    const deadline = performance.now() + 3000
+    while (
+      document.querySelector('[data-sonner-toast]')?.getAttribute('data-mounted') !== 'true' &&
+      performance.now() < deadline
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+  }
+})
+
+export const memoryPressure = defineFixture({
+  width: 520,
+  render: () => <MemoryPressureTip />,
   interact: async () => {
     const deadline = performance.now() + 3000
     while (

@@ -29,7 +29,7 @@ export function availablePhysicalKB(platform: NodeJS.Platform, info: MemoryInfo)
 }
 
 // Windows swapTotal/swapFree are MEMORYSTATUSEX ullTotalPageFile/ullAvailPageFile (commit limit and remaining headroom).
-function windowsCommitHeadroomKB(info: MemoryInfo): number | null {
+export function windowsCommitHeadroomKB(info: MemoryInfo): number | null {
   const swapTotal = finiteNonNegative(info.swapTotal)
   const swapFree = finiteNonNegative(info.swapFree)
   if (swapTotal === null || swapTotal <= 0 || swapFree === null || swapFree > swapTotal) {
