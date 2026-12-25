@@ -1,7 +1,13 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import { getTaskSourceRuntimeSettings } from '../../../../../shared/work-items/task-source-context'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { taskSourceRelayedWslHost } from '../../../../../shared/work-items/task-source-relayed-wsl-host'
+
+function getSourceEnvironmentId(source: TaskSourceContext | null): string | null {
+  const host = parseExecutionHostId(source?.hostId)
+  return host?.kind === 'runtime' ? host.environmentId : null
+}
 
 export function useComposerNavigationActions(
   groups: Pick<
@@ -34,11 +40,8 @@ export function useComposerNavigationActions(
   }, [closeModal, openSettingsPage, openSettingsTarget])
 
   const handleOpenJiraSettings = useCallback((): void => {
-    const runtimeEnvironmentId = getTaskSourceRuntimeSettings(
-      smartNameJiraSourceContext
-    ).activeRuntimeEnvironmentId
-    const targetRuntimeEnvironmentId = runtimeEnvironmentId ?? null
-    void setActiveRuntimeEnvironmentPreference(targetRuntimeEnvironmentId).then((selected) => {
+    const sourceEnvironmentId = getSourceEnvironmentId(smartNameJiraSourceContext)
+    void setActiveRuntimeEnvironmentPreference(sourceEnvironmentId).then((selected) => {
       if (!selected) {
         return
       }

@@ -180,7 +180,7 @@
 1 src/renderer/src/components/native-chat/conversation/projection/use-native-chat-context-clear-floor.ts
 2 src/renderer/src/components/native-chat/conversation/projection/use-native-chat-transcript-projection.ts
 4 src/renderer/src/components/native-chat/host-access/NativeChatSessionGate.tsx
-2 src/renderer/src/components/native-chat/host-access/use-native-chat-provisional-launch.ts
+1 src/renderer/src/components/native-chat/host-access/use-native-chat-provisional-launch.ts
 2 src/renderer/src/components/native-chat/media/visuals/NativeChatVisualFrame.tsx
 1 src/renderer/src/components/native-chat/media/visuals/use-native-chat-visual-theme.ts
 6 src/renderer/src/components/native-chat/messages/actions/use-native-chat-fork.ts
