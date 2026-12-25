@@ -211,6 +211,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/codex/hooks/installation/windows-hook-command.test.ts',
   'src/main/agent-hooks/installation/commands/windows-guarded-cmd-hook-command.test.ts',
   'src/main/agent-hooks/installation/testing/windows-batch-hook-launchers.test.ts',
+  'src/main/claude/hooks/claude-hook-plugin-guard.test.ts',
   'src/main/windows/windows-process-tree-command-line-patch.test.ts',
   'src/main/windows/windows-native-registry.test.ts',
   'src/main/windows-dpapi/current-user-unprotect.win32.test.ts',
