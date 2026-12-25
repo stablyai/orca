@@ -16,6 +16,7 @@ export type RelayFailureClassification = {
   reason: RelayFailureReason
   resetsAt?: number
   detail?: string
+  lostConnection?: true
 }
 
 const USAGE_WORDS =
@@ -25,7 +26,7 @@ const RATE_WORDS =
 const AUTH_WORDS =
   /unauthori[sz]ed|authentication|not signed in|sign in|login|invalid[ _-]?(?:api )?key|expired (?:token|session)|invalid_grant|unauthorized_client|\b401\b/i
 const UNAVAILABLE_WORDS =
-  /stream disconnected|disconnected|connection (?:reset|refused|failed)|econnreset|etimedout|etimeout|enotfound|enotunreach|network|socket hang up|overloaded|server error|\b5\d{2}\b|bad gateway|service unavailable|gateway timeout|temporarily unavailable|transport error|econnrefused|responseTooManyFailedAttempts/i
+  /stream disconnected|disconnected|connection (?:reset|refused|failed)|econnreset|etimedout|etimeout|enotfound|enotunreach|network|socket hang up|overloaded|server error|(?:http(?:\/\d(?:\.\d)?)?|status(?: code)?|error(?: code)?|code)[:=\s]+5\d{2}\b|\b5(?:00|02|03|04|2[0-9])\s+(?:internal server error|bad gateway|service unavailable|gateway time-?out|error|overloaded)|bad gateway|service unavailable|gateway timeout|temporarily unavailable|transport error|econnrefused|responseTooManyFailedAttempts/i
 const EXIT_WORDS =
   /exited|exit code|process terminated|killed|segfault|crash|sigterm|sigkill|sidecar exited|writer stopped/i
 const CLI_MISSING_WORDS =
@@ -40,9 +41,12 @@ export function relayFailureMayBeNetwork({ reason }: RelayFailureClassification)
   return reason === 'auth' || reason === 'provider_unavailable' || reason === 'provider_exit'
 }
 
-/** The failure's own words say no connection was made. */
-export function relayFailureLostConnection({ detail }: RelayFailureClassification): boolean {
-  return detail !== undefined && LOST_CONNECTION_WORDS.test(detail)
+/** The failure's own words or typed kind say no connection was made. */
+export function relayFailureLostConnection(classification: RelayFailureClassification): boolean {
+  return (
+    classification.lostConnection === true ||
+    (classification.detail !== undefined && LOST_CONNECTION_WORDS.test(classification.detail))
+  )
 }
 
 function textEvidence(
@@ -67,10 +71,13 @@ function withDetail(
   resetsAt?: number
 ): RelayFailureClassification {
   const detail = failureDetail(input, text)
+  const lostConnection =
+    input.fact?.kind === 'antigravityAuthUnreachable' || LOST_CONNECTION_WORDS.test(text)
   return {
     reason,
     ...(resetsAt !== undefined && Number.isFinite(resetsAt) ? { resetsAt } : {}),
-    ...(detail ? { detail } : {})
+    ...(detail ? { detail } : {}),
+    ...(lostConnection ? { lostConnection: true as const } : {})
   }
 }
 
@@ -133,6 +140,7 @@ export function classifyRelayFailure(input: RelayFailureInput): RelayFailureClas
       }
       if (
         UNAVAILABLE_WORDS.test(text) ||
+        LOST_CONNECTION_WORDS.test(text) ||
         (retry?.status !== undefined && retry.status >= 500) ||
         (RETRY_WORDS.test(text) && retry !== undefined)
       ) {

@@ -58,7 +58,11 @@ import type { StructuredAgentSessionCaller } from '../host/structured-agent-sess
 import '../options/structured-agent-session-options-read'
 import { recordStructuredAgentSessionOptionIntent } from '../options/structured-agent-session-option-intent'
 import { confirmIdleStructuredAgentSessionOption } from '../options/structured-agent-session-idle-option'
-import { applyOptionPickFollowUps } from './structured-agent-session-choice-notify'
+import {
+  applyOptionPickFollowUps,
+  dispatchSessionChoiceChanged,
+  noChoiceOptionOutcome
+} from './structured-agent-session-choice-notify'
 import { applyStructuredAgentSessionPermissionPick } from '../options/structured-agent-session-live-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 
@@ -246,7 +250,8 @@ export async function setStructuredAgentSessionOption(
   const plan = setOptionPlan(params)
   const noChoice =
     caller.readsOptionsWithoutModel === false && params.key === 'model' && params.value === ''
-  return mutateStructuredAgentSession(
+  let choiceSnapshot: ReturnType<typeof applyOptionPickFollowUps> = null
+  const result = await mutateStructuredAgentSession(
     context,
     caller,
     params.envelope,
@@ -258,33 +263,28 @@ export async function setStructuredAgentSessionOption(
           readsWithoutModel: caller.readsOptionsWithoutModel !== false
         })
         if (picked.ok) {
-          await applyOptionPickFollowUps(
+          choiceSnapshot = applyOptionPickFollowUps(
             context,
             ctx,
             caller,
             params,
             confirmIdleStructuredAgentSessionOption,
             applyStructuredAgentSessionPermissionPick,
-            AGENT_CHAT_PERMISSION_MODE_OPTION_ID
+            AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+            noChoice
           )
         }
         return picked
       },
-      ...(noChoice
-        ? {
-            settledOutcome: (value: AgentSessionOptionResult) => ({
-              status: 'succeeded' as const,
-              sessionId: params.envelope.sessionId,
-              optionResult: { version: 1, ...value }
-            })
-          }
-        : {})
+      ...noChoiceOptionOutcome(params.envelope.sessionId, noChoice)
     },
     openForWrite(context, params.envelope)
   )
+  await dispatchSessionChoiceChanged(context.deps, choiceSnapshot, 'options', caller)
+  return result
 }
 
-export async function changeStructuredAgentSessionThreadGoal(
+export function changeStructuredAgentSessionThreadGoal(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
   params: { envelope: AgentSessionMutationEnvelope; change: AgentSessionThreadGoalChange }

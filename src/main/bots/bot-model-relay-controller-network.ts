@@ -30,7 +30,13 @@ export class BotModelRelayNetwork {
     classification: RelayFailureClassification
   ): Promise<boolean> {
     const probe = this.host.deps.networkReachable
-    if (!probe || !relayFailureMayBeNetwork(classification)) {
+    // Require explicit lost-connection evidence before probing public hosts so local/private
+    // gateways never stall on an auth or crash error when public endpoints are blocked.
+    if (
+      !probe ||
+      !relayFailureMayBeNetwork(classification) ||
+      !relayFailureLostConnection(classification)
+    ) {
       return false
     }
     const reachable = await probe()
@@ -41,14 +47,18 @@ export class BotModelRelayNetwork {
       const retriedAt = this.networkRetries.get(claim.sessionId)
       const retriedJustNow =
         retriedAt !== undefined && this.host.now() - retriedAt < NETWORK_RETRY_WINDOW_MS
-      if (retriedJustNow || !relayFailureLostConnection(classification)) {
+      if (retriedJustNow) {
         return false
       }
     }
     claim.state = 'waiting'
+    this.host.notifyClaimSettled()
     void this.retryOnceReachable(bot.id, claim, classification, reachable, probe).catch(
       (error: unknown) => {
-        claim.state = 'aborted'
+        if (claim.state === 'waiting' || claim.state === 'pending') {
+          claim.state = 'aborted'
+          this.host.notifyClaimTerminal(claim, 'aborted')
+        }
         this.host.warn('retry after a network outage failed', error)
       }
     )
@@ -88,7 +98,12 @@ export class BotModelRelayNetwork {
       }
       reachable = await probe()
     }
-    await this.host.serialize(botId, () => this.retrySameModelLocked(botId, claim, classification))
+    const postSync = await this.host.serialize(botId, () =>
+      this.retrySameModelLocked(botId, claim, classification)
+    )
+    if (postSync) {
+      await postSync()
+    }
   }
 
   private stillWaiting(claim: RelayClaim): boolean {
@@ -103,7 +118,7 @@ export class BotModelRelayNetwork {
     botId: string,
     claim: RelayClaim,
     classification: RelayFailureClassification
-  ): Promise<void> {
+  ): Promise<(() => Promise<void>) | void> {
     if (!this.stillWaiting(claim)) {
       return
     }
@@ -112,6 +127,7 @@ export class BotModelRelayNetwork {
     const bot = this.host.botById(botId)
     if (!sessionHost?.deps.store.getRecord(sessionId) || !bot || !this.host.relayConfigured(bot)) {
       claim.state = 'aborted'
+      this.host.notifyClaimTerminal(claim, 'aborted')
       return
     }
     const failedItemId = await this.host.turnItemId(sessionHost, sessionId, failedTurnId)
@@ -134,17 +150,16 @@ export class BotModelRelayNetwork {
       target: setup,
       at: now
     })
-    if (sent.kind === 'refused') {
-      claim.baseRevision = this.host.store.get(botId).revision
-      await this.host.relayLocked(botId, sessionId, failedTurnId, classification, claim.at)
+    if (sent.kind === 'superseded') {
+      claim.state = 'aborted'
+      this.host.notifyClaimTerminal(claim, 'aborted')
       return
     }
-    claim.state = 'continued'
-    claim.nextSend = sent.send
-    for (const alias of claim.aliases) {
-      this.host.nextSends.set(`${sessionId}:${alias}`, sent.send)
+    if (sent.kind === 'refused') {
+      claim.baseRevision = this.host.store.get(botId).revision
+      claim.baseUserRevision = this.host.userRevision(botId)
+      return await this.host.relayLocked(botId, sessionId, failedTurnId, classification, claim.at)
     }
-    this.host.emitChanged(botId)
     await this.host.appendAuditRow(
       sessionHost,
       sessionId,
@@ -155,13 +170,25 @@ export class BotModelRelayNetwork {
         { slot: setup.slot, model: modelLabel(setup) }
       )
     )
+    claim.state = 'continued'
+    claim.nextSend = sent.send
+    for (const alias of claim.aliases) {
+      this.host.nextSends.set(`${sessionId}:${alias}`, sent.send)
+    }
+    this.host.notifyClaimSettled()
+    this.host.emitChanged(botId)
   }
 
   abortWaitingForSession(sessionId: string): void {
+    const aborted = new Set<RelayClaim>()
     for (const claim of this.host.claims.values()) {
       if (claim.sessionId === sessionId && claim.state === 'waiting') {
         claim.state = 'aborted'
+        aborted.add(claim)
       }
+    }
+    for (const claim of aborted) {
+      this.host.notifyClaimTerminal(claim, 'aborted')
     }
   }
 

@@ -21,6 +21,7 @@ import type { ModelRelayOverride } from '../../shared/bots/bot-model-relay-state
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionCaller } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { ProviderSwitchSource } from '../native-chat/agent-session-wire/operations/structured-agent-session-provider-switch-commit'
 import type { BotController } from './bot-controller'
 import { botHomeFolder } from './bot-home'
@@ -129,10 +130,26 @@ export function createBotSessionChoiceSync(
 ) {
   return async (
     record: AgentSessionRecord,
-    kind: 'options' | 'target-selection'
+    kind: 'options' | 'target-selection',
+    callerKey?: string,
+    caller?: Pick<StructuredAgentSessionCaller, 'callerKey' | 'typedBy' | 'isBotShareCaller'>
   ): Promise<void> => {
     const bot = deps.botOfRecord(record)
     if (!bot) {
+      return
+    }
+    if (caller?.isBotShareCaller) {
+      return
+    }
+    const typedBy = caller?.typedBy
+    if (
+      typedBy &&
+      typedBy.by !== 'host' &&
+      (typedBy.own === false || (typedBy.own !== true && (bot.shares?.length ?? 0) > 0))
+    ) {
+      return
+    }
+    if (!typedBy && callerKey?.startsWith('paired-device:') && (bot.shares?.length ?? 0) > 0) {
       return
     }
     const rootOf = deps.rootOfSession ?? ((id: string) => id)

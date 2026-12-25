@@ -2,7 +2,6 @@
 import type { Bot } from '../../shared/bot-types'
 import {
   isExternalStagedTarget,
-  structuredTargetSelectionsEqual,
   type AgentSessionChangeOrigin
 } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
@@ -15,7 +14,6 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { filterSupportedSwitchOptions } from '../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
-import { refuseUnsupportedTargetPick } from '../native-chat/agent-session-wire/operations/structured-agent-session-target-selection'
 import type { LaunchOptionsStageTarget } from '../runtime/agent-session/records/agent-session-record-options'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
@@ -23,7 +21,12 @@ import { readBotGroupPermissionSessions } from './bot-group-permission-sessions'
 import { botHomeRootOf } from './bot-home-chat-name'
 import { botDefaultTarget } from './bot-provider-switch-sync'
 import { botEffectiveLaunchOptions } from './bot-start-options'
-import { botWithEffectiveSetup } from './bot-effective-setup'
+import {
+  botWithEffectiveSetup,
+  clearOwnerOverrideStagedTarget,
+  type SyncBotRelayOptions
+} from './bot-effective-setup'
+export type { SyncBotRelayOptions } from './bot-effective-setup'
 import { requireStructuredHost } from './hosts/bot-structured-host'
 
 const SEAT_BATCH = 200
@@ -194,14 +197,18 @@ export function syncBotLaunchOptions(
 }
 
 /** Moves the bot's existing chats to its active relay slot: chats on that slot's agent take its
- *  options now, and any other chat has it picked for its next message, as its composer would. */
-export function syncBotRelaySetup(runtime: OrcaRuntimeService, botId: string): Promise<void> {
+ *  options now, and any other chat has it picked for its next message via bot-sync staging rules. */
+export function syncBotRelaySetup(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  syncOptions?: SyncBotRelayOptions
+): Promise<void> {
   return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {
     try {
       const host =
         getStructuredAgentSessionHost() ?? (await requireStructuredHost(runtime).catch(() => null))
       const bot = host ? runtime.bots.list().find((entry) => entry.id === botId) : null
-      if (!host || !bot?.modelRelay) {
+      if (!host || !bot) {
         return
       }
       const effective = botWithEffectiveSetup(runtime, bot)
@@ -212,7 +219,8 @@ export function syncBotRelaySetup(runtime: OrcaRuntimeService, botId: string): P
       const { store } = host.deps
       const slotAgents = new Set<string>([
         bot.agent,
-        ...botModelRelayBackupSetups(bot.modelRelay, true).map((slot) => slot.agent)
+        ...botModelRelayBackupSetups(bot.modelRelay, true).map((slot) => slot.agent),
+        ...botModelRelayBackupSetups(syncOptions?.previousRelay, true).map((slot) => slot.agent)
       ])
       const candidates: { sessionId: string; root: string }[] = []
       const nonHomeRootSet = new Set<string>()
@@ -249,31 +257,36 @@ export function syncBotRelaySetup(runtime: OrcaRuntimeService, botId: string): P
       const targetIds = candidates
         .filter((c) => c.root !== overrideRoot && (homeRoots.has(c.root) || !excluded?.has(c.root)))
         .map((c) => c.sessionId)
-      await host.mutations.applyLaunchOptionsBatch(targetIds, {
-        provider: effective.agent,
-        options
-      })
       const picked = filterSupportedSwitchOptions(host.deps.agents, effective.agent, options)
       const targetSelection = { agent: effective.agent, ...(picked ? { options: picked } : {}) }
-      for (const sessionId of targetIds) {
-        const record = store.getRecord(sessionId)
-        if (
-          !record ||
-          (record.provider === effective.agent && !record.stagedTargetSelection) ||
-          (record.provider !== effective.agent &&
-            (structuredTargetSelectionsEqual(record.stagedTargetSelection, targetSelection) ||
-              refuseUnsupportedTargetPick(host.deps, record, effective.agent)))
-        ) {
-          continue
+      const changedBy: AgentSessionChangeOrigin = { at: Date.now(), via: 'settings' }
+      const stageTargets = targetIds.flatMap<LaunchOptionsStageTarget>((sessionId) => {
+        const rec = store.getRecord(sessionId)
+        if (!rec) {
+          return []
         }
-        // Clears an earlier pick when the chat already runs on this agent.
-        await store.updateRecord(sessionId, {
-          kind: 'staged-target-selection',
-          targetSelection,
-          now: Date.now()
-        })
-        host.publishWorkChanged(sessionId)
-      }
+        if (rec.provider !== effective.agent) {
+          return [{ sessionId, targetSelection }]
+        }
+        return isExternalStagedTarget(rec.stagedTargetSelection) ||
+          rec.defaultSwitchDismissedAt !== undefined
+          ? [{ sessionId, targetSelection: null }]
+          : []
+      })
+      await host.mutations.applyLaunchOptionsBatch(targetIds, {
+        provider: effective.agent,
+        options,
+        changedBy,
+        ...(stageTargets.length > 0 ? { stageTargets } : {})
+      })
+      await clearOwnerOverrideStagedTarget(
+        host,
+        targetIds,
+        effective.agent,
+        targetSelection,
+        changedBy,
+        syncOptions?.clearedOverride
+      )
     } catch (error: unknown) {
       console.warn("[bots] could not propagate model relay options to bot's chats", botId, error)
     }

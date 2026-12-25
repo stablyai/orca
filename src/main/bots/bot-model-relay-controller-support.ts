@@ -5,7 +5,20 @@ import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wi
 import type { RelayFailureClassification } from '#shared/bots/bot-model-relay-failure'
 import type { BotModelRelayRuntimeState } from '#shared/bots/bot-model-relay-state'
 import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import type { SyncBotRelayOptions } from './bot-launch-sync'
 import type { BotModelRelayStore } from './bot-model-relay-store'
+
+export type RelayClaimTerminalEvent = {
+  sessionId: string
+  failedTurnId: string
+  aliases: readonly string[]
+  outcome: 'aborted' | 'halted'
+}
+
+export type RelayContinuationResult =
+  | { kind: 'ok'; send: RelayContinuationSend }
+  | { kind: 'superseded'; detail: string }
+  | { kind: 'refused'; detail: string }
 
 export type RelayControllerCollabHost = {
   readonly deps: BotModelRelayControllerDeps
@@ -25,6 +38,10 @@ export type RelayControllerCollabHost = {
   ) => BotModelRelayRuntimeState
   readonly effectiveSetup: (bot: Bot) => { setup: RelaySlotSetup; activeSlot: RelaySlot }
   readonly relayConfigured: (bot: Bot) => boolean
+  readonly userRevision: (botId: string) => number
+  readonly workEpoch: (botId: string) => number
+  readonly bumpWorkEpoch: (botId: string) => void
+  readonly markDeclined: (sessionId: string, turnId: string) => void
   readonly warn: (message: string, error?: unknown) => void
   readonly emitChanged: (botId?: string) => void
   readonly serialize: <T>(botId: string, operation: () => Promise<T>) => Promise<T>
@@ -36,6 +53,8 @@ export type RelayControllerCollabHost = {
   readonly aliasClaim: (sessionId: string, claim: RelayClaim, itemId: string) => void
   readonly abortClaim: (key: string) => void
   readonly markHaltedClaim: (key: string) => void
+  readonly notifyClaimTerminal: (claim: RelayClaim, outcome: 'aborted' | 'halted') => void
+  readonly notifyClaimSettled: () => void
   readonly resolveContinuedClaims: (sessionId: string, completedTurnId: string) => void
   readonly pickTarget: (
     bot: Bot,
@@ -54,7 +73,7 @@ export type RelayControllerCollabHost = {
     failedTurnId: string,
     classification: RelayFailureClassification,
     at: number
-  ) => Promise<void>
+  ) => Promise<(() => Promise<void>) | void>
   readonly allFailedLocked: (
     botId: string,
     sessionId: string,
@@ -63,8 +82,16 @@ export type RelayControllerCollabHost = {
     classification: RelayFailureClassification,
     at: number
   ) => Promise<void>
-  readonly evaluateSwitchbackLocked: (botId: string, now: number) => Promise<void>
-  readonly syncActiveSlotChange: (botId: string, from: RelaySlot, to: RelaySlot) => Promise<void>
+  readonly evaluateSwitchbackLocked: (
+    botId: string,
+    now: number
+  ) => Promise<(() => Promise<void>) | void>
+  readonly syncActiveSlotChange: (
+    botId: string,
+    from: RelaySlot,
+    to: RelaySlot,
+    options?: SyncBotRelayOptions
+  ) => Promise<void>
   readonly sendContinuation: (args: {
     bot: Bot
     sessionId: string
@@ -72,7 +99,7 @@ export type RelayControllerCollabHost = {
     failedItemId?: string
     target: RelaySlotSetup
     at: number
-  }) => Promise<{ kind: 'ok'; send: RelayContinuationSend } | { kind: 'refused'; detail: string }>
+  }) => Promise<RelayContinuationResult>
   readonly appendAuditRow: (
     host: StructuredAgentSessionHost,
     sessionId: string,
@@ -100,6 +127,7 @@ export type RelayClaim = {
   fromSlot: RelaySlot
   reason: RelayFailureReason
   baseRevision: number
+  baseUserRevision: number
   at: number
   /** `waiting`: held until the network is back, then retried on the same model. */
   state: 'pending' | 'waiting' | 'continued' | 'resolved' | 'halted' | 'aborted'
@@ -130,7 +158,8 @@ export type BotModelRelayControllerDeps = {
     botId: string,
     from: RelaySlot,
     to: RelaySlot,
-    bot: Bot
+    bot: Bot,
+    options?: SyncBotRelayOptions
   ) => void | Promise<void>
   /** Whether any AI service answers; without it an outage relays like any other failure. */
   networkReachable?: () => Promise<boolean>

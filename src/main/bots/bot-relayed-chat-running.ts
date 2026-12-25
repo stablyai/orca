@@ -23,5 +23,8 @@ export async function relayedChatRunning(
   }
   // The other model's turn may have started, or even ended, while the relay decided.
   const now = await readChat(sessionId)
-  return now?.latestRequest?.id === request.id || (now !== null && chatTurnRunning(now))
+  if (now === null) {
+    return null
+  }
+  return now.latestRequest?.id === request.id || chatTurnRunning(now)
 }

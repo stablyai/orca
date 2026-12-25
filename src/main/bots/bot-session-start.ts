@@ -8,6 +8,8 @@ export type BotSessionStart = {
   message?: { text: string; clientMessageId: string; run?: BotRunFields }
   /** Background work that cancels instead of installing the host once it is shutting down. */
   refuseDuringShutdown?: true
+  /** Keep the caller's explicit agent/launch setup instead of applying the active relay slot. */
+  preserveSetup?: true
 } & (
   | {
       background: true

@@ -243,6 +243,7 @@ export const BOT_METHODS = [
       if (!bot) {
         throw new Error('bot_not_found')
       }
+      const explicitAgent = params.agent !== undefined
       const onAgent = botOnAgent(bot, params.agent)
       const share = botShareScopeOf(context)
       if (share) {
@@ -253,7 +254,15 @@ export const BOT_METHODS = [
         ) {
           throw new Error('agent_not_offered')
         }
-        return { sessionId: await startBotShareSession(runtime, onAgent, share, params.newChatId) }
+        return {
+          sessionId: await startBotShareSession(
+            runtime,
+            onAgent,
+            share,
+            params.newChatId,
+            explicitAgent
+          )
+        }
       }
       // Like a blank page: an empty chat already open is the new chat, not one more.
       const empty = await openEmptyBotChat(
@@ -267,7 +276,12 @@ export const BOT_METHODS = [
       // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
       const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
       if (empty === null) {
-        return { sessionId: await startBotSession(runtime, onAgent, { actsFor }) }
+        return {
+          sessionId: await startBotSession(runtime, onAgent, {
+            actsFor,
+            ...(explicitAgent ? { preserveSetup: true as const } : {})
+          })
+        }
       }
       await showBotSessionTab(runtime, onAgent, empty).catch((error: unknown) =>
         console.error('[bots] reused chat tab was not opened:', error)

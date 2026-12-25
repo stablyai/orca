@@ -256,7 +256,7 @@ export async function startBotSession(
   botInput: Bot,
   input: BotSessionStart
 ): Promise<string> {
-  const bot = botWithEffectiveSetup(runtime, botInput)
+  const bot = input.preserveSetup ? botInput : botWithEffectiveSetup(runtime, botInput)
   const sessionId = input.sessionId ?? randomUUID()
   if (input.actsFor) {
     runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)

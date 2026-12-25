@@ -153,7 +153,7 @@ describe('bot model relay composer sync and Model 1 protection', () => {
         options: { model: 'model-primary', effort: 'high' }
       })
 
-      // Slot without explicit effort matches a run carrying any default effort.
+      // Slot without explicit effort matches provider default or omitted effort, never a non-default pick.
       const effortOmittedBot = makeTestBot({
         agent: 'claude',
         launch: { model: 'model-primary' },
@@ -167,7 +167,61 @@ describe('bot model relay composer sync and Model 1 protection', () => {
           agent: 'claude',
           options: { model: 'model-primary', effort: 'medium' }
         })
+      ).toBeNull()
+      expect(
+        botModelRelayMatchedSlot(effortOmittedBot, {
+          agent: 'claude',
+          options: { model: 'model-primary', effort: 'high' }
+        })
       ).toBe(1)
+      expect(
+        botModelRelayMatchedSlot(effortOmittedBot, {
+          agent: 'claude',
+          options: { model: 'model-primary' }
+        })
+      ).toBe(1)
+
+      // Teammate option/target picks in the owner Home Chat must not mutate bot-wide relay state.
+      const sharedBot = makeTestBot({
+        ...bot,
+        shares: [
+          {
+            kind: 'account',
+            shareId: 'share-1',
+            accountId: 'teammate-1',
+            email: 'teammate@example.com',
+            name: 'Teammate',
+            addedAt: 1000
+          }
+        ]
+      })
+      const sharedChoiceSync = createBotSessionChoiceSync({
+        ...sharedDeps,
+        botOfRecord: () => sharedBot
+      })
+      await sharedChoiceSync(
+        {
+          ...agentSessionRecordFixture({ sessionId: 'session-1', provider: 'codex' }),
+          stagedTargetSelection: { agent: 'opencode', options: { model: 'model-teammate' } }
+        },
+        'target-selection',
+        'paired-device:teammate-dev',
+        { callerKey: 'paired-device:teammate-dev', isBotShareCaller: true }
+      )
+      expect(controller.readState(bot.id).override).toBeUndefined()
+      await sharedChoiceSync(
+        {
+          ...agentSessionRecordFixture({ sessionId: 'session-1', provider: 'codex' }),
+          options: { model: 'model-teammate' }
+        },
+        'options',
+        'paired-device:teammate-dev',
+        {
+          callerKey: 'paired-device:teammate-dev',
+          typedBy: { by: 'device', deviceId: 'teammate-dev', own: false }
+        }
+      )
+      expect(controller.readState(bot.id).override).toBeUndefined()
     } finally {
       controller.dispose()
     }

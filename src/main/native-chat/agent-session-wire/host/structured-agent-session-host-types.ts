@@ -62,17 +62,7 @@ import type { StructuredSidecarPromptSuggestionsHostHook } from '../../prompt-su
 
 type AccountHome = accounts.AgentSessionAccountHome
 
-export type StructuredAgentSessionCaller = {
-  callerKey: string
-  clientKind?: 'mobile' | 'runtime'
-  /** Proven by the caller's transport, never inferred from an unnamed/runtime client. */
-  userClient?: 'desktop' | 'mobile'
-  /** Consent-owning paired desktop, including the authenticated parent of a delegated phone. */
-  telemetryOwnerKey?: string
-  readsOptionsWithoutModel?: boolean
-  /** Whether this client can use `agent`; absent means it can use any. */
-  readsAgent?: (agent: string) => boolean
-}
+export type { StructuredAgentSessionCaller } from './structured-agent-session-caller'
 
 /** Reveal record-authoritative identity; unreadable chats retain tabs for failure display and Retry. */
 export type StructuredAgentSessionReveal = {

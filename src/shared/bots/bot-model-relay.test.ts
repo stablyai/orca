@@ -85,11 +85,24 @@ describe('model relay chain schema and derivation', () => {
       }
     })
     expect(botModelRelayChain(bot).map((slot) => slot.slot)).toEqual([1, 3])
+    // A manually selected disabled backup with a configured model still resolves as effective setup.
     expect(botModelRelayEffectiveSetup(bot, 2)).toMatchObject({
+      activeSlot: 2,
+      setup: { slot: 2, agent: 'antigravity' }
+    })
+    expect(botModelRelayEffectiveSetup(bot, 3).setup.agent).toBe('claude')
+    const unconfiguredBackupBot = makeTestBot({
+      agent: 'codex',
+      launch: { model: 'gpt-6' },
+      modelRelay: {
+        enabled: true,
+        backups: [{ slot: 2, enabled: false, agent: 'antigravity' }]
+      }
+    })
+    expect(botModelRelayEffectiveSetup(unconfiguredBackupBot, 2)).toMatchObject({
       activeSlot: 1,
       setup: { slot: 1, agent: 'codex' }
     })
-    expect(botModelRelayEffectiveSetup(bot, 3).setup.agent).toBe('claude')
   })
 
   it('matches a session record to the slot it currently runs', () => {
@@ -112,6 +125,37 @@ describe('model relay chain schema and derivation', () => {
       1
     )
     expect(botModelRelaySlotOfRun(bot, { provider: 'unknown', options: {} }, 2)).toBe(2)
+
+    // Prefers exact effort match over an effort-omitted primary slot on the same agent and model.
+    const sameModelBot = makeTestBot({
+      agent: 'codex',
+      launch: { model: 'gpt-5.6-sol' },
+      modelRelay: {
+        enabled: true,
+        backups: [
+          {
+            slot: 2,
+            enabled: true,
+            agent: 'codex',
+            launch: { model: 'gpt-5.6-sol', options: { effort: 'high' } }
+          }
+        ]
+      }
+    })
+    expect(
+      botModelRelaySlotOfRun(
+        sameModelBot,
+        { provider: 'codex', options: { model: 'gpt-5.6-sol', effort: 'high' } },
+        1
+      )
+    ).toBe(2)
+    expect(
+      botModelRelaySlotOfRun(
+        sameModelBot,
+        { provider: 'codex', options: { model: 'gpt-5.6-sol', effort: 'medium' } },
+        2
+      )
+    ).toBe(1)
   })
 })
 

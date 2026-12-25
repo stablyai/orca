@@ -31,11 +31,14 @@ function ownerRelayGate(context: RpcContext, botId: string): Bot {
   return botById(context.runtime, botId)
 }
 
-export function readBotModelRelay(
+export async function readBotModelRelay(
   params: BotModelRelayReadParams,
   context: RpcContext
-): BotModelRelayReadResult {
+): Promise<BotModelRelayReadResult> {
   const bot = botById(context.runtime, params.botId)
+  if (bot.modelRelay) {
+    await context.runtime.modelRelay.ensureHydrated()
+  }
   const { config, state } = context.runtime.modelRelay.read(bot.id)
   return { botId: bot.id, config, state }
 }

@@ -9,11 +9,7 @@ import type {
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import * as turnFail from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionSendTurn } from '../../shared/structured-agent-session-send-turn'
-import {
-  readAgentJournalTurn,
-  readAgentJournalTurnOutcome
-} from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { AgentSessionSubscribeEvent } from '../../shared/agent-session/agent-session-wire'
+import { readAgentJournalTurnOutcome } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
@@ -21,7 +17,14 @@ import type { BackgroundRunPower } from './automations/bot-background-run'
 import { createBackgroundWait, resolveRunBackgroundWork } from './bot-run-background-work'
 import { followCarriedSend } from './bot-run-send-follow'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
-import { followUnsettledBotRun, refusedBotRunEnd } from './bot-run-turn-relay'
+import {
+  applyBotRunRelayRedirect,
+  batchChangesTurnEvidence,
+  batchWorkSignature,
+  followUnsettledBotRun,
+  refusedBotRunEnd,
+  subscribeBotRunRelayWake
+} from './bot-run-turn-relay'
 
 /** Why a run has no result of its own (result_unavailable). */
 export type BotRunUnavailable =
@@ -163,48 +166,6 @@ async function readRunTurn(
   }
 }
 
-function batchWorkSignature(
-  fields: Pick<
-    Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
-    'latestTurn' | 'actionablePromptIds' | 'working'
-  >
-): string | undefined {
-  if (
-    fields.latestTurn === undefined &&
-    fields.actionablePromptIds === undefined &&
-    fields.working === undefined
-  ) {
-    return undefined
-  }
-  return JSON.stringify([
-    fields.latestTurn ?? null,
-    fields.actionablePromptIds ?? null,
-    fields.working ?? null
-  ])
-}
-
-/** Output-only batches with unchanged turn/prompt state cannot change a send's placement or end. */
-function batchChangesTurnEvidence(
-  event: Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
-  workChanged: boolean
-): boolean {
-  if (!event.batch || event.queuedMessages !== undefined || workChanged) {
-    return true
-  }
-  const { items, submissions, removedItemIds } = event.batch
-  return (
-    Boolean(submissions?.length) ||
-    Boolean(removedItemIds?.length) ||
-    items.some(({ body }) =>
-      body.kind === 'message'
-        ? body.role === 'user'
-        : body.kind === 'approval' ||
-          body.kind === 'question' ||
-          readAgentJournalTurn(body) !== null
-    )
-  )
-}
-
 type WatchOptions = {
   waitForBackgroundWork?: boolean
   power?: Pick<BackgroundRunPower, 'awakeNow'>
@@ -299,17 +260,23 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
           }
         })
         .catch(() => () => {})
+      const unsubscribeRelay = subscribeBotRunRelayWake(send.sessionId, () => {
+        if (!ended) {
+          changes += 1
+          wake()
+        }
+      })
       disposeJournal = () => {
         disposeJournal = () => {}
         journalChanged.dispose()
         bgWait.stop()
+        unsubscribeRelay()
         unsubscribe()
       }
       const seen = () => (turnEnds.get(send.sessionId) ?? 0) + changes
       try {
         while (!ended) {
           const before = seen()
-          // A journal that can't be read can't tell which turn was the run's.
           const end = await readRunTurn(
             host,
             send,
@@ -318,7 +285,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             bgWait.expired()
           ).catch(() => unavailable('unread'))
           if (end && 'redirect' in end) {
-            send = end.redirect
+            applyBotRunRelayRedirect(send, end.redirect, abort.signal)
             continue
           }
           if (end && 'waitingSince' in end) {

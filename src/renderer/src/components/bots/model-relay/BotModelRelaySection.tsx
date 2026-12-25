@@ -79,12 +79,13 @@ export function BotModelRelaySection({
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
   const [actionPending, setActionPending] = useState(false)
 
-  const config = view?.config ?? bot.modelRelay ?? null
+  const config = view ? view.config : (bot.modelRelay ?? null)
   const state = view?.state ?? null
   const override = state?.override
   const slotViews = useMemo<SlotView[]>(() => relaySlotViews(bot, config), [bot, config])
   const usedBy = useMemo(() => relayUsedBy(slotViews), [slotViews])
-  const modelLabels = useRelayModelLabels(bot, slotViews, supported, override?.agent)
+  const needsRelayLabels = supported && (Boolean(config?.backups.length) || Boolean(override))
+  const modelLabels = useRelayModelLabels(bot, slotViews, needsRelayLabels, override?.agent)
 
   if (!supported) {
     return null

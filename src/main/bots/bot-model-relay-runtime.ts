@@ -50,7 +50,8 @@ export function createBotModelRelay(runtime: BotModelRelayRuntimeSource): BotMod
         ...(botId ? { botIds: [botId] } : {}),
         kinds: ['settings']
       }),
-    onActiveSlotChanged: (botId) => syncBotRelaySetup(service, botId)
+    onActiveSlotChanged: (botId, _from, _to, _bot, options) =>
+      syncBotRelaySetup(service, botId, options)
   })
   relay.start()
   return relay

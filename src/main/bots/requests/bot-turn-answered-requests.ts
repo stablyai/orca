@@ -1,4 +1,5 @@
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { MODEL_RELAY_CONTINUE_MESSAGE } from '../../../shared/bots/bot-model-relay'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { JournalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
 import type { BotActingTurnLookups } from '../access/bot-request-asker'
@@ -74,4 +75,5 @@ const isUsageLimitContinueOpener = (body: AgentJournalItemBody): boolean =>
   body.role === 'user' &&
   body.blocks.length === 1 &&
   body.blocks[0].type === 'text' &&
-  body.blocks[0].text === NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+  (body.blocks[0].text === NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE ||
+    body.blocks[0].text === MODEL_RELAY_CONTINUE_MESSAGE)

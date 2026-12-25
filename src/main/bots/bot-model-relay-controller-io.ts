@@ -14,8 +14,19 @@ import {
   RELAY_CALLER,
   refusalDetail,
   relayContinuationOperationId,
-  type RelayContinuationSend
+  type RelayContinuationResult
 } from './bot-model-relay-controller-support'
+
+function refusalReasonOf(refusal: unknown): string | undefined {
+  if (!refusal || typeof refusal !== 'object' || !('details' in refusal)) {
+    return undefined
+  }
+  const { details } = refusal
+  if (!details || typeof details !== 'object' || !('reason' in details)) {
+    return undefined
+  }
+  return typeof details.reason === 'string' ? details.reason : undefined
+}
 
 export async function sendRelayContinuation(
   host: StructuredAgentSessionHost | null,
@@ -28,7 +39,7 @@ export async function sendRelayContinuation(
     target: RelaySlotSetup
     at: number
   }
-): Promise<{ kind: 'ok'; send: RelayContinuationSend } | { kind: 'refused'; detail: string }> {
+): Promise<RelayContinuationResult> {
   if (!host) {
     return { kind: 'refused', detail: 'host unavailable' }
   }
@@ -76,9 +87,17 @@ export async function sendRelayContinuation(
       : { failedTurnContinuationOfTurnItemId: args.failedItemId ?? args.failedTurnId })
   })
   try {
-    const result = await host.send(RELAY_CALLER, { ...mutation, continuation: true })
+    const result = await host.send(RELAY_CALLER, {
+      ...mutation,
+      continuation: true,
+      modelRelayContinuation: true
+    })
     if (!result.ok) {
-      return { kind: 'refused', detail: refusalDetail(result.refusal) }
+      const detail = refusalDetail(result.refusal)
+      if (refusalReasonOf(result.refusal) === 'continuationSuperseded') {
+        return { kind: 'superseded', detail }
+      }
+      return { kind: 'refused', detail }
     }
     return {
       kind: 'ok',

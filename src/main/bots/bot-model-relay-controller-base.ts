@@ -16,22 +16,24 @@ import {
   type RelaySlotSetup
 } from '#shared/bots/bot-model-relay'
 import type { RelayFailureClassification } from '#shared/bots/bot-model-relay-failure'
-import {
-  clearRelayCooldown,
-  type BotModelRelayRuntimeState
-} from '#shared/bots/bot-model-relay-state'
-import {
-  applyRelayConfigStateUpdate,
-  reconcileRelayOverrideWithBot
-} from './bot-model-relay-override-state'
+import type { BotModelRelayRuntimeState } from '#shared/bots/bot-model-relay-state'
+import type { SyncBotRelayOptions } from './bot-launch-sync'
 import type { BotModelRelayStore } from './bot-model-relay-store'
 import type { BotModelRelayController } from './bot-model-relay-controller'
 import { getBotModelRelayController, setBotModelRelayController } from './bot-model-relay-registry'
+import {
+  addDeclinedRelayTurn,
+  dispatchRelayClaimTerminal
+} from './bot-model-relay-controller-claims'
 import type {
   BotModelRelayControllerDeps,
   RelayClaim,
+  RelayClaimTerminalEvent,
+  RelayContinuationResult,
   RelayContinuationSend
 } from './bot-model-relay-controller-support'
+
+const MAX_TIMER_DELAY_MS = 2_147_483_647
 
 export abstract class BotModelRelayControllerBase {
   protected readonly store: BotModelRelayStore
@@ -40,8 +42,14 @@ export abstract class BotModelRelayControllerBase {
   protected readonly claims = new Map<string, RelayClaim>()
   protected readonly nextSends = new Map<string, RelayContinuationSend>()
   protected readonly processed = new Set<string>()
+  protected readonly declined = new Set<string>()
   /** Chats seen working, by bot: a switch back waits until all of them rest. */
   protected readonly workingChats = new Map<string, Set<string>>()
+  protected readonly userRevisions = new Map<string, number>()
+  protected readonly workEpochs = new Map<string, number>()
+  protected readonly claimTerminalListeners = new Set<(event: RelayClaimTerminalEvent) => void>()
+  protected readonly claimSettledListeners = new Set<() => void>()
+  protected hostAttachedAt = 0
   protected hostUnsub: (() => void) | null = null
   protected hostListenerUnsub: (() => void) | null = null
   protected timer: ReturnType<typeof setTimeout> | undefined
@@ -65,6 +73,57 @@ export abstract class BotModelRelayControllerBase {
     this.syncTimer()
   }
 
+  async ensureHydrated(): Promise<void> {
+    if (this.disposed || this.store.isHydrated()) {
+      return
+    }
+    const merged = await this.store.hydrate()
+    if (merged && !this.disposed) {
+      this.emitChanged()
+      this.syncTimer()
+    }
+  }
+
+  onClaimTerminal(listener: (event: RelayClaimTerminalEvent) => void): () => void {
+    this.claimTerminalListeners.add(listener)
+    return () => {
+      this.claimTerminalListeners.delete(listener)
+    }
+  }
+
+  protected notifyClaimTerminal(claim: RelayClaim, outcome: 'aborted' | 'halted'): void {
+    dispatchRelayClaimTerminal(claim, outcome, this.claimTerminalListeners, (msg, err) =>
+      this.warn(msg, err)
+    )
+    this.notifyClaimSettled()
+  }
+
+  protected notifyClaimSettled(): void {
+    this.claimSettledListeners.forEach((listener) => listener())
+  }
+
+  protected userRevision(botId: string): number {
+    return this.userRevisions.get(botId) ?? 0
+  }
+
+  protected bumpUserRevision(botId: string): void {
+    this.userRevisions.set(botId, (this.userRevisions.get(botId) ?? 0) + 1)
+  }
+
+  protected workEpoch(botId: string): number {
+    return this.workEpochs.get(botId) ?? 0
+  }
+
+  protected bumpWorkEpoch(botId: string): void {
+    this.workEpochs.set(botId, (this.workEpochs.get(botId) ?? 0) + 1)
+  }
+
+  protected markDeclined(sessionId: string, turnId: string): void {
+    if (addDeclinedRelayTurn(this.declined, sessionId, turnId)) {
+      this.notifyClaimSettled()
+    }
+  }
+
   protected syncTimer(): void {
     clearTimeout(this.timer)
     this.timer = undefined
@@ -75,14 +134,17 @@ export abstract class BotModelRelayControllerBase {
     if (wakeAt === null) {
       return
     }
-    const rawDelay = Math.max(25, wakeAt - this.now())
+    const remaining = wakeAt - this.now()
+    const capped = Math.min(Math.max(25, remaining), MAX_TIMER_DELAY_MS)
     const delay =
-      this.deps.tickMs !== undefined ? Math.min(rawDelay, Math.max(25, this.deps.tickMs)) : rawDelay
+      this.deps.tickMs !== undefined ? Math.min(capped, Math.max(25, this.deps.tickMs)) : capped
     this.timer = setTimeout(() => {
       this.timer = undefined
       void (async () => {
         try {
-          await this.tick()
+          if (this.now() >= wakeAt || this.deps.tickMs !== undefined) {
+            await this.tick()
+          }
         } finally {
           this.syncTimer()
         }
@@ -100,6 +162,9 @@ export abstract class BotModelRelayControllerBase {
     this.hostUnsub = null
     this.hostListenerUnsub?.()
     this.hostListenerUnsub = null
+    this.notifyClaimSettled()
+    this.claimTerminalListeners.clear()
+    this.claimSettledListeners.clear()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: compares the same leaf instance that start() registered.
     if ((getBotModelRelayController() as unknown) === this) {
       setBotModelRelayController(null)
@@ -117,13 +182,16 @@ export abstract class BotModelRelayControllerBase {
     if (!host || this.disposed || typeof host.subscribeTurnCompletions !== 'function') {
       return
     }
-    void this.store.hydrate().then((merged) => {
-      if (merged && !this.disposed) {
-        this.emitChanged()
-        this.syncTimer()
-        void this.reconcileActiveSlots()
-      }
-    })
+    this.hostAttachedAt = this.now()
+    if (this.deps.bots().some((bot) => Boolean(bot.modelRelay))) {
+      void this.store.hydrate().then((merged) => {
+        if (merged && !this.disposed) {
+          this.emitChanged()
+          this.syncTimer()
+          void this.reconcileActiveSlots()
+        }
+      })
+    }
     this.hostUnsub = host.subscribeTurnCompletions({
       id: 'bot-model-relay',
       emit: (event) => {
@@ -189,7 +257,7 @@ export abstract class BotModelRelayControllerBase {
       return state
     }
     return botModelRelayBackupSetups(bot.modelRelay, true).some(
-      (slot) => slot.slot === state.activeSlot
+      (slot) => slot.slot === state.activeSlot && Boolean(slot.launch?.model)
     )
       ? state
       : { ...state, activeSlot: 1, switchback: undefined }
@@ -208,68 +276,6 @@ export abstract class BotModelRelayControllerBase {
     return this.store.get(botId)
   }
 
-  /** Called after a bot record edit (primary model/agent) changed. */
-  primaryChanged(botId: string): void {
-    if (this.disposed) {
-      return
-    }
-    void this.serialize(botId, async () => {
-      const bot = this.botById(botId)
-      if (!bot) {
-        return
-      }
-      const now = this.now()
-      this.store.update(botId, (current) =>
-        reconcileRelayOverrideWithBot(
-          bot,
-          { ...clearRelayCooldown(current, 1), revision: current.revision + 1 },
-          now
-        )
-      )
-      this.emitChanged(botId)
-      await this.evaluateSwitchbackLocked(botId, now)
-      if (this.store.get(botId).activeSlot === 1) {
-        await this.syncActiveSlotChange(botId, 1, 1)
-      }
-    }).catch((error: unknown) => this.warn('primary model change handling failed', error))
-  }
-
-  /** Applies an edited relay chain (or null to remove it). */
-  setConfig(
-    botId: string,
-    modelRelay: BotModelRelay | null,
-    previousRelay: BotModelRelay | null | undefined
-  ): Promise<{ config: BotModelRelay | null; state: BotModelRelayRuntimeState }> {
-    return this.serialize(botId, async () => {
-      const bot = this.botById(botId)
-      if (!bot) {
-        throw new Error('bot_not_found')
-      }
-      const now = this.now()
-      const nextBot: Bot = { ...bot }
-      if (modelRelay) {
-        nextBot.modelRelay = modelRelay
-      } else {
-        delete nextBot.modelRelay
-      }
-      this.store.update(botId, (current) =>
-        applyRelayConfigStateUpdate(nextBot, current, modelRelay, previousRelay, now)
-      )
-      this.emitChanged(botId)
-      await this.evaluateSwitchbackLocked(botId, now)
-      const { activeSlot } = this.store.get(botId)
-      const backupOf = (relay: BotModelRelay | null | undefined) =>
-        JSON.stringify(relay?.backups.find((backup) => backup.slot === activeSlot))
-      if (activeSlot > 1 && backupOf(modelRelay) !== backupOf(previousRelay)) {
-        await this.syncActiveSlotChange(botId, activeSlot, activeSlot)
-      }
-      return {
-        config: (this.botById(botId) ?? nextBot).modelRelay ?? null,
-        state: this.store.get(botId)
-      }
-    })
-  }
-
   protected serialize<T>(botId: string, operation: () => Promise<T>): Promise<T> {
     return runKeyedSerializedOperation(this.queues, botId, operation)
   }
@@ -278,18 +284,22 @@ export abstract class BotModelRelayControllerBase {
   protected abstract onObserved(sessionId: string, running: boolean): void
   protected abstract noteWorkingChat(botId: string, sessionId: string): void
   protected abstract noteTakenOverTurn(sessionId: string, running: boolean): void
-  protected abstract evaluateSwitchbackLocked(botId: string, now: number): Promise<void>
+  protected abstract evaluateSwitchbackLocked(
+    botId: string,
+    now: number
+  ): Promise<(() => Promise<void>) | void>
   protected abstract relayLocked(
     botId: string,
     sessionId: string,
     failedTurnId: string,
     classification: RelayFailureClassification,
     at: number
-  ): Promise<void>
+  ): Promise<(() => Promise<void>) | void>
   protected abstract syncActiveSlotChange(
     botId: string,
     from: RelaySlot,
-    to: RelaySlot
+    to: RelaySlot,
+    options?: SyncBotRelayOptions
   ): Promise<void>
   protected abstract sendContinuation(args: {
     bot: Bot
@@ -298,7 +308,7 @@ export abstract class BotModelRelayControllerBase {
     failedItemId?: string
     target: RelaySlotSetup
     at: number
-  }): Promise<{ kind: 'ok'; send: RelayContinuationSend } | { kind: 'refused'; detail: string }>
+  }): Promise<RelayContinuationResult>
   protected abstract appendAuditRow(
     host: StructuredAgentSessionHost,
     sessionId: string,

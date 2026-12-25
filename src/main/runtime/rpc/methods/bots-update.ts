@@ -25,20 +25,17 @@ import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
-function syncBotModelRelayOnUpdate(
+async function syncBotModelRelayOnUpdate(
   runtime: RpcContext['runtime'],
   updates: BotUpdateParams['updates'],
   bot: Bot,
-  priorRelay: Bot['modelRelay'] | null
-): Promise<unknown> | void {
+  priorRelay: Bot['modelRelay'] | null,
+  launchChanged: boolean
+): Promise<void> {
   if (updates.modelRelay !== undefined) {
-    return runtime.modelRelay?.setConfig(bot.id, bot.modelRelay ?? null, priorRelay)
+    await runtime.modelRelay?.setConfig(bot.id, bot.modelRelay ?? null, priorRelay)
   }
-  if (
-    updates.agent !== undefined ||
-    updates.launch !== undefined ||
-    updates.setupEdit !== undefined
-  ) {
+  if (launchChanged) {
     runtime.modelRelay?.primaryChanged(bot.id)
   }
 }
@@ -46,6 +43,13 @@ function syncBotModelRelayOnUpdate(
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
+  if (u.modelRelay !== undefined) {
+    const refusal = 'Only the bot owner can change model relay.'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+  }
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
     ownerOnly(context, refusal)
@@ -123,7 +127,6 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
     return normalized
   })
-  await syncBotModelRelayOnUpdate(context.runtime, params.updates, bot, prior.relay)
   const launchChanged =
     prior.setup !== null &&
     (prior.setup.agent !== bot.agent ||
@@ -131,6 +134,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
         agent: bot.agent,
         ...(bot.launch ? { launch: bot.launch } : {})
       }))
+  await syncBotModelRelayOnUpdate(context.runtime, params.updates, bot, prior.relay, launchChanged)
   if (launchChanged && prior.setup) {
     const changedBy = botUpdateChangeOriginOf(context, params)
     await syncBotLaunchOptions(context.runtime, bot.id, bot, prior.setup, changedBy)

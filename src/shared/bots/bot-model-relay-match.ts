@@ -2,6 +2,7 @@ import type { Bot } from '../bot-types'
 import { botLaunchSeedOptions, type BotLaunch } from './chats/bot-launch'
 import {
   botModelRelayBackupSetups,
+  botModelRelayDefaultEffort,
   botModelRelayPrimarySetup,
   type RelaySlot,
   type RelaySlotSetup
@@ -59,15 +60,20 @@ function matchesOptionsExact(
 }
 
 function matchesOptionsEffortCompatible(
-  slot: Pick<RelaySlotSetup, 'launch'>,
+  slot: Pick<RelaySlotSetup, 'agent' | 'launch'>,
   runOptions: Readonly<Record<string, string>>
 ): boolean {
   const expected = slotLaunchOptions(slot)
   const slotEffort = expected.effort
   const runEffort = runOptions.effort || undefined
-  // Explicit conflicting efforts never match; missing effort on either side stays compatible.
   if (slotEffort !== undefined && runEffort !== undefined && slotEffort !== runEffort) {
     return false
+  }
+  if (slotEffort === undefined && runEffort !== undefined) {
+    const defaultEffort = botModelRelayDefaultEffort(slot.agent, slot.launch?.model)
+    if (defaultEffort === undefined || runEffort !== defaultEffort) {
+      return false
+    }
   }
   for (const [key, value] of Object.entries(expected)) {
     if (key === 'effort') {

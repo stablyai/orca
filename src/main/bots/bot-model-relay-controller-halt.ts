@@ -14,6 +14,7 @@ import {
   type RelayCooldown,
   type RelayFailureEntry
 } from '#shared/bots/bot-model-relay-state'
+import type { SyncBotRelayOptions } from './bot-launch-sync'
 import { modelRelayFailureSummary, modelRelayTranslate } from './bot-model-relay-copy'
 import {
   modelLabel,
@@ -123,7 +124,10 @@ export class BotModelRelayHalt {
     this.host.deps.notifyOwner?.(bot, failures)
   }
 
-  async evaluateSwitchbackLocked(botId: string, now: number): Promise<void> {
+  async evaluateSwitchbackLocked(
+    botId: string,
+    now: number
+  ): Promise<(() => Promise<void>) | void> {
     const bot = this.host.botById(botId)
     if (!bot?.modelRelay?.enabled) {
       return
@@ -133,12 +137,19 @@ export class BotModelRelayHalt {
       return
     }
     // A turn just handed to the backup shows as work only once it starts.
-    for (const claim of this.host.claims.values()) {
-      if (claim.botId === botId && relayClaimOpen(claim)) {
-        return
+    const hasOpenClaim = () => {
+      for (const claim of this.host.claims.values()) {
+        if (claim.botId === botId && relayClaimOpen(claim)) {
+          return true
+        }
       }
+      return false
+    }
+    if (hasOpenClaim()) {
+      return
     }
     const switchback = state.switchback!
+    const workEpochBefore = this.host.workEpoch(botId)
     const sessionHost = this.host.hostNow()
     if (sessionHost) {
       const chats = new Set([...switchback.sessions, ...(this.host.workingChats.get(botId) ?? [])])
@@ -153,18 +164,22 @@ export class BotModelRelayHalt {
         }
       }
     }
+    // Invalidate switchback if any new work started or claim opened during awaited checks.
+    if (this.host.workEpoch(botId) !== workEpochBefore || hasOpenClaim()) {
+      return
+    }
     const target = botModelRelayPrimarySetup(bot)
     const updated = this.host.store.update(botId, (current) => {
       if (!current.switchback || current.switchback.sourceSlot !== switchback.sourceSlot) {
         return current
       }
+      // Preserve any active temporary override so automatic switchback never overwrites composer picks.
       let next: BotModelRelayRuntimeState = {
         ...clearRelayCooldown(current, 1),
         activeSlot: 1,
         since: now,
         revision: current.revision + 1,
         switchback: undefined,
-        override: undefined,
         manual: undefined
       }
       next = pushRelayHistory(next, {
@@ -196,7 +211,7 @@ export class BotModelRelayHalt {
         )
       }
     }
-    await this.host.syncActiveSlotChange(botId, switchback.sourceSlot, 1)
+    return () => this.host.syncActiveSlotChange(botId, switchback.sourceSlot, 1)
   }
 
   /** Cooldown recovery and switchback sweep. */
@@ -250,19 +265,33 @@ export class BotModelRelayHalt {
         )
       }
       if (state.activeSlot > 1 && state.switchback) {
-        tasks.push(this.host.serialize(bot.id, () => this.evaluateSwitchbackLocked(bot.id, now)))
+        tasks.push(
+          (async () => {
+            const postSync = await this.host.serialize(bot.id, () =>
+              this.evaluateSwitchbackLocked(bot.id, now)
+            )
+            if (postSync) {
+              await postSync()
+            }
+          })()
+        )
       }
     }
     return Promise.all(tasks).then(() => undefined)
   }
 
-  async syncActiveSlotChange(botId: string, from: RelaySlot, to: RelaySlot): Promise<void> {
+  async syncActiveSlotChange(
+    botId: string,
+    from: RelaySlot,
+    to: RelaySlot,
+    options?: SyncBotRelayOptions
+  ): Promise<void> {
     const bot = this.host.botById(botId)
     if (!bot || !this.host.deps.onActiveSlotChanged) {
       return
     }
     try {
-      await this.host.deps.onActiveSlotChanged(botId, from, to, bot)
+      await this.host.deps.onActiveSlotChanged(botId, from, to, bot, options)
     } catch (error) {
       this.host.warn('syncing relay slot change failed', error)
     }

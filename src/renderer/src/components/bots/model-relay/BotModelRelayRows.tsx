@@ -89,8 +89,13 @@ function RelayRowBadge({
       </span>
     )
   }
+  const actionLabel = halted
+    ? t('bots.modelRelay.useThisSlot', 'Use this slot')
+    : slot.slot === 1
+      ? t('bots.modelRelay.switchBack', 'Back to Model 1')
+      : t('bots.modelRelay.makeActive', 'Set active')
   if (cooldown) {
-    return (
+    const cooldownBadge = (
       <span
         className="inline-flex shrink-0 items-center gap-1 text-xs text-status-warning-text"
         title={t('bots.modelRelay.coolingTitle', '{{reason}} · cooling down ({{time}} left)', {
@@ -102,6 +107,25 @@ function RelayRowBadge({
         {t('bots.modelRelay.cooling', 'Cooling down')}
       </span>
     )
+    if (!slot.configured) {
+      return cooldownBadge
+    }
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1.5">
+        {cooldownBadge}
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="xs"
+          data-model-relay-switch={slot.slot}
+          className="shrink-0"
+          disabled={disabled}
+          onClick={() => onSwitch(slot.slot)}
+        >
+          {actionLabel}
+        </Button>
+      </span>
+    )
   }
   if (!slot.configured) {
     return (
@@ -110,11 +134,6 @@ function RelayRowBadge({
       </span>
     )
   }
-  const actionLabel = halted
-    ? t('bots.modelRelay.useThisSlot', 'Use this slot')
-    : slot.slot === 1
-      ? t('bots.modelRelay.switchBack', 'Back to Model 1')
-      : t('bots.modelRelay.makeActive', 'Set active')
   return (
     <Button
       type="button"

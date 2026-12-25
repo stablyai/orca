@@ -31,6 +31,7 @@ import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/qu
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { botChatWorking, closeEndedHandoffs } from './bot-handoff-end'
 import { botModelRelayTookTurnOver } from '../../../../../bots/bot-model-relay-registry'
+import { deferBotRequestFailureForRelay } from './bot-request-relay-defer'
 
 export {
   botAnswerOf,
@@ -78,8 +79,10 @@ export async function settleBotRequestFailure(
   ) {
     return
   }
-  // Another model carries the request on, and its own turn's end settles it.
-  if (await botModelRelayTookTurnOver(failure.sessionId, [failure.id])) {
+  if (
+    (await botModelRelayTookTurnOver(failure.sessionId, [failure.id])) &&
+    !deferBotRequestFailureForRelay(runtime, failure, settleBotRequestFailure)
+  ) {
     return
   }
   const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'

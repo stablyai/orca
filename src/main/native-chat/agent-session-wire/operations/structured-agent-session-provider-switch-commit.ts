@@ -6,7 +6,6 @@ import {
 // Commit an in-chat harness switch once the outgoing harness owes no work.
 
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { attachParamsForRecord } from '../acquisition/structured-agent-session-attach'
@@ -31,21 +30,11 @@ import {
   wakeUpChildWork
 } from './structured-agent-session-provider-switch-owed-work'
 
-export type ProviderSwitchSource = 'explicit' | 'default-follow' | 'model-relay'
-
-export type ProviderSwitchedHook = (
-  record: AgentSessionRecord,
-  previousProvider: StructuredAgentId,
-  typedBy?: AgentJournalMessageItem['typedBy'],
-  source?: ProviderSwitchSource
-) => Promise<void> | void
-
-export type SessionChoiceChangedHook = (
-  record: AgentSessionRecord,
-  kind: 'options' | 'target-selection',
-  callerKey: string
-) => Promise<void> | void
-
+export type {
+  ProviderSwitchSource,
+  ProviderSwitchedHook,
+  SessionChoiceChangedHook
+} from './structured-agent-session-choice-notify'
 export type ProviderSwitchHostContext = Pick<
   StructuredAgentSessionMutationContext,
   | 'deps'

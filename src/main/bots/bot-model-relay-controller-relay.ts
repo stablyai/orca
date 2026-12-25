@@ -2,7 +2,10 @@ import {
   MODEL_RELAY_MAX_SWITCHES_PER_TURN,
   MODEL_RELAY_ROLLING_MAX_SWITCHES,
   MODEL_RELAY_ROLLING_WINDOW_MS,
-  relayBackoffMs
+  relayBackoffMs,
+  type RelayFailureReason,
+  type RelaySlot,
+  type RelaySlotSetup
 } from '#shared/bots/bot-model-relay'
 import type { RelayFailureClassification } from '#shared/bots/bot-model-relay-failure'
 import {
@@ -11,6 +14,7 @@ import {
   relayHaltedActive,
   relayRecentSwitchCount,
   withRelayCooldown,
+  type BotModelRelayRuntimeState,
   type RelayCooldown
 } from '#shared/bots/bot-model-relay-state'
 import { modelRelayReasonText, modelRelayTranslate } from './bot-model-relay-copy'
@@ -19,6 +23,96 @@ import {
   relayAuditId,
   type RelayControllerCollabHost
 } from './bot-model-relay-controller-support'
+
+function applyInitialSlotCooldown(args: {
+  state: BotModelRelayRuntimeState
+  currentFrom: RelaySlot
+  targetSlot: RelaySlot
+  isFirstStep: boolean
+  alreadyCooled: boolean
+  reason: RelayFailureReason
+  detail: string | undefined
+  resetsAt: number | undefined
+  failedTurnId: string
+  now: number
+}): { state: BotModelRelayRuntimeState; cooled: boolean } {
+  const {
+    state,
+    currentFrom,
+    targetSlot,
+    isFirstStep,
+    alreadyCooled,
+    reason,
+    detail,
+    resetsAt,
+    failedTurnId,
+    now
+  } = args
+  const existing = state.cooldowns?.[String(currentFrom)]
+  const reusingActive =
+    isFirstStep && state.activeSlot === targetSlot && existing !== undefined && existing.until > now
+  if (reusingActive || alreadyCooled) {
+    return { state, cooled: alreadyCooled }
+  }
+  const failures = (existing?.failures ?? 0) + 1
+  const cooldown: RelayCooldown = {
+    until: now + relayBackoffMs(reason, failures, isFirstStep ? resetsAt : undefined, now),
+    at: now,
+    reason,
+    failures,
+    failureTurnId: failedTurnId,
+    ...(detail ? { detail } : {})
+  }
+  return { state: withRelayCooldown(state, currentFrom, cooldown), cooled: true }
+}
+
+function buildSwitchedState(args: {
+  base: BotModelRelayRuntimeState
+  turnsKey: string
+  sessionId: string
+  failedTurnId: string
+  currentFrom: RelaySlot
+  target: RelaySlotSetup
+  reason: RelayFailureReason
+  detail: string | undefined
+  now: number
+}): BotModelRelayRuntimeState {
+  const { base, turnsKey, sessionId, failedTurnId, currentFrom, target, reason, detail, now } = args
+  const bumped = bumpRelayAttempt(base, turnsKey, now).state
+  const existingSessions = bumped.switchback?.sessions ?? []
+  const sessions = existingSessions.includes(sessionId)
+    ? existingSessions
+    : [...existingSessions, sessionId].slice(0, 16)
+  const next: BotModelRelayRuntimeState = {
+    ...bumped,
+    activeSlot: target.slot,
+    since: bumped.activeSlot === target.slot ? bumped.since : now,
+    revision: bumped.revision + 1,
+    halted: undefined,
+    override: undefined,
+    manual: undefined,
+    switchback:
+      target.slot > 1
+        ? {
+            targetSlot: 1,
+            sourceSlot: target.slot === 2 ? 2 : 3,
+            armedAt: bumped.switchback?.armedAt ?? now,
+            sessions,
+            failedTurnId
+          }
+        : undefined
+  }
+  return pushRelayHistory(next, {
+    at: now,
+    from: currentFrom,
+    to: target.slot,
+    reason,
+    actor: 'auto',
+    sessionId,
+    turnId: failedTurnId,
+    ...(detail ? { detail } : {})
+  })
+}
 
 export class BotModelRelayRelay {
   constructor(private readonly host: RelayControllerCollabHost) {}
@@ -29,27 +123,23 @@ export class BotModelRelayRelay {
     failedTurnId: string,
     classification: RelayFailureClassification,
     at: number
-  ): Promise<void> {
+  ): Promise<(() => Promise<void>) | void> {
     const key = `${sessionId}:${failedTurnId}`
     const claim = this.host.claims.get(key)
     if (!claim || claim.state !== 'pending') {
       return
     }
     const sessionHost = this.host.hostNow()
-    if (!sessionHost) {
-      this.host.abortClaim(key)
-      return
-    }
     const bot = this.host.botById(botId)
-    if (!bot?.modelRelay?.enabled) {
+    if (
+      !sessionHost ||
+      !bot?.modelRelay?.enabled ||
+      this.host.userRevision(botId) !== claim.baseUserRevision
+    ) {
       this.host.abortClaim(key)
       return
     }
-    let state = this.host.store.get(botId)
-    if (state.revision !== claim.baseRevision) {
-      this.host.abortClaim(key)
-      return
-    }
+    let state = this.host.normalizedState(bot, this.host.store.get(botId))
     const now = this.host.now()
     if (relayHaltedActive(state, now)) {
       this.host.abortClaim(key)
@@ -59,6 +149,7 @@ export class BotModelRelayRelay {
       relayRecentSwitchCount(state, now, MODEL_RELAY_ROLLING_WINDOW_MS) >=
       MODEL_RELAY_ROLLING_MAX_SWITCHES
     ) {
+      this.host.processed.add(key)
       this.host.markHaltedClaim(key)
       await this.host.allFailedLocked(
         botId,
@@ -79,62 +170,12 @@ export class BotModelRelayRelay {
     let currentFrom = claim.fromSlot
     let reason = classification.reason
     let detail = classification.detail
+    let cooledInitial = false
     for (let step = switchesThisChain; step < MODEL_RELAY_MAX_SWITCHES_PER_TURN; step += 1) {
       const target = this.host.pickTarget(bot, state, currentFrom, now)
       if (!target) {
         break
       }
-      const failures = (state.cooldowns?.[String(currentFrom)]?.failures ?? 0) + 1
-      const cooldown: RelayCooldown = {
-        until:
-          now +
-          relayBackoffMs(
-            reason,
-            failures,
-            step === switchesThisChain ? classification.resetsAt : undefined,
-            now
-          ),
-        at: now,
-        reason,
-        failures,
-        failureTurnId: failedTurnId,
-        ...(detail ? { detail } : {})
-      }
-      let nextState = withRelayCooldown(state, currentFrom, cooldown)
-      nextState = bumpRelayAttempt(nextState, turnsKey, now).state
-      nextState = {
-        ...nextState,
-        activeSlot: target.slot,
-        since: now,
-        revision: nextState.revision + 1,
-        halted: undefined,
-        override: undefined,
-        manual: undefined,
-        switchback:
-          target.slot > 1
-            ? {
-                targetSlot: 1,
-                sourceSlot: target.slot === 2 ? 2 : 3,
-                armedAt: nextState.switchback?.armedAt ?? now,
-                sessions: nextState.switchback?.sessions.includes(sessionId)
-                  ? nextState.switchback.sessions
-                  : [...(nextState.switchback?.sessions ?? []), sessionId].slice(0, 16),
-                failedTurnId
-              }
-            : undefined
-      }
-      nextState = pushRelayHistory(nextState, {
-        at: now,
-        from: currentFrom,
-        to: target.slot,
-        reason,
-        actor: 'auto',
-        sessionId,
-        turnId: failedTurnId,
-        ...(detail ? { detail } : {})
-      })
-      state = this.host.store.update(botId, () => nextState)
-      this.host.emitChanged(botId)
       const sent = await this.host.sendContinuation({
         bot,
         sessionId,
@@ -143,12 +184,36 @@ export class BotModelRelayRelay {
         target,
         at
       })
+      if (sent.kind === 'superseded') {
+        this.host.abortClaim(key)
+        return
+      }
+      const cooled = applyInitialSlotCooldown({
+        state,
+        currentFrom,
+        targetSlot: target.slot,
+        isFirstStep: step === switchesThisChain,
+        alreadyCooled: cooledInitial,
+        reason,
+        detail,
+        resetsAt: classification.resetsAt,
+        failedTurnId,
+        now
+      })
+      cooledInitial = cooled.cooled
       if (sent.kind === 'ok') {
-        claim.state = 'continued'
-        claim.nextSend = sent.send
-        for (const alias of claim.aliases) {
-          this.host.nextSends.set(`${sessionId}:${alias}`, sent.send)
-        }
+        const nextState = buildSwitchedState({
+          base: cooled.state,
+          turnsKey,
+          sessionId,
+          failedTurnId,
+          currentFrom,
+          target,
+          reason,
+          detail,
+          now
+        })
+        state = this.host.store.update(botId, () => nextState)
         this.host.emitChanged(botId)
         await this.host.appendAuditRow(
           sessionHost,
@@ -166,27 +231,41 @@ export class BotModelRelayRelay {
           ),
           reason === 'switch_failed' ? 'warning' : undefined
         )
-        await this.host.syncActiveSlotChange(botId, currentFrom, target.slot)
-        return
+        claim.state = 'continued'
+        claim.nextSend = sent.send
+        for (const alias of claim.aliases) {
+          this.host.nextSends.set(`${sessionId}:${alias}`, sent.send)
+        }
+        this.host.notifyClaimSettled()
+        this.host.emitChanged(botId)
+        const fromSlotForSync = currentFrom
+        const toSlotForSync = target.slot
+        return () => this.host.syncActiveSlotChange(botId, fromSlotForSync, toSlotForSync)
       }
-      // The target could not take over: cool it down and try the next slot.
-      const targetFailures = (state.cooldowns?.[String(target.slot)]?.failures ?? 0) + 1
-      state = this.host.store.update(botId, (current) => ({
-        ...withRelayCooldown(current, target.slot, {
+      const targetFailures = (cooled.state.cooldowns?.[String(target.slot)]?.failures ?? 0) + 1
+      const failedState = withRelayCooldown(
+        bumpRelayAttempt(cooled.state, turnsKey, now).state,
+        target.slot,
+        {
           at: now,
           until: now + relayBackoffMs('switch_failed', targetFailures, undefined, now),
           reason: 'switch_failed',
           failures: targetFailures,
           failureTurnId: failedTurnId,
           detail: sent.detail.slice(0, 200)
-        }),
-        revision: current.revision + 1
+        }
+      )
+      state = this.host.store.update(botId, () => ({
+        ...failedState,
+        revision: failedState.revision + 1
       }))
       this.host.emitChanged(botId)
       currentFrom = target.slot
       reason = 'switch_failed'
       detail = sent.detail
+      cooledInitial = true
     }
+    this.host.processed.add(key)
     this.host.markHaltedClaim(key)
     await this.host.allFailedLocked(
       botId,

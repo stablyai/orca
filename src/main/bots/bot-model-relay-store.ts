@@ -123,6 +123,10 @@ export class BotModelRelayStore {
     return this.nextWakeAt() !== null
   }
 
+  isHydrated(): boolean {
+    return this.hydrated
+  }
+
   /** Earliest upcoming cooldown deadline across all bots, or null when idle. */
   nextWakeAt(): number | null {
     let earliest: number | null = null
@@ -131,9 +135,6 @@ export class BotModelRelayStore {
         if (earliest === null || cooldown.until < earliest) {
           earliest = cooldown.until
         }
-      }
-      if (state.switchback && earliest === null) {
-        earliest = this.now()
       }
     }
     return earliest
@@ -170,12 +171,14 @@ export class BotModelRelayStore {
     change: (state: BotModelRelayRuntimeState) => BotModelRelayRuntimeState
   ): BotModelRelayRuntimeState {
     const before = this.get(botId)
-    const next = BotModelRelayRuntimeStateSchema.parse({ ...change(before), botId })
-    if (next !== before) {
-      this.mutatedIds.add(botId)
-      this.all().set(botId, next)
-      this.changed()
+    const draft = change(before)
+    if (draft === before) {
+      return before
     }
+    const next = BotModelRelayRuntimeStateSchema.parse({ ...draft, botId })
+    this.mutatedIds.add(botId)
+    this.all().set(botId, next)
+    this.changed()
     return next
   }
 
@@ -213,11 +216,17 @@ export class BotModelRelayStore {
     }
     this.saveQueued = true
     this.writing = this.writing
-      .then(() => {
+      .then(async () => {
+        if (!this.hydrated) {
+          await this.hydrate()
+        }
         this.saveQueued = false
-        return this.io.write(JSON.stringify({ version: 1, bots: Object.fromEntries(this.all()) }))
+        await this.io.write(JSON.stringify({ version: 1, bots: Object.fromEntries(this.all()) }))
       })
-      .catch((error: unknown) => console.warn('[bots] could not save model relay state', error))
+      .catch((error: unknown) => {
+        this.saveQueued = false
+        console.warn('[bots] could not save model relay state', error)
+      })
   }
 }
 

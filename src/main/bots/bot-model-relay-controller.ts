@@ -3,6 +3,7 @@ import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wi
 import type { Bot, BotAgent } from '#shared/bot-types'
 import type { RelaySlot, RelaySlotSetup } from '#shared/bots/bot-model-relay'
 import type { RelayFailureClassification } from '#shared/bots/bot-model-relay-failure'
+import type { SyncBotRelayOptions } from './bot-launch-sync'
 import { BotModelRelayControllerConfig } from './bot-model-relay-controller-config'
 import { BotModelRelayFailover } from './bot-model-relay-controller-failover'
 import { BotModelRelayHalt } from './bot-model-relay-controller-halt'
@@ -15,13 +16,14 @@ import {
 } from './bot-model-relay-override-state'
 import type {
   BotModelRelayControllerDeps,
-  RelayContinuationSend,
+  RelayContinuationResult,
   RelayControllerCollabHost
 } from './bot-model-relay-controller-support'
 
 export type {
   BotModelRelayControllerDeps,
   RelayClaim,
+  RelayClaimTerminalEvent,
   RelayContinuationSend
 } from './bot-model-relay-controller-support'
 
@@ -49,6 +51,10 @@ export class BotModelRelayController extends BotModelRelayControllerConfig {
       normalizedState: (bot, state) => this.normalizedState(bot, state),
       effectiveSetup: (bot) => this.effectiveSetup(bot),
       relayConfigured: (bot) => this.relayConfigured(bot),
+      userRevision: (botId) => this.userRevision(botId),
+      workEpoch: (botId) => this.workEpoch(botId),
+      bumpWorkEpoch: (botId) => this.bumpWorkEpoch(botId),
+      markDeclined: (sessionId, turnId) => this.markDeclined(sessionId, turnId),
       warn: (message, error) => this.warn(message, error),
       emitChanged: (botId) => this.emitChanged(botId),
       serialize: (botId, operation) => this.serialize(botId, operation),
@@ -56,6 +62,8 @@ export class BotModelRelayController extends BotModelRelayControllerConfig {
       aliasClaim: (sessionId, claim, itemId) => this.aliasClaim(sessionId, claim, itemId),
       abortClaim: (key) => this.abortClaim(key),
       markHaltedClaim: (key) => this.markHaltedClaim(key),
+      notifyClaimTerminal: (claim, outcome) => this.notifyClaimTerminal(claim, outcome),
+      notifyClaimSettled: () => this.notifyClaimSettled(),
       resolveContinuedClaims: (sessionId, completedTurnId) =>
         this.resolveContinuedClaims(sessionId, completedTurnId),
       pickTarget: (bot, state, fromSlot, now) =>
@@ -67,7 +75,8 @@ export class BotModelRelayController extends BotModelRelayControllerConfig {
       allFailedLocked: (botId, sessionId, failedTurnId, fromSlot, classification, at) =>
         this.halt.allFailedLocked(botId, sessionId, failedTurnId, fromSlot, classification, at),
       evaluateSwitchbackLocked: (botId, now) => this.halt.evaluateSwitchbackLocked(botId, now),
-      syncActiveSlotChange: (botId, from, to) => this.halt.syncActiveSlotChange(botId, from, to),
+      syncActiveSlotChange: (botId, from, to, options) =>
+        this.halt.syncActiveSlotChange(botId, from, to, options),
       sendContinuation: (args) => this.sendContinuation(args),
       appendAuditRow: (host, sessionId, clientMessageId, text, tone) =>
         this.appendAuditRow(host, sessionId, clientMessageId, text, tone)
@@ -118,7 +127,10 @@ export class BotModelRelayController extends BotModelRelayControllerConfig {
     this.failover.noteTakenOverTurn(sessionId, running)
   }
 
-  protected evaluateSwitchbackLocked(botId: string, now: number): Promise<void> {
+  protected evaluateSwitchbackLocked(
+    botId: string,
+    now: number
+  ): Promise<(() => Promise<void>) | void> {
     return this.halt.evaluateSwitchbackLocked(botId, now)
   }
 
@@ -128,7 +140,7 @@ export class BotModelRelayController extends BotModelRelayControllerConfig {
     failedTurnId: string,
     classification: RelayFailureClassification,
     at: number
-  ): Promise<void> {
+  ): Promise<(() => Promise<void>) | void> {
     return this.relay.relayLocked(botId, sessionId, failedTurnId, classification, at)
   }
 
@@ -143,8 +155,13 @@ export class BotModelRelayController extends BotModelRelayControllerConfig {
     return this.halt.allFailedLocked(botId, sessionId, failedTurnId, fromSlot, classification, at)
   }
 
-  protected syncActiveSlotChange(botId: string, from: RelaySlot, to: RelaySlot): Promise<void> {
-    return this.halt.syncActiveSlotChange(botId, from, to)
+  protected syncActiveSlotChange(
+    botId: string,
+    from: RelaySlot,
+    to: RelaySlot,
+    options?: SyncBotRelayOptions
+  ): Promise<void> {
+    return this.halt.syncActiveSlotChange(botId, from, to, options)
   }
 
   tick(now = this.now()): Promise<void> {
@@ -167,28 +184,32 @@ export class BotModelRelayController extends BotModelRelayControllerConfig {
         continue
       }
       tasks.push(
-        this.serialize(bot.id, async () => {
-          if (this.disposed) {
-            return
-          }
-          const live = this.botById(bot.id)
-          if (!live?.modelRelay) {
-            return
-          }
-          const current = this.store.get(live.id)
-          if (current.override) {
-            const reconciled = reconcileRelayOverrideWithBot(live, current, this.now())
-            if (reconciled !== current) {
-              this.store.update(live.id, () => reconciled)
-              this.emitChanged(live.id)
+        (async () => {
+          const syncSlot = await this.serialize(bot.id, async () => {
+            if (this.disposed) {
+              return null
             }
+            const live = this.botById(bot.id)
+            if (!live?.modelRelay) {
+              return null
+            }
+            const current = this.store.get(live.id)
+            if (current.override) {
+              const reconciled = reconcileRelayOverrideWithBot(live, current, this.now())
+              if (reconciled !== current) {
+                this.store.update(live.id, () => reconciled)
+                this.emitChanged(live.id)
+              }
+            }
+            if (this.store.get(live.id).override) {
+              return null
+            }
+            return this.effectiveSetup(live).activeSlot
+          })
+          if (syncSlot !== null) {
+            await this.syncActiveSlotChange(bot.id, syncSlot, syncSlot)
           }
-          if (this.store.get(live.id).override) {
-            return
-          }
-          const currentSlot = this.effectiveSetup(live).activeSlot
-          await this.syncActiveSlotChange(live.id, currentSlot, currentSlot)
-        }).catch((error: unknown) => this.warn('reconciling relay slot on start failed', error))
+        })().catch((error: unknown) => this.warn('reconciling relay slot on start failed', error))
       )
     }
     return Promise.all(tasks).then(() => undefined)
@@ -208,6 +229,7 @@ export class BotModelRelayController extends BotModelRelayControllerConfig {
       if (this.disposed) {
         return 'unmanaged'
       }
+      await this.store.hydrate()
       const bot = this.botById(botId)
       if (!bot) {
         return 'unmanaged'
@@ -218,6 +240,7 @@ export class BotModelRelayController extends BotModelRelayControllerConfig {
         return 'unmanaged'
       }
       if (outcome.nextState !== null) {
+        this.bumpUserRevision(botId)
         this.store.update(botId, () => outcome.nextState!)
         this.emitChanged(botId)
       }
@@ -232,7 +255,7 @@ export class BotModelRelayController extends BotModelRelayControllerConfig {
     failedItemId?: string
     target: RelaySlotSetup
     at: number
-  }): Promise<{ kind: 'ok'; send: RelayContinuationSend } | { kind: 'refused'; detail: string }> {
+  }): Promise<RelayContinuationResult> {
     return sendRelayContinuation(this.hostNow(), (msg, err) => this.warn(msg, err), args)
   }
 

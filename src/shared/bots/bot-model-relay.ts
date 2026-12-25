@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { getAgentSessionOptionLaunchCatalog } from '../agent-session/options/agent-session-option-catalog'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { Bot, BotAgent } from '../bot-types'
 import { BOT_AGENTS } from './bot-agents'
@@ -111,11 +112,36 @@ export function botModelRelayChain(
   return [botModelRelayPrimarySetup(bot), ...botModelRelayBackupSetups(bot.modelRelay)]
 }
 
+export function botModelRelayDefaultEffort(
+  agent: BotAgent,
+  model: string | undefined
+): string | undefined {
+  const catalog = getAgentSessionOptionLaunchCatalog(agent)
+  if (!catalog) {
+    return undefined
+  }
+  const options =
+    (model ? catalog.models.find((entry) => entry.id === model)?.options : undefined) ??
+    catalog.unknownModelOptions ??
+    []
+  const effort = options.find((entry) => entry.id === 'effort')
+  return effort?.kind.type === 'select' ? effort.kind.defaultValue : undefined
+}
+
 export function botModelRelaySlotSetup(
   bot: Pick<Bot, 'agent' | 'launch' | 'modelRelay'>,
-  slot: RelaySlot
+  slot: RelaySlot,
+  includeDisabled = false
 ): RelaySlotSetup | undefined {
-  return botModelRelayChain(bot).find((entry) => entry.slot === slot)
+  if (slot === 1) {
+    return botModelRelayPrimarySetup(bot)
+  }
+  const backups = includeDisabled
+    ? botModelRelayBackupSetups(bot.modelRelay, true).filter((entry) =>
+        Boolean(entry.launch?.model)
+      )
+    : botModelRelayBackupSetups(bot.modelRelay)
+  return backups.find((entry) => entry.slot === slot)
 }
 
 export function botModelRelaySlotEnabled(
@@ -130,7 +156,7 @@ export function botModelRelayEffectiveSetup(
   bot: Pick<Bot, 'agent' | 'launch' | 'modelRelay'>,
   activeSlot: RelaySlot
 ): { setup: RelaySlotSetup; activeSlot: RelaySlot } {
-  const setup = botModelRelaySlotSetup(bot, activeSlot) ?? botModelRelayPrimarySetup(bot)
+  const setup = botModelRelaySlotSetup(bot, activeSlot, true) ?? botModelRelayPrimarySetup(bot)
   return { setup, activeSlot: setup.slot }
 }
 
@@ -158,49 +184,68 @@ export function botModelRelaySlotOfRun(
   if (!record) {
     return fallbackSlot
   }
-  const chain = botModelRelayChain(bot)
+  const slots: RelaySlotSetup[] = [
+    botModelRelayPrimarySetup(bot),
+    ...botModelRelayBackupSetups(bot.modelRelay, true).filter((entry) =>
+      Boolean(entry.launch?.model)
+    )
+  ]
   const options = record.options ?? {}
-  const model = options.model
-  const matched = chain.find(
+  const model = options.model || undefined
+  const runEffort = options.effort || undefined
+  const matchesNonEffortOptions = (slot: RelaySlotSetup) =>
+    Object.entries(slot.launch?.options ?? {}).every(
+      ([key, value]) => key === 'effort' || options[key] === value
+    )
+  const exact = slots.find(
     (slot) =>
       slot.agent === record.provider &&
       (slot.launch?.model ?? undefined) === model &&
-      Object.entries(slot.launch?.options ?? {}).every(([key, value]) => options[key] === value)
+      (slot.launch?.options?.effort ?? undefined) === runEffort &&
+      matchesNonEffortOptions(slot)
   )
-  if (matched) {
-    return matched.slot
+  if (exact) {
+    return exact.slot
   }
-  const sameAgent = chain.filter((slot) => slot.agent === record.provider)
+  const compatible = slots.find((slot) => {
+    if (
+      slot.agent !== record.provider ||
+      (slot.launch?.model ?? undefined) !== model ||
+      !matchesNonEffortOptions(slot)
+    ) {
+      return false
+    }
+    const slotEffort = slot.launch?.options?.effort
+    if (slotEffort !== undefined && runEffort !== undefined) {
+      return slotEffort === runEffort
+    }
+    if (slotEffort === undefined && runEffort !== undefined) {
+      return runEffort === botModelRelayDefaultEffort(slot.agent, slot.launch?.model)
+    }
+    return true
+  })
+  if (compatible) {
+    return compatible.slot
+  }
+  const sameAgent = slots.filter((slot) => slot.agent === record.provider)
   if (sameAgent.length === 1) {
     return sameAgent[0]!.slot
   }
   return fallbackSlot
 }
 
+type RelayCatalogOption = {
+  id: string
+  kind:
+    | { type: 'select'; choices: readonly { value: string; label: string; shortLabel?: string }[] }
+    | { type: 'boolean'; defaultValue: boolean }
+}
+
 export function botModelRelayEffortChoices(
   catalog:
     | {
-        models: readonly {
-          id: string
-          options: readonly {
-            id: string
-            kind:
-              | {
-                  type: 'select'
-                  choices: readonly { value: string; label: string; shortLabel?: string }[]
-                }
-              | { type: 'boolean'; defaultValue: boolean }
-          }[]
-        }[]
-        unknownModelOptions?: readonly {
-          id: string
-          kind:
-            | {
-                type: 'select'
-                choices: readonly { value: string; label: string; shortLabel?: string }[]
-              }
-            | { type: 'boolean'; defaultValue: boolean }
-        }[]
+        models: readonly { id: string; options: readonly RelayCatalogOption[] }[]
+        unknownModelOptions?: readonly RelayCatalogOption[]
       }
     | null
     | undefined,

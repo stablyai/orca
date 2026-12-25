@@ -45,9 +45,13 @@ async function readRelaySafely(
 
 export function useBotModelRelay(bot: Bot) {
   const supported = useBotHostHas(bot.hostId, BOTS_MODEL_RELAY_RUNTIME_CAPABILITY)
-  const [view, setView] = useState<BotModelRelayView | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<unknown>(null)
+  const scopeKey = `${bot.hostId}:${bot.id}`
+  const [snapshot, setSnapshot] = useState<{
+    key: string
+    view: BotModelRelayView | null
+    error: unknown
+    loaded: boolean
+  }>({ key: scopeKey, view: null, error: null, loaded: false })
   const [saving, setSaving] = useState(false)
   const requestSeq = useRef(0)
   const botRef = useRef(bot)
@@ -57,8 +61,13 @@ export function useBotModelRelay(bot: Bot) {
   }, [bot])
 
   const refresh = useCallback(async () => {
+    const key = `${botRef.current.hostId}:${botRef.current.id}`
     if (!supported) {
-      setLoading(false)
+      setSnapshot((prev) =>
+        prev.key === key
+          ? { ...prev, loaded: true }
+          : { key, view: null, error: null, loaded: true }
+      )
       return
     }
     const seq = ++requestSeq.current
@@ -66,26 +75,32 @@ export function useBotModelRelay(bot: Bot) {
       botRef.current,
       (result) => {
         if (seq === requestSeq.current) {
-          setView(result)
-          setError(null)
+          setSnapshot({ key, view: result, error: null, loaded: true })
         }
       },
       (cause) => {
         if (seq === requestSeq.current) {
-          setError(cause)
+          setSnapshot((prev) => ({
+            key,
+            view: prev.key === key ? prev.view : null,
+            error: cause,
+            loaded: true
+          }))
         }
       },
       () => {
         if (seq === requestSeq.current) {
-          setLoading(false)
+          setSnapshot((prev) =>
+            prev.key === key
+              ? { ...prev, loaded: true }
+              : { key, view: null, error: null, loaded: true }
+          )
         }
       }
     )
   }, [supported])
 
   useEffect(() => {
-    setLoading(true)
-    setView(null)
     void refresh()
   }, [refresh, bot.id, bot.hostId, bot.updatedAt])
 
@@ -99,8 +114,13 @@ export function useBotModelRelay(bot: Bot) {
   )
 
   const applyResult = useCallback((result: BotModelRelayMutationResult) => {
-    setView({ botId: result.botId, config: result.config, state: result.state })
-    setError(null)
+    const key = `${botRef.current.hostId}:${result.botId}`
+    setSnapshot({
+      key,
+      view: { botId: result.botId, config: result.config, state: result.state },
+      error: null,
+      loaded: true
+    })
   }, [])
 
   const mutate = useCallback(
@@ -162,11 +182,12 @@ export function useBotModelRelay(bot: Bot) {
     [refresh]
   )
 
+  const sameScope = snapshot.key === scopeKey
   return {
     supported,
-    view,
-    loading,
-    error,
+    view: sameScope ? snapshot.view : null,
+    loading: !sameScope || !snapshot.loaded,
+    error: sameScope ? snapshot.error : null,
     saving,
     refresh,
     setRelay,

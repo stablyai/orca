@@ -24,46 +24,16 @@ import { openForWrite } from './structured-agent-session-send-preparation'
 import { setTargetSelectionPlan } from './structured-agent-session-mutation-plans'
 import * as handoff from './structured-agent-session-provider-handoff'
 import { hostSupportsTargetAgent } from './structured-agent-session-provider-switch-commit'
-import { runTargetSelectionAndNotify } from './structured-agent-session-choice-notify'
-export { providerSwitchCommitSource } from './structured-agent-session-choice-notify'
+import {
+  captureSessionChoiceSnapshot,
+  dispatchSessionChoiceChanged
+} from './structured-agent-session-choice-notify'
+export {
+  providerSwitchCommitSource,
+  resolveAdmittedTargetSelection
+} from './structured-agent-session-choice-notify'
 
 type StageOpts = { now?: () => number; publish?: () => void; botSync?: true }
-
-type StagedTarget = ps.StructuredAgentSessionStagedTargetSelection
-
-export function resolveAdmittedTargetSelection(
-  params: {
-    targetSelection?: StructuredAgentSessionTargetSelection
-    body?: { command?: unknown; connectorClaim?: unknown }
-    continuation?: true
-    usageLimitContinuation?: unknown
-    usageLimitContinuationOfTurnItemId?: string
-    failedTurnContinuationOfTurnItemId?: string
-  },
-  record: { provider?: string; stagedTargetSelection?: StagedTarget } | null | undefined,
-  openTaskCanNeedMessage?: () => boolean
-): { targetSelection: StagedTarget | undefined; inheritedFromStaged: boolean } {
-  const incoming = params.targetSelection
-    ? origin.stripTargetMeta(params.targetSelection)
-    : undefined
-  const staged = record?.stagedTargetSelection
-  const extStaged = staged && ps.isExternalStagedTarget(staged) ? staged : undefined
-  const inheritedFromStaged =
-    incoming === undefined &&
-    !params.continuation &&
-    !params.usageLimitContinuation &&
-    params.usageLimitContinuationOfTurnItemId === undefined &&
-    params.failedTurnContinuationOfTurnItemId === undefined &&
-    params.body?.command === undefined &&
-    params.body?.connectorClaim === undefined &&
-    staged !== undefined &&
-    // Waiting for the open task to end before switching would keep its own message from it.
-    !(staged.agent !== record?.provider && openTaskCanNeedMessage?.())
-  const base =
-    incoming ?? (inheritedFromStaged && staged ? origin.stripTargetMeta(staged) : undefined)
-  const targetSelection = base ? (extStaged ? { ...extStaged } : base) : undefined
-  return { targetSelection, inheritedFromStaged }
-}
 
 export function refuseUnsupportedTargetPick(
   deps: Pick<StructuredAgentSessionMutationContext['deps'], 'agents' | 'adapter'>,
@@ -289,23 +259,33 @@ export async function setStructuredAgentSessionTargetSelection(
     params,
     () => context.deps.store.getRecord(params.envelope.sessionId)?.stagedTargetSelection ?? null
   )
-  return mutateStructuredAgentSession(
+  let choiceSnapshot: AgentSessionRecord | null = null
+  const result = await mutateStructuredAgentSession(
     context,
     caller,
     params.envelope,
     {
       ...plan,
-      run: (ctx) =>
-        runTargetSelectionAndNotify(context.deps, ctx.sessionId, caller.callerKey, () =>
-          stageTargetOnRecord(
-            context,
-            ctx.sessionId,
-            params.targetSelection ? origin.stripTargetMeta(params.targetSelection) : null,
-            origin.changeOriginOf({ caller: getActiveRpcCaller() }, 'composer', { now: ctx.now() }),
-            { now: ctx.now, publish: ctx.publish }
-          )
+      run: async (ctx) => {
+        const res = await stageTargetOnRecord(
+          context,
+          ctx.sessionId,
+          params.targetSelection ? origin.stripTargetMeta(params.targetSelection) : null,
+          origin.changeOriginOf({ caller: getActiveRpcCaller() }, 'composer', { now: ctx.now() }),
+          { now: ctx.now, publish: ctx.publish }
         )
+        if (res.ok) {
+          choiceSnapshot = captureSessionChoiceSnapshot(
+            context.deps,
+            ctx.sessionId,
+            'target-selection'
+          )
+        }
+        return res
+      }
     },
     openForWrite(context, params.envelope)
   )
+  await dispatchSessionChoiceChanged(context.deps, choiceSnapshot, 'target-selection', caller)
+  return result
 }

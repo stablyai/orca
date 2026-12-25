@@ -47,6 +47,9 @@ export function useRelayModelLabels(
     const controller = new AbortController()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: parses the agent list serialized into this scope above.
     const [, , wanted] = JSON.parse(scope) as [string, string, BotAgent[]]
+    if (wanted.length === 0) {
+      return
+    }
     void Promise.all(
       wanted.map(async (agent) => {
         const catalog = await readModelMenuCatalog(

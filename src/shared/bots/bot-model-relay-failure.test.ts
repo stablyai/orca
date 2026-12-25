@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyRelayFailure } from './bot-model-relay-failure'
+import { classifyRelayFailure, relayFailureLostConnection } from './bot-model-relay-failure'
 
 const detail = (text: string) => ({ text, audience: 'person' as const })
 
@@ -62,6 +62,21 @@ describe('model relay failure classifier', () => {
         fact: { kind: 'providerStartFailed', detail: detail('CLI exited with code 1') }
       })?.reason
     ).toBe('provider_exit')
+    const fetchFailed = classifyRelayFailure({
+      fact: { kind: 'providerResponseFailed', detail: detail('fetch failed') }
+    })
+    expect(fetchFailed?.reason).toBe('provider_unavailable')
+    expect(fetchFailed ? relayFailureLostConnection(fetchFailed) : false).toBe(true)
+    expect(
+      classifyRelayFailure({
+        fact: { kind: 'providerResponseFailed', detail: detail('HTTP 503 Service Unavailable') }
+      })?.reason
+    ).toBe('provider_unavailable')
+    expect(
+      classifyRelayFailure({
+        fact: { kind: 'providerResponseFailed', detail: detail('status code: 502') }
+      })?.reason
+    ).toBe('provider_unavailable')
   })
 
   it('never relays user stops, waiting turns, retries alone or ordinary failures', () => {
@@ -86,6 +101,19 @@ describe('model relay failure classifier', () => {
     expect(
       classifyRelayFailure({
         fact: { kind: 'providerResponseFailed', detail: detail('ordinary API error') }
+      })
+    ).toBeNull()
+    expect(
+      classifyRelayFailure({
+        fact: {
+          kind: 'providerResponseFailed',
+          detail: detail('prompt exceeds the 512 token limit')
+        }
+      })
+    ).toBeNull()
+    expect(
+      classifyRelayFailure({
+        fact: { kind: 'providerResponseFailed', detail: detail('mismatch on line 523') }
       })
     ).toBeNull()
     expect(

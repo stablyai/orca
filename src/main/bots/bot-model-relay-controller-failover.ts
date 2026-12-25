@@ -1,6 +1,7 @@
 import type { AgentSessionTurnCompletion } from '#shared/agent-session/view/agent-session-turn-completion-wire'
 import type { Bot } from '#shared/bot-types'
 import {
+  botModelRelayBackupSetups,
   botModelRelayChain,
   botModelRelaySlotOfRun,
   nextModelRelaySlot,
@@ -22,6 +23,13 @@ import {
   type AgentSessionFailureFact
 } from '#shared/agent-session/failures/agent-session-failure'
 import type { RelayClaim, RelayControllerCollabHost } from './bot-model-relay-controller-support'
+
+function hasManualRelayChain(bot: Bot): boolean {
+  return (
+    bot.modelRelay?.enabled === false &&
+    botModelRelayBackupSetups(bot.modelRelay, true).some((slot) => Boolean(slot.launch?.model))
+  )
+}
 
 export class BotModelRelayFailover {
   constructor(private readonly host: RelayControllerCollabHost) {}
@@ -66,6 +74,7 @@ export class BotModelRelayFailover {
       this.onFailedTurn(sessionHost, bot, completion, now)
       return
     }
+    this.host.markDeclined(completion.sessionId, completion.turnId)
     if (completion.outcome === 'success' && completion.awaitingUser !== true) {
       this.onTurnSuccess(bot, completion.sessionId, now)
     }
@@ -80,12 +89,23 @@ export class BotModelRelayFailover {
   ): void {
     const { sessionId, turnId } = completion
     const key = `${sessionId}:${turnId}`
-    if (
-      completion.awaitingUser ||
-      !this.host.relayConfigured(bot) ||
-      this.host.processed.has(key) ||
-      this.host.claims.has(key)
-    ) {
+    if (completion.awaitingUser || this.host.processed.has(key) || this.host.claims.has(key)) {
+      if (completion.awaitingUser || (this.host.processed.has(key) && !this.host.claims.has(key))) {
+        this.host.markDeclined(sessionId, turnId)
+      }
+      return
+    }
+    const autoEnabled = this.host.relayConfigured(bot)
+    const manualChain = !autoEnabled && hasManualRelayChain(bot)
+    if (!autoEnabled && !manualChain) {
+      this.host.markDeclined(sessionId, turnId)
+      return
+    }
+    if (manualChain) {
+      this.host.markDeclined(sessionId, turnId)
+      void this.onManualFailedTurn(sessionHost, bot, completion).catch((error: unknown) => {
+        this.host.warn('manual relay failure recording failed', error)
+      })
       return
     }
     const state = this.host.normalizedState(bot, this.host.store.get(bot.id))
@@ -96,12 +116,14 @@ export class BotModelRelayFailover {
       fromSlot: state.activeSlot,
       reason: 'provider_unavailable',
       baseRevision: state.revision,
+      baseUserRevision: this.host.userRevision(bot.id),
       at: completion.completedAt ?? now,
       state: 'pending',
       aliases: [turnId]
     }
     this.host.claims.set(key, claim)
     void (async () => {
+      await this.host.store.hydrate()
       const itemId = await this.host.turnItemId(sessionHost, sessionId, turnId)
       if (itemId) {
         this.host.aliasClaim(sessionId, claim, itemId)
@@ -120,6 +142,54 @@ export class BotModelRelayFailover {
     })().catch((error: unknown) => {
       this.host.abortClaim(key)
       this.host.warn('relay failure handling failed', error)
+    })
+  }
+
+  /** Records a relayable failure on a manual-only chain so confirming a backup can resume it. */
+  private async onManualFailedTurn(
+    sessionHost: StructuredAgentSessionHost,
+    bot: Bot,
+    completion: AgentSessionTurnCompletion
+  ): Promise<void> {
+    const { sessionId, turnId } = completion
+    await this.host.store.hydrate()
+    const itemId = await this.host.turnItemId(sessionHost, sessionId, turnId)
+    const classification = classifyRelayFailure({
+      fact:
+        completion.failure ?? (await this.readTurnFailure(sessionHost, sessionId, itemId ?? turnId))
+    })
+    const live = this.host.botById(bot.id)
+    if (!classification || !live || !hasManualRelayChain(live) || this.host.isDisposed()) {
+      return
+    }
+    const state = this.host.normalizedState(live, this.host.store.get(live.id))
+    const record = sessionHost.deps.store.getRecord(sessionId)
+    const fromSlot = botModelRelaySlotOfRun(live, record, state.activeSlot)
+    await this.host.serialize(live.id, async () => {
+      const currentBot = this.host.botById(live.id)
+      if (!currentBot?.modelRelay || currentBot.modelRelay.enabled) {
+        return
+      }
+      const haltNow = this.host.now()
+      this.host.store.update(live.id, (current) => ({
+        ...current,
+        revision: current.revision + 1,
+        halted: {
+          at: haltNow,
+          fromSlot,
+          failures: [
+            {
+              slot: fromSlot,
+              reason: classification.reason,
+              ...(classification.detail ? { detail: classification.detail } : {})
+            }
+          ],
+          sessionId,
+          turnId,
+          reason: classification.reason
+        }
+      }))
+      this.host.emitChanged(live.id)
     })
   }
 
@@ -165,29 +235,18 @@ export class BotModelRelayFailover {
     if (await this.host.heldForNetwork(bot, claim, classification)) {
       return
     }
-    if (!this.pickTarget(bot, state, claim.fromSlot, this.host.now())) {
-      this.host.processed.add(key)
-      this.host.markHaltedClaim(key)
-      await this.host.serialize(bot.id, () =>
-        this.host.allFailedLocked(
-          bot.id,
-          sessionId,
-          failedTurnId,
-          claim.fromSlot,
-          classification,
-          at
-        )
-      )
-      return
-    }
-    await this.host.serialize(bot.id, () =>
+    // Always decide failover or exhaustion inside the bot lock against fresh state.
+    const postSync = await this.host.serialize(bot.id, () =>
       this.host.relayLocked(bot.id, sessionId, failedTurnId, classification, at)
     )
+    if (postSync) {
+      await postSync()
+    }
   }
 
   onTurnSuccess(bot: Bot, sessionId: string, now: number): void {
-    const state = this.host.store.get(bot.id)
-    if (state.activeSlot <= 1 || !state.switchback) {
+    const state = this.host.store.peek(bot.id)
+    if (!state || state.activeSlot <= 1 || !state.switchback) {
       return
     }
     if (state.switchback.sourceSlot !== state.activeSlot) {
@@ -207,9 +266,14 @@ export class BotModelRelayFailover {
       }
     })
     this.host.emitChanged(bot.id)
-    void this.host
-      .serialize(bot.id, () => this.host.evaluateSwitchbackLocked(bot.id, now))
-      .catch((error: unknown) => this.host.warn('switchback evaluation failed', error))
+    void (async () => {
+      const postSync = await this.host.serialize(bot.id, () =>
+        this.host.evaluateSwitchbackLocked(bot.id, now)
+      )
+      if (postSync) {
+        await postSync()
+      }
+    })().catch((error: unknown) => this.host.warn('switchback evaluation failed', error))
   }
 
   pickTarget(

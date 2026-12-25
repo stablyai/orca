@@ -70,7 +70,7 @@ function buildNextBackupRelay(
   const next: BotModelRelay | null =
     backups.length === 0 && config?.enabled !== true
       ? null
-      : { enabled: config?.enabled ?? true, backups }
+      : { enabled: config?.enabled ?? false, backups }
   if (next === null) {
     return { ok: true, next: null }
   }
