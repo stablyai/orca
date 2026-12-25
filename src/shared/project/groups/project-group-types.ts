@@ -40,6 +40,7 @@ export type NestedRepoCandidate = {
   displayName: string
   depth: number
   isLinkedWorktree?: boolean
+  gitMetadataUnknown?: boolean
   gitRemoteIdentity?: GitRemoteIdentity
 }
 

@@ -344,6 +344,7 @@ export function ProjectMembersSection({
         selectedPaths={selectedScanPaths}
         onSelectedPathsChange={setSelectedScanPaths}
         hostLabel={isRemoteRuntimeHost ? remoteHostLabel : null}
+        errorText={errorText}
         saving={saving}
         onConfirm={confirmScannedRepositories}
       />

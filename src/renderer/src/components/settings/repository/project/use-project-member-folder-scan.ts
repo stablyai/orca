@@ -64,12 +64,19 @@ export function useProjectMemberFolderScan(args: {
   const t = useTranslate()
   const scopeKey = `${repo.id}\0${repoHostId}`
   const [scanningScopeKey, setScanningScopeKey] = useState<string | null>(null)
+  const [trackedScopeKey, setTrackedScopeKey] = useState(scopeKey)
   const [pendingState, setPendingState] = useState<{
     scopeKey: string
     pendingScan: PendingFolderMemberScan
     selectedScanPaths: Set<string>
   } | null>(null)
   const scanRequestGenRef = useRef(0)
+
+  // Why: a scope change must not leave stale scanning state behind.
+  if (trackedScopeKey !== scopeKey) {
+    setTrackedScopeKey(scopeKey)
+    setScanningScopeKey(null)
+  }
 
   useEffect(() => {
     scanRequestGenRef.current += 1
@@ -201,7 +208,8 @@ export function useProjectMemberFolderScan(args: {
           if (probed) {
             probedByPath.set(entry.path, {
               displayName: probed.displayName,
-              gitRemoteIdentity: probed.gitRemoteIdentity
+              gitRemoteIdentity: probed.gitRemoteIdentity,
+              kind: probed.kind
             })
           }
         }

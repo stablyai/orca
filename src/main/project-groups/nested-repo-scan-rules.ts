@@ -17,6 +17,7 @@ export type NestedRepoDirectoryEntry = {
 
 export type NestedRepoCandidateInspection = {
   isLinkedWorktree?: boolean
+  gitMetadataUnknown?: boolean
   gitRemoteIdentity?: GitRemoteIdentity
 }
 

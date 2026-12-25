@@ -29,6 +29,7 @@ type ScanProjectMembersDialogProps = {
   selectedPaths: ReadonlySet<string>
   onSelectedPathsChange: Dispatch<SetStateAction<Set<string>>>
   hostLabel?: string | null
+  errorText?: string | null
   saving: boolean
   onConfirm: () => void
 }
@@ -42,6 +43,7 @@ export function ScanProjectMembersDialog({
   selectedPaths,
   onSelectedPathsChange,
   hostLabel,
+  errorText,
   saving,
   onConfirm
 }: ScanProjectMembersDialogProps): React.JSX.Element {
@@ -51,6 +53,10 @@ export function ScanProjectMembersDialog({
 
   const hasLinkedWorktrees = useMemo(
     () => candidates.some((candidate) => candidate.isLinkedWorktree),
+    [candidates]
+  )
+  const hasUnknownMetadata = useMemo(
+    () => candidates.some((candidate) => candidate.gitMetadataUnknown),
     [candidates]
   )
   const selectedCount = useMemo(
@@ -198,6 +204,14 @@ export function ScanProjectMembersDialog({
                               )}
                             </SettingsBadge>
                           ) : null}
+                          {candidate.gitMetadataUnknown ? (
+                            <SettingsBadge tone="muted">
+                              {t(
+                                'settings.project.members.scanDialog.unverifiedGitBadge',
+                                'Unverified Git metadata'
+                              )}
+                            </SettingsBadge>
+                          ) : null}
                         </div>
                         <div
                           title={candidate.path}
@@ -222,7 +236,18 @@ export function ScanProjectMembersDialog({
             </p>
           ) : null}
 
+          {hasUnknownMetadata ? (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'settings.project.members.scanDialog.unverifiedGitHint',
+                'Folders with unreadable Git metadata are unchecked by default.'
+              )}
+            </p>
+          ) : null}
+
           {showScanLimitNotice && scan ? <NestedRepoScanLimitNotice scan={scan} /> : null}
+
+          {errorText ? <p className="text-xs text-destructive">{errorText}</p> : null}
         </div>
 
         <DialogFooter>

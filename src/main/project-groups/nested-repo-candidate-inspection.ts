@@ -43,9 +43,10 @@ async function readBoundedRegularFile(
   }
   const openFlags =
     fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0)
+  const openPromise = open(filePath, openFlags)
   let handle: Awaited<ReturnType<typeof open>> | null = null
   try {
-    handle = await waitForPromiseWithSignal(open(filePath, openFlags), signal)
+    handle = await waitForPromiseWithSignal(openPromise, signal)
     const fdStat = await waitForPromiseWithSignal(handle.stat(), signal)
     if (!fdStat.isFile() || fdStat.size > maxBytes) {
       return null
@@ -72,7 +73,12 @@ async function readBoundedRegularFile(
   } catch {
     return null
   } finally {
-    await handle?.close().catch(() => {})
+    if (handle === null) {
+      // Why: an abandoned wait must not leak a handle that settles after cancellation.
+      void openPromise.then((lateHandle) => lateHandle.close()).catch(() => {})
+    } else {
+      await handle.close().catch(() => {})
+    }
   }
 }
 
@@ -161,7 +167,9 @@ export function parseOriginUrlFromGitConfig(config: string): string | null {
     const section = line.match(/^\s*\[([^\]]+)\]/)
     if (section) {
       const header = section[1].trim()
-      inOriginRemote = /^remote\s+"origin"$/i.test(header)
+      // Why: Git remote names are case-sensitive even though the section keyword is not.
+      const remoteSection = header.match(/^remote\s+"(.+)"$/i)
+      inOriginRemote = remoteSection !== null && remoteSection[1] === 'origin'
       continue
     }
     if (!inOriginRemote) {
@@ -234,6 +242,7 @@ export async function inspectLocalGitCandidate(
   const marker = await lstatWithSignal(dotGitPath, signal)
 
   let isLinkedWorktree = false
+  let gitMetadataUnknown = false
   let commonDir: string | null = null
 
   if (marker?.isDirectory()) {
@@ -244,12 +253,14 @@ export async function inspectLocalGitCandidate(
     const rawPointer = await readBoundedRegularFile(dotGitPath, MAX_GIT_POINTER_BYTES, signal)
     const payload = rawPointer ? parseGitdirMarkerPayload(rawPointer) : null
     const gitDir = payload ? resolveGitMetadataPath(dirPath, payload) : null
+    let gitdirVerified = false
     if (gitDir) {
       const [gitDirStat, headStat] = await Promise.all([
         lstatWithSignal(gitDir, signal),
         lstatWithSignal(join(gitDir, 'HEAD'), signal)
       ])
-      if (gitDirStat?.isDirectory() && headStat?.isFile()) {
+      gitdirVerified = gitDirStat?.isDirectory() === true && headStat?.isFile() === true
+      if (gitdirVerified) {
         const commonPointer = await readBoundedRegularFile(
           join(gitDir, 'commondir'),
           MAX_GIT_POINTER_BYTES,
@@ -268,6 +279,10 @@ export async function inspectLocalGitCandidate(
         }
       }
     }
+    if (!gitdirVerified) {
+      // Why: an unreadable gitdir pointer leaves the worktree state unverifiable.
+      gitMetadataUnknown = true
+    }
   } else if (!marker && (await hasValidCommonGitDirectory(dirPath, signal))) {
     commonDir = dirPath
   }
@@ -277,6 +292,7 @@ export async function inspectLocalGitCandidate(
     : undefined
   return {
     ...(isLinkedWorktree ? { isLinkedWorktree: true } : {}),
+    ...(gitMetadataUnknown ? { gitMetadataUnknown: true } : {}),
     ...(gitRemoteIdentity ? { gitRemoteIdentity } : {})
   }
 }

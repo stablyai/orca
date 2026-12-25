@@ -268,22 +268,24 @@ export async function scanNestedRepos(args: {
           const inspection = filesystem.inspectGitCandidate
             ? await filesystem.inspectGitCandidate(childPath, scanSignal)
             : undefined
+          // Why: a marker-confirmed repo stays in the result even when inspection was cut short.
+          repos.push({
+            path: childPath,
+            displayName: filesystem.basename(childPath),
+            depth: currentFolder.depth + 1,
+            ...(inspection?.isLinkedWorktree ? { isLinkedWorktree: true } : {}),
+            ...(inspection?.gitMetadataUnknown ? { gitMetadataUnknown: true } : {}),
+            ...(inspection?.gitRemoteIdentity
+              ? { gitRemoteIdentity: inspection.gitRemoteIdentity }
+              : {})
+          })
+          emitProgress()
           if (noteAbort()) {
             break
           }
           if (timedOut) {
             break
           }
-          repos.push({
-            path: childPath,
-            displayName: filesystem.basename(childPath),
-            depth: currentFolder.depth + 1,
-            ...(inspection?.isLinkedWorktree ? { isLinkedWorktree: true } : {}),
-            ...(inspection?.gitRemoteIdentity
-              ? { gitRemoteIdentity: inspection.gitRemoteIdentity }
-              : {})
-          })
-          emitProgress()
           // Hide submodule-style descendants until the group UI supports selecting them.
           continue
         }
@@ -303,8 +305,9 @@ export async function scanNestedRepos(args: {
     }
 
     // A plain folder in a repo holding repos of its own offers those; otherwise it stands for the repo around it.
+    // Why: a post-deadline Git spawn would outrun the deadline the scan already breached.
     const usesEnclosingRepo =
-      repos.length === 0 && (await filesystem.isSelectedPathGitRepo(args.path))
+      !timedOut && repos.length === 0 && (await filesystem.isSelectedPathGitRepo(args.path))
     return buildResult(usesEnclosingRepo ? 'git_repo' : 'non_git_folder')
   } finally {
     if (deadlineTimer !== null) {

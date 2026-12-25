@@ -31,11 +31,13 @@ export type PreparedFolderScanCandidates = {
   alreadyLinkedCount: number
   independentCount: number
   linkedWorktreeCount: number
+  unknownMetadataCount: number
 }
 
 export type ProbedMemberMetadata = {
   displayName?: string
   gitRemoteIdentity?: GitRemoteIdentity
+  kind?: 'git' | 'folder'
 }
 
 export function formatScanCandidateRelativePath(parentPath: string, candidatePath: string): string {
@@ -109,6 +111,7 @@ export function prepareFolderScanCandidates(args: {
   const seenKeys = new Set<string>()
   const independent: NestedRepoCandidate[] = []
   const linkedWorktrees: NestedRepoCandidate[] = []
+  const unknownMetadata: NestedRepoCandidate[] = []
   let alreadyLinkedCount = 0
 
   for (const entry of args.scan.repos) {
@@ -123,17 +126,20 @@ export function prepareFolderScanCandidates(args: {
     seenKeys.add(key)
     if (entry.isLinkedWorktree) {
       linkedWorktrees.push(entry)
+    } else if (entry.gitMetadataUnknown) {
+      unknownMetadata.push(entry)
     } else {
       independent.push(entry)
     }
   }
 
   return {
-    candidates: [...independent, ...linkedWorktrees],
+    candidates: [...independent, ...linkedWorktrees, ...unknownMetadata],
     defaultSelectedPaths: new Set(independent.map((entry) => entry.path)),
     alreadyLinkedCount,
     independentCount: independent.length,
-    linkedWorktreeCount: linkedWorktrees.length
+    linkedWorktreeCount: linkedWorktrees.length,
+    unknownMetadataCount: unknownMetadata.length
   }
 }
 
@@ -170,6 +176,10 @@ export function buildScannedProjectMembers(args: {
     existingKeys.add(normalizedPath)
     const matchingRepo = sameHostReposByPath.get(normalizedPath)
     const probed = matchingRepo ? undefined : args.probedByPath?.get(entry.path)
+    // Why: the confirmation probe can reveal that a discovered path lost its Git marker.
+    if (probed?.kind === 'folder') {
+      continue
+    }
     const resolvedRemote =
       matchingRepo?.gitRemoteIdentity ?? entry.gitRemoteIdentity ?? probed?.gitRemoteIdentity
 

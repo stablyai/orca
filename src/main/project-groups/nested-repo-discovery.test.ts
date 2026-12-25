@@ -118,10 +118,6 @@ describe('scanNestedRepos candidate classification', () => {
       `[remote "origin"]\n\turl = https://github.com/acme/huge.git\n# ${'a'.repeat(140_000)}\n`
     )
 
-    const symlinkRepoDir = join(rootDir, 'symlink-dotgit')
-    mkdirSync(symlinkRepoDir, { recursive: true })
-    symlinkSync(join(tokenRepoDir, '.git'), join(symlinkRepoDir, '.git'))
-
     const scan = await scanNestedRepos({ path: rootDir })
     const byPath = new Map(scan.repos.map((entry) => [entry.path, entry]))
 
@@ -131,10 +127,34 @@ describe('scanNestedRepos candidate classification', () => {
       remoteUrl: 'https://github.com/acme/private.git'
     })
     expect(byPath.get(bogusRepoDir)?.isLinkedWorktree).toBeUndefined()
+    expect(byPath.get(bogusRepoDir)?.gitMetadataUnknown).toBe(true)
     expect(byPath.get(bogusRepoDir)?.gitRemoteIdentity).toBeUndefined()
     expect(byPath.get(oversizedRepoDir)?.gitRemoteIdentity).toBeUndefined()
-    expect(byPath.get(symlinkRepoDir)?.gitRemoteIdentity).toBeUndefined()
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'does not follow a symlinked .git marker into another repo credentials',
+    async () => {
+      const tokenRepoDir = join(rootDir, 'token-repo')
+      mkdirSync(tokenRepoDir, { recursive: true })
+      git(tokenRepoDir, ['init', '-q'])
+      git(tokenRepoDir, [
+        'remote',
+        'add',
+        'origin',
+        'https://x-access-token:ghp_secret123@github.com/acme/private.git'
+      ])
+
+      const symlinkRepoDir = join(rootDir, 'symlink-dotgit')
+      mkdirSync(symlinkRepoDir, { recursive: true })
+      symlinkSync(join(tokenRepoDir, '.git'), join(symlinkRepoDir, '.git'))
+
+      const scan = await scanNestedRepos({ path: rootDir })
+      const byPath = new Map(scan.repos.map((entry) => [entry.path, entry]))
+
+      expect(byPath.get(symlinkRepoDir)?.gitRemoteIdentity).toBeUndefined()
+    }
+  )
 
   it('parses git config values according to Git quoting and comment rules and sanitizes credentials', () => {
     expect(
@@ -162,5 +182,12 @@ describe('scanNestedRepos candidate classification', () => {
     expect(sanitizeGitRemoteUrl('git@github.com:acme/repo.git')).toBe(
       'git@github.com:acme/repo.git'
     )
+
+    // Git remote names are case-sensitive: an ORIGIN section must not impersonate origin.
+    expect(
+      parseOriginUrlFromGitConfig(
+        '[remote "ORIGIN"]\n\turl = https://github.com/acme/upper.git\n[remote "origin"]\n\turl = https://github.com/acme/lower.git\n'
+      )
+    ).toBe('https://github.com/acme/lower.git')
   })
 })

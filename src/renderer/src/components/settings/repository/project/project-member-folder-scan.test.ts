@@ -28,7 +28,7 @@ function makeScan(repos: NestedRepoScanResult['repos']): NestedRepoScanResult {
 }
 
 describe('project-member-folder-scan', () => {
-  it('skips already linked paths across trailing-slash normalization and leaves linked worktrees unchecked by default', () => {
+  it('skips already linked paths across trailing-slash normalization and leaves linked worktrees and unverified metadata unchecked by default', () => {
     const scan = makeScan([
       {
         path: '/home/dev/work/worktrees/api-wt',
@@ -37,7 +37,13 @@ describe('project-member-folder-scan', () => {
         isLinkedWorktree: true
       },
       { path: '/home/dev/work/api', displayName: 'api', depth: 1 },
-      { path: '/home/dev/work/web', displayName: 'web', depth: 1 }
+      { path: '/home/dev/work/web', displayName: 'web', depth: 1 },
+      {
+        path: '/home/dev/work/broken-pointer',
+        displayName: 'broken-pointer',
+        depth: 1,
+        gitMetadataUnknown: true
+      }
     ])
 
     const prepared = prepareFolderScanCandidates({
@@ -48,9 +54,11 @@ describe('project-member-folder-scan', () => {
     expect(prepared.alreadyLinkedCount).toBe(1)
     expect(prepared.independentCount).toBe(1)
     expect(prepared.linkedWorktreeCount).toBe(1)
+    expect(prepared.unknownMetadataCount).toBe(1)
     expect(prepared.candidates.map((entry) => entry.path)).toEqual([
       '/home/dev/work/web',
-      '/home/dev/work/worktrees/api-wt'
+      '/home/dev/work/worktrees/api-wt',
+      '/home/dev/work/broken-pointer'
     ])
     expect([...prepared.defaultSelectedPaths]).toEqual(['/home/dev/work/web'])
     expect(
@@ -210,6 +218,33 @@ describe('project-member-folder-scan', () => {
           remoteName: 'origin',
           remoteUrl: 'https://github.com/acme/web.git'
         }
+      }
+    ])
+  })
+
+  it('skips candidates whose confirmation probe found them no longer Git repositories', () => {
+    const members = buildScannedProjectMembers({
+      candidates: [
+        { path: '/home/dev/work/api', displayName: 'api', depth: 1 },
+        { path: '/home/dev/work/web', displayName: 'web', depth: 1 }
+      ],
+      selectedPaths: new Set(['/home/dev/work/api', '/home/dev/work/web']),
+      repos: [],
+      repoHostId: 'runtime:linux-box',
+      probedByPath: new Map([
+        ['/home/dev/work/api', { kind: 'git' }],
+        ['/home/dev/work/web', { kind: 'folder' }]
+      ]),
+      now: 1234
+    })
+
+    expect(members).toEqual([
+      {
+        id: 'member_1234_0',
+        displayName: 'api',
+        kind: 'git',
+        sourcePath: '/home/dev/work/api',
+        sourceHostId: 'runtime:linux-box'
       }
     ])
   })

@@ -3325,7 +3325,9 @@
           "linkedWorktreeBadge": "Linked worktree",
           "linkedWorktreeHint": "Linked worktrees belong to existing tasks and are unchecked by default.",
           "confirmAdd_one": "Add {{count}} repository",
-          "confirmAdd_other": "Add {{count}} repositories"
+          "confirmAdd_other": "Add {{count}} repositories",
+          "unverifiedGitBadge": "Unverified Git metadata",
+          "unverifiedGitHint": "Folders with unreadable Git metadata are unchecked by default."
         },
         "refreshIncompleteNoneFound": "The folder scan stopped early; some repositories may not have been found",
         "remoteScanOffline": "Reconnect {{host}} to scan folders",
