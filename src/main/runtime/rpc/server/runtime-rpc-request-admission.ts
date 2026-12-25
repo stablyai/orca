@@ -14,6 +14,7 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 // Short calls that stop on disconnect without long-poll keepalives or admission slots.
 const DISCONNECT_FORWARDED_METHODS = new Set([
   'agentTeams.tmuxCompat',
+  'browser.copySelection',
   'browser.eval',
   'google.docs.create',
   'google.drive.mkdir',
