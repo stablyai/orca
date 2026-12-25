@@ -10,6 +10,8 @@ export const TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES = 12 * 1024
 export const TELEGRAM_REPLY_DOCUMENT_MAX_CHUNKS = 3
 
 const SAFE_LINK_PROTOCOL = /^(?:https?:|mailto:|tg:)/i
+// `[![CI](badge.svg)](run)`: a linked image, whose alt text is the link's words where images can't show.
+const LINKED_IMAGE_OPEN = /\[!\[([^[\]\n]+)\]\([^()\s]+(?:\s+"[^"\n]*")?\)\]\(/g
 const CODE_PLACEHOLDER = /\uE000CODE(\d+)\uE001/g
 // Why: `**` that would open bold in math (`2**10`, `x**2`) is text; a closer beside a digit still
 // closes (`**1**st`).
@@ -35,19 +37,23 @@ function formatInlineMarkdown(raw: string): string {
     return `\uE000CODE${idx}\uE001`
   })
   const linkPlaceholders: string[] = []
-  text = replaceInlineLinks(text, (label, url) => {
-    if (!SAFE_LINK_PROTOCOL.test(url)) {
-      return label
-    }
-    const idx = linkPlaceholders.length
-    // Why: Telegram takes only one of code and a link on the same text, and drops the link.
-    const plainLabel = formatInlineEmphasis(label).replace(
-      CODE_PLACEHOLDER,
-      (_m, i: string) => codeSpans[Number(i)] ?? ''
-    )
-    linkPlaceholders.push(`<a href="${escapeAttr(url)}">${plainLabel}</a>`)
-    return `\uE000LINK${idx}\uE001`
-  })
+  text = replaceInlineLinks(
+    text.replace(LINKED_IMAGE_OPEN, '[$1]('),
+    (label, url) => {
+      if (!SAFE_LINK_PROTOCOL.test(url)) {
+        return label
+      }
+      const idx = linkPlaceholders.length
+      // Why: Telegram takes only one of code and a link on the same text, and drops the link.
+      const plainLabel = formatInlineEmphasis(label).replace(
+        CODE_PLACEHOLDER,
+        (_m, i: string) => codeSpans[Number(i)] ?? ''
+      )
+      linkPlaceholders.push(`<a href="${escapeAttr(url)}">${plainLabel}</a>`)
+      return `\uE000LINK${idx}\uE001`
+    },
+    { includeImages: true }
+  )
   text = formatInlineEmphasis(text)
   text = text.replace(
     /\uE000LINK(\d+)\uE001/g,
