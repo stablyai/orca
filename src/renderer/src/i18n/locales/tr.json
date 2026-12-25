@@ -35803,7 +35803,7 @@
     "accessRequest": "{{name}} erişim istedi",
     "accessContext": "Erişim isteği · {{source}}",
     "caughtUp": "Her şey güncel",
-    "caughtUpDetail": "Sizi bekleyen ajanlar, sizin için görevi olan botlar ve tamamlanan işler burada görünür. Çalışan ajanlar çalışma alanı kartlarında kalır.",
+    "caughtUpDetail": "Ajan bildirimleri burada görünür.",
     "itemNeedsYou": "Sizi bekliyor",
     "itemNoLongerNeedsYou": "Artık sizi beklemiyor",
     "accessContextExpires": "Erişim isteği · {{source}} · {{left}} içinde sona erer",
