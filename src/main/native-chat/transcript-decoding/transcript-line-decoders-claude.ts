@@ -100,10 +100,12 @@ function decodeClaudeTranscriptRecord(
   }
   const message = asRecord(record.message)
   const contentBlocks = claudeContentBlocks(message?.content)
-  const editPatch =
-    contentBlocks.filter((block) => block.type === 'tool-result').length === 1
-      ? claudeEditPatch(record.toolUseResult)
-      : null
+  const hasBashEditDiff = Array.isArray(
+    asRecord(asRecord(record.toolUseResult)?.bashEditDiff)?.files
+  )
+  const ambiguousBash =
+    hasBashEditDiff && contentBlocks.filter((block) => block.type === 'tool-result').length !== 1
+  const editPatch = ambiguousBash ? null : claudeEditPatch(record.toolUseResult)
   const decodedBlocks = editPatch ? withEditPatch(contentBlocks, editPatch) : contentBlocks
   if (decodedBlocks.length === 0) {
     return null

@@ -94,9 +94,11 @@ export function capEditPatchFiles(
   return result
 }
 
-export function trimPhoneEditPatchFiles(
+export function capPhoneEditPatchFiles(
   patch: NativeChatEditPatch,
-  maxBytes: number
+  maxBytes: number,
+  maxRows: number,
+  maxHunks: number
 ): NativeChatEditPatch {
   const files = patch.files ?? []
   const capped: NativeChatEditPatchFile[] = []
@@ -108,10 +110,31 @@ export function trimPhoneEditPatchFiles(
     if (index > 0) {
       bytesLeft -= 1
     }
-    const retained: NativeChatEditPatchFile = {
-      filePath: file.filePath,
-      hunks: file.hunks,
-      ...(file.cut ? { cut: file.cut } : {})
+    const rows = file.hunks.reduce((total, hunk) => total + hunk.lines.length, 0)
+    const fewRows = file.hunks.length <= maxHunks && rows <= maxRows
+    let retained: NativeChatEditPatchFile
+    if (fewRows) {
+      retained = {
+        filePath: file.filePath,
+        hunks: file.hunks,
+        ...(file.cut ? { cut: file.cut } : {})
+      }
+    } else {
+      const filePatch = capEditPatch(
+        { filePath: file.filePath, hunks: file.hunks },
+        Math.max(0, bytesLeft)
+      )
+      const fileCut = file.cut ?? filePatch.cut
+      retained = {
+        filePath: file.filePath,
+        hunks: filePatch.hunks,
+        ...(fileCut ? { cut: fileCut } : {})
+      }
+      if (retained.hunks.length === 0) {
+        omitted += files.length - index
+        cut = true
+        break
+      }
     }
     const bytes = jsonBytes(retained)
     if (bytes > bytesLeft) {
@@ -121,13 +144,16 @@ export function trimPhoneEditPatchFiles(
     }
     bytesLeft -= bytes
     capped.push(retained)
-    if (file.cut) {
+    if (retained.cut) {
       cut = true
     }
   }
   const total = (patch.moreFiles ?? 0) + omitted
   const moreFiles = total > 0 ? (Number.isSafeInteger(total) ? total : Number.MAX_SAFE_INTEGER) : 0
   const result: NativeChatEditPatch = { ...patch, hunks: [], files: capped }
+  if (capped.length === 0 && files[0]) {
+    result.filePath = files[0].filePath
+  }
   if (moreFiles > 0) {
     result.moreFiles = moreFiles
   } else {

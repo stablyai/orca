@@ -151,4 +151,25 @@ describe('editFilesFromToolPair', () => {
     expect(files?.[1]).toMatchObject({ added: 1, removed: 0, lineNumbersKnown: true })
     expect(files?.[1]?.lines.find((line) => line.kind === 'add')?.newLineNumber).toBe(5)
   })
+
+  it('keeps an omission-only Bash patch as a truncated card', () => {
+    const files = editFilesFromToolPair({
+      name: 'Bash',
+      input: { command: 'sed -i ...' },
+      result: {
+        output: 'ok',
+        editPatch: {
+          filePath: '/repo/a.ts',
+          hunks: [],
+          files: [],
+          moreFiles: 1
+        }
+      }
+    })
+    expect(files?.[0]).toMatchObject({
+      path: '/repo/a.ts',
+      truncated: true,
+      moreFiles: 1
+    })
+  })
 })

@@ -13,13 +13,26 @@ import {
   countRows,
   exceedsBytes,
   patchHunks,
-  trimPhoneEditPatchFiles
+  capPhoneEditPatchFiles
 } from './claude-edit-patch-cap'
 
 // Desktop and phone cards mark changed words only in lines up to this long.
 const MAX_MARKED_LINE_CHARS = 300
 const MAX_UNCUT_PHONE_ROWS = 400
 const MAX_UNCUT_PHONE_HUNKS = 40
+
+function hasFewRowFiles(patch: NativeChatEditPatch): boolean {
+  const files = patch.files
+  return (
+    files !== undefined &&
+    files.length > 0 &&
+    files.every(
+      (file) =>
+        file.hunks.length <= MAX_UNCUT_PHONE_HUNKS &&
+        file.hunks.reduce((total, hunk) => total + hunk.lines.length, 0) <= MAX_UNCUT_PHONE_ROWS
+    )
+  )
+}
 
 /** Resolved result hunks; call-side snippet pairs cannot supply real file line numbers. */
 export function claudeEditPatch(
@@ -35,7 +48,7 @@ export function claudeEditPatch(
       if (!filePath) {
         return []
       }
-      const hunks = parseHunks(file?.hunks)
+      const hunks = parseHunks(file?.hunks).filter((hunk) => hunk.lines.length > 0)
       return hunks.length > 0 ? [{ filePath, hunks }] : []
     })
     if (files.length > 0) {
@@ -217,7 +230,16 @@ export function claudeJournalEditPatch(
   input: unknown
 ): NativeChatEditPatch | null {
   const toolUseResult = message.tool_use_result ?? message.toolUseResult
-  const patch = claudeEditPatch(toolUseResult, MAX_PRESERVED_EDIT_INPUT_BYTES)
+  const raw = claudeEditPatch(toolUseResult)
+  const patch =
+    raw && hasFewRowFiles(raw)
+      ? capPhoneEditPatchFiles(
+          raw,
+          MAX_PRESERVED_EDIT_INPUT_BYTES,
+          MAX_UNCUT_PHONE_ROWS,
+          MAX_UNCUT_PHONE_HUNKS
+        )
+      : claudeEditPatch(toolUseResult, MAX_PRESERVED_EDIT_INPUT_BYTES)
   // Without its rows the card draws the call's own text, with the patch's counts.
   return patch && callShowsMore(patch, input, toolUseResult)
     ? { ...patch, hunks: [], cut: patch.cut ?? countRows(patch) }
@@ -261,14 +283,12 @@ export function claudePhoneEditPatch(patch: NativeChatEditPatch): NativeChatEdit
     return patch
   }
   if (patch.files?.length) {
-    const fewRows = patch.files.every(
-      (file) =>
-        file.hunks.length <= MAX_UNCUT_PHONE_HUNKS &&
-        file.hunks.reduce((total, hunk) => total + hunk.lines.length, 0) <= MAX_UNCUT_PHONE_ROWS
+    return capPhoneEditPatchFiles(
+      patch,
+      MAX_PRESERVED_EDIT_INPUT_BYTES,
+      MAX_UNCUT_PHONE_ROWS,
+      MAX_UNCUT_PHONE_HUNKS
     )
-    return fewRows
-      ? trimPhoneEditPatchFiles(patch, MAX_PRESERVED_EDIT_INPUT_BYTES)
-      : capEditPatchFiles(patch, MAX_PRESERVED_EDIT_INPUT_BYTES)
   }
   const rows = patch.hunks.reduce((total, hunk) => total + hunk.lines.length, 0)
   if (rows > MAX_UNCUT_PHONE_ROWS) {

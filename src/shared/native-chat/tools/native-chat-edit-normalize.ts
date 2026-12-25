@@ -2,6 +2,7 @@ import { editFilesFromBeginPatch, unwrapBeginPatch } from './native-chat-begin-p
 import { editLinesFromContents } from './native-chat-edit-lcs'
 import {
   finalizeEditFile,
+  omittedNativeChatEditFile,
   pushEditGap,
   type NativeChatEditFile,
   type NativeChatEditLine
@@ -241,6 +242,11 @@ export function editFilesFromToolPair(pair: {
   }
   const input = record(pair.input)
   const patch = pair.result?.editPatch
+  if (patch && !patch.files?.length && patch.hunks.length === 0 && patch.moreFiles) {
+    return [
+      omittedNativeChatEditFile(patch.filePath ?? text(input?.file_path) ?? 'file', patch.moreFiles)
+    ]
+  }
   if (patch && (patch.files?.length || patch.hunks.length > 0)) {
     const patches = patch.files?.length
       ? patch.files.map((file) => ({

@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import {
-  isToolResultBlock,
-  type NativeChatBlock
-} from '../../../shared/native-chat/native-chat-types'
+import { isToolResultBlock, type NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import {
   buildEditCards,
   buildEditSummaries
-} from '../../../shared/native-chat/tools/native-chat-edit-cards'
-import { editFilesFromToolPair } from '../../../shared/native-chat/tools/native-chat-edit-normalize'
+} from '#shared/native-chat/tools/native-chat-edit-cards'
+import { editFilesFromToolPair } from '#shared/native-chat/tools/native-chat-edit-normalize'
 import { claudeEditPatch, claudePhoneEditPatch } from './claude-edit-patch'
 import {
   decodeClaudeChatTranscriptLine,
@@ -227,6 +224,28 @@ it('does not attach one record-level Bash patch to multiple tool results', () =>
   const results = decoded?.blocks.filter(isToolResultBlock) ?? []
   expect(results).toHaveLength(2)
   expect(results.every((result) => result.editPatch === undefined)).toBe(true)
+})
+
+it('keeps a structured Edit patch on the first of multiple decoded results', () => {
+  const line = JSON.stringify({
+    type: 'user',
+    uuid: 'u1',
+    message: {
+      role: 'user',
+      content: [
+        { type: 'tool_result', tool_use_id: 't1', content: 'first' },
+        { type: 'tool_result', tool_use_id: 't2', content: 'second' }
+      ]
+    },
+    toolUseResult: {
+      filePath: '/repo/a.ts',
+      structuredPatch: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-x', '+y'] }]
+    }
+  })
+  const results =
+    decodeClaudeTranscriptLine(line, 'fallback')?.blocks.filter(isToolResultBlock) ?? []
+  expect(results[0]?.editPatch?.filePath).toBe('/repo/a.ts')
+  expect(results[1]?.editPatch).toBeUndefined()
 })
 
 it('keeps few-row phone diffs whole or omits the file instead of clipping it', () => {
