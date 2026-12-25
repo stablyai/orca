@@ -88,28 +88,29 @@ describe('rich markdown typed urls left unlinked', () => {
     expect(markdown).toContain('https://example.com/c\\_d, x')
   })
 
-  it('pastes multi-line text starting with a url instead of discarding it into a mangled link', () => {
-    const pasted = saved((editor) => {
-      editor.commands.setContent('old text')
-      editor.commands.setTextSelection({ from: 1, to: 9 })
-      editor.view.pasteText('https://example.com/docs\nnotes')
-    })
-    expect(pasted).toBe('[https://example.com/docs](https://example.com/docs)\n\nnotes')
-
-    const pastedBreak = saved((editor) => {
-      editor.commands.setContent('old text')
-      editor.commands.setTextSelection({ from: 1, to: 9 })
-      editor.view.pasteHTML('<p>https://example.com/docs<br>notes</p>')
-    })
-    expect(pastedBreak).toContain('[https://example.com/docs](https://example.com/docs)')
-    expect(pastedBreak).toContain('notes')
-    expect(pastedBreak).not.toContain('docsnotes')
-
-    const singleUrl = saved((editor) => {
-      editor.commands.setContent('old text')
-      editor.commands.setTextSelection({ from: 1, to: 9 })
-      editor.view.pasteText('https://example.com/docs')
-    })
-    expect(singleUrl).toBe('[old text](https://example.com/docs)')
+  it('links the selection to one pasted url, and pastes a url with other content', () => {
+    const docs = 'https://example.com/docs'
+    const pastedOverText = (paste: (view: Editor['view']) => void) =>
+      saved((editor) => {
+        editor.commands.setContent('old text')
+        editor.commands.selectAll()
+        paste(editor.view)
+      })
+    for (const text of [docs, `${docs}\n`, `${docs}\r\n`, `\n${docs}`]) {
+      expect(pastedOverText((view) => view.pasteText(text))).toBe(
+        '[old text](https://example.com/docs)'
+      )
+    }
+    expect(pastedOverText((view) => view.pasteText(`${docs}\nnotes`))).toBe(
+      '[https://example.com/docs](https://example.com/docs)\n\nnotes'
+    )
+    expect(pastedOverText((view) => view.pasteHTML(`<p>${docs}<br>notes</p>`))).toBe(
+      '[https://example.com/docs](https://example.com/docs)  \nnotes'
+    )
+    expect(
+      pastedOverText((view) =>
+        view.pasteHTML(`<p>${docs}<img src="https://example.com/x.png"></p>`)
+      )
+    ).toBe('[https://example.com/docs](https://example.com/docs)![](https://example.com/x.png)')
   })
 })
