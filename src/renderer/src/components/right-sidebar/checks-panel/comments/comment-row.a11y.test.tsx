@@ -23,6 +23,7 @@ const comment: PRComment = {
 it('names the inline comment edit textarea for screen readers', async () => {
   render(
     <CommentRow
+      reviewKey="review"
       comment={comment}
       botAuthorOverrides={new Set()}
       isReply={false}

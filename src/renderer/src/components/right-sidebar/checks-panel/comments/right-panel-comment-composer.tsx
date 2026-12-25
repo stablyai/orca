@@ -24,12 +24,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useActiveEditorTransientDraft } from '../../../diff-comments/active-diff-comment-drafts'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { useUnsentReviewComment } from './use-unsent-review-comment'
 
 export type RightPanelCommentSubmitResult = { ok: true } | { ok: false; error: string }
 
 type MarkdownAction = 'bold' | 'italic' | 'code' | 'quote' | 'list'
 
 type RightPanelCommentComposerProps = {
+  draftKey: string
   imageUploadAddress?: GitHubImageIntake['address']
   placeholder: string
   submitLabel: string
@@ -82,6 +84,7 @@ function applyMarkdownAction(value: string, start: number, end: number, action: 
 }
 
 export function RightPanelCommentComposer({
+  draftKey,
   imageUploadAddress,
   placeholder,
   submitLabel,
@@ -93,9 +96,14 @@ export function RightPanelCommentComposer({
   onCancel
 }: RightPanelCommentComposerProps): React.JSX.Element {
   const t = useTranslate()
-  const [body, setBody] = useState('')
+  const {
+    text: body = '',
+    setText: setBody,
+    sending: submitting,
+    setSending: setSubmitting,
+    discard
+  } = useUnsentReviewComment(draftKey)
   const imagePending = useGitHubImagePending()
-  const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   useActiveEditorTransientDraft(body.trim().length > 0 || imagePending.pending, textareaRef)
@@ -194,7 +202,7 @@ export function RightPanelCommentComposer({
           // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
           const result = await onSubmit(body)
           if (result.ok) {
-            setBody('')
+            discard()
             onCancel?.()
           } else {
             setError(codeHostErrorText(result))
@@ -212,7 +220,7 @@ export function RightPanelCommentComposer({
       },
       () => setSubmitting(false)
     )
-  }, [body, disabled, onCancel, onSubmit, submitting, imagePendingRef])
+  }, [body, disabled, discard, onCancel, onSubmit, setSubmitting, submitting, imagePendingRef])
   const canSubmitComment = hasBoundedCommentBodyText(body)
 
   const handleKeyDown = useCallback(
@@ -310,7 +318,16 @@ export function RightPanelCommentComposer({
       )}
       <div className="flex min-w-0 items-center justify-end gap-1 border-t border-border px-2 py-1.5">
         {onCancel && (
-          <Button type="button" variant="ghost" size="xs" disabled={submitting} onClick={onCancel}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={submitting}
+            onClick={() => {
+              discard()
+              onCancel()
+            }}
+          >
             {t('auto.components.right.sidebar.right.panel.comment.composer.9bca633dee', 'Cancel')}
           </Button>
         )}
