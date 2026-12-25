@@ -184,6 +184,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
       this.setupCompletionTokenByPtyId.delete(ptyId)
       this.clearWaitBlockedCheckState(ptyId)
       this.forgetRetiredPtyOutput(ptyId)
+      this.agentPromptExplicitStatusFloorByPtyId.delete(ptyId)
       this.disposePtyTitleTracker(ptyId)
       this.oscTitleScanTailByPtyId.delete(ptyId)
       this.clearPtyEscapeTail(ptyId)

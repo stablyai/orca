@@ -1,5 +1,4 @@
 import { OrcaRuntimeWithApplyTrackedPtyTitle } from './terminal-title-observation'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { findLastCompleteOscTitleRange } from './terminal-osc-title-range'
@@ -22,7 +21,6 @@ import {
 export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends OrcaRuntimeWithApplyTrackedPtyTitle {
   private readonly ptyLifecycleCancellation = new Map<string, AbortController>()
   private readonly publishedOutputRings = new TerminalPublishedOutputRings()
-  protected readonly prunedRemoteStatusFloors = new BoundedMap<string, number>({ maxEntries: 256 })
 
   protected getPtyLifecycleSignal(ptyId: string): AbortSignal {
     let controller = this.ptyLifecycleCancellation.get(ptyId)
@@ -112,7 +110,7 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     return generation
   }
 
-  protected forgetRetiredPtyOutput(ptyId: string, preserveRemoteStatusFloor = false): void {
+  protected forgetRetiredPtyOutput(ptyId: string): void {
     this.ptyOutputSequenceById.delete(ptyId)
     this.providerSequenceInitializedPtys.delete(ptyId)
     this.providerSequenceOffsetByPtyId.delete(ptyId)
@@ -122,13 +120,6 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     this.providerModeTrackersByPtyId.delete(ptyId)
     this.providerBuffers.forget(ptyId)
     this.forgetProviderVisibleState(ptyId)
-    const floor = this.agentPromptExplicitStatusFloorByPtyId.get(ptyId)
-    if (preserveRemoteStatusFloor && floor !== undefined) {
-      this.prunedRemoteStatusFloors.set(ptyId, floor)
-    } else {
-      this.prunedRemoteStatusFloors.delete(ptyId)
-    }
-    this.agentPromptExplicitStatusFloorByPtyId.delete(ptyId)
     this.ptyLifecycleGenerationById.delete(ptyId)
     this.agentStatusOscProcessorsByPtyId.delete(ptyId)
     this.agentStatusPublisher.forgetLiveFacet(ptyId)

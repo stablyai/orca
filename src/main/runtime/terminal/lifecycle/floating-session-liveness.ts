@@ -138,7 +138,11 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     this.setupCompletionTokenByPtyId.delete(ptyId)
     this.clearWaitBlockedCheckState(ptyId)
     this.trustDialogStatus.forget(ptyId)
-    this.forgetRetiredPtyOutput(ptyId, pty !== undefined && !processDeathCertified)
+    this.forgetRetiredPtyOutput(ptyId)
+    // Rediscovered SSH sessions must still reject host reports from before pruning.
+    if (!pty || processDeathCertified) {
+      this.agentPromptExplicitStatusFloorByPtyId.delete(ptyId)
+    }
     this.disposeHeadlessTerminalOnExit(ptyId)
     this.terminalRunFacts.delete(ptyId)
     this.disposePtyTitleTracker(ptyId)
