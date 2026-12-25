@@ -19,7 +19,10 @@ import {
   DEFAULT_LAZY_RPC_METHOD_GROUPS,
   EAGER_RPC_METHODS
 } from '../runtime/rpc/methods/eager-rpc-method-registry'
-import { DesktopRuntimeSenderLifecycle } from './runtime-client/desktop-runtime-sender-lifecycle'
+import {
+  DesktopRuntimeSenderLifecycle,
+  desktopRuntimeWindowKey
+} from './runtime-client/desktop-runtime-sender-lifecycle'
 import { windowOfSender } from '../window/app-window-registry'
 import { runWithWindowWriteAttribution } from '../observability/window-write-attribution'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
@@ -190,7 +193,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
             ...desktopRuntimeCaller(args.method),
             clientKind: 'runtime',
             connectionId: desktopSenders.connectionIdFor(event.sender),
-            windowKey: senderWindow?.windowKey,
+            windowKey: desktopRuntimeWindowKey(args.method, senderWindow),
             clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
           }
         )
@@ -233,7 +236,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
           caller: DESKTOP_RPC_CALLER,
           clientKind: 'runtime',
           connectionId,
-          windowKey: windowOfSender(event.sender)?.windowKey,
+          windowKey: desktopRuntimeWindowKey(args.method, windowOfSender(event.sender)),
           clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
         }
       )

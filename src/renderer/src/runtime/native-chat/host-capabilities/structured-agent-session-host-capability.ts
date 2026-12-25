@@ -43,7 +43,6 @@ export function structuredAgentSessionHostKey(target: RuntimeClientTarget): stri
 export function useStructuredAgentSessionOwnPermissionState(
   target: RuntimeClientTarget | null
 ): StructuredAgentSessionHostCapabilityState {
-  const viewActive = useAppStateViewActive()
   const capability = AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
   // Select the verdict, not the map: unrelated host flips must not rerender every chat.
@@ -58,17 +57,29 @@ export function useStructuredAgentSessionOwnPermissionState(
         : 'unknown'
     }
   )
+  const local = useLocalAgentSessionCapabilityState(target?.kind === 'local', capability)
+  return environmentId === null ? local : remote
+}
+
+const subscribeNothing = () => () => {}
+
+export function useLocalAgentSessionCapabilityState(
+  enabled: boolean,
+  capability: RuntimeCapability
+): StructuredAgentSessionHostCapabilityState {
+  const viewActive = useAppStateViewActive()
+  const active = enabled && viewActive
   const local = useAppViewExternalStore(
-    subscribeLocalRuntimeCapabilityObservation,
-    () => localCapabilityState(capability),
+    active ? subscribeLocalRuntimeCapabilityObservation : subscribeNothing,
+    () => (enabled ? localCapabilityState(capability) : 'unknown'),
     () => 'unknown' as const
   )
   useEffect(() => {
-    if (viewActive && target?.kind === 'local') {
+    if (active) {
       void ensureLocalRuntimeCapabilities()
     }
-  }, [target?.kind, viewActive])
-  return !target ? 'unknown' : environmentId === null ? local : remote
+  }, [active])
+  return enabled ? local : 'unknown'
 }
 
 /** Whether the session's host advertises `capability`. A failed probe stays `unknown` and a remote

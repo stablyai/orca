@@ -1,7 +1,7 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { ReviewedSwitch } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import { AGENT_SESSION_SWITCH_RECOVERY_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/stopping/agent-session-stop-capabilities'
-import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { useLocalAgentSessionCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { useMemo, useCallback } from 'react'
 import {
   structuredReadOwnerKey,
@@ -75,10 +75,8 @@ export function useStructuredNativeChatSubagents({
       currentAgentId={openId}
     />
   )
-  const recovery = useStructuredAgentSessionHostCapabilityState(
-    isVisible && target.kind === 'local' && background.isMonitoring && !isWebClientLocation()
-      ? target
-      : null,
+  const recovery = useLocalAgentSessionCapabilityState(
+    isVisible && target.kind === 'local' && background.isMonitoring && !isWebClientLocation(),
     AGENT_SESSION_SWITCH_RECOVERY_RUNTIME_CAPABILITY
   )
   const { children, finishedRuns } = background

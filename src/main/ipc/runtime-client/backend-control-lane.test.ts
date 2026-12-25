@@ -71,7 +71,11 @@ const nodePort = (p: MessageChannel['port1']): BackendPort => ({
   close: () => p.close()
 })
 
-function registerFullWindow(id: number, windowKey: string) {
+function registerTestWindow(
+  id: number,
+  windowKey: string,
+  kind: 'main' | 'dashboard' | 'space' = 'main'
+) {
   const mainFrame = { id: `frame-${id}` }
   const wcEmitter = new EventEmitter()
   const winEmitter = new EventEmitter()
@@ -92,7 +96,7 @@ function registerFullWindow(id: number, windowKey: string) {
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry and forwarders read only the supplied BrowserWindow subset.
   registerAppWindow(win as unknown as BrowserWindow, {
-    kind: windowKey === MAIN_WINDOW_KEY ? 'main' : 'workspace',
+    kind,
     restore: 'none',
     windowKey
   })
@@ -168,8 +172,8 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
     vi.restoreAllMocks()
   })
 
-  it('attributes chat subscriptions and cancellation to the registered window only', async () => {
-    const { event } = registerFullWindow(32, MAIN_WINDOW_KEY)
+  it('withholds switch authority from companion and unregistered windows', async () => {
+    const { event } = registerTestWindow(32, MAIN_WINDOW_KEY)
     const received: unknown[] = []
     const forwarder = createBackendRuntimeForwarder({
       async callRuntimeControl(_method, params) {
@@ -198,6 +202,24 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
         windowKey: MAIN_WINDOW_KEY
       })
       expect(received[2]).toMatchObject({ method: request.method, windowKey: undefined })
+      for (const companion of [
+        registerTestWindow(34, 'dashboard', 'dashboard'),
+        registerTestWindow(35, 'space', 'space')
+      ]) {
+        received.length = 0
+        subscribe(companion.event, request)
+        for (const method of ['agentSession.history', 'agentSession.cancel']) {
+          await mocks.ipcHandles.get('runtime:call')!(companion.event, {
+            method,
+            windowKey: MAIN_WINDOW_KEY
+          })
+        }
+        expect(received).toMatchObject([
+          { method: request.method, windowKey: undefined },
+          { method: 'agentSession.history', windowKey: undefined },
+          { method: 'agentSession.cancel', windowKey: undefined }
+        ])
+      }
     } finally {
       forwarder.dispose()
     }
@@ -207,7 +229,7 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
     const pair = createPairedRuntimePorts()
     const releases: (() => void)[] = []
     const arrivalOrder: string[] = []
-    const mainWin = registerFullWindow(31, MAIN_WINDOW_KEY)
+    const mainWin = registerTestWindow(31, MAIN_WINDOW_KEY)
 
     pair.coreIpc.registrar.handle('stats:summary', () => {
       return new Promise<string>((resolve) => {
@@ -282,7 +304,7 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
     const pair = createPairedRuntimePorts()
     const releases: (() => void)[] = []
     const arrivalOrder: string[] = []
-    const mainWin = registerFullWindow(33, MAIN_WINDOW_KEY)
+    const mainWin = registerTestWindow(33, MAIN_WINDOW_KEY)
 
     pair.coreIpc.registrar.handle('session:get', () => {
       return new Promise<string>((resolve) => {

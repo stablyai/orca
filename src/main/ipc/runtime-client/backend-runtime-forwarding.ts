@@ -19,7 +19,10 @@ import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runt
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { handleDesktopHostAction, routeBackendHostSend } from './backend-desktop-host-actions'
-import { DesktopRuntimeSenderLifecycle } from './desktop-runtime-sender-lifecycle'
+import {
+  DesktopRuntimeSenderLifecycle,
+  desktopRuntimeWindowKey
+} from './desktop-runtime-sender-lifecycle'
 
 export type BackendRuntimeControlClient = {
   callRuntimeControl(
@@ -122,7 +125,7 @@ export function createBackendRuntimeForwarder(
                 method: args.method,
                 params: args.params,
                 connectionId: senders.connectionIdFor(event.sender),
-                windowKey: windowOfSender(event.sender)?.windowKey,
+                windowKey: desktopRuntimeWindowKey(args.method, windowOfSender(event.sender)),
                 ...(args.orchestration ? { orchestration: args.orchestration } : {})
               },
               undefined,
@@ -151,7 +154,7 @@ export function createBackendRuntimeForwarder(
             args.method === 'layout.subscribe'
               ? worktreeSenderWindow(sender).windowKey
               : args.method === 'agentSession.subscribe'
-                ? windowOfSender(sender)?.windowKey
+                ? desktopRuntimeWindowKey(args.method, windowOfSender(sender))
                 : undefined
           const senderSubscriptions = senders.subscriptionsFor(sender)
           const connectionId = senders.connectionIdFor(sender)

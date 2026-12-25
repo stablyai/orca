@@ -1,5 +1,14 @@
 import type { WebContents } from 'electron'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { AppWindowEntry } from '../../window/app-window-registry'
+
+// Only full application windows can supply the owner identity used by chat switch recovery.
+export function desktopRuntimeWindowKey(method: string, entry: AppWindowEntry | null) {
+  if (method.startsWith('agentSession.') && entry?.trust !== 'full') {
+    return undefined
+  }
+  return entry?.windowKey
+}
 
 type SenderState = {
   connectionId: string
