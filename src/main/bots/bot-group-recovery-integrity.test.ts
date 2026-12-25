@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/items/bot-item-mail-sender'
 import { UnreadableBotGroupError } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { selectOwnedMail } from '../runtime/orchestration/structured-mail-owner-narrowing'
 import { resumeBotGroupReplies } from './bot-group-latest'
