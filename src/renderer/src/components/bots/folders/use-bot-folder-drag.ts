@@ -227,6 +227,9 @@ export function dropInBotFolders(
       let beforeLayout: FolderLayout | null = null
       let afterLayout: FolderLayout | null = null
       void saveFolders((layout) => {
+        if (isBotPin(id) || isBotPin(relativeTo)) {
+          return layout
+        }
         const result = applyFolderReorderDrop(layout, id, relativeTo, after, {
           manual,
           ...dropOrder(drag)

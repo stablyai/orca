@@ -40,7 +40,7 @@ import {
 import { botAgentLabel } from '../bot-presentation'
 import { useBotGoogleReach } from '../google/google-connect-client'
 import { useBotAccessPlace } from './use-bot-access-place'
-import { useBotNewChatPermission } from '../settings/use-bot-new-chat-permission'
+import { useBotNewChatPermission } from '../settings-view/use-bot-new-chat-permission'
 import { useBotConnectorPaged } from '../connectors/bot-connector-page'
 
 const copy = (t: Translate, id: BotAccessCopyId, values: Record<string, unknown> = {}): string =>

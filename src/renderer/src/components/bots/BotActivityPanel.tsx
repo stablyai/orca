@@ -16,7 +16,7 @@ import {
   withoutHiddenAutomations
 } from './automations/bot-automation-delete-hides'
 import { useBotNeedsYouCount, useBotNow } from './use-bot-now'
-import { updateBotReporting } from './settings/bot-update-reporting'
+import { updateBotReporting } from './settings-view/bot-update-reporting'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotPanelHeader } from './panel/BotPanelHeader'
 import { BotProjectContextChip } from './workspaces/BotProjectContextChip'

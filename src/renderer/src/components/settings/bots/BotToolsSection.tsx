@@ -16,7 +16,7 @@ import { useBotTools } from '@/components/bots/tools/bot-tool-checks'
 import { retryBotToolCheck } from '@/components/bots/tools/bot-tools-revision'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
-import { toolsLine } from '@/components/bots/settings/bot-settings-row-states'
+import { toolsLine } from '@/components/bots/settings-view/bot-settings-row-states'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   botToolProblemOwnWords,

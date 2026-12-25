@@ -3,7 +3,7 @@ import { useContext } from 'react'
 import { Check, Settings } from 'lucide-react'
 import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
 import { useConfirmBotHomeAgentSwitch } from '@/components/bots/home-chat/bot-home-agent-switch-confirm'
-import { useBotAgentMenu } from '@/components/bots/settings/use-bot-agent-choices'
+import { useBotAgentMenu } from '@/components/bots/settings-view/use-bot-agent-choices'
 import {
   BotAgentLaunchPicker,
   type BotAgentSetup
@@ -14,10 +14,10 @@ import {
   botDefaultPermissionOfflineLabel,
   botDefaultPermissionTooltip,
   botDefaultPermissionUnknownLabel
-} from '@/components/bots/settings/bot-default-permission-copy'
+} from '@/components/bots/settings-view/bot-default-permission-copy'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
-import { useBotDefaultPermission } from '@/components/bots/settings/use-bot-new-chat-permission'
+import { useBotDefaultPermission } from '@/components/bots/settings-view/use-bot-new-chat-permission'
 import { useBotComputerName } from '@/components/bots/settings-view/BotComputerPage'
 import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,

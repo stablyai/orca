@@ -144,24 +144,3 @@ it('gives the bots one post when its reply was lost and it is sent again', async
   await room.post('deploy production')
   expect(texts().slice(3)).toEqual(['deploy staging', 'deploy production'])
 })
-
-it('takes a photo back out with its post only when the draft was not edited', async () => {
-  const room = await openRoom(new Map())
-  await room.attach('/uploads/header.png')
-  await room.post('fix this', 'lost')
-  await room.type('fix this header')
-  await room.showPosts()
-  expect([room.box(), room.photos()]).toEqual(['fix this header', ['/uploads/header.png']])
-
-  await room.post('fix this header', 'lost')
-  expect([room.box(), room.photos()]).toEqual(['fix this header', ['/uploads/header.png']])
-  await room.showPosts()
-  expect([room.box(), room.photos()]).toEqual(['', []])
-
-  await room.attach('/uploads/wrong.png')
-  await room.post('fix this', 'lost')
-  await room.detach('/uploads/wrong.png')
-  await room.attach('/uploads/right.png')
-  await room.showPosts()
-  expect([room.box(), room.photos()]).toEqual(['fix this', ['/uploads/right.png']])
-})

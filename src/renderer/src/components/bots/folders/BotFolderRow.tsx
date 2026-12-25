@@ -1,5 +1,14 @@
 import { useContext, type PointerEventHandler } from 'react'
-import { ArrowDown, ArrowUp, Ellipsis, Palette, Pencil, Plus, Trash2 } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Ellipsis,
+  FolderInput,
+  Palette,
+  Pencil,
+  Plus,
+  Trash2
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -39,7 +48,7 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
     return null
   }
   const { folder } = row
-  const { pins, manualOrder, edit } = menu
+  const { pins, manualOrder, edit, newBot } = menu
   const pinned = pins?.own?.has(row.id) === true
   // Pinned and unpinned folders each move among their own kind.
   const rootIds = pinned ? pins.listed : menu.rootIds.filter((id) => !pins?.own?.has(id))
@@ -57,8 +66,14 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   return (
     <>
       <PinItem id={row.id} Item={Item} />
+      {newBot && (
+        <Item onSelect={() => newBot(folder.id)}>
+          <Plus />
+          {t('bots.section.newBot', 'New bot')}
+        </Item>
+      )}
       <Item onSelect={() => edit({ kind: 'add', folder })}>
-        <Plus />
+        <FolderInput />
         {t('bots.folders.add', 'Add bots or group chats')}
       </Item>
       <Item onSelect={() => edit({ kind: 'icon', folder })}>

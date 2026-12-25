@@ -54,7 +54,8 @@ export function BotFolderProvider({
   savedEntries,
   selectionForEntry,
   listRef,
-  endForReveal
+  endForReveal,
+  onNewBotInFolder
 }: {
   startWithFolder?: boolean
   children: ReactNode
@@ -65,6 +66,7 @@ export function BotFolderProvider({
   savedEntries: readonly BotSidebarSelectionEntry[]
   selectionForEntry: (entry: BotSidebarSelectionEntry) => BotSidebarRowSelection
   listRef: RefObject<HTMLDivElement | null>
+  onNewBotInFolder?: (folderId: string) => void
   endForReveal: () => void
 }) {
   const t = useTranslate()
@@ -153,6 +155,7 @@ export function BotFolderProvider({
         ? {
             layout,
             pins,
+            newBot: onNewBotInFolder,
             rootIds: manualRootIds ?? shownFolders.map((f) => `folder:${f.id}`),
             manualOrder: manualRootIds || isSecondaryAppWindow() ? order : undefined,
             edit: (action: FolderAction) => {
@@ -175,7 +178,17 @@ export function BotFolderProvider({
             }
           }
         : null,
-    [enabled, layout, pins, shownFolders, manualRootIds, order, finishFolderEdit, t]
+    [
+      enabled,
+      layout,
+      pins,
+      shownFolders,
+      manualRootIds,
+      order,
+      finishFolderEdit,
+      onNewBotInFolder,
+      t
+    ]
   )
   return (
     <FolderMenuContext.Provider value={menu}>

@@ -262,7 +262,7 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithWork
       isActive: (worktreeId) => worktreeId in facts || paused.has(worktreeIdentityKey(worktreeId)),
       // A sleep this host ran (or is running) is definitive: no grace.
       isUnverifiableGap: (worktreeId) =>
-        !this.terminalSleepStateByHostWorktree.hasWorktree(worktreeId) &&
+        !this.terminalLeases.sleepStates.hasWorktree(worktreeId) &&
         (this.mobileSessionTabsByWorktree
           .get(worktreeId)
           ?.tabs.some((tab) => tab.type === 'terminal') ??

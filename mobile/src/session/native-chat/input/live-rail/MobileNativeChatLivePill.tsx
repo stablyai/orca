@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { CircleAlert, ListChecks } from 'lucide-react-native'
+import { CircleAlert, CircleCheck, ListChecks } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { ArrivalFade } from '../../../../components/motion/ArrivalFade'
 import { feedback } from '../../../../theme/mobile-theme'
@@ -118,6 +118,10 @@ function Glyph({ pill, color }: { pill: LiveRailPill; color: string }): ReactNod
   const styles = useThemedStyles(stylesSheet)
   if (pill.kind === 'failed') {
     return <CircleAlert size={GLYPH} color={color} strokeWidth={2} />
+  }
+  if (pill.kind === 'finished') {
+    const Mark = pill.failures ? CircleAlert : CircleCheck
+    return <Mark size={GLYPH} color={color} strokeWidth={2} />
   }
   if (pill.kind === 'plan') {
     return <ListChecks size={GLYPH} color={color} strokeWidth={2} />

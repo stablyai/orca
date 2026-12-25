@@ -47,6 +47,7 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
   registerWslMoveDesktopRewriteStore({
     id: 'ui-routing',
     side: 'main',
+    windowState: true,
     run: (context) => {
       holdWslMoveWindowWrites()
       const ui = profile.getUI()
@@ -67,6 +68,7 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
   registerWslMoveDesktopRewriteStore({
     id: 'session-globals',
     side: 'main',
+    windowState: true,
     run: (context) => {
       holdWslMoveWindowWrites()
       applyWslMoveSessionFocus(
@@ -81,6 +83,7 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
   registerWslMoveDesktopRewriteStore({
     id: WSL_MOVE_HOST_SESSION_SEED_STORE_ID,
     side: 'main',
+    windowState: true,
     run: (context) => {
       holdWslMoveWindowWrites()
       const seeded = applyWslMoveHostSessionSeed(

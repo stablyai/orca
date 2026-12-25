@@ -15,7 +15,7 @@ import { searchRepos } from '@/lib/workspace/catalog/repo-search'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { namesLine } from '@/components/bots/settings/bot-settings-row-states'
+import { namesLine } from '@/components/bots/settings-view/bot-settings-row-states'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import {
   getRepoExecutionHostId,

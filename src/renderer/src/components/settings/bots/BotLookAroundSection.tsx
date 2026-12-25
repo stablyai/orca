@@ -29,7 +29,7 @@ import {
 import { lookAroundEveryLabel } from '../../../../../shared/bots/look-around/bot-look-around-every-label'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { Switch } from '@/components/ui/switch'
-import { lookAroundLine } from '@/components/bots/settings/bot-settings-row-states'
+import { lookAroundLine } from '@/components/bots/settings-view/bot-settings-row-states'
 import {
   SettingsRow,
   SettingsSubsectionHeader,

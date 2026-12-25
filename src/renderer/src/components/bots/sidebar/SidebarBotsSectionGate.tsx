@@ -267,7 +267,7 @@ export function SidebarBotsSectionGate({
           fallback={null}
           mode={creation}
           onClose={() => setCreation(null)}
-          onCreated={props.onOpenBot}
+          onOpened={props.onOpenBot}
           onImport={() => setCreation('import')}
         />
       ) : null}

@@ -4,7 +4,7 @@ import { useBotHome } from '../../settings/bots/use-bot-home-file'
 import type { NativeChatPersona } from '../../native-chat/host-access/NativeChatEmptyState'
 import { useBotForChat, type BotChatHome } from '../workspaces/bot-workspace'
 import { BotAvatar } from '../avatars/BotAvatar'
-import { useBotSoulDescription } from '../settings/bot-soul-description'
+import { useBotSoulDescription } from '../settings-view/bot-soul-description'
 
 /** The first paragraph of the bot's SOUL.md; null until it has one of its own. */
 export function useBotDescription(bot: Bot | null): string | null {

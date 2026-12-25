@@ -25,7 +25,7 @@ import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotHoverNeedsYou } from '../../needs-you/BotHoverNeedsYou'
 import { BotHoverLatestLine, botHostDownText, useBotRowLine } from '../../BotRowActivityLine'
-import { useBotSoulDescription } from '../../settings/bot-soul-description'
+import { useBotSoulDescription } from '../../settings-view/bot-soul-description'
 import { useBotHostLabel } from '../../hosts/use-bot-host-label'
 import { BotHoverShareLine, useBotShareLine } from '../../sharing/BotShareMark'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'

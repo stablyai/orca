@@ -12,7 +12,7 @@ import {
 } from '../../../../../shared/bots/sharing/bot-share-received'
 import { reviewBotShare } from './bot-share-rpc'
 import type { BotAgentSetup } from '../chats/BotAgentLaunchPicker'
-import type { BotPermissionIntent } from '../settings/use-bot-agent-setup'
+import type { BotPermissionIntent } from '../settings-view/use-bot-agent-setup'
 import type { NewBotPicture } from '../avatars/use-new-bot-picture'
 
 const RECEIVE_CODES = ['updated', 'stopped', 'expired'] as const

@@ -9,7 +9,7 @@ import { UNRESOLVED_OWNER_HOST_ID } from '../../../../../shared/execution-host/e
 import { isBotAgent, type BotAgent } from '../../../../../shared/bot-types'
 import { agentMenuRowTooOld } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { chatUnavailableLabel } from '../../agent/launch-menu/agent-menu-row-presentation'
-import type { NewTabAgentMenuModel } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { COMBOBOX_FIELD_SHELL } from '../../new-workspace/type-ahead/type-ahead-combobox-styles'
 import {
   BotAgentLaunchPicker,
@@ -23,7 +23,7 @@ import {
 } from '../create/bot-create-hosts'
 import { useServerUpdatable } from '../create/bot-create-server-accounts'
 import { BotComputerPicker } from '../create/BotComputerPicker'
-import type { BotPermissionIntent } from '../settings/use-bot-agent-setup'
+import type { BotPermissionIntent } from '../settings-view/use-bot-agent-setup'
 import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 import { BotWslSetupCard } from '../hosts/BotWslSetupCard'
 import { BotWslNoAgentHint } from '../create/BotWslNoAgentHint'

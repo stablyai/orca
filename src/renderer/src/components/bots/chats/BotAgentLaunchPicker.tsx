@@ -10,7 +10,7 @@ import type { AgentPickerRailVariant } from '@/components/agent/AgentPickerAgent
 import { agentLaunchSetupState } from '@/components/agent/agent-launch-setup-state'
 import { useAgentPickerDraftScope } from '@/components/agent/AgentLaunchSetupButton'
 import { useAgentLaunchPickerInventory } from '@/components/agent/use-agent-launch-picker-inventory'
-import type { NewTabAgentMenuModel } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import {
   agentPickerDraft,
   type AgentPickerDraft,
@@ -33,13 +33,13 @@ import { botLaunchFromChoices, type BotLaunch } from '../../../../../shared/bots
 import {
   botDefaultPermissionBadgeLabel,
   botKeptDefaultPermission
-} from '../settings/bot-default-permission-copy'
+} from '../settings-view/bot-default-permission-copy'
 import { useBotComputerLabel, useBotHostLabel } from '../hosts/use-bot-host-label'
 import {
   useBotHostPermissionSettings,
   type BotHostPermissionState
-} from '../settings/use-bot-new-chat-permission'
-import type { BotPermissionIntent } from '../settings/use-bot-agent-setup'
+} from '../settings-view/use-bot-new-chat-permission'
+import type { BotPermissionIntent } from '../settings-view/use-bot-agent-setup'
 
 export type BotAgentSetup = {
   agent: BotAgent
