@@ -4,13 +4,15 @@ import { antigravityListedEfforts } from '../../../../shared/agent-session/optio
 import { getRepoSshConnectionId } from '../../../../shared/execution-host/execution-host'
 import { getWorkspaceRuntimePreference } from '../../../../shared/execution-host/project-runtime-preference'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
+import {
+  isWslShellName,
+  resolveLocalWindowsTerminalRuntimeOptions
+} from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { savedChatAuthIsPersonal } from '../../../antigravity/antigravity-chat-auth-method'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import { resolveLocalProjectRuntime } from '../../../workspaces/execution-host/local-folder-runtime'
-import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
@@ -105,11 +107,18 @@ function startsFolderCreateOnNativeHost(
     return false
   }
   const platform = executionRuntimePlatform(projectRuntime, effectivePath, process.platform)
-  const pty = resolveLocalPtyOptions(
-    settings,
-    projectRuntime.runtime.kind === 'windows-host' ? undefined : projectRuntime,
-    undefined
-  )
+  const pty =
+    process.platform === 'win32'
+      ? resolveLocalWindowsTerminalRuntimeOptions({
+          requestedShellOverride: undefined,
+          settings,
+          projectRuntime:
+            projectRuntime.runtime.kind === 'windows-host' ? undefined : projectRuntime
+        })
+      : {
+          shellOverride: settings.terminalDefaultShell || undefined,
+          terminalWindowsWslDistro: null
+        }
   return (
     platform === process.platform &&
     !isWslShellName(pty.shellOverride) &&

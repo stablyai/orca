@@ -26,6 +26,7 @@ function makeFederatedRuntime(args: {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prepareFederationWorkerLaunchOnHost only calls these mocked runtime hooks.
   return {
     requireStore: () => ({ getSettings: () => settings }),
+    resolveOrchestrationAgentLauncher: vi.fn((agent: string) => agent),
     validateOrchestrationAgentLauncher: vi.fn(),
     startsOrchestrationAgentOnNativeHost: vi.fn(async () => args.nativeHost ?? true),
     structuredAgentModelCatalog: vi.fn(async () => ({ read: args.readListing }))
