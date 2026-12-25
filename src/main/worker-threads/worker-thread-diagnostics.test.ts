@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { JournalReaderRunningRequest } from '../native-chat/agent-session-journal/journal-sql-reader-requests'
+import type { JournalReaderRunningRequest } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-requests'
 import { ReaderRequestAnnotator } from './reader-request-annotator'
 
 function requestAt(
