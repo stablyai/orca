@@ -119,7 +119,7 @@ export function tellUnpairedPeerQuestions(
       if (settled === 0) {
         return null
       }
-      return db.insertMessage({
+      return db.messages.insertMessage({
         from: serverName,
         to: recipient.ok ? recipient.to : handle,
         subject: 'Re: Question',

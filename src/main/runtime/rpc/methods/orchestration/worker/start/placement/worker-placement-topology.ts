@@ -223,7 +223,7 @@ export function monitorWorkerSetup(args: {
     .waitForSetupTerminalCompletion(setupTerminal.id)
     .then((completion) => {
       const setupState = completion.exitCode === 0 ? 'succeeded' : 'failed'
-      const evidence = args.db.updateWorkerSetupEvidence({
+      const evidence = args.db.workerStages.updateWorkerSetupEvidence({
         dispatchId: args.dispatchId,
         setupState,
         effects: args.effects.map((effect) =>
@@ -234,8 +234,8 @@ export function monitorWorkerSetup(args: {
       if (!evidence.changed || setupState === 'succeeded') {
         return
       }
-      const dispatch = args.db.getDispatchContextById(args.dispatchId)
-      const message = args.db.insertMessage({
+      const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
+      const message = args.db.messages.insertMessage({
         runId: args.runId,
         from: `dispatch:${args.dispatchId}`,
         to: dispatch ? dispatchReportMailbox(args.db, dispatch) : `run:${args.runId}`,
@@ -284,7 +284,7 @@ export function createWorkerTerminalBinder(args: {
     if (args.retained) {
       args.retained.assertStarting(dispatchId)
     } else {
-      db.prepareStartingWorkerAuthority({
+      db.workerAuthority.prepareStartingWorkerAuthority({
         dispatchId,
         handle: terminalHandle,
         ...(args.authority ?? requireWorkerAuthority(args.runtime, terminalHandle)),
