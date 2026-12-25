@@ -83,13 +83,14 @@ export function manageCodexSessionMcp(
   const cold = <T>(
     record: AgentSessionRecord,
     body: (request: CodexMcpRequest, cwd: string) => Promise<T>,
-    codexHome = requireLegacyAgentSessionAccountHome(record.accountHome).path
+    codexHome = requireLegacyAgentSessionAccountHome(record.accountHome).path,
+    passive = false
   ): Promise<T> =>
     withCodexHomeProcessLock(resolveCodexHomeProcessLockKey(codexHome), () =>
       runCodexProviderAppServer(
         record,
         invocationFor(),
-        { timeoutMs: COLD_MCP_TIMEOUT_MS, experimentalApi: true, codexHome },
+        { timeoutMs: COLD_MCP_TIMEOUT_MS, experimentalApi: true, codexHome, passive },
         (rpc, cwd) => body(rpc.request, cwd)
       )
     )
@@ -101,7 +102,12 @@ export function manageCodexSessionMcp(
     if (live) {
       return listLive(live)
     }
-    return cold(record, (request, cwd) => listCodexMcpServers(request, { threadId: null, cwd }))
+    return cold(
+      record,
+      (request, cwd) => listCodexMcpServers(request, { threadId: null, cwd }),
+      undefined,
+      true
+    )
   }
 
   const toggle = async (

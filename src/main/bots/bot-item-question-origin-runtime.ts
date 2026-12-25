@@ -1,5 +1,5 @@
 // Runtime wiring for Slack item-ask durable draining, answer admission, and legacy press handling.
-import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
+import { orcaCloudNeedsSignIn } from '../../shared/bots/hosts/host-orca-sign-in'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import { ConnectorItemAskSyncResponse } from '../../shared/connector-item-ask-contract'
 import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-paths'
@@ -124,6 +124,7 @@ export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSl
     enabled: () => runtime.requireStore().getSettings().experimentalSlackQuestionCards === true,
     existingStore: () => runtime.botItems.existingStore(false),
     accountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
+    knownAccountId: () => runtime.getConnectorCloud()?.knownAccount() ?? null,
     hostId: resolveBotItemRuntimeHostId,
     cloudFeatures: () => runtime.getConnectorCloud()?.cloudFeatures() ?? null,
     hasActiveHello: () => runtime.getConnectorCloud()?.hasActiveHello() === true,

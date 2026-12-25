@@ -17,6 +17,7 @@ import type {
   WebhookSummary
 } from '../../../../../shared/rpc-contract/webhooks-params'
 import { mascotAvatar } from '../../../../../shared/bot-avatar'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { BotConnectorsSection } from '../../settings/bots/BotConnectorsSection'
 
 export const base: Bot = {
@@ -395,8 +396,7 @@ export function stub(options: StubOptions): void {
       try {
         return { ok: true, result: await answer() }
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        return { ok: false, error: { code: 'runtime_error', message } }
+        return { ok: false, error: { code: 'runtime_error', message: errorMessage(error) } }
       }
     }
   })
