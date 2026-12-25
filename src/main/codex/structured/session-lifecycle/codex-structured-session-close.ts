@@ -54,7 +54,18 @@ export function handleCodexSessionExit(input: {
           processExit: {
             root: input.connection.closeResult.root,
             workload: input.connection.closeResult.tree ?? 'unverifiable'
-          }
+          },
+          inheritedPipeOnly:
+            input.connection.closeResult.inheritedPipeOnly ??
+            input.connection.closeResult.tree !== 'exited',
+          ...(typeof (input.connection.closeResult.pgid ?? input.connection.pid) === 'number'
+            ? { pgid: input.connection.closeResult.pgid ?? input.connection.pid }
+            : {}),
+          ...(input.connection.closeResult.descendantPids?.length
+            ? { descendantPids: input.connection.closeResult.descendantPids }
+            : typeof input.connection.pid === 'number'
+              ? { descendantPids: [input.connection.pid] }
+              : {})
         }
       : {}),
     ...(input.connection?.closeResult?.killDelivered &&

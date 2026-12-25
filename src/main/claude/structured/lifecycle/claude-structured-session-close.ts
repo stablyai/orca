@@ -26,6 +26,11 @@ import {
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { ProviderProcessCloseOptions } from '../../../provider-process/provider-process-close'
+import {
+  claudeClosedEndedEvent,
+  claudeCloseObservation,
+  dispatchClaudeClosedEnded
+} from '../../relay/claude-relayed-child-tree'
 
 /** Root exit releases the lease even with unverified descendants; a failed spawn proves no exit. */
 export function claudeRootExitObserved(
@@ -140,14 +145,12 @@ async function finalizeClaudePublishedSession(
   if (rootExitVerdict) {
     input.settledExitErrors?.set(input.sessionId, rootExitVerdict)
   }
-  // Retain held sends through close until the host receives the exit report.
-  session.events?.observeExit?.(claudeHeldSends(session))
+  const closeObs = claudeCloseObservation(session.connection)
+  session.events?.observeExit?.(claudeHeldSends(session), undefined, closeObs)
   retireClaudeDispatchWaiters(session)
-  // Closing the session does not prove an outcome for unfinished child work.
   session.childWork.clear()
   session.schedules.clear()
   session.backgroundTasks.clear()
-  // Finalize before saving the resume point; persistence failure cannot undo a proven exit.
   session.closeFinalized = true
   input.sessions.delete(input.sessionId)
   let callbackError: unknown
@@ -163,32 +166,22 @@ async function finalizeClaudePublishedSession(
   if (!session.closeEnded) {
     session.closeEnded = true
     const observedAt = Date.now()
-    session.events?.observeExit?.(undefined, observedAt)
-    const ended: ClaudeStructuredSessionEvent = {
-      type: 'ended',
+    session.events?.observeExit?.(undefined, observedAt, closeObs)
+    const ended: ClaudeStructuredSessionEvent = claudeClosedEndedEvent({
       sessionId: input.sessionId,
-      reason: 'claude session closed',
-      cause: 'requested-close',
-      ...(rootExitVerdict instanceof AgentSessionAcquisitionRootExitObservedError &&
-      rootExitVerdict.deathEvidenceKind === 'kill-delivered'
-        ? { deathEvidenceKind: 'kill-delivered' as const }
-        : {}),
-      ...(session.connection.exitVerdict.outcomeLost ? { outcomeLost: true as const } : {}),
       fence: session.fence,
       acquisitionGeneration: session.acquisitionGeneration,
+      closeObs,
+      killDelivered:
+        rootExitVerdict instanceof AgentSessionAcquisitionRootExitObservedError &&
+        rootExitVerdict.deathEvidenceKind === 'kill-delivered',
+      outcomeLost: Boolean(session.connection.exitVerdict.outcomeLost),
       observedAt
-    }
-    try {
-      try {
-        session.translator?.handle(ended)
-      } catch (error) {
-        callbackThrew = true
-        callbackError ??= error
-      }
-      deliver(ended)
-    } finally {
-      session.translator?.dispose()
-    }
+    })
+    dispatchClaudeClosedEnded(ended, session.translator, deliver, (error) => {
+      callbackThrew = true
+      callbackError ??= error
+    })
   }
   if (!session.closePersistence) {
     const persistence = persistClosedClaudeSession(input, session)

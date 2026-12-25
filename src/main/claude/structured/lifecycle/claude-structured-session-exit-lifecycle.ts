@@ -38,6 +38,7 @@ import type {
   ClaudeStructuredSessionAdapterDeps
 } from '../claude-structured-session-state'
 import type { ClaudeStructuredSessionEvent } from './claude-structured-session-event'
+import { claudeCloseObservation } from '../../relay/claude-relayed-child-tree'
 
 export type ClaudeExitLifecycle = {
   sessions: Map<string, ClaudeSession>
@@ -63,8 +64,9 @@ export function observeClaudeSessionExit(
   }
   session.historyCatchUp?.abort()
   const observedAt = lifecycle.deps.now?.() ?? Date.now()
+  const closeObs = claudeCloseObservation(session.connection)
   session.delivery.dispose()
-  session.events?.observeExit?.(claudeHeldSends(session), observedAt)
+  session.events?.observeExit?.(claudeHeldSends(session), observedAt, closeObs)
   lifecycle.endings.record(sessionId, session.acquisitionGeneration, claudeExitEnding(error))
   lifecycle.sessions.delete(sessionId)
   // Register cleanup ownership before semantic publication can wake another provider write.
@@ -157,7 +159,9 @@ export function settleClaudeUnexpectedExit(
     const startupFailure = claudeSessionHasTurnWork(exit.session)
       ? undefined
       : exit.connection.startupFailure?.()
+    const endedClose = claudeCloseObservation(exit.connection)
     const ended: ClaudeStructuredSessionEvent = {
+      ...endedClose,
       type: 'ended',
       sessionId,
       reason: exit.error.message,

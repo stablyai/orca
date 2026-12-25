@@ -266,7 +266,13 @@ export function spawnManagedProviderProcess(
         return known
       }
       if (observed && !tree) {
-        const result: ProviderProcessCloseResult = { root: 'exited', tree: null }
+        const pid = typeof child.pid === 'number' && child.pid > 0 ? child.pid : undefined
+        const result: ProviderProcessCloseResult = {
+          root: 'exited',
+          tree: null,
+          inheritedPipeOnly: true,
+          ...(pid !== undefined ? { pgid: pid, descendantPids: [pid] } : {})
+        }
         lastCloseResult ??= result
         return result
       }

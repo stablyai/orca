@@ -234,6 +234,9 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
         ? (child.accountHome ?? deps.store.getConversation(id)?.accountHome)
         : child?.accountHome
     },
+    workspaceStopChild: (id: string) => context().sessions.get(id)?.child,
+    workspaceEndedChild: (id: string) => context().sessions.get(id)?.lastEndedChild,
+    hasLiveChild: (id: string) => Boolean(context().sessions.get(id)?.child),
     childLaunchPermissionMode: (id: string) => context().sessions.get(id)?.child?.permissionMode,
     /** The saved account a running child launched on, when its agent names one. */
     childAccountKey: (id: string): string | undefined =>

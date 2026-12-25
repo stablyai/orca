@@ -9,7 +9,15 @@ import type { CodexAccountUsageRead } from '../../../rate-limits/providers/codex
 import type { AgentSessionLaunchAccountProof } from '../../../runtime/agent-session/ownership/agent-session-owner-proof'
 import type { StructuredAgentSessionDispatchInput } from './structured-agent-session-dispatch-input'
 import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import type { StructuredAgentSessionAdapterControls as AdapterControls } from './structured-agent-session-adapter-account'
+import type {
+  RestartAccountCheck,
+  RestartSelection,
+  StructuredAgentSessionAdapterControls as AdapterControls,
+  StructuredAgentSessionOptionsReportedEvent,
+  StructuredAgentSessionProviderChildPhase,
+  StructuredAgentSessionRetiringEvent,
+  WorkspaceProcessTreeExitEvidence
+} from './structured-agent-session-adapter-account'
 import type {
   AgentSessionRewindFork,
   AgentSessionRewindSupport
@@ -84,8 +92,15 @@ export type StructuredAgentSessionCommandRun = {
 }
 
 export type * from './structured-agent-session-dispatch-outcome'
+export type {
+  RestartAccountCheck,
+  RestartSelection,
+  StructuredAgentSessionOptionsReportedEvent,
+  StructuredAgentSessionProviderChildPhase,
+  StructuredAgentSessionRetiringEvent
+}
 
-export type StructuredAgentSessionEndedEvent = {
+export type StructuredAgentSessionEndedEvent = WorkspaceProcessTreeExitEvidence & {
   type: 'ended'
   sessionId: string
   /** Log only; failure supplies user-facing wording. */
@@ -113,32 +128,10 @@ export type StructuredAgentSessionEndedEvent = {
   endedBeforeAcquire?: true
 }
 
-/** Readiness never waits for optional option reports. */
-export type StructuredAgentSessionOptionsReportedEvent =
-  ProviderOpen.StructuredAgentSessionProviderOpenResult & {
-    type: 'options-reported'
-    sessionId: string
-    fence: number
-    acquisitionGeneration: string
-  }
-
 export type StructuredAgentSessionLifecycleEvent =
   | StructuredAgentSessionEndedEvent
   | StructuredAgentSessionOptionsReportedEvent
   | StructuredAgentSessionRetiringEvent
-
-/** A logical failure stops input immediately; only a later ended event proves writer death. */
-export type StructuredAgentSessionRetiringEvent = {
-  type: 'retiring'
-  sessionId: string
-  reason: string
-  failure: SubmissionRejectionFact
-  fence: number
-  acquisitionGeneration: string
-  observedAt: number
-}
-
-export type StructuredAgentSessionProviderChildPhase = 'starting' | 'ready'
 
 /** Host passes the whole startup attempt; optional fields permit minimal adapter test inputs. */
 export type StructuredAgentSessionAcquireInput = Pick<
@@ -389,7 +382,3 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** Acknowledge only after dead-child, lease and journal ownership release. */
   acknowledgeSessionRelease?(sessionId: string, acquisition?: AcquisitionReceipt): void
 }
-
-export type RestartAccountCheck = (key: string | undefined, apiKey?: boolean) => boolean
-/** `cardId`: the queued card a restart send became, which keeps it through each redelivery. */
-export type RestartSelection = { messageId: string; cardId?: string; current: RestartAccountCheck }

@@ -12,6 +12,8 @@ export type ProviderProcessTree = {
   refresh?: () => Promise<void>
   reap(): Promise<DescendantTreeVerdict>
   readonly treeVerdict: DescendantTreeVerdict
+  /** Captured PIDs of the tracked process tree when available. */
+  descendantPids?: () => readonly number[]
   /** A live root targeted by a reap can no longer count as a voluntary exit. */
   readonly forcedReapAttempted?: boolean
   readonly killDelivered?: boolean
@@ -50,6 +52,9 @@ export type ProviderProcessCloseResult = {
   tree: DescendantTreeVerdict | null
   selfExit?: true
   killDelivered?: true
+  pgid?: number
+  descendantPids?: readonly number[]
+  inheritedPipeOnly?: boolean
 }
 
 export const ROOT_ONLY_GRACEFUL_EXIT_MS = 1_500
@@ -129,20 +134,36 @@ export async function closeProviderProcess(
       await waitForProcessExitUntil(input.exitPromise, policy.forcedExitMs)
     }
   }
+  const pid = typeof child.pid === 'number' && child.pid > 0 ? child.pid : undefined
+  const capturedPids = tree?.descendantPids?.()
+  const descendantPids =
+    capturedPids && capturedPids.length > 0 ? capturedPids : pid !== undefined ? [pid] : undefined
   if (
     policy.selfExitIsClose &&
     !reaped &&
     !tree?.forcedReapAttempted &&
     input.rootVerdict() === 'exited'
   ) {
-    return { root: 'exited', tree: tree ? tree.treeVerdict : null, selfExit: true }
+    const treeVerdict = tree ? tree.treeVerdict : null
+    return {
+      root: 'exited',
+      tree: treeVerdict,
+      selfExit: true,
+      ...(pid !== undefined ? { pgid: pid } : {}),
+      ...(descendantPids ? { descendantPids } : {}),
+      inheritedPipeOnly: !tree || treeVerdict !== 'exited'
+    }
   }
   if (!reaped && input.rootVerdict() === 'exited' && tree && tree.treeVerdict !== 'exited') {
     await tree.reap()
   }
+  const finalTree = tree ? tree.treeVerdict : fallbackTree
   return {
     root: input.rootVerdict(),
-    tree: tree ? tree.treeVerdict : fallbackTree,
+    tree: finalTree,
+    ...(pid !== undefined ? { pgid: pid } : {}),
+    ...(descendantPids ? { descendantPids } : {}),
+    inheritedPipeOnly: !tree && fallbackTree !== 'exited',
     ...(tree?.killDelivered || killDelivered ? { killDelivered: true } : {})
   }
 }

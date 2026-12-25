@@ -102,7 +102,8 @@ export class StructuredAgentSessionEventRecovery {
         acknowledgeRelease: (sessionId) => deps.adapter.acknowledgeSessionRelease?.(sessionId)
       },
       abortBound: (sessionId, failure) => runtimeState.acquireAborts.abortBound(sessionId, failure),
-      ...(deps.onChildEnded ? { onChildEnded: deps.onChildEnded } : {})
+      ...(deps.onChildEnded ? { onChildEnded: deps.onChildEnded } : {}),
+      ...(deps.onWorkspaceChildExit ? { onWorkspaceChildExit: deps.onWorkspaceChildExit } : {})
     }
   }
 

@@ -13,7 +13,6 @@ import {
   type ClaudeControlSurface
 } from './sdk-transport/claude-agent-sdk-control-requests'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { claudeChildCloseProven } from './child-process/claude-child-exit-proof-ladder'
 import { createClaudeCodeProcessSpawn } from './child-process/claude-agent-sdk-process-spawn'
 import {
@@ -26,6 +25,11 @@ import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-ex
 import { withObservedProviderExit } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import type { ProviderProcessCloseOptions } from '../provider-process/provider-process-close'
 import { withLostProviderOutcome } from '../provider-process/provider-process-exit-status'
+import {
+  claudeExitVerdictTreeFields,
+  type ClaudeChildExitVerdict
+} from './relay/claude-relayed-child-tree'
+export type { ClaudeChildExitVerdict }
 import { isRecord } from '#shared/validation/record'
 
 /** Bound output draining after proven exit so inherited pipes cannot hold close open. */
@@ -66,13 +70,6 @@ export type ClaudeStreamJsonConnectionHandlers = {
 }
 
 /** Root proof comes from our child handle or processless settlement; tree proof is independently verified. */
-export type ClaudeChildExitVerdict = {
-  root: DescendantTreeVerdict
-  tree: DescendantTreeVerdict
-  processless?: boolean
-  killDelivered?: true
-  outcomeLost?: true
-}
 
 export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
   readonly pid: number | undefined
@@ -330,6 +327,7 @@ export async function openClaudeStreamJsonConnection(
       return {
         root: managed.rootVerdict,
         tree: tree.treeVerdict,
+        ...claudeExitVerdictTreeFields(child, tree, managed),
         ...(killDelivered ? { killDelivered: true as const } : {}),
         ...(outcomeLost ? { outcomeLost: true as const } : {}),
         ...(managed.processless ? { processless: true } : {})

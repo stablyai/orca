@@ -56,4 +56,14 @@ export type StructuredAgentSessionChildExitContext<
     acknowledgeRelease: (sessionId: string) => Promise<void> | void
   }
   onChildEnded?: (sessionId: string) => Promise<void>
+  onWorkspaceChildExit?: (proof: {
+    sessionId: string
+    fence: number
+    generation: string
+    rootExited: boolean
+    workloadExited: boolean
+    deathEvidenceKind?: string | null
+    outcomeLost?: boolean
+    recordedAt?: number
+  }) => void
 }

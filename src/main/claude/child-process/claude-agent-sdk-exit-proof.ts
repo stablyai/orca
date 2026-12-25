@@ -67,6 +67,8 @@ export type ClaudeChildTreeReaper = {
   refresh?: () => Promise<void>
   /** Concurrent calls share one reap; later calls reverify the retained snapshot. */
   reap(): Promise<DescendantTreeVerdict>
+  /** Captured root + descendant PIDs from the real OS process table. */
+  descendantPids?: () => readonly number[]
   /** Latched evidence: POSIX observations, Windows taskkill reports or snapshot checks; unreadable tables cannot erase it. */
   readonly treeVerdict: DescendantTreeVerdict
   /** Once a reap reaches the live root, its later exit cannot count as voluntary. */
@@ -281,6 +283,18 @@ export function createClaudeChildTreeReaper(
         }
       })
       return attempt
+    },
+    descendantPids(): readonly number[] {
+      const pids = new Set<number>()
+      if (typeof child.pid === 'number' && child.pid > 0) {
+        pids.add(child.pid)
+      }
+      for (const row of snapshot?.descendants ?? []) {
+        if (typeof row.pid === 'number' && row.pid > 0) {
+          pids.add(row.pid)
+        }
+      }
+      return [...pids]
     },
     get treeVerdict() {
       return treeVerdict

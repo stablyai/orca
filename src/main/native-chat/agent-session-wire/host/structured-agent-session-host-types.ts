@@ -1,4 +1,9 @@
 import type { ReplayProgress } from '../startup/structured-agent-session-replay-progress'
+import type {
+  StructuredAgentSessionStopVerdict,
+  WorkspaceChildIdentityFields,
+  WorkspaceChildLifecycleHooks
+} from '../termination/structured-agent-session-exit-observation'
 import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-handoff'
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -84,7 +89,7 @@ export type StructuredAgentSessionReveal = {
   openRefusal?: AgentSessionWireRefusal
 }
 
-export type StructuredAgentSessionProviderChildIdentity = {
+export type StructuredAgentSessionProviderChildIdentity = WorkspaceChildIdentityFields & {
   readonly generation: string | null
   readonly fence: number
 }
@@ -133,11 +138,7 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   close?: StructuredAgentSessionChildClose
 }
 
-/** Writer death proof comes only from stopAgentSessionProviderRoot or observed exit. */
-export type StructuredAgentSessionStopVerdict = {
-  rootGone: boolean
-  deathEvidenceKind?: 'kill-delivered'
-}
+export type { StructuredAgentSessionStopVerdict } from '../termination/structured-agent-session-exit-observation'
 
 /** Memory-only last-child outcome distinguishes Stop from failure in delivery. */
 export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChildIdentity &
@@ -184,7 +185,7 @@ export type StructuredAgentSessionHostSession = {
   }
 }
 
-export type StructuredAgentSessionHostDeps = {
+export type StructuredAgentSessionHostDeps = WorkspaceChildLifecycleHooks & {
   bindWorkerRuntime?: (id: string) => ((ran?: Record<string, string>) => void) | undefined
   readWorkerDockPresence?: (sessionId: string) => WorkerDockPresence | undefined
   /** The read gate's group membership, as a non-throwing predicate; absent means every session. */

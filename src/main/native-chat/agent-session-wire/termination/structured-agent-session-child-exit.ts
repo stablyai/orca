@@ -5,7 +5,6 @@ import {
   providerRelayHandedOffAtQuit,
   takeProviderRelayHandedBack
 } from '../../../provider-relay/app-provider-relays'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { PROVIDER_EXIT_ROW_PREFIX } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { isUnansweredHandedOverSubmission } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
@@ -34,6 +33,12 @@ import type {
   StructuredAgentSessionChildExitContext,
   StructuredAgentSessionChildExitSession
 } from './structured-agent-session-child-exit-context'
+import {
+  buildWorkspaceProviderChildEnd,
+  classifyStartupExitClose,
+  finalizeEndedProviderChild,
+  reportEndedWorkspaceChildExit
+} from './structured-agent-session-workspace-exit'
 
 export type {
   StructuredAgentSessionChildExitContext,
@@ -59,6 +64,7 @@ export function settleStructuredAgentSessionChildExit<
         event,
         context.now()
       )
+      reportEndedWorkspaceChildExit(context.onWorkspaceChildExit, event, context.now())
       return
     }
     await endExitedStructuredAgentSessionChildUnderSerialize(
@@ -104,41 +110,29 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     [...structuredAgentSessionHandingOver(session.journal).values()].some(
       (entry) => entry.input !== undefined && entry.input.unadmitted !== true
     )
-  // Personal Stop cancels startup; host Stop fails it; preserve the close initiator.
-  const startClose = expected && exitedDuringStartup ? close?.cause : undefined
-  const startFailure = expected
-    ? startClose === 'host-stop'
-      ? (exit.failure ?? close?.failure ?? agentSessionFailureFact('hostStopped'))
-      : undefined
-    : failure
-  // Unanswered startup sends never ran: cancel on Stop, preserve personal text on quit/close, fail host stops.
-  const unrunRejection =
-    startClose === 'user-stop' ? agentSessionFailureFact('cancelled') : undefined
-  const unrunHold =
-    expected &&
-    exit.startupUnanswered &&
-    close?.cause !== 'host-stop' &&
-    close?.cause !== 'user-stop' &&
-    close?.cause !== 'context-clear'
-      ? close?.quit
-        ? ('hostRestarted' as const)
-        : ('chatClosed' as const)
-      : undefined
-  // Publish death before drain/settlement so no frame shows working or answerable prompts; keep the sink to drain tail.
-  recordProviderChildEnd(session, {
-    generation: child.generation,
-    fence: child.fence,
-    cause: expected ? (close?.cause ?? 'evict') : 'exit',
-    reason: expected ? (close?.reason ?? null) : exit.reason,
-    ...(startFailure ? { failure: startFailure } : {}),
-    duringStartup: exitedDuringStartup,
-    ...(exit.endedBeforeAcquire ? { endedBeforeAcquire: true as const } : {}),
-    rootGone: true,
-    observedAt,
-    ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {}),
-    ...(outcomeLost ? { outcomeLost: true as const } : {}),
-    ...(expected && close ? { endedAt: close.requestedAt } : {})
-  })
+  const { startClose, startFailure, unrunRejection, unrunHold } = classifyStartupExitClose(
+    expected,
+    exitedDuringStartup,
+    close,
+    exit,
+    failure
+  )
+  recordProviderChildEnd(
+    session,
+    buildWorkspaceProviderChildEnd(
+      context.onWorkspaceChildExit,
+      sessionId,
+      child,
+      expected,
+      close,
+      exit,
+      startFailure,
+      exitedDuringStartup,
+      observation,
+      outcomeLost,
+      observedAt
+    )
+  )
   logProviderChildExit(context.logger, sessionId, child, {
     expected,
     failure,
@@ -146,17 +140,17 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     duringStartup: exitedDuringStartup
   })
   context.generationEnded(sessionId)
-  const endChild = (): void => {
-    context.startupAttempts?.childEnded(sessionId, child, {
-      byOrca: expected || !!close,
-      ...(closeFailure ? { failure: closeFailure, reason: close?.reason ?? exit.reason } : {})
-    })
-    if (session.child === child) {
-      session.child = null
-      session.workChanged?.()
-    }
-    context.publishStatus?.(sessionId)
-  }
+  const endChild = (): void =>
+    finalizeEndedProviderChild(
+      context,
+      session,
+      sessionId,
+      child,
+      expected,
+      close,
+      closeFailure,
+      exit.reason
+    )
   const wakeQueuedDelivery = async (): Promise<void> => {
     if (
       (await session.journal.reads.input({ kind: 'recoverable-submissions' })).submissions.some(

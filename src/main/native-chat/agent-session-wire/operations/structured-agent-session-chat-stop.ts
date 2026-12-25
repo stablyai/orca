@@ -1,3 +1,4 @@
+import { observeWorkspaceExit } from '../../../bots/workspace-stop-proof'
 // Atomically accept Stop/withdrawals/receipt before acting on the captured target.
 // Queue session-ending wind-down in the mutation’s tick; saved failures answer from the receipt.
 
@@ -120,6 +121,7 @@ export function mutateWithChatStop<TValue>(
             recorded: 'user-stop',
             observeClose
           })
+          observeWorkspaceExit(child, sessionId, envelope.clientOperationId)
         }
       } finally {
         const observed = child.exitObservation?.().close

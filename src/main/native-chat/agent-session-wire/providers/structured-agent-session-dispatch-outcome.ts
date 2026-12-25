@@ -27,3 +27,12 @@ export type AgentSessionDispatchOutcome =
     } & AgentJournalDispatchRejection)
   /** Unsettled calls never authorize automatic resend. */
   | { state: 'unknown'; reason: string }
+
+export type WorkspaceProcessTreeExitEvidence = {
+  /** True when exit was inferred solely from root pipe/stdio EOF without process-tree proof. */
+  inheritedPipeOnly?: boolean
+  /** Process group ID of the spawned provider root when known. */
+  pgid?: number
+  /** Observed descendant PIDs of the provider process tree when known. */
+  descendantPids?: readonly number[]
+}

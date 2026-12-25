@@ -1,6 +1,7 @@
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import type { PiRpcSessionDeps, PiRpcTurnDeps } from './rpc-session-contracts'
 import { PiBackgroundCompactionController } from './compaction/rpc-background-compaction'
+import { closeObservationFromProcessResult } from '../../native-chat/agent-session-wire/termination/structured-agent-session-exit-observation'
 import type { StructuredAgentSessionLifecycleEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { piExitFailure, piExitOutcomeLost } from './rpc-exit-classification'
@@ -53,6 +54,18 @@ export async function drainPiExitTimeline(input: {
     // Final transfer must not treat an already received backlog as startup work.
     input.unbindReadingControl?.()
   })
+}
+
+export function observePiExit(
+  session: Pick<PiRpcSession, 'input' | 'connection'>,
+  heldSends: ReadonlySet<string>,
+  observedAt: number
+): void {
+  session.input.events?.observeExit?.(
+    heldSends,
+    observedAt,
+    closeObservationFromProcessResult(session.connection)
+  )
 }
 
 export function piSessionEndedEvent(

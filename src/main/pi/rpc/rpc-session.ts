@@ -24,6 +24,7 @@ import {
   closeFailedPiSession,
   createPiSessionBackgroundCompaction,
   drainPiExitTimeline,
+  observePiExit,
   piBackgroundCompactionTurnHooks,
   piSessionEndedEvent
 } from './rpc-failure-cleanup'
@@ -285,7 +286,7 @@ export class PiRpcSession {
     this.historyCatchUp?.abort(error)
     this.publishedExit = true
     const observedAt = Date.now()
-    this.input.events?.observeExit?.(this.heldSends, observedAt)
+    observePiExit(this, this.heldSends, observedAt)
     const cause = (this.failure ??= error)
     this.dialogs.close()
     this.backgroundCompaction.close()

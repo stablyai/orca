@@ -14,6 +14,7 @@ import { noteStructuredAgentSessionProviderStarted } from '../startup/structured
 import type { StructuredAgentSessionStartupAttempt } from '../startup/structured-agent-session-startup-attempt-contract'
 import '../termination/structured-agent-session-child-exit'
 import { structuredAgentSessionEndedEventExit } from '../termination/structured-agent-session-child-exit-record'
+import { localNativeOwnerPid } from '../../../bots/workspace-stop-proof'
 import {
   applyStructuredRewindRecovery,
   readStructuredRewindRecovery,
@@ -91,6 +92,7 @@ export async function publishAttachedChild(
   const accountKey = owner === 'acquired' ? bound.accountKey : current?.accountKey
   const accountTarget = owner === 'acquired' ? bound.accountTarget : current?.accountTarget
   const startedFor = owner === 'acquired' ? input.startedFor : current?.startedFor
+  const resolvedPid = localNativeOwnerPid(context.deps.store.getRecord(sessionId))
   const child =
     owner === 'acquired'
       ? {
@@ -100,6 +102,7 @@ export async function publishAttachedChild(
           catalogSource: attempt.catalogSource,
           heldSends: () => context.deps.adapter.heldSends?.(sessionId),
           exitObservation: eventSink.exitObservation,
+          ...(resolvedPid === undefined ? {} : { pid: resolvedPid, pgid: resolvedPid }),
           ...(startedFor === undefined ? {} : { startedFor }),
           ...(permissionMode === undefined ? {} : { permissionMode }),
           ...(accountHome === undefined ? {} : { accountHome }),
@@ -138,6 +141,19 @@ export async function publishAttachedChild(
     candidate.child.outcomeLost = true
   }
   indexProviderChild(conversation, candidate.child)
+  if (
+    candidate.child.generation &&
+    typeof candidate.child.pid === 'number' &&
+    candidate.child.pid > 0
+  ) {
+    context.deps.onWorkspaceChildPublished?.({
+      sessionId,
+      fence: candidate.child.fence,
+      generation: candidate.child.generation,
+      pid: candidate.child.pid,
+      pgid: candidate.child.pgid ?? candidate.child.pid
+    })
+  }
   context.runtimeState.startFlights.published(sessionId, candidate.child)
   if (attempt.startup) {
     context.runtimeState.startupAttempts.published(
