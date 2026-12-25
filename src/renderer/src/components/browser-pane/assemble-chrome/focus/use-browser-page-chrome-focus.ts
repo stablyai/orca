@@ -1,3 +1,4 @@
+import type { BrowserPage } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   useCallback,
   useEffect,
@@ -28,7 +29,8 @@ const GUEST_ATTACH_WAIT_FRAMES = 120
 
 /** Share chrome/page focus ownership, blank-tab grabs and platform chords across local, client-hosted and streamed panes. */
 export function useBrowserPageChromeFocus({
-  browserTabId,
+  browserTab,
+  flashFeedback,
   workspaceId,
   isActive,
   chromeShortcutScope,
@@ -36,7 +38,8 @@ export function useBrowserPageChromeFocus({
   guestFocus,
   inputLocked = false
 }: {
-  browserTabId: string
+  browserTab: Pick<BrowserPage, 'id' | 'url' | 'loading'>
+  flashFeedback: (label: string) => void
   workspaceId: string
   isActive: boolean
   chromeShortcutScope: BrowserChromeShortcutScope
@@ -52,6 +55,7 @@ export function useBrowserPageChromeFocus({
   /** Set while a focus grab is in flight, so panes don't hand focus back to the guest mid-retry. */
   keepAddressBarFocusRef: MutableRefObject<boolean>
 } {
+  const browserTabId = browserTab.id
   useBrowserHistoryShortcut({ browserTabId, workspaceId, isActive, chromeShortcutScope })
   const consumeAddressBarFocusRequest = appStoreActions.consumeAddressBarFocusRequest
   const keepAddressBarFocusRef = useRef(false)
@@ -159,6 +163,9 @@ export function useBrowserPageChromeFocus({
   }, [browserTabId, isActive, startAddressBarFocusGrab])
 
   useBrowserAddressBarShortcut({
+    browserTab,
+    flashFeedback,
+    isActive,
     workspaceId,
     chromeShortcutScope,
     focusAddressBarNow: startAddressBarFocusGrab

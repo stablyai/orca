@@ -90,12 +90,14 @@ export function ClientHostedBrowserPagePane(props: Props) {
     isActiveRef.current = isActive
   }, [isActive, onUpdatePageState])
 
-  const guestFocus = useWebviewGuestFocus(webviewRef)
+  const zoom = useBrowserPageZoomFeedback()
   const shortcutOwner = { browserTabId: browserTab.id, workspaceId, isActive, chromeShortcutScope }
   const { startAddressBarFocusGrab } = useBrowserPageChromeFocus({
     ...shortcutOwner,
+    browserTab,
+    flashFeedback: (label) => zoom.feedbackBadgeRef.current?.flash(label),
     addressBarInputRef,
-    guestFocus
+    guestFocus: useWebviewGuestFocus(webviewRef)
   })
   // Resume the edit before attach sync writes the guest URL, or the saved draft is overwritten first.
   const { addressBarValue, setAddressBarValue, setAddressBarValueFromPage, addressBarEditSession } =
@@ -105,7 +107,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
       addressBarInputRef,
       startAddressBarFocusGrab
     })
-  const zoom = useBrowserPageZoomFeedback()
   const reload = useBrowserPageReloadActions({
     browserTab: initialization.reloadPage,
     onInitializationAction: initialization.initializationAction,

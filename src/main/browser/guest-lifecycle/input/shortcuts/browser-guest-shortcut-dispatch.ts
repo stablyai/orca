@@ -197,6 +197,12 @@ export function forwardGuestShortcutInput(
       renderer.focus()
     }
     renderer.send('ui:focusBrowserAddressBar', { browserPageId: browserTabId })
+  } else if (chord === 'browser.copyPageUrl') {
+    // Only the guest preload can tell whether an Option chord would type into a field.
+    if (textInputOwnsComposition(input) || shortcutProducesText(input, process.platform)) {
+      return false
+    }
+    renderer.send('ui:copyBrowserPageUrl', { browserPageId: browserTabId })
   } else if (chord === 'browser.showHistory') {
     renderer.send('ui:showBrowserHistory', { browserPageId: browserTabId })
   } else if (chord === 'browser.hardReload') {
@@ -295,6 +301,7 @@ export function forwardGuestShortcutInput(
 // In precedence order: the first match wins, for the dispatch chain and the plugin-claim exclusion alike.
 const BROWSER_PAGE_CHORDS = [
   'browser.focusAddressBar',
+  'browser.copyPageUrl',
   'browser.showHistory',
   'browser.hardReload',
   'browser.reload',

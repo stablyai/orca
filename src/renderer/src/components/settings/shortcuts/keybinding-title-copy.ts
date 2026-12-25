@@ -102,6 +102,7 @@ const STATIC_TITLE_COPY = {
   'browser.hardReload': () => translate('keybindings.title.6bd12f3071', 'Hard reload browser page'),
   'browser.focusAddressBar': () =>
     translate('keybindings.title.2f2961bebf', 'Focus browser address bar'),
+  'browser.copyPageUrl': () => translate('keybindings.title.browserCopyPageUrl', 'Copy page URL'),
   'browser.grabElement': () => translate('keybindings.title.23350d5072', 'Grab page element'),
   'browser.annotateElement': () =>
     translate('keybindings.title.69b2b72c98', 'Annotate page element'),

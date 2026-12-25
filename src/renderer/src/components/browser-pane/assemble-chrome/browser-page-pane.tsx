@@ -145,10 +145,11 @@ export function BrowserPagePane({
     focusGuestNow: focusWebviewNow,
     keepAddressBarFocusRef
   } = useBrowserPageChromeFocus({
-    browserTabId: browserTab.id,
     workspaceId,
     isActive,
     chromeShortcutScope,
+    browserTab,
+    flashFeedback: (label) => zoom.feedbackBadgeRef.current?.flash(label),
     addressBarInputRef,
     guestFocus,
     inputLocked
