@@ -260,7 +260,10 @@ export const VERIFY_CHECKS = [
   {
     // CI's predicate, narrowed locally to sources with translation evidence.
     name: 'localization extraction',
-    args: ['config/scripts/localization/source-extraction/verify-localization-extraction.mjs'],
+    args: [
+      'config/scripts/localization/source-extraction/verify-localization-extraction.mjs',
+      '--translation-calls-only'
+    ],
     matches: (files, { readVersions }) => {
       const evidence = translationEvidence(readVersions)
       return files.some(
