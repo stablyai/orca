@@ -222,3 +222,85 @@ describe('CR4-4: collapseAll drops a failed restore pending so it cannot re-open
     await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true }, 'retry restored S0_N (a open, b/c folded)')
   })
 })
+
+describe('WB-1 (CR6): leaving N for a filter drops a failed S0_N restore pending so the retry cannot fold it back', () => {
+  it('N with a failed S0_N restore pending → enter F(a) → a later layout change keeps a open', async () => {
+    writeLayout({ 'f-a': true, 'f-b': true, 'f-c': true })
+    const h = mountFilter()
+    // Enter F(a) from N (S0_N = all folded): a opens.
+    await h.run(() => h.propsFor('f-a').onToggleFolder())
+    await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true }, 'after F(a)')
+    // Leave F(a) with the save failing: back to N with the S0_N restore (all folded) pending.
+    failNextLock = true
+    await h.run(() => h.propsFor('f-a').onToggleFolder())
+    await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true }, 'failed S0_N restore left folds as they were')
+    expect(h.propsFor('f-a').folderPressed, 'back to N').toBe(false)
+
+    // Entering F(a) again is an explicit open: it drops the stale pending restore.
+    await h.run(() => h.propsFor('f-a').onToggleFolder())
+    expect(h.propsFor('f-a').folderPressed, 'F(a) on').toBe(true)
+
+    // Any later layout change notifies the retry effect. The stale all-folded S0_N must not run.
+    await act(async () => {
+      await saveFolders((layout) => ({
+        ...layout,
+        folders: layout.folders.map((f) => ({ ...f, folded: f.id === 'f-b' }))
+      }))
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': false }, 'stale S0_N restore must not fold a back')
+  })
+
+  it('N with a failed S0_N restore pending → 全部展开 → a later layout change keeps every folder open', async () => {
+    writeLayout({ 'f-a': true, 'f-b': true, 'f-c': true })
+    const h = mountFilter()
+    await h.run(() => h.propsFor('f-a').onToggleFolder())
+    await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true }, 'after F(a)')
+    failNextLock = true
+    await h.run(() => h.propsFor('f-a').onToggleFolder())
+    await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true }, 'failed S0_N restore left folds as they were')
+
+    // 全部展开 in N opens every visible folder and drops the stale pending restore (its own save
+    // notification is the layout change the retry effect would react to).
+    await h.run(() => h.current().filter.expandAllFolders())
+    await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false }, 'after 全部展开 in N')
+    await act(async () => {
+      await saveFolders((layout) => ({
+        ...layout,
+        folders: layout.folders.map((f) => ({ ...f, folded: false }))
+      }))
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false }, 'stale S0_N restore must not fold back')
+  })
+
+  it('N with a failed S0_N restore pending → enter G → a later layout change keeps the hit folders open', async () => {
+    writeLayout({ 'f-a': true, 'f-b': true, 'f-c': true })
+    const h = mountFilter()
+    await h.run(() => h.propsFor('f-a').onToggleFolder())
+    await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true }, 'after F(a)')
+    failNextLock = true
+    await h.run(() => h.propsFor('f-a').onToggleFolder())
+    await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true }, 'failed S0_N restore left folds as they were')
+
+    // Entering G unfolds every hit folder and drops the stale pending restore.
+    await h.run(() => h.propsFor('f-a').onToggleGlobal())
+    expect(h.propsFor('f-a').globalPressed, 'G on').toBe(true)
+    await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false }, 'after G')
+
+    await act(async () => {
+      await saveFolders((layout) => ({
+        ...layout,
+        folders: layout.folders.map((f) => ({ ...f, folded: f.id === 'f-b' || f.id === 'f-c' }))
+      }))
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true }, 'stale S0_N restore must not fold a back')
+  })
+})

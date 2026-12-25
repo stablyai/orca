@@ -67,7 +67,7 @@ describe('FolderFilterBar (12-26 S-EXIT-5/6/7/8: empty-state row only, Exit filt
 
 describe('S-EXIT-8: zh locale Exit filter label', () => {
   beforeAll(async () => {
-    i18n.addResourceBundle('zh', 'translation', zhCatalog as never, true, true)
+    i18n.addResourceBundle('zh', 'translation', zhCatalog, true, true)
     await i18n.changeLanguage('zh')
   })
   afterAll(async () => {

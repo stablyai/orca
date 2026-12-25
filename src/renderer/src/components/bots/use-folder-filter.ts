@@ -161,8 +161,9 @@ export function useFolderFilter(
     const now = snapshotNow()
     const snapN = state.snapN ?? now
     // Entering a source ends R18's no-replay: 全部收起 keeps one-source exits folded only until the
-    // next source is entered.
-    commit({ ...state, global: true, snapN, snapG: now, col: false })
+    // next source is entered. It also drops a failed S0_N restore still pending in N: the entry's
+    // unfold supersedes it, so the retry effect cannot fold the folders the user just opened back.
+    commit({ ...state, global: true, snapN, snapG: now, col: false, pending: null })
     unfold(hitFolderIds(view, rows), () => current.current.global)
   }, [commit, drop, snapshotNow, unfold, view, rows])
 
@@ -182,8 +183,9 @@ export function useFolderFilter(
       }
       folders.add(folderId)
       // Entering a source ends R18's no-replay: 全部收起 keeps one-source exits folded only until
-      // the next source is entered.
-      commit({ ...state, global: state.global, folders, snapN, snapF, col: false })
+      // the next source is entered. It also drops a failed S0_N restore still pending in N: the
+      // entry's unfold supersedes it, so the retry effect cannot fold the folder the user just opened.
+      commit({ ...state, global: state.global, folders, snapN, snapF, col: false, pending: null })
       unfold(new Set([folderId]), () => current.current.folders.has(folderId))
     },
     [commit, drop, snapshotNow, unfold]
@@ -287,10 +289,16 @@ export function useFolderFilter(
     () => visibleRows.filter((row) => row.kind !== 'folder'),
     [visibleRows]
   )
-  /** Opens every visible folder (folder level only, R22); rewrites no snapshot (R23). */
+  /** Opens every visible folder (folder level only, R22); rewrites no snapshot (R23). An explicit
+   *  全部展开 supersedes a failed restore still pending: dropping it stops the retry effect from
+   *  writing the old snapshot back and folding the folders the user just opened. */
   const expandAll = useCallback((): void => {
+    const state = current.current
+    if (state.pending) {
+      commit({ ...state, pending: null })
+    }
     expandAllFoldWrites(visibleRows)
-  }, [visibleRows])
+  }, [commit, visibleRows])
 
   const folderProps = useCallback(
     (row: FolderRow<Entry>) => ({

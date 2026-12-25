@@ -13,6 +13,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeTestBot } from '../../../../shared/bots/core/bot.test-fixture'
 import { botSidebarEntryKey } from './hosts/bot-sidebar-entry-keys'
+import type { FolderRow } from './folders/bot-sidebar-folders'
 import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
 import { useBotSidebarList } from './sidebar/use-bot-sidebar-list'
 
@@ -61,13 +62,12 @@ function statusEntries(): [string, AgentStatusEntry][] {
   return out
 }
 
-const looseFolderRow = () =>
-  ({
-    kind: 'folder',
-    id: 'folder:none',
-    folder: { id: 'none', name: 'none', icon: 'Layers', folded: false, keys: [] },
-    members: []
-  }) as never
+const looseFolderRow = (): FolderRow<Entry> => ({
+  kind: 'folder',
+  id: 'folder:none',
+  folder: { id: 'none', name: 'none', icon: 'Layers', folded: false, keys: [] },
+  members: []
+})
 
 beforeEach(() => {
   vi.stubGlobal('navigator', { locks: { request: async (_: string, run: () => boolean) => run() } })
@@ -86,7 +86,7 @@ beforeEach(() => {
         folderPath: `/home/me/.orca/bots/${b.id}`
       })
     ),
-    agentStatusByPaneKey: acceptedAgentStatuses(statusEntries()) as never,
+    agentStatusByPaneKey: acceptedAgentStatuses(statusEntries()),
     collapsedGroups: new Set<string>()
   })
 })
@@ -126,7 +126,7 @@ describe('useBotSidebarList topCount (CR4-3): measured on the filtered rows, not
           k,
           { ...e, state: e.worktreeId === folderWorkspaceKey('fw-a') ? 'working' : 'done' }
         ])
-      ) as never
+      )
     })
     const hook = renderHook(() => useBotSidebarList(ENTRIES, null, null, false, true))
     const current = () => hook.result.current!
