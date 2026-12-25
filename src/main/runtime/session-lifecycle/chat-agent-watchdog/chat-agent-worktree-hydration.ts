@@ -1,9 +1,10 @@
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
-/** A headless host fills its tab list only when a client asks for it; after an Orca restart with nothing
+/** `terminals` is the caller's census of the PTY map, counted in its own raw-read baseline row.
+ *  A headless host fills its tab list only when a client asks for it; after an Orca restart with nothing
  *  attached, the watchdog asks for every workspace that has a live terminal here, as a client's list would. */
 export function hydrateChatAgentWorktrees(
-  ptys: Iterable<RuntimePtyWorktreeRecord>,
+  terminals: Iterable<RuntimePtyWorktreeRecord>,
   hydrated: Set<string>,
   host: {
     hasTabs: (worktreeId: string) => boolean
@@ -13,7 +14,7 @@ export function hydrateChatAgentWorktrees(
     ) => void
   }
 ): void {
-  for (const pty of ptys) {
+  for (const pty of terminals) {
     const { worktreeId } = pty
     if (
       pty.connected &&
