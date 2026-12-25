@@ -595,7 +595,7 @@ describe('orchestration db perf contracts', () => {
     expect(idsCall.queries.every((q) => !q.sql.includes('SELECT *'))).toBe(true)
   })
 
-  it('finds urgent mail through its partial index, without reading the mail held beside it', () => {
+  it('finds urgent mail through idx_messages_mail_wake_candidate in sequence order without TEMP B-TREE', () => {
     const db = new OrchestrationDb(':memory:')
     dbs.push(db)
     const { queries } = captureSelectPlans(db, () =>
@@ -607,8 +607,118 @@ describe('orchestration db perf contracts', () => {
     )
     expect(queries).toHaveLength(1)
     expect(queries[0]!.plan[0]).toBe(
-      'SEARCH messages USING INDEX idx_messages_undelivered_urgent (to_handle=? AND sequence>?)'
+      'SEARCH messages USING INDEX idx_messages_mail_wake_candidate (to_handle=? AND rowid>?)'
     )
     expect(queries[0]!.plan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
+  })
+
+  it('drops idx_messages_undelivered_urgent on open and returns the same urgent mail in order', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-orch-db-drop-urgent-index-'))
+    tempDirs.push(dir)
+    const filename = join(dir, 'orchestration.db')
+
+    const initial = new OrchestrationDb(filename)
+    const run = initial.createRun({
+      objective: 'drop urgent index upgrade check',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const insertMessage = initial.db.prepare(
+      `INSERT INTO messages (
+        id, run_id, delivery_contract, from_handle, to_handle, subject, body,
+        type, priority, read, delivered_at, pointer_enter_pending
+      ) VALUES (?, ?, 'current_delivery', 'orca_session_id:peer', ?, 's', 'b', ?, ?, ?, ?, 0)`
+    )
+    insertMessage.run(
+      'msg_before_cursor',
+      run.id,
+      'orca_session_id:chat',
+      'question',
+      'normal',
+      0,
+      null
+    )
+    insertMessage.run(
+      'msg_normal_held',
+      run.id,
+      'orca_session_id:chat',
+      'status',
+      'normal',
+      0,
+      null
+    )
+    insertMessage.run('msg_question', run.id, 'orca_session_id:chat', 'question', 'normal', 0, null)
+    insertMessage.run(
+      'msg_urgent_status',
+      run.id,
+      'orca_session_id:chat',
+      'status',
+      'urgent',
+      0,
+      null
+    )
+    insertMessage.run(
+      'msg_escalation',
+      run.id,
+      'orca_session_id:chat',
+      'escalation',
+      'normal',
+      0,
+      null
+    )
+    insertMessage.run(
+      'msg_delivered_question',
+      run.id,
+      'orca_session_id:chat',
+      'question',
+      'normal',
+      0,
+      '2026-12-20T00:00:00.000Z'
+    )
+    insertMessage.run(
+      'msg_read_urgent',
+      run.id,
+      'orca_session_id:chat',
+      'status',
+      'urgent',
+      1,
+      null
+    )
+    insertMessage.run(
+      'msg_other_mailbox',
+      run.id,
+      'orca_session_id:other',
+      'question',
+      'urgent',
+      0,
+      null
+    )
+    // Simulate an hourly-build DB that still carries the dropped partial index.
+    initial.db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_undelivered_urgent
+      ON messages(to_handle, sequence)
+      WHERE read = 0 AND delivered_at IS NULL AND pointer_enter_pending = 0
+        AND delivery_contract = 'current_delivery'
+        AND (type IN ('escalation', 'question') OR priority = 'urgent')`)
+    initial.close()
+
+    const reopened = new OrchestrationDb(filename)
+    dbs.push(reopened)
+    const indexes = reopened.db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'messages'")
+      .all()
+      .map((row) => String(row.name))
+    expect(indexes).toContain('idx_messages_mail_wake_candidate')
+    expect(indexes).not.toContain('idx_messages_undelivered_urgent')
+
+    const rows = selectUndeliveredMailOwnership(reopened, 'orca_session_id:chat', undefined, {
+      urgentOnly: true,
+      afterSequence: 1,
+      limit: 50
+    })
+    expect(rows.map((row) => [row.id, row.sequence])).toEqual([
+      ['msg_question', 3],
+      ['msg_urgent_status', 4],
+      ['msg_escalation', 5]
+    ])
   })
 })
