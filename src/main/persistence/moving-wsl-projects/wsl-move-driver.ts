@@ -243,6 +243,8 @@ async function moveQuiesced(
   // Still short of `blobs-transferred`: no commit can exist yet, so a refusal here always resets.
   await proveStillExited(deps, quiesced, prepared)
   stopIfCancelled()
+  // Before `blobs-transferred`, so a failed write resets without the host's answer.
+  deps.keepUnsavedEdits(staged)
   const transferred = advanceWslMove(deps, staged, 'blobs-transferred')
   deps.progress({
     distro,

@@ -18,6 +18,7 @@ import type {
 import {
   emptyOverlayBucket,
   isOverlayBucketEmpty,
+  isStagedDraftsKey,
   MIGRATED_WINDOW_KEY,
   sameOverlayDraft,
   sameOverlayMeta,
@@ -25,6 +26,7 @@ import {
   type PersistedServerOverlay,
   type WindowOverlayBucket
 } from './remote-server-desktop-overlay-parse'
+import { isMovedDraftsKey, mergeMovedDrafts } from './remote-server-moved-drafts'
 
 export function migrateStoredSessionIntoOverlay(
   environmentId: string,
@@ -102,7 +104,9 @@ export function applyOverlayPatchToEntry(
   windowKey: string,
   patch: PureClientDesktopOverlayPatch,
   isWindowLive?: (key: string) => boolean,
-  heldOutside?: OverlayHeldOutsideWindow
+  heldOutside?: OverlayHeldOutsideWindow,
+  /** The window reloads after a move and has not read the moved edits yet. */
+  keepMovedDrafts = false
 ): boolean {
   let changed = false
   const bucket = entry.byWindow[windowKey] ?? emptyOverlayBucket()
@@ -110,7 +114,9 @@ export function applyOverlayPatchToEntry(
     for (const [otherKey, otherBucket] of Object.entries(entry.byWindow)) {
       if (
         otherKey === windowKey ||
-        (otherKey !== MIGRATED_WINDOW_KEY && isWindowLive?.(otherKey))
+        (otherKey !== MIGRATED_WINDOW_KEY && isWindowLive?.(otherKey)) ||
+        isStagedDraftsKey(otherKey) ||
+        (keepMovedDrafts && isMovedDraftsKey(otherKey))
       ) {
         continue
       }
@@ -230,7 +236,8 @@ export function removeWorkspacesFromOverlayEntry(
         changed = true
       }
     }
-    if (isOverlayBucketEmpty(bucket)) {
+    // An empty staged bucket still waits for text first typed while a move commits.
+    if (isOverlayBucketEmpty(bucket) && !isStagedDraftsKey(winKey)) {
       delete entry.byWindow[winKey]
     }
   }
@@ -239,15 +246,18 @@ export function removeWorkspacesFromOverlayEntry(
 
 export function mergeOverlayEntry(
   entry: PersistedServerOverlay | undefined,
-  tabSelection: PureClientDesktopOverlay['tabSelectionByWorktree'] = {}
+  tabSelection: PureClientDesktopOverlay['tabSelectionByWorktree'] = {},
+  saved?: WorkspaceSessionState
 ): PureClientDesktopOverlay | null {
   const browserPagesByWorkspace: Record<string, readonly BrowserPage[]> = {}
   const browserTabMetaByWorkspace: Record<string, PureClientDesktopBrowserTabMeta> = {}
   const draftsByKey = new Map<string, PersistedOpenFile>()
   const byWindow = entry?.byWindow ?? {}
-  const keys = Object.keys(byWindow).sort((a, b) =>
-    a === MIGRATED_WINDOW_KEY ? -1 : b === MIGRATED_WINDOW_KEY ? 1 : a.localeCompare(b)
-  )
+  const keys = Object.keys(byWindow)
+    .filter((key) => !isStagedDraftsKey(key) && !isMovedDraftsKey(key))
+    .sort((a, b) =>
+      a === MIGRATED_WINDOW_KEY ? -1 : b === MIGRATED_WINDOW_KEY ? 1 : a.localeCompare(b)
+    )
   for (const winKey of keys) {
     const bucket = byWindow[winKey]!
     Object.assign(browserPagesByWorkspace, bucket.browserPages)
@@ -255,6 +265,9 @@ export function mergeOverlayEntry(
     for (const [tabKey, file] of Object.entries(bucket.drafts)) {
       draftsByKey.set(tabKey, file)
     }
+  }
+  if (entry) {
+    mergeMovedDrafts(entry, draftsByKey, saved)
   }
   const openFilesWithDrafts: Record<string, PersistedOpenFile[]> = {}
   for (const file of draftsByKey.values()) {

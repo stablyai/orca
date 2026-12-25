@@ -59,6 +59,7 @@ export type LayoutFrameBuildHolds = {
   bindsRows?: boolean
   /** A paired server's frames bring an unsaved text only when its tab arrives from another window. */
   draftsOnArrivalOnly?: boolean
+  isSplitAcrossWindows?: (workspaceKey: string) => boolean
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -114,7 +115,8 @@ function patchFromSlices(
     holds.keepsTerminalLayout,
     holds.newRowFields,
     heldWithLocalEmptyGroups(state, keys, holds.held),
-    holds.draftsOnArrivalOnly
+    holds.draftsOnArrivalOnly,
+    holds.isSplitAcrossWindows
   )
 }
 
