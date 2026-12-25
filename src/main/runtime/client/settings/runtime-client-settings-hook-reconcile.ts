@@ -76,11 +76,12 @@ export async function runManagedHookReconcile(args: {
   }
   const { applyAgentStatusHooksEnabled } =
     await import('../../../agent-hooks/installation/managed-agent-hook-controls')
+  // COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop with the bridge.
+  const keepSharedEntries = isWslHostOrcadProcess()
   const statuses = await applyAgentStatusHooksEnabled(enabled, settings, {
     cleanupOnly,
     agents: hermesOnly ? ['hermes'] : undefined,
-    // COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop with the bridge.
-    keepSharedEntries: isWslHostOrcadProcess(),
+    keepSharedEntries,
     shouldHydrateShellPath: getAppEnvironment().isPackaged(),
     onInstallError: recordManagedHookInstallFailure,
     shouldContinue: (agent) => {
@@ -97,7 +98,8 @@ export async function runManagedHookReconcile(args: {
   if (heldProof && hermesOnly) {
     releaseHeldHermesRepair(heldProof, claimOwner, statuses)
   }
-  return statuses
+  // A WSL host keeps its shared hooks, so off returns plain readings, not removals.
+  return !enabled && keepSharedEntries ? [] : statuses
 }
 
 const latestHookSwitch = new WeakMap<RuntimeClientSettingsController, RuntimeClientSettingsUpdate>()
@@ -122,8 +124,7 @@ export async function updateNamingHooksLeft(
 
 async function failedHookRemovals(statuses: readonly AgentHookInstallStatus[]) {
   const failed = statuses.filter((status) => status.state === 'error')
-  // A WSL host keeps its shared hooks: these are then plain readings, not removals.
-  if (!failed.length || isWslHostOrcadProcess()) {
+  if (!failed.length) {
     return []
   }
   const { scanText } =

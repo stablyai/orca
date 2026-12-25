@@ -584,6 +584,12 @@ it.each([undefined, { version: 3, phase: 'settled' }] as const)(
 
     expect(await Promise.all([flip(false), flip(true)])).toEqual([undefined, undefined])
     expect(await flip(false)).toEqual(['cursor'])
+    if (process.platform === 'linux') {
+      store.updateSettings({ agentStatusHooksEnabled: true })
+      vi.stubEnv('ORCA_WSL_ORCAD_HOST', '1')
+      vi.stubEnv('WSL_DISTRO_NAME', 'Ubuntu')
+      expect(await flip(false)).toBeUndefined()
+    }
   }
 )
 
