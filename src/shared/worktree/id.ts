@@ -62,7 +62,19 @@ export function worktreeIdentityKey(worktreeId: string): string {
 
 /** Preserve folder-workspace instance suffixes: several sessions share one directory and must not steal sibling PTYs. Normalize path spelling only. */
 export function worktreeIdsEqual(left: string, right: string): boolean {
+  if (left === right && typeof left === 'string') {
+    return true
+  }
   return worktreeIdentityKey(left) === worktreeIdentityKey(right)
+}
+
+export function localWorktreeIdentityKey(worktreeId: string, platform: NodeJS.Platform): string {
+  const parsed = splitWorktreeId(worktreeId)
+  if (!parsed || !parsed.repoId || !parsed.worktreePath) {
+    return worktreeId
+  }
+  const { path, suffix } = splitFolderWorkspaceSuffix(parsed.worktreePath)
+  return `${parsed.repoId}${WORKTREE_ID_SEPARATOR}${normalizeRuntimePathForLocalPlatform(path, platform)}${suffix}`
 }
 
 /** Whether two local worktree IDs name the same checkout on `platform` (macOS NFC, Windows/WSL path syntax, Linux byte-exact). */
@@ -74,15 +86,7 @@ export function namesSameLocalWorktreePath(
   if (leftId === rightId) {
     return true
   }
-  const keyOf = (worktreeId: string): string => {
-    const parsed = splitWorktreeId(worktreeId)
-    if (!parsed || !parsed.repoId || !parsed.worktreePath) {
-      return worktreeId
-    }
-    const { path, suffix } = splitFolderWorkspaceSuffix(parsed.worktreePath)
-    return `${parsed.repoId}${WORKTREE_ID_SEPARATOR}${normalizeRuntimePathForLocalPlatform(path, platform)}${suffix}`
-  }
-  return keyOf(leftId) === keyOf(rightId)
+  return localWorktreeIdentityKey(leftId, platform) === localWorktreeIdentityKey(rightId, platform)
 }
 
 export function splitWorktreeId(worktreeId: string): ParsedWorktreeId | null {

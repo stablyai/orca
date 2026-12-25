@@ -3,6 +3,7 @@ import {
   CURSOR_OTHER_MODELS_BUCKET_NAME
 } from '../rate-limits/cursor-usage-buckets'
 import type {
+  ExtraUsageBalance,
   PrepaidAccountBalance,
   ProviderRateLimits,
   RateLimitBucket,
@@ -43,7 +44,8 @@ const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   cursor: 'Cursor',
   copilot: 'Copilot',
   muse: 'Muse',
-  deepseek: 'DeepSeek'
+  deepseek: 'DeepSeek',
+  'mistral-vibe': 'Mistral Vibe'
 } satisfies Record<ProviderRateLimits['provider'], string>
 
 // A provider id from a newer host falls back to the id itself.
@@ -53,7 +55,27 @@ export function getProviderDisplayName(provider: string): string {
     : provider
 }
 
-export function hasUsageData(provider: ProviderUsageWindows): boolean {
+type SpendWithoutLimit = Extract<ExtraUsageBalance, { unit: 'currency' }> & { spent: number }
+
+/** Spend reported with no limit or balance beside it, which does not prove the account is unlimited. */
+export function isSpendWithoutLimit(
+  extra: ExtraUsageBalance | null | undefined
+): extra is SpendWithoutLimit {
+  return (
+    extra?.unit === 'currency' &&
+    extra.enabled &&
+    extra.spent !== null &&
+    extra.spendLimit === null &&
+    extra.balance === null
+  )
+}
+
+/** Everything the desktop shows; mobile has no spend label, so it asks hasWindowsOrPrepaidBalance. */
+export function hasUsageData(provider: ProviderRateLimits): boolean {
+  return hasWindowsOrPrepaidBalance(provider) || isSpendWithoutLimit(provider.extraUsage)
+}
+
+export function hasWindowsOrPrepaidBalance(provider: ProviderUsageWindows): boolean {
   return Boolean(
     provider.session ||
     provider.weekly ||

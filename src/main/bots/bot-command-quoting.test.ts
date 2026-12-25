@@ -8,10 +8,10 @@ import type { ReportFollowUpAction } from '../../shared/orchestration/mailbox/or
 import { BOT_ROSTER_COMMANDS } from '../../shared/bot-roster'
 import { makeTestBot } from './bot.test-fixture'
 import { generatedBotHomeFiles } from './bot-home'
-import { WAKING_PLACE_REFUSAL } from './bot-owner-writes'
+import { WAKING_PLACE_REFUSAL } from './access/bot-owner-writes'
 import { botRulesBlock } from './bot-preamble'
-import { botRequestView, type BotRequestRecord } from './bot-request-view'
-import { BOT_UNANSWERED_QUESTION_NOTE } from './bot-unanswered-question-note'
+import { botRequestView, type BotRequestRecord } from './requests/bot-request-view'
+import { unansweredQuestionNoteText } from './bot-unanswered-question-note'
 
 // A flag value in double quotes holding a placeholder (`<words>` or `...`) the agent fills in.
 const FREE_TEXT_IN_DOUBLE_QUOTES = /--[a-z-]+ "[^"\n]*(?:<[^>"\n]*>|\.\.\.)[^"\n]*"/
@@ -76,7 +76,7 @@ describe('commands shown to a bot', () => {
     const told = [
       ...generatedBotHomeFiles(makeTestBot()).map((file) => file.text),
       botRulesBlock('claude'),
-      BOT_UNANSWERED_QUESTION_NOTE,
+      unansweredQuestionNoteText(),
       WAKING_PLACE_REFUSAL,
       ...BOT_ROSTER_COMMANDS,
       formatMessageBanner(mail),

@@ -3,7 +3,7 @@ import { isAbsolute, join } from 'node:path'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { findCodexStoreRollout } from '../../../codex/history/rollouts/codex-store-rollout'
+import { findCodexThreadRollout } from '../../../codex/history/rollouts/codex-store-rollout'
 import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-record-launch-directory'
 import { structuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-metadata'
 import type { StructuredAgentTranscriptImport } from '../../../native-chat/conversation-adoption/structured-agent-cli-conversations'
@@ -98,7 +98,8 @@ export async function structuredSessionRecoveryOptions(
         })
       }
       if (assertCurrent && provider === 'codex') {
-        return findCodexStoreRollout(store, source.providerSessionId, {
+        return findCodexThreadRollout(store, source.providerSessionId, {
+          launchEnv,
           assertCurrent,
           strictErrors: true
         })

@@ -20,14 +20,12 @@ vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
   runtimeEnvironmentSupportsCapabilities: vi.fn(async () => [true])
 }))
 
-vi.mock('./use-native-chat-file-link-context', () => ({
-  useNativeChatFileLinkContext: () => ({
-    worktreeId: 'folder:fw-remote',
-    worktreePath: '/home/dev/.local/share/orca/bots/helper',
-    runtimeEnvironmentId: 'env-remote',
-    sourceTabId: 'tab-1'
-  })
-}))
+const fileLinkContext = {
+  worktreeId: 'folder:fw-remote',
+  worktreePath: '/home/dev/.local/share/orca/bots/helper',
+  runtimeEnvironmentId: 'env-remote',
+  sourceTabId: 'tab-1'
+}
 
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 6; i += 1) {
@@ -67,10 +65,10 @@ describe('useNativeChatTabFileLinkExistence hidden-tab gating', () => {
     useAppStore.setState(initialState)
   })
 
-  it('defers turn-end and host-return rechecks while hidden and flushes 1 coalesced recheck when visible', async () => {
+  it('keeps the last file answer while hidden and refreshes it when the host returns and the chat resumes', async () => {
     const { result, rerender } = renderHook(
       ({ isVisible, isWorking }: { isVisible: boolean; isWorking: boolean }) => {
-        const existence = useNativeChatTabFileLinkExistence('tab-1', isVisible)
+        const existence = useNativeChatTabFileLinkExistence(fileLinkContext, isVisible)
         useRecheckNativeChatFileLinksWhenSettled(existence, isWorking)
         return existence
       },
@@ -81,11 +79,12 @@ describe('useNativeChatTabFileLinkExistence hidden-tab gating', () => {
     const watcher = existence.watch()
     const unsubscribe = watcher.subscribe(() => {})
     try {
-      watcher.getSnapshot().check(linkFor('/home/dev/reports/preview.html'))
+      const link = linkFor('/home/dev/reports/preview.html')
+      watcher.getSnapshot().check(link)
       await flush()
-      expect(callRuntimeRpc).toHaveBeenCalledTimes(1)
+      expect(watcher.getSnapshot().peek(link)).toBe(true)
 
-      // Hide the tab, then end two turns and bump host revision while hidden: 0 RPCs should fire.
+      vi.mocked(callRuntimeRpc).mockResolvedValue([{ exists: false }])
       rerender({ isVisible: false, isWorking: true })
       rerender({ isVisible: false, isWorking: false })
       rerender({ isVisible: false, isWorking: true })
@@ -94,12 +93,11 @@ describe('useNativeChatTabFileLinkExistence hidden-tab gating', () => {
         replaceRuntimeEnvironmentRevisions([{ id: 'env-remote', createdAt: 1, pairingRevision: 2 }])
       })
       await flush()
-      expect(callRuntimeRpc).toHaveBeenCalledTimes(1)
+      expect(watcher.getSnapshot().peek(link)).toBe(true)
 
-      // Flip back to visible: exactly 1 coalesced recheck fires.
       rerender({ isVisible: true, isWorking: false })
       await flush()
-      expect(callRuntimeRpc).toHaveBeenCalledTimes(2)
+      expect(watcher.getSnapshot().peek(link)).toBe(false)
     } finally {
       unsubscribe()
     }

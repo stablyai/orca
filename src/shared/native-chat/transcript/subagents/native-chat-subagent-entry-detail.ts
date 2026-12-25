@@ -18,7 +18,8 @@ export function subagentEntryDetail(entry: NativeChatSubagentEntry): string | nu
     working && entry.operation
       ? formatAgentToolPreviewLine(
           { toolName: entry.operation.toolName, toolInput: entry.operation.input },
-          false
+          false,
+          true
         )
       : ''
   // Lines become separate clauses, so list items don't run together on one row.
@@ -78,6 +79,14 @@ function maskCodeSpans(text: string): { masked: string; restore: (value: string)
   }
 }
 
+/** The task's own name: empty when the host had none and wrote its `subagent` placeholder, whose ordinal stays. */
+export function subagentGivenName(label: string): string {
+  return label
+    .trim()
+    .replace(/^subagent(?=\s+\d+$|$)/i, '')
+    .trim()
+}
+
 /** `claude-opus-5-5` reads as `Opus 5.5`, `gpt-5.5` as `GPT-5.5`: the chat already names the provider. */
 export function subagentModelLabel(model: string): string {
   return claudeListedModelLabel(model.trim()).replace(/^GPT (\d)/, 'GPT-$1')
@@ -100,7 +109,7 @@ export function subagentRoleLabel(
 
 /** `Opus 5.5 · High`, from whichever the provider reported. */
 export function subagentEntryRunsOn(
-  entry: NativeChatSubagentEntry,
+  entry: Pick<NativeChatSubagentEntry, 'model' | 'effort'>,
   say: NativeChatSessionOptionSay
 ): string | null {
   const model = entry.model?.trim() ? subagentModelLabel(entry.model) : null

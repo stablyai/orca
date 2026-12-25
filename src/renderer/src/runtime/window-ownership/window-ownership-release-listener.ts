@@ -91,7 +91,7 @@ function collectPtyWorkspaceMap(
 }
 
 /**
- * Flush drafts for departing workspaces without letting a slow async lane starve the session write (F2):
+ * Flush drafts for departing workspaces without letting a slow async lane starve the session write:
  * 1. Flush synchronous editor buffers and start the session write immediately.
  * 2. In parallel, flush any async editor frames (followed by a follow-up session write) and settle chat drafts.
  */
@@ -190,7 +190,7 @@ function waitWithBudget(
 }
 
 /**
- * Renderer side of the §4.2 quiesce handshake: hold pty:write for departing workspaces,
+ * Renderer side of the quiesce handshake: hold pty:write for departing workspaces,
  * flush pending drafts and session view patches (bounded within 1 s, no prompt), then reply ownership:released.
  */
 export function installWindowOwnershipReleaseListener(deps: {
@@ -260,7 +260,7 @@ export function installWindowOwnershipReleaseListener(deps: {
     settleOwnershipHeldInputAck(ackId, accepted)
   })
 
-  // Clear and drain any lingering release holds when a move commits, even if removed already emptied tabs (R1).
+  // Clear and drain any lingering release holds when a move commits, even if removed already emptied tabs.
   const unsubMoved = ownership.onMoved?.((notice) => {
     if (notice.fromWindowKey === notice.toWindowKey) {
       return

@@ -168,7 +168,7 @@ export type RuntimeSyncedLeaf = {
   parked?: boolean
 }
 
-/** Layout-owner builds: a pane the window shows of a workspace main owns. */
+/** A pane the window shows of a workspace main owns. */
 export type RuntimeMountedLeaf = {
   tabId: string
   leafId: string
@@ -192,7 +192,7 @@ export type RuntimeSyncWindowGraph = {
   terminalGroupGridSizes?: Record<string, { cols: number; rows: number }>
   /** The grid a workspace with a single tab group gets, for one the window is not showing. */
   singleGroupWorkspaceGridSize?: { cols: number; rows: number }
-  /** Layout-owner builds: each changed main-owned workspace's view, whole; absent ones keep the last. */
+  /** Each changed main-owned workspace's view, whole; absent ones keep the last. */
   viewByWorkspace?: Record<string, WindowWorkspaceView>
   /** The sender publication this window last applied; main answers "unchanged" while it holds. */
   agentSenderBase?: AgentSenderRevision
@@ -270,6 +270,8 @@ export type RuntimeMobileSessionTabCloseResult = {
   closed: true
   /** Proven host retirement; delegated and legacy replies omit this receipt. */
   retirementConfirmed?: true
+  /** The retired chat's provider has also stopped. */
+  agentStopped?: true
   refused?: true
   refusalReason?:
     | 'missing-intent'
