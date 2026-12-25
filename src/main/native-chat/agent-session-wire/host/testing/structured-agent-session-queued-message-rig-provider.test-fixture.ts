@@ -1,6 +1,6 @@
 import type { TestAgentSessionRecordStoreOptions } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import type { AgentSessionAccountHome } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
+import { readTestJournalSnapshot } from '../../../agent-session-journal/chat-reads/journal-observation.test-support'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { vi, type Mock } from 'vitest'

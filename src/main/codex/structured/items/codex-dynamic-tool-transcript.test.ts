@@ -8,7 +8,7 @@ import { codexRolloutItem } from '../../history/rollouts/codex-rollout-item-proj
 import {
   capJournalToolOutput,
   isWholeOfCutOutput
-} from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
+} from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'
 import { itemBlocks } from '../../../../shared/agent-session/view/structured-agent-session-item-blocks'
 import { isNativeChatAskCall } from '../../../../shared/native-chat/input/questions/native-chat-ask-row'
 import { nativeChatToolCategory } from '../../../../shared/native-chat/tools/native-chat-tool-icon'

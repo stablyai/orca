@@ -44,8 +44,6 @@ export const DelegatedMobileDeviceSyncParamsSchema = lazyZodSchema(() =>
 )
 
 export type DelegatedPhone = z.infer<typeof DelegatedPhoneSchema>
-export type DelegatedMobileDeviceSyncParams = z.infer<typeof DelegatedMobileDeviceSyncParamsSchema>
-
 export type DelegatedMobileDeviceSyncResult = {
   devices: { phoneKey: string; deviceId: string; token: string }[]
 }

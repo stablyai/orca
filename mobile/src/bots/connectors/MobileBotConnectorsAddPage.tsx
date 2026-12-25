@@ -7,7 +7,7 @@ import { COMPOSIO_CURATED_APPS } from '../../../../src/shared/composio/composio-
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { useMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
 import type { useBotToolsPage } from '../tools/use-bot-tools-page'
 import { openGitHubLink } from './connector-link'
 import type { ConnectorPage } from './connector-pages'

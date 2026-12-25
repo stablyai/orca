@@ -16,6 +16,8 @@ import {
   HOST_TEST_LOCATION,
   HOST_TEST_SESSION as CHAT
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+// The host loads this on first use, which would spend the first case's time on it.
+import '../runtime/agent-session/installation/structured-agent-session-host-assembly'
 import { ensureTestStructuredAgentSessionHost } from '../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { stopStructuredAgentSessionRuntime } from '../runtime/agent-session/installation/structured-agent-session-runtime'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
@@ -156,8 +158,8 @@ async function askedFromSlack(plan: ClaudePlan) {
     statusSink: {
       publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
       forget: (subject) => server.dropStructuredStatus(subject),
-      publishChildWork: (...args) => server.ingestStructuredChildWork(...args),
-      readChildWork: (subject) => server.getStructuredChildWorkViews(subject)
+      publishChildWork: (...args) => server.structuredChildWork.ingest(...args),
+      readChildWork: (subject) => server.structuredChildWork.views(subject)
     }
   })
   cleanup.push(async () => {
@@ -232,7 +234,7 @@ async function askedFromSlack(plan: ClaudePlan) {
   })
   // A card recorded before its turn belongs to none, and its dismissal then stops no turn.
   await vi.waitFor(
-    async () => expect((await conversationChat.currentWork(CHAT))?.activeTurn).toBeTruthy(),
+    async () => expect((await conversationChat.currentWork(CHAT))?.activeTurn()).toBeTruthy(),
     WAIT
   )
   await writeFile(askPath, '')

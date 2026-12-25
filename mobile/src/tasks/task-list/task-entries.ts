@@ -32,17 +32,37 @@ function reviewIsStuck(item: TaskItem): boolean {
   )
 }
 
-const STUCK_TODOS: ReadonlySet<string> = new Set(['build_failed', 'unmergeable'])
+const STUCK_TODOS: ReadonlySet<string> = new Set([
+  'build_failed',
+  'unmergeable',
+  'review_changes_requested'
+])
 
 // GitLab's to-dos arrive as one list; what each asks says whose turn it is.
 const TODO_SECTIONS: Readonly<Record<string, TaskSection>> = {
   review_requested: 'review',
   approval_required: 'review',
+  added_approver: 'review',
   build_failed: 'mine',
   unmergeable: 'mine',
   merge_train_removed: 'mine',
   ok_to_merge: 'mine',
-  review_submitted: 'mine'
+  review_submitted: 'mine',
+  review_approved: 'mine',
+  review_changes_requested: 'mine'
+}
+
+// A to-do's URL names its comment (#note_…) or the Pipelines tab, so its target is told by number.
+function targetKey(item: TaskItem): string {
+  if (item.provider !== 'gitlabTodo') {
+    return item.key
+  }
+  const { projectPath, targetType, targetIid, targetUrl } = item.source
+  // GitLab names one issue by either type.
+  const type = targetType === 'WorkItem' ? 'Issue' : targetType
+  return projectPath && targetIid != null
+    ? `${projectPath} ${type} ${targetIid}`
+    : targetUrl.split('#')[0]
 }
 
 const sectionOf = (stream: TaskStreamRows, item: TaskItem): TaskSection =>
@@ -75,7 +95,7 @@ export function forYouSections(
       )
       .filter((item) => matches(item, words))
     for (const item of [...items.filter(reviewIsStuck), ...items]) {
-      const key = item.provider === 'gitlabTodo' ? item.source.targetUrl : item.key
+      const key = targetKey(item)
       if (!seen.has(key)) {
         seen.add(key)
         rows[section].push(item)
