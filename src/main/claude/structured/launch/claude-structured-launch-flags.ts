@@ -136,7 +136,8 @@ export async function resolveClaudeLaunchFlags(
       refused(CLAUDE_PLUGIN_DIRS_ENV),
       refused(CLAUDE_MCP_CONFIG_FLAG),
       claudeMcpServersDelivery(check),
-      check(CLAUDE_EXCLUDE_DYNAMIC_SECTIONS, CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS, false)
+      // Waits for the version, so a cold cache never flips an unchanged CLI's prompt prefix on resume.
+      check(CLAUDE_EXCLUDE_DYNAMIC_SECTIONS, CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS)
     ])
   return {
     refused: {

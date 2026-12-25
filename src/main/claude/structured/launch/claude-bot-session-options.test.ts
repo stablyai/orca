@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
@@ -19,9 +19,13 @@ afterEach(() => {
   }
 })
 
-async function launchOptions(version: string | null, instructions: string | null = null) {
+async function launchOptions(
+  version: string | null,
+  instructions: string | null = null,
+  probe: Promise<string | null> = Promise.resolve(version)
+) {
   const cliFlags = createClaudeCliFlagSupport({
-    probe: async () => version,
+    probe: () => probe,
     keyOf: async () => '/usr/bin/claude\n1\n/repo',
     budgetMs: 500,
     now: () => 0
@@ -63,6 +67,25 @@ it.each([
     expect((await launchOptions(version, instructions)).systemPrompt).toEqual(systemPrompt)
   }
 )
+
+it('moves dynamic prompt sections on a version probe slower than the cached check', async () => {
+  // A cold version cache must not drop the flag, or a resume would change the prompt prefix.
+  vi.useFakeTimers()
+  try {
+    let answer: (version: string) => void = () => {}
+    const probe = new Promise<string>((resolve) => (answer = resolve))
+    const options = launchOptions('2.1.346', null, probe)
+    await vi.advanceTimersByTimeAsync(1_000)
+    answer('2.1.346')
+    expect((await options).systemPrompt).toEqual({
+      type: 'preset',
+      preset: 'claude_code',
+      excludeDynamicSections: true
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
 it('keeps look-around runs ephemeral in Claude without stripping tools and still resumes legacy transcripts', async () => {
   const root = mkdtempSync(join(tmpdir(), 'claude-look-around-'))
