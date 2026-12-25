@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { AutomationDetail } from './AutomationDetail'
-import { EVENT_ONLY_SCHEDULE } from '../../../../../shared/automation-event-triggers'
+import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import {

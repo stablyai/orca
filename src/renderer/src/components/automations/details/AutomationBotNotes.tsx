@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { AttentionDot } from '@/components/bots/AttentionDot'
 import { eventWithPlace } from '@/components/bots/bot-automation-when'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import type { AutomationOwnerRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
-import { ownerKey } from '../../../../../shared/automations/ownership/automation-owner-key'
-import { cloudEventRules } from '../../../../../shared/bot-event-sources'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationOwnerRef } from '#shared/automations/ownership/automation-owner-ref'
+import { ownerKey } from '#shared/automations/ownership/automation-owner-key'
+import { cloudEventRules } from '#shared/bot-event-sources'
 import {
   automationAuthorityCatalogKey,
   type AutomationHostCatalogEntry
