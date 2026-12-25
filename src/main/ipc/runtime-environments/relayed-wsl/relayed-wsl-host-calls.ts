@@ -8,7 +8,10 @@ import {
 } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type {
+  RuntimeRpcFailure,
+  RuntimeRpcResponse
+} from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
 import { relayedWslHostConnection } from './relayed-wsl-host-connection'
 import {
@@ -38,7 +41,11 @@ import {
   runtimeEnvironmentChangedFailure,
   runtimeEnvironmentRevisionFailure
 } from '../requests/runtime-environment-revision-guard'
-import { isRuntimeHostContactRevoked } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
+import {
+  isRuntimeHostContactRevoked,
+  isRuntimeHostPairingRefused
+} from '../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { relayedWslPairingRefusal } from './relayed-wsl-pairing-refusal'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { englishTranslate } from '../../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
@@ -49,7 +56,7 @@ const DEFAULT_TIMEOUT_MS = 15_000
  *  `executionHost` and would run the call on itself, so a relay it never vouched for is refused. */
 export function relayedWslHostRefusal(
   pairedEnvironmentId: string
-): { code: string; message: string } | null {
+): RuntimeRpcFailure['error'] | null {
   if (isRuntimeEnvironmentManuallyDisconnected(pairedEnvironmentId)) {
     const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
     return {
@@ -66,6 +73,9 @@ export function relayedWslHostRefusal(
     snapshot?.status?.capabilities?.includes(RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY) === true
   if (verified && relays) {
     return null
+  }
+  if (isRuntimeHostPairingRefused({ snapshot })) {
+    return relayedWslPairingRefusal(snapshot?.blockedReason)
   }
   // Only a machine that answered without the relay is too old; one not answering is just offline.
   const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate

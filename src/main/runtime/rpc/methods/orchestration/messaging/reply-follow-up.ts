@@ -14,7 +14,7 @@ import {
 } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { resolveReplyRecipient } from './recipient-routing'
 import type { TerminalAgentRecipient } from './session-recipient'
@@ -35,7 +35,7 @@ export function replyFollowUp(
   lineageCache?: Map<string, WorkerLineage>
 ): ReportFollowUpAction | undefined {
   const report = completionReportFollowUp(db, message, lineageCache)
-  if (report || db.getQuestion(message.id)) {
+  if (report || db.questions.getQuestion(message.id)) {
     return report
   }
   const refused = refusedReplyFollowUp(runtime, db, message, hintReplier(runtime, message, reader))
@@ -155,7 +155,7 @@ export function resolveCheckedReplyRecipient(
     db,
     originalFrom: original.from_handle,
     originalRunId: original.run_id,
-    senderCoordinates: (runId) => db.getCoordinatedRun(identity, runId) !== undefined,
+    senderCoordinates: (runId) => db.runs.getCoordinatedRun(identity, runId) !== undefined,
     terminalRecipient: replying.terminalRecipient
   })
 }

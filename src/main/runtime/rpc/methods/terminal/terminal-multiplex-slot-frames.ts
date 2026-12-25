@@ -271,7 +271,7 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
         const pendingOutput = stream.pendingOutput.splice(0)
         if (shouldFlushPendingOutput) {
           if (typeof requestId !== 'number') {
-            yieldedQueries.replaySnapshotCoveredStatelessQueries(
+            yieldedQueries.replaySnapshotCoveredQueries(
               state,
               stream,
               pendingOutput,

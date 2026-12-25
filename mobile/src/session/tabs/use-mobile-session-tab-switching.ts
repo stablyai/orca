@@ -1,3 +1,7 @@
+import type {
+  MobileSessionTabSwitchingScope,
+  SwitchSessionTabOptions
+} from './mobile-session-tab-switching-scope'
 import { keepsTerminalPaneVisible } from '../../terminal/session/pane-layout/mobile-terminal-pane-layout'
 import { useCallback } from 'react'
 import { STARTUP_CWD_FALLBACK_SENTENCE } from '../../../../src/shared/shell/launch/startup-cwd-fallback'
@@ -13,44 +17,37 @@ import { activateMobileSessionTab } from './mobile-session-tab-activation'
 import { activatedAtWorkspaceRoot } from '../../terminal/session/mobile-session-terminal-reply-schema'
 import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import type { MobileSessionTab } from './mobile-session-tabs'
-import type { MobileSessionKeyboardStateModel } from '../../terminal/session/input-controls/use-mobile-session-keyboard-state'
-import type {
-  MobileSessionTabSwitchingScope,
-  SwitchSessionTabOptions
-} from './mobile-session-tab-switching-scope'
+
 export type { SwitchSessionTabOptions } from './mobile-session-tab-switching-scope'
 
 export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingScope) {
+  const { worktreeId } = scope.route
+  const { client } = scope.connection
   const {
-    worktreeId,
-    client,
     sessionTabs,
     setActiveHandle,
-    setSplitTerminalHandles,
     setActiveSessionTabId,
     activeSessionTabId,
-    markdownDocs,
-    fileDocs,
-    orphanedMarkdownTabIdsRef,
-    terminalUnsubsRef,
-    subscribingHandlesRef,
-    terminalDiagnosticsRef,
-    activeHandleRef,
     activeSessionTabIdRef,
     selectedSessionTabIdRef,
-    fetchSessionTabs,
+    tabSwitchSeqRef
+  } = scope.tabState
+  const { setSplitTerminalHandles, visibleTerminalHandlesRef } = scope.panes
+  const { markdownDocs, fileDocs } = scope.documents
+  const { orphanedMarkdownTabIdsRef } = scope.tabApplication
+  const { terminalUnsubsRef, subscribingHandlesRef, terminalDiagnosticsRef } = scope.streams
+  const {
+    activeHandleRef,
     pendingBrowserFocusPageIdRef,
-    tabSwitchSeqRef,
-    visibleTerminalHandlesRef,
     activeSessionTabTypeRef,
     pendingSelectionRef,
-    switchSessionTabRef,
-    unsubscribeTerminal,
-    subscribeToTerminal,
-    readMarkdownTab,
-    readFileTab,
-    showToast
-  } = scope
+    switchSessionTabRef
+  } = scope.selection
+  const { fetchSessionTabs } = scope.tabReconciliation
+  const { unsubscribeTerminal } = scope.subscriptions
+  const { subscribeToTerminal } = scope.terminalSubscriber
+  const { readMarkdownTab, readFileTab } = scope.documentReaders
+  const { showToast } = scope.feedback
   const verifyChatReturn = useCallback(
     async (tabId: string, fallbackTabId: string, lateConfirmation?: LateChatConfirmation) => {
       const recovery = { kind: 'tab' as const, tabId, fallbackTabId, lateConfirmation }
@@ -240,7 +237,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
         tabSwitchSeqRef.current += 1
         terminalDiagnosticsRef.current.tabSwitch('terminal', tab.id, true)
         pendingSelectionRef.current = { kind: 'tab', tabId: tab.id }
-        setPendingOpenTarget(scope, tab.id)
+        setPendingOpenTarget(scope.subscriptions, tab.id)
         activeSessionTabTypeRef.current = 'terminal'
         setActiveSessionTabId(tab.id)
         const prev = activeHandleRef.current
@@ -256,7 +253,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
       tabSwitchSeqRef.current += 1
       terminalDiagnosticsRef.current.tabSwitch(tab.type, tab.id, false)
       pendingSelectionRef.current = { kind: 'tab', tabId: tab.id }
-      setPendingOpenTarget(scope, false)
+      setPendingOpenTarget(scope.subscriptions, false)
       activeSessionTabTypeRef.current = tab.type
       setActiveSessionTabId(tab.id)
       const prev = activeHandleRef.current
@@ -304,6 +301,3 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
   switchSessionTabRef.current = switchSessionTab
   return { switchTab, switchSessionTab }
 }
-
-export type MobileSessionTabSwitchingModel = MobileSessionKeyboardStateModel &
-  ReturnType<typeof useMobileSessionTabSwitching>

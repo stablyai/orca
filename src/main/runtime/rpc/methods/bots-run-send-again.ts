@@ -10,9 +10,9 @@ import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keye
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { requireStructuredHost, runtimeBotChats } from '../../../bots/bot-chat-session'
-import type { BotRunFields } from '../../../bots/bot-run-message-body'
-import { chatThatTookIt } from '../../../bots/bot-automation-sessions'
-import { automationRunMemoryLabel } from '../../../bots/bot-turn-source'
+import type { BotRunFields } from '../../../bots/runs/bot-run-message-body'
+import { chatThatTookIt } from '../../../bots/runs/bot-automation-sessions'
+import { automationRunMemoryLabel } from '../../../bots/turns/bot-turn-source'
 import { ownerOnly } from './bots-caller-gates'
 import { defineMethod, InvalidArgumentError } from '../core'
 

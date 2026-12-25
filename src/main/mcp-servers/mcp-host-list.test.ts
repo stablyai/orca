@@ -9,8 +9,8 @@ import {
   newBotToolCredentialId,
   readBotToolCredential,
   useBotToolCredentialsRoot
-} from '../bots/bot-tool-credentials'
-import { botToolsPath, changeBotToolServers } from '../bots/bot-tools-file'
+} from '../bots/tools/bot-tool-credentials'
+import { botToolsPath, changeBotToolServers } from '../bots/tools/bot-tools-file'
 import {
   listMcpServers,
   mcpServerDetails,

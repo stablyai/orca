@@ -16,9 +16,9 @@ import type {
   ProviderSwitchedHook
 } from '../native-chat/agent-session-wire/operations/structured-agent-session-provider-switch-commit'
 import type { BotController } from './bot-controller'
-import { botHomeFolder } from './bot-home'
-import { linkBotOwnSkills } from './bot-own-skills'
-import { botEffectiveLaunchOptions } from './bot-start-options'
+import { botHomeFolder } from './workspaces/bot-home'
+import { linkBotOwnSkills } from './skills/bot-own-skills'
+import { botEffectiveLaunchOptions } from './chats/bot-start-options'
 import {
   configuredChatPermissionMode,
   type NewChatPermissionSettings
