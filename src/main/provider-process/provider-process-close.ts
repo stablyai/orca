@@ -25,10 +25,18 @@ export type ProviderProcessClosePolicy = {
   signalSupervisorOnClose?: boolean
   /** Accept voluntary stdin-end exit without post-exit reaping, only if no forced reap was attempted. */
   selfExitIsClose?: boolean
+  /**
+   * A root that already exited before this close began is a finished worker, not a stop:
+   * whatever it left running (detached screen/nohup/setsid jobs) outlived it on purpose
+   * and must not be reaped hours later when the relay is finally closed (#82056).
+   */
+  exitedRootIsClose?: boolean
 }
 
 export type ProviderProcessCloseInput = {
-  child: Pick<ProviderChild, 'pid' | 'kill'> & { stdin?: ProviderChild['stdin'] | null }
+  child: Pick<ProviderChild, 'pid' | 'kill' | 'waitForClaudeRefresh'> & {
+    stdin?: ProviderChild['stdin'] | null
+  }
   exitPromise: Promise<void>
   rootVerdict: () => DescendantTreeVerdict
   supervised?: boolean
@@ -90,6 +98,17 @@ export async function closeProviderProcess(
   input: ProviderProcessCloseInput
 ): Promise<ProviderProcessCloseResult> {
   const { child, policy, tree } = input
+  if (
+    policy.exitedRootIsClose &&
+    !tree?.forcedReapAttempted &&
+    input.rootVerdict() === 'exited'
+  ) {
+    return { root: 'exited', tree: tree ? tree.treeVerdict : null, selfExit: true }
+  }
+  const refresh = child.waitForClaudeRefresh?.()
+  if (refresh) {
+    await refresh
+  }
   if (tree) {
     await tree.capture()
   }
