@@ -1,6 +1,9 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
-import { isSameClaudeUsageReset } from '../providers/claude/claude-usage-window'
+import {
+  isSameClaudeUsageReset,
+  isSameClaudeUsageWindow
+} from '../providers/claude/claude-usage-window'
 import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
 import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
 import { MIN_REFETCH_MS } from './service-types'
@@ -43,11 +46,23 @@ export function mergeFetchAlongsideLive(options: {
   ) => ProviderRateLimits
 }): ProviderRateLimits {
   const { fresh, before, current, claudeResetInFlight, now, applyStalePolicy } = options
+  const checked = fresh.provider === 'claude' && fresh.status === 'ok'
+  const changedAccount = hasKnownProvenanceChange(current, fresh)
+  if (checked && current && !changedAccount) {
+    for (const kind of ['session', 'weekly'] as const) {
+      const previous = current[kind]
+      const next = fresh[kind]
+      const since = previous && liveSince.get(previous)
+      if (since != null && next && isSameClaudeUsageWindow(previous, next)) {
+        liveSince.set(next, since)
+      }
+    }
+  }
   if (
     !current ||
     current.status !== 'ok' ||
     current.usageMetadata?.source !== 'live-session' ||
-    hasKnownProvenanceChange(current, fresh) ||
+    changedAccount ||
     fresh.status === 'unavailable' ||
     isClaudeNonSubscriptionUsage(fresh) ||
     (fresh.provider === 'codex' && isCodexUsageSignInRequired(fresh))
@@ -55,7 +70,6 @@ export function mergeFetchAlongsideLive(options: {
     return applyStalePolicy(fresh, before)
   }
   const live = withoutResetWindows(current, now)
-  const checked = fresh.provider === 'claude' && fresh.status === 'ok'
   const reused = checked && fresh.updatedAt < (before?.updatedAt ?? 0)
   const isStaleClaudeRollback = (
     liveWin: ProviderRateLimits['session'],

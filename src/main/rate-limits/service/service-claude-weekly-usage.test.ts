@@ -1,7 +1,6 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
 import { RateLimitService } from './rate-limit-service'
-import { MIN_REFETCH_MS } from './service-types'
 
 vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
   fetchActiveClaudeRateLimits: vi.fn()
@@ -86,11 +85,14 @@ it('keeps a small live lead for five minutes from the change even across repeats
   await check(97)
   post('a', 97)
   post('a', 100)
-  vi.setSystemTime(START + 60_000)
+  vi.setSystemTime(START + 30_000)
   await check(99)
   expect(await used()).toBe(100)
+  vi.setSystemTime(START + 60_000)
+  await check(100)
+  vi.setSystemTime(START + 240_000)
   post('a', 100)
-  vi.setSystemTime(START + MIN_REFETCH_MS)
+  vi.setSystemTime(START + 360_000)
   await check(99)
   expect(await used()).toBe(99)
 })
