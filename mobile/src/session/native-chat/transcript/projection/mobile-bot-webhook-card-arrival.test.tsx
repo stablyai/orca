@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { webhookRuleId } from '../../../../../../src/shared/connector-webhook-contract'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { foldAutomationRunCards } from '../../../../../../src/shared/native-chat/transcript/native-chat-transcript-projection'
 import { MobileNativeChatInBotChatContext } from '../../mobile-native-chat-bot-identity'
 import { useMobileNativeChatTurnDisclosure } from '../turn-state/use-mobile-native-chat-turn-disclosure'
 import { MOBILE_NATIVE_CHAT_GAP } from './mobile-native-chat-row-gaps'
@@ -207,4 +208,23 @@ it('keeps one break and one time for a card between updates', () => {
   expect(gaps[card.id]).not.toBe(MOBILE_NATIVE_CHAT_GAP.newTurn)
   expect(gaps[late.id]).not.toBe(MOBILE_NATIVE_CHAT_GAP.newTurn)
   expect(times).toEqual([[early.id, early.timestamp, late.timestamp]])
+})
+
+it('leaves one card of a webhook edited twice, and times the replaced rows as updates', () => {
+  const again = (id: string, timestamp: number): NativeChatMessage => ({ ...card, id, timestamp })
+  const rows = foldAutomationRunCards([
+    ask,
+    tool,
+    card,
+    again('edit1', 5 * SECOND),
+    again('edit2', 5 * SECOND + 1),
+    answer
+  ])
+  const { gaps, times, drawn } = draw(rows)
+  expect(drawn).toContain('edit2')
+  // The two replaced rows fold into one group on the first one's row, so the second takes no room.
+  expect(gaps[card.id]).toBe(MOBILE_NATIVE_CHAT_GAP.newTurn)
+  expect(gaps.edit1).toBe(0)
+  expect(gaps.edit2).not.toBe(MOBILE_NATIVE_CHAT_GAP.newTurn)
+  expect(times).toEqual([[card.id, card.timestamp, 5 * SECOND + 1]])
 })

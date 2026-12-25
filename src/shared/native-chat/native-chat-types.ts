@@ -319,7 +319,10 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   /** Display-only: the items the chat's link line next to this start tied the worker to. */
   agentStartItems?: readonly BotItemNoteItem[]
   /** Projected fact: this chat's agent created or edited an automation; drawn as its card. */
-  automationSaved?: Omit<AgentJournalAutomationSavedItem, 'kind'>
+  automationSaved?: Omit<AgentJournalAutomationSavedItem, 'kind'> & {
+    /** A later row carries the same hook's card, so this one draws as a plain row. */
+    webhookSuperseded?: true
+  }
   /** On a wait's creation row: how it ended, read from its run or ended card in this chat. */
   savedWaitEnded?: WaitEnding
   /** With savedWaitEnded: the rules the wait had when it ended, which an edit may have changed. */
