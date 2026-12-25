@@ -31,7 +31,9 @@
     Call GetInQuotes
     Call GetFileParent
     Pop $orcaTargetDir
+    ; FileExists fails on a trailing backslash or a root; orcaInspectTargetDir would then see no folder.
     ${if} $orcaTargetDir != ""
+    ${andIf} ${FileExists} $orcaTargetDir
     ${andIf} ${FileExists} "$orcaTargetDir\${APP_EXECUTABLE_FILENAME}"
       Call orcaInspectTargetDir
       ${if} $orcaIsOrcaDir == "1"
