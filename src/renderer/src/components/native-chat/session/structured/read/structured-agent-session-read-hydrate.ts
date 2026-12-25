@@ -14,6 +14,7 @@ import type { RuntimeClientTarget } from '../../../../../../../shared/remote-run
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { NATIVE_CHAT_INITIAL_LIMIT } from '../../../viewport/history/native-chat-pagination'
 import { OLDER_PAGE_ANCHOR_ATTEMPTS } from './structured-agent-session-older-page-read'
+import { nativeChatTurnScanNeedsOlderRows } from '../../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 
 export function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
   return item.body.kind !== 'status' || !item.body.providerFrame
@@ -71,22 +72,17 @@ export function createStructuredAgentSessionReadHydrate({
     const hostReportsWholeJournalState =
       result.page.latestTurn !== undefined || result.page.working !== undefined
     if (hostReportsWholeJournalState) {
-      // Load at most one extra page only when the tail held only provider-frame status rows; older turns page on demand.
-      const restored = getState().items.filter(countsTowardInitialHistory).length
-      if (restored === 0 && getState().hasOlder) {
+      // Older turns page on demand, except to reach a turn the tail cannot show: past a tail of only
+      // provider-frame status rows (one page), or past a no-work wake turn to the turn before it.
+      const readOlderPage = async (limit: number): Promise<boolean> => {
         const oldest = oldestStructuredAgentSessionCursor(getState())
         if (!oldest || shouldStop()) {
-          return
+          return false
         }
         const older = await callStructuredAgentSession<AgentSessionHistoryResult>(
           target,
           'agentSession.history',
-          {
-            sessionId,
-            direction: 'before',
-            cursor: oldest,
-            limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT
-          }
+          { sessionId, direction: 'before', cursor: oldest, limit }
         )
         if (
           shouldStop() ||
@@ -94,9 +90,30 @@ export function createStructuredAgentSessionReadHydrate({
           older.page.window.oldest?.sequence === oldest.sequence ||
           oldestStructuredAgentSessionCursor(getState())?.sequence !== oldest.sequence
         ) {
-          return
+          return false
         }
         apply({ type: 'older-page', requestedCursor: oldest, page: older.page })
+        return true
+      }
+      const restored = getState().items.filter(countsTowardInitialHistory).length
+      if (
+        restored === 0 &&
+        getState().hasOlder &&
+        !(await readOlderPage(AGENT_SESSION_INITIAL_HISTORY_LIMIT))
+      ) {
+        return
+      }
+      while (
+        getState().hasOlder &&
+        nativeChatTurnScanNeedsOlderRows(
+          getState().items,
+          getState().submissions,
+          getState().latestTurn
+        )
+      ) {
+        if (!(await readOlderPage(AGENT_SESSION_HISTORY_MAX_LIMIT))) {
+          return
+        }
       }
       return
     }

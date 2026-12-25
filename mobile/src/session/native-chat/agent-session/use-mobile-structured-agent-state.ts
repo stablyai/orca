@@ -34,6 +34,7 @@ import {
   subscribeTranscriptAfterHold
 } from './mobile-structured-transcript-subscription'
 import {
+  mobileRowsNeedOlderPages,
   useMobileOlderPageLoader,
   type OlderPagePhase
 } from '../transcript/ingestion/use-mobile-older-page-loader'
@@ -275,9 +276,9 @@ export function useMobileStructuredAgentState(
     })
   }, [apply, client, loadOlderPages, sessionId, sessionKey])
 
-  // Auto-page once per invisible head: subagent-only windows cannot scroll to request earlier history, including byte-capped first pages.
+  // Auto-page once per head whose rows can't show what the chat needs.
   const drawsNothingFrom =
-    state.status === 'ready' && state.hasOlder && !state.items.some(isRootAgentJournalItem)
+    state.status === 'ready' && state.hasOlder && mobileRowsNeedOlderPages(state)
       ? `${sessionKey}:${state.epoch}:${state.items[0]?.sequence}`
       : null
   const readBackFromRef = useRef<string | null>(null)
