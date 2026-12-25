@@ -45,7 +45,7 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
         () => store.getSettings(),
         resolvedLaunch.launchAgent,
         () => Boolean(resolveLocalLaunchRuntime(resolvedLaunch, workspace, store).wsl),
-        opts.launchConfig ? undefined : resolvedLaunch.launchConfig
+        resolvedLaunch.launchConfig
       )
     }
     return prepareHostAgentTerminalLaunch(workspace, opts, resolvedLaunch, this.accounts)
