@@ -5,7 +5,7 @@ import { DndContext } from '@dnd-kit/core'
 import { i18n } from '@/i18n/i18n'
 import zhCatalog from '@/i18n/locales/zh.json'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { BotSidebarSectionHeader } from './BotSidebarSectionHeader'
+import { BotSidebarSectionHeader } from './sidebar/BotSidebarSectionHeader'
 
 // The Bots title row: 搜索 → 加号 → 全部展开 → 全部收起 (S-COL-1 / S-COL-15 / S-COL-20 / S-COL-21).
 // Both fold-all buttons are always shown (S-COL-12/14/17/24/25/26/27) and never toggles (S-COL-4/5).

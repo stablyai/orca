@@ -7,9 +7,9 @@ import type { AgentStatusEntry, AgentStatusState } from '../../../../shared/agen
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
-import { useBotFolders, saveFolders } from './bot-folder-storage'
-import type { FolderLayout, FolderRow } from './bot-sidebar-folders'
-import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
+import { useBotFolders, saveFolders } from './folders/bot-folder-storage'
+import type { FolderLayout, FolderRow } from './folders/bot-sidebar-folders'
+import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
 import type { FolderFilterBar } from './FolderFilterBar'
 import { useFolderFilter } from './use-folder-filter'
 

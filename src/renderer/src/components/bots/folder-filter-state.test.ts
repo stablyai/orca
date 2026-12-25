@@ -8,8 +8,8 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
-import type { FolderRow } from './bot-sidebar-folders'
-import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
+import type { FolderRow } from './folders/bot-sidebar-folders'
+import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
 import {
   NO_FILTER,
   createRowsReader,

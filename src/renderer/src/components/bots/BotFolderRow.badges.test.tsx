@@ -13,7 +13,7 @@ const waitingReview = vi.hoisted(() => ({
   rooms: []
 }))
 
-vi.mock('./bot-folder-attention', async (importOriginal) => ({
+vi.mock('./folders/bot-folder-attention', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useFolderAttention: () => ({ count: needsYou.count, waiting: () => waitingReview }),
   useFolderRunning: () => attention.running
@@ -23,9 +23,9 @@ import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/co
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
-import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
-import type { FolderRow } from './bot-sidebar-folders'
-import { BotFolderRow } from './BotFolderRow'
+import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
+import type { FolderRow } from './folders/bot-sidebar-folders'
+import { BotFolderRow } from './folders/BotFolderRow'
 
 afterEach(() => {
   cleanup()

@@ -14,8 +14,8 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
-import type { BotFolder, FolderRow } from './bot-sidebar-folders'
-import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
+import type { BotFolder, FolderRow } from './folders/bot-sidebar-folders'
+import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
 import { botNeedsYouCount } from './bot-needs-you-read'
 import {
   createRowsReader,
