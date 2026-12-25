@@ -1,6 +1,6 @@
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { createLineageSlotReader, type WorkspaceSlot } from './worktree-card-slot-range'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   toLineageSlotRecord,
@@ -191,13 +191,6 @@ function withLiveStamp(
   return { ...slot, record, latestAt: Math.max(slot.latestAt ?? 0, stamp) }
 }
 
-export function selectCollapsedLineageSlots(
-  state: LineageSummaryState,
-  source: WorktreeLineageSource
-): LineageSlotRecord {
-  return descendantSlot(state, source).record
-}
-
 const EMPTY_LINEAGE_SLOT_SUMMARY: LineageSlotRecord & { latestAt: number | null } = Object.freeze({
   ...toLineageSlotRecord([]),
   latestAt: null
@@ -251,11 +244,4 @@ export function useLineageSlotSummary(
     () => ({ exceptions: fromLineageSlotRecord(summary), latestAt: summary.latestAt }),
     [summary]
   )
-}
-
-export function selectLineageLatestAt(
-  state: LineageSummaryState,
-  source: WorktreeLineageSource
-): number | null {
-  return descendantSlot(state, source).latestAt
 }

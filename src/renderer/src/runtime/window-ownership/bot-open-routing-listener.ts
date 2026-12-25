@@ -1,4 +1,4 @@
-import { findBotGroupRoom } from '../../../../shared/bots/bot-group'
+import { findBotGroupRoom } from '../../../../shared/bots/groups/bot-group'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { openBotGroupRoom } from '@/lib/bot-group-catalog'
@@ -14,20 +14,20 @@ import {
   type WindowWorkspaceRef
 } from '../../../../shared/window-ownership/window-claims'
 import { translate } from '@/i18n/i18n'
-import { botErrorMessage } from '@/components/bots/bot-presentation'
+import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import {
   openReviewedBotChat,
   openBotChatTab,
   startAndOpenBotChat
-} from '@/components/bots/bot-session-open'
-import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
+} from '@/components/bots/chats/bot-session-open'
+import { openBotConnectorsTab, openBotSettings } from '@/components/bots/panel/bot-settings-open'
+import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
 import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
 import {
   openRoutedBotItemFile,
   showBotItemFileOpenFailedToast
 } from '@/components/bots/items/bot-item-file-open'
-import { botOfHomeWorkspace, isBotHome } from '../../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace, isBotHome } from '../../../../shared/bots/workspaces/bot-homes'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
@@ -38,7 +38,7 @@ import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browse
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { fetchBotHomeFolders, sayBotItemNotOpened } from '@/lib/bot-link-open'
-import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
@@ -110,7 +110,7 @@ async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Prom
   const reveal =
     target.kind === 'item'
       ? () => openBotItem(bot, target.uid)
-      : (await import('@/components/bots/BotHoverNeedsYou')).revealBotHome
+      : (await import('@/components/bots/needs-you/BotHoverNeedsYou')).revealBotHome
   if (signal?.aborted || !runFromOwnerRouting(() => openBotHome(bot))) {
     return false
   }
@@ -118,8 +118,8 @@ async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Prom
   return true
 }
 
-/** Apply an owner-routed bot open locally without bouncing it back to main. */
-export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
+/** Apply an owner-routed bot open locally. `order` is its place in line, taken as it arrived. */
+export async function applyBotOpenRequest(request: BotOpenRequest, order?: number): Promise<void> {
   const { target } = request
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, (signal) => openDecision(request, signal))
@@ -133,7 +133,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
       target.kind === 'file'
         ? showBotItemFileOpenFailedToast(target.path)
         : showBrowserOpenFailure(null)
-    const isCurrent = beginLinkOpenRequest()
+    const isCurrent = beginLinkOpenRequest(order)
     const ready = await waitForWorkspaceSessionReady()
     const bot = ready && isCurrent() ? await resolveTargetBot(request) : null
     if (!isCurrent()) {

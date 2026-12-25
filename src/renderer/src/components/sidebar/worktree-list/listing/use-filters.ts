@@ -35,7 +35,7 @@ import {
 } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
 import { createSleepingSweepHiddenCheck } from './sleeping-sweep-visibility'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
+import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 
 export type SidebarWorktreeFilters = ReturnType<typeof useSidebarWorktreeFilters>

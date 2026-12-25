@@ -33,6 +33,7 @@ import {
   type UsageSourceCacheRef
 } from '../cache/usage-source-cache-file'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 installWorkerSendLedger('orca-usage-scan')
 
@@ -216,7 +217,7 @@ async function handleRequest(request: UsageScanWorkerRequest): Promise<UsageScan
       value: await runRequest(request, createProgressReporter(request.id))
     }
   } catch (err) {
-    return { id: request.id, ok: false, error: err instanceof Error ? err.message : String(err) }
+    return { id: request.id, ok: false, error: errorMessage(err) }
   }
 }
 

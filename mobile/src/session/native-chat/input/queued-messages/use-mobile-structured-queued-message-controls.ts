@@ -88,7 +88,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
   queueCurrent: boolean
   batchCapable?: boolean
   batchLiveCapable?: boolean
-  /** A turn runs or the queue is about to send its next card. */
+  /** A turn runs or the queue holds a next card. */
   batchWorking?: boolean
   batchTurn?: MobileQueuedBatchTurn
   batchPromptOpen?: boolean

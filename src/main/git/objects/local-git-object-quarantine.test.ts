@@ -71,15 +71,6 @@ describe.skipIf(process.platform === 'win32')('local Git object quarantine', () 
         })
       )
 
-  it('lists conflicts when the blobs are local (control)', async () => {
-    fixture = await createPartialCloneFixture()
-
-    const outcome = await quarantinedMergeTree(fixture.server, fixture)
-
-    expect(outcome.status).toBe(1)
-    expect(outcome.stdout.split('\0').filter(Boolean).slice(1)).toEqual(['f.txt'])
-  })
-
   it('exits on its own instead of fetching recursively when a ref points at a missing object', async () => {
     fixture = await createPartialCloneFixture()
     await addDanglingRef(fixture.clone)

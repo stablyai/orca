@@ -43,7 +43,7 @@ export type WindowMovePlanInput = {
   readonly fallbackWindowLabel?: (windowKey: string, entry?: WindowClaims) => string
 }
 
-/** True when `claims` holds exactly one non-floating claim matching `predicate` (floating terminals are ephemeral, W11). */
+/** True when `claims` holds exactly one non-floating claim matching `predicate` (floating terminals are ephemeral). */
 export function isSoleNonFloatingClaim(
   claims: readonly WindowClaim[] | undefined,
   predicate: (claim: WindowClaim) => boolean

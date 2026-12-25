@@ -37,7 +37,7 @@ type AutomationCatalog = {
 const NO_INPUT = {}
 // The paired desktop's list carries its SSH-owned automations too.
 const PAIRED_TARGET: HostQueryTarget = { exec: 'local' }
-// Server automation events are not relayed to phones yet (D16), so a visible server list polls.
+// Server automation events are not relayed to phones yet, so a visible server list polls.
 const SERVER_POLL_MS = 15_000
 
 async function readAutomationCatalog(client: RpcClient): Promise<AutomationCatalog> {

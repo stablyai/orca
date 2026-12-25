@@ -26,6 +26,16 @@ export function normalizeCodexRuntimeSelection(
   }
 }
 
+export function findCodexAccount(
+  accounts: CodexManagedAccount[],
+  accountId: string | null
+): CodexManagedAccount | null {
+  if (!accountId) {
+    return null
+  }
+  return accounts.find((account) => account.id === accountId) ?? null
+}
+
 export function getSelectedCodexAccountIdForTarget(
   settings: CodexAccountSelectionSettings,
   target?: CodexAccountSelectionTarget | null

@@ -1,6 +1,9 @@
 // An uploaded picture, cropped square from its center and scaled to Slack's 512 px, as base64 PNG.
 import { BOT_AVATAR_SIZE } from '../../../../../shared/bot-avatar'
-import { drawSquareBotAvatar, fitBotAvatarPng } from '../../../../../shared/bots/bot-avatar-square'
+import {
+  drawSquareBotAvatar,
+  fitBotAvatarPng
+} from '../../../../../shared/bots/avatars/bot-avatar-square'
 import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../../../../shared/remote-runtime/paired-request-budget'
 import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import { blobToBase64 } from '@/lib/clipboard/images/image-blob-png'

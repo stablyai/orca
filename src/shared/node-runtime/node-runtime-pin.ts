@@ -14,7 +14,7 @@ export const SERVER_TARGETS = [
 
 export type ServerTarget = (typeof SERVER_TARGETS)[number]
 
-// Opt-in runtimes outside the default set: the unofficial glibc 2.17 x64 build (design D6 rung B).
+// Opt-in runtimes outside the default set: the unofficial glibc 2.17 x64 build.
 export const COMPAT_SERVER_TARGETS = ['linux-x64-glibc217'] as const
 
 export type CompatServerTarget = (typeof COMPAT_SERVER_TARGETS)[number]
@@ -26,12 +26,12 @@ export const COMPAT_SERVER_TARGET_BASES: Record<CompatServerTarget, ServerTarget
   'linux-x64-glibc217': 'linux-x64-glibc'
 }
 
-// Include every target for Windows SSH node-pty/ConPTY slots (D5), although managed orcad launch remains POSIX-only (orcad-remote-host-support.ts).
+// Include every target for Windows SSH node-pty/ConPTY slots, although managed orcad launch remains POSIX-only (orcad-remote-host-support.ts).
 export const ORCAD_TEMPLATE_TARGETS: readonly ServerTarget[] = SERVER_TARGETS
 
 export type NodeRuntimePin = {
   version: string
-  /** Electron whose embedded Node this pin tracks; the older/newer policy is open (design D1). */
+  /** Electron whose embedded Node this pin tracks; the older/newer policy is open. */
   electron: string
   /** Highest N-API version the runtime supports (NODE_API_SUPPORTED_VERSION_MAX). */
   napi: number
@@ -56,7 +56,7 @@ export type NodeRuntimeAsset = {
 // @generated-begin by config/scripts/node-runtime/archive-identity/update-node-runtime-pin.mjs
 export const NODE_RUNTIME_PIN: NodeRuntimePin = {
   version: '24.22.3',
-  electron: '45.8.0',
+  electron: '45.8.2',
   napi: 10,
   headers: {
     file: 'node-v24.22.3-headers.tar.gz',
