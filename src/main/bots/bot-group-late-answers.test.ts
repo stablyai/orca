@@ -267,7 +267,9 @@ it('puts an answer that ends while a post is being sent below it, so the member 
   reading.wait = null
   const ended = cafe.ended('juno', 'j1')
   // Time to finish, were it not to wait for the send.
-  await Promise.race([ended, new Promise((resolve) => setTimeout(resolve, 100))])
+  for (let turns = 0; turns < 100; turns += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
   gate.resolve()
   await Promise.all([sending, ended])
   const context = store.pendingContext(store.message('next')!.turns[0]!.operationId) ?? '[]'
