@@ -7,7 +7,7 @@ import type {
   ResumedAgentSession
 } from './agent-session-resume-claims'
 import { findPaneSleepingRecord } from './pane-sleeping-record'
-import { refusesPaneResume } from '../../../agent-hooks/server/pane-agent-identity'
+import { endedByUser, refusesPaneResume } from '../../../agent-hooks/server/pane-agent-identity'
 import { hookRowPaneResumeRecord, isPaneLocalHookRow } from './hook-row-pane-resume-record'
 import {
   paneResumeHintRecord,
@@ -15,7 +15,12 @@ import {
 } from '#shared/agent-session/lifecycle/resume/pane-resume-hint'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import {
+  isPaneSleepRecord,
+  type ResumableTuiAgent,
+  type SleepingAgentSessionRecord
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { TerminalAgentWakeResult } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { PreKillPaneResume } from '../../terminal/recovery/restored-pane-start'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
@@ -25,6 +30,11 @@ import { claimSleepRecordForPane, isUnclaimedRunningSleepRecord } from './sleep-
 /** A pane's resume launch, holding the conversation until the pane's spawn binds or releases it. */
 export type PaneResumeStartup = MobileTerminalResumeCommand & {
   resumeClaim: AgentSessionResumeClaim
+}
+export type PaneSleepWakeDecision = { agent: ResumableTuiAgent; result: TerminalAgentWakeResult }
+export type PaneStartupResolution = {
+  startup: PaneResumeStartup | Record<string, never> | undefined
+  sleepWake?: PaneSleepWakeDecision
 }
 
 export type PaneOwnedResumeHost = {
@@ -82,12 +92,21 @@ export class PaneOwnedResume {
     clientHint?: PaneResumeHint,
     reboot?: ResumedAgentSession,
     preKillResume?: PreKillPaneResume
-  ): Promise<PaneResumeStartup | Record<string, never> | undefined> {
+  ): Promise<PaneStartupResolution> {
     const stored = this.recordOf(worktreeId, tab)
+    const sleepRecord =
+      !reboot && stored && isPaneSleepRecord(stored) && this.ownsRecord(stored) ? stored : null
+    const decide = (
+      startup: PaneStartupResolution['startup'],
+      result?: TerminalAgentWakeResult
+    ): PaneStartupResolution => ({
+      startup,
+      ...(sleepRecord && result ? { sleepWake: { agent: sleepRecord.agent, result } } : {})
+    })
     const stablePaneKey = makePaneKey(tab.parentTabId, tab.leafId)
     const identity = this.host.readPaneAgentIdentity(stablePaneKey, stored)
     if (refusesPaneResume(identity) || (preKillResume && 'refused' in preKillResume)) {
-      return {}
+      return decide({}, endedByUser(identity) ? 'shell_agent_ended' : 'shell_other')
     }
     const captured = preKillResume && !('refused' in preKillResume) ? preKillResume : undefined
     const liveRows = this.host.getPaneRows(stablePaneKey)
@@ -128,10 +147,10 @@ export class PaneOwnedResume {
         record.agent !== reboot.agent ||
         !agentProviderSessionsEqual(record.agent, record.providerSession, reboot.providerSession))
     ) {
-      return undefined
+      return decide(undefined)
     }
     if (!record) {
-      return undefined
+      return decide(undefined)
     }
     const vetoed = stored ? {} : undefined
     // Records are unspent here; exclude aliases to prevent duplicate transcript writers.
@@ -147,7 +166,7 @@ export class PaneOwnedResume {
     // Claim before awaits so holder checks decide for this request.
     const resumeClaim = sharedWithAnotherPane ? null : this.claims.claim(record, stablePaneKey)
     if (!resumeClaim) {
-      return vetoed
+      return decide(vetoed, 'shell_other')
     }
     // Unresumable here (including a WSL host's Windows-only CLI) restores a plain shell.
     const resume = await this.prepare(
@@ -159,9 +178,9 @@ export class PaneOwnedResume {
     ).catch(() => null)
     if (!resume) {
       resumeClaim.settleFailure(false)
-      return vetoed
+      return decide(vetoed, 'shell_other')
     }
-    return { ...resume, resumeClaim }
+    return decide({ ...resume, resumeClaim }, 'resumed')
   }
 
   claimSleepRecord(worktreeId: string, record: SleepingAgentSessionRecord): Promise<boolean> {

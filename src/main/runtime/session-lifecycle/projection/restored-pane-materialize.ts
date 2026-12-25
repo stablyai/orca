@@ -222,7 +222,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
     const { automatic = false, targetsHost = false, sessionId, wslUserAct, resumeHint } = trigger
     // Recover undelivered startup commands (#7587) or recorded agent sessions (#27147, #27777); live-session attach skips startup commands, preventing double launches.
-    const resumeStartup = await this.paneOwnedResume.resolveStartup(
+    const { startup: resumeStartup, sleepWake } = await this.paneOwnedResume.resolveStartup(
       worktreeId,
       tab,
       resumeHint,
@@ -237,7 +237,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
         ? session?.sleepingAgentSessionsByPaneKey?.[paneKey]
         : undefined
     let agentStartup: MobileTerminalCommand | MobileTerminalResumeCommand = resumeStartup ?? {}
-    const resume = trackPaneResume(resumeStartup, trigger.reboot?.onResume)
+    const resume = trackPaneResume(resumeStartup, trigger.reboot?.onResume, sleepWake)
     const home = `id:${holderOfTabList(worktreeId).home}`
     const resolveLaunchScope = () =>
       this.resolveTerminalWorkspaceLaunchScope(home, undefined, { wslUserAct })
@@ -318,14 +318,13 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           )
         }
       }
+      resume.reportWake(Boolean(created.tab.ptyId && this.ptysById.has(created.tab.ptyId)))
       return created
     } catch (err) {
       resume.claim?.settleFailure(dispatched, err)
-      if (
-        !(automatic && isWorktreeTerminalsSleepingError(err)) &&
-        sessionId &&
-        parseAppSshPtyId(sessionId)
-      ) {
+      const sleepingProbe = automatic && isWorktreeTerminalsSleepingError(err)
+      resume.reportWake(false, sleepingProbe)
+      if (!sleepingProbe && sessionId && parseAppSshPtyId(sessionId)) {
         // Expired SSH reattach clears durable bindings before this headless snapshot necessarily drops the old id.
         this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, { force: true })
       }

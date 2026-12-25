@@ -1,11 +1,38 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { WorkspaceSleepNotice } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
+import { Store } from '../../../persistence/loading-store/store'
+import { initTelemetry, shutdownTelemetry } from '../../../telemetry/client'
 import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID
 } from '../../terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { committingSpawn } from '../../terminal/layout/bind-first-pane.test-fixture'
+
+type CapturedTelemetry = { event: string; properties: Record<string, unknown> }
+const { capturedTelemetry } = vi.hoisted(() => {
+  Object.assign(globalThis, {
+    ORCA_BUILD_IDENTITY: 'stable',
+    ORCA_POSTHOG_WRITE_KEY: 'phc_test_key'
+  })
+  const list: CapturedTelemetry[] = []
+  return { capturedTelemetry: list }
+})
+
+vi.mock('posthog-node', () => ({
+  PostHog: class {
+    optedOut = false
+    capture(msg: CapturedTelemetry) {
+      capturedTelemetry.push(msg)
+    }
+    optIn = () => Promise.resolve()
+    optOut = () => Promise.resolve()
+    on = () => () => {}
+    flush = () => Promise.resolve()
+    shutdown = () => Promise.resolve()
+  }
+}))
 
 /** A headless server with one live shell pane; its provider's stops wait on `releaseStops`. */
 async function headlessServerWithOnePane() {
@@ -150,5 +177,136 @@ describe('releasing a chat worker by sleeping its workspace', () => {
     expect(await paneState()).toEqual({ status: 'ready', ptyId: 'pty-1' })
     expect(ended).toEqual([false])
     expect(suspendVm).not.toHaveBeenCalled()
+  })
+})
+
+describe('terminal_agent_wake_outcome telemetry', () => {
+  const wakeEvents = () =>
+    capturedTelemetry.filter((entry) => entry.event === 'terminal_agent_wake_outcome')
+
+  beforeEach(async () => {
+    for (const envVar of [
+      'DO_NOT_TRACK',
+      'ORCA_TELEMETRY_DISABLED',
+      'CI',
+      'GITHUB_ACTIONS',
+      'GITLAB_CI',
+      'CIRCLECI',
+      'TRAVIS',
+      'BUILDKITE',
+      'JENKINS_URL',
+      'TEAMCITY_VERSION'
+    ]) {
+      vi.stubEnv(envVar, undefined)
+    }
+    capturedTelemetry.length = 0
+    vi.spyOn(Math, 'random').mockReturnValue(0.05)
+    const store = new Store({
+      serializedState: JSON.stringify({
+        settings: {
+          telemetry: {
+            installId: 'install-wake-telemetry-test',
+            optedIn: true,
+            existedBeforeTelemetryRelease: false,
+            sharingWasOff: false
+          }
+        }
+      })
+    })
+    const starts: (() => void)[] = []
+    initTelemetry(store, (fn) => {
+      starts.push(fn)
+      return () => {}
+    })
+    starts[0]?.()
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+
+  afterEach(async () => {
+    await shutdownTelemetry()
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  async function sleptPaneWithRecord(
+    fields?: Pick<SleepingAgentSessionRecord, 'agent' | 'providerSession' | 'prompt'>
+  ) {
+    const server = await headlessServerWithOnePane()
+    await server.runtime.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
+    if (fields) {
+      const { paneKey, tabId } = server.created
+      const session = server.sessions.getWorkspaceSession()
+      server.sessions.setWorkspaceSession({
+        ...session,
+        sleepingAgentSessionsByPaneKey: {
+          [paneKey]: {
+            paneKey,
+            tabId,
+            worktreeId: WORKTREE_ID,
+            state: 'done',
+            origin: 'worktree-sleep',
+            capturedAt: 1,
+            updatedAt: 1,
+            ...fields
+          }
+        }
+      })
+    }
+    return server
+  }
+
+  it('counts a normal wake of a saved sleeping agent as resumed', async () => {
+    const server = await sleptPaneWithRecord({
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 'conv-wake-1' },
+      prompt: 'secret prompt'
+    })
+
+    await server.activate('user')
+
+    expect(wakeEvents()).toHaveLength(1)
+    expect(wakeEvents()[0]?.properties).toMatchObject({
+      result: 'resumed',
+      agent_kind: 'claude-code',
+      sample_rate: 0.1
+    })
+    expect(wakeEvents()[0]?.properties).not.toHaveProperty('prompt')
+    expect(wakeEvents()[0]?.properties).not.toHaveProperty('paneKey')
+  })
+
+  it('counts a slept agent refused as ended by the person as shell_agent_ended', async () => {
+    const server = await sleptPaneWithRecord({
+      agent: 'codex',
+      providerSession: { key: 'session_id', id: 'conv-ended-1' },
+      prompt: 'resume'
+    })
+    Object.assign(server.runtime, {
+      readPaneAgentIdentity: (key: string, saved?: SleepingAgentSessionRecord | null) =>
+        paneAgentIdentity({
+          paneKey: key,
+          savedRecord: saved ?? undefined,
+          worktreeId: WORKTREE_ID,
+          ended: true
+        })
+    })
+
+    await server.activate('user')
+
+    expect(wakeEvents()).toHaveLength(1)
+    expect(wakeEvents()[0]?.properties).toMatchObject({
+      result: 'shell_agent_ended',
+      agent_kind: 'codex',
+      sample_rate: 0.1
+    })
+  })
+
+  it('counts nothing when waking a terminal without a saved sleeping session', async () => {
+    const server = await sleptPaneWithRecord()
+
+    await server.activate('user')
+
+    expect(server.spawn).toHaveBeenCalledTimes(2)
+    expect(wakeEvents()).toHaveLength(0)
   })
 })
