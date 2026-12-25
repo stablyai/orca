@@ -38,7 +38,7 @@ export class CliInstaller {
     this.symlinkCommand = new CliSymlinkRegistration({
       platform: environment.platform,
       inspection: this.inspection,
-      resolveLauncherPath: () => resolveCliLauncherPath(environment, this.appImage),
+      resolveLauncherPath: () => this.resolveLauncherPath(),
       runPrivileged: options.privilegedRunner ?? runMacPrivilegedCommand
     })
     this.legacyLinuxCommand = new LegacyLinuxCommand(environment, this.appImage, this.inspection)
@@ -71,7 +71,7 @@ export class CliInstaller {
       }
     }
 
-    const launcherPath = await resolveCliLauncherPath(this.environment, this.appImage)
+    const launcherPath = await this.resolveLauncherPath()
     if (!launcherPath) {
       const detail = this.appImage.hasUnverifiedRuntime
         ? 'Orca could not verify the inherited AppImage runtime identity, so CLI registration is unavailable.'
@@ -226,6 +226,10 @@ export class CliInstaller {
 
     await this.appImage.removePayloads()
     return this.getStatus()
+  }
+
+  private resolveLauncherPath(): Promise<string | null> {
+    return resolveCliLauncherPath(this.environment, this.appImage)
   }
 
   // Removing the `orca` command also retires the bare-name dispatcher headless serve installed.
