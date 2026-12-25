@@ -10,7 +10,10 @@ import {
   shouldDropHiddenRendererPtyData,
   shouldVisibleViewRevealHiddenRendererPty
 } from '../delivery/pty-hidden-delivery-gate'
-import { tryGetProviderForPty, closeStartupQueryAuthorityForPty } from '../provider/registry'
+import {
+  tryGetProviderForPty,
+  closeStartupQueryAuthorityForPty
+} from '../../../providers/pty/registry'
 import {
   activeRendererPtys,
   invalidatePendingPtyDrainPolicy,

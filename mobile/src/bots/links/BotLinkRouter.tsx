@@ -1,5 +1,13 @@
 import { BotSessionLinkResolver } from './BotSessionLinkResolver'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { Alert } from 'react-native'
 import { useRouter } from 'expo-router'
 import { PickerModal } from '../../components/sheets/PickerModal'
@@ -7,6 +15,7 @@ import { hostPickerOptions } from '../../host-catalog/selection/use-connected-ho
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import { NewWorkspaceLoadingDrawer } from '../../new-workspace/NewWorkspaceLoadingDrawer'
+import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { redeemBotAccessRequest } from './bot-access-request-redeem'
 import {
@@ -23,12 +32,13 @@ import {
   resolveBotLink,
   type BotLinkMatch,
   type BotLinkResolution
-} from '../../../../src/shared/bots/bot-link-resolution'
+} from '../../../../src/shared/bots/links/bot-link-resolution'
 import { withLinkedItem, type BotLinkTarget } from './bot-link-target'
-import { botPlaceClient, useOpenBotHome } from '../chats/use-open-bot-home'
-import type { BotLinkComputerAnswer } from './bot-link-host-reads'
+import { useOpenBotHome } from '../chats/use-open-bot-home'
+import { liveBotMatch, type BotLinkComputerAnswer } from './bot-link-host-reads'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import {
+  abortWhenNotPending,
   botLinkPublishGeneration,
   clearBotLink,
   continueBotLink,
@@ -125,8 +135,9 @@ function BotLinkSteps({
   onContinue: (target: BotLinkTarget) => void
   onDone: () => void
 }) {
-  const gate = useBotLinkHostAnswers()
   const { target } = link
+  const botId = target.kind === 'access-request' ? undefined : target.botId
+  const gate = useBotLinkHostAnswers(botId)
   if (target.kind === 'session') {
     return (
       <BotSessionLinkResolver
@@ -182,16 +193,7 @@ function BotLinkResolver({
   const [redeemed, setRedeemed] = useState<Redeemed | null>(null)
   const [pickerOpen, setPickerOpen] = useState(true)
   const pickedRef = useRef<BotLinkMatch | null>(null)
-  const redeemStartedRef = useRef(false)
   const settledRef = useRef(false)
-  // A redeem answering after Cancel or a newer link must neither alert nor open.
-  const liveRef = useRef(true)
-  useEffect(() => {
-    liveRef.current = true
-    return () => {
-      liveRef.current = false
-    }
-  }, [])
   const botResolution = useMemo(
     () => (target.kind === 'bot' && answers ? resolveBotLink(target.botId, answers) : null),
     [target, answers]
@@ -214,7 +216,7 @@ function BotLinkResolver({
   const toOpen = useCallback(
     (match: BotLinkMatch): BotLinkOpen | null => {
       const computer = computers.get(match.hostId)
-      const listed = answers?.find((entry) => entry.hostId === match.hostId)?.answer
+      const listed = computer?.answer
       const opening = computer && {
         computer,
         bot: match.bot,
@@ -222,25 +224,28 @@ function BotLinkResolver({
       }
       return opening ? withLinkedItem(target, opening) : null
     },
-    [computers, answers, target]
+    [computers, target]
   )
 
-  useEffect(() => {
-    if (target.kind !== 'access-request' || answers === null || redeemStartedRef.current) {
+  const redeem = useEffectEvent((signal: AbortSignal) => {
+    if (target.kind !== 'access-request' || answers === null) {
       return
     }
-    redeemStartedRef.current = true
-    const redeemingHostIds = answers.flatMap(({ hostId, answer }) =>
-      answer.kind === 'bots' ? [hostId] : []
+    // A direct connection and its relay can have different permissions.
+    const keys = new Set(
+      answers.flatMap(({ hostId, answer }) => (answer.kind === 'bots' ? [hostId] : []))
     )
-    void redeemOnFirstHost(redeemingHostIds, (key) => {
-      const computer = computers.get(key)
-      const client = computer && clientFor(computer.pairedHostId)
-      return client && computer
-        ? redeemBotAccessRequest(botPlaceClient(client, computer), target.token)
-        : Promise.resolve({ kind: 'failed' as const })
-    }).then((redemption) => {
-      if (!liveRef.current) {
+    for (const { key, answer, pairedHostId } of computers.values()) {
+      if (answer.kind === 'bots' && clientFor(pairedHostId)?.getState() === 'connected') {
+        keys.add(key)
+      }
+    }
+    const routes = { computers, clientFor, replies: new Map<string, RpcResponse>() }
+    const result = redeemOnFirstHost([...keys], (key) =>
+      redeemBotAccessRequest(key, target.token, signal, routes)
+    ).catch(() => ({ kind: 'failed' as const }))
+    void result.then((redemption) => {
+      if (signal.aborted) {
         return
       }
       if (redemption.kind === 'not-here') {
@@ -255,14 +260,22 @@ function BotLinkResolver({
         onDone()
         return
       }
-      // The request names the bot; open it on the host that took the request.
-      const resolution = resolveBotLink(
-        redemption.botId,
-        answers.filter(({ hostId }) => hostId === redemption.hostId)
-      )
-      setRedeemed({ ...resolution, runtimeId: redemption.runtimeId })
+      setRedeemed({ ...redemption.resolution, runtimeId: redemption.runtimeId })
     })
-  }, [target, answers, computers, clientFor, onDone, t])
+  })
+  const readyToRedeem = target.kind === 'access-request' && answers !== null
+  useEffect(() => {
+    if (!readyToRedeem) {
+      return
+    }
+    const attempt = new AbortController()
+    const stopWatching = abortWhenNotPending(link, attempt)
+    redeem(attempt.signal)
+    return () => {
+      stopWatching()
+      attempt.abort()
+    }
+  }, [link, readyToRedeem])
 
   useEffect(() => {
     if (
@@ -276,11 +289,12 @@ function BotLinkResolver({
     settledRef.current = true
     switch (resolution.kind) {
       case 'open': {
+        const match = liveBotMatch(resolution.match, gate, redeemed)
         if (thread) {
-          onOpenThread(resolution.match.hostId)
+          onOpenThread(match.hostId)
           return
         }
-        const opening = toOpen(resolution.match)
+        const opening = toOpen(match)
         if (opening) {
           onOpen({ ...opening, runtimeId: redeemed?.runtimeId })
         }
@@ -313,6 +327,7 @@ function BotLinkResolver({
   }, [
     resolution,
     redeemed,
+    gate,
     link,
     target,
     thread,

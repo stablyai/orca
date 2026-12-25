@@ -65,6 +65,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
   const cache = new BridgeConnectionCache()
   let closed = false
   let idCounter = 0
+  let reportedHref: string | undefined
 
   const report = (diagnostic: BridgeRpcClientDiagnostic) => options.onDiagnostic?.(diagnostic)
 
@@ -175,7 +176,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     try {
       readInboundFrame(json)
     } catch (error) {
-      // Catch listener failures after frame receipt; letting them escape would reject iOS native post for a delivered frame. Report without retrying (ruling 34 addendum).
+      // Catch listener failures after frame receipt; letting them escape would reject iOS native post for a delivered frame. Report without retrying.
       report({ kind: 'inbound-listener-threw', error })
     }
   }
@@ -322,9 +323,13 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     notifyHaptics: notifications.notifyHaptics,
     notifyPageFault: notifications.notifyPageFault,
     notifyPagePainted: notifications.notifyPagePainted,
-    notifyPageLocation: (href) => {
-      appPresence.navigated()
-      notifications.notifyPageLocation(href)
+    notifyPageLocation: (href, trail) => {
+      // The stack can change under the same place.
+      if (href !== reportedHref) {
+        reportedHref = href
+        appPresence.navigated()
+      }
+      notifications.notifyPageLocation(href, trail)
     },
     claimBack: back.claim,
     claimConnectorReturns: connectorReturnClaims.set,

@@ -5,7 +5,7 @@ import { requestEditorSaveQuiesce } from '@/components/editor/autosave/editor-au
 import {
   beginEditorPathMove,
   settleEditorPathMove
-} from '@/components/editor/file-ownership/editor-path-move-inflight'
+} from '@/lib/editor/file-operations/editor-path-move-inflight'
 import {
   followsWorkingFileMove,
   remapOpenEditorTabsForPathChange

@@ -1,4 +1,5 @@
 // The owner's one Composio key on a bot host, as Settings and a bot's Tools show it.
+import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botHostTarget } from '@/lib/bot-hosts'
@@ -42,7 +43,11 @@ export function useComposioKey(hostId: ExecutionHostId): ComposioKey | null {
     let live = true
     // One key per computer, read on that computer's host.
     const read = () =>
-      void callRuntimeRpc<ComposioKey>(botHostTarget(hostId), 'bots.composio.key', null).then(
+      void callRuntimeRpc<RpcResultByMethod['bots.composio.key']>(
+        botHostTarget(hostId),
+        'bots.composio.key',
+        null
+      ).then(
         (answer) => {
           notePlace(hostId, answer.events ?? null)
           if (live) {

@@ -26,6 +26,6 @@ jobs:
       # Run the blocking-work ratchets over the full tree after every main merge.
       - name: Enforce ratchets
         env:
-          ORCA_MAIN_BLOCKING_RATCHET_RUNTIME: bun
-        run: PATH="$PWD/node_modules/.bin:$PATH" node config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs
+          BUN_JSC_useFTLJIT: '0'
+        run: node_modules/.bin/bun config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs
       - wait: sync-spawn

@@ -15,14 +15,14 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
   handler: (params, ctx) => {
     const { runtime } = ctx
     const db = runtime.getOrchestrationDb()
-    const dispatch = db.getDispatchContextById(params.dispatch)
+    const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
     if (!dispatch) {
       throw new OrchestrationError(
         'dispatch_not_found',
         `Dispatch ${params.dispatch} was not found.`
       )
     }
-    const task = db.getTask(dispatch.task_id)
+    const task = db.tasks.getTask(dispatch.task_id)
     if (!task) {
       throw new OrchestrationError('task_not_found', `Task ${dispatch.task_id} was not found.`)
     }
@@ -35,7 +35,7 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
       devMode: params.devMode
     })
     const fetchedAt = stampFetched
-      ? db.recordDispatchBriefFetched(dispatch.id)
+      ? db.dispatchBriefs.recordDispatchBriefFetched(dispatch.id)
       : dispatch.brief_fetched_at
     return {
       dispatchId: dispatch.id,

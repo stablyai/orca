@@ -1,7 +1,7 @@
 import type { ExpectedRuntimeSource } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
 import * as z from 'zod'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import type { ConnectorCloudStatus } from '../../../../src/shared/bots/connector-cloud-status'
+import type { ConnectorCloudStatus } from '../../../../src/shared/bots/connectors/connector-cloud-status'
 import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_GROUPS_RUNTIME_CAPABILITY,
@@ -28,9 +28,9 @@ import { pendingHostBotReads, publishHostBots, type PendingHostBotRead } from '.
 import { botsListRead, type PhoneBot } from './host-bots-operations'
 import { mobileAgentSessionRefusalText } from '../../session/native-chat/agent-session/mobile-agent-session-refusal-text'
 import { readAgentSessionErrorRefusal } from '../../../../src/shared/agent-session/failures/agent-session-write-failure'
-import type { BotFolderMirror } from '../../../../src/shared/bots/bot-folder-mirror'
-import type { BotSidebarView } from '../../../../src/shared/bots/bot-sidebar-view'
-import type { BotListWaits } from '../../../../src/shared/bots/bot-list-waits'
+import type { BotFolderMirror } from '../../../../src/shared/bots/folders/bot-folder-mirror'
+import type { BotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
+import type { BotListWaits } from '../../../../src/shared/bots/automations/bot-list-waits'
 import { translate } from '../../i18n/mobile-i18n'
 
 /** What a link or count needs of a bot; every reader gets the full `PhoneBot`. */
@@ -40,6 +40,10 @@ export type HostBotsRead =
   | {
       kind: 'bots'
       bots: PhoneBot[]
+      listedInstallationId?: string | null
+      listedRuntimeId?: string
+      listedPeer?: string
+      listedEpoch?: string
       hideBotCreated: boolean
       view: BotSidebarView
       folders?: BotFolderMirror
@@ -115,6 +119,9 @@ export const botListEpoch = (
 // Scoped views share a client across relay returns. Detail readers need the listing's generation too.
 export const botRelayFeeds = new WeakMap<RpcClient, RelayHostsFeed>()
 
+export const botRelayFeed = (client: RpcClient) =>
+  botRelayFeeds.get(client) ?? botRelayFeeds.get(readViewBase(client))
+
 const installs = new WeakMap<readonly MobileRelayHost[], Map<string, string | null>>()
 export function relayInstall(feed: RelayHostsFeed | undefined, exec: string) {
   const hosts = feed?.getAllSnapshot()
@@ -167,7 +174,7 @@ export async function readHostBots(
   try {
     const exec = key.slice(key.indexOf('\n') + 1)
     const generation = () => {
-      const feed = botRelayFeeds.get(client) ?? botRelayFeeds.get(readViewBase(client))
+      const feed = botRelayFeed(client)
       const install = relayInstall(feed, exec)
       const returns = feed?.getServerReturns(exec)?.count
       return JSON.stringify([key, hostConnectionEpoch(client), install, returns])
@@ -226,9 +233,16 @@ export async function readHostBots(
       return { kind: 'unreadable' }
     }
     options?.beforeSend?.()
-    const feed = botRelayFeeds.get(client) ?? botRelayFeeds.get(readViewBase(client))
+    const feed = botRelayFeed(client)
     const verifiedInstall = installation ?? relayInstall(feed, exec) ?? null
-    publishHostBots(key, read, source, verifiedInstall, botListEpoch(client, exec, feed))
+    const listedEpoch = botListEpoch(client, exec, feed)
+    if (options?.signal) {
+      read.listedRuntimeId = status?.runtimeId
+      read.listedInstallationId = verifiedInstall
+      read.listedEpoch = listedEpoch
+      read.listedPeer = typeof peer === 'string' ? peer : undefined
+    }
+    publishHostBots(key, read, source, verifiedInstall, listedEpoch)
     noteListedBots(client, key, read.bots)
     return read
   } catch {
@@ -240,7 +254,7 @@ export async function readHostBots(
   }
 }
 
-function botHostChanged(error: unknown): boolean {
+export function botHostChanged(error: unknown): boolean {
   const code = error && typeof error === 'object' && 'code' in error && error.code
   return (
     code === 'runtime_source_mismatch' ||

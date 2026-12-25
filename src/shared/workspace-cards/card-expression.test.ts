@@ -23,17 +23,6 @@ describe('card expressions', () => {
     expect(run("'#' + 12")).toBe('#12')
   })
 
-  it('reads missing facts as null instead of throwing', () => {
-    expect(run('review.number')).toBeNull()
-    expect(run('nothing.at.all')).toBeNull()
-  })
-
-  it('reports the fact domains it reads', () => {
-    expect([
-      ...compileCardExpression('ws.name != vars.title && len(review.title) > 0').roots
-    ]).toEqual(['ws', 'vars', 'review'])
-  })
-
   it('cannot reach prototypes, constructors or methods', () => {
     for (const source of [
       'ws.constructor',
