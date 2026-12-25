@@ -15,6 +15,7 @@ import {
   type MobileClaudeMoveTarget,
   type MobileTerminalClaudeAccountMove
 } from './mobile-terminal-claude-account-move'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 
 type LoadedAccounts = {
   choices: MobileClaudeAccountChoice[]
@@ -83,7 +84,7 @@ export function MobileClaudeAccountMoveSheet({
       (error: unknown) => {
         if (live) {
           triggerError()
-          showToast(error instanceof Error ? error.message : String(error), 4000)
+          showToast(errorMessage(error), 4000)
           onClose()
         }
       }
@@ -122,7 +123,7 @@ export function MobileClaudeAccountMoveSheet({
       }
     } catch (error) {
       triggerError()
-      showToast(error instanceof Error ? error.message : String(error), 4000)
+      showToast(errorMessage(error), 4000)
     }
   }
 
