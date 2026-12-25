@@ -9,7 +9,7 @@ import {
 } from './worktree-git-common-polling'
 import { createSingleFlight } from './single-flight-promise'
 import { isOnNetworkVolume } from './worktree-git-common-network-volume'
-import type { RepoActivitySubscription } from './worktree-activity-signal'
+import type { RepoActivitySubscription } from '../../../workspaces/catalog/worktree-activity-signal'
 import { createListenerSet } from '../../../../shared/collections/listener-set'
 
 // The native watcher is primary: reconcile its silent losses every five minutes and on window focus, not every 30 s.

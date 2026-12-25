@@ -8,7 +8,7 @@ import type { CodexHistoryRead } from './provider-history/journal-domain-codex-h
 import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
 import type { readJournalDomainPiHistory } from './provider-history/journal-domain-pi-history'
 import type { JournalOutlineCache } from './outline/journal-domain-outline'
-import type { JournalBotAsk } from '../../../shared/bots/bot-ask-row'
+import type { JournalBotAsk } from '../../../shared/bots/needs-you/bot-ask-row'
 import type {
   JournalMailAttempt,
   JournalMailObservation

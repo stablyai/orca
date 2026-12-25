@@ -130,7 +130,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.inactiveClaudeCache.clear()
     this.inactiveClaudeFetching.clear()
     this.lastInactiveClaudeFetchAt = 0
-    this.lastClaudeCheckCompletedAt = null
+    this.recordClaudeCheck(null)
     this.activeFailureStreakByProvider.claude = 0
     this.providerUsageGate.clearSuspendedReading('claude')
     if (!this.isProviderUsageEnabled('claude')) {
