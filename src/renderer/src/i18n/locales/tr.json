@@ -4964,9 +4964,9 @@
       },
       "useMacosTccPromptNotice": {
         "dismiss": "Bir daha gösterme",
-        "titleOne": "macOS az önce dosya erişimi için izin istedi",
+        "fileAccessTitle": "macOS dosya erişimi istedi",
         "titleMany": "macOS dosya erişimi için {{count}} kez izin istedi",
-        "subtitle": "Tam Disk Erişimi verirseniz bu izin istekleri gösterilmez.",
+        "subtitle": "Tam Disk Erişimi bu izin isteklerini azaltabilir.",
         "enable": "Tam Disk Erişimini aç",
         "close": "Kapat"
       },
@@ -16062,6 +16062,7 @@
           "forceUpdate": "Güncellemeyi zorla",
           "chip": "WSL",
           "notStartedAsWslHost": "Bu sunucuyu bir SSH cihazı başlattığı için projeler buraya taşınamaz. Düzeltmek için WSL cihazı olarak yeniden başlatın.",
+          "distroIdUnproven": "Bu sunucu, Windows'un bu dağıtıma verdiği kimlik olmadan başladığı için projeler buraya taşınamaz. Düzeltmek için yeniden başlatın.",
           "restartAsWslHost": {
             "button": "WSL cihazı olarak yeniden başlat",
             "title": "WSL cihazı olarak yeniden başlatılsın mı?",
@@ -30145,6 +30146,7 @@
       "automationsPendingMany": "{{n}} otomasyon şimdilik ana makinede kapalı. Orca, ana makineden bunları yeniden açmasını istemeye devam ediyor.",
       "reset": "Taşıma durdu ve her şey eski hâline getirildi. Projeler bu bilgisayarda eskisi gibi çalışır; duraklatılan terminaller onları açtığınızda yeniden başlar.",
       "resetReason": "Durma nedeni: {{detail}}",
+      "resetHostNotProven": "{{distro}} içindeki Orca sunucusu bu dağıtımda çalıştığını doğrulayamadı. Orca’yı kapatıp yeniden açın, ardından Ayarlar’da {{distro}} cihazına bağlanın. “WSL cihazı olarak yeniden başlat” seçeneği görünürse seçin. Sonra yeniden deneyin.",
       "waiting": "Taşıma {{distro}} ana makinesine ulaşmış olabilir, ancak ana makine yanıt vermiyor. Bu projeler, ana makine yanıt verene kadar burada salt okunur kalır. Ana makineyi Ayarlar'dan bağlayın, ardından bu iletişim kutusunu yeniden açıp bir taşıma başlatın: Orca önce bu taşımayı tamamlar veya geri alır.",
       "reloading": "Yeniden yükleniyor…",
       "reload": "Şimdi yeniden yükle",
@@ -30197,10 +30199,12 @@
       "finishedEarlierMove": "Orca önce {{distro}} içine yapılan önceki bir taşımayı tamamladı. Pencereyi yeniden yükleyin, ardından bu taşımayı yeniden başlatın.",
       "hostLaunchUnproven": "{{distro}} içindeki Orca sunucusu uygulamayla aynı sürümde ancak bu projeleri devralamıyor; güncelleme sorunu çözmez. Sunucuyu WSL dışında bir ana bilgisayar, örneğin bir SSH ana bilgisayarı başlatmış olabilir. Ayarlar’dan {{distro}} ana bilgisayarını kaldırıp yeniden ekleyin.",
       "hostNotWslLaunched": "{{distro}} içindeki Orca sunucusu WSL ana bilgisayarı olarak başlatılmadığı için bu projeleri devralamıyor. Genellikle sunucuyu bu dağıtıma ait bir SSH ana bilgisayarı başlatmıştır. Güncelleme sorunu çözmez. Ayarlar’da {{distro}} için “WSL ana bilgisayarı olarak yeniden başlat”ı seçip yeniden deneyin.",
+      "hostDistroIdUnproven": "{{distro}} içindeki Orca sunucusu, Windows'un bu dağıtıma verdiği kimlik olmadan başladığı için bu projeleri devralamıyor. Ayarlar’da {{distro}} için “WSL cihazı olarak yeniden başlat”ı seçip yeniden deneyin.",
       "mappedDriveUnverifiable": "Orca bazı projelerin kayıtlı olduğu sürücünün harfini denetleyemedi. Sürücünün bağlı olduğundan emin olup yeniden deneyin.",
       "nothingMovable": "Henüz hiçbir proje {{distro}} ana bilgisayarına taşınamıyor. Her projenin gerekçesi ayrı gösterilir.",
       "unsavedTextNotKept": "Taşıma bu dosyalardaki kaydedilmemiş değişiklikleri koruyamayacağı için hiçbir şey taşınmadı. Dosyaları kaydedin veya kapatın, ardından tekrar deneyin:",
-      "windowNotSaved": "Bir Orca penceresi kaydedilmemiş metnini zamanında kaydedemediği için hiçbir şey taşınmadı. Tekrar deneyin."
+      "windowNotSaved": "Bir Orca penceresi kaydedilmemiş metnini zamanında kaydedemediği için hiçbir şey taşınmadı. Tekrar deneyin.",
+      "windowNotPaused": "Orca “{{window}}” penceresini duraklatamadığı için hiçbir şey taşınmadı. Tekrar deneyin. Bu sorun devam ederse önce o pencereyi kapatın."
     },
     "step": {
       "preparing": "Hazırlanıyor",

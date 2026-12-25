@@ -15,6 +15,7 @@ import {
   createPairedServerViewReport,
   createServerLayoutApplyRoute,
   createServerStreamReconciler,
+  pairedDeviceIdOf,
   resyncReturnedServerWorkspaces,
   syncPureClientMirrorGate,
   watchPairedServerOwnershipChanges,
@@ -34,7 +35,7 @@ import { serverHeldPanes, showServerLayoutHeldPanes } from './server-held-panes'
 import { onServerControlConnected } from './server-layout-view-report'
 import { openWorkspaceLayoutFrameSync } from '../frames/workspace-layout-frame-sync'
 import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
-import { createPureClientFreezeController } from './pure-client-desktop-overlay-sync'
+import { createPureClientFreezeController } from './pure-client-freeze-controller'
 import { createServerEditorHandover } from './server-layout-editor-handover'
 import { applyPendingBrowserActivity } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-browser-activity'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
@@ -93,6 +94,7 @@ function openServerFrames(
     createServerEditorHandover({
       environmentId,
       getState: () => store.getState(),
+      pairedDeviceId: () => pairedDeviceIdOf(store, environmentId),
       serverLayout: (key) => translator.serverLayout(key),
       onAnswered: () => admitNew()
     })
@@ -206,9 +208,11 @@ function openServerFrames(
       return translated
     },
     onFlushed: (keys) => {
+      pureFreeze.onFrameDrawn()
       orphanPruner.prune(keys)
       translator.markHydrated(keys)
     },
+    arrivingFiles: translator.arrivingFiles,
     onStatus: (status) => {
       // Pure-client servers never handBack() on transient disconnects; only refusal or downgrade/removal exits.
       if (status.state === 'refused') {
