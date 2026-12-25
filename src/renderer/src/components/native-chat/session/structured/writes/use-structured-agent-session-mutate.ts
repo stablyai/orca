@@ -4,7 +4,10 @@ import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-
 import type { RpcMethodName } from '../../../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { AGENT_SESSION_GOAL_CONTROL_COPY as GOAL_COPY } from '../../../../../../../shared/agent-session/view/agent-session-goal-control-copy'
 import { agentSessionGoalControlWords } from '../../goals/agent-session-goal-control-words'
-import { useCallback, useRef } from 'react'
+import { useCallback, useContext, useRef } from 'react'
+import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { queuedSpeedConfirmation } from '@/components/native-chat/queue/queued-speed-confirmation'
+import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AgentSessionMutationResult } from '../../../../../../../shared/agent-session/agent-session-wire'
@@ -39,6 +42,7 @@ export type StructuredAgentSessionWriteOutcome<T> =
 
 type ExecutionResult<T> = StructuredAgentSessionWriteOutcome<T> & {
   reportFailure?: (notice: string) => void
+  queuedSpeed?: AgentSessionWireRefusal['queuedSpeed']
 }
 
 type WriteArgs = [
@@ -97,18 +101,22 @@ export function useStructuredAgentSessionMutate(args: {
   capturePresentation: CaptureStructuredAgentSessionPresentation
 } {
   const { agentName, enabled = true, sessionId, stateRef, target } = args
+  const confirm = useContext(ConfirmationDialogContext)
   // Kept with the chat tab: a view released mid-Stop joins the Stop already sent rather than sending another.
   const inFlightStops = useNativeChatViewRef(
     'inflight-stops',
     new Map<string, Promise<ExecutionResult<unknown>>>()
   )
-  const presentation = useRef<object | null>(null)
+  const presentation = useRef<Set<AbortController> | null>(null)
   const hostKey = structuredAgentSessionHostKey(target)
   useNativeChatPaneLifetimeEffect(
     useCallback(() => {
-      presentation.current = enabled ? {} : null
+      const dialogs = enabled ? new Set<AbortController>() : null
+      presentation.current = dialogs
       return () => {
         presentation.current = null
+        // The app-wide dialog queue outlives the conversation occupying this pane.
+        dialogs?.forEach((dialog) => dialog.abort())
       }
     }, [enabled, hostKey, sessionId])
   )
@@ -168,6 +176,19 @@ export function useStructuredAgentSessionMutate(args: {
             : undefined
         if (batchNotice) {
           outcome.notice = batchNotice
+          if (
+            method === 'agentSession.queuedMessageSend' &&
+            result.refusal.code === 'agent_session_operation_invalid'
+          ) {
+            const offer = result.refusal.queuedSpeed
+            if (
+              (offer?.current === 'fast' || offer?.current === 'standard') &&
+              typeof offer.key === 'string' &&
+              /^[0-9a-f]{64}$/.test(offer.key)
+            ) {
+              outcome.queuedSpeed = offer
+            }
+          }
         } else if (
           fingerprintMethod === 'agentSession.threadGoal' &&
           (message === GOAL_COPY.settingsRejected ||
@@ -185,7 +206,8 @@ export function useStructuredAgentSessionMutate(args: {
 
   const admit = useCallback((): StructuredAgentSessionAction | null => {
     const pressedFence = stateRef.current.fence
-    if (!enabled || presentation.current === null || pressedFence === null) {
+    const dialogs = presentation.current
+    if (!enabled || dialogs === null || pressedFence === null) {
       return null
     }
     const isCurrent = capturePresentation()
@@ -210,7 +232,25 @@ export function useStructuredAgentSessionMutate(args: {
       ) as Promise<ExecutionResult<T>>
     }
     const mutate: StructuredAgentSessionMutate = async <T>(...writeArgs: WriteArgs) => {
-      const outcome = await execute<T>(...writeArgs)
+      let outcome = await execute<T>(...writeArgs)
+      const offer = outcome.queuedSpeed
+      if (offer && confirm && isCurrent()) {
+        const dialog = new AbortController()
+        dialogs.add(dialog)
+        const confirmed = await confirm({
+          ...queuedSpeedConfirmation(offer.current),
+          signal: dialog.signal
+        }).finally(() => dialogs.delete(dialog))
+        if (!confirmed || !isCurrent()) {
+          return null
+        }
+        // The confirmation is a new operation on the original pane and runtime fence.
+        const [method, fingerprintMethod, fields] = writeArgs
+        outcome = await execute<T>(method, fingerprintMethod, {
+          ...fields,
+          currentSpeedKey: offer.key
+        })
+      }
       if (outcome.kind === 'not-done' && isCurrent()) {
         const report = outcome.reportFailure
         outcome.reportFailure = undefined
@@ -219,7 +259,17 @@ export function useStructuredAgentSessionMutate(args: {
       return outcome.kind === 'done' ? outcome.value : null
     }
     return { target, write: execute, mutate }
-  }, [capturePresentation, enabled, hostKey, inFlightStops, send, sessionId, stateRef, target])
+  }, [
+    capturePresentation,
+    confirm,
+    enabled,
+    hostKey,
+    inFlightStops,
+    send,
+    sessionId,
+    stateRef,
+    target
+  ])
 
   const write = useCallback(
     async <T>(...writeArgs: WriteArgs): Promise<StructuredAgentSessionWriteOutcome<T>> =>

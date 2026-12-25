@@ -5,6 +5,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionAdmitFreshInput } from '../delivery/structured-agent-session-input-admission'
+import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 
 /** What Orca put ahead of the person's own message: whole leading blocks, or the leading
  *  characters of the one text block their words were merged into. */
@@ -49,23 +50,27 @@ export function refuseLiveInput(): never {
   throw new StructuredAgentSessionInputNotAdmitted(liveInputNotDelivered())
 }
 
+type LiveTarget = { turnId: string; child?: StructuredAgentSessionProviderChildIdentity }
+export type ConfirmedLiveTurn = Required<LiveTarget>
+
 // Never stored: every journal open returns an unhanded queued send to its cards.
-const liveBatchTurns = new WeakMap<AgentSessionJournal, Map<string, string>>()
+const liveBatchTurns = new WeakMap<AgentSessionJournal, Map<string, LiveTarget>>()
 
 export function bindLiveBatchTurn(
   journal: AgentSessionJournal,
   id: string,
-  turnId?: string,
+  turn?: string | ConfirmedLiveTurn,
   replace = false
 ) {
-  if (turnId === undefined) {
+  if (turn === undefined) {
     if (replace) {
       liveBatchTurns.delete(journal)
     }
     return
   }
-  const bound = replace ? new Map<string, string>() : (liveBatchTurns.get(journal) ?? new Map())
-  liveBatchTurns.set(journal, bound.set(id, turnId))
+  const target = typeof turn === 'string' ? { turnId: turn } : turn
+  const bound = replace ? new Map<string, LiveTarget>() : (liveBatchTurns.get(journal) ?? new Map())
+  liveBatchTurns.set(journal, bound.set(id, target))
 }
 
 export function unbindLiveBatchTurn(journal: AgentSessionJournal, id: string) {
@@ -76,16 +81,9 @@ export function unbindLiveBatchTurn(journal: AgentSessionJournal, id: string) {
   }
 }
 
-/** A live batch keeps its turn until its handover starts or it is rejected; a throw keeps it queued. */
-export async function withLiveBatchTurn<T, S extends { clientMessageId: string }>(
-  journal: AgentSessionJournal,
-  submission: S,
-  run: (submission: S & { liveTurnId?: string }) => Promise<T>
-): Promise<T> {
-  const liveTurnId = liveBatchTurns.get(journal)?.get(submission.clientMessageId)
-  const result = await run(liveTurnId === undefined ? submission : { ...submission, liveTurnId })
-  unbindLiveBatchTurn(journal, submission.clientMessageId)
-  return result
+/** A delivery retry or wait must keep the target until handover starts or the send is rejected. */
+export function liveBatchTurn(journal: AgentSessionJournal, id: string) {
+  return liveBatchTurns.get(journal)?.get(id)
 }
 
 export function assertLiveInputTurn(

@@ -1,4 +1,12 @@
 {
+  "queuedSpeed": {
+    "title": "按当前速度发送？",
+    "fastDescription": "这条消息已按标准速度排队。立即发送将沿用本轮的快速模式，下一轮仍使用你选择的速度。",
+    "standardDescription": "这条消息已按快速模式排队。立即发送将沿用本轮的标准速度，下一轮仍使用你选择的速度。",
+    "sendFast": "以快速模式立即发送",
+    "sendStandard": "以标准速度立即发送",
+    "keep": "继续排队"
+  },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",

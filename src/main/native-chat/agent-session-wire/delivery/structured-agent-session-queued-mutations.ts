@@ -29,6 +29,8 @@ import type { CommandReceiptResult } from '../../agent-session-journal/writing/c
 import { structuredQueueHold } from './structured-agent-session-queued-gate'
 import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
+import { prepareQueuedSpeedSend } from './structured-agent-session-queued-speed'
+import * as liveInput from '../providers/structured-agent-session-dispatch-input'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
@@ -46,10 +48,7 @@ import type {
   TurnOutcome
 } from '../operations/structured-agent-session-turns'
 
-function invalid(message: string): {
-  ok: false
-  refusal: { code: 'agent_session_operation_invalid'; message: string }
-} {
+function invalid(message: string): TurnOutcome<never> {
   return { ok: false, refusal: { code: 'agent_session_operation_invalid', message } }
 }
 
@@ -87,15 +86,16 @@ export function mutateQueued<TValue>(
 }
 
 type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string }
+type QueuedSend = QueuedAction & { expectedBodyFingerprint?: string; currentSpeedKey?: string }
 
 /** Override FIFO/hold/working policy only, never send/prompt safety gates; link via queuedMessageId. */
 export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string }
+  { envelope, ...fields }: QueuedSend
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
-  const { messageId, expectedBodyFingerprint } = fields
-  const operationId = envelope.clientOperationId
+  const { messageId, expectedBodyFingerprint, currentSpeedKey } = fields
+  const clientMessageId = envelope.clientOperationId
   /** Sending a pick now while a turn runs ends that turn once the card is marked to go next. */
   let interruptTurnId: string | null = null
   const plan: MutationPlan<AgentSessionSendResult> = {
@@ -121,7 +121,8 @@ export async function sendQueuedStructuredAgentMessage(
       if (hold === 'prompt') {
         return invalid('Answer the pending request before sending this message.')
       }
-      const row = await Promise.resolve(ctx.journal.queuedMessages.get(messageId))
+      const { sessionId, journal } = ctx
+      const row = await Promise.resolve(journal.queuedMessages.get(messageId))
       if (!row) {
         return invalid('No queued message by that id.')
       }
@@ -129,8 +130,11 @@ export async function sendQueuedStructuredAgentMessage(
         return invalid('This queued message was withdrawn.')
       }
       if (row.state === 'dispatched') {
-        const submission =
-          row.consumedAs === null ? undefined : await ctx.journal.reads.submission(row.consumedAs)
+        // A committed retry replays its own receipt before reaching this branch.
+        if (currentSpeedKey !== undefined) {
+          return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
+        }
+        const submission = row.consumedAs ? await journal.reads.submission(row.consumedAs) : null
         return submission
           ? { ok: true, value: { clientMessageId: submission.clientMessageId, submission } }
           : invalid('This queued message was already sent.')
@@ -142,31 +146,23 @@ export async function sendQueuedStructuredAgentMessage(
       if (row.body.command && work.working()) {
         return invalid("A command can't be sent while the agent is working.")
       }
-      const prepared = await queuedPick.prepareQueuedSendDispatch({
-        context,
-        caller,
-        sessionId: ctx.sessionId,
-        record,
-        row,
-        work,
-        journal: ctx.journal
-      })
+      const send = { context, caller, sessionId, record, row, work, journal }
+      const prepared = await prepareQueuedSpeedSend(send, currentSpeedKey)
       if (prepared.kind === 'refused') {
         return { ok: false, refusal: prepared.refusal }
       }
       if (prepared.kind === 'wait') {
         interruptTurnId = prepared.interruptTurnId
-        return {
-          ok: true,
-          value: { clientMessageId: operationId, queued: queuedReceipt(prepared.card) }
-        }
+        return { ok: true, value: { clientMessageId, queued: queuedReceipt(prepared.card) } }
       }
-      const submissionId = operationId
+      let appended = false
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
-        await ctx.journal.appendSubmission(
+        // A confirmed speed exception must never start a new turn if the live one ends.
+        liveInput.bindLiveBatchTurn(journal, clientMessageId, prepared.liveTurn)
+        await journal.appendSubmission(
           {
-            clientMessageId: submissionId,
+            clientMessageId,
             origin: 'client',
             payloadFingerprint: row.fingerprint,
             body: row.body,
@@ -179,6 +175,7 @@ export async function sendQueuedStructuredAgentMessage(
           ctx.operationReceipt,
           () => assertUpdateAllowsSend(context, ctx.sessionId, prepared.switchesAgent)
         )
+        appended = true
       } catch (error) {
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
@@ -208,12 +205,16 @@ export async function sendQueuedStructuredAgentMessage(
           }
         }
         throw error
+      } finally {
+        if (prepared.liveTurn && !appended && !ctx.operationReceipt?.isCommitted()) {
+          liveInput.unbindLiveBatchTurn(journal, clientMessageId)
+        }
       }
-      const submission = await ctx.journal.reads.submission(submissionId)
+      const submission = await journal.reads.submission(clientMessageId)
       if (!submission) {
         throw new Error('agent_session_submission_lost')
       }
-      return { ok: true, value: { clientMessageId: submissionId, submission } }
+      return { ok: true, value: { clientMessageId, submission } }
     },
     // Replay the receipt’s original handoff, never the card’s newer handoff.
     replay: async (ctx, _outcome, receipt) => {
@@ -225,7 +226,7 @@ export async function sendQueuedStructuredAgentMessage(
         if (handedOff) {
           return { clientMessageId: handedOff.clientMessageId, submission: handedOff }
         }
-        return card ? { clientMessageId: operationId, queued: queuedReceipt(card) } : null
+        return card ? { clientMessageId, queued: queuedReceipt(card) } : null
       }
       const submission =
         receipt?.kind === 'journal-row' && receipt.epoch === ctx.journal.cursor().epoch

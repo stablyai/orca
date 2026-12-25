@@ -205,6 +205,10 @@ export const QueuedMessageActionParams = lazyZodSchema(() =>
 /** Older clients and host-initiated sends only identify the card. */
 export const QueuedMessageSendParams = lazyZodSchema(() =>
   QueuedMessageActionParams.extend({
+    currentSpeedKey: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
     expectedBodyFingerprint: z
       .string()
       .regex(/^[0-9a-f]{64}$/)
