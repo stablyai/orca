@@ -16,7 +16,6 @@ export class AntigravityChatBilling {
     private readonly push: () => void
   ) {}
 
-  /** Chats can bill a key or gcloud instead of the account whose plan the windows show. */
   follow(
     read: () => AntigravityChatBilledMethod | undefined,
     onChanged: (listener: () => void) => unknown

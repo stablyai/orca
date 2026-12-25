@@ -57,8 +57,8 @@ export class ClaudeResetGrantUse {
         isStopped,
         isChargedAccountActive,
         resolveAuthPreparation: () => this.deps.claude.authResolver?.(host),
-        getCurrentReading: () => currentReading(),
-        getNetworkProxySettings: () => networkProxySettings(),
+        getCurrentReading: currentReading,
+        getNetworkProxySettings: networkProxySettings,
         refreshClaude: () =>
           isStopped()
             ? Promise.resolve()
@@ -70,7 +70,7 @@ export class ClaudeResetGrantUse {
             inactiveClaude.cache.delete(key)
           }
         },
-        getState: () => this.deps.getState()
+        getState: this.deps.getState
       })
     } finally {
       cycles.finish(controller)
