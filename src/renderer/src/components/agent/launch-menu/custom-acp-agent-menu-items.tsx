@@ -63,7 +63,9 @@ export function useCustomAcpAgentSearchOptions(
   menuOptions: TabCreateMenuOption[]
   onSelectMenuOption: (option: TabCreateMenuOption) => void
 } {
+  const t = useTranslate()
   const launch = useCustomAcpAgentMenuLaunch(target, false)
+  const acp = t('agentMenu.customAcpAgent.badge', 'ACP')
   const options = useMemo(
     () => [
       ...menuOptions,
@@ -75,13 +77,13 @@ export function useCustomAcpAgentSearchOptions(
                 id: `custom-acp-agent:${row.agent}`,
                 kind: 'new-custom-acp-agent',
                 label: row.label,
-                keywords: [row.label, 'acp', 'agent', 'chat'],
+                keywords: [row.label, acp],
                 customAcpAgent: row
               }
             ]
       )
     ],
-    [menuOptions, rows]
+    [acp, menuOptions, rows]
   )
   return {
     menuOptions: rows?.length ? options : menuOptions,
