@@ -1564,6 +1564,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Resaltar caracteres ambiguos",
+      "ambiguousCharactersDescription": "Enmarca las letras que se parecen a caracteres ASCII comunes, como la i sin punto del turco. El Markdown nunca se enmarca.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambiguo",
+      "ambiguousCharactersKeywordConfusable": "confundible",
+      "ambiguousCharactersKeywordHighlight": "resaltar",
       "settingsFile": {
         "edit": "Editar archivo",
         "unreadable": "Orca no puede leer este archivo, así que sigue usando la configuración anterior.",
@@ -3737,6 +3743,11 @@
           "copilotNoWslSignIn": "No se encontró ningún inicio de sesión de GitHub Copilot CLI en WSL ({{distro}}): ejecuta `copilot login` allí.",
           "copilotUnexpectedUsageResponse": "Respuesta inesperada de la API de uso de GitHub Copilot.",
           "copilotCreditsNotReadYet": "Se encontró el inicio de sesión de Copilot CLI, pero aún no se pudieron leer los créditos de IA. Ejecuta un comando de Copilot CLI o inicia sesión en la misma cuenta con `gh auth login`.",
+          "copilotCachedGhSignedOut": "Se muestra el uso en caché de Copilot CLI. Inicia sesión con `gh auth login` para actualizarlo.",
+          "copilotCachedGhMissing": "Se muestra el uso en caché de Copilot CLI. Instala GitHub CLI e inicia sesión para actualizarlo.",
+          "copilotCachedGhMismatch": "Se muestra el uso en caché de Copilot CLI para @{{copilotLogin}}. GitHub CLI tiene la sesión iniciada como @{{ghLogin}}.",
+          "copilotCachedRefreshFailed": "GitHub CLI no pudo actualizar el uso en caché de Copilot CLI.",
+          "copilotCachedWslGhSetup": "Se muestra el uso en caché de Copilot CLI desde WSL ({{distro}}). Inicia sesión en GitHub CLI de Windows como @{{login}} para actualizarlo.",
           "grokRefreshCancelled": "Se canceló la actualización del uso de Grok.",
           "grokCapabilityCheckFailed": "Error en la comprobación de capacidades de Grok CLI",
           "grokUsageTimedOut": "Se agotó el tiempo de espera de la solicitud de uso de Grok",
