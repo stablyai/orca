@@ -8,7 +8,7 @@ export type WindowsTreeKiller = (rootPid: number, deps?: { site?: string }) => P
 /** Bound hung taskkill so killRoot still runs in killWithDescendantSweep. */
 export const WINDOWS_PROCESS_TREE_KILL_TIMEOUT_MS = 5_000
 
-/** Best-effort tree kill; resolves true only when the whole tree was ended. `timeoutMs` 0 never gives up on taskkill. */
+/** Best-effort tree kill; resolves true only when the whole tree was ended. `timeoutMs` bounds the taskkill fallback. */
 export async function terminateWindowsProcessTree(
   rootPid: number,
   {

@@ -67,6 +67,27 @@ it('ends the tree and children started while it ends, and nothing whose parent p
   expect(running()).toEqual([20, 12, 21, 22])
 })
 
+it('does not follow a pid that was reused and freed again', async () => {
+  host.rows = [row(10, 1, 500_000), row(12, 10, 500_200), row(13, 10, 500_300)]
+  host.onEnd = (pid) => {
+    if (pid === 13) {
+      host.rows = host.rows.filter((entry) => entry.pid !== 12)
+      host.rows.push(row(21, 12, NOW - 4))
+    }
+  }
+
+  await expect(endWindowsProcessTree(10)).resolves.toBe(true)
+  expect(running()).toEqual([21])
+})
+
+it('does not call a tree ended when the root exited by itself', async () => {
+  host.rows = [row(10, 1, 500_000)]
+  const stop = endWindowsProcessTree(10)
+  host.rows = []
+
+  await expect(stop).resolves.toBe(false)
+})
+
 it('leaves a refused process reachable from the root for taskkill', async () => {
   host.refused = new Set([12])
   host.rows = [

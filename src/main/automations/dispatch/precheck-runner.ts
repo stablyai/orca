@@ -106,7 +106,7 @@ export function killWindowsPrecheckProcessTree(child: ChildProcess): void {
   // Shell prechecks can leave descendants running after the root exits.
   void terminateWindowsProcessTree(child.pid, {
     site: 'automation-precheck-timeout',
-    timeoutMs: 0
+    timeoutMs: 30_000
   }).then((ended) => {
     if (!ended) {
       child.kill()

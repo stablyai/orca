@@ -28,7 +28,7 @@ export function killCodexAppServerProcessTree(
     // npm launchers wrap Codex; killing only the wrapper leaves the app-server alive.
     void terminateWindowsProcessTree(child.pid, {
       site: 'codex-app-server-session-deadline',
-      timeoutMs: 0
+      timeoutMs: 30_000
     }).then((ended) => {
       if (!ended) {
         child.kill('SIGKILL')
