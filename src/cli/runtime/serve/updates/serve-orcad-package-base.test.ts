@@ -30,6 +30,7 @@ async function createPackageProfile(packageVersion: string) {
       artifact === '.runtime-node' ? `${NODE_SHA}\n` : '// package launcher\n'
     )
   }
+  await writeFile(join(buildDir, 'out', 'package.json'), '{}')
   const runtime = join(targetRoot, 'runtimes', `node-${NODE_SHA}`, 'bin', 'node')
   await mkdir(join(runtime, '..'), { recursive: true })
   await writeFile(runtime, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} "$@"\n`)

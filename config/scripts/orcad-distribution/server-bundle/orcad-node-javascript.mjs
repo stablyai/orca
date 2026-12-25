@@ -1,9 +1,9 @@
-import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { build } from 'esbuild'
 import {
   buildOrcadEntry,
   buildOrcadCli,
+  writeOrcadCliPackage,
   buildOrcadLauncher,
   ORCAD_SERVER_BUILD_TARGET,
   ORCAD_BUNDLE_PLUGINS,
@@ -13,11 +13,9 @@ import {
 } from './orcad-entry-build.mjs'
 import {
   ORCAD_CLI_ENTRY_FILENAME,
-  ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
-import { resolveBuildSourceCommit } from '../../build-identity/build-source-commit.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..', '..')
 
@@ -64,15 +62,7 @@ export async function buildOrcadNodeJavaScript(outDir) {
   const children = await buildForkedChildren(outDir)
   const result = await buildOrcadEntry(join(outDir, ORCAD_SERVER_ENTRY_FILENAME))
   const cliResult = await buildOrcadCli(join(outDir, ORCAD_CLI_ENTRY_FILENAME))
-  const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
-  // Why commit: the stamp keys one serve-supervisor snapshot per build.
-  const cliPackage = {
-    type: 'commonjs',
-    private: true,
-    version: cliVersion,
-    commit: resolveBuildSourceCommit()
-  }
-  writeFileSync(join(outDir, ORCAD_CLI_PACKAGE_FILENAME), `${JSON.stringify(cliPackage)}\n`)
+  writeOrcadCliPackage(outDir)
   const launcherResult = await buildOrcadLauncher(join(outDir, ORCAD_LAUNCHER_FILENAME))
 
   const output = Object.values(result.metafile.outputs).find(

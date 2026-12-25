@@ -1,3 +1,4 @@
+import './runtime/app-launch/packaged-cli-interpreter'
 // General Orca CLI dispatcher, lazy-loaded by `src/cli/index.ts` so lightweight subcommands like
 // `orca mcp stdio-bridge` never import command specs, host selectors, or environment stores.
 import {
@@ -121,7 +122,7 @@ export async function runCliMain(
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
     if (isInertAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
-      const { serveNoTools } = await import('../main/mcp-servers/agent-files/mcp-connect-bridge.js')
+      const { serveNoTools } = await import('../main/mcp-servers/agent-files/mcp-stdio-server.js')
       await serveNoTools(readOrcaCliVersion() ?? '0.0.0')
       process.exitCode = 0
       return

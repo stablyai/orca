@@ -1,3 +1,4 @@
+import { waitForShutdown } from './mcp-stdio-server'
 import type { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
 import { normalizeMcpToolsListResult } from '../../../shared/mcp-servers/mcp-antigravity-schema'
@@ -14,7 +15,6 @@ import {
   RECONNECT_ID,
   TERMINATE_SESSION_TIMEOUT_MS,
   terminateSessionWithTimeout,
-  waitForShutdown,
   type Connect,
   type HttpConnection,
   type UpstreamTransport

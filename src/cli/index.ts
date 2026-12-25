@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import './runtime/app-launch/packaged-cli-interpreter'
 
 // The SSH bridge runs here, but ORCA_CLI_CWD carries the remote caller's directory.
 function resolveInvocationCwd(): string {
@@ -7,26 +6,41 @@ function resolveInvocationCwd(): string {
   return typeof override === 'string' && override.length > 0 ? override : process.cwd()
 }
 
+async function runLightweightCommand(argv: string[], cwd: string): Promise<boolean> {
+  if (argv[0] !== 'mcp' || (argv[1] !== 'connect' && argv[1] !== 'stdio-bridge')) {
+    return false
+  }
+  const { runMcpCommand } = await import('./cli-mcp.js')
+  return runMcpCommand(argv, cwd)
+}
+
 export async function main(
   argv = process.argv.slice(2),
   cwd = resolveInvocationCwd(),
   configureExecutable?: (commandPath: readonly string[]) => void
 ): Promise<void> {
-  if (argv[0] === 'mcp' && argv[1] === 'stdio-bridge') {
-    const { runMcpStdioBridge } = await import('./mcp/mcp-stdio-bridge.js')
-    await runMcpStdioBridge(argv.slice(2), cwd)
+  if (await runLightweightCommand(argv, cwd)) {
     return
   }
   const { runCliMain } = await import('./cli-main.js')
   await runCliMain(argv, cwd, configureExecutable)
 }
 
-if (require.main === module) {
-  const argv = process.argv.slice(2)
-  const cwd = resolveInvocationCwd()
-  if (argv[0] === 'mcp' && argv[1] === 'stdio-bridge') {
-    void main(argv, cwd)
-  } else {
-    void import('./cli-main.js').then(({ runCliExecutable }) => runCliExecutable(argv, cwd))
+export async function runExecutable(argv: string[]): Promise<void> {
+  try {
+    const cwd = resolveInvocationCwd()
+    if (await runLightweightCommand(argv, cwd)) {
+      return
+    }
+    const { runCliExecutable } = await import('./cli-main.js')
+    await runCliExecutable(argv, cwd)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    process.exitCode = 1
+    process.stderr.write(`orca: ${reason}\n`)
   }
+}
+
+if (require.main === module) {
+  void runExecutable(process.argv.slice(2))
 }

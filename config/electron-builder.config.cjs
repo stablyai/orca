@@ -495,6 +495,7 @@ module.exports = {
     // `orca agent hooks` gives main hook code an app environment in the CLI process.
     'out/main/backend/node-service-environment.js',
     'out/main/mcp-servers/agent-files/mcp-connect-bridge.js',
+    'out/main/mcp-servers/agent-files/mcp-stdio-server.js',
     'out/main/daemon-entry.js',
     'out/main/daemon-relay-entry.js',
     'out/main/session-scanner-service-entry.js',

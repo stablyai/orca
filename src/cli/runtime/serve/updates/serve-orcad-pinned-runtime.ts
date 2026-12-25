@@ -7,6 +7,7 @@ import {
   orcadNodeRuntimeRelativePath
 } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { hasCompleteNodeCli } from '../../../../shared/remote-runtime/serve-supervisor/orcad-node-cli'
 import type { RemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
 
 /** A directory or link left in a file's place cannot run. */
@@ -54,6 +55,9 @@ export async function resolveOrcadSlotRuntime(
 ): Promise<ResolvedSlotRuntime | null> {
   const standalone = join(dir, ORCAD_STANDALONE_POSIX_EXECUTABLE)
   if (await isExecutableFile(standalone)) {
+    if (!(await hasCompleteNodeCli(dir, true))) {
+      return null
+    }
     return {
       isStandalone: true,
       runtime: standalone,
@@ -63,7 +67,7 @@ export async function resolveOrcadSlotRuntime(
     }
   }
   const pinned = await pinnedNodeRuntime(options, dir)
-  if (!pinned) {
+  if (!pinned || !(await hasCompleteNodeCli(dir))) {
     return null
   }
   return {

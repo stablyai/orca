@@ -4,6 +4,7 @@ import type { ChildProcess } from 'node:child_process'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
+import { hasCompleteNodeCli } from '../../../../shared/remote-runtime/serve-supervisor/orcad-node-cli'
 import type { ServeOrcaAppArgs } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
 import {
@@ -100,7 +101,7 @@ export async function executeSupervisedOrcadCutover(options: {
         )
         const runtime = await resolveOrcadSlotRuntime(options, candidateDir)
         if (!runtime) {
-          const reason = `candidate slot ${candidateVersion} is missing its runtime executable.`
+          const reason = `candidate slot ${candidateVersion} is missing its runtime executable or a valid CLI package.`
           await refuse(reason)
           return { kind: 'rolled-back', rejected: { intent, reason } }
         }
@@ -219,6 +220,7 @@ export async function executeSupervisedOrcadCutover(options: {
         )
         const launchedAt = Date.now()
         let commit: Promise<void> | undefined
+        let cliFailure: string | undefined
         const judged = await launchForegroundCandidate({
           spec,
           transactionId: transaction.transactionId,
@@ -242,8 +244,13 @@ export async function executeSupervisedOrcadCutover(options: {
               reservation?.releaseOnceOwnedBy(candidateProcess)
             })()),
           commit: () =>
-            (commit = journaling.then(() =>
-              commitActivatedOrcadSlot({
+            (commit = journaling.then(async () => {
+              // The candidate can bind without ever loading the supervisor's CLI sibling.
+              if (!(await hasCompleteNodeCli(candidateDir, runtime.isStandalone))) {
+                cliFailure = 'The candidate CLI became incomplete during startup.'
+                throw new Error(cliFailure)
+              }
+              await commitActivatedOrcadSlot({
                 slotOpts,
                 userDataPath,
                 intent,
@@ -252,7 +259,7 @@ export async function executeSupervisedOrcadCutover(options: {
                 transaction,
                 previousBase
               })
-            ))
+            }))
         })
         if (judged.outcome === 'activated') {
           running = {
@@ -272,6 +279,9 @@ export async function executeSupervisedOrcadCutover(options: {
             () => true,
             () => false
           )
+          if (cliFailure) {
+            return settle(cliFailure, true, rolledBack)
+          }
           if (committed) {
             return isStopped() ? { kind: 'interrupted' } : activated()
           }

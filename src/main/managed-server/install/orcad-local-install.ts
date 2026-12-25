@@ -3,7 +3,11 @@ import { open, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { matchesLocalNodeCli } from '../../../shared/remote-runtime/serve-supervisor/orcad-node-cli'
+import {
+  ORCAD_CLI_PACKAGE_FILENAME,
+  ORCAD_NODE_RUNTIME_MARKER_FILENAME
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
@@ -166,6 +170,18 @@ async function lockLocalUpload(slot: string, marker: string, signal?: AbortSigna
   }
 }
 
+export async function matchesInstallCli(
+  source: string,
+  dir: string,
+  standalone: boolean,
+  required?: readonly string[]
+): Promise<boolean> {
+  if (!standalone && required && !required.includes(ORCAD_CLI_PACKAGE_FILENAME)) {
+    return true
+  }
+  return matchesLocalNodeCli(source, dir, standalone)
+}
+
 export async function publishLocalOrcadInstall(options: {
   conn: OrcadHostTransport
   host: RemoteHostPlatform
@@ -214,6 +230,11 @@ export async function publishLocalOrcadInstall(options: {
       })
     }
     await verifyLocalInstallArtifacts(conn, host, stage, model, signal)
+    if (
+      !(await matchesInstallCli(source, stage, standalone, model.requiredArtifacts(host, target)))
+    ) {
+      throw new Error('Incomplete staged Orca CLI.')
+    }
     const runtimeMarker = quotePosixShell(ORCAD_NODE_RUNTIME_MARKER_FILENAME)
     await execCommand(
       conn,
