@@ -13,6 +13,7 @@ import {
   SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV,
   SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV
 } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
+import { WSL_POLYTOKEN_KEYS } from '#shared/shell/wsl/wsl-polytoken-profile'
 import { SETUP_RUNNER_PATH_ENV_KEYS } from '../../workspace-hooks/setup-hook-env-vars'
 import { getShellReadyWrapperRoot } from '../../providers/local-pty/local-pty-shell-ready-wrapper-root'
 import { ORCA_IMAGE_PROTOCOL_ENV } from '../../../shared/terminal/images/terminal-image-protocol'
@@ -25,7 +26,6 @@ import {
   RUNTIME_SOURCE_INCARNATION_ENV,
   RUNTIME_SOURCE_PROFILE_PATH_ENV
 } from '../../../shared/remote-runtime/host-catalog/runtime-source-env'
-import { WSL_POLYTOKEN_KEYS } from '#shared/shell/wsl/wsl-polytoken-profile'
 import { PI_CLIPBOARD_OSC52_ENV } from '../../ipc/pty/host-env/remote-viewer-clipboard-env'
 
 const WSLENV_ENTRY_SEPARATOR = ':'

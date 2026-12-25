@@ -97,13 +97,11 @@ export function resolveAgentLaunchCommand(args: {
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
   agentHostPlatform?: NodeJS.Platform | null
 }): ResolvedAgentLaunchCommand {
-  const configured = args.cmdOverrides[args.agent]
-  const override =
-    args.agent === 'polytoken' && configured
-      ? polytokenLaunchCommand(configured, args.shell)
-      : configured
+  const override = args.cmdOverrides[args.agent]
   const command =
-    override ||
+    (args.agent === 'polytoken' && override
+      ? polytokenLaunchCommand(override, args.shell)
+      : override) ||
     getTuiAgentLaunchCommand(TUI_AGENT_CONFIG[args.agent], args.platform, {
       isRemote: args.isRemote
     })
