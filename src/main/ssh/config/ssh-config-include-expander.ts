@@ -149,16 +149,17 @@ function resolveIncludePaths(pattern: string, context: IncludeExpansionContext):
         // Later repeats through a link change no host, so they must not multiply work or fill the cap.
         const firstPaths = new Map<string, string>()
         for (const path of found) {
+          const realPath = getCanonicalPath(path) ?? path
+          if (firstPaths.has(realPath)) {
+            continue
+          }
           if (isLast && firstPaths.size === MAX_INCLUDE_GLOB_MATCHES) {
             console.warn(
               `[ssh] Include pattern "${absolutePattern}" matched ${found.length} files; processing first ${MAX_INCLUDE_GLOB_MATCHES}`
             )
             break
           }
-          const realPath = getCanonicalPath(path) ?? path
-          if (!firstPaths.has(realPath)) {
-            firstPaths.set(realPath, path)
-          }
+          firstPaths.set(realPath, path)
         }
         matches = [...firstPaths.values()]
       }
