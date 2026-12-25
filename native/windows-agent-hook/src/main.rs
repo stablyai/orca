@@ -11,11 +11,12 @@
 
 mod agent_process;
 mod bounded_stdin;
+mod plugin_copy;
 
 use agent_process::AgentImages;
 use bounded_stdin::{read_json_payload, Limits};
 use std::env;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
@@ -134,7 +135,9 @@ fn run(agent: &Agent) {
     };
     let coordinate = |key: &str| endpoint_value(&endpoint, key).unwrap_or_else(|| var(key));
     let identity_var = |names| identity_value(names, agent.restores_scrubbed_identity, var);
-    if vetoes_reporting(agent, var) {
+    if vetoes_reporting(agent, var)
+        || plugin_copy::stands_down(var, |path| fs::read(path).unwrap_or_default())
+    {
         return;
     }
     let payload = match agent.stdin_limits {

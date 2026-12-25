@@ -11,6 +11,5 @@ export type HiddenOutputRestoreRequestSession = PaneSessionBase &
     | 'isActiveSplitPane'
     | 'serializeHiddenOutputSnapshot'
     | 'noteHiddenOutputRestoreFloodBackpressure'
-    | 'setRestoredSnapshotBaseline'
     | 'syncHiddenRendererPtyDelivery'
   >
