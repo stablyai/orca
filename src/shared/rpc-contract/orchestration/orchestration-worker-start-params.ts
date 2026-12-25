@@ -34,6 +34,7 @@ export const WorkerStartParams = lazyZodSchema(() =>
       agent: OptionalString,
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
+      speed: z.enum(['standard', 'fast']).optional(),
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),

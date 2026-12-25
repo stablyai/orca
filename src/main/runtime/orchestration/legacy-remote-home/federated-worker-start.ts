@@ -209,6 +209,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             agent: params.agent,
             model,
             effort,
+            speed: params.speed,
             timeoutMs: budgets.readinessTimeoutMs,
             devMode: params.devMode
           },

@@ -161,6 +161,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   display_name  TEXT,
   model         TEXT,
   effort        TEXT,
+  speed         TEXT,
   spec          TEXT NOT NULL,
   status        TEXT NOT NULL DEFAULT 'pending'
     CHECK(status IN (

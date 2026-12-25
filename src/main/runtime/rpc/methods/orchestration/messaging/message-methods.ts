@@ -77,6 +77,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         displayName: params.displayName,
         model: params.model,
         effort: params.effort,
+        speed: params.speed,
         deps,
         parentId: params.parent,
         createdByTerminalHandle: creatorHandle ?? undefined,

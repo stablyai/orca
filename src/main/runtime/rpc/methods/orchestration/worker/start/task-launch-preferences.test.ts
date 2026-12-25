@@ -1,9 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { resolveAgentSessionOptionLaunch } from '../../../../../../../shared/agent-session/options/launch/agent-session-option-launch'
+import { resolveWorkerLaunchPreferences } from './launch/worker-launch-preferences'
 import {
   createWorkerReleaseFixture,
   type WorkerReleaseFixture
 } from '../release/worker-release.test-fixture'
+
+it.each([
+  ['codex', 'standard', ['-c', 'service_tier=default']],
+  ['codex', 'fast', ['-c', 'service_tier=fast']],
+  ['claude', 'standard', ['--settings', '{"fastMode":false}']],
+  ['claude', 'fast', ['--settings', '{"fastMode":true}']]
+] as const)('encodes %s %s even without a model', (agent, speed, expected) => {
+  const { preferences } = resolveWorkerLaunchPreferences({ agent, speed })
+  expect(resolveAgentSessionOptionLaunch(agent, preferences, [], false).args).toEqual(expected)
+})
 
 describe('task launch preferences', () => {
   let h: WorkerReleaseFixture
@@ -59,6 +71,27 @@ describe('task launch preferences', () => {
       expect(h.db.getTask(task)).toMatchObject({ model: 'gpt-6.1-sol', effort: 'high' })
     }
   )
+
+  it('keeps the task speed after a one-off standard launch and restores it on retry', async () => {
+    const task = await createTask({ speed: 'fast' })
+    const start = { task, from: 'term_coord', agent: 'codex' }
+    const first = z
+      .object({ dispatchId: z.string() })
+      .parse(await h.call('orchestration.workerStart', { ...start, speed: 'standard' }))
+    expect(h.db.getTask(task)?.speed).toBe('fast')
+    expect(JSON.parse(h.db.getWorkerDispatch(first.dispatchId)!.start_options)).toMatchObject({
+      launch: { requested: { speed: 'standard' } }
+    })
+    h.db.settleWorkerReport({
+      taskId: task,
+      dispatchId: first.dispatchId,
+      outcome: 'failed',
+      result: 'Retry'
+    })
+    await expect(
+      h.call('orchestration.workerStart', { ...start, retryOf: first.dispatchId })
+    ).resolves.toMatchObject({ launch: { requested: { speed: 'fast' } } })
+  })
 
   it('keeps task defaults for a retry after an overridden attempt fails', async () => {
     const task = await createTask()

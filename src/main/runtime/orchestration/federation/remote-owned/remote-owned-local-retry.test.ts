@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
+  ORCHESTRATION_LAUNCH_SPEED_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
@@ -51,6 +52,7 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
           return {
             runtimeId: 'rt_server',
             capabilities: [
+              ORCHESTRATION_LAUNCH_SPEED_RUNTIME_CAPABILITY,
               ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
               ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
               ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
@@ -276,3 +278,13 @@ it.each([
     })
   }
 )
+
+it('preserves an explicit standard override on a paired host without rewriting task speed', async () => {
+  await withPairedServer(async ({ home, startOnServer }) => {
+    const task = home.db.createTask({ runId: home.activeRunId, spec: 'Review', speed: 'fast' })
+    await expect(
+      startOnServer({ task: task.id, agent: 'codex', speed: 'standard' }, 'req_speed')
+    ).resolves.toMatchObject({ state: 'ready', launch: { requested: { speed: 'standard' } } })
+    expect(home.db.getTask(task.id)?.speed).toBe('fast')
+  })
+})

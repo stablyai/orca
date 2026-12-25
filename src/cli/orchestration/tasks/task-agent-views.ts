@@ -8,6 +8,7 @@ export type TaskListResult = {
     display_name?: string | null
     model?: string | null
     effort?: string | null
+    speed?: string | null
     status: string
     assignee_handle?: string | null
     dispatch_id?: string | null
@@ -60,7 +61,8 @@ export const TASK_LIST_VIEW: OrchestrationAgentView<TaskListResult, Record<strin
       dispatchId: task.dispatch_id ?? undefined,
       assignee: task.assignee_handle ?? undefined,
       model: task.model ?? undefined,
-      effort: task.effort ?? undefined
+      effort: task.effort ?? undefined,
+      speed: task.speed ?? undefined
     })),
     runId: r.runId,
     legacyReadOnly: r.legacyReadOnly || undefined

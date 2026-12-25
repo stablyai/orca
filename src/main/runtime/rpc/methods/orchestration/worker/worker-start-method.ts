@@ -262,6 +262,7 @@ export async function prepareWorkerStart(
     if (!params.terminal) {
       params = {
         ...params,
+        speed: params.speed ?? existingTask.speed ?? undefined,
         model: params.model ?? existingTask.model ?? undefined,
         effort:
           params.effort ??

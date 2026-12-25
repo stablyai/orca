@@ -1,5 +1,9 @@
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { WorkerSpeed } from './launch/worker-launch-speed'
+import {
+  ORCHESTRATION_LAUNCH_SPEED_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+} from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
@@ -8,11 +12,13 @@ import {
   createPendingWorkerLaunchReceipt,
   formatDroppedRetryLaunchWarning,
   joinWorkerStartWarnings,
-  parseRecordedWorkerLaunchOptions,
   resolveFederatedWorkerLaunchPreferences,
-  type OrchestrationWorkerLaunchReceipt,
-  type RecordedWorkerLaunchOptions
+  type OrchestrationWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
+import {
+  parseRecordedWorkerLaunchOptions,
+  type RecordedWorkerLaunchOptions
+} from './launch/recorded-worker-launch-options'
 
 type RetryLaunchRuntime = Partial<Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher'>>
 
@@ -28,6 +34,7 @@ export function withRetryWorkerLaunchDefaults<
     agent?: string
     model?: string
     effort?: string
+    speed?: WorkerSpeed
     inheritedLaunchPreferences?: boolean
   }
 >(
@@ -61,12 +68,14 @@ export function withRetryWorkerLaunchDefaults<
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const inheritPreferences =
     !callerSpecifiedPreferences && sameAgent && Boolean(prior.model || prior.effort)
-  if (agent === params.agent && !inheritPreferences) {
+  const inheritSpeed = !callerSpecifiedPreferences && sameAgent && !params.speed && prior.speed
+  if (agent === params.agent && !inheritPreferences && !inheritSpeed) {
     return params
   }
   return {
     ...params,
     ...(agent !== undefined ? { agent } : {}),
+    ...(inheritSpeed ? { speed: inheritSpeed } : {}),
     ...(inheritPreferences && prior.model !== undefined ? { model: prior.model } : {}),
     ...(inheritPreferences && prior.effort !== undefined ? { effort: prior.effort } : {}),
     ...(inheritPreferences ? { inheritedLaunchPreferences: true } : {})
@@ -78,20 +87,27 @@ export async function prepareRemoteOwnedRetryLaunch<
     agent?: string
     model?: string
     effort?: string
+    speed?: WorkerSpeed
     worktree?: string
     inheritedLaunchPreferences?: boolean
   }
 >(
   params: T,
   serverName: string,
-  supportsLaunchPreferences: () => Promise<boolean>
+  supportsLaunchPreferences: (capability: string) => Promise<boolean>
 ): Promise<{ params: T; warning?: string }> {
-  if (!params.model && !params.effort) {
+  if (!params.model && !params.effort && !params.speed) {
     return { params }
   }
-  const capabilities = (await supportsLaunchPreferences())
-    ? [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY]
-    : []
+  const capabilities: string[] = []
+  for (const capability of [
+    ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+    ...(params.speed ? [ORCHESTRATION_LAUNCH_SPEED_RUNTIME_CAPABILITY] : [])
+  ]) {
+    if (await supportsLaunchPreferences(capability)) {
+      capabilities.push(capability)
+    }
+  }
   const createsWorktree = params.worktree === 'new-top-level' || params.worktree === 'new-child'
   try {
     const plan = resolveFederatedWorkerLaunchPreferences({
@@ -141,7 +157,10 @@ export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
       throw error
     }
     const droppedWarning = formatDroppedRetryLaunchWarning(args, error.message)
-    const nextLaunch = createPendingWorkerLaunchReceipt({ agent: fallbackReceipt.requested.agent })
+    const nextLaunch = createPendingWorkerLaunchReceipt({
+      agent: fallbackReceipt.requested.agent,
+      speed: fallbackReceipt.requested.speed
+    })
     args.onFallback?.({ warning: droppedWarning, requestedLaunch: nextLaunch })
     return {
       result: await args.send({ model: undefined, effort: undefined }),

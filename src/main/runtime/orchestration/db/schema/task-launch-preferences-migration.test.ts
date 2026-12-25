@@ -24,6 +24,7 @@ it('upgrades tasks without defaults and preserves new defaults across reopen', (
   const raw = new Database(path)
   raw.exec('ALTER TABLE tasks DROP COLUMN model')
   raw.exec('ALTER TABLE tasks DROP COLUMN effort')
+  raw.exec('ALTER TABLE tasks DROP COLUMN speed')
   raw.pragma('user_version = 53')
   raw.close()
 
@@ -33,13 +34,15 @@ it('upgrades tasks without defaults and preserves new defaults across reopen', (
     expect(upgraded.getTask(original.id)).toMatchObject({
       spec: 'Existing task',
       model: null,
-      effort: null
+      effort: null,
+      speed: null
     })
     taskId = upgraded.createTask({
       runId: 'run_legacy_local',
       spec: 'Plan',
       model: 'gpt-6.1-sol',
-      effort: 'high'
+      effort: 'high',
+      speed: 'fast'
     }).id
   } finally {
     upgraded.close()
@@ -47,19 +50,25 @@ it('upgrades tasks without defaults and preserves new defaults across reopen', (
 
   const reopened = new OrchestrationDb(path)
   try {
-    expect(reopened.getTask(taskId)).toMatchObject({ model: 'gpt-6.1-sol', effort: 'high' })
+    expect(reopened.getTask(taskId)).toMatchObject({
+      model: 'gpt-6.1-sol',
+      effort: 'high',
+      speed: 'fast'
+    })
     expect(reopened.listTasks()).toContainEqual(
       expect.objectContaining({
         id: taskId,
         model: 'gpt-6.1-sol',
-        effort: 'high'
+        effort: 'high',
+        speed: 'fast'
       })
     )
     expect(reopened.listTasksWithDispatch()).toContainEqual(
       expect.objectContaining({
         id: taskId,
         model: 'gpt-6.1-sol',
-        effort: 'high'
+        effort: 'high',
+        speed: 'fast'
       })
     )
   } finally {

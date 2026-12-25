@@ -52,6 +52,13 @@ orca orchestration worker-start --task <taskId> --worktree current --agent claud
 
 `task-create --model <model-id> [--effort <level>]` saves defaults for fresh `worker-start --task` launches, including retries, locally or on a paired host. At Task creation, `--effort` requires `--model`; the worker's agent validates compatibility at launch. An explicit worker-start `--model` replaces both defaults; `--effort` alone overrides the inherited effort. `--terminal` keeps its running configuration. `task-list --json` includes the saved defaults. Launch overrides never rewrite the Task defaults.
 
+Use `--speed fast` or `--speed standard` with Codex or Claude, with or without `--model`. A fresh worker inherits the Task speed even when you override its model. Set `--speed standard` on the worker to turn Fast off for that launch. Omit speed on both commands to keep the agent default for a new launch. Fast availability depends on the model and account. Speed cannot be changed with `--terminal`.
+
+```bash
+orca orchestration task-create --spec "Plan the migration" --model gpt-6.1-sol --effort high --speed fast
+orca orchestration worker-start --task <taskId> --agent codex --worktree current --speed standard
+```
+
 After starting workers, end your turn. Orca wakes the coordinator when a worker reports, asks, or stops. In a chat, each message arrives whole: act on it. When the wake names a `check` command (a terminal, or a chat message too large to deliver whole), run it and handle every message it prints:
 
 ```bash

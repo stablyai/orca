@@ -100,6 +100,7 @@ export const TaskCreateParams = lazyZodSchema(() =>
       displayName: OptionalString,
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
+      speed: z.enum(['standard', 'fast']).optional(),
       deps: OptionalString,
       parent: OptionalString,
       callerTerminalHandle: OptionalString,

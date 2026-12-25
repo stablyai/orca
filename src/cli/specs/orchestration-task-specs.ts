@@ -7,7 +7,7 @@ export const ORCHESTRATION_TASK_COMMAND_SPECS: CommandSpec[] = [
     path: ['orchestration', 'task-create'],
     summary: 'Create an orchestration task',
     usage:
-      'orca orchestration task-create (--spec <text> | --spec-file <path|->) [--task-title <text>] [--display-name <text>] [--model <model>] [--effort <effort>] [--deps <json_array>] [--parent <task_id>] [--run <run_id>] [--from <handle>] [--retry-request <id>] [--json]',
+      'orca orchestration task-create (--spec <text> | --spec-file <path|->) [--task-title <text>] [--display-name <text>] [--model <model>] [--effort <effort>] [--speed <standard|fast>] [--deps <json_array>] [--parent <task_id>] [--run <run_id>] [--from <handle>] [--retry-request <id>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'spec',
@@ -16,6 +16,7 @@ export const ORCHESTRATION_TASK_COMMAND_SPECS: CommandSpec[] = [
       'display-name',
       'model',
       'effort',
+      'speed',
       'deps',
       'parent',
       'run',
@@ -24,6 +25,7 @@ export const ORCHESTRATION_TASK_COMMAND_SPECS: CommandSpec[] = [
     ],
     identityFlagRoles: { from: 'caller' },
     notes: [
+      '--speed standard|fast selects Codex or Claude speed independently of model and effort. Fresh workers inherit task speed unless overridden. Omit for agent defaults. Cannot override speed with --terminal.',
       '--model and --effort save defaults for fresh worker-start --task launches, including retries. --effort requires --model; agent/model compatibility is checked when the worker starts. An explicit worker-start --model replaces both defaults; --effort alone overrides the task effort. Reusing --terminal keeps its running configuration.'
     ]
   },

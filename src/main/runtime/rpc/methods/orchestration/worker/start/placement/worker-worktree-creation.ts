@@ -1,7 +1,7 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 /** Create PTY worktrees agent-first; structured workers create sessions afterwards without startup agents. Setup/default tabs/lineage stay identical. */
 
-import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { WorkerPreferences } from '../launch/worker-launch-speed'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { suggestCreatureNameForPaths } from '../../../../../../../../shared/worktree/naming/worktree-name-suggestion'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
@@ -137,7 +137,7 @@ export async function createWorkerWorktree(args: {
   withAgentTerminal: boolean
   promisedAgentChat?: boolean
   onWorkspaceCreated?: (worktreeId: string) => void
-  launchPreferences?: AgentLaunchPreferences
+  launchPreferences?: WorkerPreferences
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
   effects: WorkerEffect[]
@@ -179,7 +179,11 @@ export async function createWorkerWorktree(args: {
           startupSuppressUpdatePrompt: true,
           ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
           ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
-          ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {})
+          ...(args.launchPreferences?.serviceTier || args.launchPreferences?.fastMode !== undefined
+            ? { startupSessionOptions: args.launchPreferences }
+            : args.launchPreferences
+              ? { startupLaunchPreferences: args.launchPreferences }
+              : {})
         }
       : {}),
     activate: false,

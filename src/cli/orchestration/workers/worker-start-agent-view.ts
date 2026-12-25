@@ -8,6 +8,7 @@ import { formatLinkedItem, type WorkerStartReceipt } from './worker-output'
 type LaunchChoice = {
   agent?: string | null
   model?: string | null
+  speed?: string | null
   effort?: string | null
 }
 
@@ -59,6 +60,7 @@ type WorkerStartFields = {
   state: string
   agent?: string
   model?: string
+  speed?: string | null
   effort?: string
   mode?: string
   modeDetail?: string
@@ -94,6 +96,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         agent: effective?.agent ?? requested?.agent ?? undefined,
         // Null unless requested or chosen by a fallback.
         model: effective?.model ?? requested?.model ?? undefined,
+        speed: effective?.speed ?? requested?.speed ?? undefined,
         effort: effective?.effort ?? requested?.effort ?? undefined,
         mode: value.mode?.mode,
         modeDetail: fellBack ? value.mode?.detail : undefined,

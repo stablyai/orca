@@ -12,6 +12,7 @@ export type TaskRow = {
   display_name: string | null
   model: string | null
   effort: string | null
+  speed: 'standard' | 'fast' | null
   spec: string
   status: TaskStatus
   deps: string

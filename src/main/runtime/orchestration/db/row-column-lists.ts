@@ -41,6 +41,7 @@ export const TASK_COLUMNS = [
   'display_name',
   'model',
   'effort',
+  'speed',
   'spec',
   'status',
   'deps',

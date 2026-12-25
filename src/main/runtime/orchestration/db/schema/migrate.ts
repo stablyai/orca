@@ -67,6 +67,9 @@ export function migrate(this: OrchestrationDb): void {
     migrateV52.call(this, current)
     migrateV53.call(this, current)
     migrateV54.call(this, current)
+    if (current < 55 && !this.hasColumn('tasks', 'speed')) {
+      this.db.exec('ALTER TABLE tasks ADD COLUMN speed TEXT')
+    }
     this.createMailboxDeliveryIndexesIfPossible()
     // Recreate derived objects after table rebuilds; existing views would prevent RENAME.
     this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
