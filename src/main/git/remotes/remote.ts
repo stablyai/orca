@@ -134,12 +134,12 @@ async function runGitFetch(
         () => gitExecFileAsync(targetArgs, runtimeOptions).then(() => undefined)
       )
       if (prune) {
-        await refreshUnmappedBranch(runGit, worktreePath, target)
+        await refreshUnmappedBranch(runGit, worktreePath, target, { prune })
       }
       return
     }
     await runGit(fetchArgs)
-    await refreshUnmappedBranch(runGit, worktreePath)
+    await refreshUnmappedBranch(runGit, worktreePath, undefined, { prune })
   } finally {
     // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
     invalidateGitUpstreamStatusReads()

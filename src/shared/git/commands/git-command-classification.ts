@@ -213,7 +213,7 @@ export function classifyGitCommand(args: readonly string[]): GitCommandClass {
   const action = positionalAction(args, subcommandIndex)
   if (
     (subcommand === 'submodule' && action === 'update') ||
-    (subcommand === 'remote' && action === 'update')
+    (subcommand === 'remote' && (action === 'update' || action === 'prune'))
   ) {
     return 'network'
   }
