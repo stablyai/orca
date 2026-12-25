@@ -117,7 +117,7 @@ async function writesHostTabsInOwnHome(
     (writesHostTabList(methodName) &&
       named !== 'new' &&
       !scope.viewsOwnerList &&
-      (await context.runtime.namesTeammateHome(named.worktree, scope)))
+      (await context.runtime.callerTabLists.namesOwnHome(named.worktree, scope)))
   )
 }
 
