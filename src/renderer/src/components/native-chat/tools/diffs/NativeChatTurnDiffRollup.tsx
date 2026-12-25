@@ -41,9 +41,9 @@ const HOME_RE = /^(?:\/(?:Users|home)\/|[A-Za-z]:\/Users\/)/
 const RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
 const GHOST = `cursor-pointer rounded-md px-2 py-0.5 text-xs font-medium text-muted-foreground hover:bg-accent/40 hover:text-chat-foreground ${RING}`
-const DIFF_CLS = `ml-auto inline-flex min-h-6.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-md pl-2 pr-1 text-muted-foreground hover:bg-accent/40 hover:text-chat-foreground ${RING}`
+const DIFF_CLS = `ml-auto inline-flex min-h-6.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-md pl-2 pr-0.5 text-muted-foreground hover:bg-accent/40 hover:text-chat-foreground ${RING}`
 const OPEN_CLS = `group/open flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md py-0.5 text-left ${RING}`
-const CARD_CLS = `${NATIVE_CHAT_HIDEABLE_CARD_CLASS} native-chat-turn-diff-card flex flex-col gap-1.5 rounded-xl border border-chat-code-border bg-chat-code-surface px-1.5 py-2.5 text-chat-foreground`
+const CARD_CLS = `${NATIVE_CHAT_HIDEABLE_CARD_CLASS} native-chat-turn-diff-card flex flex-col gap-1.5 rounded-xl border border-chat-code-border bg-chat-code-surface px-2 py-2.5 text-chat-foreground`
 const ARROW_CLS =
   'size-3 shrink-0 text-muted-foreground opacity-0 group-hover/open:text-chat-foreground group-hover/open:opacity-100 group-focus-visible/open:text-chat-foreground group-focus-visible/open:opacity-100'
 const NO_SUB = () => () => {}
@@ -97,7 +97,7 @@ type BodyProps = { diff: NativeChatTurnDiff; store: NativeChatDisclosureStore }
 
 function TurnDiffFilePatches({ file, fullRelative, id }: PatchProps): React.JSX.Element {
   return (
-    <div id={id} data-turn-diff-patch={file.path} className="mb-1.5 mt-1 pl-0 sm:pl-6">
+    <div id={id} data-turn-diff-patch={file.path} className="mb-1.5 mt-1 pl-0 sm:pl-7 sm:pr-1">
       {file.edits.map((edit) => {
         const patch = nativeChatTurnDiffEditFile(edit)
         const key = `${edit.target.messageId}:${edit.target.editKey}:${edit.fileIndex}`
@@ -132,7 +132,8 @@ function TurnDiffFileRow({ file, dp, patchId }: RowProps): React.JSX.Element {
     : t('components.native-chat.turnDiff.showDiff', 'Show diff: {{path}}', { path: file.path })
   const hasCounts = file.added > 0 || file.removed > 0
   const nameCls = cn(
-    'min-w-0 shrink truncate text-sm font-medium text-chat-foreground',
+    'min-w-0 truncate text-sm font-medium text-chat-foreground',
+    dp.isDuplicate ? 'shrink-0 max-w-[65%]' : 'shrink',
     openAction && 'underline-offset-2 group-hover/open:underline'
   )
   const dirCls = `min-w-0 truncate font-mono text-xs text-muted-foreground ${dp.isDuplicate ? 'shrink' : 'shrink-[9999]'}`
@@ -154,7 +155,8 @@ function TurnDiffFileRow({ file, dp, patchId }: RowProps): React.JSX.Element {
       </span>
     </>
   )
-  const rowCls = 'flex min-h-8 min-w-0 items-center gap-2 rounded-lg px-1 py-0.5 hover:bg-accent/20'
+  const rowCls =
+    'flex min-h-8 min-w-0 items-center gap-2 rounded-lg pl-1 pr-0.5 py-0.5 hover:bg-accent/20'
   const inertCls = 'flex min-w-0 flex-1 cursor-default items-center gap-2 py-0.5'
   const openTitle = openAction ? `${openAction.tooltip} — ${file.path}` : undefined
   const inertTitle = file.deleted ? `${file.path} (${delText})` : file.path

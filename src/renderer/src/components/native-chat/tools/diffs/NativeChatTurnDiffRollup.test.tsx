@@ -186,6 +186,12 @@ describe('NativeChatTurnDiffRollup invariants', () => {
     expect(rows[1].querySelector('button[data-turn-diff-col="open"]')).toBeNull()
     expect(rows[1].querySelector('[aria-disabled="true"]')).toBeTruthy()
     expect(rows[1].querySelector('button[data-turn-diff-col="diff"]')).toBeTruthy()
+    // Duplicate filename (index.ts) is protected from shrinking before its duplicate directory path truncates.
+    const dupNameEl = Array.from(rows[0].querySelectorAll('span')).find(
+      (el) => el.textContent === 'index.ts'
+    )
+    expect(dupNameEl?.className).toContain('shrink-0')
+    expect(dupNameEl?.className).toContain('max-w-[65%]')
 
     // Truthful Expand all / Collapse all for 3 files.
     const expandAll = screen.getByRole('button', { name: 'Expand all' })
