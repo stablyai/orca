@@ -213,7 +213,7 @@ export async function getWorkItemWithExactRepository(
     if (!matchedRepository) {
       return { item: null, repository: null }
     }
-    await acquire(undefined, { next: options.preview })
+    await acquire()
     try {
       if (options.preview) {
         return {

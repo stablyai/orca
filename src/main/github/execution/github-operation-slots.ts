@@ -16,8 +16,7 @@ function githubOperationAbortError(): Error {
   return error
 }
 
-/** `next` goes ahead of queued work: for one short read someone is waiting on, not for polling. */
-export function acquire(signal?: AbortSignal, { next = false } = {}): Promise<void> {
+export function acquire(signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) {
     return Promise.reject(githubOperationAbortError())
   }
@@ -44,11 +43,7 @@ export function acquire(signal?: AbortSignal, { next = false } = {}): Promise<vo
       reject(githubOperationAbortError())
     }
     signal?.addEventListener('abort', onAbort, { once: true })
-    if (next) {
-      queue.unshift(entry)
-    } else {
-      queue.push(entry)
-    }
+    queue.push(entry)
   })
 }
 

@@ -1,5 +1,4 @@
 import { afterHoverRest } from '@/lib/hover-prefetch-rest'
-import { prefetchGitHubLinkPeek } from './github-hover-prefetch'
 import { githubPeekTarget } from './NativeChatGitHubLinkPeek'
 import {
   loadNativeChatImageLinkFile,
@@ -12,13 +11,14 @@ import { loadWebLinkPreview, previewableWebUrl } from './native-chat-web-link-pr
 export function prefetchLinkPeek(
   peek: NativeChatLinkPeek,
   href: string | undefined,
-  { routing, imageFile }: { routing?: 'known'; imageFile?: NativeChatImageLinkFile | null } = {}
+  { imageFile }: { imageFile?: NativeChatImageLinkFile | null } = {}
 ): () => void {
   if (imageFile) {
     return afterHoverRest(() => void loadNativeChatImageLinkFile(imageFile).catch(() => null))
   }
   if (href && githubPeekTarget(peek, href)) {
-    return prefetchGitHubLinkPeek(peek, href, routing)
+    // Only an open card should queue GitHub work. Leaving cannot cancel a host lookup.
+    return () => {}
   }
   const { webPreviews } = peek
   const url = webPreviews ? previewableWebUrl(href) : null
