@@ -36,6 +36,8 @@ type RepoIdentityStore = ProjectRuntimeResolutionStore & {
 
 type EnrichmentOptions = {
   onChanged?: () => void
+  /** Its Git config just changed, so an earlier "no remote" answer no longer holds. */
+  recheckRepoId?: string
 }
 
 type InFlightProbe = {
@@ -49,6 +51,7 @@ const probeRetryAfterByLocation = new Map<string, number>()
 const pendingChangeListeners = new Set<() => void>()
 let sweepInFlight: Promise<void> | null = null
 let rerunRequested = false
+let noRemoteRetryTimer: ReturnType<typeof setTimeout> | undefined
 
 function getRepoLocationKey(repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>): string {
   return `${getRepoExecutionHostId(repo)}\0${repo.path}`
@@ -215,20 +218,36 @@ function isIdentityRefreshDue(repo: Repo, now: number): boolean {
   return dueAt <= now
 }
 
+function retireLocation(locationKey: string): void {
+  probeRetryAfterByLocation.delete(locationKey)
+  inFlightProbesByLocation.get(locationKey)?.controller.abort()
+  inFlightProbesByLocation.delete(locationKey)
+}
+
+// A row on an unreachable host can share the id; its hold stays.
+function retireMissingIdentityAnswers(allRepos: Repo[], repoId: string): boolean {
+  const missing = allRepos.filter(
+    (repo) =>
+      repo.id === repoId &&
+      repo.kind !== 'folder' &&
+      !repo.gitRemoteIdentity &&
+      getRepoProbeHostId(repo) === LOCAL_EXECUTION_HOST_ID
+  )
+  missing.map(getRepoLocationKey).forEach(retireLocation)
+  return missing.length > 0
+}
+
 function retireRemovedLocations(allRepos: Repo[]): void {
   const liveKeys = new Set(
     allRepos.filter((repo) => repo.kind !== 'folder').map(getRepoLocationKey)
   )
-  for (const locationKey of probeRetryAfterByLocation.keys()) {
+  // A wedged probe may never reach finally; retire it before this location can be re-added.
+  for (const locationKey of [
+    ...probeRetryAfterByLocation.keys(),
+    ...inFlightProbesByLocation.keys()
+  ]) {
     if (!liveKeys.has(locationKey)) {
-      probeRetryAfterByLocation.delete(locationKey)
-    }
-  }
-  for (const [locationKey, entry] of inFlightProbesByLocation) {
-    // A wedged probe may never reach finally; retire it before this location can be re-added.
-    if (!liveKeys.has(locationKey)) {
-      entry.controller.abort()
-      inFlightProbesByLocation.delete(locationKey)
+      retireLocation(locationKey)
     }
   }
 }
@@ -271,10 +290,29 @@ async function enrichMissingRepoGitRemoteIdentitiesInBackground(
   }
 }
 
+// Servers without a window and WSL paths have no Git config watch, and nobody may list again.
+function scheduleNoRemoteRetry(store: RepoIdentityStore, listeners: (() => void)[]): void {
+  clearTimeout(noRemoteRetryTimer)
+  if (!store.getRepos().some((repo) => repo.kind !== 'folder' && repo.gitRemoteIdentity === null)) {
+    return
+  }
+  noRemoteRetryTimer = setTimeout(() => {
+    listeners.forEach((listener) => pendingChangeListeners.add(listener))
+    enrichMissingRepoGitRemoteIdentities(store)
+  }, NO_IDENTITY_RETRY_TTL_MS)
+  noRemoteRetryTimer.unref()
+}
+
 export function enrichMissingRepoGitRemoteIdentities(
   store: RepoIdentityStore,
   options: EnrichmentOptions = {}
 ): void {
+  if (
+    options.recheckRepoId &&
+    !retireMissingIdentityAnswers(store.getRepos(), options.recheckRepoId)
+  ) {
+    return
+  }
   // Retire even during a stuck sweep so removed repos do not retain probes.
   try {
     retireRemovedLocations(store.getRepos())
@@ -300,7 +338,9 @@ export function enrichMissingRepoGitRemoteIdentities(
         enrichMissingRepoGitRemoteIdentities(store)
       } else {
         // Coalesced callers still need notifications from queued reruns.
+        const listeners = [...pendingChangeListeners]
         pendingChangeListeners.clear()
+        scheduleNoRemoteRetry(store, listeners)
       }
     })
 }
