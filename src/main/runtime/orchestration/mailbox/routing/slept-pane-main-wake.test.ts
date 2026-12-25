@@ -23,6 +23,7 @@ import {
   PANE_KEY,
   PTY_ID,
   registerSecondPane,
+  SECOND_PTY_ID,
   SECOND_TERMINAL_HANDLE,
   TAB_ID,
   temporaryDirectories,
@@ -199,6 +200,8 @@ describe('main wakes a slept pane it owns', () => {
 
       await expect(started).resolves.toMatchObject({ state: 'failed', lastError })
       expect(slept.write).not.toHaveBeenCalled()
+      // The coordinator's mail retry must not outlive the database.
+      await slept.runtime.onPtyExit(SECOND_PTY_ID, 0)
       slept.db.close()
     }
   )
