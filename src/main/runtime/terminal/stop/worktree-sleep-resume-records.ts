@@ -85,7 +85,20 @@ export async function captureWorktreeSleepResumeRecords(args: {
         identity?.executionHost === 'shared' ||
         (presence === 'exited' && !identity?.status.paneSleep)
       ) {
-        retiredPaneKeys.push(paneKey)
+        // An empty shell has no new launch to save over the conversation the exit kept.
+        const kept =
+          identity?.resumeKept &&
+          identity.executionHost !== 'shared' &&
+          savedRecord &&
+          savedRecord.agent === identity.status.agentType &&
+          agentProviderSessionsEqual(
+            savedRecord.agent,
+            savedRecord.providerSession,
+            identity.status.providerSession
+          )
+        if (!kept) {
+          retiredPaneKeys.push(paneKey)
+        }
         continue
       }
       const row = identity?.status

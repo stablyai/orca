@@ -47,7 +47,7 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
     ) {
       return null
     }
-    const { launchToken: _launchToken, paneSleep: _paneSleep, ...resumeIdentity } = entry
+    const { launchToken: _launchToken, ...resumeIdentity } = entry
     return { ...resumeIdentity, providerSessionOnly: true, retainedForLiveness: true }
   }
 

@@ -2,8 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { AgentHookServer } from '../../agent-hook-server'
 import { refusesPaneResume } from '../../pane-agent-identity'
+import { captureWorktreeSleepResumeRecords } from '../../../../runtime/terminal/stop/worktree-sleep-resume-records'
 import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
 import { agentHookRuntimeDeps } from '../../../runtime/agent-hook-runtime-deps'
 import { buildBody, PANE, postHookEvent } from '../server.test-fixtures'
@@ -125,6 +127,64 @@ describe('an agent a signal ends', () => {
     expect(retireSavedRecord).not.toHaveBeenCalled()
     expect(server.paneAgentIdentity(PANE)?.resumeKept).toBe(true)
     expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(false)
+  })
+
+  it('hides a dismissed sleeping row without turning sleep into a quit, even after restart', async () => {
+    server.setTerminalPaneLifecycle({ ...lifecycle(), isReversibleStop: () => true })
+    expect(server.settleTerminalPaneSleep(PANE, 'pty-1', 'first')).toBe(true)
+    server.dropStatusEntry(PANE)
+    const expectSleeping = () => {
+      expect(server.getPublicStatusSnapshotForPane(PANE)).toEqual([])
+      expect(server.paneAgentIdentity(PANE)).toMatchObject({
+        ended: false,
+        status: {
+          paneSleep: { ptyId: 'pty-1', incarnationId: 'first' },
+          providerSession: { id: 'session-a' }
+        }
+      })
+    }
+    expectSleeping()
+    server.stop()
+    server = new AgentHookServer()
+    await server.start({ env: 'production', userDataPath })
+    server.setTerminalPaneLifecycle(lifecycle())
+    expectSleeping()
+  })
+
+  it('leaves the saved conversation and settings alone when only the shell survived a wake', async () => {
+    const saved: SleepingAgentSessionRecord = {
+      paneKey: PANE,
+      worktreeId: 'wt-1',
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 'session-a' },
+      prompt: 'task',
+      state: 'done',
+      capturedAt: 1,
+      updatedAt: 1,
+      origin: 'worktree-sleep',
+      launchConfig: { agentArgs: '--model opus', agentEnv: {} }
+    }
+    server.setTerminalPaneLifecycle({
+      ...lifecycle(),
+      isReversibleStop: () => true,
+      readSavedRecord: () => saved,
+      confirmProcessExit: async () => true
+    })
+    expect(server.settleTerminalPaneSleep(PANE, 'pty-1')).toBe(true)
+    server.retireSleepingPaneOnSpawn(PANE)
+    await server.reconcilePaneProcessExit(PANE)
+    expect(server.paneAgentIdentity(PANE)?.resumeKept).toBe(true)
+    const capture = await captureWorktreeSleepResumeRecords({
+      worktreeId: 'wt-1',
+      paneKeysByPtyId: new Map([['pty-1', [PANE]]]),
+      launchByPtyId: new Map(),
+      readRowsForPane: () => server.getStatusSnapshot(),
+      readIdentity: (key, saved) => server.paneAgentIdentity(key, saved),
+      readSavedRecord: async () => saved,
+      checkAgentPresence: (key) => server.checkAgentPresence(key),
+      capturedAt: Date.now()
+    })
+    expect(capture.get('pty-1')).toMatchObject({ retiredPaneKeys: [], records: [] })
   })
 
   it('keeps the resume across a restart of the host', async () => {
