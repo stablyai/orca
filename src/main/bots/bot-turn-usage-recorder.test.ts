@@ -9,7 +9,7 @@ import { recordBotTurnUsage } from './bot-turn-usage-recorder'
 vi.mock('../runtime/orchestration/addressing/session-lineage/structured-session-lineage', () => ({
   readAgentSessionRecordStore: vi.fn()
 }))
-vi.mock('./bot-session-tabs', () => ({ botOfSession: () => ({ id: 'bot-1' }) }))
+vi.mock('./chats/bot-session-tabs', () => ({ botOfSession: () => ({ id: 'bot-1' }) }))
 
 const dbs: OrchestrationDb[] = []
 afterEach(() => {
