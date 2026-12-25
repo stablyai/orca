@@ -18,7 +18,7 @@ import {
   activationTreatsNoteAsFinished,
   isWorkspaceSleepRecord
 } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
-import { splitWindowsElsewhere } from '@/lib/workspace/ownership/window-ownership-client'
+import { isTabOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isPaneResumingInPlace, isPaneSpawnDeferred } from './pane-spawn-deferral-registry'
 
@@ -147,11 +147,12 @@ export function isStrandedWorkspaceSleepRecord(
     tabId !== undefined &&
     !getWorktreeTabIds?.().has(tabId) &&
     !findPreservedTabOwner(state, record.worktreeId, tabId) &&
-    // A tab window still shows this tab, and resumes its agent there.
-    !splitWindowsElsewhere(
+    // Another window still shows this tab, and resumes its agent there.
+    isTabOwnedByThisWindow(
       record.worktreeId,
+      tabId,
       getExecutionHostIdForWorktree(state, record.worktreeId)
-    ).some((split) => split.tabIds.includes(tabId))
+    )
   )
 }
 
