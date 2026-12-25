@@ -1,9 +1,25 @@
+import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { ClaudeStatusLineModel } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-statusline-model'
 import { retainClaudeLeadModel } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
 import type { EnrichedAgentHookEventPayload } from './server-types'
 import { AgentHookServerStatusHookLifecycle } from './server-status-hook-lifecycle'
 
 export abstract class AgentHookServerClaudeStatusLineModel extends AgentHookServerStatusHookLifecycle {
+  protected applyClaudeStatusLineUsage(statusLineEvent: ClaudeStatusLineRateLimits): void {
+    const { paneKey, sessionId } = statusLineEvent
+    const row = paneKey && this.state.lastStatusByPaneKey.get(this.paneKeyAliases.resolve(paneKey))
+    if (
+      row &&
+      row.payload.agentType === 'claude' &&
+      (row.payload.mainAgent?.state ?? row.payload.state) === 'done' &&
+      sessionId &&
+      row.providerSession?.id === sessionId
+    ) {
+      statusLineEvent.turnEndedAt = row.turnEndedAt ?? row.payload.turnCompletedAt
+    }
+    this.subscribers.claudeStatusLine?.(statusLineEvent)
+  }
+
   /** Claude hooks name the model only at SessionStart; its statusline follows a later /model switch. */
   protected applyClaudeStatusLineModel(report: ClaudeStatusLineModel): void {
     const paneKey = this.paneKeyAliases.resolve(report.paneKey)

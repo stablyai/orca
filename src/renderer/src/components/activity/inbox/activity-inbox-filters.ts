@@ -1,7 +1,7 @@
 // Pure status and search filters for the Activity inbox toolbar.
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import type { ActivityInboxStatusFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
-import { formatBotItemNumber } from '../../../../../shared/bots/bot-items'
+import { formatBotItemNumber } from '../../../../../shared/bots/items/bot-items'
 import {
   type ComposedSearchQuery,
   includesComposedSearchText,

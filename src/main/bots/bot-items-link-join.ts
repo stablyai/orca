@@ -15,7 +15,7 @@ import {
   type BotItemLinkView,
   type BotItemPullRequest,
   type BotItemWorkerState
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-items'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { IssueInfo, PRInfo } from '../../shared/github/pull-requests/pull-request-types'
 import type { BotItemLinkRecord } from './bot-items-schema'

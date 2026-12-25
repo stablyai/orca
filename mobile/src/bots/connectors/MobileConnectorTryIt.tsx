@@ -1,7 +1,7 @@
 // A connector setup's last page, the desktop's ConnectorTryIt: how to ask the bot, ready to copy, then Done.
 import type { ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react-native'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
