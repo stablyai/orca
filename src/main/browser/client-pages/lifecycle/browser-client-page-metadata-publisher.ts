@@ -25,6 +25,8 @@ const MAX_URL_LENGTH = 8192
 const MAX_TITLE_LENGTH = 4096
 
 export type BrowserClientPageGuestDetails = BrowserGuestMetadata & {
+  /** Loading, and not published: until it commits, the page shown is still another one. */
+  openingUrl: string | null
   /** Undefined while a new guest has not said. */
   icon: string | null | undefined
   /** Shown in a window here, or streamed to another device. */
@@ -54,7 +56,7 @@ type PublishState = {
   delivered: boolean
   /** False while a new or remade guest has only shown its blank first document. */
   hasAddress: boolean
-  /** The address the page had before this guest, whose icon the server may still hold. */
+  /** The address the page had before this guest; the server may still hold its icon. */
   addressBefore?: string
   /** The address that failed to load, which the guest never commits. */
   failed?: { url: string; navigationRevision: number }
@@ -248,7 +250,7 @@ export class BrowserClientPageMetadataPublisher {
     // Until a retry commits, the guest still names the document from before the failure.
     const url = state.failed?.url || guest.url || 'about:blank'
     if (isBlankBrowserUrl(url)) {
-      const known = page.pendingRestoreUrl ?? page.inventory.currentUrl
+      const known = page.pendingRestoreUrl ?? state.addressBefore
       // Still opening the address it is known by, which the blank document would erase.
       if (!state.hasAddress && known && !isBlankBrowserUrl(known)) {
         return null
@@ -259,7 +261,12 @@ export class BrowserClientPageMetadataPublisher {
     if (url.length > MAX_URL_LENGTH) {
       return null
     }
-    page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, url)
+    const { openingUrl } = guest
+    const reopenAt =
+      openingUrl && openingUrl.length <= MAX_URL_LENGTH && !isBlankBrowserUrl(openingUrl)
+        ? openingUrl
+        : url
+    page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, reopenAt)
     // Left out, the server keeps the icon it has: the same site's, read by a guest since replaced.
     const icon =
       guest.icon === undefined && browserNavigationLeavesFaviconOrigin(state.addressBefore, url)

@@ -70,6 +70,7 @@ export class BrowserClientPageMetadataLeaseSource implements BrowserClientPageMe
     return {
       ...details,
       icon: browserManager.readGuestTabFavicon(webContentsId),
+      openingUrl: browserManager.getInFlightNavigationUrl(guest),
       watched:
         hasBrowserPageRemoteViewers(browserPageId) ||
         readBrowserGuestSemanticVisibility(guest) === true

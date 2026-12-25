@@ -101,6 +101,18 @@ it('keeps naming a failed address through its retry, not the document before it'
   expect(page.sent.at(-1)).toMatchObject({ url: failed, title: 'Up', loading: false })
 })
 
+it('would reopen at an address still loading, but does not publish it', async () => {
+  const opening = 'https://slow.example.com/'
+  page.guestShows({ openingUrl: opening, loading: true })
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(page.executor.snapshotPageInventory()[0]?.currentUrl).toBe(opening)
+  expect(page.sent.at(-1)).toMatchObject({ url: 'about:blank', loading: true })
+  page.guestShows({ openingUrl: null, loading: false })
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(page.executor.snapshotPageInventory()[0]?.currentUrl).toBe('about:blank')
+  expect(page.sent.at(-1)).toMatchObject({ loading: false })
+})
+
 it('clears the icon of a reopened page only when its new guest is on another site', async () => {
   const command = restoreAt('https://example.com/saved')
   await page.executor.handle(
