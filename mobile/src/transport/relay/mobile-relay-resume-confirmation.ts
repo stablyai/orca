@@ -4,6 +4,7 @@ import {
 } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { settleMobileRuntimeCapabilities } from '../connection/mobile-runtime-capability-negotiation'
 import type { RpcResponse } from '../rpc/rpc-wire-types'
+import type { ShowPass } from '../../account/computers/phone-pass'
 
 // Pipelines capability advertisement (counter 1) ahead of pairing.getEndpoints (counter 2) so post-auth RPCs observe capabilities in FIFO order.
 export async function confirmMobileRelayResume(args: {
@@ -45,6 +46,7 @@ export function createMobileRelayResumeConfirmationTracker(args: {
   relayHostId: string
   resumeConfirmReqId: string
   hostId?: string
+  showPass?: ShowPass
   isClosed: () => boolean
   sendEarlyRpc: (method: string, params: unknown) => Promise<RpcResponse>
   onConfirmed: (confirmed: DeviceResumeConfirmed) => void
@@ -60,25 +62,41 @@ export function createMobileRelayResumeConfirmationTracker(args: {
     resolvePromise?.(value)
     resolvePromise = null
   }
-  return {
-    start: async (): Promise<void> => {
-      if (started || args.isClosed()) {
+  const start = async (): Promise<void> => {
+    if (started || args.isClosed()) {
+      return
+    }
+    started = true
+    try {
+      if (args.showPass) {
+        await args.showPass(args.sendEarlyRpc)
+      }
+      const confirmed = await confirmMobileRelayResume(args)
+      if (!confirmed || args.isClosed()) {
         return
       }
-      started = true
-      try {
-        const confirmed = await confirmMobileRelayResume(args)
-        if (!confirmed || args.isClosed()) {
-          return
-        }
-        confirmation = confirmed
-        args.onConfirmed(confirmed)
-        settle(confirmed)
-      } catch (error) {
-        args.onError(error instanceof Error ? error : new Error(String(error)))
+      confirmation = confirmed
+      args.onConfirmed(confirmed)
+      settle(confirmed)
+    } catch (error) {
+      args.onError(error instanceof Error ? error : new Error(String(error)))
+    }
+  }
+  return {
+    startEarly: (): void => {
+      if (!args.showPass) {
+        void start()
       }
     },
-    isStarted: () => started,
+    startAuthenticated: (connected: () => void): void => {
+      if (args.showPass) {
+        // The confirmation needs the pass, so its answer is what tells that the computer serves this phone.
+        void start().then(() => args.isClosed() || connected())
+        return
+      }
+      void start()
+      connected()
+    },
     getConfirmation: () => confirmation,
     whenConfirmed: () => promise,
     cancel: () => settle(null)

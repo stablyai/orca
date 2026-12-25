@@ -169,7 +169,12 @@ export async function savePairedHost(
         return hosts
       }
       for (const candidate of hosts) {
-        if (candidate.id !== stored.id && candidate.publicKeyB64 === stored.publicKeyB64) {
+        // One of another origin is a leftover now, whose removal also closes its connection.
+        if (
+          candidate.id !== stored.id &&
+          candidate.publicKeyB64 === stored.publicKeyB64 &&
+          candidate.openedBy === stored.openedBy
+        ) {
           duplicateHostIds.add(candidate.id)
         }
       }

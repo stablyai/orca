@@ -1,10 +1,10 @@
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 import type { ListedComputer } from '../../../../src/shared/connector-computer-contract'
 import { dropSharedHostListLoad } from '../../host-catalog/host-list-load-sharing'
-import { loadStoredHostProfiles } from '../../host-catalog/host-metadata-store'
+import { isLeftover, loadStoredHostProfiles } from '../../host-catalog/host-metadata-store'
 import { loadHostCatalog } from '../../host-catalog/host-store'
-import { isMobileRelayPairingInFlight } from '../../pairing/mobile-relay-pairing-journal-store'
 import { startPreProfilePairing } from '../../pairing/pre-profile-pairing-coordinator'
+import { isScanRunning, subscribeRunningScans } from '../../pairing/running-scans'
 import { phoneAccount, type PhoneAccount } from '../phone-account'
 import { computersServiceUrl } from '../sign-in-service-url'
 import { askForCode, listComputers, type OpenRefusal } from './computers-service'
@@ -56,15 +56,16 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     listeners.notify()
   }
 
-  /** Only housekeeping: what a sign-in brought counts as not there as soon as it is over. */
+  /** Only housekeeping: they already count as not there. */
   async function removeLeftovers(): Promise<void> {
     const hosts = (await loadStoredHostProfiles()) ?? []
     // Asked after the list, so any other sign-in in it is over for good.
     const current = account.signInKey()
-    for (const { id, openedBy } of hosts) {
-      if (current !== undefined && openedBy && openedBy !== current) {
-        await removeHost(id).catch(() => {})
-      }
+    if (current !== undefined) {
+      // Together, so one that is slow keeps no other's connection open.
+      await Promise.allSettled(
+        hosts.filter((host) => isLeftover(host, hosts, current)).map(({ id }) => removeHost(id))
+      )
     }
   }
 
@@ -81,6 +82,15 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     dropSharedHostListLoad()
     show(UNKNOWN)
     void removeLeftovers().catch(() => {})
+  }
+
+  /** A scan goes first. It may also have made what the sign-in had opened a leftover. */
+  function followScan(): void {
+    if (isScanRunning()) {
+      opening?.abort()
+    } else {
+      void removeLeftovers().catch(() => {})
+    }
   }
 
   function refresh(): Promise<void> {
@@ -119,8 +129,7 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     if (offer.publicKeyB64 !== publicKey || !offer.relay) {
       return { status: 'failed' }
     }
-    // A scan that is still running goes first.
-    if (signal.aborted || isMobileRelayPairingInFlight()) {
+    if (signal.aborted || isScanRunning()) {
       return { status: signal.aborted ? 'cancelled' : 'failed' }
     }
     const attempt = startPreProfilePairing({ offer, timeoutMs: PAIRING_TIMEOUT_MS, openedBy })
@@ -146,7 +155,10 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     const end = await pair(computer, by, stop.signal).catch((): OpenResult => ({
       status: 'failed'
     }))
-    return account.signInKey() === by ? end : { status: 'signed-out' }
+    if (account.signInKey() !== by) {
+      return { status: 'signed-out' }
+    }
+    return stop.signal.aborted ? { status: 'cancelled' } : end
   }
 
   return {
@@ -157,7 +169,8 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     start: (remove) => {
       removeHost = remove
       follow()
-      return account.subscribe(follow)
+      const stops = [account.subscribe(follow), subscribeRunningScans(followScan)]
+      return () => stops.forEach((stop) => stop())
     }
   }
 }
