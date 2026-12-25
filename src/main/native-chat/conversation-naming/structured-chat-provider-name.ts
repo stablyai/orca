@@ -1,6 +1,7 @@
 import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { isOrcaContextTitle } from './orca-context-title'
 import { keepsAutomaticGeneration } from './structured-chat-automatic-generation'
 import type { StructuredChatNamingDeps } from './structured-chat-naming-types'
 
@@ -56,6 +57,7 @@ export function createStructuredChatProviderNamer(
     name: string
   ): boolean =>
     settings.nativeChatAutoName === false ||
+    isOrcaContextTitle(name) ||
     record.conversationNameSource === 'user' ||
     deps.isBotHomeChat?.(record) === true ||
     deps.isBotHomeName?.(record, name) === true ||
