@@ -67,10 +67,18 @@ function HostScopedPortsView({
   const [refreshing, setRefreshing] = useState(false)
   const [detailsPort, setDetailsPort] = useState<WorkspacePort | null>(null)
   const latestRequestRef = useRef(0)
+  const askedRequestRef = useRef<number | null>(null)
 
   const refresh = useCallback(
     async (options: { background?: boolean } = {}) => {
+      // The timer must not replace a scan the user asked for, which may still be starting the host.
+      if (options.background && askedRequestRef.current !== null) {
+        return
+      }
       const request = ++latestRequestRef.current
+      if (!options.background) {
+        askedRequestRef.current = request
+      }
       setRefreshing(true)
       let next: WorkspacePortHostScanResult
       try {
@@ -89,6 +97,9 @@ function HostScopedPortsView({
               'Workspace port scan failed.'
             )
         }
+      }
+      if (askedRequestRef.current === request) {
+        askedRequestRef.current = null
       }
       if (latestRequestRef.current === request) {
         setScan(next)
