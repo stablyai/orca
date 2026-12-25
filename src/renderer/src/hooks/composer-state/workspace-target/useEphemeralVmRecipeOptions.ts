@@ -5,6 +5,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { OrcaVmRecipe } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { EphemeralVmFailure } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 
@@ -89,7 +90,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           }
           setRecipes([])
           setSelectedRecipeId(null)
-          setErrors([{ error: cause instanceof Error ? cause.message : String(cause) }])
+          setErrors([{ error: errorMessage(cause) }])
         })
     },
     [args.initialRecipeId, args.repoId, canLoad]

@@ -101,7 +101,8 @@ export function openLarkMessageTurn(
       appId,
       botName: routed.bot.name,
       chatId: routed.event.chatId,
-      replyToMessageId: routed.isGroup ? replyToMessageId : undefined,
+      replyToMessageId,
+      latestMessageId: messageId,
       isGroup: routed.isGroup,
       inboundMessageId: messageId,
       ...(statusMessageId ? { lastPatchedKey: INITIAL_STATUS_KEY } : {})
@@ -163,6 +164,7 @@ export async function releaseLarkTurn(
         running.meta.pendingPatch = undefined
       }
       running.meta.failedPatchRetries = 0
+      running.meta.rateLimit = slot.meta.rateLimit
       running.statusRef = slot.statusRef
       running.lastUpdatedAt = slot.lastUpdatedAt
       turnUi.bindStatusStop(running, running.statusRef)

@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import { basename, resolve } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import {
@@ -21,6 +22,7 @@ import {
   superviseForegroundServe
 } from './serve/updates/serve-update-supervisor'
 import { RuntimeClientError } from './connection/types'
+import { spawnOutsideWindowsJob } from './app-launch/windows-job-breakaway-spawn'
 import { BACKGROUND_OPEN_ARG } from '../../shared/app-lifecycle/launch/background-open-argv'
 import {
   getExecutableAppArgs,
@@ -80,13 +82,20 @@ export function launchOrcaApp(): void {
   const userDataPath = resolveLaunchUserDataPath()
   const overrideExecutable = process.env.ORCA_APP_EXECUTABLE
   if (typeof overrideExecutable === 'string' && overrideExecutable.trim().length > 0) {
+    // The app starts in another cwd, so pin a relative path here; bare names stay PATH lookups.
+    const executable =
+      basename(overrideExecutable) === overrideExecutable
+        ? overrideExecutable
+        : resolve(overrideExecutable)
     const pinned = pinLaunchUserDataPath(
-      [...getExecutableAppArgs(overrideExecutable), BACKGROUND_OPEN_ARG],
+      [...getExecutableAppArgs(executable), BACKGROUND_OPEN_ARG],
       appLaunchEnv(),
       userDataPath
     )
-    spawnDetached(overrideExecutable, pinned.args, {
-      ...getExecutableSpawnOptions(overrideExecutable),
+    spawnDetached(executable, pinned.args, {
+      ...getExecutableSpawnOptions(executable),
+      // Why: the app outlives the caller's terminal; a deleted worktree cwd breaks its codex/Node children.
+      cwd: resolveAppChildCwd(userDataPath),
       env: pinned.env
     })
     return
@@ -109,7 +118,10 @@ export function launchOrcaApp(): void {
       appLaunchEnv(),
       userDataPath
     )
-    spawnDetached(process.execPath, pinned.args, { env: pinned.env })
+    spawnDetached(process.execPath, pinned.args, {
+      cwd: resolveAppChildCwd(userDataPath),
+      env: pinned.env
+    })
     return
   }
 
@@ -135,11 +147,10 @@ export function getMacOpenArgs(appBundlePath: string, userDataPath: string): str
 }
 
 function spawnDetached(command: string, args: string[], options: SpawnOptions): void {
-  const child = spawn(command, args, {
-    detached: true,
-    stdio: 'ignore',
-    ...options
-  })
+  if (spawnOutsideWindowsJob(command, args, options)) {
+    return
+  }
+  const child = spawn(command, args, { detached: true, stdio: 'ignore', ...options })
   // Handle asynchronous spawn errors; openOrca reports startup failure via its timeout.
   child.once('error', () => {})
   child.unref()

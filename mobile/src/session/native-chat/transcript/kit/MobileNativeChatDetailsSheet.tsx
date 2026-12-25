@@ -1,7 +1,7 @@
 // What a capsule, card or notification row opens: its details in the chat's event sheet, with a
 // close that can run something once the sheet is gone (opening another page in its place).
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { Text, View } from 'react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { sheetPrimaryButtonStylesSheet } from '../../../../components/sheets/SheetPrimaryButton'
@@ -66,6 +66,16 @@ export function MobileNativeChatSheetGroups({
   return <View style={{ marginHorizontal: -spacing.lg, gap: spacing.md }}>{children}</View>
 }
 
+/** A quiet line under a sheet's rows, starting where their words do. */
+export function MobileNativeChatSheetNote({
+  children
+}: {
+  children: ReactNode
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  return <Text style={styles.note}>{children}</Text>
+}
+
 /** A sheet's full-width filled choice that isn't the commit, e.g. Open memory or Remove. */
 export function MobileNativeChatSheetButton({
   label,
@@ -102,5 +112,6 @@ export function MobileNativeChatSheetButton({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   button: { backgroundColor: colors.sheetGroup },
-  label: type.button
+  label: type.button,
+  note: { ...type.meta, paddingHorizontal: spacing.lg, color: colors.textMuted }
 }))

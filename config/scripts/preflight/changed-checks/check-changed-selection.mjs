@@ -53,6 +53,7 @@ const MAIN_BLOCKING_GRAPH_INPUTS = [
 
 // Ratchets default to SOURCE_ROOTS; list narrower inputs only where a scan is clearly scoped.
 const RATCHET_INPUTS = {
+  'check-cloud-file-size-ratchet.mjs': ['cloud/', '.oxlintrc.json'],
   'check-daemon-blocking-call-ratchet.mjs': ['src/main/'],
   'check-e2e-typecheck-ratchet.mjs': ['tests/', 'config/tsconfig.e2e.json'],
   'check-focus-read-ratchet.mjs': ['src/renderer/src/', 'src/shared/'],
@@ -259,7 +260,10 @@ export const VERIFY_CHECKS = [
   {
     // CI's predicate, narrowed locally to sources with translation evidence.
     name: 'localization extraction',
-    args: ['config/scripts/localization/source-extraction/verify-localization-extraction.mjs'],
+    args: [
+      'config/scripts/localization/source-extraction/verify-localization-extraction.mjs',
+      '--translation-calls-only'
+    ],
     matches: (files, { readVersions }) => {
       const evidence = translationEvidence(readVersions)
       return files.some(
@@ -302,7 +306,14 @@ export const VERIFY_CHECKS = [
   {
     name: 'readme local links',
     args: ['config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs'],
-    inputs: ['README.md', 'docs/readme/']
+    // A code move can orphan a path the guides name.
+    inputs: [
+      ...SOURCE_ROOTS,
+      'README.md',
+      'docs/readme/',
+      'docs/ARCHITECTURE.md',
+      '.github/CONTRIBUTING.md'
+    ]
   },
   {
     // Compiles Tailwind (~1.5s), so it runs only for inputs that can change the emitted CSS.
@@ -432,6 +443,12 @@ export function selectTypecheckProjects(files) {
   ).map(({ config }) => config)
 }
 
+const MAIN_BLOCKING_RATCHET_SCRIPTS = [
+  'check-main-blocking-api-ratchet.mjs',
+  'check-main-blocking-helper-ratchet.mjs',
+  'check-main-sync-fs-ratchet.mjs'
+]
+
 // Shared analysis modules select every ratchet built on them.
 const RATCHET_SHARED_MODULES = {
   'config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs': [
@@ -442,11 +459,24 @@ const RATCHET_SHARED_MODULES = {
     'check-main-sync-spawn-ratchet.mjs',
     'check-recurring-timer-ratchet.mjs'
   ],
-  'config/scripts/static-analysis/process-boundaries/main-blocking-import-graph.mjs': [
-    'check-main-blocking-api-ratchet.mjs',
-    'check-main-blocking-helper-ratchet.mjs',
-    'check-main-sync-fs-ratchet.mjs'
-  ],
+  ...Object.fromEntries(
+    [
+      'event-loop-source-facts.mjs',
+      'event-loop-source-text.mjs',
+      'main-blocking-declarations.mjs'
+    ].map((module) => [
+      `config/scripts/static-analysis/process-boundaries/${module}`,
+      MAIN_BLOCKING_RATCHET_SCRIPTS
+    ])
+  ),
+  ...Object.fromEntries(
+    ['main-blocking-import-graph.mjs', 'repo-source-resolver.mjs', 'source-import-scan.mjs'].map(
+      (module) => [
+        `config/scripts/static-analysis/process-boundaries/${module}`,
+        [...MAIN_BLOCKING_RATCHET_SCRIPTS, 'check-runtime-electron-ratchet.mjs']
+      ]
+    )
+  ),
   'config/scripts/static-analysis/process-boundaries/main-blocking-helper-propagation.mjs': [
     'check-main-blocking-helper-ratchet.mjs'
   ],
@@ -461,6 +491,12 @@ const RATCHET_SHARED_MODULES = {
     ['check-mobile-react-compiler-hazard-ratchet.mjs'],
   'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-hazards.mjs': [
     'check-mobile-react-compiler-hazard-ratchet.mjs',
+    'check-react-compiler-compat-ratchet.mjs'
+  ],
+  'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-facts-cache.mjs': [
+    'check-react-compiler-compat-ratchet.mjs'
+  ],
+  'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-file-facts.mjs': [
     'check-react-compiler-compat-ratchet.mjs'
   ],
   'config/react-compiler-uncompiled-files.txt': ['check-react-compiler-compat-ratchet.mjs'],

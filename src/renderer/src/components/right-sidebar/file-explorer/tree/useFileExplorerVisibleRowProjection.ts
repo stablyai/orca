@@ -33,6 +33,16 @@ type VisibleFileExplorerRowProjectionInput = {
   displayRootPath?: string | null
 }
 
+/** Git cannot answer for folder workspaces or submodules, so node_modules is hidden by name. */
+function withoutNodeModules(dirCache: Record<string, DirCache>): Record<string, DirCache> {
+  return Object.fromEntries(
+    Object.entries(dirCache).map(([dirPath, dir]) => [
+      dirPath,
+      { ...dir, children: dir.children.filter((row) => row.name !== 'node_modules') }
+    ])
+  )
+}
+
 /** Collects worktree-relative paths beneath the displayed root, respecting expanded folders and dotfile visibility. */
 export function getFileExplorerIgnoredQueryRelativePaths(
   input: VisibleFileExplorerRowProjectionInput,
@@ -54,7 +64,8 @@ export function getFileExplorerIgnoredQueryRelativePaths(
         continue
       }
       relativePaths.push(row.relativePath)
-      if (row.isDirectory && expanded.has(row.path)) {
+      // Git rejects the whole batch for one path beyond a link.
+      if (row.isDirectory && !row.isSymlink && expanded.has(row.path)) {
         visitChildren(row.path)
       }
     }
@@ -177,7 +188,7 @@ function useContentStableRelativePaths(relativePaths: string[]): string[] {
 export function useFileExplorerVisibleRowProjection(
   activeWorktreeId: string | null,
   worktreePath: string | null,
-  dirCache: Record<string, DirCache>,
+  listedDirCache: Record<string, DirCache>,
   expanded: Set<string>,
   activeRepoSupportsGit: boolean,
   showDotfiles: boolean,
@@ -195,6 +206,10 @@ export function useFileExplorerVisibleRowProjection(
     (settings) => settings?.showGitIgnoredFiles ?? true
   )
   const updateSettings = appStoreActions.updateSettings
+  const dirCache = useMemo(
+    () => (showGitIgnoredFiles ? listedDirCache : withoutNodeModules(listedDirCache)),
+    [listedDirCache, showGitIgnoredFiles]
+  )
   const rebuiltRelativePaths = useMemo(
     () =>
       activeRepoSupportsGit
