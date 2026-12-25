@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   boundToolInput,
@@ -7,7 +8,7 @@ import {
 } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 
-const rawExitCodeSchema = z.looseObject({ exitCode: z.number().int().safe() })
+const rawExitCodeSchema = lazyZodSchema(() => z.looseObject({ exitCode: z.number().int().safe() }))
 
 // A pending call is waiting to start, often on a person's approval.
 export type ToolSnapshot = {
@@ -25,17 +26,16 @@ export function toolCallState(
   status: ToolCallUpdate['status'],
   previous: ToolSnapshot | undefined
 ): ToolCallState {
-  switch (status) {
-    case 'completed':
-      return 'completed'
-    case 'failed':
-      return 'failed'
-    case 'pending':
-    case 'in_progress':
-      return 'running'
-    default:
-      return previous?.body.state ?? 'running'
+  if (status === 'completed') {
+    return 'completed'
   }
+  if (status === 'failed') {
+    return 'failed'
+  }
+  if (status === 'pending' || status === 'in_progress') {
+    return 'running'
+  }
+  return previous?.body.state ?? 'running'
 }
 
 /** A running call saves only a preview of its input, kept while updates do not restate the input. */
