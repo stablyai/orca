@@ -5,7 +5,7 @@ import type { AgentHookTarget } from '../../../shared/agent-hook-listener/config
 import { dirnamePosix, realpath } from '../../agent-hooks/installation/remote/hook-sftp-operations'
 
 // Drive and UNC paths, foreign mounts, and any one-letter folder: WSL can mount drives at any root.
-const MAYBE_WINDOWS_PATH = /^\/?[A-Za-z]:|^[\\/]{2}|^\/(?:mnt|media|run\/media)\/|\/[a-z]\//
+const MAYBE_WINDOWS_PATH = /^\/?[A-Za-z]:|^[\\/]{2}|^\/(?:mnt|media|run\/media|Volumes)\/|\/[a-z]\//
 
 /** True only when no Windows Claude can read these settings; an unresolvable path counts as reachable. */
 export async function isPosixOnlyHook(
