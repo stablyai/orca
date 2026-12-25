@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { allReadings, readingsAt } from './terminal-file-link-readings.test-support'
 
-// Names captured from GNU ls on a PTY, which joins an apostrophe as `'it'\''s & co.md'`.
+// GNU ls joins an apostrophe as `'it'\''s & co.md'`; `bash -lc` nests a quoted path the same way.
 describe('GNU ls shell-escape quoted filenames', () => {
   it.each([
     ["-rw-rw-r-- 1 user group 0 Dec 25 13:01 'it'\\''s & co.md'", 'co.md', "it's & co.md"],
