@@ -321,7 +321,7 @@ function LinkProjectPage(
     }
     let live = true
     botSkillHostRepos
-      .request(hostReadClient(client), {})
+      .request(hostReadClient(client), { deferInlineIcons: true })
       .then((reply) => botSkillHostRepos.interpret(reply))
       .then(
         (read) => live && setRepos(read),

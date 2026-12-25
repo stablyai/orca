@@ -2,8 +2,10 @@ import {
   desktopWorkspaceSleepPlatform,
   installDesktopWorkspaceVmWaker
 } from '../../runtime/construction/desktop-workspace-services'
+import { forgetServersExcept } from '../../runtime/workspace-layout/remote-server-removed-servers'
 import {
   setAfterRuntimeEnvironmentRemoval,
+  setForgetRemovedRuntimeEnvironments,
   setBeforeRuntimeEnvironmentRemoval
 } from '../../ipc/runtime-environments/catalog/runtime-environment-removal-hooks'
 import { wireRecipeWorkspaceRemoval } from '../../ephemeral-vm/recipe-workspace-removal-wiring'
@@ -33,6 +35,9 @@ import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-envir
 import { createRemoteServerLayoutTransport } from '../../ipc/runtime-environments/workspace-layout/remote-server-layout-transport'
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../ipc/runtime-environments/status/runtime-environment-verified-transitions'
 import { onRuntimeEnvironmentStatusPublished } from '../../ipc/runtime-environments/status/runtime-environment-status-owner'
+import { readStayingHandOver } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-staying-hand-over'
+import { readKeptWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
+import { isWslMoveWindowWriteHeld } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { installWslOrcadAccountShim } from '../wsl-startup/wsl-orcad-account-env-wiring'
 import { codexStructuredLaunchHomeResolvers } from '../agent-accounts/codex-launch-preparation'
 import { recordObservedAgentStatusPaneIdentity } from '../../runtime/terminal/identity/agent-status-observed-pane-identity'
@@ -170,8 +175,13 @@ export function initializeMainProcessRuntime(
     getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
     readStoredSession: (hostId) => store.getWorkspaceSession(hostId),
     onHandBackToStore: (hostId, session) => {
-      store.handBackDowngradedRuntimeSession(hostId, session)
+      store.parts.sessions.handBackDowngradedRuntimeSession(hostId, session)
     },
+    readMovedDrafts: (id) => {
+      const staying = readStayingHandOver(userDataPath, id)
+      return staying ? staying.release : readKeptWslMoveUnsavedEdits(store, userDataPath, id)
+    },
+    isMoveReloadPending: isWslMoveWindowWriteHeld,
     onFreezeChanged: (environmentId, frozen) => {
       for (const entry of fullAppWindows()) {
         if (!entry.window.isDestroyed() && !entry.window.webContents.isDestroyed()) {
@@ -206,6 +216,9 @@ export function initializeMainProcessRuntime(
   // Best effort while the credential still exists: what is owed goes back and the server hears it.
   setBeforeRuntimeEnvironmentRemoval(async (environmentId) =>
     (await pairedServerAskRemoval()).settlePairedServerAsksOnRemoval(runtime, environmentId)
+  )
+  setForgetRemovedRuntimeEnvironments((isKept) =>
+    forgetServersExcept(runtime.remoteServerLayouts, isKept)
   )
   setAfterRuntimeEnvironmentRemoval(async (environmentId) => {
     runtime.remoteServerLayouts.forgetEnvironment(environmentId, { removeLastSeen: true })

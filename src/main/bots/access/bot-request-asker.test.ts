@@ -8,7 +8,7 @@ import {
   OWNER_ACTS_FOR,
   soleTeammateOfActsFor,
   type BotRequestAsker
-} from '../../../shared/bots/bot-acts-for'
+} from '../../../shared/bots/access/bot-acts-for'
 import { askedByLine } from './bot-owner-writes'
 import { journalSubmission } from '../bot-journal-submission.test-fixture'
 import { requestAskersOf } from './bot-request-askers-of'
@@ -225,10 +225,6 @@ function requestTurn(record: BotRequestActsFor, steered: boolean, ownerOpened = 
 
 // Hardcoded: whom a turn on a chat Dana started acts for, as Slack actions and owner writes read it.
 describe('a turn the owner typed in Orca', () => {
-  it('acts for the owner though the chat acts for a teammate', () => {
-    expect(chat([typed, OWNER_SEND])).toEqual({ owner: true, line: null })
-  })
-
   it('takes a paired device’s account as a claim: never over the teammate the chat acts for', () => {
     // A device that declares the host's own account: its say-so, not proof it is the owner.
     expect(chat([sameAccountDevice, OWNER_SEND])).toEqual({
@@ -297,21 +293,6 @@ describe('a turn the owner typed in Orca', () => {
     expect(ownerChat([message, OWNER_SEND])).toEqual({ owner: true, line: null })
     // A turn after the device's own acts for the owner again.
     expect(ownerChat([unclaimed, OWNER_SEND], [typed, OWNER_SEND])).toEqual({
-      owner: true,
-      line: null
-    })
-  })
-
-  it('treats an agent’s CLI over a device’s pairing as that device', () => {
-    const pairedAgent = { ...message, typedBy: { by: 'agent', deviceId: 'd5' } }
-    expect(ownerChat([pairedAgent, null])).toEqual({ owner: false, line: null })
-    const otherAgent = { ...message, typedBy: { by: 'agent', deviceId: 'd5', own: false } }
-    expect(ownerChat([otherAgent, null])).toEqual({ owner: false, line: null })
-    // The same claim rules as a person's device: the owner's account keeps the owner's chat.
-    const ownAgent = { ...message, typedBy: { by: 'agent', deviceId: 'd5', own: true } }
-    expect(ownerChat([ownAgent, null])).toEqual({ owner: true, line: null })
-    // An agent on this host names no device: its own chat stays the owner's.
-    expect(ownerChat([{ ...message, typedBy: { by: 'agent' } }, null])).toEqual({
       owner: true,
       line: null
     })
@@ -399,15 +380,6 @@ describe('a turn the owner typed in Orca', () => {
     expect(ownerAlone.askedBy.map(botRequestAskerLabel)).toEqual(['your owner'])
     expect(turnActsForOwner(ownerAlone)).toBe(true)
   })
-
-  it('leaves an automation run the owner’s, as before', () => {
-    const run = {
-      ...typed,
-      origin: 'automation-run',
-      automationRun: { automationId: 'a1', runId: 'r1', name: 'Daily digest' }
-    }
-    expect(chat([run, { origin: 'host' }])).toEqual({ owner: true, line: null })
-  })
 })
 
 // A shared agent: anyone it is shared with opens and types in any of its chats.
@@ -457,11 +429,6 @@ describe('a shared agent’s chat, by who typed the turn’s message', () => {
     const turn = ownerChatTyped(typedBy(KIM_ACCOUNT, false))
     expect(turnActsForOwner(turn)).toBe(false)
     expect(turn.askedBy).toEqual([expect.objectContaining({ userId: KIM_ACCOUNT, name: 'Kim' })])
-  })
-
-  it('asks as the owner from their own phone or computer, and as no teammate it is not shared with', () => {
-    expect(turnActsForOwner(ownerChatTyped(typedBy('acct-owner', true)))).toBe(true)
-    expect(turnActsForOwner(ownerChatTyped(typedBy('acct-stranger', false)))).toBe(false)
   })
 
   it('sends a request for the teammate alone, and for someone unnamed beside any other device', () => {

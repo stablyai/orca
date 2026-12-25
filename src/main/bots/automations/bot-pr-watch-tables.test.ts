@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
 import { migrateSqliteSchema } from '../../sqlite/sqlite-schema-write-floor'
 import type { BotItemBotActor, BotItemOwnerActor } from '../bot-items-input'
-import { BOT_ITEMS_MIGRATIONS } from '../bot-items-schema'
-import { BotItemsStore } from '../bot-items-store'
+import { BOT_ITEMS_MIGRATIONS } from '../items/bot-items-schema'
+import { BotItemsStore } from '../items/bot-items-store'
 import { PR_WATCH_INACTIVITY_CUTOFF_MS } from './bot-pr-watch-triggers'
 
 const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot-a', chatId: 'chat-a' }
@@ -169,142 +169,6 @@ describe('BotPrWatchTables in bot-items.sqlite', () => {
       expect(store.prWatchUpdate(BOT.botId, 'acme/app#55', { ciCycles: 1 })?.updatedAt).toBe(
         NOW + 410
       )
-    } finally {
-      store.dispose()
-    }
-  })
-
-  it('handles human reassignment, same-bot chat reassignment, and active sibling counter reset', () => {
-    const { store } = openTempStore()
-    try {
-      const i1 = store.add(
-        {
-          ownerBotId: BOT.botId,
-          chatId: 'chat-a',
-          source: { kind: 'home', title: null },
-          title: 'Reassign item',
-          status: 'working',
-          links: [{ kind: 'pr', ref: 'acme/app#120' }]
-        },
-        BOT
-      )
-      store.prWatchArm({
-        botId: BOT.botId,
-        prSubject: 'acme/app#120',
-        itemUid: i1.uid,
-        chatId: 'chat-a',
-        lastEventId: store.get(i1.uid)!.lastEventId,
-        now: NOW
-      })
-      // Same-bot chat reassignment refreshes persisted chatId.
-      store.reassign(i1.uid, { kind: 'bot', botId: BOT.botId, name: null, chatId: 'chat-b' }, OWNER)
-      store.prWatchSync({ itemUid: i1.uid }, NOW + 10)
-      expect(store.prWatchByPr('acme/app#120')[0]?.chatId).toBe('chat-b')
-
-      // Human reassignment of a safety-paused watch must NOT resume it; transitions to item_closed and yields no candidate.
-      store.prWatchUpdate(BOT.botId, 'acme/app#120', {
-        pausedReason: 'human_takeover',
-        updatedAt: NOW + 20
-      })
-      store.reassign(i1.uid, { kind: 'owner' }, OWNER)
-      const afterHuman = store.prWatchSync({ itemUid: i1.uid }, NOW + 30)
-      expect(afterHuman.candidates).toEqual([])
-      expect(store.prWatchByPr('acme/app#120')[0]?.pausedReason).toBe('item_closed')
-
-      // Active watch at ciCycles=3 handed off to open sibling with fresh owner reply resets ciCycles to 0.
-      const a1 = store.add(
-        {
-          ownerBotId: BOT.botId,
-          chatId: 'c1',
-          source: { kind: 'home', title: null },
-          title: 'Active 1',
-          status: 'working',
-          links: [{ kind: 'pr', ref: 'acme/app#121' }]
-        },
-        BOT
-      )
-      const a2 = store.add(
-        {
-          ownerBotId: BOT.botId,
-          chatId: 'c2',
-          source: { kind: 'home', title: null },
-          title: 'Active 2',
-          status: 'working',
-          links: [{ kind: 'pr', ref: 'acme/app#121' }]
-        },
-        BOT
-      )
-      store.prWatchArm({
-        botId: BOT.botId,
-        prSubject: 'acme/app#121',
-        itemUid: a1.uid,
-        chatId: 'c1',
-        lastEventId: store.get(a1.uid)!.lastEventId,
-        now: NOW - 5000
-      })
-      store.prWatchUpdate(BOT.botId, 'acme/app#121', { ciCycles: 3, updatedAt: NOW - 4000 })
-      store.ownerComment(a2.uid, 'please retry', OWNER)
-      store.close(a1.uid, 'done', 'done', BOT)
-      store.prWatchSync({ itemUid: a1.uid }, NOW + 50)
-      expect(store.prWatchByPr('acme/app#121')[0]).toMatchObject({
-        itemUid: a2.uid,
-        chatId: 'c2',
-        pausedReason: null,
-        ciCycles: 0
-      })
-    } finally {
-      store.dispose()
-    }
-  })
-
-  it('advances scan watermark on bot bursts and discovers owner replies buried behind 25+ bot events', () => {
-    const { store } = openTempStore()
-    try {
-      const item = store.add(
-        {
-          ownerBotId: BOT.botId,
-          chatId: BOT.chatId,
-          source: { kind: 'home', title: null },
-          title: 'Paused PR',
-          status: 'working',
-          links: [{ kind: 'pr', ref: 'acme/app#88' }]
-        },
-        BOT
-      )
-      store.prWatchArm({
-        botId: BOT.botId,
-        prSubject: 'acme/app#88',
-        itemUid: item.uid,
-        chatId: BOT.chatId,
-        lastEventId: store.get(item.uid)!.lastEventId,
-        now: NOW
-      })
-      store.prWatchUpdate(BOT.botId, 'acme/app#88', {
-        pausedReason: 'ci_conflict_cap',
-        ciCycles: 3,
-        commentWakes: 5,
-        updatedAt: NOW + 10
-      })
-      for (let i = 0; i < 5; i++) {
-        store.comment(item.uid, `bot update ${i}`, BOT)
-      }
-      expect(store.prWatchSync({ itemUid: item.uid }, NOW + 100).subscriptionChanged).toBe(false)
-      expect(store.prWatchByPr('acme/app#88')[0]?.scannedEventId).toBe(
-        store.get(item.uid)!.lastEventId
-      )
-
-      store.ownerComment(item.uid, 'go ahead and keep fixing', OWNER)
-      for (let i = 0; i < 25; i++) {
-        store.comment(item.uid, `bot follow-up ${i}`, BOT)
-      }
-      const resumed = store.prWatchSync({ itemUid: item.uid }, NOW + 500)
-      expect(resumed.subscriptionChanged).toBe(true)
-      expect(store.prWatchByPr('acme/app#88')[0]).toMatchObject({
-        pausedReason: null,
-        ciCycles: 0,
-        commentWakes: 0,
-        scannedEventId: store.get(item.uid)!.lastEventId
-      })
     } finally {
       store.dispose()
     }

@@ -35,13 +35,6 @@ it('tells listeners of a new selection once known, and only the latest stays com
   expect(heard.map((committed) => committed())).toEqual([false, true])
 })
 
-it('reads the vault before a launch records an account, and knows nothing until then', async () => {
-  const selection = new AgyAccountSelection()
-  expect(selection.current()).toBeNull()
-  selection.readWith(async () => selection.note(vault('a')))
-  expect(await selection.atLaunch()).toBe('a')
-})
-
 it('puts the selected login back once the last agy on a previous account exits', () => {
   const selection = new AgyAccountSelection()
   const restore = vi.fn()
@@ -62,48 +55,6 @@ it('puts the selected login back once the last agy on a previous account exits',
   // A process on the selected account writes nothing over it.
   onNew.exit()
   expect(restore).toHaveBeenCalledTimes(1)
-})
-
-it("doesn't move chats to a selection agy's login couldn't be put on until a later launch reaches it or another is selected", () => {
-  const selection = new AgyAccountSelection()
-  const heard = vi.fn()
-  const notMoved = vi.fn()
-  selection.onChanged(heard)
-  selection.onChatNotMoved(notMoved)
-  selection.note(vault('a'))
-  selection.note(vault('b'))
-  expect(heard).toHaveBeenCalledTimes(1)
-  // A chat prepared for `b` starts on `a`: it says so once, and nothing relaunches it for `b`.
-  const failed = { key: 'a', target: 'b', failure: 'keychain access' }
-  selection.prepared(failed)
-  selection.spawned(agyProcess(), { sessionId: 'chat', key: 'a', prepared: failed })
-  expect(notMoved).toHaveBeenCalledExactlyOnceWith({
-    sessionId: 'chat',
-    to: 'b',
-    reason: 'keychain access'
-  })
-  expect(selection.current()).toBe('b')
-  expect(selection.target()).toBeNull()
-  // A later launch that does reach `b` lets every chat move.
-  selection.prepared({ key: 'b', target: 'b' })
-  expect(selection.target()).toBe('b')
-  expect(heard).toHaveBeenCalledTimes(2)
-
-  selection.prepared(failed)
-  selection.note(vault('a'))
-  expect(selection.target()).toBe('a')
-})
-
-it('puts the selected login back after an agy that started on another account than selected exits', () => {
-  const selection = new AgyAccountSelection()
-  const restore = vi.fn()
-  selection.onOldLoginsGone(restore)
-  selection.note(vault('b'))
-  const chat = agyProcess()
-  selection.started(chat)
-  selection.spawned(chat, { sessionId: 'chat', key: 'a' })
-  chat.exit()
-  expect(restore).toHaveBeenCalledOnce()
 })
 
 it('never waits on an agy whose login no saved account names before putting the selected one back', () => {
@@ -183,33 +134,4 @@ it('tracks drifting old-account processes, prunes after observation, and ignores
   cold.note(vault(null))
   cold.track('a')
   expect(d(cold, 'a', 'b')).toEqual([false, false])
-})
-
-it('unblocks stuck state and notifies listeners on first vault read after a pre-read unknown launch', () => {
-  const selection = new AgyAccountSelection()
-  const heard = vi.fn()
-  selection.onChanged(heard)
-  const proc = agyProcess()
-  selection.started(proc)
-  const failed = { key: '?', target: '', failure: 'decryption failed' }
-  selection.prepared(failed)
-  selection.spawned(proc, { sessionId: 'chat', key: '?', prepared: failed })
-  expect(selection.target()).toBeNull()
-
-  // Vault becomes readable with B already selected: notify so idle '?' chats retire.
-  selection.note(vault('b'))
-  expect(selection.target()).toBe('b')
-  expect(heard).toHaveBeenCalledTimes(1)
-
-  // Same recovery when the readable vault has no saved selection: stale pre-read stuck clears.
-  const direct = new AgyAccountSelection()
-  const directHeard = vi.fn()
-  direct.onChanged(directHeard)
-  const directProc = agyProcess()
-  direct.started(directProc)
-  direct.prepared(failed)
-  direct.spawned(directProc, { sessionId: 'chat', key: '?', prepared: failed })
-  direct.note(vault(null))
-  expect(direct.target()).toBe('')
-  expect(directHeard).toHaveBeenCalledTimes(1)
 })

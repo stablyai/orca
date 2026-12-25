@@ -2,7 +2,7 @@
 // person's Home Chat when that is gone), and is deleted. One whose run started needs no card: its run row says so.
 // Either way, each item linking the wait records how it ended.
 import type { Automation } from '../../../shared/automations/automation-definition'
-import { botAutomationFacts } from '../../../shared/bots/bot-automation-rows'
+import { botAutomationFacts } from '../../../shared/bots/automations/bot-automation-rows'
 import {
   itemWaitEndedByRun,
   itemWaitFacts,

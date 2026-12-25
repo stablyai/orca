@@ -146,6 +146,9 @@
   --color-agent-question-text: var(--agent-question-text);
   --color-question-card-border: var(--question-card-border);
   --color-question-option-border: var(--question-option-border);
+  --color-question-answer-surface: var(--question-answer-surface);
+  --color-question-answer-border: var(--question-answer-border);
+  --color-question-answer-placeholder: var(--question-answer-placeholder);
   --color-chat-focus-ring: var(--chat-focus-ring);
   --color-unread: var(--unread);
   --color-unread-inverse: var(--unread-inverse);
@@ -718,6 +721,8 @@
   /* Native scrollbars and form controls follow the scheme instead of Chromium's light default. */
   color-scheme: light;
   --chat-sheet-mix: 0%;
+  --question-answer-surface-mix: 4%;
+  --question-answer-placeholder-mix: 70%;
   --destructive: #e40014;
   --destructive-foreground: #fff;
   --status-success: #147638;
@@ -736,6 +741,9 @@
   --status-warning-foreground: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
   /* GitHub's own hues for the two callout kinds no status token covers. */
   --callout-note: #0969da;
+  /* Sent bot mention chip: polarity-matched accent blue clearing AA across all bundled terminal palettes. */
+  --chat-mention-foreground: #054a9e;
+  --chat-mention-surface: color-mix(in srgb, #0969da 11%, transparent);
   /* Keep in step with accentInkHex (src/shared/color/accent-ink.ts): white reads better on this accent. */
   --theme-accent-foreground: #fafafa;
   --callout-important: #8250df;
@@ -760,6 +768,8 @@
 .native-chat-appearance[data-native-chat-scheme='dark'] {
   color-scheme: dark;
   --chat-sheet-mix: 3%;
+  --question-answer-surface-mix: 5%;
+  --question-answer-placeholder-mix: 78%;
   --destructive: #ff6568;
   /* Dark --destructive is a light red, so its label needs dark ink to clear AA. */
   --destructive-foreground: #450a0a;
@@ -776,6 +786,8 @@
   /* Warning text on a plain surface; the bare hue is ~3:1 on light backgrounds. */
   --status-warning-foreground: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
   --callout-note: #4493f8;
+  --chat-mention-foreground: #85c7ff;
+  --chat-mention-surface: color-mix(in srgb, #4493f8 13%, transparent);
   /* Keep in step with accentInkHex (src/shared/color/accent-ink.ts): near-black reads better on this accent. */
   --theme-accent-foreground: #171717;
   --callout-important: #ab7df8;
@@ -1271,6 +1283,17 @@ body[data-modal-overlay-open]
     var(--chat-source-foreground) var(--question-option-border-mix),
     transparent
   );
+  --question-answer-surface: color-mix(
+    in srgb,
+    var(--chat-source-foreground) var(--question-answer-surface-mix),
+    transparent
+  );
+  --question-answer-border: color-mix(in srgb, var(--chat-source-foreground) 16%, transparent);
+  --question-answer-placeholder: color-mix(
+    in srgb,
+    var(--chat-source-foreground) var(--question-answer-placeholder-mix),
+    var(--chat-canvas)
+  );
   /* Mixed toward the foreground so each clears text contrast on the canvas in either scheme. */
   --chat-focus-ring: color-mix(in srgb, var(--chat-source-foreground) 50%, var(--chat-canvas));
   --chat-warning: color-mix(in srgb, var(--status-warning) 70%, var(--chat-source-foreground));
@@ -1319,6 +1342,12 @@ body[data-modal-overlay-open]
     letter-spacing: 0.01em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Chromium breaks Korean lines at any syllable; keep words whole unless one cannot fit. */
+  :root:lang(ko) {
+    word-break: keep-all;
+    overflow-wrap: break-word;
   }
 
   /* macOS opt-in: native smoothing draws heavier code glyphs than the app-wide grayscale. */
@@ -4544,7 +4573,7 @@ svg.stale-review-shimmer {
 }
 
 .collapsible-height-content[data-state='closed'] {
-  animation: collapsible-up 180ms ease-out;
+  animation: collapsible-up 180ms ease-out forwards;
 }
 
 /* Kept-mounted vertical collapse: animates grid-rows + opacity, applies [hidden] once settled closed. */
@@ -6096,7 +6125,7 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   line-height: 1.5;
   color: var(--foreground);
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
   margin-top: 2px;
 }
 

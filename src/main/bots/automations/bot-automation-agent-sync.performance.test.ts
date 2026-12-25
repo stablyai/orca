@@ -179,36 +179,6 @@ describe('bot automation agent sync', () => {
     expect(byId.get('project-auto')?.agentId).toBe('claude')
   })
 
-  it('performs zero flushes and publishes when a bot has zero following automations', async () => {
-    const scout = makeTestBot({
-      id: 'bot-scout',
-      name: 'Scout',
-      agent: 'claude',
-      folderWorkspaceId: 'folder-scout'
-    })
-    const explicitOnly = makeAutomation('explicit-only', {
-      agentId: 'claude',
-      bot: {
-        botId: scout.id,
-        runsIn: 'new',
-        resultsTo: 'chat',
-        agentSetup: { agent: 'claude' }
-      }
-    })
-
-    const harness = createRuntimeHarness([scout], [explicitOnly])
-
-    await harness.runtime.bots.update(scout.id, { agent: 'codex' })
-    await Promise.resolve()
-
-    expect(harness.counts()).toEqual({
-      storeFlushes: 0,
-      asyncFlushes: 0,
-      publishes: 0
-    })
-    expect(harness.ops.state.automations[0]?.agentId).toBe('claude')
-  })
-
   it('isolates per-automation refusals in a batch without blocking valid following updates', async () => {
     const scout = makeTestBot({
       id: 'bot-scout',

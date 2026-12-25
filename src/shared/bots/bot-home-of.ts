@@ -8,7 +8,7 @@ import {
   shareOwnsChat,
   type BotRequestAsker,
   type BotRequestPerson
-} from './bot-acts-for'
+} from './access/bot-acts-for'
 import { botShareUsable, type BotAccountShare, type BotShare } from './bot-team-shares'
 
 export type BotHomeOf = 'owner' | { accountId: string }

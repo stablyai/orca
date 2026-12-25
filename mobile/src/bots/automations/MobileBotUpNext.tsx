@@ -5,7 +5,7 @@ import {
   suggestionLinkLabel,
   type BotUpNext,
   type Suggestion
-} from '../../../../src/shared/bots/bot-look-around'
+} from '../../../../src/shared/bots/look-around/bot-look-around'
 import {
   LIST_LEADING_INSET,
   ListGroup,

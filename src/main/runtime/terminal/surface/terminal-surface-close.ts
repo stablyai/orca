@@ -251,11 +251,14 @@ export function terminalSurfaceCloseMutation(
         // An unroutable workspace (its folder record is gone) has nothing to close.
         return { value: undefined, persist: false }
       }
-      // Stamp missing tabs in the routed partition to reject late spawns; repeated close echoes need no second write.
+      const recorded = routed.session.closedTerminalTabTombstonesByTabId
+      // Stamp missing tabs in the routed partition to reject late spawns; repeated close echoes need no second write,
+      // unless this close is the first one asked for after an exit.
       if (
         commit.options.allowMissing &&
         target.kind === 'tab' &&
-        !hasClosedTerminalTabRecord(routed.session.closedTerminalTabTombstonesByTabId, target.tabId)
+        (!hasClosedTerminalTabRecord(recorded, target.tabId) ||
+          (recorded?.[target.tabId]?.reason === 'pty-exit' && commit.options.reason !== 'pty-exit'))
       ) {
         commit.setSession(routed.result.session, routed.hostId)
         return { value: undefined }

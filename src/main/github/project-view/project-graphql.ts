@@ -13,7 +13,7 @@ import {
 } from './project-error-classification'
 import { type ProjectGhExecOptions, projectHostAuthenticationError } from './project-host-execution'
 
-export type GraphqlVars = Record<string, string | number | boolean>
+export type GraphqlVars = Record<string, string | number | boolean | readonly string[]>
 
 export async function runGraphql<T>(
   query: string,

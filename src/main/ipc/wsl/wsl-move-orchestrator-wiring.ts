@@ -24,6 +24,7 @@ import {
   settleWslMoveOnly
 } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-settle'
 import { wslMoveDistroMappedDrivesLastKnown } from './wsl-move-mapped-drive-ports'
+import { mayHaveLocalWslMoveWork } from './wsl-move-local-work'
 import { onNextWslMappedDriveAnswer } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { wslMovedDistroVerdict } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-moved-distro-check'
 import { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
@@ -35,6 +36,7 @@ import {
   wslMoveOrchestratorEventProps
 } from '../../telemetry/wsl-move-orchestrator-telemetry'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
+import { runTrackedWslMovePreview } from '../../telemetry/wsl-move-preview-telemetry'
 import { followWslMovedHostHealth } from '../../telemetry/wsl-move-host-health-telemetry'
 import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-registry-id'
 import {
@@ -53,7 +55,7 @@ import {
   noteWslMoveSleptPanesAnswerer,
   requestSleptPanes
 } from './wsl-move-orchestrator-slept-panes'
-import { wslHostRemovalPending } from './wsl-move-host-connect'
+import { wslHostRemovalPending, type WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { isWslMoveHostReady, prepareWslMoveOrchestratorHost } from './wsl-move-orchestrator-host'
 import { wslMoveUserPresence } from './wsl-move-user-away'
 import { runWslMoveNotingPause } from './wsl-move-orchestrator-paused-start'
@@ -88,8 +90,9 @@ function publish(records: WslMoveOrchestratorRecord[], choicesLoaded: boolean): 
 
 function createOrchestrator(
   store: Store,
-  driverDeps: () => WslMoveDriverDeps
+  driverDepsFor: WslMoveOrchestratorDriverDeps
 ): WslMoveOrchestrator {
+  const driverDeps = () => driverDepsFor('automatic')
   const userDataPath = app.getPath('userData')
   const sidecar = createWslMoveOrchestratorStore(userDataPath)
   return new WslMoveOrchestrator({
@@ -104,17 +107,21 @@ function createOrchestrator(
       await isDistroInUse(store, userDataPath, distro, () =>
         wslMoveDistroMappedDrivesLastKnown(store, distro, check)
       ),
+    mayHaveWork: (distro) => mayHaveLocalWslMoveWork(store, userDataPath, distro),
     hostRemovalPending: async (distro) => await wslHostRemovalPending(userDataPath, distro),
     hasHost: async (distro) =>
       (await getWslHostService()?.recordForEnvironment(defaultWslOrcadEnvironmentId(distro))) !=
       null,
     isHostReady: isWslMoveHostReady,
     presence: wslMoveUserPresence,
-    preview: async (distro, userAsked) =>
-      previewWslMove(
-        driverDeps(),
-        { distro, sleptPanes: await requestSleptPanes() },
-        { settleInterrupted: userAsked ? 'finish-now' : 'finish-at-restart' }
+    preview: (distro, userAsked, initiator) =>
+      runTrackedWslMovePreview(distro, initiator, async () =>
+        previewWslMove(
+          // The user's click connects the host as Move in the dialog does; the start finds it connected.
+          driverDepsFor(userAsked ? 'user' : 'automatic'),
+          { distro, sleptPanes: await requestSleptPanes() },
+          { settleInterrupted: userAsked ? 'finish-now' : 'finish-at-restart' }
+        )
       ),
     start: async (distro, stillWanted, fromPreview, initiator, prepare) => {
       const sleptPanes = await requestSleptPanes()
@@ -156,10 +163,12 @@ function createOrchestrator(
   })
 }
 
-/** `driverDeps` is the dialog's driver, but its host connect never boots a stopped distro. */
+/** The dialog's driver; with `automatic`, its host connect never boots a stopped distro. */
+type WslMoveOrchestratorDriverDeps = (hostConnect: WslMoveHostConnectMode) => WslMoveDriverDeps
+
 export function registerWslMoveOrchestrator(
   store: Store,
-  driverDeps: () => WslMoveDriverDeps
+  driverDeps: WslMoveOrchestratorDriverDeps
 ): void {
   for (const channel of WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS) {
     ipcMain.removeHandler(channel)

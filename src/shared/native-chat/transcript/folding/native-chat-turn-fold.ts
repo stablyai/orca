@@ -1,4 +1,4 @@
-// Derive settled-turn answers from the last assistant prose or system failure, plus prose before a steer, Stop-hook send-back, question or another reply, and a words reply right before an advisor card; the journal has no answer marker.
+// Derive settled-turn answers from the last assistant prose or system failure, plus the first reply after a steer, prose before a steer, Stop-hook send-back, question or another reply, and a words reply right before an advisor card; the journal has no answer marker.
 // Earlier work/recovered errors fold behind that answer, while failed turns end visibly on their error.
 // Failed hooks never fail the turn: those that end it stay visible below the answer, earlier ones fold as work.
 
@@ -11,7 +11,7 @@ import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/j
 import { repeatedAfterBoundary } from './native-chat-repeated-bot-answer'
 import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '../../../bot-quiet-result'
-import { nativeChatReportBeforeMarker } from '../turns/native-chat-quiet-turns'
+import { reportBeforeMarker } from './native-chat-report-before-marker'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
 import {
   deriveNativeChatRowContent,
@@ -50,6 +50,8 @@ export type NativeChatTurnFoldRow = {
   explainsTurn: boolean
   /** A person's steer or a Stop hook's send-back interrupts the turn, so the prose before this row is an answer too. */
   endsAnswer: boolean
+  /** A person's message inside a turn it did not open; the agent's next reply answers it. */
+  steersTurn?: boolean
   /** An advisor card can land mid-run, so it marks only a reply drawn right before it that no work followed. */
   endsWordsReply: boolean
   /** The row puts a question to the person, who answers from the words that led up to it. */
@@ -99,6 +101,12 @@ export function nativeChatTurnFoldRow(
   return {
     ...facts,
     turnKey,
+    // An opener keys its own turn, so another key means the message joined a running one.
+    steersTurn:
+      message.role === 'user' &&
+      facts.endsAnswer &&
+      turnKey !== undefined &&
+      turnKey !== message.id,
     botReply,
     quietMarker,
     draws: receipt !== undefined || facts.draws,
@@ -193,32 +201,7 @@ export const NATIVE_CHAT_EMPTY_TURN_FOLD: NativeChatTurnFold = {
   foldableTurnKeys: new Set()
 }
 
-function reportBeforeMarker(
-  rows: readonly NativeChatTurnFoldRow[],
-  beforeMarker: ReadonlyMap<number, number>,
-  index: number
-): number | undefined {
-  const marker = rows[index]
-  if (!marker?.quietMarker || !marker.botReply) {
-    return undefined
-  }
-  const newestFirst = [marker.botReply]
-  for (let prior = beforeMarker.get(index); prior !== undefined; prior = beforeMarker.get(prior)) {
-    const row = rows[prior]
-    if (!row?.botReply) {
-      break
-    }
-    newestFirst.push(row.botReply)
-    if (!row.quietMarker) {
-      return row.replyEnd === 'work' && nativeChatReportBeforeMarker(newestFirst) === 'teardown'
-        ? prior
-        : undefined
-    }
-  }
-  return undefined
-}
-
-/** Last assistant prose/system failure per turn, before each steer or send-back, leading into each question, and before another reply; no answer means fold all work. */
+/** Last assistant prose/system failure per turn, after each steer, before each steer or send-back, leading into each question, and before another reply; no answer means fold all work. */
 export function nativeChatTurnAnswerRows(
   rows: readonly NativeChatTurnFoldRow[]
 ): ReadonlySet<number> {
@@ -236,6 +219,8 @@ export function nativeChatTurnAnswerRows(
   }
   // Later piece -> earlier piece of one reply split by thinking; the pieces show or fold together.
   const splitFrom = new Map<number, number>()
+  const awaitingSteerReply = new Set<string>()
+  const steerReplies = new Set<number>()
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]!
     if (row.goalCheckAnswer) {
@@ -254,6 +239,12 @@ export function nativeChatTurnAnswerRows(
       retainReply(answer)
       latest.delete(row.turnKey)
     }
+    if (row.steersTurn) {
+      awaitingSteerReply.add(row.turnKey)
+    } else if (row.replyEnd && awaitingSteerReply.delete(row.turnKey)) {
+      steerReplies.add(index)
+      answers.add(index)
+    }
     if (row.draws && row.role === 'reasoning') {
       lastThought.set(row.turnKey, index)
     } else if (row.draws && !row.outlivesTurn) {
@@ -265,6 +256,10 @@ export function nativeChatTurnAnswerRows(
       if (previous !== undefined && rows[previous]?.replyEnd === 'words' && row.replyEnd) {
         if ((lastThought.get(row.turnKey) ?? -1) > previous) {
           splitFrom.set(index, previous)
+          if (steerReplies.has(previous)) {
+            steerReplies.add(index)
+            answers.add(index)
+          }
         } else {
           answers.add(previous)
         }

@@ -128,7 +128,7 @@ export async function confirmAndClearGoogleCookies(
     result =
       'local' in target
         ? await window.api.browser.sessionClearGoogleCookies(target.local)
-        : await callRuntimeRpc<GoogleCookieClearResult>(
+        : await callRuntimeRpc(
             { kind: 'environment', environmentId: target.environmentId },
             'browser.profileClearGoogleCookies',
             { profileId: target.profileId, executorRuntimeId: target.executorRuntimeId },

@@ -27,7 +27,7 @@
 9 src/main/persistence/loading-store/terminal-bindings/pty-binding-session-update.ts
 5 src/main/persistence/loading-store/terminal-bindings/pty-binding-write.ts
 8 src/main/persistence/loading-store/workspace-sessions/session-host-partitions.ts
-8 src/main/persistence/loading-store/workspace-sessions/session-snapshot-operations.ts
+6 src/main/persistence/loading-store/workspace-sessions/session-snapshot-operations.ts
 1 src/main/persistence/loading-store/workspace-sessions/teammate-tab-list-stamp.ts
 4 src/main/persistence/loading-store/workspace-sessions/workspace-session-snapshot-publication.ts
 2 src/main/persistence/loading-store/workspace-sessions/workspace-session-terminal-binding-replay.ts
@@ -37,7 +37,6 @@
 1 src/main/persistence/migrating-orcad-catalog/retained-source/orcad-migration-source-retention.ts
 2 src/main/persistence/migrating-orcad-catalog/source/clients/orcad-source-client-subtraction.ts
 1 src/main/persistence/migrating-orcad-catalog/source/dormancy/orcad-source-dormant-state.ts
-1 src/main/persistence/migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state.ts
 1 src/main/persistence/migrating-orcad-catalog/source/sessions/orcad-source-workspace-session-eligibility.ts
 3 src/main/persistence/migrating-orcad-catalog/source/sessions/orcad-source-workspace-session-layout.ts
 4 src/main/persistence/migrating-orcad-catalog/source/sessions/orcad-source-workspace-session-subtraction.ts
@@ -56,8 +55,7 @@
 1 src/main/runtime/browser/client-pages/client-hosted-browser-page-persistence.ts
 1 src/main/runtime/client/runtime-client-state.ts
 4 src/main/runtime/orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-persistence.ts
-2 src/main/runtime/session-graph/session-graph-promotion.ts
-2 src/main/runtime/session-lifecycle/projection/apply-mobile-session-tab-navigation.ts
+2 src/main/runtime/session-graph/windowless-terminal-handoff.ts
 2 src/main/runtime/session-lifecycle/projection/build-headless-mobile-session-browser-tabs.ts
 1 src/main/runtime/session-tabs/chat/structured-session-tab-close.ts
 6 src/main/runtime/session-tabs/layout/headless-tab-properties.ts

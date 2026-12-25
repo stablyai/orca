@@ -1,10 +1,11 @@
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PLUGIN_COMMIT_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import {
-  isAllowedPluginGitUrl,
-  PLUGIN_COMMIT_PATTERN
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
+  parsePluginGitUrl,
+  type PluginGitRemoteUrl
+} from '../../../shared/plugins/installation/plugin-git-url'
 import {
   pluginGitCloneArgs,
   pluginGitConfigArgs,
@@ -121,17 +122,20 @@ type PluginGitCommitReader<T> = (
 /** Downloads one ref without a checkout, hands the exact commit to `read`, then deletes it.
  *  `blobless` leaves blobs on the remote until `read` asks for them through `blobFetcher`,
  *  which is absent when the download is not blobless (also when Git is too old for blob fetches). */
+type ReadPluginGitCommitInput<U extends string = string> = {
+  url: U
+  ref: string
+  workingDirectory: string
+  maxDownloadBytes: number
+  blobless?: boolean
+}
+
 export async function readPluginGitCommit<T>(
-  input: {
-    url: string
-    ref: string
-    workingDirectory: string
-    maxDownloadBytes: number
-    blobless?: boolean
-  },
+  input: ReadPluginGitCommitInput,
   read: PluginGitCommitReader<T>
 ): Promise<{ commit: string; value: T }> {
-  if (!isAllowedPluginGitUrl(input.url)) {
+  const parsedUrl = parsePluginGitUrl(input.url)
+  if (!parsedUrl) {
     throw new Error('plugin Git URL must use HTTPS or SSH')
   }
   const ref = input.ref.trim()
@@ -144,7 +148,7 @@ export async function readPluginGitCommit<T>(
   }
   if (input.blobless && (await gitSupportsBlobFetch())) {
     try {
-      return await readPluginGitCommitOnce({ ...input, ref }, read, true)
+      return await readPluginGitCommitOnce({ ...input, url: parsedUrl.gitUrl, ref }, read, true)
     } catch (error) {
       // Why: a server can accept a blobless clone yet refuse fetching blobs by id or by size,
       // and a read can need more blobs than it may fetch one round at a time.
@@ -153,11 +157,11 @@ export async function readPluginGitCommit<T>(
       }
     }
   }
-  return readPluginGitCommitOnce({ ...input, ref }, read, false)
+  return readPluginGitCommitOnce({ ...input, url: parsedUrl.gitUrl, ref }, read, false)
 }
 
 async function readPluginGitCommitOnce<T>(
-  input: { url: string; ref: string; workingDirectory: string; maxDownloadBytes: number },
+  input: ReadPluginGitCommitInput<PluginGitRemoteUrl>,
   read: PluginGitCommitReader<T>,
   blobless: boolean
 ): Promise<{ commit: string; value: T }> {

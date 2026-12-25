@@ -12,7 +12,7 @@ import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/run
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { mascotAvatar } from '../../../../shared/bot-avatar'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotActivity, BotWorkerRow } from '../../../../shared/bots/bot-activity-model'
+import type { BotActivity, BotWorkerRow } from '../../../../shared/bots/work/bot-activity-model'
 import type { BotChatTreeChat, BotChatTreeRead } from '../../../../shared/bots/bot-chat-tree'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -21,7 +21,7 @@ import {
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
-import { BotSidebarEntry } from './BotSidebarEntry'
+import { BotSidebarEntry } from './sidebar/rows/BotSidebarEntry'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
 const now = Date.now()

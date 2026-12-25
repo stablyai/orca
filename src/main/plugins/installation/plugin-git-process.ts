@@ -10,6 +10,7 @@ import {
   pluginGitResolveUrlArgs,
   pluginGitSupportsBlobFetch
 } from '../../../shared/plugins/installation/plugin-git-arguments'
+import { parsePluginGitUrl } from '../../../shared/plugins/installation/plugin-git-url'
 import { readNetworkProxySettings } from '../../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
@@ -277,15 +278,21 @@ export const gitSupportsBlobFetch = memoizeSuccessfulLoad(() =>
 
 /** Resolves `url` after applying Git's `insteadOf` rewrites without contacting the remote. */
 export async function resolvePluginGitEffectiveUrl(url: string): Promise<string> {
-  try {
-    const resolved = await runPluginGit(pluginGitResolveUrlArgs(url), tmpdir())
-    return resolved || url
-  } catch {
+  const parsed = parsePluginGitUrl(url)
+  if (!parsed) {
     return url
+  }
+  try {
+    return (await runPluginGit(pluginGitResolveUrlArgs(parsed.gitUrl), tmpdir())) || parsed.gitUrl
+  } catch {
+    return parsed.gitUrl
   }
 }
 
 /** Whether Git downloads `url` over HTTPS once the user's insteadOf rewrites apply. */
 export async function pluginGitUrlResolvesToHttps(url: string): Promise<boolean> {
-  return URL.parse(await resolvePluginGitEffectiveUrl(url))?.protocol === 'https:'
+  const parsed = parsePluginGitUrl(url)
+  return parsed
+    ? URL.parse(await resolvePluginGitEffectiveUrl(parsed.gitUrl))?.protocol === 'https:'
+    : false
 }

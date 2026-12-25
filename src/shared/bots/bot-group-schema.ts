@@ -1,8 +1,8 @@
 import * as z from 'zod'
 import { BOT_AGENTS } from '../bot-types'
 import { AGENT_TURN_OUTCOMES } from '../agent-status/lifecycle/agent-turn-outcome'
-import { BotAvatarColorSchema } from './bot-avatar-color'
-import { BotStoredOutfitSchema } from './bot-avatar-outfit'
+import { BotAvatarColorSchema } from './avatars/bot-avatar-color'
+import { BotStoredOutfitSchema } from './avatars/bot-avatar-outfit'
 import { AgentJournalMessageCommandSchema } from '../agent-session/conversation-context/agent-session-compaction'
 import { isAdmissibleAgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-schemas'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
@@ -10,14 +10,16 @@ import type { NativeChatBlock, NativeChatMessage } from '../native-chat/native-c
 import { isBotProseBlock, isQuietBotResult, quietBotResultText } from '../bot-quiet-result'
 import { AutomationRunMessageSchema } from '../automations/automation-run-message'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { BotGroupRemoteMemberSchema, StoredBotFailureSchema } from './bot-group-record-schema'
+import {
+  BotGroupRemoteMemberSchema,
+  StoredBotFailureSchema
+} from './groups/bot-group-record-schema'
 
 export {
   cutBotGroupThreadTitle,
   BotGroupLatestSchema,
   BotGroupPeerScopeSchema,
   BotGroupRemoteBotsSchema,
-  BotGroupRemoteMemberSchema,
   BotGroupReplyMode,
   BotGroupSchema,
   BotGroupThreadName,
@@ -29,7 +31,7 @@ export {
   type BotGroupRemoteMember,
   type BotGroupThread,
   type LegacyBotGroup
-} from './bot-group-record-schema'
+} from './groups/bot-group-record-schema'
 
 /** One native operation a post started; the bot's name, avatar and agent as they were then. */
 export const BotGroupTurnSchema = lazyZodSchema(() =>
