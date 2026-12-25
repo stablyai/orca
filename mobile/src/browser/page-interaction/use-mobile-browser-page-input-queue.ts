@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { CLIPBOARD_TEXT_WRITE_MAX_BYTES } from '../../../../src/shared/clipboard/clipboard-text'
+
+/** One text insertion step, optionally guarded by tap-time freshness and host URL match. */
+export type PageTextStep = {
+  text: string
+  /** Optional tap-time guard; if it returns false before dispatch, the step is dropped without sending. */
+  shouldSend?: () => boolean
+  /** Optional host-side URL assertion checked before inserting each chunk. */
+  expectUrl?: string
+}
 
 /** One thing the user does to the page: type text, press a key, or (any other command) tap. */
-export type PageInputStep = { text: string } | { key: string } | { run: () => Promise<unknown> }
+export type PageInputStep = PageTextStep | { key: string } | { run: () => Promise<unknown> }
 type QueuedPageInput = PageInputStep & { settle: (delivered: boolean) => void }
 
 export type MobileBrowserPageInput = {
@@ -9,10 +19,12 @@ export type MobileBrowserPageInput = {
   queue: (steps: readonly PageInputStep[]) => Promise<boolean>
   /** Called as a tap or navigation is queued, since each may move the page's focus to another field. */
   onFocusMove: (listener: () => void) => () => void
+  /** Settles and removes queued guarded text steps whose shouldSend guard now returns false. */
+  pruneStaleSteps: () => void
 }
 
 type PageInputSenders = {
-  sendText: (text: string) => Promise<boolean>
+  sendText: (text: string, options?: { expectUrl?: string }) => Promise<boolean>
   sendKeypress: (key: string) => Promise<boolean>
   mountedRef: { current: boolean }
 }
@@ -53,9 +65,16 @@ export function useMobileBrowserPageInputQueue({
           step.settle(true)
           continue
         }
+        if ('text' in step && step.shouldSend && !step.shouldSend()) {
+          step.settle(false)
+          continue
+        }
         const delivered =
           'text' in step
-            ? await sendersRef.current.sendText(step.text)
+            ? await sendersRef.current.sendText(
+                step.text,
+                step.expectUrl !== undefined ? { expectUrl: step.expectUrl } : undefined
+              )
             : await sendersRef.current.sendKeypress(step.key)
         step.settle(delivered)
         // The page no longer matches what was typed after it; drop the rest instead of typing it out of place.
@@ -74,6 +93,17 @@ export function useMobileBrowserPageInputQueue({
     }
   }, [mountedRef])
 
+  const pruneStaleSteps = useCallback(() => {
+    const queue = inputQueueRef.current
+    queue.steps = queue.steps.filter((step) => {
+      if ('text' in step && step.shouldSend && !step.shouldSend()) {
+        step.settle(false)
+        return false
+      }
+      return true
+    })
+  }, [])
+
   const queuePageInput = useCallback(
     (steps: readonly PageInputStep[]): Promise<boolean> => {
       const queue = inputQueueRef.current
@@ -84,8 +114,17 @@ export function useMobileBrowserPageInputQueue({
           }
         }
         const last = queue.steps.at(-1)
-        // Text typed while a send is in flight joins the next send.
-        if ('text' in step && last && 'text' in last) {
+        // Text typed while a send is in flight joins the next send, bounded to <= CLIPBOARD_TEXT_WRITE_MAX_BYTES.
+        if (
+          'text' in step &&
+          last &&
+          'text' in last &&
+          !step.shouldSend &&
+          !last.shouldSend &&
+          step.expectUrl === undefined &&
+          last.expectUrl === undefined &&
+          (last.text.length + step.text.length) * 3 <= CLIPBOARD_TEXT_WRITE_MAX_BYTES
+        ) {
           last.text += step.text
           const settleLast = last.settle
           return new Promise<boolean>((resolve) => {
@@ -113,8 +152,9 @@ export function useMobileBrowserPageInputQueue({
         return () => {
           focusListenersRef.current.delete(listener)
         }
-      }
+      },
+      pruneStaleSteps
     }),
-    [queuePageInput]
+    [pruneStaleSteps, queuePageInput]
   )
 }

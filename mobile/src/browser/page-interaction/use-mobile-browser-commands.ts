@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
 import {
   sendMobileFallbackPointerClick,
+  sendMobileInsertText,
   sendMobileKeypressWithClipboard,
   useMobileBrowserClipboard
 } from './mobile-browser-streamed-clipboard'
@@ -13,7 +14,6 @@ import type { BrowserScreencastFrameMetadata } from '../screencast/browser-scree
 import {
   browserDialogAccept,
   browserDialogDismiss,
-  browserInsertText,
   browserPointerClick
 } from './mobile-browser-command-operations'
 import type { BrowserPageCommandSend, BrowserPageParams } from './use-mobile-browser-request'
@@ -194,14 +194,12 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
   )
 
   const sendText = useCallback(
-    async (text: string): Promise<boolean> => {
+    async (text: string, textOptions?: { expectUrl?: string }): Promise<boolean> => {
       let unconfirmed = false
       const result = await sendBrowserRequest(
         async (rpc, page, options) => {
           try {
-            browserInsertText.interpret(
-              await browserInsertText.request(rpc, { ...page, text }, options)
-            )
+            await sendMobileInsertText(rpc, page, text, options, textOptions?.expectUrl)
             return true
           } catch (error) {
             unconfirmed = isRpcDeliveryUnknown(error)

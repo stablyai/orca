@@ -72,7 +72,10 @@ type LiveTypingArgs = {
   getKeyboardHeight: () => number
   reopenFocusedInputWhenKeyboardHidden: boolean
   pageInput: MobileBrowserPageInput
+  onKeyCommit?: () => void
 }
+
+type PasteTextOptions = { shouldSend?: () => boolean; expectUrl?: string }
 
 type LiveTypingChange = { nativeEvent: { text: string; isComposing?: boolean } }
 
@@ -81,9 +84,14 @@ export function useMobileBrowserLiveTyping({
   disabled,
   getKeyboardHeight,
   reopenFocusedInputWhenKeyboardHidden,
-  pageInput
+  pageInput,
+  onKeyCommit
 }: LiveTypingArgs) {
   const inputRef = useRef<TextInputInstance | null>(null)
+  const onKeyCommitRef = useRef(onKeyCommit)
+  useLayoutEffect(() => {
+    onKeyCommitRef.current = onKeyCommit
+  }, [onKeyCommit])
   const [value, setValue] = useState('')
   const [focused, setFocused] = useState(false)
   // What the page's field has been sent of the hidden field's text.
@@ -152,6 +160,7 @@ export function useMobileBrowserLiveTyping({
   // A word still composing goes to the page before the key, so the key never lands ahead of it or drops it.
   const sendAfterField = useCallback(
     (key: string) => {
+      onKeyCommitRef.current?.()
       send([...liveTypingSteps(sentRef.current, fieldRef.current), { key }])
       resetMirror()
     },
@@ -170,6 +179,30 @@ export function useMobileBrowserLiveTyping({
 
   /** A key from the row above the keyboard; Tab and the arrows move the page away from what the field mirrors. */
   const pressKey = sendAfterField
+
+  const pasteText = useCallback(
+    async (text: string, options?: PasteTextOptions): Promise<boolean> => {
+      if (text.length === 0) {
+        return true
+      }
+      const steps: PageInputStep[] = [
+        ...liveTypingSteps(sentRef.current, fieldRef.current),
+        {
+          text,
+          ...(options?.shouldSend ? { shouldSend: options.shouldSend } : {}),
+          ...(options?.expectUrl ? { expectUrl: options.expectUrl } : {})
+        }
+      ]
+      resetMirror()
+      const delivered = await pageInput.queue(steps)
+      if (!delivered && (!options?.shouldSend || options.shouldSend())) {
+        resetMirror()
+        inputRef.current?.blur()
+      }
+      return delivered
+    },
+    [pageInput, resetMirror]
+  )
 
   const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const focusContextRef = useRef({
@@ -216,6 +249,7 @@ export function useMobileBrowserLiveTyping({
     focused,
     focus,
     blur,
-    pressKey
+    pressKey,
+    pasteText
   }
 }
