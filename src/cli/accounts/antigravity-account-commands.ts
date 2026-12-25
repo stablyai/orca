@@ -81,15 +81,12 @@ export function antigravityAccounts(ctx: HandlerContext) {
       if (accountId === null) {
         throw new RuntimeClientError('invalid_argument', 'Antigravity has no system default.')
       }
-      printResult(
-        await client.call<AntigravityAccountSelectResult>(
-          'accounts.antigravitySelect',
-          { target, accountId },
-          { timeoutMs }
-        ),
-        json,
-        formatAntigravitySelection
+      const response = await client.call<AntigravityAccountSelectResult>(
+        'accounts.antigravitySelect',
+        { target, accountId },
+        { timeoutMs }
       )
+      return { response, text: formatAntigravitySelection(response.result) }
     },
     remove: async (accountId: string) =>
       printResult(

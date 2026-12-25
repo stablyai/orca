@@ -47,10 +47,12 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca account select --agent claude|codex|opencode|devin|antigravity --account <id|email|label|system> [--continue] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account', 'continue'],
+    booleanFlags: ['continue'],
     notes: [
       "--account takes an id, email or label from `orca account list`, or `system` for the provider's own sign-in. An email shared by several accounts is refused; pass the id.",
       'The selection applies to agents launched on this host after it, like the status-bar account switcher. Antigravity has no `system` default.',
-      '--continue also resumes open chats and terminals paused at a usage limit on the selected account. Use it when automatic account switching is off; mail queued behind the old account runs as that chat continues.'
+      '--continue also asks Orca to resume open chats and terminals paused at a usage limit on the selected account. Use it when automatic account switching is off; mail queued behind the old account runs as that chat continues.',
+      "--continue follows this host's account selection; run it on the WSL host for a WSL Codex or Antigravity account. With --json, the result carries both the selection and the continuation outcome."
     ],
     examples: [
       'orca account select --agent claude --account me@work.example',

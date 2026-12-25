@@ -1,27 +1,25 @@
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState,
   ManagedDataAccountProvider,
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
-import type {
-  LimitedAgentSwitch,
-  SwitchProvider
-} from '../../shared/agent-accounts/usage-limited-switch'
 import { getWslAccountTarget } from './account-wsl-location'
 import { getManagedAccountLookupNames } from '../../shared/agent-accounts/managed-account-display-names'
 import { formatAccountsBlock, formatDataAccounts } from './account-list-format'
 import { antigravityAccounts } from './antigravity-account-commands'
 import { assertDataAccountsSupported, listDataAccounts } from './data-account-commands'
+import {
+  printAccountSelection,
+  isContinueProvider,
+  type SelectionOutput
+} from './account-continuation'
 
 const ACCOUNT_AGENTS = ['claude', 'codex', 'opencode', 'devin', 'antigravity'] as const
 type AccountAgent = (typeof ACCOUNT_AGENTS)[number]
-const isContinueProvider = (agent: AccountAgent): agent is SwitchProvider =>
-  agent === 'claude' || agent === 'codex' || agent === 'antigravity'
 
 const AGENT_FLAG_HINT = 'Use --agent claude|codex|opencode|devin|antigravity.'
 const ACCOUNT_FLAG_HINT = 'Use --account <id|email|label|system> from `orca account list`.'
@@ -40,7 +38,7 @@ type ProviderAccounts = {
   hasSystemDefault: boolean
   choices: () => Promise<AccountChoice[]>
   list: () => Promise<void>
-  select: (accountId: string | null) => Promise<void>
+  select: (accountId: string | null) => Promise<SelectionOutput>
   remove: (accountId: string) => Promise<void>
 }
 
@@ -67,7 +65,12 @@ function claudeAccounts({ client, json }: HandlerContext): ProviderAccounts {
         formatAccountsBlock('Claude', state)
       )
     },
-    select: (accountId) => print('accounts.selectClaude', accountId),
+    select: async (accountId) => {
+      const response = await client.call<ClaudeRateLimitAccountsState>('accounts.selectClaude', {
+        accountId
+      })
+      return { response, text: formatAccountsBlock('Claude', response.result) }
+    },
     remove: (accountId) => print('accounts.removeClaude', accountId)
   }
 }
@@ -85,17 +88,15 @@ function codexAccounts({ client, cwd, json }: HandlerContext): ProviderAccounts 
       printResult({ ...response, result: response.result.codex }, json, format)
     },
     // Why ForTarget from WSL: plain selectCodex always writes the Windows host slot.
-    select: async (accountId) =>
-      printResult(
-        wslTarget
-          ? await client.call<CodexRateLimitAccountsState>('accounts.selectCodexForTarget', {
-              accountId,
-              target: wslTarget
-            })
-          : await client.call<CodexRateLimitAccountsState>('accounts.selectCodex', { accountId }),
-        json,
-        format
-      ),
+    select: async (accountId) => {
+      const response = wslTarget
+        ? await client.call<CodexRateLimitAccountsState>('accounts.selectCodexForTarget', {
+            accountId,
+            target: wslTarget
+          })
+        : await client.call<CodexRateLimitAccountsState>('accounts.selectCodex', { accountId })
+      return { response, text: format(response.result) }
+    },
     remove: async (accountId) =>
       printResult(
         await client.call<CodexRateLimitAccountsState>('accounts.removeCodex', { accountId }),
@@ -135,7 +136,13 @@ function dataAccounts(ctx: HandlerContext, provider: ManagedDataAccountProvider)
     choices: async () =>
       (await read()).result.accounts.map((account) => ({ id: account.id, names: [account.label] })),
     list: () => listDataAccounts(ctx, provider),
-    select: (accountId) => print('accounts.selectData', accountId),
+    select: async (accountId) => {
+      const response = await client.call<ManagedDataAccountsState>('accounts.selectData', {
+        provider,
+        accountId
+      })
+      return { response, text: formatDataAccounts(label, response.result) }
+    },
     remove: (accountId) => print('accounts.removeData', accountId)
   }
 }
@@ -184,49 +191,6 @@ function readAccountFlag(ctx: HandlerContext): string {
 
 function wantsContinue(ctx: HandlerContext): boolean {
   return ctx.flags.get('continue') === true
-}
-
-/** Ask the host to resume open sessions it paused at a usage limit on `accountId`. */
-async function continueLimitedAgents(
-  ctx: HandlerContext,
-  provider: SwitchProvider,
-  accountId: string | null
-): Promise<void> {
-  let listed: RuntimeRpcSuccess<LimitedAgentSwitch>
-  try {
-    listed = await ctx.client.call<LimitedAgentSwitch>('accounts.usageLimitedAgents', {
-      provider,
-      accountId
-    })
-  } catch (error) {
-    if (
-      error instanceof RuntimeClientError &&
-      (error.code === 'method_not_found' || error.code === 'method_not_supported')
-    ) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'Update or restart this Orca host to continue usage-limited agents from the CLI.'
-      )
-    }
-    throw error
-  }
-  const cutIds = listed.result.agents.filter((agent) => agent.eligible).map((agent) => agent.cutId)
-  if (listed.result.action !== 'offer' || cutIds.length === 0) {
-    return
-  }
-  await ctx.client.call<LimitedAgentSwitch>('accounts.continueLimitedAgents', {
-    provider,
-    accountId,
-    switchedAt: listed.result.switchedAt,
-    cutIds
-  })
-  if (!ctx.json) {
-    console.log(
-      cutIds.length === 1
-        ? 'Asked Orca to continue 1 usage-limited agent on the selected account.'
-        : `Asked Orca to continue ${cutIds.length} usage-limited agents on the selected account.`
-    )
-  }
 }
 
 /**
@@ -291,6 +255,13 @@ export async function selectAgentAccount(ctx: HandlerContext): Promise<void> {
       `--continue is available for --agent claude, codex or antigravity, not ${agent}.`
     )
   }
+  const wslTarget = getWslAccountTarget(ctx.cwd)
+  if (continueAfterSelect && wslTarget && (agent === 'codex' || agent === 'antigravity')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      "--continue follows this host's account selection; select and continue a WSL account from its own Orca host."
+    )
+  }
   // Why: accounts.selectClaude carries no target, so `system` from the WSL bridge
   // would reset the Windows host's selection instead of the distro's.
   if (agent === 'claude' && query === 'system' && getWslAccountTarget(ctx.cwd)) {
@@ -303,10 +274,12 @@ export async function selectAgentAccount(ctx: HandlerContext): Promise<void> {
   const accountId = resolveAccountId(provider.label, await provider.choices(), query, {
     allowSystem: provider.hasSystemDefault
   })
-  await provider.select(accountId)
-  if (continueAfterSelect && isContinueProvider(agent)) {
-    await continueLimitedAgents(ctx, agent, accountId)
-  }
+  const selection = await provider.select(accountId)
+  await printAccountSelection(
+    ctx,
+    selection,
+    continueAfterSelect && isContinueProvider(agent) ? { provider: agent, accountId } : undefined
+  )
 }
 
 /** `orca account rm`: forgets a saved account; the provider's own sign-in is never touched. */
