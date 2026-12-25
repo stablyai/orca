@@ -497,7 +497,7 @@
       "historyRepaired": "このチャットの履歴の一部を読み込めませんでした。"
     },
     "message": {
-      "copyMessage": "メッセージをコピーする",
+      "copyMessage": "メッセージをコピー",
       "forkFromResponse": "この応答から分岐",
       "moreActions": "その他の操作"
     },
@@ -505,7 +505,7 @@
       "copyAndStartNewChat": "コピーして新規チャット",
       "clipboardRejected": "クリップボードがテキストを受け付けませんでした。",
       "copyFailed": "コピーに失敗しました",
-      "copyMessage": "メッセージをコピーする",
+      "copyMessage": "メッセージをコピー",
       "selectText": "テキストを選択",
       "rewind": "ここに巻き戻す",
       "title": "メッセージ"
@@ -2323,7 +2323,7 @@
         "didNotFinish": "未完了 {{count}} 件",
         "messages": "メッセージ {{count}} 件",
         "count": "{{count}} 件の更新",
-        "memoryUpdated": "メモリを更新しました",
+        "memoryUpdated": "メモリーを更新しました",
         "toolAdded": "ツールを追加しました",
         "importDone": "インポートが完了しました",
         "ran": "実行済み",
@@ -2515,7 +2515,7 @@
         "summaryRemoved_one": "{{count}} 件削除",
         "summaryRemoved_other": "{{count}} 件削除",
         "summarySeparator": "、",
-        "title": "メモリを更新しました"
+        "title": "メモリーを更新しました"
       },
       "subagents": {
         "role": {
@@ -7606,7 +7606,7 @@
         "filterShow": "表示する項目の範囲",
         "filterEverywhere": "すべての場所",
         "allClearInGroup": "{{group}} に対応が必要な項目はありません",
-        "showEverywhere": "すべての場所を表示",
+        "showEverywhere": "すべての場所から表示",
         "sourceBotSettings": "ボット設定"
       },
       "closeThread": "スレッドを閉じる",
@@ -8704,7 +8704,7 @@
       "failed": "設定を完了できませんでした",
       "tryAgain": "再試行",
       "reading": "環境を把握しています…",
-      "read": "環境を把握しています",
+      "read": "環境の把握",
       "namesMore": "{{names}} ほか {{count}} 件",
       "projectsReading": "プロジェクト: Orca にあるものを確認中…",
       "projectsDone": "プロジェクトを確認しました",
@@ -8778,7 +8778,7 @@
       "homeChatContinuesOn": "ホームチャットは {{agent}} で続行されます",
       "newChatsUse": "新しいチャットと自動化は {{agent}} を使用します",
       "staysSameHeading": "変わらない内容",
-      "keptItems": "ホームチャットの履歴、メモリ、スキル、ツール",
+      "keptItems": "ホームチャットの履歴、メモリー、スキル、ツール",
       "otherChatsKeep": "他のチャットは現在の Agent のまま維持されます"
     },
     "tools": {
@@ -8927,7 +8927,7 @@
       "otherApp": "別のアプリ…",
       "noneFoundNote": "OpenClaw（~/.openclaw）、Hermes（~/.hermes）、OpenBot にボットが見つかりませんでした。",
       "sendStep": "古いボットにこのメッセージを送ってください",
-      "copyMessage": "メッセージをコピーする",
+      "copyMessage": "メッセージをコピー",
       "seeMessage": "メッセージを見る",
       "addStep": "作成したフォルダーを追加",
       "removePath": "{{name}} を削除",
@@ -9081,7 +9081,7 @@
       "tidyUpUnreadChats": "前回の整理はチャットを読み取れなかったため、実行されませんでした。",
       "tidyUpNoDraft": "前回の整理は新しい MEMORY.md を返しませんでした。",
       "tidyUpNoOps": "前回の整理の返答は、Orca が読み取れる変更の一覧ではありませんでした。",
-      "tidyUpAllSkipped": "前回の整理が求めた変更をすべてスキップしたため、何も変更されていません。({{detail}})",
+      "tidyUpAllSkipped": "前回の整理が求めた変更を Orca がすべてスキップしたため、何も変更されていません。({{detail}})",
       "tidyUpNotListLines": "前回の整理は実行されませんでした: MEMORY.md にリスト形式でない行がいくつもあり、整理はリスト形式の行しか読みません。",
       "tidyUpMovedOnly": "前回の整理でステータス行を memory/journal/ に移動しましたが、残りの返答は Orca が使用できませんでした。({{detail}})",
       "tidyUpBadTopic": "前回の整理が Orca の書き込めないトピックファイルを指定したため、何も変更されていません。",
@@ -9130,7 +9130,7 @@
       "groupBotGone": "選択したボットは利用できなくなりました。",
       "groupLocalOnly": "グループは現在、このローカルホスト上のボットにのみ対応しています。",
       "groupChanged": "グループが変更されました。このダイアログを開き直してもう一度お試しください。",
-      "groupReplierGone": "ルームの返信で現在のメンバーを選択してください。",
+      "groupReplierGone": "「返信:」で現在のメンバーを選択してください。",
       "groupEmptyBeforeThread": "すべてのボットがこのグループを退出しました。スレッドを開始する前にボットを追加してください。",
       "groupNeedsLocalBot": "このグループには、このコンピューター上のボットが少なくとも 1 つ必要です。",
       "groupNameTaken": "{{name}} はすでにこのグループにいます。メンションを区別できるよう、メンバーには別々の名前が必要です。",
