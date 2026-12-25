@@ -33,7 +33,7 @@ export async function settleLostSync(
 ): Promise<LocalBaseBranchSyncResult> {
   for (const wait of STATUS_CHECK_DELAYS_MS) {
     await delay(wait)
-    const status = await callRuntimeRpc<SyncStatus>(
+    const status = await callRuntimeRpc(
       ctx.runtimeTarget,
       'git.localBaseBranchSyncStatus',
       operationParams(ctx, operationId),
