@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import type { RepoRowExecutionHostLookup } from '#shared/execution-host/worktree-execution-host-resolution'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '#shared/repository/repo-types'
@@ -155,6 +156,9 @@ export type WorkspaceLookups = {
   getValidatedExplicitWorktreeIdSelector(selector: string | undefined): string | null
   /** Keeps host-owned session keys intact; accepts one path alias and rejects ambiguous matches. */
   getExplicitSessionWorktreeIdSelector(selector: string | undefined): string | null
+  resolveProjectRuntimeForWorktree(
+    worktreeId: string | null | undefined
+  ): ProjectExecutionRuntimeResolution | undefined
 }
 
 export type WorkspaceLookupsDeps = {
