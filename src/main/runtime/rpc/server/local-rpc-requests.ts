@@ -70,7 +70,6 @@ export class LocalRpcRequests {
     }
     const { request, callerScope } = parsed
 
-    // Only long polls consume admission slots; short RPCs bypass.
     const longPoll = classifyRuntimeLongPoll(request)
     const rejection = this.host.longPolls.admit(longPoll)
     if (rejection) {
