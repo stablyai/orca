@@ -26,7 +26,7 @@ import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
 import type { ChecksPanelEmptyContentModel } from './empty-content-props'
 import { useNow } from '@/lib/window-activity/use-now'
-import { opensInForkParent } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { opensInForkParent } from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 export function ChecksPanelEmptyContent({
   model
@@ -214,7 +214,11 @@ export function ChecksPanelEmptyContent({
         ) : null}
         {!operationInProgress && createComposerOpen ? (
           <div className="mt-4 border-t border-border pt-3">
-            <PullRequestTargetRow repo={model.repo} fork={model.confirmedFork} />
+            <PullRequestTargetRow
+              repo={model.repo}
+              fork={model.confirmedFork}
+              disabled={isCreatingPr || prGenerating}
+            />
             <CreateHostedReviewComposer
               key={panelContextKey}
               className="p-0"

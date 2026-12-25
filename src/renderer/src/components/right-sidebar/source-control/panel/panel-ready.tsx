@@ -175,6 +175,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           <PullRequestTargetRow
             repo={props.activeRepo}
             fork={model.hostedReviewCreation?.fork}
+            disabled={model.isCreatingPr || model.isCreatePrIntentInFlight || model.prGenerating}
             className="px-3 pb-1"
           />
         ) : null}

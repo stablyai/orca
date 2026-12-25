@@ -1,5 +1,5 @@
-import type { GitPushTarget, WorkspaceAttachment } from '../../../../../../shared/worktree/types'
-import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { GitPushTarget, WorkspaceAttachment } from '#shared/worktree/types'
+import type { HostedReviewCreationEligibility } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { CreatedHostedReview } from './hosted-review-creation-state'
 
 type WorktreeReviewLink = Partial<{

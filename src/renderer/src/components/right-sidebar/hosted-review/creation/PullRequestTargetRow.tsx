@@ -2,12 +2,12 @@ import IssueSourceSelector from '@/components/github/IssueSourceSelector'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   pullRequestTargetRepo,
   type HostedReviewCreationEligibility
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 const identity = (slug: string): { owner: string; repo: string } => {
   const [owner = '', repo = ''] = slug.split('/')
@@ -18,10 +18,13 @@ const identity = (slug: string): { owner: string; repo: string } => {
 export function PullRequestTargetRow({
   repo,
   fork,
+  disabled,
   className = 'pb-2'
 }: {
   repo: Repo | null | undefined
   fork: HostedReviewCreationEligibility['fork']
+  /** A running creation keeps the target of its click. */
+  disabled: boolean
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -47,6 +50,7 @@ export function PullRequestTargetRow({
         origin={identity(fork.origin)}
         // An empty name keeps Origin selectable while GitHub has not confirmed the parent.
         upstream={identity(fork.parent ?? '')}
+        disabled={disabled}
         suppressTooltip
         onChange={(next) =>
           // An explicit upstream without that remote makes Tasks report a fallback.

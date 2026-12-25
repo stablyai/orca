@@ -3,7 +3,7 @@ import { githubCreationImageUploadAddress } from '@/components/github/github-cre
 import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import { CommitArea } from '../commit/commit-area'
 import { localizedDivergedTwinsNextStep } from '../review/source-control-primary-action'
-import { opensInForkParent } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { opensInForkParent } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { SourceControlPanelReadyProps } from './panel-props'
 
 type SourceControlCommitSurfaceProps = SourceControlPanelReadyProps & {

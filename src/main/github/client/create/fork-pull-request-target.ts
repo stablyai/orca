@@ -1,9 +1,9 @@
-import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import {
   githubRepoIdentityKey,
   isDefaultGitHubHost
-} from '../../../../shared/github/repositories/repository-identity-key'
-import type { HostedReviewCreationEligibility } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/github/repositories/repository-identity-key'
+import type { HostedReviewCreationEligibility } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   resolveGitHubRepoExecution,
   type GitHubRepoExecOptions
@@ -11,7 +11,7 @@ import {
 import { getGitHubApiRepositoryForRemote } from '../../repositories/github-api-repository-remote-probe'
 import { resolveOriginWithStandIn } from '../../../git/remotes/origin-stand-in-remote'
 import { getRepoSlug, queryGitHubForkParent } from '../fetch/repo-slug-upstream'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { hostedReviewSshConnectionId } from '../../../source-control/hosted-review-execution-host'
 import {
   getHostedReviewLocalGitOptions,

@@ -28,7 +28,7 @@ import { createdReviewIsForeground } from '../../hosted-review/creation/created-
 import {
   opensInForkParent,
   pullRequestTargetRepo
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { runWithFinally } from '@/lib/run-with-finally'
 
