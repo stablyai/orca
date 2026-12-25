@@ -31409,7 +31409,11 @@
         "rerunPermissionDenied": "Vous n'avez pas l'autorisation de relancer les vérifications sur ce dépôt. Vérifiez les scopes de votre token GitHub.",
         "rerunTargetNotFound": "Ressource GitHub à relancer introuvable — elle a peut-être expiré ou été supprimée.",
         "rerunRejected": "Impossible de relancer les vérifications — {{detail}}",
-        "rerunFailed": "Échec de la relance des vérifications : {{detail}}"
+        "rerunFailed": "Échec de la relance des vérifications : {{detail}}",
+        "reviewBodyRequired": "Rédigez un commentaire pour envoyer cette review.",
+        "reviewHeadChanged": "Actualisez la pull request et examinez son dernier commit avant d'envoyer.",
+        "reviewOwnPullRequest": "GitHub ne vous permet pas d'approuver votre propre pull request ni d'y demander des modifications.",
+        "reviewPendingElsewhere": "Vous avez une review en cours sur GitHub pour cette pull request. Envoyez-la ou abandonnez-la d'abord sur GitHub."
       },
       "gitlab": {
         "projectUnresolved": "Impossible de déterminer le projet GitLab pour ce dépôt",

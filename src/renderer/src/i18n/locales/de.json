@@ -30779,7 +30779,11 @@
         "rerunPermissionDenied": "Keine Berechtigung zum erneuten Ausführen von Checks in diesem Repository. GitHub-Token-Berechtigungen prüfen.",
         "rerunTargetNotFound": "GitHub-Ressource zum erneuten Ausführen nicht gefunden — sie ist möglicherweise abgelaufen oder wurde gelöscht.",
         "rerunRejected": "Checks konnten nicht erneut ausgeführt werden — {{detail}}",
-        "rerunFailed": "Checks konnten nicht erneut ausgeführt werden: {{detail}}"
+        "rerunFailed": "Checks konnten nicht erneut ausgeführt werden: {{detail}}",
+        "reviewBodyRequired": "Schreib einen Kommentar, um dieses Review abzusenden.",
+        "reviewHeadChanged": "Aktualisiere den Pull Request und prüfe seinen neuesten Commit, bevor du absendest.",
+        "reviewOwnPullRequest": "GitHub lässt dich deinen eigenen Pull Request weder genehmigen noch Änderungen daran anfordern.",
+        "reviewPendingElsewhere": "Du hast auf GitHub ein laufendes Review für diesen Pull Request. Sende es zuerst auf GitHub ab oder verwirf es."
       },
       "gitlab": {
         "projectUnresolved": "GitLab-Projekt für dieses Repository konnte nicht ermittelt werden",

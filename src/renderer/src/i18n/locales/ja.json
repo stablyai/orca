@@ -30813,7 +30813,11 @@
         "rerunPermissionDenied": "このリポジトリでチェックを再実行する権限がありません。GitHub トークンのスコープを確認してください。",
         "rerunTargetNotFound": "再実行対象の GitHub リソースが見つかりません — 期限切れまたは削除された可能性があります。",
         "rerunRejected": "チェックを再実行できませんでした — {{detail}}",
-        "rerunFailed": "チェックを再実行できませんでした: {{detail}}"
+        "rerunFailed": "チェックを再実行できませんでした: {{detail}}",
+        "reviewBodyRequired": "このレビューを送信するにはコメントを入力してください。",
+        "reviewHeadChanged": "送信する前に PR を更新し、最新のコミットをレビューしてください。",
+        "reviewOwnPullRequest": "GitHub では、自分の PR を承認したり変更を要求したりできません。",
+        "reviewPendingElsewhere": "この PR には GitHub 上で進行中のレビューがあります。先に GitHub で送信するか破棄してください。"
       },
       "gitlab": {
         "projectUnresolved": "このリポジトリの GitLab プロジェクトを特定できませんでした",
