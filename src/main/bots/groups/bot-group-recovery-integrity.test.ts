@@ -106,7 +106,7 @@ it('reoffers the same item mailbox through six busy membership scans and a rehol
     }
   })
   store.put(group)
-  const mail = db.insertMessage({
+  const mail = db.messages.insertMessage({
     from: BOT_ITEM_MAIL_SENDER,
     orcaAuthored: 'item-mail',
     to: mailboxHandle,
@@ -140,6 +140,8 @@ it('reoffers the same item mailbox through six busy membership scans and a rehol
   for (let i = 0; i < 6; i++) {
     list.mockImplementationOnce(busy)
   }
-  expect(db.getUndeliveredUnreadMessages(mailboxHandle).map(({ id }) => id)).toEqual([mail.id])
+  expect(db.inbox.getUndeliveredUnreadMessages(mailboxHandle).map(({ id }) => id)).toEqual([
+    mail.id
+  ])
   expect(await reoffered.promise).toEqual([mail.id])
 })

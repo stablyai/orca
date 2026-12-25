@@ -1,5 +1,6 @@
 import { forgetWindowLayoutCopies } from '../../lib/workspace/persistence/main-owned-session-saves'
 import { registerSessionWriteBaselineRunner } from '../../lib/workspace/persistence/window-layout-copy-state'
+import { registerSessionWriteFlush } from '../../lib/workspace/persistence/open-draft-save'
 import { useEffect } from 'react'
 import { useAppStore } from '../../store/index'
 import { dropDepartedWslMovedFolderChats } from '../../store/repos/wsl-moved-folder-chat-departure'
@@ -95,6 +96,7 @@ export function useAppSessionPersistence(): void {
       onPersistError: (error) => console.warn('[session] Session patch failed:', error),
       onReady: (controls) => {
         flushPendingSessionWrite = controls.flushNow
+        registerSessionWriteFlush(controls.flushNowOrThrow)
         resumeAfterHold = controls.resumeAfterHold
         runHydration = controls.runHydration
         registerSessionWriteBaselineRunner({

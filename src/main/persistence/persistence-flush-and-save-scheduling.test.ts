@@ -149,7 +149,7 @@ describe('Store', () => {
     const store = createStore()
     expect(Object.keys(store.getAllWorktreeMeta())).toContain(deadKey)
 
-    expect(await store.gcStaleWorktreeMeta()).toBe(1)
+    expect(await store.parts.metadata.gcStaleWorktreeMeta()).toBe(1)
     const kept = Object.keys(store.getAllWorktreeMeta())
 
     expect(kept).toContain(liveKey)
@@ -176,7 +176,7 @@ describe('Store', () => {
     })
     const store = createStore()
 
-    const gc = store.gcStaleWorktreeMeta()
+    const gc = store.parts.metadata.gcStaleWorktreeMeta()
     store.setWorktreeMeta(hostWorktreeTarget({ id: key, hostId: 'local' }), { comment: 'keep' })
 
     expect(await gc).toBe(0)
@@ -194,7 +194,7 @@ describe('Store', () => {
       worktreeMeta: { [`r1::${join(root, 'live')}`]: meta, [key]: meta }
     })
 
-    expect(await createStore().gcStaleWorktreeMeta()).toBe(0)
+    expect(await createStore().parts.metadata.gcStaleWorktreeMeta()).toBe(0)
   })
 
   it.each([
@@ -221,7 +221,7 @@ describe('Store', () => {
 
       const store = createStore()
 
-      expect(await store.gcStaleWorktreeMeta()).toBe(0)
+      expect(await store.parts.metadata.gcStaleWorktreeMeta()).toBe(0)
       expect(store.getAllWorktreeMeta()[key]).toMatchObject({
         displayName: 'Payments rewrite',
         comment: 'ask Ana first'
@@ -240,7 +240,7 @@ describe('Store', () => {
     })
 
     const store = createStore()
-    await store.gcStaleWorktreeMeta()
+    await store.parts.metadata.gcStaleWorktreeMeta()
     expect(Object.keys(store.getAllWorktreeMeta())).toContain(folderInstanceKey)
   })
 
@@ -256,7 +256,7 @@ describe('Store', () => {
 
     await withPlatform('win32', async () => {
       const store = createStore()
-      await store.gcStaleWorktreeMeta()
+      await store.parts.metadata.gcStaleWorktreeMeta()
       expect(Object.keys(store.getAllWorktreeMeta())).toContain(wslLinkedKey)
     })
   })

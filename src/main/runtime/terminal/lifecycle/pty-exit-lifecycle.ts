@@ -226,7 +226,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
         if (mailboxHandle) {
           this.mailPointerRepointScheduler.schedule(mailboxHandle)
         }
-        for (const boundRun of this._orchestrationDb?.runsBoundToPane?.(
+        for (const boundRun of this._orchestrationDb?.runs.runsBoundToPane(
           `${leaf.tabId}:${leaf.leafId}`
         ) ?? []) {
           this.mailPointerRepointScheduler.schedule(`run:${boundRun.id}`)

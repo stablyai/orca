@@ -78,14 +78,14 @@ afterEach(async () => {
 async function startWorker() {
   const db = new OrchestrationDb(':memory:')
   disposals.push(() => db.close())
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'ship',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
   })
   const dispatch = createRootDispatch(
     db,
-    db.createTask({ spec: 'work', runId: run.id }).id,
+    db.tasks.createTask({ spec: 'work', runId: run.id }).id,
     formatOrcaSessionAddress(SESSION)
   )
   const deps = { getDb: () => db, notify: () => {}, isWaitingForMail: () => false }
@@ -171,7 +171,7 @@ async function startWorker() {
     },
     now: clock.now,
     report: (subject: string) =>
-      db.insertMessage({
+      db.messages.insertMessage({
         from: `dispatch:${dispatch.id}`,
         to: `run:${run.id}`,
         subject,
@@ -197,7 +197,10 @@ async function startWorker() {
       })
       await settle()
     },
-    mail: () => db.getUnreadRunMailbox(run.id, 100, ['escalation']).map(({ subject }) => subject)
+    mail: () =>
+      db.runDeliveries
+        .getUnreadRunMailbox(run.id, 100, ['escalation'])
+        .map(({ subject }) => subject)
   }
 }
 

@@ -139,7 +139,7 @@ describe('a linked automation ending', () => {
   /** Its one run, finished in the item's chat. */
   function ran(automationId: string, trigger: 'event' | 'scheduled', at: number) {
     const automation = store.listAutomations().find((entry) => entry.id === automationId)!
-    const run = store.createAutomationRun(
+    const run = store.parts.automations.createAutomationRun(
       automation,
       at,
       trigger,
@@ -154,7 +154,7 @@ describe('a linked automation ending', () => {
           }
         : undefined
     )
-    store.updateAutomationRun({
+    store.parts.automations.updateAutomationRun({
       runId: run.id,
       status: 'completed',
       sessionKind: 'chat',
@@ -369,7 +369,7 @@ describe('a linked automation ending', () => {
   it('preserves a wait and retries after a skipped refusal when an event send fails transiently before starting a turn', async () => {
     const automation = watch(Date.now() + 2 * HOUR)
     const eventAt = Date.now()
-    const run = store.createAutomationRun(automation, eventAt, 'event', {
+    const run = store.parts.automations.createAutomationRun(automation, eventAt, 'event', {
       triggerId: automation.on![0]!.id,
       source: 'github',
       event: 'ci_finished',
@@ -377,7 +377,7 @@ describe('a linked automation ending', () => {
       subject: PR,
       occurredAt: eventAt
     })
-    store.updateAutomationRun({
+    store.parts.automations.updateAutomationRun({
       runId: run.id,
       status: 'dispatch_failed',
       sessionKind: 'chat',
@@ -388,8 +388,17 @@ describe('a linked automation ending', () => {
       error: "Orca can't reach this chat's agent"
     })
     // Record an intervening skipped_unavailable retry with the same event key; next retry must still create a fresh pending row.
-    const skip = store.createAutomationRun(automation, eventAt, 'event', run.event)
-    store.updateAutomationRun({ runId: skip.id, status: 'skipped_unavailable', error: 'Paused' })
+    const skip = store.parts.automations.createAutomationRun(
+      automation,
+      eventAt,
+      'event',
+      run.event
+    )
+    store.parts.automations.updateAutomationRun({
+      runId: skip.id,
+      status: 'skipped_unavailable',
+      error: 'Paused'
+    })
 
     const dispatches: string[] = []
     const service = botService(async ({ run: dispatched }) => {

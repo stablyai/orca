@@ -81,7 +81,7 @@ export class BotDispatchPlacement {
     let depth = fromDepth
     while (frontier.orcaSessionIds.length || frontier.paneKeys.length) {
       const next: Creators = { orcaSessionIds: [], paneKeys: [] }
-      for (const link of db.listDispatchLinksCreatedByAny(frontier)) {
+      for (const link of db.dispatches.listDispatchLinksCreatedByAny(frontier)) {
         if (rejectCollisions && this.collides(link)) {
           return false
         }

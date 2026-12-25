@@ -74,7 +74,7 @@ function readRoom(runtime: OrcaRuntimeService, options: Record<string, unknown> 
 }
 
 function start(followUpOf?: string): string {
-  return db.createStartingWorkerDispatch({
+  return db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: Number.MAX_SAFE_INTEGER,
     taskSpec: 'w',
@@ -116,7 +116,7 @@ function room() {
     createdAt: 0,
     turns: [{ ...TURN, operationId: 'op-1' }]
   })
-  runId = db.createRun({
+  runId = db.runs.createRun({
     objective: 'o',
     coordinatorHandle: 'term_c',
     coordinatorPaneKey: null,

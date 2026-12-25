@@ -99,11 +99,7 @@ function runRead(
     case 'botOrchestrationRows':
       return queryBotOrchestrationRows(connection, request.args.worktreeIds)
     case 'dispatchesCreatedByAny':
-      return listDispatchesCreatedByAny.call(
-        connection,
-        request.args.creators,
-        request.args.recentLimit
-      )
+      return listDispatchesCreatedByAny(connection, request.args.creators, request.args.recentLimit)
     case 'dispatchWorkerListing':
       return readDispatchWorkerListing(connection, request.args)
     case 'dispatchWorkerRows':
