@@ -18,6 +18,7 @@ import { captureNativeTerminalFileDrop } from './terminal-native-file-drop-desti
 import type { ConnectPanePtySession } from '../../pty-connection/connect-pane-pty-session'
 import { installTerminalInputActivity } from '../../pty-connection/input/terminal-input-activity'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
+import { pasteTerminalPaneMenuClipboard } from '../paste/terminal-pane-menu-paste'
 
 const TAB_ID = 'tab-1'
 const LEAF_ID = '11111111-1111-4111-8111-111111111111'
@@ -26,7 +27,7 @@ function openRemotePane() {
   const sent: string[] = []
   const pane = { id: 1, leafId: LEAF_ID }
   const transport = {
-    getPtyId: () => 'pty-1',
+    getPtyId: () => 'remote:env-1@@pty-1',
     isConnected: () => true,
     getExecutionHostId: () => 'runtime:env-1',
     sendInput: (data: string) => sent.push(data) > 0
@@ -157,4 +158,61 @@ it('pastes after a click during the upload, but not once something is typed', as
   await finishTyped()
   expect(sent).toEqual(['/drops/a.txt '])
   expect(mocks.message).toHaveBeenCalledOnce()
+})
+
+it('pastes overlapping screenshots, but never into a draft typed during the upload', async () => {
+  const { sent, transport } = openRemotePane()
+  const input = connectInput(transport)
+  const terminal = {
+    modes: { bracketedPasteMode: true },
+    focus: () => {},
+    input: (data: string) => {
+      sent.push(data)
+      void input(data)
+    }
+  }
+  const pane = { id: 1, leafId: LEAF_ID, container: document.createElement('div'), terminal }
+  const saveClipboardImageAsTempFile = vi.fn<() => Promise<string>>()
+  const readClipboardPasteContent = async () => ({
+    text: '',
+    filePaths: [],
+    linkHtml: '',
+    hasImage: true
+  })
+  vi.stubGlobal('api', { ui: { readClipboardPasteContent, saveClipboardImageAsTempFile } })
+  const context = {
+    managerRef: { current: { getPanes: () => [pane] } },
+    paneTransportsRef: { current: new Map([[pane.id, transport]]) },
+    tabId: TAB_ID,
+    worktreeId: 'wt-1',
+    forceBracketedMultilineTextPaste: false,
+    onPasteError: () => {}
+  }
+  const paste = (path: string) => {
+    const upload = Promise.withResolvers<string>()
+    saveClipboardImageAsTempFile.mockReturnValueOnce(upload.promise)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the paste only reads the pane and transport members faked above.
+    const pasted = pasteTerminalPaneMenuClipboard(context as never, pane as never, 'context-menu')
+    return async () => {
+      vi.advanceTimersByTime(1)
+      upload.resolve(path)
+      await pasted
+      vi.advanceTimersByTime(1)
+    }
+  }
+  const finishFirst = paste('/tmp/a.png')
+  const finishSecond = paste('/tmp/b.png')
+  await finishSecond()
+  await finishFirst()
+  expect(sent).toEqual(['\u001b[200~/tmp/b.png\u001b[201~', '\u001b[200~/tmp/a.png\u001b[201~'])
+  expect(mocks.message).not.toHaveBeenCalled()
+
+  const finishTyped = paste('/tmp/c.png')
+  await input('h')
+  await finishTyped()
+  expect(sent).toHaveLength(2)
+  expect(mocks.message).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ description: '/tmp/c.png' })
+  )
 })

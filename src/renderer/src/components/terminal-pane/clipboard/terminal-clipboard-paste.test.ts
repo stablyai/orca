@@ -11,7 +11,8 @@ describe('pasteTerminalClipboard', () => {
       copiedFiles: {
         hasImage: async () => true,
         paste: pasteFiles,
-        toPaneShellPath: (path) => path
+        toPaneShellPath: (path) => path,
+        pasteUploadedImage: async (_path, paste) => paste()
       },
       saveClipboardImageAsTempFile: async () => '/tmp/orca-paste.png',
       pasteText
