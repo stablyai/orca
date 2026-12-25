@@ -16,7 +16,7 @@ import {
   scopeCloudResponse
 } from './connector-act-scope'
 import { ConnectorAct } from '../../../../shared/rpc-contract/connectors/connector-params'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import {
   LOOK_AROUND_REFUSAL,
   lookAroundConnectorVerbAllowed,
@@ -29,7 +29,7 @@ import type { ReplyTarget } from '../../../external-conversations/external-conve
 import { defineMethod, type RpcContext } from '../core'
 import type { z } from 'zod'
 import type { BotActingTurn } from '../../../bots/access/bot-request-asker'
-import { botTurnFor } from '../../../bots/bot-turn-for'
+import { botTurnFor } from '../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
 import { connectorPostAttempts } from '../../../external-conversations/connector-post-attempts'

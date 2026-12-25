@@ -15,7 +15,7 @@ import { findLink, type ExternalConversationLinkStore } from './external-convers
 import { writeLinkFact } from './external-conversation-link-writes'
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { isBotItemAskChoicePostId } from '../bots/bot-item-question-origin-card'
+import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
 import {
   refused,
   type ConnectorMessage,

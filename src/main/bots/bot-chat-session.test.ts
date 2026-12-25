@@ -24,7 +24,7 @@ import {
 import { newHomeChatOf } from '../runtime/rpc/methods/bots-caller-home'
 import { botChatSessions } from './bot-chat-session'
 import { saveBotHomeChange, type BotStore } from './bot-controller-store'
-import { localBotHomeFilesystem } from './bot-home'
+import { localBotHomeFilesystem } from './workspaces/bot-home'
 import { applyBotUpdates } from '../../shared/rpc-contract/bots-params'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 

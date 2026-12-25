@@ -63,7 +63,7 @@ import {
   startTerminalWorker,
   startWorker
 } from './home-worker-start.test-support'
-import { showBotSessionTab } from '../bot-session-tab-show'
+import { showBotSessionTab } from '../chats/bot-session-tab-show'
 
 describe('teammate offer answer', () => {
   // A teammate's offer-card decline goes through the real dispatcher, admission and bot store:

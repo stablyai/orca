@@ -1074,7 +1074,7 @@ M 453 src/main/runtime/rpc/server/pairing/mobile-pairing-files.ts
 F 453 0 b0 - 1:1
 M 454 src/main/persistence/loading-store/user-data-path.ts
 F 454 0 b0 - 1:1
-M 455 src/main/bots/bot-workspace-place.ts
+M 455 src/main/bots/workspaces/bot-workspace-place.ts
 F 455 0 b0 - 1:1
 M 456 src/shared/remote-runtime/cli-agent-caller-capability.ts
 F 456 0 b0 - 1:1
@@ -2767,7 +2767,7 @@ M 1249 src/main/github/pull-requests/refresh/host-pr-cache-read.ts
 F 1249 0 b0 - 1:1
 M 1250 src/main/github/pull-requests/refresh/host-pr-cache-backfill.ts
 F 1250 0 b0 - 1:1
-M 1251 src/main/bots/bot-item-file-path-containment.ts
+M 1251 src/main/bots/items/bot-item-file-path-containment.ts
 F 1251 0 b0 - 1:1
 M 1252 src/main/runtime/orchestration/db/utc-timestamp.ts
 F 1252 0 b0 - 1:1
@@ -2873,7 +2873,7 @@ F 1299 0 b0 - 1:1
 F 1299 4 b0 - 28:49
 M 1300 src/main/runtime/orchestration/db/dispatch-context/dispatches-created-by-any-read.ts
 F 1300 0 b0 - 1:1
-M 1301 src/main/bots/bot-items-linked-worker-print-reads.ts
+M 1301 src/main/bots/items/bot-items-linked-worker-print-reads.ts
 F 1301 0 b0 - 1:1
 F 1301 8 b0 - 35:10
 M 1302 src/main/runtime/orchestration/db/questions/question-states-read.ts
@@ -3107,7 +3107,7 @@ M 1412 src/shared/bots/bot-group.ts
 F 1412 0 b0 - 1:1
 M 1413 src/main/runtime/window-ownership/window-ownership-resume.ts
 F 1413 0 b0 - 1:1
-M 1414 src/main/bots/bot-group-runtime-registry.ts
+M 1414 src/main/bots/groups/bot-group-runtime-registry.ts
 F 1414 0 b0 - 1:1
 M 1415 src/main/workspaces/cleanup/workspace-cleanup-paired-folder-children.ts
 F 1415 0 b0 - 1:1
@@ -3325,7 +3325,7 @@ M 1518 src/main/filesystem/local-file-io/local-disk-write-precondition.ts
 F 1518 0 b0 - 1:1
 M 1519 src/main/runtime/rpc/rpc-argument-errors.ts
 F 1519 0 b0 - 1:1
-M 1520 src/main/bots/bot-home.ts
+M 1520 src/main/bots/workspaces/bot-home.ts
 F 1520 0 b0 - 1:1
 M 1521 src/main/runtime/workspaces/catalog/runtime-visible-catalog.ts
 F 1521 0 b0 - 1:1
@@ -6041,11 +6041,11 @@ M 2821 src/shared/connectors/connector-action-metadata.ts
 F 2821 0 b0 - 1:1
 M 2822 src/shared/connectors/chat-app-registry.ts
 F 2822 0 b0 - 1:1
-M 2823 src/main/bots/bot-look-around-shell-syntax.ts
+M 2823 src/main/bots/look-around/bot-look-around-shell-syntax.ts
 F 2823 0 b0 - 1:1
 M 2824 src/main/cli/launchers/this-app-orca-cli-launcher.ts
 F 2824 0 b0 - 1:1
-M 2825 src/main/bots/bot-orca-cli-command.ts
+M 2825 src/main/bots/turns/bot-orca-cli-command.ts
 F 2825 0 b0 - 1:1
 M 2826 src/main/bots/bot-look-around-policy.ts
 F 2826 0 b0 - 1:1
@@ -6060,7 +6060,7 @@ F 2826 30 e0 - 43:14
 F 2826 30 b0 - 43:14
 M 2827 src/main/pi/rpc/background-work/rpc-background-work-bridge-source.ts
 F 2827 0 b0 - 1:1
-M 2828 src/main/bots/bot-tools-pi.ts
+M 2828 src/main/bots/tools/bot-tools-pi.ts
 F 2828 0 b0 - 1:1
 F 2828 3 b0 - 15:1
 M 2829 src/main/pi/rpc/launch/rpc-launch.ts
@@ -6096,19 +6096,19 @@ M 2843 src/main/mcp-servers/agent-files/mcp-agent-file-entry.ts
 F 2843 0 b0 - 1:1
 M 2844 src/main/mcp-servers/agent-own-mcp-server-names.ts
 F 2844 0 b0 - 1:1
-M 2845 src/main/bots/bot-tool-credential-ended.ts
+M 2845 src/main/bots/tools/bot-tool-credential-ended.ts
 F 2845 0 b0 - 1:1
-M 2846 src/main/bots/bot-tool-credential-envelope.ts
+M 2846 src/main/bots/tools/bot-tool-credential-envelope.ts
 F 2846 0 b0 - 1:1
-M 2847 src/main/bots/bot-tool-sign-in-changed.ts
+M 2847 src/main/bots/tools/bot-tool-sign-in-changed.ts
 F 2847 0 b0 - 1:1
 M 2848 src/main/bots/tool-oauth/bot-tool-oauth-record.ts
 F 2848 0 b0 - 1:1
-M 2849 src/main/bots/bot-tool-credentials.ts
+M 2849 src/main/bots/tools/bot-tool-credentials.ts
 F 2849 0 b0 - 1:1
-M 2850 src/main/bots/bot-tool-credentials-async.ts
+M 2850 src/main/bots/tools/bot-tool-credentials-async.ts
 F 2850 0 b0 - 1:1
-M 2851 src/main/bots/bot-tools-path.ts
+M 2851 src/main/bots/tools/bot-tools-path.ts
 F 2851 0 b0 - 1:1
 M 2852 src/shared/network/fetch-response-body.ts
 F 2852 0 b0 - 1:1
@@ -6171,17 +6171,17 @@ M 2879 src/main/runtime/agent-session/environment/structured-agent-shell-environ
 F 2879 0 b0 - 1:1
 M 2880 src/main/bots/tool-relay/bot-tool-relay-requests.ts
 F 2880 0 b0 - 1:1
-M 2881 src/main/bots/bot-tools-revision.ts
+M 2881 src/main/bots/tools/bot-tools-revision.ts
 F 2881 0 b0 - 1:1
-M 2882 src/main/bots/bot-tool-entry-extras.ts
+M 2882 src/main/bots/tools/bot-tool-entry-extras.ts
 F 2882 0 b0 - 1:1
-M 2883 src/main/bots/bot-tools-snapshot.ts
+M 2883 src/main/bots/tools/bot-tools-snapshot.ts
 F 2883 0 b0 - 1:1
 M 2884 src/main/bots/tool-oauth/bot-tool-oauth-revoke.ts
 F 2884 0 b0 - 1:1
 M 2885 src/main/bots/tool-oauth/bot-tool-oauth-tokens.ts
 F 2885 0 b0 - 1:1
-M 2886 src/main/bots/bot-tools-file.ts
+M 2886 src/main/bots/tools/bot-tools-file.ts
 F 2886 0 b0 - 1:1
 M 2887 src/main/mcp-servers/mcp-shared-process-servers.ts
 F 2887 0 b0 - 1:1
