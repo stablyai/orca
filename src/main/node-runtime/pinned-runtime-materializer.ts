@@ -235,11 +235,15 @@ async function withNodeDistMirror<T>(
     }
     return run(archive, options).catch((error: unknown) => {
       // Combine network failures only; cancellation/local errors retain their own identity.
-      if (options.signal?.aborted || !(error instanceof DesktopDownloadUnreachableError)) {
+      const unreachable = error instanceof DesktopDownloadUnreachableError
+      if (options.signal?.aborted || (!unreachable && !(error instanceof ReleaseMismatchError))) {
         throw error
       }
       if (!(mirrorError instanceof DesktopDownloadUnreachableError) && isCodedError(mirrorError)) {
         throw mirrorError
+      }
+      if (!unreachable) {
+        throw error
       }
       const mirrorReason =
         mirrorError instanceof DesktopDownloadUnreachableError
@@ -261,16 +265,12 @@ export function materializeNodeRuntimeArchive(
   options: PinnedRuntimeMaterializeOptions
 ): Promise<string> {
   return withNodeDistMirror(target, options, (archive, download) =>
-    materializeVerifiedRuntimeArchive(archive, nodeRuntimeArchiveDir(cacheRoot), download)
+    materializeVerifiedRuntimeArchive(archive, join(cacheRoot, 'node', 'archives'), download)
   )
 }
 
 export function nodeRuntimeArchiveCachePath(target: NodeRuntimeTarget, cacheRoot: string): string {
-  return join(nodeRuntimeArchiveDir(cacheRoot), pinnedNodeRuntimeAsset(target).archive)
-}
-
-function nodeRuntimeArchiveDir(cacheRoot: string): string {
-  return join(cacheRoot, 'node', 'archives')
+  return join(cacheRoot, 'node', 'archives', pinnedNodeRuntimeAsset(target).archive)
 }
 
 /** Content-keyed executable cache for hosts unable to extract archives, e.g. Windows SSH vault reads. */
@@ -281,6 +281,7 @@ export function materializeCachedNodeRuntime(
 ): Promise<string> {
   const asset = pinnedNodeRuntimeAsset(target)
   const executableName = basename(orcadNodeRuntimeExecutable(target))
+  const cacheDir = join(cacheRoot, 'node', asset.executableSha256)
   return withNodeDistMirror(target, options, (archive, download) =>
     materializeCachedRuntimeExecutable(
       {
@@ -289,12 +290,7 @@ export function materializeCachedNodeRuntime(
         member: nodeRuntimeExecutablePath(target, asset.archive),
         isWindows: target.startsWith('win32-'),
         cachePath: (attempt) =>
-          join(
-            cacheRoot,
-            'node',
-            asset.executableSha256,
-            `${attempt ? `repair-${attempt}-` : ''}${executableName}`
-          )
+          join(cacheDir, `${attempt ? `repair-${attempt}-` : ''}${executableName}`)
       },
       download
     )

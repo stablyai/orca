@@ -260,6 +260,36 @@ describe('Windows SSH node download recovery', () => {
     expect(thrown).toBe(diskError)
     expect(setupFailure(thrown).nodeDownloadBlocked).toBeUndefined()
   })
+
+  it('rethrows coded local mirror errors when official fallback returns a release mismatch', async () => {
+    const cacheRoot = mkdtempSync(join(tmpdir(), 'orca-node-mirror-mismatch-'))
+    tempDirs.push(cacheRoot)
+    process.env.NODEJS_ORG_MIRROR = 'https://npmmirror.com/mirrors/node/'
+    delete process.env.NVM_NODEJS_ORG_MIRROR
+    const diskError = Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.startsWith('https://npmmirror.com/')) {
+        throw diskError
+      }
+      return new Response(null, { status: 404, statusText: 'Not Found' })
+    })
+
+    const thrown = await stageNodeRuntimeArchive({
+      host: windowsHost,
+      target: 'win32-x64',
+      stageDir: 'C:\\stage',
+      offlineArchivePath: nodeRuntimeArchiveCachePath('win32-x64', cacheRoot),
+      archivePath: () =>
+        materializeNodeRuntimeArchive('win32-x64', cacheRoot, { fetcher, retryDelaysMs: [] }),
+      exec: vi.fn(async () => ''),
+      upload: async () => {},
+      onLocalStage: () => {}
+    }).catch((error: unknown) => error)
+
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(thrown).toBe(diskError)
+    expect(setupFailure(thrown).nodeDownloadBlocked).toBeUndefined()
+  })
 })
 
 describe('hostDownloadSkipped status round-trip and mirror deduplication', () => {
