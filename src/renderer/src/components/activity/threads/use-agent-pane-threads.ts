@@ -80,6 +80,8 @@ export function useAgentPaneThreads(args: {
   allThreads: AgentPaneThread[]
   selectedPaneKeyIsLive: boolean
   effectiveSelectedPaneKey: string | null
+  /** Threads in host/project scope, before the read, child and search filters. */
+  scopeVisibleThreads: AgentPaneThread[]
   /** Every active view filter applies here; destructive Clear completed must not touch hidden rows. */
   visibleThreads: AgentPaneThread[]
   /** Badge-coherent threads after child classification; ignore transient search/scope/read filters so Mark all read can clear the badge. */
@@ -223,6 +225,7 @@ export function useAgentPaneThreads(args: {
     allThreads,
     selectedPaneKeyIsLive,
     effectiveSelectedPaneKey,
+    scopeVisibleThreads,
     visibleThreads,
     markAllReadThreads,
     visibleThreadGroups
