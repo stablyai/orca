@@ -1,9 +1,12 @@
 import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { nativeChatTurnDiffs } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import {
   buildNativeChatTranscript,
   buildNativeChatTranscriptSlots
 } from './native-chat-transcript-slots'
+import { parentQueueSendsNext } from './native-chat-transcript-input'
+import { transcriptTailRow } from './native-chat-transcript-tail-row'
 import { withStreamedRows } from './native-chat-transcript-streamed-slots'
 import { DEFAULT_ROW_TYPOGRAPHY } from '../../viewport/virtualization/native-chat-row-height-estimate'
 
@@ -197,3 +200,128 @@ it('charges the unified in-flow action row to both latest and earlier replies', 
   // A subagent's sheet draws no action row, so its replies are not charged one.
   expect(estimateOf([ask, reply], { inSubagentSheet: true })).toBe(24)
 })
+
+const edit = (id: string) =>
+  row(id, 'assistant', [
+    { type: 'tool-call', name: 'Diff', input: { path: 'page.html' } },
+    { type: 'tool-result', output: '@@ -1 +1 @@\n-old\n+new' }
+  ])
+
+function editedTurn() {
+  const rows = [say('ask', 'user', 'Update the page.'), edit('change')]
+  const turnKeys = ['ask', 'ask']
+  return {
+    messages: rows,
+    turnKeys,
+    liveTurnKey: 'ask',
+    receipts: new Map(),
+    turnStatuses: { active: null, completedByTurn: {} },
+    turnDiffs: nativeChatTurnDiffs(rows, turnKeys),
+    expandedTurnKeys: new Set(['ask']),
+    isWorking: true,
+    lifecycleWorking: false,
+    typography: DEFAULT_ROW_TYPOGRAPHY
+  }
+}
+
+it('reserves no height for changed files while the reply streams', () => {
+  const input = editedTurn()
+  input.messages.push(say('reply', 'assistant', 'I updated'))
+  input.turnKeys.push('ask')
+  const live = buildNativeChatTranscriptSlots(input).at(-1)
+  const withoutEdits = buildNativeChatTranscriptSlots({ ...input, turnDiffs: new Map() }).at(-1)
+  expect(live).toMatchObject({
+    activeTurnIsWorking: true,
+    turnDiff: undefined,
+    estimatedHeight: withoutEdits?.estimatedHeight
+  })
+  expect(buildNativeChatTranscriptSlots({ ...input, isWorking: false }).at(-1)).toMatchObject({
+    turnDiff: { added: 1 }
+  })
+})
+
+it('shows changed files on a tool-only tail when lifecycle work clears without a new row', () => {
+  const input = { ...editedTurn(), isWorking: false }
+  expect(buildNativeChatTranscriptSlots({ ...input, lifecycleWorking: true }).at(-1)).toMatchObject(
+    { turnDiff: undefined }
+  )
+  expect(buildNativeChatTranscriptSlots(input).at(-1)).toMatchObject({
+    message: { id: 'change' },
+    turnDiff: { added: 1 }
+  })
+})
+
+it('keeps the settled diff and its height while the queue starts the next send', () => {
+  const input = editedTurn()
+  const settled = buildNativeChatTranscriptSlots({ ...input, isWorking: false }).at(-1)
+  const gap = { ...input, queueSendsNext: parentQueueSendsNext(null, true) }
+  const { slots, forkPoint } = buildNativeChatTranscript({
+    ...gap,
+    forkOffer: {
+      chat: {
+        support: { kind: 'known', fork: 'checkpoint' },
+        contextFloorSequence: 0,
+        forkableItemIds: new Set(['change'])
+      },
+      latestTurnKey: 'ask'
+    }
+  })
+  expect(slots.at(-1)).toMatchObject({
+    turnDiff: { added: 1 },
+    estimatedHeight: settled?.estimatedHeight,
+    activeTurnIsWorking: true
+  })
+  expect(forkPoint).toEqual({ kind: 'reply-running' })
+  expect(
+    transcriptTailRow(gap.isWorking, null, {
+      rows: gap.messages,
+      liveTurnAnswered: true,
+      liveTurnKey: gap.liveTurnKey,
+      deliveryNotices: undefined,
+      inSubagent: false,
+      agent: 'codex'
+    }).tailRow
+  ).toBe('activity')
+})
+
+it('keeps a working subagent independent of the parent queue', () => {
+  const sheet = buildNativeChatTranscriptSlots({
+    ...editedTurn(),
+    inSubagentSheet: true,
+    queueSendsNext: parentQueueSendsNext('child', true)
+  })
+  expect(sheet.at(-1)).toMatchObject({ activeTurnIsWorking: true, turnDiff: undefined })
+})
+
+it('reveals the previous edits when the queued prompt takes ownership and keeps them during new edits', () => {
+  const input = { ...editedTurn(), queueSendsNext: false }
+  input.messages.push(say('next', 'user', 'Update it again.'))
+  input.turnKeys.push('next')
+  const summaries = () =>
+    buildNativeChatTranscriptSlots(input).flatMap((slot) =>
+      slot.kind === 'message' && slot.turnDiff ? [slot.message.id] : []
+    )
+  expect(summaries()).toEqual([])
+  input.liveTurnKey = 'next'
+  expect(summaries()).toEqual(['change'])
+  input.messages.push(edit('another'))
+  input.turnKeys.push('next')
+  input.turnDiffs = nativeChatTurnDiffs(input.messages, input.turnKeys)
+  expect(summaries()).toEqual(['change'])
+})
+
+it.each(['cancellation', 'interruption', 'failure'] as const)(
+  'keeps recorded edits after %s',
+  (verdict) => {
+    const input = editedTurn()
+    expect(buildNativeChatTranscriptSlots(input).at(-1)).toMatchObject({ turnDiff: undefined })
+    const status = { startedAt: 0, thinking: false, workedSeconds: 2, verdict }
+    const settled = buildNativeChatTranscriptSlots({
+      ...input,
+      isWorking: false,
+      liveTurnKey: undefined,
+      turnStatuses: { active: null, completedByTurn: { ask: status } }
+    })
+    expect(settled.at(-1)).toMatchObject({ turnDiff: { added: 1 } })
+  }
+)

@@ -232,6 +232,9 @@ export function MobileNativeChatDiffCard({
   ]
     .filter(Boolean)
     .join(' ')
+  const renamedFrom = file.oldPath
+    ? t('sourceControl.fileRows.renamedFrom', 'from {{path}}', { path: file.oldPath })
+    : null
   const folder = file.path.slice(0, -name.length).replace(/\/$/, '')
   return (
     <View>
@@ -240,7 +243,17 @@ export function MobileNativeChatDiffCard({
         onPress={hasBody ? () => setSheet('open') : openFile}
         disabled={!hasBody && !openFile}
         accessibilityRole="button"
-        accessibilityLabel={file.path}
+        accessibilityLabel={[
+          `${verbs[file.changeKind]} ${file.path}`,
+          renamedFrom,
+          file.added > 0 ? `${t('chat.diffCard.linesAdded', 'Lines added')} ${file.added}` : null,
+          file.removed > 0
+            ? `${t('chat.diffCard.linesRemoved', 'Lines removed')} ${file.removed}`
+            : null,
+          file.truncated ? copy.diffTruncated : null
+        ]
+          .filter(Boolean)
+          .join(', ')}
       >
         <View style={styles.iconSlot}>
           <VerbIcon kind={file.changeKind} size={TOOL_GLYPH_SIZE * fontScale} />

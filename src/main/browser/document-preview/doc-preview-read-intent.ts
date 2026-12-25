@@ -6,7 +6,7 @@ export type DocPreviewReadIntent = { wake: true } | { background: true }
 
 /**
  * The intent of one preview read. On a relayed WSL host only the entry load of a grant a person
- * opened wakes, and only once. Every other read is background (E9): a restored preview's reads, and
+ * opened wakes, and only once. Every other read is background: a restored preview's reads, and
  * a page's timer, auto-refresh or location.reload(). Not untagged: that is passive only once the
  * machine has listed the host idle, so before its first list, or between an idle stop and the next
  * list, an untagged read would boot the distro. The entry load rather than a time

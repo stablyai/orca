@@ -29,10 +29,13 @@ import {
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
 import { syncClaudeProfileSettings } from './claude-profile-settings'
+import { readCopiedServers, saveCopiedServers } from './claude-profile-copied-servers'
 import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claude-profile-state'
 import {
   copyClaudeProfileFile,
+  isFilledDirectory,
   linkClaudeProfileDirectory,
+  linkClaudeProfileSkills,
   privateProfileFiles,
   PRIVATE_FILES,
   SETTINGS_FILES
@@ -144,7 +147,11 @@ function isSharedEntry(name: string): boolean {
   )
 }
 
-async function copyState(source: string, target: string): Promise<ClaudeProfileSurfaceOutcome> {
+async function copyState(
+  source: string,
+  target: string,
+  record: string
+): Promise<ClaudeProfileSurfaceOutcome> {
   if (lstatIfPresent(target)?.isSymbolicLink()) {
     return 'user-owned'
   }
@@ -156,15 +163,15 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
     return 'absent'
   }
   const shared = selectSharedClaudeProfileState(input.value)
+  const copiedServers = await readCopiedServers(record)
   if (!lstatIfPresent(target)) {
     const staged = `${target}.${process.pid}.${randomUUID()}.tmp`
     try {
-      writeFileSync(staged, `${JSON.stringify(mergeClaudeProfileState({}, shared), null, 2)}\n`, {
-        flag: 'wx',
-        mode: 0o600
-      })
+      const config = mergeClaudeProfileState({}, shared, copiedServers)
+      writeFileSync(staged, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
       // Publish atomically without replacing a file Claude created concurrently.
       if (publishFileWithoutOverwrite(staged, target)) {
+        await saveCopiedServers(record, copiedServers, shared)
         return 'synced'
       }
     } finally {
@@ -173,7 +180,7 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
   }
   // Preserve keys Claude added only in this account folder.
   const outcome = await updateClaudeGlobalConfig(target, (current) => {
-    const config = mergeClaudeProfileState(current, shared)
+    const config = mergeClaudeProfileState(current, shared, copiedServers)
     return JSON.stringify(config) === JSON.stringify(current)
       ? { kind: 'unchanged' }
       : { kind: 'changed', config }
@@ -184,6 +191,7 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
       `Profile Claude state is ${outcome}`
     )
   }
+  await saveCopiedServers(record, copiedServers, shared)
   return outcome === 'updated' ? 'merged' : 'unchanged'
 }
 
@@ -238,7 +246,8 @@ export async function provisionClaudeProfile(args: {
     }
   }
   const isPrivateFile = privateProfileFiles(defaultHome, privatePaths, settingsPaths)
-  for (const name of names.filter(isSharedEntry)) {
+  // Always visit skills: links in the account folder can outlive the personal folder.
+  for (const name of new Set([...names.filter(isSharedEntry), 'skills'])) {
     const heldName = args.skipManagedHooks ? name.toLowerCase() : undefined
     if (heldName === markerName) {
       continue
@@ -246,6 +255,15 @@ export async function provisionClaudeProfile(args: {
     const source = join(defaultHome, name)
     const target = join(args.profileHome, name)
     await runClaudeProfileSurface(report, name, async () => {
+      // First setup merges the folder, and an empty one becomes a single link, like any directory.
+      if (name === 'skills' && !args.firstSetup && (await isFilledDirectory(target))) {
+        return linkClaudeProfileSkills({
+          source,
+          target,
+          platform,
+          onWarning: (error) => warnClaudeProfile(report, name, error)
+        })
+      }
       // Share linked entries according to their target type.
       const entry = statSync(source, { throwIfNoEntry: false })
       const personalOnly = heldName === 'keybindings.json'
@@ -294,7 +312,11 @@ export async function provisionClaudeProfile(args: {
       style: platform === 'win32' ? 'win32' : 'posix'
     })
   await runClaudeProfileSurface(report, '.claude.json', async () =>
-    copyState(await statePath(args.userConfigDir), await statePath(args.profileHome))
+    copyState(
+      await statePath(args.userConfigDir),
+      await statePath(args.profileHome),
+      join(dirname(args.profileHome), 'claude-state-sync.json')
+    )
   )
   return report
 }

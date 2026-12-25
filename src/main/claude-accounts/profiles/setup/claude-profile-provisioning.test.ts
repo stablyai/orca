@@ -4,8 +4,10 @@ import fs, {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync
 } from 'node:fs'
 import { stat } from 'node:fs/promises'
@@ -20,6 +22,11 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 })
 
 let root: string | undefined
+
+function writeSkill(dir: string, text: string): void {
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'SKILL.md'), text)
+}
 
 afterEach(() => {
   if (root) {
@@ -114,6 +121,60 @@ describe('provisionClaudeProfile', () => {
     expect(JSON.parse(readFileSync(join(profileHome, '.claude.json'), 'utf8'))).toEqual({
       theme: 'dark'
     })
+  })
+
+  it('links personal skills by name into an account skills folder Claude already filled', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-claude-provision-'))
+    const userHome = join(root, 'home')
+    const personal = join(userHome, '.claude', 'skills')
+    const profileHome = join(root, 'profile', 'config')
+    const account = join(profileHome, 'skills')
+    writeSkill(join(personal, 'foo'), 'personal foo')
+    writeSkill(join(personal, 'clash'), 'personal clash')
+    writeSkill(join(personal, 'synced', 'other-account'), 'other account')
+    writeSkill(join(account, 'synced', 'this-account'), 'this account')
+    writeSkill(join(account, 'clash'), 'account clash')
+
+    const first = await provisionClaudeProfile({ profileHome, userHome })
+
+    expect(first.surfaces.skills).toBe('linked')
+    expect(realpathSync(join(account, 'foo'))).toBe(realpathSync(join(personal, 'foo')))
+    expect(readFileSync(join(account, 'clash', 'SKILL.md'), 'utf8')).toBe('account clash')
+    expect(readdirSync(join(account, 'synced'))).toEqual(['this-account'])
+    expect(readdirSync(join(personal, 'synced'))).toEqual(['other-account'])
+
+    const second = await provisionClaudeProfile({ profileHome, userHome })
+    expect(second.surfaces.skills).toBe('unchanged')
+  })
+
+  it('removes only its own links to skills gone from the personal folder', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-claude-provision-'))
+    const userHome = join(root, 'home')
+    const personal = join(userHome, '.claude', 'skills')
+    const shared = join(userHome, '.agents', 'skills')
+    const profileHome = join(root, 'profile', 'config')
+    const account = join(profileHome, 'skills')
+    const provision = () => provisionClaudeProfile({ profileHome, userHome })
+    writeSkill(join(shared, 'foo'), 'shared foo')
+    writeSkill(join(personal, 'bar'), 'personal bar')
+    mkdirSync(account, { recursive: true })
+    symlinkSync(join(personal, '.mine'), join(account, '.mine'), 'junction')
+    symlinkSync(join(personal, 'synced'), join(account, 'synced'), 'junction')
+    symlinkSync(join(shared, 'foo'), join(personal, 'foo'), 'junction')
+    symlinkSync(join(shared, 'foo'), join(account, 'mine'), 'junction')
+    symlinkSync(join(root, 'unmounted', 'gone'), join(account, 'gone'), 'junction')
+    await provision()
+    expect(readdirSync(account).sort()).toEqual(['.mine', 'bar', 'foo', 'gone', 'mine', 'synced'])
+
+    unlinkSync(join(personal, 'foo'))
+    await provision()
+    expect(readdirSync(account).sort()).toEqual(['.mine', 'bar', 'gone', 'mine', 'synced'])
+    expect(readFileSync(join(shared, 'foo', 'SKILL.md'), 'utf8')).toBe('shared foo')
+
+    rmSync(personal, { recursive: true })
+    const report = await provision()
+    expect(readdirSync(account).sort()).toEqual(['.mine', 'gone', 'mine', 'synced'])
+    expect(report.warnings).toEqual([])
   })
 })
 
@@ -350,6 +411,57 @@ it('keeps credentialed MCP definitions intact across settings and global and pro
       JSON.parse(wrap({ ...current, public: incoming.public }, state))
     )
   }
+})
+
+it('keeps project MCP servers added on the account and drops copies the default removed', async () => {
+  const fixture = profileFixture()
+  const source = join(fixture.userHome, '.claude.json')
+  const target = join(fixture.profileHome, '.claude.json')
+  const wrap = (mcpServers: unknown): string =>
+    JSON.stringify({ projects: { repo: { mcpServers } } })
+  const own = {
+    added: { command: 'mine' },
+    edited: { command: 'tool', args: ['mine'] },
+    signedIn: { type: 'http', url: 'https://mcp.test', headers: { Authorization: 'mine' } }
+  }
+  const copies = {
+    edited: { command: 'tool' },
+    removed: { command: 'old' },
+    signedIn: { type: 'http', url: 'https://mcp.test' }
+  }
+  writeFileSync(source, wrap(copies))
+  await provisionClaudeProfile(fixture)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(JSON.parse(wrap(copies)))
+
+  writeFileSync(target, wrap({ removed: copies.removed, ...own }))
+  writeFileSync(source, wrap({}))
+  for (let run = 0; run < 2; run++) {
+    await provisionClaudeProfile(fixture)
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(JSON.parse(wrap(own)))
+  }
+
+  // Added again on the account, the same server is no longer a copy.
+  writeFileSync(target, wrap({ removed: copies.removed }))
+  await provisionClaudeProfile(fixture)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(
+    JSON.parse(wrap({ removed: copies.removed }))
+  )
+})
+
+it('keeps MCP servers added on the account when no record of copies exists', async () => {
+  const fixture = profileFixture()
+  const target = join(fixture.profileHome, '.claude.json')
+  const wrap = (mcpServers: unknown): string =>
+    JSON.stringify({ mcpServers, projects: { repo: { mcpServers } } })
+  writeFileSync(join(fixture.userHome, '.claude.json'), wrap({ shared: { command: 'new' } }))
+  writeFileSync(target, wrap({ added: { command: 'mine' }, shared: { command: 'old' } }))
+  await provisionClaudeProfile(fixture)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    mcpServers: { added: { command: 'mine' }, shared: { command: 'new' } },
+    projects: {
+      repo: { mcpServers: { added: { command: 'mine' }, shared: { command: 'new' } } }
+    }
+  })
 })
 
 it.skipIf(process.platform === 'win32')(

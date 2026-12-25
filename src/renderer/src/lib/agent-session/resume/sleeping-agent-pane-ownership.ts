@@ -18,10 +18,7 @@ import {
   activationTreatsNoteAsFinished,
   isWorkspaceSleepRecord
 } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
-import {
-  isPaneResumingInPlace,
-  isPaneSpawnDeferred
-} from '../../../components/terminal-pane/session-restore/spawn-deferral/pane-spawn-deferral-registry'
+import { isPaneResumingInPlace, isPaneSpawnDeferred } from './pane-spawn-deferral-registry'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -201,7 +198,7 @@ export function recordPaneIsOwnedByPreservedPane(
     if (sshPty && state.sshConnectionStates.get(sshPty.connectionId)?.status !== 'connected') {
       return true
     }
-    // In-place restart clears bindings with either layout owner; its active start still owns the session.
+    // In-place restart clears bindings; its active start still owns the session.
     if (isPaneResumingInPlace(record.paneKey)) {
       return true
     }

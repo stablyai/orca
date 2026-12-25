@@ -20,7 +20,3 @@ export function throwIfFileListingCancelled(signal?: AbortSignal): void {
     throw fileListingCancellationError(signal)
   }
 }
-
-export function isFileListingCancellation(error: unknown): boolean {
-  return error instanceof FileListingCancelledError
-}

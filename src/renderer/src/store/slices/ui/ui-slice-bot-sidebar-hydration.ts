@@ -3,6 +3,7 @@ import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-h
 import { normalizeSidebarThreadsPosition } from '../../../../../shared/sidebar-section-order'
 import { normalizeBotSidebarView } from '../../../../../shared/bots/bot-sidebar-view'
 import { normalizeBotChatFolds } from '../../../../../shared/bots/bot-chat-tree'
+import { normalizeBotGroupItemsEverywhere } from '../../../../../shared/bots/bot-group-items-scope-choice'
 import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
 import { hydrateBotItemActivityMarks } from './bot-item-activity-marks-write'
 import type { UISlice } from './ui-slice-contract'
@@ -20,6 +21,7 @@ export function hydrateBotSidebarState(
   | 'hideBotCreatedWorkspaces'
   | 'botSidebarView'
   | 'botChatFolds'
+  | 'botGroupItemsEverywhere'
   | 'botItemActivityMarks'
   | 'sidebarBotsHeight'
   | 'sidebarThreadsHeight'
@@ -30,6 +32,7 @@ export function hydrateBotSidebarState(
     hideBotCreatedWorkspaces: ui.hideBotCreatedWorkspaces !== false,
     botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
     botChatFolds: normalizeBotChatFolds(ui.botChatFolds),
+    botGroupItemsEverywhere: normalizeBotGroupItemsEverywhere(ui.botGroupItemsEverywhere),
     botItemActivityMarks: hydrateBotItemActivityMarks(ui.botItemActivityMarks, localMarks),
     sidebarBotsHeight: normalizeSidebarBotsHeight(ui.sidebarBotsHeight),
     sidebarThreadsHeight: normalizeSidebarBotsHeight(ui.sidebarThreadsHeight),

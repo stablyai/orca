@@ -7,7 +7,7 @@ import type { DeviceRegistry } from './pairing/device-registry'
 import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { TokenDeviceEntry } from './pairing/device-entry'
+import type { AccountPhone, TokenDeviceEntry } from './pairing/device-entry'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
 import type { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import type {
@@ -100,15 +100,14 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     if (!current) {
       return false
     }
+    // Switching account/host must durably revoke the old cloud credential family even while that account is offline.
     if (
       current.relayBinding &&
       (current.relayBinding.relayHostId !== binding.relayHostId ||
-        current.relayBinding.ownerIdentityKey !== binding.ownerIdentityKey)
+        current.relayBinding.ownerIdentityKey !== binding.ownerIdentityKey) &&
+      !this.queueRelayDeviceRevoke(current.relayBinding)
     ) {
-      // Switching account/host must durably revoke the old cloud credential family even while that account is offline.
-      if (!this.queueRelayDeviceRevoke(current.relayBinding)) {
-        return false
-      }
+      return false
     }
     const updated =
       (share
@@ -212,7 +211,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     this.detachRelayHostsChanges = detachers.length
       ? () => detachers.forEach((detach) => detach())
       : null
-    this.runtime.setPairedWorkspaceContextSource(this.mobileRelayHostCatalog)
+    this.runtime.activeWorkspaceContext.setPairedSource(this.mobileRelayHostCatalog)
   }
 
   protected listRelayedPhones(): DelegatedPhone[] | null {
@@ -263,7 +262,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     // Pre-allocated id for automatic Relay offers whose invite mints before persisting to orca-devices.json.
     deviceId?: string
     // A new offer beside any other (PendingOfferOptions).
-    separate?: boolean
+    accountPhone?: AccountPhone
   }):
     | PairingOfferUnavailable
     | {
@@ -291,13 +290,13 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         {
           offerTtlMs: args.offerTtlMs,
           createdByDeviceId: args.createdByDeviceId,
-          separate: args.separate,
+          accountPhone: args.accountPhone,
           ...(args.deviceId ? { deviceId: args.deviceId } : {})
         }
       ] as const
       device = args.rotate
         ? deviceRegistry.rotatePendingDevice(...argsList)
-        : args.separate
+        : args.accountPhone
           ? deviceRegistry.addDevice(...argsList)
           : deviceRegistry.getOrCreatePendingDevice(...argsList)
     } catch (error) {
@@ -321,16 +320,6 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       webClientUrl:
         this.webClientRoot && scope === 'runtime' ? createWebClientUrl(endpoint, pairingUrl) : null,
       offerExpiresAt: device.offerExpiresAt ?? null
-    }
-  }
-
-  protected queueOrRetainRelayDeviceRevoke(deviceId: string, binding: RelayDeviceBinding): void {
-    if (!this.queueRelayDeviceRevoke(binding)) {
-      try {
-        this.deviceRegistry?.setRelayBinding(deviceId, binding)
-      } catch (error) {
-        console.error('[runtime] Failed to retain an unrevoked Relay binding:', error)
-      }
     }
   }
 }

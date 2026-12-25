@@ -10,7 +10,7 @@ import {
 import { orchestrationMailNotice } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
-import type { StructuredSendAnswer } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+import type { StructuredSendAnswer } from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import { readCrewApprovals } from '../../crew/crew-query'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'

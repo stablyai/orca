@@ -1,4 +1,4 @@
-// Slice 10: with the bridge offline, Move is the way out of an offline project, so the run itself
+// With the bridge offline, Move is the way out of an offline project, so the run itself
 // must still read it. Everything outside the run keeps refusing it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WslMoveDriverDeps } from './execution/wsl-move-driver-ports'
