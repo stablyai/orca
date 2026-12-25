@@ -9,6 +9,10 @@ import {
   CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
 } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../../../shared/agent-accounts/claude/claude-sign-in-link'
+import type {
+  ClaudeRateLimitAccountsState,
+  CodexRateLimitAccountsState
+} from '../../../../../shared/agent-accounts/managed-account-types'
 import {
   createClaudeAccountActionRunner,
   createCodexAccountActionRunner,
@@ -32,13 +36,22 @@ vi.mock('@/lib/provider-accounts/claude-account-switch-sessions', () => ({
 const toastError = vi.spyOn(toast, 'error')
 const toastDismiss = vi.spyOn(toast, 'dismiss')
 
+function isZeroArgHandler(value: unknown): value is () => void {
+  return typeof value === 'function' && value.length === 0
+}
+
 function getRetryToast(index = 0): { id: string | number | undefined; onClick: () => void } {
   const options = toastError.mock.calls[index]?.[1]
   const action = options?.action
-  if (!action || typeof action !== 'object' || !('onClick' in action)) {
+  if (
+    !action ||
+    typeof action !== 'object' ||
+    !('onClick' in action) ||
+    !isZeroArgHandler(action.onClick)
+  ) {
     throw new Error('Expected Try again toast action')
   }
-  return { id: options.id, onClick: action.onClick as () => void }
+  return { id: options.id, onClick: action.onClick }
 }
 
 function createDeferred<T>() {
@@ -115,6 +128,7 @@ describe('stale sign-in retry toasts', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    vi.unstubAllGlobals()
   })
 
   it('dismisses an old Codex Try again toast and ignores its click once a newer sign-in starts', async () => {
@@ -131,7 +145,7 @@ describe('stale sign-in retry toasts', () => {
       await pane.codex('adding', firstOp)
       const retryToast = getRetryToast()
 
-      const second = createDeferred<{ accounts: []; activeAccountId: string }>()
+      const second = createDeferred<CodexRateLimitAccountsState>()
       rejectActive = second.reject
       const secondOp = vi.fn(() =>
         trackAccountAddition('codex', pane.accountOwner, pane.accountRuntime, () => second.promise)
@@ -148,7 +162,7 @@ describe('stale sign-in retry toasts', () => {
       await cancelAccountAddition('codex', cancelLocal)
       expect(cancelLocal).toHaveBeenCalledTimes(1)
 
-      const result = { accounts: [] as [], activeAccountId: 'acc-2' }
+      const result: CodexRateLimitAccountsState = { accounts: [], activeAccountId: 'acc-2' }
       second.resolve(result)
       await secondRun
       expect(pane.setCodexAccounts).toHaveBeenCalledWith(result)
@@ -176,7 +190,7 @@ describe('stale sign-in retry toasts', () => {
       await pane.claude('adding', firstOp)
       const retryToast = getRetryToast()
 
-      const second = createDeferred<{ accounts: []; activeAccountId: string }>()
+      const second = createDeferred<ClaudeRateLimitAccountsState>()
       rejectActive = second.reject
       const secondOp = vi.fn(() =>
         trackAccountAddition('claude', pane.accountOwner, pane.accountRuntime, () => second.promise)
@@ -188,7 +202,7 @@ describe('stale sign-in retry toasts', () => {
       expect(pane.setClaudeAction.mock.calls).toEqual([['adding'], ['idle'], ['adding']])
       expect(firstOp).toHaveBeenCalledTimes(1)
 
-      const result = { accounts: [] as [], activeAccountId: 'acc-2' }
+      const result: ClaudeRateLimitAccountsState = { accounts: [], activeAccountId: 'acc-2' }
       second.resolve(result)
       await secondRun
       expect(pane.setClaudeAccounts).toHaveBeenCalledWith(result)
@@ -233,7 +247,7 @@ describe('stale sign-in retry toasts', () => {
     // Remount while loading, click old toast to queue it, then start a newer sign-in before roster loads.
     const unmountLoading = pane2.mount(false)
     staleClick()
-    const newer = createDeferred<{ accounts: []; activeAccountId: string }>()
+    const newer = createDeferred<ClaudeRateLimitAccountsState>()
     const newerRun = pane2.claude('reauth:b', () => newer.promise)
     unmountLoading()
 
@@ -254,7 +268,7 @@ describe('stale sign-in retry toasts', () => {
       claudeAccountsLoaded: true,
       rosterFailed: true
     })
-    const result = { accounts: [] as [], activeAccountId: 'acc-1' }
+    const result: ClaudeRateLimitAccountsState = { accounts: [], activeAccountId: 'acc-1' }
     const op = vi
       .fn()
       .mockRejectedValueOnce(new Error(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE))
@@ -273,8 +287,8 @@ describe('stale sign-in retry toasts', () => {
     const pane = createPane()
     const unmount = pane.mount()
     try {
-      const first = createDeferred<{ accounts: []; activeAccountId: string }>()
-      const second = createDeferred<{ accounts: []; activeAccountId: string }>()
+      const first = createDeferred<CodexRateLimitAccountsState>()
+      const second = createDeferred<CodexRateLimitAccountsState>()
       const firstRun = pane.codex('reauth:a', () => first.promise)
       const secondRun = pane.codex('reauth:b', () => second.promise)
 
@@ -294,7 +308,7 @@ describe('stale sign-in retry toasts', () => {
 
   it('keeps showing the toast when a retry closes early again inside the toast unmount window', async () => {
     vi.useFakeTimers()
-    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     const container = document.createElement('div')
     document.body.append(container)
     const root = createRoot(container)
