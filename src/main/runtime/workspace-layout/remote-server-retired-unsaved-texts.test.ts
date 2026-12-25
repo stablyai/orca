@@ -267,11 +267,11 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
 
   it('lets the older text go only for a save that carries the open files', async () => {
     downgrade()
-    const patch = (save: Partial<WorkspaceSessionState>): unknown =>
+    const patch = (save: Partial<WorkspaceSessionState>): unknown => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler arguments as the preload sends them.
-      sessionHandlers().get('session:patch')!(
-        ...([{}, save, toRuntimeExecutionHostId(ENV)] as never[])
-      )
+      const args = [{}, save, toRuntimeExecutionHostId(ENV)] as never[]
+      return sessionHandlers().get('session:patch')!(...args)
+    }
     const keptTexts = () => layouts.partitions.overlay.getMerged(ENV)?.openFilesWithDrafts
     await patch({ unifiedTabs: { [WS]: [] } })
     // Were the text to go, it would go once this turn is over.
