@@ -39,7 +39,7 @@ export function useBotTreeFolderHeaderPress(
 }
 
 export type BotSidebarTreeInputs = {
-  list: Pick<SidebarList, 'rows' | 'grouped' | 'arranged' | 'facts'>
+  list: Pick<SidebarList, 'rows' | 'grouped' | 'arranged' | 'facts' | 'pinned'>
   activeGroupId: string | null | undefined
   botWorkspaceId: string | null
   isActiveHome: ReturnType<typeof useBotsActiveHome>['isActiveHome']
@@ -70,11 +70,21 @@ export function useBotSidebarTree(
   const activeEntryId = treeEnabled && inputs ? (previewId ?? findActiveEntryId(inputs)) : undefined
   const rows = treeList?.rows
   const parents = treeList?.grouped?.byKey
+  const pinned = treeList?.pinned?.own
   const facts = treeList?.facts
-  const geometry = useMemo(
-    () => (rows ? botSidebarTreeBranches(rows, parents, activeEntryId) : null),
-    [rows, parents, activeEntryId]
-  )
+  const geometry = useMemo(() => {
+    if (!rows) {
+      return null
+    }
+    if (!pinned?.size || !parents) {
+      return botSidebarTreeBranches(rows, parents, activeEntryId)
+    }
+    const displayedParents = new Map(parents)
+    for (const id of pinned) {
+      displayedParents.delete(id)
+    }
+    return botSidebarTreeBranches(rows, displayedParents, activeEntryId)
+  }, [rows, parents, pinned, activeEntryId])
   const factById = useMemo(
     () => new Map(facts?.map((fact) => [botSidebarEntryKey(fact.bot), fact])),
     [facts]

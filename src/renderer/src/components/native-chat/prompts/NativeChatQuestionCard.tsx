@@ -268,18 +268,10 @@ export function NativeChatQuestionCard({
       return true
     }
   )
-  const cancel = onCancel
-    ? (): void => {
-        autoAdvance.cancel()
-        onCancel()
-      }
-    : undefined
-  const collapse = onCollapse
-    ? (): void => {
-        autoAdvance.cancel()
-        onCollapse()
-      }
-    : undefined
+  const stopThen = (fn: (() => void) | undefined): (() => void) | undefined =>
+    fn ? () => (autoAdvance.cancel(), fn()) : undefined
+  const cancel = stopThen(onCancel)
+  const collapse = stopThen(onCollapse)
 
   return (
     <div
@@ -315,90 +307,94 @@ export function NativeChatQuestionCard({
           {joinedAbove}
           <div
             ref={surfaceRef}
-            data-native-chat-dock-clip
-            className={nativeChatQuestionSurfaceClassName(joinedAbove !== null, typedOnly, look)}
+            className={nativeChatQuestionSurfaceClassName(joinedAbove !== null, look)}
           >
-            <NativeChatQuestionCardHeader
-              steps={prompt.questions.map((_, i) => ({ answered: answeredAt(i) }))}
-              index={index}
-              icon={!typedOnly}
-              question={
-                look?.renderQuestion ? (
-                  look.renderQuestion(q.question)
-                ) : (
-                  <NativeChatQuestionText
-                    content={q.question}
-                    className="break-words [overflow-wrap:anywhere] [&_p]:my-0 [&_.native-chat-p+p]:mt-2"
-                  />
-                )
-              }
-              disabled={isSubmitting}
-              cancelDisabled={isCancelling}
-              onGoTo={goTo}
-              onCollapse={collapse}
-              onCancel={cancel}
-            />
-            {look?.header}
             <div
-              data-native-chat-dock-unsqueezed
-              // Short of room, the whole card scrolls together so its question and actions stay reachable.
-              className="native-chat-question-card-body flex min-h-0 shrink-0 flex-col overflow-visible"
+              data-native-chat-dock-clip
+              data-native-chat-typed-only={typedOnly || undefined}
+              className="native-chat-question-card-scroll scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
             >
-              {q.options.length > 0 ? (
-                // Padded so each tile's outside focus outline clears the scroll clip.
-                <div
-                  // Two choices stay in view to compare before the transcript keeps its larger share.
-                  data-native-chat-dock-floor-items={2}
-                  className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-3.5 pt-2.5 pb-1"
-                >
-                  <div data-native-chat-dock-content className="flex flex-col gap-1.5">
-                    {q.options.map((opt, i) => (
-                      <NativeChatQuestionOption
-                        key={`${i}:${opt.label}`}
-                        badge={String(i + 1)}
-                        label={opt.label}
-                        description={opt.description}
-                        preview={opt.preview}
-                        selected={(selections[index] ?? []).includes(i)}
-                        disabled={isSubmitting}
-                        onSelect={() => pickOption(i)}
-                        onEnter={() => pickOption(i, 'enter')}
-                      />
-                    ))}
+              <NativeChatQuestionCardHeader
+                steps={prompt.questions.map((_, i) => ({ answered: answeredAt(i) }))}
+                index={index}
+                icon={!typedOnly}
+                question={
+                  look?.renderQuestion ? (
+                    look.renderQuestion(q.question)
+                  ) : (
+                    <NativeChatQuestionText
+                      content={q.question}
+                      className="break-words [overflow-wrap:anywhere] [&_p]:my-0 [&_.native-chat-p+p]:mt-2"
+                    />
+                  )
+                }
+                disabled={isSubmitting}
+                cancelDisabled={isCancelling}
+                onGoTo={goTo}
+                onCollapse={collapse}
+                onCancel={cancel}
+              />
+              {look?.header}
+              <div
+                data-native-chat-dock-unsqueezed
+                className="native-chat-question-card-body flex min-h-0 shrink-0 flex-col overflow-visible"
+              >
+                {q.options.length > 0 ? (
+                  // Padded so each tile's outside focus outline clears the scroll clip.
+                  <div
+                    // Two choices stay in view to compare before the transcript keeps its larger share.
+                    data-native-chat-dock-floor-items={2}
+                    className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-3.5 pt-2.5 pb-1"
+                  >
+                    <div data-native-chat-dock-content className="flex flex-col gap-1.5">
+                      {q.options.map((opt, i) => (
+                        <NativeChatQuestionOption
+                          key={`${i}:${opt.label}`}
+                          badge={String(i + 1)}
+                          label={opt.label}
+                          description={opt.description}
+                          preview={opt.preview}
+                          selected={(selections[index] ?? []).includes(i)}
+                          disabled={isSubmitting}
+                          onSelect={() => pickOption(i)}
+                          onEnter={() => pickOption(i, 'enter')}
+                        />
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ) : null}
-              {questionAllowsOther ? (
-                <NativeChatQuestionAnswerField
-                  step={index}
-                  multiline={freeTextInput?.multiline === true}
-                  compact={typedOnly}
-                  value={otherText[index] ?? ''}
-                  chosen={currentTypedAnswerChosen}
-                  disabled={isSubmitting}
-                  takesFocus={q.options.length === 0}
-                  placeholder={answerPlaceholder}
-                  inputRef={answerInputRef}
-                  onChange={(value) => setOther(index, value)}
-                  onPointerChoose={() => {
-                    autoAdvance.cancel()
-                    if ((otherText[index] ?? '').trim().length > 0) {
-                      chooseTypedAnswer(index)
-                    }
-                  }}
-                  onEnter={() => confirm(true)}
-                  attach={takesFiles ? attachments : undefined}
-                  onAttachStart={autoAdvance.cancel}
-                />
-              ) : null}
-              {attachments && takesFiles ? (
-                <NativeChatQuestionAttachmentChips
-                  className={cn('mt-2.5', typedOnly ? 'mx-1.5' : 'mx-3.5')}
-                  files={attachments.list(index)}
-                  hostEnvironmentId={attachments.hostEnvironmentId}
-                  onRemove={isSubmitting ? undefined : attachments.remove}
-                />
-              ) : null}
+                ) : null}
+                {questionAllowsOther ? (
+                  <NativeChatQuestionAnswerField
+                    step={index}
+                    multiline={freeTextInput?.multiline === true}
+                    compact={typedOnly}
+                    value={otherText[index] ?? ''}
+                    chosen={currentTypedAnswerChosen}
+                    disabled={isSubmitting}
+                    takesFocus={q.options.length === 0}
+                    placeholder={answerPlaceholder}
+                    inputRef={answerInputRef}
+                    onChange={(value) => setOther(index, value)}
+                    onPointerChoose={() => {
+                      autoAdvance.cancel()
+                      if ((otherText[index] ?? '').trim().length > 0) {
+                        chooseTypedAnswer(index)
+                      }
+                    }}
+                    onEnter={() => confirm(true)}
+                    attach={takesFiles ? attachments : undefined}
+                    onAttachStart={autoAdvance.cancel}
+                  />
+                ) : null}
+                {attachments && takesFiles ? (
+                  <NativeChatQuestionAttachmentChips
+                    className={cn('mt-2.5', typedOnly ? 'mx-1.5' : 'mx-3.5')}
+                    files={attachments.list(index)}
+                    hostEnvironmentId={attachments.hostEnvironmentId}
+                    onRemove={isSubmitting ? undefined : attachments.remove}
+                  />
+                ) : null}
+              </div>
             </div>
             <div
               data-native-chat-dock-pinned

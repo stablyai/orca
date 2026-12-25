@@ -39,6 +39,7 @@ import { BotSidebarTreeRails } from './BotSidebarTreeRails'
 import './bot-sidebar-tree.css'
 
 const ESTIMATED_ENTRY_HEIGHT = 48
+const PINNED_GAP = 12
 
 function sidebarList(node: HTMLDivElement | null): HTMLDivElement | null {
   return node?.closest<HTMLDivElement>('[data-bot-sidebar-list]') ?? null
@@ -121,10 +122,13 @@ export function BotSidebarVirtualRows<
   drag,
   revealId,
   previewId,
+  gapBefore,
   renderEntry,
   appearance
 }: {
   entries: readonly Entry[]
+  /** The first row after Pinned. */
+  gapBefore?: number
   getPendingEntry?: () => Promise<unknown> | null
   draggingId: string | null
   /** Set while several rows are dragged. */
@@ -263,6 +267,7 @@ export function BotSidebarVirtualRows<
             ) : null
           }
           const shift = gap?.shiftOf(index) ?? 0
+          const paddingTop = index > 0 && index === gapBefore && !inHand ? PINNED_GAP : undefined
           const branch = tree?.branches.get(entry.id)
           const rowRef =
             focusRequest?.entryId === entry.id
@@ -271,8 +276,9 @@ export function BotSidebarVirtualRows<
                 ? revealOnMount
                 : undefined
           const rowStyle: (CSSProperties & { '--bot-tree-depth'?: number }) | undefined =
-            shift || branch
+            shift || paddingTop || branch
               ? {
+                  paddingTop,
                   transform: shift ? `translateY(${shift}px)` : undefined,
                   '--bot-tree-depth': branch?.depth
                 }
@@ -292,6 +298,7 @@ export function BotSidebarVirtualRows<
                   drag && 'transition-transform duration-150 ease-out'
                 ) || undefined
               }
+              // Inline, so a drag can leave the gap out without asking for layout.
               style={rowStyle}
               onFocus={(event) => {
                 if (event.currentTarget.contains(event.target)) {
@@ -328,14 +335,15 @@ function findDropGap(
   }: { measurementsCache: readonly { start: number; end: number; size: number }[] },
   indexById: ReadonlyMap<string, number>,
   draggingId: string,
-  { slot }: BotListDrag
+  { slot, grabbedStays }: BotListDrag
 ): { top: number; shiftOf: (index: number) => number } | null {
   const from = indexById.get(draggingId)
   const source = from === undefined ? undefined : rows[from]
   if (slot === null || from === undefined || !source) {
     return null
   }
-  const { size } = source
+  // A pin that stays put leaves no space for the others to close.
+  const size = grabbedStays ? 0 : source.size
   const down = slot > from
   return {
     top: (rows[slot]?.start ?? rows.at(-1)!.end) - (down ? size : 0),

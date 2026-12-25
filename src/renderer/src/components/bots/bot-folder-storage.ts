@@ -8,6 +8,7 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { readFolderLayout, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
+import { isBotPin, readBotPins, saveBotPins } from './bot-pins'
 import {
   BOT_FOLDER_KEY as key,
   notifyBotFolders,
@@ -179,9 +180,55 @@ export function unfoldBotFolder(
   current: () => boolean,
   expectedFolder?: { id: string; onFailure: () => void }
 ): boolean {
-  const original = findEntryFolder(readBotFolders(), entryId, expectedFolder?.id)
-  if (!original || (expectedFolder && !current())) {
-    expectedFolder?.onFailure()
+  if (expectedFolder) {
+    return unfoldAvatarFolder(entryId, current, expectedFolder)
+  }
+  if (isSecondaryAppWindow()) {
+    const { collapsedGroups } = useAppStore.getState()
+    const folder = read().layout.folders.find(
+      ({ id, keys }) => keys.includes(entryId) && collapsedGroups.has(botFolderFoldKey(id))
+    )
+    if (folder) {
+      toggleBotFolder(folder)
+    }
+    return folder !== undefined
+  }
+  const direct = isBotPin(entryId)
+  const pinsFolded = readBotPins().folded
+  // Pinned opens for its own rows only: a pin, or a member of a pinned folder, open or not.
+  const opens = (f: BotFolder) => f.folded || (pinsFolded && isBotPin(`folder:${f.id}`))
+  const folders = direct ? [] : read().layout.folders
+  const original = folders.find((f) => opens(f) && f.keys.includes(entryId))
+  const listed = direct || isBotPin(`folder:${original?.id}`)
+  const opensPins = pinsFolded && listed && current()
+  if (opensPins) {
+    saveBotPins(() => ({ folded: false }))
+  }
+  const containsEntry = (f: BotFolder) => f.folded && f.keys.includes(entryId)
+  if (!original?.folded) {
+    return opensPins
+  }
+  void saveFolders((layout) => {
+    const folder = layout.folders.find(containsEntry)
+    if (!current() || !folder || folder.id !== original.id) {
+      return layout
+    }
+    return {
+      ...layout,
+      folders: layout.folders.map((f) => (f === folder ? { ...f, folded: false } : f))
+    }
+  })
+  return true
+}
+
+function unfoldAvatarFolder(
+  entryId: string,
+  current: () => boolean,
+  expectedFolder: { id: string; onFailure: () => void }
+): boolean {
+  const original = findEntryFolder(readBotFolders(), entryId, expectedFolder.id)
+  if (!original || !current()) {
+    expectedFolder.onFailure()
     return false
   }
   if (!isFolded(original)) {
@@ -194,7 +241,7 @@ export function unfoldBotFolder(
   void saveFolders((layout) => {
     const folder = findEntryFolder(layout.folders, entryId, original.id)
     if (!folder || !current()) {
-      expectedFolder?.onFailure()
+      expectedFolder.onFailure()
       return layout
     }
     if (!folder.folded) {
@@ -205,11 +252,7 @@ export function unfoldBotFolder(
       folders: layout.folders.map((f) => (f === folder ? { ...f, folded: false } : f))
     }
   }).then((saved) => {
-    if (
-      !saved &&
-      expectedFolder &&
-      readBotFolderEntryFolded(entryId, expectedFolder.id) !== false
-    ) {
+    if (!saved && readBotFolderEntryFolded(entryId, expectedFolder.id) !== false) {
       expectedFolder.onFailure()
     }
   })

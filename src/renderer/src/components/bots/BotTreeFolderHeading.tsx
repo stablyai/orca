@@ -1,4 +1,4 @@
-import { useId, type CSSProperties, type ReactNode } from 'react'
+import { useId, type CSSProperties, type KeyboardEventHandler, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, CircleAlert, Folder } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -17,7 +17,9 @@ export function BotTreeFolderHeading({
   tree,
   unread,
   permissions,
+  asking,
   onReview,
+  onKeyDown,
   menu,
   dragMemberCount
 }: {
@@ -25,7 +27,9 @@ export function BotTreeFolderHeading({
   tree: BotSidebarTree
   unread: boolean
   permissions: ReadonlySet<string>
+  asking: readonly Entry[]
   onReview: (review: FolderReview) => void
+  onKeyDown: KeyboardEventHandler<HTMLButtonElement>
   menu: ReactNode
   dragMemberCount?: number
 }) {
@@ -47,6 +51,7 @@ export function BotTreeFolderHeading({
         className="pointer-events-none flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
         aria-expanded={!folder.folded}
         aria-describedby={countLabelId}
+        onKeyDown={onKeyDown}
       >
         <Chevron
           aria-hidden
@@ -76,8 +81,8 @@ export function BotTreeFolderHeading({
       </button>
       {folder.folded && (
         <div className={cn('contents', hideInDragPreview)}>
-          <TreeFolderAttention members={members} permissions={permissions} onReview={onReview} />
-          <BotTreeFolderFaces folderId={folder.id} members={members} tree={tree} />
+          <TreeFolderAttention members={asking} permissions={permissions} onReview={onReview} />
+          <BotTreeFolderFaces folderId={folder.id} members={asking} tree={tree} />
         </div>
       )}
       <div className="shrink-0 can-hover:w-0 can-hover:overflow-hidden can-hover:group-hover/bot-tree-folder:w-auto can-hover:focus-within:w-auto can-hover:has-[[data-state=open]]:w-auto">

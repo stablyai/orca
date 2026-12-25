@@ -190,7 +190,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     }
   }
 
-  // Reading a distro's history over 9P would boot it (E9); the WSL lane owns those homes.
+  // Reading a distro's history over 9P would boot it; the WSL lane owns those homes.
   protected isHostHistorySourceInWsl(): boolean {
     // The home the lanes actually read: the setting, else the system home they fall back to.
     const sourceHome =

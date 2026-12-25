@@ -7,13 +7,23 @@ import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { showBotSidebarRow } from './reveal-bot-sidebar-row'
 import type { useBotSidebarList } from './use-bot-sidebar-list'
 
-type RevealList = Pick<ReturnType<typeof useBotSidebarList>, 'arranged' | 'grouped'>
+type RevealList = Pick<ReturnType<typeof useBotSidebarList>, 'arranged' | 'grouped' | 'pinned'>
 
 type FocusRequest = {
   entryId: string
   folderId: string
   onLayout: (folded: boolean | undefined) => void
   onMount: RefCallback<HTMLDivElement>
+}
+
+function folderForAvatar(list: RevealList | undefined, entryId: string) {
+  const folder = list?.grouped?.byKey.get(entryId)
+  const pinned = list?.pinned
+  return folder &&
+    !pinned?.own.has(entryId) &&
+    !(pinned?.folded && pinned.own.has(`folder:${folder.id}`))
+    ? folder
+    : undefined
 }
 
 export function useBotTreeAvatarReveal(
@@ -24,7 +34,7 @@ export function useBotTreeAvatarReveal(
   const pending = useRef<AbortController | null>(null)
   useLayoutEffect(() => () => pending.current?.abort(), [])
 
-  const folder = request ? list?.grouped?.byKey.get(request.entryId) : undefined
+  const folder = request ? folderForAvatar(list, request.entryId) : undefined
   const targetFolder =
     request &&
     folder?.id === request.folderId &&
@@ -36,7 +46,7 @@ export function useBotTreeAvatarReveal(
   const revealEntry = (bot: BotRef, folderId: string): void => {
     const entryId = botSidebarEntryKey(bot)
     const element = getList()
-    const parent = list?.grouped?.byKey.get(entryId)
+    const parent = folderForAvatar(list, entryId)
     pending.current?.abort()
     if (!element || parent?.id !== folderId || !hasLayoutBox(element)) {
       pending.current = null
