@@ -211,7 +211,10 @@ it('keeps only the newer text when a second window typed on', () => {
 
 const waitingDraft = (text: string, filePath?: string) =>
   Object.fromEntries(
-    Object.entries(draft(text, filePath)).map(([key, file]) => [key, { ...file, waiting: true }])
+    Object.entries(draft(text, filePath)).map(([key, file]) => [
+      key,
+      { ...file, waiting: true as const }
+    ])
   )
 
 it('keeps the texts a window holds but shows in no tab, over two disconnects', () => {
