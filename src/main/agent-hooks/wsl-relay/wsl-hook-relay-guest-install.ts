@@ -1,5 +1,6 @@
 import {
   WSL_HOOK_FS_METHODS,
+  WSL_POLYTOKEN_ADMISSION_METHOD,
   wslHookRelayEndpointFilePath
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
@@ -34,6 +35,7 @@ type GuestInstallState = {
   lastInstallAt?: number
   lastOpenCodeSettings?: string
   lastPolytokenRoots?: string | null
+  polytokenProfiles?: Set<string>
   // Failed attempts throttle retries without claiming the guest accepted those settings.
   lastAttemptOpenCodeSettings?: string
   lastInstallMux?: SshChannelMultiplexer
@@ -98,7 +100,11 @@ async function installGuestHooksAndPlugins(
     installHooks: deps.installHooks,
     installCodex: deps.installCodex,
     settings: hookSettings,
-    getSettings: deps.managedHookSettings,
+    getSettings: () => (state.mux === mux && !mux.isDisposed() ? deps.managedHookSettings() : null),
+    polytokenProfiles: state.polytokenProfiles,
+    onPolytokenCancelled: () => {
+      state.lastPolytokenRoots = undefined
+    },
     warn: deps.warn
   })
   // Record plugin overlays for PTY environments only while this relay still owns the state.
@@ -187,6 +193,7 @@ export async function installWslRelayGuestFromHome(
     home?: string
     portFallback?: boolean
     boundPort?: number
+    polytokenAdmission?: boolean
   }
   if (homeResult?.ok !== true || typeof homeResult.home !== 'string') {
     throw new Error(`relay for '${state.distro}' returned no home dir`)
@@ -196,6 +203,18 @@ export async function installWslRelayGuestFromHome(
       `[agent-hooks] WSL hook relay (${state.distro}): preferred port occupied in guest; bound ${homeResult.boundPort ?? 'unknown'} (endpoint-file re-coordination)`
     )
   }
+  // Grants belong to this relay, not to a durable script or an unacknowledged rename.
+  const profiles = homeResult.polytokenAdmission === true ? new Set<string>() : undefined
+  state.polytokenProfiles = profiles
+  mux.onRequest(
+    WSL_POLYTOKEN_ADMISSION_METHOD,
+    ({ profile }) =>
+      state.mux === mux &&
+      !mux.isDisposed() &&
+      typeof profile === 'string' &&
+      profiles?.has(profile) === true &&
+      wslPolytokenSettingsKey(deps.managedHookSettings()) !== null
+  )
   state.guestHome = homeResult.home
   state.guestEndpointFilePath = wslHookRelayEndpointFilePath(homeResult.home, instanceKey)
   await runWslRelayGuestInstall(deps, state, mux, homeResult.home)

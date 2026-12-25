@@ -152,6 +152,9 @@ export class WslHookRelayManager {
       }
       if (existing.phase !== 'failed' || Date.now() < existing.cooldownUntil) {
         await existing.startup
+        if (this.states.get(key) === existing && existing.connectedAt && existing.mux) {
+          await maybeRerunWslRelayGuestInstall(this.deps, existing)
+        }
         return
       }
     }

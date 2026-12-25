@@ -23,6 +23,7 @@ import { createRelayPaneRootResolver } from './agent-hooks/presence/relay-pane-r
 import {
   sanitizeWslHookInstanceKey,
   WSL_HOOK_RELAY_INSTANCE_ENV,
+  WSL_POLYTOKEN_ADMISSION_METHOD,
   wslHookRelayEndpointDir
 } from '../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { errorMessage } from '../shared/errors/error-message'
@@ -64,6 +65,12 @@ async function main(): Promise<void> {
     endpointDir: wslHookRelayEndpointDir(homedir(), instanceKey),
     token,
     preferredPort: windowsPort,
+    allowPolytokenProfile: async (profile) =>
+      (await dispatcher.requestPrimary(
+        WSL_POLYTOKEN_ADMISSION_METHOD,
+        { profile },
+        { timeoutMs: 400 }
+      )) === true,
     forwardClaudeAgentView: (body) =>
       dispatcher.requestPrimary(CLAUDE_AGENT_VIEW_RELAY_METHOD, { body }, { timeoutMs: 1000 }),
     forward: (envelope) => publishAgentHookEnvelope(dispatcher, envelope),
@@ -88,6 +95,7 @@ async function main(): Promise<void> {
   dispatcher.onRequest(AGENT_HOOK_INSTALL_PLUGINS_METHOD, async (params) => installPlugins(params))
 
   registerWslHookFsHandlers(dispatcher, homedir(), () => ({
+    polytokenAdmission: true,
     portFallback: hookServer.usedPortFallback,
     boundPort: hookServer.getCoordinates().port
   }))

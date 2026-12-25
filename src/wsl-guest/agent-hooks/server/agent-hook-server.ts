@@ -11,7 +11,6 @@ import {
 import { RelayProviderHookNormalization } from '../status/agent-hook-provider-normalization'
 import { RelayAgentHookCanonicalStatus } from '../status/agent-hook-canonical-status'
 import type {
-  RelayHookForward,
   RelayHookServerOptions,
   RelayHookServerStartOptions
 } from './agent-hook-server-contract'
@@ -67,11 +66,9 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
   // Invariant: keys mirror state.lastStatusByPaneKey, populated/cleared in lockstep.
   private lastEnvelopeMetaByPaneKey = new Map<string, CachedPaneEnvelopeMeta>()
   private readonly spoolBacklog = new RelaySpoolBacklog()
-  private forward: RelayHookForward
-  private readonly forwardClaudeAgentView: RelayHookServerOptions['forwardClaudeAgentView']
+  private readonly client: RelayHookServerOptions
   private isPaneSurfaceRetired: (paneKey: string) => boolean
   private getAgentLaunchToken: (paneKey: string) => string | undefined
-  private readonly readHookRootEvidence: RelayHookServerOptions['readHookRootEvidence']
   private fixedToken: string | undefined
   private preferredPort: number
   private portFallbackApplied = false
@@ -88,11 +85,9 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
     this.endpointFilePath = join(this.endpointDir, getEndpointFileName())
     this.fixedToken = options.token
     this.preferredPort = options.preferredPort ?? 0
-    this.forward = options.forward
-    this.forwardClaudeAgentView = options.forwardClaudeAgentView
+    this.client = { ...options }
     this.isPaneSurfaceRetired = options.isPaneSurfaceRetired ?? (() => false)
     this.getAgentLaunchToken = options.getAgentLaunchToken ?? (() => undefined)
-    this.readHookRootEvidence = options.readHookRootEvidence
     this.configureCanonicalHooks(
       options,
       (paneKey) => this.clearPaneState(paneKey, true),
@@ -130,7 +125,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
     await this.spoolBacklog.drain(this.endpointDir, this.state, this.env, (record) => ({
       providerNormalization: this.providerNormalization,
       checkAgentPresence: (paneKey) => this.checkAgentPresence(paneKey),
-      readHookRootEvidence: this.readHookRootEvidence,
+      readHookRootEvidence: this.client.readHookRootEvidence,
       isCurrent,
       apply: (...args) => this.applyEvent(...args),
       ...this.retryScheduler.expiryTimers.spoolHandlers(this.lastEnvelopeMetaByPaneKey, (row) =>
@@ -150,12 +145,13 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
         handleRelayHookRequest(req, res, {
           isCurrent,
           token: this.token,
-          forwardClaudeAgentView: this.forwardClaudeAgentView,
+          forwardClaudeAgentView: this.client.forwardClaudeAgentView,
+          allowPolytokenProfile: this.client.allowPolytokenProfile,
           env: this.env,
           state: this.state,
           providerNormalization: this.providerNormalization,
           checkAgentPresence: (paneKey) => this.checkAgentPresence(paneKey),
-          readHookRootEvidence: this.readHookRootEvidence,
+          readHookRootEvidence: this.client.readHookRootEvidence,
           isPaneSurfaceRetired: this.isPaneSurfaceRetired,
           getAgentLaunchToken: this.getAgentLaunchToken,
           applyEvent: (...args) => this.applyEvent(...args),
@@ -218,7 +214,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
 
   // Emit cached replays before returning so the response follows every replay notification.
   replayCachedPayloadsForPanes(): number {
-    const { state, lastEnvelopeMetaByPaneKey: metaByPaneKey, isPaneSurfaceRetired, forward } = this
+    const { state, lastEnvelopeMetaByPaneKey: metaByPaneKey, isPaneSurfaceRetired } = this
     return (
       this.spoolBacklog.replayAll({
         state,
@@ -226,7 +222,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
         isPaneSurfaceRetired,
         dropPane: (paneKey) => this.clearPaneState(paneKey),
         checkAgentPresence: (paneKey) => this.checkAgentPresence(paneKey),
-        forward
+        forward: this.client.forward
       }) + this.replayCanonicalHooks()
     )
   }
@@ -306,7 +302,11 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
         clearPaneState: (paneKey) => this.clearPaneState(paneKey),
         clearAssistantMessageRetry: (paneKey) =>
           this.retryScheduler.clearAssistantMessageRetry(paneKey),
-        forward: this.spoolBacklog.forwardFor(this.forward, incoming.paneKey, options.spooledAt),
+        forward: this.spoolBacklog.forwardFor(
+          this.client.forward,
+          incoming.paneKey,
+          options.spooledAt
+        ),
         checkAgentPresence: (paneKey) => this.checkAgentPresence(paneKey),
         cancelPresence: (paneKey) => this.presenceChecks.cancel(paneKey)
       },

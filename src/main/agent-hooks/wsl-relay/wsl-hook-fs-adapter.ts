@@ -2,6 +2,7 @@
 import type { SFTPWrapper, Stats } from 'ssh2'
 
 import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { polytokenProfileFiles } from '../../polytoken/polytoken-profile-files'
 import { polytokenLaunchRoots } from '../../polytoken/polytoken-launch-roots'
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import {
@@ -25,6 +26,8 @@ export async function installWslGuestHooks(options: {
   installHooks: typeof installRemoteManagedAgentHooks
   settings: ManagedHookDetectionSettings
   getSettings: () => ManagedHookDetectionSettings
+  onPolytokenCancelled: () => void
+  polytokenProfiles?: Set<string>
   warn: (message: string) => void
   /** Canonical runtime-host installer for redirected Codex homes. */
   installCodex: (runtimeHomePath: string, distro: string) => Promise<AgentHookInstallStatus | null>
@@ -32,9 +35,19 @@ export async function installWslGuestHooks(options: {
   const { mux, guestHome, codexHomePath, distro, installHooks, settings, warn, installCodex } =
     options
   const key = wslPolytokenSettingsKey(settings)
-  const allowed = key !== null
-  const canInstallPolytoken = () =>
-    allowed && wslPolytokenSettingsKey(options.getSettings()) === key
+  const allowed = key !== null && options.polytokenProfiles !== undefined
+  let cancelled = false
+  const canInstallPolytoken = () => {
+    if (!allowed || cancelled) {
+      return false
+    }
+    if (wslPolytokenSettingsKey(options.getSettings()) !== key) {
+      cancelled = true
+      options.onPolytokenCancelled()
+      return false
+    }
+    return true
+  }
   let detected
   try {
     detected = readManagedHookDetectionResult(
@@ -84,8 +97,14 @@ export async function installWslGuestHooks(options: {
     ...(claudeVersion ? { claudeVersion } : {}),
     spoolClaudeToolEvents: true
   })
-  const polytoken = results.find((r) => r.agent === 'polytoken' && r.state === 'error')
-  if (polytoken?.detail) {
+  const polytoken = results.find((r) => r.agent === 'polytoken')
+  if (polytoken?.state === 'installed' && canInstallPolytoken()) {
+    options.polytokenProfiles?.add(polytokenProfileFiles(polytoken.configPath).id)
+  }
+  if (polytoken?.state === 'skipped') {
+    options.onPolytokenCancelled()
+  }
+  if (polytoken?.state === 'error' && polytoken.detail) {
     warn(`[agent-hooks] WSL Polytoken hook install for '${distro}': ${polytoken.detail}`)
   }
   const failed = results.filter((r) => r.state === 'error').length

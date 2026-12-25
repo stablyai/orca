@@ -7,7 +7,7 @@ import { SCRIPT_NAME } from './polytoken-hooks-json'
 
 export function polytokenProfileFiles(configPath: string) {
   const id = createHash('sha256').update(configPath).digest('hex')
-  return { script: `polytoken-${id}-hook.sh`, template: `polytoken-${id}-hooks.json` }
+  return { id, script: `polytoken-${id}-hook.sh`, template: `polytoken-${id}-hooks.json` }
 }
 
 export const PROFILE_HEADER = '# orca-polytoken-root: '

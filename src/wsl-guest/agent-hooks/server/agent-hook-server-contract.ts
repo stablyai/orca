@@ -18,6 +18,7 @@ export type RelayHookServerOptions = {
   preferredPort?: number
   forwardUnavailable?: (envelope: AgentHookUnavailableEnvelope) => void
   forward: RelayHookForward
+  allowPolytokenProfile?: (profile: string) => Promise<boolean>
   forwardClaudeAgentView?: (body: unknown) => Promise<unknown>
   // Retired pane posts own no client surface; absent this callback, forward everything for legacy listeners without PTY state.
   getTmuxManagedPty?: (paneKey: string) => Promise<TmuxManagedPty | null>

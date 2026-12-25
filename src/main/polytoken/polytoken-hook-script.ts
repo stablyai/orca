@@ -1,3 +1,8 @@
+import { WSL_POLYTOKEN_ADMISSION_PATH } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import {
+  posixCurlCommand,
+  resolveEndpointCurlConfigLines
+} from '../agent-hooks/installation/scripts/posix-hook-curl-config'
 import { PROFILE_HEADER } from './polytoken-profile-files'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
@@ -7,7 +12,7 @@ import {
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 
 // Empty stdout and exit 0 let blocking hooks proceed even if Orca is unavailable.
-export function polytokenHookScript(directory?: string): string {
+export function polytokenHookScript(directory?: string, wslProfile?: string): string {
   return [
     '#!/bin/sh',
     ...(directory ? [`${PROFILE_HEADER}${Buffer.from(directory).toString('base64url')}`] : []),
@@ -36,6 +41,18 @@ export function polytokenHookScript(directory?: string): string {
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
     'fi',
+    // Publishing a file in WSL grants nothing: only the live desktop may admit an event.
+    ...(wslProfile
+      ? [
+          ...resolveEndpointCurlConfigLines(''),
+          '[ -n "$orca_hook_token_cfg" ] || exit 0',
+          `admission=$(${posixCurlCommand()} -q -s -o /dev/null -w '%{http_code}' -X POST \\`,
+          '  --max-time 0.75 --noproxy 127.0.0.1 -K "$orca_hook_token_cfg" \\',
+          `  -H ${quotePosixShell(`X-Orca-Polytoken-Profile: ${wslProfile}`)} \\`,
+          `  "http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}${WSL_POLYTOKEN_ADMISSION_PATH}") || exit 0`,
+          '[ "$admission" = 204 ] || exit 0'
+        ]
+      : []),
     'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
     '  spool_transition',
     '  exit 0',

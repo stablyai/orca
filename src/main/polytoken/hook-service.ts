@@ -16,6 +16,7 @@ import {
   readTextFileRemote,
   writeTextFileRemoteAtomic
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
+import { getRemoteFileModeOrDefault } from '../agent-hooks/installation/remote/hook-sftp-operations'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import { refreshPolytokenProfile } from '../agent-hooks/installation/agent-home-login-shell'
 import {
@@ -263,12 +264,36 @@ export const polytokenHookService = {
     if (!shouldContinue()) {
       return cancelled()
     }
-    await writeManagedScriptRemote(
-      sftp,
-      script,
-      polytokenHookScript(posix.dirname(configPath)),
-      shouldContinue
+    const content = polytokenHookScript(
+      posix.dirname(configPath),
+      sftp.publishGuarded ? files.id : undefined
     )
-    return shouldContinue() ? next.status : cancelled()
+    const published = await writeManagedScriptRemote(sftp, script, content, shouldContinue)
+    if (!published || !shouldContinue()) {
+      return cancelled()
+    }
+    if (sftp.publishGuarded) {
+      const [rules, installed, mode] = await Promise.all([
+        readTextFileRemote(sftp, configPath),
+        readTextFileRemote(sftp, script),
+        getRemoteFileModeOrDefault(sftp, script, 0)
+      ])
+      if (!shouldContinue()) {
+        return cancelled()
+      }
+      if (
+        !rules ||
+        !hasCurrentPolytokenHooks(rules, script) ||
+        installed !== content ||
+        mode !== 0o755
+      ) {
+        return hooksJsonErrorStatus(
+          'polytoken',
+          configPath,
+          'Could not verify the guest Polytoken installation'
+        )
+      }
+    }
+    return next.status
   }
 }

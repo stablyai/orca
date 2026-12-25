@@ -1,7 +1,7 @@
-import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { localDiskSftp } from '../remote/local-disk-sftp.test-fixture'
 import { writeManagedScriptRemote } from './managed-script-write-remote'
 
@@ -27,21 +27,31 @@ describe.skipIf(process.platform === 'win32')('writeManagedScriptRemote', () => 
     chmodSync(scriptPath, mode)
   }
 
-  it('leaves an unchanged 0755 script untouched instead of chmod-bumping ctime', async () => {
-    writeFixture(0o755)
-    const sftp = localDiskSftp()
-    const chmod = vi.spyOn(sftp, 'chmod')
-    await writeManagedScriptRemote(sftp, scriptPath, SCRIPT)
-    expect(chmod).not.toHaveBeenCalled()
+  it('reports skipped publication even when permission returns during cleanup', async () => {
+    let allowed = true
+    const sftp = localDiskSftp({
+      onBeforeWrite: () => {
+        allowed = false
+      }
+    })
+    const unlink = sftp.unlink.bind(sftp)
+    sftp.unlink = (path, callback) => {
+      allowed = true
+      unlink(path, callback)
+    }
+    const published = await writeManagedScriptRemote(sftp, scriptPath, SCRIPT, () => allowed)
+    expect(allowed).toBe(true)
+    expect(published).toBe(false)
+    expect(existsSync(scriptPath)).toBe(false)
   })
 
   it('still repairs the mode of an unchanged script in place', async () => {
     writeFixture(0o644)
     const inode = statSync(scriptPath).ino
     const sftp = localDiskSftp()
-    const chmod = vi.spyOn(sftp, 'chmod')
-    await writeManagedScriptRemote(sftp, scriptPath, SCRIPT)
-    expect(chmod).toHaveBeenCalledTimes(1)
+    expect(await writeManagedScriptRemote(sftp, scriptPath, SCRIPT, () => false)).toBe(false)
+    expect(statSync(scriptPath).mode & 0o7777).toBe(0o644)
+    expect(await writeManagedScriptRemote(sftp, scriptPath, SCRIPT)).toBe(true)
     expect(statSync(scriptPath).mode & 0o7777).toBe(0o755)
     expect(statSync(scriptPath).ino).toBe(inode)
   })
