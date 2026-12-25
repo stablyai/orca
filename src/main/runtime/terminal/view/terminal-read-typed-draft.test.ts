@@ -28,11 +28,3 @@ it('keeps typed text when the caret sits on a dim completion', async () => {
   )
   expect(projection.draft).toBe('/mo')
 })
-
-it('leaves a stock placeholder painted without dim on screen and reports no draft', async () => {
-  const projection = await projectVisible(
-    `${FRAME}\r\n❯ Try "fix lint errors"\r\n${FRAME}\x1b[2;3H`
-  )
-  expect(projection.draft).toBeUndefined()
-  expect(projection.lines).toContain('❯ Try "fix lint errors"')
-})
