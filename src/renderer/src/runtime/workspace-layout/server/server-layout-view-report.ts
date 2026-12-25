@@ -1,7 +1,6 @@
 // Report each frame-drawn workspace’s shown group to server main so CLI/phone opens land in view; group IDs stay server-native. Fire-and-forget.
 
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../../../../shared/remote-runtime/paired-request-budget'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { changedActiveGroups } from '../../sync-runtime-graph/active-group-publication'
@@ -11,6 +10,7 @@ import {
   type SelectionState
 } from '../../sync-runtime-graph/window-workspace-views'
 import { serverTabIdOf } from './server-layout-frame-ids'
+import { splitLayoutReport } from './server-layout-view-report-batches'
 import type { ReportedWorkspaceView } from '../../../../../shared/workspace-layout/workspace-layout-reported-view'
 
 export type ServerViewReport = {
@@ -44,101 +44,6 @@ type CachedView = {
   inputs: unknown[]
   view: ReportedWorkspaceView
   json: string
-}
-
-type LayoutReportParams = {
-  activeGroupByWorkspace: Record<string, string | null>
-  viewByWorkspace?: Record<string, ReportedWorkspaceView>
-  refresh?: true
-  viewId?: string
-  liveViewIds?: readonly string[]
-}
-
-const paramsByteLength = (params: LayoutReportParams): number =>
-  new TextEncoder().encode(JSON.stringify(params)).byteLength
-
-function layoutReportParams(
-  activeGroupByWorkspace: Record<string, string | null>,
-  viewByWorkspace: Record<string, ReportedWorkspaceView>,
-  refresh: boolean,
-  viewId: string | undefined,
-  liveViewIds: readonly string[] | undefined
-): LayoutReportParams {
-  return {
-    activeGroupByWorkspace,
-    ...(Object.keys(viewByWorkspace).length > 0 ? { viewByWorkspace } : {}),
-    ...(refresh ? { refresh: true } : {}),
-    ...(viewId ? { viewId } : {}),
-    ...(liveViewIds && liveViewIds.length > 0 ? { liveViewIds } : {})
-  }
-}
-
-/** Split a report so each call stays under the host inbound JSON cap. Merge is by named workspace. */
-function splitLayoutReport(
-  activeGroupByWorkspace: Record<string, string | null>,
-  viewByWorkspace: Record<string, ReportedWorkspaceView>,
-  refresh: boolean,
-  viewId: string | undefined,
-  liveViewIds: readonly string[] | undefined
-): LayoutReportParams[] {
-  const full = layoutReportParams(
-    activeGroupByWorkspace,
-    viewByWorkspace,
-    refresh,
-    viewId,
-    liveViewIds
-  )
-  if (paramsByteLength(full) <= PAIRED_REQUEST_PARAMS_MAX_BYTES) {
-    return [full]
-  }
-  const keys = [
-    ...new Set([...Object.keys(activeGroupByWorkspace), ...Object.keys(viewByWorkspace)])
-  ]
-  const batches: LayoutReportParams[] = []
-  let currentActive: Record<string, string | null> = {}
-  let currentViews: Record<string, ReportedWorkspaceView> = {}
-  const flush = (): void => {
-    if (Object.keys(currentActive).length === 0 && Object.keys(currentViews).length === 0) {
-      return
-    }
-    const params = layoutReportParams(currentActive, currentViews, refresh, viewId, liveViewIds)
-    // A single workspace can still exceed the cap; skip it so the paired socket is not closed.
-    if (paramsByteLength(params) > PAIRED_REQUEST_PARAMS_MAX_BYTES) {
-      console.warn('[layout-owner] a workspace view report exceeds the paired params budget')
-      currentActive = {}
-      currentViews = {}
-      return
-    }
-    batches.push(params)
-    currentActive = {}
-    currentViews = {}
-  }
-  for (const key of keys) {
-    const nextActive = { ...currentActive }
-    const nextViews = { ...currentViews }
-    if (Object.hasOwn(activeGroupByWorkspace, key)) {
-      nextActive[key] = activeGroupByWorkspace[key]
-    }
-    if (Object.hasOwn(viewByWorkspace, key)) {
-      nextViews[key] = viewByWorkspace[key]
-    }
-    const candidate = layoutReportParams(nextActive, nextViews, refresh, viewId, liveViewIds)
-    if (
-      (Object.keys(currentActive).length > 0 || Object.keys(currentViews).length > 0) &&
-      paramsByteLength(candidate) > PAIRED_REQUEST_PARAMS_MAX_BYTES
-    ) {
-      flush()
-      currentActive = Object.hasOwn(activeGroupByWorkspace, key)
-        ? { [key]: activeGroupByWorkspace[key] }
-        : {}
-      currentViews = Object.hasOwn(viewByWorkspace, key) ? { [key]: viewByWorkspace[key] } : {}
-    } else {
-      currentActive = nextActive
-      currentViews = nextViews
-    }
-  }
-  flush()
-  return batches
 }
 
 const sameInputs = (a: readonly unknown[], b: readonly unknown[]): boolean =>
