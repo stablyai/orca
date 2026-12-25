@@ -125,7 +125,10 @@ export type WslMoveRefusal = {
   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string
-  /** With `wsl_move_export_incomplete`, for telemetry: the caught failure's code, never its text. */
+  /**
+   * With `wsl_move_export_incomplete`: the caught failure's code, or the code-shaped word its text
+   * starts with. Telemetry sends only the fixed reason it maps to.
+   */
   errorCode?: string
   /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
   pauseReason?: WslMovePauseReason
