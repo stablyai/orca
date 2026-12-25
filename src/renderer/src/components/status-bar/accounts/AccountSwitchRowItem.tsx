@@ -5,12 +5,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { PausedAccountBadge } from '../../settings/accounts/paused-account-badge'
+import { ResumeAccountItem } from './ResumeAccountItem'
 
 export function AccountSwitchRowItem({
   label,
   detail,
   active,
   paused = false,
+  onResume,
   children,
   action,
   className,
@@ -23,6 +25,8 @@ export function AccountSwitchRowItem({
   detail?: string | null
   active: boolean
   paused?: boolean
+  /** Turns the paused badge into a button that resumes automatic switching. */
+  onResume?: () => Promise<void>
   /** Usage shown in the fixed-width right column so rows line up. */
   children?: React.ReactNode
   /** Rendered beside the item, not inside it, so its own menu item stays separately focusable. */
@@ -35,7 +39,7 @@ export function AccountSwitchRowItem({
     <div
       data-current={active ? 'true' : undefined}
       data-paused={paused ? 'true' : undefined}
-      className="flex items-center rounded-[8px] data-[current=true]:bg-accent not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-black/8 not-data-[current=true]:has-[[data-highlighted]]:bg-black/8 dark:not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-white/14 dark:not-data-[current=true]:has-[[data-highlighted]]:bg-white/14"
+      className="relative flex items-center rounded-[8px] [anchor-scope:--paused-account] data-[current=true]:bg-accent not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-black/8 not-data-[current=true]:has-[[data-highlighted]]:bg-black/8 dark:not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-white/14 dark:not-data-[current=true]:has-[[data-highlighted]]:bg-white/14"
     >
       <DropdownMenuItem
         title={detail ? `${label}\n${detail}` : label}
@@ -68,7 +72,11 @@ export function AccountSwitchRowItem({
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className={cn('min-w-0 truncate', paused && 'opacity-60')}>{label}</span>
-            {paused ? <PausedAccountBadge keyboardOpen={keyboardFocused} /> : null}
+            {paused ? (
+              <span className="flex shrink-0 [anchor-name:--paused-account]">
+                <PausedAccountBadge keyboardOpen={keyboardFocused} />
+              </span>
+            ) : null}
           </span>
           {detail ? (
             <span className={cn('truncate text-2xs text-muted-foreground', paused && 'opacity-60')}>
@@ -88,6 +96,7 @@ export function AccountSwitchRowItem({
           </div>
         ) : null}
       </DropdownMenuItem>
+      {paused && onResume ? <ResumeAccountItem accountLabel={label} onResume={onResume} /> : null}
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>
   )

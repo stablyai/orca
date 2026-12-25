@@ -41,6 +41,7 @@ import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
 import { isClaudeAccountNotChecked, renderClaudeRowUsage } from './AccountUsageGauge'
 import { AccountSwitchSection, AccountSwitchSignedOutHeading } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
+import { resumePausedAccount } from './resume-paused-account'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
 import { claudeSwitcherScope } from './claude-switcher-scope'
@@ -300,6 +301,7 @@ export function ClaudeSwitcherForOwner({
         target.id !== null &&
         ownerUsage.pausedAccounts?.claude?.has(target.id)
       }
+      onResume={() => resumePausedAccount(owner.target, 'claude', target.id)}
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       aria-description={
         !signInId &&
@@ -319,10 +321,7 @@ export function ClaudeSwitcherForOwner({
       }
       onSelect={(event) => {
         event.preventDefault()
-        if (target.active) {
-          return
-        }
-        if (signInId) {
+        if (signInId && !target.active) {
           void handleSignIn(signInId)
         } else if (!target.active) {
           void handleSelectAccount(target.id, target.runtimeTarget)
