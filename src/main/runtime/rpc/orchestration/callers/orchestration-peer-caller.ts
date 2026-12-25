@@ -42,6 +42,16 @@ export function admitOrchestrationPeerCall(
       NO_EFFECTS
     )
   }
+  // Admitting a peer frame can create a Run. Trace reads use normal workspace calls only.
+  if (
+    request.method === 'orchestration.runShow' &&
+    request.params &&
+    typeof request.params === 'object' &&
+    'trace' in request.params &&
+    request.params.trace !== false
+  ) {
+    throw new OrchestrationError('forbidden', 'A peer frame cannot export a Run trace.', NO_EFFECTS)
+  }
   const peerRun = RemoteOwnedPeerRun.safeParse(request.orchestrationPeerRun)
   if (!peerRun.success || !isGeneratedId(peerRun.data.conversationId, 'peerconv')) {
     throw new OrchestrationError(

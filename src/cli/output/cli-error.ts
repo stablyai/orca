@@ -1,3 +1,4 @@
+import { runTraceError } from '../orchestration/runs/run-trace-error'
 import type { CliErrorContext } from './cli-error-context'
 import { computerUseErrorRecoveryData } from '../../shared/computer/computer-use-error-recovery'
 import {
@@ -154,6 +155,10 @@ function formatRuntimeUnavailableError(message: string, error: RuntimeClientErro
 const JSON_LINES_COMMANDS = new Set(['plugin dev watch'])
 
 export function reportCliError(error: unknown, json: boolean, context: CliErrorContext = {}): void {
+  if (context.otlp) {
+    console.error(runTraceError(cliErrorCode(error), errorData(error)))
+    return
+  }
   const selector = contextRecovery(error, context)
   const concise = context.conciseOrchestration
   if (json) {

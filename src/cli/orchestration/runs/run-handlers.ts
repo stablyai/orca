@@ -129,6 +129,10 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   },
 
   'orchestration run-show': async ({ flags, client, json }) => {
+    if (flags.has('otlp')) {
+      const { printRunTrace } = await import('./run-trace.js')
+      return printRunTrace({ flags, client })
+    }
     const cursor = getPresentStringFlag(flags, 'cursor')
     const removed = flags.has('removed') || cursor !== undefined
     const result = await client.call<{

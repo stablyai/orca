@@ -16,6 +16,7 @@ import {
   readConsumedWorkerReports
 } from '../peer-runs/peer-worker-report-queries'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
+import { selectRunTraceRows } from '../runs/run-trace-rows'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
@@ -90,6 +91,7 @@ const IN_PLACE: {
     reports: batchDispatchReports(connection, args.reportDispatchIds),
     reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
   }),
+  runTraceRows: selectRunTraceRows,
   inboxReply: readInboxReply
 }
 

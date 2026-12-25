@@ -19,7 +19,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import {
   structuredAgentSessionTabId,
   chatPaneKey
-} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+} from '#shared/agent-session/view/chat-pane-address'
 import {
   isTerminalLeafId,
   makePaneKey,
@@ -62,7 +62,7 @@ export function mintStructuredWorkerPaneKey(sessionId: string): string {
 }
 
 /** Bootstrap validation for a durable row before its key can enter the registry. */
-function persistedStructuredWorkerPaneKeyIsValid(
+export function persistedStructuredWorkerPaneKeyIsValid(
   paneKey: string | null | undefined,
   sessionId: string
 ): paneKey is string {

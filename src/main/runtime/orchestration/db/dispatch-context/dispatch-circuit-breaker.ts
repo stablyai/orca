@@ -1,1 +1,1 @@
-export const DISPATCH_CIRCUIT_BREAK_FAILURES = 3
+export { DISPATCH_CIRCUIT_BREAK_FAILURES } from '#shared/orchestration/dispatch-circuit-breaker'

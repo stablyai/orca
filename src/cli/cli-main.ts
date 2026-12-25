@@ -34,7 +34,7 @@ import {
   isInertAntigravityMcpConnect,
   tradeSessionToolToken
 } from './runtime/session-tool-caller'
-import { ignoresRemoteSelection } from './dispatch/remote-selection-scope'
+import { checkTrace, ignoresRemoteSelection } from './dispatch/remote-selection-scope'
 import {
   isLocalEnvironmentSelector,
   LOCAL_ENVIRONMENT,
@@ -84,11 +84,13 @@ export async function runCliMain(
   // Why: tools that use orca as BROWSER run it with the URL as the only argument (#21956).
   const commandArgv =
     argv.length === 1 && /^https?:\/\//i.test(argv[0]) ? ['open-url', '--url', argv[0]] : argv
-  const parsed = normalizeCommandPositionals(
-    COMMAND_SPECS,
-    parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
-  )
-  const helpPath = resolveHelpPath(parsed)
+  const args = parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
+  const parsed = normalizeCommandPositionals(COMMAND_SPECS, args)
+  // Malformed positionals can cause a command word to be parsed as a flag value.
+  const otlp = parsed.flags.has('otlp') && commandArgv.includes('orchestration')
+  const helpPath = otlp
+    ? null
+    : (resolveHelpPath(parsed) ?? (parsed.commandPath.length === 0 ? [] : null))
   if (helpPath !== null) {
     printHelp(COMMAND_SPECS, helpPath)
     if (
@@ -98,10 +100,6 @@ export async function runCliMain(
     ) {
       process.exitCode = 1
     }
-    return
-  }
-  if (parsed.commandPath.length === 0) {
-    printHelp(COMMAND_SPECS, [])
     return
   }
   if (
@@ -120,6 +118,7 @@ export async function runCliMain(
   try {
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
+    checkTrace(parsed, commandArgv)
     if (isInertAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
       const { serveNoTools } = await import('../main/mcp-servers/agent-files/mcp-connect-bridge.js')
       await serveNoTools(readOrcaCliVersion() ?? '0.0.0')
@@ -245,6 +244,7 @@ export async function runCliMain(
       worktreeServerFlag = server ? environmentFlag(server.id) : '--environment <server-id>'
     }
     reportCliError(error, json, {
+      otlp,
       commandPath: parsed.commandPath,
       ...(typeof worktreeSelector === 'string' ? { worktreeSelector, worktreeServerFlag } : {}),
       ...(typeof repoSelector === 'string' ? { repoSelector } : {}),

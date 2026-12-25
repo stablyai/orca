@@ -5,6 +5,7 @@ import {
   REMOTE_OWNED_QUESTION_COLUMNS
 } from '../remote-row-column-lists'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
+import { isRemoteDispatchTerminal } from './remote-dispatch-status'
 import type { RemoteRunLinkRow } from './remote-run-links'
 import { writtenRow } from './written-row'
 import type { RemoteCreatorColumns } from './remote-placement-hold'
@@ -35,19 +36,10 @@ export type RemoteDispatchRow = {
   worktree_id: string | null
 } & RemoteCreatorColumns
 
-const SETTLED_WORKER_STATES = ['succeeded', 'failed', 'stopped', 'abandoned']
 /** `task_settled_here` for an attempt abandoned here, which a retry may follow at once. */
 export const ABANDONED_HERE = 2
-const ACTIVE_DISPATCH_STATUSES = ['pending', 'dispatched']
 
-/** Proof the server's worker is done: a settled worker, or a settled context-only Dispatch. */
-export function isRemoteDispatchTerminal(
-  record: Pick<RemoteDispatchRow, 'status' | 'worker_state'>
-): boolean {
-  return record.worker_state === null
-    ? !ACTIVE_DISPATCH_STATUSES.includes(record.status)
-    : SETTLED_WORKER_STATES.includes(record.worker_state)
-}
+export { isRemoteDispatchActive, isRemoteDispatchTerminal } from './remote-dispatch-status'
 
 /** A retryable prior: settled there or abandoned here, never circuit_broken. */
 export function isRemoteAttemptSettledForRetry(
@@ -60,10 +52,6 @@ export function isRemoteAttemptSettledForRetry(
         ? record.status === 'failed'
         : ['failed', 'stopped', 'abandoned'].includes(record.worker_state)))
   )
-}
-
-export function isRemoteDispatchActive(record: Pick<RemoteDispatchRow, 'status'>): boolean {
-  return ACTIVE_DISPATCH_STATUSES.includes(record.status)
 }
 
 export function getRemoteDispatch(

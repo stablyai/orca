@@ -46,6 +46,8 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
   db.exec(`
     DROP INDEX IF EXISTS idx_dispatch_creator_account_work; DROP INDEX IF EXISTS idx_worker_terminal_resources_unreleased_minted;
     CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_run ON dispatch_contexts(run_id);
+    CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_retry_of
+      ON dispatch_contexts(retry_of_dispatch_id) WHERE retry_of_dispatch_id IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_active_incarnation
       ON dispatch_contexts(process_incarnation, status)
       WHERE process_incarnation IS NOT NULL AND status IN ('pending', 'dispatched');
@@ -66,6 +68,8 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
       ON worker_dispatches(agent_terminal_handle) WHERE agent_terminal_handle IS NOT NULL;
     ${STARTING_WORKER_TERMINAL_INDEX_SQL};
     ${WORKER_DISPATCH_WORKTREE_INDEX_SQL};
+    CREATE INDEX IF NOT EXISTS idx_remote_dispatch_attachments_home_run
+      ON remote_dispatch_attachments(home_run_id);
     CREATE INDEX IF NOT EXISTS idx_remote_dispatch_attachments_worktree
       ON remote_dispatch_attachments(worktree_id) WHERE worktree_id IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_attempt_observation_facts_liveness

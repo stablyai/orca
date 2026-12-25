@@ -1,6 +1,9 @@
+import { ORCHESTRATION_TRACE_RUN_ID } from '#shared/orchestration/orchestration-run-pagination'
+import { projectRunTrace } from '../../../../orchestration/db/runs/run-trace'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { readRunRemovedWork } from '../../../../orchestration/db/reset/removed-orchestration-work-read'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import { boundRunWorkerNext } from '../../../../orchestration/db/runs/worker-run-binding'
 import { assertCallerHandleMatchesEvidence, resolveOrchestrationCaller } from './run-scope'
 import { exposeRun } from './run-receipt'
@@ -177,6 +180,19 @@ export const ORCHESTRATION_RUN_METHODS = [
     params: RunShowParams,
     handler: (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
+      if (params.trace) {
+        if (!ORCHESTRATION_TRACE_RUN_ID.test(params.id)) {
+          throw new OrchestrationError('invalid_argument', 'Expected a Run ID.')
+        }
+        return orchestrationReader()
+          .read(db, 'runTraceRows', { runId: params.id })
+          .then(
+            (rows) => ({ trace: projectRunTrace(rows, params.id) }),
+            () => {
+              throw new OrchestrationError('run_trace_read_failed', 'Could not read Run history.')
+            }
+          )
+      }
       const run = db.getRun(params.id)
       if (!run) {
         throw new OrchestrationError('run_not_found', `Run ${params.id} was not found.`)
