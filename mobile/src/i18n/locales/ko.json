@@ -8037,7 +8037,19 @@
     },
     "connectorOffer": {
       "paused": "{{host}}에서 Orca에 로그인할 때까지 일시 중지됩니다.",
-      "connect": "{{service}} 연결"
+      "connect": "{{service}} 연결",
+      "slackWhy": "Slack에서 {{bot}}에게 메시지를 보낼 수 있습니다.",
+      "googleWhy": "{{bot}}이(가) 메일, 캘린더, 파일을 사용할 수 있게 됩니다.",
+      "linearWhy": "Linear 이슈를 {{bot}}에게 맡길 수 있습니다.",
+      "githubWhy": "이슈와 PR에서 {{bot}}을(를) 멘션할 수 있습니다.",
+      "ghSignedOut": "{{host}}에서 GitHub에 로그인되어 있지 않습니다",
+      "ghRunLogin": "해당 컴퓨터에서 gh auth login을 실행하세요.",
+      "copyCommand": "명령 복사",
+      "addAccess": "액세스 추가",
+      "addMore": "{{bot}}에게 {{service}} 액세스 더 부여",
+      "moreGitHub": "더 많은 저장소 또는 조직",
+      "moreWorkspaces": "다른 워크스페이스",
+      "connectedCapsule": "{{service}} 연결됨"
     },
     "section": {
       "title": "Bots",
