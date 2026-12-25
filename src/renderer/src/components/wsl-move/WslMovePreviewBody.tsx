@@ -21,6 +21,8 @@ import type { WslMoveCounts, WslMoveProjectRow } from './wsl-move-scope-rows'
 import { WslMoveBlockerList, type WslMoveBlockerView } from './WslMoveBlockerList'
 
 export type WslMovePreviewBodyProps = {
+  /** An earlier refused try of this dialog left terminals asleep. */
+  leftAsleep?: boolean
   distro: string
   rows: WslMoveProjectRow[]
   selected: readonly WslMoveRowRef[]
@@ -130,7 +132,11 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
           </div>
         ) : null}
         {blockers.length > 0 ? (
-          <WslMoveBlockerList blockers={blockers} onSkip={props.onSkip} />
+          <WslMoveBlockerList
+            blockers={blockers}
+            leftAsleep={props.leftAsleep}
+            onSkip={props.onSkip}
+          />
         ) : null}
       </div>
       <DialogFooter>

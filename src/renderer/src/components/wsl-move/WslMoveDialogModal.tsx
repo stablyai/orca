@@ -32,6 +32,7 @@ import type {
   WslMoveRowRef
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveBlockerView } from './WslMoveBlockerList'
+import { useWslMoveLeftAsleep } from './wsl-move-left-asleep'
 import { repairWslMoveWorktrees } from './wsl-move-worktree-repair-action'
 
 function useMoveCatalog(): WslMoveCatalog {
@@ -66,6 +67,7 @@ function blockerViews(
 export function WslMoveDialogModal(): React.JSX.Element | null {
   const t = useTranslate()
   const dialog = useWslMoveDialogStore((s) => s.dialog)
+  const leftAsleep = useWslMoveLeftAsleep((s) => s.workspaceIds.length > 0)
   const catalog = useMoveCatalog()
   if (dialog.stage === 'closed') {
     return null
@@ -98,6 +100,7 @@ export function WslMoveDialogModal(): React.JSX.Element | null {
       title = t('wslMove.title', 'Move projects to the {{distro}} host', { distro })
       body = (
         <WslMovePreviewBody
+          leftAsleep={leftAsleep}
           distro={distro}
           rows={rows}
           selected={selected}

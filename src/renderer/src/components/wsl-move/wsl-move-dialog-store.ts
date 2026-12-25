@@ -16,6 +16,7 @@ import type {
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { LazyChunkRecoveryReloadOutcome } from '@/app-shell/startup/lazy-chunk-recovery-reload'
 import { useAppStore } from '@/store/index'
+import { keepLeftAsleepFor, withLeftAsleep } from './wsl-move-left-asleep'
 import { collectWslMoveSleptPaneBindings } from './wsl-move-slept-pane-bindings'
 import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
 
@@ -160,6 +161,7 @@ export async function openWslMoveDialog(request: WslMoveOpenRequest): Promise<vo
     }
     return
   }
+  keepLeftAsleepFor(current.stage !== 'closed' && current.distro === request.distro)
   const generation = ++openGeneration
   const token = ++previewToken
   setDialog({ stage: 'loading', distro: request.distro })
@@ -297,7 +299,7 @@ export async function startWslMove(): Promise<void> {
   if (result.outcome === 'reset' || result.outcome === 'waiting-for-host') {
     console.warn(`[wsl-move] ${result.outcome}: ${result.detail}`)
   }
-  setDialog({ stage: 'result', distro, selected, result, reload: 'idle' })
+  setDialog({ stage: 'result', distro, selected, result: withLeftAsleep(result), reload: 'idle' })
   void refreshWslMoveUnfinished()
 }
 
