@@ -15,6 +15,7 @@ import {
 } from './appimage/appimage-extracted-root'
 import { isAppImageStableLauncherReady } from './appimage/appimage-stable-launcher'
 import { CliPathRegistration } from './command-paths/cli-path-registration'
+import { findShadowingWindowsCli } from './command-paths/windows-cli-precedence'
 import { removeLinuxBareOrcaDispatcher } from './launchers/linux-bare-orca-dispatcher'
 
 export class CliInstaller extends CliPathRegistration {
@@ -31,7 +32,7 @@ export class CliInstaller extends CliPathRegistration {
     )
   }
 
-  async getStatus(): Promise<CliInstallStatus> {
+  async getStatus(options?: { checkPathPrecedence?: boolean }): Promise<CliInstallStatus> {
     const defaultSpec = this.resolveInstallSpec()
     if (!defaultSpec) {
       return {
@@ -75,7 +76,19 @@ export class CliInstaller extends CliPathRegistration {
       }
     }
 
-    return this.getStatusForLauncher(launcherPath)
+    const status = await this.getStatusForLauncher(launcherPath)
+    if (
+      options?.checkPathPrecedence &&
+      status.state === 'installed' &&
+      status.pathConfigured === true &&
+      this.isWindowsPackagedBundledCommand(status.commandPath, launcherPath)
+    ) {
+      const shadowingCommandPath = await findShadowingWindowsCli(launcherPath, this.processPathEnv)
+      if (shadowingCommandPath) {
+        return { ...status, shadowingCommandPath }
+      }
+    }
+    return status
   }
 
   private async getStatusForLauncher(launcherPath: string): Promise<CliInstallStatus> {

@@ -1195,6 +1195,10 @@
       "cli": {
         "title": "命令行",
         "otherTerminals": "在其他终端中使用 {{command}}",
+        "pathPrecedence": "Orca 在当前 PATH 中先找到了另一个 orca.exe。",
+        "firstOnPath": "优先匹配",
+        "bundledCli": "内置 CLI",
+        "pathRemedy": "将内置 CLI 目录移到 PATH 中上述匹配项之前，然后打开新终端。重启 Orca 后，此检查才会使用更新后的 PATH。",
         "skillTitle": "供智能体使用的 Orca 技能",
         "description": "Orca 自带的终端已内置该命令",
         "windowsUserPathRegistry": {

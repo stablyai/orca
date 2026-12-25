@@ -105,9 +105,32 @@ export function CliSection({
   })
   const handleStatusChange = useCallback(
     (nextStatus: CliInstallStatus): void => {
-      if (mountedRef.current) {
-        setStatus(nextStatus)
+      if (!mountedRef.current) {
+        return
       }
+      setStatus(nextStatus)
+      if (
+        nextStatus.platform !== 'win32' ||
+        nextStatus.state !== 'installed' ||
+        !nextStatus.pathConfigured
+      ) {
+        return
+      }
+      // Keep the controls usable during the advisory scan and discard results superseded by a newer status.
+      void window.api.cli.getInstallStatus({ checkPathPrecedence: true }).then(
+        ({ commandPath, shadowingCommandPath }) => {
+          if (
+            mountedRef.current &&
+            shadowingCommandPath &&
+            commandPath === nextStatus.commandPath
+          ) {
+            setStatus((current) =>
+              current === nextStatus ? { ...current, shadowingCommandPath } : current
+            )
+          }
+        },
+        () => undefined
+      )
     },
     [mountedRef]
   )
@@ -229,6 +252,33 @@ export function CliSection({
               ) : null}
             </div>
           </div>
+
+          {!loading && status?.shadowingCommandPath && status.commandPath ? (
+            <div role="status" className="space-y-1 text-xs text-muted-foreground">
+              <p className="font-medium text-status-warning-text">
+                {t(
+                  'settings.general.cli.pathPrecedence',
+                  'Orca finds another orca.exe first on PATH.'
+                )}
+              </p>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                <dt>{t('settings.general.cli.firstOnPath', 'First on PATH')}</dt>
+                <dd className="select-text break-all">
+                  <code>{status.shadowingCommandPath}</code>
+                </dd>
+                <dt>{t('settings.general.cli.bundledCli', 'Bundled CLI')}</dt>
+                <dd className="select-text break-all">
+                  <code>{status.commandPath}</code>
+                </dd>
+              </dl>
+              <p>
+                {t(
+                  'settings.general.cli.pathRemedy',
+                  'Move the bundled CLI directory earlier in PATH and open a new terminal. Restart Orca to refresh this check.'
+                )}
+              </p>
+            </div>
+          ) : null}
 
           {showDiagnostics && status?.commandPath ? (
             <p className="text-xs text-muted-foreground">

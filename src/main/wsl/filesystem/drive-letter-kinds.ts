@@ -90,6 +90,18 @@ const defaultDeps: DriveKindDeps = {
   now: Date.now
 }
 
+// Advisory checks must neither seed WSL startup answers nor back off project lookups.
+export async function queryDriveKindsOnce(
+  requested: readonly string[]
+): Promise<DriveLetterKind[]> {
+  const letters = [...new Set(requested)].filter((letter) => LETTER.test(letter))
+  if (!letters.length) {
+    return []
+  }
+  const output = await defaultDeps.run(driveKindsScript(letters)).catch(() => null)
+  return output ? parseDriveKinds(output, letters) : []
+}
+
 /**
  * Settled answers last the session unless a caller asks for fresher (a remap shows after restart or
  * that age); a failed run backs off before it is tried again.

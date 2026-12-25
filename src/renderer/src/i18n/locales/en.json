@@ -2051,6 +2051,10 @@
       "cli": {
         "title": "Command line",
         "otherTerminals": "{{command}} in other terminals",
+        "pathPrecedence": "Orca finds another orca.exe first on PATH.",
+        "firstOnPath": "First on PATH",
+        "bundledCli": "Bundled CLI",
+        "pathRemedy": "Move the bundled CLI directory earlier in PATH and open a new terminal. Restart Orca to refresh this check.",
         "skillTitle": "Orca skill for agents",
         "description": "Orca’s own terminals already have it.",
         "windowsUserPathRegistry": {

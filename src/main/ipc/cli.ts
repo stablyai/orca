@@ -113,10 +113,10 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
     retryAfter: number
   } | null = null
 
-  ipc.handle('cli:getInstallStatus', async (): Promise<CliInstallStatus> => {
+  ipc.handle('cli:getInstallStatus', async (_, checkPathPrecedence?: boolean) => {
     await hydrateLocalShellPathForCli()
     const installer = new CliInstaller()
-    const status = await installer.getStatus()
+    const status = await installer.getStatus({ checkPathPrecedence })
     // AppImage updates replace the outer file while managed links can retain the old extracted payload.
     const repairKey = resolveStaleAppImageRepairKey(status)
     if (!repairKey || installer.isAppImageRegistrationOwnedBySibling(status)) {
