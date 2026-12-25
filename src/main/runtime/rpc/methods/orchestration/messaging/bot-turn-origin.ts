@@ -43,7 +43,9 @@ async function readNewestTurn(
   const conversation = target
     ? { ...target.key, ...(target.slackPlace ? { slackPlace: target.slackPlace } : {}) }
     : link
-  const recorded = chatId ? db.getBotConversationActsFor(chatId)?.actsFor : undefined
+  const recorded = chatId
+    ? db.botConversationActsFor.getBotConversationActsFor(chatId)?.actsFor
+    : undefined
   const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
   const base = { latestTurns: 1, turnShape: true, anchorsOnly: true }
   const retry = fallback === 'always' || (fallback === 'slack' && link?.source === 'slack')
