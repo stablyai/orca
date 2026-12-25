@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { openBotSettings } from '@/components/bots/bot-settings-open'
-import type { BotImportDone } from '../../../../shared/bots/bot-import-cards'
+import type { BotImportDone } from '../../../../shared/bots/create/bot-import-cards'
 import { NativeChatCardAvatar, NativeChatCardFrame } from './NativeChatCardFrame'
 
 type Created = BotImportDone['created'][number]

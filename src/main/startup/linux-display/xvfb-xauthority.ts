@@ -9,12 +9,19 @@ import {
   unlinkSync,
   writeFileSync
 } from 'node:fs'
+import { readdir, rmdir, unlink } from 'node:fs/promises'
 import { hostname, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import {
+  findAbandonedXauthFiles,
+  processNamespaceToken,
+  xauthFileName
+} from './abandoned-xauth-files'
 
 const FAMILY_LOCAL = 0x0100
 const FAMILY_WILD = 0xffff
 const MIT_MAGIC_COOKIE_NAME = 'MIT-MAGIC-COOKIE-1'
+const RUNTIME_DIR_NAME = 'orca-xvfb'
 const EPHEMERAL_DIR_PREFIX = 'orca-xvfb-'
 
 function encodeXauthField(value: Buffer): Buffer {
@@ -97,7 +104,7 @@ function* xauthDirectoryCandidates(env: NodeJS.ProcessEnv): Generator<string> {
   const uid = process.getuid?.() ?? 0
   const runtimeDir = env.XDG_RUNTIME_DIR?.trim()
   if (runtimeDir) {
-    const candidate = join(runtimeDir, 'orca-xvfb')
+    const candidate = join(runtimeDir, RUNTIME_DIR_NAME)
     try {
       mkdirSync(candidate, { recursive: true, mode: 0o700 })
       const stat = lstatSync(candidate)
@@ -118,10 +125,10 @@ export function createVirtualDisplayAuthFile(
   displayNumber: number,
   env: NodeJS.ProcessEnv = process.env
 ): string {
-  const uniqueSuffix = `${process.pid}-${randomBytes(4).toString('hex')}`
+  const fileName = xauthFileName(displayNumber, processNamespaceToken(), process.pid)
   let writeError: unknown
   for (const dir of xauthDirectoryCandidates(env)) {
-    const file = join(dir, `xauth-${displayNumber}-${uniqueSuffix}`)
+    const file = join(dir, fileName)
     try {
       writeFileSync(file, encodeXauthorityFile(displayNumber), { mode: 0o600, flag: 'wx' })
       return file
@@ -131,6 +138,27 @@ export function createVirtualDisplayAuthFile(
     }
   }
   throw writeError
+}
+
+/** Xvfb outlives the serve that started it, so a later managed start clears the file it left behind. */
+export async function removeAbandonedVirtualDisplayAuthFiles(
+  liveAuthFile: string,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<void> {
+  const runtimeDir = env.XDG_RUNTIME_DIR?.trim()
+  const ephemeralDirs = (await readdir(tmpdir()).catch(() => []))
+    .filter((name) => name.startsWith(EPHEMERAL_DIR_PREFIX))
+    .map((name) => join(tmpdir(), name))
+  const directories = [
+    ...(runtimeDir ? [join(runtimeDir, RUNTIME_DIR_NAME)] : []),
+    ...ephemeralDirs
+  ]
+  for (const file of await findAbandonedXauthFiles(directories, liveAuthFile)) {
+    await unlink(file).catch(() => {})
+    if (ephemeralDirs.includes(dirname(file))) {
+      await rmdir(dirname(file)).catch(() => {})
+    }
+  }
 }
 
 export function removeVirtualDisplayAuthFile(filePath: string | null): void {

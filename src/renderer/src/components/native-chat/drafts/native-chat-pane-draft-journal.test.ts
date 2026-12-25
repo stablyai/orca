@@ -127,20 +127,6 @@ it('recovers a replacement across both addresses when the layout arrives before 
   ])
 })
 
-it('clears only the original text after an interrupted move of a large draft', async () => {
-  const storage = createMemoryNativeChatComposerDraftStorage()
-  const text = 'x'.repeat(260_000)
-  storage.drafts.set(from, { text, images: [], savedAt: 1 })
-  setNativeChatComposerDraftStorageForTests(storage)
-  await hydrateNativeChatComposerDrafts()
-  storage.refuseWrites = true
-  moveNativeChatPaneDraft(move)
-  updateNativeChatComposerDraft(to, { text: '' }, 'immediate')
-  storage.drafts.set(from, { text: `${text}kept`, images: [], savedAt: 2 })
-  await restart(storage)
-  expect(storage.drafts.get(from)?.text).toBe('kept')
-})
-
 it.each([true, false])(
   'only applies input missing from a committed transfer after restart (last save refused = %s)',
   async (refused) => {

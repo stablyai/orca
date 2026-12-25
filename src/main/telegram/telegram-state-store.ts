@@ -104,6 +104,18 @@ export class TelegramStateStore {
     this.schedulePersist()
   }
 
+  /**
+   * After a quiet week Telegram picks its next update ID at random, maybe lower. Only then is a whole
+   * batch below the offset, so only then does the offset move down.
+   */
+  followIdRestart(telegramBotId: string, updateIds: readonly number[]): void {
+    const bot = this.ensureBot(telegramBotId)
+    if (updateIds.length > 0 && updateIds.every((id) => id < bot.updateOffset)) {
+      bot.updateOffset = Math.min(...updateIds)
+      this.schedulePersist()
+    }
+  }
+
   async claimMessage(telegramBotId: string, dedupKey: string, now = Date.now()): Promise<boolean> {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
@@ -115,6 +127,9 @@ export class TelegramStateStore {
     this.schedulePersist()
     return true
   }
+
+  hasClaimed = (telegramBotId: string, dedupKey: string): boolean =>
+    dedupKey in (this.state.bots[telegramBotId]?.seenMessages ?? {})
 
   /** Forgets claims so an update whose handling failed can be handled again. */
   async releaseMessages(telegramBotId: string, dedupKeys: readonly string[]): Promise<void> {

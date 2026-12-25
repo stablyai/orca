@@ -155,8 +155,9 @@ export class KeyedJsonRowCache {
       if (!baselineValid) {
         this.readBaseline(db)
       }
+      const patchable = baselineValid || Boolean(options.patchReadBaseline && this.stored.size > 0)
       const plan =
-        changes && baselineValid && options.importReceipt === undefined
+        changes && patchable && options.importReceipt === undefined
           ? RowPlan.planRowPatch(this.stored, this.maxSeq, changes, options.reinsertKeys)
           : RowPlan.planFullRows(this.stored, this.maxSeq, fullRows())
       const upsert = db.prepare(

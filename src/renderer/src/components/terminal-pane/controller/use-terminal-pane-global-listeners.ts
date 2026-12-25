@@ -97,7 +97,9 @@ export function useTerminalPaneGlobalListeners(controller: TerminalPaneMountedCo
     panePtyBindingsRef,
     isActiveRef,
     isVisibleRef,
-    toggleExpandPane
+    expandedPaneIdRef,
+    toggleExpandPane,
+    persistLayoutSnapshot
   })
 
   useWebClientTerminalResize({

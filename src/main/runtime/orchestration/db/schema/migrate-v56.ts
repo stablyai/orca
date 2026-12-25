@@ -1,11 +1,12 @@
-import type { OrchestrationDb } from '../orchestration-db'
+import type Database from '../../../../sqlite/sync-database'
+import { hasColumn } from './schema-column-probes'
 
 /** The boot a worker terminal's process started in, so a later boot proves it exited. Skipped when present. */
-export function migrateV56(this: OrchestrationDb, current: number): void {
+export function migrateV56(db: Database.Database, current: number): void {
   if (current >= 56) {
     return
   }
-  if (!this.hasColumn('worker_terminal_resources', 'process_boot_id')) {
-    this.db.exec('ALTER TABLE worker_terminal_resources ADD COLUMN process_boot_id TEXT')
+  if (!hasColumn(db, 'worker_terminal_resources', 'process_boot_id')) {
+    db.exec('ALTER TABLE worker_terminal_resources ADD COLUMN process_boot_id TEXT')
   }
 }
