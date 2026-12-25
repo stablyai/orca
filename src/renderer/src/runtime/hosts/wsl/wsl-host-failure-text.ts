@@ -1,72 +1,13 @@
 import { translate } from '@/i18n/i18n'
 import {
-  WSL_HOST_ADD_REFUSAL_COPY as ADD,
   WSL_HOST_STATUS_DETAIL_COPY as DETAIL,
-  WSL_LIST_DISTROS_COMMAND,
-  wslSetVersion2Command,
-  type WslHostAddRefusalCode,
   type WslHostCopyParams,
   type WslHostStatusDetailCode
 } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import {
-  getWslHostsPausedLabel,
-  getWslHostServerFilesMissingLabel,
-  getWslHostsTurnedOffLabel
-} from './wsl-host-row-status'
-
-type Values = { text: (name: string) => string | null; count: (name: string) => number | null }
-
-// null = required params missing; the caller shows the host's English text.
-const ADD_COPY: Record<WslHostAddRefusalCode, (values: Values) => string | null> = {
-  turnedOff: () => getWslHostsTurnedOffLabel(),
-  newWorkPaused: () => getWslHostsPausedLabel(),
-  serverFilesMissing: () => getWslHostServerFilesMissingLabel(),
-  alreadyAdded: ({ text }) => {
-    const distro = text('distro')
-    return distro === null
-      ? null
-      : translate('sidebar.wslHosts.addErrors.alreadyAdded', ADD.alreadyAdded, { distro })
-  },
-  distroStopped: ({ text }) => {
-    const distro = text('distro')
-    return distro === null
-      ? null
-      : translate('sidebar.wslHosts.addErrors.distroStopped', ADD.distroStopped, { distro })
-  },
-  distroUnverifiable: ({ text }) => {
-    const distro = text('distro')
-    return distro === null
-      ? null
-      : translate('sidebar.wslHosts.addErrors.distroUnverifiable', ADD.distroUnverifiable, {
-          distro
-        })
-  },
-  wsl1: ({ text }) => {
-    const distro = text('distro')
-    return distro === null
-      ? null
-      : translate('sidebar.wslHosts.addErrors.wsl1', ADD.wsl1, {
-          distro,
-          command: wslSetVersion2Command(distro)
-        })
-  },
-  notRegistered: ({ text }) => {
-    const distro = text('distro')
-    return distro === null
-      ? null
-      : translate('sidebar.wslHosts.addErrors.notRegistered', ADD.notRegistered, {
-          distro,
-          command: WSL_LIST_DISTROS_COMMAND
-        })
-  },
-  sshManaged: ({ text }) => {
-    const distro = text('distro')
-    const server = text('server')
-    return distro === null || server === null
-      ? null
-      : translate('sidebar.wslHosts.addErrors.sshManaged', ADD.sshManaged, { distro, server })
-  }
-}
+  WSL_HOST_ADD_REFUSAL_TRANSLATIONS as ADD_COPY,
+  type WslHostCopyValues as Values
+} from '@/components/sidebar/host-admission/wsl/wsl-host-add-refusal-translations'
 
 const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | null> = {
   runningListUnavailable: () =>

@@ -7,8 +7,10 @@ import type {
   WslMoveUnsavedFile,
   WslMoveWindowSave
 } from '../../../../shared/wsl-move/wsl-move-typing-lock'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { hasUnsavedCombinedDiffEdits } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { filesWithUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import {
   flushClosingEditorBuffers,
@@ -22,7 +24,11 @@ import {
   buildWorkspaceSessionPayload,
   shouldPersistWorkspaceSession
 } from '@/lib/workspace/persistence/workspace-session'
-import { persistWorkspaceSessionByHost } from '@/lib/workspace/persistence/workspace-session-host-persistence'
+import {
+  buildHostSessionRouting,
+  persistWorkspaceSessionByHost,
+  type HostSessionRouting
+} from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import { useAppStore } from '@/store'
 
 /** Why the window takes no input: main is about to replace this page. Null when it does. */
@@ -52,22 +58,33 @@ function setLocked(reason: WslMoveTypingLockReason | null): void {
 }
 
 /** `payload`: what the window saves; null when it saves nothing, as after a failed load of its session. */
-function unsavedFilesOf(payload: WorkspaceSessionState | null): WslMoveUnsavedFile[] {
+function unsavedFilesOf(
+  payload: WorkspaceSessionState | null,
+  giveBackRouting?: HostSessionRouting
+): WslMoveUnsavedFile[] {
   return filesWithUnsavedEdits(useAppStore.getState()).flatMap((file) => {
     const fileKey = editorFileKey(file)
-    const inSession = (payload?.openFilesByWorktree?.[file.worktreeId] ?? []).some(
-      (row) => row.dirtyDraftContent !== undefined && editorFileKey(row) === fileKey
-    )
+    // Only local writes acknowledge skipped saves. Paired overlays can still be pending.
+    const local =
+      !giveBackRouting ||
+      (!file.runtimeEnvironmentId &&
+        giveBackRouting.hostIdByWorktreeId(file.worktreeId) === LOCAL_EXECUTION_HOST_ID)
+    const inSession =
+      file.mode === 'edit' &&
+      local &&
+      (payload?.openFilesByWorktree?.[file.worktreeId] ?? []).some(
+        (row) => row.dirtyDraftContent !== undefined && editorFileKey(row) === fileKey
+      )
     return inSession && file.runtimeEnvironmentId
       ? []
       : [{ worktreeId: file.worktreeId, fileKey, path: file.relativePath, inSession }]
   })
 }
 
-async function saveTypedText(): Promise<WslMoveWindowSave> {
+async function saveTypedText(reason: WslMoveTypingLockReason): Promise<WslMoveWindowSave> {
   const opened = useAppStore.getState()
   if (!shouldPersistWorkspaceSession(opened)) {
-    return { saved: true, unsavedFiles: unsavedFilesOf(null) }
+    return { saved: reason !== 'give-back', unsavedFiles: unsavedFilesOf(null) }
   }
   await new Promise((resolve) => setTimeout(resolve, 0))
   const fileIds = opened.openFiles.map((file) => file.id)
@@ -81,8 +98,15 @@ async function saveTypedText(): Promise<WslMoveWindowSave> {
   const payload = buildWorkspaceSessionPayload(state)
   const stored = await persistWorkspaceSessionByHost(window.api.session, payload, state)
   return {
-    saved: stored && chatsSaved && framesSaved.every(Boolean),
-    unsavedFiles: unsavedFilesOf(payload)
+    saved:
+      stored &&
+      chatsSaved &&
+      framesSaved.every(Boolean) &&
+      (reason !== 'give-back' || !hasUnsavedCombinedDiffEdits()),
+    unsavedFiles: unsavedFilesOf(
+      payload,
+      reason === 'give-back' ? buildHostSessionRouting(state) : undefined
+    )
   }
 }
 
@@ -103,7 +127,7 @@ export async function followWslMoveTypingLock(
     return
   }
   setLocked(request.reason)
-  const save = await saveTypedText().catch((error: unknown): WslMoveWindowSave => {
+  const save = await saveTypedText(request.reason).catch((error: unknown): WslMoveWindowSave => {
     console.warn('[wsl-move] This window could not save before the move:', error)
     return { saved: false, unsavedFiles: [] }
   })

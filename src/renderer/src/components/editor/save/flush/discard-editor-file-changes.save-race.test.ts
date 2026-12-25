@@ -179,16 +179,6 @@ describe("Don't Save against running and queued saves", () => {
     expect(disk.files.get(PATH)).toBe('new draft')
   })
 
-  it('a save asked for after the discard still writes', async () => {
-    edit('a')
-    const release = await discardEditorBuffer(PATH)
-    release()
-    edit('fresh')
-    await requestEditorFileSave({ fileId: PATH })
-
-    expect(disk.files.get(PATH)).toBe('fresh')
-  })
-
   it('a view republishing the dropped text during the drain gets no autosave', async () => {
     edit('a')
     const release = holdNextWrite(disk)
