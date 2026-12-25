@@ -1,5 +1,8 @@
-import { GITHUB_IDLE_PREVIEW_CAPABILITY as IDLE_PREVIEW } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
-import { peekRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import {
+  assertPrefetchHost,
+  assertPrefetchWanted,
+  readPreviewAnswer
+} from './github-prefetch-not-started'
 import {
   capturePRCheckContract,
   type PRCheckContract
@@ -144,19 +147,15 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           args.sourceContext
         ))
       : null
-  if (args.speculative?.aborted || args.accepts?.() === false) {
+  if (args.accepts?.() === false) {
     return null
   }
-  if (args.speculative && target.kind === 'environment') {
-    const id = contract?.sourceRpcOptions.expectedEnvironmentRuntimeId
-    if (!id || !peekRuntimeEnvironmentCapability(target.environmentId, IDLE_PREVIEW, id)) {
-      return null
-    }
-  }
+  assertPrefetchHost(args.speculative, target, contract?.sourceRpcOptions)
   const speculative = args.speculative ? true : undefined
-  const item =
+  const item = await readPreviewAnswer<Omit<GitHubWorkItem, 'repoId'> | null>(
+    args.speculative,
     target.kind === 'environment'
-      ? await callRuntimeRpc(
+      ? callRuntimeRpc(
           target,
           'github.workItemByOwnerRepo',
           {
@@ -179,13 +178,14 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
                 : contract?.sourceRpcOptions
               contractOptions?.beforeSend?.()
               args.rpcOptions?.beforeSend?.()
-              if (args.speculative?.aborted || args.accepts?.() === false) {
+              assertPrefetchWanted(args.speculative)
+              if (args.accepts?.() === false) {
                 throw new Error('Task source changed.')
               }
             }
           }
         )
-      : await window.api.gh.workItemByOwnerRepo({
+      : window.api.gh.workItemByOwnerRepo({
           repoPath: args.repoPath,
           repoId: args.repoId,
           sourceContext: args.sourceContext,
@@ -197,6 +197,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           ...(args.preview ? { preview: true, speculative } : {}),
           ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
+  )
   if (args.accepts?.() === false) {
     return null
   }
