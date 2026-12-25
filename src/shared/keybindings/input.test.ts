@@ -7,6 +7,31 @@ import {
 import { keybindingMatchesAction, keybindingMatchesInput } from './matching'
 import type { KeybindingInput } from './types'
 
+it('records and matches a macOS Cmd chord on an accented letter key', () => {
+  const cmdOe = { key: 'ö', code: 'Semicolon', meta: true }
+  expect(keybindingFromInput(cmdOe, 'darwin')).toEqual({ ok: true, value: 'Mod+Ö' })
+  expect(keybindingMatchesInput('Mod+Ö', cmdOe, 'darwin')).toBe(true)
+  expect(keybindingMatchesInput('Mod+Semicolon', cmdOe, 'darwin')).toBe(false)
+  const cmdSharpS = { key: 'ß', code: 'Minus', meta: true }
+  expect(keybindingFromInput(cmdSharpS, 'darwin')).toEqual({ ok: true, value: 'Mod+ß' })
+  expect(keybindingMatchesInput('Mod+ß', cmdSharpS, 'darwin')).toBe(true)
+  // Option composes å from A, so the chord stays Alt+A.
+  const optionA = { key: 'å', code: 'KeyA', alt: true }
+  expect(keybindingFromInput(optionA, 'darwin')).toEqual({ ok: true, value: 'Alt+A' })
+  expect(keybindingMatchesInput('Alt+A', optionA, 'darwin')).toBe(true)
+})
+
+it('keeps accented letters on Windows and Linux on their physical key', () => {
+  const ctrlOe = { key: 'ö', code: 'Semicolon', control: true }
+  expect(keybindingFromInput(ctrlOe, 'win32')).toEqual({ ok: true, value: 'Mod+Semicolon' })
+  expect(keybindingMatchesInput('Mod+Semicolon', ctrlOe, 'win32')).toBe(true)
+  // A keybindings.json shared with a Mac still works.
+  expect(keybindingMatchesInput('Mod+Ö', ctrlOe, 'win32')).toBe(true)
+  // US-International AltGr+P types ö.
+  const altGrOe = { key: 'ö', code: 'KeyP', control: true, alt: true }
+  expect(keybindingMatchesInput('Mod+Alt+Ö', altGrOe, 'win32')).toBe(false)
+})
+
 it('reads a non-Latin Ctrl+letter by its physical key on Windows and Linux', () => {
   const russianCtrlV = { key: 'м', code: 'KeyV', ctrlKey: true }
   expect(keyTokenFromInput(russianCtrlV, 'win32')).toBe('V')
@@ -28,10 +53,10 @@ it('reads a macOS non-Latin Ctrl+letter by its physical letter key only', () => 
   })
   expect(keybindingMatchesInput('Ctrl+Shift+M', koreanCtrlShiftM, 'darwin')).toBe(true)
   expect(keybindingMatchesInput('Ctrl+Shift+N', koreanCtrlShiftM, 'darwin')).toBe(false)
-  // Latin layouts keep the logical letter: Dvorak k on KeyV, ABC m, German ü stays unbound.
+  // Latin layouts keep the logical letter: Dvorak k on KeyV, ABC m, German ü.
   expect(keyTokenFromInput({ key: 'k', code: 'KeyV', ctrlKey: true }, 'darwin')).toBe('K')
   expect(keyTokenFromInput({ key: 'm', code: 'KeyM', ctrlKey: true }, 'darwin')).toBe('M')
-  expect(keyTokenFromInput({ key: 'ü', code: 'BracketLeft', ctrlKey: true }, 'darwin')).toBeNull()
+  expect(keyTokenFromInput({ key: 'ü', code: 'BracketLeft', ctrlKey: true }, 'darwin')).toBe('Ü')
   // Non-letter physical keys are not aliased: kana ぬ on Digit1, Cyrillic х on BracketLeft.
   const kanaCtrl1 = { key: 'ぬ', code: 'Digit1', ctrlKey: true }
   const cyrillicCtrlBracket = { key: 'х', code: 'BracketLeft', ctrlKey: true }
