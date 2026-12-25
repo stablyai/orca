@@ -89,7 +89,7 @@ export async function inspectRebaseStop(
   emptyObservation: string | null,
   emptyStop: RebaseStopReading | null,
   isCurrent: () => boolean,
-  refreshStatus: () => Promise<void>
+  refreshStatus: (shouldApply: () => boolean) => Promise<void>
 ) {
   try {
     const initialStop = operationStore.getState().rebaseStop
@@ -98,7 +98,7 @@ export async function inspectRebaseStop(
     if (isCurrent()) {
       if (result.outcome === 'not_rebasing') {
         // Clearing an empty stop here would trigger another inspection before status catches up.
-        await refreshStatus()
+        await refreshStatus(isCurrent)
         const { worktreeId } = context
         const state = useAppStore.getState()
         if (
