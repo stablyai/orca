@@ -169,7 +169,7 @@ export const deliverOpenCodeInstructions = givenEachStart(
         await release()
         throw error
       })
-      const sourceConfigDir = env.OPENCODE_CONFIG_DIR
+      const sourceConfigDir = readEnvironmentVariable(env, 'OPENCODE_CONFIG_DIR')
       return {
         env: {
           OPENCODE_CONFIG_DIR: configDir,
