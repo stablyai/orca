@@ -37,6 +37,7 @@ import {
   countProjectsOnUnknownDrives,
   type WslUsageStore
 } from './wsl-usage-projects'
+import { countUnmovableBridgeProjects } from './wsl-usage-unmovable-projects'
 import { gatherWslUsageMoveState } from './wsl-usage-move-state'
 import { legacyWslAuthDrainOutcomeCounts } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
 
@@ -164,6 +165,7 @@ export async function gatherWslUsageSnapshotInput(
     wslAvailableCached: getCachedWslAvailability(),
     projects,
     projectsOnUnknownDrives: countProjectsOnUnknownDrives(store),
+    unmovableBridgeProjects: countUnmovableBridgeProjects(store),
     windowsDriveReposWithWslWorktrees: await countWindowsDriveReposWithWslWorktrees(store),
     wslHostsGateOpen: gateOpen,
     wslHostsGateState: wslHostsGateState(),

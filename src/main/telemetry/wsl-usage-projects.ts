@@ -16,7 +16,8 @@ import { noWslForMappedDrives } from '../wsl/filesystem/wsl-mapped-drive-verific
 import {
   classifyLocalWslProject,
   classifyWslHostProject,
-  isUnmovedOnUnknownDrive,
+  isMovedWslRow,
+  isOnUnknownDrive,
   type WslUsageProject
 } from './wsl-usage-snapshot'
 
@@ -26,6 +27,7 @@ export type WslUsageStore = Pick<
   | 'getProjects'
   | 'getFolderWorkspaces'
   | 'getProjectGroups'
+  | 'getAllWorktreeMeta'
   | 'getHostRepoCatalogSnapshots'
 > & {
   getSettings: () => Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'telemetry'>>
@@ -103,27 +105,30 @@ export function collectWslProjects(
   return projects
 }
 
-/** Local projects on a drive letter whose target Windows never gave; 0 where no WSL can be behind it. */
-export function countProjectsOnUnknownDrives(store: WslUsageStore): number {
-  if (noWslForMappedDrives()) {
-    return 0
-  }
+/** This computer's unmoved repos and folder workspaces. */
+export function unmovedLocalRows(store: WslUsageStore): (Pick<Repo, 'path'> & { repo?: Repo })[] {
   const repos = store.getRepos()
   const folderWorkspaces = store.getFolderWorkspaces()
   const catalog = { folderWorkspaces, projectGroups: store.getProjectGroups(), repos }
-  return (
-    repos.filter(
-      (repo) =>
-        getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-        isUnmovedOnUnknownDrive(repo, { repoId: repo.id })
-    ).length +
-    folderWorkspaces.filter(
-      (folder) =>
-        resolveFolderWorkspaceRowHost(catalog, folder).kind === 'local' &&
-        isUnmovedOnUnknownDrive(
-          { path: folder.folderPath, orcadRetained: folder.orcadRetained },
-          { folderWorkspaceId: folder.id }
-        )
-    ).length
-  )
+  return [
+    ...repos.flatMap((repo) =>
+      getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+      !isMovedWslRow(repo, { repoId: repo.id })
+        ? [{ path: repo.path, repo }]
+        : []
+    ),
+    ...folderWorkspaces.flatMap((folder) =>
+      resolveFolderWorkspaceRowHost(catalog, folder).kind === 'local' &&
+      !isMovedWslRow(folder, { folderWorkspaceId: folder.id })
+        ? [{ path: folder.folderPath }]
+        : []
+    )
+  ]
+}
+
+/** Local projects on a drive letter whose target Windows never gave; 0 where no WSL can be behind it. */
+export function countProjectsOnUnknownDrives(store: WslUsageStore): number {
+  return noWslForMappedDrives()
+    ? 0
+    : unmovedLocalRows(store).filter(({ path }) => isOnUnknownDrive(path)).length
 }
