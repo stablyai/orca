@@ -291,8 +291,8 @@ function addChatRun(
   sessionId: string,
   status: 'dispatched' | 'dispatch_failed' = 'dispatched'
 ) {
-  const run = store.createAutomationRun(automation, NOW, 'scheduled')
-  store.updateAutomationRun({
+  const run = store.parts.automations.createAutomationRun(automation, NOW, 'scheduled')
+  store.parts.automations.updateAutomationRun({
     runId: run.id,
     status,
     sessionKind: 'chat',

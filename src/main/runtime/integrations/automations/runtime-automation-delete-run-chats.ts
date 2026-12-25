@@ -145,7 +145,7 @@ async function sharedOrBotChat(
     import('../../orchestration/addressing/session-lineage/structured-session-lineage'),
     import('../../../../shared/bots/bot-group'),
     import('../../../../shared/bots/bot-home-of'),
-    import('../../../bots/bot-chat-replacement')
+    import('../../../bots/chats/bot-chat-replacement')
   ])
   const rootOf = createChatOrcaSessionIdResolver(conversationRecordReader(host.deps.store))
   const root = rootOf(chat.sessionId)
