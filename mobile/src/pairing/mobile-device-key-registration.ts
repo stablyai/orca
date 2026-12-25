@@ -4,6 +4,7 @@ import {
   DEVICE_LABEL_REFRESH_RUNTIME_CAPABILITY,
   REGISTER_DEVICE_KEY_METHOD
 } from '../../../src/shared/remote-runtime/pairing/device-key-capability'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import {
   activateHostDeviceKey,
@@ -81,11 +82,7 @@ async function submitDeviceKeyRegistration(args: {
     args.log?.('success', 'Registered Ed25519 device key')
     return { ...args.keyPair, deviceId }
   } catch (error) {
-    args.log?.(
-      'warn',
-      'Device key registration failed; keeping token auth',
-      error instanceof Error ? error.message : String(error)
-    )
+    args.log?.('warn', 'Device key registration failed; keeping token auth', errorMessage(error))
     return null
   }
 }

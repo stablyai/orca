@@ -1,3 +1,4 @@
+import { carryTabOwner } from '../../record-transitions/keyed-tab-row-diff'
 import { resolveActiveTabOwnerWorktreeId } from '../ownership/active-tab-owner-worktree'
 import {
   clearCreatedTabSelectionsForWorktree,
@@ -34,7 +35,7 @@ export function createTerminalTabNavigationActions(
         const reordered = [
           ...tabIds.map((id) => tabMap.get(id)!).filter(Boolean),
           ...missingTabs
-        ].map((tab, i) => ({ ...tab, sortOrder: i }))
+        ].map((tab, i) => carryTabOwner(tab, { ...tab, sortOrder: i }))
         return {
           tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, [[worktreeId, reordered]])
         }
@@ -55,7 +56,7 @@ export function createTerminalTabNavigationActions(
         const updatedTabs = [
           ...terminalIdsInOrder.map((id) => tabMap.get(id)!).filter(Boolean),
           ...missingTabs
-        ].map((tab, i) => ({ ...tab, sortOrder: i }))
+        ].map((tab, i) => carryTabOwner(tab, { ...tab, sortOrder: i }))
         return {
           tabBarOrderByWorktree: newTabBarOrder,
           tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, [[worktreeId, updatedTabs]])

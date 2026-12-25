@@ -2,6 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
+import {
+  buildBrowserPage,
+  buildWorkspaceFromPage
+} from '@/store/slices/browser/pages/browser-page-records'
 import * as structuralEquality from '../../../../../shared/collections/structural-value-equality'
 import * as launchPersistence from '../../agent-session/launch/structured-agent-session-launch-persistence'
 import * as fileHostOwnership from '@/lib/workspace/ownership/unified-tab-host-ownership'
@@ -9,6 +13,10 @@ import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowl
 import { forgetWindowLayoutCopies } from './main-owned-session-saves'
 import type { SessionApi } from './workspace-session-host-persistence'
 import { buildHostSessionRouting } from './workspace-session-host-persistence'
+import {
+  createSessionWriteSubscriber,
+  type WorkspaceSessionWrite
+} from './session-write-subscriber'
 import { subscribeWorkspaceSessionHostWrites } from './workspace-session-host-write-subscriber'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import { applyWorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
@@ -352,5 +360,61 @@ it('strips live local tab scrollback while keeping capped dormant scrollback in 
   } finally {
     stop()
     forgetWindowLayoutCopies()
+  }
+})
+
+it('saves an animated inline icon once, and its newest frame with the next real change', async () => {
+  const url = 'http://127.0.0.1:3773/app'
+  const store = createTestStore()
+  const worktree = makeWorktree({ id: `${TEST_REPO.id}::/wt-0`, repoId: TEST_REPO.id })
+  const page = buildBrowserPage('browser-1', worktree.id, url)
+  seedStore(store, {
+    repos: [TEST_REPO],
+    worktreesByRepo: { [TEST_REPO.id]: [worktree] },
+    activeWorktreeId: worktree.id,
+    browserPagesByWorkspace: { 'browser-1': [page] },
+    browserTabsByWorktree: {
+      [worktree.id]: [buildWorkspaceFromPage('browser-1', worktree.id, page, [page.id])]
+    },
+    workspaceSessionReady: true,
+    hydrationSucceeded: true
+  })
+  store.getState().addBrowserHistoryEntry(url, 'App')
+  const writes: WorkspaceSessionWrite[] = []
+  const stop = createSessionWriteSubscriber({
+    store,
+    persist: (write) => {
+      writes.push(write)
+    }
+  })
+  const writesAfter = async (updates: { faviconUrl?: string | null; title?: string }) => {
+    const before = writes.length
+    store.getState().updateBrowserPageState(page.id, updates)
+    await vi.advanceTimersByTimeAsync(250)
+    return writes.length - before
+  }
+  const frame = (index: number) => `data:image/png;base64,${index}`
+  try {
+    await vi.advanceTimersByTimeAsync(250)
+    expect(await writesAfter({ faviconUrl: frame(0) })).toBe(1)
+    let swapWrites = 0
+    for (let index = 1; index < 40; index += 1) {
+      swapWrites += await writesAfter({ faviconUrl: frame(index) })
+    }
+    expect(swapWrites).toBe(0)
+    expect(store.getState().browserPagesByWorkspace['browser-1']?.[0]?.faviconUrl).toBe(frame(39))
+    expect(store.getState().browserUrlHistory[0]?.faviconUrl).toBe(frame(39))
+
+    expect(await writesAfter({ title: 'Renamed' })).toBe(1)
+    const saved = writes.at(-1)?.patch
+    expect(saved?.browserPagesByWorkspace?.['browser-1']?.[0]?.faviconUrl).toBe(frame(39))
+    expect(saved?.browserTabsByWorktree?.[worktree.id]?.[0]?.faviconUrl).toBe(frame(39))
+
+    expect(await writesAfter({ faviconUrl: 'https://example.com/icon.png' })).toBe(1)
+    expect(await writesAfter({ faviconUrl: frame(0) })).toBe(1)
+    expect(await writesAfter({ faviconUrl: null })).toBe(1)
+    expect(writes.at(-1)?.patch.browserUrlHistory?.[0]?.faviconUrl).toBeNull()
+  } finally {
+    stop()
   }
 })

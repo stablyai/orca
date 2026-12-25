@@ -43,7 +43,7 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
       ...(await run()),
       frameSeq: 1
     }),
-    tabListHolderOf: async () => undefined,
+    callerTabLists: { holderOf: async () => undefined },
     teammateChatList: () => undefined,
     bots: { list: () => [] },
     waitForFreshWorkerComposer: async () => {

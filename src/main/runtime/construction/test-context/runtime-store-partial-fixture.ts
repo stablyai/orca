@@ -27,6 +27,7 @@ export function partialRuntimeStore(overrides: PartialRuntimeStore = {}): Runtim
     getGitHubCache: () => ({ pr: {}, issue: {} }),
     addRepo: unstubbed('addRepo'),
     updateRepo: unstubbed('updateRepo'),
+    addRetiredWorktreeName: unstubbed('addRetiredWorktreeName'),
     setWorktreeMeta: unstubbed('setWorktreeMeta'),
     setWorktreeMetaBatch: unstubbed('setWorktreeMetaBatch'),
     removeWorktreeMeta: unstubbed('removeWorktreeMeta'),

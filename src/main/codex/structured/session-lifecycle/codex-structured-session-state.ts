@@ -84,6 +84,7 @@ export type CodexStructuredSessionEvent =
       threadId: string
       method: string
       params: unknown
+      helperSnapshot?: true
       /** Original host receipt time for CODEX_RECEIPT_TIMED_METHODS boundaries. */
       observedAt?: number
       /** Latest dispatch sequence when this turn or item notification was first received. */

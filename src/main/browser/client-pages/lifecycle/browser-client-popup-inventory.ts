@@ -12,12 +12,10 @@ import type {
   BrowserClientPageLifecycleRegistry,
   BrowserClientRetainedPage
 } from './browser-client-page-retained-state'
-import {
-  recordBrowserClientPagePublishedUrl,
-  snapshotBrowserClientPageInventoryList
-} from './browser-client-page-inventory'
+import { snapshotBrowserClientPageInventoryList } from './browser-client-page-inventory'
 import { republishLiveBrowserClientPagePopups } from './browser-client-page-availability'
 import { BrowserClientPageMemorySaver } from './browser-client-page-memory-saver'
+import { BrowserClientPageMetadataPublisher } from './browser-client-page-metadata-publisher'
 import { registerBrowserClientPageMemoryOwner } from './browser-client-page-memory-registry'
 import { assertExecutionHostRouteNotSuperseded } from './browser-client-page-execution-host-supersession'
 import type {
@@ -34,6 +32,7 @@ export function createBrowserClientExecutorSubsystems(context: {
   dependencies: BrowserClientPageCommandExecutorDependencies
   authority: () => BrowserClientPageAuthorityIdentity
   isSettled: (browserPageId: string) => boolean
+  isPageMetadataPublishable: (browserPageId: string) => boolean
   isClosed: () => boolean
   assertAvailable: () => void
   cleanupPage: (page: BrowserClientRetainedPage) => Promise<void>
@@ -63,7 +62,12 @@ export function createBrowserClientExecutorSubsystems(context: {
     isClosed: context.isClosed,
     dependencies: context.dependencies
   })
-  return { memorySaver, releaseMemoryOwner, snapshots }
+  const pageMetadata = new BrowserClientPageMetadataPublisher(
+    context.dependencies.pageMetadata,
+    context.pages,
+    context.isPageMetadataPublishable
+  )
+  return { memorySaver, releaseMemoryOwner, snapshots, pageMetadata }
 }
 
 export function createBrowserClientExecutorSnapshots(context: {
@@ -82,9 +86,6 @@ export function createBrowserClientExecutorSnapshots(context: {
   >
 }) {
   return {
-    recordPublishedPageUrl: (params: unknown): void => {
-      recordBrowserClientPagePublishedUrl(context.pages, params, context.freedPages)
-    },
     snapshotPageInventory: (): readonly BrowserClientHostedPageInventory[] => {
       const freed = [...context.freedPages].map(([id, item]) => [id, item.inventory] as const)
       return snapshotBrowserClientPageInventoryList(

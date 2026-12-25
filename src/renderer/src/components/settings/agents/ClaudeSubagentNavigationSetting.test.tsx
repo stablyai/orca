@@ -10,7 +10,7 @@ import { ClaudeSubagentNavigationSetting } from './AgentsPane'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import * as activeTerminal from '@/lib/agent-session/messaging/terminal/active-agent-note-target'
 import { useAppStore } from '@/store/index'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 
 const initialStore = useAppStore.getState()
 

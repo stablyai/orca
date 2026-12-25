@@ -1,5 +1,5 @@
 import { AppState, Platform } from 'react-native'
-import { setKeptBotsRevoked } from '../../bots/kept-server-bot-listings'
+import { setKeptBotsRevoked } from '../../bots/hosts/kept-server-bot-listings'
 import { processDeviceStore } from '../../device-store/device-store'
 import { connect } from '../rpc/direct-rpc-connect'
 import type { RpcClient } from '../rpc/rpc-client-contract'
@@ -67,7 +67,7 @@ export function openHostLogicalClient(
     }
     endpointLifecycle.setForeground(active, fromBackground)
   })
-  // A definite revocation (K6): cached screens go at once and stay gone until the desktop accepts this
+  // A definite revocation: cached screens go at once and stay gone until the desktop accepts this
   // phone again; drafts stay until the host is removed.
   const stopPageCapabilities = readvertiseOnPageChange(host.id, logical)
   const stopDeviceKeyMigration = watchHostDeviceKeyMigration(host.id, logical)

@@ -85,7 +85,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           fileChannelProtocolVersion: params.fileChannelProtocolVersion,
           teammate: callerScope?.kind === 'bot-share'
         },
-        () => runtime.markClientHostedPagesReconciled(pairedDeviceId)
+        () => runtime.hostedPageLists.pagesReconciled(pairedDeviceId)
       )
       let releaseCommandDelivery = (): void => {}
       let resolveDisconnected = (): void => {}
@@ -146,7 +146,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           pages: getRuntimeBrowserPageRegistry(runtime),
           notifyPageList: (page) => runtime.notifyBrowserPageList(page),
           resolveExecutionHostKey: (workspaceId) =>
-            runtime.resolveBrowserExecutionHostKeyForWorkspace(workspaceId),
+            runtime.browserRpcRouting.executionHostKeyOf(workspaceId),
           onOpenerPublished: (browserPageId, previousPageHostGeneration) => {
             attachPopupSync?.adoptOpener(
               browserPageId,
@@ -174,7 +174,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           releaseUnrecoverablePage: (page) =>
             releaseRuntimeBrowserClientPageRecord(runtime, page.browserPageId, page.placement),
           resolveExecutionHostKey: (workspaceId) =>
-            runtime.resolveBrowserExecutionHostKeyForWorkspace(workspaceId),
+            runtime.browserRpcRouting.executionHostKeyOf(workspaceId),
           adoptedPageIds: new Set(adoption.adoptedPageIds),
           claimedPageIds: new Set(adoption.claimedPageIds),
           signal: initializationSignal

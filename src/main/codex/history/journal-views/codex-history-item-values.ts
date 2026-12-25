@@ -15,7 +15,7 @@ import {
 } from '../../structured/items/codex-collab-agent-tool-call'
 import { imagePath, generatedImageUrl } from '../../structured/items/codex-image-item-translation'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
-import { capToolOutputPayload } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
+import { capToolOutputPayload } from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'
 import { HISTORY_ASSOCIATION, HISTORY_ITEM_TIMINGS } from './codex-history-source-facts'
 
 function copyKnown(

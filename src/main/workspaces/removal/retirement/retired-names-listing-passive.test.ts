@@ -1,4 +1,4 @@
-// Both retired-name listings (desktop IPC and the runtime RPC) serve the new-workspace dialog: passive reads (E9).
+// Both retired-name listings (desktop IPC and the runtime RPC) serve the new-workspace dialog: passive reads.
 import { expect, it, vi } from 'vitest'
 import type * as Retirement from './worktree-name-retirement'
 import type { IpcHandleRegistrar } from '../../../ipc/lazy-ipc-handle-group'

@@ -1,7 +1,6 @@
 import type { BrowserClientInitializationOwner } from '../../client-hosts/commands/browser-client-host-command-state'
 import { BrowserClientExecutorPageCreation } from './browser-client-executor-page-creation'
 import { BrowserClientPageInitializations } from './browser-client-page-initializations'
-import { BrowserClientPageMetadataParams } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import {
   closeBrowserClientExecutor,
   cleanupBrowserClientExecutorPage
@@ -29,6 +28,7 @@ import {
   createBrowserClientExecutorSubsystems,
   type createBrowserClientExecutorSnapshots
 } from '../lifecycle/browser-client-popup-inventory'
+import type { BrowserClientPageMetadataPublisher } from '../lifecycle/browser-client-page-metadata-publisher'
 import {
   pageAuthorityIdentity,
   type BrowserClientPageAuthorityIdentity,
@@ -46,6 +46,7 @@ export class BrowserClientPageCommandExecutor {
   private readonly memorySaver: BrowserClientPageMemorySaver
   private readonly snapshots: ReturnType<typeof createBrowserClientExecutorSnapshots>
   private readonly releaseMemoryOwner: () => void
+  readonly pageMetadata: BrowserClientPageMetadataPublisher
   private closePromise: Promise<void> | null = null
   private closingPageAttempts?: Map<BrowserClientRetainedPage, Promise<void>>
   private authority: BrowserClientPageAuthorityIdentity
@@ -89,6 +90,8 @@ export class BrowserClientPageCommandExecutor {
         !this.navigationFence.isFenced &&
         !this.initializers.has(id) &&
         !this.profileSwitches.stagedPages.has(id),
+      isPageMetadataPublishable: (id) =>
+        !this.closed && !this.authorityTransitioning && !this.initializers.has(id),
       isClosed: () => this.closed,
       assertAvailable: this.assertAvailable,
       cleanupPage
@@ -96,6 +99,7 @@ export class BrowserClientPageCommandExecutor {
     this.memorySaver = subsystems.memorySaver
     this.releaseMemoryOwner = subsystems.releaseMemoryOwner
     this.snapshots = subsystems.snapshots
+    this.pageMetadata = subsystems.pageMetadata
   }
 
   async handle(
@@ -119,6 +123,9 @@ export class BrowserClientPageCommandExecutor {
       return value === undefined ? { status: 'completed' } : { status: 'completed', value }
     } catch (error) {
       return browserClientPageCommandFailure(error, signal)
+    } finally {
+      // Its guest may have settled, or its placement changed, while the command still held the page.
+      this.pageMetadata.commandSettled(event.browserPageId)
     }
   }
 
@@ -168,13 +175,6 @@ export class BrowserClientPageCommandExecutor {
     return this.failedPages.get(browserPageId)?.pageHostGeneration === pageHostGeneration
   }
 
-  readonly recordPublishedPageUrl = (params: unknown): void => {
-    const parsed = BrowserClientPageMetadataParams.safeParse(params)
-    if (parsed.success && !this.initializers.has(parsed.data.browserPageId)) {
-      this.snapshots.recordPublishedPageUrl(parsed.data)
-    }
-  }
-
   snapshotPageInventory(): readonly BrowserClientHostedPageInventory[] {
     return this.snapshots.snapshotPageInventory()
   }
@@ -195,6 +195,7 @@ export class BrowserClientPageCommandExecutor {
     this.closingPageAttempts = new Map()
     this.initializers.cancelAll()
     this.releaseMemoryOwner()
+    this.pageMetadata.dispose()
     return (this.closePromise ??= this.navigationFence
       .fenceBeforeCleanup(
         this.profileSwitches.withStagedPages(this.pages.values()),

@@ -34,10 +34,13 @@ describe('buildUsageFormatValues reset placeholders', () => {
     expect(values['5h.resetAt']).toBe('13:15')
   })
 
-  it('keeps epoch 0 as an expired reset', () => {
+  it('names the period once the reset passed, so a bracket group keeps its percentage', () => {
     const values = buildUsageFormatValues(limits(0), OPTIONS)
-    expect(values['5h.reset']).toBe('now')
+    expect(values['5h.reset']).toBe('5h')
     expect(values['5h.resetAt']).toBe('00:00')
+    expect(renderUsageFormatTemplate('{provider}[ | 5h: {5h} ({5h.reset})]', values)).toBe(
+      'Claude | 5h: 14% (5h)'
+    )
   })
 
   it.each([Number.NaN, Infinity, -Infinity, 8.64e15 + 1])(

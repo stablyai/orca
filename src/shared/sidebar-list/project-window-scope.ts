@@ -62,7 +62,7 @@ export type ProjectWindowScope =
 
 const EMPTY_ANCESTOR_MAP: ReadonlyMap<string, Worktree> = new Map()
 
-/** Collect every secondary workspace window nested under `parentWindowKey` according to O1's snapshot. */
+/** Collect every secondary workspace window nested under `parentWindowKey` according to main's ownership snapshot. */
 export function childWorkspaceWindowKeysOf(
   snapshot: WindowOwnershipSnapshot,
   parentWindowKey: string
@@ -77,8 +77,8 @@ export function childWorkspaceWindowKeysOf(
 }
 
 /**
- * True when `identity` belongs in `scope` according to O1's snapshot alone:
- * either O1 assigns it directly to this project window (`ownerByWorkspace[identity] === windowKey`)
+ * True when `identity` belongs in `scope` according to main's ownership snapshot alone:
+ * either it assigns it directly to this project window (`ownerByWorkspace[identity] === windowKey`)
  * or to a child workspace window nested under this project window (`parentWindowKey === windowKey`).
  */
 export function isWorkspaceInProjectWindow(
@@ -97,7 +97,7 @@ export function isWorkspaceInProjectWindow(
   return children.has(ownerWindowKey)
 }
 
-/** Resolve a worktree row's canonical O1 workspace identity using its resolved execution host. */
+/** Resolve a worktree row's canonical workspace identity using its resolved execution host. */
 export function worktreeOwnershipIdentity(
   worktree: Worktree,
   repoOf: RepoOfWorktree,
@@ -107,7 +107,7 @@ export function worktreeOwnershipIdentity(
   return workspaceIdentityOf(resolvedHostId, worktree.id)
 }
 
-/** Fixed project scope replaces main's repo and host filters while keeping row-level filters (W23). */
+/** Fixed project scope replaces main's repo and host filters while keeping row-level filters. */
 export function withoutProjectAndHostFilters(filters: WorkspaceRowFilters): WorkspaceRowFilters {
   return {
     ...filters,
@@ -252,7 +252,7 @@ export function scopeWorktreesForProjectWindow(args: {
       forcedVisibleWorktreeIds: args.forcedVisibleWorktreeIds ? [] : undefined
     }
   }
-  // Project and lineage-rooted workspace windows scope strictly from O1's ownership map; tab windows scope by workspace lineage.
+  // Project and lineage-rooted workspace windows scope strictly from main's ownership map; tab windows scope by workspace lineage.
   const matchesScope =
     scope.kind === 'tab'
       ? (() => {

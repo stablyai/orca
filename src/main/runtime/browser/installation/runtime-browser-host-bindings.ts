@@ -1,94 +1,67 @@
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import type { BrowserBackend } from '../../../browser/browser-backend'
 import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
-import { RuntimeWorkspaceNavigation } from '../../workspaces/startup/runtime-workspace-navigation'
-import { getRuntimeBrowserPageRegistry } from '../client-pages/runtime-browser-page-registry'
 
-export abstract class RuntimeBrowserHostBindings extends RuntimeWorkspaceNavigation {
-  private agentBrowserBridgeLoader: (() => Promise<AgentBrowserBridge>) | null = null
-  private agentBrowserBridgePromise: Promise<AgentBrowserBridge | null> | null = null
+/** The host's browser parts: the agent bridge, installed or loaded on first use, and the offscreen backend. */
+export class RuntimeBrowserHostBindings {
+  offscreenBackend: BrowserBackend | null = null
+  private bridge: AgentBrowserBridge | null = null
+  private bridgeLoader: (() => Promise<AgentBrowserBridge>) | null = null
+  private bridgeLoading: Promise<AgentBrowserBridge | null> | null = null
 
-  // Why: browser profiles change in main's session registry, outside runtime methods.
-  notifyBrowserProfilesChanged(): void {
-    this.notifier?.browserProfilesChanged?.()
-    this.emitClientEvent({ type: 'browserProfilesChanged' })
+  get agentBridge(): AgentBrowserBridge | null {
+    return this.bridge
   }
 
-  setAgentBrowserBridge(bridge: AgentBrowserBridge | null): void {
-    this.agentBrowserBridge = bridge
-    this.agentBrowserBridgeLoader = null
-    this.agentBrowserBridgePromise = null
-    this.syncLocalPopupConflictDetector()
+  setAgentBridge(bridge: AgentBrowserBridge | null): void {
+    this.bridge = bridge
+    this.bridgeLoader = null
+    this.bridgeLoading = null
   }
 
-  setAgentBrowserBridgeLoader(loader: (() => Promise<AgentBrowserBridge>) | null): void {
-    this.agentBrowserBridgeLoader = loader
-    this.agentBrowserBridgePromise = null
-    this.syncLocalPopupConflictDetector()
+  setAgentBridgeLoader(loader: (() => Promise<AgentBrowserBridge>) | null): void {
+    this.bridgeLoader = loader
+    this.bridgeLoading = null
   }
 
-  getAgentBrowserBridge(): AgentBrowserBridge | null {
-    return this.agentBrowserBridge
-  }
-
-  ensureAgentBrowserBridge(): Promise<AgentBrowserBridge | null> {
-    if (this.agentBrowserBridge) {
-      return Promise.resolve(this.agentBrowserBridge)
+  ensureAgentBridge(): Promise<AgentBrowserBridge | null> {
+    if (this.bridge) {
+      return Promise.resolve(this.bridge)
     }
-    const loader = this.agentBrowserBridgeLoader
+    const loader = this.bridgeLoader
     if (!loader) {
       return Promise.resolve(null)
     }
-    if (!this.agentBrowserBridgePromise) {
+    if (!this.bridgeLoading) {
       const pending = loader()
         .then((bridge) => {
-          this.agentBrowserBridge = bridge
-          this.syncLocalPopupConflictDetector()
+          this.bridge = bridge
           return bridge
         })
         .catch((error: unknown) => {
-          if (this.agentBrowserBridgePromise === pending) {
-            this.agentBrowserBridgePromise = null
+          if (this.bridgeLoading === pending) {
+            this.bridgeLoading = null
           }
           throw error
         })
-      this.agentBrowserBridgePromise = pending
+      this.bridgeLoading = pending
     }
-    return this.agentBrowserBridgePromise
+    return this.bridgeLoading
   }
 
-  setOffscreenBrowserBackend(backend: BrowserBackend | null): void {
-    this.offscreenBrowserBackend = backend
-    this.syncLocalPopupConflictDetector()
+  hasLocalEngine(): boolean {
+    return Boolean(this.bridge || this.bridgeLoader || this.offscreenBackend)
   }
 
-  getOffscreenBrowserBackend(): BrowserBackend | null {
-    return this.offscreenBrowserBackend
-  }
-
-  private syncLocalPopupConflictDetector(): void {
-    const hasLocalEngine = () =>
-      Boolean(
-        this.agentBrowserBridge || this.agentBrowserBridgeLoader || this.offscreenBrowserBackend
-      )
-    getRuntimeBrowserPageRegistry(this).setLocalPopupConflictDetector(
-      hasLocalEngine()
-        ? {
-            hasLocalEngine,
-            hasLocalPopupId: (browserPageId) => {
-              const bridge = this.agentBrowserBridge
-              if (!bridge || browserPopupPageWebContentsId(browserPageId) === null) {
-                return false
-              }
-              if (typeof bridge.getRegisteredTabs === 'function') {
-                return bridge.getRegisteredTabs().has(browserPageId)
-              }
-              return typeof bridge.tabList === 'function'
-                ? bridge.tabList().tabs.some((tab) => tab.browserPageId === browserPageId)
-                : false
-            }
-          }
-        : null
-    )
+  hasLocalPopupId(browserPageId: string): boolean {
+    if (!this.bridge || browserPopupPageWebContentsId(browserPageId) === null) {
+      return false
+    }
+    if (typeof this.bridge.getRegisteredTabs === 'function') {
+      return this.bridge.getRegisteredTabs().has(browserPageId)
+    }
+    return typeof this.bridge.tabList === 'function'
+      ? this.bridge.tabList().tabs.some((tab) => tab.browserPageId === browserPageId)
+      : false
   }
 }

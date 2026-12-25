@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { createChatTabLayoutQueue } from '../../session-tabs/chat/agent-session-tab-layout-queue'
 import { applyPtyBinding } from '../../../persistence/loading-store/terminal-bindings/pty-binding-session-update'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { createSequencedSetupAgentCommands } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
@@ -169,3 +170,56 @@ it('an agent start keeps the default tabs after the first', async () => {
     undefined
   ])
 })
+
+it.each(['terminal', 'chat', 'chat from a client'] as const)(
+  "an agent %s, opened after the create, goes ahead of the create's Setup tab",
+  async (surface) => {
+    const { runtime, session } = setupLayoutOwnerRuntime()
+    await provisionWorktreeTerminals(runtime.provisioningHost(), {
+      worktreeSelector: `id:${WORKTREE_ID}`,
+      worktreeId: WORKTREE_ID,
+      worktreePath: '/workspace',
+      setup: { runnerScriptPath: '/workspace/setup.sh', envVars: {} },
+      hasStartupTerminal: false,
+      callerProvidesSurface: true,
+      setupCommandPlatform: 'posix'
+    })
+    const openChat = createChatTabLayoutQueue({
+      sessionOf: session,
+      hostIdOf: () => 'local',
+      apply: (command) => runtime.applyLayoutCommand(command)
+    })
+    const openAgent = async (id: string): Promise<void> => {
+      const tab = { sessionId: id, agent: 'claude', tabId: `agent-session:${id}` } as const
+      if (surface === 'chat from a client') {
+        await runtime.applyLayoutCommand({
+          type: 'openAgentSessionTab',
+          workspace: WORKTREE_ID,
+          ...tab,
+          // The desktop names the last tab it drew.
+          afterTabId: session().tabGroups?.[WORKTREE_ID]?.[0]?.tabOrder.at(-1)
+        })
+        return
+      }
+      await (surface === 'chat'
+        ? openChat([
+            {
+              worktreeId: WORKTREE_ID,
+              change: { open: tab }
+            }
+          ])
+        : runtime.createTerminal(`id:${WORKTREE_ID}`, { command: 'claude', launchAgent: 'claude' }))
+    }
+    const setupPositions = (): boolean[] =>
+      (session().tabGroups?.[WORKTREE_ID]?.[0]?.tabOrder ?? []).map(
+        (tabId) =>
+          session().unifiedTabs?.[WORKTREE_ID]?.find((tab) => tab.id === tabId)?.customLabel ===
+          'Setup'
+      )
+
+    await openAgent('first')
+    expect(setupPositions()).toEqual([false, true])
+    await openAgent('second')
+    expect(setupPositions()).toEqual([false, true, false])
+  }
+)
