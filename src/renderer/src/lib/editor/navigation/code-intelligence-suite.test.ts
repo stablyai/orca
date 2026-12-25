@@ -110,6 +110,25 @@ describe('tsconfig-paths-resolver & path security', () => {
     expect(buildTsconfigAliasCandidates('@m/x', manyTargets).length).toBeLessThanOrEqual(64)
   })
 
+  it('keeps the broader alias of one referenced project beside the specific alias of another', async () => {
+    const pathsConfig = (paths: Record<string, string[]>) =>
+      JSON.stringify({ compilerOptions: { paths } })
+    const files: Record<string, string> = {
+      '/repo/tsconfig.json': `{ "references": [{ "path": "./packages/web" }, { "path": "./packages/tools" }, { "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }] }`,
+      '/repo/packages/web/tsconfig.json': pathsConfig({ '@/*': ['src/*'] }),
+      '/repo/packages/tools/tsconfig.json': pathsConfig({ '@/generated/*': ['generated/*'] }),
+      '/repo/tsconfig.app.json': pathsConfig({ '#/*': ['app/*'] }),
+      '/repo/tsconfig.node.json': pathsConfig({ '#/config/*': ['config/*'] })
+    }
+    const config = await loadWorktreeTsconfigPaths('/repo', async (p) =>
+      files[p] ? { content: files[p] } : null
+    )
+    expect(buildTsconfigAliasCandidates('@/generated/item', config)).toContain(
+      'packages/web/src/generated/item.ts'
+    )
+    expect(buildTsconfigAliasCandidates('#/config/item', config)).toContain('app/config/item.ts')
+  })
+
   it('expands TypeScript 5.5 ${configDir} in paths and baseUrl against the extending config', async () => {
     const parsed = parseTsconfigPathsJson(`{
       "compilerOptions": {

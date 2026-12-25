@@ -20,6 +20,8 @@ export type TsconfigPathRule = {
   baseUrl: string
   /** Worktree-relative directory that TypeScript 5.5 `${configDir}` expands to for this rule. */
   configDir: string
+  /** The `paths` object this rule came from; TypeScript uses one pattern per object. */
+  pathsMap: object
 }
 
 export type TsconfigPathsConfig = {
@@ -122,7 +124,8 @@ export function parseTsconfigPathsJson(
           hasWildcard: false,
           targets,
           baseUrl,
-          configDir: templateConfigDirRel
+          configDir: templateConfigDirRel,
+          pathsMap: rawPaths
         })
       } else if (!pattern.includes('*', starIdx + 1)) {
         rules.push({
@@ -131,7 +134,8 @@ export function parseTsconfigPathsJson(
           hasWildcard: true,
           targets,
           baseUrl,
-          configDir: templateConfigDirRel
+          configDir: templateConfigDirRel,
+          pathsMap: rawPaths
         })
       }
     }
@@ -200,38 +204,29 @@ export function buildTsconfigAliasCandidates(
     }
   }
 
-  const matchedRule = config.rules.find(
-    (rule) =>
-      (!rule.hasWildcard && specifier === rule.prefix) ||
-      (rule.hasWildcard &&
-        specifier.length >= rule.prefix.length + rule.suffix.length &&
+  const matchedMaps = new Set<object>()
+  for (const rule of config.rules) {
+    const matches = rule.hasWildcard
+      ? specifier.length >= rule.prefix.length + rule.suffix.length &&
         specifier.startsWith(rule.prefix) &&
-        specifier.endsWith(rule.suffix))
-  )
-  const matched = matchedRule?.hasWildcard
-    ? specifier.slice(
-        matchedRule.prefix.length,
-        matchedRule.suffix.length > 0
-          ? specifier.length - matchedRule.suffix.length
-          : specifier.length
-      )
-    : ''
-
-  if (matchedRule) {
-    const ruleBase = matchedRule.baseUrl ?? config.baseUrl
-    for (const target of matchedRule.targets) {
+        specifier.endsWith(rule.suffix)
+      : specifier === rule.prefix
+    // Rules are ordered most specific first, and TypeScript never tries a broader pattern.
+    if (!matches || matchedMaps.has(rule.pathsMap)) {
+      continue
+    }
+    matchedMaps.add(rule.pathsMap)
+    const capture = rule.hasWildcard
+      ? specifier.slice(rule.prefix.length, specifier.length - rule.suffix.length)
+      : undefined
+    for (const target of rule.targets) {
       addBase(
-        resolveTsconfigRuleTarget(
-          ruleBase,
-          matchedRule.configDir,
-          target,
-          matchedRule.hasWildcard ? matched : undefined
-        )
+        resolveTsconfigRuleTarget(rule.baseUrl ?? config.baseUrl, rule.configDir, target, capture)
       )
     }
   }
 
-  if (!matchedRule && bases.length === 0 && config.hasExplicitBaseUrl) {
+  if (matchedMaps.size === 0 && bases.length === 0 && config.hasExplicitBaseUrl) {
     addBase(normalizePosixUnderRoot(joinBaseAndTarget(config.baseUrl, specifier)))
   }
   const candidates: string[] = []
