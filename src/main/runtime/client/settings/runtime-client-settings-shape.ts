@@ -313,6 +313,10 @@ export function buildRuntimeClientSettingsPatch(
       ? legacyLaunchTextUpdates(beforeSettings, { agentDefaultArgs, agentDefaultEnv }, platform)
       : {}),
     ...(updates.defaultTuiAgent !== undefined ? { newWorkspaceSetupOnly: false } : {}),
-    ...(updates.agentDefaultSurface !== undefined ? { agentDefaultSurfaceChosen: true } : {})
+    ...(updates.agentDefaultSurface !== undefined ? { agentDefaultSurfaceChosen: true } : {}),
+    // A choice made from another device outranks this host's rollout default, as a local one does.
+    ...(updates.experimentalSharedCodexServers !== undefined
+      ? { experimentalSharedCodexServersUserSet: true as const }
+      : {})
   }
 }

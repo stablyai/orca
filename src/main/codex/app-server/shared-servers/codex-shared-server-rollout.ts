@@ -7,7 +7,6 @@ import {
   loadCachedRolloutConfig,
   resolveRolloutFlag
 } from '../../../updater/rollout/rollout-flags'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
 let rolloutDefault = false
 let launchRollout: Promise<void> | undefined
@@ -33,7 +32,9 @@ export function sharedCodexServersEnabled(settings: SharedCodexServersSettings):
   return resolveSharedCodexServersPreference(settings, rolloutDefault)
 }
 
-export function withEffectiveSharedCodexServersSetting(settings: GlobalSettings): GlobalSettings {
+export function withEffectiveSharedCodexServersSetting<T extends SharedCodexServersSettings>(
+  settings: T
+): T {
   const enabled = sharedCodexServersEnabled(settings)
   return settings.experimentalSharedCodexServers === enabled
     ? settings
