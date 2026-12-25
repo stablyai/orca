@@ -299,7 +299,7 @@ describe('DocPreviewAddressEdit', () => {
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 
-  it('reloads Windows documents across separator spelling and case while converting distinct Windows and case-distinct POSIX paths', () => {
+  it('reloads Windows documents across separator spelling and case while converting distinct Windows, case-distinct POSIX, and NFC/NFD-distinct POSIX paths', () => {
     const windowsRoot = 'C:\\repo'
     const storedWindowsPath = 'C:/repo/docs/review.html'
     const convertWindows = seedRemoteWorkspace({
@@ -361,5 +361,29 @@ describe('DocPreviewAddressEdit', () => {
       undefined
     )
     expect(onReloadPosix).not.toHaveBeenCalled()
+
+    cleanup()
+    const nfcPosixPath = `${WORKTREE_ROOT}/caf\u00e9.html`
+    const nfdPosixPath = `${WORKTREE_ROOT}/cafe\u0301.html`
+    const convertNfdPosix = seedRemoteWorkspace({ filePath: nfcPosixPath })
+    const { onReload: onReloadNfdPosix } = renderToolbar({ filePath: nfcPosixPath })
+
+    const nfdPosixInput = beginAddressEdit()
+    fireEvent.change(nfdPosixInput, { target: { value: './cafe\u0301.html' } })
+    fireEvent.keyDown(nfdPosixInput, { key: 'Enter' })
+
+    expect(convertNfdPosix).toHaveBeenCalledWith(
+      PREVIEW_ID,
+      {
+        kind: 'workspace-doc',
+        docLocation: {
+          kind: 'workspace-doc',
+          worktreeId: WORKTREE_ID,
+          filePath: nfdPosixPath
+        }
+      },
+      undefined
+    )
+    expect(onReloadNfdPosix).not.toHaveBeenCalled()
   })
 })

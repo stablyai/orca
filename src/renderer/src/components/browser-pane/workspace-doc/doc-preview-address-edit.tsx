@@ -7,12 +7,41 @@ import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-p
 import { resolveWorkspaceDocAddressTarget } from '@/lib/browser/documents/workspace-doc-address-input'
 import { useAppStore } from '@/store/index'
 import { isAbsoluteFilesystemPathInput } from '../../../../../shared/browser/navigation/browser-file-path-url'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+import { browserPageDocLocationsEqual } from '../../../../../shared/browser/workspaces/browser-page-doc-location'
+import type { BrowserPageDocLocation } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import {
+  isWindowsAbsolutePathLike,
+  normalizeRuntimePathForLocalPlatform
+} from '../../../../../shared/file-access/cross-platform-path'
 import { DocPreviewDocumentChip } from './doc-preview-document-chip'
 import type { DocPreviewDocumentIdentity } from './doc-preview-document-identity'
 
 function isExplicitRelativeDocPath(input: string): boolean {
   return input.startsWith('./') || input.startsWith('.\\')
+}
+
+// Keep POSIX byte-exact (including NFC vs NFD) and fold Windows/WSL path syntax only for Windows paths.
+function isSameWorkspaceDocTarget(
+  target: BrowserPageDocLocation,
+  worktreeId: string,
+  currentFilePath: string
+): boolean {
+  if (
+    browserPageDocLocationsEqual(target, {
+      kind: 'workspace-doc',
+      worktreeId,
+      filePath: currentFilePath
+    })
+  ) {
+    return true
+  }
+  return (
+    target.worktreeId === worktreeId &&
+    isWindowsAbsolutePathLike(target.filePath) &&
+    isWindowsAbsolutePathLike(currentFilePath) &&
+    normalizeRuntimePathForLocalPlatform(target.filePath, 'win32') ===
+      normalizeRuntimePathForLocalPlatform(currentFilePath, 'win32')
+  )
 }
 
 /** Edit the workspace-relative path in place; successful web URL conversion replaces this pane, while refusal leaves it mounted. */
@@ -116,11 +145,7 @@ export function DocPreviewAddressEdit({
       normalizedDocInput
     )
     if (docTarget.status === 'workspace-doc') {
-      if (
-        docTarget.docLocation.worktreeId === worktreeId &&
-        normalizeRuntimePathForComparison(docTarget.docLocation.filePath) ===
-          normalizeRuntimePathForComparison(identity.absolutePath)
-      ) {
+      if (isSameWorkspaceDocTarget(docTarget.docLocation, worktreeId, identity.absolutePath)) {
         exitEdit()
         onReload()
         return
