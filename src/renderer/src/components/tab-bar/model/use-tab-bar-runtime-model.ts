@@ -111,6 +111,9 @@ export function useTabBarRuntimeModel({
     isMacOs
   })
   const showGitStatusBadges = useAppStore((s) => {
+    if (!s.gitStatusByWorktree[worktreeId]?.length) {
+      return false
+    }
     const hostId = getKnownExecutionHostIdForWorktree(s, worktreeId)
     const repo =
       hostId && findIndexedRepoOwnerForHost(s.repos, getRepoIdFromWorktreeId(worktreeId), hostId)

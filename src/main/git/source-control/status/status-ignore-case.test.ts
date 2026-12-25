@@ -39,8 +39,9 @@ describe('getStatus ignoreCase for Explorer and tab badges', () => {
       await git(...GIT_IDENTITY, 'commit', '-qm', 'Card')
       await git('checkout', '-q', '--', '.')
 
+      // Git's spelling, so a case-sensitive disk edits the tracked file too.
       writeFileSync(
-        join(root, 'src', 'Components', 'Card.tsx'),
+        join(root, 'src', 'components', 'Card.tsx'),
         'export const Card = 1\n// changed\n'
       )
 
