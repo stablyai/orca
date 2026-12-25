@@ -21,7 +21,7 @@ import {
   recordedBackgroundWait
 } from './chat-worker-background-fallback'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
-import { observeWorker } from './worker-presence-report'
+import { isDispatchOpen, observeWorker } from './worker-presence-report'
 import { terminalRequestError } from './terminal-request-error'
 import {
   failedLeadTurnFence,
@@ -89,7 +89,7 @@ export class WorkerBackgroundWaits {
   }
 
   /** Restores a recorded wait's tracking across a restart, or clears it once its pane moved on.
-   *  A chat still at rest on that turn stays recorded; the returned check asks whether its agent died. */
+   *  An open Dispatch's chat still at rest on that turn stays recorded; the returned check asks whether its agent died. */
   arm(
     db: OrchestrationDb,
     dispatchId: string,
@@ -110,7 +110,10 @@ export class WorkerBackgroundWaits {
           )
           return undefined
         }
-        return () => reportLostBackgroundWait(db, dispatchId, this.deps, liveness)
+        const dispatch = db.getDispatchContextById(dispatchId)
+        if (dispatch && isDispatchOpen(db, { kind: 'local', dispatch })) {
+          return () => reportLostBackgroundWait(db, dispatchId, this.deps, liveness)
+        }
       }
       settleWorkerRestUnreported(db, dispatchId)
       return undefined

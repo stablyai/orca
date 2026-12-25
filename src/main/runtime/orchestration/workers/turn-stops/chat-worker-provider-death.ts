@@ -2,11 +2,7 @@ import type { StructuredAgentSessionIdleDeath } from '../../../../native-chat/ag
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { chatWorkerDispatches, type ChatWorkerRunLiveness } from './chat-worker-error-escalation'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/structured-agent-session-projection'
-import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
-import {
-  readWorkerPresence,
-  settleWorkerRestUnreported
-} from '../../db/worker-presence/worker-presence-store'
+import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { chatStillRestsSince } from './chat-worker-background-wake'
 import { recordedBackgroundWait } from './chat-worker-background-fallback'
@@ -47,16 +43,11 @@ export async function reportLostBackgroundWait(
   if (!worker || isWorkerStartOrStopUndecided(db.getWorkerDispatch(dispatchId)?.state)) {
     return
   }
-  const target = { kind: 'local' as const, dispatch: worker.dispatch }
-  if (hasOutboundCoordinatorReport(db, target, wait)) {
-    settleWorkerRestUnreported(db, dispatchId)
-    return
-  }
   const fence = `background-exit:${wait.since}`
   try {
     observeWorker(
       db,
-      target,
+      { kind: 'local', dispatch: worker.dispatch },
       {
         presence: 'gone',
         fence,

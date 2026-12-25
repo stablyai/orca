@@ -22,7 +22,6 @@ import type {
 
 export type RecordedBackgroundWait = {
   since: number
-  turnStartedAt?: number
   paneKey?: string
   chat?: true
   fallbackPending?: true
@@ -308,7 +307,6 @@ export function recordedBackgroundWait(
     return typeof wait?.since === 'number'
       ? {
           since: wait.since,
-          ...(typeof rest?.turnStartedAt === 'number' ? { turnStartedAt: rest.turnStartedAt } : {}),
           ...(typeof wait.paneKey === 'string' ? { paneKey: wait.paneKey } : {}),
           ...(wait.chat === true ? { chat: true as const } : {}),
           ...(wait.fallbackPending === true ? { fallbackPending: true as const } : {}),

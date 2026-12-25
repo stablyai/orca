@@ -764,7 +764,7 @@ describe('a worker waiting on its own background task', () => {
       }
     })
 
-    it('does not repeat the worker’s own report from the waiting turn', async () => {
+    it('reports a proven exit although the worker sent a status in the waiting turn', async () => {
       const restarted = recordUnseededWait()
       db.insertMessage({
         from: `dispatch:${chatDispatch}`,
@@ -774,8 +774,20 @@ describe('a worker waiting on its own background task', () => {
         runId
       })
       await restarted.arm(db, chatDispatch, async () => 'exited')?.()
-      expect(escalations()).toEqual([])
+      expect(escalations()).toHaveLength(1)
+      await startOrca('another_restart').arm(db, chatDispatch, async () => 'exited')?.()
+      expect(escalations()).toHaveLength(1)
+    })
+
+    it('settles the wait of a closed Dispatch without asking for its agent', async () => {
+      const restarted = recordUnseededWait()
+      db.failDispatch(chatDispatch, 'stopped')
+      expect(readWorkerPresence(db, chatDispatch)?.report).not.toBeNull()
+      const liveness = vi.fn(async () => 'exited' as const)
+      await restarted.arm(db, chatDispatch, liveness)?.()
+      expect(liveness).not.toHaveBeenCalled()
       expect(readWorkerPresence(db, chatDispatch)?.report).toBeNull()
+      expect([...escalations(), ...workerMail()]).toEqual([])
     })
 
     it('does not report a wait superseded by a new turn while the host is answering', async () => {

@@ -218,7 +218,7 @@ function currentWorkerTarget(
 }
 
 /** A remote attachment settles at its Run home; this side sees only active ones. */
-function isDispatchOpen(db: OrchestrationDb, target: WorkerTurnStopDispatch): boolean {
+export function isDispatchOpen(db: OrchestrationDb, target: WorkerTurnStopDispatch): boolean {
   const status = target.kind === 'local' && db.getDispatchContextById(target.dispatch.id)?.status
   return target.kind === 'remote' || status === 'pending' || status === 'dispatched'
 }
