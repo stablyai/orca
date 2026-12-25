@@ -43,6 +43,7 @@ import {
   wslMoveIsWaiting
 } from './wsl-move-orchestrator-transitions'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
+import { settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
 
 export type WslMoveOrchestratorStepContext = {
@@ -98,12 +99,8 @@ async function settle<T extends WslMovePreview | WslMoveResult>(
   try {
     return await run()
   } catch (error) {
-    return {
-      outcome: 'reset',
-      migrationId: '',
-      detail: error instanceof Error ? error.message : 'orchestrator_error',
-      errorCode: wslMoveErrorCode(error)
-    }
+    const detail = error instanceof Error ? error.message : 'orchestrator_error'
+    return { outcome: 'reset', migrationId: '', detail, errorCode: wslMoveErrorCode(error) }
   }
 }
 
@@ -221,6 +218,14 @@ export async function runWslMoveOrchestratorStep(
   if (lapsed !== record) {
     record = commit(lapsed)
   }
+  if (trigger !== 'user') {
+    const step = { ports, record, changedUnder, commit, apply }
+    const settled = await settleUnfinishedWslMove(step, distro, trigger)
+    if ('end' in settled) {
+      return settled.end
+    }
+    record = settled.record
+  }
   // Stage 2 is off unless its rollout (in code, or a cached policy) reaches this install; the checks
   // above still run for every wake.
   // The user's own move waiting on a retry (a window reload, busy terminals) is not Stage 2.
@@ -255,7 +260,7 @@ export async function runWslMoveOrchestratorStep(
   if (trigger !== 'user' && (trigger !== 'timer' || !ports.isHostReady(distro))) {
     const seen = record
     const readiness = await ports
-      .prepareHost(distro, () => !changedUnder(seen), trigger === 'timer')
+      .prepareHost(distro, () => !changedUnder(seen), own || trigger !== 'project-opened')
       .catch((): WslMoveHostReadiness => 'unverifiable')
     if (readiness !== 'ready' || changedUnder(record)) {
       // Back at the computer during the read, or no answer yet: either way, the re-check stays.
@@ -346,7 +351,8 @@ function userPresent(
 const FAILURES: Record<string, WslMoveNewHostFailure> = {
   folders_unreadable: 'folders-unreadable',
   registry_unreadable: 'registry-unreadable',
-  move_running: 'move-running'
+  move_running: 'move-running',
+  window_not_saved: 'window-not-saved'
 }
 
 /** What the offer says after the user's Move could not use the new host; never nothing. */

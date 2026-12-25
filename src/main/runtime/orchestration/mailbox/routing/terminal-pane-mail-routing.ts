@@ -5,7 +5,7 @@ import {
   mainSurfacesPtysForPane
 } from '../../../terminal/surface/main-terminal-surfaces'
 import type { RuntimeTerminalAgentPresenceOptions } from '../../../terminal/query/runtime-terminal-agent-presence'
-import { RuntimeSleptAgentWakes } from './slept-agent-wake-runtime'
+import { RuntimeSleptMailboxWakes } from './slept-mailbox-runtime'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import {
   isTerminalLeafId,
@@ -22,13 +22,42 @@ import type { StructuredPointerTarget } from '../structured-pointer/structured-m
 import { OrchestrationMailboxTerminals } from './mailbox-terminal-identity'
 import { StructuredSessionMail } from './structured-session-mail'
 import {
+  chatMayHoldMailbox,
   structuredMailboxCustody,
   type StructuredMailboxCustody
 } from './structured-session-mail-target'
+import { SleptAgentPanes } from './slept-agent-panes'
+import { SleptAgentWakes } from './slept-agent-wakes'
+import { queueTerminalWorkspaceCommand } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
+import { scanRestoredMailboxes } from './restored-mailbox-scan'
 import { resolveTerminalIdentityFromProbes } from '../../../terminal/identity/terminal-identity-probe'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 
-export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleptAgentWakes {
+export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleptMailboxWakes {
+  readonly sleptAgents = new SleptAgentPanes({
+    identity: this.terminalIdentity,
+    leafHandles: this.sleptLeafHandles,
+    recordIndex: this.sleepingRecordIndex,
+    watchRecords: () => this.watchSleepingMail(),
+    sleepRecordOf: (paneKey) => this.sleepingMailRecord(paneKey),
+    getGraphStatus: () => this.graphStatus,
+    ptyOfPane: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
+    storedPaneBinding: (pane) => this.storedPaneBinding(pane),
+    continueLineCursors: (handle, ptyId) => this.continueHandleLineCursors(handle, ptyId)
+  })
+
+  protected readonly sleptAgentWakes = new SleptAgentWakes({
+    identity: this.terminalIdentity,
+    agents: this.sleptAgents,
+    resumer: this.sleptPaneResumer,
+    sleepRecordOf: (paneKey) => this.sleepingMailRecord(paneKey),
+    ptyOfPane: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
+    queueWorkspaceCommand: (workspace, command) =>
+      queueTerminalWorkspaceCommand(this, workspace, command),
+    waitForTerminal: (handle, options) => this.waitForTerminal(handle, options),
+    terminalWait: this.terminalWait
+  })
+
   protected readonly mailboxTerminals = new OrchestrationMailboxTerminals({
     identity: this.terminalIdentity,
     getPtyForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
@@ -43,15 +72,45 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     getModelWait: () => this.chatWorkerModelWait,
     getTurnStopReportDeps: () => this.workerTurnStopReportDeps,
     getExistingDb: () => this.getExistingOrchestrationDb(),
-    deliverMailbox: (mailbox) => this.deliverPendingMessagesForHandle(mailbox),
+    // Recovery's own open publishes an idle edge: that must not lift the terms its pass runs under.
+    deliverMailbox: (mailbox) =>
+      this.restoredMailRedrive.delivering(mailbox)
+        ? this.orchestrationStructuredMailboxPointerDelivery.deliverForHandle(mailbox)
+        : this.deliverPendingMessagesForHandle(mailbox),
     failDispatchOnExit: (handle, paneKey, cause) =>
       this.failActiveDispatchOnExit(handle, paneKey, cause),
     publishSleepingMail: (scope) => this.publishSleepingMail(scope)
   })
 
+  wakeSleptAgentHandle(
+    handle: string,
+    bounds: { signal?: AbortSignal; timeoutMs?: number }
+  ): Promise<string> | null {
+    return this.sleptAgentWakes.wake(handle, bounds)
+  }
+
+  sleptAgentHandleForPane(paneKey: string | null | undefined): string | null {
+    return this.sleptAgents.handleForPane(paneKey)
+  }
+
+  /** Agent Sleep never takes an agent owed orchestration mail or one a Dispatch is still handing work to. */
+  assertAgentSleepAdmitted(ptyId: string): void {
+    const terminal = this.mailboxTerminals.forPty(ptyId)
+    if (!terminal) {
+      return
+    }
+    const db = this._orchestrationDb
+    const handshake = terminal.paneKeys.some(
+      (paneKey) => db?.getActiveDispatchForIdentity(terminal.handle, paneKey)?.status === 'pending'
+    )
+    if (handshake || this.orchestrationMailboxNotifications.hasDeliverableMail(terminal)) {
+      throw new Error('orchestration_busy')
+    }
+  }
+
   protected terminalIdentitySources = () => ({
     handles: this.handles,
-    sshTerminals: this.orchestrationCompatibilitySshTerminals,
+    sshTerminals: this.orchestrationSshAttachments.terminals,
     reverse: this.handleByPtyId,
     leaves: this.leaves,
     ptys: this.ptysById,
@@ -142,7 +201,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   ): Promise<boolean> {
     // A slept agent is an idle one to every caller: input wakes it in place.
     return (
-      this.sleptAgentPaneForHandle(handle) !== null ||
+      this.sleptAgents.paneForHandle(handle) !== null ||
       this.terminalAgentPresence.isRunning(handle, options)
     )
   }
@@ -189,7 +248,17 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   }
 
   deliverPendingMessagesForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
+    this.restoredMailRedrive.taken(handle)
     this.orchestrationMailboxNotifications.deliverForHandle(handle, reservedTypes)
+  }
+
+  protected onAgentStatusRowChanged(paneKey: string): void {
+    this.agentProjections.orchestrationReply.invalidate()
+    const { holds } = this.orchestrationMailboxPointerDelivery
+    const ptyId = holds.hasAny() && this.getPtyRecordForPaneKey(paneKey)?.ptyId
+    if (ptyId) {
+      holds.agentTurnChanged(ptyId)
+    }
   }
 
   forgetStructuredSessionMail(sessionId: string): void {
@@ -211,38 +280,26 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     return structuredMailboxCustody(mailboxHandle, this._orchestrationDb)
   }
 
+  /** Chats get this mail through the restored-mail redrive, which paces it and starts no agent that
+   *  must stay stopped; the timers are for terminals. */
   protected scheduleRestoredMessageRepoints(): void {
-    let handles: Set<string>
-    try {
-      const db = this._orchestrationDb
-      // Pointer-phase rows are excluded from the undelivered scan, so they need their own.
-      handles = new Set([
-        ...(db?.getUndeliveredUnreadMailboxHandles?.() ?? []),
-        ...(db?.getPendingMailboxPointerHandles?.() ?? []),
-        // Delivered mail a chat still holds: what became of it is read on this pass.
-        ...(db?.getStructuredMailSendMailboxes?.() ?? [])
-      ])
-    } catch (error) {
-      console.warn('[orchestration] failed to scan restored mailboxes', error)
+    const restored = scanRestoredMailboxes(this._orchestrationDb, this.orchestrationMailboxOwner)
+    if (!restored) {
       return
     }
-    for (const handle of handles) {
-      try {
-        if (handle.startsWith('run:') || handle.startsWith('dispatch:')) {
-          this.mailPointerRepointScheduler.schedule(handle)
-          continue
-        }
-        const routed = this.orchestrationMailboxOwner.routeDetachedDirectMessages(handle)
-        for (const mailbox of routed.mailboxes) {
-          this.mailPointerRepointScheduler.schedule(mailbox.mailboxHandle)
-        }
-        if (!routed.hasMore) {
-          this.mailPointerRepointScheduler.schedule(handle)
-        }
-      } catch (error) {
-        console.warn(`[orchestration] failed to restore mailbox ${handle}`, error)
-        this.mailPointerRepointScheduler.schedule(handle)
+    const { mailboxes, settling } = restored
+    mailboxes.forEach((mailbox) => this.mailPointerRepointScheduler.scheduleRestored(mailbox))
+    this.restoredMailRedrive.start([...mailboxes].filter(chatMayHoldMailbox), settling)
+  }
+
+  protected repointRestoredMessagesForHandle(handle: string): void {
+    try {
+      // A chat's, or one no store can place yet, is the redrive's.
+      if (this.structuredMailboxCustody(handle) === 'elsewhere') {
+        this.deliverPendingMessagesForHandle(handle)
       }
+    } catch {
+      // The unref'd repair can outlive a test/runtime-owned database during shutdown.
     }
   }
 

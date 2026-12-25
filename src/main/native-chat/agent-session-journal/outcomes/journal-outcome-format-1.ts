@@ -1,4 +1,4 @@
-import type { JournalKeyedMap, JournalKeyedSet } from '../journal-keyed-storage'
+import type { JournalKeyedMap, JournalKeyedSet } from '../in-memory/journal-keyed-storage'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { AgentJournalTurnScopeSchema } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'

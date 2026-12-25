@@ -25,7 +25,7 @@ import type { RuntimeAutomationController } from './runtime-automation-controlle
 import type { RuntimeAutomationBatchUpdate } from './runtime-automation-batch-update'
 import type { AutomationBatchUpdateResult } from '../../../persistence/scheduling-automations/automation-definition-update'
 import type { WebhookHostService } from '../../../webhooks/webhook-host-service'
-import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
+import { orcaSignInServer } from '../../../bots/hosts/orca-sign-in-server'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 /** A desktop scheduler made with the bot subsystems; it holds the IPC's probe lease until then. */

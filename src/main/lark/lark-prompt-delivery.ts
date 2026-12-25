@@ -10,6 +10,7 @@ import {
   buildNoteCard,
   buildPromptCard,
   buildResolvedPromptCard,
+  LARK_CARD_TITLE_MAX_BYTES,
   larkPlainWords
 } from './lark-cards'
 import {
@@ -17,8 +18,15 @@ import {
   resolveLarkDeliveryTarget,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
+import {
+  fillLarkWords,
+  larkCardText,
+  larkOptionText,
+  mapLarkCardText,
+  type LarkCardText
+} from './lark-card-words'
 import { larkMentionText } from './lark-mentions'
-import { escapeCardMarkdown } from './lark-progress-cards'
+import { escapeCardMarkdown, truncateUtf8 } from './lark-progress-cards'
 import { larkReplyAccount } from './lark-message-text'
 import { noteLarkRequest } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
@@ -30,7 +38,8 @@ export async function postLarkPromptCard(
   target: LarkDeliveryTarget,
   externalId: string,
   prompt: ConnectorPrompt,
-  replyInThreadDisabled: Set<string>
+  replyInThreadDisabled: Set<string>,
+  note?: LarkCardText
 ): Promise<LarkPendingPrompt | null> {
   // Outside a DM an Orca-raised prompt shows neither its text nor its option labels.
   if (prompt.raisedBy === 'orca' && target.isGroup) {
@@ -38,25 +47,32 @@ export async function postLarkPromptCard(
       client,
       target,
       'interactive',
-      buildNoteCard('Needs attention in Orca.'),
+      buildNoteCard(larkCardText((words) => words.needsAttention)),
       { replyInThreadDisabled }
     )
     return null
   }
   if (prompt.kind === 'unsupported') {
-    const { plain } = await larkMentionText(
-      client,
-      target,
-      prompt.text ?? 'Needs attention in Orca.'
-    )
+    const { plain } = await larkMentionText(client, target, prompt.text ?? '')
     // Line starts too: a "1." or "-" makes a list, which joins the option lines under it.
-    const text = escapeCardMarkdown(plain).replace(/^([ \t]*(?:\d+(?=[.)])|(?=[-+#=|])))/gm, '$1\\')
-    const question = `${text}\n\nAnswer in Orca to continue.`
+    const question = escapeCardMarkdown(plain).replace(
+      /^([ \t]*(?:\d+(?=[.)])|(?=[-+#=|])))/gm,
+      '$1\\'
+    )
+    const note = larkCardText((words) =>
+      question.trim() ? words.answerInOrca : `${words.needsAttention}\n\n${words.answerInOrca}`
+    )
     const asked: ConnectorPrompt = { ...prompt, kind: 'question', question, options: [] }
-    return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled)
+    return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled, note)
   }
-  const rawTitle =
-    prompt.kind === 'approval' ? `Approve ${prompt.tool}` : (prompt.header ?? 'Question')
+  const title: string | LarkCardText =
+    prompt.kind === 'approval'
+      ? larkCardText(({ approve }) => {
+          // Some languages say "approve" after the tool, so a long tool is cut, not the title.
+          const room = LARK_CARD_TITLE_MAX_BYTES - Buffer.byteLength(approve)
+          return fillLarkWords(approve, { tool: truncateUtf8(prompt.tool, room) })
+        })
+      : (prompt.header ?? larkCardText((words) => words.question))
   const body =
     prompt.kind === 'approval'
       ? (prompt.summary ?? '')
@@ -65,16 +81,15 @@ export async function postLarkPromptCard(
     promptId: prompt.promptId,
     externalId,
     kind: prompt.kind,
-    title: rawTitle,
+    title,
     body,
+    note,
     options: prompt.options.map((opt) => ({
-      id: opt.id,
-      label: opt.label,
+      ...opt,
       style:
         opt.id === 'allow' || opt.id === 'approve' ? ('primary' as const) : ('default' as const)
     }))
   })
-  const title = card.header?.title.content ?? rawTitle
   let sent: { messageId: string }
   try {
     sent = await deliverLarkMessage(client, target, 'interactive', card, {
@@ -86,10 +101,11 @@ export async function postLarkPromptCard(
       promptId: prompt.promptId,
       error
     })
+    const shownTitle = card.header?.title.content
     const fallbackText =
       prompt.kind === 'approval'
-        ? `${title}: please approve or deny in Orca.`
-        : `${title}: please answer in Orca.`
+        ? `${shownTitle}: please approve or deny in Orca.`
+        : `${shownTitle}: please answer in Orca.`
     await deliverLarkMessage(
       client,
       target,
@@ -110,7 +126,7 @@ export async function postLarkPromptCard(
         chatId: target.chatId,
         isGroup: target.isGroup,
         ...(isAsyncQuestionPrompt(prompt) ? { answeredByMessage: true as const } : {}),
-        options: prompt.options.map((opt) => ({ id: opt.id, label: opt.label }))
+        options: prompt.options
       }
     : null
 }
@@ -123,18 +139,24 @@ function escapeLarkMarkdownInline(text: string): string {
     .replace(/[\\`*_{}[\]()#~|]/g, '\\$&')
 }
 
+const inline = (text: string): string => escapeLarkMarkdownInline(truncateUtf8(text, 1024))
+
+/** `by`: who answered, or where. */
+const larkAnswerLine = (label: string, by?: string | null): string =>
+  `✓ **${inline(label)}**${by ? ` · ${inline(by)}` : ''}`
+
 export async function patchResolvedLarkPromptCard(
   client: LarkRestClient | null | undefined,
   prompt: LarkPendingPrompt,
   optionId: string,
-  actorOpenId: string,
-  resolveActorName?: (appId: string, openId: string) => string
+  actorName: string | null | undefined
 ): Promise<void> {
-  const optionLabel = prompt.options?.find((opt) => opt.id === optionId)?.label ?? optionId
-  const actorName = resolveActorName?.(prompt.appId, actorOpenId) || 'a member'
+  const option = prompt.options?.find((opt) => opt.id === optionId)
   const resolved = buildResolvedPromptCard({
     title: prompt.title,
-    resolutionText: `Answered by ${escapeLarkMarkdownInline(actorName)}: **${escapeLarkMarkdownInline(optionLabel)}**`
+    note: mapLarkCardText(option ? larkOptionText(option) : optionId, (label) =>
+      larkAnswerLine(label, actorName)
+    )
   })
   await client?.patchCardMessage(prompt.openMessageId, resolved).catch((error: unknown) => {
     console.warn('[lark-bridge] failed to patch resolved prompt card', {
@@ -145,6 +167,12 @@ export async function patchResolvedLarkPromptCard(
   })
 }
 
+const RETIRED_WORDS = {
+  closed: 'noLongerPending',
+  answered_here: 'answeredHere',
+  answered: 'answeredInOrca'
+} as const
+
 /** Prompts answered in Orca, superseded, or whose turn ended lose their buttons and say so. */
 export async function retireLarkPrompts(
   client: LarkRestClient | null | undefined,
@@ -152,17 +180,18 @@ export async function retireLarkPrompts(
   reason: PromptCardRetirement
 ): Promise<void> {
   for (const prompt of prompts) {
-    const resolutionText =
-      reason.kind === 'closed'
-        ? 'This prompt is no longer pending.'
-        : reason.kind === 'answered_here'
-          ? '✓ Answered here'
-          : `✓ ${
-              reason.answeredWith
-                ? `${prompt.kind === 'approval' ? '' : 'Selected: '}${escapeLarkMarkdownInline(reason.answeredWith)} in Orca`
-                : 'Answered in Orca'
-            }`
-    const resolved = buildResolvedPromptCard({ title: prompt.title, resolutionText })
+    const label = reason.kind === 'answered' ? reason.answeredWith : undefined
+    const own = prompt.options?.find((opt) => opt.label === label)?.own
+    const resolved = buildResolvedPromptCard({
+      title: prompt.title,
+      note: larkCardText((words) => {
+        const line = words[RETIRED_WORDS[reason.kind]]
+        if (label) {
+          return larkAnswerLine(own ? words[own] : label, line)
+        }
+        return reason.kind === 'closed' ? line : `✓ ${line}`
+      })
+    })
     await client?.patchCardMessage(prompt.openMessageId, resolved).catch((error: unknown) => {
       console.warn('[lark-bridge] failed to patch retired prompt card', {
         appId: prompt.appId,
@@ -222,7 +251,7 @@ export async function answerLarkPrompt(input: {
   host: () => ExternalConversationHost
   client: LarkRestClient | null
   router: LarkRouter
-  resolveActorName?: (appId: string, openId: string) => string
+  resolveActorName?: (appId: string, openId: string) => string | null
   prompt: LarkPendingPrompt
   optionId: string
   actorOpenId: string
@@ -240,7 +269,7 @@ export async function answerLarkPrompt(input: {
   inFlight.add(cardKey)
   const deliveryId = `prompt-answer:${prompt.promptId}:${randomUUID()}`
   try {
-    const actorName = input.resolveActorName?.(prompt.appId, actorOpenId)
+    const name = input.resolveActorName?.(prompt.appId, actorOpenId)
     const delivery = seam
       ? await seam.answer(
           input.host(),
@@ -251,7 +280,7 @@ export async function answerLarkPrompt(input: {
             deliveryId,
             asker: {
               userId: actorOpenId,
-              ...(actorName ? { name: actorName } : {}),
+              name: name ?? (role === 'owner' ? 'the owner' : 'a member'),
               role: role ?? 'member',
               text: optionId,
               place: {
@@ -276,13 +305,7 @@ export async function answerLarkPrompt(input: {
     if (prompt.answeredByMessage) {
       noteLarkRequest(prompt.externalId, deliveryId)
     }
-    void patchResolvedLarkPromptCard(
-      input.client,
-      prompt,
-      optionId,
-      actorOpenId,
-      input.resolveActorName
-    )
+    void patchResolvedLarkPromptCard(input.client, prompt, optionId, name)
     return true
   } finally {
     inFlight.delete(cardKey)

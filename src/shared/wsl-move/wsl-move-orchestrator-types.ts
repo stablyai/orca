@@ -11,6 +11,8 @@ export type WslMoveOrchestratorTrigger =
   | 'connect'
   /** The user opened a project of a distro that is already running. */
   | 'project-opened'
+  /** The window showed such a project again without the user opening it (app start, a reload). */
+  | 'project-restored'
   /** App start, for a distro whose host is already ready. */
   | 'startup'
   /** Retry or Move from the distro's status line. */
@@ -60,7 +62,15 @@ export type WslMoveOrchestratorState =
   | { kind: 'waiting-for-host'; migrationId: string }
   /** `waits`: uncounted checks so far (an earlier move still settling), for their cap. */
   /** `retries`: failures that paused nothing, which back off on their own and never park. */
-  | { kind: 'backoff'; nextAttemptAt: number; reason: string; waits?: number; retries?: number }
+  /** `error`: why the host would not connect. */
+  | {
+      kind: 'backoff'
+      nextAttemptAt: number
+      reason: string
+      waits?: number
+      retries?: number
+      error?: string
+    }
   | {
       kind: 'parked'
       reason: WslMoveOrchestratorParkReason
@@ -94,7 +104,11 @@ export type WslMoveOrchestratorState =
       failed?: WslMoveNewHostFailure
     }
 
-export type WslMoveNewHostFailure = 'folders-unreadable' | 'registry-unreadable' | 'move-running'
+export type WslMoveNewHostFailure =
+  | 'folders-unreadable'
+  | 'registry-unreadable'
+  | 'move-running'
+  | 'window-not-saved'
 
 export type WslMoveOrchestratorStateKind = WslMoveOrchestratorState['kind']
 
